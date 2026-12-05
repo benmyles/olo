@@ -659,6 +659,7 @@ mod tests {
             allow_sudo: false,
             allow_token_pool: false,
             path_acl: PathAcl::default(),
+            sandbox_dir: None,
         };
         let sess = mgr.spawn("t1".into(), "w1".into(), &cfg, None).expect("spawn pty");
         // Send 20 sequential chunks back-to-back to verify strict ordering.
@@ -708,6 +709,7 @@ mod tests {
             allow_sudo: false,
             allow_token_pool: false,
             path_acl: PathAcl::default(),
+            sandbox_dir: None,
         };
         let sess = mgr.spawn("t1".into(), "asks".into(), &cfg, None).expect("spawn pty");
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -734,6 +736,7 @@ mod tests {
             allow_sudo: false,
             allow_token_pool: false,
             path_acl: PathAcl::default(),
+            sandbox_dir: None,
         };
         let old = mgr.spawn("t1".into(), "w1".into(), &cfg, None).expect("spawn pty");
         let shows = |sess: &PtySession, text: &str| {
@@ -798,6 +801,7 @@ mod tests {
             allow_sudo: false,
             allow_token_pool: false,
             path_acl: PathAcl { closed: vec![secret.to_string_lossy().into_owned()], ..PathAcl::default() },
+            sandbox_dir: None,
         };
 
         // This thread is the daemon's main thread; the client's is one that comes and goes.
@@ -828,5 +832,47 @@ mod tests {
         }
         let _ = std::fs::remove_file(&secret);
         assert!(alive, "the process ended with the thread that asked for it: {:?}", sess.err().map(|e| e.to_string()));
+    }
+
+    /// ssh reads its configuration in an agent's sandbox: what it includes of root's
+    /// (Fedora's `/etc/ssh/ssh_config.d`) is nobody's in the sandbox's user namespace, and
+    /// ssh refused it ("Bad owner or permissions"), so `git clone` over SSH failed in every
+    /// terminal of a Fedora host. (On a host whose ssh includes nothing of root's, it
+    /// passes either way.)
+    #[test]
+    fn ssh_reads_its_configuration_in_the_sandbox() {
+        let has = |program: &str| std::env::var("PATH").unwrap_or_default().split(':').any(|d| std::path::Path::new(d).join(program).is_file());
+        if crate::sandbox::find_bwrap().is_none() || !has("ssh") {
+            eprintln!("not tried: this machine has no bwrap or no ssh");
+            return;
+        }
+        let dir = PathBuf::from(format!("/var/tmp/olo-armada-pty-ssh-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let secret = dir.join("secret");
+        std::fs::write(&secret, "x").unwrap();
+        let mgr = PtyManager::new();
+        let cfg = PtySpawnConfig {
+            argv: vec!["/bin/sh".into(), "-c".into(), "said=$(ssh -G example.invalid 2>&1 >/dev/null); echo \"ssh ended $? [$said]\"; sleep 30".into()],
+            cwd: PathBuf::from("/var/tmp"),
+            cols: 200,
+            rows: 30,
+            env: BTreeMap::new(),
+            env_strip: Vec::new(),
+            allow_sudo: false,
+            allow_token_pool: false,
+            path_acl: PathAcl { closed: vec![secret.to_string_lossy().into_owned()], ..PathAcl::default() },
+            sandbox_dir: Some(dir.join("sandbox")),
+        };
+        let sess = mgr.spawn("t1".into(), "w1".into(), &cfg, None).expect("spawn pty");
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let mut text = String::new();
+        while std::time::Instant::now() < deadline && !text.contains("ssh ended") {
+            std::thread::sleep(Duration::from_millis(50));
+            text = sess.plain_text(30);
+        }
+        sess.terminate(Duration::from_millis(300));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(text.contains("ssh ended 0 []"), "ssh refused its configuration in the sandbox:\n{text}");
     }
 }

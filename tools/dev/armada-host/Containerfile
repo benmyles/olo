@@ -1,10 +1,12 @@
 # A host for Agent Armada's host-setup live tests (apps/armada/src/host_setup.rs,
 # "live: a Fedora host in a container"): systemd as PID 1, sshd, and "admin", a
-# login user with sudo and nothing of Agent Armada's. The tests build it (cached
+# login user with sudo and nothing of Agent Armada's; and ssh's client, as a
+# real Fedora host has, whose configuration includes files of root's (which an
+# agent's sandbox shows as nobody's). The tests build it (cached
 # after the first time), start one each, sign in over SSH as the wizard does, and
 # remove it when they end.
 FROM registry.fedoraproject.org/fedora:44
-RUN dnf -y install systemd openssh-server sudo util-linux procps-ng && dnf clean all \
+RUN dnf -y install systemd openssh-server openssh-clients sudo util-linux procps-ng && dnf clean all \
  && systemctl enable sshd.service \
  && systemctl mask systemd-logind.service getty.target console-getty.service \
       systemd-udev-trigger.service systemd-oomd.service systemd-oomd.socket systemd-resolved.service \

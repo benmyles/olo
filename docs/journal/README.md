@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-05
 
+### Olo Agent Armada: an Edit menu, and a terminal's keys
+
+*22:21* — Olo Agent Armada is one of Olo's terminals to the keyboard, as Terminal and Rex are: its Edit menu has Copy (on with a selection, so ⌘C with none interrupts the program), Paste and Select All for the agent's terminal, or for the text field in front; its other keys follow the keyboard profile. ⌘C and ⌘V had reached the program as Ctrl+C and Ctrl+V. (Ben, 2026-12-05: "super+c and super+v must work properly to copy/paste")
+
+![Olo Agent Armada: an Edit menu, and a terminal's keys](2026-12-05/222129-olo-agent-armada-an-edit-menu-and-a-terminal-s-k.png)
+
+### Olo Agent Armada: Edit Host gives a host your SSH keys
+
+*22:21* — Manage Hosts > Edit Host… has "Let this host sign in to other hosts with your SSH keys" (on unless turned off): while connected, git and ssh on the host can ask Olo Passwords on this computer for your keys, and Passwords asks first, as Olo Rex Client gives a host them. The note under it says what the box allows; the trust caution has the amber mark Preferences > Rex uses, now the kit's caution_mark. (Ben, 2026-12-05: "ssh agent forwarding not working in the terminal?")
+
+![Olo Agent Armada: Edit Host gives a host your SSH keys](2026-12-05/222129-olo-agent-armada-edit-host-gives-a-host-your-ssh.png)
+
 ### Agent Armada: the Fleet, seen from above
 
 *12:12* — The Status Board's Fleet was an isometric picture; Ben: 'it looks silly, just make it a 2d top-down type thing'. Now a flat chart seen from above: the lead's flagship ahead, the agents it started a column astern each; sails set and a wake while one works, furled at rest, faded when it has ended; an amber ring on what needs you and the chosen agent's blue ring outside it; a dashed tie from a ship to the one it waits on, stopping clear of that one's ring; the harbour at the left (vault, Token Pool, the jobs' crane, your flag on the quay); rows in a short or narrow window. Thirteen passes of visual review.

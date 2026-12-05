@@ -38,6 +38,9 @@ pub struct PtySpawnConfig {
     /// False strips Token Pool & proxy overrides (e.g. for Antigravity).
     pub allow_token_pool: bool,
     pub path_acl: PathAcl,
+    /// A folder of the account's where a sandbox keeps the account's own copies of what
+    /// its programs would refuse in it (ssh's configuration: `sandbox::ssh_configs_for_sandbox`).
+    pub sandbox_dir: Option<PathBuf>,
 }
 
 /// Serialized record for `SIGURG` hot-upgrade FD handoff across `exec`.
@@ -157,7 +160,8 @@ impl SpawnedPty {
         }
 
         // Apply bwrap wrapper when closed paths need mount hiding (fails CLOSED if bwrap missing!).
-        let effective_argv = match wrap_bwrap_args(&cfg.path_acl, &cfg.argv) {
+        let home = cfg.env.get("HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(PathBuf::from));
+        let effective_argv = match wrap_bwrap_args(&cfg.path_acl, &cfg.argv, cfg.sandbox_dir.as_deref(), home.as_deref()) {
             Ok(Some(wrapped)) => wrapped,
             Ok(None) => cfg.argv.clone(),
             Err(why) => return Err(PtyError::Sandbox(why)),

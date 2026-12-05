@@ -1041,13 +1041,54 @@ fn sync_themes(from: &Path, to: &Path) -> std::io::Result<usize> {
     Ok(n)
 }
 
+/// [`sync_data`] by the version just installed, once running, where what
+/// was installed is the build tree's: `running` (the program running,
+/// from the install beside `to`) holds what the tree's of that name holds.
+/// Where a release was installed instead (`olo-release`, which puts the
+/// release's own data in place), the tree's is left alone: a tree left on
+/// an older commit took back what the release had brought, its drawings
+/// copied over the release's and the drawings it lacked taken away (Ben,
+/// 2026-12-05: Olo Agent Armada's icon was the generic one in Deskbar
+/// after v2026.12.05.4; its drawing was gone from the installed icons, and
+/// the one it was renamed from was back, from a tree built before the
+/// rename).
+pub fn sync_data_after_install(from: &Path, to: &Path, running: &Path) {
+    let built_here = running.file_name().is_some_and(|name| same_bytes(&from.join(name), running));
+    if built_here {
+        sync_data(from, to);
+    } else {
+        crate::log(format!("installed from a release: its data kept, not {}'s", from.display()));
+    }
+}
+
+/// Whether the files at `a` and `b` hold the same bytes.
+fn same_bytes(a: &Path, b: &Path) -> bool {
+    use std::io::Read as _;
+    let (Ok(ma), Ok(mb)) = (std::fs::metadata(a), std::fs::metadata(b)) else { return false };
+    if ma.len() != mb.len() {
+        return false;
+    }
+    let (Ok(fa), Ok(fb)) = (std::fs::File::open(a), std::fs::File::open(b)) else { return false };
+    let (mut fa, mut fb) = (std::io::BufReader::with_capacity(1 << 20, fa), std::io::BufReader::with_capacity(1 << 20, fb));
+    let (mut ba, mut bb) = (vec![0u8; 1 << 16], vec![0u8; 1 << 16]);
+    loop {
+        let Ok(n) = fa.read(&mut ba) else { return false };
+        if n == 0 {
+            return true;
+        }
+        if fb.read_exact(&mut bb[..n]).is_err() || ba[..n] != bb[..n] {
+            return false;
+        }
+    }
+}
+
 /// What comes with the programs (icons, the brand's pictures, fonts,
 /// themes, the wallpaper pack), copied from the build tree `from` to the
 /// install beside `to` where new or newer. An upgrade does it as it
 /// installs, and the version it installed does it again once running
-/// (`Session::resume`): what an older version didn't know to copy (the
-/// pack's JPEG pictures and tiles, 2026-11-15) comes then, not at the
-/// upgrade after.
+/// (`Session::resume`, [`sync_data_after_install`]): what an older version
+/// didn't know to copy (the pack's JPEG pictures and tiles, 2026-11-15)
+/// comes then, not at the upgrade after.
 pub fn sync_data(from: &Path, to: &Path) {
     let Some(prefix) = to.parent() else { return };
     match sync_icons(from, &prefix.join("share/olo/icons")) {
@@ -1480,6 +1521,35 @@ mod tests {
         assert!(!to.join("src").exists() && !to.join("16").exists() && !to.join("manifest.txt").exists() && !to.join("svg/gone.svg").exists());
         // Nothing new: nothing copied.
         assert_eq!(sync_icons(&build, &to).unwrap(), 0);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// The version just installed copies the build tree's data again only
+    /// where it is that tree's build: after a release's install, a tree on
+    /// an older commit takes nothing back (it took the release's new
+    /// drawings away, Olo Agent Armada's among them, and put back the one it
+    /// was renamed from).
+    #[test]
+    fn a_releases_data_is_kept_from_an_older_tree() {
+        let base = PathBuf::from(format!("/var/tmp/olo-after-install-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (tree, bin) = (base.join("repo/target/release"), base.join("prefix/bin"));
+        let icons = base.join("prefix/share/olo/icons/svg");
+        for dir in [&tree, &bin, &icons, &base.join("repo/data/icons/svg")] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::fs::write(tree.join("olo-session"), "built from the tree").unwrap();
+        std::fs::write(base.join("repo/data/icons/svg/agent-factory.svg"), "<svg/>").unwrap();
+        // The release's program and its drawing.
+        std::fs::write(bin.join("olo-session"), "the release's build").unwrap();
+        std::fs::write(icons.join("agent-armada.svg"), "<svg/>").unwrap();
+        sync_data_after_install(&tree, &bin, &bin.join("olo-session"));
+        assert!(icons.join("agent-armada.svg").is_file(), "the release's drawing was taken away");
+        assert!(!icons.join("agent-factory.svg").exists(), "the tree's old drawing came back");
+        // The tree's own build installed: its data is what comes with it.
+        std::fs::write(bin.join("olo-session"), "built from the tree").unwrap();
+        sync_data_after_install(&tree, &bin, &bin.join("olo-session"));
+        assert!(icons.join("agent-factory.svg").is_file() && !icons.join("agent-armada.svg").exists());
         let _ = std::fs::remove_dir_all(&base);
     }
 

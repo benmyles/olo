@@ -655,10 +655,12 @@ impl Session {
         // (Ben, 2026-11-15: Backgrounds' choices didn't stay, the pack's
         // JPEG pictures and tiles left out by the version before). Not
         // on a reload long after: nothing is installed unasked.
+        // (Only what came from that tree: a release's install brings its
+        // own, which an older tree's would undo.)
         if let Some((from, to)) = s.upgrades.as_ref().and_then(|w| w.paths())
             && just_installed()
         {
-            std::thread::spawn(move || upgrade::sync_data(&from, &to));
+            std::thread::spawn(move || upgrade::sync_data_after_install(&from, &to, exe()));
         }
         // A new proxy (this upgrade's) takes new programs from now on.
         s.renew_proxy_if_upgraded();

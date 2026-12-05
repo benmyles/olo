@@ -14,7 +14,7 @@
 //! Copy key and pasted with Paste; the wheel scrolls the history, or goes to the program
 //! where it asked for the mouse or for arrows.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -98,6 +98,13 @@ pub struct TerminalView {
     on_input: Option<OnInput>,
     on_resize: Option<OnResize>,
     on_colors: Option<OnColors>,
+    /// Whether something is selected, said as it changes, for the window's Edit menu
+    /// ([`TerminalView::selection_flag`]): its Copy is on by it, read while this view is
+    /// in use (a key's shortcut looked up from here).
+    selected: Rc<Cell<bool>>,
+    /// The key of the command key's chord last pressed here and left to the menu bar: its
+    /// repeats are the chord's still, never the program's.
+    command_chord: Option<String>,
 }
 
 impl TerminalView {
@@ -124,6 +131,8 @@ impl TerminalView {
             on_input,
             on_resize,
             on_colors: None,
+            selected: Rc::new(Cell::new(false)),
+            command_chord: None,
         }
     }
 
@@ -195,6 +204,7 @@ impl TerminalView {
             drawn.frame = Frame::new();
             drawn.mouse_held = None;
         }
+        self.selection_changed();
         // (And what is kept between frames of a terminal is this one's from here: where
         // its history stands as it scrolls, its rows as drawn. Kept from the terminal
         // shown before, a new shell's first prompt was drawn at the foot of the pane, the
@@ -233,6 +243,10 @@ impl TerminalView {
             return;
         }
         self.drawn.borrow_mut().term.vt_write(bytes);
+        // (What the program writes may take the selection's text away.)
+        if self.selected.get() {
+            self.selection_changed();
+        }
         cx.invalidate_at_frame();
     }
 
@@ -305,22 +319,64 @@ impl TerminalView {
         self.wake = Some((at, timer));
     }
 
+    /// A key pressed in the terminal: whose it is, as in Olo Terminal and Olo Rex Client
+    /// (by the keyboard profile: Olo Agent Armada is one of Olo's terminals to the
+    /// keyboard, `app_keys::OLO_TERMINALS`, so app_server brings the command key's chords
+    /// here with a Shift, ⌘C as Ctrl+Shift+C, and a Control pressed as itself is the
+    /// program's):
+    /// 1. the command key with a key of the window's menus (Copy, Paste, New Terminal,
+    ///    Close): the app's, left to the menu bar, by the menus as they are this instant,
+    ///    so ⌘C with nothing selected goes on to the program, as an interrupt;
+    /// 2. Shift with Page Up, Page Down, Home and End: the history;
+    /// 3. the program's: the command key's as Control's (⌘R searches a shell's history
+    ///    as Ctrl+R does), without the Shift the command key brings.
+    ///
+    /// (The terminal took ⌘C and ⌘V by the Super key, which reaches an app as the
+    /// command key's Control, and Ctrl+Shift+C and V, which no profile's Copy and Paste
+    /// are on a Mac: ⌘C went to the program as Ctrl+C. Ben,
+    /// 2026-12-05, "super+c and super+v must work properly to copy/paste all the kb
+    /// shortcuts should work the same as they do in the rex terminal and the olo
+    /// terminal".)
     fn key_down(&mut self, event: &KeyDownEvent, cx: &mut Cx<Self>) {
         let keys = &event.keystroke;
-        // Copy and Paste, by the keys they have in a terminal (the command key's, or with
-        // Shift beside Control, which is the program's alone).
-        let edit = keys.modifiers.platform || (keys.modifiers.control && keys.modifiers.shift);
-        if edit && keys.key.eq_ignore_ascii_case("c") {
-            self.copy(cx);
+        // A key kept down after the command key's chord it began was let go (⌘V, then V
+        // held): its repeats are the chord's still, and nothing for the program.
+        if event.is_held && self.command_chord.as_deref() == Some(keys.key.as_str()) {
             cx.stop_propagation();
             return;
         }
-        if edit && keys.key.eq_ignore_ascii_case("v") {
-            self.paste(cx);
-            cx.stop_propagation();
+        if !event.is_held {
+            self.command_chord = None;
+        }
+        // The command key: with a Mac's keys the right Ctrl, as app_server sends ⌘; with
+        // others Ctrl itself.
+        let command = keys.modifiers.control && (olo_kit::right_control_held() || !olo_kit_base::keys::command_key());
+        if command && olo_kit::menu::shortcut_command(cx, keys).is_some() {
+            self.command_chord = Some(keys.key.clone());
             return;
         }
-        let key = term_keys::Key::of(keys);
+        if keys.modifiers.shift && !keys.modifiers.control && !keys.modifiers.alt && !keys.modifiers.platform {
+            let rows = self.rows.max(1) as isize;
+            let scrolled = {
+                let term = &mut self.drawn.borrow_mut().term;
+                match keys.key.as_str() {
+                    "pageup" => Some(term.scroll_delta(-rows)),
+                    "pagedown" => Some(term.scroll_delta(rows)),
+                    "home" => Some(term.scroll_to_top()),
+                    "end" => Some(term.scroll_to_bottom()),
+                    _ => None,
+                }
+            };
+            if scrolled.is_some() {
+                cx.invalidate();
+                cx.stop_propagation();
+                return;
+            }
+        }
+        let mut key = term_keys::Key::of(keys);
+        if command {
+            key.shift = false;
+        }
         // (The cursor keys as the program asked for them: DECCKM, which vim, less and the
         // like set. Left off, their arrows were another program's.)
         let modes = {
@@ -356,8 +412,20 @@ impl TerminalView {
         self.drawn.borrow().term.has_selection()
     }
 
+    /// Whether something is selected, kept as it changes: for the window's menus, which
+    /// can't ask this view while it is in use.
+    pub fn selection_flag(&self) -> Rc<Cell<bool>> {
+        self.selected.clone()
+    }
+
+    /// The selection may have changed: the flag says it as it is.
+    fn selection_changed(&self) {
+        self.selected.set(self.has_selection());
+    }
+
     pub fn select_all(&mut self, cx: &mut Cx<Self>) {
         let _ = self.drawn.borrow_mut().term.select_all();
+        self.selection_changed();
         cx.invalidate();
     }
 
@@ -381,6 +449,7 @@ impl TerminalView {
             }
             bytes
         };
+        self.selection_changed();
         match bytes {
             Some(bytes) => {
                 if let Some(cb) = self.on_input.clone().filter(|_| !self.read_only_fork) {
@@ -415,6 +484,7 @@ impl TerminalView {
                 self.visual.drag_anchor.set(Some((col, row)));
             }
         }
+        self.selection_changed();
         cx.invalidate();
     }
 
@@ -447,6 +517,7 @@ impl TerminalView {
         }
         let Some((from_col, from_row)) = self.visual.drag_anchor.get() else { return };
         let _ = self.drawn.borrow_mut().term.set_viewport_selection((from_col, u32::from(from_row)), (cell.0, u32::from(cell.1)), e.modifiers.alt);
+        self.selection_changed();
         cx.invalidate();
     }
 

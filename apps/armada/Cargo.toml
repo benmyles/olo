@@ -20,6 +20,7 @@ olo-rex-link.workspace = true
 olo-rex-link-carried.workspace = true
 olo-armadad-carried.workspace = true
 olo-rex-client.workspace = true
+olo-keychain.workspace = true
 olo-screen-pane.workspace = true
 olo-crash.workspace = true
 olo-armada-proto.workspace = true

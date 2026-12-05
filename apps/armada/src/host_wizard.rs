@@ -121,6 +121,8 @@ pub enum WizardMsg {
 pub struct HostSetupWizard {
     /// The listed host this sets up again ([`HostSetupWizard::open_for`]).
     host_id: Option<String>,
+    /// Its SSH keys permission, kept ([`crate::config::HostEntry::ssh_keys`]).
+    ssh_keys: bool,
     stage: Stage,
     turn: u64,
     target_kind: TargetKind,
@@ -167,6 +169,7 @@ impl HostSetupWizard {
         open_window(opts, move |cx| {
             let mut this = Self::new(user, host.is_local(), on_complete, cx);
             this.host_id = Some(host.id.clone());
+            this.ssh_keys = host.ssh_keys;
             this.label.update(cx, |f, cx| f.set_text(host.label.clone(), cx));
             if !host.is_local() {
                 // (Signed in to as the account that set it up, which has sudo; the daemon's
@@ -234,6 +237,7 @@ impl HostSetupWizard {
 
         Self {
             host_id: None,
+            ssh_keys: true,
             stage: Stage::Configure,
             turn: 0,
             target_kind,
@@ -327,7 +331,7 @@ impl HostSetupWizard {
             label
         };
 
-        Ok(SetupRequest { host_id: self.host_id.clone(), label: resolved_label, target, mode, allow_dedicated_sudo: self.allow_dedicated_sudo, user })
+        Ok(SetupRequest { host_id: self.host_id.clone(), label: resolved_label, target, mode, allow_dedicated_sudo: self.allow_dedicated_sudo, user, ssh_keys: self.ssh_keys })
     }
 
     fn begin_inspect(&mut self, cx: &mut Cx<Self>) {

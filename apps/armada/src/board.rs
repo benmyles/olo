@@ -12,7 +12,10 @@
 //! Everything here is the kit's own: tables in sunken wells, headings on the panel. (It
 //! was white rounded cards with pills in them. Ben: "what even are these white cards?")
 
-use olo_kit::{MouseMoveEvent, MouseUpEvent, Point, widgets::SegmentedControl};
+use olo_kit::{
+    MouseMoveEvent, MouseUpEvent, Point,
+    widgets::{Segment, SegmentedControl, segmented_width},
+};
 
 use super::*;
 
@@ -28,6 +31,49 @@ fn short_label(section: BoardSection) -> &'static str {
         BoardSection::Doing => "Doing",
         BoardSection::Next => "Next",
     }
+}
+
+/// Between the parts of the board's line in the tab's head.
+const BOARD_LINE_GAP: f32 = 4.0;
+/// The amber mark before what waits on the person ([`status_mark_el`]).
+const BOARD_MARK: f32 = 8.0;
+
+/// A part of the board's line in the tab's head.
+enum BoardLineWord {
+    /// Small and dim: how many items, how many blocked.
+    Quiet(String),
+    /// What waits on the person: the amber mark, then its words in ink.
+    Waits(String),
+}
+
+/// The board's line of the parts given, each parted from the next by a dot.
+fn board_line_words(items: Option<String>, waits: Option<String>, stuck: Option<String>) -> Vec<BoardLineWord> {
+    let mut words = Vec::new();
+    let after_waits = waits.is_some();
+    if let Some(items) = items {
+        words.push(BoardLineWord::Quiet(if after_waits || stuck.is_some() { format!("{items} ·") } else { items }));
+    }
+    if let Some(waits) = waits {
+        words.push(BoardLineWord::Waits(waits));
+    }
+    if let Some(stuck) = stuck {
+        words.push(BoardLineWord::Quiet(if after_waits { format!("· {stuck}") } else { stuck }));
+    }
+    words
+}
+
+/// How wide the board's line of `words` is drawn.
+fn board_line_width(words: &[BoardLineWord]) -> f32 {
+    let text = |t: &str| f32::from(style::text_width(t.to_owned(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil();
+    // (Each child of the line and the gaps between them: what waits is two, the mark and its words.)
+    let children: Vec<f32> = words
+        .iter()
+        .flat_map(|word| match word {
+            BoardLineWord::Quiet(t) => vec![text(t)],
+            BoardLineWord::Waits(t) => vec![BOARD_MARK, text(t)],
+        })
+        .collect();
+    children.iter().sum::<f32>() + BOARD_LINE_GAP * children.len().saturating_sub(1) as f32
 }
 
 /// Which of the three the tab shows.
@@ -219,13 +265,6 @@ impl ArmadaApp {
         let waiting = self.board.iter().filter(|e| e.section == BoardSection::DecisionsForOwner).count();
 
         // The tab's head: which view, and the board in a line.
-        let mut said = vec![olo_kit::words::count(self.board.len() as u64, "1 item", "{n} items")];
-        if waiting > 0 {
-            said.push(olo_kit::words::count(waiting as u64, "1 decision for you", "{n} decisions for you"));
-        }
-        if blocked > 0 {
-            said.push(olo_kit::words::count(blocked as u64, "1 blocked", "{n} blocked"));
-        }
         // (In a tile a third of the screen high the foot's controls are in the head, after
         // the views: a row more for what the board holds. The board in a line gives way to
         // them: each table's heading has its count.)
@@ -239,21 +278,37 @@ impl ArmadaApp {
             head = head.child(div().w(px(m::SPACING)).flex_shrink_0()).child(div().flex_1().min_w_0().child(self.build_board_footer(cx, avail_w - 230.0)));
         } else {
             head = head.child(div().flex_1().min_w_0());
-            if avail_w >= 420.0 {
+            // (The board in a line, in the room the views leave, the gaps either side of
+            // the room between them too: a part that doesn't fit gives way whole, never a
+            // word cut. The count of items goes first (the Items heading says it again),
+            // then what is blocked; what waits on the person stays to the last. Shown
+            // whatever the width, "· 1 blocked" ran past the window's edge in a vertical
+            // third. Folded, a page is told its own width: no panel's insets in it.)
+            let insets = if self.tabs_folded { 0.0 } else { PAGE_INSETS };
+            let room = avail_w - insets - segmented_width(&["List", "Board", "Fleet"].map(Segment::new)) - 2.0 * m::SPACING - if self.back_in_page() { m::CONTROL_HEIGHT + m::SPACING } else { 0.0 };
+            let items = olo_kit::words::count(self.board.len() as u64, "1 item", "{n} items");
+            let waits = (waiting > 0).then(|| olo_kit::words::count(waiting as u64, "1 decision for you", "{n} decisions for you"));
+            let stuck = (blocked > 0).then(|| olo_kit::words::count(blocked as u64, "1 blocked", "{n} blocked"));
+            let mut tries = vec![(Some(items), waits.clone(), stuck.clone())];
+            if waits.is_some() || stuck.is_some() {
+                tries.push((None, waits.clone(), stuck.clone()));
+            }
+            if waits.is_some() && stuck.is_some() {
+                tries.push((None, waits, None));
+            }
+            let fits = tries.into_iter().map(|(items, waits, stuck)| board_line_words(items, waits, stuck)).find(|words| board_line_width(words) <= room);
+            if let Some(words) = fits {
                 // (What waits on the person, in ink and with the amber mark: the most
                 // important words in the tab were small grey ones in its corner.)
                 let quiet = |text: String| div().flex_shrink_0().child(StringView::new(text).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW));
-                let mut line = div().flex().flex_row().items_center().gap(px(4.0)).flex_shrink_0().child(quiet(if waiting > 0 || blocked > 0 { format!("{} ·", said[0]) } else { said[0].clone() }));
-                if waiting > 0 {
-                    line = line.child(status_mark_el(StatusMark::Warning, theme::palette().panel_background)).child(
-                        div()
-                            .flex_shrink_0()
-                            .child(StringView::new(olo_kit::words::count(waiting as u64, "1 decision for you", "{n} decisions for you")).small(true).beside(style::PLAIN_SIZE).height(m::LABEL_ROW)),
-                    );
-                }
-                if blocked > 0 {
-                    let blocked_said = olo_kit::words::count(blocked as u64, "1 blocked", "{n} blocked");
-                    line = line.child(quiet(if waiting > 0 { format!("· {blocked_said}") } else { blocked_said }));
+                let mut line = div().flex().flex_row().items_center().gap(px(BOARD_LINE_GAP)).flex_shrink_0();
+                for word in words {
+                    line = match word {
+                        BoardLineWord::Quiet(text) => line.child(quiet(text)),
+                        BoardLineWord::Waits(text) => line
+                            .child(status_mark_el(StatusMark::Warning, theme::palette().panel_background))
+                            .child(div().flex_shrink_0().child(StringView::new(text).small(true).beside(style::PLAIN_SIZE).height(m::LABEL_ROW))),
+                    };
                 }
                 head = head.child(line);
             }

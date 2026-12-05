@@ -7344,6 +7344,7 @@ dependencies = [
  "olo-armadad-carried",
  "olo-crash",
  "olo-host-setup",
+ "olo-keychain",
  "olo-kit",
  "olo-kit-base",
  "olo-pool",

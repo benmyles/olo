@@ -42,7 +42,7 @@
 use std::{collections::HashSet, rc::Rc};
 
 use olo_kit::{
-    ClickEvent, IntoElement as _, ParentElement as _, SharedString, Styled as _, WindowCx, div, metrics as m, px, style, theme,
+    ClickEvent, IntoElement as _, ParentElement as _, SharedString, Styled as _, WindowCx, div, metrics as m, px, style,
     widgets::{Button, Column, ColumnListView, ListModel, StringView},
     words,
 };
@@ -703,43 +703,6 @@ fn fields(ui: &mut Ui, host: Option<&RexHost>, st: &mut State, changed_host: boo
     ui.add(div().flex().flex_col().gap(px(m::TIGHT)).children(fields));
 }
 
-/// Caution triangle (12 pt) centred on the first line of the caution note,
-/// sitting in the checkbox column so the warning colour stays on the mark while
-/// the sentence beside it stays calm secondary text.
-fn caution_mark() -> olo_kit::Element {
-    let h = style::line_row(style::SMALL_SIZE);
-    olo_kit::canvas(move |g, b| {
-        let p = theme::palette();
-        let fill_ink = style::c(olo_theme::readable(p.warning, p.panel_background, 3.0));
-        let ex_ink = if p.mode == olo_theme::ThemeMode::Dark { style::c(p.document_background) } else { olo_kit::white() };
-        let base = style::baseline_at(g, b.center().y, style::SMALL_SIZE);
-        let cy = base - px(style::SMALL_SIZE * style::CAP_HEIGHT / 2.0) + px(1.0);
-        let cx = b.left() + px(m::MARK_SIZE / 2.0);
-        let mut tri = olo_kit::PathBuilder::fill();
-        tri.move_to(olo_kit::point(cx, cy - px(5.2)));
-        tri.line_to(olo_kit::point(cx + px(5.6), cy + px(4.6)));
-        tri.line_to(olo_kit::point(cx - px(5.6), cy + px(4.6)));
-        tri.close();
-        if let Ok(path) = tri.build() {
-            g.paint_path(path, fill_ink);
-        }
-        let s = g.scale_factor();
-        let sw = px((style::line_pixels(s) * 1.35) / s);
-        let mut bang = olo_kit::PathBuilder::stroke(sw);
-        bang.move_to(olo_kit::point(cx, cy - px(2.0)));
-        bang.line_to(olo_kit::point(cx, cy + px(1.2)));
-        if let Ok(path) = bang.build() {
-            g.paint_path(path, ex_ink);
-        }
-        let dot = style::snap_centred(g, olo_kit::point(cx, cy + px(2.9)), 1.4, 1.4);
-        style::fill_rect(g, dot, ex_ink);
-    })
-    .paint_key(style::key("rex-caution-mark"))
-    .w(px(m::MARK_SIZE))
-    .h(px(h))
-    .flex_shrink_0()
-}
-
 fn grants(ui: &mut Ui, selected: &Selection, name: Option<&str>, grants: RexGrants) {
     let local = *selected == Selection::Local;
     // (The heading names whose sessions: "Its sessions may:" pointed at
@@ -815,7 +778,7 @@ fn grants(ui: &mut Ui, selected: &Selection, name: Option<&str>, grants: RexGran
         .flex_row()
         .items_start()
         .gap(px(m::MARK_GAP))
-        .child(caution_mark())
+        .child(olo_kit::widgets::caution_mark())
         .child(div().flex_1().min_w_0().child(StringView::new(words).small(true).dim(true).wrap(true)));
     ui.add(if !local { caution } else { caution.invisible() });
 }

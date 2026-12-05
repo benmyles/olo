@@ -44,6 +44,13 @@ pub struct PinsPane {
     scroll: ScrollHandle,
 }
 
+impl PinsPane {
+    /// The pins' text fields ([`ArmadaApp::edit_field`]).
+    pub(crate) fn fields(&self) -> impl Iterator<Item = &Child<TextField>> {
+        self.fields.values()
+    }
+}
+
 #[derive(Clone)]
 pub enum PinsMsg {
     Check(String, String, bool),

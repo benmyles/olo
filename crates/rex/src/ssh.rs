@@ -723,6 +723,32 @@ if mkdir -p "$s" 2> /dev/null && chmod 700 "$s" 2> /dev/null; then
 fi
 printf 'OLO_REX_AGENT_SOCK=%s\n' "$d/agent.sock" && exec cat"##;
 
+/// What [`AGENT_KEPT`] says of itself in the file it puts beside the account's SSH config.
+const AGENT_KEPT_ABOUT: &str = r##"Olo's Rex: your SSH keys from Olo Passwords on this host, while Rex is connected and has" "# been given them (Preferences > Rex)."##;
+
+/// [`AGENT_KEPT`] for another of Olo's programs that gives a host the person's SSH keys
+/// over a connection of its own (Olo Agent Armada): its link and its file named `name`
+/// (`~/.local/state/NAME/agent.sock`, `~/.ssh/NAME.conf`), so that neither takes the
+/// other's place on an account both reach, and the file saying `about` of itself (one
+/// line of a comment: no double quotes, `$`, backquotes or backslashes). What it says
+/// back, and how, is [`AGENT_KEPT`]'s: the path after [`AGENT_SOCK_TAG`], 42 where the
+/// connection has no agent. Its lock is Rex's: both put a line at the head of one
+/// `~/.ssh/config`, and with a lock each, two connecting at once could each write the
+/// config as it was before the other's line, one line lost.
+pub fn agent_kept_for(name: &str, about: &str) -> String {
+    assert!(!name.is_empty() && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'), "a plain name");
+    assert!(!about.contains(['"', '$', '`', '\\', '\n']), "said plainly");
+    let locks = ["/.olo-rex.flock\"", "/.olo-rex.lock\""];
+    let mut script = AGENT_KEPT.replace(AGENT_KEPT_ABOUT, about).replace("olo-rex", name);
+    for lock in locks {
+        script = script.replace(&lock.replace("olo-rex", name), lock);
+    }
+    script
+}
+
+/// What [`agent_kept_for`]'s script says before the path it gives the agent at.
+pub const AGENT_SOCK_TAG: &str = AGENT_PATH_TAG;
+
 /// Why a forwarded SSH agent channel ([`SshSessionPool::forward_agent_watched`])
 /// ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -4373,6 +4399,42 @@ pub fn screen_command(helper: Option<&str>, args: &[String]) -> String {
 #[cfg(test)]
 mod dial_tests {
     use super::*;
+
+    /// Another program of Olo's that gives an account the keys (Olo Agent Armada) keeps
+    /// them beside Rex's, not in their place: each its own link to its own connection's
+    /// agent and its own file, both read by the account's ssh, each saying whose it is.
+    /// (Sharing Rex's link, the program that went last took the keys away from the other's
+    /// sessions when it disconnected.)
+    #[test]
+    fn another_programs_keys_are_kept_beside_rexs() {
+        use std::os::unix::net::UnixListener;
+        let home = std::path::PathBuf::from(format!("/var/tmp/olo-rex-agent-kept-beside-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+        let (rex_sock, other_sock) = (home.join("rex.sock"), home.join("other.sock"));
+        let _listening = (UnixListener::bind(&rex_sock).unwrap(), UnixListener::bind(&other_sock).unwrap());
+        let other = agent_kept_for("olo-armada-keys", "Olo Agent Armada: your SSH keys, while it is connected.");
+        // (One lock for the one config both change: each its own, a line could be lost.)
+        assert!(other.contains(r#"9>"$s/.olo-rex.flock""#) && other.contains(r#"l="$s/.olo-rex.lock""#), "{other}");
+        let run = |script: &str, sock: &std::path::Path| {
+            let out = std::process::Command::new("sh").arg("-c").arg(script).env("HOME", &home).env("SSH_AUTH_SOCK", sock).stdin(std::process::Stdio::null()).output().unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            String::from_utf8_lossy(&out.stdout).trim().strip_prefix(AGENT_SOCK_TAG).expect("tagged path").to_owned()
+        };
+        let rex_link = run(AGENT_KEPT, &rex_sock);
+        let other_link = run(&other, &other_sock);
+        assert_eq!(other_link, home.join(".local/state/olo-armada-keys/agent.sock").to_str().unwrap());
+        assert_eq!(std::fs::read_link(&rex_link).unwrap(), rex_sock);
+        assert_eq!(std::fs::read_link(&other_link).unwrap(), other_sock);
+        let config = std::fs::read_to_string(home.join(".ssh/config")).unwrap();
+        assert_eq!(config, "Include ~/.ssh/olo-armada-keys.conf\n\nInclude ~/.ssh/olo-rex.conf\n\n");
+        let own = std::fs::read_to_string(home.join(".ssh/olo-armada-keys.conf")).unwrap();
+        assert!(own.starts_with("# Olo Agent Armada: your SSH keys, while it is connected. Used where") && !own.contains("Rex"), "{own}");
+        assert!(own.contains("IdentityAgent ~/.local/state/olo-armada-keys/agent.sock"), "{own}");
+        let no_sock = std::process::Command::new("sh").arg("-c").arg(&other).env("HOME", &home).env_remove("SSH_AUTH_SOCK").stdin(std::process::Stdio::null()).output().unwrap();
+        assert_eq!(no_sock.status.code(), Some(AGENT_UNSUPPORTED_EXIT as i32));
+        let _ = std::fs::remove_dir_all(&home);
+    }
 
     /// What keeps the agent on a host tells `ssh` there of it: a file
     /// of Olo's own, read first by one line put at the head of the

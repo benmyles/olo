@@ -334,6 +334,9 @@ struct ArmadaApp {
     fill_vault_field_idx: usize,
 
     terminal: Child<TerminalView>,
+    /// Whether something is selected in it ([`TerminalView::selection_flag`]): Edit ▸ Copy
+    /// goes by it.
+    term_selected: Rc<std::cell::Cell<bool>>,
 
     prompt_field: Child<TextField>,
     envelope_idx: usize,
@@ -404,6 +407,8 @@ impl ArmadaApp {
             }));
             view
         });
+
+        let term_selected = terminal.read(cx).selection_flag();
 
         let prompt_field = cx.new_view(|_| TextField::new().name("Prompt").hint("Send message to selected agent…"));
         cx.subscribe(&prompt_field, |this, ev: &TextFieldEvent, cx| match ev {
@@ -487,6 +492,7 @@ impl ArmadaApp {
             fill_vault_item_idx: 0,
             fill_vault_field_idx: 1,
             terminal,
+            term_selected,
             prompt_field,
             envelope_idx: 0,
             pin_message: false,
@@ -574,6 +580,26 @@ impl ArmadaApp {
         let (slot, changed) = &*self.typing_conn;
         *slot.lock().unwrap_or_else(|e| e.into_inner()) = self.conn.clone();
         changed.notify_all();
+    }
+
+    /// The window's text field with the keyboard, of those it shows now: Edit's Copy,
+    /// Paste and Select All are its then, not the terminal's. (Chosen with the pointer
+    /// while typing a message, Paste went into the agent's terminal; in the Board's field,
+    /// a screen's name or a sheet's, Edit was all off: a reviewer's, 2026-12-05. Their
+    /// keys were the fields' already.) Only those drawn: a field taken out of the window
+    /// keeps the keyboard it had (the Board's under Fleet, a sheet's once it closes), and
+    /// Edit would have put what it pasted in one nobody sees.
+    fn edit_field(&self, cx: &Cx<Self>) -> Option<&Child<TextField>> {
+        let shown: Vec<&Child<TextField>> = match self.tab {
+            _ if self.is_disconnected() => Vec::new(),
+            MainTab::Agent if self.current_agent().is_some_and(|agent| agent.cli != CliKind::Command) => vec![&self.prompt_field],
+            MainTab::Board if self.board_pane.view != crate::board::BoardView::Fleet => vec![&self.board_field],
+            MainTab::Pins => self.pins_pane.fields().collect(),
+            MainTab::Vault if self.sheet == InlineSheet::ShareVaultItem => vec![&self.sheet_field_a, &self.sheet_field_b],
+            MainTab::Screens => vec![&self.screen_name_field],
+            _ => Vec::new(),
+        };
+        shown.into_iter().find(|field| field.is_focused(cx))
     }
 
     /// A page has the way back to the agents in its own head: the window shows one pane
@@ -830,7 +856,7 @@ impl ArmadaApp {
 
     // ---- Menu Bar ----------------------------------------------------------
 
-    fn menus(&mut self, _cx: &mut Cx<Self>) -> Vec<Menu> {
+    fn menus(&mut self, cx: &mut Cx<Self>) -> Vec<Menu> {
         let cur = self.current_agent();
         let has_agent = cur.is_some();
         let is_ro_fork = cur.as_ref().is_some_and(|a| a.lineage.read_only_fork);
@@ -854,6 +880,28 @@ impl ArmadaApp {
             .item("Refresh", "refresh")
             .key("r")
             .close_quit();
+
+        // The terminal's text (its own keys by the profile, as Olo Terminal's and Olo Rex
+        // Client's: `armada.copy` and the rest). Copy goes by what is selected, so that ⌘C
+        // with nothing selected is the program's, an interrupt, as in theirs. With one of
+        // the window's fields in front, the field's text, as its own Edit menu has it
+        // ([`Self::edit_field`]).
+        let on_terminal = self.tab == MainTab::Agent && has_agent;
+        let (copy, paste, select_all) = match self.edit_field(cx).map(|field| field.read(cx)) {
+            Some(field) => (!field.selection().is_empty(), olo_kit::clipboard::has_text(), !field.text().is_empty()),
+            None => (on_terminal && self.term_selected.get(), on_terminal && !is_ro_fork, on_terminal),
+        };
+        let edit_menu = Menu::new("Edit")
+            .item("Copy", "terminal.copy")
+            .key("c")
+            .enabled(copy)
+            .item("Paste", "terminal.paste")
+            .key("v")
+            .enabled(paste)
+            .separator()
+            .item("Select All", "terminal.select_all")
+            .key("a")
+            .enabled(select_all);
 
         let selected_board_item = self.selected_board_entry.as_deref().and_then(|id| self.board.iter().find(|e| e.id == id));
         let board_action_label = "Complete Item";
@@ -969,7 +1017,7 @@ impl ArmadaApp {
             view_menu = view_menu.separator().submenu(theme_sub);
         }
 
-        vec![armada_menu, tree_menu, agent_menu, view_menu]
+        vec![armada_menu, edit_menu, tree_menu, agent_menu, view_menu]
     }
 
     // ---- Sidebar -----------------------------------------------------------
@@ -1566,6 +1614,12 @@ impl View for ArmadaApp {
             "lead.launch" => self.message(Msg::OpenLaunchLeadDialog, cx),
             "terminal.new" => self.message(Msg::NewTerminal(None), cx),
             "terminal.new_in" => self.message(Msg::ChooseTerminalFolder, cx),
+            "terminal.copy" if let Some(field) = self.edit_field(cx) => field.update(cx, |f, _| f.copy_to_clipboard()),
+            "terminal.paste" if let Some(field) = self.edit_field(cx) => field.update(cx, |f, cx| f.paste_from_clipboard(cx)),
+            "terminal.select_all" if let Some(field) = self.edit_field(cx) => field.update(cx, |f, cx| f.select_all_text(cx)),
+            "terminal.copy" => self.terminal.update(cx, |t, cx| t.copy(cx)),
+            "terminal.paste" => self.terminal.update(cx, |t, cx| t.paste(cx)),
+            "terminal.select_all" => self.terminal.update(cx, |t, cx| t.select_all(cx)),
             "refresh" => self.refresh_live(cx),
             "close" | "quit" => cx.close_window(),
             "sidebar" => {
@@ -1645,7 +1699,10 @@ impl View for ArmadaApp {
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         let win_w = f32::from(cx.viewport_size().width).max(MIN_WIDTH);
         let win_h = f32::from(cx.viewport_size().height).max(MIN_HEIGHT);
-        let menu_bar = MenuBar::of(self, cx, Self::menus);
+        // (Its keys as a terminal's window gets them: Olo Agent Armada is one of Olo's
+        // terminals to the keyboard, `app_keys::OLO_TERMINALS`.)
+        let menus = self.menus(cx);
+        let menu_bar = MenuBar::said(cx, menus, Self::menus, olo_kit::menu::on_command, true);
 
         // Tabs mark ONLY what needs the person: small amber counts on Agent and Providers;
         // Providers badge counts BOTH warning providers and warning/error pool accounts so it matches what's shown!
@@ -1690,9 +1747,9 @@ impl View for ArmadaApp {
         // tabs' strip with their panel's insets; folded, the pop-up's row in their place.)
         let chrome_h = 24.0 + if show_status_bar { 22.0 } else { 0.0 } + if tight_v { 8.0 } else { 2.0 * m::SPACING - 8.0 } + if folded { m::CONTROL_HEIGHT + m::STACK + 8.0 } else { 46.0 };
         let tab_h = (win_h - chrome_h).max(120.0);
-        // (A page is told its tab view's width, of which the panel's insets take 16; with
-        // no panel it has those too.)
-        let rest_w = if folded { rest_w + 16.0 } else { rest_w };
+        // (A page is told its tab view's width, of which the panel's insets take
+        // [`PAGE_INSETS`]; with no panel it has those too.)
+        let rest_w = if folded { rest_w + PAGE_INSETS } else { rest_w };
         let active_page = if self.is_disconnected() {
             self.build_disconnected_alert(cx)
         } else {
@@ -3258,6 +3315,10 @@ fn paint_status_mark(g: &mut Painter, center: olo_kit::Point<Pixels>, across: f3
 fn status_mark_el(mark: StatusMark, bg: Rgba) -> Element {
     canvas(move |g, b| paint_status_mark(g, b.center(), 8.0, mark, bg)).paint_key(style::key(("status-mark", mark, bg))).w(px(8.0)).h(px(8.0)).flex_shrink_0().into_element()
 }
+
+/// What a page is told of its width ([`ArmadaApp::body`]'s `rest_w`) that the tab view's
+/// panel takes, its insets less what the window's sum left out of it.
+pub(crate) const PAGE_INSETS: f32 = 16.0;
 
 /// Unified pill component across the entire app: single height (`m::LABEL_ROW`),
 /// regular weight, secondary ink (monospace ONLY for IDs/harnesses), adapting cleanly on selected rows!

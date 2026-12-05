@@ -3524,6 +3524,16 @@ it.
   (where it's drawn this frame, as the stage has it), not where it was
   last asked to go; for what's placed over a scrolled list (a field's
   editor on a row, a badge) to follow what's seen.
+- `widgets::caution_mark()`: a caution under a choice, the amber
+  triangle with a "!" that sits in a check box's column (`MARK_SIZE`
+  wide) beside a small note, so the warning's colour is on the mark and
+  the words beside it stay calm, on the label's column (Preferences ▸
+  Rex's "Give your SSH keys only to a host you trust…", Olo Agent
+  Armada's Edit Host). It was Preferences' own until Armada needed it.
+- `TextField::copy_to_clipboard`, `paste_from_clipboard` and
+  `select_all_text`: the field's Copy, Paste and Select All for an
+  app's own Edit menu whose commands are its own (a terminal app's:
+  Olo Agent Armada gives them to the field that has the keyboard).
 - `widgets::inline_error(text)`: an error said on its own row under
   the control it's of (`error_mark`: a disc in the red the field is
   ringed in, a white "!" on it, its foot on the words' baseline, and
@@ -4092,7 +4102,8 @@ it.
   copy/paste aren't working in the add host modal this should be kit
   level and work everywhere"). app_server adds a Shift to every chord
   of the command key for a terminal app, by its app id
-  (`olo_protocol::app_keys::OLO_TERMINALS`: Terminal, Rex), so in
+  (`olo_protocol::app_keys::OLO_TERMINALS`: Terminal, Rex, Agent
+  Armada), so in
   every window of such an app, its dialogs too, ⌘V arrives as
   Ctrl+Shift+V; `TextField` matched "ctrl-v" alone, and the text view
   and the editor wanted no Shift, so the clipboard's keys did nothing
@@ -21705,7 +21716,7 @@ Ctrl+key: ⌘R searches history like Ctrl+R, and ⌘C with nothing selected
 interrupts, Copy being off.
 
 **Olo's own terminals** (`olo_protocol::app_keys::OLO_TERMINALS`:
-Terminal and Rex) are terminals to the keyboard whatever the settings'
+Terminal, Rex and Agent Armada) are terminals to the keyboard whatever the settings'
 list of other terminals says (app_server's `Focus::of`): their keys are
 built on the command key's chords arriving with Shift, ⌘⌫ as the
 shell's Ctrl+U, ⌘↑ and ⌘↓ as Shift+Home and Shift+End, and their menu
@@ -37811,6 +37822,26 @@ in it is a fixture, a demo or a painted stand-in):
   2 s for good). Host keys are checked against `known_hosts`; an unknown
   one is shown to trust, a changed one refused. A key file is typed or
   chosen in the kit's file panel (`host_setup::choose_key_file`).
+  **The person's SSH keys go to a host as Olo Rex Client gives them**
+  (`transport::give_the_keys`): while the app is connected, the agent
+  is forwarded on a channel kept open, linked at
+  `~/.local/state/olo-armada-keys/agent.sock`, and `ssh` there is told
+  of it by `~/.ssh/olo-armada-keys.conf` (Rex's keeper script under
+  another name, `olo_rex_client::ssh::agent_kept_for`, so that neither
+  takes the other's place on an account both reach; its lock on
+  `~/.ssh/config` is Rex's, the one file both change). What is asked is
+  answered by Passwords here (`olo_keychain::agent::answer`), saying
+  the host's name; Edit Host's "Let this host sign in to other hosts
+  with your SSH keys" (`HostEntry::ssh_keys`, on unless turned off)
+  gives it, and a
+  host not given it has what its SSH server opens refused.
+  **ssh reads its configuration in an agent's sandbox**: the sandbox's
+  user namespace has no root, so a file of root's is nobody's in it,
+  and ssh refuses an included configuration file that is nobody's
+  ("Bad owner or permissions on /etc/ssh/ssh_config.d/…": every
+  `git clone` over SSH on a Fedora host). The sandbox gets the account's
+  own copies of the root's files ssh includes, under the daemon's
+  `sandbox/ssh` and bound over them (`sandbox::ssh_configs_for_sandbox`).
   Its live tests run against hosts in containers: Fedora
   (`tools/dev/armada-host/Containerfile`) and Debian 12, whose C library
   is older than this computer's (`Containerfile.debian`).
@@ -37847,6 +37878,26 @@ in it is a fixture, a demo or a painted stand-in):
   until one of them is echoed, and a secret is never drawn because none
   of it is.) View ▸ Terminal has the text's size,
   light or dark, and Olo's terminal themes (`ClientConfig::terminal`).
+  **Its keys are a terminal's, by the keyboard profile, as Terminal's
+  and Rex's** (Ben, 2026-12-05: "super+c and super+v must work
+  properly"): the app is one of `OLO_TERMINALS`, its menu bar raw
+  (`MenuBar::said(…, true)`), its keys its own in `app_keys`
+  (`armada.*`: Ctrl+Shift with Windows' keys). The view's `key_down`
+  leaves a command-key chord that is a menu's shortcut to the bar (Edit
+  ▸ Copy, on only with a selection, so ⌘C with none is the program's
+  interrupt), scrolls the history on Shift with Page Up/Down, Home and
+  End, and sends any other command-key chord to the program as Control
+  without the Shift; with one of the window's text fields in front
+  (the prompt's, the Board's, a pin's, a sheet's), Edit's items are
+  the field's, on and off as its own Edit menu has them
+  (`ArmadaApp::edit_field`, which counts only the fields drawn now: the
+  kit leaves the keyboard in a view taken out of the window, docs/TODO.md).
+  The selection is said to the
+  window's menus by a
+  flag the view keeps (`TerminalView::selection_flag`): the menus are
+  asked while the view is in use, and can't read it.
+  `tools/dev/armada-copy-check` presses ⌘A, ⌘C and ⌘V through
+  app_server.
   **The daemon's terminal is the PTY's own and answers what a program asks
   of it** (`GhosttyTerminal::vt_write_answering`: where the cursor is,
   what the terminal is, a mode, a colour); the app's is a mirror and

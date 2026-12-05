@@ -10,7 +10,9 @@ use std::sync::Arc;
 
 use olo_kit::{
     Child, Cx, Element, FontWeight, IntoElement as _, Painter, ParentElement as _, SharedString, Styled as _, View, WindowOptions, div, metrics as m, open_window, point, px, style, theme,
-    widgets::{BBox, Button, Cell, Column, ColumnListView, Light, ListModel, MenuField, StringView, TextControl, TextField, TextFieldEvent, button_row, divider_for, inline_error, paint_light},
+    widgets::{
+        BBox, Button, Cell, CheckBox, Column, ColumnListView, Light, ListModel, MenuField, StringView, TextControl, TextField, TextFieldEvent, button_row, divider_for, inline_error, paint_light,
+    },
 };
 
 use crate::config::{HostEntry, LocalUserConfig, SshAuth};
@@ -54,7 +56,7 @@ impl EditAuthKind {
 #[derive(Clone)]
 enum DialogMode {
     List,
-    Edit { host_id: String, auth_kind: EditAuthKind },
+    Edit { host_id: String, auth_kind: EditAuthKind, ssh_keys: bool },
 }
 
 #[derive(Clone)]
@@ -71,6 +73,8 @@ pub enum ManageHostsMsg {
     WizardDeprovisioned(String),
     StartEdit,
     EditAuthChanged(usize),
+    /// Whether the host's programs may ask for the person's SSH keys ([`HostEntry::ssh_keys`]).
+    EditSshKeys(bool),
     SaveEdit,
     CancelEdit,
     AskRemove,
@@ -355,7 +359,7 @@ impl ManageHostsDialog {
         col.child(footer).into_element()
     }
 
-    fn render_edit_mode(&mut self, auth_kind: EditAuthKind, cx: &mut Cx<Self>) -> Element {
+    fn render_edit_mode(&mut self, auth_kind: EditAuthKind, ssh_keys: bool, cx: &mut Cx<Self>) -> Element {
         let div_x = divider_for(&["Host Label:", "SSH Address:", "SSH Key:", "Key Reference:", "Key File:"]);
         let control_w = DIALOG_WIDTH - 2.0 * m::WINDOW_INSET - 2.0 * m::BOX_INSET;
         let is_local = self.edit_address.read(cx).text().trim().eq_ignore_ascii_case("local");
@@ -386,8 +390,38 @@ impl ManageHostsDialog {
                         .child(Button::new("Choose…").on_click(cx.msg(ManageHostsMsg::ChooseKeyFile))),
                 );
             }
+            // (A note under what it explains, as close as a note is to its field.)
+            let note = |words: &'static str| StringView::new(words).small(true).dim(true).wrap(true);
             host_box = host_box
-                .child(div().pl(px(div_x)).child(StringView::new("Connects over post-quantum CNSA 2.0 QUIC with automatic SSH tunnel fallback if UDP is blocked.").small(true).dim(true).wrap(true)));
+                .child(div().pl(px(div_x)).mt(px(m::TIGHT - m::STACK)).child(note("Connects over post-quantum CNSA 2.0 QUIC with automatic SSH tunnel fallback if UDP is blocked.")))
+                // The agent forwarded, as Olo Rex Client gives a host it, in its words: what
+                // the box lets the host do under it, lined up with its label, and the trust
+                // caution, with its mark in the check box's column, as Preferences ▸ Rex has
+                // it. ("this host": under the host's own address and SSH key, "Sign in to
+                // other hosts" alone read as how the app signs in to it.)
+                .child(
+                    div()
+                        .pl(px(div_x))
+                        .pt(px(m::TIGHT))
+                        .flex()
+                        .flex_col()
+                        .gap(px(m::TIGHT))
+                        .child(CheckBox::new("Let this host sign in to other hosts with your SSH keys", ssh_keys).on_toggle(cx.msg_with(|on: &bool| ManageHostsMsg::EditSshKeys(*on))))
+                        .child(
+                            div()
+                                .pl(px(m::MARK_SIZE + m::MARK_GAP))
+                                .child(note("When on, git and ssh on this host can ask Passwords on this computer for your keys while connected, and Passwords asks you first.")),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_start()
+                                .gap(px(m::MARK_GAP))
+                                .child(olo_kit::widgets::caution_mark())
+                                .child(div().flex_1().min_w_0().child(note("Give your SSH keys only to a host you trust as much as this computer."))),
+                        ),
+                );
         }
 
         let mut col = div().w_full().flex().flex_col().gap(px(m::SECTION)).p(px(m::WINDOW_INSET)).child(host_box);
@@ -497,7 +531,7 @@ impl View for ManageHostsDialog {
                 self.edit_key_file.update(cx, |f, cx| f.set_text(&kf_val, cx));
                 self.pending_remove = None;
                 self.error = None;
-                self.mode = DialogMode::Edit { host_id: host.id, auth_kind };
+                self.mode = DialogMode::Edit { host_id: host.id, auth_kind, ssh_keys: host.ssh_keys };
                 self.edit_label.focus(cx);
                 cx.invalidate();
             }
@@ -519,12 +553,20 @@ impl View for ManageHostsDialog {
                     cx.invalidate();
                 }
             }
+            ManageHostsMsg::EditSshKeys(on) => {
+                if let DialogMode::Edit { ssh_keys, .. } = &mut self.mode {
+                    *ssh_keys = on;
+                    cx.invalidate();
+                }
+            }
             ManageHostsMsg::SaveEdit => {
-                let DialogMode::Edit { host_id, auth_kind } = self.mode.clone() else { return };
+                let DialogMode::Edit { host_id, auth_kind, ssh_keys } = self.mode.clone() else { return };
                 let label = self.edit_label.read(cx).text().trim().to_owned();
                 let address = self.edit_address.read(cx).text().trim().to_owned();
                 if address.is_empty() {
                     self.error = Some("Enter “local” or an SSH address such as olo-agent-armada@host.".into());
+                    // (The field the error is about takes the keyboard: after Save, none had it.)
+                    self.edit_address.focus(cx);
                     cx.invalidate();
                     return;
                 }
@@ -539,6 +581,7 @@ impl View for ManageHostsDialog {
                             let r = self.edit_op_ref.read(cx).text().trim().to_owned();
                             if !r.starts_with("op://") {
                                 self.error = Some("SSH key reference must start with op://.".into());
+                                self.edit_op_ref.focus(cx);
                                 cx.invalidate();
                                 return;
                             }
@@ -548,6 +591,7 @@ impl View for ManageHostsDialog {
                             let p = self.edit_key_file.read(cx).text().trim().to_owned();
                             if p.is_empty() {
                                 self.error = Some("Enter the path to your SSH private key file.".into());
+                                self.edit_key_file.focus(cx);
                                 cx.invalidate();
                                 return;
                             }
@@ -564,6 +608,7 @@ impl View for ManageHostsDialog {
                     h.address = address;
                     h.ssh_auth = ssh_auth;
                     h.ssh_key_op_ref = legacy_op;
+                    h.ssh_keys = ssh_keys;
                 }
                 self.error = None;
                 self.mode = DialogMode::List;
@@ -640,7 +685,7 @@ impl View for ManageHostsDialog {
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         let content = match self.mode.clone() {
             DialogMode::List => self.render_list_mode(cx),
-            DialogMode::Edit { auth_kind, .. } => self.render_edit_mode(auth_kind, cx),
+            DialogMode::Edit { auth_kind, ssh_keys, .. } => self.render_edit_mode(auth_kind, ssh_keys, cx),
         };
         crate::dialog_csd_wrap("Manage Hosts", "manage-hosts-border", content, cx)
     }

@@ -121,6 +121,9 @@ pub struct SetupRequest {
     pub allow_dedicated_sudo: bool,
     /// Operator identity saved into config and verified on connect.
     pub user: LocalUserConfig,
+    /// The entry's SSH keys permission ([`HostEntry::ssh_keys`]): kept when a host is set
+    /// up again, on for a new one.
+    pub ssh_keys: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1304,6 +1307,7 @@ pub fn execute_setup(
         socket_path: None,
         admin_address,
         setup_mode: Some(mode_tag),
+        ssh_keys: req.ssh_keys,
     };
 
     // Final end-to-end connection verification (Local socket, CNSA 2.0 QUIC, or SSH Tunnel fallback).
@@ -1349,7 +1353,7 @@ fn connect_runner(target: &SetupTarget, key_passphrase: Option<&str>) -> Result<
                 sudo_rejected: false,
                 completed_steps: Vec::new(),
             })?;
-            let (ssh, info) = rt.block_on(connect_and_auth_ssh(&user, &host, port, auth, key_passphrase)).map_err(|e| SetupFailure {
+            let (ssh, info) = rt.block_on(connect_and_auth_ssh(&user, &host, port, auth, key_passphrase, None)).map_err(|e| SetupFailure {
                 title: format!("Couldn’t Sign In to {user}@{host}"),
                 detail: format!("Verify the SSH address and that your SSH key (agent, op://, or key file) is authorized for this user. Nothing on {host} was changed."),
                 output: e,
@@ -2568,6 +2572,7 @@ mod tests {
             mode,
             allow_dedicated_sudo: false,
             user: LocalUserConfig { handle: "sam".into(), email: "sam@example.com".into(), display_name: "Sam".into() },
+            ssh_keys: false,
         }
     }
 
@@ -2845,6 +2850,7 @@ mod tests {
                 mode: SetupMode::DedicatedUser,
                 allow_dedicated_sudo: false,
                 user: LocalUserConfig { handle: "tester".into(), email: "tester@example.com".into(), display_name: "Tester".into() },
+                ssh_keys: false,
             }
         }
 
@@ -3042,6 +3048,88 @@ mod tests {
         assert!(screen.contains("before-42"), "the shell's screen was not kept across the update:\n{screen}");
         host.oa("send scratch shell 'echo after-$((40+3))'");
         assert!(shows(&host, "after-43"), "the shell's terminal is not read after the update");
+    }
+
+    /// `ssh` and `git` in an agent's terminal on a Fedora host: ssh reads its configuration
+    /// in the agent's sandbox (Fedora's `/etc/ssh/ssh_config.d` is root's, which is nobody's
+    /// in the sandbox's user namespace, and ssh refused it: "Bad owner or permissions", every
+    /// `git clone` over SSH failed), and the person's SSH keys reach it from Passwords on the
+    /// computer connected, said as this host's asking, while connected and allowed (they
+    /// never did: Ben, 2026-12-05, "ssh agent forwarding not working in the terminal?").
+    #[test]
+    #[ignore = "live: a Fedora host in a container (podman), set up over SSH"]
+    fn ssh_in_an_agents_terminal_reads_its_config_and_is_given_the_keys() {
+        use std::io::{BufRead as _, Write as _};
+        let host = TestHost::start("keys");
+        let done = host.set_up().unwrap_or_else(|f| panic!("setting the host up failed:\n{}", said(&f)));
+        // Passwords, the test's own (never the person's): one key, and who asked for it.
+        let public = std::fs::read_to_string(host.dir.join("key.pub")).unwrap();
+        let blob = public.split_whitespace().nth(1).unwrap().to_owned();
+        let socket = host.dir.join("passwords.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let asked_in = asked.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut line = String::new();
+                let _ = std::io::BufReader::new(&stream).read_line(&mut line);
+                if let Ok(olo_keychain::Request::SshKeysFor { ref origin }) = serde_json::from_str(&line) {
+                    asked_in.lock().unwrap().push(origin.clone());
+                    let keys = olo_keychain::Response::SshKeys { keys: vec![olo_keychain::SshKey { key: blob.clone(), comment: "armada-keys-test".into() }] };
+                    let _ = writeln!(&stream, "{}", serde_json::to_string(&keys).unwrap());
+                }
+            }
+        });
+        // SAFETY: set before the connection that reads it is made, and read by nothing else
+        // this test binary runs at the same time (the live tests are run one by one).
+        unsafe { std::env::set_var("OLO_KEYCHAIN_SOCKET", &socket) };
+        let entry = HostEntry { ssh_keys: true, ..done.host_entry.clone() };
+        let (conn, _) = crate::transport::ArmadaConn::connect(&entry, &host.request().user).unwrap_or_else(|e| panic!("no connection to the host: {e}"));
+        let link = "/home/olo-agent-armada/.local/state/olo-armada-keys/agent.sock";
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        while !host.sh(&format!("test -S {link}")).0 {
+            assert!(std::time::Instant::now() < deadline, "the host was not given the keys in 15 s");
+            std::thread::sleep(Duration::from_millis(200));
+        }
+
+        let (started, out) = host.oa("agent add scratch shell --cli command --cwd /home/olo-agent-armada --start");
+        assert!(started, "{out}");
+        let shows = |text: &str| {
+            let deadline = std::time::Instant::now() + Duration::from_secs(15);
+            loop {
+                let (_, screen) = host.oa("read scratch shell --lines 60");
+                if screen.contains(text) || std::time::Instant::now() > deadline {
+                    return (screen.contains(text), screen);
+                }
+                std::thread::sleep(Duration::from_millis(250));
+            }
+        };
+        // What ssh would use, read from its configuration in the sandbox: the agent the
+        // host was given, the shell having none of its own.
+        let agent_line = |n: u32| format!("send scratch shell 'echo \"agent-{n}:[$(ssh -G example.invalid | grep -i ^identityagent)]\"'");
+        host.oa(&agent_line(1));
+        let (read, screen) = shows(&format!("agent-1:[identityagent {link}]"));
+        assert!(read, "ssh in the agent's terminal didn't read its configuration as meant:\n{screen}");
+        // And that agent is Passwords' here, asked as this host.
+        host.oa(&format!("send scratch shell 'SSH_AUTH_SOCK={link} ssh-add -l; echo listed-$((40+2))'"));
+        let (listed, screen) = shows("listed-42");
+        assert!(listed && screen.contains("armada-keys-test"), "the agent's terminal wasn't given the person's keys:\n{screen}");
+        assert_eq!(asked.lock().unwrap().first().map(|o| o.host.clone()), Some(entry.label.clone()), "Passwords wasn't told which host asked");
+
+        // Taken back (Edit Host's choice turned off, the app connected again without it):
+        // the keys go with the connection that gave them, and ssh there is as it was.
+        drop(conn);
+        let entry = HostEntry { ssh_keys: false, ..entry };
+        let (conn, _) = crate::transport::ArmadaConn::connect(&entry, &host.request().user).unwrap_or_else(|e| panic!("no connection to the host: {e}"));
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        while host.sh(&format!("test -S {link}")).0 {
+            assert!(std::time::Instant::now() < deadline, "the keys stayed on the host after the connection that gave them ended");
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        host.oa(&agent_line(2));
+        let (plain, screen) = shows("agent-2:[]");
+        assert!(plain, "ssh on the host still names an agent the host wasn't given:\n{screen}");
+        drop(conn);
     }
 
     /// Removing Agent Armada from a host it was set up on, with an agent at work there,

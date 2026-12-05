@@ -2255,6 +2255,7 @@ impl ArmadaEngine {
             allow_sudo: stored.manifest.policy.allow_sudo,
             allow_token_pool: stored.manifest.policy.allow_token_pool && self.provider_pool_enabled(stored.manifest.cli),
             path_acl: effective_acl,
+            sandbox_dir: Some(self.state_dir.join("sandbox")),
         };
 
         let pty_tx = self.pty_forwarder(handle);

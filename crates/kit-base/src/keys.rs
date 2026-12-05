@@ -63,7 +63,7 @@ pub fn command_key() -> bool {
 }
 
 /// Whether this program is one of Olo's terminals to the keyboard
-/// ([`app_keys::OLO_TERMINALS`]: Terminal, Rex). The command key's
+/// ([`app_keys::OLO_TERMINALS`]: Terminal, Rex, Agent Armada). The command key's
 /// chords reach every window of such a program with a Shift app_server
 /// adds, its dialogs as well as its terminals: ⌘V is Ctrl+Shift+V there.
 pub fn terminal_app() -> bool {

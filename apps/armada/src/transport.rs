@@ -199,9 +199,16 @@ impl ArmadaConn {
             SshStdio { ssh: Arc<russh::client::Handle<SshClientHandler>>, user: UserIdentity, key_fp: Option<String> },
         }
 
+        // (Whose asking it is, as Passwords says it to the person: the host's name here
+        // and how it is reached.)
+        let keys_for = host.ssh_keys.then(|| olo_keychain::SshOrigin { host: host.label.clone(), address: host.address.clone() });
         let connected = rt.block_on(async {
-            let (handle, key_info) = connect_and_auth_ssh(&ssh_user, &ssh_host, ssh_port, &auth, None).await?;
+            let (handle, key_info) = connect_and_auth_ssh(&ssh_user, &ssh_host, ssh_port, &auth, None, keys_for.clone()).await?;
             let ssh = Arc::new(handle);
+            if keys_for.is_some() {
+                // (Its own task, on the connection's runtime: it ends with the connection.)
+                tokio::spawn(give_the_keys(ssh.clone(), host.label.clone()));
+            }
             // Try primary CNSA 2.0 QUIC bridge first; if UDP is firewalled or bound loopback-only
             // on a remote host, fall back transparently to SSH-multiplexed `stdio-bridge`.
             // (A host QUIC didn't reach a little while ago isn't tried again each time:
@@ -559,6 +566,10 @@ pub struct SshClientHandler {
     host: String,
     port: u16,
     unverified: Arc<std::sync::Mutex<Option<Unverified>>>,
+    /// Where the host may ask for the person's SSH keys ([`HostEntry::ssh_keys`]): whose
+    /// asking it is, as Passwords says it. None: what its SSH server opens for an agent
+    /// is refused.
+    keys_for: Option<Arc<olo_keychain::SshOrigin>>,
 }
 
 impl russh::client::Handler for SshClientHandler {
@@ -584,6 +595,106 @@ impl russh::client::Handler for SshClientHandler {
         *self.unverified.lock().unwrap_or_else(|e| e.into_inner()) = Some(found);
         Ok(false)
     }
+
+    /// A program on the host asks the agent forwarded ([`give_the_keys`]): answered by
+    /// Passwords here, which asks the person, where the host was given the keys; refused
+    /// otherwise (a server that opens one unasked).
+    async fn server_channel_open_agent_forward(
+        &mut self,
+        channel: russh::Channel<russh::client::Msg>,
+        reply: russh::client::ChannelOpenHandle,
+        _session: &mut russh::client::Session,
+    ) -> Result<(), Self::Error> {
+        match self.keys_for.clone() {
+            Some(origin) => {
+                reply.accept().await;
+                tokio::spawn(relay_agent(channel.into_stream(), origin));
+            }
+            None => reply.reject(russh::ChannelOpenFailure::AdministrativelyProhibited).await,
+        }
+        Ok(())
+    }
+}
+
+/// The most an agent's message may be (Rex's bound: OpenSSH's own is 256 KiB).
+const AGENT_MESSAGE_MOST: usize = 256 * 1024;
+
+/// What Armada's keys go by on a host: the link to the agent
+/// (`~/.local/state/olo-armada-keys/agent.sock`) and the file that tells `ssh` of it
+/// (`~/.ssh/olo-armada-keys.conf`), apart from Olo Rex Client's on an account both reach.
+const KEYS_NAME: &str = "olo-armada-keys";
+/// What that file says of itself.
+const KEYS_ABOUT: &str = "Olo Agent Armada: your SSH keys from Olo Passwords on the computer connected, while it is connected and allowed (Manage Hosts > Edit).";
+
+/// Gives the host the person's SSH keys while connected, as Olo Rex Client gives a host
+/// them: the agent forwarded on a channel kept open, and a link to it at a path that stays
+/// the same, which `ssh` and `git` there use, whatever started them (an agent's terminal,
+/// begun by the daemon, has no `SSH_AUTH_SOCK` of the connection's). What they ask is
+/// answered by Passwords here ([`SshClientHandler`]). (Not given: `git clone` over SSH in
+/// an agent's terminal was refused, the person's keys a click away. Ben, 2026-12-05: "ssh
+/// agent forwarding not working in the terminal?")
+async fn give_the_keys(ssh: Arc<russh::client::Handle<SshClientHandler>>, label: String) {
+    use russh::ChannelMsg;
+    let mut channel = match ssh.channel_open_session().await {
+        Ok(channel) => channel,
+        Err(e) => return tracing::warn!("{label}: no channel for the SSH keys: {e}"),
+    };
+    let script = olo_rex_client::ssh::agent_kept_for(KEYS_NAME, KEYS_ABOUT);
+    if let Err(e) = channel.agent_forward(false).await {
+        return tracing::warn!("{label}: asking to forward the SSH keys failed: {e}");
+    }
+    if let Err(e) = channel.exec(true, format!("sh -c '{}'", sh_escape(&script))).await {
+        return tracing::warn!("{label}: the SSH keys weren’t given: {e}");
+    }
+    let (mut said, mut given) = (Vec::new(), false);
+    // (Read to its end: the channel is kept, and with it the agent, while the connection is.)
+    while let Some(msg) = channel.wait().await {
+        match msg {
+            // (What the host said before the path, a login's banner, passed over.)
+            ChannelMsg::Data { data } if !given && said.len() < 4096 => {
+                said.extend_from_slice(&data);
+                if let Some(path) = String::from_utf8_lossy(&said).lines().find_map(|l| l.trim_end().strip_prefix(olo_rex_client::ssh::AGENT_SOCK_TAG).map(str::to_owned)) {
+                    tracing::info!("{label}: SSH keys given at {path}");
+                    given = true;
+                }
+            }
+            // (42: the connection has no agent, the server's choice.)
+            ChannelMsg::ExitStatus { exit_status: 42 } => return tracing::warn!("{label}: its SSH server doesn’t forward agents (AllowAgentForwarding)"),
+            ChannelMsg::ExitStatus { exit_status } => return tracing::warn!("{label}: giving the SSH keys ended with {exit_status}"),
+            ChannelMsg::Failure => return tracing::warn!("{label}: its SSH server doesn’t forward agents"),
+            _ => {}
+        }
+    }
+}
+
+/// A forwarded agent connection (a program on the host asks the agent): each message, its
+/// length and then it, answered by Passwords here, saying whose asking it is.
+async fn relay_agent(stream: impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin, origin: Arc<olo_keychain::SshOrigin>) {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let (mut from, mut to) = tokio::io::split(stream);
+    loop {
+        let mut len = [0u8; 4];
+        if from.read_exact(&mut len).await.is_err() {
+            return;
+        }
+        let len = u32::from_be_bytes(len) as usize;
+        if len == 0 || len > AGENT_MESSAGE_MOST {
+            return;
+        }
+        let mut message = vec![0u8; len];
+        if from.read_exact(&mut message).await.is_err() {
+            return;
+        }
+        let origin = origin.clone();
+        // (Passwords may ask the person: a worker's wait. A failure is a message of its own: one byte, 5.)
+        let answer =
+            tokio::task::spawn_blocking(move || olo_keychain::agent::answer(&message, Some(&origin), &|request| olo_keychain::call(&request).ok())).await.ok().flatten().unwrap_or_else(|| vec![5]);
+        let mut framed = (answer.len() as u32).to_be_bytes().to_vec();
+        framed.extend_from_slice(&answer);
+        if to.write_all(&framed).await.is_err() || to.flush().await.is_err() {
+            return;
+        }
+    }
 }
 
 /// Connect over native Rust SSH and authenticate using the configured [`SshAuth`].
@@ -593,10 +704,11 @@ pub async fn connect_and_auth_ssh(
     ssh_port: u16,
     auth: &SshAuth,
     key_passphrase: Option<&str>,
+    keys_for: Option<olo_keychain::SshOrigin>,
 ) -> Result<(russh::client::Handle<SshClientHandler>, AuthenticatedKeyInfo), String> {
     let ssh_cfg = russh::client::Config { inactivity_timeout: Some(Duration::from_secs(120)), keepalive_interval: Some(Duration::from_secs(20)), ..Default::default() };
     let unverified = Arc::new(std::sync::Mutex::new(None));
-    let handler = SshClientHandler { host: ssh_host.to_owned(), port: ssh_port, unverified: unverified.clone() };
+    let handler = SshClientHandler { host: ssh_host.to_owned(), port: ssh_port, unverified: unverified.clone(), keys_for: keys_for.map(Arc::new) };
     let mut handle = tokio::time::timeout(Duration::from_secs(15), russh::client::connect(Arc::new(ssh_cfg), (ssh_host, ssh_port), handler))
         .await
         .map_err(|_| format!("timed out connecting to SSH at {ssh_host}:{ssh_port}"))?

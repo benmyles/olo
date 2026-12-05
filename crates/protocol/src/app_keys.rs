@@ -51,7 +51,9 @@ const REX: Option<&str> = Some("olo.rex");
 /// (the kit's `MenuBar::raw`), and ⌘⌫, ⌘↑ and ⌘↓ are a shell's. Their
 /// keys are built on it: Rex was left out of the list, every command
 /// key's chord reached its pane as a Control one, and ⌘D was the end of
-/// the shell, not a split (2026-11-21).
+/// the shell, not a split (2026-11-21). Olo Agent Armada, whose agents'
+/// terminals are its window's heart, is one (Ben, 2026-12-05: its ⌘C and
+/// ⌘V reached the terminal as the program's Ctrl+C and Ctrl+V).
 ///
 /// **A terminal's window can't tell ⌘X from ⇧⌘X**: the Shift the command
 /// key brings and the person's own are one to it, and of two items with
@@ -60,7 +62,7 @@ const REX: Option<&str> = Some("olo.rex");
 /// only Undo is on); Rex's keys have none (the test below). Telling
 /// them apart is the keyboard path's to do, for both: docs/TODO.md,
 /// "The command key's Shift in a terminal".
-pub const OLO_TERMINALS: &[&str] = &["olo.terminal", "olo.rex"];
+pub const OLO_TERMINALS: &[&str] = &["olo.terminal", "olo.rex", "olo.armada"];
 const STYLED_EDIT: Option<&str> = Some("olo.styled-edit");
 const VIEWER: Option<&str> = Some("olo.viewer");
 const PASSWORDS: Option<&str> = Some("olo.passwords");
@@ -448,8 +450,18 @@ pub const APP_KEYS: &[AppKey] = &[
     k("pool.tab-accounts", Some("olo.pool"), "tab-accounts", "Accounts", &["Cmd+1"], &["Ctrl+1"], &["Alt+1"]),
     k("pool.tab-activity", Some("olo.pool"), "tab-activity", "Activity", &["Cmd+2"], &["Ctrl+2"], &["Alt+2"]),
     k("pool.tab-service", Some("olo.pool"), "tab-service", "Service", &["Cmd+3"], &["Ctrl+3"], &["Alt+3"]),
-    // (As a terminal's New Tab: Ctrl+T is the shell's own under the Windows keys.)
+    // Olo Agent Armada: its windows are a terminal's to the keyboard
+    // ([`OLO_TERMINALS`]), its keys Rex's and Terminal's for what they have
+    // too: Ctrl+Shift under the Windows keys, where Ctrl alone is the
+    // program's in the terminal (Ctrl+W a word gone, Ctrl+R its history).
     k("armada.new-terminal", Some("olo.armada"), "terminal.new", "New Terminal", &["Cmd+T"], &["Ctrl+Shift+T"], &["Alt+T"]),
+    k("armada.close", Some("olo.armada"), "close", "Close", &["Cmd+W"], &["Ctrl+Shift+W"], &["Alt+W"]),
+    k("armada.quit", Some("olo.armada"), "quit", "Quit", &["Cmd+Q"], &["Ctrl+Shift+Q"], &["Alt+Q"]),
+    k("armada.refresh", Some("olo.armada"), "refresh", "Refresh", &["Cmd+R"], &["Ctrl+Shift+R"], &["Alt+R"]),
+    k("armada.sidebar", Some("olo.armada"), "sidebar", "Show Sidebar", &["Alt+Cmd+S"], &["Ctrl+Shift+B"], &["Alt+S"]),
+    k("armada.copy", Some("olo.armada"), "terminal.copy", "Copy", &["Cmd+C"], &["Ctrl+Shift+C"], &["Alt+C"]),
+    k("armada.paste", Some("olo.armada"), "terminal.paste", "Paste", &["Cmd+V"], &["Ctrl+Shift+V"], &["Alt+V"]),
+    k("armada.select-all", Some("olo.armada"), "terminal.select_all", "Select All", &["Cmd+A"], &["Ctrl+Shift+A"], &["Alt+A"]),
     // (Its terminals' text, as Terminal's and Rex's: Ctrl with Shift under the Windows
     // keys, where Ctrl alone is the program's in the terminal.)
     k("armada.bigger", Some("olo.armada"), "term.bigger", "Bigger text", &["Cmd+Equal"], &["Ctrl+Shift+Equal"], &["Alt+Equal"]),
@@ -551,10 +563,10 @@ mod tests {
     use super::*;
 
     /// A terminal's window gets the command key's chords with Shift
-    /// whether Shift was pressed or not: no two of Rex's keys on a
-    /// profile may differ by that alone. (Terminal's own pairs, Undo and
-    /// Redo, Find Again and Find Previous, are known and listed here
-    /// until the keyboard path tells them apart.)
+    /// whether Shift was pressed or not: no two of Rex's (or Olo Agent
+    /// Armada's) keys on a profile may differ by that alone. (Terminal's
+    /// own pairs, Undo and Redo, Find Again and Find Previous, are known
+    /// and listed here until the keyboard path tells them apart.)
     #[test]
     fn a_terminals_keys_are_not_told_apart_by_shift_alone() {
         fn folded(chord: &str, command: &str) -> String {

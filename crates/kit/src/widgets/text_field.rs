@@ -659,6 +659,12 @@ impl TextField {
         self.paste_text(cx);
     }
 
+    /// Puts the selection on the clipboard (the app's own Copy: a menu's
+    /// whose commands are its own, as a terminal app's Edit menu is).
+    pub fn copy_to_clipboard(&mut self) {
+        self.copy();
+    }
+
     /// The clipboard's text put in, once it's read (on a worker:
     /// `clipboard::paste_item`, which sends it back).
     /// Puts what's on the clipboard in, in place of the selection (the
@@ -955,6 +961,10 @@ impl TextField {
             "backspace" | "shift-backspace" => self.backspace(cx),
             "delete" => self.delete(cx),
             "ctrl-backspace" | "alt-backspace" => self.delete_word_left(cx),
+            // (⌘⌫ in a terminal app: app_server gives every window of one the shell's
+            // Ctrl+U for it, the command key's Control with it. Not taken, ⌘⌫ did nothing
+            // in a field of Rex's, Terminal's or Olo Agent Armada's.)
+            "ctrl-u" if olo_kit_base::keys::terminal_app() && crate::keys::mac_command() => self.delete_word_left(cx),
             "ctrl-delete" => self.delete_word_right(cx),
             "left" => self.left(cx),
             "right" => self.right(cx),

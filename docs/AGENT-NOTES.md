@@ -6185,3 +6185,23 @@ above is of the days before). What met:
   `Request` variants' names. That is how a window asking on every push
   about another tree's agents was found and counted (40 requests for a
   pause and restore of three agents, 0 after).
+- **In an unprivileged bwrap, root's files are nobody's (2026-12-05).**
+  The sandbox's user namespace maps only the account, so a file of
+  root's shows as uid 65534, and a program that checks who owns what it
+  reads refuses it: ssh checks every file its configuration includes
+  (Fedora's `/etc/ssh/ssh_config.d/*.conf`, the crypto policy's file),
+  "Bad owner or permissions", and exits. Seen with `bwrap --dev-bind / /
+  -- ssh -G example.invalid` here. Armada's sandbox binds account-owned
+  copies over them (`armada-pty`'s `ssh_configs_for_sandbox`); anything
+  else of root's a sandboxed program checks the owner of will need the
+  same.
+- **A session left built in the tree takes back a release's data
+  (2026-12-05).** The session records the tree it was built from
+  (`share/olo/build-dir`) and, after an install, copied that tree's
+  icons and drawings over the install, removing drawings the tree
+  lacked. With a release installed over a build of an older commit
+  (Ben's `~/src/olo` was left on one), the release's new drawings went
+  (Olo Agent Armada's icon was the generic one). It now copies only
+  where the program installed is the tree's own build
+  (`upgrade::sync_data_after_install`). A generic icon after a release:
+  look for the drawing in `~/.local/share/olo/icons/svg` first.

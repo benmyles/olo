@@ -71,4 +71,4 @@ pub use text_view::{TextView, text_view};
 pub use thumbs::{Thumbnail, ThumbnailPicker};
 pub use timeline::Timeline;
 pub use toolbar::{TOOL, ToolBar};
-pub use views::{BBox, EmptyState, Separator, StringView, Tag, error_mark, heading, inline_error, separator, warning_mark};
+pub use views::{BBox, EmptyState, Separator, StringView, Tag, caution_mark, error_mark, heading, inline_error, separator, warning_mark};

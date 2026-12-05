@@ -326,6 +326,47 @@ pub fn warning_mark(g: &mut Painter, left: Pixels, baseline: Pixels) {
     style::fill_rect(g, Bounds::from_corners(at(sx, dot), at(sx + stem, (dot + stem).min(y1 - 1.0))), ink);
 }
 
+/// A caution under a choice: a 12-point amber triangle with a "!", for
+/// the check box column ([`m::MARK_SIZE`] wide), centred on the first
+/// line of a note in the small size beside it, so the warning's colour
+/// is on the mark and the words stay calm (Preferences ▸ Rex's "Give your
+/// SSH keys only to a host you trust…", and Olo Agent Armada's under Edit
+/// Host's SSH keys). Agents read the words beside it.
+pub fn caution_mark() -> Element {
+    let h = style::line_row(style::SMALL_SIZE);
+    canvas(move |g, b| {
+        let p = theme::palette();
+        let fill_ink = style::c(olo_theme::readable(p.warning, p.panel_background, 3.0));
+        let ex_ink = if p.mode == olo_theme::ThemeMode::Dark { style::c(p.document_background) } else { olo_interface::white() };
+        let base = style::baseline_at(g, b.center().y, style::SMALL_SIZE);
+        let cy = base - px(style::SMALL_SIZE * style::CAP_HEIGHT / 2.0) + px(1.0);
+        let cx = b.left() + px(m::MARK_SIZE / 2.0);
+        let mut tri = olo_interface::PathBuilder::fill();
+        tri.move_to(point(cx, cy - px(5.2)));
+        tri.line_to(point(cx + px(5.6), cy + px(4.6)));
+        tri.line_to(point(cx - px(5.6), cy + px(4.6)));
+        tri.close();
+        if let Ok(path) = tri.build() {
+            g.paint_path(path, fill_ink);
+        }
+        let s = g.scale_factor();
+        let sw = px((style::line_pixels(s) * 1.35) / s);
+        let mut bang = olo_interface::PathBuilder::stroke(sw);
+        bang.move_to(point(cx, cy - px(2.0)));
+        bang.line_to(point(cx, cy + px(1.2)));
+        if let Ok(path) = bang.build() {
+            g.paint_path(path, ex_ink);
+        }
+        let dot = style::snap_centred(g, point(cx, cy + px(2.9)), 1.4, 1.4);
+        style::fill_rect(g, dot, ex_ink);
+    })
+    .paint_key(style::key("caution-mark"))
+    .w(px(m::MARK_SIZE))
+    .h(px(h))
+    .flex_shrink_0()
+    .into_element()
+}
+
 /// A short tag in a pill, saying what kind a thing is (Olo Doctor's
 /// Critical, Problem, Recommended, Suggestion): bold, in the detail
 /// size, black or white on its colour (`fill`, from the palette's hues),

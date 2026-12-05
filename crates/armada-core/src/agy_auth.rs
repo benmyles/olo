@@ -195,6 +195,7 @@ impl AgyAuthManager {
             allow_sudo: false,
             allow_token_pool: false,
             path_acl: PathAcl::default(),
+            sandbox_dir: None,
         };
 
         let pty = PtySession::spawn("provider-auth".into(), login_id.clone(), &cfg, None).map_err(|e| format!("spawn {} sign-in: {e}", cli_display_name(cli)))?;
