@@ -462,6 +462,16 @@ something nobody here has is in "Blocked", with what it waits for.
     read), and an empty list still blinked (kept too). Each fix was seen
     again in pictures; the lints have 0 errors at every scale and in
     every tiling layout.
+  - [x] **Pushed and released** (2026-12-05): `v2026.12.05.2` (Chrome on
+    a server, the import's prompt, `oa screen fill`), then
+    `v2026.12.05.3` (typing drawn ahead at a shell's suggestion, in Rex's
+    terminals too; the Vault and its import after the four passes).
+    The second stopped once at its suite: a screen pane test waited the
+    pane's own half second for a worker on a machine with 108 of its 64
+    processors asked for by other work, and timed out with nothing
+    wrong (it waits a deadline of its own now, `f021d6175`). This host's
+    own services were left as they are both times
+    (`OLO_NO_HOST_UPGRADE=1`: the other agents' hold).
   - [ ] **The host wizard's busy bars move thirty times a second**, the
     Screens tab's and the import's four (that review's question). The
     kit's rule for a bar whose end isn't known is a timer "a few times a
