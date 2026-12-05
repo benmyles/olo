@@ -7341,6 +7341,7 @@ dependencies = [
  "base64 0.22.1",
  "image",
  "olo-armada-proto",
+ "olo-armadad-carried",
  "olo-crash",
  "olo-host-setup",
  "olo-kit",
@@ -7433,6 +7434,10 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
 ]
+
+[[package]]
+name = "olo-armadad-carried"
+version = "0.1.0"
 
 [[package]]
 name = "olo-bbr3"

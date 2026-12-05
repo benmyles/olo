@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-05
 
+### Agent Armada: the Fleet, seen from above
+
+*12:12* — The Status Board's Fleet was an isometric picture; Ben: 'it looks silly, just make it a 2d top-down type thing'. Now a flat chart seen from above: the lead's flagship ahead, the agents it started a column astern each; sails set and a wake while one works, furled at rest, faded when it has ended; an amber ring on what needs you and the chosen agent's blue ring outside it; a dashed tie from a ship to the one it waits on, stopping clear of that one's ring; the harbour at the left (vault, Token Pool, the jobs' crane, your flag on the quay); rows in a short or narrow window. Thirteen passes of visual review.
+
+![Agent Armada: the Fleet, seen from above](2026-12-05/121213-agent-armada-the-fleet-seen-from-above.png)
+
 ### Agent Armada: Rex's terminal
 
 *00:23* — An agent's terminal is drawn by Olo Rex Client's own pane (crates/rex-term, shared): Olo's terminal themes (View > Terminal), type-ahead over a slow link, selection, copy and paste, scrollback. A new shell's prompt is at the top: the host's terminal answers what a program asks of it.

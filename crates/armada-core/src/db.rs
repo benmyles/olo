@@ -203,38 +203,22 @@ impl Db {
     }
 
     pub fn save_agent(&self, agent: &StoredAgent) -> Result<(), DbError> {
-        let now = now_ms();
+        write_agent(&self.conn.lock().unwrap(), agent)
+    }
+
+    /// Reads an agent, has `change` change it and saves it, as one step: nothing else of
+    /// this daemon reads or writes the database in between. (A `get_agent`, work, then a
+    /// `save_agent` puts back whatever another thread saved of the agent meanwhile.)
+    pub fn update_agent(&self, tree_id: &str, handle: &str, change: impl FnOnce(&mut StoredAgent)) -> Result<StoredAgent, DbError> {
         let c = self.conn.lock().unwrap();
-        c.execute(
-            "UPDATE agents SET manifest_json=?1, state_json=?2, wait_state_json=?3, status_note=?4, lineage_json=?5, usage_json=?6, resources_json=?7, last_message=?8, updated_at=?9
-             WHERE tree_id=?10 AND handle=?11",
-            params![
-                serde_json::to_string(&agent.manifest)?,
-                serde_json::to_string(&agent.state)?,
-                serde_json::to_string(&agent.wait_state)?,
-                agent.status_note,
-                serde_json::to_string(&agent.lineage)?,
-                serde_json::to_string(&agent.usage)?,
-                serde_json::to_string(&agent.resources)?,
-                agent.last_message,
-                now,
-                agent.manifest.tree_id,
-                agent.manifest.handle,
-            ],
-        )?;
-        Ok(())
+        let mut agent = read_agent(&c, tree_id, handle)?;
+        change(&mut agent);
+        write_agent(&c, &agent)?;
+        Ok(agent)
     }
 
     pub fn get_agent(&self, tree_id: &str, handle: &str) -> Result<StoredAgent, DbError> {
-        let c = self.conn.lock().unwrap();
-        c.query_row(
-            "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at
-             FROM agents WHERE tree_id = ?1 AND handle = ?2 AND pruned = 0",
-            params![tree_id, handle],
-            row_to_stored_agent,
-        )
-        .optional()?
-        .ok_or_else(|| DbError::NotFound(format!("agent `{tree_id}/{handle}`")))
+        read_agent(&self.conn.lock().unwrap(), tree_id, handle)
     }
 
     /// Find an agent across all trees by live harness conversation/session ID (or prior lineage ID).
@@ -991,6 +975,38 @@ fn row_to_vault_grant(r: &rusqlite::Row<'_>) -> rusqlite::Result<VaultGrantInfo>
         note: r.get(9)?,
         synced_screens: Vec::new(),
     })
+}
+
+fn read_agent(c: &Connection, tree_id: &str, handle: &str) -> Result<StoredAgent, DbError> {
+    c.query_row(
+        "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at
+         FROM agents WHERE tree_id = ?1 AND handle = ?2 AND pruned = 0",
+        params![tree_id, handle],
+        row_to_stored_agent,
+    )
+    .optional()?
+    .ok_or_else(|| DbError::NotFound(format!("agent `{tree_id}/{handle}`")))
+}
+
+fn write_agent(c: &Connection, agent: &StoredAgent) -> Result<(), DbError> {
+    c.execute(
+        "UPDATE agents SET manifest_json=?1, state_json=?2, wait_state_json=?3, status_note=?4, lineage_json=?5, usage_json=?6, resources_json=?7, last_message=?8, updated_at=?9
+         WHERE tree_id=?10 AND handle=?11",
+        params![
+            serde_json::to_string(&agent.manifest)?,
+            serde_json::to_string(&agent.state)?,
+            serde_json::to_string(&agent.wait_state)?,
+            agent.status_note,
+            serde_json::to_string(&agent.lineage)?,
+            serde_json::to_string(&agent.usage)?,
+            serde_json::to_string(&agent.resources)?,
+            agent.last_message,
+            now_ms(),
+            agent.manifest.tree_id,
+            agent.manifest.handle,
+        ],
+    )?;
+    Ok(())
 }
 
 fn row_to_stored_agent(r: &rusqlite::Row<'_>) -> rusqlite::Result<StoredAgent> {

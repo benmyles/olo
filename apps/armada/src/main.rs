@@ -169,10 +169,15 @@ enum Msg {
     SelectShareTtl(usize),
     SelectFillVaultItem(usize),
     SelectFillVaultField(usize),
-    Connected(Result<ConnectedPayload, String>),
-    Refreshed(Result<FullSnapshot, String>),
+    // (Boxed, as the daemon's pushes below are: a whole snapshot of a host is over a
+    // kilobyte, and every message would be as large.)
+    Connected(Result<Box<ConnectedPayload>, String>),
+    Refreshed(Result<Box<FullSnapshot>, String>),
+    /// The daemon's status and its trees, asked again after an agent started or ended,
+    /// with the host they were asked of (its id).
+    StatusLoaded(Option<(Option<String>, DaemonStatus, Vec<TreeSummary>)>),
     ActionResult(Result<String, String>),
-    Push(ServerPush),
+    Push(Box<ServerPush>),
     /// The colours the terminal shown is drawn in, to tell its host.
     PtyColors {
         foreground: [u8; 3],
@@ -257,7 +262,14 @@ struct FullSnapshot {
     presence: Vec<PresenceEntry>,
     pins: Vec<olo_armada_proto::PinInfo>,
     active_tree: Option<String>,
+    /// The daemon's status as of this snapshot (how many agents are live on the host,
+    /// its version): none where it didn't say.
+    status: Option<DaemonStatus>,
 }
+
+/// The connection as Manage Hosts shows it: the host the app is on, the one it is
+/// connected to, whether it is connecting, and what stood in the way.
+type ConnectionSaid = (Option<String>, Option<String>, bool, Option<String>);
 
 struct ArmadaApp {
     standalone: bool,
@@ -334,6 +346,22 @@ struct ArmadaApp {
     pending_confirm: Option<ConfirmAction>,
     sheet_field_a: Child<TextField>,
     sheet_field_b: Child<TextField>,
+    /// Manage Hosts while it is open, and the connection's state as it was last told:
+    /// the host the app is on, the one connected, connecting or not, and the error.
+    hosts_dialog: Option<olo_kit::WindowHandle<ManageHostsDialog>>,
+    hosts_dialog_told: ConnectionSaid,
+    /// Whether each agent of the other trees was live when last heard of (by its id):
+    /// those aren't in `agents`, and a push about one is asked about (the status and the
+    /// trees' counts) only when it starts or ends, or is first heard of. Asked on every
+    /// push, it was two requests and a redraw every look of the daemon's watch, 0.6 s,
+    /// for each agent at work in another tree. Forgotten at each snapshot.
+    other_live: HashMap<String, bool>,
+    /// The status and the trees are being asked for, and are to be asked for once more
+    /// when that answer comes: an agent started or ended meanwhile. (One ask at a time:
+    /// two answers could come back in either order, the older last, and a restore of a
+    /// tree of 70 asked 70 times.)
+    status_asking: bool,
+    status_ask_again: bool,
 }
 
 impl ArmadaApp {
@@ -468,6 +496,11 @@ impl ArmadaApp {
             pending_confirm: None,
             sheet_field_a,
             sheet_field_b,
+            hosts_dialog: None,
+            hosts_dialog_told: ConnectionSaid::default(),
+            other_live: HashMap::new(),
+            status_asking: false,
+            status_ask_again: false,
         };
 
         let cli_args: Vec<String> = std::env::args().skip(1).collect();
@@ -495,6 +528,21 @@ impl ArmadaApp {
         }
         if let Some(arg_agent) = cli_args.windows(2).find(|w| w[0] == "--agent").map(|w| w[1].clone()) {
             app.selected_agent = Some(arg_agent);
+        }
+        // (A dialog opened as the app starts: `--open hosts`, `setup` or `deprovision`. For
+        // the layout lint, which looks at the windows an app starts with and can't press its
+        // way to one: Manage Hosts' row of buttons ran out of its window for a release,
+        // unseen.)
+        if let Some(dialog) = cli_args.windows(2).find(|w| w[0] == "--open").map(|w| w[1].as_str()) {
+            let open = match dialog {
+                "hosts" => Some(Msg::OpenManageHosts),
+                "setup" => Some(Msg::OpenSetupWizard(false)),
+                "deprovision" => Some(Msg::OpenDeprovisionWizard),
+                _ => None,
+            };
+            if let Some(open) = open {
+                cx.messenger().send(open);
+            }
         }
 
         let target_host = saved.and_then(|s| s.host_id).or_else(|| app.config.active_host_id.clone()).or_else(|| app.config.hosts.first().map(|h| h.id.clone()));
@@ -549,6 +597,11 @@ impl ArmadaApp {
 
     fn connect_host(&mut self, host_id: &str, cx: &mut Cx<Self>) {
         let Some(host) = self.config.hosts.iter().find(|h| h.id == host_id).cloned() else { return };
+        // (What passed on another host isn't this one's, whatever its trees are named; a
+        // reconnection to the same host keeps it.)
+        if self.config.active_host_id.as_deref() != Some(host.id.as_str()) {
+            self.board_pane.fleet.tree_changed();
+        }
         self.config.active_host_id = Some(host.id.clone());
         let _ = save_config(&self.config);
         self.connecting = true;
@@ -558,7 +611,7 @@ impl ArmadaApp {
         let hid = host.id.clone();
 
         cx.work(
-            move || -> Result<ConnectedPayload, String> {
+            move || -> Result<Box<ConnectedPayload>, String> {
                 let (conn, hello) = ArmadaConn::connect(&host, &user)?;
                 let conn = Arc::new(conn);
                 let (status, profile) = match hello {
@@ -567,7 +620,7 @@ impl ArmadaApp {
                 };
                 let snapshot = fetch_snapshot(&conn, active_tree.or(profile.active_tree.clone()))?;
                 let daemon_behind = crate::host_setup::daemon_is_behind(&status);
-                Ok(ConnectedPayload { host_id: hid, conn, status, daemon_behind, profile, snapshot })
+                Ok(Box::new(ConnectedPayload { host_id: hid, conn, status, daemon_behind, profile, snapshot }))
             },
             Msg::Connected,
         );
@@ -575,7 +628,6 @@ impl ArmadaApp {
     }
 
     fn refresh_live(&mut self, cx: &mut Cx<Self>) {
-        {}
         let Some(conn) = self.conn.clone() else {
             if let Some(hid) = self.config.active_host_id.clone() {
                 self.connect_host(&hid, cx);
@@ -583,13 +635,48 @@ impl ArmadaApp {
             return;
         };
         let tree = self.active_tree.clone();
-        cx.work(move || fetch_snapshot(&conn, tree), Msg::Refreshed);
+        cx.work(move || fetch_snapshot(&conn, tree).map(Box::new), Msg::Refreshed);
+    }
+
+    /// Asks the daemon its status and its trees again, off the UI thread: the status
+    /// line's count of live agents is the host's, and was the one read when the app
+    /// connected ("0 live" beside an agent at work); so were the tree picker's ("big
+    /// (0/70)" over an agent at work).
+    fn ask_status(&mut self, cx: &mut Cx<Self>) {
+        let Some(conn) = self.conn.clone() else { return };
+        if self.status_asking {
+            self.status_ask_again = true;
+            return;
+        }
+        self.status_asking = true;
+        let host = self.connected_host_id.clone();
+        cx.work(
+            move || match (conn.call(Request::DaemonStatus), conn.call(Request::TreeList)) {
+                (Ok(ResponseData::DaemonStatus(status)), Ok(ResponseData::Trees(trees))) => Some((host, status, trees)),
+                _ => None,
+            },
+            Msg::StatusLoaded,
+        );
+    }
+
+    /// Shows another tree, or the same: what the Fleet listed and drew as passing was
+    /// the last tree's (its messages were listed under a tree with none of its agents).
+    /// Every change of the tree shown goes through here.
+    fn set_active_tree(&mut self, tree: Option<String>) {
+        if self.active_tree != tree {
+            self.board_pane.fleet.tree_changed();
+        }
+        self.active_tree = tree;
     }
 
     fn apply_snapshot(&mut self, snap: FullSnapshot, cx: &mut Cx<Self>) {
+        if snap.status.is_some() {
+            self.status = snap.status;
+        }
         self.trees = snap.trees;
-        self.active_tree = snap.active_tree;
+        self.set_active_tree(snap.active_tree);
         self.agents = snap.agents;
+        self.other_live.clear();
         self.board = snap.board;
         self.jobs = snap.jobs;
         self.slots = snap.slots;
@@ -638,7 +725,8 @@ impl ArmadaApp {
             by_parent.entry(parent_key).or_default().push(a.clone());
         }
         for list in by_parent.values_mut() {
-            list.sort_by(|a, b| agent_priority(&a.state).cmp(&agent_priority(&b.state)).then_with(|| a.handle.cmp(&b.handle)));
+            // (Names in natural order, as everywhere in Olo: w2 before w10.)
+            list.sort_by(|a, b| agent_priority(&a.state).cmp(&agent_priority(&b.state)).then_with(|| olo_kit_base::files::natural_cmp(&a.handle, &b.handle)));
         }
         fn walk(parent: Option<String>, depth: usize, map: &HashMap<Option<String>, Vec<AgentView>>, out: &mut Vec<(AgentView, usize)>) {
             if let Some(children) = map.get(&parent) {
@@ -662,7 +750,8 @@ impl ArmadaApp {
         let Some(agent) = self.current_agent() else {
             self.terminal.update(cx, |t, cx| {
                 t.set_read_only_fork(false, cx);
-                t.load_content(b"No agent selected.\r\n", cx);
+                // (A notice, not a shell: no cursor under it.)
+                t.load_content(b"No agent selected.\r\n\x1b[?25l", cx);
             });
             return;
         };
@@ -676,13 +765,23 @@ impl ArmadaApp {
             // (The host's terminal is made the size of this view; before the view has been
             // laid out it is left as it is, and the view's first layout says its size.)
             let (cols, rows) = self.terminal.read(cx).grid().unwrap_or((0, 0));
+            let live = agent.state.is_live();
             cx.work(
                 move || match conn.call(Request::PtyAttach { tree_id: tree_id.clone(), handle: handle.clone(), cols, rows }) {
                     Ok(ResponseData::PtyAttached { snapshot, .. }) => {
-                        messenger.send(Msg::Push(ServerPush::PtySnapshot { tree_id, handle, snapshot }));
+                        messenger.send(Msg::Push(Box::new(ServerPush::PtySnapshot { tree_id, handle, snapshot })));
                         Ok(String::new())
                     }
                     Ok(_) => Ok(String::new()),
+                    // (One that has never run, or whose terminal went with a restart of its
+                    // host, has no screen to show: said where its screen would be. It was
+                    // the daemon's "agent `big/w1` has no live PTY", in red in the status
+                    // line, for choosing a tree whose first agent wasn't running.)
+                    Err(_) if !live => {
+                        let said = format!("{handle} isn't running. Start it to see its terminal.\r\n\x1b[?25l");
+                        messenger.send(Msg::Push(Box::new(ServerPush::PtySnapshot { tree_id, handle, snapshot: said.into_bytes() })));
+                        Ok(String::new())
+                    }
                     Err(e) => Err(e),
                 },
                 Msg::ActionResult,
@@ -721,7 +820,7 @@ impl ArmadaApp {
             move || {
                 conn.call(req)?;
                 if let Ok(snap) = fetch_snapshot(&conn, tree) {
-                    messenger.send(Msg::Refreshed(Ok(snap)));
+                    messenger.send(Msg::Refreshed(Ok(Box::new(snap))));
                 }
                 Ok(ok_msg)
             },
@@ -1034,21 +1133,22 @@ impl ArmadaApp {
         // (A shell, not an agent: it has a folder, and none of an agent's model, effort,
         // context, permissions or messages.)
         let is_shell = agent.cli == CliKind::Command;
+        let is_running = agent.has_pty && !matches!(agent.state, AgentState::Stopped | AgentState::Done | AgentState::Exited { .. });
+        // (Its CPU while it runs: "0% CPU" beside Start read as a program idling.)
+        let cpu = if is_running { format!(" · {:.0}% CPU", agent.resources.cpu_pct) } else { String::new() };
         let meta = if is_shell {
-            format!("{} · {:.0}% CPU{}", agent.cwd, agent.resources.cpu_pct, agent.owner_label.as_deref().map(|o| format!(" · {o}")).unwrap_or_default())
+            format!("{}{cpu}{}", agent.cwd, agent.owner_label.as_deref().map(|o| format!(" · {o}")).unwrap_or_default())
         } else {
             format!(
-                "{} · {} effort · session {} · {:.0}% ctx · {:.0}% CPU{}",
+                "{} · {} effort · session {} · {:.0}% ctx{cpu}{}",
                 agent.model.as_deref().unwrap_or("default"),
                 effort_str,
                 session_short,
                 agent.usage.context_pct,
-                agent.resources.cpu_pct,
                 agent.owner_label.as_deref().map(|o| format!(" · {o}")).unwrap_or_default(),
             )
         };
 
-        let is_running = agent.has_pty && !matches!(agent.state, AgentState::Stopped | AgentState::Done | AgentState::Exited { .. });
         let has_alert = agent.lineage.read_only_fork || matches!(agent.state, AgentState::WaitingApproval(_));
         // Fold header by HEIGHT as well as WIDTH so horizontal-third and short horizontal-half tiles
         // always keep ample readable terminal rows (even when an approval or fork alert is open).
@@ -1542,7 +1642,159 @@ impl View for ArmadaApp {
         true
     }
 
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        let win_w = f32::from(cx.viewport_size().width).max(MIN_WIDTH);
+        let win_h = f32::from(cx.viewport_size().height).max(MIN_HEIGHT);
+        let menu_bar = MenuBar::of(self, cx, Self::menus);
+
+        // Tabs mark ONLY what needs the person: small amber counts on Agent and Providers;
+        // Providers badge counts BOTH warning providers and warning/error pool accounts so it matches what's shown!
+        let agent_attention_cnt = self.agents.iter().filter(|a| a.state.needs_attention()).count();
+        // (What needs the person on the Providers tab: a program a live agent runs, or one
+        // the host has, that can't sign in; an account of the pool's that is signed out or
+        // nearly out. A program the host doesn't have is no fault to count.)
+        let prov_warn_cnt = self
+            .providers
+            .iter()
+            .filter(|prov| {
+                let retrying = self.agents.iter().any(|a| a.cli == prov.cli && matches!(a.state, AgentState::ProviderCapacity { .. } | AgentState::QuotaExhausted { .. }));
+                let no_pool_account = prov.use_token_pool && !self.pool.accounts.iter().any(|a| a.enabled && pool_serves_cli(&a.provider, prov.cli));
+                retrying || (prov.cli_available && prov.cli != CliKind::Pi && ((!prov.use_token_pool && !prov.direct_signed_in) || no_pool_account))
+            })
+            .count();
+        let pool_acc_warn_cnt = self.pool.accounts.iter().filter(|a| a.enabled && (a.status == "signed out" || a.status == "limited" || a.quota_remaining_pct.is_some_and(|q| q <= 25.0))).count();
+        let providers_badge_cnt = prov_warn_cnt + pool_acc_warn_cnt;
+        let tab_badges = vec![
+            (agent_attention_cnt > 0).then(|| (SharedString::from(agent_attention_cnt.to_string()), AMBER_WARN)),
+            None,
+            None,
+            None,
+            (providers_badge_cnt > 0).then(|| (SharedString::from(providers_badge_cnt.to_string()), AMBER_WARN)),
+            None,
+        ];
+
+        let panes = self.side_pane.panes(win_w, REST_MIN);
+        let rest_w = match panes {
+            Panes::Both(sw) => (win_w - sw - 2.0 * m::WINDOW_INSET - 8.0).max(260.0),
+            _ => (win_w - 2.0 * m::WINDOW_INSET - 8.0).max(260.0),
+        };
+
+        let show_status_bar = win_h >= 270.0;
+        let tight_v = win_h < 270.0;
+        // (Six tabs' names need about 430 points; in less (a third of the smallest screen's
+        // width) the widest were cut short, "Provi…", "Scre…". There the tabs fold into a
+        // pop-up over the page, which names where the window is and has the others.)
+        let folded = rest_w < 435.0;
+        self.tabs_folded = folded;
+        // (Over the page: the menu bar, the status line, the room round the tabs, and the
+        // tabs' strip with their panel's insets; folded, the pop-up's row in their place.)
+        let chrome_h = 24.0 + if show_status_bar { 22.0 } else { 0.0 } + if tight_v { 8.0 } else { 2.0 * m::SPACING - 8.0 } + if folded { m::CONTROL_HEIGHT + m::STACK + 8.0 } else { 46.0 };
+        let tab_h = (win_h - chrome_h).max(120.0);
+        // (A page is told its tab view's width, of which the panel's insets take 16; with
+        // no panel it has those too.)
+        let rest_w = if folded { rest_w + 16.0 } else { rest_w };
+        let active_page = if self.is_disconnected() {
+            self.build_disconnected_alert(cx)
+        } else {
+            match self.tab {
+                MainTab::Agent => self.build_agent_tab(cx, rest_w, tab_h),
+                MainTab::Board => self.build_board_tab(cx, rest_w, tab_h),
+                MainTab::Pins => self.build_pins_tab(cx, rest_w, tab_h),
+                MainTab::Vault => self.build_vault_tab(cx, rest_w, tab_h),
+                MainTab::TokenPool => self.build_providers_tab(cx, rest_w, tab_h),
+                MainTab::Screens => self.build_screens_tab(cx, rest_w, tab_h),
+            }
+        };
+
+        let tab_labels: Vec<SharedString> = if rest_w >= 680.0 {
+            ["Agent", "Status Board", "Agent Pins", "Vault", "Providers", "Agent Screens"].map(SharedString::from).to_vec()
+        } else {
+            ["Agent", "Board", "Pins", "Vault", "Providers", "Screens"].map(SharedString::from).to_vec()
+        };
+
+        let right_workspace = div().flex_1().min_w_0().h_full().px(px(m::SPACING)).py(px(if tight_v { 4.0 } else { m::SPACING }));
+        let right_workspace = if folded {
+            // (What needs the person is said in the pop-up too: "Providers (3)".)
+            let names: Vec<SharedString> = ["Agent", "Status Board", "Agent Pins", "Vault", "Providers", "Agent Screens"]
+                .iter()
+                .zip(&tab_badges)
+                .map(|(name, badge)| match badge {
+                    Some((count, _)) => SharedString::from(format!("{} ({count})", olo_kit::words::tr(name))),
+                    None => SharedString::from(*name),
+                })
+                .collect();
+            let mut head = div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().flex_shrink_0();
+            if self.side_pane.alone() {
+                head = head.child(ArrowButton::back("Show Agent Tree").on_click(cx.msg(Msg::ShowSidebar)));
+            }
+            head = head.child(MenuField::new("armada-section", names, self.tab.index()).name("Section").on_change(cx.msg_with(|i: &usize| Msg::SelectTab(*i))));
+            right_workspace.flex().flex_col().gap(px(m::STACK)).child(head).child(div().flex_1().min_h_0().w_full().child(active_page))
+        } else {
+            right_workspace.child(TabView::new("armada-tabs", tab_labels, self.tab.index()).on_select(cx.msg_with(|i: &usize| Msg::SelectTab(*i))).badges(tab_badges).child(active_page))
+        };
+
+        let main_row: Element = match panes {
+            Panes::Both(sw) => {
+                let sidebar = div().w(px(sw)).flex_shrink_0().h_full().child(self.build_sidebar(cx, sw, tight_v));
+                let divider = side_divider_within(&self.side_pane, sw, "Agent Tree Sidebar", cx.msg(Msg::PaneMoved));
+                div().relative().flex_1().min_h_0().w_full().flex().flex_row().child(sidebar).child(right_workspace).child(divider).into_element()
+            }
+            Panes::Pane => div().flex_1().min_h_0().w_full().child(self.build_sidebar(cx, win_w, tight_v)).into_element(),
+            Panes::Rest => div().flex_1().min_h_0().w_full().flex().flex_row().child(right_workspace).into_element(),
+        };
+
+        // Full-width compact BeOS status strip (22pt); omitted on ultra-short horizontal thirds (<270pt)
+        // so 1280×800 horizontal-third tiles keep full readable terminal rows even with alerts open.
+        let status_bar = show_status_bar.then(|| self.build_bottom_status_bar(win_w));
+
+        let mut root = div().relative().flex().flex_col().size_full();
+        if self.standalone_csd {
+            root = root.child(build_standalone_csd_bar_titled("Olo Agent Armada", cx));
+        }
+        root = root.child(menu_bar).child(main_row).children(status_bar);
+        if self.standalone_csd {
+            root = root.child(
+                canvas(|g, b| {
+                    let p = theme::palette();
+                    let border = style::c(olo_theme::mix(p.panel_background, p.panel_text, 0.24));
+                    style::frame_rect(g, style::snap(g, b), border);
+                })
+                .paint_key(style::key("standalone-csd-frame"))
+                .absolute()
+                .inset_0(),
+            );
+        }
+        root.into_element()
+    }
+
     fn message(&mut self, msg: Msg, cx: &mut Cx<Self>) {
+        self.handle(msg, cx);
+        self.tell_hosts_dialog();
+    }
+}
+
+impl ArmadaApp {
+    fn connection_said(&self) -> ConnectionSaid {
+        (self.config.active_host_id.clone(), if self.conn.is_some() { self.connected_host_id.clone() } else { None }, self.connecting, self.connection_error.clone())
+    }
+
+    /// Tells Manage Hosts, while it is open, when the connection is another than it was
+    /// last told: after every message, since a dozen of them change it.
+    fn tell_hosts_dialog(&mut self) {
+        let Some(dialog) = &self.hosts_dialog else { return };
+        if !dialog.is_open() {
+            self.hosts_dialog = None;
+            return;
+        }
+        let now = self.connection_said();
+        if now != self.hosts_dialog_told {
+            self.hosts_dialog_told = now.clone();
+            let (active, connected, connecting, error) = now;
+            dialog.update(move |dialog, cx| dialog.connection_changed(active, connected, connecting, error, cx));
+        }
+    }
+
+    fn handle(&mut self, msg: Msg, cx: &mut Cx<Self>) {
         match msg {
             Msg::SelectHost(i) => {
                 if let Some(h) = self.config.hosts.get(i).cloned() {
@@ -1553,7 +1805,7 @@ impl View for ArmadaApp {
             }
             Msg::SelectTree(i) => {
                 if let Some(t) = self.trees.get(i).cloned() {
-                    self.active_tree = Some(t.tree_id);
+                    self.set_active_tree(Some(t.tree_id));
                     self.persist_profile();
                     self.refresh_live(cx);
                 }
@@ -1590,7 +1842,8 @@ impl View for ArmadaApp {
                 let connection_error = self.connection_error.clone();
                 let user = self.config.user.clone();
                 let messenger = cx.messenger();
-                ManageHostsDialog::open(
+                self.hosts_dialog_told = self.connection_said();
+                self.hosts_dialog = Some(ManageHostsDialog::open(
                     hosts,
                     active_id,
                     connected_id,
@@ -1600,7 +1853,7 @@ impl View for ArmadaApp {
                     Arc::new(move |hosts, active, u, reconnect| {
                         messenger.send(Msg::HostsUpdated(hosts, active, u, reconnect));
                     }),
-                );
+                ));
             }
             Msg::OpenSetupWizard(default_local) => {
                 let user = self.config.user.clone();
@@ -1777,7 +2030,7 @@ impl View for ArmadaApp {
                 self.selected_agent = Some(handle.clone());
                 self.toast = Some((format!("Launched lead agent {handle}{full_s}."), false));
                 // (Its tree is the one to show: the host's first, or another than was showing.)
-                self.active_tree = Some(view.tree_id.clone());
+                self.set_active_tree(Some(view.tree_id.clone()));
                 self.persist_profile();
                 self.agents.retain(|a| a.handle != handle);
                 self.agents.insert(0, *view);
@@ -1828,7 +2081,7 @@ impl View for ArmadaApp {
             }
             Msg::TerminalOpened(Ok(view)) => {
                 self.selected_agent = Some(view.handle.clone());
-                self.active_tree = Some(view.tree_id.clone());
+                self.set_active_tree(Some(view.tree_id.clone()));
                 self.persist_profile();
                 self.tab = MainTab::Agent;
                 self.agents.retain(|a| !(a.tree_id == view.tree_id && a.handle == view.handle));
@@ -1965,7 +2218,12 @@ impl View for ArmadaApp {
                 self.connecting = false;
                 match res {
                     Ok(payload) => {
+                        let payload = *payload;
                         self.connected_host_id = Some(payload.host_id);
+                        // (Its snapshot has the counts; an ask of the last connection's
+                        // is no reason to wait.)
+                        self.status_asking = false;
+                        self.status_ask_again = false;
                         // (The host's screens are asked for again, over this connection.)
                         self.screens_pane.reconnected();
                         self.status = Some(payload.status);
@@ -1976,7 +2234,7 @@ impl View for ArmadaApp {
                         let which = Arc::as_ptr(&payload.conn) as usize;
                         payload.conn.spawn_push_listener(
                             move |push| {
-                                messenger.send(Msg::Push(push));
+                                messenger.send(Msg::Push(Box::new(push)));
                             },
                             move || {
                                 ended.send(Msg::PushEnded(which));
@@ -2061,8 +2319,24 @@ impl View for ArmadaApp {
                     self.connect_host(&hid, cx);
                 }
             }
+            Msg::StatusLoaded(loaded) => {
+                self.status_asking = false;
+                // (Of the host connected now: a reply slower than a switch to another
+                // host put that one's trees in this one's picker.)
+                if let Some((host, status, trees)) = loaded
+                    && self.conn.is_some()
+                    && host == self.connected_host_id
+                {
+                    self.status = Some(status);
+                    self.trees = trees;
+                    cx.invalidate();
+                }
+                if std::mem::take(&mut self.status_ask_again) {
+                    self.ask_status(cx);
+                }
+            }
             Msg::Refreshed(res) => match res {
-                Ok(snap) => self.apply_snapshot(snap, cx),
+                Ok(snap) => self.apply_snapshot(*snap, cx),
                 Err(e) => {
                     self.toast = Some((e, true));
                     cx.invalidate();
@@ -2080,7 +2354,7 @@ impl View for ArmadaApp {
                     cx.invalidate();
                 }
             },
-            Msg::Push(push) => match push {
+            Msg::Push(push) => match *push {
                 // (Of the agent shown, by its tree too: two trees may each have a "lead".)
                 ServerPush::PtyOutput { tree_id, handle, bytes } => {
                     if self.selected_agent.as_deref() == Some(handle.as_str()) && self.active_tree.as_deref() == Some(tree_id.as_str()) {
@@ -2093,19 +2367,52 @@ impl View for ArmadaApp {
                     }
                 }
                 ServerPush::AgentUpdated(view) => {
+                    // (One that started or ended changes how many are live on the host and
+                    // in its tree, which the status line and the tree picker say: the
+                    // daemon is asked again.)
+                    let shown = self.agents.iter().find(|a| a.agent_id == view.agent_id).map(|a| a.state.is_live());
+                    let was_live = shown.or_else(|| self.other_live.get(&view.agent_id).copied());
+                    if was_live != Some(view.state.is_live()) {
+                        self.ask_status(cx);
+                    }
+                    if shown.is_none() && self.active_tree.as_deref() != Some(view.tree_id.as_str()) {
+                        self.other_live.insert(view.agent_id.clone(), view.state.is_live());
+                    }
                     // (A terminal whose shell has ended is gone from its tree, on the host
-                    // and here: what is shown moves on to what is beside it.)
+                    // and here: what is shown moves on to the first of its tree left.)
                     if view.role.as_deref() == Some(TERMINAL_ROLE) && !view.state.is_live() {
-                        let was_shown = self.selected_agent.as_deref() == Some(view.handle.as_str());
+                        // (By its tree too: every tree's first terminal is "term-1", and one
+                        // ending in another tree put "No agent selected." in place of this one.)
+                        let was_shown = self.selected_agent.as_deref() == Some(view.handle.as_str()) && self.active_tree.as_deref() == Some(view.tree_id.as_str());
                         self.agents.retain(|a| a.agent_id != view.agent_id);
                         if was_shown {
                             self.selected_agent = self.agents.iter().find(|a| a.tree_id == view.tree_id).map(|a| a.handle.clone());
                             self.sync_terminal_for_selected(cx);
                         }
                     } else if let Some(existing) = self.agents.iter_mut().find(|a| a.agent_id == view.agent_id) {
+                        // (The one shown started from elsewhere, by `oa`, its lead or another
+                        // desktop: its terminal is attached, where it said it wasn't running.)
+                        let started_shown = was_live == Some(false)
+                            && view.state.is_live()
+                            && self.selected_agent.as_deref() == Some(view.handle.as_str())
+                            && self.active_tree.as_deref() == Some(view.tree_id.as_str());
                         *existing = view;
-                    } else {
+                        if started_shown {
+                            self.sync_terminal_for_selected(cx);
+                        }
+                    } else if self.active_tree.as_deref() == Some(view.tree_id.as_str()) {
                         self.agents.push(view);
+                    } else {
+                        // (One of a tree this window doesn't list yet: the trees are asked
+                        // for again. An agent of another tree was put in the list shown:
+                        // agents started elsewhere sailed in this tree's fleet.)
+                        if !self.trees.iter().any(|t| t.tree_id == view.tree_id) {
+                            self.refresh_live(cx);
+                        }
+                        // (Nothing drawn is another tree's: its counts come with the status,
+                        // which redraws. Drawn again, the window was built anew each look of
+                        // the daemon's watch for each agent at work in another tree.)
+                        return;
                     }
                     cx.invalidate();
                 }
@@ -2416,131 +2723,6 @@ impl View for ArmadaApp {
                 }
             }
         }
-    }
-
-    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
-        let win_w = f32::from(cx.viewport_size().width).max(MIN_WIDTH);
-        let win_h = f32::from(cx.viewport_size().height).max(MIN_HEIGHT);
-        let menu_bar = MenuBar::of(self, cx, Self::menus);
-
-        // Tabs mark ONLY what needs the person: small amber counts on Agent and Providers;
-        // Providers badge counts BOTH warning providers and warning/error pool accounts so it matches what's shown!
-        let agent_attention_cnt = self.agents.iter().filter(|a| a.state.needs_attention()).count();
-        // (What needs the person on the Providers tab: a program a live agent runs, or one
-        // the host has, that can't sign in; an account of the pool's that is signed out or
-        // nearly out. A program the host doesn't have is no fault to count.)
-        let prov_warn_cnt = self
-            .providers
-            .iter()
-            .filter(|prov| {
-                let retrying = self.agents.iter().any(|a| a.cli == prov.cli && matches!(a.state, AgentState::ProviderCapacity { .. } | AgentState::QuotaExhausted { .. }));
-                let no_pool_account = prov.use_token_pool && !self.pool.accounts.iter().any(|a| a.enabled && pool_serves_cli(&a.provider, prov.cli));
-                retrying || (prov.cli_available && prov.cli != CliKind::Pi && ((!prov.use_token_pool && !prov.direct_signed_in) || no_pool_account))
-            })
-            .count();
-        let pool_acc_warn_cnt = self.pool.accounts.iter().filter(|a| a.enabled && (a.status == "signed out" || a.status == "limited" || a.quota_remaining_pct.is_some_and(|q| q <= 25.0))).count();
-        let providers_badge_cnt = prov_warn_cnt + pool_acc_warn_cnt;
-        let tab_badges = vec![
-            (agent_attention_cnt > 0).then(|| (SharedString::from(agent_attention_cnt.to_string()), AMBER_WARN)),
-            None,
-            None,
-            None,
-            (providers_badge_cnt > 0).then(|| (SharedString::from(providers_badge_cnt.to_string()), AMBER_WARN)),
-            None,
-        ];
-
-        let panes = self.side_pane.panes(win_w, REST_MIN);
-        let rest_w = match panes {
-            Panes::Both(sw) => (win_w - sw - 2.0 * m::WINDOW_INSET - 8.0).max(260.0),
-            _ => (win_w - 2.0 * m::WINDOW_INSET - 8.0).max(260.0),
-        };
-
-        let show_status_bar = win_h >= 270.0;
-        let tight_v = win_h < 270.0;
-        // (Six tabs' names need about 430 points; in less (a third of the smallest screen's
-        // width) the widest were cut short, "Provi…", "Scre…". There the tabs fold into a
-        // pop-up over the page, which names where the window is and has the others.)
-        let folded = rest_w < 435.0;
-        self.tabs_folded = folded;
-        // (Over the page: the menu bar, the status line, the room round the tabs, and the
-        // tabs' strip with their panel's insets; folded, the pop-up's row in their place.)
-        let chrome_h = 24.0 + if show_status_bar { 22.0 } else { 0.0 } + if tight_v { 8.0 } else { 2.0 * m::SPACING - 8.0 } + if folded { m::CONTROL_HEIGHT + m::STACK + 8.0 } else { 46.0 };
-        let tab_h = (win_h - chrome_h).max(120.0);
-        // (A page is told its tab view's width, of which the panel's insets take 16; with
-        // no panel it has those too.)
-        let rest_w = if folded { rest_w + 16.0 } else { rest_w };
-        let active_page = if self.is_disconnected() {
-            self.build_disconnected_alert(cx)
-        } else {
-            match self.tab {
-                MainTab::Agent => self.build_agent_tab(cx, rest_w, tab_h),
-                MainTab::Board => self.build_board_tab(cx, rest_w, tab_h),
-                MainTab::Pins => self.build_pins_tab(cx, rest_w, tab_h),
-                MainTab::Vault => self.build_vault_tab(cx, rest_w, tab_h),
-                MainTab::TokenPool => self.build_providers_tab(cx, rest_w, tab_h),
-                MainTab::Screens => self.build_screens_tab(cx, rest_w, tab_h),
-            }
-        };
-
-        let tab_labels: Vec<SharedString> = if rest_w >= 680.0 {
-            ["Agent", "Status Board", "Agent Pins", "Vault", "Providers", "Agent Screens"].map(SharedString::from).to_vec()
-        } else {
-            ["Agent", "Board", "Pins", "Vault", "Providers", "Screens"].map(SharedString::from).to_vec()
-        };
-
-        let right_workspace = div().flex_1().min_w_0().h_full().px(px(m::SPACING)).py(px(if tight_v { 4.0 } else { m::SPACING }));
-        let right_workspace = if folded {
-            // (What needs the person is said in the pop-up too: "Providers (3)".)
-            let names: Vec<SharedString> = ["Agent", "Status Board", "Agent Pins", "Vault", "Providers", "Agent Screens"]
-                .iter()
-                .zip(&tab_badges)
-                .map(|(name, badge)| match badge {
-                    Some((count, _)) => SharedString::from(format!("{} ({count})", olo_kit::words::tr(name))),
-                    None => SharedString::from(*name),
-                })
-                .collect();
-            let mut head = div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().flex_shrink_0();
-            if self.side_pane.alone() {
-                head = head.child(ArrowButton::back("Show Agent Tree").on_click(cx.msg(Msg::ShowSidebar)));
-            }
-            head = head.child(MenuField::new("armada-section", names, self.tab.index()).name("Section").on_change(cx.msg_with(|i: &usize| Msg::SelectTab(*i))));
-            right_workspace.flex().flex_col().gap(px(m::STACK)).child(head).child(div().flex_1().min_h_0().w_full().child(active_page))
-        } else {
-            right_workspace.child(TabView::new("armada-tabs", tab_labels, self.tab.index()).on_select(cx.msg_with(|i: &usize| Msg::SelectTab(*i))).badges(tab_badges).child(active_page))
-        };
-
-        let main_row: Element = match panes {
-            Panes::Both(sw) => {
-                let sidebar = div().w(px(sw)).flex_shrink_0().h_full().child(self.build_sidebar(cx, sw, tight_v));
-                let divider = side_divider_within(&self.side_pane, sw, "Agent Tree Sidebar", cx.msg(Msg::PaneMoved));
-                div().relative().flex_1().min_h_0().w_full().flex().flex_row().child(sidebar).child(right_workspace).child(divider).into_element()
-            }
-            Panes::Pane => div().flex_1().min_h_0().w_full().child(self.build_sidebar(cx, win_w, tight_v)).into_element(),
-            Panes::Rest => div().flex_1().min_h_0().w_full().flex().flex_row().child(right_workspace).into_element(),
-        };
-
-        // Full-width compact BeOS status strip (22pt); omitted on ultra-short horizontal thirds (<270pt)
-        // so 1280×800 horizontal-third tiles keep full readable terminal rows even with alerts open.
-        let status_bar = show_status_bar.then(|| self.build_bottom_status_bar(win_w));
-
-        let mut root = div().relative().flex().flex_col().size_full();
-        if self.standalone_csd {
-            root = root.child(build_standalone_csd_bar_titled("Olo Agent Armada", cx));
-        }
-        root = root.child(menu_bar).child(main_row).children(status_bar);
-        if self.standalone_csd {
-            root = root.child(
-                canvas(|g, b| {
-                    let p = theme::palette();
-                    let border = style::c(olo_theme::mix(p.panel_background, p.panel_text, 0.24));
-                    style::frame_rect(g, style::snap(g, b), border);
-                })
-                .paint_key(style::key("standalone-csd-frame"))
-                .absolute()
-                .inset_0(),
-            );
-        }
-        root.into_element()
     }
 }
 
@@ -3298,7 +3480,11 @@ fn fetch_snapshot(conn: &Arc<ArmadaConn>, requested_tree: Option<String>) -> Res
         Some(Ok(ResponseData::Pins(pins))) => pins,
         _ => Vec::new(),
     };
-    Ok(FullSnapshot { trees, agents, board, jobs, slots, pool, providers, agy_auth, vault, screens, presence, pins, active_tree })
+    let status = match call(Request::DaemonStatus) {
+        Ok(ResponseData::DaemonStatus(status)) => Some(status),
+        _ => None,
+    };
+    Ok(FullSnapshot { trees, agents, board, jobs, slots, pool, providers, agy_auth, vault, screens, presence, pins, active_tree, status })
 }
 
 fn agent_priority(state: &AgentState) -> u8 {

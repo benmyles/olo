@@ -75,7 +75,7 @@ impl AuthKind {
     const ALL: [AuthKind; 4] = [AuthKind::Auto, AuthKind::Agent, AuthKind::OpRef, AuthKind::KeyFile];
 
     fn labels() -> Vec<SharedString> {
-        vec!["Auto (SSH Agent or ~/.ssh)".into(), "SSH Agent (Olo Passwords / 1Password)".into(), "1Password / Olo Passwords (op://)".into(), "Private Key File (~/.ssh/…)".into()]
+        vec!["Auto (SSH Agent or ~/.ssh)".into(), "SSH Agent (Olo Passwords / 1Password)".into(), "1Password / Olo Passwords (op://)".into(), "Private Key File".into()]
     }
 
     fn index(self) -> usize {
@@ -97,6 +97,9 @@ enum Stage {
 pub enum WizardMsg {
     SetTarget(usize),
     SetAuthKind(usize),
+    /// A file panel for the key file, and the file chosen in it.
+    ChooseKeyFile,
+    KeyFileChosen(String),
     SetMode(usize),
     ToggleDedicatedSudo(bool),
     ToggleEditIdentity,
@@ -147,7 +150,9 @@ pub struct HostSetupWizard {
 
 impl HostSetupWizard {
     pub fn open(user: LocalUserConfig, default_local: bool, on_complete: OnWizardComplete) {
-        let opts = WindowOptions::new("Set Up Agent Armada Host", WIZARD_WIDTH, 120.0).dialog().child().fits_content();
+        // (Fixed: it follows what it shows down as well as up. One the person can size is
+        // never made shorter, and a short page stood in the tall one's window.)
+        let opts = WindowOptions { fixed: true, ..WindowOptions::new("Set Up Agent Armada Host", WIZARD_WIDTH, 120.0).dialog().child() };
         open_window(opts, move |cx| Self::new(user, default_local, on_complete, cx));
     }
 
@@ -156,7 +161,9 @@ impl HostSetupWizard {
     /// known of it is filled in, and it goes straight to looking at the host: set-up
     /// does only what the host lacks, so running it again is safe.
     pub fn open_for(host: HostEntry, user: LocalUserConfig, on_complete: OnWizardComplete) {
-        let opts = WindowOptions::new("Set Up Agent Armada Host", WIZARD_WIDTH, 120.0).dialog().child().fits_content();
+        // (Fixed: it follows what it shows down as well as up. One the person can size is
+        // never made shorter, and a short page stood in the tall one's window.)
+        let opts = WindowOptions { fixed: true, ..WindowOptions::new("Set Up Agent Armada Host", WIZARD_WIDTH, 120.0).dialog().child() };
         open_window(opts, move |cx| {
             let mut this = Self::new(user, host.is_local(), on_complete, cx);
             this.host_id = Some(host.id.clone());
@@ -430,7 +437,16 @@ impl HostSetupWizard {
             if self.auth_kind == AuthKind::OpRef {
                 host_box = host_box.child(TextControl::new(cx, &self.op_ref).label("Key Reference:").divider(div_x));
             } else if self.auth_kind == AuthKind::KeyFile {
-                host_box = host_box.child(TextControl::new(cx, &self.key_file).label("Key File:").divider(div_x));
+                host_box = host_box.child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(m::SPACING))
+                        .w_full()
+                        .child(div().flex_1().min_w_0().child(TextControl::new(cx, &self.key_file).label("Key File:").divider(div_x)))
+                        .child(Button::new("Choose…").on_click(cx.msg(WizardMsg::ChooseKeyFile))),
+                );
             }
 
             host_box = host_box.child(mode_menu).child(div().pl(px(div_x)).child(StringView::new(self.mode.description(false)).small(true).dim(true).wrap(true)));
@@ -916,6 +932,17 @@ impl View for HostSetupWizard {
                 self.form_error = None;
                 cx.invalidate();
             }
+            WizardMsg::ChooseKeyFile => {
+                let to = cx.messenger();
+                crate::host_setup::choose_key_file(move |path| {
+                    to.send(WizardMsg::KeyFileChosen(path));
+                });
+            }
+            WizardMsg::KeyFileChosen(path) => {
+                self.key_file.update(cx, |f, cx| f.set_text(path, cx));
+                self.form_error = None;
+                cx.invalidate();
+            }
             WizardMsg::SetMode(i) => {
                 self.mode = if i == 1 { SetupMode::LoginUser } else { SetupMode::DedicatedUser };
                 self.form_error = None;
@@ -1083,6 +1110,9 @@ enum DeprovStage {
 #[derive(Clone)]
 pub enum DeprovMsg {
     SetAuthKind(usize),
+    /// A file panel for the key file, and the file chosen in it.
+    ChooseKeyFile,
+    KeyFileChosen(String),
     ToggleRemoveData(bool),
     FieldChanged,
     Inspect,
@@ -1126,7 +1156,9 @@ pub struct HostDeprovisionWizard {
 impl HostDeprovisionWizard {
     pub fn open(host: HostEntry, can_remove_entry: bool, on_complete: OnDeprovisionComplete) {
         let title = format!("Deprovision {}", host.label);
-        let opts = WindowOptions::new(title, WIZARD_WIDTH, 120.0).dialog().child().fits_content();
+        // (Fixed: it follows what it shows down as well as up. One the person can size is
+        // never made shorter, and a short page stood in the tall one's window.)
+        let opts = WindowOptions { fixed: true, ..WindowOptions::new(title, WIZARD_WIDTH, 120.0).dialog().child() };
         open_window(opts, move |cx| Self::new(host, can_remove_entry, on_complete, cx));
     }
 
@@ -1338,7 +1370,16 @@ impl HostDeprovisionWizard {
             if self.auth_kind == AuthKind::OpRef {
                 box_el = box_el.child(TextControl::new(cx, &self.op_ref).label("Key Reference:").divider(div_x));
             } else if self.auth_kind == AuthKind::KeyFile {
-                box_el = box_el.child(TextControl::new(cx, &self.key_file).label("Key File:").divider(div_x));
+                box_el = box_el.child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(m::SPACING))
+                        .w_full()
+                        .child(div().flex_1().min_w_0().child(TextControl::new(cx, &self.key_file).label("Key File:").divider(div_x)))
+                        .child(Button::new("Choose…").on_click(cx.msg(DeprovMsg::ChooseKeyFile))),
+                );
             }
         }
 
@@ -1677,6 +1718,17 @@ impl View for HostDeprovisionWizard {
         match msg {
             DeprovMsg::SetAuthKind(i) => {
                 self.auth_kind = AuthKind::ALL.get(i).copied().unwrap_or(AuthKind::Auto);
+                self.form_error = None;
+                cx.invalidate();
+            }
+            DeprovMsg::ChooseKeyFile => {
+                let to = cx.messenger();
+                crate::host_setup::choose_key_file(move |path| {
+                    to.send(DeprovMsg::KeyFileChosen(path));
+                });
+            }
+            DeprovMsg::KeyFileChosen(path) => {
+                self.key_file.update(cx, |f, cx| f.set_text(path, cx));
                 self.form_error = None;
                 cx.invalidate();
             }

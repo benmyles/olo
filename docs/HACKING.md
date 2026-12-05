@@ -37787,9 +37787,12 @@ touching it:
   (`theme::set_standalone_mode`), `View::save_state` in-place reload,
   responsive `SidePane` + width-driven tables (`ui-lint --tiles`),
   remote Host Token Pool tab, and remote Host Agent Screens tab.
-  Standalone zero-dependency binaries (`olo-armada-linux-x86_64`,
-  `olo-armada-macos-arm64`, `olo-armadad-linux-x86_64`, `oa-linux-x86_64`)
-  are packaged by `tools/release.sh` and `.github/workflows/agent-armada-release.yml`.
+  A release's files for it (`tools/release.sh`): the app as an AppImage
+  (`Olo-Agent-Armada-x86_64.AppImage`), and the daemon and `oa` for
+  hosts, static, for both machines (`olo-armadad-linux-{x86_64,aarch64}`,
+  `oa-linux-{x86_64,aarch64}`). There is no macOS client: the workflow
+  that should build one (`.github/workflows/agent-armada-release.yml`)
+  has never passed (docs/TODO.md, AF-REAL).
 
 What the app is made of, since it was made real (AF-REAL, 2026-12-04; nothing
 in it is a fixture, a demo or a painted stand-in):
@@ -37803,10 +37806,36 @@ in it is a fixture, a demo or a painted stand-in):
   Agent Screens draw with** (Mesa's EGL and software renderers, Wayland's
   libraries, Vulkan's loader and lavapipe: a server has none of them).
   The unit says `TasksMax=infinity` (every agent and every program of
-  every screen is a task of it). Host keys are checked against
-  `known_hosts`; an unknown one is shown to trust, a changed one refused.
-  Its live tests run against a Fedora host in a container
-  (`tools/dev/armada-host/Containerfile`).
+  every screen is a task of it), and stops being restarted after eight
+  starts in two minutes (a fault that can't mend itself was retried every
+  2 s for good). Host keys are checked against `known_hosts`; an unknown
+  one is shown to trust, a changed one refused. A key file is typed or
+  chosen in the kit's file panel (`host_setup::choose_key_file`).
+  Its live tests run against hosts in containers: Fedora
+  (`tools/dev/armada-host/Containerfile`) and Debian 12, whose C library
+  is older than this computer's (`Containerfile.debian`).
+- **The daemon a host gets is the one the app carries**
+  (`crates/armadad-carried`), built static for x86_64 and arm64 (musl,
+  its C compiled by zig, as Olo's helper for hosts is): it runs on any
+  Linux of its machine whatever C library is there, and an arm64 host is
+  set up from an x86 computer. (It was this computer's own build, or the
+  release's: "version `GLIBC_2.38' not found" on Debian 12 and Ubuntu
+  22.04, and no arm64 host at all.) Its build script builds both at
+  once into `target/armadad/TRIPLE`, with `oa` for the release to
+  publish, and names no path of this computer in them; `OLO_ARMADAD_SKIP=1`
+  builds the app without them (it then sends this computer's own). The
+  app writes the one for a host's machine once under
+  `$XDG_CACHE_HOME/olo-agent-armada/daemon` and sends that
+  (`find_local_armadad_binary`). **Its terminal library is built for
+  musl apart** (`vendor/ghostty-vt/lib/{x86_64,aarch64}-linux-musl`,
+  `tools/build-ghostty-vt.sh --target …`), and its bindings for such a
+  target come from the compiler's own headers alone (`crates/rex-vt/
+  build.rs`: clang looks in `/usr/include` first for a musl target, and
+  finds this computer's libc).
+- **The daemon at rest wakes for nothing.** What watches the agents
+  (`start_pty_monitor_thread`) looks at them every 600 ms while one
+  lives, and sleeps while none does, until a terminal joins
+  (`PtyManager::wait_for_another`; `oa status` says "monitor at rest").
 - **Terminals** (`terminal_view.rs`) are Olo Rex Client's own pane, from
   `crates/rex-term` (below): the app's writer of terminal input numbers
   what is typed and tells the view when it went and was taken, which is
@@ -37827,13 +37856,20 @@ in it is a fixture, a demo or a painted stand-in):
 - **Status Board** (`board.rs`, `fleet.rs`): one board in three views.
   List is kit tables (the board; the daemon's jobs and slots). Board is
   four columns of cards, an item dragged to another column
-  (`Request::BoardMove`). Fleet draws the tree as ships
-  (`data/icons/svg/armada-*.svg`, `agent-armada.svg` the flagship) on
-  lines that rise 1 in 4 as the icons' fronts do, a quay with the vault,
-  the pool and the jobs' crane, terminals and unassigned screens moored
-  off it three abreast; what passes (a message, a job, a question) is
-  drawn as it is told (`fleet_event`), and everything drawn is a place to
-  go. Its timer runs only while something is passing.
+  (`Request::BoardMove`). Fleet is a chart of the tree **seen from
+  above** (Ben, 2026-12-05: "the isometric fleet view looks silly. just
+  make it a 2d top-down type thing"), drawn here from paths in the look's
+  colours, no icon in it: the fleet sails right, the lead's flagship
+  ahead, each generation a column astern, siblings abreast; a working
+  agent's ship has its sails set and a wake, a resting one its sails
+  furled, an ended one is faded. The harbour is at the left: its land
+  has the vault (a strongbox), the Token Pool (a jar of coins) and the
+  jobs' crane (a crate on its hook while a job runs); terminals are
+  launches and unassigned screens barges moored stern-to at its quay; an
+  agent's screen is a barge in tow. What passes (a message, a job, a
+  question) is drawn as it is told (`fleet_event`), its way under the
+  ships and its lamp over them, and everything drawn is a place to go.
+  Its timer runs only while something is passing.
 - **Agent Pins** (`pins.rs`; the daemon's `pins` table, `oa pin`). A pin
   is a view (blocks) and its data, an agent's own; the app draws each
   block with the kit's controls and sends a press to the pin's owner as
@@ -37909,27 +37945,42 @@ for it, least needed first to go:
   views; Providers keeps the programs; Agent Screens gives the screen
   the page (no heading, no foot); an empty well says its title alone
   (`armada_empty_well_for`).
-- *The Fleet* draws its formation under the harbour at the largest ship
-  size that fits, 56 points at the least (42 with no boats: smaller, a
-  boat off the quay lay over what the crane says). Where that doesn't
-  fit (a short tile; a narrow one with a large fleet) the fleet is **in
-  line ahead**: the lead at the right, each generation astern of the
-  one before, the boats last, in as many lines as the well is tall for;
-  the harbour gives way. Those the well has no room for are counted at
-  its foot ("and 2 more"). A ship's name and what it says are part of
-  it for the pointer (`Placed::reach`); to agents each is a button the
-  size of its drawing. **What needs the person shows on the water**: a
+- *The Fleet* lays out its formation beside the harbour at the largest
+  ship that fits with two lines of what each says under its name (52
+  points at the least), else with one (36), else none (32): what each is
+  doing is worth smaller ships (`fleet_chart`). Where the harbour and the
+  formation don't fit (a short tile; a narrow one with a large fleet) the
+  ships are **in rows**: the lead at the right, each generation after the
+  one before, the boats last, in as many rows as the well is tall for,
+  each ship as large as its row allows; the harbour gives way. Those the
+  well has no room for are counted at its foot ("and 2 more"). A ship's
+  name and what it says are part of it for the pointer
+  (`Placed::reach`); to agents each is a button the size of its drawing,
+  stern to bowsprit. **What needs the person shows on the water**: a
   ship whose agent asks (an approval, a question) or has a decision of
-  its own on the board lies in an amber ring, open at the front where
-  its name is, and says the decision under its name; one with a decision
-  or something blocked has the amber mark after its name. A ship that
-  waits on another is tied to it by a line over the masts between them,
-  with an arrow at the one waited on (none between two lines of ships:
-  it crossed the names). A drawing asked for at a new size (a window
-  resized) is stood in for, on the same foot, by the one made for the
-  size it had, until the new one is ready (`Fleet::sizes`): the water
-  was empty of ships for the moment each took. Captions are set on
-  lines of about one length and cut at a word (`wrapped`).
+  its own on the board lies in an amber ring and says the decision under
+  its name; one with a decision or something blocked has the amber mark
+  after its name. A ship that waits on another is tied by a dashed line
+  from its bow round ahead to the other's, an arrow at the one waited on
+  (in formation, and over a row where both are in one). **Rings never
+  share a line**: the amber one of a ship that needs the person is on
+  its own ring; the chosen agent's and the pointer's are 4 points
+  outside it (`RING_OUT`; on one ring they made a muddy olive). **The
+  person has a place**: a flag named "You" at the land's foot, where
+  their messages leave from. **Captions sit on a halo of what they are
+  over** (water, sand), so a line passing behind one is cut, and the
+  sea's waves keep clear of every ring and caption; a building's name a
+  few points off a ship's line beside it is put level with it (the
+  lint's near-level). The pointer shows what a thing says whole only
+  where its caption is cut or not written (a barge in tow, the harbour's
+  strip in rows). In rows the harbour is a strip of its buildings where
+  the well is 420 points wide, the ships in the tree's order left to
+  right, and a line kept at the foot for "and N more". Only this tree's
+  agents and screens are on its chart (the host's screens are every
+  tree's: one assigned to another tree's agent is that tree's).
+  Captions are set on lines of about one length and cut at a word
+  (`wrapped`). At night the land is a dark warm earth (#3B342A: the
+  quiet words on it 4.9:1).
 
 **One look in every tab** (the lead's and Opus 5.5's review, 2026-12-05).
 A part of a page is a bold name with its count at the right, over a well

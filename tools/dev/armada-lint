@@ -13,15 +13,21 @@
 # scratch home: never the person's own daemon, whose socket is elsewhere); its agents are
 # shells that print a line now and then. The programs (olo-armada, olo-armadad and oa:
 # `jato build -p olo-armada -p olo-armadad`) are ARMADA_BIN's (a build's folder), else
-# those beside the `olo-armada` on the PATH. What runs the app gives it
+# those beside the `olo-armada` on the PATH. The daemon and oa are the ones the app
+# carries for this machine where the build made them (crates/armadad-carried: static,
+# what a host is given; with this computer's own build the app offers "Daemon update
+# ready" in every picture, as it does for a host set up by an earlier release). What runs the app gives it
 # OLO_ARMADA_STATE_DIR and OLO_ARMADA_SOCK (tools/dev/ui-lint's "Armada" does).
 set -u
 bin=${ARMADA_BIN:-$(dirname "$(command -v olo-armada)")}
+host="$bin"
+carried="$bin/../armadad/$(uname -m)-unknown-linux-musl/$(uname -m)-unknown-linux-musl/release"
+[ -x "$carried/olo-armadad" ] && [ -x "$carried/oa" ] && host="$carried"
 state="$HOME/.armada-lint"
 export OLO_ARMADA_STATE_DIR="$state"
 export OLO_ARMADA_SOCK="$state/armadad.sock"
 ended() {
-  "$bin/oa" stop website lead --tree >/dev/null 2>&1
+  "$host/oa" stop website lead --tree >/dev/null 2>&1
   kill "$1" 2>/dev/null
 }
 if [ "${1:-}" = end ]; then
@@ -31,7 +37,7 @@ fi
 rm -rf "$state"
 mkdir -p "$state" "$HOME/src/website"
 # (In a session of its own: it outlives this script where only seeding was asked for.)
-setsid "$bin/olo-armadad" daemon >"$state/daemon.log" 2>&1 </dev/null &
+setsid "$host/olo-armadad" daemon >"$state/daemon.log" 2>&1 </dev/null &
 daemon=$!
 if [ "${1:-}" != seed ]; then
   trap 'ended "$daemon"' EXIT
@@ -40,7 +46,7 @@ fi
 i=0
 while [ ! -S "$OLO_ARMADA_SOCK" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
 [ -S "$OLO_ARMADA_SOCK" ] || { echo "armada-lint: the daemon didn't start: $(tail -2 "$state/daemon.log")" >&2; exit 1; }
-oa() { "$bin/oa" "$@" >/dev/null 2>&1 || echo "armada-lint: failed: oa $*" >&2; }
+oa() { "$host/oa" "$@" >/dev/null 2>&1 || echo "armada-lint: failed: oa $*" >&2; }
 cwd="$HOME/src/website"
 work='n=0; while :; do n=$((n + 7)); printf "checked %s files\n" "$n"; sleep 30; done'
 oa agent add website lead --cli command --cwd "$cwd" --tag lead --start -- /bin/sh -c "$work"
@@ -63,8 +69,8 @@ oa slot set build 2
 oa slot set gpu 1
 oa job run website unit-tests --slot build -- /bin/sh -c "sleep 600"
 oa job run website lint --slot build -- /bin/sh -c "echo clean"
-printf 'not-a-real-one' | "$bin/oa" vault add website "Staging Stripe" --username qa@example.com --password-stdin --url https://staging.example.com --category login >/dev/null 2>&1
-printf 'not-a-real-one' | "$bin/oa" vault add website "Deploy token" --password-stdin --category token >/dev/null 2>&1
+printf 'not-a-real-one' | "$host/oa" vault add website "Staging Stripe" --username qa@example.com --password-stdin --url https://staging.example.com --category login >/dev/null 2>&1
+printf 'not-a-real-one' | "$host/oa" vault add website "Deploy token" --password-stdin --category token >/dev/null 2>&1
 oa pin set website standup --title "Standup: b-api" --owner b-api \
   --view '{"type":"column","children":[{"type":"row","children":[{"type":"stat","label":"Done","value":"{{done}}"},{"type":"stat","label":"In progress","value":"{{doing}}"},{"type":"stat","label":"Blocked","value":"{{blocked}}"}]},{"type":"progress","label":"Billing endpoints","value":"{{done}}","max":"{{total}}"},{"type":"heading","text":"Today"},{"type":"list","items":"{{today}}"},{"type":"divider"},{"type":"field","id":"note","label":"Note for b-api","placeholder":"Anything it should know…"},{"type":"row","align":"end","children":[{"type":"checkbox","id":"urgent","label":"Urgent"},{"type":"button","label":"Ask for an Update","action":"update"},{"type":"button","label":"Send Note","action":"note","default":true}]}]}' \
   --data '{"done":14,"doing":3,"blocked":1,"total":22,"today":[{"text":"Subscriptions: upgrade and downgrade","mark":"doing"},{"text":"EU cards: waiting on the Stripe or Adyen decision","mark":"blocked"},{"text":"Tax lines on invoices","mark":"todo"}]}'

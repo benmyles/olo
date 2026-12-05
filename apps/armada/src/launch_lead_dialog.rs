@@ -80,7 +80,9 @@ impl LaunchLeadDialog {
     /// `default_tree`: the tree showing (empty on a host with none: the person names the
     /// first); `default_cwd`: that tree's folder, or the daemon's account's home.
     pub fn open(conn: Arc<ArmadaConn>, host_label: String, default_tree: String, default_cwd: String, on_launched: OnLeadLaunched) {
-        let opts = WindowOptions::new("Launch Lead Agent", 560.0, 320.0).dialog().child().fits_content();
+        // (Fixed: it follows what it shows down as well as up, a model of the person's own
+        // being one more row.)
+        let opts = WindowOptions { fixed: true, ..WindowOptions::new("Launch Lead Agent", 560.0, 320.0).dialog().child() };
         open_window(opts, move |cx| Self::new(conn, host_label, default_tree, default_cwd, on_launched, cx));
     }
 

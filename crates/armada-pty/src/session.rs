@@ -457,12 +457,16 @@ pub struct PtyManager {
     /// What the other threads ask the forking thread to start.
     asks: mpsc::Sender<SpawnAsk>,
     asked: Mutex<mpsc::Receiver<SpawnAsk>>,
+    /// How many terminals have joined (started here or adopted), and what wakes whoever
+    /// sleeps until one does ([`PtyManager::wait_for_another`]): what watches the
+    /// terminals has nothing to wake for while none lives.
+    joined: (Mutex<u64>, Condvar),
 }
 
 impl Default for PtyManager {
     fn default() -> Self {
         let (asks, asked) = mpsc::channel();
-        Self { sessions: Mutex::new(HashMap::new()), forker: std::sync::OnceLock::new(), asks, asked: Mutex::new(asked) }
+        Self { sessions: Mutex::new(HashMap::new()), forker: std::sync::OnceLock::new(), asks, asked: Mutex::new(asked), joined: (Mutex::new(0), Condvar::new()) }
     }
 }
 
@@ -510,6 +514,7 @@ impl PtyManager {
         };
         let sess = PtySession::from_spawned(new_id(), tree_id.clone(), handle.clone(), Arc::new(pty), cfg.cols, cfg.rows, None, on_event)?;
         self.sessions.lock().unwrap().insert((tree_id, handle), sess.clone());
+        self.wake_watchers();
         Ok(sess)
     }
 
@@ -519,6 +524,28 @@ impl PtyManager {
 
     pub fn remove(&self, tree_id: &str, handle: &str) -> Option<Arc<PtySession>> {
         self.sessions.lock().unwrap().remove(&(tree_id.to_owned(), handle.to_owned()))
+    }
+
+    /// How many terminals have joined so far: read before looking at them, and given to
+    /// [`PtyManager::wait_for_another`], so that one that joins meanwhile isn't slept through.
+    pub fn joined(&self) -> u64 {
+        *self.joined.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Sleeps until a terminal has joined that hadn't when `seen` was read
+    /// ([`PtyManager::joined`]), or [`PtyManager::wake_watchers`] is called.
+    pub fn wait_for_another(&self, seen: u64) {
+        let mut joined = self.joined.0.lock().unwrap_or_else(|e| e.into_inner());
+        while *joined == seen {
+            joined = self.joined.1.wait(joined).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+
+    /// Wakes whoever sleeps in [`PtyManager::wait_for_another`]: a terminal joined, or
+    /// they are to look again for a reason of the caller's (it is going away).
+    pub fn wake_watchers(&self) {
+        *self.joined.0.lock().unwrap_or_else(|e| e.into_inner()) += 1;
+        self.joined.1.notify_all();
     }
 
     pub fn all(&self) -> Vec<Arc<PtySession>> {
@@ -589,6 +616,9 @@ impl PtyManager {
                 self.sessions.lock().unwrap_or_else(|p| p.into_inner()).insert((e.tree_id.clone(), e.handle.clone()), sess);
                 count += 1;
             }
+        }
+        if count > 0 {
+            self.wake_watchers();
         }
         count
     }

@@ -18,6 +18,7 @@ olo-host-setup.workspace = true
 # its wire; and the pane that shows a screen, shared with Agent Screens and Olo Rex Client.)
 olo-rex-link.workspace = true
 olo-rex-link-carried.workspace = true
+olo-armadad-carried.workspace = true
 olo-rex-client.workspace = true
 olo-screen-pane.workspace = true
 olo-crash.workspace = true

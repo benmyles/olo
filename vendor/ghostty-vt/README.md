@@ -16,3 +16,16 @@ To rebuild `lib/<arch>-linux-gnu/libghostty-vt.a` (or build for `aarch64`), run:
 ```bash
 tools/build-ghostty-vt.sh
 ```
+
+`lib/x86_64-linux-musl` and `lib/aarch64-linux-musl` hold the same library
+built for musl: what a program built static links (Olo Agent Armada's
+daemon for hosts, `crates/armadad-carried`), which runs on any Linux of
+its machine. Built from any Linux x86_64 computer:
+
+```bash
+tools/build-ghostty-vt.sh --target x86_64-linux-musl
+tools/build-ghostty-vt.sh --target aarch64-linux-musl
+```
+
+(Zig fetches the library's own dependencies itself: behind a proxy that
+refuses it, `env -u HTTPS_PROXY -u https_proxy tools/build-ghostty-vt.sh …`.)

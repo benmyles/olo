@@ -1,0 +1,20 @@
+# A host with an older C library for Agent Armada's host-setup live tests
+# (apps/armada/src/host_setup.rs, "live: a Debian 12 host in a container"):
+# Debian 12 (glibc 2.36), systemd as PID 1, sshd, wget and no curl, and
+# "admin", a login user with sudo and nothing of Agent Armada's. What most
+# servers are: a daemon built against a newer C library doesn't start here.
+FROM docker.io/library/debian:12
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      systemd systemd-sysv openssh-server sudo procps util-linux ca-certificates wget \
+ && rm -rf /var/lib/apt/lists/* \
+ && systemctl enable ssh.service \
+ && systemctl mask systemd-logind.service getty.target console-getty.service \
+      systemd-udev-trigger.service systemd-resolved.service \
+ && useradd -m -s /bin/bash -G sudo admin \
+ && printf '%s\n' '%sudo ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/sudo-nopasswd \
+ && chmod 0440 /etc/sudoers.d/sudo-nopasswd \
+ && install -d -o admin -g admin -m 0700 /home/admin/.ssh \
+ && mkdir -p /run/sshd
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]

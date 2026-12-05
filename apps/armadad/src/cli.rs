@@ -763,7 +763,10 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
         ResponseData::Ok => println!("ok"),
         ResponseData::DaemonStatus(st) => {
             let hb_age_ms = if st.monitor_heartbeat_ms > 0 { now_ms().saturating_sub(st.monitor_heartbeat_ms) } else { -1 };
-            println!("olo-armadad {} (pid {}, user {}, uptime {}s, monitor_hb={}ms ago)", st.version, st.pid, st.user, st.uptime_secs, hb_age_ms);
+            // (Asleep with no agent alive to watch: its heartbeat is as old as that, and
+            // said so, not as a number that reads like a watch that stopped.)
+            let monitor = if st.monitor_at_rest { "monitor at rest".to_owned() } else { format!("monitor_hb={hb_age_ms}ms ago") };
+            println!("olo-armadad {} (pid {}, user {}, uptime {}s, {monitor})", st.version, st.pid, st.user, st.uptime_secs);
             println!("  trees: {}, live agents: {}, connected users: {}", st.trees, st.live_agents, st.connected_users);
             if let Some(until) = st.upgrade_hold_until
                 && until > now_ms()

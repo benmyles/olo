@@ -45,6 +45,8 @@ pub struct ArmadaEngine {
     pub user_name: String,
     started_at: Instant,
     monitor_heartbeat_ms: AtomicI64,
+    /// The watch is asleep: nothing lives for it to watch.
+    monitor_at_rest: std::sync::atomic::AtomicBool,
     push_subs: Arc<Mutex<Vec<mpsc::SyncSender<ServerPush>>>>,
     presence: Mutex<HashMap<String, PresenceEntry>>,
     /// Per-provider last launch timestamp (for per-provider start staggering).
@@ -63,6 +65,14 @@ pub struct ArmadaEngine {
     pending_briefs: Mutex<HashMap<(String, String), String>>,
     /// Weak self-handle so &self dispatch arms can spawn non-blocking rolling verified-resume restarts.
     self_weak: Mutex<Weak<Self>>,
+}
+
+impl Drop for ArmadaEngine {
+    /// (The watch may be asleep with nothing to watch: woken, it finds the engine gone
+    /// and ends.)
+    fn drop(&mut self) {
+        self.ptys.wake_watchers();
+    }
 }
 
 impl ArmadaEngine {
@@ -89,6 +99,7 @@ impl ArmadaEngine {
             user_name,
             started_at: Instant::now(),
             monitor_heartbeat_ms: AtomicI64::new(now_ms()),
+            monitor_at_rest: std::sync::atomic::AtomicBool::new(false),
             push_subs,
             presence: Mutex::new(HashMap::new()),
             last_provider_start: Mutex::new(HashMap::new()),
@@ -173,6 +184,50 @@ impl ArmadaEngine {
         subs.retain(|tx| tx.try_send(push.clone()).is_ok());
     }
 
+    /// Saves what a look of the watch found of an agent (`look`) onto the agent as it is
+    /// now, and gives that back. The watch owns what it reads off the terminal and the
+    /// transcript: the state, usage, resources, last message and the conversation it is
+    /// in. The rest is the requests' (a pause, a wait state, a note, the manifest). Saved
+    /// whole, a look put back what a request had changed while it looked: one pause in
+    /// four, acknowledged, came out "drained", the pause gone. The look's state is saved
+    /// where the state is still the one it read (`read`, kept current here), or where the
+    /// program has ended, unless it was stopped: a stop is an end of its own, and one made
+    /// while a look saw its ^C end the program came out "Exited (130)", in red.
+    fn save_look(&self, look: StoredAgent, read: &mut AgentState) -> StoredAgent {
+        let ended = matches!(look.state, AgentState::Exited { .. } | AgentState::Done);
+        let saved = self.db.update_agent(&look.manifest.tree_id, &look.manifest.handle, |now| {
+            if now.state == *read || (ended && now.state != AgentState::Stopped) {
+                now.state = look.state.clone();
+            }
+            now.usage = look.usage.clone();
+            now.resources = look.resources.clone();
+            now.last_message = look.last_message.clone();
+            now.lineage.conversation_id = look.lineage.conversation_id.clone();
+            now.lineage.cli_session_id = look.lineage.cli_session_id.clone();
+            now.lineage.step_count = look.lineage.step_count;
+            now.lineage.transcript_path = look.lineage.transcript_path.clone();
+            now.lineage.resume_verified = look.lineage.resume_verified;
+        });
+        match saved {
+            Ok(now) => {
+                *read = now.state.clone();
+                now
+            }
+            Err(_) => look,
+        }
+    }
+
+    /// An agent whose state a request has changed, told to the desktops as it is made,
+    /// and its view for the answer. (The watch tells only what it sees change, a look or
+    /// more later: a desktop showed "working" after a pause and "paused" after the
+    /// restore.) Kept out of `dispatch`, whose frame is already near clippy's limit.
+    #[inline(never)]
+    fn told(&self, ag: &StoredAgent) -> AgentView {
+        let view = self.view_of(ag);
+        self.broadcast(ServerPush::AgentUpdated(view.clone()));
+        view
+    }
+
     /// Remove a user from live presence when their QUIC/socket connection closes.
     pub fn disconnect_user(&self, handle: &str) {
         let mut p = self.presence.lock().unwrap_or_else(|e| e.into_inner());
@@ -203,15 +258,33 @@ impl ArmadaEngine {
 
             while let Some(eng) = weak.upgrade() {
                 eng.monitor_heartbeat_ms.store(now_ms(), Ordering::Relaxed);
+                eng.monitor_at_rest.store(false, Ordering::Relaxed);
+                // (Read before the terminals are looked at: one that joins during the
+                // look is not slept through after it.)
+                let joined = eng.ptys.joined();
+                let mut saw_alive = false;
                 let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     let sessions = eng.ptys.all();
                     for sess in sessions {
+                        // (Before anything else is asked of it: a terminal that lives
+                        // keeps the watch awake, whatever is known of its agent yet.)
+                        saw_alive |= sess.is_alive();
                         let Ok(mut stored) = eng.db.get_agent(&sess.tree_id, &sess.handle) else { continue };
+                        // (The state it had when read: what a request may change while this
+                        // looks. See `save_look`.)
+                        let mut read = stored.state.clone();
                         let key = (stored.manifest.tree_id.clone(), stored.manifest.handle.clone());
                         let (proc_snap, res_stats) = sess.sample_resources();
                         stored.resources = res_stats;
 
                         if !sess.is_alive() {
+                            // (Taken out by a stop, before its ^C ended the program, or put in
+                            // another's place by a restart: this end isn't the agent's to tell.
+                            // The stop tells its own; told here too, 4 stops in 140 reached
+                            // the lead as "exited with code 130".)
+                            if !eng.ptys.get(&sess.tree_id, &sess.handle).is_some_and(|now| now.pty_id == sess.pty_id) {
+                                continue;
+                            }
                             let code = sess.exit_code().unwrap_or(-1);
                             if !matches!(stored.state, AgentState::Exited { .. } | AgentState::Stopped | AgentState::Done) {
                                 let screen_tail = sess.active_bottom_text(24);
@@ -220,7 +293,13 @@ impl ArmadaEngine {
                                     stored.last_message = Some(msg);
                                 }
                                 stored.state = if stored.manifest.auto_close_on_done && code == 0 { AgentState::Done } else { AgentState::Exited { code } };
-                                let _ = eng.db.save_agent(&stored);
+                                stored = eng.save_look(stored, &mut read);
+                                // (Stopped while this looked: the stop has said so, to the
+                                // desktops and the lead. Told again, an agent stopped "exited
+                                // with code 130" in the lead's inbox.)
+                                if !matches!(stored.state, AgentState::Exited { .. } | AgentState::Done) {
+                                    continue;
+                                }
                                 let _ = eng.emit(
                                     &stored.manifest.tree_id,
                                     Some(&stored.agent_id),
@@ -254,7 +333,7 @@ impl ArmadaEngine {
                             stored.lineage.cli_session_id = Some(found.conversation_id);
                             stored.lineage.step_count = found.step_count;
                             stored.lineage.transcript_path = found.transcript_path.map(|p| p.to_string_lossy().to_string());
-                            let _ = eng.db.save_agent(&stored);
+                            stored = eng.save_look(stored, &mut read);
                         }
 
                         // Live screen classification directly from in-process GhosttyTerminal.
@@ -482,7 +561,7 @@ impl ArmadaEngine {
                             let summary = format!("{} -> {}", stored.manifest.handle, next_state.short_label());
                             let payload = serde_json::to_value(&next_state).unwrap_or_default();
                             stored.state = next_state.clone();
-                            let _ = eng.db.save_agent(&stored);
+                            stored = eng.save_look(stored, &mut read);
                             if let Ok(ev) = eng.emit(&stored.manifest.tree_id, Some(&stored.agent_id), Some(&stored.manifest.handle), kind, summary.clone(), payload, stored.last_message.clone()) {
                                 if next_state.on_box() || matches!(next_state, AgentState::AuthExpired { .. } | AgentState::ResumeMismatch { .. }) {
                                     eng.box_opened_seq.lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone(), ev.seq);
@@ -509,7 +588,7 @@ impl ArmadaEngine {
                                     {
                                         stored.last_message = Some(detail.text.clone());
                                         awaiting_final_turn.remove(&key);
-                                        let _ = eng.db.save_agent(&stored);
+                                        stored = eng.save_look(stored, &mut read);
                                         let kind = if matches!(stored.state, AgentState::Done) { EventKind::AgentDone } else { EventKind::AgentIdle };
                                         let _ = eng.emit(
                                             &stored.manifest.tree_id,
@@ -525,7 +604,7 @@ impl ArmadaEngine {
                             } else if matches!(stored.state, AgentState::Working) {
                                 awaiting_final_turn.remove(&key);
                             }
-                            let _ = eng.db.save_agent(&stored);
+                            stored = eng.save_look(stored, &mut read);
                         }
 
                         // Trigger any deferred rolling restart now that this agent reached Idle safely!
@@ -553,7 +632,18 @@ impl ArmadaEngine {
                         }
                     }
                 }));
-                std::thread::sleep(Duration::from_millis(600));
+                if saw_alive {
+                    std::thread::sleep(Duration::from_millis(600));
+                    continue;
+                }
+                // Nothing lives (what ended in this look has been seen to end): asleep
+                // until a terminal joins, not woken every 600 ms for good to find none
+                // ("idle costs nothing": a host with no agents). The engine isn't held
+                // meanwhile; its going away wakes this too (`Drop`).
+                let ptys = eng.ptys.clone();
+                eng.monitor_at_rest.store(true, Ordering::Relaxed);
+                drop(eng);
+                ptys.wait_for_another(joined);
             }
         });
     }
@@ -887,7 +977,7 @@ impl ArmadaEngine {
                         serde_json::json!({ "pause_only": pause_only, "timeout_secs": timeout_secs }),
                         None,
                     );
-                    views.push(self.view_of(&ag));
+                    views.push(self.told(&ag));
                 }
                 Ok(ResponseData::Agents(views))
             }
@@ -928,7 +1018,7 @@ impl ArmadaEngine {
                         ag.state = AgentState::Working;
                         self.db.save_agent(&ag).map_err(dbe)?;
                         let _ = self.deliver_message(&ag, resume_body, &env, false);
-                        views.push(self.view_of(&ag));
+                        views.push(self.told(&ag));
                     } else if ag.state.is_live() && !swapped {
                         views.push(self.view_of(&ag));
                     } else {
@@ -1007,12 +1097,15 @@ impl ArmadaEngine {
                     if let Ok(mut ag) = self.db.get_agent(&tree_id, &h) {
                         ag.state = AgentState::Stopped;
                         self.db.save_agent(&ag).map_err(dbe)?;
-                        views.push(self.view_of(&ag));
                         // (A terminal stopped is a terminal closed: see the monitor.)
                         if ag.manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE) {
                             self.db.prune_agent(&tree_id, &h).map_err(dbe)?;
-                            self.broadcast(ServerPush::AgentUpdated(self.view_of(&ag)));
                         }
+                        // (Told as it is made, a terminal's and an agent's alike: its terminal
+                        // is gone, so the watch never looks at it again, and an agent stopped
+                        // by `oa` or its lead was "working" in every window until its tree
+                        // was shown again.)
+                        views.push(self.told(&ag));
                     }
                 }
                 let _ = self.db.record_audit(caller.user.as_ref(), "agent_stop", &format!("{tree_id}/{handle}"), serde_json::json!({ "subtree": tree_subtree }));
@@ -1079,7 +1172,7 @@ impl ArmadaEngine {
                 }
                 self.db.save_agent(&ag).map_err(dbe)?;
                 let _ = self.emit(&tree_id, Some(&ag.agent_id), Some(&handle), EventKind::DrainAcked, format!("{handle} acknowledged safe point"), serde_json::Value::Null, None);
-                Ok(ResponseData::Agent(self.view_of(&ag)))
+                Ok(ResponseData::Agent(self.told(&ag)))
             }
 
             Request::AgentSetWaitState { tree_id, handle, wait_state } => {
@@ -2323,6 +2416,7 @@ impl ArmadaEngine {
             live_agents,
             connected_users: self.presence.lock().unwrap_or_else(|e| e.into_inner()).len(),
             monitor_heartbeat_ms: self.monitor_heartbeat_ms.load(Ordering::Relaxed),
+            monitor_at_rest: self.monitor_at_rest.load(Ordering::Relaxed),
         }
     }
 
@@ -2840,6 +2934,119 @@ mod tests {
             assert_eq!(times, 1, "message-{i} was typed {times} times:\n{screen}");
         }
         sess.terminate(Duration::from_millis(300));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The watch sleeps while no agent or terminal lives, and is woken by one's start: a
+    /// host with nothing running isn't woken every 600 ms for good, and an agent started
+    /// after such a rest is watched all the same (its end is seen and recorded; a watch
+    /// that slept through its start would leave it "working" for ever).
+    #[test]
+    fn the_watch_rests_while_nothing_lives_and_wakes_for_an_agent() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let until = |what: &dyn Fn() -> bool| {
+            let end = Instant::now() + Duration::from_secs(30);
+            while !what() && Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            what()
+        };
+        let at_rest =
+            || matches!(eng.handle(RpcEnvelope { id: 9, caller: Default::default(), request: Request::DaemonStatus }).data, Some(ResponseData::DaemonStatus(status)) if status.monitor_at_rest);
+        assert!(until(&at_rest), "with nothing to watch, the watch is asleep");
+
+        let mut brief = AgentManifest::minimal("website", "brief", CliKind::Command, dir.join("home").to_str().unwrap());
+        brief.flags = vec!["/bin/sh".into(), "-c".into(), "sleep 1".into()];
+        let started = eng.handle(RpcEnvelope { id: 1, caller: Default::default(), request: Request::AgentUpsert { manifest: brief, start_now: true } });
+        assert!(started.ok, "{:?}", started.error);
+        let ended = || matches!(eng.db.get_agent("website", "brief").map(|agent| agent.state), Ok(AgentState::Exited { .. } | AgentState::Done));
+        assert!(until(&ended), "the agent's end was not seen: the watch slept through its start");
+        assert!(until(&at_rest), "nothing lives again, and the watch is asleep again");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A pause, its acknowledgement, the restore and a stop each reach the desktops as they
+    /// are made. Only the watch told them, a look or more later: the app showed an agent
+    /// "working" after it was paused and "paused" after it was restored; and a stopped
+    /// agent's terminal is gone, so the watch never told its stop at all.
+    #[test]
+    fn a_pause_a_restore_and_a_stop_are_told_to_the_desktops_as_they_are_made() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let mut builder = AgentManifest::minimal("website", "b-api", CliKind::Command, dir.join("home").to_str().unwrap());
+        builder.flags = vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()];
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: Default::default(), request: Request::AgentUpsert { manifest: builder, start_now: true } }).ok);
+        let pushes = eng.subscribe_push();
+        // (What was pushed by the time the answer came, not what the watch tells later; the
+        // watch may push a look of its own beside it.)
+        let ask = |request: Request| -> Vec<String> {
+            let reply = eng.handle(RpcEnvelope { id: 2, caller: Default::default(), request });
+            assert!(reply.ok, "{:?}", reply.error);
+            pushes
+                .try_iter()
+                .filter_map(|push| match push {
+                    ServerPush::AgentUpdated(view) if view.handle == "b-api" => Some(view.state.short_label().to_owned()),
+                    _ => None,
+                })
+                .collect()
+        };
+        let website = TargetSelector { tree_id: "website".into(), ..Default::default() };
+        assert!(ask(Request::TreeDrain { selector: website.clone(), pause_only: true, timeout_secs: 0, message: None }).contains(&"pausing".to_owned()));
+        assert!(ask(Request::AgentAckDrain { tree_id: "website".into(), handle: "b-api".into() }).contains(&"paused".to_owned()));
+        assert!(ask(Request::TreeRestore { selector: website, swap_account: Default::default(), stagger_ms: None, message: None }).contains(&"working".to_owned()));
+        assert!(ask(Request::AgentStop { tree_id: "website".into(), handle: "b-api".into(), tree_subtree: false }).contains(&"stopped".to_owned()));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A look of the watch that read an agent before a request changed it doesn't undo
+    /// the change when it saves what it found: the pause stays, and so do the wait state
+    /// and note an agent says of itself, while what the look found (here, the last
+    /// message) is saved. It saved the copy it had read: one pause in four, acknowledged,
+    /// came out "drained".
+    #[test]
+    fn a_look_of_the_watch_does_not_undo_a_pause_made_while_it_looked() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let mut builder = AgentManifest::minimal("website", "b-api", CliKind::Command, dir.join("home").to_str().unwrap());
+        builder.flags = vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()];
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: Default::default(), request: Request::AgentUpsert { manifest: builder, start_now: true } }).ok);
+        let ask = |request: Request| assert!(eng.handle(RpcEnvelope { id: 2, caller: Default::default(), request }).ok);
+
+        let mut look = eng.db.get_agent("website", "b-api").unwrap();
+        let mut read = look.state.clone();
+        ask(Request::TreeDrain { selector: TargetSelector { tree_id: "website".into(), ..Default::default() }, pause_only: true, timeout_secs: 0, message: None });
+        ask(Request::AgentSetWaitState { tree_id: "website".into(), handle: "b-api".into(), wait_state: WaitState::WaitingForLead });
+        ask(Request::AgentSetStatusNote { tree_id: "website".into(), handle: "b-api".into(), note: Some("billing endpoints: 14 of 22 done".into()) });
+        look.last_message = Some("Done with the invoices.".into());
+        let _ = eng.save_look(look, &mut read);
+
+        let now = eng.db.get_agent("website", "b-api").unwrap();
+        assert!(matches!(now.state, AgentState::Paused { .. }), "the pause was undone: {:?}", now.state);
+        assert_eq!(now.wait_state, WaitState::WaitingForLead);
+        assert_eq!(now.status_note.as_deref(), Some("billing endpoints: 14 of 22 done"));
+        assert_eq!(now.last_message.as_deref(), Some("Done with the invoices."), "what the look found wasn't saved");
+        let _ = eng.handle(RpcEnvelope { id: 3, caller: Default::default(), request: Request::AgentStop { tree_id: "website".into(), handle: "b-api".into(), tree_subtree: false } });
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A look of the watch that saw an agent's program end, as a stop's ^C ends it, doesn't
+    /// make the stop an exit: it came out "Exited (130)", in red, one stop in 70.
+    #[test]
+    fn a_look_of_the_watch_does_not_make_a_stop_an_exit() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let mut builder = AgentManifest::minimal("big", "w29", CliKind::Command, dir.join("home").to_str().unwrap());
+        builder.flags = vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()];
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: Default::default(), request: Request::AgentUpsert { manifest: builder, start_now: true } }).ok);
+
+        let mut look = eng.db.get_agent("big", "w29").unwrap();
+        let mut read = look.state.clone();
+        assert!(eng.handle(RpcEnvelope { id: 2, caller: Default::default(), request: Request::AgentStop { tree_id: "big".into(), handle: "w29".into(), tree_subtree: false } }).ok);
+        look.state = AgentState::Exited { code: 130 };
+        let _ = eng.save_look(look, &mut read);
+
+        assert_eq!(eng.db.get_agent("big", "w29").unwrap().state, AgentState::Stopped);
         let _ = std::fs::remove_dir_all(dir);
     }
 

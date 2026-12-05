@@ -66,7 +66,8 @@ impl ProviderLoginDialog {
     pub fn open_for_provider(cli: CliKind, host_label: String, is_local: bool, conn: Arc<ArmadaConn>, current_status: AgyAuthStatus, on_complete: OnProviderSignedIn) {
         let name = provider_name(cli);
         let title = if current_status.signed_in { format!("Switch {name} Account") } else { format!("Sign In to {name}") };
-        let opts = WindowOptions::new(title, 550.0, 320.0).dialog().child().fits_content();
+        // (Fixed: it follows what each stage shows down as well as up.)
+        let opts = WindowOptions { fixed: true, ..WindowOptions::new(title, 550.0, 320.0).dialog().child() };
         open_window(opts, move |cx| Self::new(cli, host_label, is_local, conn, current_status, on_complete, cx));
     }
 

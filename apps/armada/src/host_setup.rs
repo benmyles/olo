@@ -176,6 +176,11 @@ pub struct HostProbe {
     /// system's: a screen's own programs could start no thread ("failed to spawn thread:
     /// Resource temporarily unavailable") on a host with a handful of agents.
     pub service_unbounded: bool,
+    /// The daemon's unit stops being restarted after [`START_LIMIT_BURST`] starts in two
+    /// minutes. One from before it did restarted a daemon that couldn't start every two
+    /// seconds for good (a fault that can't mend itself: a state folder it can't write,
+    /// a program the host can't run).
+    pub service_start_limited: bool,
     pub daemon_healthy: bool,
     pub rex_detected: bool,
     pub installed_clis: Vec<String>,
@@ -394,9 +399,9 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
                 id: "install-binary",
                 title: if another_build { "Update olo-armadad and the \u{201c}oa\u{201d} command".into() } else { "Install olo-armadad and the \u{201c}oa\u{201d} command".into() },
                 detail: if probe.is_local {
-                    "Copies the matching olo-armadad binary to /usr/local/bin and links /usr/local/bin/oa.".into()
+                    "Copies the olo-armadad this app carries to /usr/local/bin and links /usr/local/bin/oa.".into()
                 } else {
-                    "Uploads this computer’s matching olo-armadad binary, verifies its SHA-256 checksum, installs /usr/local/bin/olo-armadad, and links /usr/local/bin/oa.".into()
+                    "Uploads the olo-armadad this app carries for the host’s machine, verifies its SHA-256 checksum, installs /usr/local/bin/olo-armadad, and links /usr/local/bin/oa.".into()
                 },
                 needs_root: true,
                 preview_cmd: render_step_script(&action, probe.is_local, true),
@@ -445,7 +450,10 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
     //      in software: Mesa and a handful of system libraries a server doesn't come with,
     //      which only root can install (Olo itself goes under the account, from the app's
     //      Agent Screens tab, and needs none). Where the host has no package manager the app
-    //      knows, the tab says what is missing instead.
+    //      knows, the tab says what is missing instead. (The look doesn't ask for
+    //      libdisplay-info, which the step installs where the host's packages have it:
+    //      Debian 12 and Ubuntu 22.04 have none, and were offered this step again every
+    //      time they were set up. The tab names it if it is what a screen lacks.)
     if !probe.screen_libs
         && let Some(manager) = probe.pkg_manager.clone()
     {
@@ -590,18 +598,43 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
 /// running is never restarted), so planning it for one that answers to nobody we can ask as
 /// (a sudo that wants a password) costs nothing.
 /// The unit is written (again) where the service isn't there and answering, and where it
-/// is but its unit is one from before it said `TasksMax=infinity` (written again, it
-/// takes the new limit at once: the daemon that runs is not restarted).
+/// is but its unit is one from before it said `TasksMax=infinity` or bounded its
+/// restarts (written again, it takes the new limits at once: the daemon that runs is not
+/// restarted).
 fn service_step_needed(probe: &HostProbe) -> bool {
-    !probe.service_active || !probe.service_enabled || !probe.daemon_healthy || !probe.service_unbounded
+    !probe.service_active || !probe.service_enabled || !probe.daemon_healthy || !probe.service_unbounded || !probe.service_start_limited
 }
 
-/// Locate a local matching-architecture `olo-armadad` binary if one is available on this client.
+/// How many times the daemon's unit is started in two minutes before systemd leaves it
+/// failed (`StartLimitBurst`, with `StartLimitIntervalSec=120`): restarted every two
+/// seconds, a daemon that can't start is given up on after a quarter of a minute.
+const START_LIMIT_BURST: u32 = 8;
+
+/// A file panel for a private key, opened on the account's `~/.ssh` (its home where it has
+/// none): `chosen` is told the file picked, as a key file's field shows it (`~/…` for
+/// what is under the home). The field was the only way to say which: a path to type from
+/// memory. Answers on the panel's looper.
+pub fn choose_key_file(chosen: impl FnOnce(String) + Send + 'static) {
+    use olo_kit::file_panel::{self, FilePanel, PanelResult};
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let ssh = home.join(".ssh");
+    file_panel::show("Choose a Private Key", FilePanel::open(if ssh.is_dir() { ssh } else { home.clone() }), move |answer| {
+        if let PanelResult::Chosen(path) = answer.result {
+            chosen(match path.strip_prefix(&home) {
+                Ok(rest) if !home.as_os_str().is_empty() => format!("~/{}", rest.display()),
+                _ => path.display().to_string(),
+            });
+        }
+    });
+}
+
+/// The daemon this app has for a host whose machine is `target_arch`, as a file: the one
+/// it carries, built static for that machine (any Linux of it runs it, whatever its C
+/// library; an arm64 host too, from an x86 computer), kept under the person's cache
+/// folder to be sent from; else, for a host of this computer's own machine, this
+/// computer's own build of it (linked to this computer's C library: an older host can't
+/// start it).
 pub fn find_local_armadad_binary(target_arch: &str) -> Option<PathBuf> {
-    if !cfg!(target_os = "linux") {
-        return None;
-    }
-    let local_arch = std::env::consts::ARCH;
     fn norm(a: &str) -> &str {
         match a {
             "amd64" => "x86_64",
@@ -609,6 +642,13 @@ pub fn find_local_armadad_binary(target_arch: &str) -> Option<PathBuf> {
             other => other,
         }
     }
+    if let Some(carried) = carried_daemon_file(norm(target_arch)) {
+        return Some(carried);
+    }
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let local_arch = std::env::consts::ARCH;
     if norm(local_arch) != norm(target_arch) {
         return None;
     }
@@ -625,6 +665,62 @@ pub fn find_local_armadad_binary(target_arch: &str) -> Option<PathBuf> {
         candidates.push(PathBuf::from(&home).join(".local/bin/olo-armadad-bin"));
     }
     candidates.into_iter().find(|cand| cand.is_file() && is_elf_binary(cand))
+}
+
+/// What the plan says it uploads: the daemon the app carries, by its machine (its file
+/// is a long name in the cache folder, which ran out of the plan's box), or a file of
+/// the person's, its home said `~`.
+fn upload_said(local_path: &Path) -> String {
+    let name = local_path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    for arch in ["x86_64", "aarch64"] {
+        if name.starts_with(&format!("olo-armadad-{arch}-")) {
+            return format!("olo-armadad for {arch}, carried in this app");
+        }
+    }
+    let home = std::env::var_os("HOME").map(PathBuf::from).filter(|h| !h.as_os_str().is_empty());
+    match home.and_then(|h| local_path.strip_prefix(&h).ok().map(|rest| format!("~/{}", rest.display()))) {
+        Some(short) => short,
+        None => local_path.display().to_string(),
+    }
+}
+
+/// The daemon carried for `arch` hosts (`olo_armadad_carried`), as a file under the
+/// person's cache folder (`$XDG_CACHE_HOME/olo-agent-armada/daemon`), where set-up reads
+/// what it sends. None where the app carries none for that machine.
+fn carried_daemon_file(arch: &str) -> Option<PathBuf> {
+    let cache = std::env::var_os("XDG_CACHE_HOME")
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").filter(|dir| !dir.is_empty()).map(|home| PathBuf::from(home).join(".cache")))?;
+    carried_daemon_file_in(&cache.join("olo-agent-armada/daemon"), arch)
+}
+
+/// [`carried_daemon_file`], kept in `dir`: written once to a file named by its build;
+/// builds kept there from before are removed. None where the file can't be written.
+fn carried_daemon_file_in(dir: &Path, arch: &str) -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let bytes = olo_armadad_carried::for_machine(arch)?;
+    let name = format!("olo-armadad-{arch}-{}", olo_armadad_carried::ID);
+    let file = dir.join(&name);
+    if std::fs::metadata(&file).is_ok_and(|meta| meta.is_file() && meta.len() == bytes.len() as u64) {
+        return Some(file);
+    }
+    std::fs::create_dir_all(dir).ok()?;
+    let tmp = dir.join(format!(".{name}.{}", std::process::id()));
+    let written = std::fs::write(&tmp, bytes).and_then(|()| std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))).and_then(|()| std::fs::rename(&tmp, &file));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return None;
+    }
+    // (Another build's, of this machine: nothing sends it any more.)
+    let ours = format!("olo-armadad-{arch}-");
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let other = entry.file_name();
+        if other.to_string_lossy().starts_with(&ours) && other.to_string_lossy() != name {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+    Some(file)
 }
 
 /// Whether the daemon a host runs (`status`) is another build than the one this app
@@ -827,7 +923,7 @@ done
 echo "PKG=$PKG"
 LIBS=$( (ldconfig -p || /sbin/ldconfig -p || /usr/sbin/ldconfig -p) 2>/dev/null )
 SCREEN_LIBS=1
-for l in libEGL.so.1 libEGL_mesa.so.0 libwayland-server.so.0 libwayland-client.so.0 libgbm.so.1 libinput.so.10 libseat.so.1 libpixman-1.so.0 libpipewire-0.3.so.0 libdisplay-info.so libxkbcommon.so.0 libvulkan.so.1 libvulkan_lvp.so; do
+for l in libEGL.so.1 libEGL_mesa.so.0 libwayland-server.so.0 libwayland-client.so.0 libgbm.so.1 libinput.so.10 libseat.so.1 libpixman-1.so.0 libpipewire-0.3.so.0 libxkbcommon.so.0 libvulkan.so.1 libvulkan_lvp.so; do
   case "$LIBS" in *"$l"*) ;; *) SCREEN_LIBS=0;; esac
 done
 ls /usr/lib64/libgallium* /usr/lib/*/libgallium* /usr/lib/libgallium* /usr/lib64/dri/swrast_dri.so /usr/lib/*/dri/swrast_dri.so >/dev/null 2>&1 || ls /usr/lib64/libgallium* /usr/lib/*/libgallium* /usr/lib/libgallium* /usr/lib64/dri/swrast_dri.so /usr/lib/*/dri/swrast_dri.so 2>/dev/null | grep -q . || SCREEN_LIBS=0
@@ -852,9 +948,14 @@ else
 fi
 if [ "{mode_tag}" = "dedicated" ]; then
   WRAP="/home/{DEFAULT_HOST_USER}/.local/bin/olo-armadad"
-  SVC_ACT=$(systemctl is-active olo-armadad.service >/dev/null 2>&1 && echo 1 || echo 0)
-  SVC_EN=$(systemctl is-enabled olo-armadad.service >/dev/null 2>&1 && echo 1 || echo 0)
-  SVC_TASKS=$(systemctl show olo-armadad.service -p TasksMax --value 2>/dev/null)
+  # (As root where who signed in can't ask: a host with no system bus, a minimal
+  # install, answers systemctl to root alone, and its service was "not there" on every
+  # look.)
+  sysd() {{ systemctl "$@" 2>/dev/null || sudo -n systemctl "$@" 2>/dev/null; }}
+  SVC_ACT=$(sysd is-active olo-armadad.service >/dev/null 2>&1 && echo 1 || echo 0)
+  SVC_EN=$(sysd is-enabled olo-armadad.service >/dev/null 2>&1 && echo 1 || echo 0)
+  SVC_TASKS=$(sysd show olo-armadad.service -p TasksMax --value)
+  SVC_BURST=$(sysd show olo-armadad.service -p StartLimitBurst --value)
   HEALTH=$(sudo -n -u {DEFAULT_HOST_USER} -H "{INSTALL_CLI_PATH}" status --json >/dev/null 2>&1 && echo 1 || echo 0)
 else
   WRAP="$HOME/.local/bin/olo-armadad"
@@ -862,12 +963,21 @@ else
   SVC_ACT=$(systemctl --user is-active olo-armadad.service >/dev/null 2>&1 && echo 1 || echo 0)
   SVC_EN=$(systemctl --user is-enabled olo-armadad.service >/dev/null 2>&1 && echo 1 || echo 0)
   SVC_TASKS=$(systemctl --user show olo-armadad.service -p TasksMax --value 2>/dev/null)
+  SVC_BURST=$(systemctl --user show olo-armadad.service -p StartLimitBurst --value 2>/dev/null)
   HEALTH=$("{INSTALL_CLI_PATH}" status --json >/dev/null 2>&1 && echo 1 || echo 0)
 fi
-echo "QUIC_WRAP=$([ -x "$WRAP" ] && grep -q 'OLO_ARMADA_QUIC_BIND' "$WRAP" 2>/dev/null && echo 1 || echo 0)"
+# (The dedicated account's home is closed to who signed in on most systems: the wrapper
+# is looked for as root then, as the key above is. Without that it was "not there" on
+# every look, and a host that was set up was offered its step again each time.)
+if {{ [ -x "$WRAP" ] && grep -q 'OLO_ARMADA_QUIC_BIND' "$WRAP" 2>/dev/null; }} || sudo -n sh -c '[ -x "$1" ] && grep -q OLO_ARMADA_QUIC_BIND "$1"' sh "$WRAP" 2>/dev/null; then
+  echo "QUIC_WRAP=1"
+else
+  echo "QUIC_WRAP=0"
+fi
 echo "SVC_ACTIVE=$SVC_ACT"
 echo "SVC_ENABLED=$SVC_EN"
 echo "SVC_UNBOUNDED=$([ "$SVC_TASKS" = "infinity" ] && echo 1 || echo 0)"
+echo "SVC_START_LIMITED=$([ "$SVC_BURST" = "{START_LIMIT_BURST}" ] && echo 1 || echo 0)"
 echo "DAEMON_HEALTHY=$HEALTH"
 LINGER=$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || echo no)
 echo "LINGER=$([ "$LINGER" = "yes" ] && echo 1 || echo 0)"
@@ -1002,6 +1112,7 @@ pub fn parse_probe_output(stdout: &str, is_local: bool, authenticated_pubkey: Op
         service_active: flag("SVC_ACTIVE"),
         service_enabled: flag("SVC_ENABLED"),
         service_unbounded: flag("SVC_UNBOUNDED"),
+        service_start_limited: flag("SVC_START_LIMITED"),
         daemon_healthy: flag("DAEMON_HEALTHY"),
         rex_detected: flag("REX"),
         installed_clis,
@@ -1396,7 +1507,7 @@ pub fn render_step_script(action: &StepAction, is_local: bool, preview: bool) ->
                 let sha = sh_escape(sha256_hex);
                 let mut cmds = Vec::new();
                 if preview {
-                    cmds.push(format!("# Upload {}", local_path.display()));
+                    cmds.push(format!("# Upload {}", upload_said(local_path)));
                     cmds.push(remote_upload_script(staging_path));
                 } else {
                     cmds.push("set -eu".into());
@@ -1459,7 +1570,11 @@ pub fn render_step_script(action: &StepAction, is_local: bool, preview: bool) ->
         }
         StepAction::InstallScreenLibraries { manager } => {
             // (By each manager's own names for them. One a release doesn't have, or has
-            // under another name, is passed over: the rest are still installed.)
+            // under another name, is passed over: the rest are still installed. apt's
+            // differ by release: PipeWire's library is `…-0t64` since Ubuntu 24.04 and
+            // Debian 13, and libdisplay-info is named by its version, 1 to 3; without
+            // those names such a host never had them, and was offered this step again
+            // each time it was set up.)
             let (one, packages) = match manager.as_str() {
                 "dnf" => (
                     "dnf -y install",
@@ -1467,7 +1582,7 @@ pub fn render_step_script(action: &StepAction, is_local: bool, preview: bool) ->
                 ),
                 "apt-get" => (
                     "apt-get install -y",
-                    "libegl1 libegl-mesa0 libgl1-mesa-dri libgbm1 libwayland-server0 libwayland-client0 libwayland-egl1 libwayland-cursor0 libinput10 libpipewire-0.3-0 libpixman-1-0 libseat1 libdisplay-info3 libdisplay-info2 libxkbcommon0 fontconfig libvulkan1 mesa-vulkan-drivers",
+                    "libegl1 libegl-mesa0 libgl1-mesa-dri libgbm1 libwayland-server0 libwayland-client0 libwayland-egl1 libwayland-cursor0 libinput10 libpipewire-0.3-0 libpipewire-0.3-0t64 libpixman-1-0 libseat1 libdisplay-info3 libdisplay-info2 libdisplay-info1 libxkbcommon0 fontconfig libvulkan1 mesa-vulkan-drivers",
                 ),
                 "pacman" => ("pacman -S --noconfirm --needed", "mesa libglvnd wayland libinput pipewire pixman seatd libdisplay-info libxkbcommon fontconfig vulkan-icd-loader vulkan-swrast"),
                 _ => (
@@ -1562,6 +1677,8 @@ exit 1"#,
                 "[Unit]\n\
                  Description=Olo Agent Armada Host Daemon ({user})\n\
                  After=network-online.target\n\
+                 StartLimitIntervalSec=120\n\
+                 StartLimitBurst={START_LIMIT_BURST}\n\
                  Wants=network-online.target\n\
                  \n\
                  [Service]\n\
@@ -1588,14 +1705,16 @@ exit 1"#,
             cmds.push(owned_dirs_cmd(user, &[format!("/home/{user}/.local"), format!("/home/{user}/.local/state")]));
             cmds.push("tmp=$(mktemp /var/tmp/olo-armadad-unit.XXXXXX)".into());
             if preview {
-                cmds.push("# write systemd unit (18 lines)".into());
+                cmds.push(format!("# write systemd unit ({} lines)", unit.lines().filter(|line| !line.trim().is_empty()).count()));
             } else {
                 let b64 = base64::engine::general_purpose::STANDARD.encode(unit.as_bytes());
                 cmds.push("trap 'rm -f \"$tmp\"' EXIT".into());
                 cmds.push(format!("printf '%s' '{b64}' | base64 -d > \"$tmp\""));
             }
             cmds.push("install -m 0644 \"$tmp\" \\\n  /etc/systemd/system/olo-armadad.service \\\n  && rm -f \"$tmp\"".into());
-            cmds.push("systemctl daemon-reload \\\n  && systemctl enable --now olo-armadad.service".into());
+            // (A unit that hit its start limit refuses a start until the two minutes are
+            // over: its count is cleared, so a host being mended starts at once.)
+            cmds.push("systemctl daemon-reload \\\n  && { systemctl reset-failed olo-armadad.service 2>/dev/null || true; } \\\n  && systemctl enable --now olo-armadad.service".into());
             cmds.push(if preview { daemon_status_cmd(user, true) } else { await_daemon_script(user, true) });
             cmds.join("\n")
         }
@@ -1612,6 +1731,8 @@ exit 1"#,
                 "[Unit]\n\
                  Description=Olo Agent Armada Host Daemon\n\
                  After=network-online.target\n\
+                 StartLimitIntervalSec=120\n\
+                 StartLimitBurst={START_LIMIT_BURST}\n\
                  \n\
                  [Service]\n\
                  Type=simple\n\
@@ -1635,7 +1756,7 @@ exit 1"#,
             cmds.push(format!("mkdir -p '{dir}'"));
             cmds.push("tmp=$(mktemp /var/tmp/olo-armadad-user.XXXXXX)".into());
             if preview {
-                cmds.push("# write user systemd unit (14 lines)".into());
+                cmds.push(format!("# write user systemd unit ({} lines)", unit.lines().filter(|line| !line.trim().is_empty()).count()));
             } else {
                 let b64 = base64::engine::general_purpose::STANDARD.encode(unit.as_bytes());
                 cmds.push("trap 'rm -f \"$tmp\"' EXIT".into());
@@ -1643,7 +1764,9 @@ exit 1"#,
                 cmds.push("export XDG_RUNTIME_DIR=\"${XDG_RUNTIME_DIR:-/run/user/$(id -u)}\"".into());
             }
             cmds.push(format!("install -m 0644 \"$tmp\" \\\n  '{unit_path}' \\\n  && rm -f \"$tmp\""));
-            cmds.push("systemctl --user daemon-reload \\\n  && systemctl --user enable --now olo-armadad.service".into());
+            cmds.push(
+                "systemctl --user daemon-reload \\\n  && { systemctl --user reset-failed olo-armadad.service 2>/dev/null || true; } \\\n  && systemctl --user enable --now olo-armadad.service".into(),
+            );
             cmds.push(if preview { daemon_status_cmd("", false) } else { await_daemon_script("", false) });
             cmds.join("\n")
         }
@@ -1827,6 +1950,7 @@ impl DeprovisionProbe {
             service_active: false,
             service_enabled: false,
             service_unbounded: false,
+            service_start_limited: false,
             daemon_healthy: false,
             rex_detected: self.rex_detected,
             installed_clis: Vec::new(),
@@ -2426,6 +2550,7 @@ mod tests {
             service_active: false,
             service_enabled: false,
             service_unbounded: false,
+            service_start_limited: false,
             daemon_healthy: false,
             rex_detected: true,
             installed_clis: vec!["claude".into(), "codex".into(), "agy".into(), "pi".into()],
@@ -2481,6 +2606,7 @@ mod tests {
         probe.service_active = true;
         probe.service_enabled = true;
         probe.service_unbounded = true;
+        probe.service_start_limited = true;
         probe.daemon_healthy = true;
         let req = sample_req(SetupTarget::Local, SetupMode::LoginUser);
         let steps = plan_setup(&probe, &req).unwrap();
@@ -2595,6 +2721,9 @@ mod tests {
         dir: PathBuf,
     }
 
+    /// The test hosts there are now: the known-hosts file they share goes with the last.
+    static TEST_HOSTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
     fn podman(args: &[&str], stdin: Option<&[u8]>) -> (bool, String) {
         let mut child = Command::new("podman")
             .args(args)
@@ -2610,25 +2739,44 @@ mod tests {
         (out.status.success(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
     }
 
+    /// What a test host runs: Fedora (this computer's own kind), or Debian 12, whose C
+    /// library is older than the one this computer's programs are linked to
+    /// (`tools/dev/armada-host/Containerfile.debian`).
+    #[derive(Clone, Copy)]
+    enum Image {
+        Fedora,
+        Debian12,
+    }
+
     impl TestHost {
         fn start(tag: &str) -> Self {
+            Self::start_on(Image::Fedora, tag)
+        }
+
+        fn start_on(image: Image, tag: &str) -> Self {
             let context = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/dev/armada-host");
-            let (built, said) = podman(&["build", "-q", "-t", "localhost/olo-armada-host-test", context.to_str().unwrap()], None);
+            let (file, named) = match image {
+                Image::Fedora => ("Containerfile", "localhost/olo-armada-host-test"),
+                Image::Debian12 => ("Containerfile.debian", "localhost/olo-armada-host-test-debian"),
+            };
+            let (built, said) = podman(&["build", "-q", "--http-proxy=false", "-f", context.join(file).to_str().unwrap(), "-t", named, context.to_str().unwrap()], None);
             assert!(built, "the test host's image did not build:\n{said}");
 
             // (Host keys the tests trust go in a file of their own, never the person's.)
             crate::transport::TEST_KNOWN_HOSTS.get_or_init(|| PathBuf::from(format!("/var/tmp/olo-armada-host-test-{}-known_hosts", std::process::id())));
+            TEST_HOSTS.fetch_add(1, Ordering::SeqCst);
             let name = format!("olo-armada-host-test-{}-{tag}", std::process::id());
             let dir = PathBuf::from(format!("/var/tmp/{name}"));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             let mut host = Self { name, port: 0, dir };
-            let (ran, said) = podman(&["run", "-d", "--rm", "--systemd=always", "--http-proxy=false", "--name", &host.name, "-p", "127.0.0.1::22", "localhost/olo-armada-host-test"], None);
+            let (ran, said) = podman(&["run", "-d", "--rm", "--systemd=always", "--http-proxy=false", "--name", &host.name, "-p", "127.0.0.1::22", named], None);
             assert!(ran, "the test host did not start:\n{said}");
 
             let deadline = std::time::Instant::now() + Duration::from_secs(40);
-            while !host.sh("systemctl is-active sshd.service").0 {
-                assert!(std::time::Instant::now() < deadline, "the test host's sshd was not up in 40 s:\n{}", host.sh("systemctl status sshd.service --no-pager").1);
+            // (Debian's is `ssh.service`.)
+            while !host.sh("systemctl is-active sshd.service || systemctl is-active ssh.service").0 {
+                assert!(std::time::Instant::now() < deadline, "the test host's sshd was not up in 40 s:\n{}", host.sh("systemctl status sshd.service ssh.service --no-pager").1);
                 std::thread::sleep(Duration::from_millis(200));
             }
 
@@ -2689,15 +2837,30 @@ mod tests {
             }
         }
 
-        fn set_up_once(&self, daemon: &Path) -> Result<SetupSuccess, SetupFailure> {
-            let req = SetupRequest {
+        fn request(&self) -> SetupRequest {
+            SetupRequest {
                 host_id: None,
                 label: "Test Host".into(),
                 target: SetupTarget::Remote { address: format!("admin@127.0.0.1:{}", self.port), auth: SshAuth::KeyFile { path: self.dir.join("key").to_string_lossy().into_owned() } },
                 mode: SetupMode::DedicatedUser,
                 allow_dedicated_sudo: false,
                 user: LocalUserConfig { handle: "tester".into(), email: "tester@example.com".into(), display_name: "Tester".into() },
-            };
+            }
+        }
+
+        /// The wizard, looking at the host as it is now and carrying `daemon`, offers no
+        /// step: what a host that is set up is shown (set-up is idempotent to the person
+        /// too, not only in what its steps do).
+        fn assert_nothing_is_left_to_do(&self, daemon: &Path) {
+            let req = self.request();
+            let (mut probe, _) = inspect_host(&req, None).unwrap_or_else(|f| panic!("the host could not be looked at:\n{}", said(&f)));
+            probe.local_binary_path = Some(daemon.to_path_buf());
+            let steps: Vec<&str> = plan_setup(&probe, &req).expect("a host that can be set up").iter().map(|step| step.id).collect();
+            assert!(steps.is_empty(), "a host just set up is offered steps again: {steps:?}\nas the look found it: {probe:#?}");
+        }
+
+        fn set_up_once(&self, daemon: &Path) -> Result<SetupSuccess, SetupFailure> {
+            let req = self.request();
             let (mut probe, _) = inspect_host(&req, None)?;
             probe.local_binary_path = Some(daemon.to_path_buf());
             let steps = plan_setup(&probe, &req).expect("a host that can be set up");
@@ -2719,6 +2882,12 @@ mod tests {
         fn drop(&mut self) {
             let _ = podman(&["rm", "-f", "-t", "0", &self.name], None);
             let _ = std::fs::remove_dir_all(&self.dir);
+            // (Each run left its file in /var/tmp for good.)
+            if TEST_HOSTS.fetch_sub(1, Ordering::SeqCst) == 1
+                && let Some(known) = crate::transport::TEST_KNOWN_HOSTS.get()
+            {
+                let _ = std::fs::remove_file(known);
+            }
         }
     }
 
@@ -2760,6 +2929,7 @@ mod tests {
         assert!(!done.daemon_version.is_empty(), "the client's connection said no version");
         let pid = host.daemon_pid().expect("the daemon answers its own account");
 
+        host.assert_nothing_is_left_to_do(&tree_daemon());
         host.set_up().unwrap_or_else(|f| panic!("setting the host up a second time failed:\n{}", said(&f)));
         assert_eq!(host.daemon_pid(), Some(pid), "setting up a host that is set up restarted its daemon");
 
@@ -2791,19 +2961,52 @@ mod tests {
         assert!(changed.output.contains("another key than the one this computer knows"), "{}", said(&changed));
     }
 
-    /// A host whose daemon is another build than this computer's is updated by setting it up
-    /// again, and the daemon that was running takes the new build up without ending what it
-    /// runs: the shell started under the old one is the same process after.
+    /// A host with an older C library than this computer's (Debian 12: what most servers
+    /// are) is set up with the daemon the app carries, built static: the daemon answers,
+    /// an agent starts in its sandbox, and the account signs in to brush. This computer's
+    /// own build of the daemon, which the app sent before, doesn't start there ("version
+    /// `GLIBC_2.38' not found"): a host of the commonest kind could not be set up at all.
+    #[test]
+    #[ignore = "live: a Debian 12 host in a container (podman), set up over SSH"]
+    fn an_older_host_is_set_up_with_the_daemon_the_app_carries() {
+        let host = TestHost::start_on(Image::Debian12, "debian");
+        // (Kept in the test's own folder, not the person's cache.)
+        let carried = carried_daemon_file_in(&host.dir.join("daemon"), "x86_64").expect("the app carries a daemon for x86_64 hosts");
+        host.set_up_with(&carried).unwrap_or_else(|f| panic!("setting the Debian host up failed:\n{}", said(&f)));
+        assert!(host.daemon_pid().is_some(), "the daemon doesn’t answer on the host just set up");
+        // What an Agent Screen draws with is there, by Debian's names for it (the image is a
+        // server's: no Mesa, none of the libraries Olo's session links), but for
+        // libdisplay-info, which Debian 12 has no package of; and with that the host is
+        // set up: no step is offered for it again (the one that installs these was, every
+        // time, for the library that can't be had).
+        let (drawn, lacking) =
+            host.sh("L=$(ldconfig -p); for l in libEGL_mesa.so.0 libwayland-server.so.0 libvulkan.so.1 libgbm.so.1 libinput.so.10 libseat.so.1 libpixman-1.so.0 libpipewire-0.3.so.0 libvulkan_lvp.so; do case \"$L\" in *\"$l\"*) ;; *) echo \"no $l\"; exit 1;; esac; done");
+        assert!(drawn, "setting up left the Debian host without what a screen draws with: {lacking}");
+        host.assert_nothing_is_left_to_do(&carried);
+        let (started, out) = host.oa("agent add scratch shell --cli command --cwd /home/olo-agent-armada --start");
+        assert!(started, "no agent could be started on the host just set up:\n{out}");
+        let (_, shell) = host.sh("getent passwd olo-agent-armada | cut -d: -f7");
+        assert_eq!(shell.trim(), BRUSH, "the dedicated account does not sign in to brush");
+        let (runs, out) = host.sh(&format!("runuser -u olo-agent-armada -- {BRUSH} -c 'echo it-runs'"));
+        assert!(runs && out.contains("it-runs"), "brush does not run as the account: {out}");
+        // Set up again, nothing is done over: the daemon is the one that was running.
+        let pid = host.daemon_pid();
+        host.set_up_with(&carried).unwrap_or_else(|f| panic!("setting the Debian host up a second time failed:\n{}", said(&f)));
+        assert_eq!(host.daemon_pid(), pid, "setting up a host that is set up restarted its daemon");
+    }
+
+    /// A host whose daemon is another build than the one the app carries is updated by
+    /// setting it up again, and the daemon that was running takes the new build up without
+    /// ending what it runs: the shell started under the old one is the same process after.
+    /// The older build here is this computer's own (linked to its C library), which is what
+    /// every host set up before the app carried a static daemon runs; the new one is the
+    /// static one: the path each of those hosts takes at its next update.
     #[test]
     #[ignore = "live: a Fedora host in a container (podman), set up over SSH"]
     fn a_host_with_another_build_of_the_daemon_is_updated_and_keeps_its_agents() {
         let host = TestHost::start("update");
-        // (Another build: the same program with a byte after its end.)
-        let older = host.dir.join("olo-armadad-older");
-        let mut bytes = std::fs::read(tree_daemon()).unwrap();
-        bytes.push(0);
-        std::fs::write(&older, bytes).unwrap();
-        host.set_up_with(&older).unwrap_or_else(|f| panic!("setting the host up failed:\n{}", said(&f)));
+        let carried = carried_daemon_file_in(&host.dir.join("daemon"), "x86_64").expect("the app carries a daemon for x86_64 hosts");
+        host.set_up_with(&tree_daemon()).unwrap_or_else(|f| panic!("setting the host up failed:\n{}", said(&f)));
         let old_build = host.daemon_status().and_then(|s| s["build_sha256"].as_str().map(str::to_owned)).expect("the daemon says its build");
         let (started, out) = host.oa("agent add scratch shell --cli command --cwd /home/olo-agent-armada --start");
         assert!(started, "{out}");
@@ -2827,9 +3030,9 @@ mod tests {
         host.oa("send scratch shell 'echo before-$((40+2))'");
         assert!(shows(&host, "before-42"), "the shell did not run what was typed");
 
-        host.set_up().unwrap_or_else(|f| panic!("updating the host failed:\n{}", said(&f)));
+        host.set_up_with(&carried).unwrap_or_else(|f| panic!("updating the host failed:\n{}", said(&f)));
         let new_build = host.daemon_status().and_then(|s| s["build_sha256"].as_str().map(str::to_owned)).expect("the daemon says its build");
-        assert_eq!(new_build, file_sha256_hex(&tree_daemon()).unwrap(), "the running daemon is not this computer's build (it was {old_build})");
+        assert_eq!(new_build, file_sha256_hex(&carried).unwrap(), "the running daemon is not the build the app carries (it was {old_build})");
         assert_eq!(shell_pid(&host), Some(before), "the shell did not survive the daemon's update");
         let (alive, out) = host.sh(&format!("kill -0 {before}"));
         assert!(alive, "the shell's process is gone: {out}");
@@ -2839,6 +3042,38 @@ mod tests {
         assert!(screen.contains("before-42"), "the shell's screen was not kept across the update:\n{screen}");
         host.oa("send scratch shell 'echo after-$((40+3))'");
         assert!(shows(&host, "after-43"), "the shell's terminal is not read after the update");
+    }
+
+    /// Removing Agent Armada from a host it was set up on, with an agent at work there,
+    /// leaves the host as it was found: the daemon and its agent ended, its service, `oa`,
+    /// the shell it installed, the account and its home gone; who signed in still signs
+    /// in, a second look finds nothing left to remove, and the host can be set up again.
+    /// (Nothing ran the removal against a real host: a step that fails there leaves an
+    /// account and a daemon running behind the word "removed".)
+    #[test]
+    #[ignore = "live: a Fedora host in a container (podman), set up over SSH"]
+    fn armada_removed_from_a_host_leaves_it_as_it_was_found() {
+        let host = TestHost::start("remove");
+        host.set_up().unwrap_or_else(|f| panic!("setting the host up failed:\n{}", said(&f)));
+        let (started, out) = host.oa("agent add scratch shell --cli command --cwd /home/olo-agent-armada --start");
+        assert!(started, "{out}");
+
+        let req = DeprovisionRequest { host_id: "test".into(), label: "Test Host".into(), target: host.request().target, remove_data_and_user: true };
+        let look = |what: &str| inspect_for_deprovision(&req, None).unwrap_or_else(|f| panic!("{what}:\n{}", said(&f)));
+        let (probe, steps) = look("the host could not be looked at");
+        assert!(!steps.is_empty(), "a host just set up has nothing to remove: {probe:#?}");
+        let removed = execute_deprovision(&req, &probe, &steps, None, None, Arc::new(AtomicBool::new(false)), |_| {}).unwrap_or_else(|f| panic!("removing Agent Armada failed:\n{}", said(&f)));
+        assert!(removed.removed_daemon_or_cli && removed.removed_dedicated_user, "{removed:?}");
+
+        let (gone, left) = host.sh(&format!(
+            "for f in {INSTALL_BIN_PATH} {INSTALL_CLI_PATH} {BRUSH} /etc/systemd/system/olo-armadad.service /home/{DEFAULT_HOST_USER} /etc/sudoers.d/{DEFAULT_HOST_USER}; do [ -e \"$f\" ] && {{ echo \"left: $f\"; exit 1; }}; done; id {DEFAULT_HOST_USER} >/dev/null 2>&1 && {{ echo 'left: the account'; exit 1; }}; pgrep -x olo-armadad >/dev/null && {{ echo 'left: a daemon running'; exit 1; }}; exit 0"
+        ));
+        assert!(gone, "removing Agent Armada left something on the host: {left}");
+        let (_, again) = look("who signed in can no longer look at the host");
+        assert!(again.is_empty(), "a host Agent Armada was removed from is offered steps again: {:?}", again.iter().map(|step| step.id).collect::<Vec<_>>());
+
+        host.set_up().unwrap_or_else(|f| panic!("setting the host up after removing Agent Armada failed:\n{}", said(&f)));
+        assert!(host.daemon_pid().is_some(), "the daemon doesn’t answer on the host set up again");
     }
 
     /// A host as the build of 2026-12-04 left it (the account, a `~/.local` that is root's, a
@@ -2864,7 +3099,10 @@ mod tests {
     /// state folder goes), the step that starts it is the one that fails, and what the wizard
     /// shows of its output (the last eight lines) has the daemon's own words and what its
     /// service is doing. (It used to pass, the unit being "active" between two restarts, and
-    /// the next step then said "cannot connect" fifteen times.)
+    /// the next step then said "cannot connect" fifteen times.) The service then gives the
+    /// daemon up (it was restarted every two seconds for good), and once what stood in its
+    /// way is gone, setting up again starts it at once: a unit that hit its start limit
+    /// refuses a start for two minutes unless its count is cleared.
     #[test]
     #[ignore = "live: a Fedora host in a container (podman), set up over SSH"]
     fn a_daemon_that_cannot_start_fails_the_step_that_starts_it_in_its_own_words() {
@@ -2883,6 +3121,20 @@ mod tests {
             said(&failure)
         );
         assert!(shown.iter().any(|l| l.contains("olo-armadad.service is ")), "what the service is doing is not in what is shown:\n{}", said(&failure));
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        while !host.sh("systemctl is-failed olo-armadad.service").0 {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the service still restarts a daemon that can't start: {}",
+                host.sh("systemctl show olo-armadad.service -p ActiveState -p SubState -p NRestarts").1
+            );
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        let (ok, out) = host.sh("rm -f /home/olo-agent-armada/.local/state/olo-armada");
+        assert!(ok, "{out}");
+        host.set_up().unwrap_or_else(|f| panic!("setting the host up again, what stood in the daemon's way gone, failed:\n{}", said(&f)));
+        assert!(host.daemon_pid().is_some(), "the daemon still does not answer");
     }
 
     #[test]

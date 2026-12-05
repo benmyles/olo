@@ -80,6 +80,7 @@ olo-rex-term = { path = "crates/rex-term" }
 olo-rex-vt = { path = "crates/rex-vt" }
 olo-rex-client = { path = "crates/rex" }
 olo-rex-link-carried = { path = "crates/rex-link-carried" }
+olo-armadad-carried = { path = "crates/armadad-carried" }
 olo-rex-link = { path = "crates/rex-link" }
 olo-rex-manage = { path = "crates/rex-manage" }
 olo-rex-panels = { path = "crates/rex-panels" }

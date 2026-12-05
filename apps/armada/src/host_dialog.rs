@@ -18,7 +18,9 @@ use crate::host_wizard::{HostDeprovisionWizard, HostSetupWizard};
 
 pub type OnHostsUpdated = Arc<dyn Fn(Vec<HostEntry>, Option<String>, LocalUserConfig, bool) + Send + Sync>;
 
-const DIALOG_WIDTH: f32 = 620.0;
+/// (Wide enough for the list's row of buttons, six of them: at 620 the last ran out of
+/// the window, cut.)
+const DIALOG_WIDTH: f32 = 720.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum EditAuthKind {
@@ -32,7 +34,7 @@ impl EditAuthKind {
     const ALL: [EditAuthKind; 4] = [EditAuthKind::Auto, EditAuthKind::Agent, EditAuthKind::OpRef, EditAuthKind::KeyFile];
 
     fn labels() -> Vec<SharedString> {
-        vec!["Auto (SSH Agent or ~/.ssh)".into(), "SSH Agent (Olo Passwords / 1Password)".into(), "1Password / Olo Passwords (op://)".into(), "Private Key File (~/.ssh/…)".into()]
+        vec!["Auto (SSH Agent or ~/.ssh)".into(), "SSH Agent (Olo Passwords / 1Password)".into(), "1Password / Olo Passwords (op://)".into(), "Private Key File".into()]
     }
 
     fn from_auth(auth: &SshAuth) -> Self {
@@ -58,6 +60,9 @@ enum DialogMode {
 #[derive(Clone)]
 pub enum ManageHostsMsg {
     Selected,
+    /// A file panel for the key file of the host being edited, and the file chosen in it.
+    ChooseKeyFile,
+    KeyFileChosen(String),
     OpenSetupWizard,
     /// The wizard for the host selected: updated, mended or set up anew.
     SetUpAgain,
@@ -120,10 +125,24 @@ impl ManageHostsDialog {
         connection_error: Option<String>,
         user: LocalUserConfig,
         on_updated: OnHostsUpdated,
-    ) {
+    ) -> olo_kit::WindowHandle<Self> {
         let init = ManageHostsInit { hosts, active_host_id, connected_host_id, connecting, connection_error, user };
-        let opts = WindowOptions::new("Manage Hosts", DIALOG_WIDTH, 120.0).dialog().child().fits_content();
-        open_window(opts, move |cx| Self::new(init, on_updated, cx));
+        // (Fixed: it follows what it shows down as well as up, the list and the form of a
+        // host being of two heights.)
+        let opts = WindowOptions { fixed: true, ..WindowOptions::new("Manage Hosts", DIALOG_WIDTH, 120.0).dialog().child() };
+        open_window(opts, move |cx| Self::new(init, on_updated, cx))
+    }
+
+    /// The connection is another than the list shows: which host the app is on, whether it
+    /// is connected to it or still connecting, and what stood in the way. The app tells an
+    /// open dialog (the list said what was so when it was opened: "Connecting…" for good
+    /// when opened a moment early, "Connected" after the host was gone).
+    pub fn connection_changed(&mut self, active_host_id: Option<String>, connected_host_id: Option<String>, connecting: bool, connection_error: Option<String>, cx: &mut Cx<Self>) {
+        self.active_host_id = active_host_id;
+        self.connected_host_id = connected_host_id;
+        self.connecting = connecting;
+        self.connection_error = connection_error;
+        cx.invalidate();
     }
 
     fn new(init: ManageHostsInit, on_updated: OnHostsUpdated, cx: &mut Cx<Self>) -> Self {
@@ -137,7 +156,7 @@ impl ManageHostsDialog {
         let edit_label = cx.new_view(|_| TextField::new().name("Host Label").hint("e.g. Build Server"));
         let edit_address = cx.new_view(|_| TextField::new().name("SSH Address").hint("local or olo-agent-armada@host:22"));
         let edit_op_ref = cx.new_view(|_| TextField::new().name("SSH Key Reference").hint("op://VAULT/ITEM/private key"));
-        let edit_key_file = cx.new_view(|_| TextField::new().name("Private Key File").hint("~/.ssh/id_ed25519"));
+        let edit_key_file = cx.new_view(|_| TextField::new().name("Key File").hint("~/.ssh/id_ed25519"));
 
         let handle = cx.new_view(|_| TextField::new().name("Handle").hint("What agents and others on the host know you by").with_text(user.handle));
         let email = cx.new_view(|_| TextField::new().name("Email").hint("you@example.com").with_text(user.email));
@@ -244,9 +263,13 @@ impl ManageHostsDialog {
             } else if is_unreachable {
                 ("Unreachable", style::c(p.failure))
             } else {
-                ("Saved", sub_col)
+                ("Not connected", sub_col)
             };
             style::label(g, b.right() - px(10.0), dot_y, style::Align::Right, tag, style::SMALL_SIZE, style::ui_font(FontWeight::MEDIUM), tag_col);
+            // (What an agent reads of the row, which is drawn by hand: the host, its state,
+            // and the line under it. The rows had no name at all.)
+            cell.say(host.label.clone());
+            cell.say(tag);
 
             let sub_y = b.top() + px(31.0);
             let sub_room = (b.size.width - px(34.0)).max(px(40.0));
@@ -259,6 +282,7 @@ impl ManageHostsDialog {
             } else {
                 format!("{} · {}", host.address, host.auth_summary())
             };
+            cell.say(sub.clone());
             style::label_fit(g, text_x, sub_y, style::Align::Left, sub, style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), sub_col, sub_room);
         })
         .no_header()
@@ -351,7 +375,16 @@ impl ManageHostsDialog {
             if auth_kind == EditAuthKind::OpRef {
                 host_box = host_box.child(TextControl::new(cx, &self.edit_op_ref).label("Key Reference:").divider(div_x));
             } else if auth_kind == EditAuthKind::KeyFile {
-                host_box = host_box.child(TextControl::new(cx, &self.edit_key_file).label("Key File:").divider(div_x));
+                host_box = host_box.child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(m::SPACING))
+                        .w_full()
+                        .child(div().flex_1().min_w_0().child(TextControl::new(cx, &self.edit_key_file).label("Key File:").divider(div_x)))
+                        .child(Button::new("Choose…").on_click(cx.msg(ManageHostsMsg::ChooseKeyFile))),
+                );
             }
             host_box = host_box
                 .child(div().pl(px(div_x)).child(StringView::new("Connects over post-quantum CNSA 2.0 QUIC with automatic SSH tunnel fallback if UDP is blocked.").small(true).dim(true).wrap(true)));
@@ -466,6 +499,17 @@ impl View for ManageHostsDialog {
                 self.error = None;
                 self.mode = DialogMode::Edit { host_id: host.id, auth_kind };
                 self.edit_label.focus(cx);
+                cx.invalidate();
+            }
+            ManageHostsMsg::ChooseKeyFile => {
+                let to = cx.messenger();
+                crate::host_setup::choose_key_file(move |path| {
+                    to.send(ManageHostsMsg::KeyFileChosen(path));
+                });
+            }
+            ManageHostsMsg::KeyFileChosen(path) => {
+                self.edit_key_file.update(cx, |f, cx| f.set_text(path, cx));
+                self.error = None;
                 cx.invalidate();
             }
             ManageHostsMsg::EditAuthChanged(i) => {

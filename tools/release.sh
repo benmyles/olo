@@ -129,13 +129,27 @@ if [ -x target/release/olo-armada ] && [ -f target/release/olo-armada ]; then
         (cd "$OUT" && sha256sum "$APPIMG" > "$APPIMG.sha256" && sha512sum "$APPIMG" > "$APPIMG.sha512")
     fi
 fi
-for pair in "olo-armadad:olo-armadad-linux-$ARCH" "oa:oa-linux-$ARCH"; do
-    src="target/release/${pair%%:*}"
-    dst="${pair#*:}"
-    if [ -x "$src" ] && [ -f "$src" ]; then
-        strip -o "$OUT/$dst" "$src"
+# The daemon and `oa` for hosts, for each kind of host: the builds the app
+# carries (crates/armadad-carried: static, musl, stripped), which run on any
+# Linux of their machine whatever its C library; this computer's own build
+# for its own machine where those weren't made (it runs only where the C
+# library is as new as this one's).
+for host in x86_64 aarch64; do
+    carried="target/armadad/$host-unknown-linux-musl/$host-unknown-linux-musl/release"
+    for pair in "olo-armadad:olo-armadad-linux-$host" "oa:oa-linux-$host"; do
+        name="${pair%%:*}"
+        dst="${pair#*:}"
+        if [ -x "$carried/$name" ] && [ -f "$carried/$name" ]; then
+            cp "$carried/$name" "$OUT/$dst"
+        elif [ "$host" = "$ARCH" ] && [ -x "target/release/$name" ] && [ -f "target/release/$name" ]; then
+            echo "release: no static $name for $host hosts (crates/armadad-carried: is zig installed?); publishing this computer's own" >&2
+            strip -o "$OUT/$dst" "target/release/$name"
+        else
+            continue
+        fi
+        chmod 0755 "$OUT/$dst"
         (cd "$OUT" && sha256sum "$dst" > "$dst.sha256" && sha512sum "$dst" > "$dst.sha512")
-    fi
+    done
 done
 rm -rf "$STAGE"
 ls -l "$OUT/$BUNDLE" "$OUT/$WALLPAPERS" "$OUT/olo-installer-$ARCH"

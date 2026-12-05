@@ -112,6 +112,10 @@ pub struct DaemonStatus {
     pub connected_users: usize,
     #[serde(default)]
     pub monitor_heartbeat_ms: i64,
+    /// What watches the agents is asleep, with none alive to watch: its last heartbeat is
+    /// as old as that, and nothing is wrong.
+    #[serde(default)]
+    pub monitor_at_rest: bool,
 }
 
 /// Caller context sent by `oa` or `olo-armada` on every request so the daemon

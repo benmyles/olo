@@ -12,7 +12,13 @@ fn main() {
 
     let os = env::var("CARGO_CFG_TARGET_OS").unwrap();
     let arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap();
+    // (musl: a program built static, to run on any Linux of its machine, as Olo Agent
+    // Armada's daemon for hosts is. The library is built for it apart: zig's own libc
+    // calls differ.)
+    let musl = env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "musl");
     let target_subdir = match (os.as_str(), arch.as_str()) {
+        ("linux", "x86_64") if musl => "x86_64-linux-musl",
+        ("linux", "aarch64") if musl => "aarch64-linux-musl",
         ("linux", "x86_64") => "x86_64-linux-gnu",
         ("linux", "aarch64") => "aarch64-linux-gnu",
         ("macos", "aarch64") => "aarch64-macos",
@@ -39,19 +45,37 @@ fn main() {
 
     println!("cargo:rustc-link-search=native={}", lib_dir.display());
     println!("cargo:rustc-link-lib=static=ghostty-vt");
-    if os != "macos" {
+    // (musl's maths are in its libc: there is no libm to name, and naming one fails
+    // the link.)
+    if os != "macos" && !musl {
         println!("cargo:rustc-link-lib=m");
     }
 
     let header = include_dir.join("ghostty/vt.h");
-    generate_bindings(&header, &include_dir);
+    generate_bindings(&header, &include_dir, musl);
 }
 
-fn generate_bindings(header: &Path, include_dir: &Path) {
-    let bindings = bindgen::Builder::default()
-        .header(header.to_str().unwrap())
-        .clang_arg(format!("-I{}", include_dir.display()))
-        .clang_arg("-DGHOSTTY_STATIC")
+fn generate_bindings(header: &Path, include_dir: &Path, musl: bool) {
+    let mut builder = bindgen::Builder::default().header(header.to_str().unwrap()).clang_arg(format!("-I{}", include_dir.display())).clang_arg("-DGHOSTTY_STATIC");
+    // For a musl target, the compiler's own headers and nothing else: the library's
+    // header asks only for `stdint.h`, `stddef.h`, `stdbool.h` and `limits.h`, which
+    // clang has. Left to itself clang looks in `/usr/include` first for such a target
+    // (a musl system keeps its libc's headers there), and finds this computer's: another
+    // libc's, and another machine's where the target is arm64 ("gnu/stubs-32.h file not
+    // found", from `limits.h`).
+    if musl {
+        builder = builder.clang_arg("-ffreestanding");
+        let own = std::process::Command::new("clang")
+            .arg("-print-resource-dir")
+            .output()
+            .ok()
+            .filter(|out| out.status.success())
+            .map(|out| PathBuf::from(String::from_utf8_lossy(&out.stdout).trim()).join("include"));
+        if let Some(own) = own.filter(|dir| dir.join("stdint.h").is_file()) {
+            builder = builder.clang_args(["-nostdinc".to_owned(), "-isystem".to_owned(), own.display().to_string()]);
+        }
+    }
+    let bindings = builder
         .allowlist_function("ghostty_.*")
         .allowlist_type("Ghostty.*")
         .allowlist_var("GHOSTTY_.*")

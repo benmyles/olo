@@ -6136,3 +6136,52 @@ above is of the days before). What met:
   budget is tested by a test that is about the budget. The suite's own
   word on a busy machine ("the 300 s judgement doesn't count") is about
   its length, not its failures.
+- **This shell's `HTTPS_PROXY` is the host's Token Pool (127.0.0.1:17892),
+  and not everything gets through it (2026-12-05).** curl does; Zig's
+  package fetcher got "400 Bad Request" for Ghostty's dependencies, and
+  what it left half-made in `~/.cache/zig/tmp` then gave the next fetch
+  "hash mismatch". Fetch such things with the proxy out of the
+  environment (`env -u HTTPS_PROXY -u https_proxy …`; `podman pull` and
+  `podman build --http-proxy=false` the same), and nothing of ours
+  through the pool that isn't an agent's request. A `zig fetch` that
+  ended badly: remove its `.tmp-*` folder and the `p/NAME.tar.gz` it
+  made.
+- **A daemon built here doesn't start on most servers (2026-12-05).**
+  This computer is Fedora 44 (glibc 2.43); what it builds asks for
+  `GLIBC_2.38` and `2.39`, and Debian 12 has 2.36, Ubuntu 22.04 2.35.
+  Try a program for hosts where it will run before calling it done:
+  `podman run --rm --http-proxy=false -v FILE:/p:ro docker.io/library/
+  debian:12 /p --version`. What goes to a host is built static (musl,
+  with zig for its C): `crates/rex-link-carried`, `crates/armadad-carried`.
+  An arm64 build is tried here with `qemu-aarch64-static FILE`.
+- **bindgen for a musl target reads this computer's libc (2026-12-05).**
+  clang puts `/usr/include` before its own headers for `*-musl`, so
+  `limits.h` is glibc's: for x86_64 that happens to work, for arm64 it
+  ends in "gnu/stubs-32.h file not found". Where the header asks only
+  for the compiler's own (`stdint.h`, `stddef.h`, `stdbool.h`,
+  `limits.h`): `-ffreestanding -nostdinc -isystem $(clang
+  -print-resource-dir)/include`. And musl has no `libm` to link.
+- **`text.replace(old, new)` with an empty `old` puts `new` between
+  every character (2026-12-05).** A slice `s[a:b]` with `b` found before
+  `a` is empty: a patch script made `tools/release.sh` 32,000 lines.
+  Find the end from the start (`s.index(end, a)`) and assert the piece
+  is what you mean before replacing it.
+- **A test daemon takes up a new build in place with `kill -URG PID`
+  (2026-12-05).** `tools/dev/armada-lint seed` leaves a daemon of its
+  own running the carried static build
+  (`target/armadad/x86_64-unknown-linux-musl/…/release/olo-armadad`),
+  which every `jato build -p olo-armada` (and clippy) builds again from
+  `crates/armada-core`. To picture a change of the daemon's on the trees
+  already made, signal it: it hands its terminals over and re-executes
+  the new build, agents kept (`oa daemon status` says `uptime 2s`). Only
+  the seeded daemon: never the host's own service.
+- **What the Armada app asks its daemon, seen on its socket
+  (2026-12-05).** No log says which requests a window sends; `strace
+  -f -qq -p APP -e trace=sendto -s 600 -o FILE` does, for a test app
+  (ptrace_scope is 0 here). Keep 600 characters: each request is a JSON
+  line whose `caller` comes first and is over 200 long, so the method is
+  cut off at strace's usual 32 or a shorter `-s`. Methods are in snake
+  case on the wire (`"method":"daemon_status"`, `"tree_list"`), not the
+  `Request` variants' names. That is how a window asking on every push
+  about another tree's agents was found and counted (40 requests for a
+  pause and restore of three agents, 0 after).

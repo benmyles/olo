@@ -1,7 +1,9 @@
 #!/bin/bash
 # Rebuild vendor/ghostty-vt/lib/<target>/libghostty-vt.a and headers
 # from the pinned upstream Ghostty commit using the pinned Zig toolchain.
-# Supports optional `--target x86_64-linux-gnu|aarch64-linux-gnu|aarch64-macos`.
+# Supports optional `--target x86_64-linux-gnu|aarch64-linux-gnu|aarch64-macos`,
+# and `x86_64-linux-musl|aarch64-linux-musl`: what a program built static for
+# any Linux of its machine links (Olo Agent Armada's daemon for hosts).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -40,6 +42,8 @@ esac
 case "$TARGET_DIR" in
     x86_64-linux-gnu) ZIG_TARGET="x86_64-linux-gnu" ;;
     aarch64-linux-gnu) ZIG_TARGET="aarch64-linux-gnu" ;;
+    x86_64-linux-musl) ZIG_TARGET="x86_64-linux-musl" ;;
+    aarch64-linux-musl) ZIG_TARGET="aarch64-linux-musl" ;;
     aarch64-macos) ZIG_TARGET="aarch64-macos" ;;
     x86_64-macos) ZIG_TARGET="x86_64-macos" ;;
     *)

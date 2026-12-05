@@ -388,8 +388,9 @@ impl ArmadaApp {
                     FollowEvent::Gone { name } => pane.screens.retain(|s| s.name != name),
                     FollowEvent::Status { status } => pane.status = Some(status),
                 }
-                // (Running first, then by name; the selection stays on its screen.)
-                pane.screens.sort_by(|a, b| (a.state != HostScreenState::Running, a.name.as_str()).cmp(&(b.state != HostScreenState::Running, b.name.as_str())));
+                // (Running first, then by name in natural order, screen-2 before screen-10;
+                // the selection stays on its screen.)
+                pane.screens.sort_by(|a, b| (a.state != HostScreenState::Running).cmp(&(b.state != HostScreenState::Running)).then_with(|| olo_kit_base::files::natural_cmp(&a.name, &b.name)));
                 let wanted_row = wanted.and_then(|name| pane.screens.iter().position(|s| s.name == name));
                 if wanted_row.is_some() {
                     pane.want = None;
@@ -527,7 +528,7 @@ impl ArmadaApp {
                     move || {
                         conn.call(Request::ScreenCreate { name, width: 1280, height: 800, assign_agent: None, initial_command: None })?;
                         if let Ok(snap) = fetch_snapshot(&conn, tree) {
-                            messenger.send(Msg::Refreshed(Ok(snap)));
+                            messenger.send(Msg::Refreshed(Ok(Box::new(snap))));
                         }
                         Ok(())
                     },

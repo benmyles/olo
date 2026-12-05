@@ -72,8 +72,8 @@ fn main() {
         // that only checks the app.)
         // (With the link where zig can compile its C for the host; and
         // without it where that build fails, rather than no helper.)
-        let full = !skip && zig && build(&root, &target, &out, triple, true);
-        let ok = full || (!skip && build(&root, &target, &out, triple, false));
+        let full = !skip && zig && build(&root, &target, triple, true);
+        let ok = full || (!skip && build(&root, &target, triple, false));
         syncs &= full;
         let bytes = if ok { std::fs::read(&built).unwrap_or_default() } else { Vec::new() };
         if bytes.is_empty() {
@@ -96,20 +96,33 @@ fn main() {
 /// names it), and zig's checks for undefined behaviour are left out
 /// (their handlers aren't linked: `__ubsan_handle_*` undefined
 /// otherwise).
-fn wrappers(out: &Path, triple: &str) -> Option<(PathBuf, PathBuf)> {
+///
+/// They are kept in `dir`, the folder of the build they are for, and not in this
+/// script's own: the script is run once for a build and once for a check (`cargo
+/// clippy`), each with a folder of its own, and the compiler's path is part of what
+/// cargo makes the C again for. Named by this script's folder, the C and everything
+/// over it were built again each time a check followed a build or a build a check, and
+/// what one run carried was not what the other left on disk.
+fn wrappers(dir: &Path, triple: &str) -> Option<(PathBuf, PathBuf)> {
     use std::os::unix::fs::PermissionsExt;
     let zig_target = triple.replace("-unknown", "");
-    let (cc, ar) = (out.join(format!("zcc-{zig_target}")), out.join(format!("zar-{zig_target}")));
+    let (cc, ar) = (dir.join(format!("zcc-{zig_target}")), dir.join(format!("zar-{zig_target}")));
     let script = format!("#!/bin/sh\nfor a in \"$@\"; do shift; case \"$a\" in --target=*) ;; *) set -- \"$@\" \"$a\";; esac; done\nexec zig cc -target {zig_target} -fno-sanitize=undefined \"$@\"\n");
-    std::fs::write(&cc, script).ok()?;
-    std::fs::write(&ar, "#!/bin/sh\nexec zig ar \"$@\"\n").ok()?;
-    for file in [&cc, &ar] {
-        std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).ok()?;
+    std::fs::create_dir_all(dir).ok()?;
+    for (file, text) in [(&cc, script.as_str()), (&ar, "#!/bin/sh\nexec zig ar \"$@\"\n")] {
+        // (Left alone where it is there: another run of this script may be using it.)
+        if std::fs::read_to_string(file).is_ok_and(|there| there == text) {
+            continue;
+        }
+        let new = file.with_extension(format!("{}.new", std::process::id()));
+        std::fs::write(&new, text).ok()?;
+        std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755)).ok()?;
+        std::fs::rename(&new, file).ok()?;
     }
     Some((cc, ar))
 }
 
-fn build(root: &Path, target: &Path, out: &Path, triple: &str, quic: bool) -> bool {
+fn build(root: &Path, target: &Path, triple: &str, quic: bool) -> bool {
     let mut cargo = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
     cargo.current_dir(root).args(["build", "--release", "--locked", "-p", "olo-rex-link", "--bin", "olo-rex-link", "--target", triple, "--target-dir"]).arg(target);
     // (And keeping files in step, `sync`: its engine's zstd is C too; and
@@ -127,6 +140,11 @@ fn build(root: &Path, target: &Path, out: &Path, triple: &str, quic: bool) -> bo
             || name == "CFLAGS"
             || name == "AR"
             || name == "CARGO_BUILD_TARGET"
+            // (Nor what `cargo clippy` runs the compiler through: under it this was
+            // another build of the same sources.)
+            || name == "RUSTC_WORKSPACE_WRAPPER"
+            || name == "CLIPPY_ARGS"
+            || name == "CLIPPY_CONF_DIR"
             || name.starts_with("CARGO_PROFILE_")
             || name.starts_with("CARGO_CFG_")
             || name.starts_with("CARGO_FEATURE_")
@@ -145,7 +163,7 @@ fn build(root: &Path, target: &Path, out: &Path, triple: &str, quic: bool) -> bo
         }
     }
     if quic {
-        let Some((cc, ar)) = wrappers(out, triple) else { return false };
+        let Some((cc, ar)) = wrappers(target, triple) else { return false };
         let under = triple.replace('-', "_");
         // (And no path of this computer in what the C compiler writes.)
         cargo.env(format!("CC_{under}"), cc).env(format!("AR_{under}"), ar).env(format!("CFLAGS_{under}"), format!("-ffile-prefix-map={}=/olo", root.display()));
