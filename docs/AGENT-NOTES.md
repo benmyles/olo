@@ -6055,3 +6055,34 @@ above is of the days before). What met:
   Armada's window). `.beside(style::PLAIN_SIZE)` sets it on the larger
   text's baseline; in a canvas, `style::label_on_baseline(…,
   style::baseline_at(g, y, PLAIN_SIZE), …)`.
+- **"exit status: 127" from one of Olo's programs on a host is the
+  loader's (2026-12-05).** A dynamic program that lacks a shared library
+  never starts: `ld.so` says which on stderr and exits 127, the shell's
+  "command not found" status. Passed on as a status alone ("Chrome wasn't
+  put here (olo-chrome --olo-install: exit status: 127)" on a server
+  with no desktop's libraries) it reads as a fault of the program's.
+  Look for what the host lacks first (`ldd`, `olo-rex-link screen
+  status`: `missing`).
+- **Trying Olo's `op` for real in a test session (2026-12-05).**
+  `tsession start NAME --home DIR`, then `tsession run NAME HOME=DIR
+  OLO_PASSWORDS_KEYFILE=DIR/.pw-key olo-passwords` and Keep Only on This
+  Computer: unlocked, with an empty Personal vault (its store is under
+  the session's `XDG_CONFIG_HOME`, not `HOME`). `target/debug/olo-op`
+  reaches it with the session's `WAYLAND_DISPLAY` (the keychain's socket
+  is named by the display). It answers nothing until its prompt is
+  allowed in Passwords' window: run the first command in the
+  background, then `tsession click` Allow; a write asks again (Allow
+  This Terminal); both hold for the shell they were asked from. 3,000
+  items go in by `op item create` in three minutes. **Started again,
+  Passwords is locked and asks the account's password**, which is not
+  ours to type: give it a new `XDG_CONFIG_HOME` and key file instead.
+  An app's own `op` (Armada's import) is asked for separately, "run by
+  olo-armada".
+- **A window made as another program's prompt opens may cover it
+  (2026-12-05).** Armada's import dialog asked the store as it was made;
+  Passwords' prompt, a small window of a running program, was mapped
+  before the dialog's first frame, and the dialog then came up over it
+  (the prompt kept the keyboard). Ask another program for something
+  that may make it open a window only once your own has drawn
+  (`cx.on_next_frame` twice: the first frame is then with the window
+  server).

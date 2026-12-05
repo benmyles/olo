@@ -909,7 +909,15 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
             }
         }
         ResponseData::Screen(s) => println!("screen {} ({}) {}x{} running={}", s.screen_id, s.name, s.width, s.height, s.running),
-        ResponseData::ScreenSecretPasted { screen_id, pasted_into } => println!("secret injected into {screen_id} ({pasted_into})"),
+        // (Where it went, once: "secret injected into filltest (the focused field of
+        // filltest)" named the screen twice.)
+        ResponseData::ScreenSecretPasted { screen_id, pasted_into } => {
+            if pasted_into.contains(screen_id.as_str()) {
+                println!("typed into {pasted_into}");
+            } else {
+                println!("typed into {pasted_into} of {screen_id}");
+            }
+        }
         ResponseData::AgyAuthStatus(st) => {
             if st.signed_in {
                 println!("Antigravity: signed in as {} (method={}, direct — outside Token Pool)", st.email.as_deref().unwrap_or("authenticated"), st.auth_method.as_deref().unwrap_or("oauth"));

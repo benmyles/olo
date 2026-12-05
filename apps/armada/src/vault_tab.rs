@@ -33,11 +33,24 @@ fn lasts(expires_at: Option<i64>) -> (String, bool) {
 
 /// A password's kind as its table says it ("login" → "Login").
 fn kind_said(category: &str) -> String {
-    let mut letters = category.replace(['_', '-'], " ").chars().collect::<Vec<_>>();
-    if let Some(first) = letters.first_mut() {
-        *first = first.to_ascii_uppercase();
-    }
-    letters.into_iter().collect()
+    // (As a store's `op` names kinds, "LOGIN", "API_CREDENTIAL", "SSH_KEY", or as one
+    // added here is, "login": one way of saying each. A real store's items stood as
+    // "LOGIN" beside "Login".)
+    let words: Vec<String> = category
+        .split(['_', '-', ' '])
+        .filter(|w| !w.is_empty())
+        .enumerate()
+        .map(|(i, word)| match word.to_ascii_lowercase().as_str() {
+            "api" => "API".to_owned(),
+            "ssh" => "SSH".to_owned(),
+            lower if i == 0 => {
+                let mut letters = lower.chars();
+                letters.next().map(|first| first.to_ascii_uppercase().to_string() + letters.as_str()).unwrap_or_default()
+            }
+            lower => lower.to_owned(),
+        })
+        .collect();
+    words.join(" ")
 }
 
 impl ArmadaApp {

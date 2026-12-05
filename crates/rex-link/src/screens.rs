@@ -4626,11 +4626,12 @@ fn install(args: &[String]) -> ! {
     // Chrome, by Olo's own launcher: Google's package, unpacked in the
     // home folder. What it says is passed on as it comes.
     if !args.iter().any(|a| a == "--no-chrome") {
-        say(json!({ "doing": "chrome" }));
-        match Command::new(prefix.join("bin/olo-chrome")).arg("--olo-install").stdin(std::process::Stdio::null()).status() {
-            Ok(s) if s.success() => {}
-            Ok(s) => say(json!({ "error": format!("Chrome wasn't put here (olo-chrome --olo-install: {s}); Olo is, and `olo screen install` again tries Chrome again") })),
-            Err(e) => say(json!({ "error": format!("Chrome wasn't put here (olo-chrome: {e})") })),
+        let lacking = host_readiness(&prefix, read_installed_meta(&prefix).0.as_deref()).missing;
+        if lacking.is_empty() {
+            say(json!({ "doing": "chrome" }));
+        }
+        if let Some(error) = put_chrome(&prefix, &lacking) {
+            say(json!({ "error": error }));
         }
     }
     // A font with emoji, where this host has none.
@@ -4803,6 +4804,28 @@ pub(crate) fn read_installed_meta(prefix_dir: &Path) -> (Option<String>, Option<
 }
 
 /// What is here.
+/// Chrome put by Olo's own launcher, `PREFIX/bin/olo-chrome --olo-install`: what
+/// went wrong, in words, or None. The launcher is one of Olo's programs: on a host
+/// that lacks a library they need (`lacking`: a server with no desktop) it can't
+/// start, and the loader's own status, 127, said nothing of why ("Chrome wasn't put
+/// here (olo-chrome --olo-install: exit status: 127)" beside the line that already
+/// named the libraries, 2026-12-04). There it isn't tried: the host's own line says
+/// what is missing, and `screen install` again, once that is there, puts Chrome.
+fn put_chrome(prefix: &Path, lacking: &[String]) -> Option<String> {
+    if !lacking.is_empty() {
+        return None;
+    }
+    match Command::new(prefix.join("bin/olo-chrome")).arg("--olo-install").stdin(std::process::Stdio::null()).status() {
+        Ok(s) if s.success() => None,
+        // (The loader's: a library it needs isn't here, one the look above knows nothing of.)
+        Ok(s) if s.code() == Some(127) => {
+            Some("Chrome wasn't put here: Olo's launcher for it couldn't start (a library it needs isn't on this host); Olo is, and `olo screen install` again tries Chrome again".to_owned())
+        }
+        Ok(s) => Some(format!("Chrome wasn't put here (olo-chrome --olo-install: {s}); Olo is, and `olo screen install` again tries Chrome again")),
+        Err(e) => Some(format!("Chrome wasn't put here (olo-chrome: {e})")),
+    }
+}
+
 fn status() -> serde_json::Value {
     let prefix = prefix();
     let (installed, committed) = read_installed_meta(&prefix);
@@ -5092,6 +5115,29 @@ mod tests {
             _ => None,
         });
         assert_eq!(serde_json::to_string(&older).unwrap(), r#"{"libc.so.6":["GLIBC_2.42","GLIBC_2.43"]}"#);
+    }
+
+    /// Chrome's installer isn't run on a host where Olo's programs can't start (it
+    /// is one of them): a server lacking their libraries was told "Chrome wasn't put
+    /// here (… exit status: 127)", the loader's status, beside the line that named
+    /// the libraries. And where it is run and the loader stops it, that is said.
+    #[test]
+    fn chromes_installer_isnt_run_where_olos_programs_cant_start() {
+        use std::os::unix::fs::PermissionsExt;
+        let prefix = PathBuf::from("/var/tmp").join(format!("olo-put-chrome-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&prefix);
+        std::fs::create_dir_all(prefix.join("bin")).unwrap();
+        let (launcher, ran) = (prefix.join("bin/olo-chrome"), prefix.join("ran"));
+        std::fs::write(&launcher, format!("#!/bin/sh\ntouch {}\nexit 127\n", ran.display())).unwrap();
+        std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert_eq!(put_chrome(&prefix, &["libseat.so.1".to_owned()]), None);
+        assert!(!ran.exists(), "the installer was run on a host that lacks a library");
+
+        let said = put_chrome(&prefix, &[]).expect("a launcher the loader stopped is said");
+        assert!(ran.exists());
+        assert!(said.contains("couldn't start") && !said.contains("127"), "{said}");
+        let _ = std::fs::remove_dir_all(&prefix);
     }
 
     /// A host that has every library Olo's programs are linked to, and not the ones its

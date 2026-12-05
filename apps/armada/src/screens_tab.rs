@@ -898,7 +898,13 @@ fn failure_said(why: &str) -> String {
     if plain.contains("Chrome wasn’t put here") {
         let status = plain.split("exit status: ").nth(1).and_then(|rest| rest.split(|c: char| !c.is_ascii_digit()).next()).filter(|n| !n.is_empty());
         return match status {
+            // (The loader's status: Olo's launcher for Chrome couldn't start there, for
+            // want of a library. An older helper says it so.)
+            Some("127") => "Chrome couldn’t be put on the host yet: its installer can’t start there until the host has the libraries Olo’s programs need. Check Again puts it.".to_owned(),
             Some(n) => format!("Chrome couldn’t be put on the host (its installer ended with status {n}). Screens work without it."),
+            None if plain.contains("couldn’t start") => {
+                "Chrome couldn’t be put on the host yet: its installer can’t start there until the host has the libraries Olo’s programs need. Check Again puts it.".to_owned()
+            }
             None => "Chrome couldn’t be put on the host. Screens work without it.".to_owned(),
         };
     }

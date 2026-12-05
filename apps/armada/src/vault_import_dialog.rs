@@ -102,7 +102,7 @@ impl VaultImportDialog {
         }
         search.focus(cx);
 
-        let mut this = Self {
+        let this = Self {
             conn,
             tree_id,
             search,
@@ -116,13 +116,24 @@ impl VaultImportDialog {
             vault_idx: 0,
             shown: Vec::new(),
             list: ListModel::new(true),
-            loading: false,
+            loading: true,
             importing: None,
             adding: false,
             error: None,
             on_imported,
         };
-        this.reload(cx);
+        // The store is asked once this window has drawn (two frames on: the first is
+        // then with the window server), not as it is made. Olo Passwords answers `op`
+        // by asking the person, in a window of its own: asked from here at once, that
+        // window was up before this one, and this one then covered it ("Reading your
+        // password store…" for good, with nothing to say why: seen with a real store,
+        // 2026-12-05).
+        let messenger = cx.messenger();
+        cx.on_next_frame(move |cx| {
+            cx.on_next_frame(move |_| {
+                messenger.send(VaultImportMsg::Reload);
+            })
+        });
         this
     }
 
@@ -256,8 +267,11 @@ impl View for VaultImportDialog {
     fn message(&mut self, msg: VaultImportMsg, cx: &mut Cx<Self>) {
         match msg {
             VaultImportMsg::Reload => self.reload(cx),
-            VaultImportMsg::Loaded(Ok(items)) => {
+            VaultImportMsg::Loaded(Ok(mut items)) => {
                 self.loading = false;
+                // (By name, as a list to find something in is: the store gives them
+                // newest first, "Stripe staging 3000" over "Backblaze internal 2999".)
+                items.sort_by_cached_key(|i| (i.title.to_lowercase(), i.vault_name.to_lowercase()));
                 self.haystacks = items.iter().map(haystack).collect();
                 let mut vaults: Vec<String> = items.iter().map(|i| i.vault_name.clone()).collect();
                 vaults.sort_by_key(|v| v.to_lowercase());
@@ -348,8 +362,10 @@ impl View for VaultImportDialog {
             }
         })
         .type_select(|this: &Self, row| this.shown.get(row).and_then(|&i| this.items.get(i)).map(|i| i.title.clone()).unwrap_or_default().into())
+        // (Said while it waits: the store's own app may be asking leave, in a window
+        // of its own that the person has to answer.)
         .empty_text(if self.loading {
-            "Reading your password store…"
+            "Reading your password store… If Passwords asks, allow it there."
         } else if self.items.is_empty() {
             "Your password store has no items, or isn’t unlocked."
         } else {
