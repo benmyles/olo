@@ -1073,6 +1073,11 @@ mod tests {
 
     use super::*;
 
+    /// How long a test waits for something that must happen, where how soon isn't
+    /// what it is about: a deadline so that it can't hang, far past what a busy
+    /// machine takes.
+    const LONG_ENOUGH: Duration = Duration::from_secs(30);
+
     fn scratch_dir(tag: &str) -> PathBuf {
         let d = PathBuf::from("/var/tmp").join(format!("olo-screen-pane-local-{tag}-{}-{:?}", std::process::id(), std::thread::current().id()));
         let _ = std::fs::remove_dir_all(&d);
@@ -1143,7 +1148,12 @@ mod tests {
         assert!(ctrl_path.is_file());
         let pinned = PinnedSession::pin(std::process::id() as i32, sock_path);
         src.begin_control_session(pinned, "wayland-test".into(), lock, Duration::from_secs(2));
-        src.finish_control_session(vec![SyntheticEvent::Key { key: 30, pressed: false }], true).expect("finish control session");
+        // (A wait of the test's own, long enough for any machine: this is about the
+        // order, the last input before the lock is let go, not about how soon. Under
+        // the pane's own half second ([`RELEASE_WAIT`]) it failed a release's suite on
+        // a machine with 108 of its 64 cores asked for by other work, 2026-12-05: the
+        // worker hadn't been given the processor in time, and nothing was wrong.)
+        src.finish_control_session_with_timeout(vec![SyntheticEvent::Key { key: 30, pressed: false }], true, LONG_ENOUGH).expect("finish control session");
         server.join().unwrap();
 
         assert!(saw_lock_while_receiving.load(Ordering::Acquire), ".control must remain locked until final release events are delivered");
@@ -1454,7 +1464,7 @@ mod tests {
 
         // 3. Once the socket unblocks, waiting succeeds and unlinks `.control`.
         release_tx.send(()).unwrap();
-        src.finish_control_session_with_timeout(Vec::new(), true, Duration::from_secs(2)).expect("release completes once worker finishes");
+        src.finish_control_session_with_timeout(Vec::new(), true, LONG_ENOUGH).expect("release completes once worker finishes");
         server.join().unwrap();
         assert!(!ctrl_path.exists(), ".control must be unlinked once pending release finishes");
         let _ = std::fs::remove_dir_all(&dir);

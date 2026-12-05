@@ -6125,3 +6125,14 @@ above is of the days before). What met:
   pid `tsession run` printed: `pgrep -f "target/debug/olo-armada( |$)"`
   from a shell whose own command held that path killed the shell (the
   rule above, met again).
+- **A test that waits on the product's own time budget fails a release
+  on a busy machine (2026-12-05).** `tools/publish-release.sh` runs the
+  whole suite first; with other agents' builds on this host (load 108 on
+  64 cores) a screen pane test that waited the pane's half second
+  (`RELEASE_WAIT`) for a worker thread timed out, and the release
+  stopped before building. A test about what happens, or in what order,
+  waits with a deadline of its own, far past any machine's (thirty
+  seconds: it is only there so the test can't hang); the product's
+  budget is tested by a test that is about the budget. The suite's own
+  word on a busy machine ("the 300 s judgement doesn't count") is about
+  its length, not its failures.
