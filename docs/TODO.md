@@ -420,6 +420,30 @@ something nobody here has is in "Blocked", with what it waits for.
     Its answer named the screen twice ("secret injected into filltest
     (the focused field of filltest)"): "typed into the focused field of
     filltest".
+  - [x] **Type-ahead, tried over a slow link** (a proxy holding every
+    byte 250 ms and then 1.2 s each way, in front of the test host). In
+    bash, and in brush where it suggests nothing, what is typed is drawn
+    at once once a letter of the line has come back, and nothing of a
+    `read -s` is drawn. **With a suggestion on the line (brush's, from
+    its history) nothing was drawn ahead**: a space of the suggestion
+    wasn't held to be the suggestion's (`predict::pane::cell_of` made no
+    space dim), so a space typed at one pushed the rest along as the
+    line's own text, the shell's frame was none expected, and the line
+    was given up. Shared with Olo Rex Client (the same crate): the same
+    with fish. A space is as dim as it was written. Test:
+    `a_suggestion_with_spaces_is_typed_along_and_then_over` (brush's own
+    bytes through a real terminal; fails on the old rule). Seen live
+    after: typed past a suggestion, along it through its space, and away
+    from it, each drawn at once and as the host then showed it.
+  - [ ] **Armada's terminal doesn't ask its host what Rex's asks its
+    server**: whether the shell itself reads at a known prompt (then a
+    line's first letters are drawn at once: `Predictor::wants_prompt`,
+    `prompt_said`) and whether a secret is read (`set_secret`). So on a
+    slow link a line's first letters wait for the first echo, a round
+    trip or two (typing goes a write at a time). It needs a request of
+    the daemon for a terminal's mode (echo, canonical) and whether its
+    foreground process is the one it started, which the daemon can say
+    of a PTY it owns. A feature, and a change to the protocol.
   - [ ] **Passwords, asked by one of Olo's own apps through `op`**, says
     "Allow “olo-op item list --format json” to use your passwords? It was
     run by olo-armada in /home/…. Other commands from the same terminal
