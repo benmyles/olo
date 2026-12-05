@@ -337,6 +337,50 @@ something nobody here has is in "Blocked", with what it waits for.
     `oa`'s own help. The same name was the hint in Add Host's label
     field. The pictures of the app on the home page, in the guide and in
     the README are of the new look.
+  - [x] **The visual and UX review (Claude Opus 5.5, xhigh), and what was
+    done of it.** Given 203 pictures (every view at 1×, 1.5× and 2× in
+    light and dark, the six layouts, states, the page), it read some 130
+    and found 27 things. Done: the Fleet showed nothing of what the board
+    said needed the person (a ship that asks, or has a decision of its
+    own on the board, lies in an amber ring and says the decision; an
+    amber mark after the name of one with a decision or something
+    blocked); a tie ran through the ships between (over the masts now,
+    with an arrow; none between two lines of ships); **the Fleet's
+    drawings were gone from the water while each was made for a new
+    size** (a window resized: the size it had stands in); captions left
+    a lone last word (lines of one length, cut at a word); "nobody's"
+    is "unassigned"; pins were cut by nothing drawn (a framed well) and
+    each had a standing Remove link (the pin's own menu); the Board
+    view was never looked at in two layouts (the rig chose the tab named
+    "Board": by its segment now); a host's "not set up" and "setting
+    up" were alerts in the selection's blue (the window's empty state,
+    its button or progress under the words) and the helper's failure
+    stood as it came (backticks, "exit status: 127": said plainly); the
+    control line was cut ("…this scre…"); three heading styles
+    (Providers has the others' now, and its accounts a proper empty
+    state, and the way back to the agents it lacked); section names in
+    warning ink (ordinary ink, the amber mark); footers lost their nouns
+    in narrow windows (a button whole or not there, the rest in a row's
+    menu); "Decisions for Owner" and "Decisions" for one thing (one
+    name), a list called Board beside a view called Board ("Items");
+    the Agent tab's second line under the mark, not the name; "command"
+    down every row of the tree (said where programs differ); the lone
+    "sam" under the host (in the status line); slot figures
+    right-aligned; one gutter between the board's columns; the decision
+    count in ink with its mark; the page's cut code box, broken code
+    names and unclear sentences. Two were the pictures' own: the Colors
+    menu ends at the screen's edge, not past it (the picture was cut
+    short), and "⌘?" was an older build's.
+  - [ ] **From that review, not done.** The shared screen pane in a short
+    tile: its header and tabs leave the screen a postage stamp (to fold
+    its Live, History, Stats and Passwords into a pop-up there), and it
+    words a running screen three ways. A board card's row is as tall for
+    one line as for two. Both of the Vault's lists show their selection
+    at one strength. A pin's chart has no legend and reads "40.0" under
+    the pointer. The landing page's hero has no picture of the app. The
+    Slots' and the programs' scroll bars stand with nothing to scroll (the
+    kit's lists always have one). A submenu the window server slides up
+    ends on the screen's edge with no margin.
   - [ ] **On an Olo desktop, This Computer's screens are not the
     desktop's own.** Agent Screens for a host looks for an Olo put under
     the account (`~/.local/share/olo/desktop`) and offers to fetch one,
