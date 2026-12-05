@@ -391,6 +391,49 @@ something nobody here has is in "Blocked", with what it waits for.
     Slots' and the programs' scroll bars stand with nothing to scroll (the
     kit's lists always have one). A submenu the window server slides up
     ends on the screen's edge with no margin.
+  - [x] **Chrome on a server host: "exit status: 127", root-caused**
+    (2026-12-05). It was the loader's status: `olo-chrome`, one of Olo's
+    programs, couldn't start on a host that lacked their libraries, the
+    same thing the line beside it already named. With the libraries
+    there, its installer runs and puts Chrome (seen on the test host).
+    The helper no longer runs Chrome's installer where Olo's programs
+    can't start, and says a loader's stop as what it is; the app words
+    an older helper's "127" the same way. Test:
+    `chromes_installer_isnt_run_where_olos_programs_cant_start`.
+  - [x] **Vault import, tried against a real Olo Passwords store of
+    3,002 items** (a test session's own Passwords, seeded through Olo's
+    `op`). Listing, searching by two words ("10 of 3002 items"), ⌘A and
+    importing ten work, and each item lands with its user name, address
+    and password. Found and fixed: **Passwords' "Allow…?" prompt came up
+    under the import dialog**, which then said "Reading your password
+    store…" for good (the store was asked as the dialog was made: it is
+    asked once the dialog has drawn, and the dialog says "If Passwords
+    asks, allow it there"); the list was in the store's order, newest
+    first (by name now); a real store's kinds stood as "LOGIN" beside
+    "Login".
+  - [x] **`oa screen fill` on a live screen**, with the released Olo
+    (2026.12.05) fetched onto the test host by the helper: a user name
+    and a password shared with the screen's agent were typed into the
+    focused field of a text editor on it and read back from the screen's
+    tree; an item not shared was refused (`vault_forbidden`); the
+    screen's history says `type --stdin` and nothing of what was typed.
+    Its answer named the screen twice ("secret injected into filltest
+    (the focused field of filltest)"): "typed into the focused field of
+    filltest".
+  - [ ] **Passwords, asked by one of Olo's own apps through `op`**, says
+    "Allow “olo-op item list --format json” to use your passwords? It was
+    run by olo-armada in /home/…. Other commands from the same terminal
+    can then use them too": a command line, a program's file name and a
+    terminal that isn't there. To word it for an app ("Allow Olo Agent
+    Armada to read your passwords?"), as its SSH prompt for Olo's own
+    apps is; and to check what that leave covers (the session id of an
+    app with no terminal is its launcher's: every app the desktop
+    started?). Passwords' own, and one for a second reader.
+  - [ ] **app_server: a window that has the keyboard can be under
+    another.** Seen in a headless session: Passwords' prompt (made
+    second, drawn first) kept the keyboard while Armada's dialog (made
+    first, drawn second) was mapped over it. Armada no longer makes it
+    happen; the window server should not allow it.
   - [ ] **On an Olo desktop, This Computer's screens are not the
     desktop's own.** Agent Screens for a host looks for an Olo put under
     the account (`~/.local/share/olo/desktop`) and offers to fetch one,
@@ -420,8 +463,11 @@ something nobody here has is in "Blocked", with what it waits for.
     the workflow goes. Its Linux job can go either way.
   - [ ] **The new words aren't in the catalogs.** `tools/dev/words gather
     --no-lints` lists 631 words no catalog has (Armada's new tabs among
-    them, and other apps' from before): to gather, and translate into the
-    twelve languages.
+    them, and other apps' from before), and each of the twelve languages
+    already lacks 161 words that are in `en.txt` (`words missing de`):
+    some 790 words a language, with the lints run in each to see what
+    runs past its room. A bundle of its own, and not a bug fix: Ben's to
+    say when.
   - [ ] **brush doubles a letter now and then** (not Armada's: typed
     straight into `brush -l` under podman's own terminal, a key every 30
     ms, one line in thirty came out as "0z14-0123…": a letter of the line
