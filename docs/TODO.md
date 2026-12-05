@@ -276,6 +276,46 @@ something nobody here has is in "Blocked", with what it waits for.
     which takes no input while it is handed over). 1,700 keys typed into
     `cat` on the rig arrived exact; fourteen lines typed through a
     reload, all there and whole.
+  - [x] **Fleet, Board and List polished** (Ben: "make sure you iterate on
+    this to get the fleet/board/list all looking perfect and super
+    polished"). Fleet: ships abreast take the width there is (up to two
+    and a half ships apart), so what each says is read whole, on two lines
+    where one cuts it; boats (terminals, screens nobody has) lie off the
+    quay three abreast, a row behind a row, away from the fleet, and none
+    outside the picture (a fifth ran off its left edge); the shore runs
+    off the well's left edge, the buildings' names over sand. Board: a
+    card's title on two lines, a hair's line between cards. Seen light and
+    dark at 2×, light and dark at 1×.
+  - [x] **A closed terminal stayed in its tree for good** ("exited", with
+    no way in the app to take it out: four of them after an afternoon). A
+    terminal is forgotten when its shell ends or it is stopped (the
+    daemon's; the app drops it from the list and shows what is beside
+    it).
+  - [x] **A landing page of its own** (Ben: "an olo agent armada specific
+    landing page at olo-desktop.com/armada since it is something people
+    can download and use even if they don't use olo themselves").
+    `website/armada/index.html`, in the site's own windows, with the app's
+    pictures at their own size (1× and 2×, light and dark: Fleet, Board,
+    Agent, Agent Pins, Agent Screens, on made-up data), every command on
+    it checked against `oa`'s own help; linked from the home page,
+    `index.md` and `llms.txt`; `tools/deploy-website.sh` serves the
+    folder. Seen in Chrome on a screen of the lead's. The home page said
+    `of` for the CLI in three places, and its commands were another
+    project's; `tools/release.sh` looked for a binary called `of`, so the
+    `oa` CLI was in no release. To do: deploy it with the release.
+  - [ ] **The macOS client hasn't been built since Agent Screens and the
+    Token Pool's window came into the app.** `olo-screen-pane` is Linux's
+    own (`pidfd`, `/proc`, some eighty places) and the app now links it;
+    `.github/workflows/agent-armada-release.yml` builds
+    `olo-armada-macos-arm64` on a release and will most likely fail
+    there. Not checkable from this computer. To gate what is Linux's own
+    (the live screen pane, the pool's window) and check it in CI; until
+    then the landing page offers Linux only (the home page still names
+    macOS: Ben's to say whether that stays).
+  - [ ] **The new words aren't in the catalogs.** `tools/dev/words gather
+    --no-lints` lists 631 words no catalog has (Armada's new tabs among
+    them, and other apps' from before): to gather, and translate into the
+    twelve languages.
   - [ ] **brush doubles a letter now and then** (not Armada's: typed
     straight into `brush -l` under podman's own terminal, a key every 30
     ms, one line in thirty came out as "0z14-0123…": a letter of the line
