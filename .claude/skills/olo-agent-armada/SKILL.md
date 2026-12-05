@@ -5,7 +5,7 @@ description: Operate and orchestrate persistent multi-agent fleets with Olo Agen
 
 # Olo Agent Armada (`oa` / `olo-armadad`)
 
-Olo Agent Armada is the unified persistent agent-tree daemon (`olo-armadad`), CLI (`oa`), and cross-platform multi-user desktop client (`olo-armada`, available on Olo Desktop, standalone Linux Wayland x86_64, and macOS ARM64). It runs side-by-side with legacy Olo Rex without touching it.
+Olo Agent Armada is the unified persistent agent-tree daemon (`olo-armadad`), CLI (`oa`), and cross-platform multi-user desktop client (`olo-armada`, available on Olo Desktop and standalone on Linux Wayland x86_64). It runs side-by-side with legacy Olo Rex without touching it.
 
 ## Supported Harnesses (All 4 First-Class)
 
@@ -179,7 +179,7 @@ Keep a pin small (what fits a panel, not a report), set its data when what it sh
 not on a timer, and remove it when it is no longer true.
 
 ### Remote Host Token Pool, Scoped Passwords Vault, Direct Antigravity (`agy`) Sign-In & Remote Agent Screens
-All four are first-class in `oa` and in the `Olo Agent Armada` desktop client on **all platforms** (Olo Desktop, standalone Linux Wayland, and macOS ARM64):
+All four are first-class in `oa` and in the `Olo Agent Armada` desktop client (on Olo Desktop and standalone on Linux Wayland):
 ```bash
 # Scoped Lead & Subagent Passwords Vault (encrypted at rest; auto-flows to Agent Screens!)
 oa vault list <TREE_ID> [--agent <HANDLE>] --json
@@ -246,4 +246,4 @@ oa status --json
 ```
 
 ## Multi-User Connections (`op://`)
-Operators connect from `Olo Agent Armada` (Olo Desktop, Linux Wayland x86_64, or macOS ARM64) by adding a host (`olo-agent-armada@host`), pasting an `op://VAULT/ITEM` SSH key reference (resolved in memory via `op`, never written to disk), and entering their handle and email. The client bootstraps a post-quantum **CNSA 2.0 QUIC** tunnel (ML-DSA-87 SHA-384 pinned) over SSH. Shared team keys record claimed handles; optional per-user keys show as `verified key` in audit logs and presence.
+Operators connect from `Olo Agent Armada` (on Olo Desktop or any Linux Wayland x86_64 desktop) by adding a host (`olo-agent-armada@host`), pasting an `op://VAULT/ITEM` SSH key reference (resolved in memory via `op`, never written to disk), and entering their handle and email. The client bootstraps a post-quantum **CNSA 2.0 QUIC** tunnel (ML-DSA-87 SHA-384 pinned) over SSH. Shared team keys record claimed handles; optional per-user keys show as `verified key` in audit logs and presence.

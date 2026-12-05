@@ -23,7 +23,7 @@ layouts, five looks, and upgrades in place that keep every window open.
 - **The tab.** Every window wears its name on a tab, yellow on the one
   you're in. Fan Out (⌃⌘/) sets the tabs side by side.
 - **A menu bar in every window**, as in BeOS.
-- **Olo Agent Armada**: persistent multi-agent fleets (`claude`, `codex`, `agy`, `pi`), verified resume, fork safety, daemon jobs, remote Token Pool, and remote Agent Screens — on Olo Desktop, Linux Wayland x86_64, and macOS ARM64.
+- **Olo Agent Armada**: persistent multi-agent fleets (`claude`, `codex`, `agy`, `pi`), verified resume, fork safety, daemon jobs, remote Token Pool, and remote Agent Screens — on Olo Desktop and any Linux Wayland x86_64 desktop.
 - **Deskbar**: the Olo menu, the clock with your next events, the tray,
   live meters, and this workspace's windows.
 - **Tracker**: spatial folders, Quick Look for pictures, PDFs, video and
@@ -71,7 +71,6 @@ Claude Code, Codex, Antigravity and Pi are first-class citizens across Olo Deskt
   Standalone zero-dependency downloads (no Olo Desktop required):
   - Its own page (what it is, with pictures; it can be used without Olo): <https://olo-desktop.com/armada>
   - Linux Wayland (x86_64 AppImage): <https://github.com/benmyles/olo/releases/latest/download/Olo-Agent-Armada-x86_64.AppImage>
-  - macOS (Apple Silicon / ARM64): <https://github.com/benmyles/olo/releases/latest/download/olo-armada-macos-arm64>
   - Linux Host Daemon (`olo-armadad` / `oa`): <https://github.com/benmyles/olo/releases/latest/download/olo-armadad-linux-x86_64> & <https://github.com/benmyles/olo/releases/latest/download/oa-linux-x86_64>
 
   ```
@@ -83,7 +82,7 @@ Claude Code, Codex, Antigravity and Pi are first-class citizens across Olo Deskt
 
 - **Agent Screens**: a full desktop of the agent's own at 120 Hz, with its
   own session bus and Chrome profile. Watch live, scrub back, export an MP4,
-  take control — plus remote host screens managed directly inside Olo Agent Armada on Linux and macOS.
+  take control — plus remote host screens managed directly inside Olo Agent Armada.
 - **Token Pool**: Claude and ChatGPT subscriptions in one pool for Claude
   Code and Codex, the quota that runs out first spent first; remote hosts get pools
   managed inside Olo Agent Armada across all platforms.
@@ -114,7 +113,7 @@ Twenty-four apps of its own, plus Preferences and Notifications, all on one
 kit. On the page, each opens its Get Info window: its own window, pictured
 at its own size on made-up data, and more about it.
 
-- **Olo Agent Armada**: Persistent multi-user agent trees (`claude`, `codex`, `agy`, `pi`), verified resume, fork safety, daemon jobs, remote Host Token Pool, and remote Host Agent Screens — on Olo Desktop, Linux Wayland x86_64, and macOS ARM64.
+- **Olo Agent Armada**: Persistent multi-user agent trees (`claude`, `codex`, `agy`, `pi`), verified resume, fork safety, daemon jobs, remote Host Token Pool, and remote Host Agent Screens — on Olo Desktop and any Linux Wayland x86_64 desktop.
 - **Terminal**: Shells that outlive upgrades, tab groups and worktrees, pull request badges, Keep It Going and Auto Approve.
 - **Agent Screens**: Headless desktops for agents at 120 Hz: watch live, take control, scrub the history, export video.
 - **Token Pool**: Claude and ChatGPT subscriptions pooled across Claude Code and Codex, here and on your hosts.

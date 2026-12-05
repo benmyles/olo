@@ -240,7 +240,7 @@ For local work, **Terminal** keeps its shells inside a separate daemon (`olo-ter
 ![Olo Agent Armada showing a tree of agents with status markers, beside the Status Board’s Fleet view, each agent a ship with what it is doing under its name.](img/agent-armada-1to1-2x.webp)
 *Figure 3-1. Olo Agent Armada: a live multi-harness fleet (Claude Code, Codex, Antigravity, Pi) with status markers, Approvals, Status Board, Vault, Providers and Remote Agent Screens*
 
-For local and remote agent fleets alike, **Olo Agent Armada** (`olo-armada`, `olo-armadad`, and the `oa` CLI) connects over SSH and post-quantum CNSA 2.0 QUIC using in-memory `op://` SSH keys from Olo Passwords or 1Password, keeping persistent agent trees alive on the host across sleeps, reloads and network changes. Run it inside Olo Desktop or standalone on any Linux Wayland desktop (`Olo-Agent-Armada-x86_64.AppImage`) and macOS Apple Silicon (`olo-armada-macos-arm64`).
+For local and remote agent fleets alike, **Olo Agent Armada** (`olo-armada`, `olo-armadad`, and the `oa` CLI) connects over SSH and post-quantum CNSA 2.0 QUIC using in-memory `op://` SSH keys from Olo Passwords or 1Password, keeping persistent agent trees alive on the host across sleeps, reloads and network changes. Run it inside Olo Desktop or standalone on any Linux Wayland desktop (`Olo-Agent-Armada-x86_64.AppImage`).
 
 > **Try This:** Safe `/fork` and verified resume
 >
@@ -283,7 +283,7 @@ When a task needs a browser or graphical app, **Agent Screens** (`olo-screen`) g
 ![Agent Screens’ Live view of an agent’s Olo desktop: StyledEdit open on its Welcome to Olo document, the desktop’s icons and Deskbar on the right.](img/screens-1to1-2x.webp)
 *Figure 3-3. An agent’s screen shown live in Agent Screens: StyledEdit open on an Olo desktop of its own*
 
-**Token Pool** shares Claude and ChatGPT subscriptions across Claude Code and Codex in three tabs (Accounts, Activity, Service), spending earliest-expiring quotas first and pinning live quota bars in **Deskbar**. An account joins from the computer’s own sign-in, or from one made in your browser for the pool alone. Each remote host’s pool is managed directly from **Olo Agent Armada**’s **Providers** tab across Olo Desktop, Linux Wayland (AppImage) and macOS ARM64. Antigravity stays direct-only using its own host sign-in.
+**Token Pool** shares Claude and ChatGPT subscriptions across Claude Code and Codex in three tabs (Accounts, Activity, Service), spending earliest-expiring quotas first and pinning live quota bars in **Deskbar**. An account joins from the computer’s own sign-in, or from one made in your browser for the pool alone. Each remote host’s pool is managed directly from **Olo Agent Armada**’s **Providers** tab on Olo Desktop and Linux Wayland (AppImage). Antigravity stays direct-only using its own host sign-in.
 
 ## Chapter 4. Everyday Tools and Your Phone
 
