@@ -738,9 +738,10 @@ something nobody here has is in "Blocked", with what it waits for.
     had once been built from, `~/src/olo` on a commit before the rename,
     over the install, and took away the drawings that tree lacked. It
     copies only where the program installed is that tree's build now:
-    `upgrade::sync_data_after_install`. The next release puts the
-    drawing back.)
-  - [x] **Ben's three of 2026-12-05, after v2026.12.05.4** (fad90fa85):
+    `upgrade::sync_data_after_install`. v2026.12.05.5 puts the drawing
+    back.)
+  - [x] **Ben's three of 2026-12-05, after v2026.12.05.4** (fad90fa85,
+    released in v2026.12.05.5):
     ssh in an agent's terminal refused root's configuration, shown as
     nobody's in the sandbox (account-owned copies bound over it); the
     person's SSH keys forwarded to a host as Rex does, a per-host choice
