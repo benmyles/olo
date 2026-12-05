@@ -515,6 +515,13 @@ something nobody here has is in "Blocked", with what it waits for.
     wrong (it waits a deadline of its own now, `f021d6175`). This host's
     own services were left as they are both times
     (`OLO_NO_HOST_UPGRADE=1`: the other agents' hold).
+  - [x] **Pushed and released** (2026-12-05): `v2026.12.05.4`
+    (`18573e8bc`: the Fleet seen from above, the static daemon for
+    x86_64 and aarch64 hosts, what the daemon tells and how the window
+    asks). Both machines' `olo-armadad` and `oa` are in the release,
+    static. The site's pictures are the new Fleet's, on a Debian test
+    host, and the site is deployed. This host's own services were left
+    as they are (`OLO_NO_HOST_UPGRADE=1`: the other agents' hold).
   - [ ] **The host wizard's busy bars move thirty times a second**, the
     Screens tab's and the import's four (that review's question). The
     kit's rule for a bar whose end isn't known is a timer "a few times a
