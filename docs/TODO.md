@@ -399,15 +399,25 @@ something nobody here has is in "Blocked", with what it waits for.
   - [ ] **The Fleet in rows: a line between a ship and the one it waits
     on crosses the names between them.** Seen in a third of the screen's
     width (three ships a row). To route it round, or leave it out there.
-  - [ ] **The macOS client hasn't been built since Agent Screens and the
-    Token Pool's window came into the app.** `olo-screen-pane` is Linux's
-    own (`pidfd`, `/proc`, some eighty places) and the app now links it;
-    `.github/workflows/agent-armada-release.yml` builds
-    `olo-armada-macos-arm64` on a release and will most likely fail
-    there. Not checkable from this computer. To gate what is Linux's own
-    (the live screen pane, the pool's window) and check it in CI; until
-    then the landing page offers Linux only (the home page still names
-    macOS: Ben's to say whether that stays).
+  - [ ] **There is no macOS client, and the release's workflow fails on
+    every release.** `.github/workflows/agent-armada-release.yml` ran for
+    `v2026.12.05` and failed in both jobs, exactly as it had for the two
+    releases before this work (2026-12-04, as "Agent Factory"): the
+    Linux job has no `ld` for the linker the tree asks for (`collect2:
+    fatal error: cannot find 'ld'`, on the first build scripts), and the
+    macOS job stops on Linux's own calls in a crate the client links
+    (`libc::sched_setscheduler`, `SCHED_BATCH`, `SCHED_IDLE`,
+    `SCHED_RESET_ON_FORK`, `RLIMIT_RTTIME`, `MCL_ONFAULT`), before it ever
+    reaches the screen pane (Linux's own too: `pidfd`, `/proc`). So
+    `olo-armada-macos-arm64` has never been in a release, and the README,
+    the home page, `index.md`, `llms.txt`, the guide and the skill offered
+    it (a download that answered 404) and said the app ran there: all of
+    that is taken out (2026-12-05), Linux only until a build exists. The
+    Linux files are in every release without the workflow
+    (`tools/publish-release.sh` makes the AppImage, the daemon and `oa`).
+    To decide (Ben): a macOS client is wanted, in which case the calls
+    above and the screen pane are gated for it and the job mended; or
+    the workflow goes. Its Linux job can go either way.
   - [ ] **The new words aren't in the catalogs.** `tools/dev/words gather
     --no-lints` lists 631 words no catalog has (Armada's new tabs among
     them, and other apps' from before): to gather, and translate into the
