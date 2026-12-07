@@ -4068,7 +4068,17 @@ something nobody here has is in "Blocked", with what it waits for.
   notification and badge on the tab"), and a press on a pin's button
   says what became of it ("when i just pressed send note it didn't say
   it waas sent or give me any feedback we need pins to work better than
-  that": the press reached the lead; the pin showed nothing). For
+  that": the press reached the lead; the pin showed nothing). And
+  three more of pins (Ben, 2026-12-08): a pin's owner can ask for the
+  person ("you should be able to have it generate a notification /
+  badge for the tab and specific pins when you need something from me
+  or have something important to tell me"); every pin collapses ("the
+  pins should by default be collapsible so that i can collapse things
+  myself too if i want to get them out of the way"); and the message
+  field is on the Agent Pins tab too, its messages saying where they
+  came from ("in case i want to send something about the pins that
+  isn't specific to one pin but when i send a message from there it
+  should give you context that i sent from the pins tab"). For
   builder-2, after ARMADA-HOST-4. The item is
   `/var/tmp/olo-armada-lead/items/ARMADA-HOST-3.md` on that host, with
   the pin that broke kept beside it.
