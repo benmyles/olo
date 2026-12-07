@@ -4083,7 +4083,21 @@ something nobody here has is in "Blocked", with what it waits for.
   pins (anything i can do on pins you should be able to do too)", so
   whatever a person can do to a pin in the app, its owner and the
   tree's lead can do with `oa` (collapse and expand, press a button
-  with its fields, take a mark away, remove, see it). For
+  with its fields, take a mark away, remove, see it). And the common
+  pins come ready-made ("create a collection of out of the box
+  components that can be used for all the common things like showing
+  plans, showing progress, etc. and make them all work really well and
+  test them visually and e.g. they should be collapsible, have progress
+  bars, work with notifications/alerts, have interactive stuff that
+  actually shows progress and feedback and so on"): kinds an agent
+  names and gives data to (`oa pin set --kind plan --data FILE`: plan,
+  progress, tracker, decision, alert, job, report, checklist, team),
+  the blocks they need (a section that collapses, steps, a callout, a
+  time that ages, a button with states), a gallery that pictures every
+  one at every width, scale and state, and the lead's own pins remade
+  with them. In three parts: A, a pin cannot break, its maker sees it,
+  it collapses; B, it announces itself, answers a press, asks, and the
+  tab takes a message; C, the collection and the skill. For
   builder-2, after ARMADA-HOST-4. The item is
   `/var/tmp/olo-armada-lead/items/ARMADA-HOST-3.md` on that host, with
   the pin that broke kept beside it.
