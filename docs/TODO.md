@@ -13,13 +13,75 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **ARMADA-HOST-0: a daemon started for a test ends the agents around
+  it (Ben, 2026-12-07, of the builder found dead with exit 137: "why
+  was it killed? that's a bug that needs to be fixed too").**
+  `sweep_legacy` (`apps/armadad/src/handoff.rs`) ends, once, what builds
+  from before the new sandboxes started; where the daemon is its
+  service that is everything else in its cgroup. `own_service_cgroup()`
+  takes "my cgroup's path ends in `/olo-armadad.service`" for "I am the
+  service", which is true of every agent the service runs: the scratch
+  daemon `tools/dev/armada-lint` started for the builder had a state
+  folder of a moment ago (`sandbox_version` 0), swept, and SIGKILLed
+  every process of the cgroup it could see. The builder's PID namespace
+  kept that to its own sandbox (Claude Code with it); a daemon started
+  by anything of the service's without one would end the service's
+  agents, all of them. Being fixed first, alone, by the builder (no
+  builder can start a scratch daemon until it is in): a database this
+  start made has nothing from before, and only the service's own daemon
+  claims the cgroup. With it, two tools that fail for a second account
+  on one computer: `tools/dev/tsession` chmods `/var/tmp/olo-dev` every
+  time (EPERM where it is another account's), and
+  `tools/dev/busd-lenient` builds outside the workspace with no
+  toolchain named.
+- **ARMADA-HOST-4: three things wrong in the app (Ben, 2026-12-07);
+  builder-2, planning.** The item is
+  `/var/tmp/olo-armada-lead/items/ARMADA-HOST-4.md` on that host.
+  - [ ] **A screen can't be stopped on a host just set up** ("i just
+    did the install agent screens thing and then started a screen which
+    seemed to work but it won't let me stop a screen it says "Upgrade
+    Olo to stop the screen" even though it was a fresh install!"). The
+    words are `screen-pane/src/stream.rs`'s "Update Olo on “HOST” to
+    stop a screen from here.", said when the host's helper lacks
+    `stop-expected`. The helper advertises that (and `control-lock`,
+    `delete-expected`, `clear-expected`, discontiguous export) only
+    once `bin/olo-screen` is installed: five capabilities before Agent
+    Screens is set up, eleven after (seen on this host with an empty
+    `HOME`). The app asks when the tab is first shown and after its own
+    set-up ends, and freezes what it knew into each screen's source
+    (`StreamScreenSource::new` makes a fixed cache from the pane's
+    capabilities of that moment), so a source built with the five
+    refuses for as long as it is shown. Wanted: a "can't" out of date
+    is never the last word (ask the host again before refusing), one
+    cache a host kept current, and words that fit ("Set Up Agent
+    Screens again", not "Update Olo").
+  - [ ] **Changing tabs doesn't give the terminal the keyboard** ("when
+    i change tabs it doesn't auto-focus the terminal in the tab for me
+    like i'd expect"): `TerminalView` takes it only on a click;
+    `Msg::SelectTab` and `SelectAgentRow` move nothing.
+  - [ ] **The field under the terminal goes** ("what does the
+    human/peer/relayed send a message to selected agent thing even
+    mean? i should just be able to type in the terminal idk why we need
+    that weird text field under it"). It sent `Request::Send` with an
+    envelope a person chose: "Peer" and "Relayed" let a person at the
+    app speak as an agent, a tool of the prototype. What is lost with
+    it is a person's pinned message (kept in the agent's inbox and
+    given again after a compaction): to ask Ben whether it wants a
+    place of its own.
 - **ARMADA-HOST-1: what Ben met in his first hour of using Olo Agent
   Armada for real, on a host, with a lead and a builder of its own (Ben,
   2026-12-07; the builder is Claude Opus 5.5 at `xhigh`, started through
   Armada: "use an opus 5.5 xhigh agent through armada agent stuff to make
   the change"; the lead alone reviews: "don't worry about astra just
   skip it", "for the review you just review yourself don't need another
-  opus agent to review").** One bundle in three parts; the item is
+  opus agent to review"; and, asked whether more could work side by
+  side: "yes, start up to 2 more opus 5.5 xhighs", so `builder-2` works
+  in the worktree `~/src/olo-b2` on branch `host-4` and `builder-3` in
+  `~/src/olo-b3` on `host-2`, and the lead lands each on `main`).** One
+  bundle in three parts, C first and alone (GO given, with ARMADA-HOST-0
+  before it); A and B are planned and wait for Ben, who asked for the
+  plan as a pin ("for this plan for me to review make it a pin for
+  me": `plan-host-1`). The item is
   `/var/tmp/olo-armada-lead/items/ARMADA-HOST-1.md` on that host. In his
   words, with what was found:
   - [ ] **C1. A harness's first launch dies on the folder-trust
@@ -3932,15 +3994,18 @@ something nobody here has is in "Blocked", with what it waits for.
   share; after every `oa pin set` and `oa pin data` the agent has a PNG
   of the pin as the app's own code draws it, at the widths the Pins tab
   shows it, and in words what was cut; the skill teaches "set it, look,
-  mend it". The item is
+  mend it", and has a section on making a pin that reads well (Ben, of
+  the lead's second try: "please also update the armada skill(s) with
+  guidance/best practices for creating pins that look good"). For
+  builder-2, after ARMADA-HOST-4. The item is
   `/var/tmp/olo-armada-lead/items/ARMADA-HOST-3.md` on that host, with
   the pin that broke kept beside it.
 - **ARMADA-HOST-2: files both ways, and an Inbox (Ben, 2026-12-07:
   "also, copy/pasting files from the user's desktop into an agent /
   terminal needs to work. there also needs to be a way for an agent to
   send files to the user. probably should have an Inbox tab in the app
-  where received items, like files, are stored.").** Next after
-  ARMADA-HOST-1, for the same builder; the item is
+  where received items, like files, are stored.").** builder-3,
+  planning, in its own worktree beside ARMADA-HOST-1; the item is
   `/var/tmp/olo-armada-lead/items/ARMADA-HOST-2.md` on that host. The
   measure is Rex: ⌘V of copied files or a picture and a drop on a pane
   put each file on the host and type its path (`apps/rex/src/ui.rs`
