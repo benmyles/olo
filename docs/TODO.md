@@ -59,15 +59,18 @@ something nobody here has is in "Blocked", with what it waits for.
     i change tabs it doesn't auto-focus the terminal in the tab for me
     like i'd expect"): `TerminalView` takes it only on a click;
     `Msg::SelectTab` and `SelectAgentRow` move nothing.
-  - [ ] **The field under the terminal goes** ("what does the
-    human/peer/relayed send a message to selected agent thing even
-    mean? i should just be able to type in the terminal idk why we need
-    that weird text field under it"). It sent `Request::Send` with an
-    envelope a person chose: "Peer" and "Relayed" let a person at the
-    app speak as an agent, a tool of the prototype. What is lost with
-    it is a person's pinned message (kept in the agent's inbox and
-    given again after a compaction): to ask Ben whether it wants a
-    place of its own.
+  - [ ] **The "Human / Peer / Relayed" menu by the message field goes;
+    the field stays** ("what does the human/peer/relayed send a message
+    to selected agent thing even mean? i should just be able to type in
+    the terminal idk why we need that weird text field under it"; told
+    what it did, and that with it would go a person's pinned message:
+    "ok let's keep the field but what is human/peer/relayed i don't
+    understand"). The menu chose the envelope a message carries: a
+    person's, another agent's, or a person's passed on by an agent; the
+    last two let a person at the app speak as an agent, a tool of the
+    prototype. A person's field sends as the person, always, and its
+    words say what it is for (given at the agent's next step; pinned,
+    given again after a compaction).
 - **ARMADA-HOST-1: what Ben met in his first hour of using Olo Agent
   Armada for real, on a host, with a lead and a builder of its own (Ben,
   2026-12-07; the builder is Claude Opus 5.5 at `xhigh`, started through
@@ -3977,6 +3980,27 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Not started (highest priority first)
 
+- **ARMADA-HOST-5: a lead waits for its agents with `oa`, not with a
+  script of its own (Ben, 2026-12-07: "why did you need to write your
+  own wait-any script? that suggests armada is missing tooling you need
+  to do it natively. please add that to armada too").** Running three
+  builders, the lead needed "wake me when one of my agents has ended
+  its turn or needs me, and give me what it said, whole", and wrote
+  forty lines of Python that read Claude Code's transcripts
+  (`/var/tmp/olo-armada-lead/wait-any` on that host). What stood in the
+  way of `oa`: the state the events are made from was read off the
+  screen and wrong (ARMADA-HOST-1 C); `oa watch` gives a hundred events
+  of every agent and kind, oldest first, with no filter (the CLI sends
+  `kinds: []`), and one false approval a second buried the rest; a
+  turn's end gives no message whole (`oa read` is the screen, wrapped
+  and cut); one cursor for the tree, none per agent; a receipt of
+  `not_submitted` for a message that does arrive. Wanted: `oa wait TREE
+  [HANDLE…] [--for turn|asking|exit|any] [--timeout S]`, held by the
+  daemon, with a cursor per caller and agent, answering who, what and
+  the last message whole; `oa last`; `oa watch --handle --kind`;
+  receipts that say what happened; the skill's loop for a lead. Stands
+  on ARMADA-HOST-1 C; for the first builder free once that is on
+  `main`. The item is `/var/tmp/olo-armada-lead/items/ARMADA-HOST-5.md`.
 - **ARMADA-HOST-3: a pin that no text can break, and a picture of it
   for the agent that made it (Ben, 2026-12-07, of the pin the lead set
   for him: "that pin you made has the layout/text wrapping all messed
@@ -3996,8 +4020,10 @@ something nobody here has is in "Blocked", with what it waits for.
   shows it, and in words what was cut; the skill teaches "set it, look,
   mend it", and has a section on making a pin that reads well (Ben, of
   the lead's second try: "please also update the armada skill(s) with
-  guidance/best practices for creating pins that look good"). For
-  builder-2, after ARMADA-HOST-4. The item is
+  guidance/best practices for creating pins that look good"), and a
+  new pin is announced ("when a new agent pin appears there should be a
+  notification and badge on the tab"). For builder-2, after
+  ARMADA-HOST-4. The item is
   `/var/tmp/olo-armada-lead/items/ARMADA-HOST-3.md` on that host, with
   the pin that broke kept beside it.
 - **ARMADA-HOST-2: files both ways, and an Inbox (Ben, 2026-12-07:
