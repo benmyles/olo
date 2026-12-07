@@ -4097,7 +4097,14 @@ something nobody here has is in "Blocked", with what it waits for.
   one at every width, scale and state, and the lead's own pins remade
   with them. In three parts: A, a pin cannot break, its maker sees it,
   it collapses; B, it announces itself, answers a press, asks, and the
-  tab takes a message; C, the collection and the skill. For
+  tab takes a message; C, the collection and the skill. With B, the
+  Status Board's entry row goes ("on the status board i'm not sure why
+  there's a text field for me to submit something with like
+  doing/done/complete etc the agent populates that board not me"): the
+  menu, the field and Add Item are removed, and the board's foot is the
+  same message row, to the lead or the selected line's owner, the place
+  and the line said by the daemon (an answer to a line under Decisions
+  is what a person has to say there). For
   builder-2, after ARMADA-HOST-4. The item is
   `/var/tmp/olo-armada-lead/items/ARMADA-HOST-3.md` on that host, with
   the pin that broke kept beside it.
