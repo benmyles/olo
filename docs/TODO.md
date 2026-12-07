@@ -4024,18 +4024,39 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Not started (highest priority first)
 
-- **Found while building Armada from inside Armada (2026-12-07), each
-  small:** `crates/rex-vt` fails `jato clippy --all-targets -D
-  warnings` at `HEAD` with the pinned toolchain
-  (`field_reassign_with_default` twelve times,
-  `chunks_exact_to_as_chunks` twice, `should_implement_trait` once, in
-  `terminal.rs` and `snapshot.rs`; plain `jato clippy --all-targets`
-  passes with them as warnings). `Db::purge_retention`
-  (`armada-core`) is never called, so a tree's `retention_days` ends
-  nothing. `AgentPrune` leaves the agent's folder
-  (`STATE/agents/<id>`) behind. The screen helper's own "Update Olo on
-  this host to watch its screens live." (`screen_stream.rs`) can show
-  in Armada, where the remedy is Set Up Agent Screens.
+- **ARMADA-HOST-6: what the lead and its builders meet using Armada, a
+  running list that is ours to add to and work off** (Ben, 2026-12-08:
+  "if you or your agents hit any other armada bugs or find anything
+  confusing or unergonomic or gaps in functionality then please add
+  those items yourself and do them too (no need to check with me).
+  this is first and foremost an app for you and your agents so make
+  sure it works well for you."). The list is
+  `/var/tmp/olo-armada-lead/items/ARMADA-HOST-6.md`; builders report
+  with `FOUND ARMADA:`. What his word does not cover stays his:
+  anything that widens what an agent may see or do, anything that
+  deletes what a host keeps, pushes, releases, the live daemon.
+  - [ ] `oa board` has no "done" (`oa board move TREE ID done` is
+    refused; the lead removed the line): `oa board done`, a short
+    "Done today", and the sections by the words the app shows.
+  - [ ] An unknown `oa` verb answers with the nearest ones (the lead
+    guessed `oa events` and `oa inbox TREE`).
+  - [ ] `tools/dev/tsession stop` signals PIDs it recorded, which
+    after a sandbox was replaced may be the agent's own processes.
+  - [ ] `AgentPrune` leaves the agent's folder (`STATE/agents/<id>`).
+  - [ ] The screen helper's own "Update Olo on this host to watch its
+    screens live." (`screen_stream.rs`) can show in Armada, where the
+    remedy is Set Up Agent Screens.
+  - [ ] `crates/rex-vt` fails `jato clippy --all-targets -D warnings`
+    at `HEAD` with the pinned toolchain (`field_reassign_with_default`
+    twelve times, `chunks_exact_to_as_chunks` twice,
+    `should_implement_trait` once, in `terminal.rs` and
+    `snapshot.rs`): with ARMADA-HOST-1 B, a commit of its own.
+  - [ ] **For Ben to decide:** `Db::purge_retention` (`armada-core`)
+    is never called, so a tree's `retention_days` ends nothing;
+    turning it on deletes what hosts have kept. And a lead cannot see
+    how its programs stand (`oa provider list` is a person's): a lead
+    reading, for the programs its own agents run, only "installed,
+    signed in, share of quota left, when it renews".
 - **ARMADA-HOST-5: a lead waits for its agents with `oa`, not with a
   script of its own (Ben, 2026-12-07: "why did you need to write your
   own wait-any script? that suggests armada is missing tooling you need
@@ -4057,6 +4078,24 @@ something nobody here has is in "Blocked", with what it waits for.
   receipts that say what happened; the skill's loop for a lead. Stands
   on ARMADA-HOST-1 C; for the first builder free once that is on
   `main`. The item is `/var/tmp/olo-armada-lead/items/ARMADA-HOST-5.md`.
+  - [ ] **A message never cuts into what a person is typing, and one
+    not sent leaves nothing behind** (met twice, 2026-12-08). The
+    daemon gives a message by pasting it into the agent's terminal and
+    pressing Return (`deliver_message` → `write_message_and_submit`),
+    whatever is in the input box: Ben's half-written sentence to the
+    lead was sent with builder-2's note pasted after it, as one
+    message of his; and the builder's `oa tell` to the lead came back
+    `NotSubmitted` with its text left in the lead's prompt as a draft,
+    to go out with whatever was typed next. Wanted: given natively
+    where the harness has a way that is not the input box
+    (ARMADA-HOST-1 C's hooks; Codex's and Antigravity's channels);
+    where typed, never into a box that holds a person's words or while
+    their keys arrive, held and said to be held; nothing left in the
+    box by a delivery that failed. For the first builder, straight
+    after C (`READY ARMADA-HOST-1 D`), before Codex and Antigravity.
+  - [ ] `oa tell` and `oa send` take the message from a file or
+    standard input; an agent held in `oa wait` shows as waiting, and
+    for whom, in `oa list` and the app's row.
 - **ARMADA-HOST-3: a pin that no text can break, and a picture of it
   for the agent that made it (Ben, 2026-12-07, of the pin the lead set
   for him: "that pin you made has the layout/text wrapping all messed
