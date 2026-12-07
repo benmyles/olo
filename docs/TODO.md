@@ -3876,6 +3876,20 @@ something nobody here has is in "Blocked", with what it waits for.
   rotated in Passwords), which also makes a removal's "unless another
   “Sam's key” imported from the same place holds it too" rare; or
   name the second apart.
+- **Three tests fail in the full suite on a busy disk, and pass alone**
+  (the release run of 2026-12-07, load over 100 from another project's
+  builds, 48 of 64 cores): the Token Pool's
+  `gateway::tests::a_failed_save_is_the_vaults_and_clears_once_it_goes`
+  ("Saving the pool’s accounts is taking longer than it should.": its
+  `keep` waits 5 s for a save that syncs the file and its folder),
+  `crates/pool/tests/saves.rs` ("a flush writes what waits"), and
+  Tracker's `ops::tests::a_read_only_folder_moved_to_another_disk_leaves_nothing_behind`
+  ("Move: the worker didn't finish within 20s"). Each passed alone at
+  once, under the same load (0.01 s, 1.85 s, 8 s). Each waits on a
+  write synced to disk against a wall clock: make each wait for its
+  event, or give the release's judgement of a busy machine (which
+  already excuses the suite's time) to deadlines too. The release was
+  run again meanwhile.
 - **Armada's live host tests: "the daemon still does not answer" right
   after a setup that said it answered**, twice in four runs of both VM
   suites on 2026-12-07, each in a different test that starts from a
