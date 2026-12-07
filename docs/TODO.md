@@ -4024,6 +4024,15 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Not started (highest priority first)
 
+- **The retired reviewers' tools go** (Ben, 2026-12-08: "don't worry
+  about any codex reviews -- actually remove that from the olo
+  workflow/rules and instead just make the rule that the lead agent
+  reviews the work of subagents"; the rules and the pair skill say so
+  since that day). Left in the tree, for a builder between items:
+  `tools/dev/pair review` and its help, `tools/dev/astra-review`, what
+  `tools/dev/pair self-test` and `tools/dev/follow` (`--quiet astra-`)
+  still know of a reviewer, `/var/tmp/olo-reviews` in the docs, and
+  the retired `olo-agents` skill's pages that describe review rounds.
 - **ARMADA-HOST-6: what the lead and its builders meet using Armada, a
   running list that is ours to add to and work off** (Ben, 2026-12-08:
   "if you or your agents hit any other armada bugs or find anything

@@ -51,8 +51,8 @@ failing run on the old code is made only when the lead asks.
 4. Build it. Nothing asks you for permission.
 5. Check your work (below), then send `READY CODE` with your report.
 6. The lead reads every line of a snapshot of the working tree, and
-   looks at every picture; a complex item is also read by Codex Astra
-   6.2. What they find comes back as `FIX CODE`.
+   looks at every picture. The lead is the only reviewer. What it
+   finds comes back as `FIX CODE`.
 7. Once it is right the lead sends `COMMIT CODE`. Make **one commit**
    on `main` with only that item's paths, and answer `COMMITTED CODE
    HASH`.
@@ -192,8 +192,7 @@ Write `READY CODE` in this order:
   --oneline -20`): the area, a colon, what changed, in plain words
   (`rex: Copy Reference on every row in Activity`).
 - The body says what changed and why, the item's code, the numbers
-  measured, and what the lead's review and the Codex review (if any)
-  found and what was done.
+  measured, and what the lead's review found and what was done.
 - End it with:
   `Co-Authored-By: GPT-6.2 Sol <noreply@openai.com>`
 - Commit only after `COMMIT CODE`, with only the paths approved. If

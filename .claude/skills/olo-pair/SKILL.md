@@ -1,6 +1,6 @@
 ---
 name: olo-pair
-description: How the lead runs Olo's pair flow (Ben, 2026-11-30) - starting, resuming and stopping the builder (the pi harness on this host's endpoint at max thinking with a 524k context and 256k out, in /home/ben/src/olo on main, no sandbox) and the QA agent (Claude Opus 5.5 at xhigh, standing by to test each landing in main on a build of it, in a headless test desktop of its own) with tools/dev/pair, keeping tools/dev/follow armed, the item loop (ITEM, PLAN, GO, READY, FIX, COMMIT, COMMITTED), writing item files, snapshotting and reading every line, the Codex Astra 6.2 xhigh reviewer on complex items, landing (push, the QA tree moved to the commit and built for QA, releases) and triaging QA's findings within the hour. Use at the start of every lead session and whenever the builder or the QA agent needs anything.
+description: How the lead runs Olo's pair flow (Ben, 2026-11-30) - starting, resuming and stopping the builder (the pi harness on this host's endpoint at max thinking with a 524k context and 256k out, in /home/ben/src/olo on main, no sandbox) and the QA agent (Claude Opus 5.5 at xhigh, standing by to test each landing in main on a build of it, in a headless test desktop of its own) with tools/dev/pair, keeping tools/dev/follow armed, the item loop (ITEM, PLAN, GO, READY, FIX, COMMIT, COMMITTED), writing item files, snapshotting and reading every line and every picture itself (the lead is the only reviewer of its subagents' work), landing (push, the QA tree moved to the commit and built for QA, releases) and triaging QA's findings within the hour. Use at the start of every lead session and whenever the builder or the QA agent needs anything.
 ---
 
 # The pair flow: the lead's playbook
@@ -43,11 +43,10 @@ Every command runs from the lead's Rex tab.
    ends each pass with `QA HASH: N findings`.
 2. **Keep the watch armed, always:** `tools/dev/follow --once --timeout
    600` as a background command, started again at every wake. Every
-   turn's end, escalation, question, approval and exit of the builder,
-   the QA agent and a reviewer reaches you through it. After a timeout
+   turn's end, escalation, question, approval and exit of the builder
+   and the QA agent reaches you through it. After a timeout
    with nothing, look at both (`tools/dev/pair status`) and start it
-   again. While `tools/dev/astra-review` waits on its own reviewer,
-   pass `--quiet astra-` so the reviewer's end doesn't wake you twice.
+   again.
 3. **Look at the builder at least every ten minutes:** its board, `tools/dev/pair
    last builder`, `git diff --stat`. Steer at once on drift; don't wait
    for `READY`.
@@ -91,9 +90,8 @@ other work (`MAIL-M2`).
    git diff HEAD "$SNAP"                    # every line
    ```
    Look at every picture it lists, zoomed in, as a designer would (the
-   CLAUDE.md rules on pixels, scales, windows that fit, tiling). For a
-   complex item (below) start the Codex reviewer on the same snapshot
-   in the background. Put every finding, yours and the reviewer's
+   CLAUDE.md rules on pixels, scales, windows that fit, tiling). You
+   are the only reviewer (§ 3): start no other. Put every finding,
    checked against the code, in `CODE-fix.md` and send `FIX CODE`; read
    the fix's snapshot the same way. Twice back with findings: stop and
    agree the design again before a third pass. When it is right,
@@ -103,33 +101,35 @@ other work (`MAIL-M2`).
    lead's own `docs/TODO.md` commits between don't count). Then land it
    (§ 4) and hand over the next item at once.
 
-## 3. The Codex reviewer, for a complex item
+## 3. The review is yours alone
 
-Start it when the item changes any of:
-- app_server's frame, drawing or input path, or anything run per frame,
-  per event or at rest;
-- a protocol or a format another program or an older build reads (IPC,
-  Wayland, Rex's wire, the agents service's, state saved across a reload
-  or an upgrade);
-- threads, locks, async tasks, or anything that waits;
-- the agents service, the Token Pool, Passwords, the keyring, or
-  anything holding a secret;
-- what runs as root, udev rules, the installer, upgrades or
-  `host-upgrade`;
-- more than about 400 lines outside tests;
-- or leaves you unsure after your own reading.
+Ben, 2026-12-08: "don't worry about any codex reviews -- actually
+remove that from the olo workflow/rules and instead just make the rule
+that the lead agent reviews the work of subagents". So no reviewing
+agent is started for an item: not Codex (`tools/dev/pair review` and
+`tools/dev/astra-review` are retired), not a second Claude agent for
+the code or for the pictures. What the review is worth is what you put
+into it:
 
-```bash
-tools/dev/pair review "WHAT IT IS, WHAT CHANGED" "$SNAP"    # run_in_background: returns when written
-```
-It is `tools/dev/astra-review` on `HEAD..$SNAP`: Codex Astra 6.2 at
-`xhigh` in a child tab, reading the diff and the tree, running nothing;
-its review is kept under `/var/tmp/olo-reviews/astra-…/`. A finding is
-a claim until you reproduce it. Exit 3 means it asks you something:
-answer it (`olo agent approve ID --once` for a read in the repository,
-`--no` with a better way for anything else) and run the same command
-again. It stops itself once its review is written; if not, stop it
-(`tools/dev/agents stop astra-…`).
+- Read every line of the snapshot's diff, and the code around it where
+  a line's meaning depends on it. A report's claim is a claim until you
+  have seen the line or run the test.
+- Run the tests that matter yourself, and look at every picture,
+  enlarged.
+- Read twice, and run what you doubt, where the item changes any of:
+  - app_server's frame, drawing or input path, or anything run per
+    frame, per event or at rest;
+  - a protocol or a format another program or an older build reads
+    (IPC, Wayland, Rex's wire, the agents service's, state saved across
+    a reload or an upgrade);
+  - threads, locks, async tasks, or anything that waits;
+  - the agents service, the Token Pool, Passwords, the keyring, a
+    sandbox, or anything holding a secret;
+  - what runs as root, udev rules, the installer, upgrades or
+    `host-upgrade`;
+  - more than about 400 lines outside tests (ask for it in parts).
+- Still unsure after that: ask the builder to prove the point with a
+  test, or ask Ben. Do not commit on a doubt.
 
 ## 4. Landing: the push, QA, releases
 

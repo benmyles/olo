@@ -126,15 +126,14 @@ it starts, then every six hours: `crates/session/src/upgrade.rs`).
 
 ## The helpers' sign-ins
 
-- **Codex** (Astra 6.2 at `xhigh` for code review of every change,
-  `tools/dev/astra-review`, paired with `tools/dev/agy-review`; it is
-  also one of the agents Olo supports, and its live tests run it):
-  `codex login status`. Not signed in, the review refuses at once and
-  says so; ask the person to run `codex login --device-auth` (a `!`
-  command in their prompt). Never sign in for them, never open a
-  sign-in link. Which models it offers and the efforts each takes are
-  in `~/.codex/models_cache.json` (Astra 6.2 is `gpt-6.2-astra`: low
-  to ultra; Olo's code reviewer uses `xhigh`).
+- **Codex** (one of the agents Olo supports, and its live tests run
+  it; it reviews nothing: since 2026-12-08 the lead alone reviews its
+  subagents' work, and `tools/dev/astra-review` is retired):
+  `codex login status`. Not signed in, ask the person to run `codex
+  login --device-auth` (a `!` command in their prompt). Never sign in
+  for them, never open a sign-in link. Which models it offers and the
+  efforts each takes are in `~/.codex/models_cache.json` (Astra 6.2 is
+  `gpt-6.2-astra`: low to ultra).
 - **Claude Code** (every other helper: the minder, Fable 5.2 at
   `medium`; builders and `tools/dev/opus-look`, Opus 5.5 at `xhigh`; the
   second investigator, the second code reviewer and the look by the

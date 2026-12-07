@@ -41,5 +41,5 @@ finding (its file), the `docs/TODO.md` entry, the HACKING.md section.>
   touches what they guard.>
 - <What is true at the end, seen from outside.>
 
-<Whether Codex Astra 6.2 will also read it, and why; or that the lead's
-review alone applies.> Answer with `PLAN <CODE>`.
+The lead reads every line and every picture, and is the only reviewer.
+Answer with `PLAN <CODE>`.

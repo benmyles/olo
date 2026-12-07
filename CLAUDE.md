@@ -149,35 +149,29 @@ are universal and non-negotiable:
     failure counts, and host statuses agree 100% across every tab, and
     include light/dark empty lists, error/stopped states across tabs,
     disabled controls, and dark-mode menus/confirmations in the batch.
-- **Reviews: the lead reads every line; Claude Opus 5.5 xhigh reviews
-  every visual/UX change; Codex Astra 6.2 reads the complex items.**
-  (Ben, 2026-11-30 & 2026-12-04: "when it is ready to commit a work item
-  (one commit per todo/item) you should review it and, if it is complex
-  enough to warrant it, also have codex astra 6.2 review it"; "all
-  visual/ux changes must get a review by an opus 5.5 xhigh agent".) The
-  lead reads every item the builder makes, line by line, on a snapshot
-  of the working tree (`tools/dev/pair snapshot`), and looks at every
-  picture of what it changed (whole windows and enlarged crops, every
-  state, light and dark, every scale the rules above name) as a designer
-  would. **Every visual or UX change MUST also be reviewed by a Claude
-  Opus 5.5 agent at `xhigh` effort** (spawned as a read-only subagent
-  passing the complete screenshot batch across light/dark, 1×/1.5×/2×,
-  states, dialogs, and tiling layouts, with `--permission-mode auto`,
-  `--settings '{"autoMemoryEnabled":false}'`, and
-  `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`), and every finding addressed and
-  re-verified before committing. For a complex item the lead also starts
-  **Codex Astra 6.2 at `xhigh`** on the same snapshot (`tools/dev/pair
-  review "WHAT IT IS, WHAT CHANGED"`: it runs `tools/dev/astra-review`,
-  which reads the diff and the tree, runs nothing, changes nothing, and
-  keeps its review under `/var/tmp/olo-reviews`). An item is complex
-  when it changes app_server's frame, drawing or input path or anything
-  run per frame, per event or at rest; a protocol or format another
-  program or an older build reads (IPC, Wayland, Rex's wire, the agents
-  service's, state saved across a reload or an upgrade); threads, locks,
-  async tasks or anything that waits; the agents service, the Token
-  Pool, Passwords, the keyring or anything holding a secret; what runs
-  as root, udev rules, the installer or upgrades; more than about 400
-  lines outside tests; or when the lead is unsure after its own reading.
+- **Reviews: the lead agent reviews the work of its subagents, itself.**
+  (Ben, 2026-12-08: "don't worry about any codex reviews -- actually
+  remove that from the olo workflow/rules and instead just make the
+  rule that the lead agent reviews the work of subagents"; the day
+  before, of a second Claude reader: "for the review you just review
+  yourself don't need another opus agent to review".) The lead reads
+  everything a builder makes, line by line, on a snapshot of the
+  working tree (`tools/dev/pair snapshot`) or its diff, and looks at
+  every picture of what it changed (whole windows and enlarged crops,
+  every state, light and dark, every scale the rules above name) as a
+  designer would; it runs the tests that matter itself; and nothing is
+  committed until what it found is mended and read again. No other
+  reviewer is started: no Codex review (the reading of complex items by
+  Codex Astra 6.2, 2026-11-30, is ended), and no second Claude agent for
+  code or for pictures (the Opus review of every visual change,
+  2026-12-04, is ended with it). The lead reads with the most care, and
+  twice where it is unsure, what changes app_server's frame, drawing or
+  input path or anything run per frame, per event or at rest; a
+  protocol or format another program or an older build reads; threads,
+  locks, async tasks or anything that waits; the agents service, the
+  Token Pool, Passwords, the keyring or anything holding a secret; a
+  sandbox; and what runs as root, udev rules, the installer or
+  upgrades.
   A finding is a claim until reproduced: what is real goes back to the
   builder as `FIX`, fixed with a test that fails before the fix, and the
   commit says what was found and done. An item back with findings twice:
@@ -403,8 +397,7 @@ are universal and non-negotiable:
     a matter of course (it is a second build of everything): make it
     when a test's worth is in doubt, or the fault was subtle.
   - **The lead reads the bundle's whole diff, line by line, before it is
-    committed**, and looks at every picture; a complex part is still
-    Codex's to read where reviewers are in use.
+    committed**, and looks at every picture.
   - **Committed, pushed and released as a bundle:** one commit for the
     bundle, or one an item where their files don't overlap (never an
     hour spent splitting hunks), each saying what it fixed and why; then
@@ -441,7 +434,9 @@ are universal and non-negotiable:
   playbook is the `olo-pair` skill (`.claude/skills/olo-pair/`); the
   launcher is `tools/dev/pair`, the lead's watch `tools/dev/follow`.
   It replaced the minder, the builders on worktrees, the review rounds
-  and the looks (what is retired is listed at the end).
+  and the looks (what is retired is listed at the end). The Codex
+  review he names there ended on 2026-12-08: the lead reviews its
+  subagents' work itself ("Reviews", above).
   - **Who, on what (only Ben changes these; `tools/dev/pair self-test`
     checks them):**
     - **Lead:** Claude Code, the session Ben starts (Claude Opus 5.5 at
@@ -481,13 +476,10 @@ are universal and non-negotiable:
       and reports every usability, functional and visual defect it
       finds (Ben, 2026-11-30: "don't have it looping continuously just
       have it standing by to qa new stuff as it lands in main").
-    - **Visual/UX reviewer, for every visual/UX change:** Claude Opus
-      5.5 at `xhigh` ("Reviews", above — mandatory before committing any
-      visual or UX change).
-    - **Codex reviewer, for a complex item only:** Codex Astra 6.2 at
-      `xhigh` ("Reviews", above).
+    - **Reviewer:** the lead, of everything its subagents make
+      ("Reviews", above). No reviewing agent is started.
     - Nothing else is started: no minder, no second builder, no second
-      investigator, no second code reviewer, no helper for prose; and
+      investigator, no code or picture reviewer, no helper for prose; and
       the lead never uses the harness's Agent or Workflow tool for
       non-review implementation work.
   - **Where each works.** The builder works in `/home/ben/src/olo`, on
@@ -524,11 +516,9 @@ are universal and non-negotiable:
     5. Before `READY CODE` the builder checks its work (below) and sends
        its report.
     6. The lead takes a snapshot (`SNAP=$(tools/dev/pair snapshot)`),
-       reads every line (`git diff HEAD "$SNAP"`) and every picture,
-       starts a Claude Opus 5.5 `xhigh` visual/UX review whenever the
-       item touches UI or UX, and starts the Codex reviewer on a complex
-       item. What is found goes back as `FIX CODE`; the lead reads the
-       fix the same way.
+       reads every line (`git diff HEAD "$SNAP"`) and every picture
+       itself; no other reviewer is started. What it finds goes back as
+       `FIX CODE`; the lead reads the fix the same way.
     7. The lead sends `COMMIT CODE` with the paths. The builder makes
        one commit on `main` of only those paths and answers `COMMITTED
        CODE HASH`; the lead checks it is what was approved
@@ -630,8 +620,7 @@ are universal and non-negotiable:
     prune`), `stop` and `resume` as the skill says. Both stay up
     across items and compactions, writing what they keep to disk; they
     are stopped only to be resumed (`tools/dev/pair resume`, which
-    survives a restart of this host). The Codex reviewer stops itself
-    once its review is written.
+    survives a restart of this host).
   - **A bug you can't see at once** is the builder's to root-cause as
     an item, the lead checking its reasoning, rather than circled alone:
     a hang, a race, a flaky test, anything spanning programs. Where it
@@ -643,7 +632,11 @@ are universal and non-negotiable:
     (`tools/dev/agy-review`), the looks (`tools/dev/agy-look`,
     `tools/dev/opus-look`), review rounds, and the rule of 2026-11-29
     that the lead does the work itself. `tools/dev/agents` stays for
-    what `tools/dev/astra-review` and `tools/dev/pair say` use of it.
+    what `tools/dev/pair say` uses of it.
+  - **Retired (2026-12-08):** every reviewer but the lead: the Codex
+    review of complex items (`tools/dev/pair review`,
+    `tools/dev/astra-review`) and the Claude Opus review of visual and
+    UX changes. The lead reviews its subagents' work itself.
     The worktrees the old builders left (`/var/tmp/olo-hs/…/tree`) were
     not ready to land and are not resumed: the builder does that work
     itself, as items.
