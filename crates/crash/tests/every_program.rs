@@ -26,6 +26,15 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
 /// helper, the Token Pool's own, and the DiskBackup host service there.
 const ON_A_HOST: [&str; 3] = ["crates/rex-link/src/main.rs", "crates/pool/src/bin/olo-pool-host.rs", "crates/diskbackup/src/bin/olo-diskbackup-host.rs"];
 
+/// Programs whose main first hands one mode to code that must start with
+/// nothing set up, then installs the report before anything else for
+/// every other: Agent Armada's daemon is also each sandbox's first
+/// process (`sandbox-init`, the init of the sandbox's own process
+/// namespace), which forks before any thread, and which the report's
+/// handlers would open to an agent's `kill -ABRT 1` and its journal
+/// to the host's.
+const INIT_FIRST: [&str; 1] = ["apps/armadad/src/main.rs"];
+
 #[test]
 fn every_program_installs_it_first() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -42,6 +51,18 @@ fn every_program_installs_it_first() {
         let first = text.lines().skip(at + 1).map(str::trim).find(|l| !l.is_empty());
         let rel = f.strip_prefix(&root).unwrap_or(&f).display().to_string();
         if ON_A_HOST.contains(&rel.as_str()) {
+            continue;
+        }
+        if INIT_FIRST.contains(&rel.as_str()) {
+            // (The hand-off, then the report, in this main: nothing else first.)
+            let body: Vec<&str> = text.lines().skip(at + 1).map(str::trim).take_while(|l| !l.starts_with("fn ")).collect();
+            let handed_off_first = body
+                .iter()
+                .position(|l| *l == "olo_crash::install();")
+                .is_some_and(|i| body[..i].iter().any(|l| l.contains("\"sandbox-init\"")) && !body[..i].iter().any(|l| l.contains("tracing") || l.contains("set_var")));
+            if !handed_off_first {
+                missing.push(rel);
+            }
             continue;
         }
         if first != Some("olo_crash::install();") {
