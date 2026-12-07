@@ -4128,9 +4128,15 @@ something nobody here has is in "Blocked", with what it waits for.
     lead was sent with builder-2's note pasted after it, as one
     message of his; and the builder's `oa tell` to the lead came back
     `NotSubmitted` with its text left in the lead's prompt as a draft,
-    to go out with whatever was typed next. Wanted: given natively
-    where the harness has a way that is not the input box
-    (ARMADA-HOST-1 C's hooks; Codex's and Antigravity's channels);
+    to go out with whatever was typed next. Wanted (Ben: "is there a
+    way we can make messages going to harnesses NOT do that i.e. send
+    them through a different mechanism? maybe inject by a hook or
+    osmething"): given natively where the harness has a way that is
+    not the input box (Claude Code: a hook's added context at a tool's
+    end, the `Stop` hook's reason at a turn's end, and for an idle
+    agent its channels or `asyncRewake`, all to be proven on 2.1.339;
+    Codex's app server beside its terminal interface; Antigravity's
+    hooks);
     where typed, never into a box that holds a person's words or while
     their keys arrive, held and said to be held; nothing left in the
     box by a delivery that failed. For the first builder, straight
