@@ -161,12 +161,73 @@ pub fn landlock_restrict(_writable: &[String], limit_writes: bool) -> Result<Lan
 }
 
 pub(crate) fn find_bwrap() -> Option<String> {
+    use std::os::unix::fs::MetadataExt as _;
     // (Root's own places alone: one found on PATH could be anybody's, and it runs outside
     // every sandbox.)
+    // (Unread, root is taken as mapped: the rule as it always was.)
+    let uid_map = std::fs::read_to_string("/proc/self/uid_map").ok();
+    let overflow = std::fs::read_to_string("/proc/sys/kernel/overflowuid").ok().and_then(|v| v.trim().parse::<u32>().ok());
+    let owned = |path: &Path| -> Option<Owned> {
+        let m = std::fs::metadata(path).ok()?;
+        let c = CString::new(path.as_os_str().as_encoded_bytes()).ok()?;
+        // SAFETY: a NUL-terminated path, asked of with this process's effective ids.
+        let writable = unsafe { libc::faccessat(libc::AT_FDCWD, c.as_ptr(), libc::W_OK, libc::AT_EACCESS) } == 0;
+        Some(Owned { owner: m.uid(), writable, file: m.is_file() })
+    };
     ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"]
         .into_iter()
-        .find(|candidate| std::fs::metadata(candidate).is_ok_and(|m| m.is_file() && std::os::unix::fs::MetadataExt::uid(&m) == 0))
+        .find(|candidate| {
+            let file = Path::new(candidate);
+            let (Some(file), Some(folder)) = (owned(file), file.parent().and_then(owned)) else { return false };
+            file.file && bwrap_to_run(uid_map.as_deref(), overflow, file, folder)
+        })
         .map(str::to_owned)
+}
+
+/// Who owns a file (or a folder), and whether this process can write it.
+#[derive(Clone, Copy, Debug)]
+struct Owned {
+    owner: u32,
+    writable: bool,
+    /// A file, not a folder (or anything else).
+    file: bool,
+}
+
+/// Whether a `bwrap` at one of root's own places, owned as `file` says, in a folder owned
+/// as `folder` says, is one to run, given this process's user namespace's `uid_map` (none:
+/// unread) and the kernel's overflow uid.
+///
+/// Where root is mapped in this process's user namespace (the service's daemon, and every
+/// daemon outside a sandbox), only root's own file is run: one of anybody else's would
+/// run outside every sandbox.
+///
+/// Where no uid 0 is mapped, nothing can be root's: every file of root's (and of any
+/// other account this namespace doesn't map) is the overflow uid's, so the rule as written
+/// never holds there, and every sandbox started inside a sandbox failed ("bubblewrap
+/// (bwrap) isn't installed on this host": a daemon a builder starts inside Armada, for its
+/// tests). There a `bwrap` is taken whose file and folder are both the overflow uid's and
+/// which this process can write neither of: put there by none of this namespace's own.
+/// That is no weaker for the process inside: it is already within somebody's walls, and
+/// what it runs this way, it could already run itself (the file is on its PATH, and every
+/// sandbox it starts is inside its own).
+fn bwrap_to_run(uid_map: Option<&str>, overflow: Option<u32>, file: Owned, folder: Owned) -> bool {
+    if uid_map.is_none_or(maps_root) {
+        return file.owner == 0;
+    }
+    overflow.is_some_and(|nobody| file.owner == nobody && folder.owner == nobody && !file.writable && !folder.writable)
+}
+
+/// Whether `uid_map` (a `/proc/PID/uid_map`'s text) maps uid 0 of its namespace. Text that
+/// can't be read as a map is taken as mapping it.
+fn maps_root(uid_map: &str) -> bool {
+    let mut lines = uid_map.lines().map(str::split_whitespace).peekable();
+    if lines.peek().is_none() {
+        return true;
+    }
+    lines.any(|mut words| match (words.next().map(str::parse::<u64>), words.next().map(str::parse::<u64>), words.next().map(str::parse::<u64>)) {
+        (Some(Ok(inside)), Some(Ok(_)), Some(Ok(count))) => inside == 0 && count > 0,
+        _ => true,
+    })
 }
 
 /// The walls the daemon puts around everything an agent runs (its terminal or harness, its
@@ -761,4 +822,39 @@ fn wildcard(pattern: &[u8], name: &[u8]) -> bool {
         }
     }
     pattern[p..].iter().all(|&c| c == b'*')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Root's own file is run wherever root is mapped (the service's daemon, every daemon
+    /// outside a sandbox) and nothing else is; inside a namespace that maps no root, a
+    /// `bwrap` none of its own could have put there is run, and one in a folder it can write
+    /// is not.
+    #[test]
+    fn a_sandbox_inside_a_sandbox_finds_bubblewrap_and_nothing_else_changes() {
+        let host = Some("         0          0 4294967295\n");
+        let inside = Some("      1002          0          1\n");
+        let nobody = Some(65534);
+        let roots = Owned { owner: 0, writable: false, file: true };
+        let a_users = Owned { owner: 1002, writable: true, file: true };
+        let overflows = Owned { owner: 65534, writable: false, file: true };
+        let overflows_open = Owned { owner: 65534, writable: true, file: false };
+        let overflows_dir = Owned { file: false, ..overflows };
+        // (Root mapped: root's own file, as always.)
+        assert!(bwrap_to_run(host, nobody, roots, Owned { file: false, ..roots }));
+        assert!(!bwrap_to_run(host, nobody, a_users, Owned { file: false, ..roots }), "a user's bwrap run where root is mapped");
+        assert!(!bwrap_to_run(host, nobody, overflows, overflows_dir), "the overflow uid's bwrap run where root is mapped");
+        assert!(!bwrap_to_run(None, nobody, overflows, overflows_dir), "an unread map taken as mapping no root");
+        for unreadable in ["", "garbage", "1002 x 1"] {
+            assert!(!bwrap_to_run(Some(unreadable), nobody, overflows, overflows_dir), "a map of {unreadable:?} taken as mapping no root");
+        }
+        // (No root mapped: the overflow uid's, in a folder of the same that can't be written.)
+        assert!(bwrap_to_run(inside, nobody, overflows, overflows_dir), "a sandbox inside a sandbox found no bubblewrap");
+        assert!(!bwrap_to_run(inside, nobody, overflows, overflows_open), "a bwrap in a folder this process can write was run");
+        assert!(!bwrap_to_run(inside, nobody, Owned { writable: true, ..overflows }, overflows_dir), "a bwrap this process can write was run");
+        assert!(!bwrap_to_run(inside, nobody, a_users, overflows_dir), "this namespace's own bwrap was run");
+        assert!(!bwrap_to_run(inside, None, overflows, overflows_dir), "run with the overflow uid unknown");
+    }
 }

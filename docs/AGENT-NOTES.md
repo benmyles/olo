@@ -6353,9 +6353,15 @@ above is of the days before). What met:
   `tsession stop` signals the PIDs a session recorded: after your
   sandbox was replaced they are another namespace's numbers, and may
   be your own processes now. Remove such a session's folder by hand.
-  And no test that starts a sandbox passes there: `armada-pty`'s
-  `find_bwrap` takes only a `bwrap` root owns, and in the sandbox's user
+  And no test that started a sandbox passed there: `armada-pty`'s
+  `find_bwrap` took only a `bwrap` root owns, and in the sandbox's user
   namespace root's files are uid 65534's ("bubblewrap (bwrap) isn't
-  installed on this host"; 13 of `olo-armada-core`'s and
+  installed on this host"; 12 of `olo-armada-core`'s and
   `olo-armadad`'s tests, every one that starts an agent, a job or a
-  sign-in).
+  sign-in). Where its namespace maps no uid 0 it now also takes a
+  `bwrap` that the overflow uid owns, in a folder of the overflow uid's,
+  neither writable by it (`sandbox::bwrap_to_run`); where root is mapped
+  the rule is root's file, as before. Nested, the sandboxes start whole:
+  user, PID and IPC namespaces, their own `/proc`, Landlock on Landlock
+  (`sandbox-init` starts nothing where it can't), the supervisor's
+  descriptor.
