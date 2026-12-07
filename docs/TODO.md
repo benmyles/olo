@@ -747,15 +747,461 @@ something nobody here has is in "Blocked", with what it waits for.
     person's SSH keys forwarded to a host as Rex does, a per-host choice
     in Edit Host; Armada one of Olo's terminals to the keyboard, with an
     Edit menu (⌘C, ⌘V, ⌘A by profile).
-  - [ ] **Armada's agents can reach past their sandbox through `/proc`**
-    (found 2026-12-05, reading the sandbox for the ssh fix): the daemon
-    is dumpable and `ptrace_scope` is 0 on the hosts seen, so an agent
-    (the same account) can read the daemon's open files through
-    `/proc/DAEMON/fd` and its memory, which the closed paths (the
-    vault's key, the database) don't cover; and with no `--unshare-pid`
-    agents read each other's `/proc/PID/environ`. Make the daemon
-    undumpable (`PR_SET_DUMPABLE 0`) and give each sandbox its own pid
-    namespace, with a test that tries both from an agent.
+  - [x] **Ben's of 2026-12-06: a terminal's SSH keys are its typist's,
+    the vault's are the lead's** ("when ssh needs a key, ask the Olo
+    Passwords or 1Password of the Armada person using that terminal";
+    the lead's vault items "even when I'm not connected"). A terminal's
+    ssh and git ask the desktop of whoever typed in it last, through a
+    keys channel each app run opens (Olo Passwords asks the person once
+    a host; elsewhere the desktop's own agent); every agent has an SSH
+    agent of its own for the vault's keys (the lead all of its tree's, a
+    subagent what is shared with it, a revoke at once), signing in the
+    daemon; each agent in a sandbox of its own (user, pid and IPC
+    namespaces), known by the socket it reaches the daemon on, every
+    request of its authorized; Agent Screens run in their agent's
+    sandbox; the Vault says the lead has every item, and why Share is
+    off. Tested on VMs (Fedora 44, Debian 13: QEMU with KVM,
+    `tools/dev/armada-vm`) and with the real Passwords. Codex Astra 6.2
+    (xhigh) reviewed the plan twice and the build once: 33 findings, 26
+    fixed with a test each (a lead starting screens in another tree, a
+    run that had ended still heard, a message by a session's id into
+    another tree, a fork onto an agent that is there, a password
+    reference read for an agent, the daemon following an agent's link
+    for a job's log, a private `/proc` undone by a path policy, a
+    descriptor kept for every call, the supervisor's channel handed over
+    by a stale number and inherited by helpers, a command past its
+    deadline, a keys channel's write holding a reload, a desktop asked
+    without bound, a damaged share read as "every field", a pruned
+    agent's shares back with its name, a signature given after its share
+    ended, a stale hand-over file adopted at a cold start, a carrier
+    Passwords couldn't pin, a job wait spinning, an Include line's other
+    files removed, the overflow user trusted anywhere, the VM tool's
+    teardown), 7 below. Claude Opus 5.5 (xhigh) reviewed the pictures:
+    12 findings, all done (whose screen it is said in its header, the
+    share sheet's words by kind, the description out of a sheet's way,
+    a failed terminal in error ink and without a cursor, the toast of
+    another tree cleared, the accent bar's seam at 1.5×, one name for
+    the import, agents counted once). Found while the pictures were
+    taken again, and fixed: a policy that made `~/.local` writable bound
+    it afresh over the holds (`~/.local/bin` could be moved away: the
+    holds now go after the policy); a failed terminal's row lost the
+    list's highlight when problems-first moved it, and its reason fell to
+    plain ink when selected; a terminal's Start said "Agent started."
+    beside its failure (the status line says it failed); a long error ran
+    off the status line's edge (cut at a word, its whole in a tip:
+    `StringView::right`); a screen's Passwords tab was one bold sentence;
+    an agent started again kept its screens' old names, and Start Screen
+    was refused, "that agent isn't running" (told again when a run
+    begins or ends); over the SSH fallback each refresh left a bridge
+    waiting on the host, and after ten every command was refused,
+    "Failed to open channel" (a line lets its channel go). Second
+    reviews: Opus (12 findings: a worker `oa` adds under the lead taken
+    for a person's terminal, so no key could be shared with it; the
+    login share sheet pressing its table to a row, now two columns where
+    there is room, saying when the agent has the item already; the
+    Vault's wells out of line side by side; a tree with no lead offered
+    Import; Passwords' question naming programs rather than the person's
+    terminals; a failed row's name in plain ink; whose screen it is, in
+    the pane's head; the screen's Passwords tab cramped in a short pane)
+    all done but an icon in a 237-pt well (the thresholds stand). Astra
+    (34: 15 it would hold the release for): 26 fixed, each with a test
+    where one can catch it (the folder above the daemon's state movable
+    from a sandbox; a job or terminal started during a hand-over taking
+    every other run's descriptors; a supervisor asked after its copy
+    was handed over; a person's terminal stopped, drained or restored
+    with its tree, and its last lines put in events; a screen's agent
+    named with a `/`; a pruned agent's inbox delivered to the next of its
+    name; a share to an agent pruned as it was made; a job's whole
+    working folder made writable for it, and truncation not counted as a
+    write; the sign-in reading a pipe as its token and writing through a
+    planted link; a fork, and an agent's upsert, written over one made
+    meanwhile; a late connection to a host's old address given its keys
+    channel; a rollback then an update keeping old sandboxes; a damaged
+    hand-over naming the database as a screen; a supervisor that stops
+    reading holding a reload; a refused hello taking a person off the
+    list; a keys channel ready before it was registered; the bridges
+    reading lines without bound; a command's leftovers left running; an
+    include named `team-olo-armada-keys.conf` removed with Armada's; the
+    VM tool taking down a VM it didn't make; a key's share giving a
+    password kept with it; the agent chosen in the share sheet changing
+    under it; `oa`'s "30min" a share for good; agents' screen histories
+    together under an `XDG_STATE_HOME`; the fill sheet offering another
+    tree's items; typing sent again into another terminal; a child's
+    path policy wider than its maker's; the daemon's socket where a
+    sandbox can see it; a person's job an agent's of the same name to
+    cancel); the rest are in the entry below, with why each waits.
+    Met in the last pictures, on a test host whose account didn't
+    linger: the daemon, started while a login of the account's was
+    open, kept every agent's sockets in `/run/user/UID`, which logind
+    removed as the last login ended (a person's connection is one), and
+    a person's terminal's ssh found no agent. The daemon keeps its
+    runtime folder there only for an account that lingers, its next
+    build keeps the one it chose, and every sandbox hides `/run/user`
+    whole, a login folder made after it started too (Astra's first
+    review had asked for that; it had been left for later). A live test
+    ends the account's sessions under a running agent. Astra's third
+    review (40 findings, the whole bundle again): 26 fixed and 6 in
+    part, each with a test where one can catch it (agents' sockets in the login folder a
+    given `XDG_RUNTIME_DIR` named, gone at logout: a root of their own
+    now, handed over; the daemon's socket allowed in a folder a sandbox
+    is shown; a hand-over plan taken up with another's terminals file; a
+    folder hidden under one shown above it shown again: mounts by depth;
+    a close-on-exec the kernel refused passed over, and `op` started with
+    every descriptor; a fork seen before its lineage was written; a run
+    left published when its sandbox failed; a terminal's life counted
+    from before its fork; a typist changed and back taking the first
+    one's answer; a person's presence taken off by another connection of
+    the same millisecond; a share given to another agent made with the
+    name; a field labelled as a shared field's key given with it; a key's
+    passphrase shared with the key; `oa`'s `--ttl` last on the line a
+    share for good; the fill sheet typing another item or field than it
+    showed, an old answer closing a new sheet; two shares told apart by
+    time left alone; a vault with no owner taken for "lead"'s; what was
+    typed sent to a host chosen meanwhile; a keys channel the daemon
+    closed never opened again, and opened on the window's thread; the
+    setup wizard's save keeping the old keys channel; the SSH folder
+    copied by name into a folder an agent can change; the sign-in
+    reading a pipe as its URL or status; a live test passing without
+    reaching its checks; the VM tool taking down a VM it hadn't claimed);
+    the rest are in the entry below, with why each waits. Its fourth
+    (32, the delta since): 19 fixed, each with a test where one can
+    catch it (a child given what its maker can't see, a folder hidden
+    within one shown or written: the deepest entry's word, as the
+    mounts lay it, and a child's read-only folders asked too; a link put
+    where a child's path was checked, followed at its launch: an agent's
+    policy for its child held to where each path was found; a folder an
+    agent named for its child's screens made on the host by the daemon;
+    the agents' root believed from the environment before the plan was
+    read, and not hidden itself where it is apart; the environment
+    changed after the engine's threads started; a runtime folder within
+    the login's; the sandbox's init beneath a runtime folder another
+    account can make first; a person's terminal "Starting" as long as it
+    ran, and a drain typed into one whose record an import unmarked; a
+    field labelled "password" ahead of the field keyed so read and typed
+    for it; the share sheet sharing what an import selected under it;
+    the fill menus' rows by place; `oa vault grant --ttl=30m
+    --fields=password` a share of every field for good; a keys channel
+    that failed before it was ready never tried again; a person shown
+    gone with a connection still open; a stale answer keeping Fill off;
+    the protocol crate on macOS; a linked `~/.ssh` copied as nothing; a
+    terminals file read apart from its identity; a VM named `key`); the
+    rest, and three pushed back, are in the entry below. The lead's last
+    reading, pictures and VM runs found six more, each fixed with a test:
+    the terminals file's identity read after it was removed (its change
+    time moved, and every hand-over was refused: read before); a second
+    hello on one connection leaving the first one's presence open; a
+    person's terminal shown "Starting" while the host said working (its
+    running state saved in the millisecond it was opened, as no news,
+    and a list answer older than a push replacing it: each save later
+    than the last, a pushed view kept over an older one); a key share's
+    revoke entry naming every field and rounding four hours to "3 h
+    left"; the removal's question counting agents as shares; and the
+    live linger test signing the account in from its own SSH session,
+    where logind gives the account none (whether it passed hung on what
+    else had signed in: it signs in from a service now). Astra's fifth
+    read (12, the delta since the fourth): 9 fixed, each with a test where
+    one can catch it (a save's record kept the time it was read at, so
+    its push looked no newer than a list read before it; a late push
+    replacing a newer view, and a launch's answer replacing the push that
+    it ran; the save clock starting below what was saved before a clock
+    set back; a hello followed by a push stream, a screen or a keys
+    channel left its person listed; a hello listed before a read that
+    could fail; a connection saying hello again kept a stamp for each; a
+    revoke of one share of two said the agent could no longer sign; the
+    removal counting shares that had ended; the merge comparing each
+    agent with each; every field and a field named so read alike), and
+    views are ordered only by a daemon that says its views are
+    (`ordered_views`), a connection's first snapshot taken as it is, and
+    a snapshot, a status, or a launch's answer from a connection since
+    replaced let go. Astra's sixth read (11 and three test notes): fixed
+    the revoke's and removal's words to say only what the daemon does
+    (the app can't see a field's label or the host's clock: a removal
+    names whose shares end, not how many; a revoke says the agent stops
+    signing unless another share still gives the key), a field named as
+    the menu's own words quoted, the lead's launch answer kept behind a
+    newer view and in its own tree's row, launches, statuses and
+    refreshes let go when from a connection since replaced, a hello
+    released only where the connection really turns (a bare `SCREEN`
+    took its person away), one hello a connection, an open question put
+    away as the app connects, a note and a wait each set in one write,
+    and the three tests (the push stream's thread joined, the linger
+    test's sign-in known by its PID, the hand-over test waiting for a
+    later tick seen on a probe file); the rest is below. Opus's fourth
+    look (5 and small ones): the fill sheet beside the screen in a
+    quarter, measured under it elsewhere, and a pane too short for its
+    chrome the screen alone (`LIVE_ONLY_H`); the revoke's title "share
+    of" where the agent keeps the item; the removal's words by whose
+    shares; the fill sheet saying why its menus went blank; the Vault's
+    description on one line; the
+    revoke menu's time and "Updated" are by this computer's clock, not
+    the epoch's. Three wait, in the entry below; one pushed back: the
+    confirmations' words in the catalogs (Armada's own words are English
+    only in this release). Opus's fifth look (6): the pane's screen-alone
+    plan made the host's choice (`set_live_only_when_cramped`: for every
+    host it took Take Control from Armada's horizontal third), Armada
+    asking only while its fill sheet is open; the sheet beside or under
+    the screen by which draws it larger (`fit_scale_in`); the last
+    share's revoke said plainly, hedged only where another share may
+    hold the key; the gone item named, its ink readable on the sheet's
+    own fill, the Field menu keeping its width; one wording of "connected
+    or not" and the vault's name, the removal saying the copy in Olo
+    Passwords stays. Its sixth look: the compact status on the tabs'
+    strip of a horizontal third cut "lead’s" mid-word (one whole-part
+    rule for both compact labels now), and the pane's Passwords tab
+    still said "the tree’s vault"; its nit, naming the other share's
+    fields in the hedged revoke, not taken (the words are true, and the
+    shares' table shows each share's fields). Astra's seventh read, of
+    that delta alone (16): an open fill sheet could be moved to the
+    screen that took its screen's place (bound to its screen and
+    connection now, put away as either changes); a burst of vault
+    pushes queued a read apiece (one at a time, and one after); Type It
+    looked its choice up after the sheet was put away (a screen of
+    another tree had nothing); the last item gone went unnamed; the
+    revoke's promise was worked out as it was asked, by this computer's
+    clock (worked out as drawn now, a share ended in the last quarter
+    hour counted as perhaps in force, a share of the lead's said so); a
+    removal named an agent whose share gave the public key alone, said
+    the key stopped where another import of it went on, and promised
+    "the copy in Olo Passwords"; a folder chosen on one host could
+    open a terminal on another; a launch into another tree left two
+    "lead" rows; a Hello as another person listed the one it replaced
+    (let go under the same locks now); the linger test's `$$` became
+    `$` under systemd-run (it failed on Fedora as foretold); a squat
+    tile weighed a stacked screen by room the sheet took; a tie
+    between two shares said a third's fields, and one field spelt two
+    ways read as two; a test's hour sat on its bucket's edge; the
+    compact status could still cut "Running"; the sheet filtered the
+    vault five times a redraw. All sixteen fixed. Astra's eighth read,
+    of those fixes: the picker's tree could rename an existing
+    terminal's folder after a tree switch (refused now); Hello's guard
+    released a stamp again (could take another connection's of the same
+    millisecond: it only keeps it now); the revoke judged other shares
+    by this computer's clock (every share the host lists counts now); a
+    question stayed across a tree switch (put away); the twin removal
+    was a guess either way (hedged); exits that left the fill sheet
+    alive, a follow-up read lost on an error, a login offered past its
+    share's end (asked again then), the stacked layout's floor, a menu's
+    clocks and ties by spelling, the dot under 48 points: all fixed.
+    Opus's seventh look: the shares' table showed two rows alike (the
+    item's cell says what tells them apart), "choose another" over empty
+    menus, the twin's words, "until revoked" beside Revoke, what an
+    agent read of a shortened status: all fixed. Not taken, with why:
+    which key an item holds, for removals and twins, needs its
+    fingerprint in the item's summary (a protocol field: next); a share
+    to an agent adopted as lead while the question is open (the
+    adoption sends no vault: next refresh); a failed re-read with an
+    answer shown says nothing (the daemon checks again what is typed);
+    two shares alike made in one second read alike (either revoke is
+    the same); "Agent started." stays on the status line (older than
+    this bundle). Opus's eighth look: "the other" of three twins (now
+    "another", none named of two or more), the shares' names cut to six
+    letters beside a table with room to spare (the tables split by what
+    each asks), the folder's words false after a reconnect to the same
+    host, the field that went unnamed, "Shared" counting agents (now
+    "Agents"), the kit's cell cut whole where its head had no room (an
+    ellipsis alone before the tail now): all fixed. Not taken: an agent
+    reading a status where none is drawn (a person can't see one there
+    either; laid over the title, it would be a node at bounds that show
+    something else). Opus's ninth: all fixed, the pushback stands; its
+    nit on the kit's wrapping is below. Found while its pictures were taken: the fill sheet
+    asked what it may type only as it opened (a login removed on the
+    host stayed offered: asked again as the vault changes), and an
+    item's menu told two shares apart by fields where their times did (a
+    key's four fields ran the menu off the screen). Left, in the entry
+    below: the pane's inset and a MenuField with nothing chosen.
+  - **The kit's wrapping splits a short quoted name across lines**
+    (Opus's ninth look, Armada's removal at 2×: line 1 ends "another
+    “Sam's", line 2 starts "key”, imported…"; review 2 saw it in the
+    Passwords alert): a short quoted span (under about a third of the
+    line) would go to the next line whole. Not with no-break spaces in
+    the words: agents would read them. A change to every app's
+    wrapping, to be compared before and after.
+  - [x] **Armada's agents could reach past their sandbox through
+    `/proc`** (found 2026-12-05): the daemon is undumpable now and each
+    sandbox has its own pid namespace and `/proc`, put up after every
+    path policy (a policy naming `/proc`, `/dev` or `/sys` is refused);
+    the walls test tries both from inside an agent.
+  - [ ] **The kit's, from Opus's fifth look at the keys bundle**
+    (2026-12-07): stacked under a sheet of its host's, a `ScreenPane`
+    with its chrome sets its tab view 16 points in from the sheet's edge
+    (its own inset, the same over the Screens tab's foot), and in
+    Armada's horizontal third the gap from the screens' list to the
+    pane is 38 points (20 is the gutter), its right margin 31.5 against
+    16.5 on the left, its box 5 points under the list's top and 6 over
+    its bottom: let a host zero the pane's outer inset where the pane
+    shares its edges with something of the host's. A `MenuField` with nothing chosen is blank,
+    and one with no options shrinks to its arrow: "Choose…" in quiet ink
+    would say a choice is wanted. Armada's "Exited (137)" (and "(-1)",
+    below) is a raw code: say how the agent ended ("killed", "stopped
+    as the daemon stopped").
+  - [ ] **Armada: what Astra's two reviews of the keys bundle left**
+    (2026-12-07, each with why it waits; what they found inside the
+    bundle was fixed in it):
+    a dotfiles layout whose
+    config is a link into the home can have the link replaced (a
+    read-only view of the parents, or refusing that layout); the
+    daemon's one-instance check races a second start (a lock on the
+    runtime root held across exec); the legacy sweep signals pids it
+    read earlier (pidfds, and the migration marked done only after a
+    full sweep); `TreeCreate` doesn't prepare its agents as
+    `AgentUpsert` does (a file-only brief, a personal terminal's mark,
+    an agent's narrowing). From the second: the desktop's eight-request
+    limit is a channel's, so a reconnect admits eight more while a
+    Passwords prompt still waits (a per-host count across channels,
+    released as the backend call ends); each run with a listed screen
+    keeps an SSH exec session open, so a big fleet can use up a host's
+    `MaxSessions` (multiplex the follows, or follow the selected run
+    alone); a credential service's folder made after a sandbox started
+    is seen in it (a placeholder mount for each hidden path that isn't
+    there yet: not one made on the host, as Bitwarden's is a socket it
+    makes itself); Passwords credits a request to the process that
+    connected, not to whoever wrote it on a shared descriptor (a
+    challenge answered by the carrier); a job's log reopened by name
+    can follow a replaced file, and its read past the limit grows (a
+    descriptor kept by the job, a bounded positional read); an app from
+    before agents' screens ran in their sandboxes shows none of them
+    with no word why (a screen capability in Hello); a person's terminal's lines already in
+    a tree's events from builds before stay there; the init's
+    close-on-exec helper says nothing when it fails; a list ask waits
+    behind a long sign's write for the channel's lock (its own
+    deadline for the lock too). (Its Command terminal given the
+    daemon's provider keys, and the host-side helpers' descriptors, were
+    done in the bundle after all: a harness has its own provider's key,
+    a command none, and the screens helper closes what it isn't given.
+    So was the login's runtime folder in an agent's view, met for real:
+    see the bundle's entry.)
+    Pushed back: a signature's audit and a
+    revoke at the same instant (the second check is the point the
+    signature is decided at; a revoke after it is after the signature).
+    From the third: an agent's start, its exit and a hand-over aren't
+    one step for a handle (a first start failing late can retire a
+    second's run; a hand-over takes terminals and sockets in two looks
+    and holds the masters by number): one lock a handle for publishing
+    and retiring, a paired snapshot holding each master through the
+    exec (a redesign of a run's lifecycle, for races of two starts of
+    one agent at once); a message's recipient, or an existing agent an
+    edit names, checked then pruned and made again with the name before
+    it is written (a share carries the agent's id now; carry it through
+    every change); the supervisor's deadline starts after its lock and
+    restarts with each partial write, and a helper's descendant can hold
+    a pipe's worker (one deadline from entry, cancellable pipes); a
+    `/run/user` missing as a sandbox starts isn't hidden (a placeholder
+    mount), a runtime outside the home under a movable folder isn't held,
+    and the sign-in's sandbox doesn't check the state folder is the one
+    opened; the account's own screens' fallback in `/var/tmp` can be
+    made first by another account (agents' sockets refuse it; the
+    screens follow `olo-screen`'s own rule); the sign-in's provider
+    folder's parents aren't pinned; a job from before persons' jobs were
+    marked has an owner like an agent's name, and an imported session's
+    handle isn't checked; the SSH configuration's migration reads quoted
+    names by spaces and can lose an edit made as it writes; two builds
+    sharing the carried-daemon cache can remove each other's. Pushed
+    back: Landlock below ABI 3 lets a job truncate a file outside its
+    folders (requiring ABI 3 refuses Debian 12's and Ubuntu 22.04's
+    kernels; read-only mounts already wall what matters).
+    From the fourth (32 findings, the delta since the third; fixed in
+    the bundle: a child's paths narrowed as the mounts lay them and
+    held exact at its launch, the folder an agent names for its child's
+    screens, the agents' root hidden and believed only with its plan,
+    the environment read before threads, a runtime within the login's,
+    the init in the sandbox's own `/tmp`, a person's terminal told
+    running and passed by on its shell's word, a field by its key
+    first, the share sheet's item, the fill menus by id, `oa vault
+    grant`'s every word, a keys channel tried again before it was
+    ready, presence by connection, the fill answer kept to its sheet,
+    the protocol crate on macOS, a linked `~/.ssh`, the terminals file
+    read once, the VM tool's `key`): an exact path can still be swapped
+    for a link between the launch's check and bwrap's mount (bind the
+    checked descriptors with `--bind-fd` once bwrap 0.8 is the floor:
+    Ubuntu 22.04 has 0.6); the operator socket's folder can be a
+    sandbox's where `XDG_RUNTIME_DIR` is set to an agent's jobs folder,
+    and a state folder another account owns isn't refused; linger
+    turned off while the daemon runs leaves its next build in
+    `/run/user`, gone at the next logout (move the runs to state at a
+    hand-over, retiring what is there); a paste in the moment between
+    choosing another host with a same-named tree and agent and its
+    screen arriving goes to the new one (the shown attachment's host
+    and terminal kept together, and input taken only for it), two local
+    sockets are one host to typing and keys, and a host mismatch drops
+    the new host's held input with the old's; a key item whose real key
+    is under an unrecognised name and a plain string under
+    `private_key` shares the string (pick the field by what it holds at
+    import); a new app's share sent to an old daemon drops its
+    agent's id unseen; a local keys connect has no deadline on a full
+    listener; an interrupted `armada-vm up` can take down a VM it
+    didn't make (an ownership token); a long custom state folder can
+    make an agent's socket path too long, found only at its first start
+    (checked at the daemon's); the operator socket put in the account
+    screens' fallback is refused after the account's first login (one
+    stable place); two shares made in one second can read alike in the
+    revoke menu (their ids' ends); the hand-over plan doesn't record the
+    sandbox layout. Pushed back: the descriptors of a build that was
+    never released (the third review's snapshot) across its upgrade
+    (the released one takes the legacy branch, which ends what it
+    started); a passphrase named by a key share from before (the
+    release before had no key shares); the close-on-exec fallback's
+    reach past a hard limit lowered after a descriptor opened (no path
+    lowers it in the daemon).
+  - [ ] **Armada: what the keys bundle met and left** (2026-12-07): an
+    agent pruned by `oa` isn't pushed to open apps (they show it till
+    they ask again); the QUIC bridge's port is fixed where
+    `OLO_ARMADA_QUIC_BIND` is set (two apps on one VM met); `oa start`
+    of the stand-in harness says "resumed another conversation"; the
+    kit's alert has no title line, which the BeOS alert has; an empty
+    well under 330 pt of the tab's height has no icon, even where its
+    own well has room; a terminal kept because it failed as it started
+    says only "Exited (1)", with no screen, once the daemon is updated
+    (an ended terminal isn't handed over: hand over its last screen and
+    how long it lived). An agent the daemon finds with no terminal as it
+    starts (stopped or restarted, not handed over) reads "Exited (-1)", a
+    number nobody chose (`reconcile_after_adopt`): say it ended as the
+    daemon stopped. A list answer read before another desktop opened a
+    terminal drops its row until the next refresh, and one read before a
+    terminal ended puts it back: views are merged by time, not by who is
+    in the list (track what pushes add and remove while a list is asked,
+    or have the daemon say when it read the list). A connection's first
+    snapshot is read before its push stream is subscribed, and a change
+    in between is seen only at the next refresh (have `SUBSCRIBE_PUSH`
+    answered, then read). A push stream whose peer has gone holds its
+    thread until the next push (watch the socket's end beside the wait).
+    After a switch of hosts, the last host's push stream runs on (it
+    holds a socket of its own, or a clone of the QUIC connection), and
+    what it pushes is applied to the new host's lists: end it with its
+    connection, and let go what it says meanwhile. From Astra's sixth
+    read, not made by this bundle and not made worse by it: a push that
+    waited behind a stop and its prune puts the closed terminal back
+    (keep each removed agent's last time, and let go older pushes of
+    it); a refresh for the tree shown before another was chosen shows
+    that tree again (a generation for the tree shown); a save for an
+    agent pruned meanwhile is told as done, and where its handle was
+    taken again overwrites the new agent (update by agent id, one row
+    or nothing); two daemons on one state folder each start the save
+    clock from the same time (an exclusive lock on the folder for the
+    daemon's life); a monitor save that fails broadcasts the view with
+    the time of the save before, and an inbox count changes a view with
+    no save (version what a view says from other tables, or read them
+    with the agent); the app's own hello is on a connection of its own
+    that closes, so a desktop watching is not its person's presence for
+    notifications (keep a presence-bearing connection for the app's
+    session).
+    Fill Password…'s sheet, open in a window a quarter
+    of the smallest screen, presses the screen's Live view above it to a
+    strip about 13 points high (its four rows as before the bundle: Item,
+    Field and the buttons on one row where an item's title allows, or the
+    pane's tabs giving way while it is open).
+  - [ ] **The toolchain's clippy fails `-D warnings` in `olo-images`
+    and `olo-onepassword`** (met 2026-12-07, checking the keys bundle):
+    `chunks_exact_to_as_chunks` and `type_complexity` in the images
+    crate, `unnecessary_to_owned` in onepassword's fake. A `-D warnings`
+    run ends there, before the packages it was asked for: fix them.
+  - [ ] **Agent Screens' History tab spills below its well in a small
+    window** (Armada at 710 × 440 points, 2026-12-07: the action's detail
+    and the timeline's slider drawn under the tab view, beside Name and
+    New Screen). The shared `ScreenPane`, so Rex's and the viewer's too:
+    its table and detail need a layout for a short well.
+  - [ ] **An agent's screen selected in Armada isn't kept when its
+    agent starts again** (its id carries the run): the first screen is
+    selected instead. Keep it by its owner and name.
   - [ ] **Armada: `allow_sudo` can't work in the sandbox**: the closed
     paths are always there, so every agent runs under bwrap, whose user
     namespace has no root for sudo to become. Say so where the choice is
@@ -767,8 +1213,13 @@ something nobody here has is in "Blocked", with what it waits for.
     window's edge in a vertical third, its one error, fixed then): "“23
     points” and “Sprint 12” beside it are almost level, 1 px apart: line
     them up" (Pins, every scale and look, zoomed and in the halves and
-    thirds); "an icon sits 44 px high in its 144-px band: centre it"
-    (Vault, a vertical half and third).
+    thirds). Again on 2026-12-07 (the smallest screen), with two more:
+    the Status Board's "“· 1 blocked” and “1 running” under it almost
+    line up on the left" (4 px; 2× and zoomed), and the Agent tab's head
+    in a quarter, "“/var/tmp/…” and “Stop” beside it are almost level,
+    2 px apart". (The Vault's "an icon sits 44 px high in its 144-px
+    band", its shares' empty well stacked under the items, was fixed
+    then: that strip has its words without the icon.)
   - [ ] **A view taken out of a window keeps the keyboard** (a
     reviewer's, 2026-12-05, reading Olo Agent Armada's Edit menu): the
     kit detaches a view no longer drawn but leaves the focus in it
@@ -3416,6 +3867,28 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Not started (highest priority first)
 
+- **Armada: importing an item again adds another of the same title**
+  (Import from Passwords…; Opus's eighth look of the SSH keys bundle,
+  2026-12-07: "a bug: make it the next item, not a TODO line"): the
+  Lead Vault then lists "Sam's key" two or three times, alike, and
+  Share and Remove act on a row nobody can pick out. Offer to bring the
+  one already imported from that item up to date instead (a key
+  rotated in Passwords), which also makes a removal's "unless another
+  “Sam's key” imported from the same place holds it too" rare; or
+  name the second apart.
+- **Armada's live host tests: "the daemon still does not answer" right
+  after a setup that said it answered**, twice in four runs of both VM
+  suites on 2026-12-07, each in a different test that starts from a
+  daemon that couldn't start (`…mended_by_setting_it_up_again` on
+  Fedora 44, `…fails_the_step_that_starts_it_in_its_own_words` on
+  Debian 13), both in runs two to three times slower than usual (the
+  suites took 540–900 s, against 230–310 s since, and the same with
+  both suites at once). Not seen alone (three runs) or since. The
+  check read `oa status`'s standard output and error together, and
+  said nothing of why; it now reads the answer from standard output
+  alone and, failing, prints what `oa` said, the service's state and
+  its journal (`TestHost::answering`). `oa` waits 130 s for an answer,
+  so a slow daemon is not it. Read those words at the next failure.
 - **Wave 2's Preferences pass: what was cut out, and what its last reviews leave (2026-11-30; the patches, each with the findings it answers, the builder's report with its audit table, and both Round 2 code reviews are in `/var/tmp/olo-hs/wave2-patches/prefs/`; the looks under the minder's `prefs-r1/`, `prefs-r2/`):** what landed is the panels' looks and layout, the Backup panel's tri-state All (agents read a mixed All as mixed), and the settings index's two Export rows.
   - *Out, each a change of its own from its patch* (apply in reverse order, 15 down to 01; the patches' README says which needs which): `01-one-reset-idiom` (a box's Reset putting back its text fields, even focused, in every panel: Astra R2: "Reset in Git Worktrees can replace the path under the keyboard … Defer this shared policy change or limit it to the two prompt editors"; with it both Use Default buttons gone), `02-about-installed-item-revision`, `03-backup-choose-moved` ("a file chosen during an Export or an inspection is silently dropped": both, certain), `05-shortcuts-waiting-row-name`, `06-tab-pages` (every tab's page built at once: both, certain: "Return on another tab can set the system clock" through Date & Time's hidden Set; a hidden control keeps the keyboard; Your Own Kinds can't grow), `07-taken-shortcut-note`, `08-shortcuts-whole-rows`, `09-tooltip-wait-preview`, `10-about-words-and-title`, `11-backup-empty-title`, `12-own-kind-agent-name`, `13-lint-terminal-window` with `14-terminal-least-height`, `15-windows-narrow-layout`.
   - *The redrawn AI icon* (`data/icons/svg/ai.svg`): drawn outside the grid ("0.2,0.0 to 56.2,63.0" of 2..62, `olo-xdg`'s `every_drawing_renders`): main's drawing kept by the lead at the landing; the other seven redrawn Hub icons landed. The builder's drawing is in `00-whole-round1.diff`.
@@ -3932,7 +4405,7 @@ something nobody here has is in "Blocked", with what it waits for.
   - *Tracker's List View (`tsession review`, every look and scale, before this change too):* "error window-edge: Button "Scroll Up" is 2.0 pt from the window's right edge: inset it" (and "Scroll Down"); and to look at: "“View” (x 89) and “/var/tmp/…” under it (x 90) almost line up on the left".
 - **Rex and Agent Screens tiled: what fails on main too (Wave 2A's third cut, `rex-ui-screens`, 2026-11-29: Round 3's tile looks, `rr3-tiles`, checked against tiles of 1c32f020c's own build, 2560 × 1600 and 2208 × 1600 at 2×; reviewers' words):**
   - *Agent Screens' least size is over its tiles:* its least, 380 × 320 points of content (a 390 × 351 window), is more than a horizontal third's tile on both screens (351 in 261) and than 2208's vertical third's (390 in 363); "its least size fits each of them" is the house rule. Wave 2A's short pane (350 × 226, one head-and-margins plan for every tab, History's short layouts: `short-pane.patch`) made it fit, and went out with the third cut.
-  - *History in a quarter:* its picture well is squeezed to a sliver at the top of its column; the short pane's `picture::has_room` leaves a well under a control's height out ("not drawn as a sliver with its words struck through"; in `short-pane.patch`).
+  - *History in a quarter:* its picture well is squeezed to a sliver at the top of its column; the short pane's `picture::has_room` leaves a well under a control's height out ("not drawn as a sliver with its words struck through"; in `short-pane.patch`). Seen again in Armada (2026-12-07), a window 940 to 1000 points wide and 267 high (narrower than a horizontal third of the smallest screen): a stopped screen's header wraps its buttons to a second row, and History's well is a strip with its search field set on the well's bottom edge; at 1080, its filter menus hang outside the tab box. Broken, not cramped: Opus's seventh look asks it be taken first among these. And at 840 × 267, a running screen's Live well is a 3-point strip under its tabs: the Live-only layout is used only under the fill sheet (`screens_tab.rs`); Opus's eighth look would use it for any cramped running pane.
   - *History, 2208 vertical third (Opus R3 #9):* "The three popups have three different widths: Kind: All Actions keeps its natural 117.5pt. Result: Any is stretched to 153.5pt, its arrow far from its label. Time: All Time is stretched to the full 283.5pt on a second row." Detail line 2 is cut ("→ started, pid 3…"), and Follow Live is cut by the window's edge.
   - *Passwords, 2208 vertical third (Opus R3 #11):* "the message breaks as "Passwords isn't open: what's shared comes" / "from it.", leaving two words on line 2. Do: balance the lines: "Passwords isn't open:" / "what's shared comes from it.""
   - *Rex, horizontal thirds (Opus R3 #2):* "The host list … ends through the api-prod icon and name. build (amber), nas and staging (red, failing) are below the fold, so nothing in the window says a host is failing." Main's small Add Host… gives the list 2.5 points more: the same cut.
