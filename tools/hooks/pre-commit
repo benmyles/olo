@@ -24,9 +24,25 @@ if [ ${#rust[@]} -gt 0 ]; then
     partial=$(git diff --name-only -- "${rust[@]}" || true)
     # (Each file's edition from the rustfmt.toml nearest it, as `cargo
     # fmt` takes it from its crate: Blade's are 2021.)
+    unformatted=$(sha256sum -- "${rust[@]}")
     rustfmt "${rust[@]}"
     if [ -n "$partial" ]; then
         echo "pre-commit: formatted, but these have unstaged changes too; check and stage them: $partial" >&2
+        exit 1
+    fi
+    # (A commit of named paths, `git commit -- PATH`, is made from an
+    # index of its own, git's real one locked meanwhile: what was
+    # formatted here reached the commit and the files, and the real index
+    # kept them as they were, so after the commit they showed as changed,
+    # the index holding the unformatted copy (2026-12-07). Formatted, they
+    # are committed again, as they are now.)
+    # (Git's own index, or its lock, which `commit -a` stages in and
+    # which becomes the index: found without GIT_INDEX_FILE, which
+    # `git rev-parse --git-path index` follows.)
+    real=$(env -u GIT_INDEX_FILE git rev-parse --absolute-git-dir)/index
+    using=$(realpath -m -- "${GIT_INDEX_FILE:-$real}")
+    if [ "$using" != "$(realpath -m -- "$real")" ] && [ "$using" != "$(realpath -m -- "$real.lock")" ] && [ "$unformatted" != "$(sha256sum -- "${rust[@]}")" ]; then
+        echo "pre-commit: formatted ${rust[*]}; a commit of named paths can't stage that in git's index: commit them again" >&2
         exit 1
     fi
     git add -- "${rust[@]}"
