@@ -4073,6 +4073,20 @@ something nobody here has is in "Blocked", with what it waits for.
     --no-lints`), and some are made as `String`s the words layer never
     sees (`providers.rs`, `program_row`). Gather, sweep, the 12
     translations, and a lint that keeps it so.
+  - [ ] `notify_users` does not notify (builder-3): a
+    `ServerPush::Notification` is only a status-bar toast in the app,
+    `Hello`'s queued notifications are never read, and it broadcasts
+    once per connected person, so each arrives twice with two people
+    connected. One road for "the person should know": the desktop's
+    notification, once, with the queued ones given at connecting.
+  - [ ] **The agent is told who typed** (Ben: "is there a way that we
+    could figure out that context even if the user typed in the agent
+    tui terminal pane directly? ... like maybe a hook or something
+    that runs to fetch the info from oa"). The daemon knows whose
+    connection sent each key to a terminal; at the harness's
+    prompt-submit hook (`oa hook claude`, ARMADA-HOST-1 C) it tells
+    the agent "typed in your terminal by ben, through Olo Agent
+    Armada". Codex and Antigravity where they have such a hook (C2).
   - [ ] **For Ben to decide:** `Db::purge_retention` (`armada-core`)
     is never called, so a tree's `retention_days` ends nothing;
     turning it on deletes what hosts have kept. And a lead cannot see
