@@ -4078,7 +4078,12 @@ something nobody here has is in "Blocked", with what it waits for.
   field is on the Agent Pins tab too, its messages saying where they
   came from ("in case i want to send something about the pins that
   isn't specific to one pin but when i send a message from there it
-  should give you context that i sent from the pins tab"). For
+  should give you context that i sent from the pins tab"). And the
+  rule for the whole of it: "you should also be able to collapse/expand
+  pins (anything i can do on pins you should be able to do too)", so
+  whatever a person can do to a pin in the app, its owner and the
+  tree's lead can do with `oa` (collapse and expand, press a button
+  with its fields, take a mark away, remove, see it). For
   builder-2, after ARMADA-HOST-4. The item is
   `/var/tmp/olo-armada-lead/items/ARMADA-HOST-3.md` on that host, with
   the pin that broke kept beside it.
