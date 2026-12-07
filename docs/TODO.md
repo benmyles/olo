@@ -13,6 +13,53 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **ARMADA-HOST-1: what Ben met in his first hour of using Olo Agent
+  Armada for real, on a host, with a lead and a builder of its own (Ben,
+  2026-12-07; the builder is Claude Opus 5.5 at `xhigh`, started through
+  Armada: "use an opus 5.5 xhigh agent through armada agent stuff to make
+  the change"; the lead alone reviews: "don't worry about astra just
+  skip it", "for the review you just review yourself don't need another
+  opus agent to review").** One bundle in three parts; the item is
+  `/var/tmp/olo-armada-lead/items/ARMADA-HOST-1.md` on that host. In his
+  words, with what was found:
+  - [ ] **C1. A harness's first launch dies on the folder-trust
+    question** ("you need to be able to auto trust that it can't fail on
+    that"). `extract_approval_box` (`armada-core/src/harness.rs`) takes
+    Claude Code's trust dialog for an approval, finds no numbered
+    options, makes two up ("Yes (once)", "No"), and Auto Approve typed
+    `1`: "No, exit". Seen starting the builder (tree `olo`, events 36 to
+    40).
+  - [ ] **C2. "olo-lead wants to run edit …" banners for a lead with
+    full permissions** ("i already chose full permissions for the lead
+    so it makes no sense"): a dialog's words anywhere in the screen's
+    last 28 lines are a dialog, and the tool is guessed from a word.
+  - [ ] **C3. The banner's message is a rule line** ("it just has a "$
+    ----…" as the message which isn't at all useful").
+  - [ ] **C4. The daemon reads the screen to tell what an agent is
+    doing** ("armada itself shoould be looking at the transcript to
+    figure this stuff out not reading the screen unless it has to").
+    Found with it: an agent called `idle`, mid-turn, while a settings
+    panel was open in its terminal; and one that exited before its
+    conversation began resumed into `resume_mismatch`.
+  - [ ] **A1. Armada comes with no skill** ("shouldn't agent armada come
+    with claude/codex/agy skills explaining how to use it? i can't find
+    a way to install the skills in the armada app..."). The
+    `olo-agent-armada` skill is only this repository's project skill;
+    README calls it "included"; nothing puts it on a host.
+  - [ ] **A2. The Providers tab installs and updates them** ("in the
+    armada providers tab there should be a way to install/update the
+    skills for each agent").
+  - [ ] **B1. Ctrl+Enter in a terminal** ("ctrl+enter needs to work in
+    terminal"): `terminal_view.rs` sends every key through
+    `term_keys::bytes`, where it is a bare Return; Rex hands the keys a
+    program asked the kitty protocol for to an encoder that has its
+    flags (2026-11-26).
+  - [ ] **B2. OSC copy and paste, and the like** ("osc copy/paste etc
+    need to work too (like they do in the rex client terminal
+    already)").
+  - [ ] **B3. A scroll bar** ("terminals should also have a
+    scrollbar").
+
 - **AF-REAL: Olo Agent Armada made real (Ben, 2026-12-04, on first
   using it: "this whole app is broken. please qa every single feature and
   combination and piece of it and get everything working reliably and bug
@@ -3867,6 +3914,46 @@ something nobody here has is in "Blocked", with what it waits for.
   Never a sign-in, and nothing of another kind (history, caches).
 
 ## Not started (highest priority first)
+
+- **ARMADA-HOST-3: a pin that no text can break, and a picture of it
+  for the agent that made it (Ben, 2026-12-07, of the pin the lead set
+  for him: "that pin you made has the layout/text wrapping all messed
+  up. also make it so that when adding a pin you get a visual preview of
+  it after every change so that you can visually fix things and also see
+  if the text layout thing is a bug that needs to be fixed (i'm guessing
+  yes)").** It is a bug: a list's line is its mark, its text
+  (`flex_1().min_w_0()`, wrapping) and its detail (`flex_shrink_0()`,
+  one line, neither wrapped nor cut), so a detail of 40 to 110
+  characters took its whole width, crushed the text beside it to a few
+  letters a line and ran past the box (`apps/armada/src/pins.rs`, the
+  `"list"` block). The skill says nothing of how long a detail may be,
+  and an agent sets a pin blind: `oa pin set` answers the pin's JSON.
+  Wanted: every block wraps or cuts what it is given within its own
+  share; after every `oa pin set` and `oa pin data` the agent has a PNG
+  of the pin as the app's own code draws it, at the widths the Pins tab
+  shows it, and in words what was cut; the skill teaches "set it, look,
+  mend it". The item is
+  `/var/tmp/olo-armada-lead/items/ARMADA-HOST-3.md` on that host, with
+  the pin that broke kept beside it.
+- **ARMADA-HOST-2: files both ways, and an Inbox (Ben, 2026-12-07:
+  "also, copy/pasting files from the user's desktop into an agent /
+  terminal needs to work. there also needs to be a way for an agent to
+  send files to the user. probably should have an Inbox tab in the app
+  where received items, like files, are stored.").** Next after
+  ARMADA-HOST-1, for the same builder; the item is
+  `/var/tmp/olo-armada-lead/items/ARMADA-HOST-2.md` on that host. The
+  measure is Rex: ⌘V of copied files or a picture and a drop on a pane
+  put each file on the host and type its path (`apps/rex/src/ui.rs`
+  `terminal.paste`, `dropped`; `hub.rs` `upload_files`), and `olo send`
+  saves a host's files in Downloads ▸ Rex ▸ HOST. Armada's terminal
+  pastes text only, takes no drop, and `oa` has no word for a file.
+  Wanted: files pasted or dropped on a terminal (and the Agent tab's
+  prompt) put in a folder of that agent's own and their paths typed;
+  `oa file send PATH… [--note TEXT]`, the agent's own `oa` reading the
+  file in its sandbox (the daemon opens no path an agent names), kept by
+  the daemon as items of the tree within limits; an Inbox tab, the
+  seventh, listing them with Save, Open, Show in Folder and Remove,
+  nothing fetched or opened before the person asks.
 
 - **Armada: importing an item again adds another of the same title**
   (Import from Passwords…; Opus's eighth look of the SSH keys bundle,
