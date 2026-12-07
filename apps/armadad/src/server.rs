@@ -169,7 +169,7 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     }
     // (What a build from before started: ended, once; and whenever one handed over, put
     // back for a while, its jobs as well as its terminals.)
-    crate::handoff::sweep_legacy(&engine, !taken.ours && handed_over);
+    crate::handoff::sweep_legacy(&engine, handed_over, !taken.ours && handed_over);
     crate::handoff::remove_old_keys_link(&home);
     // Reconcile any persisted agents whose terminal did not survive a crash/restart.
     engine.reconcile_after_adopt();

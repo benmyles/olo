@@ -256,7 +256,11 @@ def start(name, args):
     if os.path.exists(os.path.join(d, "env.json")):
         stop(name)
     os.makedirs(os.path.join(d, "config", "olo"), exist_ok=True)
-    os.chmod(BASE, 0o1777)
+    # (Every account's sessions share it: changed only where it isn't so already.
+    # Another account's folder can't be changed by this one, and the chmod failed
+    # every start of a second account's on the host.)
+    if os.stat(BASE).st_mode & 0o7777 != 0o1777:
+        os.chmod(BASE, 0o1777)
     # Nothing locks, blanks or sleeps a test session: its lock screen checks
     # passwords with the real PAM, and keystrokes meant for apps would go there.
     cfg = {"appearance": {"theme": theme},

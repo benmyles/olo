@@ -6333,3 +6333,29 @@ above is of the days before). What met:
   where the program installed is the tree's own build
   (`upgrade::sync_data_after_install`). A generic icon after a release:
   look for the drawing in `~/.local/share/olo/icons/svg` first.
+- **Armada built from inside Armada: a daemon you start is in the
+  service's cgroup (2026-12-07).** Everything an Armada agent runs is
+  in `/system.slice/olo-armadad.service`, the host's daemon's cgroup,
+  in a PID namespace of the sandbox's own. A scratch `olo-armadad`
+  started there (`tools/dev/armada-lint`, a test's) took the cgroup for
+  its own at its first start and SIGKILLed all it could see: the whole
+  sandbox, the builder that started it with it (the namespace hid the
+  host's daemon and the other agents, which read as pid 0 in
+  `cgroup.procs`). The sweep now claims the cgroup only for the
+  service's own daemon (`handoff::Machine::service_members`): systemd
+  is its parent (the kernel's word: `/proc/PPID/comm`), systemd's
+  `INVOCATION_ID` is set, and no member reads as 0. A daemon started any
+  other way ends nothing of the cgroup's, on any state. Two more things meet such an
+  account: `tools/dev/tsession` shares `/var/tmp/olo-dev` with other
+  accounts' sessions, which may own it; and the account may have no
+  default Rust toolchain, so what builds outside the workspace
+  (`tools/dev/busd-lenient`) names the workspace's pinned one. And
+  `tsession stop` signals the PIDs a session recorded: after your
+  sandbox was replaced they are another namespace's numbers, and may
+  be your own processes now. Remove such a session's folder by hand.
+  And no test that starts a sandbox passes there: `armada-pty`'s
+  `find_bwrap` takes only a `bwrap` root owns, and in the sandbox's user
+  namespace root's files are uid 65534's ("bubblewrap (bwrap) isn't
+  installed on this host"; 13 of `olo-armada-core`'s and
+  `olo-armadad`'s tests, every one that starts an agent, a job or a
+  sign-in).

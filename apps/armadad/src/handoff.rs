@@ -180,12 +180,72 @@ fn confined(mut entry: HandoffEntry, state_dir: &Path) -> HandoffEntry {
     entry
 }
 
-/// The cgroup this daemon runs in, where it is its own service's (`olo-armadad.service`):
-/// everything it ever started is in it.
-fn own_service_cgroup() -> Option<PathBuf> {
-    let line = std::fs::read_to_string("/proc/self/cgroup").ok()?;
-    let path = line.lines().find_map(|l| l.strip_prefix("0::"))?.trim().to_owned();
-    path.ends_with("/olo-armadad.service").then(|| PathBuf::from("/sys/fs/cgroup").join(path.trim_start_matches('/')))
+/// What the sweep is told of this process by the machine (`/proc`, `/sys`): read once,
+/// and given to [`sweep`] (a test gives its own).
+pub(crate) struct Machine {
+    /// This process's cgroup, as `/proc/self/cgroup`'s unified line names it.
+    pub cgroup: Option<String>,
+    /// That cgroup's `cgroup.procs`, as this process reads it.
+    pub members: Option<String>,
+    /// systemd started this process as a service's (`INVOCATION_ID` is set).
+    pub invocation_id: bool,
+    /// Its parent is systemd (the system's, or an account's `systemd --user`), as the kernel
+    /// says its parent's name: a service's daemon is systemd's child, and an update in place
+    /// (an exec) keeps it so.
+    pub parent_is_systemd: bool,
+    /// This process.
+    pub me: i32,
+    /// Its children.
+    pub children: Vec<i32>,
+}
+
+impl Machine {
+    fn this() -> Self {
+        // SAFETY: getpid has no preconditions.
+        let me = unsafe { libc::getpid() };
+        let cgroup = std::fs::read_to_string("/proc/self/cgroup").ok().and_then(|line| line.lines().find_map(|l| l.strip_prefix("0::")).map(|p| p.trim().to_owned()));
+        let members = cgroup.as_ref().and_then(|path| std::fs::read_to_string(PathBuf::from("/sys/fs/cgroup").join(path.trim_start_matches('/')).join("cgroup.procs")).ok());
+        let children = std::fs::read_to_string(format!("/proc/{me}/task/{me}/children")).unwrap_or_default().split_whitespace().filter_map(|c| c.parse::<i32>().ok()).collect();
+        // SAFETY: getppid has no preconditions.
+        let parent = unsafe { libc::getppid() };
+        // (Its name, not its number: in a sandbox's PID namespace the first process, whose
+        // number is 1 too, is bubblewrap.)
+        let parent_is_systemd = std::fs::read_to_string(format!("/proc/{parent}/comm")).is_ok_and(|name| name.trim_end() == "systemd");
+        Self { cgroup, members, invocation_id: std::env::var_os("INVOCATION_ID").is_some_and(|v| !v.is_empty()), parent_is_systemd, me, children }
+    }
+
+    /// Every process of this daemon's own service (`olo-armadad.service`), where this
+    /// process is that service's daemon: everything it ever started is in its cgroup, and
+    /// what outlived a daemon before it (`KillMode=process`) is there too, a state made
+    /// anew or not. None elsewhere: a daemon run by hand, by a shell or a test, or one
+    /// started from inside an agent's sandbox, which is in the service's cgroup too
+    /// (2026-12-07: a builder's scratch daemon, for a picture, took the cgroup for its own
+    /// and ended its whole sandbox).
+    fn service_members(&self) -> Option<Vec<i32>> {
+        let path = self.cgroup.as_deref()?;
+        // (systemd's word that it started this as a service, which an agent's environment
+        // can say too; and systemd its parent, which the kernel says and nothing started by
+        // anyone else can be.)
+        if !path.ends_with("/olo-armadad.service") || !self.invocation_id || !self.parent_is_systemd {
+            return None;
+        }
+        let members: Vec<i32> = self.members.as_deref()?.lines().map(str::trim).filter(|l| !l.is_empty()).map(|l| l.parse::<i32>().ok()).collect::<Option<_>>()?;
+        // (A member read as 0 is one this process can't see: it is in a PID namespace of its
+        // own, as every sandbox's process is, and the service's own daemon sees every
+        // member. The kernel says this, not the environment: nothing in a sandbox can
+        // change it.)
+        if !members.contains(&self.me) || members.iter().any(|&p| p <= 0) {
+            return None;
+        }
+        Some(members)
+    }
+}
+
+/// What the sweep ends: a process, or a process group (a job's, all of it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ended {
+    Process(i32),
+    Group(i32),
 }
 
 /// Every process in session `sid` (a terminal's, by its first process).
@@ -202,45 +262,54 @@ fn session_members(sid: i32) -> Vec<i32> {
 /// At the first start of a build whose sandboxes are new, what the builds before started
 /// is ended, once: their agents, terminals and jobs ran in sandboxes that could reach the
 /// daemon's own socket, as a person. Where the daemon is its service, everything else in
-/// its cgroup; elsewhere, each terminal it took up (its whole session) and its children.
-/// `from_older`: this start took over from a build of the older kind (terminals handed over
-/// with no token of this kind), which is swept whatever the database says: put back for a
-/// while, an older build started agents of its kind on a database this kind had swept once.
-/// How many processes were ended.
-pub fn sweep_legacy(engine: &ArmadaEngine, from_older: bool) -> usize {
-    let done = engine.db.get_meta("sandbox_version").ok().flatten().and_then(|v| v.parse::<u32>().ok()).unwrap_or(0);
-    if done >= SANDBOX_VERSION && !from_older {
+/// its cgroup; elsewhere, each terminal it took up (its whole session) and, where a build
+/// executed this one, its children. `handed_over`: a build executed this one (an update in
+/// place). `from_older`: this start took over from a build of the older kind (terminals
+/// handed over with no token of this kind), which is swept whatever the database says: put
+/// back for a while, an older build started agents of its kind on a database this kind had
+/// swept once. How many processes were ended.
+pub fn sweep_legacy(engine: &ArmadaEngine, handed_over: bool, from_older: bool) -> usize {
+    sweep(engine, handed_over, from_older, &Machine::this(), &mut |what| {
+        let target = match what {
+            Ended::Process(pid) => pid,
+            Ended::Group(group) => -group,
+        };
+        // SAFETY: SIGKILL to a process (or a group) of the account's, never this one.
+        unsafe { libc::kill(target, libc::SIGKILL) == 0 }
+    })
+}
+
+/// [`sweep_legacy`], told of the machine by `machine` and ending each process with `end`
+/// (true: it was there, and is ended).
+pub(crate) fn sweep(engine: &ArmadaEngine, handed_over: bool, from_older: bool, machine: &Machine, end: &mut dyn FnMut(Ended) -> bool) -> usize {
+    let seen = engine.db.get_meta("sandbox_version").ok().flatten().and_then(|v| v.parse::<u32>().ok()).unwrap_or(0);
+    if seen >= SANDBOX_VERSION && !from_older {
         return 0;
     }
-    // SAFETY: getpid has no preconditions.
-    let me = unsafe { libc::getpid() };
-    let mut ended = 0;
-    let mut end = |pid: i32| {
-        if pid > 1 && pid != me {
-            // SAFETY: a signal to a process of the account's, never ourselves.
-            if unsafe { libc::kill(pid, libc::SIGKILL) } == 0 {
-                ended += 1;
-            }
-        }
-    };
-    if let Some(cgroup) = own_service_cgroup() {
-        let procs = std::fs::read_to_string(cgroup.join("cgroup.procs")).unwrap_or_default();
-        procs.lines().filter_map(|l| l.trim().parse::<i32>().ok()).for_each(&mut end);
+    let me = machine.me;
+    // (Never this process, nor the first of its namespace.)
+    let ours = |pid: i32| pid > 1 && pid != me;
+    let mut doomed: Vec<Ended> = Vec::new();
+    if let Some(members) = machine.service_members() {
+        doomed.extend(members.into_iter().filter(|&p| ours(p)).map(Ended::Process));
     } else {
         for sess in engine.ptys.all() {
-            session_members(sess.pid as i32).into_iter().for_each(&mut end);
+            doomed.extend(session_members(sess.pid as i32).into_iter().filter(|&p| ours(p)).map(Ended::Process));
         }
-        let children = std::fs::read_to_string(format!("/proc/{me}/task/{me}/children")).unwrap_or_default();
-        for child in children.split_whitespace().filter_map(|c| c.parse::<i32>().ok()) {
-            // (A job's own process group, all of it.)
-            // SAFETY: a signal to a child's group.
-            unsafe { libc::kill(-child, libc::SIGKILL) };
-            end(child);
+        // (Children from before are a build's only where it executed this one: at a cold
+        // start they are this start's own.)
+        if handed_over {
+            // (A job's own process group, all of it, then the child.)
+            doomed.extend(machine.children.iter().filter(|&&c| ours(c)).flat_map(|&c| [Ended::Group(c), Ended::Process(c)]));
         }
     }
+    let ended = doomed.into_iter().filter(|&what| end(what) && matches!(what, Ended::Process(_))).count();
     engine.forget_legacy_screens();
     let _ = engine.db.set_meta("sandbox_version", Some(&SANDBOX_VERSION.to_string()));
-    tracing::warn!(ended, "ended what the daemon's builds from before started: their sandboxes could reach the daemon as a person. Start the agents again.");
+    // (Said where something was: a daemon on a state of its own, a test's, ends nothing.)
+    if ended > 0 {
+        tracing::warn!(ended, "ended what the daemon's builds from before started: their sandboxes could reach the daemon as a person. Start the agents again.");
+    }
     ended
 }
 
@@ -361,6 +430,85 @@ mod tests {
         assert!(!take(&dir, Vec::new(), read, Some("t0k".into())).ours, "a plan was taken up with another build's terminals file");
         plan(mine);
         assert!(!take(&dir, Vec::new(), mine, Some("other".into())).ours, "a plan was taken up with another token");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A daemon on a state folder of its own (`older`: one a build before made, which never
+    /// marked it swept), and its folder.
+    fn daemon_on(name: &str, older: bool) -> (std::sync::Arc<ArmadaEngine>, PathBuf) {
+        let dir = PathBuf::from("/var/tmp").join(format!("olo-armadad-sweep-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let run = dir.join("run");
+        std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(&run).unwrap();
+        if older {
+            drop(olo_armada_core::db::Db::open(dir.join("state/armada.db")).unwrap());
+        }
+        let engine = ArmadaEngine::open_in(dir.join("state"), dir.join("armadad.sock"), dir.join("home"), "olo-agent-armada".into(), run).unwrap();
+        (engine, dir)
+    }
+
+    /// The service's cgroup as `me` sees it, with `members` in it, `children` its own, and
+    /// systemd its parent or not.
+    fn in_the_services_cgroup(me: i32, members: &str, children: Vec<i32>, parent_is_systemd: bool) -> Machine {
+        Machine { cgroup: Some("/system.slice/olo-armadad.service".into()), members: Some(members.into()), invocation_id: true, parent_is_systemd, me, children }
+    }
+
+    /// What `sweep` ended, and how many it counted.
+    fn swept(engine: &ArmadaEngine, machine: &Machine) -> (usize, Vec<Ended>) {
+        let mut ended = Vec::new();
+        let n = sweep(engine, false, false, machine, &mut |e| {
+            ended.push(e);
+            true
+        });
+        (n, ended)
+    }
+
+    /// A daemon started by hand (by a shell, a test, a tool) in the service's cgroup, as
+    /// everything an agent runs is, ends nothing, on a new state or an older one, even
+    /// seeing every member and given `INVOCATION_ID`: systemd isn't its parent (2026-12-07:
+    /// a builder's scratch daemon, for a picture, ended its whole sandbox and the builder).
+    #[test]
+    fn a_daemon_started_by_hand_in_the_services_cgroup_ends_nothing() {
+        for older in [false, true] {
+            let (engine, dir) = daemon_on(if older { "hand-older" } else { "hand-new" }, older);
+            let said = swept(&engine, &in_the_services_cgroup(40, "7\n9\n40\n", vec![41], false));
+            assert_eq!(said, (0, Vec::new()), "a daemon started by hand (older state: {older}) ended processes");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    /// The service's own daemon on a state made a moment ago (a reset, a reinstall) ends
+    /// what outlived the daemon before it in its cgroup: no state knows it, and nothing
+    /// will take it up.
+    #[test]
+    fn the_service_on_a_new_state_ends_what_is_left_in_its_cgroup() {
+        let (engine, dir) = daemon_on("service-new", false);
+        assert_eq!(swept(&engine, &in_the_services_cgroup(40, "7\n9\n40\n", Vec::new(), true)), (2, vec![Ended::Process(7), Ended::Process(9)]));
+        assert_eq!(engine.db.get_meta("sandbox_version").unwrap(), Some(SANDBOX_VERSION.to_string()), "its state wasn't marked swept");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The service's daemon on a state an older build left ends what that build started,
+    /// everything in its cgroup but itself, once.
+    #[test]
+    fn the_service_on_an_older_state_is_swept_once() {
+        let (engine, dir) = daemon_on("service-older", true);
+        let machine = in_the_services_cgroup(40, "7\n9\n40\n", Vec::new(), true);
+        assert_eq!(swept(&engine, &machine), (2, vec![Ended::Process(7), Ended::Process(9)]));
+        assert_eq!(swept(&engine, &machine), (0, Vec::new()), "swept a second time");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A daemon started inside an agent's sandbox, on a state of an older build's (one
+    /// copied in), with `INVOCATION_ID` set by the agent and a first process of its own
+    /// named systemd (a nested namespace makes one), is not the service: the cgroup's
+    /// members it can't see read as 0. It ends none of them, nor, at a cold start, its own
+    /// children.
+    #[test]
+    fn a_daemon_in_a_sandbox_never_takes_the_service_for_its_own() {
+        let (engine, dir) = daemon_on("sandboxed", true);
+        let said = swept(&engine, &in_the_services_cgroup(3, "0\n0\n0\n3\n5\n", vec![5], true));
+        assert_eq!(said, (0, Vec::new()), "a daemon in a sandbox ended processes");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
