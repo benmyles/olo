@@ -63,7 +63,7 @@ something nobody here has is in "Blocked", with what it waits for.
     "Human / Peer / Relayed" menu** ("what does the human/peer/relayed
     send a message to selected agent thing even mean? i should just be
     able to type in the terminal idk why we need that weird text field
-    under it"; then "ok let's keep the field"; then, 2026-12-08: "let's
+    under it"; then "ok let's keep the field"; then, 2026-12-07: "let's
     get rid of the human/peer/relayed text field on the agent terminal
     tab it is just too confusing"). The menu chose the envelope a
     message carries: a person's, another agent's, or a person's passed
@@ -4024,7 +4024,7 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Not started (highest priority first)
 
-- **The retired reviewers' tools go** (Ben, 2026-12-08: "don't worry
+- **The retired reviewers' tools go** (Ben, 2026-12-07: "don't worry
   about any codex reviews -- actually remove that from the olo
   workflow/rules and instead just make the rule that the lead agent
   reviews the work of subagents"; the rules and the pair skill say so
@@ -4034,7 +4034,7 @@ something nobody here has is in "Blocked", with what it waits for.
   still know of a reviewer, `/var/tmp/olo-reviews` in the docs, and
   the retired `olo-agents` skill's pages that describe review rounds.
 - **ARMADA-HOST-6: what the lead and its builders meet using Armada, a
-  running list that is ours to add to and work off** (Ben, 2026-12-08:
+  running list that is ours to add to and work off** (Ben, 2026-12-07:
   "if you or your agents hit any other armada bugs or find anything
   confusing or unergonomic or gaps in functionality then please add
   those items yourself and do them too (no need to check with me).
@@ -4095,7 +4095,7 @@ something nobody here has is in "Blocked", with what it waits for.
   on ARMADA-HOST-1 C; for the first builder free once that is on
   `main`. The item is `/var/tmp/olo-armada-lead/items/ARMADA-HOST-5.md`.
   - [ ] **A message never cuts into what a person is typing, and one
-    not sent leaves nothing behind** (met twice, 2026-12-08). The
+    not sent leaves nothing behind** (met twice, 2026-12-07). The
     daemon gives a message by pasting it into the agent's terminal and
     pressing Return (`deliver_message` → `write_message_and_submit`),
     whatever is in the input box: Ben's half-written sentence to the
@@ -4142,7 +4142,7 @@ something nobody here has is in "Blocked", with what it waits for.
   says what became of it ("when i just pressed send note it didn't say
   it waas sent or give me any feedback we need pins to work better than
   that": the press reached the lead; the pin showed nothing). And
-  three more of pins (Ben, 2026-12-08): a pin's owner can ask for the
+  three more of pins (Ben, 2026-12-07): a pin's owner can ask for the
   person ("you should be able to have it generate a notification /
   badge for the tab and specific pins when you need something from me
   or have something important to tell me"); every pin collapses ("the

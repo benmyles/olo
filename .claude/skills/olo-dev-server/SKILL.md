@@ -127,7 +127,7 @@ it starts, then every six hours: `crates/session/src/upgrade.rs`).
 ## The helpers' sign-ins
 
 - **Codex** (one of the agents Olo supports, and its live tests run
-  it; it reviews nothing: since 2026-12-08 the lead alone reviews its
+  it; it reviews nothing: since 2026-12-07 the lead alone reviews its
   subagents' work, and `tools/dev/astra-review` is retired):
   `codex login status`. Not signed in, ask the person to run `codex
   login --device-auth` (a `!` command in their prompt). Never sign in

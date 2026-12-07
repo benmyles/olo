@@ -103,7 +103,7 @@ other work (`MAIL-M2`).
 
 ## 3. The review is yours alone
 
-Ben, 2026-12-08: "don't worry about any codex reviews -- actually
+Ben, 2026-12-07: "don't worry about any codex reviews -- actually
 remove that from the olo workflow/rules and instead just make the rule
 that the lead agent reviews the work of subagents". So no reviewing
 agent is started for an item: not Codex (`tools/dev/pair review` and

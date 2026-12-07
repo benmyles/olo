@@ -150,10 +150,10 @@ are universal and non-negotiable:
     include light/dark empty lists, error/stopped states across tabs,
     disabled controls, and dark-mode menus/confirmations in the batch.
 - **Reviews: the lead agent reviews the work of its subagents, itself.**
-  (Ben, 2026-12-08: "don't worry about any codex reviews -- actually
+  (Ben, 2026-12-07: "don't worry about any codex reviews -- actually
   remove that from the olo workflow/rules and instead just make the
-  rule that the lead agent reviews the work of subagents"; the day
-  before, of a second Claude reader: "for the review you just review
+  rule that the lead agent reviews the work of subagents"; earlier
+  that day, of a second Claude reader: "for the review you just review
   yourself don't need another opus agent to review".) The lead reads
   everything a builder makes, line by line, on a snapshot of the
   working tree (`tools/dev/pair snapshot`) or its diff, and looks at
@@ -435,7 +435,7 @@ are universal and non-negotiable:
   launcher is `tools/dev/pair`, the lead's watch `tools/dev/follow`.
   It replaced the minder, the builders on worktrees, the review rounds
   and the looks (what is retired is listed at the end). The Codex
-  review he names there ended on 2026-12-08: the lead reviews its
+  review he names there ended on 2026-12-07: the lead reviews its
   subagents' work itself ("Reviews", above).
   - **Who, on what (only Ben changes these; `tools/dev/pair self-test`
     checks them):**
@@ -633,7 +633,7 @@ are universal and non-negotiable:
     `tools/dev/opus-look`), review rounds, and the rule of 2026-11-29
     that the lead does the work itself. `tools/dev/agents` stays for
     what `tools/dev/pair say` uses of it.
-  - **Retired (2026-12-08):** every reviewer but the lead: the Codex
+  - **Retired (2026-12-07):** every reviewer but the lead: the Codex
     review of complex items (`tools/dev/pair review`,
     `tools/dev/astra-review`) and the Claude Opus review of visual and
     UX changes. The lead reviews its subagents' work itself.
