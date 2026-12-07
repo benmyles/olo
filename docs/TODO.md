@@ -76,8 +76,14 @@ something nobody here has is in "Blocked", with what it waits for.
     box (reminders, below). A person's message reached the agent as
     bare text; now every message a person sends from the app tells the
     agent the operator's handle and the place it was sent from, in a
-    line the daemon adds from the connection's own identity. The same
-    bar is on the Agent Pins tab and the Status Board (ARMADA-HOST-3 B).
+    line the daemon adds from the connection's own identity. And it is
+    the place to write that nothing arriving can disturb ("actually
+    there's another reason to keep the send message bar: when you get
+    messages coming in they mess with what i have partially typed in
+    the tui message area"): its text is the app's own, a draft kept
+    for each agent, several lines, and what is sent while the agent is
+    busy waits and says so. The same bar is on the Agent Pins tab and
+    the Status Board (ARMADA-HOST-3 B).
   - [ ] **"Advanced…" on an agent: its own settings, reminders first**
     ("for configuring reminders that are sent post compaction have
     that be like an "Advanced..." settings link or something in the
