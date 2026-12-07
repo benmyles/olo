@@ -71,6 +71,17 @@ something nobody here has is in "Blocked", with what it waits for.
     prototype. A person's field sends as the person, always, and its
     words say what it is for (given at the agent's next step; pinned,
     given again after a compaction).
+  - [ ] **A badge on a tab says what it counts** ("another bug now
+    there is a (1) badge just stuck on the Providers tab and doesn't go
+    away when i go to tab and i have no idea what it even is there
+    for"; it came when he installed Codex and Antigravity). The amber
+    count is of programs on the host that cannot sign in and pool
+    accounts in trouble (`main.rs`, `body`): a count of faults, so
+    showing the tab does not clear it, and nothing on the tab says
+    which row it is or what to do. Wanted: whatever a badge counts is
+    said on its tab and in its tip; a program just installed that no
+    agent uses is no fault; one rule for every tab's badge (amber:
+    faults, standing; slate: not yet seen, cleared by showing the tab).
 - **ARMADA-HOST-1: what Ben met in his first hour of using Olo Agent
   Armada for real, on a host, with a lead and a builder of its own (Ben,
   2026-12-07; the builder is Claude Opus 5.5 at `xhigh`, started through
@@ -82,9 +93,21 @@ something nobody here has is in "Blocked", with what it waits for.
   in the worktree `~/src/olo-b2` on branch `host-4` and `builder-3` in
   `~/src/olo-b3` on `host-2`, and the lead lands each on `main`).** One
   bundle in three parts, C first and alone (GO given, with ARMADA-HOST-0
-  before it); A and B are planned and wait for Ben, who asked for the
-  plan as a pin ("for this plan for me to review make it a pin for
-  me": `plan-host-1`). The item is
+  before it). Ben read the plan as a pin (`plan-host-1`) and answered
+  on it: "i also installed codex and agy so please also do all the
+  things you're hardening for claude for codex and agy too. all
+  approved." So A and B have their GO, and C is in two: C, Claude Code
+  whole and the shared reader; C2, Codex (0.174.0) and Antigravity
+  (1.5.25), both on the host now, proven there (Pi is not). And of how:
+  "where possible the approvals etc. that you might need to know about
+  and provide to the subagents they should all come natively too via
+  the transcript or whatever is the best mechanism for each harness,
+  main point is we need everything to be done to be as robust as
+  possible"; "idk if the harnesses support APC while also showing a
+  terminal like we do want but if so then that might be a good way for
+  armada to interact with the harnesses that do" (taken for the Agent
+  Client Protocol: the builder says, per harness, whether it can be
+  spoken while the terminal interface is shown). The item is
   `/var/tmp/olo-armada-lead/items/ARMADA-HOST-1.md` on that host. In his
   words, with what was found:
   - [ ] **C1. A harness's first launch dies on the folder-trust
@@ -3988,6 +4011,18 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Not started (highest priority first)
 
+- **Found while building Armada from inside Armada (2026-12-07), each
+  small:** `crates/rex-vt` fails `jato clippy --all-targets -D
+  warnings` at `HEAD` with the pinned toolchain
+  (`field_reassign_with_default` twelve times,
+  `chunks_exact_to_as_chunks` twice, `should_implement_trait` once, in
+  `terminal.rs` and `snapshot.rs`; plain `jato clippy --all-targets`
+  passes with them as warnings). `Db::purge_retention`
+  (`armada-core`) is never called, so a tree's `retention_days` ends
+  nothing. `AgentPrune` leaves the agent's folder
+  (`STATE/agents/<id>`) behind. The screen helper's own "Update Olo on
+  this host to watch its screens live." (`screen_stream.rs`) can show
+  in Armada, where the remedy is Set Up Agent Screens.
 - **ARMADA-HOST-5: a lead waits for its agents with `oa`, not with a
   script of its own (Ben, 2026-12-07: "why did you need to write your
   own wait-any script? that suggests armada is missing tooling you need
@@ -4030,8 +4065,11 @@ something nobody here has is in "Blocked", with what it waits for.
   the lead's second try: "please also update the armada skill(s) with
   guidance/best practices for creating pins that look good"), and a
   new pin is announced ("when a new agent pin appears there should be a
-  notification and badge on the tab"). For builder-2, after
-  ARMADA-HOST-4. The item is
+  notification and badge on the tab"), and a press on a pin's button
+  says what became of it ("when i just pressed send note it didn't say
+  it waas sent or give me any feedback we need pins to work better than
+  that": the press reached the lead; the pin showed nothing). For
+  builder-2, after ARMADA-HOST-4. The item is
   `/var/tmp/olo-armada-lead/items/ARMADA-HOST-3.md` on that host, with
   the pin that broke kept beside it.
 - **ARMADA-HOST-2: files both ways, and an Inbox (Ben, 2026-12-07:
@@ -4039,7 +4077,8 @@ something nobody here has is in "Blocked", with what it waits for.
   terminal needs to work. there also needs to be a way for an agent to
   send files to the user. probably should have an Inbox tab in the app
   where received items, like files, are stored.").** builder-3,
-  planning, in its own worktree beside ARMADA-HOST-1; the item is
+  building (plan agreed 2026-12-07, pinned for Ben as `plan-host-2`),
+  in its own worktree beside ARMADA-HOST-1; the item is
   `/var/tmp/olo-armada-lead/items/ARMADA-HOST-2.md` on that host. The
   measure is Rex: ⌘V of copied files or a picture and a drop on a pane
   put each file on the host and type its path (`apps/rex/src/ui.rs`
