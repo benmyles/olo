@@ -2817,7 +2817,21 @@ mod tests {
                 // was there before, which is someone else's.)
                 let host = Self { name: name.clone(), port: tcp, dir: dir.clone(), login: "sam", key: PathBuf::from("/var/tmp/olo-armada-vm/key"), vm: true };
                 let out = Command::new(Self::vm_tool())
-                    .args(["up", &host.name, "--image", distribution, "--memory", "2048", "--ssh-port", &tcp.to_string(), "--quic-port", &udp.to_string()])
+                    // (Down with this run however it ends: killed, its VMs ran on for hours.)
+                    .args([
+                        "up",
+                        &host.name,
+                        "--image",
+                        distribution,
+                        "--memory",
+                        "2048",
+                        "--ssh-port",
+                        &tcp.to_string(),
+                        "--quic-port",
+                        &udp.to_string(),
+                        "--while-alive",
+                        &std::process::id().to_string(),
+                    ])
                     .output()
                     .expect("tools/dev/armada-vm runs");
                 let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));

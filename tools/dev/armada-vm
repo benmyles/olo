@@ -30,6 +30,7 @@ import contextlib
 import fcntl
 import os
 import re
+import select
 import shutil
 import subprocess
 import sys
@@ -149,6 +150,8 @@ def up(a) -> None:
         sys.exit(3)
     (vm / "ssh-port").write_text(str(a.ssh_port))
     (vm / "quic-port").write_text(str(a.quic_port))
+    if a.while_alive:
+        goes_with(a.name, a.while_alive)
     with provisioning():
         key()
         runner()
@@ -189,6 +192,42 @@ def up(a) -> None:
     sys.exit(f"armada-vm: {a.name} didn't answer on SSH in 5 minutes: see {vm / 'serial.log'}")
 
 
+def goes_with(name: str, owner: int) -> None:
+    """Takes VM `name` down when process `owner` ends, however it ends.
+
+    (A test takes its VM down as it ends; killed, it never did, and its VMs ran on:
+    four of a run stopped on 2026-12-07, 2 GB each, for four hours. Waited for on a
+    pidfd, which is readable once the process has ended: nothing is done meanwhile.
+    Only the folder made for it is taken down: gone, or made again under the name,
+    it is left.)"""
+    vm = vm_dir(name)
+    made = vm.stat().st_ino
+    try:
+        owner_fd = os.pidfd_open(owner)
+    except ProcessLookupError:
+        owner_fd = None
+    child = os.fork()
+    if child:
+        os.waitpid(child, 0)
+        return
+    # (Twice forked, in a session of its own: nothing of the caller's, its terminal or
+    # the group a stop is sent to, reaches it.)
+    os.setsid()
+    if os.fork():
+        os._exit(0)
+    quiet = os.open(os.devnull, os.O_RDWR)
+    for fd in (0, 1, 2):
+        os.dup2(quiet, fd)
+    if owner_fd is not None:
+        select.select([owner_fd], [], [])
+    try:
+        if vm.stat().st_ino != made or not (vm / "ssh-port").exists():
+            os._exit(0)
+    except FileNotFoundError:
+        os._exit(0)
+    os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve()), "down", name])
+
+
 def ssh(a) -> None:
     sys.exit(subprocess.run(["ssh", *ssh_args(port_of(a.name)), "sam@127.0.0.1", *a.command], env=DIRECT).returncode)
 
@@ -226,6 +265,7 @@ def main() -> None:
     u.add_argument("--ssh-port", type=int, default=2201)
     u.add_argument("--quic-port", type=int, default=4431)
     u.add_argument("--memory", type=int, default=3072)
+    u.add_argument("--while-alive", type=int, metavar="PID", help="take it down when process PID ends (a test run's, killed or not)")
     u.set_defaults(fn=up)
     s = sub.add_parser("ssh")
     s.add_argument("name")

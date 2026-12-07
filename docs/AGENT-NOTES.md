@@ -6231,7 +6231,12 @@ above is of the days before). What met:
   boots Fedora 44 and Debian 13 cloud images under QEMU in a container;
   `OLO_ARMADA_TEST_VM=fedora44|debian13` runs `host_setup`'s live tests
   on them (`OLO_ARMADA_RELEASED_DAEMON` names the last release's static
-  daemon for the update test). The container hosts need
+  daemon for the update test). Each test's VM goes down with the
+  test's process however it ends (`up --while-alive PID`, a watcher
+  waiting on its pidfd): a test takes its VM down as it ends, which a
+  killed run never did, and four VMs of a run stopped on 2026-12-07
+  ran on for four hours, 2 GB each. After a stopped run, `armada-vm
+  list` should show none of its `tPID-…`. The container hosts need
   `--security-opt unmask=ALL`: Podman masks parts of `/proc`, and the
   kernel then mounts no other `/proc` for bwrap (setting up such a host
   is refused, in words). The two differ where a test looks at files:
