@@ -124,6 +124,14 @@ something nobody here has is in "Blocked", with what it waits for.
     already)").
   - [ ] **B3. A scroll bar** ("terminals should also have a
     scrollbar").
+  - [ ] **B4. Super+click opens a link** ("also super+click on a url
+    in the terminals needs to open it locally in the browser"). Rex has
+    it and the finding and drawing are shared already
+    (`olo_rex_term::links::hover`; `PanePaintArgs::hover_link`, which
+    Armada's terminal passes as `None`). On the person's computer, by
+    their own click only; a link a program named says its real address
+    first; an address of the host's own (`localhost`) is not opened as
+    if it were the person's.
 
 - **AF-REAL: Olo Agent Armada made real (Ben, 2026-12-04, on first
   using it: "this whole app is broken. please qa every single feature and
