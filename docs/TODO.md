@@ -59,19 +59,25 @@ something nobody here has is in "Blocked", with what it waits for.
     i change tabs it doesn't auto-focus the terminal in the tab for me
     like i'd expect"): `TerminalView` takes it only on a click;
     `Msg::SelectTab` and `SelectAgentRow` move nothing.
-  - [ ] **The message field under the agent's terminal goes, with its
-    "Human / Peer / Relayed" menu** ("what does the human/peer/relayed
-    send a message to selected agent thing even mean? i should just be
-    able to type in the terminal idk why we need that weird text field
-    under it"; then "ok let's keep the field"; then, 2026-12-07: "let's
-    get rid of the human/peer/relayed text field on the agent terminal
-    tab it is just too confusing"). The menu chose the envelope a
-    message carries: a person's, another agent's, or a person's passed
-    on by an agent; the last two let a person at the app speak as an
-    agent, a tool of the prototype. On the Agent tab a person types in
-    the terminal; a person's connection sends as the person, always.
-    The row itself moves to the two tabs with no terminal (Agent Pins
-    and the Status Board: ARMADA-HOST-3 B).
+  - [ ] **The message bar under the agent's terminal stays, without its
+    "Human / Peer / Relayed" menu, and says who sent it** ("what does
+    the human/peer/relayed send a message to selected agent thing even
+    mean? i should just be able to type in the terminal idk why we
+    need that weird text field under it"; then "ok let's keep the
+    field"; then "let's get rid of the human/peer/relayed text field on
+    the agent terminal tab it is just too confusing"; and last, which
+    stands: "let's keep the send message bar on the terminal agent
+    screen too, the reason being that when a message is sent from it
+    then it should tell you the handle of the operator
+    (anywhere/anytime a message is sent from the armada ux by a user
+    it should tell you that context)"). The menu chose the envelope a
+    message carries (a person's, another agent's, a person's passed on
+    by an agent): a tool of the prototype, and it goes, with the "Pin"
+    box (reminders, below). A person's message reached the agent as
+    bare text; now every message a person sends from the app tells the
+    agent the operator's handle and the place it was sent from, in a
+    line the daemon adds from the connection's own identity. The same
+    bar is on the Agent Pins tab and the Status Board (ARMADA-HOST-3 B).
   - [ ] **"Advanced…" on an agent: its own settings, reminders first**
     ("for configuring reminders that are sent post compaction have
     that be like an "Advanced..." settings link or something in the
