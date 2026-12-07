@@ -4051,6 +4051,13 @@ something nobody here has is in "Blocked", with what it waits for.
     twelve times, `chunks_exact_to_as_chunks` twice,
     `should_implement_trait` once, in `terminal.rs` and
     `snapshot.rs`): with ARMADA-HOST-1 B, a commit of its own.
+  - [ ] The status bar's left reads "Local or SSH+QUIC via op://" when
+    the app is not connected, which says nothing (builder-3).
+  - [ ] Armada shows English in every language (builder-2): about 86
+    of its words are not in `data/words` (`tools/dev/words gather
+    --no-lints`), and some are made as `String`s the words layer never
+    sees (`providers.rs`, `program_row`). Gather, sweep, the 12
+    translations, and a lint that keeps it so.
   - [ ] **For Ben to decide:** `Db::purge_retention` (`armada-core`)
     is never called, so a tree's `retention_days` ends nothing;
     turning it on deletes what hosts have kept. And a lead cannot see
@@ -4093,9 +4100,14 @@ something nobody here has is in "Blocked", with what it waits for.
     their keys arrive, held and said to be held; nothing left in the
     box by a delivery that failed. For the first builder, straight
     after C (`READY ARMADA-HOST-1 D`), before Codex and Antigravity.
-  - [ ] `oa tell` and `oa send` take the message from a file or
-    standard input; an agent held in `oa wait` shows as waiting, and
-    for whom, in `oa list` and the app's row.
+    And "not submitted" is said of messages that were taken
+    (builder-2: the check compares the screen's last four lines with
+    the message's first, and Claude Code repeats a taken message as
+    `> text`), so a sender told so sends a duplicate.
+  - [ ] Every verb that takes a message takes it from a file or
+    standard input and the skill says so (`oa tell --file` exists and
+    the lead never found it); an agent held in `oa wait` shows as
+    waiting, and for whom, in `oa list` and the app's row.
 - **ARMADA-HOST-3: a pin that no text can break, and a picture of it
   for the agent that made it (Ben, 2026-12-07, of the pin the lead set
   for him: "that pin you made has the layout/text wrapping all messed
