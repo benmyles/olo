@@ -59,18 +59,31 @@ something nobody here has is in "Blocked", with what it waits for.
     i change tabs it doesn't auto-focus the terminal in the tab for me
     like i'd expect"): `TerminalView` takes it only on a click;
     `Msg::SelectTab` and `SelectAgentRow` move nothing.
-  - [ ] **The "Human / Peer / Relayed" menu by the message field goes;
-    the field stays** ("what does the human/peer/relayed send a message
-    to selected agent thing even mean? i should just be able to type in
-    the terminal idk why we need that weird text field under it"; told
-    what it did, and that with it would go a person's pinned message:
-    "ok let's keep the field but what is human/peer/relayed i don't
-    understand"). The menu chose the envelope a message carries: a
-    person's, another agent's, or a person's passed on by an agent; the
-    last two let a person at the app speak as an agent, a tool of the
-    prototype. A person's field sends as the person, always, and its
-    words say what it is for (given at the agent's next step; pinned,
-    given again after a compaction).
+  - [ ] **The message field under the agent's terminal goes, with its
+    "Human / Peer / Relayed" menu** ("what does the human/peer/relayed
+    send a message to selected agent thing even mean? i should just be
+    able to type in the terminal idk why we need that weird text field
+    under it"; then "ok let's keep the field"; then, 2026-12-08: "let's
+    get rid of the human/peer/relayed text field on the agent terminal
+    tab it is just too confusing"). The menu chose the envelope a
+    message carries: a person's, another agent's, or a person's passed
+    on by an agent; the last two let a person at the app speak as an
+    agent, a tool of the prototype. On the Agent tab a person types in
+    the terminal; a person's connection sends as the person, always.
+    The row itself moves to the two tabs with no terminal (Agent Pins
+    and the Status Board: ARMADA-HOST-3 B).
+  - [ ] **"Advanced…" on an agent: its own settings, reminders first**
+    ("for configuring reminders that are sent post compaction have
+    that be like an "Advanced..." settings link or something in the
+    agent top part like where the checkboxes are for permissions and
+    if i click it then i can configure things for this specific agent,
+    one of which would be reminders to send after compaction events").
+    The field's "Pin" box was the only way to set a message that is
+    given again after each compaction, and nothing showed, changed or
+    removed one. A button in the Agent tab's head beside Auto Approve,
+    Keep It Going and Full Permissions opens that agent's settings;
+    its first section lists its reminders with Add, Edit and Remove;
+    `oa` gets the same. Planned apart (`PLAN ARMADA-HOST-4 B`).
   - [ ] **A badge on a tab says what it counts** ("another bug now
     there is a (1) badge just stuck on the Providers tab and doesn't go
     away when i go to tab and i have no idea what it even is there
