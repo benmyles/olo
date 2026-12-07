@@ -55,6 +55,7 @@ olo-appimage = { path = "crates/appimage" }
 olo-system = { path = "crates/system" }
 olo-onepassword = { path = "crates/onepassword" }
 olo-keychain = { path = "crates/keychain" }
+olo-ssh-sign = { path = "crates/ssh-sign" }
 olo-fido = { path = "crates/fido" }
 olo-screensavers = { path = "crates/screensavers" }
 olo-hvif = { path = "crates/hvif" }

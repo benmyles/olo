@@ -134,6 +134,11 @@ pub struct PathAcl {
     /// Specific files/dirs explicitly writable.
     #[serde(default)]
     pub allow_write: Vec<String>,
+    /// Each path was found where it really is when it was given (an agent's policy for an
+    /// agent it made, checked against its own): one that leads elsewhere when the agent
+    /// starts, through a link put there since, is refused, not followed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exact: bool,
 }
 
 /// Daemon-enforced per-agent capability & security policy.
@@ -495,4 +500,8 @@ pub struct SessionLineage {
     pub prior_session_ids: Vec<String>,
     #[serde(default)]
     pub last_verified_at: Option<i64>,
+    /// A terminal a person opened (set by the daemon when a person, never an agent, makes
+    /// it): its programs may be given the SSH keys of whoever types in it.
+    #[serde(default)]
+    pub opened_by_person: bool,
 }

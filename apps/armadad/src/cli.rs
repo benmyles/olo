@@ -138,6 +138,23 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     if args[0] == "stdio-bridge" {
         return run_stdio_bridge_cmd(&args[1..]);
     }
+    // (`screen-relay [--once] RUN HELPER-ID ARGS...`: the app watching an agent's screen;
+    // `--once`, a command of the helper's whose end it waits for.)
+    if args[0] == "screen-relay" {
+        let once = args.get(1).is_some_and(|a| a == "--once");
+        let at = if once { 2 } else { 1 };
+        let (Some(run), Some(helper)) = (args.get(at), args.get(at + 1)) else {
+            eprintln!("olo-armadad screen-relay: say [--once] RUN HELPER-ID ARGS...");
+            return 2;
+        };
+        return match crate::stdio_bridge::screen_relay(&default_socket_path(), run, helper, &args[at + 2..], once) {
+            Ok(code) => code,
+            Err(why) => {
+                eprintln!("olo-armadad screen-relay: {why}");
+                1
+            }
+        };
+    }
     if args[0] == "setup-host" {
         return run_setup_host_cmd(&args[1..]);
     }
@@ -168,9 +185,6 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         };
         return run_interactive_provider_login(cli);
     }
-    if clean[0] == "screen-op" {
-        return run_screen_op_bridge(&clean[1..]);
-    }
     if clean[0] == "slot" && clean.get(1).map(String::as_str) == Some("exec") {
         return run_slot_exec(&clean[2..]);
     }
@@ -196,6 +210,8 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         peer_uid: None,
         verified_from_socket: false,
         screen_token: std::env::var("OLO_ARMADA_SCREEN_TOKEN").ok().filter(|s| !s.is_empty()),
+        principal: Default::default(),
+        hello_before: None,
     };
 
     let env = RpcEnvelope { id: 1, caller, request: req };
@@ -260,7 +276,8 @@ fn run_stdio_bridge_cmd(args: &[String]) -> i32 {
     let email = flag_val(args, "--email").unwrap_or_default();
     let display = flag_val(args, "--name").unwrap_or_else(|| user.clone());
     let key_fp = flag_val(args, "--key-fp");
-    match run_stdio_bridge(sock, &mode, user, email, display, key_fp) {
+    let writer = flag_val(args, "--writer");
+    match run_stdio_bridge(sock, &mode, user, email, display, key_fp, writer) {
         Ok(()) => 0,
         Err(e) => {
             eprintln!("stdio-bridge: {e}");
@@ -710,11 +727,31 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
             Some("grant") => {
                 let tree_id = a(2).ok_or("missing TREE")?.to_owned();
                 let item_id = a(3).ok_or("missing ITEM_ID")?.to_owned();
-                let grantee_handle = flag_val(args, "--to").ok_or("missing --to SUBAGENT")?;
-                let ttl_secs = flag_val(args, "--ttl-secs").and_then(|s| s.parse::<u64>().ok()).or_else(|| flag_val(args, "--ttl").and_then(|s| parse_ttl_secs(&s)));
-                let allowed_fields = flag_val(args, "--fields").map(|s| s.split(',').map(|x| x.trim().to_owned()).filter(|x| !x.is_empty()).collect()).unwrap_or_default();
-                let note = flag_val(args, "--note");
-                Ok(Request::VaultGrant { tree_id, item_id, grantee_handle, ttl_secs, allowed_fields, note })
+                // (Every word after the item read, each an option it has: a word passed over
+                // was a share wider than asked, `--ttl=30m --fields=password` one of every
+                // field until revoked.)
+                let options = options_of(&args[4..], &["--to", "--ttl-secs", "--ttl", "--fields", "--note", "--sock"], &["--toml", "--full"])?;
+                let given = |name: &str| options.get(name).cloned();
+                let grantee_handle = given("--to").ok_or("missing --to SUBAGENT")?;
+                // (A time or fields given that can't be read is an error, not none: "30min" was
+                // a share until revoked, and "--fields ," every field.)
+                let ttl_secs = match (given("--ttl-secs"), given("--ttl")) {
+                    (Some(s), _) => Some(s.trim().parse::<u64>().ok().filter(|n| *n > 0).ok_or_else(|| format!("--ttl-secs {s}: a whole number of seconds, more than 0"))?),
+                    (None, Some(s)) => Some(parse_ttl_secs(&s).filter(|n| *n > 0).ok_or_else(|| format!("--ttl {s}: a time such as 30m, 2h or 90s"))?),
+                    (None, None) => None,
+                };
+                let allowed_fields: Vec<String> = match given("--fields") {
+                    Some(s) => {
+                        let named: Vec<String> = s.split(',').map(|x| x.trim().to_owned()).filter(|x| !x.is_empty()).collect();
+                        if named.is_empty() {
+                            return Err(format!("--fields {s:?}: name the fields to share, apart by commas"));
+                        }
+                        named
+                    }
+                    None => Vec::new(),
+                };
+                let note = given("--note");
+                Ok(Request::VaultGrant { tree_id, item_id, grantee_handle, ttl_secs, allowed_fields, note, grantee_agent_id: None })
             }
             Some("revoke") => Ok(Request::VaultRevoke { tree_id: a(2).ok_or("missing TREE")?.into(), grant_id: a(3).ok_or("missing GRANT_ID")?.into() }),
             Some("get") => Ok(Request::VaultRead {
@@ -756,6 +793,39 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
 
 fn flag_val(args: &[String], flag: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone())
+}
+
+/// The options in `words`, every one read: each of `valued` once, its value after it or
+/// after `=` (`--ttl=30m`), and each of `bare`; any other word, an option given twice, or one
+/// with no value (the last word, or another option after it) is an error. (Read as not
+/// given, a share's `--ttl` at the end was a share till revoked, and its `--fields` every
+/// field.)
+fn options_of(words: &[String], valued: &[&str], bare: &[&str]) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let mut out = std::collections::BTreeMap::new();
+    let mut words = words.iter();
+    while let Some(word) = words.next() {
+        let (name, value) = match word.split_once('=') {
+            Some((name, value)) if name.starts_with("--") => (name, Some(value.to_owned())),
+            _ => (word.as_str(), None),
+        };
+        let value = if bare.contains(&name) && value.is_none() {
+            String::new()
+        } else if valued.contains(&name) {
+            match value {
+                Some(value) => value,
+                None => match words.next() {
+                    Some(value) if !value.starts_with("--") => value.clone(),
+                    _ => return Err(format!("{name} needs a value")),
+                },
+            }
+        } else {
+            return Err(format!("`{word}` isn’t one of this command’s options ({})", valued.join(", ")));
+        };
+        if out.insert(name.to_owned(), value).is_some() {
+            return Err(format!("{name} is given twice"));
+        }
+    }
+    Ok(out)
 }
 
 fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
@@ -992,10 +1062,12 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
 
 fn parse_ttl_secs(raw: &str) -> Option<u64> {
     let s = raw.trim().to_ascii_lowercase();
-    if let Some(m) = s.strip_suffix('m') {
-        m.parse::<u64>().ok().map(|v| v * 60)
+    if let Some(d) = s.strip_suffix('d') {
+        d.parse::<u64>().ok()?.checked_mul(86_400)
+    } else if let Some(m) = s.strip_suffix('m') {
+        m.parse::<u64>().ok()?.checked_mul(60)
     } else if let Some(h) = s.strip_suffix('h') {
-        h.parse::<u64>().ok().map(|v| v * 3600)
+        h.parse::<u64>().ok()?.checked_mul(3600)
     } else if let Some(sec) = s.strip_suffix('s') {
         sec.parse::<u64>().ok()
     } else {
@@ -1045,108 +1117,6 @@ fn run_slot_exec(args: &[String]) -> i32 {
     }
 }
 
-/// Scoped `op` bridge invoked by `<screen_dir>/bin/op` inside a Remote Agent Screen.
-/// Enforces live authorization + per-screen token against `olo-armadad`, and NEVER prints
-/// plaintext secret values to stdout (`op read` places the value on the screen clipboard and
-/// prints a single redacted confirmation line).
-fn run_screen_op_bridge(args: &[String]) -> i32 {
-    let Some(screen_id) = args.first() else {
-        eprintln!("usage: oa screen-op SCREEN_ID <op-args...>");
-        return 2;
-    };
-    let rest = &args[1..];
-    let sock = default_socket_path();
-    let screen_token = std::env::var("OLO_ARMADA_SCREEN_TOKEN").ok().filter(|s| !s.is_empty());
-    let caller = CallerContext { pid: Some(std::process::id()), screen_token: screen_token.clone(), ..Default::default() };
-    let rpc = |id: u64, request: Request| unix_rpc(&sock, &RpcEnvelope { id, caller: caller.clone(), request });
-
-    match (rest.first().map(String::as_str), rest.get(1).map(String::as_str)) {
-        (Some("item"), Some("list")) => {
-            let Ok(reply) = rpc(1, Request::ScreenVaultList { screen_id: screen_id.clone() }) else {
-                eprintln!("error: unable to contact olo-armadad");
-                return 1;
-            };
-            let Some(ResponseData::VaultSnapshot(snap)) = reply.data else {
-                println!("[]");
-                return 0;
-            };
-            let json_items: Vec<serde_json::Value> = snap
-                .items
-                .into_iter()
-                .map(|it| {
-                    serde_json::json!({
-                        "id": it.item_id,
-                        "title": it.title,
-                        "category": it.category,
-                        "vault": { "id": "agent-vault", "name": "AgentVault" },
-                        "additional_information": it.username.unwrap_or_default(),
-                        "urls": it.url.map(|u| vec![serde_json::json!({"primary": true, "href": u})]).unwrap_or_default(),
-                    })
-                })
-                .collect();
-            println!("{}", serde_json::to_string(&json_items).unwrap_or_else(|_| "[]".into()));
-            0
-        }
-        (Some("item"), Some("get")) => {
-            let Some(query) = rest.get(2) else {
-                eprintln!("error: missing item id or title");
-                return 2;
-            };
-            let Ok(list_r) = rpc(1, Request::ScreenVaultList { screen_id: screen_id.clone() }) else { return 1 };
-            let Some(ResponseData::VaultSnapshot(snap)) = list_r.data else { return 1 };
-            let Some(matched) = snap.items.iter().find(|it| it.item_id == *query || it.title.eq_ignore_ascii_case(query)) else {
-                eprintln!("error: item `{query}` not found in screen vault");
-                return 1;
-            };
-            // Return item metadata & field names ONLY (secret field values stay concealed so transcripts never leak!).
-            let fields: Vec<serde_json::Value> =
-                matched.field_keys.iter().map(|k| serde_json::json!({ "id": k, "label": k, "value": "[REDACTED — use `op read` to copy to screen clipboard]" })).collect();
-            let out = serde_json::json!({
-                "id": matched.item_id,
-                "title": matched.title,
-                "category": matched.category,
-                "vault": { "id": "agent-vault", "name": "AgentVault" },
-                "urls": matched.url.as_ref().map(|u| vec![serde_json::json!({"primary": true, "href": u})]).unwrap_or_default(),
-                "fields": fields,
-            });
-            println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
-            0
-        }
-        (Some("read"), Some(op_ref)) => {
-            let Ok(parsed) = olo_armada_proto::op_cli::OpRef::parse(op_ref) else {
-                eprintln!("error: invalid op:// reference");
-                return 2;
-            };
-            let field = parsed.field.unwrap_or_else(|| "password".into());
-            let Ok(list_r) = rpc(1, Request::ScreenVaultList { screen_id: screen_id.clone() }) else { return 1 };
-            let Some(ResponseData::VaultSnapshot(snap)) = list_r.data else { return 1 };
-            let Some(matched) = snap.items.iter().find(|it| it.item_id == parsed.item || it.title.eq_ignore_ascii_case(&parsed.item)) else {
-                eprintln!("error: item `{}` not granted to screen `{screen_id}`", parsed.item);
-                return 1;
-            };
-            // Inject directly onto the screen's Wayland clipboard and print ONE fixed redacted confirmation line!
-            match rpc(2, Request::ScreenVaultFill { screen_id: screen_id.clone(), item_id: matched.item_id.clone(), field }) {
-                Ok(r) if r.ok => {
-                    println!("[olo-armada vault secret copied to screen clipboard]");
-                    0
-                }
-                Ok(r) => {
-                    eprintln!("error: {}", r.error.unwrap_or_else(|| "access denied".into()));
-                    1
-                }
-                Err(e) => {
-                    eprintln!("error: {e}");
-                    1
-                }
-            }
-        }
-        _ => {
-            eprintln!("error: screen-scoped `op` supports `op item list`, `op item get`, and `op read op://AgentVault/ITEM/FIELD`");
-            2
-        }
-    }
-}
-
 fn parse_on_off(raw: &str) -> Option<bool> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "on" | "true" | "1" | "yes" | "enable" => Some(true),
@@ -1170,6 +1140,8 @@ fn run_interactive_provider_login(cli: CliKind) -> i32 {
         peer_uid: None,
         verified_from_socket: false,
         screen_token: None,
+        principal: Default::default(),
+        hello_before: None,
     };
     let rpc = |id: u64, request: Request| unix_rpc(&sock, &RpcEnvelope { id, caller: caller.clone(), request });
 
@@ -1273,6 +1245,46 @@ fn run_interactive_provider_login(cli: CliKind) -> i32 {
         Err(e) => {
             eprintln!("error: {e}");
             1
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A share's time or fields that `oa` can't read are refused, not taken for none: "30min"
+    /// was a share till revoked, its key signing on after the half hour, and "--fields ,"
+    /// every field of the item; so too `--ttl` or `--fields` with no value after it, a word it
+    /// doesn't know, or one given twice. `--ttl=30m` is read as `--ttl 30m` (passed over, it
+    /// was a share of every field until revoked).
+    #[test]
+    fn a_share_oa_cant_read_is_refused() {
+        let grant = |extra: &[&str]| {
+            let mut args: Vec<String> = ["vault", "grant", "website", "item-1", "--to", "b-1"].iter().map(|s| (*s).to_owned()).collect();
+            args.extend(extra.iter().map(|s| (*s).to_owned()));
+            parse_request(&args)
+        };
+        let unreadable = [
+            &["--ttl", "30min"][..],
+            &["--ttl", "0"],
+            &["--ttl-secs", "soon"],
+            &["--fields", ","],
+            &["--ttl"],
+            &["--fields"],
+            &["--fields", "--ttl", "2h"],
+            &["--feilds", "password"],
+            &["--ttl", "2h", "--ttl", "4h"],
+            &["password"],
+        ];
+        for unread in unreadable {
+            assert!(grant(unread).is_err(), "{unread:?} was taken");
+        }
+        for (asked, how) in [(&["--ttl", "2h", "--fields", "password"][..], "apart"), (&["--ttl=2h", "--fields=password"], "with =")] {
+            match grant(asked) {
+                Ok(Request::VaultGrant { ttl_secs, allowed_fields, .. }) => assert_eq!((ttl_secs, allowed_fields), (Some(7200), vec!["password".to_owned()]), "{how}"),
+                other => panic!("{how}: {other:?}"),
+            }
         }
     }
 }

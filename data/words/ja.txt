@@ -988,8 +988,14 @@ Allow This Terminal lets it add and change items without asking until Passwords 
 Allow it on the phone
 電話で許可
 
-Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Olo Rex Client.
-「{}」上のプログラムにSSH鍵でのサインインを許可しますか？ リモートの端末がOlo Rex Client経由で要求しています。
+Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
+「{}」上のプログラムにSSH鍵でのサインインを許可しますか？ リモートの端末が{}経由で要求しています。
+
+Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
+「{}」上であなたが入力する端末に、SSH鍵でのサインインを許可しますか？ そこの端末「{}」が{}経由で、{}から要求しています。
+
+Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}.
+「{}」上であなたが入力する端末に、SSH鍵でのサインインを許可しますか？ そこの端末「{}」が{}経由で要求しています。
 
 Allow {} to add an item to {}?
 {}に{}で項目を作成することを許可しますか？
@@ -8638,7 +8644,7 @@ Oloの言語:
 Olo’s module checks the kernel as it loads, and it stayed out of this one. Olo Doctor says why.
 Oloのモジュールは読み込み時にカーネルを確認し、このカーネルには入りませんでした。理由はOlo Doctorでわかります。
 
-Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
+Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Passwordsがロックされるか、最後の使用から10分経つまで、Oloのアプリがこれらの鍵でサインインできます。鍵自体はこのコンピューターに残ります。
 
 Olo’s phone service isn’t running.
@@ -9760,7 +9766,7 @@ Programs Using the Network
 Programs Using the {}
 {}を使用中のプログラム
 
-Programs on that host can then use them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
+Programs on that host can then use them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Passwordsがロックされるか、最後の使用から10分経つまで、そのホストのプログラムがこれらの鍵を使えます。鍵自体はこのコンピューターに残ります。
 
 Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
@@ -13179,6 +13185,9 @@ This will {}.
 
 Those in the Background list use only spare memory. When memory runs short, they give it up first and slow down.
 「背景」リストにあるものは、空きメモリだけを使います。メモリが不足すると、まずそのメモリを手放し、動作が遅くなります。
+
+Those terminals can then use your keys until Passwords locks, or until 10 minutes after their last use. The keys themselves stay on this computer.
+Passwordsがロックされるまで、または最後の使用から10分後まで、それらの端末はあなたの鍵を使えます。鍵自体はこのコンピュータに残ります。
 
 Threads
 スレッド

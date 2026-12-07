@@ -1210,6 +1210,7 @@ fn remote_screen_info(host: &RexHost, screen: &RexScreen) -> ScreenInfo {
         disconnected_at_ms: disconnected.then_some(host.disconnected_at).flatten(),
         actions: screen.actions,
         controlled: screen.controlled,
+        owner: None,
         capabilities: caps,
     }
 }

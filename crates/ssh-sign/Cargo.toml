@@ -1,0 +1,21 @@
+[package]
+name = "olo-ssh-sign"
+description = "SSH private keys as people keep them (OpenSSH, PKCS#8, PKCS#1, SEC1), read and signed with natively: Passwords' SSH agent and Olo Agent Armada's vault agents"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# Throwaway keys for other crates' tests (never in a release build).
+test-keys = []
+
+[dependencies]
+olo-pqc.workspace = true
+base64 = "0.22"
+p256 = { version = "0.14", features = ["pkcs8"] }
+p384 = { version = "0.14", features = ["pkcs8"] }
+p521 = { version = "0.14", features = ["pkcs8"] }
+ssh-key = { version = "=0.7.0-rc.11", default-features = false, features = ["std", "ed25519", "rsa", "p256", "p384", "p521"] }
+rsa = { version = "=0.10.0-rc.19", default-features = false, features = ["std", "encoding"] }
+signature = "3"
+zeroize = "1"

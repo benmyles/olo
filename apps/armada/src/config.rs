@@ -71,10 +71,10 @@ pub struct HostEntry {
     /// Provisioning mode recorded by the setup wizard (`"dedicated"` or `"login_user"`).
     #[serde(default)]
     pub setup_mode: Option<String>,
-    /// The host's programs (`git`, `ssh`) may ask Olo Passwords on this computer for the
-    /// person's SSH keys while the app is connected to it, Passwords asking the person
-    /// first: the agent forwarded, as Olo Rex Client gives a host it (its SSH keys
-    /// permission, on unless the person turns it off). Edit Host turns it off.
+    /// `ssh` and `git` in the host's terminals this person types in may ask this desktop
+    /// for their SSH keys while the app is connected to it: Olo Passwords on Olo, asking
+    /// the person first, or the desktop's own SSH agent elsewhere (the keys channel,
+    /// `keys_channel.rs`). On unless the person turns it off; Edit Host turns it off.
     #[serde(default = "yes")]
     pub ssh_keys: bool,
 }

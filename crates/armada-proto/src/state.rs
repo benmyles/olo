@@ -272,5 +272,33 @@ pub struct AgentView {
     pub full_permissions: bool,
     #[serde(default)]
     pub allow_sudo: bool,
+    /// When its agent was saved: from a daemon whose status says `ordered_views`, each save
+    /// later than every one before, so the later of two views of one agent is the newer.
     pub updated_at: i64,
+}
+
+impl AgentView {
+    /// Whether this view is older than `shown`, one of the same agent: news already passed,
+    /// to be let go where views are ordered (a push that waited behind a list read after
+    /// it, or one the daemon sent late, put a working terminal back to "Starting").
+    pub fn older_than(&self, shown: &AgentView) -> bool {
+        self.agent_id == shown.agent_id && self.updated_at < shown.updated_at
+    }
+}
+
+/// The agents `listed`, each as `shown` has it where that is newer: a view pushed after the
+/// list was read, and before its answer came, is kept. (Replaced by the list, a person's
+/// terminal said "starting" for as long as it ran: the push that it was running came first,
+/// and nothing changed after.) For views that are ordered (`DaemonStatus::ordered_views`).
+pub fn newest_views(listed: Vec<AgentView>, shown: &[AgentView]) -> Vec<AgentView> {
+    // (Each found by its id once: looked for along the list, a refresh of thousands of
+    // agents compared each with each on the window's thread.)
+    let by_id: std::collections::HashMap<&str, &AgentView> = shown.iter().map(|s| (s.agent_id.as_str(), s)).collect();
+    listed
+        .into_iter()
+        .map(|a| match by_id.get(a.agent_id.as_str()) {
+            Some(newer) if a.older_than(newer) => (*newer).clone(),
+            _ => a,
+        })
+        .collect()
 }

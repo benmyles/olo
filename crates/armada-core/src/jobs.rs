@@ -27,8 +27,10 @@ struct CoordState {
     cancelled: HashSet<String>,
     /// Live process group IDs for running jobs so `cancel()` kills them immediately.
     running_pgids: HashMap<String, libc::pid_t>,
-    /// Completed job IDs (for instant `wait_job` wakeups).
-    finished_jobs: HashSet<String>,
+    /// Jobs this runner is running, from submission until all their end is done (their
+    /// lock and slot given back, `JobFinished` told): a waiter on one waits for that, not
+    /// for its record, saved first.
+    active: HashSet<String>,
 }
 
 /// Daemon-owned job coordinator + executor.
@@ -128,29 +130,35 @@ impl JobRunner {
         let deadline = Instant::now() + Duration::from_secs(if timeout_secs == 0 { 1800 } else { timeout_secs.min(86400) });
         let (mu, cv) = &*self.coord;
         loop {
-            if let Ok(Some(rec)) = self.db.get_job(job_id)
-                && matches!(rec.status, JobStatus::Succeeded | JobStatus::Failed | JobStatus::Cancelled)
-            {
-                return Ok(rec);
+            // (Ended when its record says so, unless it is one of this runner's still
+            // ending: its lock, its slot and its `JobFinished` come after the record.)
+            let ending = mu.lock().unwrap_or_else(|e| e.into_inner()).active.contains(job_id);
+            if !ending {
+                // (Not this runner's: ended, unknown, or one it never ran, whose end no one
+                // here will see (the daemon was started again while it ran). Looked at
+                // again and again, it held a core till the wait's end.)
+                let rec = self.db.get_job(job_id).map_err(|e| e.to_string())?.ok_or_else(|| format!("job `{job_id}` not found"))?;
+                if matches!(rec.status, JobStatus::Succeeded | JobStatus::Failed | JobStatus::Cancelled) {
+                    return Ok(rec);
+                }
+                let log = rec.output_path.as_deref().map(|p| format!(" (its log: {p})")).unwrap_or_default();
+                return Err(format!("job `{job_id}` ran under the daemon before this one, which was started again meanwhile: how it ended isn't known{log}"));
             }
             let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
                 return self.db.get_job(job_id).map_err(|e| e.to_string())?.ok_or_else(|| format!("job `{job_id}` not found"));
             };
             let st = mu.lock().unwrap_or_else(|e| e.into_inner());
-            if st.finished_jobs.contains(job_id) {
-                drop(st);
-                if let Ok(Some(rec)) = self.db.get_job(job_id) {
-                    return Ok(rec);
-                }
+            if !st.active.contains(job_id) {
                 continue;
             }
-            let _ = cv.wait_timeout(st, rem.min(Duration::from_millis(250)));
+            // (Woken as any job of this runner's ends.)
+            let _ = cv.wait_timeout(st, rem);
         }
     }
 
     /// Resolve a safe job log path strictly inside `$STATE_DIR/jobs/` (never arbitrary host files!).
-    fn safe_log_path(&self, job_id: &str, requested_output_path: Option<&str>) -> Result<PathBuf, String> {
-        let jobs_dir = self.state_dir.join("jobs");
+    fn safe_log_path(&self, job_id: &str, requested_output_path: Option<&str>, log_dir: Option<&Path>) -> Result<PathBuf, String> {
+        let jobs_dir = log_dir.map_or_else(|| self.state_dir.join("jobs"), Path::to_path_buf);
         std::fs::create_dir_all(&jobs_dir).map_err(|e| format!("create jobs dir: {e}"))?;
         if let Some(req) = requested_output_path.filter(|s| !s.trim().is_empty()) {
             let p = Path::new(req);
@@ -172,6 +180,8 @@ impl JobRunner {
     /// Enqueue and run a command asynchronously under `olo-armadad`, respecting
     /// optional `lock_name` (exclusive), `slot_name` (counted concurrency),
     /// caller privilege policy (`allow_sudo`), and live log streaming to disk.
+    /// An agent's job runs in a sandbox like its own (`sandbox`: how to start it there),
+    /// its log in the agent's own folder (`log_dir`), which its sandbox shows it.
     #[allow(clippy::too_many_arguments)]
     pub fn submit(
         &self,
@@ -185,12 +195,14 @@ impl JobRunner {
         output_path: Option<String>,
         retry_on_capacity: bool,
         allow_sudo: bool,
+        sandbox: Option<olo_armada_pty::Launch>,
+        log_dir: Option<PathBuf>,
     ) -> Result<JobRecord, String> {
         if command.is_empty() {
             return Err("job command cannot be empty".into());
         }
         let job_id = new_id();
-        let log_path = self.safe_log_path(&job_id, output_path.as_deref())?;
+        let log_path = self.safe_log_path(&job_id, output_path.as_deref(), log_dir.as_deref())?;
         let rec = JobRecord {
             job_id: job_id.clone(),
             tree_id: tree_id.clone(),
@@ -211,6 +223,7 @@ impl JobRunner {
             finished_at: None,
         };
         let _ = self.db.save_job(&rec);
+        self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).active.insert(job_id.clone());
 
         let db = self.db.clone();
         let coord = self.coord.clone();
@@ -265,25 +278,43 @@ impl JobRunner {
                         break (-1, true);
                     }
                     attempts += 1;
-                    let log_file = match OpenOptions::new().create(true).write(true).truncate(attempts == 1).append(attempts > 1).open(&log_path) {
+                    let log_file = match open_log(&log_path, attempts == 1) {
                         Ok(f) => f,
                         Err(e) => {
-                            let _ = std::fs::write(&log_path, format!("cannot open job log: {e}\n"));
+                            write_log(&log_path, &format!("cannot open job log: {e}\n"));
                             break (-1, false);
                         }
                     };
                     let err_file = match log_file.try_clone() {
                         Ok(f) => f,
                         Err(e) => {
-                            let _ = std::fs::write(&log_path, format!("clone log fd failed: {e}\n"));
+                            write_log(&log_path, &format!("clone log fd failed: {e}\n"));
                             break (-1, false);
                         }
                     };
-                    let mut cmd = Command::new(&job.command[0]);
-                    cmd.args(&job.command[1..]).current_dir(&job.cwd).stdin(Stdio::null()).stdout(Stdio::from(log_file)).stderr(Stdio::from(err_file));
+                    let mut cmd = match &sandbox {
+                        Some(launch) => match launch.command() {
+                            Ok(cmd) => cmd,
+                            Err(e) => {
+                                write_log(&log_path, &format!("the job's sandbox couldn't be made: {e}\n"));
+                                break (-1, false);
+                            }
+                        },
+                        None => {
+                            let mut cmd = Command::new(&job.command[0]);
+                            cmd.args(&job.command[1..]).current_dir(&job.cwd);
+                            cmd
+                        }
+                    };
+                    cmd.stdin(Stdio::null()).stdout(Stdio::from(log_file)).stderr(Stdio::from(err_file));
                     // Isolate job in its own process group and enforce PR_SET_NO_NEW_PRIVS unless allow_sudo.
+                    // (And nothing of the daemon's but its output: a job started while it handed
+                    // itself over took every terminal and socket it had. A sandbox's arguments,
+                    // at 3, are its launch's to keep.)
+                    let first_closed = if sandbox.is_some() { olo_armada_pty::sandbox::ARGS_FD + 1 } else { 3 };
                     unsafe {
                         cmd.pre_exec(move || {
+                            olo_armada_proto::fds::cloexec_from(first_closed as u32)?;
                             libc::setpgid(0, 0);
                             if !allow_sudo {
                                 let _ = libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
@@ -333,7 +364,7 @@ impl JobRunner {
                             break (exit_code, false);
                         }
                         Err(e) => {
-                            let _ = std::fs::write(&log_path, format!("spawn error: {e}\n"));
+                            write_log(&log_path, &format!("spawn error: {e}\n"));
                             break (-1, false);
                         }
                     }
@@ -384,23 +415,52 @@ impl JobRunner {
                     serde_json::to_value(&job).unwrap_or_default(),
                 );
 
-                {
-                    let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
-                    st.finished_jobs.insert(job.job_id.clone());
-                }
+                coord.0.lock().unwrap_or_else(|e| e.into_inner()).active.remove(&job.job_id);
                 coord.1.notify_all();
             })
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| {
+                self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).active.remove(&job_id);
+                self.coord.1.notify_all();
+                e.to_string()
+            })?;
 
         Ok(rec)
     }
 }
 
+/// A job's log, opened to write as the daemon may: a regular file, never one a link names
+/// nor a pipe. (An agent's logs are in a folder its sandbox may write: a link there named
+/// as its log had the daemon truncate and write any file of the account's, and a pipe kept
+/// the job's thread waiting for a reader.) `fresh`: emptied, for a job's first attempt.
+fn open_log(path: &Path, fresh: bool) -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let f = OpenOptions::new().create(true).append(true).mode(0o600).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC).open(path)?;
+    if !f.metadata()?.is_file() {
+        return Err(std::io::Error::other("the job's log isn't a file"));
+    }
+    if fresh {
+        f.set_len(0)?;
+    }
+    Ok(f)
+}
+
+/// What went wrong, as a job's log says it (where it may: [`open_log`]).
+fn write_log(path: &Path, text: &str) {
+    if let Ok(mut f) = open_log(path, true) {
+        let _ = std::io::Write::write_all(&mut f, text.as_bytes());
+    }
+}
+
 fn read_file_tail(path: &Path, max_bytes: u64) -> String {
     use std::io::{Read, Seek, SeekFrom};
-    let Ok(mut f) = std::fs::File::open(path) else {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    // (A regular file, not one a link names: what is read is told in the job's events.)
+    let Ok(mut f) = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC).open(path) else {
         return String::new();
     };
+    if !f.metadata().is_ok_and(|m| m.is_file()) {
+        return String::new();
+    }
     let len = f.metadata().map(|m| m.len()).unwrap_or(0);
     if len > max_bytes {
         let _ = f.seek(SeekFrom::Start(len - max_bytes));
@@ -490,7 +550,7 @@ fn mark_cancelled(coord: &(StdMutex<CoordState>, Condvar), db: &Db, push_tx: &ol
     job.finished_at = Some(now_ms());
     let _ = db.save_job(job);
     emit_event(db, push_tx, &job.tree_id, job.requested_by.as_deref(), EventKind::JobFinished, format!("job `{}` cancelled", job.name), serde_json::to_value(&*job).unwrap_or_default());
-    coord.0.lock().unwrap_or_else(|e| e.into_inner()).finished_jobs.insert(job.job_id.clone());
+    coord.0.lock().unwrap_or_else(|e| e.into_inner()).active.remove(&job.job_id);
     coord.1.notify_all();
 }
 
@@ -540,7 +600,20 @@ mod tests {
         let runner = JobRunner::new(db, dir.clone(), Arc::new(olo_sync::Mutex::new(Vec::new())));
         for round in 0..16u64 {
             let job = runner
-                .submit("t1".into(), Some("lead".into()), format!("sleep-{round}"), vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()], "/var/tmp".into(), None, None, None, false, false)
+                .submit(
+                    "t1".into(),
+                    Some("lead".into()),
+                    format!("sleep-{round}"),
+                    vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()],
+                    "/var/tmp".into(),
+                    None,
+                    None,
+                    None,
+                    false,
+                    false,
+                    None,
+                    None,
+                )
                 .unwrap();
             // (A little later each round: the cancel lands on every side of the start.)
             std::thread::sleep(Duration::from_micros(round * 400));
@@ -548,6 +621,32 @@ mod tests {
             let ended = runner.wait_job(&job.job_id, 8).unwrap();
             assert_eq!(ended.status, JobStatus::Cancelled, "round {round}");
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A job takes none of the daemon's descriptors: while the daemon hands itself to its
+    /// next build, every terminal's and socket's is open across exec, and a job started then
+    /// took them all, out of its sandbox.
+    #[test]
+    fn a_job_takes_none_of_the_daemons_descriptors() {
+        use std::os::fd::AsRawFd as _;
+        let dir = PathBuf::from("/var/tmp").join(format!("olo-jobs-test-{}", new_id()));
+        let db = Arc::new(Db::open(dir.join("armada.db")).unwrap());
+        let runner = JobRunner::new(db, dir.clone(), Arc::new(olo_sync::Mutex::new(Vec::new())));
+        // (One of the daemon's, open across exec, at a number nothing else of the tests' has.)
+        let held = std::fs::File::open("/dev/null").unwrap();
+        // SAFETY: a copy of a descriptor of ours at the first free number from 300.
+        let fd = unsafe { libc::fcntl(held.as_raw_fd(), libc::F_DUPFD, 300) };
+        assert!(fd >= 300);
+        let listed = dir.join("fds");
+        let script = format!("for f in /proc/self/fd/*; do echo ${{f##*/}}; done > {}", listed.display());
+        let job = runner.submit("t1".into(), Some("lead".into()), "fds".into(), vec!["/bin/sh".into(), "-c".into(), script], "/var/tmp".into(), None, None, None, false, false, None, None).unwrap();
+        let ended = runner.wait_job(&job.job_id, 10).unwrap();
+        // SAFETY: the copy made above, ours to close.
+        unsafe { libc::close(fd) };
+        assert_eq!(ended.status, JobStatus::Succeeded);
+        let fds = std::fs::read_to_string(&listed).unwrap();
+        assert!(!fds.lines().any(|l| l.trim() == fd.to_string()), "the job had the daemon's descriptor {fd}: {fds}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -563,9 +662,9 @@ mod tests {
         let cmd1 = vec!["/bin/sh".into(), "-c".into(), format!("echo A-start >> {}; sleep 0.12; echo A-end >> {}", log_file.display(), log_file.display())];
         let cmd2 = vec!["/bin/sh".into(), "-c".into(), format!("echo B-start >> {}; echo B-end >> {}", log_file.display(), log_file.display())];
 
-        let j1 = runner.submit("t1".into(), Some("lead".into()), "j1".into(), cmd1, "/var/tmp".into(), Some("merge-gate".into()), Some("build".into()), None, false, false).unwrap();
+        let j1 = runner.submit("t1".into(), Some("lead".into()), "j1".into(), cmd1, "/var/tmp".into(), Some("merge-gate".into()), Some("build".into()), None, false, false, None, None).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(20));
-        let j2 = runner.submit("t1".into(), Some("lead".into()), "j2".into(), cmd2, "/var/tmp".into(), Some("merge-gate".into()), Some("build".into()), None, false, false).unwrap();
+        let j2 = runner.submit("t1".into(), Some("lead".into()), "j2".into(), cmd2, "/var/tmp".into(), Some("merge-gate".into()), Some("build".into()), None, false, false, None, None).unwrap();
 
         let done1 = runner.wait_job(&j1.job_id, 5).unwrap();
         let done2 = runner.wait_job(&j2.job_id, 5).unwrap();
@@ -576,8 +675,9 @@ mod tests {
         assert_eq!(lines, vec!["A-start", "A-end", "B-start", "B-end"]);
 
         // Verify cancel actually terminates a long-running job process.
-        let sleeper =
-            runner.submit("t1".into(), Some("lead".into()), "sleep".into(), vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()], "/var/tmp".into(), None, None, None, false, false).unwrap();
+        let sleeper = runner
+            .submit("t1".into(), Some("lead".into()), "sleep".into(), vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()], "/var/tmp".into(), None, None, None, false, false, None, None)
+            .unwrap();
         std::thread::sleep(std::time::Duration::from_millis(100));
         runner.cancel(&sleeper.job_id);
         let cancelled = runner.wait_job(&sleeper.job_id, 5).unwrap();

@@ -340,7 +340,9 @@ Allow Sleep (awake until {})
 Allow This Terminal
 Allow This Terminal lets it add and change items without asking until Passwords locks.
 Allow it on the phone
-Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Olo Rex Client.
+Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
+Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
+Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}.
 Allow {} to add an item to {}?
 Allow {} to add “{}” to {}?
 Allow {} to change “{}” in {}?
@@ -2948,7 +2950,7 @@ Olo’s bridge isn’t on “{}”. To install it, choose Agents ▸ Install 
 Olo’s keyring isn’t running here; it starts with your session.
 Olo’s language:
 Olo’s module checks the kernel as it loads, and it stayed out of this one. Olo Doctor says why.
-Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
+Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Olo’s phone service isn’t running.
 Olo’s session isn’t answering.
 Olo’s skill for agents is on “{}”.
@@ -3325,7 +3327,7 @@ Program names, comma separated
 Programs
 Programs Using the Network
 Programs Using the {}
-Programs on that host can then use them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
+Programs on that host can then use them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
 Programs’ Secrets
 Programs’ secrets are locked: {}.
@@ -4497,6 +4499,7 @@ This touchpad doesn't report pressure, so it is left to libinput.
 This will {} and {}.
 This will {}.
 Those in the Background list use only spare memory. When memory runs short, they give it up first and slow down.
+Those terminals can then use your keys until Passwords locks, or until 10 minutes after their last use. The keys themselves stay on this computer.
 Threads
 Three fingers
 Three months

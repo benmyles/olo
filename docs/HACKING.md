@@ -3688,7 +3688,10 @@ it.
   `olo_kit_base::list::ListState`: its selection,
   anchor, cursor and sort). Only the rows in view are built
   (`uniform_rows`); `cell(&view, &mut Cell, g)` draws each
-  (`cell.text(..)`/`text_with(..)`, cut short with "…"). A column of a
+  (`cell.text(..)`/`text_with(..)`, cut short with "…";
+  `text_keeping(head, tail)` cuts the head and keeps the tail whole,
+  where the tail tells a row from others alike: Armada's shares,
+  "Staging l… (username)"). A column of a
   set width is given `Column::new(title, width).fits_title()`, which
   makes it no narrower than its title in the person's language (the
   ports' "Program", 70 points, read "Progra…" in German); the column
@@ -3942,7 +3945,12 @@ it.
   `StringView::cut(true)` (one line as wide as it's given, not as its
   text, cut short with "…" and its whole in a tip and to agents: a path
   that changes as work goes on, DiskBackup's "Now: …", mustn't make its
-  window taller or wider), `StringView::size(points)` (a title's or lead's size, its row grown to
+  window taller or wider; `.right(true)` sets it against its right edge,
+  so a status at a bar's right end, cut, still ends on the bar's margin:
+  Agent Armada's status line, whose long errors are given three fifths
+  of it; `.centred(true)` centres it, a title alone in a well, whose
+  box must give it its width: in one that shrinks to what it holds, a
+  cut one has none and says only "…"), `StringView::size(points)` (a title's or lead's size, its row grown to
   fit), `StringView::beside(points)` (on the baseline of the text of
   that size beside it in its row: a small one centred by itself sits a
   point higher than the plain text beside it; a table's small column
@@ -25029,7 +25037,23 @@ Rex).
   mounts it over the local source; its pictures are the same to the
   pixel before and after (48 of 48: every tab, an empty list, a stopped
   screen, light and dark at 1×, 1.5× and 2×; the builder's
-  `compare_shots.py`, and the lead's own run of it).
+  `compare_shots.py`, and the lead's own run of it). Where its host
+  asks (`ScreenPane::set_live_only_when_cramped`), a pane shorter than
+  160 points or narrower than 300 showing a running screen live is that
+  screen alone, no header and no tabs (`LIVE_ONLY_H`, `LIVE_ONLY_W`):
+  with them, the screen was a strip, or its tabs read "…"; what they
+  said is that host's to say (Agent Armada, while its fill sheet beside
+  or over the screen names it). Not asked, a cramped pane keeps what it
+  can (a short wide one Take Control and its tabs on the tabs' strip):
+  for every host, it took them from Armada's horizontal third. A
+  compact status ("Running · lead’s screen", beside the title or on
+  the tabs' strip) gives way a whole part at a time, the state last,
+  and where neither part fits, only its dot is drawn, wherever the dot
+  fits; an agent reads it whole whatever is drawn (`status_said_whole`;
+  cut, it read "lea…" and "Runn…"; under 48 points it went, for an
+  agent too).
+  `fit_scale_in` says how large a pane of a given room draws a running
+  screen, for a host weighing two layouts of its own.
 - **One codec** (`olo-screen-codec`, no GUI dependency: the `.olof`
   recording's reader and index, the 64 × 64 tiles and their deltas):
   the pane and the host's helper (static, musl) both read recordings
@@ -37822,19 +37846,36 @@ in it is a fixture, a demo or a painted stand-in):
   2 s for good). Host keys are checked against `known_hosts`; an unknown
   one is shown to trust, a changed one refused. A key file is typed or
   chosen in the kit's file panel (`host_setup::choose_key_file`).
-  **The person's SSH keys go to a host as Olo Rex Client gives them**
-  (`transport::give_the_keys`): while the app is connected, the agent
-  is forwarded on a channel kept open, linked at
-  `~/.local/state/olo-armada-keys/agent.sock`, and `ssh` there is told
-  of it by `~/.ssh/olo-armada-keys.conf` (Rex's keeper script under
-  another name, `olo_rex_client::ssh::agent_kept_for`, so that neither
-  takes the other's place on an account both reach; its lock on
-  `~/.ssh/config` is Rex's, the one file both change). What is asked is
-  answered by Passwords here (`olo_keychain::agent::answer`), saying
-  the host's name; Edit Host's "Let this host sign in to other hosts
-  with your SSH keys" (`HostEntry::ssh_keys`, on unless turned off)
-  gives it, and a
-  host not given it has what its SSH server opens refused.
+  **A terminal's SSH keys are its typist's** (Ben, 2026-12-06: "when
+  ssh needs a key, ask the Olo Passwords or 1Password of the Armada
+  person using that terminal"). Every terminal is the one account's,
+  and several people may type in one, so nothing is forwarded to the
+  account: each run of the app opens a **keys channel** to each host it
+  is connected to (`keys_channel.rs`; on the wire
+  `olo_armada_proto::keys`: `KEYS <writer>` on the local socket,
+  `AUTH <token> KEYS <writer>` over QUIC, `stdio-bridge --mode keys
+  --writer W` over SSH), named by the writer id it types with
+  (`keys_channel::writer_id`). A write the person typed or pasted
+  (`PtyInput::typed`; never what the app's terminal answers of itself,
+  a cursor report) makes that writer the terminal's **typist**
+  (`PtySession::write_input_once`); an agent's write, or one with no
+  writer, makes it nobody. ssh and git in the terminal ask its own SSH
+  agent (the agent's `k.sock`, its `SSH_AUTH_SOCK`;
+  `armada-core/src/agent_keys.rs`), which asks the typist's channel
+  (`keys::KeysChannel::ask`): the desktop answers from Olo Passwords on
+  Olo (`olo_keychain::agent::answer`, which asks the person by the
+  host's name and the terminal's, Passwords taking a host's request from
+  Olo Agent Armada as from Rex: `host_carrier`), or from its own SSH
+  agent elsewhere (`SSH_AUTH_SOCK`'s, else 1Password's). Only listing
+  keys and signing are relayed. Each key a connection was offered is
+  kept with where it came from, and a signature is asked there alone,
+  of the same typist still (never of the next person, never of the
+  vault for a key a desktop listed); a key never listed is refused.
+  Edit Host's "Let this host sign in to other hosts with your SSH keys"
+  (`HostEntry::ssh_keys`) is whether the app opens the channel. (It
+  replaced the agent forwarded to `~/.local/state/olo-armada-keys`,
+  which every terminal used whoever typed in it; the daemon removes that
+  link and its Include once: `handoff::remove_old_keys_link`.)
   **ssh reads its configuration in an agent's sandbox**: the sandbox's
   user namespace has no root, so a file of root's is nobody's in it,
   and ssh refuses an included configuration file that is nobody's
@@ -37842,9 +37883,329 @@ in it is a fixture, a demo or a painted stand-in):
   `git clone` over SSH on a Fedora host). The sandbox gets the account's
   own copies of the root's files ssh includes, under the daemon's
   `sandbox/ssh` and bound over them (`sandbox::ssh_configs_for_sandbox`).
-  Its live tests run against hosts in containers: Fedora
-  (`tools/dev/armada-host/Containerfile`) and Debian 12, whose C library
-  is older than this computer's (`Containerfile.debian`).
+  Its live tests (`host_setup::tests`, ignored but by name: `jato test
+  -p olo-armada -- --ignored --test-threads=3 host_setup::tests::`) run
+  against hosts in containers, Fedora
+  (`tools/dev/armada-host/Containerfile`, let mount a `/proc` of their
+  own) and Debian 12, whose C library is older than this computer's
+  (`Containerfile.debian`); or, with
+  `OLO_ARMADA_TEST_VM=fedora44|debian13`, each against a virtual machine
+  booted for it (`tools/dev/armada-vm`: QEMU with KVM in a rootless
+  container, the distribution's cloud image, cloud-init; a kernel,
+  systemd, sshd and SELinux of its own, and QUIC reaching it: its SSH
+  and UDP ports forwarded, the bridge's bind fixed by the guest's
+  `/etc/environment`, which the QUIC wrapper setting up writes keeps).
+  `OLO_ARMADA_RELEASED_DAEMON` names the last release's static daemon,
+  for the test of a host updated from it. Two people at one terminal
+  (two `ssh-agent`s as their desktops, one app by QUIC and one by SSH,
+  an account `git` on the host saying whose key signed), the vault's
+  keys while nobody is connected, the walls of an agent's sandbox (each
+  probed from inside it) and an agent's screen through the relay are
+  among them.
+- **Each agent in a sandbox of its own, known by its socket** (Ben,
+  2026-12-06; `armada-pty/src/sandbox.rs`, `init.rs`;
+  `armada-core/src/endpoints.rs`, `access.rs`, `sandboxes.rs`). Every
+  agent, job and sign-in runs under bwrap in user, pid and IPC
+  namespaces of its own: the daemon's state, the account's runtime
+  folder (but for the agent's own part of it) and `/tmp` hidden, what
+  the daemon runs protected (`~/.local/bin`, `~/.local/share/olo`, the
+  unit, `authorized_keys`, read-only, the folders above them held), the
+  walls put up after the agent's own policy so that none of it undoes
+  them (the holds too: they had gone first, and a policy that made
+  `~/.local` writable bound it afresh from the host over them, so
+  `~/.local/bin` could be moved away and another put in its place;
+  what a policy says under a held folder is applied again after it).
+  What is protected is made first where it isn't, before every
+  sandbox (`ArmadaEngine::make_protected`): its folders
+  (`~/.config/systemd`, `~/.local/share/olo`, …) and, where the daemon
+  is the one installed, a `~/.local/bin/olo-armadad` that runs it. One
+  that isn't there would be the agent's to make, and what it put there
+  would run outside every sandbox: the app runs that file first when it
+  signs in, `systemd --user` the units in that folder. A host that
+  can't make these namespaces (a container whose `/proc` is partly
+  hidden: the kernel mounts no other `/proc` there) is refused at
+  setting up, in words: the last step tries a sandbox as the account
+  (it was set up, and every terminal showed bwrap's "Can't mount proc
+  on /proc"). bwrap's options (the workload's environment among them) are
+  given on a memory file (`--args 3`), never a command line; **only
+  options**: the command after them stays on bwrap's command line
+  (`Launch::tail`; given in the file, bwrap ran nothing and printed its
+  usage). Inside, this build's `olo-armadad sandbox-init` applies
+  Landlock and stays as the **supervisor**, taking the daemon's asks on
+  descriptor 4 (`SuperviseAsk`: run a program and answer what it said,
+  or with `attach` run it on a connection passed with the ask). Each
+  run of an agent has two sockets of its own
+  (`AGENTS/e/RUN/{d.sock,k.sock}`, under the agents' root below, shown
+  read-only in its sandbox; its runtime folder `…/r/RUN`): a request on
+  `d.sock` is that agent's (`Principal::Agent`, with the run's `spawn`: a socket
+  of an earlier run refuses), and one on the daemon's own socket, which
+  no sandbox can reach, is a person's (`Principal::Operator`). What a
+  request says of who sent it (a person's name, another agent's) is
+  dropped for any but a person (`ArmadaEngine::handle`), and every
+  request of an agent's is allowed or refused by `access.rs` (its own
+  tree; the lead for the tree's own business; its own subtree;
+  everything a person's alone, a person's terminal among it wherever it
+  is in the tree, below an agent too, refused).
+  The agents' root (`screens::agents_root`) is the one the last build
+  handed over (`OLO_ARMADA_AGENTS_ROOT` at the re-exec, private, taken
+  out of the environment as the daemon starts), else under a runtime
+  folder the daemon was given that isn't the account's login folder,
+  else `/run/user/UID/olo-armada` only where the account lingers and
+  that folder is its own and private, else `STATE/run`: logind removes
+  a login folder as the account's last session ends, and an account
+  that didn't linger lost every agent's sockets with the end of a
+  person's connection, its own SSH session. A linger turned on since
+  doesn't move the sockets a build hands over. The account's own
+  screens keep `screens::runtime_dir`. Every sandbox hides `/run/user`
+  whole, whatever the daemon's folder: the account's systemd and D-Bus there run what they're asked
+  outside it, and a login folder made after the sandbox started (the
+  account signed in to) comes in under what is hidden.
+  Run folders no agent of the daemon's has (a daemon that ended without
+  handing them over) are removed at its start
+  (`Endpoints::remove_stale`), which first makes sure no other daemon
+  of the account's listens. An update in place hands the sockets to the
+  next build with a plan only it can take (`handoff-v2.json` and a token
+  in its environment: `apps/armadad/src/handoff.rs`); a daemon updated
+  from a build before sandboxes ends what that build started, once
+  (`handoff::sweep_legacy`, by `sandbox_version`).
+  **The rules the reviews of it left** (Codex Astra 6.2, 2026-12-07):
+  an agent's request is refused once its run has ended (`who` needs the
+  run's open endpoint, not only a record), and whoever it is is found
+  once and carried, never looked up again as nobody; it messages only
+  its own tree, by name or by a session's id alike, and never a
+  person's terminal (`may_message`); a fork is a new agent, refused
+  onto a name that is taken, its own name made from random bits; a
+  password reference (`paste-secret`) is read for a person alone, an
+  agent's screen filled from the vault; what it reads of its tree has
+  no kind's environment and no other agent's brief. Who may cancel a
+  job is `access.rs`'s alone. The daemon opens nothing an agent can
+  write by name with its own rights: a job's log is made `O_NOFOLLOW`,
+  a regular file or nothing, and the account's SSH files are copied
+  under a name of their own and renamed. The supervisor's channel is
+  close-on-exec from the moment it is taken (no helper inherits it);
+  what it runs has one deadline for its input, output and end, in a
+  process group of its own ended with it; a hand-over gives the next
+  build a copy of the live channel, never a number kept from before.
+  Each finished connection to an agent's socket lets its descriptor
+  go. The keys channel writes within deadlines and is cut without its
+  lock; a desktop answers eight asks at once and no more, and closes a
+  channel the host never says is open (a daemon from before them). A
+  share whose fields can't be read is no share; a signature is asked
+  again once made, and not given if the audit log can't keep it. A
+  database an older build pruned agents in by marking them forgets
+  them, and what was shared with them, as it opens. A hand-over file
+  from a build before (no token) gives a terminal only where its
+  descriptor is shown to be that terminal's master in this process
+  (`TIOCGPTN`, and `TIOCGSID` its process's session), its screen only
+  from the state folder. Olo Passwords takes a host's request only from
+  a carrier the kernel pins (`SO_PEERPIDFD`), and still from Armada or
+  Rex replaced under itself by an upgrade.
+  **And what the second review left** (the same day): a person's
+  terminal is marked as it is made (`lineage.opened_by_person`: a
+  person's request for a command with the terminal's role, never a
+  worker `oa` adds) and keeps the mark whatever its manifest becomes; a
+  tree's drain, restore and stop pass it by, and nothing it showed goes
+  in an event (`persons_terminal`). A handle names an agent alone
+  (`check_handle`: no `/`, `@`, `:` or space, which other requests read
+  as another tree's agent, a run's screen, a slot's holder). What an
+  agent makes gets no more than it has, its kind's template applied
+  first (`access::narrow_to_maker`: three privileges, and of the paths
+  no folder it can't write itself, to write in or to work in, links
+  followed); an agent's upsert makes only, or changes only what it may,
+  so one made meanwhile is refused, not written over. A job writes in
+  its agent's own folder, the one it asks for only its working folder,
+  and Landlock counts truncating as writing (ABI 3). The holds cover
+  the folders above what is hidden as well as what is protected (the
+  daemon's state among them: `~/.local/state` renamed showed it to the
+  next sandbox), and no sandbox is made once the state folder isn't the
+  one the daemon opened (`state_identity`). Every job and terminal,
+  and the screens helper, closes as it starts each descriptor it isn't
+  given: while a build hands over, every terminal's and socket's is
+  open across exec. Of the providers' keys the daemon has, a harness is
+  given its own provider's alone (Pi any), a command none, a person's
+  terminal among them (`provider_keys_for`); a manifest's own values
+  still go in. A
+  supervisor handed over is asked nothing more here (`frozen`), and the
+  endpoints handed are kept till the exec or its undoing
+  (`Endpoints::handoff`). A terminal knows its run (`PtySession::run`,
+  handed over too), an agent's SSH agent asks only that run's typist,
+  an exit is judged by how long the terminal lived (`lived`), and it
+  retires its own run alone (`retire_run`). A keys channel is in the
+  registry before the desktop is told it is ready, its writes held till
+  then. The bridges bound each line (QUIC's header: 4 KiB in 10 s;
+  requests, `MAX_REQUEST_LINE`). A person is taken off the list only by
+  the connection whose hello was accepted. The provider sign-in reads
+  its token as a regular file of a bounded size and writes the new one
+  by a name of its own. The daemon starts only with its socket in its
+  state folder or the runtime folder, both hidden in every sandbox. In
+  the app, what is typed carries its terminal's id (`PtyWrite::pty_id`):
+  sent again after a reconnect it is written there or nowhere, and
+  `pty_gone` is said, the terminal shown again; a connection that ends
+  after another was asked is let go (`connect_generation`), and the keys
+  channel opened for the host's entry as it was connected to; Fill
+  Password… asks the daemon what the screen's agent may type
+  (`ScreenVaultList`: another tree's lead may have the same name),
+  offers no SSH key (a key signs; its fingerprint was offered first),
+  and the daemon types any field the agent may use but a private key,
+  a username as much as a password (each one the sheet offered and not
+  marked secret was refused); a
+  key's share names its key's fields (`vault_tab::key_fields`: none
+  named is every field, a password kept with the key too).
+  **And what the third left** (the same day): a sandbox's mounts are
+  made outermost first (the policy's by depth; at one depth read-only,
+  closed, read, write), so a folder hidden stays hidden under one shown
+  above it. Raise `handoff::SANDBOX_VERSION` whenever what a sandbox
+  walls changes: the next build ends the last one's sandboxes
+  (`sweep_legacy`). A hand-over plan is taken up only with the
+  terminals file written, first, beside it (`Plan::terminals_file`:
+  its device, inode and change time). Every process the daemon starts,
+  `op` too, marks each descriptor from 3 up to close as it executes
+  (`olo_armada_proto::fds::cloexec_from`: one call, else each by
+  itself, an error where one can't be). A person's terminal is one from
+  its spawn (`PtySession::personal`); its typist changes with a turn
+  number, and keys listed or a signature asked for one typist never go
+  to the next. A terminal has lived from its fork
+  (`SpawnedPty::started_ns`, handed over). A fork's lineage is made
+  with it (`insert_agent_as`). A share names its agent by id as well
+  as by name (`VaultGrant::grantee_agent_id`: one pruned and made again
+  with the name isn't given it); a granted name gives the field whose
+  key it is, and a label only where no field has that key
+  (`vault_keys::keep_permitted`); a key's share is its fields named as
+  the key (`private_key`, "Private Key"), never one whose name only
+  holds it ("Private Key Passphrase"). `oa vault grant` refuses `--ttl`
+  or `--fields` with no value. The account's SSH files are copied into
+  an agent's folder through held descriptors (`sandboxes::HeldDir`:
+  nothing followed; a link left there is replaced, never written
+  through). In the app, what is typed is kept to the host it was typed
+  for (`PtyWrite::host`); the keys channel is opened off the window's
+  thread, and opened again, five times at most, when the daemon closes
+  it once it was open (`Msg::KeysChannelEnded`); a host saved in the
+  setup wizard ends it as Manage Hosts does; the fill sheet keeps the
+  item and field it shows (`fill_choice`) and types nothing once they
+  aren't the agent's; the share sheet closes when its item goes; two
+  shares of one item with one agent are told apart by their fields and
+  time left (`vault_tab::which_share`); the vault's owner is the
+  daemon's word, none where it names none.
+  **And what the fourth left** (2026-12-07): an agent's path policy
+  for an agent it makes is narrowed as the mounts lay it, by the
+  deepest entry's word (`access::entries_at`): no folder hidden from
+  the maker within one it may read or write is given to the child, to
+  read, write or keep read-only. Each of its paths, and its folder, is
+  kept where it really is, and the policy is marked exact
+  (`PathAcl::exact`): its launch refuses one that leads elsewhere now
+  (`sandbox::still_where_found`); a person's edit clears the mark. The
+  folder an agent's manifest names for its child's screens is shown only
+  where it is already, never made by the daemon. The daemon reads what
+  its last build handed over (the terminals file, once, from one open
+  file: `handoff::take_terminals`), and takes its token and agents' root
+  out of the environment, before the engine starts a thread; the root
+  is believed only where the plan is this start's, and is hidden in
+  every sandbox where nothing else hides it. A given runtime folder
+  within the login's isn't used for agents' sockets. The sandbox's
+  init is in its own `/tmp`. A person's terminal is told running, its
+  resources kept, nothing of its screen read; whether a terminal is a
+  person's is its shell's word as well as its record's
+  (`is_persons_terminal`) wherever a tree's requests pass it by. A
+  vault field is read or typed by its key first, then by a label only
+  one field has (`vault_keys::field_named`). A person is listed while
+  any connection of theirs is open (`presence_conns`); a connection is
+  one person's presence, and a Hello on it as another (or the same)
+  lets go of the last one's as it lists who is here, under the same
+  locks, and counts them from that list (`CallerContext::hello_before`,
+  set by the listener and never read from a request: let go after the
+  answer was made, the answer listed the person replaced, and counted
+  them; let go again by the connection's guard, it could take the stamp
+  of another connection that said hello as them in that millisecond). The account's
+  `~/.ssh` is copied from where it leads, a folder at a time. `oa vault
+  grant` reads every word after the item (`--ttl=30m` too), and refuses
+  one it doesn't know or one given twice. In the app, the share sheet
+  shares the item it opened for (`share_item`); the fill sheet's menus
+  give the ids they showed, and nothing is typed while what was chosen
+  is gone; a keys channel that fails before it is ready is tried again
+  (only a daemon that answers that it has none isn't); the fill answer
+  is read only while its sheet is open, and asked again as the vault
+  changes under it (asked only as it opened, a login removed on the
+  host stayed offered, and Type It was refused); an alert's title wraps; a
+  revoke or removal of an SSH key says the SSH agents stop offering it
+  at once. And from the lead's last pass: the terminals file's identity
+  (`FileId`: device, inode, change time) is read from the open file
+  before it is removed, since removing it changes its change time. A
+  connection's hello is held by a guard (`Hello`): a connection is one
+  person's presence (a later hello, as anyone, replaces the one before),
+  released as the connection closes however it ends, and as it turns to
+  a push stream, a screen or a keys channel (only then: a line that only
+  begins like one is an RPC, and the connection is still its person's).
+  A field set alone (an agent's wait, its note) is read and written in
+  one (`Db::update_agent`): read, changed and saved whole, two set at
+  once each undid the other. An
+  agent's `updated_at` is the time it was saved, each save later than
+  every one before, in this run and the ones before it (`Db::save_time`,
+  from the latest saved as the database opens), and every save hands its
+  record back with it (`save_agent` takes the record `&mut`). A daemon
+  that keeps that promise says so (`DaemonStatus::ordered_views`); for
+  it, the app keeps the newer of two views of one agent, whichever came
+  first: a list answer older than a push is merged
+  (`olo_armada_proto::newest_views`), and a push or a launch's answer
+  older than what is shown is let go (`AgentView::older_than`). A
+  connection's first snapshot is taken as it is, and what was read or
+  done on a connection since replaced is let go before it changes
+  anything (`Msg::Refreshed`, `StatusLoaded`, `LeadLaunched` and
+  `TerminalOpened` each carry a `Weak` to the connection it came on,
+  which also keeps that connection's address from being another's till
+  it is read; a question open goes as the app connects, and so does a
+  Fill Password… sheet, with what it asked; a folder chosen for a new
+  terminal carries the connection and the tree it was chosen on,
+  `Msg::NewTerminalIn`, and opens nothing on another host or in
+  another tree, whose terminals' names it hasn't read; a tree switched
+  puts a question away). A launch's
+  answer takes the row of its handle in its tree, the list then that
+  tree's alone (it is one tree's), kept where what is shown is newer
+  (`ArmadaApp::show_launched`). A
+  share's entry in an item's menu says only what tells it from the
+  agent's other shares of that item (the time left, rounded to the
+  nearest, every row by one reading of the clock; or its fields alone,
+  where another of the same time left gives different fields, a share
+  of each of the item's fields being one of every field and a field
+  the item's however it is spelt, as the daemon has it; when it was
+  made where two give the same: `which_share`; the shares' table says
+  the same after the item's name, its time left to its Lasts column; times by this computer's clock,
+  `olo_kit::clock`; a field's name that reads as these words, "every
+  field" or two fields, quoted). The confirmations say only what the
+  daemon does, whatever the clocks and whatever the app can't see (a
+  field named by its label): a removal says whose shares end, by name
+  as the items' Agents column counts them (each agent once, however
+  many shares it has: "Shared" read as a count of shares), not how
+  many, and of a key whose
+  agents' SSH agents stop offering it, those a share let sign (one of
+  its public key alone never did); a key imported again from the same
+  item may keep the lead's SSH agent offering it, which is said, hedged
+  ("another “Sam's key” imported from the same place" where the two
+  have one title, as importing
+  again gives them; of two or more, none named; the app sees no key to
+  tell: the other may hold the key as it was
+  then, or another since); what it was imported from is "left as it
+  is", not "the copy in Olo Passwords" (it may be 1Password's, or gone:
+  `vault_tab::removal_said`, worked out as the question is drawn);
+  a revoke says this share ends, and with the agent's only share of the
+  item that it stops signing; where the app sees another that gives the
+  key, that it signs on by that one (`kept_by_another_share`); and only
+  where it has another share of the item that doesn't by the fields the
+  app sees, that it stops unless that one gives the key too (the daemon
+  offers whatever field holds a key, which the app can't see). The
+  revoke's words are worked out as it is drawn, from the vault as it is
+  then (a share made while it was open went unsaid), and every share
+  the vault lists counts, whatever this computer's clock says: the
+  daemon lists those in force by the host's (judged by this one's, a
+  share the host still honoured was said to have ended); to a share of
+  the lead's (an agent made lead since) it says the lead has every
+  item. A live test that needs the account signed in, as a
+  person is, signs it in from a service of its own (`systemd-run
+  runuser -l`): `runuser -l` run from the test's SSH session stays in
+  that session, and logind gives the account none; it waits for the
+  sign-in to be in a session of the account's, not for the folder, which
+  can be one left from when it lingered, and knows the sign-in by the
+  PID it writes as it starts (`systemd-run --expand-environment=no`:
+  the service manager turns a command line's `$$` into `$`).
 - **The daemon a host gets is the one the app carries**
   (`crates/armadad-carried`), built static for x86_64 and arm64 (musl,
   its C compiled by zig, as Olo's helper for hosts is): it runs on any
@@ -37930,24 +38291,112 @@ in it is a fixture, a demo or a painted stand-in):
   `screens.rs`). A host's screens are Olo's real Agent Screens. The app
   puts Olo's helper for hosts under the account (`crates/rex-link-carried`
   carries the one build of it for Rex and for Armada), follows `screen
-  follow` for the list, and shows a screen with the shared `ScreenPane`
-  over a `StreamOpener` of its own (a command of the helper's on the host
-  a stream). The daemon runs the host's `olo-screen`, keeps whose a screen
-  is, gives one runtime folder to `olo-screen` and to every agent, and
-  types a shared password with `olo-screen type NAME --stdin`.
+  follow` for the account's own, and shows a screen with the shared
+  `ScreenPane` over a `StreamOpener` of its own (a command of the
+  helper's on the host a stream). **An agent's screens run in its
+  sandbox** (`NAME@RUN`): started by the agent, or by the daemon for it
+  (`ScreenCreate` with an agent), through the sandbox's supervisor
+  (below); the daemon lists them with the agent's own `olo-screen list`,
+  watches each run's `olo-screens` folder (inotify, `IN_DONT_FOLLOW`) and
+  pushes `ScreensUpdated`, which the app merges into the tab
+  (`ScreensTab::screens_listed`). The app views one through
+  `olo-armadad screen-relay RUN HELPER ARGS`: it asks the daemon's
+  socket `SCREEN RUN HELPER [args]`, the daemon checks it all and
+  answers `OK` (or `ERR why`), then hands the connection to the
+  sandbox's supervisor, which runs the helper's `screen ARGS` inside on
+  it (`Supervisor::attach`, the descriptor passed with `SCM_RIGHTS`).
+  A one-shot command (Stop, Delete, Rename: the pane's `run_command`)
+  is relayed `--once` (`SCREEN-ONCE`): the supervisor runs it to its end
+  on a thread of its own and writes how it went on the connection, one
+  `SuperviseAnswer` line, and the relay ends as the helper did, its
+  exit and its errors (an attached stream has neither: a refused Stop
+  read as done). The pane checks a screen's name against its opener
+  (`StreamOpener::valid_name`), which takes `NAME@RUN` for Armada's.
+  After Set Up Agent Screens the app asks the helper's `--protocol`
+  again: what it can do (Take Control's `control-lock`) follows Olo's
+  release being there. The app follows each running agent's screens
+  as it follows the account's (`screens_follow_agents`: one `screen
+  follow` through the relay a run, stopped when the run is no longer
+  listed), for what the daemon's listing doesn't say: when each was
+  last used and its actions, whether it is controlled and by whom. A
+  Stop or Delete says the last use it saw and the helper refuses one
+  that is older; with none told, every Stop of an agent's screen was
+  refused as stale. Inside a sandbox root's folders (`/`, `/run`,
+  `/var`) are owned by the overflow uid (the namespace maps only the
+  account's), so the helper and `olo-screen` take that owner as root's
+  when checking the folders above their scratch and records, but only
+  where root isn't mapped (`root_unmapped_owner`: `/proc/self/uid_map`
+  has no line for uid 0) and only on the system's own folders (`/run`,
+  `/run/user`, `/var`, `/var/tmp`, `/tmp`, `/home`, `/var/home`): every
+  other host user's folder has that owner there too. A folder anyone
+  may write is refused all the same.
+  The helper is under `~/.local/share/olo`, which no sandbox can change.
+  A screen is its agent's from its start: one of the account's is never
+  given to an agent (it would run outside every sandbox), and a
+  password is typed with `olo-screen type NAME --stdin`, in the
+  sandbox for an agent's.
 - **Vault, Providers** (`vault_tab.rs`, `providers.rs`): kit tables; the
   host's Token Pool is installed, managed and signed in to from the app
   (`olo_pool_ui::remote`, shared with Rex). The vault is the **Lead
   Vault** wherever it is named, its items listed by name, a kind said
-  one way ("API credential", `kind_said`). Side by side, the passwords'
-  table has 54 % of the tab and the shares' 46 %. **A name has its
+  one way ("API credential", `kind_said`). **The lead has every item**,
+  whether a person is connected or not; a subagent has what is shared
+  with it (a grant, its fields, its expiry), asked again at every read,
+  fill and signature, so a revoke holds at once. **An SSH key in the
+  vault signs and is never read** (`vault_keys.rs`): the agent's SSH
+  agent offers the keys it may use (the lead all of its tree's; another
+  agent those shared with it; a terminal those shared with it, after its
+  typist's) and the daemon signs with them (`olo-ssh-sign`, Passwords'
+  reader and signer, shared); a read gives its public key
+  (`private_key_public`). Each signature is in the audit log. Share is
+  off, with the reason in its tip, where the tree has no agent but its
+  lead. An item's menu takes back each of its shares ("Revoke Share
+  with NAME", and what it gives and its time left where one agent has
+  two, when it was made too where those are the same): a window
+  too short for the shares' table, and so for its Revoke Share, had no
+  way to. Fill Password… (the Screens tab) puts its sheet where the
+  screens' list was, beside the screen it types into where the list
+  would be (620 points of tab); elsewhere beside it or under it,
+  whichever draws the screen larger (`olo_screen_pane::fit_scale_in`;
+  by a fixed width for beside, a tab 480 wide had the screen under it
+  60 points high, where beside it was twice that). Under it, the list
+  is gone, the sheet's height measured as what it says wraps
+  (`ArmadaApp::fill_sheet_height`), and the pane told the room it
+  leaves; meanwhile, cramped, the pane shows the screen alone. The foot
+  gives way while the sheet is open (unless it has something to say).
+  The sheet types into the screen it was opened for, on the connection
+  it was opened on: another screen selected in its place, by a person
+  or as the first's run ended, or another connection, puts it away and
+  lets go of what it asked (`ArmadaApp::close_fill_sheet`; moved to the
+  screen shown, it typed into the one that took the first's place). It
+  asks the host again as the vault changes, one read at a time and one
+  more after it however many pushes came (`fill_out`, `fill_again`), and
+  what it offers is worked out once as each answer comes, nothing
+  before the first (`fill_offered`; asked again as the first of the
+  agent's shares in it ends, `Msg::FillShareEnded`, its answer alone
+  having offered a login whose share had ended; an agent's shares gathered by item in `items_shared`:
+  looked for at each use, a redraw filtered a vault of a thousand items
+  five times over); Type It looks the choice up in that same answer (it
+  was looked up after the sheet was put away, and a screen of another
+  tree had nothing). Where the item or field chosen has gone, the menu
+  empty or not, the sheet says so, naming
+  it, in the failure's ink as readable on the sheet's own lifted fill
+  (`sheet_fill`), and what to do; the Field menu keeps the width of
+  every field it may come to show. Side by side, the passwords'
+  table has 54 % of the tab and the shares' 46 %, but where the shares'
+  names ask more, they take what the passwords' table doesn't ask for
+  (its titles, to 200 points, its kinds and its Agents column: a share's
+  name says its fields too, and "Stagin… (username)" was cut beside a
+  table with room to spare). **A name has its
   column's room first** (to 200 points), then the kind up to the longest
   kind listed, cut before the name is; the shares' "Agent" column is as
   wide as the longest agent shared with, "Lasts" as "Until revoked", and
-  the item's name has the rest. Those two widths are worked out when the
-  vault changes (`ArmadaApp::vault_changed`, which also puts the items
-  by name), never at a drawing: the tab is drawn at every push from the
-  host. An item just imported is selected where it stands and brought
+  the item's name has the rest, its title giving way before what tells
+  the share apart (`Cell::text_keeping`). Those widths are worked out
+  when the vault changes (`ArmadaApp::vault_changed`, which also puts
+  the items by name), never at a drawing: the tab is drawn at every
+  push from the host. The passwords' last column, "Agents", counts the
+  agents an item is shared with, each once. An item just imported is selected where it stands and brought
   into view (`VaultPane::show_selected`, `ListModel::reveal`).
 - **Import to Lead Vault** (`vault_import_dialog.rs`) lists the person's
   own store through `op` (Olo Passwords', or 1Password's). **The store

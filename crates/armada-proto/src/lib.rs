@@ -5,6 +5,8 @@
 //! cross-platform `olo-armada` desktop client share exact types.
 
 pub mod events;
+pub mod fds;
+pub mod keys;
 pub mod op_cli;
 pub mod state;
 pub mod types;
@@ -31,8 +33,9 @@ pub const TERMINAL_ROLE: &str = "terminal";
 /// Default socket filename inside the daemon state directory.
 pub const SOCKET_NAME: &str = "armadad.sock";
 
-/// Environment variables exported into spawned agents (hints only — `oa` always
-/// cross-checks caller identity against the live harness session in `olo-armadad`).
+/// Environment variables exported into spawned agents. `OLO_ARMADA_SOCK` is the agent's
+/// own socket, which is what the daemon knows it by; the others are for what it runs to
+/// read, never believed by the daemon.
 pub const ENV_SOCK: &str = "OLO_ARMADA_SOCK";
 pub const ENV_TREE: &str = "OLO_ARMADA_TREE";
 pub const ENV_AGENT: &str = "OLO_ARMADA_AGENT";

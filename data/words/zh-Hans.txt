@@ -988,8 +988,14 @@ Allow This Terminal lets it add and change items without asking until Passwords 
 Allow it on the phone
 在手机上允许
 
-Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Olo Rex Client.
-允许“{}”上的程序使用您的 SSH 密钥登录吗？该主机上的终端正通过 Olo Rex Client 发出此请求。
+Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
+允许“{}”上的程序使用您的 SSH 密钥登录吗？该主机上的终端正通过 {} 发出此请求。
+
+Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
+允许您在“{}”上输入的终端使用您的 SSH 密钥登录吗？该主机上的终端“{}”正通过 {} 从 {} 发出此请求。
+
+Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}.
+允许您在“{}”上输入的终端使用您的 SSH 密钥登录吗？该主机上的终端“{}”正通过 {} 发出此请求。
 
 Allow {} to add an item to {}?
 允许{}在{}中创建项目吗？
@@ -8638,7 +8644,7 @@ Olo 语言：
 Olo’s module checks the kernel as it loads, and it stayed out of this one. Olo Doctor says why.
 Olo 的模块在载入时会检查内核，这次它没有进入此内核。Olo Doctor 会说明原因。
 
-Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
+Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 之后 Olo 自带应用即可用这些密钥登录，直到 Passwords 锁定或最后一次使用后 10 分钟。密钥本身仍留在本机。
 
 Olo’s phone service isn’t running.
@@ -9760,7 +9766,7 @@ Programs Using the Network
 Programs Using the {}
 使用{}的程序
 
-Programs on that host can then use them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
+Programs on that host can then use them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 之后该主机上的程序即可使用这些密钥，直到 Passwords 锁定或最后一次使用后 10 分钟。密钥本身仍留在本机。
 
 Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
@@ -13179,6 +13185,9 @@ This will {}.
 
 Those in the Background list use only spare memory. When memory runs short, they give it up first and slow down.
 “背景”列表中的这些程序只使用空闲内存。内存不足时，它们会最先让出内存，并且变慢。
+
+Those terminals can then use your keys until Passwords locks, or until 10 minutes after their last use. The keys themselves stay on this computer.
+之后，这些终端可以使用你的密钥，直到 Passwords 锁定或最后一次使用后 10 分钟。密钥本身留在这台电脑上。
 
 Threads
 线程

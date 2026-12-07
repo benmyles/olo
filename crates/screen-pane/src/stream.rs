@@ -561,6 +561,20 @@ pub trait StreamOpener: Send + Sync {
     fn clear_history_guarded(&self, _name: &str, _expected_started: Option<u64>, _expected_last_used: Option<u64>) -> Option<Result<(), String>> {
         None
     }
+
+    /// Whether `name` can name one of this opener's screens: checked before anything of
+    /// the screen's is asked of it. A host names its screens as [`screens::valid_name`]
+    /// says; an opener whose screens are named otherwise (Armada's `NAME@RUN`, a screen in
+    /// an agent's sandbox) says so here, and its commands check those names themselves.
+    fn valid_name(&self, name: &str) -> bool {
+        screens::valid_name(name)
+    }
+}
+
+/// The name checked against what its opener takes (letters, digits, `-` and `_`, unless
+/// the opener says otherwise), refused in the words every name check says.
+fn require_valid_name(opener: &dyn StreamOpener, name: &str) -> Result<(), String> {
+    if opener.valid_name(name) { Ok(()) } else { Err(format!("{name:?} can't name a screen (letters, digits, - and _)")) }
 }
 
 /// Reconnect backoff schedule used by [`StreamScreenSource`] when a live or
@@ -987,7 +1001,7 @@ impl StreamScreenSource {
     }
 
     fn run_checked(&self, args: &[String]) -> Result<CommandOutput, String> {
-        screens::require_valid_name(&self.id.name)?;
+        require_valid_name(&*self.opener, &self.id.name)?;
         let out = self.opener.run_command(args, Arc::new(AtomicBool::new(false)))?;
         if out.success() { Ok(out) } else { Err(out.error_words()) }
     }
@@ -999,7 +1013,7 @@ impl StreamScreenSource {
     /// latest-wins scrubbing or another concurrent screenshot) and by
     /// `frame_at` when no persistent history follower is active.
     fn frame_at_oneshot(&self, at_ms: u64, cancel: &ExportCancel) -> Result<Option<(u64, Frame)>, String> {
-        screens::require_valid_name(&self.id.name)?;
+        require_valid_name(&*self.opener, &self.id.name)?;
         if cancel.is_cancelled() {
             return Err("cancelled".into());
         }
@@ -1587,7 +1601,7 @@ fn run_session(
     ctrl: Arc<StreamControl>,
 ) {
     let _guard = ThreadGuard::enter(ctrl.clone());
-    if let Err(msg) = screens::require_valid_name(&name) {
+    if let Err(msg) = require_valid_name(&*opener, &name) {
         ctrl.push_event(LiveEvent::Failed(msg.clone()));
         ctrl.push_event(LiveEvent::Status(LiveStatus::Disconnected(msg)));
         retire_live_session(&source_active, &ctrl);
@@ -2337,7 +2351,7 @@ fn run_history_session(
     on_event: Box<dyn Fn(HistoryEvent) + Send + Sync>,
 ) {
     let _guard = HistThreadGuard::enter(ctrl.clone());
-    if let Err(msg) = screens::require_valid_name(&name) {
+    if let Err(msg) = require_valid_name(&*opener, &name) {
         {
             let mut f = ctrl.frame.lock().unwrap_or_else(|e| e.into_inner());
             f.in_flight = None;
@@ -3315,7 +3329,7 @@ impl ScreenSource for StreamScreenSource {
     }
 
     fn export_video_cancellable(&self, actions: Option<&[usize]>, zoom: usize, out: &Path, cancel: &ExportCancel, progress: &mut dyn FnMut(f32) -> bool) -> Result<export::Made, String> {
-        screens::require_valid_name(&self.id.name)?;
+        require_valid_name(&*self.opener, &self.id.name)?;
         if cancel.is_cancelled() {
             return Err("cancelled".into());
         }
@@ -3513,7 +3527,7 @@ impl ScreenSource for StreamScreenSource {
     }
 
     fn stop_if_expected(&self, expected_started: Option<u64>, expected_last_used: Option<u64>) -> Result<(), String> {
-        screens::require_valid_name(&self.id.name)?;
+        require_valid_name(&*self.opener, &self.id.name)?;
         // Astra #1: prefer the host service's live protocol-checked guarded stop
         // path when the opener provides it (so reconnecting to an older helper
         // under the same host instance can never dispatch an unhonored guard).
@@ -3560,7 +3574,7 @@ impl ScreenSource for StreamScreenSource {
     }
 
     fn clear_history_expected(&self, expected_started: Option<u64>, expected_last_used: Option<u64>) -> Result<(), String> {
-        screens::require_valid_name(&self.id.name)?;
+        require_valid_name(&*self.opener, &self.id.name)?;
         // Astra #1: prefer the host service's live protocol-checked guarded clear.
         if let Some(res) = self.opener.clear_history_guarded(&self.id.name, expected_started, expected_last_used) {
             res?;
@@ -3678,6 +3692,7 @@ mod tests {
             disconnected_at_ms: None,
             actions: None,
             controlled: false,
+            owner: None,
             capabilities: PaneCapabilities::remote_with_control(),
         }
     }

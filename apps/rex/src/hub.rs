@@ -9236,7 +9236,7 @@ impl RexHubInner {
                     target.host,
                     target.port.filter(|port| *port != 22).map(|port| format!(":{port}")).unwrap_or_default()
                 );
-                let origin = olo_keychain::SshOrigin { host: label, address };
+                let origin = olo_keychain::SshOrigin { host: label, address, terminal: None };
                 // (What Passwords answers the host's asking for the keys is
                 // kept on the host and said: how many it was offered, or why
                 // none — gated on the same host instance and control connection.)

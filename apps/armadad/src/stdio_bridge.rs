@@ -11,14 +11,115 @@
 //! - `--mode push`: subscribes to the local daemon's live `ServerPush` stream
 //!   and writes newline-delimited `ServerPush` JSON to stdout until EOF.
 
-use std::io::{self, BufRead, Write};
+use std::io::{self, Write};
 use std::path::PathBuf;
 
 use olo_armada_proto::{AuthLevel, RpcEnvelope, RpcReply, UserIdentity};
 
 use crate::server::{unix_rpc, unix_subscribe_push};
 
-pub fn run_stdio_bridge(sock_path: PathBuf, mode: &str, user_handle: String, user_email: String, display_name: String, key_fingerprint: Option<String>) -> Result<(), String> {
+/// The app run's keys channel (`--mode keys --writer ID`): the daemon's lines out, the
+/// app's answers in, till either ends.
+fn keys_channel(sock_path: &std::path::Path, writer: &str) -> Result<(), String> {
+    if !olo_armada_proto::keys::writer_ok(writer) {
+        return Err("no writer id for the keys channel".into());
+    }
+    let mut daemon = std::os::unix::net::UnixStream::connect(sock_path).map_err(|e| format!("cannot reach the daemon at {}: {e}", sock_path.display()))?;
+    daemon.write_all(format!("{} {writer}\n", olo_armada_proto::keys::KEYS_HEADER).as_bytes()).map_err(|e| e.to_string())?;
+    relay(daemon)
+}
+
+/// `olo-armadad screen-relay [--once] RUN HELPER-ID ARGS...`: a command of Olo's helper on
+/// an agent's screens, run in its sandbox by the daemon, its input and output this one's;
+/// `once`, run to its end, ending as it ended (its exit code; what it said on its output
+/// and errors, on this one's), as a command run on the host itself would. The exit code.
+pub fn screen_relay(sock_path: &std::path::Path, run: &str, helper: &str, args: &[String], once: bool) -> Result<i32, String> {
+    use olo_armada_core::endpoints::{SCREEN_HEADER, SCREEN_ONCE_HEADER};
+    let mut daemon = std::os::unix::net::UnixStream::connect(sock_path).map_err(|e| format!("cannot reach the daemon at {}: {e}", sock_path.display()))?;
+    let args = serde_json::to_string(args).map_err(|e| e.to_string())?;
+    let header = if once { SCREEN_ONCE_HEADER } else { SCREEN_HEADER };
+    // (Asking and being answered within the time too: the daemon's exchange with the
+    // sandbox is bounded, and a relay waited on its first line with no end.)
+    let _ = daemon.set_write_timeout(Some(std::time::Duration::from_secs(30)));
+    let _ = daemon.set_read_timeout(Some(std::time::Duration::from_secs(30)));
+    daemon.write_all(format!("{header} {run} {helper} {args}\n").as_bytes()).map_err(|e| e.to_string())?;
+    // (Its answer read a byte at a time: what comes after it is the helper's.)
+    let mut answer = Vec::new();
+    let mut byte = [0u8; 1];
+    while answer.len() < 4096 {
+        match std::io::Read::read(&mut daemon, &mut byte) {
+            Ok(1) if byte[0] == b'\n' => break,
+            Ok(1) => answer.push(byte[0]),
+            _ => return Err("the daemon didn’t answer".into()),
+        }
+    }
+    let answer = String::from_utf8_lossy(&answer).into_owned();
+    if answer != "OK" {
+        return Err(answer.strip_prefix("ERR ").unwrap_or(&answer).to_owned());
+    }
+    if !once {
+        // (A stream as long as its screen is followed: no time on it.)
+        let _ = daemon.set_read_timeout(None);
+        let _ = daemon.set_write_timeout(None);
+        return relay(daemon).map(|()| 0);
+    }
+    // (One line, how it went: the supervisor keeps 4 MiB of each of what it says, so it is
+    // no longer than that, escaped; and within the two minutes the command is given, with
+    // room for its answer to come, never waited on past that.)
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(135);
+    let mut said = Vec::new();
+    let mut buf = [0u8; 64 * 1024];
+    while !said.contains(&b'\n') && said.len() < 32 * 1024 * 1024 {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        if left.is_zero() || daemon.set_read_timeout(Some(left)).is_err() {
+            return Err("the agent’s sandbox didn’t say in time how the command ended".into());
+        }
+        match std::io::Read::read(&mut daemon, &mut buf) {
+            Ok(0) => break,
+            Ok(n) => said.extend_from_slice(&buf[..n]),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => return Err("the agent’s sandbox didn’t say in time how the command ended".into()),
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    let line = said.split(|b| *b == b'\n').next().unwrap_or_default();
+    let ended: olo_armada_pty::SuperviseAnswer = serde_json::from_slice(line).map_err(|_| "the agent’s sandbox didn’t say how the command ended".to_owned())?;
+    let _ = io::stdout().lock().write_all(ended.stdout.as_bytes());
+    let _ = io::stderr().lock().write_all(ended.stderr.as_bytes());
+    // (-1: it couldn't be run, or ran out of time; what it said says which.)
+    Ok(if (0..=255).contains(&ended.code) { ended.code } else { 1 })
+}
+
+/// This program's input to `daemon`, and what it says to this program's output, till
+/// either ends.
+fn relay(mut daemon: std::os::unix::net::UnixStream) -> Result<(), String> {
+    use std::io::Read as _;
+    let mut to_daemon = daemon.try_clone().map_err(|e| e.to_string())?;
+    let answers = std::thread::spawn(move || {
+        let mut input = io::stdin().lock();
+        let mut buf = [0u8; 16 * 1024];
+        while let Ok(n) = input.read(&mut buf) {
+            if n == 0 || to_daemon.write_all(&buf[..n]).is_err() {
+                break;
+            }
+        }
+        // (Only what goes to it ends: what the helper says after its input ends, as a
+        // command given none says all it says then, still comes.)
+        let _ = to_daemon.shutdown(std::net::Shutdown::Write);
+    });
+    let mut out = io::stdout().lock();
+    let mut buf = [0u8; 16 * 1024];
+    while let Ok(n) = daemon.read(&mut buf) {
+        if n == 0 || out.write_all(&buf[..n]).is_err() || out.flush().is_err() {
+            break;
+        }
+    }
+    let _ = daemon.shutdown(std::net::Shutdown::Both);
+    drop(answers);
+    Ok(())
+}
+
+pub fn run_stdio_bridge(sock_path: PathBuf, mode: &str, user_handle: String, user_email: String, display_name: String, key_fingerprint: Option<String>, writer: Option<String>) -> Result<(), String> {
     let env_fp = std::env::var("OLO_ARMADA_KEY_FP").ok().filter(|s| !s.is_empty());
     let auth_level = match key_fingerprint.or(env_fp) {
         Some(fp) => AuthLevel::VerifiedKey { fingerprint: fp },
@@ -44,8 +145,11 @@ pub fn run_stdio_bridge(sock_path: PathBuf, mode: &str, user_handle: String, use
             let stdin = io::stdin();
             let stdout = io::stdout();
             let mut out = stdout.lock();
-            for line_res in stdin.lock().lines() {
-                let Ok(line) = line_res else { break };
+            let mut input = stdin.lock();
+            // (Each request as long as the daemon takes, and no longer: read whole, one with no
+            // end grew this bridge with whatever was sent.)
+            while let Some(line) = olo_armada_core::endpoints::read_line_bounded(&mut input, olo_armada_core::endpoints::MAX_REQUEST_LINE) {
+                let line = String::from_utf8_lossy(&line);
                 let trimmed = line.trim();
                 if trimmed.is_empty() {
                     continue;
@@ -65,6 +169,7 @@ pub fn run_stdio_bridge(sock_path: PathBuf, mode: &str, user_handle: String, use
             }
             Ok(())
         }
-        other => Err(format!("unknown stdio-bridge mode `{other}` (expected `rpc` or `push`)")),
+        "keys" => keys_channel(&sock_path, writer.as_deref().unwrap_or_default()),
+        other => Err(format!("unknown stdio-bridge mode `{other}` (expected `rpc`, `push` or `keys`)")),
     }
 }

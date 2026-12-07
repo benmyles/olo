@@ -377,7 +377,7 @@ pub struct PoolStatus {
 /// One of the host's Agent Screens (a real, headless Olo session there), as the daemon
 /// tells of it: `screen_id` is the screen's name on the host (what `olo-screen` takes),
 /// `name` its title where it has one, and `assigned_agent` whose it is.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemoteScreenInfo {
     pub screen_id: String,
     pub name: String,
@@ -392,6 +392,17 @@ pub struct RemoteScreenInfo {
     #[serde(default)]
     pub pid: Option<u32>,
     pub created_at: i64,
+    /// An agent's screen runs in its sandbox, kept in the agent's runtime folder (this) and
+    /// its pictures in a state folder of its own (`XDG_STATE_HOME`, this): what the viewer
+    /// on the host is run with to find it. None: one of the account's own.
+    #[serde(default)]
+    pub runtime: Option<String>,
+    #[serde(default)]
+    pub state_home: Option<String>,
+    /// The tree of the agent it is for (its `assigned_agent` is a handle of that tree's):
+    /// None for one of the account's own, or from a daemon from before it was said.
+    #[serde(default)]
+    pub tree_id: Option<String>,
 }
 
 /// Host Antigravity (`agy`) direct sign-in status (outside Token Pool; never exposes raw OAuth tokens).
@@ -477,6 +488,14 @@ fn default_secret_true() -> bool {
     true
 }
 
+/// (A field's value is wiped from memory as it is let go of: unsealed, read or filled, a
+/// secret is in no freed memory after.)
+impl Drop for VaultFieldPayload {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.value);
+    }
+}
+
 /// Safe metadata summary of an item stored in a tree's Lead Vault (never includes secret values).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VaultItemSummary {
@@ -495,6 +514,7 @@ pub struct VaultItemSummary {
     pub created_by: String,
     pub created_at: i64,
     pub updated_at: i64,
+    /// How many agents it is shared with now (each once, however many shares it has).
     #[serde(default)]
     pub active_grants: usize,
 }

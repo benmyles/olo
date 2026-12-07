@@ -7374,6 +7374,7 @@ dependencies = [
 name = "olo-armada-core"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "chacha20poly1305",
  "getrandom 0.3.4",
  "image",
@@ -7381,6 +7382,7 @@ dependencies = [
  "olo-agent-screen",
  "olo-armada-proto",
  "olo-armada-pty",
+ "olo-ssh-sign",
  "olo-sync",
  "rusqlite",
  "serde",
@@ -7395,10 +7397,12 @@ dependencies = [
 name = "olo-armada-proto"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -7419,6 +7423,7 @@ dependencies = [
 name = "olo-armadad"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.3.4",
  "libc",
  "olo-armada-core",
  "olo-armada-proto",
@@ -8475,6 +8480,7 @@ dependencies = [
  "olo-onepassword",
  "olo-pqc",
  "olo-protocol",
+ "olo-ssh-sign",
  "olo-system",
  "olo-theme",
  "olo-xdg",
@@ -9117,6 +9123,21 @@ dependencies = [
  "serde",
  "serde_json",
  "tracing",
+]
+
+[[package]]
+name = "olo-ssh-sign"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "olo-pqc",
+ "p256",
+ "p384",
+ "p521",
+ "rsa",
+ "signature",
+ "ssh-key",
+ "zeroize",
 ]
 
 [[package]]

@@ -390,11 +390,37 @@ fn direct_c_name(name: &str) -> std::io::Result<std::ffi::CString> {
     std::ffi::CString::new(name).map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "NUL in filename"))
 }
 
+/// Whether a folder owned by `owner` is the host's root's as a user namespace that maps no
+/// root shows it: the kernel's overflow user (65534 unless set otherwise). An Armada
+/// agent's sandbox maps only the account's own user, so every folder of root's there has
+/// that owner, and no process in the namespace can be it. Anywhere root is mapped it is a
+/// user like any other. Only the system's own folders are taken so: every other host
+/// user's folder has that owner there too. (Kept in step with olo-rex-link's
+/// `root_unmapped_owner`.)
+fn direct_root_unmapped_owner(path: &std::path::Path, owner: u32) -> bool {
+    const SYSTEM_FOLDERS: [&str; 7] = ["/run", "/run/user", "/var", "/var/tmp", "/tmp", "/home", "/var/home"];
+    if !SYSTEM_FOLDERS.iter().any(|f| path == std::path::Path::new(f)) {
+        return false;
+    }
+    static UNMAPPED: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
+    let unmapped = UNMAPPED.get_or_init(|| {
+        // (`INSIDE OUTSIDE COUNT` a line: root is mapped when a range inside starts at 0.)
+        let map = std::fs::read_to_string("/proc/self/uid_map").ok()?;
+        if map.lines().any(|l| l.split_whitespace().next() == Some("0")) {
+            return None;
+        }
+        Some(std::fs::read_to_string("/proc/sys/kernel/overflowuid").ok().and_then(|n| n.trim().parse().ok()).unwrap_or(65534))
+    });
+    *unmapped == Some(owner)
+}
+
 /// Verify that every existing resolved ancestor of `dir` is either root-owned
 /// without world/group write (unless sticky) or owned by our UID without world
 /// write — allowing standard Linux symlink ancestors like `/home -> /var/home`
 /// and `/var/run -> /run` while rejecting other-UID or world-writable ancestors
 /// (Astra #20 / Neon #5, matching `apps/rex/src/screens_sock.rs::verify_safe_ancestors`).
+/// Root's folders are root's as an agent's sandbox shows them too
+/// ([`direct_root_unmapped_owner`]).
 fn direct_verify_safe_ancestors(dir: &std::path::Path, uid: libc::uid_t) -> std::io::Result<()> {
     use std::os::unix::fs::MetadataExt as _;
     let mut anc = dir.parent();
@@ -409,7 +435,7 @@ fn direct_verify_safe_ancestors(dir: &std::path::Path, uid: libc::uid_t) -> std:
                 }
                 let mode = meta.mode();
                 let auid = meta.uid();
-                let safe_root = auid == 0 && ((mode & 0o022) == 0 || (mode & libc::S_ISVTX) != 0);
+                let safe_root = (auid == 0 || direct_root_unmapped_owner(p, auid)) && ((mode & 0o022) == 0 || (mode & libc::S_ISVTX) != 0);
                 let safe_self = auid == uid && (mode & 0o002) == 0;
                 if !safe_root && !safe_self {
                     return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, format!("unsafe ancestor directory {}", p.display())));
@@ -461,8 +487,10 @@ fn direct_open_verified_owned_dir(dir: &std::path::Path, create_if_missing: bool
         }
         unsafe { OwnedFd::from_raw_fd(raw) }
     };
+    let mut at = std::path::PathBuf::from("/");
     for comp in canon_parent.components() {
         let std::path::Component::Normal(seg) = comp else { continue };
+        at.push(seg);
         let seg_str = seg.to_str().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "non-utf8 path component"))?;
         let cseg = direct_c_name(seg_str)?;
         let raw = unsafe { libc::openat(cur_fd.as_raw_fd(), cseg.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
@@ -474,7 +502,7 @@ fn direct_open_verified_owned_dir(dir: &std::path::Path, create_if_missing: bool
         if unsafe { libc::fstat(next_fd.as_raw_fd(), &mut st) } != 0 {
             return Err(std::io::Error::last_os_error());
         }
-        let safe_root = st.st_uid == 0 && ((st.st_mode & 0o022) == 0 || (st.st_mode & libc::S_ISVTX) != 0);
+        let safe_root = (st.st_uid == 0 || direct_root_unmapped_owner(&at, st.st_uid)) && ((st.st_mode & 0o022) == 0 || (st.st_mode & libc::S_ISVTX) != 0);
         let safe_self = st.st_uid == uid && (st.st_mode & 0o002) == 0;
         if (st.st_mode & libc::S_IFMT) != libc::S_IFDIR || (!safe_root && !safe_self) {
             return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, format!("unsafe ancestor component {seg_str:?}")));
@@ -3669,6 +3697,59 @@ mod tests {
         assert_eq!(v["started"], 1_750_000_123u64);
         assert_eq!(v["went"].as_array().map(Vec::len), Some(1));
         assert_eq!(v["stayed"], json!([]));
+    }
+
+    const IN_SANDBOX: &str = "OLO_SCREEN_TEST_IN_SANDBOX";
+
+    /// In a user namespace that maps only the account's own user, as an Armada agent's
+    /// sandbox is (root's folders owned there by the overflow user), a screen started is
+    /// recorded as its starter's: every start there warned "couldn't update Rex owner
+    /// metadata … unsafe ancestor directory /run", and a stop couldn't clear the record.
+    /// (Run again in such a namespace; where one can't be made, it says so and passes.)
+    #[test]
+    fn a_screen_started_in_a_sandbox_whose_namespace_maps_only_its_user_is_recorded() {
+        let tmp = std::path::PathBuf::from(format!("/var/tmp/olo-screen-userns-test-{}", std::process::id()));
+        if std::env::var_os(IN_SANDBOX).is_some() {
+            let (rt_dir, state_root) = (tmp.join("rt"), tmp.join("state"));
+            std::fs::create_dir_all(&rt_dir).unwrap();
+            std::fs::create_dir_all(&state_root).unwrap();
+            let my_pid = std::process::id() as i32;
+            std::fs::write(rt_dir.join("qa.json"), format!(r#"{{"name":"qa","pid":{my_pid},"started":1750000100}}"#)).unwrap();
+            let started = ScreenGen { pid: my_pid, started: Some(1_750_000_100), start_ticks: proc_start_ticks_of(my_pid) };
+            let recorded = record_direct_cli_owner_with_env(&rt_dir, &state_root, "start", &args(&["qa"]), "qa", Some(started), Duration::from_millis(500), |_| None);
+            assert!(recorded.is_ok(), "the start wasn't recorded in the sandbox: {recorded:?}");
+            let stopped = record_direct_cli_owner_with_env(&rt_dir, &state_root, "stop", &args(&["qa"]), "qa", Some(started), Duration::from_millis(500), |_| None);
+            assert!(stopped.is_ok(), "the stop wasn't recorded in the sandbox: {stopped:?}");
+            return;
+        }
+        // SAFETY: a plain getter.
+        let uid = unsafe { libc::getuid() };
+        let uid_map = format!("{uid} {uid} 1");
+        let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+        cmd.args(["--exact", "tests::a_screen_started_in_a_sandbox_whose_namespace_maps_only_its_user_is_recorded", "--nocapture", "--test-threads", "1"]).env(IN_SANDBOX, "1");
+        // SAFETY: only system calls on memory made before the fork.
+        unsafe {
+            std::os::unix::process::CommandExt::pre_exec(&mut cmd, move || {
+                if libc::unshare(libc::CLONE_NEWUSER) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                let fd = libc::open(c"/proc/self/uid_map".as_ptr(), libc::O_WRONLY);
+                if fd < 0 || libc::write(fd, uid_map.as_ptr().cast(), uid_map.len()) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                libc::close(fd);
+                Ok(())
+            });
+        }
+        let out = cmd.output();
+        let _ = std::fs::remove_dir_all(&tmp);
+        match out {
+            Ok(out) => {
+                let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+                assert!(out.status.success() && said.contains("1 passed"), "in the namespace:\n{said}");
+            }
+            Err(e) => eprintln!("no user namespace of its own here ({e}): not tried"),
+        }
     }
 
     #[test]

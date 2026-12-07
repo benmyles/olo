@@ -21,6 +21,10 @@ pub struct StringView {
     wrap: bool,
     cut: bool,
     cut_words: bool,
+    /// Cut, set against its right edge ([`StringView::right`]), or centred
+    /// ([`StringView::centred`]).
+    right: bool,
+    centred: bool,
     size: f32,
     /// The size of the text it sits beside, whose baseline it's drawn on.
     beside: Option<f32>,
@@ -42,6 +46,8 @@ impl StringView {
             wrap: false,
             cut: false,
             cut_words: false,
+            right: false,
+            centred: false,
             size: style::PLAIN_SIZE,
             beside: None,
             line: None,
@@ -107,6 +113,23 @@ impl StringView {
     pub fn cut_words(mut self, on: bool) -> Self {
         self.cut = on;
         self.cut_words = on;
+        self
+    }
+
+    /// [`Self::cut`], set against its right edge rather than its left: a
+    /// status at the right end of a bar, which, cut short, still ends
+    /// where an uncut one would (left-aligned, a cut one stopped short of
+    /// the bar's margin).
+    pub fn right(mut self, on: bool) -> Self {
+        self.right = on;
+        self
+    }
+
+    /// [`Self::cut`], centred in its width: a title alone in a well. (In
+    /// a box that shrinks to what it holds, a cut one is given no width
+    /// and says only "…": give it the box's.)
+    pub fn centred(mut self, on: bool) -> Self {
+        self.centred = on;
         self
     }
 
@@ -176,17 +199,24 @@ impl IntoElement for StringView {
         let size = self.size;
         let said = !self.unlabelled;
         if self.cut {
-            let (text, dim, color, beside, words) = (self.text, self.dim, self.color, self.beside, self.cut_words);
-            let key = style::key((&text, dim, style::ink_key(color), size.to_bits(), self.bold, mono, beside.map(f32::to_bits), words));
+            let (text, dim, color, beside, words, right, centred) = (self.text, self.dim, self.color, self.beside, self.cut_words, self.right, self.centred);
+            let key = style::key((&text, dim, style::ink_key(color), size.to_bits(), self.bold, mono, beside.map(f32::to_bits), words, right, centred));
             return canvas(move |g, b| {
                 let p = theme::palette();
                 let ink = color.unwrap_or_else(|| if dim { style::secondary_text(&p) } else { style::c(p.panel_text) });
+                let (x, align) = if centred {
+                    (b.center().x, style::Align::Center)
+                } else if right {
+                    (b.right(), style::Align::Right)
+                } else {
+                    (b.left(), style::Align::Left)
+                };
                 // (On the line of what it's beside, cut or not: a cut
                 // status beside a title sat half a point off it.)
                 let r = match beside {
-                    Some(of) => style::label_on_baseline_fit(g, b.left(), style::baseline_at(g, b.center().y, of), style::Align::Left, text.clone(), size, font.clone(), ink, b.size.width),
-                    None if words => style::label_fit_words(g, b.left(), b.center().y, style::Align::Left, text.clone(), size, font.clone(), ink, b.size.width),
-                    None => style::label_fit(g, b.left(), b.center().y, style::Align::Left, text.clone(), size, font.clone(), ink, b.size.width),
+                    Some(of) => style::label_on_baseline_fit(g, x, style::baseline_at(g, b.center().y, of), align, text.clone(), size, font.clone(), ink, b.size.width),
+                    None if words => style::label_fit_words(g, x, b.center().y, align, text.clone(), size, font.clone(), ink, b.size.width),
+                    None => style::label_fit(g, x, b.center().y, align, text.clone(), size, font.clone(), ink, b.size.width),
                 };
                 if said {
                     g.agent(agent::Node::label(text.clone(), r));

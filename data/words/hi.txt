@@ -992,8 +992,14 @@ Allow This Terminal lets it add and change items without asking until Passwords 
 Allow it on the phone
 फ़ोन पर अनुमति दें
 
-Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Olo Rex Client.
-“{}” के प्रोग्राम को अपनी SSH कुंजियों से लॉगिन की अनुमति दें? वहाँ के एक टर्मिनल ने Olo Rex Client के ज़रिए यह अनुरोध किया है।
+Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
+“{}” के प्रोग्राम को अपनी SSH कुंजियों से लॉगिन की अनुमति दें? वहाँ के एक टर्मिनल ने {} के ज़रिए यह अनुरोध किया है।
+
+Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
+“{}” पर जिन टर्मिनलों में आप टाइप करते हैं, उन्हें अपनी SSH कुंजियों से लॉगिन की अनुमति दें? वहाँ के टर्मिनल “{}” ने {} के ज़रिए, {} से यह अनुरोध किया है।
+
+Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}.
+“{}” पर जिन टर्मिनलों में आप टाइप करते हैं, उन्हें अपनी SSH कुंजियों से लॉगिन की अनुमति दें? वहाँ के टर्मिनल “{}” ने {} के ज़रिए यह अनुरोध किया है।
 
 Allow {} to add an item to {}?
 {} को {} में एक आइटम बनाने दें?
@@ -8666,7 +8672,7 @@ Olo की भाषा:
 Olo’s module checks the kernel as it loads, and it stayed out of this one. Olo Doctor says why.
 Olo का मॉड्यूल लोड होते समय कर्नेल को जाँचता है, और वह इस कर्नेल से बाहर रहा। कारण Olo Doctor बताता है।
 
-Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
+Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 इसके बाद Olo के अपने ऐप उनसे लॉगिन कर सकते हैं—Passwords लॉक होने तक या आखिरी उपयोग के 10 मिनट बाद तक। कुंजियाँ यहीं रहती हैं।
 
 Olo’s phone service isn’t running.
@@ -9790,7 +9796,7 @@ Programs Using the Network
 Programs Using the {}
 {} इस्तेमाल कर रहे प्रोग्राम
 
-Programs on that host can then use them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
+Programs on that host can then use them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 इसके बाद उस होस्ट के प्रोग्राम उनका इस्तेमाल कर सकते हैं—Passwords लॉक होने तक या आखिरी उपयोग के 10 मिनट बाद तक। कुंजियाँ यहीं रहती हैं।
 
 Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
@@ -13213,6 +13219,9 @@ This will {}.
 
 Those in the Background list use only spare memory. When memory runs short, they give it up first and slow down.
 पृष्ठभूमि सूची वाले केवल खाली मेमोरी इस्तेमाल करते हैं। मेमोरी कम पड़ने पर वे सबसे पहले उसे छोड़ते हैं और धीमे हो जाते हैं।
+
+Those terminals can then use your keys until Passwords locks, or until 10 minutes after their last use. The keys themselves stay on this computer.
+तब वे टर्मिनल Passwords लॉक होने तक या आख़िरी उपयोग के 10 मिनट बाद तक आपकी कुंजियाँ इस्तेमाल कर सकेंगे। कुंजियाँ इसी कंप्यूटर पर रहती हैं।
 
 Threads
 थ्रेड

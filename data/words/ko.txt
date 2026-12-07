@@ -988,8 +988,14 @@ Allow This Terminal lets it add and change items without asking until Passwords 
 Allow it on the phone
 휴대전화에서 허용
 
-Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Olo Rex Client.
-‘{}’의 프로그램이 내 SSH 키로 로그인하도록 허용할까요? 그곳의 터미널이 Olo Rex Client를 통해 요청했습니다.
+Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
+‘{}’의 프로그램이 내 SSH 키로 로그인하도록 허용할까요? 그곳의 터미널이 {}를 통해 요청했습니다.
+
+Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
+‘{}’에서 내가 입력하는 터미널이 내 SSH 키로 로그인하도록 허용할까요? 그곳의 터미널 ‘{}’이(가) {}를 통해 {}에서 요청했습니다.
+
+Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}.
+‘{}’에서 내가 입력하는 터미널이 내 SSH 키로 로그인하도록 허용할까요? 그곳의 터미널 ‘{}’이(가) {}를 통해 요청했습니다.
 
 Allow {} to add an item to {}?
 {}에서 {}에 항목을 만들도록 허용할까요?
@@ -8638,7 +8644,7 @@ Olo 언어:
 Olo’s module checks the kernel as it loads, and it stayed out of this one. Olo Doctor says why.
 Olo 모듈은 로드될 때 커널을 확인하며, 이 커널에는 들어가지 않았습니다. 이유는 Olo Doctor가 알려 줍니다.
 
-Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
+Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 그러면 Passwords가 잠기거나 마지막 사용 후 10분이 지날 때까지 Olo 앱이 이 키로 로그인할 수 있습니다. 키 자체는 이 컴퓨터에 남습니다.
 
 Olo’s phone service isn’t running.
@@ -9760,7 +9766,7 @@ Programs Using the Network
 Programs Using the {}
 {} 사용 프로그램
 
-Programs on that host can then use them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
+Programs on that host can then use them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 그러면 Passwords가 잠기거나 마지막 사용 후 10분이 지날 때까지 그 호스트의 프로그램이 이 키를 사용할 수 있습니다. 키 자체는 이 컴퓨터에 남습니다.
 
 Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
@@ -13179,6 +13185,9 @@ This will {}.
 
 Those in the Background list use only spare memory. When memory runs short, they give it up first and slow down.
 배경 목록에 있는 것은 여유 메모리만 사용합니다. 메모리가 부족해지면 가장 먼저 메모리를 내놓고 느려집니다.
+
+Those terminals can then use your keys until Passwords locks, or until 10 minutes after their last use. The keys themselves stay on this computer.
+그러면 그 터미널은 Passwords가 잠기거나 마지막 사용 후 10분이 지날 때까지 내 키를 사용할 수 있습니다. 키 자체는 이 컴퓨터에 남습니다.
 
 Threads
 스레드

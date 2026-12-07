@@ -4,6 +4,50 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-07
+
+### Armada's Vault says which share is which
+
+*17:22* — Two shares of one login with one agent read “Staging login (username)” and “(password)”; the tables split by what each needs, and the Agents column counts agents.
+
+![Armada's Vault says which share is which](2026-12-07/172238-armada-s-vault-says-which-share-is-which.png)
+
+### Armada: the Lead Vault says who has what
+
+*13:46* — The lead has every item, connected or not; a subagent has what is shared with it. Each share has its own Revoke in the item's menu, told apart by its time left.
+
+![Armada: the Lead Vault says who has what](2026-12-07/134611-armada-the-lead-vault-says-who-has-what.png)
+
+### Armada: revoking a share says what the agent keeps
+
+*13:46* — The title says share of where the agent has another share of the item; the words say whether its SSH agent stops offering the key, hedged only where another share might still hold it.
+
+![Armada: revoking a share says what the agent keeps](2026-12-07/134611-armada-revoking-a-share-says-what-the-agent-keep.png)
+
+### Armada: the fill sheet names an item that has gone
+
+*13:46* — The sheet asks the host again as the vault changes; when the item chosen is removed, it says which, in error ink, and Type It waits for another.
+
+![Armada: the fill sheet names an item that has gone](2026-12-07/134610-armada-the-fill-sheet-names-an-item-that-has-gon.png)
+
+### Armada: Fill Password… beside the screen it types into
+
+*13:46* — The sheet takes the screens list's place, beside the screen or under it, whichever shows the screen larger, so the field that gets the password can be seen. Cramped, the pane shows the screen alone meanwhile.
+
+![Armada: Fill Password… beside the screen it types into](2026-12-07/134610-armada-fill-password-beside-the-screen-it-types-.png)
+
+### Armada: a host's terminal signs with the typist's keys
+
+*13:46* — ssh and git in a terminal on the host ask the desktop of whoever last typed in it: here ssh-add lists the person's key from Olo Passwords. With nobody typing, or no key, the request fails.
+
+![Armada: a host's terminal signs with the typist's keys](2026-12-07/134610-armada-a-host-s-terminal-signs-with-the-typist-s.png)
+
+### Passwords: a host's terminals ask for your SSH keys
+
+*13:46* — When ssh in a terminal on an Agent Armada host first needs a key, Olo Passwords asks once for that host, naming the terminal that asks. The keys stay on this computer; the terminals may use them until Passwords locks or ten minutes after their last use.
+
+![Passwords: a host's terminals ask for your SSH keys](2026-12-07/134609-passwords-a-host-s-terminals-ask-for-your-ssh-ke.png)
+
 ## 2026-12-05
 
 ### Olo Agent Armada: an Edit menu, and a terminal's keys

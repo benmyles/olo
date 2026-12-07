@@ -116,6 +116,12 @@ pub struct DaemonStatus {
     /// as old as that, and nothing is wrong.
     #[serde(default)]
     pub monitor_at_rest: bool,
+    /// Every agent view it tells, listed, pushed or answered, carries the time its agent was
+    /// saved at, each save later than every one before: of two views of one agent, the
+    /// later is the newer. (None from a daemon older than this field, whose pushes carried
+    /// the time the agent was read at: a client keeps what it was told last.)
+    #[serde(default)]
+    pub ordered_views: bool,
 }
 
 /// Caller context sent by `oa` or `olo-armada` on every request so the daemon
@@ -143,9 +149,50 @@ pub struct CallerContext {
     /// True when `peer_pid`/`peer_uid` were stamped by the daemon's Unix listener.
     #[serde(default)]
     pub verified_from_socket: bool,
-    /// Optional per-screen vault token supplied by `<screen_dir>/bin/op`.
+    /// Optional per-screen vault token supplied by `<screen_dir>/bin/op`. Never believed:
+    /// a screen's program asks through its agent's own socket.
     #[serde(default)]
     pub screen_token: Option<String>,
+    /// Who is asking, as the daemon's listener knows it by the socket the request came in
+    /// on: never read from a request (no client can say it), and nobody until a listener
+    /// sets it.
+    #[serde(skip)]
+    pub principal: Principal,
+    /// The presence its connection's last Hello made (the person, and when), which another
+    /// Hello on it replaces: set by the daemon's listener, never read from a request.
+    /// (Released after the reply was made, the reply listed the person replaced.)
+    #[serde(skip)]
+    pub hello_before: Option<(String, i64)>,
+}
+
+/// Who a request is from ([`CallerContext::principal`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Principal {
+    /// Not known: refused everything.
+    #[default]
+    Nobody,
+    /// A person: the daemon's own socket, from the daemon's own user namespace (an SSH
+    /// session's bridge, `oa` in a person's shell, the app on this computer).
+    Operator,
+    /// An agent, by its own socket: `agent_id` is its durable id, `spawn` the run of it
+    /// that socket was made for.
+    Agent { agent_id: String, spawn: u64 },
+}
+
+impl CallerContext {
+    /// A request of a person's, as the daemon's own socket takes it.
+    pub fn operator() -> Self {
+        Self { principal: Principal::Operator, ..Self::default() }
+    }
+
+    /// A request of agent `agent_id`'s, as its own socket takes it.
+    pub fn agent(agent_id: &str) -> Self {
+        Self { principal: Principal::Agent { agent_id: agent_id.to_owned(), spawn: 0 }, ..Self::default() }
+    }
+}
+
+fn typed_by_default() -> bool {
+    true
 }
 
 /// RPC request frame (`olo-armada` / `oa` → `olo-armadad`).
@@ -538,6 +585,15 @@ pub enum Request {
         writer: Option<String>,
         #[serde(default)]
         seq: u64,
+        /// Typed by the person (keys pressed, text pasted), so the terminal's SSH keys are
+        /// asked of their desktop from now on; false for what the app's terminal answers
+        /// of itself (a cursor report). An older app says nothing: typed.
+        #[serde(default = "typed_by_default")]
+        typed: bool,
+        /// The terminal it was typed at (its `pty_id`): refused where that terminal has
+        /// gone and another has the agent's name since. None: an older app's.
+        #[serde(default)]
+        pty_id: Option<String>,
     },
     PtyResize {
         tree_id: String,
@@ -659,6 +715,10 @@ pub enum Request {
         allowed_fields: Vec<String>,
         #[serde(default)]
         note: Option<String>,
+        /// The agent the person chose, by its id: refused where the name is another's now
+        /// (one pruned and made again while the sheet was open). None: whoever has the name.
+        #[serde(default)]
+        grantee_agent_id: Option<String>,
     },
     VaultRevoke {
         tree_id: String,

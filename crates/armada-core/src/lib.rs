@@ -4,11 +4,14 @@
 //! counted resource slots, remote Agent Screens, Token Pool management,
 //! privacy redaction, and multi-user profiles.
 
+pub mod agent_keys;
 pub mod agy_auth;
 pub mod db;
+pub mod endpoints;
 pub mod engine;
 pub mod harness;
 pub mod jobs;
+pub mod keys;
 pub mod pool;
 pub mod redact;
 pub mod screens;

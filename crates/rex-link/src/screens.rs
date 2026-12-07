@@ -565,11 +565,37 @@ fn uid_owned_dir_mode_safe(uid: libc::uid_t, st_uid: libc::uid_t, st_gid: libc::
     st_uid == uid && (st_mode & 0o002) == 0 && ((st_mode & 0o020) == 0 || inside_private_ancestor || is_private_user_group(uid, st_gid))
 }
 
+/// Whether a folder owned by `owner` is the host's root's as a user namespace that maps no
+/// root shows it: the kernel's overflow user (65534 unless set otherwise). An Armada
+/// agent's sandbox maps only the account's own user (all an unprivileged namespace may
+/// map), so every folder of root's there, `/run` and `/var` among them, has that owner,
+/// and no process in the namespace can be it. Anywhere root is mapped it is a user like
+/// any other. Only the system's own folders (`SYSTEM_FOLDERS`) are taken so: every other
+/// host user's folder has that owner there too, and one of theirs is no ancestor to trust.
+/// (Kept in step with olo-screen's `direct_root_unmapped_owner`.)
+pub(crate) fn root_unmapped_owner(path: &Path, owner: u32) -> bool {
+    const SYSTEM_FOLDERS: [&str; 7] = ["/run", "/run/user", "/var", "/var/tmp", "/tmp", "/home", "/var/home"];
+    if !SYSTEM_FOLDERS.iter().any(|f| path == Path::new(f)) {
+        return false;
+    }
+    static UNMAPPED: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
+    let unmapped = UNMAPPED.get_or_init(|| {
+        // (`INSIDE OUTSIDE COUNT` a line: root is mapped when a range inside starts at 0.)
+        let map = std::fs::read_to_string("/proc/self/uid_map").ok()?;
+        if map.lines().any(|l| l.split_whitespace().next() == Some("0")) {
+            return None;
+        }
+        Some(std::fs::read_to_string("/proc/sys/kernel/overflowuid").ok().and_then(|n| n.trim().parse().ok()).unwrap_or(65534))
+    });
+    *unmapped == Some(owner)
+}
+
 /// Walk existing non-root ancestors of `dir` top-down, failing closed if any
 /// ancestor is world-writable without sticky bit, owned by another non-root
 /// user, or writable by a non-private shared group outside a `0700` `uid`-owned
 /// ancestor. Returns `Ok(true)` when `dir` is already enclosed by a `0700`
-/// `uid`-owned ancestor (such as `$XDG_RUNTIME_DIR`).
+/// `uid`-owned ancestor (such as `$XDG_RUNTIME_DIR`). Root's folders are root's as a
+/// sandbox's user namespace shows them too ([`root_unmapped_owner`]).
 fn verify_ancestors_safe(dir: &Path, uid: libc::uid_t) -> io::Result<bool> {
     let mut ancestors = Vec::new();
     let mut anc = dir.parent();
@@ -587,7 +613,7 @@ fn verify_ancestors_safe(dir: &Path, uid: libc::uid_t) -> io::Result<bool> {
             let mode = m.mode() as libc::mode_t;
             let auid = m.uid();
             let agid = m.gid();
-            let safe_root = auid == 0 && ((mode & 0o022) == 0 || (mode & libc::S_ISVTX) != 0);
+            let safe_root = (auid == 0 || root_unmapped_owner(p, auid)) && ((mode & 0o022) == 0 || (mode & libc::S_ISVTX) != 0);
             let safe_self = uid_owned_dir_mode_safe(uid, auid, agid, mode, inside_private_ancestor);
             if !safe_root && !safe_self {
                 return Err(io::Error::new(io::ErrorKind::PermissionDenied, format!("unsafe ancestor directory {}", p.display())));
@@ -5097,6 +5123,59 @@ impl Linked {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const IN_SANDBOX: &str = "OLO_REX_LINK_TEST_IN_SANDBOX";
+
+    /// In a user namespace that maps only the account's own user, as an Armada agent's
+    /// sandbox is (root's folders owned there by the overflow user), a stream's scratch
+    /// folder is made under `/var/tmp`, as under the sandbox's `/run`: every stream of an
+    /// agent's screen ended "capture scratch unavailable: unsafe ancestor directory /run".
+    /// One under a folder anyone may write is still refused there. (Run again in such a
+    /// namespace; where one can't be made, it says so and passes.)
+    #[test]
+    fn scratch_is_made_in_a_sandbox_whose_namespace_maps_only_its_user() {
+        let base = PathBuf::from(format!("/var/tmp/olo-rex-link-userns-{}", std::process::id()));
+        if std::env::var_os(IN_SANDBOX).is_some() {
+            assert!(root_unmapped_owner(Path::new("/var"), std::fs::metadata("/var").unwrap().uid()), "/var isn't the overflow user's here");
+            // (Only the system's own folders: another user's has that owner here too.)
+            assert!(!root_unmapped_owner(Path::new("/var/lib/someone"), std::fs::metadata("/var").unwrap().uid()), "any folder of the overflow user's was trusted");
+            let made = TrustedTempDir::create(&base.join("views"), "stream-shot", "stream-");
+            assert!(made.is_ok(), "no scratch folder in the sandbox: {:?}", made.err());
+            let shared = base.join("shared");
+            std::fs::create_dir_all(&shared).unwrap();
+            std::fs::set_permissions(&shared, <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o777)).unwrap();
+            assert!(TrustedTempDir::create(&shared.join("views"), "stream-shot", "stream-").is_err(), "a folder anyone may write was taken");
+            return;
+        }
+        // SAFETY: a plain getter.
+        let uid = unsafe { libc::getuid() };
+        let uid_map = format!("{uid} {uid} 1");
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.args(["--exact", "screens::tests::scratch_is_made_in_a_sandbox_whose_namespace_maps_only_its_user", "--nocapture", "--test-threads", "1"]).env(IN_SANDBOX, "1");
+        // SAFETY: only system calls on memory made before the fork.
+        unsafe {
+            cmd.pre_exec(move || {
+                if libc::unshare(libc::CLONE_NEWUSER) != 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                let fd = libc::open(c"/proc/self/uid_map".as_ptr(), libc::O_WRONLY);
+                if fd < 0 || libc::write(fd, uid_map.as_ptr().cast(), uid_map.len()) < 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                libc::close(fd);
+                Ok(())
+            });
+        }
+        let out = cmd.output();
+        let _ = std::fs::remove_dir_all(&base);
+        match out {
+            Ok(out) => {
+                let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+                assert!(out.status.success() && said.contains("1 passed"), "in the namespace:\n{said}");
+            }
+            Err(e) => eprintln!("no user namespace of its own here ({e}): not tried"),
+        }
+    }
 
     /// A C library older than a program was linked against is said by
     /// the versions it lacks; one that isn't here at all is `missing`'s

@@ -613,6 +613,10 @@ pub enum Response {
 pub struct SshOrigin {
     pub host: String,
     pub address: String,
+    /// The terminal there that asks, where the carrier knows it (an Olo Agent Armada
+    /// terminal's name): said in the question, never part of what is allowed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<String>,
 }
 
 /// An SSH key Passwords has: its public key (base64 of SSH's encoding) and
@@ -774,6 +778,10 @@ pub struct Incoming {
     pub from: String,
     /// Its process.
     pub pid: i32,
+    /// Its file, as it was when it connected: read of the process that connected, never
+    /// of another given its number since (None: a request of Passwords' own, or the kernel
+    /// couldn't pin its process, `SO_PEERPIDFD`, so its file can't be known to be its).
+    pub exe: Option<PathBuf>,
     stream: UnixStream,
 }
 
@@ -792,7 +800,7 @@ impl Incoming {
     /// line of JSON as over the socket ([`read_reply`]).
     pub fn local(request: Request, from: String, pid: i32) -> std::io::Result<(Incoming, UnixStream)> {
         let (ours, theirs) = UnixStream::pair()?;
-        Ok((Incoming { request, from, pid, stream: ours }, theirs))
+        Ok((Incoming { request, from, pid, exe: None, stream: ours }, theirs))
     }
 
     pub fn reply(mut self, response: Response) {
@@ -833,12 +841,12 @@ pub fn serve(deliver: impl Fn(Incoming) + Send + Sync + 'static) -> std::io::Res
         for stream in listener.incoming().flatten() {
             let deliver = deliver.clone();
             std::thread::spawn(move || {
-                let (from, pid) = match trusted(&stream) {
+                let (from, pid, exe) = match trusted(&stream) {
                     Ok(from) => from,
                     Err(e) => {
                         tracing::warn!("keychain: refused a caller: {e}");
                         let message = "Passwords answers only Olo’s own apps.".into();
-                        Incoming { request: Request::Unlock, from: String::new(), pid: 0, stream }.reply(Response::Error { message });
+                        Incoming { request: Request::Unlock, from: String::new(), pid: 0, exe: None, stream }.reply(Response::Error { message });
                         return;
                     }
                 };
@@ -851,8 +859,8 @@ pub fn serve(deliver: impl Fn(Incoming) + Send + Sync + 'static) -> std::io::Res
                 let parsed = serde_json::from_str::<Request>(&line);
                 line.zeroize();
                 match parsed {
-                    Ok(request) => deliver(Incoming { request, from, pid, stream }),
-                    Err(e) => Incoming { request: Request::Unlock, from, pid, stream }.reply(Response::Error { message: e.to_string() }),
+                    Ok(request) => deliver(Incoming { request, from, pid, exe, stream }),
+                    Err(e) => Incoming { request: Request::Unlock, from, pid, exe, stream }.reply(Response::Error { message: e.to_string() }),
                 }
             });
         }
@@ -860,8 +868,23 @@ pub fn serve(deliver: impl Fn(Incoming) + Send + Sync + 'static) -> std::io::Res
     Ok(())
 }
 
-/// Our own user, running one of our programs: its file name and pid.
-fn trusted(stream: &UnixStream) -> Result<(String, i32), String> {
+/// The process at the other end of `stream`, as it connected (`SO_PEERPIDFD`), where the
+/// kernel can say: a number another process may have been given since can't stand for it.
+fn peer_pidfd(stream: &UnixStream) -> Option<std::os::fd::OwnedFd> {
+    use std::os::fd::{AsRawFd, FromRawFd};
+    /// `SO_PEERPIDFD` (Linux 6.5).
+    const SO_PEERPIDFD: libc::c_int = 77;
+    let mut fd: libc::c_int = -1;
+    let mut len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+    // SAFETY: an int and its length for getsockopt to write.
+    let r = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, SO_PEERPIDFD, (&raw mut fd).cast(), &mut len) };
+    // SAFETY: a descriptor the kernel just gave us.
+    (r == 0 && fd >= 0).then(|| unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) })
+}
+
+/// Our own user, running one of our programs: its file name, pid and file (None where the
+/// kernel can't pin the process: what only a carrier of hosts may ask is then refused).
+fn trusted(stream: &UnixStream) -> Result<(String, i32, Option<PathBuf>), String> {
     use std::os::fd::AsRawFd;
     let mut cred = libc::ucred { pid: 0, uid: 0, gid: 0 };
     let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
@@ -874,7 +897,17 @@ fn trusted(stream: &UnixStream) -> Result<(String, i32), String> {
     if cred.uid != unsafe { libc::getuid() } {
         return Err(format!("uid {}", cred.uid));
     }
+    let pidfd = peer_pidfd(stream);
     let exe = std::fs::read_link(format!("/proc/{}/exe", cred.pid)).map_err(|e| e.to_string())?;
+    // (The file read is the connecting process's: it still runs, so its number is still
+    // its own. Ended, the number may be another's, whose file was read.)
+    if let Some(pidfd) = &pidfd {
+        // SAFETY: signal 0 (none sent) through a pidfd of ours.
+        let alive = unsafe { libc::syscall(libc::SYS_pidfd_send_signal, pidfd.as_raw_fd(), 0, std::ptr::null::<libc::siginfo_t>(), 0) } == 0;
+        if !alive {
+            return Err("it went away".into());
+        }
+    }
     // A program still running after an upgrade replaced its file.
     let name = exe.file_name().and_then(|n| n.to_str()).unwrap_or("").trim_end_matches(" (deleted)");
     // Or still running from before the rename (Tabula), until it
@@ -886,7 +919,7 @@ fn trusted(stream: &UnixStream) -> Result<(String, i32), String> {
     if !name.starts_with("olo-") {
         return Err(format!("{} isn’t an Olo program", exe.display()));
     }
-    Ok((name, cred.pid))
+    Ok((name, cred.pid, pidfd.is_some().then_some(exe)))
 }
 
 /// The host a login's website names, without `www.`.
@@ -1181,7 +1214,7 @@ pub mod agent {
         use super::*;
 
         fn origin() -> SshOrigin {
-            SshOrigin { host: "build".into(), address: "you@build.example".into() }
+            SshOrigin { host: "build".into(), address: "you@build.example".into(), terminal: None }
         }
 
         #[test]

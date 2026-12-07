@@ -111,6 +111,7 @@ pub fn screen_info_for(name: &str, running: Option<&Screen>, title: Option<Strin
         disconnected_at_ms: None,
         actions: None,
         controlled: false,
+        owner: None,
         capabilities: PaneCapabilities::local(name),
     }
 }

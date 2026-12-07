@@ -63,13 +63,39 @@ pub fn put_helper(shell: &HostShell) -> Result<(), String> {
     if ok && said.lines().any(|l| l.trim() == "olo-helper-there") { Ok(()) } else { Err(format!("Olo’s helper couldn’t be put on the host: {}", said.trim())) }
 }
 
-/// A command of the helper's `screen`, as the host's shell runs it.
-fn screen_command(args: &[&str]) -> String {
-    let mut command = format!("exec {} screen", helper_file());
-    for arg in args {
-        command.push_str(&format!(" '{}'", sh_escape(arg)));
+/// An agent's screen, as the daemon names it (`NAME@RUN`: its name in the agent's
+/// sandbox, and the run's folder there): its name and run.
+pub fn agent_screen(id: &str) -> Option<(&str, &str)> {
+    let (name, run) = id.split_once('@')?;
+    let plain = |s: &str, extra: &[u8]| !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || extra.contains(&b));
+    (plain(name, b"-_") && plain(run, b"")).then_some((name, run))
+}
+
+/// A command of the helper's `screen`, as the host's shell runs it. On an agent's screen
+/// (its name, the command's first argument, `NAME@RUN`) it runs in that agent's sandbox,
+/// where the screen is: the daemon starts it there on a connection the host's
+/// `olo-armadad screen-relay` makes (so the helper sees the screen as the agent does, and
+/// nothing of the agent's is read outside its sandbox). `once`: a command whose end is
+/// waited for, which ends there as it ended in the sandbox (its exit, its errors).
+fn screen_command(args: &[&str], once: bool) -> String {
+    if let Some((name, run)) = args.get(1).and_then(|id| agent_screen(id)) {
+        let mut asked = vec![args[0], name];
+        asked.extend_from_slice(&args[2..]);
+        return relay_command(run, &asked, once);
     }
-    command
+    format!("exec {} screen{}", helper_file(), quoted(args))
+}
+
+/// Each argument quoted for the host's shell, a space before each.
+fn quoted(args: &[&str]) -> String {
+    args.iter().map(|a| format!(" '{}'", sh_escape(a))).collect()
+}
+
+/// A command of the helper's `screen` run in the sandbox of the agent whose run folder is
+/// `run` (its screens there by their own names), through the daemon's relay.
+fn relay_command(run: &str, asked: &[&str], once: bool) -> String {
+    let once = if once { " --once" } else { "" };
+    crate::transport::armadad_cmd(&format!("screen-relay{once} '{}' '{}'{}", sh_escape(run), sh_escape(olo_rex_link_carried::ID), quoted(asked)))
 }
 
 /// What ends a host's telling of its screens ([`follow`]) from outside: let go of, or told
@@ -93,15 +119,20 @@ impl Following {
 }
 
 /// What the host tells of its screens (`screen follow`), each event passed to `told` as
-/// it comes, until the host stops telling, `told` answers false or `following` is stopped.
-/// Blocks: for a thread of its own. Whether it ever began.
+/// it comes, until the host stops telling, `told` answers false or `following` is stopped;
+/// of the account's, or (`run`) of the agent's whose sandbox's run folder that is, told
+/// in its sandbox by their own names. Blocks: for a thread of its own. Whether it ever
+/// began.
 ///
 /// (The helper tells for as long as its input is open, and ends the moment it closes:
 /// that is how it knows whoever listened has gone. So its input is kept open here, and
 /// closed with the telling. The first cut closed it at once, as a command that reads
 /// nothing is run, and the host "stopped telling of its screens" after its first line.)
-pub fn follow(shell: &HostShell, following: &Following, mut told: impl FnMut(FollowEvent) -> bool + Send) -> bool {
-    let command = screen_command(&["follow"]);
+pub fn follow(shell: &HostShell, following: &Following, run: Option<&str>, mut told: impl FnMut(FollowEvent) -> bool + Send) -> bool {
+    let command = match run {
+        Some(run) => relay_command(run, &["follow"], false),
+        None => screen_command(&["follow"], false),
+    };
     let mut pending: Vec<u8> = Vec::new();
     let mut began = false;
     // What came, a line an event; false when no more is wanted.
@@ -180,7 +211,7 @@ pub fn follow(shell: &HostShell, following: &Following, mut told: impl FnMut(Fol
 pub fn run_saying(shell: &HostShell, args: &[&str], mut said: impl FnMut(&str) + Send, stop: &AtomicBool) -> Result<(), String> {
     let mut pending = String::new();
     let mut last = String::new();
-    let command = format!("{} 2>&1; echo \"olo-ended:$?\"", screen_command(args).trim_start_matches("exec "));
+    let command = format!("{} 2>&1; echo \"olo-ended:$?\"", screen_command(args, true).trim_start_matches("exec "));
     let mut status: Option<i32> = None;
     shell_runtime().block_on(shell.follow(&command, &mut |bytes: &[u8]| {
         pending.push_str(&String::from_utf8_lossy(bytes));
@@ -220,7 +251,7 @@ impl ArmadaScreens {
         if cancelled.load(Ordering::Acquire) {
             return Err("cancelled".into());
         }
-        let command = screen_command(args);
+        let command = screen_command(args, false);
         match &self.shell {
             HostShell::Local => {
                 let mut child = Command::new("sh").arg("-c").arg(&command).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| format!("sh: {e}"))?;
@@ -322,6 +353,12 @@ impl Drop for HalfClose {
 }
 
 impl StreamOpener for ArmadaScreens {
+    /// The host's own screens' names, and an agent's screen's (`NAME@RUN`, each part
+    /// checked by [`agent_screen`] before it reaches the relay's command line).
+    fn valid_name(&self, name: &str) -> bool {
+        olo_screen_pane::screens::valid_name(name) || agent_screen(name).is_some()
+    }
+
     fn open_live(&self, name: &str, cancelled: Arc<AtomicBool>) -> Result<LiveStream, String> {
         self.stream(&["stream", name], &cancelled)
     }
@@ -341,7 +378,7 @@ impl StreamOpener for ArmadaScreens {
             return Err("cancelled".into());
         }
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let command = screen_command(&args);
+        let command = screen_command(&args, true);
         match &self.shell {
             HostShell::Local => {
                 let out = Command::new("sh").arg("-c").arg(&command).stdin(Stdio::null()).output().map_err(|e| format!("sh: {e}"))?;

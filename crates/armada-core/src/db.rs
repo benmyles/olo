@@ -25,11 +25,16 @@ pub enum DbError {
     Json(#[from] serde_json::Error),
     #[error("not found: {0}")]
     NotFound(String),
+    #[error("already there: {0}")]
+    Exists(String),
 }
 
 pub struct Db {
     path: PathBuf,
     conn: Mutex<Connection>,
+    /// The time the last agent was saved at: each save's is later than the last (two in one
+    /// millisecond had one time, and which was newer couldn't be told).
+    last_saved: std::sync::atomic::AtomicI64,
 }
 
 /// Persisted encrypted Passwords Vault item row (metadata + XChaCha20-Poly1305 ciphertext).
@@ -69,7 +74,12 @@ impl Db {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         init_schema(&conn)?;
-        Ok(Self { path, conn: Mutex::new(conn) })
+        let mut conn = conn;
+        forget_marked_pruned(&mut conn)?;
+        // (From the latest time already saved: a clock set back before the daemon started
+        // again gave its first saves times older than what an app was showing.)
+        let last_saved: i64 = conn.query_row("SELECT COALESCE(MAX(updated_at), 0) FROM agents", [], |r| r.get(0))?;
+        Ok(Self { path, conn: Mutex::new(conn), last_saved: std::sync::atomic::AtomicI64::new(last_saved) })
     }
 
     pub fn path(&self) -> &Path {
@@ -143,8 +153,32 @@ impl Db {
     // ---- Agents ----
 
     pub fn upsert_agent(&self, manifest: &AgentManifest) -> Result<StoredAgent, DbError> {
-        let now = now_ms();
+        self.put_agent(manifest, SessionLineage::default(), false)
+    }
+
+    /// [`Self::upsert_agent`], marking it a person's terminal if `persons_terminal` and it is
+    /// made now (one already there keeps the mark it was made with), under the one lock.
+    pub fn upsert_agent_made(&self, manifest: &AgentManifest, persons_terminal: bool) -> Result<StoredAgent, DbError> {
+        self.put_agent(manifest, SessionLineage { opened_by_person: persons_terminal, ..Default::default() }, false)
+    }
+
+    /// A new agent only: [`DbError::Exists`] where one of its name is there, looked at under
+    /// the lock it is written under (a fork checked, then wrote, over one made between).
+    pub fn insert_agent(&self, manifest: &AgentManifest) -> Result<StoredAgent, DbError> {
+        self.put_agent(manifest, SessionLineage::default(), true)
+    }
+
+    /// [`Self::insert_agent`], made with lineage `lineage` in the same step (a fork, read-only
+    /// from the first: made, then marked, it could be started in between as a writer).
+    pub fn insert_agent_as(&self, manifest: &AgentManifest, lineage: SessionLineage) -> Result<StoredAgent, DbError> {
+        self.put_agent(manifest, lineage, true)
+    }
+
+    /// `manifest` written (only where none is there: `only_new`); one made is given lineage
+    /// `made`.
+    fn put_agent(&self, manifest: &AgentManifest, made: SessionLineage, only_new: bool) -> Result<StoredAgent, DbError> {
         let c = self.conn.lock().unwrap();
+        let now = self.save_time();
         type ExistingAgentRow = (String, String, String, Option<String>, String, String, String, Option<String>);
         let existing: Option<ExistingAgentRow> = c
             .query_row(
@@ -154,6 +188,9 @@ impl Db {
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)),
             )
             .optional()?;
+        if only_new && existing.is_some() {
+            return Err(DbError::Exists(format!("agent `{}/{}`", manifest.tree_id, manifest.handle)));
+        }
 
         let (agent_id, state, wait_state, status_note, mut lineage, usage, resources, last_message) = match existing {
             Some((id, st, ws, note, lin, usg, res, lm)) => (
@@ -171,7 +208,7 @@ impl Db {
                 AgentState::Stopped,
                 WaitState::Working,
                 None,
-                SessionLineage { conversation_id: manifest.conversation_id.clone(), ..Default::default() },
+                SessionLineage { conversation_id: made.conversation_id.clone().or_else(|| manifest.conversation_id.clone()), ..made },
                 UsageStats::default(),
                 ResourceStats::default(),
                 None,
@@ -202,8 +239,23 @@ impl Db {
         Ok(StoredAgent { agent_id, manifest: manifest.clone(), state, wait_state, status_note, lineage, usage, resources, last_message, updated_at: now })
     }
 
-    pub fn save_agent(&self, agent: &StoredAgent) -> Result<(), DbError> {
-        write_agent(&self.conn.lock().unwrap(), agent)
+    /// `agent` saved, its `updated_at` the time it was saved at. (Left with the time it was
+    /// read at, what was told of it from there looked no newer than a list read before the
+    /// change, and an app kept the list.)
+    pub fn save_agent(&self, agent: &mut StoredAgent) -> Result<(), DbError> {
+        let c = self.conn.lock().unwrap();
+        agent.updated_at = write_agent(&c, agent, self.save_time())?;
+        Ok(())
+    }
+
+    /// A time for an agent's save, later than every one before, in this run and the ones
+    /// before it. (Asked with the connection held: one save at a time. The daemon alone
+    /// writes the database: `oa` asks it.)
+    fn save_time(&self) -> i64 {
+        use std::sync::atomic::Ordering;
+        let at = now_ms().max(self.last_saved.load(Ordering::Relaxed) + 1);
+        self.last_saved.store(at, Ordering::Relaxed);
+        at
     }
 
     /// Reads an agent, has `change` change it and saves it, as one step: nothing else of
@@ -213,7 +265,9 @@ impl Db {
         let c = self.conn.lock().unwrap();
         let mut agent = read_agent(&c, tree_id, handle)?;
         change(&mut agent);
-        write_agent(&c, &agent)?;
+        // (As saved, its time too: told with the time it had, a list read before the change
+        // looked as new as it, and an app took that for the latest.)
+        agent.updated_at = write_agent(&c, &agent, self.save_time())?;
         Ok(agent)
     }
 
@@ -249,10 +303,28 @@ impl Db {
         Ok(rows)
     }
 
-    /// Explicit prune only (`stop` NEVER prunes automatically).
-    pub fn prune_agent(&self, tree_id: &str, handle: &str) -> Result<bool, DbError> {
+    /// The agent `agent_id`, if it is still kept.
+    pub fn get_agent_by_id(&self, agent_id: &str) -> Result<StoredAgent, DbError> {
         let c = self.conn.lock().unwrap();
-        let n = c.execute("UPDATE agents SET pruned = 1, updated_at = ?1 WHERE tree_id = ?2 AND handle = ?3", params![now_ms(), tree_id, handle])?;
+        c.query_row(
+            "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at
+             FROM agents WHERE agent_id = ?1 AND pruned = 0",
+            params![agent_id],
+            row_to_stored_agent,
+        )
+        .optional()?
+        .ok_or_else(|| DbError::NotFound(format!("agent `{agent_id}`")))
+    }
+
+    /// Explicit prune only (`stop` NEVER prunes automatically). The agent is gone for good,
+    /// and with it all it was given: what was shared with it is taken back, and a tree it
+    /// owned has no owner (an agent made later with the same name is a new one, given
+    /// nothing of the old one's).
+    pub fn prune_agent(&self, tree_id: &str, handle: &str) -> Result<bool, DbError> {
+        let mut c = self.conn.lock().unwrap();
+        let tx = c.transaction()?;
+        let n = forget_agent(&tx, tree_id, handle)?;
+        tx.commit()?;
         Ok(n > 0)
     }
 
@@ -808,7 +880,7 @@ impl Db {
         let row: Option<StoredVaultItem> = c
             .query_row(
                 "SELECT item_id, tree_id, title, category, url, username, source_op_ref, field_keys_json, enc_fields, created_by, created_at, updated_at,
-                        (SELECT COUNT(*) FROM vault_grants g WHERE g.item_id = vault_items.item_id AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > ?3))
+                        (SELECT COUNT(DISTINCT g.grantee_handle) FROM vault_grants g WHERE g.item_id = vault_items.item_id AND g.tree_id = vault_items.tree_id AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > ?3))
                  FROM vault_items WHERE tree_id = ?1 AND item_id = ?2",
                 params![tree_id, item_id, now],
                 |r| {
@@ -841,7 +913,7 @@ impl Db {
         let c = self.conn.lock().unwrap();
         let mut stmt = c.prepare(
             "SELECT item_id, tree_id, title, category, url, username, source_op_ref, field_keys_json, created_by, created_at, updated_at,
-                    (SELECT COUNT(*) FROM vault_grants g WHERE g.item_id = vault_items.item_id AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > ?2))
+                    (SELECT COUNT(DISTINCT g.grantee_handle) FROM vault_grants g WHERE g.item_id = vault_items.item_id AND g.tree_id = vault_items.tree_id AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > ?2))
              FROM vault_items WHERE tree_id = ?1 ORDER BY updated_at DESC, title ASC",
         )?;
         let rows = stmt
@@ -877,7 +949,7 @@ impl Db {
         &self,
         tree_id: &str,
         item_id: &str,
-        grantee_handle: &str,
+        (grantee_handle, grantee_id): (&str, Option<&str>),
         granted_by: &str,
         allowed_fields: &[String],
         expires_at: Option<i64>,
@@ -891,6 +963,14 @@ impl Db {
             .query_row("SELECT title FROM vault_items WHERE tree_id = ?1 AND item_id = ?2", params![tree_id, item_id], |r| r.get(0))
             .optional()?
             .ok_or_else(|| DbError::NotFound(format!("vault item `{tree_id}/{item_id}`")))?;
+        // (Its grantee there as it is written, under the one lock a prune takes too: checked
+        // before, a prune between the two left a share by the name for the next agent of it.)
+        // (And the very agent asked for, where one was: one pruned and made again under its
+        // name while the person's sheet was open is another.)
+        let grantee: Option<String> = c.query_row("SELECT agent_id FROM agents WHERE tree_id = ?1 AND handle = ?2 AND pruned = 0", params![tree_id, grantee_handle], |r| r.get(0)).optional()?;
+        if grantee.is_none() || grantee_id.is_some_and(|id| grantee.as_deref() != Some(id)) {
+            return Err(DbError::NotFound(format!("agent `{tree_id}/{grantee_handle}`")));
+        }
         c.execute(
             "INSERT INTO vault_grants(grant_id, tree_id, item_id, grantee_handle, granted_by, allowed_fields_json, granted_at, expires_at, note, revoked_at)
              VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL)",
@@ -969,7 +1049,9 @@ fn row_to_vault_grant(r: &rusqlite::Row<'_>) -> rusqlite::Result<VaultGrantInfo>
         item_title: r.get(3)?,
         grantee_handle: r.get(4)?,
         granted_by: r.get(5)?,
-        allowed_fields: serde_json::from_str(&fields_s).unwrap_or_default(),
+        // (A list that can't be read is no grant: read as empty, which is "every field", a
+        // damaged one gave what it never covered.)
+        allowed_fields: serde_json::from_str(&fields_s).map_err(|e| rusqlite::Error::FromSqlConversionFailure(6, rusqlite::types::Type::Text, Box::new(e)))?,
         granted_at: r.get(7)?,
         expires_at: r.get(8)?,
         note: r.get(9)?,
@@ -988,7 +1070,8 @@ fn read_agent(c: &Connection, tree_id: &str, handle: &str) -> Result<StoredAgent
     .ok_or_else(|| DbError::NotFound(format!("agent `{tree_id}/{handle}`")))
 }
 
-fn write_agent(c: &Connection, agent: &StoredAgent) -> Result<(), DbError> {
+/// `agent` saved, at time `now`, which it returns.
+fn write_agent(c: &Connection, agent: &StoredAgent, now: i64) -> Result<i64, DbError> {
     c.execute(
         "UPDATE agents SET manifest_json=?1, state_json=?2, wait_state_json=?3, status_note=?4, lineage_json=?5, usage_json=?6, resources_json=?7, last_message=?8, updated_at=?9
          WHERE tree_id=?10 AND handle=?11",
@@ -1001,12 +1084,12 @@ fn write_agent(c: &Connection, agent: &StoredAgent) -> Result<(), DbError> {
             serde_json::to_string(&agent.usage)?,
             serde_json::to_string(&agent.resources)?,
             agent.last_message,
-            now_ms(),
+            now,
             agent.manifest.tree_id,
             agent.manifest.handle,
         ],
     )?;
-    Ok(())
+    Ok(now)
 }
 
 fn row_to_stored_agent(r: &rusqlite::Row<'_>) -> rusqlite::Result<StoredAgent> {
@@ -1028,6 +1111,42 @@ fn row_to_stored_agent(r: &rusqlite::Row<'_>) -> rusqlite::Result<StoredAgent> {
         last_message: r.get(8)?,
         updated_at: r.get(9)?,
     })
+}
+
+/// Agent `handle` of `tree_id` gone for good, with all it was given ([`Db::prune_agent`]):
+/// how many rows of it went.
+fn forget_agent(tx: &rusqlite::Transaction<'_>, tree_id: &str, handle: &str) -> Result<usize, DbError> {
+    let now = now_ms();
+    let n = tx.execute("DELETE FROM agents WHERE tree_id = ?1 AND handle = ?2", params![tree_id, handle])?;
+    tx.execute("UPDATE vault_grants SET revoked_at = ?3 WHERE tree_id = ?1 AND grantee_handle = ?2 AND revoked_at IS NULL", params![tree_id, handle, now])?;
+    // (Its mail goes with it: kept by the name, a message queued while it was stopped was
+    // the next one's of that name, a person's terminal's too, and typed into its shell.)
+    tx.execute("DELETE FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2", params![tree_id, handle])?;
+    let manifest: Option<String> = tx.query_row("SELECT manifest_json FROM trees WHERE tree_id = ?1", params![tree_id], |r| r.get(0)).optional()?;
+    if let Some(json) = manifest
+        && let Ok(mut tree) = serde_json::from_str::<TreeManifest>(&json)
+        && tree.owner_role_handle.as_deref() == Some(handle)
+    {
+        tree.owner_role_handle = None;
+        tx.execute("UPDATE trees SET manifest_json = ?2, updated_at = ?3 WHERE tree_id = ?1", params![tree_id, serde_json::to_string(&tree)?, now])?;
+    }
+    Ok(n)
+}
+
+/// Agents a build from before pruned by marking them only: gone for good as a prune is now,
+/// before any request is taken. (Kept, an agent made with the name took up the old one's
+/// id, and what was shared with it.)
+fn forget_marked_pruned(c: &mut Connection) -> Result<(), DbError> {
+    let tx = c.transaction()?;
+    let marked: Vec<(String, String)> = {
+        let mut stmt = tx.prepare("SELECT tree_id, handle FROM agents WHERE pruned != 0")?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?
+    };
+    for (tree, handle) in &marked {
+        forget_agent(&tx, tree, handle)?;
+    }
+    tx.commit()?;
+    Ok(())
 }
 
 fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
@@ -1178,4 +1297,40 @@ fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
         CREATE INDEX IF NOT EXISTS idx_vault_grants_lookup ON vault_grants(tree_id, grantee_handle, item_id);
         ",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An agent's saves are told with times each later than every one before, in this run
+    /// and the ones before it, and each record handed back carries the time it was saved at:
+    /// what an app keeps of an agent is the newest it was told. (A save's record kept the
+    /// time it was read at, so what was told from it looked no newer than a list read before
+    /// the change; and a clock set back before the daemon started again gave its first saves
+    /// times older than what apps were showing.)
+    #[test]
+    fn each_save_of_an_agent_is_later_than_every_one_before_it_across_runs() {
+        let dir = PathBuf::from("/var/tmp").join(format!("olo-db-test-{}", new_id()));
+        let path = dir.join("armada.db");
+        let db = Db::open(&path).unwrap();
+        db.upsert_agent(&AgentManifest::minimal("website", "term", olo_armada_proto::CliKind::Command, "/")).unwrap();
+        // (Saved a day ahead of this clock, as by a clock since set back a day.)
+        let ahead = now_ms() + 86_400_000;
+        db.conn.lock().unwrap().execute("UPDATE agents SET updated_at = ?1", params![ahead]).unwrap();
+        drop(db);
+        let db = Db::open(&path).unwrap();
+        let mut agent = db.get_agent("website", "term").unwrap();
+        let mut told = vec![agent.updated_at];
+        for note in ["one", "two"] {
+            agent.status_note = Some(note.into());
+            db.save_agent(&mut agent).unwrap();
+            told.push(agent.updated_at);
+            assert_eq!(db.get_agent("website", "term").unwrap().updated_at, agent.updated_at, "a save's record was handed back with another time than it was saved at");
+        }
+        let changed = db.update_agent("website", "term", |a| a.status_note = Some("three".into())).unwrap();
+        told.push(changed.updated_at);
+        assert!(told.windows(2).all(|w| w[1] > w[0]), "an agent's saves weren't each later than the one before: {told:?}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

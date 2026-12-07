@@ -881,6 +881,7 @@ mod tests {
             disconnected_at_ms: None,
             actions: None,
             controlled: false,
+            owner: None,
             capabilities: PaneCapabilities::remote_default(),
         };
         let src = StreamScreenSource::new(info, opener);

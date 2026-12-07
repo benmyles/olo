@@ -101,7 +101,9 @@ impl AgyAuthManager {
         };
 
         let token_path = self.home_dir.join(rel_path);
-        match std::fs::read(&token_path) {
+        // (As any file the provider's program writes: a pipe there held whoever asked.)
+        let read = std::fs::symlink_metadata(&token_path).and_then(|_| read_regular_bounded(&token_path, MAX_TOKEN_FILE).ok_or_else(|| std::io::Error::other("it isn’t a file of at most 1 MiB")));
+        match read {
             Ok(bytes) => match parse_token_metadata(cli, &bytes) {
                 Ok(meta) => AgyAuthStatus {
                     cli_available,
@@ -132,12 +134,15 @@ impl AgyAuthManager {
     }
 
     /// Start an interactive Google OAuth sign-in / account-switch session for Antigravity (`agy`).
-    pub fn start_login(self: &Arc<Self>) -> Result<AgyLoginSession, String> {
-        self.start_login_for(CliKind::Antigravity)
+    pub fn start_login(self: &Arc<Self>, sandbox: olo_armada_pty::Sandbox) -> Result<AgyLoginSession, String> {
+        self.start_login_for(CliKind::Antigravity, sandbox)
     }
 
     /// Start an interactive direct sign-in / account-switch session for `agy`, `claude`, or `codex`.
-    pub fn start_login_for(self: &Arc<Self>, cli: CliKind) -> Result<AgyLoginSession, String> {
+    /// The sign-in runs in `sandbox` (the daemon's sandbox for what it runs of the
+    /// account's, its staging folder shown in it): the provider's program is one the
+    /// account's agents could have changed.
+    pub fn start_login_for(self: &Arc<Self>, cli: CliKind, mut sandbox: olo_armada_pty::Sandbox) -> Result<AgyLoginSession, String> {
         if !matches!(cli, CliKind::Antigravity | CliKind::Claude | CliKind::Codex) {
             return Err(format!("{} does not use interactive browser OAuth sign-in.", cli_display_name(cli)));
         }
@@ -195,7 +200,13 @@ impl AgyAuthManager {
             allow_sudo: false,
             allow_token_pool: false,
             path_acl: PathAcl::default(),
-            sandbox_dir: None,
+            sandbox: Some({
+                sandbox.shown.push((staging_dir.clone(), staging_dir.clone()));
+                sandbox
+            }),
+            supervise: None,
+            run: 0,
+            personal: false,
         };
 
         let pty = PtySession::spawn("provider-auth".into(), login_id.clone(), &cfg, None).map_err(|e| format!("spawn {} sign-in: {e}", cli_display_name(cli)))?;
@@ -441,7 +452,7 @@ fn drive_login_session(active: Arc<ActiveLogin>, real_home: PathBuf, url_file: P
         }
 
         // 1. Check whether CLI wrote a valid credential file into staging.
-        if let Ok(bytes) = std::fs::read(&staging_token)
+        if let Some(bytes) = read_regular_bounded(&staging_token, MAX_TOKEN_FILE)
             && let Ok(meta) = parse_token_metadata(active.cli, &bytes)
         {
             match install_token_atomic(&real_home, rel, &bytes) {
@@ -504,7 +515,7 @@ fn drive_login_session(active: Arc<ActiveLogin>, real_home: PathBuf, url_file: P
 
         // 4. Handle exit.
         if !pty.is_alive() {
-            if let Ok(bytes) = std::fs::read(&staging_token)
+            if let Some(bytes) = read_regular_bounded(&staging_token, MAX_TOKEN_FILE)
                 && let Ok(meta) = parse_token_metadata(active.cli, &bytes)
             {
                 if let Err(why) = install_token_atomic(&real_home, rel, &bytes) {
@@ -569,7 +580,7 @@ fn cleanup_session(active: &ActiveLogin) {
 }
 
 fn read_url_file(url_file: &Path) -> Option<String> {
-    let raw = std::fs::read_to_string(url_file).ok()?;
+    let raw = String::from_utf8(read_regular_bounded(url_file, 64 * 1024)?).ok()?;
     let trimmed = raw.trim();
     if (trimmed.starts_with("https://") || trimmed.starts_with("http://")) && !trimmed.contains(char::is_whitespace) { Some(trimmed.to_owned()) } else { None }
 }
@@ -618,15 +629,35 @@ fn extract_device_code(screen: &str) -> Option<String> {
     None
 }
 
+/// The most a provider's token file is read of.
+const MAX_TOKEN_FILE: u64 = 1024 * 1024;
+
+/// `path`'s bytes where it is a regular file of at most `max` (not a link, a pipe or a
+/// device): what the provider's program wrote, which it could make anything. (Read whole by
+/// its name, a pipe there held the sign-in past its ten minutes.)
+fn read_regular_bounded(path: &Path, max: u64) -> Option<Vec<u8>> {
+    use std::io::Read as _;
+    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.file_type().is_file() || meta.len() > max {
+        return None;
+    }
+    let mut out = Vec::new();
+    file.take(max + 1).read_to_end(&mut out).ok()?;
+    (out.len() as u64 <= max).then_some(out)
+}
+
 fn install_token_atomic(real_home: &Path, rel_path: &str, token_bytes: &[u8]) -> Result<(), String> {
     let target = real_home.join(rel_path);
     let parent = target.parent().ok_or_else(|| "invalid token path".to_owned())?;
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(parent).map_err(|e| format!("create provider config dir: {e}"))?;
 
-    let tmp = parent.join(format!(".armada-auth-token.tmp.{}", std::process::id()));
+    // (A name of its own, made new, never through a link: one guessed and left there as a
+    // link had this write go to whatever it led to.)
+    let tmp = parent.join(format!(".armada-auth-token.tmp.{}", new_id()));
     {
         use std::io::Write;
-        let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp).map_err(|e| format!("create temp token file: {e}"))?;
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).custom_flags(libc::O_NOFOLLOW).mode(0o600).open(&tmp).map_err(|e| format!("create temp token file: {e}"))?;
         f.write_all(token_bytes).map_err(|e| format!("write temp token file: {e}"))?;
         f.sync_all().map_err(|e| format!("sync temp token file: {e}"))?;
     }
@@ -679,11 +710,18 @@ exit 1
         assert!(before.cli_available);
         assert!(!before.signed_in);
 
-        let started = mgr.start_login().unwrap();
+        let started = mgr.start_login(olo_armada_pty::Sandbox::default()).unwrap();
         assert_eq!(started.state, AgyLoginState::AwaitingCode, "expected AwaitingCode: {started:?}");
         assert_eq!(started.auth_url.as_deref(), Some("https://accounts.google.com/o/oauth2/auth?client_id=test&state=xyz123"));
 
-        let done = mgr.submit_code(&started.login_id, "VALID-CODE-42").unwrap();
+        // (The code's answer may come after submit_code's own wait, on a busy host: the app
+        // polls for it then, as here.)
+        let mut done = mgr.submit_code(&started.login_id, "VALID-CODE-42").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while done.state == AgyLoginState::Exchanging && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(100));
+            done = mgr.poll_login(&started.login_id).unwrap();
+        }
         assert_eq!(done.state, AgyLoginState::Completed, "expected Completed: {done:?}");
         assert_eq!(done.email.as_deref(), Some("sam@example.com"));
 

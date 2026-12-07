@@ -51,6 +51,8 @@ fn main() {
         "crates/rex-vt/src",
         "crates/rex-vt/build.rs",
         "crates/rex-vt/Cargo.toml",
+        "crates/ssh-sign/src",
+        "crates/ssh-sign/Cargo.toml",
         "vendor/ghostty-vt/include",
         "vendor/ghostty-vt/lib/x86_64-linux-musl/libghostty-vt.a",
         "vendor/ghostty-vt/lib/aarch64-linux-musl/libghostty-vt.a",

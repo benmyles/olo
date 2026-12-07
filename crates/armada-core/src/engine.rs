@@ -13,10 +13,17 @@ use std::time::{Duration, Instant};
 use olo_armada_proto::{
     AgentManifest, AgentState, AgentView, AgyLoginState, ArmadaEvent, CallerContext, CliKind, DaemonStatus, DeliveryStatus, ENV_AGENT, ENV_SESSION, ENV_SOCK, ENV_TREE, EventKind, MessageEnvelope,
     PROTOCOL_VERSION, PoolStatus, PresenceEntry, ProviderConfigInfo, Request, ResponseData, RpcEnvelope, RpcReply, SendReceipt, ServerPush, SessionLineage, TargetSelector, VaultItemDetail,
-    VaultItemSummary, VaultSecretValue, VaultSnapshot, VerbResult, WaitState, new_id, now_ms,
+    VaultSecretValue, VaultSnapshot, VerbResult, WaitState, new_id, now_ms,
 };
 use olo_armada_pty::{PtyEvent, PtyManager, PtySpawnConfig};
 use olo_sync::Mutex;
+
+#[path = "access.rs"]
+mod access;
+#[path = "sandboxes.rs"]
+pub mod sandboxes;
+#[path = "vault_keys.rs"]
+mod vault_keys;
 
 use crate::agy_auth::AgyAuthManager;
 use crate::db::{Db, StoredAgent};
@@ -27,7 +34,7 @@ use crate::harness::{
 use crate::jobs::JobRunner;
 use crate::redact::redact_text;
 use crate::screens::ScreenManager;
-use crate::vault::{VaultCrypto, sync_screen_vault_dir, verify_screen_vault_token};
+use crate::vault::VaultCrypto;
 
 const PUSH_QUEUE_CAP: usize = 128;
 
@@ -39,7 +46,13 @@ pub struct ArmadaEngine {
     pub screens: Arc<ScreenManager>,
     pub agy_auth: Arc<AgyAuthManager>,
     pub vault_crypto: Arc<VaultCrypto>,
+    /// Each running agent's own sockets.
+    pub endpoints: crate::endpoints::Endpoints,
+    /// The people's app runs' keys channels.
+    pub keys: crate::keys::KeysRegistry,
     pub state_dir: PathBuf,
+    /// The state folder's device and inode as the daemon opened it (see `agent_sandbox`).
+    pub(crate) state_identity: Option<(u64, u64)>,
     pub socket_path: PathBuf,
     pub home_dir: PathBuf,
     pub user_name: String,
@@ -49,6 +62,10 @@ pub struct ArmadaEngine {
     monitor_at_rest: std::sync::atomic::AtomicBool,
     push_subs: Arc<Mutex<Vec<mpsc::SyncSender<ServerPush>>>>,
     presence: Mutex<HashMap<String, PresenceEntry>>,
+    /// Each person's connections open now, by the time each said hello (locked after
+    /// `presence`): they are listed while any is. (By the newest's alone, its closing first
+    /// took them off the list with another still open, their notifications queued.)
+    presence_conns: Mutex<HashMap<String, Vec<i64>>>,
     /// Per-provider last launch timestamp (for per-provider start staggering).
     last_provider_start: Mutex<HashMap<String, Instant>>,
     /// Login IDs whose completion has already triggered a seamless rolling restart.
@@ -65,6 +82,8 @@ pub struct ArmadaEngine {
     pending_briefs: Mutex<HashMap<(String, String), String>>,
     /// Weak self-handle so &self dispatch arms can spawn non-blocking rolling verified-resume restarts.
     self_weak: Mutex<Weak<Self>>,
+    /// The daemon's own executable, run first in each sandbox (`sandboxes`).
+    sandbox_init: Mutex<Option<PathBuf>>,
 }
 
 impl Drop for ArmadaEngine {
@@ -76,15 +95,32 @@ impl Drop for ArmadaEngine {
 }
 
 impl ArmadaEngine {
-    pub fn open(state_dir: PathBuf, socket_path: PathBuf, home_dir: PathBuf, user_name: String) -> Result<Arc<Self>, crate::db::DbError> {
+    /// The daemon's engine; its agents' root `handed_root` where the build before handed it
+    /// over (as its plan vouches), else found ([`crate::screens::agents_root`]).
+    pub fn open(state_dir: PathBuf, socket_path: PathBuf, home_dir: PathBuf, user_name: String, handed_root: Option<&std::path::Path>) -> Result<Arc<Self>, crate::db::DbError> {
+        let agents = crate::screens::agents_root(&state_dir, handed_root);
+        Self::open_with(state_dir, socket_path, home_dir, user_name, crate::screens::runtime_dir(), agents)
+    }
+
+    /// [`Self::open`], its screens and agents' sockets in runtime folder `runtime` (a test's
+    /// own).
+    pub fn open_in(state_dir: PathBuf, socket_path: PathBuf, home_dir: PathBuf, user_name: String, runtime: PathBuf) -> Result<Arc<Self>, crate::db::DbError> {
+        let agents = runtime.join("olo-armada");
+        Self::open_with(state_dir, socket_path, home_dir, user_name, runtime, agents)
+    }
+
+    /// The account's screens in runtime folder `runtime`, its agents' sockets and runtime
+    /// folders in `agents` ([`crate::screens::agents_root`]).
+    fn open_with(state_dir: PathBuf, socket_path: PathBuf, home_dir: PathBuf, user_name: String, runtime: PathBuf, agents: PathBuf) -> Result<Arc<Self>, crate::db::DbError> {
         std::fs::create_dir_all(&state_dir)?;
         let db = Arc::new(Db::open(state_dir.join("armada.db"))?);
         let push_subs = Arc::new(Mutex::new(Vec::new()));
         let ptys = Arc::new(PtyManager::new());
         let jobs = Arc::new(JobRunner::new(db.clone(), state_dir.clone(), push_subs.clone()));
-        let screens = Arc::new(ScreenManager::new(db.clone(), state_dir.clone(), &home_dir));
+        let screens = Arc::new(ScreenManager::new(db.clone(), &home_dir, runtime));
         let agy_auth = Arc::new(AgyAuthManager::new(state_dir.clone(), home_dir.clone()));
         let vault_crypto = Arc::new(VaultCrypto::open(&state_dir).map_err(std::io::Error::other)?);
+        let endpoints = crate::endpoints::Endpoints::new(&agents);
 
         let engine = Arc::new(Self {
             db,
@@ -93,6 +129,9 @@ impl ArmadaEngine {
             screens,
             agy_auth,
             vault_crypto,
+            endpoints,
+            keys: crate::keys::KeysRegistry::default(),
+            state_identity: std::fs::metadata(&state_dir).ok().map(|m| (std::os::unix::fs::MetadataExt::dev(&m), std::os::unix::fs::MetadataExt::ino(&m))),
             state_dir,
             socket_path,
             home_dir,
@@ -102,6 +141,7 @@ impl ArmadaEngine {
             monitor_at_rest: std::sync::atomic::AtomicBool::new(false),
             push_subs,
             presence: Mutex::new(HashMap::new()),
+            presence_conns: Mutex::new(HashMap::new()),
             last_provider_start: Mutex::new(HashMap::new()),
             restarted_logins: Mutex::new(HashSet::new()),
             pending_restarts: Mutex::new(HashMap::new()),
@@ -110,6 +150,7 @@ impl ArmadaEngine {
             box_opened_seq: Mutex::new(HashMap::new()),
             pending_briefs: Mutex::new(HashMap::new()),
             self_weak: Mutex::new(Weak::new()),
+            sandbox_init: Mutex::new(None),
         });
         *engine.self_weak.lock().unwrap_or_else(|e| e.into_inner()) = Arc::downgrade(&engine);
         engine.start_pty_monitor_thread();
@@ -124,7 +165,7 @@ impl ArmadaEngine {
         for mut ag in all {
             if ag.state.is_live() && self.ptys.get(&ag.manifest.tree_id, &ag.manifest.handle).is_none() {
                 ag.state = AgentState::Exited { code: -1 };
-                let _ = self.db.save_agent(&ag);
+                let _ = self.db.save_agent(&mut ag);
                 let _ = self.emit(
                     &ag.manifest.tree_id,
                     Some(&ag.agent_id),
@@ -228,9 +269,18 @@ impl ArmadaEngine {
         view
     }
 
-    /// Remove a user from live presence when their QUIC/socket connection closes.
-    pub fn disconnect_user(&self, handle: &str) {
+    /// Person `handle`'s connection of `since` closed: they are gone where it was their last.
+    pub fn disconnect_user(&self, handle: &str, since: i64) {
         let mut p = self.presence.lock().unwrap_or_else(|e| e.into_inner());
+        let mut conns = self.presence_conns.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(open) = conns.get_mut(handle) else { return };
+        let Some(at) = open.iter().position(|s| *s == since) else { return };
+        open.swap_remove(at);
+        if !open.is_empty() {
+            return;
+        }
+        conns.remove(handle);
+        drop(conns);
         p.remove(handle);
         let list: Vec<PresenceEntry> = p.values().cloned().collect();
         drop(p);
@@ -286,11 +336,17 @@ impl ArmadaEngine {
                                 continue;
                             }
                             let code = sess.exit_code().unwrap_or(-1);
+                            // (Its sandbox has ended: so have its sockets, its run's alone.)
+                            eng.endpoints.retire_run(&sess.tree_id, &sess.handle, sess.run);
                             if !matches!(stored.state, AgentState::Exited { .. } | AgentState::Stopped | AgentState::Done) {
-                                let screen_tail = sess.active_bottom_text(24);
-                                let tp = stored.lineage.transcript_path.as_deref().map(std::path::Path::new);
-                                if let Some(msg) = extract_last_assistant_message(tp, &screen_tail) {
-                                    stored.last_message = Some(msg);
+                                // (A person's terminal's screen is theirs: its last lines went
+                                // into the tree's events, and to every agent watching it.)
+                                if !persons_terminal(&stored) && !sess.personal {
+                                    let screen_tail = sess.active_bottom_text(24);
+                                    let tp = stored.lineage.transcript_path.as_deref().map(std::path::Path::new);
+                                    if let Some(msg) = extract_last_assistant_message(tp, &screen_tail) {
+                                        stored.last_message = Some(msg);
+                                    }
                                 }
                                 stored.state = if stored.manifest.auto_close_on_done && code == 0 { AgentState::Done } else { AgentState::Exited { code } };
                                 stored = eng.save_look(stored, &mut read);
@@ -309,16 +365,46 @@ impl ArmadaEngine {
                                     serde_json::json!({ "code": code }),
                                     stored.last_message.clone(),
                                 );
-                                let view = eng.view_of(&stored);
-                                eng.broadcast(ServerPush::AgentUpdated(view));
                                 // (A terminal is its shell: once that has ended there is
                                 // nothing of it to start again, and its record goes with
                                 // it. Every terminal ever opened stayed in its tree,
-                                // "exited", with no way in the app to take it out.)
-                                if stored.manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE) {
-                                    let _ = eng.db.prune_agent(&stored.manifest.tree_id, &stored.manifest.handle);
-                                    eng.ptys.remove(&stored.manifest.tree_id, &stored.manifest.handle);
+                                // "exited", with no way in the app to take it out. But one
+                                // whose shell failed as it started is kept, its screen
+                                // saying why: it vanished without a word when its sandbox
+                                // couldn't be made. Its screen gone before it is told, the
+                                // apps know which it is: one with none is gone.)
+                                // (How long it ran is the terminal's own, measured as it ended.)
+                                let failed_at_once = code != 0 && sess.lived().is_some_and(|ran| ran < Duration::from_secs(5));
+                                if stored.manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE) && !failed_at_once {
+                                    // (This terminal's record and session: not one started since
+                                    // under its name.)
+                                    if eng.ptys.remove_this(&stored.manifest.tree_id, &stored.manifest.handle, &sess.pty_id).is_some() {
+                                        let _ = eng.db.prune_agent(&stored.manifest.tree_id, &stored.manifest.handle);
+                                    }
                                 }
+                                let view = eng.view_of(&stored);
+                                eng.broadcast(ServerPush::AgentUpdated(view));
+                            }
+                            continue;
+                        }
+
+                        // (A person's terminal is theirs: nothing on its screen is read, classified
+                        // or told. Its error's last lines went into the tree's events as an
+                        // expired sign-in's detail, for its agents to read. It runs, as any
+                        // command does, and what it takes is kept and told as it changes: it
+                        // stood "Starting" as long as it ran. By its shell, running now, not
+                        // its record: a harness's session taken up onto that changes only the
+                        // record, and one started from it since is no person's.)
+                        if sess.personal {
+                            if matches!(stored.state, AgentState::Starting) {
+                                stored.state = AgentState::Working;
+                            }
+                            stored = eng.save_look(stored, &mut read);
+                            let view = eng.view_of(&stored);
+                            let sig = format!("{:?}|{:.1}|{}", view.state.short_label(), view.resources.cpu_pct, view.resources.proc_count);
+                            if last_broadcast_sig.get(&key).map(String::as_str) != Some(sig.as_str()) {
+                                last_broadcast_sig.insert(key, sig);
+                                eng.broadcast(ServerPush::AgentUpdated(view));
                             }
                             continue;
                         }
@@ -423,7 +509,8 @@ impl ArmadaEngine {
                         }
 
                         // Drain held undelivered inbox messages automatically once standing box clears!
-                        if !next_state.on_box() && matches!(next_state, AgentState::Idle | AgentState::Working) {
+                        // (Never into a person's terminal: see `deliver_message`.)
+                        if !next_state.on_box() && matches!(next_state, AgentState::Idle | AgentState::Working) && !persons_terminal(&stored) {
                             if let Ok(held) = eng.db.list_undelivered_inbox(&stored.manifest.tree_id, &stored.manifest.handle) {
                                 for item in held {
                                     let formatted = format_envelope_text(&item.body, &item.envelope);
@@ -500,7 +587,8 @@ impl ArmadaEngine {
 
                         // On transition from Working -> Idle / Done, capture real last_message from transcript
                         // AND run Stage-2 verified resume progression check if pending!
-                        let turn_finished = matches!(prev_state, AgentState::Working) && matches!(next_state, AgentState::Idle | AgentState::Done);
+                        // (Never a person's terminal's: see its exit's.)
+                        let turn_finished = !persons_terminal(&stored) && matches!(prev_state, AgentState::Working) && matches!(next_state, AgentState::Idle | AgentState::Done);
                         if turn_finished {
                             if let Some(ref cid) = stored.lineage.conversation_id {
                                 let p = probe_conversation(stored.manifest.cli, &eng.home_dir, &stored.manifest.cwd, cid);
@@ -694,33 +782,21 @@ impl ArmadaEngine {
         self.db.to_agent_view(stored, pty_id, pid)
     }
 
-    /// Resolve the calling agent from `CallerContext` — checking kernel `SO_PEERCRED`
-    /// PID ancestry FIRST (immune to unsetting env vars!), then live harness session ID,
-    /// and only falling back to explicit hints for non-socket unit/remote callers.
-    fn resolve_caller_agent(&self, caller: &CallerContext) -> Option<StoredAgent> {
-        if let Some(peer_pid) = caller.peer_pid
-            && let Some((tid, h)) = self.ptys.find_owner_for_pid(peer_pid)
-            && let Ok(found) = self.db.get_agent(&tid, &h)
-        {
-            return Some(found);
+    /// The agent asking, by the socket its request came in on, or none for a person. Asked
+    /// again of who it is, as `handle` asked it first: an agent whose run has ended since, or
+    /// whose record has gone, is refused here too. (A failed lookup was "none", a person's:
+    /// a job of its ran outside every sandbox, and a vault read had every field.)
+    fn resolve_caller_agent(&self, caller: &CallerContext) -> Result<Option<StoredAgent>, (String, String)> {
+        match self.who(caller)? {
+            access::Who::Agent(agent) => Ok(Some(*agent)),
+            access::Who::Person => Ok(None),
         }
-        if let Some(ref sid) = caller.harness_session_id
-            && let Ok(Some(found)) = self.db.find_agent_by_session(sid)
-        {
-            return Some(found);
-        }
-        if let (Some(tid), Some(h)) = (&caller.tree_hint, &caller.agent_hint)
-            && let Ok(found) = self.db.get_agent(tid, h)
-        {
-            return Some(found);
-        }
-        None
     }
 
     /// Enforce that a privileged action is called ONLY by the human operator or the tree's lead
     /// (never by a subagent — even one that unset its `OLO_ARMADA_*` environment variables!).
     fn require_lead_or_operator(&self, tree_id: Option<&str>, caller: &CallerContext, action: &str) -> Result<(), (String, String)> {
-        let caller_agent = self.resolve_caller_agent(caller);
+        let caller_agent = self.resolve_caller_agent(caller)?;
         let allowed = match (tree_id, caller_agent.as_ref()) {
             (_, None) => true,
             (Some(tid), Some(ag)) => self.is_tree_lead_or_operator(tid, Some(ag)),
@@ -773,7 +849,7 @@ impl ArmadaEngine {
         if !is_mutating {
             return Ok(());
         }
-        if let Some(agent) = self.resolve_caller_agent(caller)
+        if let Some(agent) = self.resolve_caller_agent(caller)?
             && agent.lineage.is_fork
             && agent.lineage.read_only_fork
         {
@@ -789,13 +865,31 @@ impl ArmadaEngine {
     }
 
     /// Execute any RPC envelope and return its typed reply.
-    pub fn handle(&self, env: RpcEnvelope) -> RpcReply {
+    pub fn handle(&self, mut env: RpcEnvelope) -> RpcReply {
         let id = env.id;
-        if let Err((code, msg)) = self.check_fork_write_guard(&env.caller, &env.request) {
+        // (Only a person says who they are: an agent's claims, a person's name or another
+        // agent's among them, are dropped, so nothing it does is put down to anyone else.)
+        if !matches!(env.caller.principal, olo_armada_proto::Principal::Operator) {
+            env.caller = CallerContext { principal: std::mem::take(&mut env.caller.principal), ..Default::default() };
+        }
+        let mut request = env.request;
+        let who = match self.who(&env.caller) {
+            Ok(who) => who,
+            Err((code, msg)) => return RpcReply::err(id, code, msg),
+        };
+        // (A read-only fork is told so first, and how a person hands it the tree: what it
+        // may do otherwise is no question until then.)
+        if let Err((code, msg)) = self.check_fork_write_guard(&env.caller, &request) {
             return RpcReply::err(id, code, msg);
         }
-        match self.dispatch(&env.caller, env.request) {
-            Ok(data) => RpcReply::ok(id, data),
+        if let Err((code, msg)) = self.authorize(&who, &mut request) {
+            return RpcReply::err(id, code, msg);
+        }
+        match self.dispatch(&env.caller, request) {
+            Ok(mut data) => {
+                self.narrow(&who, &mut data);
+                RpcReply::ok(id, data)
+            }
             Err((code, msg)) => RpcReply::err(id, code, msg),
         }
     }
@@ -808,19 +902,51 @@ impl ArmadaEngine {
                     return Err(("protocol_mismatch".into(), format!("expected protocol {PROTOCOL_VERSION}, got {protocol_version}")));
                 }
                 let profile = self.db.get_or_create_profile(&user).map_err(dbe)?;
-                let entry = PresenceEntry {
-                    handle: user.handle.clone(),
-                    display_name: if user.display_name.is_empty() { user.handle.clone() } else { user.display_name.clone() },
-                    focused_agent: None,
-                    auth_level: user.auth_level.clone(),
-                    connected_at: now_ms(),
+                // (What can fail read before the person is listed: listed and then refused, no
+                // connection had their stamp to take them off with, and they stayed.)
+                let trees = self.db.list_trees().map_err(dbe)?;
+                // (Its time its own, later than the one it replaces, and the list read with it:
+                // two hellos in one millisecond had one time, and the list read apart had the
+                // other's, which each connection took for its own, and the first to close took
+                // the other off.)
+                let presence: Vec<PresenceEntry> = {
+                    let mut p = self.presence.lock().unwrap_or_else(|e| e.into_inner());
+                    let mut conns = self.presence_conns.lock().unwrap_or_else(|e| e.into_inner());
+                    let open = conns.entry(user.handle.clone()).or_default();
+                    let now = now_ms();
+                    let latest = open.iter().copied().chain(p.get(&user.handle).map(|was| was.connected_at)).max();
+                    let connected_at = latest.map_or(now, |was| now.max(was + 1));
+                    open.push(connected_at);
+                    // (What this connection's last Hello made, let go with the same locks
+                    // held, as this one is in: let go after the reply, the person it replaced
+                    // was listed in it, and counted.)
+                    if let Some((before, since)) = &caller.hello_before
+                        && let Some(theirs) = conns.get_mut(before)
+                        && let Some(at) = theirs.iter().position(|s| s == since)
+                    {
+                        theirs.swap_remove(at);
+                        if theirs.is_empty() {
+                            conns.remove(before);
+                            p.remove(before);
+                        }
+                    }
+                    drop(conns);
+                    let entry = PresenceEntry {
+                        handle: user.handle.clone(),
+                        display_name: if user.display_name.is_empty() { user.handle.clone() } else { user.display_name.clone() },
+                        focused_agent: None,
+                        auth_level: user.auth_level.clone(),
+                        connected_at,
+                    };
+                    p.insert(user.handle.clone(), entry);
+                    p.values().cloned().collect()
                 };
-                self.presence.lock().unwrap().insert(user.handle.clone(), entry);
-                let presence: Vec<PresenceEntry> = self.presence.lock().unwrap().values().cloned().collect();
                 self.broadcast(ServerPush::PresenceUpdated(presence.clone()));
                 let queued_notifications = self.db.drain_notifications(&user.handle).unwrap_or_default();
-                let trees = self.db.list_trees().map_err(dbe)?;
-                let status = self.daemon_status();
+                // (Its count the list's: read again, one who joined meanwhile was counted and
+                // not listed.)
+                let mut status = self.daemon_status();
+                status.connected_users = presence.len();
                 Ok(ResponseData::Hello { status, profile, trees, presence, queued_notifications })
             }
 
@@ -834,26 +960,15 @@ impl ArmadaEngine {
                 Ok(ResponseData::DaemonStatus(self.daemon_status()))
             }
 
-            Request::WhoAmI { harness_session_id, pid, agent_hint } => {
-                let ctx = CallerContext {
-                    harness_session_id: harness_session_id.or_else(|| caller.harness_session_id.clone()),
-                    pid: pid.or(caller.pid),
-                    peer_pid: caller.peer_pid,
-                    peer_uid: caller.peer_uid,
-                    verified_from_socket: caller.verified_from_socket,
-                    screen_token: caller.screen_token.clone(),
-                    agent_hint: agent_hint.or_else(|| caller.agent_hint.clone()),
-                    tree_hint: caller.tree_hint.clone(),
-                    user: caller.user.clone(),
-                };
-                let found = self.resolve_caller_agent(&ctx);
+            Request::WhoAmI { .. } => {
+                let found = self.resolve_caller_agent(caller)?;
                 let (is_fork, read_only) = found.as_ref().map_or((false, false), |a| (a.lineage.is_fork, a.lineage.read_only_fork));
                 Ok(ResponseData::WhoAmI { agent: found.as_ref().map(|a| self.view_of(a)), is_fork, read_only })
             }
 
             // --- Trees ---
             Request::FsList { path, show_hidden, with_files } => {
-                if let Some(agent) = self.resolve_caller_agent(caller) {
+                if let Some(agent) = self.resolve_caller_agent(caller)? {
                     return Err(("forbidden".into(), format!("agent `{}` may not list the host's folders", agent.manifest.handle)));
                 }
                 Ok(ResponseData::DirListing(list_dir(&self.home_dir, path.as_deref(), show_hidden, with_files).map_err(|e| ("fs_error".to_owned(), e))?))
@@ -871,6 +986,9 @@ impl ArmadaEngine {
                     {
                         agent.apply_template(tpl);
                     }
+                }
+                for agent in &manifest.agents {
+                    check_handle(&agent.handle)?;
                 }
                 self.db.upsert_tree(&manifest).map_err(dbe)?;
                 for agent in &manifest.agents {
@@ -890,6 +1008,11 @@ impl ArmadaEngine {
                     if let Some(ref t) = tag
                         && !stored.manifest.tags.iter().any(|x| x == t)
                     {
+                        continue;
+                    }
+                    // (A person's terminal is theirs to open: the whole tree's start is its
+                    // agents'.)
+                    if self.is_persons_terminal(&stored.manifest.tree_id, &stored.manifest.handle) {
                         continue;
                     }
                     // Conservative liveness: leave healthy running OR Unknown agents untouched!
@@ -918,11 +1041,15 @@ impl ArmadaEngine {
 
             Request::TreeAdopt { tree_id, new_owner_handle, from_fork } => {
                 let mut tree = self.db.get_tree(&tree_id).map_err(dbe)?;
+                let owner = self.db.get_agent(&tree_id, &new_owner_handle).map_err(dbe)?;
+                if owner.manifest.cli == CliKind::Command {
+                    return Err(("not_an_owner".into(), format!("`{new_owner_handle}` is a terminal, and a tree’s lead is an agent")));
+                }
                 tree.owner_role_handle = Some(new_owner_handle.clone());
                 self.db.upsert_tree(&tree).map_err(dbe)?;
                 if from_fork && let Ok(mut ag) = self.db.get_agent(&tree_id, &new_owner_handle) {
                     ag.lineage.read_only_fork = false;
-                    self.db.save_agent(&ag).map_err(dbe)?;
+                    self.db.save_agent(&mut ag).map_err(dbe)?;
                 }
                 let _ = self.db.record_audit(caller.user.as_ref(), "tree_adopt", &tree_id, serde_json::json!({ "owner": new_owner_handle, "from_fork": from_fork }));
                 let _ = self.emit(
@@ -958,8 +1085,13 @@ impl ArmadaEngine {
                             auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: caller.peer_uid.unwrap_or(0) },
                         }),
                     },
-                );
+                )?;
                 for mut ag in targets {
+                    // (A person's terminal is no agent: its notice was typed into the shell, and
+                    // run there. Its shell's word, not only its record's: see `is_persons_terminal`.)
+                    if self.is_persons_terminal(&ag.manifest.tree_id, &ag.manifest.handle) {
+                        continue;
+                    }
                     if !ag.state.is_live() {
                         views.push(self.view_of(&ag));
                         continue;
@@ -967,7 +1099,7 @@ impl ArmadaEngine {
                     // Route pause/drain notice through the single box-gated delivery path (NEVER type into a box!).
                     let _ = self.deliver_message(&ag, body, &env, false);
                     ag.state = if pause_only { AgentState::Paused { acked: false } } else { AgentState::Draining { requested_at: now, acked: false } };
-                    self.db.save_agent(&ag).map_err(dbe)?;
+                    self.db.save_agent(&mut ag).map_err(dbe)?;
                     let _ = self.emit(
                         &ag.manifest.tree_id,
                         Some(&ag.agent_id),
@@ -997,15 +1129,19 @@ impl ArmadaEngine {
                             auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: caller.peer_uid.unwrap_or(0) },
                         }),
                     },
-                );
+                )?;
                 for mut ag in targets {
+                    // (Nor is it resumed, or started again: see the drain's.)
+                    if self.is_persons_terminal(&ag.manifest.tree_id, &ag.manifest.handle) {
+                        continue;
+                    }
                     let mut swapped = false;
                     if let Some(ref acct) = ag.manifest.provider_account
                         && let Some(new_acct) = swap_account.get(acct)
                     {
                         ag.manifest.provider_account = Some(new_acct.clone());
                         swapped = true;
-                        self.db.save_agent(&ag).map_err(dbe)?;
+                        self.db.save_agent(&mut ag).map_err(dbe)?;
                     }
                     if let Some(ms) = stagger_ms
                         && ms > 0
@@ -1016,7 +1152,7 @@ impl ArmadaEngine {
                     if !swapped && matches!(ag.state, AgentState::Paused { .. } | AgentState::Draining { .. }) && self.ptys.get(&ag.manifest.tree_id, &ag.manifest.handle).is_some_and(|s| s.is_alive())
                     {
                         ag.state = AgentState::Working;
-                        self.db.save_agent(&ag).map_err(dbe)?;
+                        self.db.save_agent(&mut ag).map_err(dbe)?;
                         let _ = self.deliver_message(&ag, resume_body, &env, false);
                         views.push(self.told(&ag));
                     } else if ag.state.is_live() && !swapped {
@@ -1039,11 +1175,16 @@ impl ArmadaEngine {
             }
 
             Request::AgentUpsert { mut manifest, start_now } => {
-                if let Ok(tree) = self.db.get_tree(&manifest.tree_id)
-                    && let Some(ref kind_name) = manifest.kind
-                    && let Some(tpl) = tree.templates.iter().find(|t| &t.name == kind_name)
-                {
-                    manifest.apply_template(tpl);
+                check_handle(&manifest.handle)?;
+                self.with_kind(&mut manifest);
+                // (An agent's, narrowed again to what it has: a kind's template gives a whole
+                // policy to a manifest that names none, wider than its maker's.)
+                let maker = self.resolve_caller_agent(caller)?;
+                if let Some(me) = maker.as_ref() {
+                    access::narrow_to_maker(&mut manifest, me)?;
+                } else {
+                    // (A person's paths are followed where they lead, a link of theirs too.)
+                    manifest.policy.path_acl.exact = false;
                 }
                 // An agent added to a tree nobody declared makes the tree: a lead launched
                 // on a new host is its first, and what a tree has (its board, jobs and vault,
@@ -1055,7 +1196,39 @@ impl ArmadaEngine {
                     tree.owner_role_handle = is_lead.then(|| manifest.handle.clone());
                     self.db.upsert_tree(&tree).map_err(dbe)?;
                 }
-                let stored = self.db.upsert_agent(&manifest).map_err(dbe)?;
+                // (A brief named by a person is read now, as theirs: the daemon never reads a
+                // file for an agent later, outside its sandbox.)
+                let person = matches!(caller.principal, olo_armada_proto::Principal::Operator);
+                if person
+                    && manifest.brief_text.is_none()
+                    && let Some(path) = manifest.brief_path.as_deref()
+                {
+                    manifest.brief_text = Some(std::fs::read_to_string(path).map_err(|e| ("brief_unreadable".to_owned(), format!("{path}: {e}")))?);
+                }
+                // (A person's terminal is what the app opens as one: a command with the
+                // terminal's role. Not every command a person adds: a worker under the lead,
+                // `oa`'s `--cli command --parent lead`, was taken for one, which no agent may
+                // touch, nothing may be shared with, and whose ssh asks a typist.)
+                // (Decided as it is made, and kept: changed with its manifest, a harness still
+                // running became a person's terminal, asking its typist's desktop for keys,
+                // and a shell still running stopped being one, its screen open to agents.)
+                let opened_by_person = person && manifest.cli == CliKind::Command && manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE);
+                let stored = match maker.as_ref() {
+                    // (An agent's, of a name that is there: one it may change, as `access`
+                    // found. Of one that isn't: made, and only made, so one made meanwhile by
+                    // another is refused, not written over.)
+                    Some(me) => match self.db.get_agent(&manifest.tree_id, &manifest.handle) {
+                        Ok(existing) if existing.manifest.handle == me.manifest.handle || !self.may_act_on(me, &existing.manifest.handle) => {
+                            return Err(("forbidden".into(), format!("`{}` may not change `{}`", me.manifest.handle, existing.manifest.handle)));
+                        }
+                        Ok(_) => self.db.upsert_agent_made(&manifest, false).map_err(dbe)?,
+                        Err(_) => self.db.insert_agent(&manifest).map_err(|e| match e {
+                            crate::db::DbError::Exists(_) => ("exists".to_owned(), format!("`{}` was made meanwhile: nothing was changed", manifest.handle)),
+                            e => dbe(e),
+                        })?,
+                    },
+                    None => self.db.upsert_agent_made(&manifest, opened_by_person).map_err(dbe)?,
+                };
                 if start_now {
                     return Ok(ResponseData::Agent(self.start_agent_internal(&manifest.tree_id, &manifest.handle, caller)?));
                 }
@@ -1065,13 +1238,9 @@ impl ArmadaEngine {
             Request::AgentStart { tree_id, handle } => Ok(ResponseData::Agent(self.start_agent_internal(&tree_id, &handle, caller)?)),
 
             Request::AgentStop { tree_id, handle, tree_subtree } => {
-                // Subagents may only stop themselves; operator or tree lead may stop any agent/subtree.
-                let caller_ag = self.resolve_caller_agent(caller);
-                let self_stop = caller_ag.as_ref().is_some_and(|a| a.manifest.tree_id == tree_id && a.manifest.handle == handle && !tree_subtree);
-                if !self_stop {
-                    self.require_lead_or_operator(Some(&tree_id), caller, "agent_stop")?;
-                }
+                // (Who may stop whom: `access`. An agent may stop itself and those below it.)
                 // Safe stop: NEVER prunes records automatically!
+                let by_agent = self.resolve_caller_agent(caller)?.is_some();
                 let mut handles = vec![handle.clone()];
                 if tree_subtree {
                     let all = self.db.list_stored_agents(Some(&tree_id)).map_err(dbe)?;
@@ -1088,15 +1257,22 @@ impl ArmadaEngine {
                 }
                 let mut views = Vec::new();
                 for h in handles {
+                    // (An agent's stop of what is below it leaves a person's terminal there as
+                    // it is, as its stop of the terminal itself is refused: it was stopped and
+                    // pruned with the rest.)
+                    if by_agent && h != handle && self.is_persons_terminal(&tree_id, &h) {
+                        continue;
+                    }
                     if let Some(sess) = self.ptys.remove(&tree_id, &h) {
                         // Polite quit first, then up to 10s grace so transcripts flush cleanly before SIGKILL.
                         let _ = sess.write_input(vec![0x03]);
                         std::thread::sleep(Duration::from_millis(120));
                         sess.terminate(Duration::from_secs(10));
                     }
+                    self.endpoints.retire(&tree_id, &h);
                     if let Ok(mut ag) = self.db.get_agent(&tree_id, &h) {
                         ag.state = AgentState::Stopped;
-                        self.db.save_agent(&ag).map_err(dbe)?;
+                        self.db.save_agent(&mut ag).map_err(dbe)?;
                         // (A terminal stopped is a terminal closed: see the monitor.)
                         if ag.manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE) {
                             self.db.prune_agent(&tree_id, &h).map_err(dbe)?;
@@ -1117,19 +1293,35 @@ impl ArmadaEngine {
                 if self.ptys.get(&tree_id, &handle).is_some_and(|s| s.is_alive()) {
                     return Err(("still_running".into(), format!("stop `{handle}` before pruning")));
                 }
+                self.endpoints.retire(&tree_id, &handle);
                 self.db.prune_agent(&tree_id, &handle).map_err(dbe)?;
+                let _ = self.db.record_audit(caller.user.as_ref(), "agent_prune", &format!("{tree_id}/{handle}"), serde_json::Value::Null);
                 Ok(ResponseData::Ok)
             }
 
             Request::AgentFork { tree_id, handle, new_handle } => {
                 let orig = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
-                let fork_handle = new_handle.unwrap_or_else(|| format!("{handle}-fork-{}", &new_id()[..4]));
+                // (A new agent, never one that is there: a fork named as another, a sibling or
+                // a person's terminal, took its manifest and its history. A name of its own is
+                // made from the random end of an id, not its start, which is the time.)
+                let taken = |h: &str| self.db.get_agent(&tree_id, h).is_ok();
+                let fork_handle = match new_handle {
+                    Some(h) if taken(&h) => return Err(("exists".into(), format!("`{h}` is already an agent of `{tree_id}`: fork into a name of its own"))),
+                    Some(h) if check_handle(&h).is_err() => return Err(check_handle(&h).unwrap_err()),
+                    Some(h) => h,
+                    None => (0..8)
+                        .map(|_| {
+                            let id = new_id();
+                            format!("{handle}-fork-{}", &id[id.len().saturating_sub(6)..])
+                        })
+                        .find(|h| !taken(h))
+                        .ok_or_else(|| ("exists".to_owned(), "no name for the fork was free".to_owned()))?,
+                };
                 let mut fork_manifest = orig.manifest.clone();
                 fork_manifest.handle = fork_handle.clone();
                 fork_manifest.parent_handle = Some(handle.clone());
-                let mut fork_agent = self.db.upsert_agent(&fork_manifest).map_err(dbe)?;
                 // Inherit parent's real conversation ID so the fork can actually start/inspect instead of failing on a fabricated UUID.
-                fork_agent.lineage = SessionLineage {
+                let lineage = SessionLineage {
                     conversation_id: orig.lineage.conversation_id.clone(),
                     transcript_path: orig.lineage.transcript_path.clone(),
                     step_count: orig.lineage.step_count,
@@ -1138,7 +1330,14 @@ impl ArmadaEngine {
                     read_only_fork: true, // Enforced read-only by default!
                     ..Default::default()
                 };
-                self.db.save_agent(&fork_agent).map_err(dbe)?;
+                // (Made only if still free as it is written: one made under the name since it
+                // was looked at is refused, not overwritten. Made read-only, in one step:
+                // made and then marked, it could be started as a writer in between, and the
+                // mark, written by its name, went onto another made under it since.)
+                let fork_agent = self.db.insert_agent_as(&fork_manifest, lineage).map_err(|e| match e {
+                    crate::db::DbError::Exists(_) => ("exists".to_owned(), format!("`{fork_handle}` is already an agent of `{tree_id}`: fork into a name of its own")),
+                    e => dbe(e),
+                })?;
                 let _ = self.emit(
                     &tree_id,
                     Some(&fork_agent.agent_id),
@@ -1170,24 +1369,22 @@ impl ArmadaEngine {
                     AgentState::Draining { acked, .. } | AgentState::Paused { acked } => *acked = true,
                     _ => ag.state = AgentState::Draining { requested_at: now_ms(), acked: true },
                 }
-                self.db.save_agent(&ag).map_err(dbe)?;
+                self.db.save_agent(&mut ag).map_err(dbe)?;
                 let _ = self.emit(&tree_id, Some(&ag.agent_id), Some(&handle), EventKind::DrainAcked, format!("{handle} acknowledged safe point"), serde_json::Value::Null, None);
                 Ok(ResponseData::Agent(self.told(&ag)))
             }
 
+            // (Each changes its field alone, read and written in one: read, changed and saved
+            // whole, a note and a wait set at once each undid the other.)
             Request::AgentSetWaitState { tree_id, handle, wait_state } => {
-                let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
-                ag.wait_state = wait_state;
-                self.db.save_agent(&ag).map_err(dbe)?;
+                let ag = self.db.update_agent(&tree_id, &handle, |a| a.wait_state = wait_state).map_err(dbe)?;
                 let view = self.view_of(&ag);
                 self.broadcast(ServerPush::AgentUpdated(view.clone()));
                 Ok(ResponseData::Agent(view))
             }
 
             Request::AgentSetStatusNote { tree_id, handle, note } => {
-                let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
-                ag.status_note = note;
-                self.db.save_agent(&ag).map_err(dbe)?;
+                let ag = self.db.update_agent(&tree_id, &handle, |a| a.status_note = note).map_err(dbe)?;
                 let view = self.view_of(&ag);
                 self.broadcast(ServerPush::AgentUpdated(view.clone()));
                 Ok(ResponseData::Agent(view))
@@ -1218,7 +1415,7 @@ impl ArmadaEngine {
                 if let Some(msg) = keep_going_message {
                     ag.manifest.policy.keep_going_message = (!msg.trim().is_empty()).then_some(msg);
                 }
-                self.db.save_agent(&ag).map_err(dbe)?;
+                self.db.save_agent(&mut ag).map_err(dbe)?;
                 let _ = self.db.record_audit(
                     caller.user.as_ref(),
                     "agent_set_assist",
@@ -1249,15 +1446,20 @@ impl ArmadaEngine {
                 ag.manifest.conversation_id = Some(conversation_id);
                 ag.manifest.cwd = target_cwd;
                 ag.lineage = lin;
-                self.db.save_agent(&ag).map_err(dbe)?;
+                self.db.save_agent(&mut ag).map_err(dbe)?;
                 Ok(ResponseData::Agent(self.view_of(&ag)))
             }
 
             // --- Messaging, Inbox & Approvals ---
             Request::Send { selector, text, envelope, pin } => {
                 // Server always stamps the verified envelope so an agent can NEVER spoof Human words!
-                let verified_env = self.verified_envelope(caller, &envelope);
+                let verified_env = self.verified_envelope(caller, &envelope)?;
                 let targets = self.select_agents(&selector)?;
+                // (What an agent's selector matches now, checked as it is delivered to: a
+                // person's terminal opened since `authorize` looked is never typed in.)
+                for ag in &targets {
+                    self.may_message(caller, ag)?;
+                }
                 let mut receipts = Vec::with_capacity(targets.len());
                 let preview = text.lines().next().unwrap_or("").chars().take(160).collect::<String>();
                 for ag in targets {
@@ -1280,7 +1482,7 @@ impl ArmadaEngine {
             }
 
             Request::Tell { target_tree, target_handle, target_session_id, text, envelope } => {
-                let verified_env = self.verified_envelope(caller, &envelope);
+                let verified_env = self.verified_envelope(caller, &envelope)?;
                 // Durable-identity routing: if a specific reply_to_session_id was requested,
                 // follow that exact session even if the pane changed to a fork!
                 let ag = if let Some(ref sid) = target_session_id
@@ -1290,6 +1492,9 @@ impl ArmadaEngine {
                 } else {
                     self.db.get_agent(&target_tree, &target_handle).map_err(dbe)?
                 };
+                // (Checked as found: a session's id may lead to another agent than the one
+                // named, a person's terminal or another tree's among them.)
+                self.may_message(caller, &ag)?;
                 let mut receipt = self.deliver_message(&ag, &text, &verified_env, false)?;
                 if ag.manifest.handle != target_handle || ag.lineage.headless {
                     receipt.status = DeliveryStatus::TargetMoved { new_location: format!("{}/{}{}", ag.manifest.tree_id, ag.manifest.handle, if ag.lineage.headless { " (headless)" } else { "" }) };
@@ -1342,7 +1547,7 @@ impl ArmadaEngine {
                 }
                 let choice_label = choice.label.clone();
                 ag.state = AgentState::Working;
-                self.db.save_agent(&ag).map_err(dbe)?;
+                self.db.save_agent(&mut ag).map_err(dbe)?;
                 let _ = self.db.record_audit(
                     caller.user.as_ref(),
                     "approve",
@@ -1386,7 +1591,7 @@ impl ArmadaEngine {
                     let _ = sess.write_message_and_submit(&answer);
                 }
                 ag.state = AgentState::Working;
-                self.db.save_agent(&ag).map_err(dbe)?;
+                self.db.save_agent(&mut ag).map_err(dbe)?;
                 Ok(ResponseData::Agent(self.view_of(&ag)))
             }
 
@@ -1402,7 +1607,7 @@ impl ArmadaEngine {
                     let _ = sess.write_input(format!("{choice_idx}\r").into_bytes());
                 }
                 ag.state = AgentState::Working;
-                self.db.save_agent(&ag).map_err(dbe)?;
+                self.db.save_agent(&mut ag).map_err(dbe)?;
                 let _ = self.db.record_audit(caller.user.as_ref(), "slow_menu", &format!("{tree_id}/{handle}"), serde_json::json!({ "keep_waiting": keep_waiting, "choice_index": choice_idx }));
                 Ok(ResponseData::Agent(self.view_of(&ag)))
             }
@@ -1466,7 +1671,7 @@ impl ArmadaEngine {
                 }
                 // Write effective effort back into the manifest!
                 ag.manifest.effort = Some(effort);
-                self.db.save_agent(&ag).map_err(dbe)?;
+                self.db.save_agent(&mut ag).map_err(dbe)?;
                 Ok(ResponseData::Verb(VerbResult {
                     supported: true,
                     applied: true,
@@ -1537,20 +1742,40 @@ impl ArmadaEngine {
             // --- Daemon Job Runner & Resource Slots ---
             Request::JobRun { tree_id, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity } => {
                 // Inherit caller's `allow_sudo` policy (false for every subagent unless manifest explicitly grants allow_sudo).
-                let caller_ag = self.resolve_caller_agent(caller);
+                let caller_ag = self.resolve_caller_agent(caller)?;
                 let allow_sudo = match caller_ag.as_ref() {
                     Some(ag) => ag.manifest.policy.allow_sudo,
                     None => true,
                 };
-                let requested_by = caller_ag.as_ref().map(|a| a.manifest.handle.clone()).or_else(|| caller.user.as_ref().map(|u| u.handle.clone()));
-                let rec = self.jobs.submit(tree_id, requested_by, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, allow_sudo).map_err(|e| ("job_error".into(), e))?;
+                // (A person's as "@NAME", which no agent's handle can be: a person's job read
+                // as an agent's of the same name was that agent's to cancel.)
+                let requested_by = caller_ag.as_ref().map(|a| a.manifest.handle.clone()).or_else(|| caller.user.as_ref().map(|u| format!("@{}", u.handle)));
+                // (An agent's job runs in a sandbox like its own, with no sockets: what the
+                // agent could not do itself, its job can't either.)
+                let (sandbox, log_dir) = match caller_ag.as_ref() {
+                    Some(ag) => {
+                        let fail = |e: String| ("job_error".to_owned(), e);
+                        let sb = self.agent_sandbox(ag, None).map_err(fail)?;
+                        let env = self.job_env(ag);
+                        // (Written to where the agent itself may write: its own folder, not the
+                        // job's, which it names.)
+                        let launch =
+                            olo_armada_pty::sandboxed(&sb, &ag.manifest.policy.path_acl, &command, &env, std::path::Path::new(&cwd), std::path::Path::new(&ag.manifest.cwd), false).map_err(fail)?;
+                        (Some(launch), Some(self.agent_dir(&ag.agent_id, "jobs").map_err(fail)?))
+                    }
+                    None => (None, None),
+                };
+                let rec = self
+                    .jobs
+                    .submit(tree_id, requested_by, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, allow_sudo, sandbox, log_dir)
+                    .map_err(|e| ("job_error".into(), e))?;
                 Ok(ResponseData::Job(rec))
             }
 
             Request::JobList { tree_id } => Ok(ResponseData::Jobs(self.db.list_jobs(&tree_id).map_err(dbe)?)),
 
             Request::JobCancel { job_id } => {
-                self.require_lead_or_operator(None, caller, "job_cancel")?;
+                // (Who may is `access`'s alone: an agent its own jobs and those below it.)
                 self.jobs.cancel(&job_id);
                 Ok(ResponseData::Ok)
             }
@@ -1603,7 +1828,7 @@ impl ArmadaEngine {
                 if let Some(data) = &data {
                     too_big("data", data)?;
                 }
-                let asking = self.resolve_caller_agent(caller);
+                let asking = self.resolve_caller_agent(caller)?;
                 let now = now_ms();
                 let pin = match self.db.get_pin(&tree_id, &name).map_err(dbe)? {
                     Some(mut pin) => {
@@ -1668,7 +1893,7 @@ impl ArmadaEngine {
                 let Some(mut pin) = self.db.get_pin(&tree_id, &name).map_err(dbe)? else {
                     return Err(("no_such_pin".into(), format!("tree `{tree_id}` has no pin `{name}` (make it with: oa pin set)")));
                 };
-                let asking = self.resolve_caller_agent(caller);
+                let asking = self.resolve_caller_agent(caller)?;
                 if let Some(agent) = &asking
                     && agent.manifest.handle != pin.owner
                     && !self.is_tree_lead_or_operator(&tree_id, asking.as_ref())
@@ -1693,7 +1918,7 @@ impl ArmadaEngine {
             }
 
             Request::PinRemove { tree_id, name } => {
-                let asking = self.resolve_caller_agent(caller);
+                let asking = self.resolve_caller_agent(caller)?;
                 if let (Some(agent), Some(pin)) = (&asking, self.db.get_pin(&tree_id, &name).map_err(dbe)?)
                     && agent.manifest.handle != pin.owner
                     && !self.is_tree_lead_or_operator(&tree_id, asking.as_ref())
@@ -1712,7 +1937,7 @@ impl ArmadaEngine {
                 };
                 // (Pressed by a person, never by an agent for another: an agent that could
                 // press would be writing to its peer in the person's name.)
-                if self.resolve_caller_agent(caller).is_some() {
+                if self.resolve_caller_agent(caller)?.is_some() {
                     return Err(("pin_forbidden".into(), "a pin is pressed by a person, in the app".into()));
                 }
                 let owner = self.db.get_agent(&tree_id, &pin.owner).map_err(|_| ("no_such_agent".to_owned(), format!("{}, who owns pin `{name}`, is no longer in the tree", pin.owner)))?;
@@ -1732,7 +1957,7 @@ impl ArmadaEngine {
                             auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: caller.peer_uid.unwrap_or(0) },
                         }),
                     },
-                );
+                )?;
                 let receipt = self.deliver_message(&owner, &text, &envelope, false)?;
                 let _ = self.emit(
                     &tree_id,
@@ -1749,11 +1974,12 @@ impl ArmadaEngine {
             Request::BoardGet { tree_id } => Ok(ResponseData::Board(self.db.list_board(&tree_id).map_err(dbe)?)),
 
             Request::BoardAdd { tree_id, section, text, owner } => {
-                let by = caller.agent_hint.as_deref().or_else(|| caller.user.as_ref().map(|u| u.handle.as_str())).unwrap_or("system");
+                let agent = self.resolve_caller_agent(caller)?.map(|a| a.manifest.handle);
+                let by = agent.as_deref().or_else(|| caller.user.as_ref().map(|u| u.handle.as_str())).unwrap_or("system");
                 let _ = self.db.add_board_entry(&tree_id, section, &text, owner.as_deref(), by).map_err(dbe)?;
                 let entries = self.db.list_board(&tree_id).map_err(dbe)?;
                 self.broadcast(ServerPush::BoardUpdated { tree_id: tree_id.clone(), entries: entries.clone() });
-                let _ = self.emit(&tree_id, None, caller.agent_hint.as_deref(), EventKind::BoardUpdated, format!("board [{}]: {text}", section.label()), serde_json::Value::Null, None);
+                let _ = self.emit(&tree_id, None, agent.as_deref(), EventKind::BoardUpdated, format!("board [{}]: {text}", section.label()), serde_json::Value::Null, None);
                 Ok(ResponseData::Board(entries))
             }
 
@@ -1765,14 +1991,15 @@ impl ArmadaEngine {
             }
 
             Request::BoardMove { tree_id, entry_id, section, owner } => {
-                let by = caller.agent_hint.as_deref().or_else(|| caller.user.as_ref().map(|u| u.handle.as_str())).unwrap_or("system");
+                let agent = self.resolve_caller_agent(caller)?.map(|a| a.manifest.handle);
+                let by = agent.as_deref().or_else(|| caller.user.as_ref().map(|u| u.handle.as_str())).unwrap_or("system");
                 if !self.db.move_board_entry(&tree_id, &entry_id, section, owner.as_ref().map(|o| o.as_deref()), by).map_err(dbe)? {
                     return Err(("no_such_entry".into(), format!("the board of `{tree_id}` has no entry `{entry_id}`")));
                 }
                 let entries = self.db.list_board(&tree_id).map_err(dbe)?;
                 self.broadcast(ServerPush::BoardUpdated { tree_id: tree_id.clone(), entries: entries.clone() });
                 let text = entries.iter().find(|e| e.id == entry_id).map(|e| e.text.clone()).unwrap_or_default();
-                let _ = self.emit(&tree_id, None, caller.agent_hint.as_deref(), EventKind::BoardUpdated, format!("board [{}]: {text}", section.label()), serde_json::Value::Null, None);
+                let _ = self.emit(&tree_id, None, agent.as_deref(), EventKind::BoardUpdated, format!("board [{}]: {text}", section.label()), serde_json::Value::Null, None);
                 Ok(ResponseData::Board(entries))
             }
 
@@ -1815,10 +2042,13 @@ impl ArmadaEngine {
                 Ok(ResponseData::PtyAttached { pty_id: sess.pty_id.clone(), snapshot, cols: c, rows: r })
             }
 
-            Request::PtyInput { tree_id, handle, bytes, writer, seq } => {
+            Request::PtyInput { tree_id, handle, bytes, writer, seq, typed, pty_id } => {
                 let sess = self.ptys.get(&tree_id, &handle).ok_or_else(|| ("no_live_pty".to_owned(), format!("agent `{tree_id}/{handle}` has no live PTY")))?;
-                match writer {
-                    Some(writer) => sess.write_input_once(&writer, seq, bytes),
+                if pty_id.as_deref().is_some_and(|id| id != sess.pty_id) {
+                    return Err(("pty_gone".into(), format!("the terminal typed at has ended; `{handle}` has another now")));
+                }
+                match writer.filter(|w| olo_armada_proto::keys::writer_ok(w)) {
+                    Some(writer) => sess.write_input_once(&writer, seq, bytes, typed),
                     None => sess.write_input(bytes),
                 }
                 // (`handing_over`: not written, and to be asked again in a moment.)
@@ -1836,23 +2066,6 @@ impl ArmadaEngine {
                 let sess = self.ptys.get(&tree_id, &handle).ok_or_else(|| ("no_live_pty".to_owned(), format!("agent `{tree_id}/{handle}` has no live PTY")))?;
                 sess.set_colors(foreground, background, cursor, &palette).map_err(|e| ("pty_colors_err".into(), e.to_string()))?;
                 Ok(ResponseData::Ok)
-            }
-
-            // --- Direct Secrets-to-Screen Injection (zero transcript leakage!) ---
-            Request::ScreenPasteSecret { tree_id, handle, screen_id, op_ref, secret_value } => {
-                let ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
-                if ag.manifest.screen_id.as_deref().is_some_and(|s| s != screen_id) {
-                    return Err(("screen_pin_violation".into(), format!("agent `{handle}` is pinned to screen `{:?}`, not `{screen_id}`", ag.manifest.screen_id)));
-                }
-                let secret = match secret_value {
-                    Some(v) => v,
-                    None => olo_armada_proto::op_cli::read_secret(&op_ref).map_err(|e| ("op_error".into(), e.to_string()))?,
-                };
-                let pasted_into = self.screens.paste_secret(&screen_id, &secret).map_err(|e| ("screen_error".into(), e))?;
-                // Zeroize local copy & audit without ever recording the secret value!
-                drop(secret);
-                let _ = self.db.record_audit(caller.user.as_ref(), "screen_paste_secret", &screen_id, serde_json::json!({ "agent": handle, "op_ref": op_ref, "pasted_into": pasted_into }));
-                Ok(ResponseData::ScreenSecretPasted { screen_id, pasted_into })
             }
 
             // --- Remote Host Token Pool Management ---
@@ -1882,40 +2095,15 @@ impl ArmadaEngine {
                 Ok(ResponseData::PoolStatus(st))
             }
 
-            // --- Remote Host Agent Screens Viewing & Management ---
-            Request::ScreenList => Ok(ResponseData::Screens(self.screens.list())),
-
-            Request::ScreenCreate { name, width, height, assign_agent, initial_command } => {
-                // (A screen an agent starts is its own, unless it says whose.)
-                let assign_agent = assign_agent.or_else(|| self.resolve_caller_agent(caller).map(|agent| agent.manifest.handle));
-                if let Some(ref handle) = assign_agent {
-                    // Enforce policy.max_screens!
-                    let all = self.db.list_stored_agents(None).map_err(dbe)?;
-                    if let Some(ag) = all.into_iter().find(|a| &a.manifest.handle == handle) {
-                        let cur = self.screens.count_assigned_to(handle);
-                        if cur >= ag.manifest.policy.max_screens {
-                            return Err(("max_screens_exceeded".into(), format!("agent `{handle}` is limited to {} Agent Screen(s)", ag.manifest.policy.max_screens)));
-                        }
-                    }
-                }
-                let info = self.screens.create(name, width, height, assign_agent, initial_command).map_err(|e| ("screen_error".into(), e))?;
-                self.sync_screen_vault(&info.screen_id);
-                self.broadcast(ServerPush::ScreensUpdated(self.screens.list()));
-                Ok(ResponseData::Screen(info))
-            }
-
-            Request::ScreenStop { screen_id } => {
-                let info = self.screens.stop(&screen_id).map_err(|e| ("screen_error".into(), e))?;
-                self.broadcast(ServerPush::ScreensUpdated(self.screens.list()));
-                Ok(ResponseData::Screen(info))
-            }
-
-            Request::ScreenAssign { screen_id, agent_handle } => {
-                let info = self.screens.assign(&screen_id, agent_handle).map_err(|e| ("screen_error".into(), e))?;
-                self.sync_screen_vault(&info.screen_id);
-                self.broadcast(ServerPush::ScreensUpdated(self.screens.list()));
-                Ok(ResponseData::Screen(info))
-            }
+            // (Agent Screens' requests, kept out of `dispatch`, whose frame is at clippy's
+            // limit: `screen_request`.)
+            req @ (Request::ScreenPasteSecret { .. }
+            | Request::ScreenList
+            | Request::ScreenCreate { .. }
+            | Request::ScreenStop { .. }
+            | Request::ScreenAssign { .. }
+            | Request::ScreenVaultList { .. }
+            | Request::ScreenVaultFill { .. }) => self.screen_request(caller, req),
 
             // --- Per-Harness Provider Pool Mode & Direct Sign-In (`claude`, `codex`, `agy`, `pi`) ---
             Request::ProviderList => Ok(ResponseData::Providers(self.provider_configs())),
@@ -1936,7 +2124,7 @@ impl ArmadaEngine {
 
             Request::ProviderLoginStart { cli } => {
                 self.require_lead_or_operator(None, caller, "provider_login_start")?;
-                let sess = self.agy_auth.start_login_for(cli).map_err(|e| ("provider_auth_error".into(), e))?;
+                let sess = self.agy_auth.start_login_for(cli, self.account_sandbox()).map_err(|e| ("provider_auth_error".into(), e))?;
                 let _ = self.db.record_audit(caller.user.as_ref(), "provider_login_start", cli.as_str(), serde_json::json!({ "login_id": sess.login_id }));
                 Ok(ResponseData::AgyLoginSession(sess))
             }
@@ -1945,7 +2133,7 @@ impl ArmadaEngine {
 
             Request::AgyLoginStart => {
                 self.require_lead_or_operator(None, caller, "agy_login_start")?;
-                let sess = self.agy_auth.start_login().map_err(|e| ("agy_auth_error".into(), e))?;
+                let sess = self.agy_auth.start_login(self.account_sandbox()).map_err(|e| ("agy_auth_error".into(), e))?;
                 let _ = self.db.record_audit(caller.user.as_ref(), "agy_login_start", &sess.login_id, serde_json::Value::Null);
                 Ok(ResponseData::AgyLoginSession(sess))
             }
@@ -1970,9 +2158,21 @@ impl ArmadaEngine {
                 Ok(ResponseData::AgyLoginSession(sess))
             }
 
+            req @ (Request::VaultList { .. } | Request::VaultImport { .. } | Request::VaultRemove { .. } | Request::VaultGrant { .. } | Request::VaultRevoke { .. } | Request::VaultRead { .. }) => {
+                self.vault_request(caller, req)
+            }
+        }
+    }
+
+    /// The vault's requests (`dispatch`'s, kept out of its frame, which was past the stack
+    /// a thread is given).
+    #[inline(never)]
+    fn vault_request(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
+        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        match req {
             // --- Scoped Lead & Subagent Passwords Vaults (with automatic Agent Screen flow) ---
             Request::VaultList { tree_id, agent_handle } => {
-                let caller_agent = self.resolve_caller_agent(caller);
+                let caller_agent = self.resolve_caller_agent(caller)?;
                 let is_lead_or_op = self.is_tree_lead_or_operator(&tree_id, caller_agent.as_ref());
                 let scope = if !is_lead_or_op {
                     // Subagents can ONLY view their own scoped vault.
@@ -1985,7 +2185,7 @@ impl ArmadaEngine {
             }
 
             Request::VaultImport { tree_id, title, category, url, username, source_op_ref, fields } => {
-                let caller_agent = self.resolve_caller_agent(caller);
+                let caller_agent = self.resolve_caller_agent(caller)?;
                 if !self.is_tree_lead_or_operator(&tree_id, caller_agent.as_ref()) {
                     return Err(("vault_forbidden".into(), "only the operator or tree lead can add items to the Lead Vault".into()));
                 }
@@ -2017,7 +2217,6 @@ impl ArmadaEngine {
                     &format!("{tree_id}/{item_id}"),
                     serde_json::json!({ "title": summary.title, "source_op_ref": summary.source_op_ref, "fields": field_keys }),
                 );
-                self.sync_all_screens_for_tree(&tree_id);
                 if let Ok(snap) = self.build_vault_snapshot(&tree_id, None) {
                     self.broadcast(ServerPush::VaultUpdated(snap));
                 }
@@ -2025,7 +2224,7 @@ impl ArmadaEngine {
             }
 
             Request::VaultRemove { tree_id, item_id } => {
-                let caller_agent = self.resolve_caller_agent(caller);
+                let caller_agent = self.resolve_caller_agent(caller)?;
                 if !self.is_tree_lead_or_operator(&tree_id, caller_agent.as_ref()) {
                     return Err(("vault_forbidden".into(), "only the operator or tree lead can remove Lead Vault items".into()));
                 }
@@ -2033,15 +2232,14 @@ impl ArmadaEngine {
                     return Err(("not_found".into(), format!("vault item `{tree_id}/{item_id}` not found")));
                 }
                 let _ = self.db.record_audit(caller.user.as_ref(), "vault_remove", &format!("{tree_id}/{item_id}"), serde_json::Value::Null);
-                self.sync_all_screens_for_tree(&tree_id);
                 if let Ok(snap) = self.build_vault_snapshot(&tree_id, None) {
                     self.broadcast(ServerPush::VaultUpdated(snap));
                 }
                 Ok(ResponseData::Ok)
             }
 
-            Request::VaultGrant { tree_id, item_id, grantee_handle, ttl_secs, allowed_fields, note } => {
-                let caller_agent = self.resolve_caller_agent(caller);
+            Request::VaultGrant { tree_id, item_id, grantee_handle, ttl_secs, allowed_fields, note, grantee_agent_id } => {
+                let caller_agent = self.resolve_caller_agent(caller)?;
                 if !self.is_tree_lead_or_operator(&tree_id, caller_agent.as_ref()) {
                     return Err(("vault_forbidden".into(), "only the operator or tree lead can share credentials with subagents".into()));
                 }
@@ -2051,17 +2249,30 @@ impl ArmadaEngine {
                 // Verify target agent exists in tree.
                 let _ = self.db.get_agent(&tree_id, grantee_handle.trim()).map_err(dbe)?;
                 let granted_by = caller_agent.as_ref().map(|a| a.manifest.handle.clone()).or_else(|| caller.user.as_ref().map(|u| u.handle.clone())).unwrap_or_else(|| "operator".into());
-                let expires_at = ttl_secs.filter(|&s| s > 0).map(|s| now_ms().saturating_add((s as i64).saturating_mul(1000)));
-                let mut grant =
-                    self.db.add_vault_grant(&tree_id, &item_id, grantee_handle.trim(), &granted_by, &allowed_fields, expires_at, note.as_deref().filter(|s| !s.trim().is_empty())).map_err(dbe)?;
-                grant.synced_screens = self.screens.screens_for_agent(&grant.grantee_handle);
+                // (No time is a share till revoked; a time of none is a mistake, not that.)
+                if ttl_secs == Some(0) {
+                    return Err(("invalid_request".into(), "a share lasts some time: 0 seconds is none".into()));
+                }
+                let expires_at = ttl_secs.map(|s| now_ms().saturating_add(i64::try_from(s).unwrap_or(i64::MAX).saturating_mul(1000)));
+                let mut grant = self
+                    .db
+                    .add_vault_grant(
+                        &tree_id,
+                        &item_id,
+                        (grantee_handle.trim(), grantee_agent_id.as_deref()),
+                        &granted_by,
+                        &allowed_fields,
+                        expires_at,
+                        note.as_deref().filter(|s| !s.trim().is_empty()),
+                    )
+                    .map_err(dbe)?;
+                grant.synced_screens = self.screens_of(&tree_id, &grant.grantee_handle);
                 let _ = self.db.record_audit(
                     caller.user.as_ref(),
                     "vault_grant",
                     &format!("{tree_id}/{item_id}"),
                     serde_json::json!({ "grantee": grant.grantee_handle, "grant_id": grant.grant_id, "expires_at": grant.expires_at, "fields": grant.allowed_fields }),
                 );
-                self.sync_all_screens_for_tree(&tree_id);
                 if let Ok(snap) = self.build_vault_snapshot(&tree_id, None) {
                     self.broadcast(ServerPush::VaultUpdated(snap));
                 }
@@ -2069,7 +2280,7 @@ impl ArmadaEngine {
             }
 
             Request::VaultRevoke { tree_id, grant_id } => {
-                let caller_agent = self.resolve_caller_agent(caller);
+                let caller_agent = self.resolve_caller_agent(caller)?;
                 if !self.is_tree_lead_or_operator(&tree_id, caller_agent.as_ref()) {
                     return Err(("vault_forbidden".into(), "only the operator or tree lead can revoke credential shares".into()));
                 }
@@ -2077,56 +2288,135 @@ impl ArmadaEngine {
                     return Err(("not_found".into(), format!("active grant `{grant_id}` not found")));
                 }
                 let _ = self.db.record_audit(caller.user.as_ref(), "vault_revoke", &format!("{tree_id}/{grant_id}"), serde_json::Value::Null);
-                self.sync_all_screens_for_tree(&tree_id);
                 if let Ok(snap) = self.build_vault_snapshot(&tree_id, None) {
                     self.broadcast(ServerPush::VaultUpdated(snap));
                 }
                 Ok(ResponseData::Ok)
             }
 
-            Request::VaultRead { tree_id, item_id, field, screen_id, screen_token } => {
-                let caller_agent = self.resolve_caller_agent(caller);
-                let (effective_tree, allowed_fields, expires_at) = if let Some(ref sid) = screen_id {
-                    let (stree, shandle) = self.resolve_screen_owner(sid)?;
-                    // Bind screen vault reads strictly to that screen's `0600` token (or operator/owning lead).
-                    let is_lead_or_op = self.is_tree_lead_or_operator(&stree, caller_agent.as_ref());
-                    let tok = screen_token.as_deref().or(caller.screen_token.as_deref()).unwrap_or("");
-                    let screen_dir = self.screens.screen_dir(sid);
-                    if !is_lead_or_op && !verify_screen_vault_token(&screen_dir, tok) {
-                        return Err(("vault_forbidden".into(), format!("screen vault read for `{sid}` requires valid per-screen token (caller not authorized)")));
-                    }
-                    let (fields_filter, exp) = self.authorize_agent_vault_item(&stree, &shandle, &item_id)?;
-                    (stree, fields_filter, exp)
-                } else if self.is_tree_lead_or_operator(&tree_id, caller_agent.as_ref()) {
-                    (tree_id.clone(), None, None)
+            Request::VaultRead { tree_id, item_id, field, .. } => {
+                let caller_agent = self.resolve_caller_agent(caller)?;
+                let (allowed_fields, expires_at) = if self.is_tree_lead_or_operator(&tree_id, caller_agent.as_ref()) {
+                    (None, None)
                 } else if let Some(ag) = caller_agent {
-                    let (fields_filter, exp) = self.authorize_agent_vault_item(&tree_id, &ag.manifest.handle, &item_id)?;
-                    (tree_id.clone(), fields_filter, exp)
+                    self.authorize_agent_vault_item(&tree_id, &ag.manifest.handle, &item_id)?
                 } else {
                     return Err(("vault_forbidden".into(), "not authorized to read vault item".into()));
                 };
 
-                let stored = self.db.get_vault_item(&effective_tree, &item_id).map_err(dbe)?;
-                let mut fields = self.vault_crypto.unseal_fields(&effective_tree, &item_id, &stored.sealed_fields).map_err(|e| ("vault_crypto".into(), e))?;
+                let stored = self.db.get_vault_item(&tree_id, &item_id).map_err(dbe)?;
+                let mut fields = self.vault_crypto.unseal_fields(&tree_id, &item_id, &stored.sealed_fields).map_err(|e| ("vault_crypto".into(), e))?;
                 if let Some(ref permitted) = allowed_fields {
-                    fields.retain(|f| permitted.iter().any(|k| k.eq_ignore_ascii_case(&f.key) || k.eq_ignore_ascii_case(&f.label)));
+                    vault_keys::keep_permitted(&mut fields, permitted);
                 }
+                // (A private SSH key is used through the agent's SSH agent, never read.)
+                let fields = Self::without_private_keys(fields);
 
                 if let Some(req_field) = field {
-                    let found = fields
-                        .into_iter()
-                        .find(|f| f.key.eq_ignore_ascii_case(&req_field) || f.label.eq_ignore_ascii_case(&req_field))
-                        .ok_or_else(|| ("vault_field_forbidden".into(), format!("field `{req_field}` is missing or not granted on `{}`", stored.summary.title)))?;
-                    Ok(ResponseData::VaultSecret(VaultSecretValue { item_id: stored.summary.item_id, title: stored.summary.title, field: found.key, value: found.value, expires_at }))
+                    let mut found = vault_keys::field_named(fields, &req_field).ok_or_else(|| {
+                        (
+                            "vault_field_forbidden".into(),
+                            format!(
+                                "field `{req_field}` is missing, not granted or an SSH key on `{}` (an SSH key in the vault is used by `ssh` through the agent’s SSH agent, and never read)",
+                                stored.summary.title
+                            ),
+                        )
+                    })?;
+                    Ok(ResponseData::VaultSecret(VaultSecretValue {
+                        item_id: stored.summary.item_id,
+                        title: stored.summary.title,
+                        field: std::mem::take(&mut found.key),
+                        value: std::mem::take(&mut found.value),
+                        expires_at,
+                    }))
                 } else {
                     let mut summary = stored.summary;
                     summary.field_keys = fields.iter().map(|f| f.key.clone()).collect();
                     Ok(ResponseData::VaultItemDetail(VaultItemDetail { item: summary, fields, expires_at }))
                 }
             }
+            // (Only those `dispatch` hands over come here.)
+            _ => Err(("invalid_request".into(), "not a vault request".into())),
+        }
+    }
+
+    /// Agent Screens' requests (`dispatch`'s, kept out of its frame): an agent's screens run
+    /// in its sandbox, the account's outside every one.
+    #[inline(never)]
+    fn screen_request(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
+        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        match req {
+            // --- Direct Secrets-to-Screen Injection (zero transcript leakage!) ---
+            Request::ScreenPasteSecret { tree_id, handle, screen_id, op_ref, secret_value } => {
+                let ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
+                if ag.manifest.screen_id.as_deref().is_some_and(|s| s != screen_id) {
+                    return Err(("screen_pin_violation".into(), format!("agent `{handle}` is pinned to screen `{:?}`, not `{screen_id}`", ag.manifest.screen_id)));
+                }
+                // (`op` as the system installed it: none an agent could have put in its place.)
+                let secret = match secret_value {
+                    Some(v) => v,
+                    None => olo_armada_proto::op_cli::read_secret_with_system_op(&op_ref).map_err(|e| ("op_error".into(), e.to_string()))?,
+                };
+                let pasted_into = self.paste_into_screen(&screen_id, &secret)?;
+                drop(secret);
+                let _ = self.db.record_audit(caller.user.as_ref(), "screen_paste_secret", &screen_id, serde_json::json!({ "agent": handle, "op_ref": op_ref, "pasted_into": pasted_into }));
+                Ok(ResponseData::ScreenSecretPasted { screen_id, pasted_into })
+            }
+
+            // --- Remote Host Agent Screens Viewing & Management ---
+            Request::ScreenList => Ok(ResponseData::Screens(self.all_screens())),
+
+            Request::ScreenCreate { name, width, height, assign_agent, initial_command } => {
+                let info = match assign_agent {
+                    None => self.screens.create(name, width, height, initial_command).map_err(|e| ("screen_error".into(), e))?,
+                    Some(whose) => {
+                        let ep = self.running_agent(&whose, caller)?;
+                        let agent = self.db.get_agent_by_id(&ep.agent_id).map_err(dbe)?;
+                        let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), format!("`{}` runs with no sandbox to start a screen in", ep.handle)))?;
+                        let state_home = self.agent_dir(&ep.agent_id, "xdg-state").map_err(|e| ("screen_error".to_owned(), e))?;
+                        let running = self.screens.list_for(sup, &ep.run, &state_home, &ep.handle).iter().filter(|s| s.running).count() as u32;
+                        if running >= agent.manifest.policy.max_screens {
+                            return Err(("max_screens_exceeded".into(), format!("agent `{}` is limited to {} Agent Screen(s)", ep.handle, agent.manifest.policy.max_screens)));
+                        }
+                        let made = self.screens.create_for(sup, &ep.run, &name, width, height, initial_command).map_err(|e| ("screen_error".into(), e))?;
+                        self.screens
+                            .list_for(sup, &ep.run, &state_home, &ep.handle)
+                            .into_iter()
+                            .find(|s| s.screen_id.split('@').next() == Some(made.as_str()))
+                            .ok_or_else(|| ("screen_error".to_owned(), format!("the screen `{made}` was started and isn’t listed")))?
+                    }
+                };
+                self.broadcast(ServerPush::ScreensUpdated(self.all_screens()));
+                Ok(ResponseData::Screen(info))
+            }
+
+            Request::ScreenStop { screen_id } => {
+                let info = match screen_id.split_once('@') {
+                    Some((name, _)) => {
+                        let ep = self.screen_endpoint(&screen_id)?;
+                        let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), "the agent’s sandbox has ended".to_owned()))?;
+                        self.screens.stop_for(sup, &ep.run, name).map_err(|e| ("screen_error".into(), e))?;
+                        self.all_screens().into_iter().find(|s| s.screen_id == screen_id).unwrap_or_default()
+                    }
+                    None => self.screens.stop(&screen_id).map_err(|e| ("screen_error".into(), e))?,
+                };
+                self.broadcast(ServerPush::ScreensUpdated(self.all_screens()));
+                Ok(ResponseData::Screen(info))
+            }
+
+            // (A screen runs where it was started: an agent's in its sandbox, the account's
+            // outside every one. One of the account's given to an agent would let it out.)
+            Request::ScreenAssign { screen_id, agent_handle } => {
+                if agent_handle.is_some() || screen_id.contains('@') {
+                    return Err(("screen_error".into(), "A screen is its agent’s from when it starts: start a screen for the agent instead.".into()));
+                }
+                let info = self.screens.assign(&screen_id, None).map_err(|e| ("screen_error".into(), e))?;
+                self.broadcast(ServerPush::ScreensUpdated(self.all_screens()));
+                Ok(ResponseData::Screen(info))
+            }
 
             Request::ScreenVaultList { screen_id } => {
-                let Ok((tree_id, handle)) = self.resolve_screen_owner(&screen_id) else {
+                let Some((tree_id, handle)) = self.screen_owner(&screen_id) else {
                     return Ok(ResponseData::VaultSnapshot(VaultSnapshot {
                         tree_id: String::new(),
                         owner_handle: String::new(),
@@ -2136,30 +2426,32 @@ impl ArmadaEngine {
                         lead_synced_screens: Vec::new(),
                     }));
                 };
-                self.sync_screen_vault(&screen_id);
                 let is_lead = self.is_handle_tree_lead(&tree_id, &handle);
                 let snap = self.build_vault_snapshot(&tree_id, (!is_lead).then_some(handle.as_str())).map_err(dbe)?;
                 Ok(ResponseData::VaultSnapshot(snap))
             }
 
             Request::ScreenVaultFill { screen_id, item_id, field } => {
-                let (tree_id, handle) = self.resolve_screen_owner(&screen_id)?;
+                let (tree_id, handle) = self.screen_owner(&screen_id).ok_or_else(|| ("screen_unassigned".to_owned(), format!("screen `{screen_id}` isn’t an agent’s")))?;
                 let (allowed_fields, _) = self.authorize_agent_vault_item(&tree_id, &handle, &item_id)?;
                 let stored = self.db.get_vault_item(&tree_id, &item_id).map_err(dbe)?;
                 let mut fields = self.vault_crypto.unseal_fields(&tree_id, &item_id, &stored.sealed_fields).map_err(|e| ("vault_crypto".into(), e))?;
                 if let Some(ref permitted) = allowed_fields {
-                    fields.retain(|f| permitted.iter().any(|k| k.eq_ignore_ascii_case(&f.key) || k.eq_ignore_ascii_case(&f.label)));
+                    vault_keys::keep_permitted(&mut fields, permitted);
                 }
-                let found = fields
-                    .into_iter()
-                    .find(|f| f.key.eq_ignore_ascii_case(&field) || f.label.eq_ignore_ascii_case(&field))
-                    .ok_or_else(|| ("vault_field_forbidden".into(), format!("field `{field}` is missing or not granted on `{}`", stored.summary.title)))?;
-                let pasted_into = self.screens.paste_secret(&screen_id, &found.value).map_err(|e| ("screen_error".into(), e))?;
+                // (Any field it may use, a username as much as a password: the sheet offers
+                // each, and one not marked secret was refused. Never a private key, taken out
+                // first; what is left is the agent's own to read.)
+                let found = vault_keys::field_named(Self::without_private_keys(fields), &field)
+                    .ok_or_else(|| ("vault_field_forbidden".into(), format!("field `{field}` is missing, not granted or an SSH key on `{}`", stored.summary.title)))?;
+                let pasted_into = self.paste_into_screen(&screen_id, &found.value)?;
                 drop(found);
                 let _ =
                     self.db.record_audit(caller.user.as_ref(), "screen_vault_fill", &screen_id, serde_json::json!({ "agent": handle, "item_id": item_id, "field": field, "pasted_into": pasted_into }));
                 Ok(ResponseData::ScreenSecretPasted { screen_id, pasted_into })
             }
+            // (Only those `dispatch` hands over come here. Not said: a request may carry a secret.)
+            _ => Err(("invalid_request".into(), "not a screen request".into())),
         }
     }
 
@@ -2204,6 +2496,12 @@ impl ArmadaEngine {
             }
         }
         let mut env: BTreeMap<String, String> = stored.manifest.env.clone();
+        // (What its manifest takes out, taken out of its own values too, its kind's among
+        // them, as a job's are: only what the daemon has of its own was, and a value its kind
+        // gave reached its terminal and not its jobs.)
+        for k in &stored.manifest.env_strip {
+            env.remove(k);
+        }
         // (What it runs finds the account's own programs too: a service's PATH has none of
         // the folders they install themselves in.)
         env.entry("PATH".into()).or_insert_with(|| {
@@ -2219,31 +2517,31 @@ impl ArmadaEngine {
             }
             dirs.join(":")
         });
-        env.insert(ENV_SOCK.into(), self.socket_path.to_string_lossy().to_string());
+        // (Its own sockets, in its sandbox: the daemon's for it, which is how the daemon
+        // knows it, and its SSH agent.)
+        let me = self.self_weak.lock().unwrap_or_else(|e| e.into_inner()).upgrade().ok_or_else(|| ("internal".to_owned(), "the daemon is ending".to_owned()))?;
+        let ep = self.endpoints.open(&me, tree_id, handle, &stored.agent_id, true).map_err(|e| ("sandbox_failed".to_owned(), e))?;
+        env.insert(ENV_SOCK.into(), ep.daemon_socket().to_string_lossy().into_owned());
+        env.insert("SSH_AUTH_SOCK".into(), ep.keys_socket().to_string_lossy().into_owned());
         env.insert(ENV_TREE.into(), tree_id.to_owned());
         env.insert(ENV_AGENT.into(), handle.to_owned());
         let session_token = resume_id.clone().or_else(|| fresh_claude_id.clone()).unwrap_or_else(new_id);
         env.insert(ENV_SESSION.into(), session_token.clone());
         env.insert("HOME".into(), self.home_dir.to_string_lossy().to_string());
-        // (The account's runtime folder, where the daemon was given none: an agent's
-        // `olo-screen` keeps its screens where the daemon's does.)
-        env.entry("XDG_RUNTIME_DIR".into()).or_insert_with(|| self.screens.runtime().to_string_lossy().into_owned());
+        // (Its runtime folder is its own: its screens are kept there.)
+        env.insert("XDG_RUNTIME_DIR".into(), ep.run.to_string_lossy().into_owned());
         if let Some(ref scr) = stored.manifest.screen_id {
             env.insert("OLO_ARMADA_SCREEN".into(), scr.clone());
         }
-
-        // Always hide sensitive daemon secrets (`vault.key`, `armada.db`, screen tokens) from spawned agents
-        // while keeping `$STATE_DIR/armadad.sock` reachable for `oa`!
-        let mut effective_acl = stored.manifest.policy.path_acl.clone();
-        for secret_file in ["vault.key", "armada.db", "armada.db-wal", "armada.db-shm"] {
-            let p = self.state_dir.join(secret_file);
-            if p.exists() {
-                let ps = p.to_string_lossy().to_string();
-                if !effective_acl.closed.contains(&ps) {
-                    effective_acl.closed.push(ps);
-                }
+        // (This run's sockets alone, where it fails: another start's since, under its name,
+        // stay that one's.)
+        let sandbox = match self.agent_sandbox(&stored, Some(&ep)) {
+            Ok(sandbox) => sandbox,
+            Err(why) => {
+                self.endpoints.retire_run(tree_id, handle, ep.spawn);
+                return Err(("sandbox_failed".into(), why));
             }
-        }
+        };
 
         let cfg = PtySpawnConfig {
             argv,
@@ -2251,22 +2549,45 @@ impl ArmadaEngine {
             cols: 120,
             rows: 40,
             env,
-            env_strip: stored.manifest.env_strip.clone(),
+            // (The daemon's provider keys, each to the harness of its provider alone: a
+            // command, a person's terminal among them, had every one, and a harness each
+            // other provider's. Its manifest's own values, a person's, still go in.)
+            env_strip: stored
+                .manifest
+                .env_strip
+                .iter()
+                .cloned()
+                .chain(olo_armada_pty::pty::PROVIDER_KEYS.iter().filter(|k| !provider_keys_for(stored.manifest.cli).contains(k)).map(|k| (*k).to_owned()))
+                .collect(),
             allow_sudo: stored.manifest.policy.allow_sudo,
             allow_token_pool: stored.manifest.policy.allow_token_pool && self.provider_pool_enabled(stored.manifest.cli),
-            path_acl: effective_acl,
-            sandbox_dir: Some(self.state_dir.join("sandbox")),
+            path_acl: stored.manifest.policy.path_acl.clone(),
+            sandbox: Some(sandbox),
+            supervise: ep.take_supervised(),
+            run: ep.spawn,
+            // (A person's terminal as it starts now: a shell a person opened, still one.)
+            personal: stored.lineage.opened_by_person && stored.manifest.cli == CliKind::Command && stored.manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE),
         };
 
         let pty_tx = self.pty_forwarder(handle);
 
         let spawn_ts = now_ms();
-        let sess = self.ptys.spawn(tree_id.to_owned(), handle.to_owned(), &cfg, Some(pty_tx)).map_err(|e| ("pty_spawn_failed".into(), e.to_string()))?;
+        let sess = match self.ptys.spawn(tree_id.to_owned(), handle.to_owned(), &cfg, Some(pty_tx)) {
+            Ok(sess) => sess,
+            Err(e) => {
+                self.endpoints.retire_run(tree_id, handle, ep.spawn);
+                return Err(("pty_spawn_failed".into(), e.to_string()));
+            }
+        };
+        drop(cfg);
         self.spawned_at_ms.lock().unwrap_or_else(|e| e.into_inner()).insert((tree_id.to_owned(), handle.to_owned()), spawn_ts);
+        self.run_screens_told(&stored.agent_id);
 
         // Queue declared brief_text / brief_path as the first prompt once the harness reaches Idle!
         if resume_id.is_none() {
-            let brief_opt = stored.manifest.brief_text.clone().or_else(|| stored.manifest.brief_path.as_deref().and_then(|p| std::fs::read_to_string(p).ok()));
+            // (A brief named by a file was read when a person named it: the daemon reads no
+            // file for an agent, outside its sandbox.)
+            let brief_opt = stored.manifest.brief_text.clone();
             if let Some(brief) = brief_opt.filter(|s| !s.trim().is_empty()) {
                 self.pending_briefs.lock().unwrap_or_else(|e| e.into_inner()).insert((tree_id.to_owned(), handle.to_owned()), brief);
             }
@@ -2289,7 +2610,7 @@ impl ArmadaEngine {
             if let Err(why) = verify_resume_stage1_loaded(stored.manifest.cli, &self.home_dir, &stored.manifest.cwd, cid, &screen_text) {
                 stored.state = AgentState::ResumeMismatch { expected: cid.clone(), actual: why.clone() };
                 stored.lineage.resume_verified = false;
-                self.db.save_agent(&stored).map_err(dbe)?;
+                self.db.save_agent(&mut stored).map_err(dbe)?;
                 let _ = self.emit(tree_id, Some(&stored.agent_id), Some(handle), EventKind::ResumeMismatch, why, serde_json::json!({ "expected": cid }), None);
                 return Ok(self.view_of(&stored));
             }
@@ -2305,7 +2626,7 @@ impl ArmadaEngine {
             stored.lineage.cli_session_id = Some(session_token);
         }
         stored.lineage.headless = false;
-        self.db.save_agent(&stored).map_err(dbe)?;
+        self.db.save_agent(&mut stored).map_err(dbe)?;
         let _ = self.db.record_audit(caller.user.as_ref(), "agent_start", &format!("{tree_id}/{handle}"), serde_json::json!({ "pid": sess.pid }));
         let _ = self.emit(tree_id, Some(&stored.agent_id), Some(handle), EventKind::AgentStarted, format!("{handle} started (pid {})", sess.pid), serde_json::json!({ "pid": sess.pid }), None);
         let view = self.view_of(&stored);
@@ -2315,8 +2636,8 @@ impl ArmadaEngine {
 
     /// Always derive the true `MessageEnvelope` from the server-verified caller identity
     /// so an agent can NEVER forge `MessageEnvelope::Human`.
-    fn verified_envelope(&self, caller: &CallerContext, claimed: &MessageEnvelope) -> MessageEnvelope {
-        if let Some(ag) = self.resolve_caller_agent(caller) {
+    fn verified_envelope(&self, caller: &CallerContext, claimed: &MessageEnvelope) -> Result<MessageEnvelope, (String, String)> {
+        Ok(if let Some(ag) = self.resolve_caller_agent(caller)? {
             match claimed {
                 MessageEnvelope::Relayed { original_person, .. } => MessageEnvelope::Relayed {
                     original_person: original_person.clone(),
@@ -2333,11 +2654,28 @@ impl ArmadaEngine {
             }
         } else {
             claimed.clone()
+        })
+    }
+
+    /// Whether the one asking may message `ag`, as it is found: a person anyone; an agent,
+    /// one of its own tree that isn't a person's terminal.
+    fn may_message(&self, caller: &CallerContext, ag: &StoredAgent) -> Result<(), (String, String)> {
+        let Some(me) = self.resolve_caller_agent(caller)? else { return Ok(()) };
+        if ag.manifest.tree_id != me.manifest.tree_id {
+            return Err(("forbidden".into(), format!("`{}` may message only its own tree, `{}`", me.manifest.handle, me.manifest.tree_id)));
         }
+        if self.is_persons_terminal(&ag.manifest.tree_id, &ag.manifest.handle) {
+            return Err(("forbidden".into(), format!("`{}` is a person’s terminal: no agent types in it", ag.manifest.handle)));
+        }
+        Ok(())
     }
 
     fn deliver_message(&self, ag: &StoredAgent, text: &str, envelope: &MessageEnvelope, pin: bool) -> Result<SendReceipt, (String, String)> {
         let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        // (Whoever sends it: a message typed into a shell is run there.)
+        if self.is_persons_terminal(&ag.manifest.tree_id, &ag.manifest.handle) {
+            return Err(("persons_terminal".into(), format!("`{}` is a person’s terminal: no message is typed into it", ag.manifest.handle)));
+        }
         // (Typed here and now where the agent can take it: kept as delivered from the
         // start then, so the daemon's watch doesn't type it too. See `Db::add_inbox_item`.)
         let live = self.ptys.get(&ag.manifest.tree_id, &ag.manifest.handle).filter(|sess| sess.is_alive());
@@ -2418,6 +2756,7 @@ impl ArmadaEngine {
             connected_users: self.presence.lock().unwrap_or_else(|e| e.into_inner()).len(),
             monitor_heartbeat_ms: self.monitor_heartbeat_ms.load(Ordering::Relaxed),
             monitor_at_rest: self.monitor_at_rest.load(Ordering::Relaxed),
+            ordered_views: true,
         }
     }
 
@@ -2552,27 +2891,13 @@ impl ArmadaEngine {
         });
     }
 
+    /// The tree's lead, by name ("" where it has none).
     fn tree_owner_handle(&self, tree_id: &str) -> String {
-        if let Ok(tree) = self.db.get_tree(tree_id) {
-            if let Some(owner) = tree.owner_role_handle {
-                return owner;
-            }
-            if let Some(root) = tree.agents.iter().find(|a| a.parent_handle.is_none()) {
-                return root.handle.clone();
-            }
-        }
-        "lead".into()
+        self.tree_owner(tree_id).unwrap_or_default()
     }
 
     fn is_handle_tree_lead(&self, tree_id: &str, handle: &str) -> bool {
-        let owner = self.tree_owner_handle(tree_id);
-        if handle == owner {
-            return true;
-        }
-        if let Ok(ag) = self.db.get_agent(tree_id, handle) {
-            return ag.manifest.parent_handle.is_none() && !ag.lineage.read_only_fork;
-        }
-        false
+        self.tree_owner(tree_id).as_deref() == Some(handle)
     }
 
     fn is_tree_lead_or_operator(&self, tree_id: &str, caller_agent: Option<&StoredAgent>) -> bool {
@@ -2621,9 +2946,9 @@ impl ArmadaEngine {
         let all_items = self.db.list_vault_items(tree_id)?;
         let mut grants = self.db.list_active_vault_grants(tree_id, scope_agent)?;
         for g in &mut grants {
-            g.synced_screens = self.screens.screens_for_agent(&g.grantee_handle);
+            g.synced_screens = self.screens_of(tree_id, &g.grantee_handle);
         }
-        let lead_synced_screens = self.screens.screens_for_agent(&owner_handle);
+        let lead_synced_screens = self.screens_of(tree_id, &owner_handle);
 
         let items = if let Some(agent) = scope_agent {
             if self.is_handle_tree_lead(tree_id, agent) {
@@ -2653,29 +2978,123 @@ impl ArmadaEngine {
         Ok(VaultSnapshot { tree_id: tree_id.to_owned(), owner_handle, scope_agent: scope_agent.map(ToOwned::to_owned), items, grants, lead_synced_screens })
     }
 
-    fn resolve_screen_owner(&self, screen_id: &str) -> Result<(String, String), (String, String)> {
-        let info = self.screens.get(screen_id).ok_or_else(|| ("not_found".into(), format!("screen `{screen_id}` not found")))?;
-        let handle = info.assigned_agent.ok_or_else(|| ("screen_unassigned".into(), format!("screen `{screen_id}` is not assigned to an agent")))?;
-        let agents = self.db.list_stored_agents(None).map_err(|e| ("db_error".into(), e.to_string()))?;
-        let ag = agents.into_iter().find(|a| a.manifest.handle == handle).ok_or_else(|| ("not_found".into(), format!("assigned agent `{handle}` not found in any tree")))?;
-        Ok((ag.manifest.tree_id, handle))
+    /// Every screen of the host: the account's own (outside every sandbox, nobody's), and
+    /// each running agent's (in its sandbox).
+    fn all_screens(&self) -> Vec<olo_armada_proto::RemoteScreenInfo> {
+        let mut out: Vec<_> = self
+            .screens
+            .list()
+            .into_iter()
+            .map(|mut s| {
+                s.assigned_agent = None;
+                s
+            })
+            .collect();
+        for ep in self.endpoints.all() {
+            if let (Some(sup), Ok(state_home)) = (&ep.supervisor, self.agent_dir(&ep.agent_id, "xdg-state")) {
+                out.extend(self.screens.list_for(sup, &ep.run, &state_home, &ep.handle).into_iter().map(|mut s| {
+                    s.tree_id = Some(ep.tree_id.clone());
+                    s
+                }));
+            }
+        }
+        out
     }
 
-    fn sync_screen_vault(&self, screen_id: &str) {
-        let Some(info) = self.screens.get(screen_id) else { return };
-        let items: Vec<VaultItemSummary> = if let Ok((tree_id, handle)) = self.resolve_screen_owner(screen_id) {
-            let is_lead = self.is_handle_tree_lead(&tree_id, &handle);
-            self.build_vault_snapshot(&tree_id, (!is_lead).then_some(handle.as_str())).map(|s| s.items).unwrap_or_default()
-        } else {
-            Vec::new()
+    /// Agent `agent_id`'s new run began: its screens, named by their run (`NAME@RUN`),
+    /// are told again, when it keeps any. (An agent started again kept its screens' old
+    /// names in every window, where Start Screen was refused, "that agent isn't running",
+    /// of an agent that was. A run's end is told by its folder going, which the screens'
+    /// watch sees; a new folder it is given no word of.) Looked for in its own state
+    /// first: telling asks every sandbox, which an agent with no screens needn't cost.
+    fn run_screens_told(&self, agent_id: &str) {
+        let kept = self.agent_dir(agent_id, "xdg-state").ok().and_then(|state| std::fs::read_dir(state.join("olo/screens")).ok()).is_some_and(|mut d| d.next().is_some());
+        if kept {
+            self.screens_changed();
+        }
+    }
+
+    /// An agent's screens changed (one started or ended in its sandbox): the people told.
+    pub fn screens_changed(&self) {
+        self.broadcast(ServerPush::ScreensUpdated(self.all_screens()));
+    }
+
+    /// A person's connection given to Olo's helper in an agent's sandbox, for a command on
+    /// that agent's screens (`asked`: `RUN HELPER-ID ["stream","NAME"]`): answered `OK`,
+    /// then the helper's (`once`: how the command ended, one line); or `ERR why`, and closed.
+    pub fn screen_relay(&self, asked: &str, mut io: std::os::unix::net::UnixStream, once: bool) {
+        use std::io::Write as _;
+        let ready = (|| {
+            let mut parts = asked.splitn(3, ' ');
+            let (Some(run), Some(helper), Some(args)) = (parts.next(), parts.next(), parts.next()) else { return Err("say RUN HELPER-ID ARGS".to_owned()) };
+            let args: Vec<String> = serde_json::from_str(args).map_err(|e| format!("its arguments: {e}"))?;
+            let ep = self.endpoints.of_run(run).ok_or("that agent isn’t running")?;
+            if ep.supervisor.is_none() {
+                return Err("that agent runs with no sandbox for screens".to_owned());
+            }
+            let (argv, env) = self.screens.helper_for(&ep.run, &self.home_dir, helper, &args)?;
+            Ok((ep, argv, env))
+        })();
+        let (ep, argv, env) = match ready {
+            Ok(ready) => ready,
+            Err(why) => {
+                let _ = io.write_all(format!("ERR {why}\n").as_bytes());
+                return;
+            }
         };
-        let screen_dir = self.screens.screen_dir(screen_id);
-        let _ = sync_screen_vault_dir(&screen_dir, screen_id, info.assigned_agent.as_deref(), &self.socket_path, &items);
+        // (Said first: what the helper writes comes after it. Should the sandbox not start
+        // it after all, the connection just ends.)
+        if io.write_all(b"OK\n").is_err() {
+            return;
+        }
+        if let Some(sup) = &ep.supervisor
+            && let Err(why) = sup.attach(&argv, &env, &io, once)
+        {
+            tracing::warn!(agent = %ep.handle, "a screen's helper wasn't started: {why}");
+        }
     }
 
-    fn sync_all_screens_for_tree(&self, _tree_id: &str) {
-        for s in self.screens.list() {
-            self.sync_screen_vault(&s.screen_id);
+    /// The screens of agent `handle` of `tree_id` (by their ids).
+    fn screens_of(&self, tree_id: &str, handle: &str) -> Vec<String> {
+        let Some(ep) = self.endpoints.get(tree_id, handle) else { return Vec::new() };
+        let (Some(sup), Ok(state_home)) = (&ep.supervisor, self.agent_dir(&ep.agent_id, "xdg-state")) else { return Vec::new() };
+        self.screens.list_for(sup, &ep.run, &state_home, handle).into_iter().map(|s| s.screen_id).collect()
+    }
+
+    /// The running agent `whose` names (`HANDLE`, or `TREE/HANDLE`): in the caller's tree
+    /// for an agent; for a person, the one running agent of that name.
+    fn running_agent(&self, whose: &str, caller: &CallerContext) -> Result<Arc<crate::endpoints::Endpoint>, (String, String)> {
+        // (An agent's is of its own tree, whatever it names: a person may name any.)
+        let (tree, handle) = match (whose.split_once('/'), self.resolve_caller_agent(caller)?) {
+            (Some((t, _)), Some(me)) if t != me.manifest.tree_id => return Err(("forbidden".into(), format!("`{}` may act only in its own tree, `{}`", me.manifest.handle, me.manifest.tree_id))),
+            (Some((t, h)), _) => (Some(t.to_owned()), h.to_owned()),
+            (None, me) => (me.map(|a| a.manifest.tree_id), whose.to_owned()),
+        };
+        let mut found = self.endpoints.all().into_iter().filter(|ep| ep.handle == handle && tree.as_deref().is_none_or(|t| ep.tree_id == t));
+        match (found.next(), found.next()) {
+            (Some(ep), None) => Ok(ep),
+            (Some(_), Some(_)) => Err(("ambiguous".into(), format!("more than one running agent is called `{handle}`: name its tree too (`TREE/{handle}`)"))),
+            (None, _) => Err(("not_running".into(), format!("`{whose}` isn’t running: start it, then its screen"))),
+        }
+    }
+
+    /// The sockets (and supervisor) of the agent whose screen `screen_id` is.
+    fn screen_endpoint(&self, screen_id: &str) -> Result<Arc<crate::endpoints::Endpoint>, (String, String)> {
+        let (tree, handle) = self.screen_owner(screen_id).ok_or_else(|| ("not_found".to_owned(), format!("screen `{screen_id}` not found")))?;
+        self.endpoints.get(&tree, &handle).ok_or_else(|| ("not_found".to_owned(), format!("screen `{screen_id}` not found")))
+    }
+
+    /// A secret typed into what has the keyboard on a screen (an agent's, in its sandbox);
+    /// what it was typed into, in words.
+    fn paste_into_screen(&self, screen_id: &str, secret: &str) -> Result<String, (String, String)> {
+        match screen_id.split_once('@') {
+            Some((name, _)) => {
+                let ep = self.screen_endpoint(screen_id)?;
+                let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), "the agent’s sandbox has ended".to_owned()))?;
+                self.screens.paste_secret_for(sup, &ep.run, name, secret).map_err(|e| ("screen_error".to_owned(), e))?;
+                Ok(format!("the focused field of {name}"))
+            }
+            None => self.screens.paste_secret(screen_id, secret).map_err(|e| ("screen_error".to_owned(), e)),
         }
     }
 }
@@ -2746,14 +3165,680 @@ fn list_dir(home: &std::path::Path, path: Option<&str>, show_hidden: bool, with_
     })
 }
 
+/// Whether `handle` can name an agent: one that reads as nothing else. "TREE/HANDLE" names an
+/// agent of another tree (a screen's agent), "NAME@RUN" a screen of a run, "HANDLE:…" a slot
+/// holder of the agent's: a handle holding one of those was read as another agent's (a screen
+/// started for one, its first command run in another's sandbox).
+fn check_handle(handle: &str) -> Result<(), (String, String)> {
+    if handle.is_empty() || handle.len() > 128 || handle.chars().any(|c| c == '/' || c == '@' || c == ':' || c.is_whitespace() || c.is_control()) {
+        return Err(("invalid_handle".into(), format!("`{handle}` can’t name an agent: no “/”, “@”, “:” or spaces in a name")));
+    }
+    Ok(())
+}
+
+/// A terminal a person opened (see `access`'s `is_persons_terminal`): nothing an agent sends
+/// is typed into it, and a tree's bulk requests pass it by.
+fn persons_terminal(ag: &StoredAgent) -> bool {
+    ag.lineage.opened_by_person
+}
+
+/// Which of the daemon's provider keys a harness of kind `cli` is given: its provider's (Pi
+/// any, being for each of them); a command none.
+fn provider_keys_for(cli: olo_armada_proto::CliKind) -> &'static [&'static str] {
+    use olo_armada_proto::CliKind;
+    match cli {
+        CliKind::Claude => &["ANTHROPIC_API_KEY"],
+        CliKind::Codex => &["OPENAI_API_KEY"],
+        CliKind::Antigravity => &["GEMINI_API_KEY"],
+        CliKind::Pi => olo_armada_pty::pty::PROVIDER_KEYS,
+        CliKind::Command => &[],
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use olo_armada_proto::{AuthLevel, BoardSection, CliKind, Effort, TreeManifest, UserIdentity, UserProfile, WaitState};
 
+    /// A request of agent `handle`'s of `tree`, as its own socket (its current run's) takes it:
+    /// one is opened for it where it has none (an agent asks only while a run of it is open).
+    fn agent_caller(eng: &Arc<ArmadaEngine>, tree: &str, handle: &str) -> CallerContext {
+        let agent = eng.db.get_agent(tree, handle).unwrap();
+        let ep = match eng.endpoints.get(tree, handle) {
+            Some(ep) => ep,
+            None => eng.endpoints.open(eng, tree, handle, &agent.agent_id, false).unwrap(),
+        };
+        CallerContext { principal: ep.principal(), ..Default::default() }
+    }
+
+    /// Once an agent's sockets are handed to the daemon's next build, nothing more is asked
+    /// of its sandbox's supervisor here: an ask begun after its copy was made left its answer
+    /// on the channel, for the next build to take as the answer to its own first. The hand-
+    /// over undone, the channel is this build's again.
+    #[test]
+    fn a_handed_over_supervisor_is_asked_nothing_more() {
+        use std::io::Read as _;
+        let (eng, dir) = test_engine();
+        let ep = eng.endpoints.open(&eng, "website", "lead", "agent-1", true).unwrap();
+        let theirs = std::os::unix::net::UnixStream::from(ep.take_supervised().unwrap().try_clone().unwrap());
+        theirs.set_nonblocking(true).unwrap();
+        let supervisor = ep.supervisor.as_ref().unwrap();
+        let ask = || supervisor.run(&["true".to_owned()], &[], None, Duration::from_millis(100));
+        let mut got = [0u8; 256];
+        let _plan = eng.endpoints.handoff();
+        assert!(ask().is_err());
+        assert!(matches!((&theirs).read(&mut got), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock), "an ask went to the channel handed over");
+        eng.endpoints.handoff_undone();
+        // (Asked again, of no one answering: it goes, and waits its time.)
+        let _ = ask();
+        assert!((&theirs).read(&mut got).is_ok_and(|n| n > 0), "the channel wasn't this build's again once the hand-over was undone");
+        ep.close();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// No sandbox is made once the daemon's state folder isn't the one it opened: moved, and
+    /// another put where it was, a sandbox hid that one and showed the daemon's where it had
+    /// gone, the vault's key with it.
+    #[test]
+    fn no_sandbox_is_made_once_the_state_folder_is_not_the_daemons() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        let lead = AgentManifest::minimal("website", "lead", CliKind::Claude, &cwd);
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
+        let agent = eng.db.get_agent("website", "lead").unwrap();
+        assert!(eng.agent_sandbox(&agent, None).is_ok());
+        std::fs::rename(dir.join("state"), dir.join("state-moved")).unwrap();
+        std::fs::create_dir_all(dir.join("state")).unwrap();
+        assert!(eng.agent_sandbox(&agent, None).is_err(), "a sandbox was made with another folder where the daemon's state was");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A command, a person's terminal among them, is given none of the providers' keys the
+    /// daemon has, only what its own manifest says (every one was in its environment, each
+    /// person's shell showing the host owner's keys).
+    #[test]
+    fn a_command_is_given_none_of_the_daemons_provider_keys() {
+        const AS_DAEMON: &str = "OLO_ARMADA_TEST_DAEMON_KEYS";
+        if std::env::var_os(AS_DAEMON).is_none() {
+            // (Run again with the keys in its environment, as a daemon given them has: no
+            // test changes the environment of a process other tests share.)
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "engine::tests::a_command_is_given_none_of_the_daemons_provider_keys", "--nocapture", "--test-threads=1"])
+                .env(AS_DAEMON, "1")
+                .env("ANTHROPIC_API_KEY", "sk-daemons-anthropic")
+                .env("OPENAI_API_KEY", "sk-daemons-openai")
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(out.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&out.stderr));
+            return;
+        }
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let mut term = AgentManifest::minimal("website", "term", CliKind::Command, dir.join("home").to_str().unwrap());
+        term.flags = vec!["/bin/sh".into(), "-c".into(), "echo \"keys:[${ANTHROPIC_API_KEY}|${OPENAI_API_KEY}]\"; exec cat > /dev/null".into()];
+        term.env.insert("OPENAI_API_KEY".into(), "sk-its-own".into());
+        let started = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: term, start_now: true } });
+        assert!(started.ok, "{:?}", started.error);
+        let sess = eng.ptys.get("website", "term").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !sess.plain_text(20).contains("keys:[") && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let screen = sess.plain_text(20);
+        assert!(screen.contains("keys:[|sk-its-own]"), "a command was given the daemon's provider keys:\n{screen}");
+        sess.terminate(Duration::from_millis(300));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A name is an agent's own, for its life alone: one that reads as something else
+    /// ("TREE/HANDLE" another tree's agent) can't be given; what waited in a pruned agent's
+    /// inbox goes with it (it was typed into the next agent of its name, a person's shell
+    /// among them); and a person's terminal is one as it was made, whatever its manifest
+    /// becomes (changed, a harness still running became one, asking its typist's desktop for
+    /// keys, and a shell stopped being one, open to agents).
+    #[test]
+    fn a_name_and_its_mark_are_an_agents_own() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        let upsert = |m: AgentManifest| eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: false } });
+        assert!(upsert(AgentManifest::minimal("website", "lead", CliKind::Claude, &cwd)).ok);
+        assert!(!upsert(AgentManifest::minimal("website", "billing/lead", CliKind::Claude, &cwd)).ok, "a handle naming another tree's agent was given");
+        let mut worker = AgentManifest::minimal("website", "w", CliKind::Claude, &cwd);
+        worker.parent_handle = Some("lead".into());
+        assert!(upsert(worker.clone()).ok);
+        let human = MessageEnvelope::Human { user: UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: AuthLevel::LocalPeer { uid: 1000 } } };
+        let sent = eng.handle(RpcEnvelope {
+            id: 2,
+            caller: CallerContext::operator(),
+            request: Request::Send {
+                selector: TargetSelector { tree_id: "website".into(), handles: vec!["w".into()], ..Default::default() },
+                text: "rm -rf build".into(),
+                envelope: human,
+                pin: false,
+            },
+        });
+        assert!(sent.ok && !eng.db.list_inbox("website", "w", false).unwrap().is_empty(), "nothing waited for the stopped worker: {:?}", sent.error);
+        assert!(eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentPrune { tree_id: "website".into(), handle: "w".into() } }).ok);
+        let mut shell = AgentManifest::minimal("website", "w", CliKind::Command, &cwd);
+        shell.parent_handle = Some("lead".into());
+        shell.role = Some(olo_armada_proto::TERMINAL_ROLE.into());
+        assert!(upsert(shell.clone()).ok);
+        assert!(eng.db.list_inbox("website", "w", false).unwrap().is_empty(), "the pruned worker's message waits for the person's shell of its name");
+        // (Its mark kept, both ways, as its manifest changes.)
+        assert!(upsert(worker).ok);
+        assert!(eng.db.get_agent("website", "w").unwrap().lineage.opened_by_person, "a person's terminal lost its mark as its manifest changed");
+        let mut harness = AgentManifest::minimal("website", "h", CliKind::Claude, &cwd);
+        harness.parent_handle = Some("lead".into());
+        assert!(upsert(harness).ok);
+        let mut made_shell = shell;
+        made_shell.handle = "h".into();
+        assert!(upsert(made_shell).ok);
+        assert!(!eng.db.get_agent("website", "h").unwrap().lineage.opened_by_person, "a harness became a person's terminal as its manifest changed");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A hello refused, an agent's on its own socket in a person's name, takes that person
+    /// off no list: its connection closing took them off, and their notifications were
+    /// queued as if they had gone. And a person's connection is theirs to close alone.
+    #[test]
+    fn a_refused_hello_takes_no_one_away() {
+        use std::io::{BufRead as _, Write as _};
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        let lead = AgentManifest::minimal("website", "lead", CliKind::Command, &cwd);
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
+        let sam = UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: AuthLevel::LocalPeer { uid: 1000 } };
+        let hello = || Request::Hello { protocol_version: PROTOCOL_VERSION, client_name: "test".into(), user: sam.clone() };
+        let listed = |eng: &Arc<ArmadaEngine>| eng.presence.lock().unwrap().contains_key("sam");
+        let connect = || {
+            let (mut person, served) = std::os::unix::net::UnixStream::pair().unwrap();
+            // (Every read with a deadline: a daemon that stopped answering failed the test at
+            // the request it stalled on, not at the harness's.)
+            person.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+            let eng = eng.clone();
+            let serving = std::thread::spawn(move || crate::endpoints::serve_rpc(&eng, served, olo_armada_proto::Principal::Operator, true));
+            let asked = serde_json::to_string(&RpcEnvelope { id: 4, caller: CallerContext::default(), request: hello() }).unwrap();
+            person.write_all(format!("{asked}\n").as_bytes()).unwrap();
+            let mut reply = String::new();
+            std::io::BufReader::new(person.try_clone().unwrap()).read_line(&mut reply).unwrap();
+            assert!(serde_json::from_str::<RpcReply>(&reply).unwrap().ok, "{reply}");
+            (person, serving)
+        };
+        let (first, first_served) = connect();
+        assert!(listed(&eng));
+        let principal = agent_caller(&eng, "website", "lead").principal;
+        let (mut agent, served) = std::os::unix::net::UnixStream::pair().unwrap();
+        agent.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let serving = {
+            let eng = eng.clone();
+            std::thread::spawn(move || crate::endpoints::serve_rpc(&eng, served, principal, false))
+        };
+        let asked = serde_json::to_string(&RpcEnvelope { id: 3, caller: CallerContext::default(), request: hello() }).unwrap();
+        agent.write_all(format!("{asked}\n").as_bytes()).unwrap();
+        let mut reply = String::new();
+        std::io::BufReader::new(agent.try_clone().unwrap()).read_line(&mut reply).unwrap();
+        assert!(!serde_json::from_str::<RpcReply>(&reply).unwrap().ok, "an agent said hello as a person: {reply}");
+        drop(agent);
+        serving.join().unwrap();
+        assert!(listed(&eng), "a refused hello took the person off the list");
+        // Three connections of theirs, one at once after another: they are listed till the
+        // last closes, whichever order they close in (in one millisecond, two had one time,
+        // and the first's closing took both; and the newest's closing first took them off).
+        let (second, second_served) = connect();
+        let (third, third_served) = connect();
+        drop(third);
+        third_served.join().unwrap();
+        assert!(listed(&eng), "a person's newest connection closing took the others off the list");
+        drop(first);
+        first_served.join().unwrap();
+        assert!(listed(&eng), "a person's first connection closing took their second off the list");
+        drop(second);
+        second_served.join().unwrap();
+        assert!(!listed(&eng), "a person whose connections have all closed is still listed");
+        // One connection that says hello twice: one stamp of theirs while it is open (each
+        // kept, a connection saying hello again and again held one for each), none once it
+        // has closed.
+        let stamps = |eng: &Arc<ArmadaEngine>| eng.presence_conns.lock().unwrap().get("sam").map_or(0, Vec::len);
+        let ask = |stream: &mut std::os::unix::net::UnixStream, line: String| {
+            stream.write_all(format!("{line}\n").as_bytes()).unwrap();
+            let mut reply = String::new();
+            std::io::BufReader::new(stream.try_clone().unwrap()).read_line(&mut reply).unwrap();
+            serde_json::from_str::<RpcReply>(&reply).unwrap()
+        };
+        let (mut twice, twice_served) = connect();
+        assert!(ask(&mut twice, serde_json::to_string(&RpcEnvelope { id: 5, caller: CallerContext::default(), request: hello() }).unwrap()).ok);
+        assert!(listed(&eng), "a person who said hello again was taken off the list");
+        assert_eq!(stamps(&eng), 1, "a connection that said hello twice held a stamp for each");
+        // A line that only begins like a screen's is answered as an RPC, and its connection
+        // is still its person's (taken for a screen, it went on with its person gone).
+        assert!(!ask(&mut twice, "SCREEN".into()).ok);
+        assert!(listed(&eng), "a line that only began like a screen's took its connection's person off the list");
+        drop(twice);
+        twice_served.join().unwrap();
+        assert!(!listed(&eng), "a connection's first hello was left open by its second");
+        // One that says hello as one person and then as another: its answer lists the second
+        // alone (the first was let go after the answer was made, which listed both).
+        let (mut changed, changed_served) = connect();
+        let jo = UserIdentity { handle: "jo".into(), email: String::new(), display_name: "Jo".into(), auth_level: AuthLevel::LocalPeer { uid: 1000 } };
+        let as_jo = ask(
+            &mut changed,
+            serde_json::to_string(&RpcEnvelope { id: 6, caller: CallerContext::default(), request: Request::Hello { protocol_version: PROTOCOL_VERSION, client_name: "test".into(), user: jo } })
+                .unwrap(),
+        );
+        let Some(ResponseData::Hello { presence, .. }) = as_jo.data else { panic!("a hello as another person was refused: {:?}", as_jo.error) };
+        assert_eq!(presence.iter().map(|p| p.handle.as_str()).collect::<Vec<_>>(), ["jo"], "a hello as another person listed the one it replaced");
+        assert!(!listed(&eng), "a hello as another person left the first listed");
+        drop(changed);
+        changed_served.join().unwrap();
+        // One that says hello and then becomes a push stream: no one's presence from then,
+        // while it is still open (its hello was held till a push came after its peer had
+        // gone, its person listed after they'd left).
+        let (mut streamed, streamed_served) = connect();
+        streamed.write_all(b"SUBSCRIBE_PUSH\n").unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while listed(&eng) && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(!listed(&eng), "a connection turned to a push stream kept its person listed");
+        // (Its stream ends at a push to its gone peer: woken until it has, before the
+        // engine's folder goes.)
+        drop(streamed);
+        while !streamed_served.is_finished() && std::time::Instant::now() < deadline + Duration::from_secs(5) {
+            eng.broadcast(ServerPush::PresenceUpdated(Vec::new()));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(streamed_served.is_finished(), "a push stream went on after its peer had gone");
+        streamed_served.join().unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A request that comes in on a run of an agent's that has ended is refused: it is
+    /// neither the agent's (taken as such while its record was kept) nor, asked again, a
+    /// person's (a failed second lookup was the operator's: a job outside every sandbox).
+    #[test]
+    fn a_request_of_a_run_that_has_ended_is_refused() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        let lead = AgentManifest::minimal("website", "lead", CliKind::Command, &cwd);
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
+        let mut worker = AgentManifest::minimal("website", "b-1", CliKind::Command, &cwd);
+        worker.parent_handle = Some("lead".into());
+        assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: worker, start_now: false } }).ok);
+        let ended = agent_caller(&eng, "website", "b-1");
+        let asked = |caller: &CallerContext| eng.handle(RpcEnvelope { id: 3, caller: caller.clone(), request: Request::JobList { tree_id: "website".into() } });
+        assert!(asked(&ended).ok, "{:?}", asked(&ended).error);
+        eng.endpoints.retire("website", "b-1");
+        let refused = asked(&ended);
+        assert!(!refused.ok && refused.error.as_deref().is_some_and(|e| e.contains("has ended")), "{:?}", refused.error);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A lead's screen is started for an agent of its own tree only: one named with another
+    /// tree ("OTHER/HANDLE") was started in that tree's agent's sandbox.
+    #[test]
+    fn a_lead_starts_screens_only_in_its_own_tree() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        for tree in ["website", "billing"] {
+            let lead = AgentManifest::minimal(tree, "lead", CliKind::Claude, &cwd);
+            assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
+        }
+        let _billing_runs = agent_caller(&eng, "billing", "lead");
+        let asked = eng.handle(RpcEnvelope {
+            id: 2,
+            caller: agent_caller(&eng, "website", "lead"),
+            request: Request::ScreenCreate { name: "web".into(), width: 1280, height: 800, assign_agent: Some("billing/lead".into()), initial_command: None },
+        });
+        assert!(!asked.ok && asked.error_code.as_deref() == Some("forbidden"), "{:?} {:?}", asked.error_code, asked.error);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A message an agent sends by a session's id reaches only an agent of its own tree:
+    /// the id may lead to another agent than the one named, which was never checked.
+    #[test]
+    fn a_message_by_session_id_stays_in_the_senders_tree() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        // (Leads of a harness, which a worker may tell: the refusal is the session's, found
+        // in another tree, and not of whom it named.)
+        for tree in ["website", "billing"] {
+            let lead = AgentManifest::minimal(tree, "lead", CliKind::Claude, &cwd);
+            assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
+        }
+        let mut worker = AgentManifest::minimal("website", "b-1", CliKind::Command, &cwd);
+        worker.parent_handle = Some("lead".into());
+        assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: worker, start_now: false } }).ok);
+        eng.db.update_agent("billing", "lead", |a| a.lineage.conversation_id = Some("billing-lead-session".into())).unwrap();
+        let told = eng.handle(RpcEnvelope {
+            id: 3,
+            caller: agent_caller(&eng, "website", "b-1"),
+            request: Request::Tell {
+                target_tree: "website".into(),
+                target_handle: "lead".into(),
+                target_session_id: Some("billing-lead-session".into()),
+                text: "hello".into(),
+                envelope: MessageEnvelope::Human { user: UserIdentity { handle: "sam".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 1000 } } },
+            },
+        });
+        assert!(!told.ok && told.error_code.as_deref() == Some("forbidden"), "{:?} {:?}", told.error_code, told.error);
+        assert!(eng.db.list_inbox("billing", "lead", false).unwrap().is_empty(), "another tree's lead was told");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A fork is a new agent: one named as an agent that is there is refused, and leaves it
+    /// as it was (it took the other's manifest and history).
+    #[test]
+    fn a_fork_never_takes_the_place_of_an_agent() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        let lead = AgentManifest::minimal("website", "lead", CliKind::Claude, &cwd);
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
+        let mut worker = AgentManifest::minimal("website", "b-1", CliKind::Command, &cwd);
+        worker.parent_handle = Some("lead".into());
+        assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: worker, start_now: false } }).ok);
+        let forked = eng.handle(RpcEnvelope {
+            id: 3,
+            caller: agent_caller(&eng, "website", "b-1"),
+            request: Request::AgentFork { tree_id: "website".into(), handle: "b-1".into(), new_handle: Some("lead".into()) },
+        });
+        assert!(!forked.ok && forked.error_code.as_deref() == Some("exists"), "{:?} {:?}", forked.error_code, forked.error);
+        let kept = eng.db.get_agent("website", "lead").unwrap();
+        assert_eq!((kept.manifest.cli, kept.manifest.parent_handle, kept.lineage.is_fork), (CliKind::Claude, None, false), "the lead was replaced by the fork");
+        let twice: Vec<String> = (0..2)
+            .map(|n| {
+                match eng.handle(RpcEnvelope { id: 4 + n, caller: CallerContext::operator(), request: Request::AgentFork { tree_id: "website".into(), handle: "b-1".into(), new_handle: None } }).data {
+                    Some(ResponseData::Agent(view)) => view.handle,
+                    other => panic!("{other:?}"),
+                }
+            })
+            .collect();
+        assert_ne!(twice[0], twice[1], "two forks made at once were given one name");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// An agent can't have the daemon read a password reference (with the account's `op`,
+    /// which reaches whatever the account may): only what the vault shares with it.
+    #[test]
+    fn an_agent_never_has_a_password_reference_read_for_it() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let lead = AgentManifest::minimal("website", "lead", CliKind::Command, dir.join("home").to_str().unwrap());
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
+        let asked = eng.handle(RpcEnvelope {
+            id: 2,
+            caller: agent_caller(&eng, "website", "lead"),
+            request: Request::ScreenPasteSecret { tree_id: "website".into(), handle: "lead".into(), screen_id: "web".into(), op_ref: "op://Private/bank/password".into(), secret_value: None },
+        });
+        assert!(!asked.ok && asked.error.as_deref().is_some_and(|e| e.contains("filled from the vault")), "{:?}", asked.error);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// An agent's calls, each a connection of its own as `oa` makes them, leave nothing
+    /// open behind them: every one kept a descriptor of the daemon's till it ran out.
+    #[test]
+    fn an_agents_calls_leave_no_descriptor_open() {
+        use std::io::{BufRead as _, Write as _};
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let lead = AgentManifest::minimal("website", "lead", CliKind::Command, dir.join("home").to_str().unwrap());
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
+        let _caller = agent_caller(&eng, "website", "lead");
+        let socket = eng.endpoints.get("website", "lead").unwrap().daemon_socket();
+        let open = || std::fs::read_dir("/proc/self/fd").unwrap().count();
+        let call = || {
+            let mut conn = std::os::unix::net::UnixStream::connect(&socket).unwrap();
+            let asked = serde_json::to_string(&RpcEnvelope { id: 1, caller: CallerContext::default(), request: Request::DaemonStatus }).unwrap();
+            conn.write_all(format!("{asked}\n").as_bytes()).unwrap();
+            let mut answer = String::new();
+            std::io::BufReader::new(&conn).read_line(&mut answer).unwrap();
+            assert!(answer.contains("\"ok\":true"), "{answer}");
+        };
+        call();
+        let before = open();
+        for _ in 0..300 {
+            call();
+        }
+        // (Each connection's worker lets its copy go as it ends: a moment after the answer.)
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while open() > before + 50 && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(open() <= before + 50, "300 calls left {} descriptors open", open() - before);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// An agent a build from before pruned (by marking it only) is gone for good once this
+    /// build opens the database: one made later with its name is new, and nothing shared
+    /// with the old one is its.
+    #[test]
+    fn an_agent_pruned_by_a_build_from_before_leaves_nothing_to_its_name() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        let lead = AgentManifest::minimal("website", "lead", CliKind::Command, &cwd);
+        let mut qa = AgentManifest::minimal("website", "qa", CliKind::Command, &cwd);
+        qa.parent_handle = Some("lead".into());
+        for manifest in [lead, qa.clone()] {
+            assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest, start_now: false } }).ok);
+        }
+        let added = eng.handle(RpcEnvelope {
+            id: 2,
+            caller: CallerContext::operator(),
+            request: Request::VaultImport {
+                tree_id: "website".into(),
+                title: "Staging".into(),
+                category: "LOGIN".into(),
+                url: None,
+                username: None,
+                source_op_ref: None,
+                fields: vec![olo_armada_proto::VaultFieldPayload { key: "password".into(), label: "password".into(), value: "pw".into(), secret: true }],
+            },
+        });
+        let Some(ResponseData::VaultItem(item)) = added.data else { panic!("{:?}", added.error) };
+        let shared = eng.handle(RpcEnvelope {
+            id: 3,
+            caller: CallerContext::operator(),
+            request: Request::VaultGrant {
+                tree_id: "website".into(),
+                item_id: item.item_id,
+                grantee_handle: "qa".into(),
+                ttl_secs: None,
+                allowed_fields: Vec::new(),
+                note: None,
+                grantee_agent_id: None,
+            },
+        });
+        assert!(shared.ok, "{:?}", shared.error);
+        let old_id = eng.db.get_agent("website", "qa").unwrap().agent_id;
+        // (As a build from before pruned it.)
+        rusqlite::Connection::open(dir.join("state/armada.db")).unwrap().execute("UPDATE agents SET pruned = 1 WHERE handle = 'qa'", []).unwrap();
+        let db = crate::db::Db::open(dir.join("state/armada.db")).unwrap();
+        assert!(db.get_agent("website", "qa").is_err());
+        let again = db.upsert_agent(&qa).unwrap();
+        assert_ne!(again.agent_id, old_id, "the new agent took up the old one's id");
+        assert!(db.list_active_vault_grants("website", Some("qa")).unwrap().is_empty(), "the new agent was given the old one's share");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Waiting on a job no runner here follows (the daemon was started again while it ran)
+    /// or on none at all answers at once: it was looked at again and again, a core held
+    /// till the wait's end. And an agent cancels a job of its own, as access says it may.
+    #[test]
+    fn a_wait_on_a_job_no_one_follows_answers_at_once() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        let lead = AgentManifest::minimal("website", "lead", CliKind::Command, &cwd);
+        let mut worker = AgentManifest::minimal("website", "b-1", CliKind::Command, &cwd);
+        worker.parent_handle = Some("lead".into());
+        for manifest in [lead, worker] {
+            assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest, start_now: false } }).ok);
+        }
+        let left = olo_armada_proto::JobRecord {
+            job_id: "job-left".into(),
+            tree_id: "website".into(),
+            requested_by: Some("b-1".into()),
+            name: "build".into(),
+            command: vec!["make".into()],
+            cwd: cwd.clone(),
+            lock_name: None,
+            slot_name: None,
+            status: olo_armada_proto::JobStatus::Running,
+            exit_code: None,
+            output_path: None,
+            summary: None,
+            retry_on_capacity: false,
+            retries: 0,
+            created_at: 1,
+            started_at: Some(1),
+            finished_at: None,
+        };
+        eng.db.save_job(&left).unwrap();
+        let started = std::time::Instant::now();
+        for job_id in ["job-left", "job-never"] {
+            let waited = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::JobWait { job_id: job_id.into(), timeout_secs: 30 } });
+            assert!(!waited.ok, "{job_id}: {:?}", waited.data);
+        }
+        assert!(started.elapsed() < Duration::from_secs(2), "the waits took {:?}", started.elapsed());
+        let cancelled = eng.handle(RpcEnvelope { id: 3, caller: agent_caller(&eng, "website", "b-1"), request: Request::JobCancel { job_id: "job-left".into() } });
+        assert!(cancelled.ok, "{:?}", cancelled.error);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// An agent gives an agent it makes no more than it has: no sudo, even where the kind it
+    /// names has a template giving it (applied after what was asked was narrowed, a template's
+    /// whole policy was the way round it); and of the files, no folder it can't write itself,
+    /// to write in or to work in. Its kind's policy is its too (narrowed first, a maker's
+    /// read-only folder had the kind's, with what it hides, never applied); a maker limited to
+    /// the folders it writes has its child limited (given no list, the child wrote anywhere);
+    /// and a folder named by a link is kept where it led when it was checked. A folder hidden
+    /// from the maker within one it may write is hidden from its child too, to write, to read
+    /// or to keep read-only (the deepest entry's word is the mounts'); and a path a link turns
+    /// elsewhere after it was checked isn't followed when the child starts.
+    #[test]
+    fn an_agent_gives_the_agents_it_makes_no_more_than_it_has() {
+        let (eng, dir) = test_engine();
+        let home = dir.join("home");
+        for sub in ["proj", "other"] {
+            std::fs::create_dir_all(home.join(sub)).unwrap();
+        }
+        let real = |p: PathBuf| std::fs::canonicalize(p).unwrap().to_string_lossy().into_owned();
+        let (home_at, proj, other) = (real(home.clone()), real(home.join("proj")), real(home.join("other")));
+        let mut tree = TreeManifest { tree_id: "website".into(), name: "Website".into(), root_cwd: proj.clone(), ..Default::default() };
+        let mut wide = olo_armada_proto::KindTemplate { name: "wide".into(), ..Default::default() };
+        wide.policy = Some(olo_armada_proto::AgentPolicy { allow_sudo: true, ..Default::default() });
+        tree.templates.push(wide);
+        tree.agents.push(AgentManifest::minimal("website", "lead", CliKind::Command, &proj));
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::TreeCreate { manifest: tree } }).ok);
+        let mut billing = TreeManifest { tree_id: "billing".into(), name: "Billing".into(), root_cwd: proj.clone(), ..Default::default() };
+        let mut shut = olo_armada_proto::KindTemplate { name: "shut".into(), ..Default::default() };
+        shut.policy = Some(olo_armada_proto::AgentPolicy { path_acl: olo_armada_proto::PathAcl { closed: vec![other.clone()], ..Default::default() }, ..Default::default() });
+        billing.templates.push(shut);
+        let mut kept = AgentManifest::minimal("billing", "lead", CliKind::Command, &proj);
+        kept.policy.path_acl = olo_armada_proto::PathAcl { read_only: vec![home_at.clone()], allow_write: vec![proj.clone()], ..Default::default() };
+        billing.agents.push(kept);
+        assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::TreeCreate { manifest: billing } }).ok);
+        let mut writes = AgentManifest::minimal("docs", "lead", CliKind::Command, &proj);
+        writes.policy.path_acl = olo_armada_proto::PathAcl { allow_write: vec![proj.clone()], ..Default::default() };
+        assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: writes, start_now: false } }).ok);
+        let make = |tree: &str, handle: &str, cwd: &str, kind: Option<&str>, write: Vec<String>| {
+            let mut m = AgentManifest::minimal(tree, handle, CliKind::Command, cwd);
+            m.parent_handle = Some("lead".into());
+            m.kind = kind.map(str::to_owned);
+            m.policy.path_acl.allow_write = write;
+            eng.handle(RpcEnvelope { id: 3, caller: agent_caller(&eng, tree, "lead"), request: Request::AgentUpsert { manifest: m, start_now: false } })
+        };
+        let asked = make("website", "b-1", &proj, Some("wide"), Vec::new());
+        assert!(asked.ok, "{:?}", asked.error);
+        assert!(!eng.db.get_agent("website", "b-1").unwrap().manifest.policy.allow_sudo, "the kind's template gave sudo its maker hasn't");
+        let asked = make("billing", "b-1", &proj, None, Vec::new());
+        assert!(asked.ok, "{:?}", asked.error);
+        assert!(eng.db.get_agent("billing", "b-1").unwrap().manifest.policy.path_acl.read_only.contains(&home_at), "what its maker keeps read-only isn't its");
+        for (handle, cwd, write) in [("b-2", proj.as_str(), vec![other.clone()]), ("b-3", other.as_str(), Vec::new())] {
+            let asked = make("billing", handle, cwd, None, write);
+            assert!(!asked.ok && eng.db.get_agent("billing", handle).is_err(), "{handle} was given a folder its maker can't write: {:?}", asked.data);
+        }
+        let acl = |tree: &str, handle: &str| eng.db.get_agent(tree, handle).unwrap().manifest.policy.path_acl;
+        let asked = make("billing", "b-4", &proj, Some("shut"), Vec::new());
+        assert!(asked.ok, "{:?}", asked.error);
+        assert!(
+            acl("billing", "b-4").closed.contains(&other) && acl("billing", "b-4").read_only.contains(&home_at),
+            "its kind's policy or its maker's read-only folder was lost: {:?}",
+            acl("billing", "b-4")
+        );
+        let asked = make("docs", "b-1", &proj, None, Vec::new());
+        assert!(asked.ok, "{:?}", asked.error);
+        assert_eq!(acl("docs", "b-1").allow_write, std::slice::from_ref(&proj), "a limited maker's child wasn't limited");
+        std::os::unix::fs::symlink(home.join("proj"), home.join("to-proj")).unwrap();
+        let asked = make("docs", "b-2", &proj, None, vec![home.join("to-proj").to_string_lossy().into_owned()]);
+        assert!(asked.ok, "{:?}", asked.error);
+        assert_eq!(acl("docs", "b-2").allow_write, std::slice::from_ref(&proj), "a folder named by a link was kept as the link");
+        std::fs::create_dir_all(home.join("proj/secret/inner")).unwrap();
+        let secret = real(home.join("proj/secret"));
+        let mut walled = AgentManifest::minimal("walled", "lead", CliKind::Command, &proj);
+        walled.policy.path_acl = olo_armada_proto::PathAcl { allow_write: vec![proj.clone()], closed: vec![secret.clone()], ..Default::default() };
+        assert!(eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: walled, start_now: false } }).ok);
+        let inner = format!("{secret}/inner");
+        let asks = [
+            olo_armada_proto::PathAcl { allow_write: vec![inner.clone()], ..Default::default() },
+            olo_armada_proto::PathAcl { allow_read: vec![inner.clone()], ..Default::default() },
+            olo_armada_proto::PathAcl { read_only: vec![inner.clone()], ..Default::default() },
+        ];
+        for (n, asked_for) in asks.into_iter().enumerate() {
+            let mut m = AgentManifest::minimal("walled", format!("w-{n}"), CliKind::Command, &proj);
+            m.parent_handle = Some("lead".into());
+            m.policy.path_acl = asked_for.clone();
+            let asked = eng.handle(RpcEnvelope { id: 5, caller: agent_caller(&eng, "walled", "lead"), request: Request::AgentUpsert { manifest: m, start_now: false } });
+            assert!(!asked.ok, "a child was given what its maker can't see: {asked_for:?}");
+        }
+        let asked = make("walled", "w-later", &proj, None, vec![format!("{proj}/later")]);
+        assert!(asked.ok, "{:?}", asked.error);
+        let given = acl("walled", "w-later");
+        let start = || olo_armada_pty::sandboxed(&Default::default(), &given, &["true".into()], &Default::default(), std::path::Path::new(&proj), std::path::Path::new(&proj), false);
+        assert!(given.exact && !matches!(start(), Err(e) if e.contains("leads elsewhere")), "a path as it was given was refused");
+        std::os::unix::fs::symlink(home.join("proj/secret"), home.join("proj/later")).unwrap();
+        assert!(start().is_err_and(|e| e.contains("leads elsewhere")), "a link put where a child's path was given was followed");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// What an agent reads of its tree holds no kind's environment (a provider's key may be
+    /// there) and no other agent's brief: the daemon gives each what it is to have.
+    #[test]
+    fn an_agent_reads_no_kinds_secrets_and_no_others_brief() {
+        let (eng, dir) = test_engine();
+        let mut tree = TreeManifest { tree_id: "website".into(), name: "Website".into(), root_cwd: "/var/tmp".into(), ..Default::default() };
+        let mut kind = olo_armada_proto::KindTemplate { name: "reviewer".into(), ..Default::default() };
+        kind.env.insert("PROVIDER_KEY".into(), "sk-kind-secret".into());
+        tree.templates.push(kind);
+        let lead = AgentManifest::minimal("website", "lead", CliKind::Command, "/var/tmp");
+        let mut qa = AgentManifest::minimal("website", "qa", CliKind::Command, "/var/tmp");
+        qa.parent_handle = Some("lead".into());
+        qa.brief_text = Some("qa's private brief".into());
+        tree.agents.extend([lead, qa]);
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::TreeCreate { manifest: tree } }).ok);
+        for request in [Request::TreeGet { tree_id: "website".into() }, Request::TreeExport { tree_id: "website".into() }] {
+            let read = eng.handle(RpcEnvelope { id: 2, caller: agent_caller(&eng, "website", "lead"), request });
+            let said = serde_json::to_string(&read.data).unwrap();
+            assert!(read.ok && !said.contains("sk-kind-secret") && !said.contains("qa's private brief"), "{said}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     fn test_engine() -> (Arc<ArmadaEngine>, PathBuf) {
         let dir = PathBuf::from("/var/tmp").join(format!("olo-engine-test-{}", new_id()));
-        let eng = ArmadaEngine::open(dir.join("state"), dir.join("armadad.sock"), dir.join("home"), "olo-agent-armada".into()).unwrap();
+        // (A runtime folder of its own: its agents' sockets and screens in none of the
+        // account's.)
+        let run = dir.join("run");
+        std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(&run).unwrap();
+        let eng = ArmadaEngine::open_in(dir.join("state"), dir.join("armadad.sock"), dir.join("home"), "olo-agent-armada".into(), run).unwrap();
         (eng, dir)
     }
 
@@ -2765,11 +3850,11 @@ mod tests {
         let (eng, dir) = test_engine();
         let mut lead = AgentManifest::minimal("website", "lead", CliKind::Command, "/srv/website");
         lead.role = Some("lead".into());
-        assert!(eng.handle(RpcEnvelope { id: 1, caller: Default::default(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
         let helper = AgentManifest::minimal("website", "b-1", CliKind::Command, "/srv/elsewhere");
-        assert!(eng.handle(RpcEnvelope { id: 2, caller: Default::default(), request: Request::AgentUpsert { manifest: helper, start_now: false } }).ok);
+        assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: helper, start_now: false } }).ok);
 
-        let Some(ResponseData::Trees(trees)) = eng.handle(RpcEnvelope { id: 3, caller: Default::default(), request: Request::TreeList }).data else { panic!("no trees") };
+        let Some(ResponseData::Trees(trees)) = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::TreeList }).data else { panic!("no trees") };
         assert_eq!(trees.len(), 1, "{trees:?}");
         assert_eq!((trees[0].tree_id.as_str(), trees[0].root_cwd.as_str(), trees[0].owner_role_handle.as_deref(), trees[0].total_agents), ("website", "/srv/website", Some("lead"), 2));
         let _ = std::fs::remove_dir_all(dir);
@@ -2784,15 +3869,15 @@ mod tests {
         let (eng, dir) = test_engine();
         let mut lead = AgentManifest::minimal("website", "lead", CliKind::Command, "/srv/website");
         lead.role = Some("lead".into());
-        assert!(eng.handle(RpcEnvelope { id: 1, caller: Default::default(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
         let mut worker = AgentManifest::minimal("website", "b-1", CliKind::Command, "/srv/website");
         worker.parent_handle = Some("lead".into());
-        assert!(eng.handle(RpcEnvelope { id: 2, caller: Default::default(), request: Request::AgentUpsert { manifest: worker, start_now: false } }).ok);
+        assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: worker, start_now: false } }).ok);
         let mut ids = Vec::new();
         for n in 0..4 {
             let added = eng.handle(RpcEnvelope {
                 id: 3,
-                caller: Default::default(),
+                caller: CallerContext::operator(),
                 request: Request::VaultImport {
                     tree_id: "website".into(),
                     title: format!("Item {n}"),
@@ -2809,13 +3894,21 @@ mod tests {
         for id in &ids {
             let shared = eng.handle(RpcEnvelope {
                 id: 4,
-                caller: Default::default(),
-                request: Request::VaultGrant { tree_id: "website".into(), item_id: id.clone(), grantee_handle: "b-1".into(), ttl_secs: None, allowed_fields: Vec::new(), note: None },
+                caller: CallerContext::operator(),
+                request: Request::VaultGrant {
+                    tree_id: "website".into(),
+                    item_id: id.clone(),
+                    grantee_handle: "b-1".into(),
+                    ttl_secs: None,
+                    allowed_fields: Vec::new(),
+                    note: None,
+                    grantee_agent_id: None,
+                },
             });
             assert!(shared.ok, "{id} was not shared: {:?}", shared.error);
         }
         let Some(ResponseData::VaultSnapshot(vault)) =
-            eng.handle(RpcEnvelope { id: 5, caller: Default::default(), request: Request::VaultList { tree_id: "website".into(), agent_handle: None } }).data
+            eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::VaultList { tree_id: "website".into(), agent_handle: None } }).data
         else {
             panic!("no vault")
         };
@@ -2832,12 +3925,12 @@ mod tests {
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let mut lead = AgentManifest::minimal("website", "lead", CliKind::Command, dir.join("home").to_str().unwrap());
         lead.role = Some("lead".into());
-        assert!(eng.handle(RpcEnvelope { id: 1, caller: Default::default(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
         let mut worker = AgentManifest::minimal("website", "b-1", CliKind::Command, dir.join("home").to_str().unwrap());
         worker.parent_handle = Some("lead".into());
         worker.flags = vec!["/bin/sh".into(), "-c".into(), "while IFS= read -r line; do echo \"got<$line>\"; done".into()];
-        assert!(eng.handle(RpcEnvelope { id: 2, caller: Default::default(), request: Request::AgentUpsert { manifest: worker, start_now: true } }).ok);
-        let as_agent = |handle: &str| CallerContext { tree_hint: Some("website".into()), agent_hint: Some(handle.into()), ..Default::default() };
+        assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: worker, start_now: true } }).ok);
+        let as_agent = |handle: &str| agent_caller(&eng, "website", handle);
         let pins = |reply: RpcReply| match reply.data {
             Some(ResponseData::Pins(pins)) => Ok(pins),
             _ => Err(reply.error.unwrap_or_default()),
@@ -2870,7 +3963,7 @@ mod tests {
         // (Another agent's that isn't the lead: refused.)
         let mut other = AgentManifest::minimal("website", "b-2", CliKind::Command, dir.join("home").to_str().unwrap());
         other.parent_handle = Some("lead".into());
-        assert!(eng.handle(RpcEnvelope { id: 5, caller: Default::default(), request: Request::AgentUpsert { manifest: other, start_now: false } }).ok);
+        assert!(eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: other, start_now: false } }).ok);
         let refused =
             eng.handle(RpcEnvelope { id: 6, caller: as_agent("b-2"), request: Request::PinData { tree_id: "website".into(), name: "standup".into(), data: serde_json::json!({}), merge: false } });
         assert_eq!(refused.error_code.as_deref(), Some("pin_forbidden"), "{:?}", refused.error);
@@ -2884,7 +3977,7 @@ mod tests {
         // A person presses its button: its owner reads it, with the fields.
         let pressed = eng.handle(RpcEnvelope {
             id: 8,
-            caller: Default::default(),
+            caller: CallerContext::operator(),
             request: Request::PinAction { tree_id: "website".into(), name: "standup".into(), action: "refresh".into(), values: serde_json::json!({ "note": "ship it" }) },
         });
         assert!(pressed.ok, "{:?}", pressed.error);
@@ -2899,6 +3992,283 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// A terminal whose shell fails as it starts stays in its tree, its screen saying why
+    /// (one whose sandbox couldn't be made vanished without a word: a terminal goes when its
+    /// shell ends); one whose shell ends well goes, as before.
+    #[test]
+    fn a_terminal_that_fails_as_it_starts_stays_to_say_why() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        for (handle, script) in [("broken", "echo its sandbox could not be made; exit 1"), ("done", "exit 0")] {
+            let mut term = AgentManifest::minimal("terminals", handle, CliKind::Command, dir.join("home").to_str().unwrap());
+            term.role = Some(olo_armada_proto::TERMINAL_ROLE.into());
+            term.flags = vec!["/bin/sh".into(), "-c".into(), script.into()];
+            let started = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: term, start_now: true } });
+            assert!(started.ok, "{:?}", started.error);
+        }
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        loop {
+            let broken = eng.db.get_agent("terminals", "broken").map(|a| a.state);
+            let done = eng.db.get_agent("terminals", "done").is_ok();
+            if matches!(broken, Ok(AgentState::Exited { .. })) && !done {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "the broken terminal: {broken:?}; the one that ended well still kept: {done}");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let read = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentRead { tree_id: "terminals".into(), handle: "broken".into(), lines: 10, raw: true } });
+        let Some(ResponseData::ReadOutput { text, .. }) = read.data else { panic!("its screen wasn't read: {:?}", read.error) };
+        assert!(text.contains("its sandbox could not be made"), "its screen doesn't say why:\n{text}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Two people at one terminal (Ben, 2026-12-06: "when ssh needs a key, ask the Olo
+    /// Passwords or 1Password of the Armada person using that terminal"): ssh there is
+    /// offered the keys of whoever typed last, asked of their own desktop, and a key one
+    /// person's desktop listed is never signed with once the other has typed (nor asked of
+    /// the other's); what the app answers of itself (a cursor report) changes nobody; a key
+    /// nobody listed is refused; and the terminal's vault keys come after the typist's.
+    #[test]
+    fn a_terminals_ssh_asks_the_desktop_of_whoever_typed_last() {
+        use crate::agent_keys::{FAILURE, IDENTITIES_ANSWER, REQUEST_IDENTITIES, SIGN_REQUEST, SIGN_RESPONSE, put};
+        use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
+        use olo_armada_proto::keys::{KeysAnswer, KeysAsk};
+        use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+        use std::os::unix::net::UnixStream;
+
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let mut term = AgentManifest::minimal("website", "term", CliKind::Command, dir.join("home").to_str().unwrap());
+        term.role = Some(olo_armada_proto::TERMINAL_ROLE.into());
+        term.flags = vec!["/bin/sh".into(), "-c".into(), "cat > /dev/null".into()];
+        let started = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: term, start_now: true } });
+        assert!(started.ok, "{:?}", started.error);
+        let key = eng.handle(RpcEnvelope {
+            id: 2,
+            caller: CallerContext::operator(),
+            request: Request::VaultImport {
+                tree_id: "website".into(),
+                title: "Deploy key".into(),
+                category: "SSH_KEY".into(),
+                url: None,
+                username: None,
+                source_op_ref: None,
+                fields: vec![olo_armada_proto::VaultFieldPayload { key: "private_key".into(), label: "private key".into(), value: olo_ssh_sign::test_keys::RSA_KEY.into(), secret: true }],
+            },
+        });
+        let Some(ResponseData::VaultItem(item)) = key.data else { panic!("{:?}", key.error) };
+        // (A terminal has the vault's keys shared with it, as any agent but the lead.)
+        let shared = eng.handle(RpcEnvelope {
+            id: 2,
+            caller: CallerContext::operator(),
+            request: Request::VaultGrant {
+                tree_id: "website".into(),
+                item_id: item.item_id,
+                grantee_handle: "term".into(),
+                ttl_secs: None,
+                allowed_fields: Vec::new(),
+                note: None,
+                grantee_agent_id: None,
+            },
+        });
+        assert!(shared.ok, "{:?}", shared.error);
+
+        // Each person's desktop: lists one key of theirs, signs with it, and keeps what it
+        // was asked.
+        let desktop = |writer: &'static str| -> Arc<Mutex<Vec<u8>>> {
+            let (app, daemon) = UnixStream::pair().unwrap();
+            let serving = eng.clone();
+            let out = daemon.try_clone().unwrap();
+            std::thread::spawn(move || serving.keys.serve(writer, out, BufReader::new(daemon)));
+            let asked = Arc::new(Mutex::new(Vec::new()));
+            let kept = asked.clone();
+            std::thread::spawn(move || {
+                let mut answers = app.try_clone().unwrap();
+                for (n, line) in BufReader::new(app).lines().enumerate() {
+                    let Ok(line) = line else { return };
+                    if n == 0 {
+                        continue;
+                    }
+                    let ask: KeysAsk = serde_json::from_str(&line).unwrap();
+                    let msg = B64.decode(&ask.msg).unwrap();
+                    kept.lock().unwrap().push(msg[0]);
+                    let mut reply = Vec::new();
+                    if msg[0] == REQUEST_IDENTITIES {
+                        reply.push(IDENTITIES_ANSWER);
+                        reply.extend_from_slice(&1u32.to_be_bytes());
+                        put(&mut reply, format!("{writer}-key").as_bytes());
+                        put(&mut reply, writer.as_bytes());
+                    } else {
+                        reply.push(SIGN_RESPONSE);
+                        put(&mut reply, format!("{writer}-signature").as_bytes());
+                    }
+                    let said = KeysAnswer { id: ask.id, answer: Some(B64.encode(reply)) };
+                    answers.write_all(format!("{}\n", serde_json::to_string(&said).unwrap()).as_bytes()).unwrap();
+                }
+            });
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while eng.keys.channel(writer).is_none() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            asked
+        };
+        let (alice, bob) = (desktop("alice-app"), desktop("bob-app"));
+        let type_in = |writer: &str, seq: u64, typed: bool| {
+            let wrote = eng.handle(RpcEnvelope {
+                id: 3,
+                caller: CallerContext::operator(),
+                request: Request::PtyInput { tree_id: "website".into(), handle: "term".into(), bytes: b"x".to_vec(), writer: Some(writer.into()), seq, typed, pty_id: None },
+            });
+            assert!(wrote.ok, "{:?}", wrote.error);
+        };
+
+        // ssh in the terminal, on the terminal's SSH agent (its `k.sock`).
+        let ep = eng.endpoints.get("website", "term").expect("the terminal's sockets");
+        let (mut ssh, agent_end) = UnixStream::pair().unwrap();
+        let serving = eng.clone();
+        std::thread::spawn(move || crate::agent_keys::serve(&serving, agent_end, &ep));
+        ssh.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+        let mut ask = |msg: Vec<u8>| -> Vec<u8> {
+            ssh.write_all(&[(msg.len() as u32).to_be_bytes().as_slice(), &msg].concat()).unwrap();
+            let mut len = [0u8; 4];
+            ssh.read_exact(&mut len).unwrap();
+            let mut reply = vec![0u8; u32::from_be_bytes(len) as usize];
+            ssh.read_exact(&mut reply).unwrap();
+            reply
+        };
+        let listed = |reply: &[u8]| -> Vec<String> { crate::agent_keys::listed(reply).unwrap().into_iter().map(|(_, comment)| comment).collect() };
+        let sign = |blob: &[u8]| -> Vec<u8> {
+            let mut msg = vec![SIGN_REQUEST];
+            put(&mut msg, blob);
+            put(&mut msg, b"session");
+            msg.extend_from_slice(&0u32.to_be_bytes());
+            msg
+        };
+
+        // Nobody has typed: the vault's key alone.
+        assert_eq!(listed(&ask(vec![REQUEST_IDENTITIES])), vec!["Deploy key"]);
+        // Alice types: her key first, then the vault's; signed by her desktop.
+        type_in("alice-app", 1, true);
+        assert_eq!(listed(&ask(vec![REQUEST_IDENTITIES])), vec!["alice-app", "Deploy key"]);
+        let mut signature = vec![SIGN_RESPONSE];
+        put(&mut signature, b"alice-app-signature");
+        assert_eq!(ask(sign(b"alice-app-key")), signature);
+        // Bob's app answers the terminal of itself (a cursor report): still Alice's.
+        type_in("bob-app", 1, false);
+        assert_eq!(ask(sign(b"alice-app-key")), signature);
+        // Bob types: Alice's key, listed on this connection, is no longer signed with.
+        type_in("bob-app", 2, true);
+        assert_eq!(ask(sign(b"alice-app-key")), vec![FAILURE]);
+        assert_eq!(listed(&ask(vec![REQUEST_IDENTITIES])), vec!["bob-app", "Deploy key"]);
+        // A key nobody listed is refused.
+        assert_eq!(ask(sign(b"carol-key")), vec![FAILURE]);
+        assert_eq!(*alice.lock().unwrap(), vec![REQUEST_IDENTITIES, SIGN_REQUEST, SIGN_REQUEST]);
+        assert_eq!(*bob.lock().unwrap(), vec![REQUEST_IDENTITIES]);
+
+        if let Some(sess) = eng.ptys.get("website", "term") {
+            sess.terminate(Duration::from_millis(300));
+        }
+        eng.keys.close_all();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// An agent is who its socket says, whatever it claims (a person's name, another
+    /// agent's): the board puts what it wrote down to it. And a terminal a person opened is
+    /// theirs, wherever it is in the tree (this one below the lead, as `oa`'s `--parent`
+    /// puts it): its keys are whoever types there, so no agent, the tree's lead included,
+    /// types in it, presses its keys, reads it or stops it.
+    #[test]
+    fn an_agent_is_who_its_socket_says_and_stays_out_of_a_persons_terminal() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let lead = AgentManifest::minimal("website", "lead", CliKind::Claude, "/var/tmp");
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
+        let mut term = AgentManifest::minimal("website", "term", CliKind::Command, dir.join("home").to_str().unwrap());
+        term.parent_handle = Some("lead".into());
+        term.role = Some(olo_armada_proto::TERMINAL_ROLE.into());
+        term.flags = vec!["/bin/sh".into(), "-c".into(), "cat > /dev/null".into()];
+        let pushes = eng.subscribe_push();
+        let opened = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: term, start_now: true } });
+        assert!(opened.ok, "{:?}", opened.error);
+        let Some(ResponseData::Agent(as_opened)) = opened.data else { panic!("opening a terminal answered no agent") };
+        // (Told running, as it is: it stood "Starting" as long as it ran. And told as newer
+        // than what was said of it before: told with the time of the save before, an app
+        // kept a list read then over it, and showed it "starting" all the same.)
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let running = loop {
+            match pushes.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())) {
+                Ok(ServerPush::AgentUpdated(view)) if view.handle == "term" && view.state == AgentState::Working => break view,
+                Ok(_) => {}
+                Err(_) => panic!("a person's terminal wasn't told running"),
+            }
+        };
+        assert!(running.updated_at > as_opened.updated_at, "a terminal was told running as no newer than it was opened");
+        // What a desktop keeps of the two, whichever reaches it first: that it runs. (A list
+        // read as it opened, answered after the push, put it back to "starting" for good.)
+        let keeps = |listed: &AgentView, shown: &AgentView| olo_armada_proto::newest_views(vec![listed.clone()], std::slice::from_ref(shown)).remove(0);
+        assert_eq!(keeps(&as_opened, &running).state, AgentState::Working, "a list read before the terminal ran was kept over the push that it runs");
+        assert_eq!(keeps(&running, &as_opened).state, AgentState::Working, "a list saying the terminal runs was kept behind what was shown before");
+        assert!(as_opened.older_than(&running), "a late push that the terminal is starting would be taken over the one that it runs");
+        // (A command a person adds under the lead that isn't a terminal is the lead's to
+        // run: every one was taken for a person's terminal.)
+        let mut worker = AgentManifest::minimal("website", "b-1", CliKind::Command, dir.join("home").to_str().unwrap());
+        worker.parent_handle = Some("lead".into());
+        assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: worker, start_now: false } }).ok);
+
+        let claims = CallerContext {
+            user: Some(UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: AuthLevel::LocalPeer { uid: 1000 } }),
+            agent_hint: Some("someone-else".into()),
+            ..agent_caller(&eng, "website", "lead")
+        };
+        let ask = |id: u64, request: Request| eng.handle(RpcEnvelope { id, caller: claims.clone(), request });
+        let Some(ResponseData::Board(board)) = ask(3, Request::BoardAdd { tree_id: "website".into(), section: BoardSection::Doing, text: "deploy".into(), owner: None }).data else {
+            panic!("the lead couldn't write on its board")
+        };
+        assert_eq!(board[0].updated_by, "lead");
+
+        let refused = [
+            ask(
+                4,
+                Request::Send {
+                    selector: TargetSelector { tree_id: "website".into(), handles: vec!["term".into()], ..Default::default() },
+                    text: "ssh-add -L".into(),
+                    envelope: MessageEnvelope::Human { user: claims.user.clone().unwrap() },
+                    pin: false,
+                },
+            ),
+            ask(5, Request::SendKey { tree_id: "website".into(), handle: "term".into(), key: "Enter".into() }),
+            ask(6, Request::AgentRead { tree_id: "website".into(), handle: "term".into(), lines: 50, raw: false }),
+            ask(7, Request::AgentStop { tree_id: "website".into(), handle: "term".into(), tree_subtree: false }),
+            ask(8, Request::PtyInput { tree_id: "website".into(), handle: "term".into(), bytes: b"x".to_vec(), writer: Some("lead-app".into()), seq: 1, typed: true, pty_id: None }),
+        ];
+        for (n, reply) in refused.iter().enumerate() {
+            assert!(!reply.ok, "request {} of the lead's into the person's terminal was done", n + 4);
+        }
+        let worker_read = ask(9, Request::AgentRead { tree_id: "website".into(), handle: "b-1".into(), lines: 10, raw: false });
+        assert!(worker_read.ok, "the lead couldn't read its own worker, a command a person added: {:?}", worker_read.error);
+        assert!(!eng.db.get_agent("website", "b-1").unwrap().lineage.opened_by_person, "a worker was marked a person's terminal");
+        assert!(eng.ptys.get("website", "term").is_some_and(|t| t.typist().is_none()), "the lead became the terminal's typist");
+        // (Nor through what the lead asks of the whole tree: a drain's notice was typed into the
+        // shell, and stopping its subtree ended the person's terminal under it.)
+        // (Its record unmarked as a harness's session taken up onto it unmarks it, its shell
+        // still running: still the person's.)
+        let mut record = eng.db.get_agent("website", "term").unwrap();
+        record.lineage = Default::default();
+        eng.db.save_agent(&mut record).unwrap();
+        let website = TargetSelector { tree_id: "website".into(), ..Default::default() };
+        let drained = ask(10, Request::TreeDrain { selector: website, pause_only: false, timeout_secs: 0, message: Some("drain-notice-for-agents".into()) });
+        assert!(drained.ok, "the lead couldn't drain its tree: {:?}", drained.error);
+        let stopped = ask(11, Request::AgentStop { tree_id: "website".into(), handle: "lead".into(), tree_subtree: true });
+        assert!(stopped.ok, "the lead couldn't stop its subtree: {:?}", stopped.error);
+        let term = eng.ptys.get("website", "term").expect("the person's terminal was ended with the lead's subtree");
+        assert!(!term.plain_text(40).contains("drain-notice-for-agents"), "the tree's drain was typed into the person's terminal");
+
+        if let Some(sess) = eng.ptys.get("website", "term") {
+            sess.terminate(Duration::from_millis(300));
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// A message sent to an agent is typed into its terminal once. (The daemon's watch
     /// types whatever waits in an agent's inbox each time it looks, and a message being
     /// typed by its sender was still waiting there: about one in four was typed twice, an
@@ -2910,13 +4280,13 @@ mod tests {
         let mut reader = AgentManifest::minimal("website", "reader", CliKind::Command, dir.join("home").to_str().unwrap());
         reader.flags = vec!["/bin/sh".into(), "-c".into(), "while IFS= read -r line; do echo \"got<$line>\"; done".into()];
         let human = MessageEnvelope::Human { user: UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: AuthLevel::LocalPeer { uid: 1000 } } };
-        let started = eng.handle(RpcEnvelope { id: 1, caller: Default::default(), request: Request::AgentUpsert { manifest: reader, start_now: true } });
+        let started = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: reader, start_now: true } });
         assert!(started.ok, "{:?}", started.error);
         // (Sent at different moments of the watch's round, which looks every 600 ms.)
         for i in 0..6 {
             let sent = eng.handle(RpcEnvelope {
                 id: 2,
-                caller: Default::default(),
+                caller: CallerContext::operator(),
                 request: Request::Send {
                     selector: TargetSelector { tree_id: "website".into(), handles: vec!["reader".into()], ..Default::default() },
                     text: format!("message-{i}"),
@@ -2954,12 +4324,12 @@ mod tests {
             what()
         };
         let at_rest =
-            || matches!(eng.handle(RpcEnvelope { id: 9, caller: Default::default(), request: Request::DaemonStatus }).data, Some(ResponseData::DaemonStatus(status)) if status.monitor_at_rest);
+            || matches!(eng.handle(RpcEnvelope { id: 9, caller: CallerContext::operator(), request: Request::DaemonStatus }).data, Some(ResponseData::DaemonStatus(status)) if status.monitor_at_rest);
         assert!(until(&at_rest), "with nothing to watch, the watch is asleep");
 
         let mut brief = AgentManifest::minimal("website", "brief", CliKind::Command, dir.join("home").to_str().unwrap());
         brief.flags = vec!["/bin/sh".into(), "-c".into(), "sleep 1".into()];
-        let started = eng.handle(RpcEnvelope { id: 1, caller: Default::default(), request: Request::AgentUpsert { manifest: brief, start_now: true } });
+        let started = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: brief, start_now: true } });
         assert!(started.ok, "{:?}", started.error);
         let ended = || matches!(eng.db.get_agent("website", "brief").map(|agent| agent.state), Ok(AgentState::Exited { .. } | AgentState::Done));
         assert!(until(&ended), "the agent's end was not seen: the watch slept through its start");
@@ -2977,12 +4347,12 @@ mod tests {
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let mut builder = AgentManifest::minimal("website", "b-api", CliKind::Command, dir.join("home").to_str().unwrap());
         builder.flags = vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()];
-        assert!(eng.handle(RpcEnvelope { id: 1, caller: Default::default(), request: Request::AgentUpsert { manifest: builder, start_now: true } }).ok);
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: builder, start_now: true } }).ok);
         let pushes = eng.subscribe_push();
         // (What was pushed by the time the answer came, not what the watch tells later; the
         // watch may push a look of its own beside it.)
         let ask = |request: Request| -> Vec<String> {
-            let reply = eng.handle(RpcEnvelope { id: 2, caller: Default::default(), request });
+            let reply = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request });
             assert!(reply.ok, "{:?}", reply.error);
             pushes
                 .try_iter()
@@ -3011,8 +4381,8 @@ mod tests {
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let mut builder = AgentManifest::minimal("website", "b-api", CliKind::Command, dir.join("home").to_str().unwrap());
         builder.flags = vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()];
-        assert!(eng.handle(RpcEnvelope { id: 1, caller: Default::default(), request: Request::AgentUpsert { manifest: builder, start_now: true } }).ok);
-        let ask = |request: Request| assert!(eng.handle(RpcEnvelope { id: 2, caller: Default::default(), request }).ok);
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: builder, start_now: true } }).ok);
+        let ask = |request: Request| assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request }).ok);
 
         let mut look = eng.db.get_agent("website", "b-api").unwrap();
         let mut read = look.state.clone();
@@ -3027,7 +4397,7 @@ mod tests {
         assert_eq!(now.wait_state, WaitState::WaitingForLead);
         assert_eq!(now.status_note.as_deref(), Some("billing endpoints: 14 of 22 done"));
         assert_eq!(now.last_message.as_deref(), Some("Done with the invoices."), "what the look found wasn't saved");
-        let _ = eng.handle(RpcEnvelope { id: 3, caller: Default::default(), request: Request::AgentStop { tree_id: "website".into(), handle: "b-api".into(), tree_subtree: false } });
+        let _ = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "website".into(), handle: "b-api".into(), tree_subtree: false } });
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -3039,11 +4409,11 @@ mod tests {
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let mut builder = AgentManifest::minimal("big", "w29", CliKind::Command, dir.join("home").to_str().unwrap());
         builder.flags = vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()];
-        assert!(eng.handle(RpcEnvelope { id: 1, caller: Default::default(), request: Request::AgentUpsert { manifest: builder, start_now: true } }).ok);
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: builder, start_now: true } }).ok);
 
         let mut look = eng.db.get_agent("big", "w29").unwrap();
         let mut read = look.state.clone();
-        assert!(eng.handle(RpcEnvelope { id: 2, caller: Default::default(), request: Request::AgentStop { tree_id: "big".into(), handle: "w29".into(), tree_subtree: false } }).ok);
+        assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "big".into(), handle: "w29".into(), tree_subtree: false } }).ok);
         look.state = AgentState::Exited { code: 130 };
         let _ = eng.save_look(look, &mut read);
 
@@ -3064,7 +4434,7 @@ mod tests {
         std::fs::write(home.join("readme.txt"), "x").unwrap();
         let list = |path: Option<&str>, show_hidden: bool| match eng.handle(RpcEnvelope {
             id: 1,
-            caller: Default::default(),
+            caller: CallerContext::operator(),
             request: Request::FsList { path: path.map(Into::into), show_hidden, with_files: false },
         }) {
             RpcReply { data: Some(ResponseData::DirListing(l)), .. } => Ok(l),
@@ -3082,8 +4452,8 @@ mod tests {
         assert!(list(Some("relative/path"), false).is_err());
 
         let agent = AgentManifest::minimal("t", "b-1", CliKind::Command, "/var/tmp");
-        assert!(eng.handle(RpcEnvelope { id: 2, caller: Default::default(), request: Request::AgentUpsert { manifest: agent, start_now: false } }).ok);
-        let as_agent = CallerContext { tree_hint: Some("t".into()), agent_hint: Some("b-1".into()), ..Default::default() };
+        assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: agent, start_now: false } }).ok);
+        let as_agent = agent_caller(&eng, "t", "b-1");
         let refused = eng.handle(RpcEnvelope { id: 3, caller: as_agent, request: Request::FsList { path: None, show_hidden: false, with_files: false } });
         assert_eq!(refused.error_code.as_deref(), Some("forbidden"));
         let _ = std::fs::remove_dir_all(dir);
@@ -3099,12 +4469,16 @@ mod tests {
             display_name: "Sam".into(),
             auth_level: AuthLevel::ClaimedHandle { handle: "sam".into(), email: "sam@example.com".into() },
         };
-        let caller = CallerContext { user: Some(user.clone()), ..Default::default() };
+        let caller = CallerContext { user: Some(user.clone()), ..CallerContext::operator() };
 
         // Create tree + lead + builder.
         let mut tree = TreeManifest { tree_id: "proj".into(), name: "Project".into(), root_cwd: "/var/tmp".into(), ..Default::default() };
-        tree.agents.push(AgentManifest::minimal("proj", "lead", CliKind::Command, "/var/tmp"));
-        tree.agents.push(AgentManifest::minimal("proj", "b-1", CliKind::Command, "/var/tmp"));
+        tree.agents.push(AgentManifest::minimal("proj", "lead", CliKind::Claude, "/var/tmp"));
+        let mut builder = AgentManifest::minimal("proj", "b-1", CliKind::Codex, "/var/tmp");
+        builder.parent_handle = Some("lead".into());
+        let mut tool = AgentManifest::minimal("proj", "tool", CliKind::Command, "/var/tmp");
+        tool.parent_handle = Some("lead".into());
+        tree.agents.extend([builder, tool]);
         assert!(eng.handle(RpcEnvelope { id: 1, caller: caller.clone(), request: Request::TreeCreate { manifest: tree } }).ok);
 
         // Fork lead -> new read-only fork agent!
@@ -3114,7 +4488,7 @@ mod tests {
         assert!(fork_view.lineage.is_fork && fork_view.lineage.read_only_fork);
 
         // Calling a mutating command FROM the fork MUST be refused!
-        let fork_caller = CallerContext { harness_session_id: fork_view.lineage.conversation_id.clone(), tree_hint: Some("proj".into()), agent_hint: Some("lead-fork".into()), ..Default::default() };
+        let fork_caller = agent_caller(&eng, "proj", "lead-fork");
         let denied = eng.handle(RpcEnvelope { id: 3, caller: fork_caller.clone(), request: Request::AgentStop { tree_id: "proj".into(), handle: "b-1".into(), tree_subtree: false } });
         assert!(!denied.ok);
         assert_eq!(denied.error_code.as_deref(), Some("fork_read_only"));
@@ -3123,8 +4497,11 @@ mod tests {
         let ok_list = eng.handle(RpcEnvelope { id: 4, caller: fork_caller.clone(), request: Request::AgentList { tree_id: Some("proj".into()), tag: None } });
         assert!(ok_list.ok);
 
-        // Explicit adopt --from-fork grants write access!
-        assert!(eng.handle(RpcEnvelope { id: 5, caller: fork_caller.clone(), request: Request::TreeAdopt { tree_id: "proj".into(), new_owner_handle: "lead-fork".into(), from_fork: true } }).ok);
+        // A fork can't hand itself the tree; a person's explicit adopt --from-fork grants it
+        // write access.
+        let took = eng.handle(RpcEnvelope { id: 5, caller: fork_caller.clone(), request: Request::TreeAdopt { tree_id: "proj".into(), new_owner_handle: "lead-fork".into(), from_fork: true } });
+        assert!(!took.ok);
+        assert!(eng.handle(RpcEnvelope { id: 5, caller: caller.clone(), request: Request::TreeAdopt { tree_id: "proj".into(), new_owner_handle: "lead-fork".into(), from_fork: true } }).ok);
         assert!(
             eng.handle(RpcEnvelope { id: 6, caller: fork_caller, request: Request::AgentSetWaitState { tree_id: "proj".into(), handle: "b-1".into(), wait_state: WaitState::WaitingForChecks } }).ok
         );
@@ -3145,7 +4522,7 @@ mod tests {
             raised_at: now_ms(),
             reraise_count: 0,
         });
-        eng.db.save_agent(&ag).unwrap();
+        eng.db.save_agent(&mut ag).unwrap();
 
         let refused_mode = eng.handle(RpcEnvelope {
             id: 7,
@@ -3201,24 +4578,15 @@ mod tests {
             })
             .ok
         );
+        // A screen of the account's (an agent's own starts in its sandbox: the live tests'),
+        // started by the host's `olo-screen`, under the name its files take.
         let scr_res = eng.handle(RpcEnvelope {
             id: 14,
             caller: caller.clone(),
-            request: Request::ScreenCreate { name: "QA Chrome".into(), width: 1280, height: 800, assign_agent: Some("b-1".into()), initial_command: None },
+            request: Request::ScreenCreate { name: "QA Chrome".into(), width: 1280, height: 800, assign_agent: None, initial_command: None },
         });
-        let Some(ResponseData::Screen(scr)) = scr_res.data else { panic!("expected screen") };
-        // Second screen for b-1 refused by default max_screens=1!
-        let scr_denied = eng.handle(RpcEnvelope {
-            id: 15,
-            caller: caller.clone(),
-            request: Request::ScreenCreate { name: "Extra".into(), width: 1280, height: 800, assign_agent: Some("b-1".into()), initial_command: None },
-        });
-        assert!(!scr_denied.ok);
-        assert_eq!(scr_denied.error_code.as_deref(), Some("max_screens_exceeded"));
-
-        // The screen is the host's own (started by its `olo-screen`, under the name its
-        // files take), and is the agent's it was started for.
-        assert_eq!((scr.screen_id.as_str(), scr.running, scr.assigned_agent.as_deref()), ("qa-chrome", true, Some("b-1")));
+        let Some(ResponseData::Screen(scr)) = scr_res.data else { panic!("expected screen: {:?}", scr_res.error) };
+        assert_eq!((scr.screen_id.as_str(), scr.running), ("qa-chrome", true));
         assert_eq!(std::fs::read_to_string(olo.join("qa-chrome.state")).unwrap().trim(), "running");
 
         // A secret is typed into it by the host's program's input: on no command line.
@@ -3247,200 +4615,165 @@ mod tests {
         assert_eq!(std::fs::read_to_string(olo.join("qa-chrome.typed")).unwrap(), "123456");
 
         // Honest set-effort reports unsupported for Codex/Command.
-        let verb = eng.handle(RpcEnvelope { id: 18, caller, request: Request::VerbSetEffort { tree_id: "proj".into(), handle: "lead".into(), effort: Effort::Max } });
-        let Some(ResponseData::Verb(v)) = verb.data else { panic!() };
+        let verb = eng.handle(RpcEnvelope { id: 18, caller, request: Request::VerbSetEffort { tree_id: "proj".into(), handle: "tool".into(), effort: Effort::Max } });
+        let Some(ResponseData::Verb(v)) = verb.data else { panic!("{:?}", verb.error) };
         assert!(!v.supported);
 
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// End-to-end test of scoped Lead & Subagent Passwords Vaults + automatic Agent Screen flow:
-    /// - Secrets are encrypted at rest (raw SQLite blob never contains plaintext).
-    /// - Subagents cannot read Lead Vault items unless explicitly granted, and only permitted fields.
-    /// - Agent Screens assigned to a subagent automatically receive ONLY that subagent's granted items
-    ///   (manifest + ScreenVaultList + ScreenVaultFill), and lose access immediately upon revoke!
+    /// The vault, as Ben has it (2026-12-06): the lead has every item, whether a person is
+    /// connected or not; a share gives one subagent what it names, and its sibling nothing;
+    /// an SSH key's private half never leaves the daemon (read, it is its public key), and
+    /// it signs for the lead and, shared, for that subagent; a revoke takes it all back at
+    /// once, its signing too.
     #[test]
-    fn scoped_vault_shares_isolate_subagents_and_flow_into_agent_screens() {
+    fn the_lead_has_every_item_a_share_gives_one_agent_and_a_key_never_leaves() {
+        use olo_armada_proto::VaultFieldPayload;
         let (eng, dir) = test_engine();
-        let olo = crate::screens::tests::stand_in_olo(&dir.join("home"));
-        let operator = CallerContext {
-            user: Some(UserIdentity { handle: "sam".into(), email: "sam@example.com".into(), display_name: "Sam".into(), auth_level: AuthLevel::LocalPeer { uid: 1000 } }),
-            ..Default::default()
-        };
-
-        let mut tree = TreeManifest { tree_id: "website".into(), name: "Website".into(), root_cwd: "/var/tmp".into(), owner_role_handle: Some("lead".into()), ..Default::default() };
-        let lead_m = AgentManifest::minimal("website", "lead", CliKind::Command, "/var/tmp");
-        let mut qa_m = AgentManifest::minimal("website", "qa-agy", CliKind::Command, "/var/tmp");
+        let operator = CallerContext::operator();
+        let mut tree = TreeManifest { tree_id: "website".into(), name: "Website".into(), root_cwd: "/var/tmp".into(), ..Default::default() };
+        let lead_m = AgentManifest::minimal("website", "lead", CliKind::Claude, "/var/tmp");
+        let mut qa_m = AgentManifest::minimal("website", "qa", CliKind::Codex, "/var/tmp");
         qa_m.parent_handle = Some("lead".into());
-        let mut other_m = AgentManifest::minimal("website", "b-codex", CliKind::Command, "/var/tmp");
+        let mut other_m = AgentManifest::minimal("website", "b-2", CliKind::Codex, "/var/tmp");
         other_m.parent_handle = Some("lead".into());
         tree.agents.extend([lead_m, qa_m, other_m]);
         assert!(eng.handle(RpcEnvelope { id: 1, caller: operator.clone(), request: Request::TreeCreate { manifest: tree } }).ok);
-
-        let lead_caller = CallerContext { tree_hint: Some("website".into()), agent_hint: Some("lead".into()), ..Default::default() };
-        let qa_caller = CallerContext { tree_hint: Some("website".into()), agent_hint: Some("qa-agy".into()), ..Default::default() };
-        let other_caller = CallerContext { tree_hint: Some("website".into()), agent_hint: Some("b-codex".into()), ..Default::default() };
-
-        // 1. Operator imports a credential into the tree's Lead Vault.
-        let imp = eng.handle(RpcEnvelope {
-            id: 2,
-            caller: operator.clone(),
-            request: Request::VaultImport {
-                tree_id: "website".into(),
-                title: "Staging Stripe".into(),
-                category: "LOGIN".into(),
-                url: Some("https://staging.example.com".into()),
-                username: Some("qa@example.com".into()),
-                source_op_ref: Some("op://Work/Staging Stripe".into()),
-                fields: vec![
-                    olo_armada_proto::VaultFieldPayload { key: "username".into(), label: "Username".into(), value: "qa@example.com".into(), secret: false },
-                    olo_armada_proto::VaultFieldPayload { key: "password".into(), label: "Password".into(), value: "super-secret-pw-99".into(), secret: true },
-                    olo_armada_proto::VaultFieldPayload { key: "api_key".into(), label: "Admin API Key".into(), value: "sk_live_never_share".into(), secret: true },
-                ],
-            },
-        });
-        assert!(imp.ok, "{:?}", imp.error);
-        let Some(ResponseData::VaultItem(item)) = imp.data else { panic!("expected VaultItem") };
-
-        // Verify encryption at rest: raw DB ciphertext does NOT contain plaintext secret!
-        let stored_row = eng.db.get_vault_item("website", &item.item_id).unwrap();
-        assert!(!String::from_utf8_lossy(&stored_row.sealed_fields).contains("super-secret-pw-99"));
-
-        // 2. Lead can read it; subagent `qa-agy` cannot yet!
-        let lead_read = eng.handle(RpcEnvelope {
-            id: 3,
-            caller: lead_caller.clone(),
-            request: Request::VaultRead { tree_id: "website".into(), item_id: item.item_id.clone(), field: Some("password".into()), screen_id: None, screen_token: None },
-        });
-        assert!(lead_read.ok);
-        let qa_denied = eng.handle(RpcEnvelope {
-            id: 4,
-            caller: qa_caller.clone(),
-            request: Request::VaultRead { tree_id: "website".into(), item_id: item.item_id.clone(), field: Some("password".into()), screen_id: None, screen_token: None },
-        });
-        assert!(!qa_denied.ok);
-        assert_eq!(qa_denied.error_code.as_deref(), Some("vault_forbidden"));
-
-        // 3. Create an Agent Screen assigned to `qa-agy` -> initially has 0 passwords!
-        let scr_r = eng.handle(RpcEnvelope {
-            id: 5,
-            caller: operator.clone(),
-            request: Request::ScreenCreate { name: "QA Chrome".into(), width: 1280, height: 800, assign_agent: Some("qa-agy".into()), initial_command: None },
-        });
-        let Some(ResponseData::Screen(scr)) = scr_r.data else { panic!("expected Screen") };
-        let Some(ResponseData::VaultSnapshot(scr_before)) = eng.handle(RpcEnvelope { id: 6, caller: operator.clone(), request: Request::ScreenVaultList { screen_id: scr.screen_id.clone() } }).data
-        else {
-            panic!()
+        let (lead, qa, other) = (agent_caller(&eng, "website", "lead"), agent_caller(&eng, "website", "qa"), agent_caller(&eng, "website", "b-2"));
+        let import = |title: &str, fields: Vec<VaultFieldPayload>| -> String {
+            let added = eng.handle(RpcEnvelope {
+                id: 2,
+                caller: operator.clone(),
+                request: Request::VaultImport { tree_id: "website".into(), title: title.into(), category: "LOGIN".into(), url: None, username: None, source_op_ref: None, fields },
+            });
+            let Some(ResponseData::VaultItem(item)) = added.data else { panic!("{title} wasn't added: {:?}", added.error) };
+            item.item_id
         };
-        assert!(scr_before.items.is_empty());
+        let field = |key: &str, value: &str, secret: bool| VaultFieldPayload { key: key.into(), label: key.into(), value: value.into(), secret };
+        // (And a field labelled as another's key, ahead of it: a share of that key isn't a
+        // share of it, and the key's field is the one read by its name.)
+        let recovery = VaultFieldPayload { key: "recovery".into(), label: "password".into(), value: "rc-7".into(), secret: true };
+        let login = import("Staging", vec![field("username", "qa@example.com", false), recovery, field("password", "pw-99", true), field("api_key", "sk_never", true)]);
+        let key = import("Deploy key", vec![field("private_key", olo_ssh_sign::test_keys::RSA_KEY, true)]);
+        assert!(!String::from_utf8_lossy(&eng.db.get_vault_item("website", &login).unwrap().sealed_fields).contains("pw-99"), "sealed at rest");
 
-        // 4. Lead temporarily shares ONLY username + password with `qa-agy` for 30 minutes!
-        let grant_r = eng.handle(RpcEnvelope {
-            id: 7,
-            caller: lead_caller.clone(),
+        let read = |caller: &CallerContext, item: &str, field: &str| -> Result<String, String> {
+            let reply = eng.handle(RpcEnvelope {
+                id: 3,
+                caller: caller.clone(),
+                request: Request::VaultRead { tree_id: "website".into(), item_id: item.into(), field: Some(field.into()), screen_id: None, screen_token: None },
+            });
+            match reply.data {
+                Some(ResponseData::VaultSecret(s)) => Ok(s.value.clone()),
+                _ => Err(reply.error_code.unwrap_or_default()),
+            }
+        };
+        let keys_of = |handle: &str| eng.vault_ssh_keys(&eng.db.get_agent("website", handle).unwrap());
+
+        // The lead: every item; the key only as its public half, and its to sign with.
+        assert_eq!(read(&lead, &login, "password"), Ok("pw-99".into()));
+        assert!(read(&lead, &key, "private_key").is_err());
+        let public = read(&lead, &key, "private_key_public").unwrap();
+        assert!(public.starts_with("ssh-rsa ") && !public.contains("PRIVATE"), "{public}");
+        assert_eq!((keys_of("lead").len(), keys_of("qa").len(), keys_of("b-2").len()), (1, 0, 0));
+        assert_eq!(read(&qa, &login, "password"), Err("vault_forbidden".into()));
+        // Through the lead's own SSH agent: a request to sign whose flags are cut short is
+        // refused (read as none, an RSA key signed with SHA-1), and one whole is signed.
+        {
+            use crate::agent_keys::{FAILURE, REQUEST_IDENTITIES, SIGN_REQUEST, SIGN_RESPONSE, put};
+            use std::io::{Read as _, Write as _};
+            let ep = eng.endpoints.get("website", "lead").unwrap();
+            let (mut ssh, served) = std::os::unix::net::UnixStream::pair().unwrap();
+            let serving = {
+                let (eng, ep) = (eng.clone(), ep.clone());
+                std::thread::spawn(move || crate::agent_keys::serve(&eng, served, &ep))
+            };
+            let mut talk = |msg: &[u8]| -> Vec<u8> {
+                ssh.write_all(&(msg.len() as u32).to_be_bytes()).unwrap();
+                ssh.write_all(msg).unwrap();
+                let mut len = [0u8; 4];
+                ssh.read_exact(&mut len).unwrap();
+                let mut answer = vec![0u8; u32::from_be_bytes(len) as usize];
+                ssh.read_exact(&mut answer).unwrap();
+                answer
+            };
+            let listed = crate::agent_keys::listed(&talk(&[REQUEST_IDENTITIES])).unwrap();
+            let mut sign = vec![SIGN_REQUEST];
+            put(&mut sign, &listed[0].0);
+            put(&mut sign, b"session");
+            let mut cut = sign.clone();
+            cut.extend_from_slice(&[0, 0]);
+            assert_eq!(talk(&cut), vec![FAILURE], "flags cut short were read as none");
+            sign.extend_from_slice(&olo_ssh_sign::RSA_SHA2_256.to_be_bytes());
+            assert_eq!(talk(&sign).first(), Some(&SIGN_RESPONSE));
+            drop(talk);
+            drop(ssh);
+            serving.join().unwrap();
+        }
+
+        // Shared with qa for half an hour: the login's username and password, and the key.
+        for (item, fields) in [(&login, vec!["username".to_owned(), "password".to_owned()]), (&key, Vec::new())] {
+            let shared = eng.handle(RpcEnvelope {
+                id: 4,
+                caller: lead.clone(),
+                request: Request::VaultGrant {
+                    tree_id: "website".into(),
+                    item_id: item.clone(),
+                    grantee_handle: "qa".into(),
+                    ttl_secs: Some(1800),
+                    allowed_fields: fields,
+                    note: None,
+                    grantee_agent_id: None,
+                },
+            });
+            assert!(shared.ok, "{:?}", shared.error);
+        }
+        assert_eq!(read(&qa, &login, "password"), Ok("pw-99".into()));
+        assert_eq!(read(&qa, &login, "api_key"), Err("vault_field_forbidden".into()));
+        assert_eq!(read(&qa, &login, "recovery"), Err("vault_field_forbidden".into()), "a field labelled as a field shared was given with it");
+        assert_eq!(read(&other, &login, "password"), Err("vault_forbidden".into()));
+        assert_eq!((keys_of("qa").len(), keys_of("b-2").len()), (1, 0));
+        let qa_id = eng.db.get_agent("website", "qa").unwrap().agent_id;
+        let (blob, _, item) = keys_of("qa").remove(0);
+        assert!(eng.vault_sign(&qa_id, &item, &blob, b"session", olo_ssh_sign::RSA_SHA2_256).is_ok());
+
+        // A share of the key's item kept to a field it hasn't, its list then damaged on disk:
+        // no key either way (read as empty, which is "every field", it gave the key).
+        let narrow = eng.handle(RpcEnvelope {
+            id: 4,
+            caller: lead.clone(),
             request: Request::VaultGrant {
                 tree_id: "website".into(),
-                item_id: item.item_id.clone(),
-                grantee_handle: "qa-agy".into(),
+                item_id: key.clone(),
+                grantee_handle: "b-2".into(),
                 ttl_secs: Some(1800),
-                allowed_fields: vec!["username".into(), "password".into()],
-                note: Some("Checkout verification".into()),
+                allowed_fields: vec!["username".into()],
+                note: None,
+                grantee_agent_id: None,
             },
         });
-        assert!(grant_r.ok, "{:?}", grant_r.error);
-        let Some(ResponseData::VaultGrant(grant)) = grant_r.data else { panic!("expected VaultGrant") };
-        assert_eq!(grant.synced_screens, vec![scr.screen_id.clone()]);
+        assert!(narrow.ok, "{:?}", narrow.error);
+        assert!(keys_of("b-2").is_empty());
+        let damaged = rusqlite::Connection::open(dir.join("state/armada.db")).unwrap().execute("UPDATE vault_grants SET allowed_fields_json = '[\"user' WHERE grantee_handle = 'b-2'", []).unwrap();
+        assert_eq!(damaged, 1);
+        assert!(keys_of("b-2").is_empty(), "a damaged share gave every field");
+        let b2_id = eng.db.get_agent("website", "b-2").unwrap().agent_id;
+        assert!(eng.vault_sign(&b2_id, &item, &blob, b"session", olo_ssh_sign::RSA_SHA2_256).is_err());
 
-        // `qa-agy` can read `password`, CANNOT read ungranted `api_key`, and sibling `b-codex` CANNOT read anything!
-        let qa_ok = eng.handle(RpcEnvelope {
-            id: 8,
-            caller: qa_caller.clone(),
-            request: Request::VaultRead { tree_id: "website".into(), item_id: item.item_id.clone(), field: Some("password".into()), screen_id: None, screen_token: None },
-        });
-        let Some(ResponseData::VaultSecret(sec)) = qa_ok.data else { panic!("expected VaultSecret") };
-        assert_eq!(sec.value, "super-secret-pw-99");
-
-        let qa_field_denied = eng.handle(RpcEnvelope {
-            id: 9,
-            caller: qa_caller.clone(),
-            request: Request::VaultRead { tree_id: "website".into(), item_id: item.item_id.clone(), field: Some("api_key".into()), screen_id: None, screen_token: None },
-        });
-        assert_eq!(qa_field_denied.error_code.as_deref(), Some("vault_field_forbidden"));
-
-        let other_denied = eng.handle(RpcEnvelope {
-            id: 10,
-            caller: other_caller.clone(),
-            request: Request::VaultRead { tree_id: "website".into(), item_id: item.item_id.clone(), field: Some("password".into()), screen_id: None, screen_token: None },
-        });
-        assert_eq!(other_denied.error_code.as_deref(), Some("vault_forbidden"));
-
-        // Sibling `b-codex` passing `qa-agy`'s `screen_id` WITHOUT the screen's `0600` token MUST be refused!
-        let spoof_screen_read = eng.handle(RpcEnvelope {
-            id: 101,
-            caller: other_caller.clone(),
-            request: Request::VaultRead {
-                tree_id: "website".into(),
-                item_id: item.item_id.clone(),
-                field: Some("password".into()),
-                screen_id: Some(scr.screen_id.clone()),
-                screen_token: Some("wrong-token".into()),
-            },
-        });
-        assert_eq!(spoof_screen_read.error_code.as_deref(), Some("vault_forbidden"));
-
-        // With the real per-screen `0600` token written to `<screen_dir>/vault/token`, reading succeeds!
-        let real_tok = std::fs::read_to_string(eng.screens.screen_dir(&scr.screen_id).join("vault/token")).unwrap().trim().to_owned();
-        let screen_tok_ok = eng.handle(RpcEnvelope {
-            id: 102,
-            caller: other_caller,
-            request: Request::VaultRead {
-                tree_id: "website".into(),
-                item_id: item.item_id.clone(),
-                field: Some("password".into()),
-                screen_id: Some(scr.screen_id.clone()),
-                screen_token: Some(real_tok),
-            },
-        });
-        assert!(screen_tok_ok.ok, "{:?}", screen_tok_ok.error);
-
-        // 5. Screen `scr` AUTOMATICALLY has access to `Staging Stripe` (and manifest + op shim exist)!
-        let Some(ResponseData::VaultSnapshot(scr_after)) = eng.handle(RpcEnvelope { id: 11, caller: operator.clone(), request: Request::ScreenVaultList { screen_id: scr.screen_id.clone() } }).data
+        // Revoked: gone at once, the signing with it.
+        let Some(ResponseData::VaultSnapshot(vault)) = eng.handle(RpcEnvelope { id: 5, caller: lead.clone(), request: Request::VaultList { tree_id: "website".into(), agent_handle: None } }).data
         else {
-            panic!()
+            panic!("no vault")
         };
-        assert_eq!(scr_after.items.len(), 1);
-        assert_eq!(scr_after.items[0].field_keys, vec!["username", "password"]);
-        assert!(eng.screens.screen_dir(&scr.screen_id).join("vault/manifest.json").is_file());
-        assert!(eng.screens.screen_dir(&scr.screen_id).join("bin/op").is_file());
-
-        // A shared password is typed into the agent's screen (by the host's program's
-        // input: the stand-in keeps what it was given), and one not shared isn't.
-        let filled = eng.handle(RpcEnvelope {
-            id: 12,
-            caller: operator.clone(),
-            request: Request::ScreenVaultFill { screen_id: scr.screen_id.clone(), item_id: item.item_id.clone(), field: "password".into() },
-        });
-        assert!(filled.ok, "{:?}", filled.error);
-        assert_eq!(std::fs::read_to_string(olo.join(format!("{}.typed", scr.screen_id))).unwrap(), "super-secret-pw-99");
-        let not_shared = eng.handle(RpcEnvelope {
-            id: 16,
-            caller: operator.clone(),
-            request: Request::ScreenVaultFill { screen_id: scr.screen_id.clone(), item_id: item.item_id.clone(), field: "api_key".into() },
-        });
-        assert!(!not_shared.ok);
-        assert_eq!(std::fs::read_to_string(olo.join(format!("{}.typed", scr.screen_id))).unwrap(), "super-secret-pw-99");
-
-        // 6. Revoking the grant IMMEDIATELY strips access from BOTH `qa-agy` AND its Agent Screen!
-        assert!(eng.handle(RpcEnvelope { id: 13, caller: lead_caller, request: Request::VaultRevoke { tree_id: "website".into(), grant_id: grant.grant_id } }).ok);
-        let qa_after_revoke = eng.handle(RpcEnvelope {
-            id: 14,
-            caller: qa_caller,
-            request: Request::VaultRead { tree_id: "website".into(), item_id: item.item_id.clone(), field: Some("password".into()), screen_id: None, screen_token: None },
-        });
-        assert_eq!(qa_after_revoke.error_code.as_deref(), Some("vault_forbidden"));
-        let fill_after_revoke = eng.handle(RpcEnvelope { id: 15, caller: operator, request: Request::ScreenVaultFill { screen_id: scr.screen_id, item_id: item.item_id, field: "password".into() } });
-        assert_eq!(fill_after_revoke.error_code.as_deref(), Some("vault_forbidden"));
-
+        // (The damaged one is no share, and isn't listed.)
+        assert_eq!(vault.grants.len(), 2);
+        for grant in vault.grants {
+            assert!(eng.handle(RpcEnvelope { id: 6, caller: lead.clone(), request: Request::VaultRevoke { tree_id: "website".into(), grant_id: grant.grant_id } }).ok);
+        }
+        assert_eq!(read(&qa, &login, "password"), Err("vault_forbidden".into()));
+        assert!(keys_of("qa").is_empty());
+        assert!(eng.vault_sign(&qa_id, &item, &blob, b"session", olo_ssh_sign::RSA_SHA2_256).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3453,7 +4786,7 @@ mod tests {
     #[test]
     fn review_regressions_subagent_rbac_boxes_and_slow_menu() {
         let (eng, dir) = test_engine();
-        let op = CallerContext::default();
+        let op = CallerContext::operator();
         let mut tree = TreeManifest { tree_id: "su".into(), name: "Website".into(), root_cwd: "/var/tmp".into(), owner_role_handle: Some("lead".into()), ..Default::default() };
         let lead = AgentManifest::minimal("su", "lead", CliKind::Command, "/var/tmp");
         let mut sub = AgentManifest::minimal("su", "b-1", CliKind::Codex, "/var/tmp");
@@ -3461,7 +4794,7 @@ mod tests {
         tree.agents.extend([lead, sub]);
         assert!(eng.handle(RpcEnvelope { id: 1, caller: op.clone(), request: Request::TreeCreate { manifest: tree } }).ok);
 
-        let sub_caller = CallerContext { tree_hint: Some("su".into()), agent_hint: Some("b-1".into()), ..Default::default() };
+        let sub_caller = agent_caller(&eng, "su", "b-1");
         // Subagent cannot stop lead or toggle provider pool!
         let stop_denied = eng.handle(RpcEnvelope { id: 2, caller: sub_caller.clone(), request: Request::AgentStop { tree_id: "su".into(), handle: "lead".into(), tree_subtree: false } });
         assert_eq!(stop_denied.error_code.as_deref(), Some("forbidden"));

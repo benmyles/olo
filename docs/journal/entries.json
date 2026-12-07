@@ -6070,5 +6070,47 @@
   "title": "Olo Agent Armada: an Edit menu, and a terminal's keys",
   "caption": "Olo Agent Armada is one of Olo's terminals to the keyboard, as Terminal and Rex are: its Edit menu has Copy (on with a selection, so \u2318C with none interrupts the program), Paste and Select All for the agent's terminal, or for the text field in front; its other keys follow the keyboard profile. \u2318C and \u2318V had reached the program as Ctrl+C and Ctrl+V. (Ben, 2026-12-05: \"super+c and super+v must work properly to copy/paste\")",
   "image": "2026-12-05/222129-olo-agent-armada-an-edit-menu-and-a-terminal-s-k.png"
+ },
+ {
+  "time": "2026-12-07T13:46:09",
+  "title": "Passwords: a host's terminals ask for your SSH keys",
+  "caption": "When ssh in a terminal on an Agent Armada host first needs a key, Olo Passwords asks once for that host, naming the terminal that asks. The keys stay on this computer; the terminals may use them until Passwords locks or ten minutes after their last use.",
+  "image": "2026-12-07/134609-passwords-a-host-s-terminals-ask-for-your-ssh-ke.png"
+ },
+ {
+  "time": "2026-12-07T13:46:10",
+  "title": "Armada: a host's terminal signs with the typist's keys",
+  "caption": "ssh and git in a terminal on the host ask the desktop of whoever last typed in it: here ssh-add lists the person's key from Olo Passwords. With nobody typing, or no key, the request fails.",
+  "image": "2026-12-07/134610-armada-a-host-s-terminal-signs-with-the-typist-s.png"
+ },
+ {
+  "time": "2026-12-07T13:46:10",
+  "title": "Armada: Fill Password\u2026 beside the screen it types into",
+  "caption": "The sheet takes the screens list's place, beside the screen or under it, whichever shows the screen larger, so the field that gets the password can be seen. Cramped, the pane shows the screen alone meanwhile.",
+  "image": "2026-12-07/134610-armada-fill-password-beside-the-screen-it-types-.png"
+ },
+ {
+  "time": "2026-12-07T13:46:10",
+  "title": "Armada: the fill sheet names an item that has gone",
+  "caption": "The sheet asks the host again as the vault changes; when the item chosen is removed, it says which, in error ink, and Type It waits for another.",
+  "image": "2026-12-07/134610-armada-the-fill-sheet-names-an-item-that-has-gon.png"
+ },
+ {
+  "time": "2026-12-07T13:46:11",
+  "title": "Armada: revoking a share says what the agent keeps",
+  "caption": "The title says share of where the agent has another share of the item; the words say whether its SSH agent stops offering the key, hedged only where another share might still hold it.",
+  "image": "2026-12-07/134611-armada-revoking-a-share-says-what-the-agent-keep.png"
+ },
+ {
+  "time": "2026-12-07T13:46:11",
+  "title": "Armada: the Lead Vault says who has what",
+  "caption": "The lead has every item, connected or not; a subagent has what is shared with it. Each share has its own Revoke in the item's menu, told apart by its time left.",
+  "image": "2026-12-07/134611-armada-the-lead-vault-says-who-has-what.png"
+ },
+ {
+  "time": "2026-12-07T17:22:38",
+  "title": "Armada's Vault says which share is which",
+  "caption": "Two shares of one login with one agent read \u201cStaging login (username)\u201d and \u201c(password)\u201d; the tables split by what each needs, and the Agents column counts agents.",
+  "image": "2026-12-07/172238-armada-s-vault-says-which-share-is-which.png"
  }
 ]

@@ -65,18 +65,52 @@ pub fn find_op_binary() -> Option<PathBuf> {
     fallbacks.into_iter().map(PathBuf::from).find(|p| p.is_file())
 }
 
+/// The `op` a program of the system's installed (root's, in a folder of root's, that only
+/// root can change): the one a daemon runs, which nothing of the account's (an agent) can
+/// have put in its place.
+pub fn find_system_op_binary() -> Option<PathBuf> {
+    use std::os::unix::fs::MetadataExt as _;
+    let roots = |p: &std::path::Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.uid() == 0 && m.mode() & 0o022 == 0);
+    ["/usr/bin/op", "/usr/local/bin/op", "/opt/1Password/op"].into_iter().map(PathBuf::from).find(|p| {
+        let Ok(real) = std::fs::canonicalize(p) else { return false };
+        real.is_file() && real.ancestors().all(roots)
+    })
+}
+
+/// [`read_secret`] with the system's `op` alone ([`find_system_op_binary`]).
+pub fn read_secret_with_system_op(raw_ref: &str) -> Result<String, OpError> {
+    let parsed = OpRef::parse(raw_ref)?;
+    let op = find_system_op_binary().ok_or(OpError::NotInstalled)?;
+    read_with(&op, &parsed)
+}
+
 /// Read an arbitrary secret field via `op read op://VAULT/ITEM/FIELD`.
 pub fn read_secret(raw_ref: &str) -> Result<String, OpError> {
     let parsed = OpRef::parse(raw_ref)?;
     let op = find_op_binary().ok_or(OpError::NotInstalled)?;
-    let out = Command::new(op).args(["read", &parsed.raw]).output().map_err(|e| OpError::CommandFailed(e.to_string()))?;
+    read_with(&op, &parsed)
+}
+
+/// `op`, to be run with nothing of the daemon's: while it hands itself to its next build,
+/// every terminal's and socket's descriptor of its is open across exec.
+fn op_command(op: impl AsRef<std::path::Path>) -> Command {
+    let mut cmd = Command::new(op.as_ref());
+    // SAFETY: only system calls between fork and exec.
+    unsafe {
+        std::os::unix::process::CommandExt::pre_exec(&mut cmd, || crate::fds::cloexec_from(3));
+    }
+    cmd
+}
+
+fn read_with(op: &std::path::Path, parsed: &OpRef) -> Result<String, OpError> {
+    let out = op_command(op).args(["read", &parsed.raw]).output().map_err(|e| OpError::CommandFailed(e.to_string()))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_owned();
         return Err(OpError::CommandFailed(if err.is_empty() { format!("exit {}", out.status) } else { err }));
     }
     let secret = String::from_utf8_lossy(&out.stdout).trim_end_matches(['\r', '\n']).to_owned();
     if secret.is_empty() {
-        return Err(OpError::MissingKey(parsed.raw));
+        return Err(OpError::MissingKey(parsed.raw.clone()));
     }
     Ok(secret)
 }
@@ -98,7 +132,7 @@ pub fn read_ssh_private_key(raw_ref: &str) -> Result<String, OpError> {
         return Ok(key);
     }
     let op = find_op_binary().ok_or(OpError::NotInstalled)?;
-    let out = Command::new(op).args(["item", "get", &parsed.item, "--vault", &parsed.vault, "--format", "json"]).output().map_err(|e| OpError::CommandFailed(e.to_string()))?;
+    let out = op_command(op).args(["item", "get", &parsed.item, "--vault", &parsed.vault, "--format", "json"]).output().map_err(|e| OpError::CommandFailed(e.to_string()))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_owned();
         return Err(OpError::CommandFailed(err));
@@ -131,7 +165,7 @@ pub struct ImportedOpItem {
 /// List items available in the operator's local Olo Passwords or 1Password (`op item list --format json`).
 pub fn list_items(vault: Option<&str>) -> Result<Vec<crate::OpItemOverview>, OpError> {
     let op = find_op_binary().ok_or(OpError::NotInstalled)?;
-    let mut cmd = Command::new(op);
+    let mut cmd = op_command(op);
     cmd.args(["item", "list", "--format", "json"]);
     if let Some(v) = vault.filter(|s| !s.trim().is_empty()) {
         cmd.args(["--vault", v]);
@@ -186,7 +220,7 @@ pub fn fetch_item(item_or_ref: &str, vault: Option<&str>) -> Result<ImportedOpIt
     };
 
     let op = find_op_binary().ok_or(OpError::NotInstalled)?;
-    let mut cmd = Command::new(op);
+    let mut cmd = op_command(op);
     cmd.args(["item", "get", &item_arg, "--format", "json"]);
     if let Some(ref v) = vault_arg {
         cmd.args(["--vault", v]);

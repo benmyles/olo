@@ -988,8 +988,14 @@ Allow This Terminal lets it add and change items without asking until Passwords 
 Allow it on the phone
 在手機上允許
 
-Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Olo Rex Client.
-要允許「{}」上的程式使用您的 SSH 金鑰登入嗎？該主機上的終端機透過 Olo Rex Client 提出此要求。
+Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
+要允許「{}」上的程式使用您的 SSH 金鑰登入嗎？該主機上的終端機透過 {} 提出此要求。
+
+Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
+要允許您在「{}」上輸入的終端機使用您的 SSH 金鑰登入嗎？該主機上的終端機「{}」透過 {} 從 {} 提出此要求。
+
+Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}.
+要允許您在「{}」上輸入的終端機使用您的 SSH 金鑰登入嗎？該主機上的終端機「{}」透過 {} 提出此要求。
 
 Allow {} to add an item to {}?
 允許{}在{}中建立項目嗎？
@@ -8638,7 +8644,7 @@ Olo 語言：
 Olo’s module checks the kernel as it loads, and it stayed out of this one. Olo Doctor says why.
 Olo 的模組在載入時會檢查核心，這次它沒有進入此核心。Olo Doctor 會說明原因。
 
-Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
+Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 之後 Olo 自己的應用程式就能使用這些金鑰登入，直到 Passwords 鎖定或最後一次使用滿 10 分鐘為止。金鑰本身仍保留在此處。
 
 Olo’s phone service isn’t running.
@@ -9760,7 +9766,7 @@ Programs Using the Network
 Programs Using the {}
 使用{}的程式
 
-Programs on that host can then use them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
+Programs on that host can then use them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 之後該主機上的程式就能使用這些金鑰，直到 Passwords 鎖定或最後一次使用滿 10 分鐘為止。金鑰本身仍保留在此處。
 
 Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
@@ -13179,6 +13185,9 @@ This will {}.
 
 Those in the Background list use only spare memory. When memory runs short, they give it up first and slow down.
 「背景」列表中的這些程式只使用閒置記憶體。記憶體不足時，它們會最先讓出記憶體，並且變慢。
+
+Those terminals can then use your keys until Passwords locks, or until 10 minutes after their last use. The keys themselves stay on this computer.
+之後，這些終端機可以使用你的金鑰，直到 Passwords 鎖定或最後一次使用後 10 分鐘。金鑰本身留在這台電腦上。
 
 Threads
 執行緒

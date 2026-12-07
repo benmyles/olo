@@ -255,6 +255,7 @@ fn real_stream_matches_look_and_types_under_control() {
         disconnected_at_ms: None,
         actions: None,
         controlled: false,
+        owner: None,
         capabilities: caps.clone(),
     };
     let source = StreamScreenSource::with_host_cache(info.clone(), opener.clone(), proto_cache.clone());
@@ -449,6 +450,7 @@ fn real_history_scrub_20_frames_and_playable_export() {
         disconnected_at_ms: None,
         actions: None,
         controlled: false,
+        owner: None,
         capabilities: PaneCapabilities::remote_default(),
     };
     let source = StreamScreenSource::with_host_cache(info, opener.clone(), proto_cache.clone());
@@ -801,6 +803,7 @@ fn bench_desktop_frame_stages_and_memory() {
         disconnected_at_ms: None,
         actions: None,
         controlled: false,
+        owner: None,
         capabilities: PaneCapabilities::remote_default(),
     };
     let source = StreamScreenSource::new(info, opener);
@@ -936,6 +939,7 @@ fn bench_history_1000_actions_and_frame_at_release() {
         disconnected_at_ms: None,
         actions: None,
         controlled: false,
+        owner: None,
         capabilities: PaneCapabilities::remote_default(),
     };
     let source = StreamScreenSource::new(info, opener.clone());
@@ -1114,6 +1118,7 @@ fn real_multichunk_history_oversized_frame_error_and_index_gen() {
         disconnected_at_ms: None,
         actions: None,
         controlled: false,
+        owner: None,
         capabilities: PaneCapabilities::remote_default(),
     };
     let source = StreamScreenSource::with_host_cache(info, opener.clone(), proto_cache.clone());

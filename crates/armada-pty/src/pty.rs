@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use olo_armada_proto::PathAcl;
 use serde::{Deserialize, Serialize};
 
-use crate::sandbox::{PreparedLandlock, apply_prepared_landlock, enable_no_new_privs, wrap_bwrap_args};
+use crate::sandbox::{ARGS_FD, SUPERVISE_FD, Sandbox, enable_no_new_privs, sandboxed};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PtyError {
@@ -38,9 +38,20 @@ pub struct PtySpawnConfig {
     /// False strips Token Pool & proxy overrides (e.g. for Antigravity).
     pub allow_token_pool: bool,
     pub path_acl: PathAcl,
-    /// A folder of the account's where a sandbox keeps the account's own copies of what
-    /// its programs would refuse in it (ssh's configuration: `sandbox::ssh_configs_for_sandbox`).
-    pub sandbox_dir: Option<PathBuf>,
+    /// The sandbox it runs in. None runs it as it is: for tests alone (the daemon starts
+    /// nothing outside one).
+    pub sandbox: Option<Sandbox>,
+    /// The sandbox's end of the socket pair its supervisor talks to the daemon on (an
+    /// agent's), given to the sandbox's init as [`SUPERVISE_FD`].
+    pub supervise: Option<std::sync::Arc<OwnedFd>>,
+    /// The run of its agent's sockets it is started with (the endpoint's `spawn`): what
+    /// asks on those sockets is this terminal's only while it is that run's (0: none). Two
+    /// starts at once left a run's process asking for the other terminal's typist.
+    pub run: u64,
+    /// A person's terminal, as it was started (a shell a person opened): its SSH agent asks
+    /// the desktop of whoever typed in it last. Decided at its start and kept for this run
+    /// alone: a record changed since into a harness, started again, is no person's.
+    pub personal: bool,
 }
 
 /// Serialized record for `SIGURG` hot-upgrade FD handoff across `exec`.
@@ -63,12 +74,33 @@ pub struct HandoffEntry {
     /// (`PtySession::write_input_once`): one sent again after the hand-over is known.
     #[serde(default)]
     pub input_seen: Vec<(String, u64)>,
+    /// Its run (`PtySpawnConfig::run`): 0 from a build that didn't say.
+    #[serde(default)]
+    pub run: u64,
+    /// A person's terminal (`PtySpawnConfig::personal`): false from a build that didn't say.
+    #[serde(default)]
+    pub personal: bool,
+    /// When its program started, on the boot's monotonic clock (`CLOCK_MONOTONIC`, which an
+    /// exec keeps), in nanoseconds: 0 from a build that didn't say.
+    #[serde(default)]
+    pub started_ns: u64,
+}
+
+/// Now, on the boot's monotonic clock, in nanoseconds ([`HandoffEntry::started_ns`]).
+pub fn monotonic_ns() -> u64 {
+    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: clock_gettime into a timespec of ours.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+    (ts.tv_sec as u64).saturating_mul(1_000_000_000).saturating_add(ts.tv_nsec as u64)
 }
 
 /// Live PTY master fd + child PID.
 pub struct SpawnedPty {
     pub master: OwnedFd,
     pub pid: libc::pid_t,
+    /// When its program was forked ([`monotonic_ns`]): none for one adopted whose start
+    /// wasn't said.
+    pub started_ns: Option<u64>,
 }
 
 pub fn set_cloexec(fd: RawFd, on: bool) {
@@ -147,35 +179,20 @@ const BASE_ENV_ALLOWLIST: &[&str] = &[
     "PI_CODING_AGENT_SESSION_DIR",
 ];
 
+/// The providers' keys the daemon may be given: each harness is given its own provider's
+/// alone (`provider_keys_for`), a command none.
+pub const PROVIDER_KEYS: &[&str] = &["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"];
+
 fn env_key_allowed(k: &str) -> bool {
     k.starts_with("LC_") || BASE_ENV_ALLOWLIST.contains(&k)
 }
 
 impl SpawnedPty {
-    /// Spawn a process inside a new Linux PTY with optional `PR_SET_NO_NEW_PRIVS`
-    /// and Landlock / bwrap path ACLs.
+    /// Spawn a process inside a new Linux PTY, in its sandbox.
     pub fn spawn(cfg: &PtySpawnConfig) -> Result<Self, PtyError> {
         if cfg.argv.is_empty() {
             return Err(PtyError::EmptyArgv);
         }
-
-        // Apply bwrap wrapper when closed paths need mount hiding (fails CLOSED if bwrap missing!).
-        let home = cfg.env.get("HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(PathBuf::from));
-        let effective_argv = match wrap_bwrap_args(&cfg.path_acl, &cfg.argv, cfg.sandbox_dir.as_deref(), home.as_deref()) {
-            Ok(Some(wrapped)) => wrapped,
-            Ok(None) => cfg.argv.clone(),
-            Err(why) => return Err(PtyError::Sandbox(why)),
-        };
-
-        // Pre-build Landlock ruleset BEFORE fork() so child does zero heap allocations after fork!
-        let prepared_landlock = PreparedLandlock::prepare(&cfg.path_acl, &cfg.cwd);
-        let landlock_fd = prepared_landlock.as_ref().map(|p| p.raw_fd()).unwrap_or(-1);
-
-        let c_argv: Vec<CString> = effective_argv.iter().map(|a| CString::new(a.as_str()).map_err(|_| PtyError::InvalidString)).collect::<Result<_, _>>()?;
-        let mut c_argv_ptrs: Vec<*const libc::c_char> = c_argv.iter().map(|s| s.as_ptr()).collect();
-        c_argv_ptrs.push(std::ptr::null());
-
-        let c_cwd = CString::new(cfg.cwd.to_string_lossy().as_ref()).map_err(|_| PtyError::InvalidString)?;
 
         // Construct clean child environment from an explicit allowlist before fork (no heap allocs after fork).
         let mut merged_env: BTreeMap<String, String> = std::env::vars().filter(|(k, _)| env_key_allowed(k)).collect();
@@ -193,9 +210,42 @@ impl SpawnedPty {
         for (k, v) in &cfg.env {
             merged_env.insert(k.clone(), v.clone());
         }
-        let c_env: Vec<CString> = merged_env.iter().map(|(k, v)| CString::new(format!("{k}={v}")).map_err(|_| PtyError::InvalidString)).collect::<Result<_, _>>()?;
+
+        // In its sandbox: bwrap, its arguments (the workload's environment among them) in a
+        // memory file it reads, and an environment of its own with nothing of the
+        // workload's (bwrap itself runs outside every sandbox: nothing an agent's manifest
+        // says, a library to preload least of all, reaches it).
+        let (program, argv, env, args_file) = match &cfg.sandbox {
+            Some(sb) => {
+                let launch = sandboxed(sb, &cfg.path_acl, &cfg.argv, &merged_env, &cfg.cwd, &cfg.cwd, cfg.supervise.is_some()).map_err(PtyError::Sandbox)?;
+                let file = launch.args_file().map_err(PtyError::Io)?;
+                (launch.bwrap.clone(), launch.argv(), launch.env.into_iter().collect::<BTreeMap<_, _>>(), Some(file))
+            }
+            None => (cfg.argv[0].clone(), cfg.argv.clone(), merged_env, None),
+        };
+        let c_program = CString::new(program).map_err(|_| PtyError::InvalidString)?;
+        let c_argv: Vec<CString> = argv.iter().map(|a| CString::new(a.as_str()).map_err(|_| PtyError::InvalidString)).collect::<Result<_, _>>()?;
+        let mut c_argv_ptrs: Vec<*const libc::c_char> = c_argv.iter().map(|s| s.as_ptr()).collect();
+        c_argv_ptrs.push(std::ptr::null());
+        let c_cwd = CString::new(cfg.cwd.to_string_lossy().as_ref()).map_err(|_| PtyError::InvalidString)?;
+        let c_env: Vec<CString> = env.iter().map(|(k, v)| CString::new(format!("{k}={v}")).map_err(|_| PtyError::InvalidString)).collect::<Result<_, _>>()?;
         let mut c_env_ptrs: Vec<*const libc::c_char> = c_env.iter().map(|s| s.as_ptr()).collect();
         c_env_ptrs.push(std::ptr::null());
+        // (Above the numbers they are given in the child, so putting one there can't close
+        // the other.)
+        let high = |fd: RawFd| -> Result<OwnedFd, PtyError> {
+            // SAFETY: F_DUPFD_CLOEXEC of a descriptor we hold.
+            let dup = unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 10) };
+            if dup < 0 {
+                return Err(PtyError::Io(io::Error::last_os_error()));
+            }
+            Ok(unsafe { OwnedFd::from_raw_fd(dup) })
+        };
+        let args_fd = args_file.as_ref().map(|f| high(f.as_raw_fd())).transpose()?;
+        let supervise_fd = cfg.supervise.as_ref().map(|f| high(f.as_raw_fd())).transpose()?;
+        let args_raw = args_fd.as_ref().map_or(-1, |f| f.as_raw_fd());
+        let supervise_raw = supervise_fd.as_ref().map_or(-1, |f| f.as_raw_fd());
+        let sandboxed = cfg.sandbox.is_some();
 
         let ws = libc::winsize { ws_row: cfg.rows, ws_col: cfg.cols, ws_xpixel: 0, ws_ypixel: 0 };
         let mut master: RawFd = -1;
@@ -239,32 +289,52 @@ impl SpawnedPty {
                     libc::signal(sig, libc::SIG_DFL);
                 }
                 let _ = libc::chdir(c_cwd.as_ptr());
+                // bwrap's arguments and the supervisor's channel where they are looked for,
+                // and nothing else of the daemon's: every other descriptor closes as it
+                // starts (another agent's terminal, a socket of the daemon's).
+                if args_raw >= 0 {
+                    libc::dup2(args_raw, ARGS_FD);
+                }
+                if supervise_raw >= 0 {
+                    libc::dup2(supervise_raw, SUPERVISE_FD);
+                }
+                // (From the first one not given: with no supervisor, whatever had its number
+                // went in, a terminal of another run's while the daemon was handing over.)
+                let first_closed = if supervise_raw >= 0 {
+                    SUPERVISE_FD + 1
+                } else if args_raw >= 0 {
+                    ARGS_FD + 1
+                } else {
+                    3
+                };
+                if olo_armada_proto::fds::cloexec_from(first_closed as u32).is_err() {
+                    libc::_exit(126);
+                }
             }
-            if !allow_sudo {
+            if !sandboxed && !allow_sudo {
                 let _ = enable_no_new_privs();
-            }
-            if landlock_fd >= 0 {
-                let _ = apply_prepared_landlock(landlock_fd);
             }
 
             unsafe {
-                libc::execvpe(c_argv_ptrs[0], c_argv_ptrs.as_ptr(), c_env_ptrs.as_ptr());
+                libc::execvpe(c_program.as_ptr(), c_argv_ptrs.as_ptr(), c_env_ptrs.as_ptr());
                 libc::_exit(127);
             }
         }
-        drop(prepared_landlock);
+        drop(args_fd);
+        drop(supervise_fd);
+        drop(args_file);
         drop(slave);
-        Ok(Self { master, pid })
+        Ok(Self { master, pid, started_ns: Some(monotonic_ns()) })
     }
 
     /// Adopt a master fd + pid inherited across a `SIGURG` hot-upgrade `exec`.
     ///
     /// # Safety
     /// `master_fd` must be a valid open PTY master file descriptor inherited from the previous daemon.
-    pub unsafe fn adopt(master_fd: RawFd, pid: libc::pid_t) -> Self {
+    pub unsafe fn adopt(master_fd: RawFd, pid: libc::pid_t, started_ns: Option<u64>) -> Self {
         set_cloexec(master_fd, true);
         let master = unsafe { OwnedFd::from_raw_fd(master_fd) };
-        Self { master, pid }
+        Self { master, pid, started_ns }
     }
 
     /// Update the PTY kernel window size (`TIOCSWINSZ`).
@@ -323,14 +393,4 @@ pub fn write_handoff_file(path: &Path, entries: &[HandoffEntry]) -> io::Result<(
         std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
     }
     std::fs::rename(tmp, path)
-}
-
-/// Load and remove a hot-upgrade handoff manifest after `exec`.
-pub fn take_handoff_file(path: &Path) -> io::Result<Vec<HandoffEntry>> {
-    if !path.exists() {
-        return Ok(Vec::new());
-    }
-    let bytes = std::fs::read(path)?;
-    let _ = std::fs::remove_file(path);
-    serde_json::from_slice(&bytes).map_err(io::Error::other)
 }

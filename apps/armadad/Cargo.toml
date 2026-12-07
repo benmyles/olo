@@ -20,12 +20,13 @@ olo-armada-pty.workspace = true
 olo-armada-core.workspace = true
 olo-pqc = { workspace = true, features = ["tls"] }
 olo-sync.workspace = true
+getrandom = "0.3"
 libc = "0.2"
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
 serde.workspace = true
 serde_json.workspace = true
-tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "io-std", "sync", "time", "macros"] }
 toml = "1.1"
 tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["env-filter"] }

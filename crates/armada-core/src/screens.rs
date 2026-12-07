@@ -26,6 +26,7 @@ use olo_armada_proto::{RemoteScreenInfo, now_ms};
 use olo_sync::Mutex;
 
 use crate::db::Db;
+use crate::endpoints::Supervisor;
 
 /// How long a listing answers for: what asks for the screens several times in one request
 /// (a vault's sync of each) runs the host's program once.
@@ -38,7 +39,6 @@ const TYPES_FROM_INPUT: &[u8] = b"type NAME --stdin";
 
 pub struct ScreenManager {
     db: Arc<Db>,
-    state_dir: PathBuf,
     /// Where Olo is on this host, for its screens.
     prefix: PathBuf,
     /// The runtime folder the host's screens are kept in ([`runtime_dir`]).
@@ -48,22 +48,22 @@ pub struct ScreenManager {
     types_from_input: Mutex<Option<((u64, std::time::SystemTime), bool)>>,
 }
 
-/// The runtime folder of the account the daemon runs as: the one it was given
-/// (`XDG_RUNTIME_DIR`: a service of the account's own has it), else, as `olo-screen`
-/// itself falls back, the account's `/run/user/UID` where that is there and its own (a
-/// lingering account's is), else a private one on disk. A daemon run as a system service
-/// is given none, and what it starts would each have to guess: the daemon says it once,
-/// to `olo-screen` and to every agent, so that a screen an agent starts is the one the
-/// daemon lists and the app shows.
-fn runtime_dir() -> PathBuf {
-    use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
+/// The runtime folder of the account the daemon runs as, for the account's screens: the
+/// one it was given (`XDG_RUNTIME_DIR`: a service of the account's own has it), else, as
+/// `olo-screen` itself falls back, the account's `/run/user/UID` where that is there and its
+/// own, else a private one on disk. A daemon run as a system service is given none, and
+/// what it starts would each have to guess: the daemon says it once, to `olo-screen`, so
+/// that a screen it starts for the account is the one the account's own `olo-screen` (over
+/// a person's ssh) lists and follows. (Its agents' sockets are elsewhere: [`agents_root`].)
+pub fn runtime_dir() -> PathBuf {
+    use std::os::unix::fs::DirBuilderExt as _;
     if let Some(given) = std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()) {
         return PathBuf::from(given);
     }
     // SAFETY: `geteuid()` has no preconditions.
     let uid = unsafe { libc::geteuid() };
     let logins = PathBuf::from(format!("/run/user/{uid}"));
-    if std::fs::symlink_metadata(&logins).is_ok_and(|m| m.file_type().is_dir() && m.uid() == uid && (m.mode() & 0o077) == 0) {
+    if own_private_dir(&logins, uid) {
         return logins;
     }
     let own = PathBuf::from(format!("/var/tmp/olo-runtime-{uid}"));
@@ -73,17 +73,91 @@ fn runtime_dir() -> PathBuf {
     own
 }
 
+/// The variable a daemon's next build is given its agents' root in ([`agents_root`]).
+pub const AGENTS_ROOT_ENV: &str = "OLO_ARMADA_AGENTS_ROOT";
+
+/// Where every agent's sockets and runtime folder are made (`…/e/RUN`, `…/r/RUN`): a folder
+/// that lasts as long as the daemon, that no other account can make first, and that every
+/// sandbox hides. Where the build before made them (`handed`, which only its hand-over plan
+/// vouches for), for a daemon's next build; else in the runtime folder the daemon was given,
+/// where that isn't a login's or within one; else in the account's
+/// login runtime folder where the account lingers (short: a socket's path has 107 bytes, and
+/// an agent's screens make theirs in its runtime folder); else in its state folder.
+///
+/// (A login's folder that no linger keeps went with the account's last session, and every
+/// agent's sockets with it. And one in `/var/tmp` by a name known before, which another
+/// account could make first, was refused, and no agent started.)
+pub fn agents_root(state_dir: &Path, handed: Option<&Path>) -> PathBuf {
+    if let Some(given) = handed.filter(|h| crate::endpoints::private_dir(h)) {
+        return given.to_path_buf();
+    }
+    // SAFETY: `geteuid()` has no preconditions.
+    let uid = unsafe { libc::geteuid() };
+    let logins = PathBuf::from(format!("/run/user/{uid}"));
+    let given = std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()).map(PathBuf::from);
+    // (A folder within the login's goes with it as much as the login's own.)
+    let a_logins = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()).starts_with(&logins);
+    match given {
+        Some(given) if !a_logins(&given) && crate::endpoints::private_dir(&given) => given.join("olo-armada"),
+        _ if lingers(uid) && own_private_dir(&logins, uid) => logins.join("olo-armada"),
+        _ => state_dir.join("run"),
+    }
+}
+
+/// Whether `dir` is a folder of account `uid`'s that only it can enter (not a link).
+fn own_private_dir(dir: &Path, uid: libc::uid_t) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    std::fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_dir() && m.uid() == uid && (m.mode() & 0o077) == 0)
+}
+
+/// Whether account `uid` lingers: logind keeps its `/run/user/UID` with nobody signed in.
+fn lingers(uid: libc::uid_t) -> bool {
+    // SAFETY: getpwuid's record is read at once, on the thread that asked, and copied.
+    let name = unsafe {
+        let pw = libc::getpwuid(uid);
+        if pw.is_null() || (*pw).pw_name.is_null() { None } else { Some(std::ffi::CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned()) }
+    };
+    name.is_some_and(|name| !name.is_empty() && !name.contains('/') && Path::new("/var/lib/systemd/linger").join(name).exists())
+}
+
+/// A screen as `olo-screen list` tells of it (none: one archived, or not one).
+fn listed_screen(s: &serde_json::Value) -> Option<RemoteScreenInfo> {
+    let name = s["name"].as_str()?.to_owned();
+    if s["state"].as_str() == Some("archived") {
+        return None;
+    }
+    Some(RemoteScreenInfo {
+        screen_id: name.clone(),
+        name: s["title"].as_str().filter(|t| !t.is_empty()).map(str::to_owned).unwrap_or(name),
+        width: s["width"].as_u64().unwrap_or(0) as u32,
+        height: s["height"].as_u64().unwrap_or(0) as u32,
+        scale_pct: (s["scale"].as_f64().unwrap_or(1.0) * 100.0).round() as u32,
+        running: s["state"].as_str() == Some("running"),
+        assigned_agent: None,
+        active_app: None,
+        pid: s["pid"].as_u64().map(|pid| pid as u32),
+        created_at: s["started"].as_i64().map_or(0, |secs| secs.saturating_mul(1000)),
+        runtime: None,
+        state_home: None,
+        tree_id: None,
+    })
+}
+
 /// A name the host's screens take, of what was asked for: letters, digits, '-' and '_'.
 pub fn screen_name(asked: &str) -> String {
     let name: String = asked.trim().chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c.to_ascii_lowercase() } else { '-' }).collect();
     name.trim_matches('-').to_owned()
 }
 
+/// A program to run and its environment, as the sandbox's init is asked to run it.
+pub type SandboxedRun = (Vec<String>, Vec<(String, String)>);
+
 impl ScreenManager {
-    pub fn new(db: Arc<Db>, state_dir: PathBuf, home_dir: &Path) -> Self {
+    /// The host's screens, kept in runtime folder `runtime` (the account's: [`runtime_dir`]).
+    pub fn new(db: Arc<Db>, home_dir: &Path, runtime: PathBuf) -> Self {
         // (`OLO_HOST_DESKTOP`: another place, as Olo's helper for hosts reads it.)
         let prefix = std::env::var_os("OLO_HOST_DESKTOP").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| home_dir.join(".local/share/olo/desktop"));
-        Self { db, state_dir, prefix, runtime: runtime_dir(), listed: Mutex::new(None), types_from_input: Mutex::new(None) }
+        Self { db, prefix, runtime, listed: Mutex::new(None), types_from_input: Mutex::new(None) }
     }
 
     fn program(&self) -> PathBuf {
@@ -113,6 +187,13 @@ impl ScreenManager {
         let path = std::env::join_paths(std::iter::once(self.prefix.join("bin")).chain(std::env::split_paths(&path))).unwrap_or(path);
         let mut tool = Command::new(program);
         tool.args(args).env("PATH", path).env("XDG_RUNTIME_DIR", &self.runtime).stdin(Stdio::null());
+        // (Nothing of the daemon's goes with it, a screen it starts living on: while the
+        // daemon hands itself to its next build, every terminal's and socket's is open across
+        // exec, as jobs' and terminals' starts close.)
+        // SAFETY: only close_range between fork and exec.
+        unsafe {
+            std::os::unix::process::CommandExt::pre_exec(&mut tool, || olo_armada_proto::fds::cloexec_from(3));
+        }
         Ok(tool)
     }
 
@@ -144,23 +225,13 @@ impl ScreenManager {
         let mut screens: Vec<RemoteScreenInfo> = said
             .iter()
             .filter_map(|s| {
-                let name = s["name"].as_str()?.to_owned();
-                if s["state"].as_str() == Some("archived") {
-                    return None;
+                let mut info = listed_screen(s)?;
+                let kept = owned.iter().find(|o| o.screen_id == info.screen_id);
+                info.assigned_agent = kept.and_then(|o| o.assigned_agent.clone());
+                if let Some(kept) = kept {
+                    info.created_at = kept.created_at;
                 }
-                let kept = owned.iter().find(|o| o.screen_id == name);
-                Some(RemoteScreenInfo {
-                    screen_id: name.clone(),
-                    name: s["title"].as_str().filter(|t| !t.is_empty()).map(str::to_owned).unwrap_or(name),
-                    width: s["width"].as_u64().unwrap_or(0) as u32,
-                    height: s["height"].as_u64().unwrap_or(0) as u32,
-                    scale_pct: (s["scale"].as_f64().unwrap_or(1.0) * 100.0).round() as u32,
-                    running: s["state"].as_str() == Some("running"),
-                    assigned_agent: kept.and_then(|o| o.assigned_agent.clone()),
-                    active_app: None,
-                    pid: s["pid"].as_u64().map(|pid| pid as u32),
-                    created_at: kept.map_or_else(|| s["started"].as_i64().map_or(0, |secs| secs.saturating_mul(1000)), |o| o.created_at),
-                })
+                Some(info)
             })
             .collect();
         screens.sort_by(|a, b| (!a.running, a.screen_id.as_str()).cmp(&(!b.running, b.screen_id.as_str())));
@@ -175,27 +246,103 @@ impl ScreenManager {
         screens
     }
 
+    /// `olo-screen` with `args`, run in an agent's sandbox by its supervisor, its screens
+    /// kept in the agent's runtime folder `run`; given `stdin` on its input.
+    fn run_for(&self, sup: &Supervisor, run: &Path, args: &[&str], stdin: Option<&str>) -> Result<String, String> {
+        let program = self.program();
+        if !program.is_file() {
+            return Err("Agent Screens aren’t set up on this host yet: open Olo Agent Armada’s Agent Screens tab and choose Set Up Agent Screens.".into());
+        }
+        let mut argv = vec![program.to_string_lossy().into_owned()];
+        argv.extend(args.iter().map(|a| (*a).to_owned()));
+        let path = format!("{}:/usr/local/bin:/usr/bin:/bin", self.prefix.join("bin").display());
+        let env = vec![("XDG_RUNTIME_DIR".to_owned(), run.to_string_lossy().into_owned()), ("PATH".to_owned(), path)];
+        let said = sup.run(&argv, &env, stdin, Duration::from_secs(60))?;
+        if said.code == 0 {
+            return Ok(said.stdout);
+        }
+        let why = said.stderr.trim().to_owned();
+        Err(if why.is_empty() { format!("olo-screen {} failed", args.first().copied().unwrap_or("")) } else { why })
+    }
+
+    /// What runs Olo's helper for hosts (`olo-rex-link-ID-ARCH`, as the app put it under
+    /// the account, where no sandbox can change it) in an agent's sandbox, its screens
+    /// kept in the runtime folder `run`: `screen ARGS`, as the agent's own are there.
+    pub fn helper_for(&self, run: &Path, home: &Path, helper: &str, args: &[String]) -> Result<SandboxedRun, String> {
+        if helper.is_empty() || helper.contains("..") || !helper.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)) {
+            return Err("that isn't Olo's helper".into());
+        }
+        if args.is_empty() || args.len() > 64 || args.iter().any(|a| a.contains('\0') || a.len() > 4096) {
+            return Err("nothing to ask the helper".into());
+        }
+        let program = home.join(".local/share/olo/rex-link").join(format!("olo-rex-link-{helper}-{}", std::env::consts::ARCH));
+        if !program.is_file() {
+            return Err("Olo’s helper isn’t on the host: open the Agent Screens tab again.".into());
+        }
+        let mut argv = vec![program.to_string_lossy().into_owned(), "screen".to_owned()];
+        argv.extend(args.iter().cloned());
+        let path = format!("{}:/usr/local/bin:/usr/bin:/bin", self.prefix.join("bin").display());
+        Ok((argv, vec![("XDG_RUNTIME_DIR".to_owned(), run.to_string_lossy().into_owned()), ("PATH".to_owned(), path)]))
+    }
+
+    /// The screens of the agent `handle` whose sandbox's supervisor is `sup` and runtime
+    /// folder `run`, each named `NAME@RUN` (its name, and the run's folder).
+    pub fn list_for(&self, sup: &Supervisor, run: &Path, state_home: &Path, handle: &str) -> Vec<RemoteScreenInfo> {
+        let Some(run_name) = run.file_name().map(|n| n.to_string_lossy().into_owned()) else { return Vec::new() };
+        let Ok(out) = self.run_for(sup, run, &["list"], None) else { return Vec::new() };
+        let said: Vec<serde_json::Value> = serde_json::from_str(&out).unwrap_or_default();
+        said.iter()
+            .filter_map(|s| {
+                let mut info = listed_screen(s)?;
+                info.screen_id = format!("{}@{run_name}", info.screen_id);
+                info.assigned_agent = Some(handle.to_owned());
+                info.runtime = Some(run.to_string_lossy().into_owned());
+                info.state_home = Some(state_home.to_string_lossy().into_owned());
+                Some(info)
+            })
+            .collect()
+    }
+
+    /// A screen started for an agent, in its sandbox, and a program run on it if one was
+    /// asked for. Its name as the agent knows it.
+    pub fn create_for(&self, sup: &Supervisor, run: &Path, name: &str, width: u32, height: u32, initial_command: Option<Vec<String>>) -> Result<String, String> {
+        let name = screen_name(name);
+        if name.is_empty() {
+            return Err("a screen needs a name (letters, digits, - and _)".into());
+        }
+        let size = format!("{}x{}", width.clamp(640, 3840), height.clamp(400, 2160));
+        self.run_for(sup, run, &["start", &name, "--size", &size], None)?;
+        if let Some(command) = initial_command.filter(|c| !c.is_empty()) {
+            let mut args = vec!["run", name.as_str()];
+            args.extend(command.iter().map(String::as_str));
+            self.run_for(sup, run, &args, None)?;
+        }
+        Ok(name)
+    }
+
+    pub fn stop_for(&self, sup: &Supervisor, run: &Path, name: &str) -> Result<(), String> {
+        self.run_for(sup, run, &["stop", name], None).map(|_| ())
+    }
+
+    /// [`paste_secret`](Self::paste_secret), on an agent's screen, in its sandbox.
+    pub fn paste_secret_for(&self, sup: &Supervisor, run: &Path, name: &str, secret_value: &str) -> Result<(), String> {
+        if secret_value.is_empty() {
+            return Err("empty secret".into());
+        }
+        if !self.types_from_input() {
+            return Err("not supported: the Olo on this host is from before passwords could be typed into a screen. Set up Agent Screens again from Olo Agent Armada’s Agent Screens tab.".into());
+        }
+        self.run_for(sup, run, &["type", name, "--stdin"], Some(secret_value)).map(|_| ())
+    }
+
     pub fn get(&self, screen_id: &str) -> Option<RemoteScreenInfo> {
         self.list().into_iter().find(|s| s.screen_id == screen_id)
     }
 
-    /// The daemon's own folder for a screen: what of the tree's vault its agent may use.
-    pub fn screen_dir(&self, screen_id: &str) -> PathBuf {
-        self.state_dir.join("screens").join(screen_name(screen_id))
-    }
-
-    /// The screens that are an agent's, by what the daemon keeps (no program run).
-    pub fn screens_for_agent(&self, agent_handle: &str) -> Vec<String> {
-        self.db.list_screens().unwrap_or_default().into_iter().filter(|s| s.assigned_agent.as_deref() == Some(agent_handle)).map(|s| s.screen_id).collect()
-    }
-
-    pub fn count_assigned_to(&self, agent_handle: &str) -> u32 {
-        self.list().iter().filter(|s| s.running && s.assigned_agent.as_deref() == Some(agent_handle)).count() as u32
-    }
-
-    /// A screen started (or one that was stopped, started again), the agent's it is for,
-    /// and a program run on it if one was asked for.
-    pub fn create(&self, name: String, width: u32, height: u32, assign_agent: Option<String>, initial_command: Option<Vec<String>>) -> Result<RemoteScreenInfo, String> {
+    /// A screen of the account's started (or one that was stopped, started again), and a
+    /// program run on it if one was asked for. (An agent's starts in its sandbox:
+    /// [`Self::create_for`].)
+    pub fn create(&self, name: String, width: u32, height: u32, initial_command: Option<Vec<String>>) -> Result<RemoteScreenInfo, String> {
         let name = screen_name(&name);
         if name.is_empty() {
             return Err("a screen needs a name (letters, digits, - and _)".into());
@@ -208,7 +355,7 @@ impl ScreenManager {
             self.run(&args)?;
         }
         let mut info = self.get(&name).ok_or_else(|| format!("the screen `{name}` was started and isn’t listed"))?;
-        info.assigned_agent = assign_agent;
+        info.assigned_agent = None;
         info.created_at = now_ms();
         let _ = self.db.upsert_screen(&info);
         *self.listed.lock().unwrap_or_else(|e| e.into_inner()) = None;

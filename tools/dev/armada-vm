@@ -1,0 +1,247 @@
+#!/usr/bin/python3
+"""Real virtual machines for Olo Agent Armada's live tests: a Linux of a
+host's own (its kernel, its systemd, its sshd), started from a distribution's
+cloud image under QEMU with KVM, QEMU itself in a container (nothing is
+installed on this computer).
+
+  tools/dev/armada-vm up NAME [--image fedora44|debian13] [--ssh-port P]
+                             [--quic-port Q] [--memory MB]
+  tools/dev/armada-vm ssh NAME [COMMAND…]     (as `sam`, who has sudo)
+  tools/dev/armada-vm copy NAME FILE… DEST     (into the guest, as `sam`)
+  tools/dev/armada-vm down NAME
+  tools/dev/armada-vm list
+
+`up` boots NAME from a copy-on-write disk over the image (fetched once into
+/var/tmp/olo-armada-vm/images), with cloud-init giving it the account
+`sam` (sudo without a password) and this harness's own SSH key
+(/var/tmp/olo-armada-vm/key), and waits until its sshd answers. Its SSH is
+127.0.0.1:P here. QUIC: the guest's /etc/environment sets
+OLO_ARMADA_QUIC_BIND=0.0.0.0:Q and UDP Q is forwarded to 127.0.0.1:Q, so
+the app's QUIC bridge to `…@127.0.0.1:P` reaches it (each VM its own Q).
+The guest reaches the internet through QEMU's NAT (to install bubblewrap).
+
+What runs here: `podman` (rootless) with `/dev/kvm`. The runner image
+(`olo-vm-runner`) is built from armada-host/Containerfile.vm-runner the
+first time. Downloads go direct, never through this shell's proxy.
+Everything is under /var/tmp/olo-armada-vm; `down` removes NAME's disk.
+"""
+import argparse
+import contextlib
+import fcntl
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path("/var/tmp/olo-armada-vm")
+IMAGES = {
+    "fedora44": "https://download.fedoraproject.org/pub/fedora/linux/releases/44/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2",
+    "debian13": "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2",
+}
+RUNNER = "olo-vm-runner"
+HERE = Path(__file__).resolve().parent
+# (Downloads and builds go direct: this shell's proxy is the Token Pool's.)
+DIRECT = {k: v for k, v in os.environ.items() if k.lower() not in ("https_proxy", "http_proxy", "all_proxy")}
+
+
+def run(*args: str, check: bool = True, **kw) -> subprocess.CompletedProcess:
+    return subprocess.run(list(args), check=check, env=DIRECT, **kw)
+
+
+def vm_dir(name: str) -> Path:
+    """NAME's folder, for a NAME that can be one: a plain word, never what the VMs share
+    (`images`, the SSH key `key` and `key.pub`) nor a path (`down` removes the folder)."""
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,30}", name) or name in ("images", "key"):
+        sys.exit(f"armada-vm: {name!r} can't name a VM (a-z, 0-9 and -, starting with a letter; not images or key)")
+    return ROOT / name
+
+
+@contextlib.contextmanager
+def provisioning():
+    """Held while what VMs share is made (the key, the runner, an image): two starting at
+    once both fetched into one partial image, and one published it half written."""
+    ROOT.mkdir(parents=True, exist_ok=True)
+    with open(ROOT / ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def key() -> Path:
+    path = ROOT / "key"
+    if not path.exists():
+        ROOT.mkdir(parents=True, exist_ok=True)
+        run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "armada-vm", "-f", str(path))
+    return path
+
+
+def runner() -> None:
+    if run("podman", "image", "exists", RUNNER, check=False).returncode == 0:
+        return
+    run("podman", "build", "--http-proxy=false", "-q", "-t", RUNNER, "-f", str(HERE / "armada-host" / "Containerfile.vm-runner"), str(HERE / "armada-host"))
+
+
+def image(name: str) -> Path:
+    path = ROOT / "images" / f"{name}.qcow2"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_suffix(".part")
+        print(f"armada-vm: fetching {IMAGES[name]}", file=sys.stderr)
+        run("curl", "-fL", "--retry", "3", "-o", str(part), IMAGES[name])
+        part.rename(path)
+    return path
+
+
+def seed(vm: Path, name: str, quic_port: int) -> Path:
+    pub = key().with_suffix(".pub").read_text().strip()
+    user_data = f"""#cloud-config
+hostname: {name}
+users:
+  - name: sam
+    groups: [wheel, sudo]
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    shell: /bin/bash
+    lock_passwd: true
+    ssh_authorized_keys: ["{pub}"]
+write_files:
+  - path: /etc/environment
+    append: true
+    content: |
+      OLO_ARMADA_QUIC_BIND=0.0.0.0:{quic_port}
+"""
+    (vm / "user-data").write_text(user_data)
+    (vm / "meta-data").write_text(f"instance-id: {name}-{int(time.time())}\nlocal-hostname: {name}\n")
+    iso = vm / "seed.iso"
+    run("podman", "run", "--rm", "-v", f"{vm}:/seed:z", RUNNER, "genisoimage", "-quiet", "-output", "/seed/seed.iso", "-volid", "cidata", "-joliet", "-rock", "/seed/user-data", "/seed/meta-data")
+    return iso
+
+
+def container(name: str) -> str:
+    return f"olo-armada-vm-{name}"
+
+
+def ssh_args(port: int) -> list[str]:
+    return ["-i", str(key()), "-p", str(port), "-o", "StrictHostKeyChecking=no", "-o", f"UserKnownHostsFile={ROOT / 'known_hosts'}", "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=5"]
+
+
+def port_of(name: str) -> int:
+    return int((vm_dir(name) / "ssh-port").read_text())
+
+
+def up(a) -> None:
+    vm = vm_dir(a.name)
+    # (Its name claimed first, before anything that can fail: one of that name already
+    # there, its folder or its machine, is someone else's, and this call ends with 3, so
+    # that a caller doesn't take it down for its own. Claimed after the images were made,
+    # a failure making them ended in 1, and the caller took down the one there. Its ports
+    # are written next: one that fails half made is taken down by `down`.)
+    ROOT.mkdir(parents=True, exist_ok=True)
+    try:
+        vm.mkdir()
+    except FileExistsError:
+        print(f"armada-vm: {a.name} is there already (armada-vm down {a.name})", file=sys.stderr)
+        sys.exit(3)
+    if run("podman", "container", "exists", container(a.name), check=False).returncode != 1:
+        vm.rmdir()
+        print(f"armada-vm: a machine {container(a.name)} is there already, or podman can't say (podman rm {container(a.name)})", file=sys.stderr)
+        sys.exit(3)
+    (vm / "ssh-port").write_text(str(a.ssh_port))
+    (vm / "quic-port").write_text(str(a.quic_port))
+    with provisioning():
+        key()
+        runner()
+        base = image(a.image)
+    run("podman", "run", "--rm", "-v", f"{ROOT}:/vm:z", RUNNER, "qemu-img", "create", "-q", "-f", "qcow2", "-F", "qcow2", "-b", f"/vm/images/{base.name}", f"/vm/{a.name}/disk.qcow2", "20G")
+    seed(vm, a.name, a.quic_port)
+    qemu = [
+        "qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-m", str(a.memory), "-smp", "2",
+        "-drive", f"file=/vm/{a.name}/disk.qcow2,if=virtio",
+        "-drive", f"file=/vm/{a.name}/seed.iso,if=virtio,format=raw,readonly=on",
+        "-netdev", f"user,id=n0,hostfwd=tcp::2222-:22,hostfwd=udp::{a.quic_port}-:{a.quic_port}",
+        "-device", "virtio-net-pci,netdev=n0",
+        "-display", "none", "-serial", f"file:/vm/{a.name}/serial.log", "-monitor", "none",
+    ]
+    started = run("podman", "run", "-d", "--name", container(a.name), "--device", "/dev/kvm",
+                  "-p", f"127.0.0.1:{a.ssh_port}:2222", "-p", f"127.0.0.1:{a.quic_port}:{a.quic_port}/udp",
+                  "-v", f"{ROOT}:/vm:z", RUNNER, *qemu, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    if started.returncode != 0:
+        sys.stderr.write(started.stderr)
+        # (4: a port asked for was taken meanwhile; another pair may be tried. Its name
+        # taken is "name ... is already in use", which isn't.)
+        sys.exit(4 if "address already in use" in started.stderr else 1)
+    deadline = time.time() + 300
+    while time.time() < deadline:
+        # (Within what is left of the wait, and as cloud-init ended: 1 is its failure, 2
+        # what it could carry on from.)
+        try:
+            said = run("ssh", *ssh_args(a.ssh_port), "sam@127.0.0.1", "cloud-init status --wait >/dev/null 2>&1; echo up:$?", check=False, capture_output=True, text=True, timeout=max(1, deadline - time.time()))
+        except subprocess.TimeoutExpired:
+            break
+        ended = said.stdout.strip().rpartition("up:")[2]
+        if "up:" in said.stdout:
+            if ended in ("0", "2"):
+                print(f"armada-vm: {a.name} is up: ssh -p {a.ssh_port} sam@127.0.0.1 (QUIC {a.quic_port})")
+                return
+            sys.exit(f"armada-vm: {a.name}'s cloud-init failed (status {ended}): see {vm / 'serial.log'}")
+        time.sleep(3)
+    sys.exit(f"armada-vm: {a.name} didn't answer on SSH in 5 minutes: see {vm / 'serial.log'}")
+
+
+def ssh(a) -> None:
+    sys.exit(subprocess.run(["ssh", *ssh_args(port_of(a.name)), "sam@127.0.0.1", *a.command], env=DIRECT).returncode)
+
+
+def copy(a) -> None:
+    *files, dest = a.paths
+    scp = ["scp", "-q", "-i", str(key()), "-P", str(port_of(a.name)), "-o", "StrictHostKeyChecking=no", "-o", f"UserKnownHostsFile={ROOT / 'known_hosts'}", "-o", "LogLevel=ERROR"]
+    sys.exit(subprocess.run([*scp, *files, f"sam@127.0.0.1:{dest}"], env=DIRECT).returncode)
+
+
+def down(a) -> None:
+    vm = vm_dir(a.name)
+    if not (vm / "ssh-port").exists():
+        sys.exit(f"armada-vm: no VM is called {a.name}")
+    run("podman", "rm", "-f", "-t", "5", container(a.name), check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # (Its disk only once its machine is known to have gone: 1 is podman's "no such
+    # container", anything else but 0 its failure to say.)
+    if run("podman", "container", "exists", container(a.name), check=False).returncode != 1:
+        sys.exit(f"armada-vm: {a.name}'s machine may still be there (podman rm {container(a.name)}): its disk is kept")
+    shutil.rmtree(vm)
+
+
+def listed(_a) -> None:
+    for vm in sorted(p for p in ROOT.iterdir() if (p / "ssh-port").exists()):
+        state = run("podman", "inspect", "-f", "{{.State.Status}}", container(vm.name), check=False, capture_output=True, text=True).stdout.strip() or "gone"
+        print(f"{vm.name}\tssh {port_of(vm.name)}\tquic {(vm / 'quic-port').read_text()}\t{state}")
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    u = sub.add_parser("up")
+    u.add_argument("name")
+    u.add_argument("--image", choices=sorted(IMAGES), default="fedora44")
+    u.add_argument("--ssh-port", type=int, default=2201)
+    u.add_argument("--quic-port", type=int, default=4431)
+    u.add_argument("--memory", type=int, default=3072)
+    u.set_defaults(fn=up)
+    s = sub.add_parser("ssh")
+    s.add_argument("name")
+    s.add_argument("command", nargs=argparse.REMAINDER)
+    s.set_defaults(fn=ssh)
+    c = sub.add_parser("copy")
+    c.add_argument("name")
+    c.add_argument("paths", nargs="+")
+    c.set_defaults(fn=copy)
+    d = sub.add_parser("down")
+    d.add_argument("name")
+    d.set_defaults(fn=down)
+    sub.add_parser("list").set_defaults(fn=listed)
+    a = p.parse_args()
+    a.fn(a)
+
+
+if __name__ == "__main__":
+    main()

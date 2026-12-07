@@ -401,15 +401,31 @@ fn host_named(origin: &olo_keychain::SshOrigin) -> String {
 }
 
 /// The question for letting a host's terminals sign with the SSH keys
-/// (asked through Rex), with what else allows it (`ways`).
-fn allow_host_message(origin: &olo_keychain::SshOrigin, ways: Option<String>) -> String {
-    let mut m = olo_kit::tr!("Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Olo Rex Client.", host_named(origin));
+/// (asked through `carrier`, Olo Rex Client or Olo Agent Armada), with what
+/// else allows it (`ways`).
+fn allow_host_message(origin: &olo_keychain::SshOrigin, carrier: &str, ways: Option<String>) -> String {
+    // (A terminal of Olo Agent Armada's asks the desktop of whoever typed in it last, and
+    // no other program there reaches this one: what is allowed is the terminals there the
+    // person types in. The host's name in its quotes, its address after them: the two in
+    // one quoted run broke across lines inside it.)
+    let named = !origin.host.is_empty() && origin.host != origin.address;
+    let mut m = match origin.terminal.as_deref() {
+        Some(terminal) if named => {
+            olo_kit::tr!("Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.", origin.host, terminal, carrier, origin.address)
+        }
+        Some(terminal) => olo_kit::tr!("Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}.", origin.address, terminal, carrier),
+        None => olo_kit::tr!("Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.", host_named(origin), carrier),
+    };
     if let Some(ways) = ways {
         m.push(' ');
         m.push_str(&ways);
     }
     m.push(' ');
-    m.push_str(&olo_kit::tr!("Programs on that host can then use them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here."));
+    m.push_str(match origin.terminal {
+        // (Not "they … with them": two pronouns, the terminals' and the keys'.)
+        Some(_) => olo_kit::tr!("Those terminals can then use your keys until Passwords locks, or until 10 minutes after their last use. The keys themselves stay on this computer."),
+        None => olo_kit::tr!("Programs on that host can then use them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here."),
+    });
     m
 }
 
@@ -424,7 +440,7 @@ fn allow_own_message(app: &str, ways: Option<String>) -> String {
         m.push_str(&ways);
     }
     m.push(' ');
-    m.push_str(&olo_kit::tr!("Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here."));
+    m.push_str(olo_kit::tr!("Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here."));
     m
 }
 
@@ -440,6 +456,28 @@ fn olo_app(theirs: &std::path::Path, ours: &std::path::Path) -> Option<&'static 
 /// [`olo_app`] of the running program `pid`.
 fn olos_own(pid: i32) -> Option<&'static str> {
     olo_app(&std::fs::read_link(format!("/proc/{pid}/exe")).ok()?, &std::env::current_exe().ok()?)
+}
+
+/// Which of this Olo's apps carries a host's request, by the asking
+/// program's file (as it connected): Olo Rex Client (`olo-rex`) or Olo
+/// Agent Armada (`olo-armada`), beside Passwords' own (the one build, or the
+/// one install); None for any other, whose request is refused (any program
+/// could otherwise name a host the person has allowed).
+fn host_carrier(exe: Option<&std::path::Path>) -> Option<&'static str> {
+    carrier_of(exe?, &std::env::current_exe().ok()?)
+}
+
+/// [`host_carrier`] of the program `theirs`, beside Passwords' own `ours`. A file replaced
+/// under it (an upgrade, before it starts anew) is still that program.
+fn carrier_of(theirs: &std::path::Path, ours: &std::path::Path) -> Option<&'static str> {
+    if theirs.parent() != ours.parent() {
+        return None;
+    }
+    match theirs.file_name()?.to_str()?.trim_end_matches(" (deleted)") {
+        "olo-rex" => Some("Olo Rex Client"),
+        "olo-armada" => Some("Olo Agent Armada"),
+        _ => None,
+    }
 }
 
 /// Whether the program `pid` is this Olo's Rex: its file is `olo-rex`,
@@ -1404,12 +1442,10 @@ impl Passwords {
             let message = "Passwords isn’t the SSH agent (Preferences ▸ Security).".into();
             return incoming.reply(Response::Error { message });
         }
-        // A host's request is Rex's to carry and nobody else's: the
-        // program asking is the Rex of this very Olo (its file beside
-        // Passwords' own), or the request is refused. (Any program could
-        // otherwise name a host the person has allowed.)
-        if matches!(incoming.request, Request::SshKeysFor { .. } | Request::SshSignFor { .. }) && !carried_by_rex(incoming.pid) {
-            return incoming.reply(Response::Error { message: "only Rex asks for a host".into() });
+        // A host's request is Rex's or Armada's to carry and nobody
+        // else's ([`host_carrier`]).
+        if matches!(incoming.request, Request::SshKeysFor { .. } | Request::SshSignFor { .. }) && host_carrier(incoming.exe.as_deref()).is_none() {
+            return incoming.reply(Response::Error { message: "only Olo Rex Client and Olo Agent Armada ask for a host".into() });
         }
         if !self.set_up() {
             return incoming.reply(Response::NotSetUp);
@@ -2026,15 +2062,15 @@ impl Passwords {
             Some(session) => {
                 let Some(pid) = self.cli_waiting.iter().find(|(s, _)| *s == session).map(|(_, i)| i.pid) else { return };
                 let ssh = self.cli_waiting.iter().any(|(s, i)| *s == session && matches!(i.request, Request::SshSign { .. } | Request::SshSignFor { .. }));
-                // (A host's terminals, through Rex: asked by the host's
-                // name and address, not by Rex's own command line.)
+                // (A host's terminals, through Rex or Armada: asked by the
+                // host's name and address, not by the carrier's command line.)
                 let host = self.cli_waiting.iter().find_map(|(s, i)| match &i.request {
-                    Request::SshSignFor { origin, .. } if *s == session => Some(origin.clone()),
+                    Request::SshSignFor { origin, .. } if *s == session => Some((origin.clone(), host_carrier(i.exe.as_deref()).unwrap_or("Olo Rex Client"))),
                     _ => None,
                 });
                 let own = if session == cli::Session::of_olo() { olos_own(pid) } else { None };
                 let asker = match (&host, own) {
-                    (Some(origin), _) => cli::Asker { command: host_named(origin), parent: None, cwd: None },
+                    (Some((origin, _)), _) => cli::Asker { command: host_named(origin), parent: None, cwd: None },
                     (None, Some(app)) => cli::Asker { command: app.to_owned(), parent: None, cwd: None },
                     (None, None) => cli::asker(pid),
                 };
@@ -2046,7 +2082,7 @@ impl Passwords {
                 } else {
                     // Allowed by its button, or by what unlocks Passwords.
                     let message = match (&host, own) {
-                        (Some(origin), _) => allow_host_message(origin, ways.sentence()),
+                        (Some((origin, carrier)), _) => allow_host_message(origin, carrier, ways.sentence()),
                         (None, Some(app)) => allow_own_message(app, ways.sentence()),
                         (None, None) => allow_message(&asker, ssh, ways.sentence()),
                     };
@@ -4152,11 +4188,16 @@ mod tests {
         assert_eq!(super::olo_app(Path::new("/opt/olo/bin/olo-pool (deleted)"), ours), Some("Token Pool"));
         // Another's program of that name, and one that isn't Olo's: as any program is.
         assert_eq!(super::olo_app(Path::new("/home/someone/bin/olo-pool"), ours), None);
+        // (A host's carrier as well: Armada upgraded under itself still asks for its hosts'
+        // terminals; one elsewhere, or another of Olo's apps, never does.)
+        assert_eq!(super::carrier_of(Path::new("/opt/olo/bin/olo-armada (deleted)"), ours), Some("Olo Agent Armada"));
+        assert_eq!(super::carrier_of(Path::new("/home/someone/bin/olo-armada"), ours), None);
+        assert_eq!(super::carrier_of(Path::new("/opt/olo/bin/olo-pool"), ours), None);
         assert_eq!(super::olo_app(Path::new("/opt/olo/bin/ssh"), ours), None);
         let asked = super::allow_own_message("Token Pool", None);
         assert_eq!(
             asked,
-            "Allow Token Pool to sign in to your hosts with your SSH keys? Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here."
+            "Allow Token Pool to sign in to your hosts with your SSH keys? Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here."
         );
         // (No session of the kernel's, nor a host's.)
         let own = crate::cli::Session::of_olo();

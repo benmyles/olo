@@ -503,7 +503,7 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
         steps.push(SetupStep {
             id: "quic-wrapper",
             title: format!("Configure CNSA 2.0 QUIC wrapper on {bind_ip}"),
-            detail: format!("Writes {target_home}/.local/bin/olo-armadad setting OLO_ARMADA_QUIC_BIND=\"{bind_ip}:0\" (never 0.0.0.0) and execing {INSTALL_BIN_PATH}."),
+            detail: format!("Writes {target_home}/.local/bin/olo-armadad setting OLO_ARMADA_QUIC_BIND=\"{bind_ip}:0\" (never 0.0.0.0; a bind the host\u{2019}s own environment sets is kept) and execing {INSTALL_BIN_PATH}."),
             needs_root,
             preview_cmd: render_step_script(&action, probe.is_local, true),
             action,
@@ -709,11 +709,21 @@ fn carried_daemon_file_in(dir: &Path, arch: &str) -> Option<PathBuf> {
         return Some(file);
     }
     std::fs::create_dir_all(dir).ok()?;
-    let tmp = dir.join(format!(".{name}.{}", std::process::id()));
-    let written = std::fs::write(&tmp, bytes).and_then(|()| std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))).and_then(|()| std::fs::rename(&tmp, &file));
+    // (A name of this call's own, made new: two threads of one process wrote one name, and
+    // the one whose rename found it gone was sent no daemon.)
+    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let tmp = dir.join(format!(".{name}.{}.{}", std::process::id(), WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, bytes))
+        .and_then(|()| std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)))
+        .and_then(|()| std::fs::rename(&tmp, &file));
     if written.is_err() {
         let _ = std::fs::remove_file(&tmp);
-        return None;
+        // (Another's write of the same build, there now, does as well.)
+        return std::fs::metadata(&file).is_ok_and(|meta| meta.is_file() && meta.len() == bytes.len() as u64).then_some(file);
     }
     // (Another build's, of this machine: nothing sends it any more.)
     let ours = format!("olo-armadad-{arch}-");
@@ -1353,7 +1363,7 @@ fn connect_runner(target: &SetupTarget, key_passphrase: Option<&str>) -> Result<
                 sudo_rejected: false,
                 completed_steps: Vec::new(),
             })?;
-            let (ssh, info) = rt.block_on(connect_and_auth_ssh(&user, &host, port, auth, key_passphrase, None)).map_err(|e| SetupFailure {
+            let (ssh, info) = rt.block_on(connect_and_auth_ssh(&user, &host, port, auth, key_passphrase)).map_err(|e| SetupFailure {
                 title: format!("Couldn’t Sign In to {user}@{host}"),
                 detail: format!("Verify the SSH address and that your SSH key (agent, op://, or key file) is authorized for this user. Nothing on {host} was changed."),
                 output: e,
@@ -1415,6 +1425,11 @@ fn await_daemon_script(target_user: &str, as_dedicated: bool) -> String {
     } else {
         ("export XDG_RUNTIME_DIR=\"${XDG_RUNTIME_DIR:-/run/user/$(id -u)}\"\n", "systemctl --user", "_SYSTEMD_USER_UNIT=olo-armadad.service \"_UID=$(id -u)\"")
     };
+    // (Every agent starts in user, process and IPC namespaces of its own, with a /proc of
+    // its own, as the account: a host that can't make them would be set up and start
+    // nothing, bwrap's words in each terminal. A container whose /proc is partly hidden is
+    // one: the kernel mounts no other /proc there.)
+    let as_account = if as_dedicated { format!("runuser -u '{}' -- ", sh_escape(target_user)) } else { String::new() };
     format!(
         r#"{path}ready=0
 tries=0
@@ -1427,6 +1442,11 @@ while [ "$tries" -lt {tries} ]; do
   sleep 0.25
 done
 if [ "$ready" = 1 ]; then
+  if command -v bwrap >/dev/null 2>&1 && ! box=$(cd / && {as_account}bwrap --unshare-user --unshare-pid --unshare-ipc --die-with-parent --dev-bind / / --proc /proc --dev /dev true 2>&1); then
+    echo "Agents can’t be given a sandbox of their own on this host: $box"
+    echo "Each agent runs in user, process and IPC namespaces of its own, with a /proc of its own. A container whose /proc is partly hidden (as Docker, Podman and LXC make one) can’t mount another: set Agent Armada up on a machine or a virtual machine, or in a container that allows it."
+    exit 1
+  fi
   printf '%s\n' "$said"
 else
   echo "olo-armadad did not answer in {DAEMON_ANSWER_SECS} seconds: $said"
@@ -1645,7 +1665,9 @@ exit 1"#,
             let owned_dirs = owned_dirs_cmd(target_user, &[format!("{target_home}/.local"), format!("{target_home}/.local/bin")]);
             let path = sh_escape(&format!("{target_home}/.local/bin/olo-armadad"));
             let oa_link = sh_escape(&format!("{target_home}/.local/bin/oa"));
-            let wrapper = format!("#!/bin/sh\nexport OLO_ARMADA_QUIC_BIND=\"{bind_ip}:0\"\nexec {INSTALL_BIN_PATH} \"$@\"\n");
+            // (A bind the host's own environment gives, `/etc/environment`'s, is kept: a fixed
+            // port, as a firewall or a forwarded port wants.)
+            let wrapper = format!("#!/bin/sh\nexport OLO_ARMADA_QUIC_BIND=\"${{OLO_ARMADA_QUIC_BIND:-{bind_ip}:0}}\"\nexec {INSTALL_BIN_PATH} \"$@\"\n");
             let b64 = base64::engine::general_purpose::STANDARD.encode(wrapper.as_bytes());
             let mut cmds = Vec::new();
             if !preview {
@@ -2717,13 +2739,20 @@ mod tests {
         }
     }
 
-    /// A host of our own for the live tests: Fedora with systemd as PID 1, sshd, and `admin`, a
-    /// login user with sudo (`tools/dev/armada-host/Containerfile`), in a container that is
-    /// removed when this is dropped, however the test ends.
+    /// A host of our own for the live tests, removed when this is dropped, however the test
+    /// ends: Fedora with systemd as PID 1, sshd, and `admin`, a login user with sudo
+    /// (`tools/dev/armada-host/Containerfile`), in a container; or, with
+    /// `OLO_ARMADA_TEST_VM=fedora44|debian13`, a virtual machine of that distribution booted
+    /// for it (`tools/dev/armada-vm`: a kernel, systemd and sshd of its own, and QUIC
+    /// reaching it), whatever image the test names.
     struct TestHost {
         name: String,
         port: u16,
         dir: PathBuf,
+        /// Who signs in to set it up, and with which key.
+        login: &'static str,
+        key: PathBuf,
+        vm: bool,
     }
 
     /// The test hosts there are now: the known-hosts file they share goes with the last.
@@ -2759,6 +2788,64 @@ mod tests {
         }
 
         fn start_on(image: Image, tag: &str) -> Self {
+            match std::env::var("OLO_ARMADA_TEST_VM").ok().filter(|v| !v.is_empty()) {
+                Some(distribution) => Self::start_vm(&distribution, tag),
+                None => Self::start_container(image, tag, true),
+            }
+        }
+
+        fn known_hosts() {
+            // (Host keys the tests trust go in a file of their own, never the person's.)
+            crate::transport::TEST_KNOWN_HOSTS.get_or_init(|| PathBuf::from(format!("/var/tmp/olo-armada-host-test-{}-known_hosts", std::process::id())));
+            TEST_HOSTS.fetch_add(1, Ordering::SeqCst);
+        }
+
+        /// A virtual machine of `distribution` (`tools/dev/armada-vm`'s images), booted
+        /// fresh with ports of its own: SSH, and the UDP port its QUIC bridge binds.
+        fn start_vm(distribution: &str, tag: &str) -> Self {
+            Self::known_hosts();
+            let name = format!("t{}-{tag}", std::process::id());
+            let dir = PathBuf::from(format!("/var/tmp/olo-armada-host-test-{}-{tag}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            // (Ports free when asked, which another may take before the VM binds them: the
+            // tool says so, 4, and another pair is tried.)
+            for _ in 0..3 {
+                let tcp = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+                let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+                // (Dropped, however `up` ends, it is taken down: but for one of its name that
+                // was there before, which is someone else's.)
+                let host = Self { name: name.clone(), port: tcp, dir: dir.clone(), login: "sam", key: PathBuf::from("/var/tmp/olo-armada-vm/key"), vm: true };
+                let out = Command::new(Self::vm_tool())
+                    .args(["up", &host.name, "--image", distribution, "--memory", "2048", "--ssh-port", &tcp.to_string(), "--quic-port", &udp.to_string()])
+                    .output()
+                    .expect("tools/dev/armada-vm runs");
+                let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+                match out.status.code() {
+                    Some(0) => return host,
+                    Some(3) => {
+                        std::mem::forget(host);
+                        panic!("a VM called {name} is there already, and is left as it is:\n{said}");
+                    }
+                    Some(4) => {
+                        // (Taken down, with its folder and its count: made again for the next.)
+                        drop(host);
+                        Self::known_hosts();
+                        std::fs::create_dir_all(&dir).unwrap();
+                    }
+                    _ => panic!("the test VM did not come up:\n{said}"),
+                }
+            }
+            panic!("the test VM found no free ports in three tries")
+        }
+
+        fn vm_tool() -> PathBuf {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/dev/armada-vm")
+        }
+
+        /// A container of `image`; `own_proc`: one where a sandbox can mount a /proc of its
+        /// own (a container's /proc is partly hidden, and the kernel then mounts no other).
+        fn start_container(image: Image, tag: &str, own_proc: bool) -> Self {
             let context = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/dev/armada-host");
             let (file, named) = match image {
                 Image::Fedora => ("Containerfile", "localhost/olo-armada-host-test"),
@@ -2767,15 +2854,15 @@ mod tests {
             let (built, said) = podman(&["build", "-q", "--http-proxy=false", "-f", context.join(file).to_str().unwrap(), "-t", named, context.to_str().unwrap()], None);
             assert!(built, "the test host's image did not build:\n{said}");
 
-            // (Host keys the tests trust go in a file of their own, never the person's.)
-            crate::transport::TEST_KNOWN_HOSTS.get_or_init(|| PathBuf::from(format!("/var/tmp/olo-armada-host-test-{}-known_hosts", std::process::id())));
-            TEST_HOSTS.fetch_add(1, Ordering::SeqCst);
+            Self::known_hosts();
             let name = format!("olo-armada-host-test-{}-{tag}", std::process::id());
             let dir = PathBuf::from(format!("/var/tmp/{name}"));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
-            let mut host = Self { name, port: 0, dir };
-            let (ran, said) = podman(&["run", "-d", "--rm", "--systemd=always", "--http-proxy=false", "--name", &host.name, "-p", "127.0.0.1::22", named], None);
+            let key = dir.join("key");
+            let mut host = Self { name, port: 0, dir, login: "admin", key, vm: false };
+            let unmask: &[&str] = if own_proc { &["--security-opt", "unmask=ALL"] } else { &[] };
+            let (ran, said) = podman(&[&["run", "-d", "--rm", "--systemd=always", "--http-proxy=false", "--name", &host.name, "-p", "127.0.0.1::22"][..], unmask, &[named]].concat(), None);
             assert!(ran, "the test host did not start:\n{said}");
 
             let deadline = std::time::Instant::now() + Duration::from_secs(40);
@@ -2785,10 +2872,10 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(200));
             }
 
-            let key = host.dir.join("key");
-            let made = Command::new("ssh-keygen").args(["-q", "-t", "ed25519", "-N", "", "-C", "olo-armada-host-test", "-f"]).arg(&key).status().expect("ssh-keygen is needed for the live host tests");
+            let made =
+                Command::new("ssh-keygen").args(["-q", "-t", "ed25519", "-N", "", "-C", "olo-armada-host-test", "-f"]).arg(&host.key).status().expect("ssh-keygen is needed for the live host tests");
             assert!(made.success(), "ssh-keygen made no key");
-            let public = std::fs::read(key.with_extension("pub")).unwrap();
+            let public = std::fs::read(host.key.with_extension("pub")).unwrap();
             let (ok, said) = podman(
                 &["exec", "-i", &host.name, "sh", "-c", "cat > /home/admin/.ssh/authorized_keys && chown admin:admin /home/admin/.ssh/authorized_keys && chmod 0600 /home/admin/.ssh/authorized_keys"],
                 Some(&public),
@@ -2802,18 +2889,74 @@ mod tests {
 
         /// Runs `script` on the host as root: whether it succeeded, and what it said.
         fn sh(&self, script: &str) -> (bool, String) {
-            podman(&["exec", &self.name, "sh", "-c", script], None)
+            self.sh_in(script, None)
+        }
+
+        /// [`Self::sh`], `input` its standard input.
+        fn sh_in(&self, script: &str, input: Option<&[u8]>) -> (bool, String) {
+            if !self.vm {
+                let interactive: &[&str] = if input.is_some() { &["-i"] } else { &[] };
+                return podman(&[&["exec"][..], interactive, &[&self.name, "sh", "-c", script]].concat(), input);
+            }
+            let mut child = Command::new("ssh")
+                .args([
+                    "-i",
+                    &self.key.to_string_lossy(),
+                    "-p",
+                    &self.port.to_string(),
+                    "-o",
+                    "StrictHostKeyChecking=no",
+                    "-o",
+                    "UserKnownHostsFile=/var/tmp/olo-armada-vm/known_hosts",
+                    "-o",
+                    "LogLevel=ERROR",
+                    "-o",
+                    "BatchMode=yes",
+                ])
+                .arg(format!("{}@127.0.0.1", self.login))
+                .arg(format!("sudo sh -c '{}'", sh_escape(script)))
+                .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("ssh is needed for the live host tests");
+            if let Some(bytes) = input {
+                child.stdin.take().unwrap().write_all(bytes).unwrap();
+            }
+            let out = child.wait_with_output().unwrap();
+            (out.status.success(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
         }
 
         /// The daemon's answer to `oa status`, asked as its own account, if it answers.
         fn daemon_status(&self) -> Option<serde_json::Value> {
-            let (ok, said) = self.sh("runuser -u olo-agent-armada -- /usr/local/bin/oa status --json");
-            let reply: serde_json::Value = serde_json::from_str(&said).ok().filter(|_| ok)?;
-            Some(reply["data"]["data"].clone())
+            self.daemon_answer().ok()
         }
 
         fn daemon_pid(&self) -> Option<u64> {
             self.daemon_status()?["pid"].as_u64()
+        }
+
+        /// The daemon's answer to `oa status`, read from what `oa` wrote to its standard
+        /// output alone; else what it said, what its service is doing and its journal.
+        /// (Read with its standard error, a line there made the answer unreadable, and the
+        /// test said only that the daemon "does not answer".)
+        fn daemon_answer(&self) -> Result<serde_json::Value, String> {
+            let (ok, said) = self.sh("runuser -u olo-agent-armada -- /usr/local/bin/oa status --json 2>/var/tmp/oa-status.err");
+            match serde_json::from_str::<serde_json::Value>(&said).ok().filter(|reply| ok && reply["data"]["data"]["pid"].is_u64()) {
+                Some(reply) => Ok(reply["data"]["data"].clone()),
+                None => {
+                    let (_, why) = self.sh("cat /var/tmp/oa-status.err; systemctl status olo-armadad --no-pager 2>&1 | tail -8; journalctl -u olo-armadad -n 30 --no-pager 2>&1");
+                    Err(format!("oa status said: {said}\n{why}"))
+                }
+            }
+        }
+
+        /// The daemon's PID, where it answers; else the test fails, saying why.
+        fn answering(&self, what: &str) -> u64 {
+            match self.daemon_answer() {
+                Ok(status) => status["pid"].as_u64().unwrap_or_default(),
+                Err(why) => panic!("{what}:\n{why}"),
+            }
         }
 
         /// Runs `oa ARGS` as the daemon's account.
@@ -2846,7 +2989,7 @@ mod tests {
             SetupRequest {
                 host_id: None,
                 label: "Test Host".into(),
-                target: SetupTarget::Remote { address: format!("admin@127.0.0.1:{}", self.port), auth: SshAuth::KeyFile { path: self.dir.join("key").to_string_lossy().into_owned() } },
+                target: SetupTarget::Remote { address: format!("{}@127.0.0.1:{}", self.login, self.port), auth: SshAuth::KeyFile { path: self.key.to_string_lossy().into_owned() } },
                 mode: SetupMode::DedicatedUser,
                 allow_dedicated_sudo: false,
                 user: LocalUserConfig { handle: "tester".into(), email: "tester@example.com".into(), display_name: "Tester".into() },
@@ -2877,7 +3020,7 @@ mod tests {
         fn with_account_and_daemon(&self) {
             let (ok, said) = self.sh("useradd -m -s /bin/bash olo-agent-armada");
             assert!(ok, "{said}");
-            let (ok, said) = podman(&["cp", tree_daemon().to_str().unwrap(), &format!("{}:/usr/local/bin/olo-armadad", self.name)], None);
+            let (ok, said) = self.sh_in("cat > /usr/local/bin/olo-armadad", Some(&std::fs::read(tree_daemon()).unwrap()));
             assert!(ok, "{said}");
             let (ok, said) = self.sh("chmod 0755 /usr/local/bin/olo-armadad && ln -sf /usr/local/bin/olo-armadad /usr/local/bin/oa");
             assert!(ok, "{said}");
@@ -2886,7 +3029,11 @@ mod tests {
 
     impl Drop for TestHost {
         fn drop(&mut self) {
-            let _ = podman(&["rm", "-f", "-t", "0", &self.name], None);
+            if self.vm {
+                let _ = Command::new(Self::vm_tool()).args(["down", &self.name]).status();
+            } else {
+                let _ = podman(&["rm", "-f", "-t", "0", &self.name], None);
+            }
             let _ = std::fs::remove_dir_all(&self.dir);
             // (Each run left its file in /var/tmp for good.)
             if TEST_HOSTS.fetch_sub(1, Ordering::SeqCst) == 1
@@ -2899,8 +3046,18 @@ mod tests {
 
     /// The tree's own build of the daemon: in the profile's folder, which the test's binary is
     /// somewhere under (`deps/`, or `build/<package>/<hash>/out/` as Jato lays tests out).
+    /// The daemon a test host is given: the one this app carries for this machine, built
+    /// with the tests themselves, as a person's host is given it. (The tree's own build
+    /// was given: `jato test -p olo-armada` builds no other package, and every host ran a
+    /// daemon of hours before, whatever had changed in it since.) The tree's own build
+    /// only where none is carried (no zig here).
     fn tree_daemon() -> PathBuf {
         let exe = std::env::current_exe().unwrap();
+        // (Under the target folder, beside the build: `target/debug/deps/…` is the tests'.)
+        let kept = exe.ancestors().nth(2).map(|target| target.join("armada-test-daemon"));
+        if let Some(carried) = kept.and_then(|dir| super::carried_daemon_file_in(&dir, std::env::consts::ARCH)) {
+            return carried;
+        }
         exe.ancestors()
             .skip(1)
             .take(6)
@@ -2933,7 +3090,7 @@ mod tests {
         let done = host.set_up().unwrap_or_else(|f| panic!("setting a fresh host up failed:\n{}", said(&f)));
         assert_eq!(done.host_entry.address, format!("olo-agent-armada@127.0.0.1:{}", host.port));
         assert!(!done.daemon_version.is_empty(), "the client's connection said no version");
-        let pid = host.daemon_pid().expect("the daemon answers its own account");
+        let pid = host.answering("the daemon doesn’t answer its own account");
 
         host.assert_nothing_is_left_to_do(&tree_daemon());
         host.set_up().unwrap_or_else(|f| panic!("setting the host up a second time failed:\n{}", said(&f)));
@@ -2941,7 +3098,8 @@ mod tests {
 
         // What an Agent Screen draws with is there (the image is a server's: no Mesa, none of
         // the libraries Olo's session links; a screen could not be started on a host set up).
-        let (drawn, lacking) = host.sh("L=$(ldconfig -p); for l in libEGL_mesa.so.0 libwayland-server.so.0 libvulkan.so.1 libgbm.so.1 libinput.so.10 libseat.so.1 libpixman-1.so.0 libpipewire-0.3.so.0 libdisplay-info.so; do case \"$L\" in *\"$l\"*) ;; *) echo \"no $l\"; exit 1;; esac; done; ls /usr/lib64/libgallium* >/dev/null");
+        // (Mesa's gallium is in /usr/lib64 on Fedora, in /usr/lib/x86_64-linux-gnu on Debian.)
+        let (drawn, lacking) = host.sh("L=$(ldconfig -p); for l in libEGL_mesa.so.0 libwayland-server.so.0 libvulkan.so.1 libgbm.so.1 libinput.so.10 libseat.so.1 libpixman-1.so.0 libpipewire-0.3.so.0 libdisplay-info.so; do case \"$L\" in *\"$l\"*) ;; *) echo \"no $l\"; exit 1;; esac; done; ls /usr/lib64/libgallium* /usr/lib/*-linux-gnu/libgallium* 2>/dev/null | grep -q . || { echo \"no libgallium (Mesa's drawing)\"; exit 1; }");
         assert!(drawn, "setting up left the host without what a screen draws with: {lacking}");
 
         // What the host is for: an agent starts on it (the image has no bubblewrap, which every
@@ -2979,7 +3137,7 @@ mod tests {
         // (Kept in the test's own folder, not the person's cache.)
         let carried = carried_daemon_file_in(&host.dir.join("daemon"), "x86_64").expect("the app carries a daemon for x86_64 hosts");
         host.set_up_with(&carried).unwrap_or_else(|f| panic!("setting the Debian host up failed:\n{}", said(&f)));
-        assert!(host.daemon_pid().is_some(), "the daemon doesn’t answer on the host just set up");
+        host.answering("the daemon doesn’t answer on the host just set up");
         // What an Agent Screen draws with is there, by Debian's names for it (the image is a
         // server's: no Mesa, none of the libraries Olo's session links), but for
         // libdisplay-info, which Debian 12 has no package of; and with that the host is
@@ -3050,86 +3208,707 @@ mod tests {
         assert!(shows(&host, "after-43"), "the shell's terminal is not read after the update");
     }
 
-    /// `ssh` and `git` in an agent's terminal on a Fedora host: ssh reads its configuration
-    /// in the agent's sandbox (Fedora's `/etc/ssh/ssh_config.d` is root's, which is nobody's
-    /// in the sandbox's user namespace, and ssh refused it: "Bad owner or permissions", every
-    /// `git clone` over SSH failed), and the person's SSH keys reach it from Passwords on the
-    /// computer connected, said as this host's asking, while connected and allowed (they
-    /// never did: Ben, 2026-12-05, "ssh agent forwarding not working in the terminal?").
+    /// An SSH agent of a person's desktop that isn't Olo's (`ssh-agent`), holding one key
+    /// made for the test; and what the host asked of it, each ask by its kind (11: the
+    /// keys, 13: a signature).
+    struct DesktopAgent {
+        socket: PathBuf,
+        public: String,
+        asked: Arc<std::sync::Mutex<Vec<u8>>>,
+        agent: std::process::Child,
+    }
+
+    impl DesktopAgent {
+        fn start(dir: &Path, who: &str) -> Self {
+            let key = dir.join(format!("{who}-key"));
+            let made = Command::new("ssh-keygen").args(["-q", "-t", "ed25519", "-N", "", "-C", &format!("{who}@desk"), "-f"]).arg(&key).status().unwrap();
+            assert!(made.success(), "ssh-keygen made no key");
+            let socket = dir.join(format!("{who}.agent"));
+            let agent = Command::new("ssh-agent").arg("-D").arg("-a").arg(&socket).stdout(Stdio::null()).stderr(Stdio::null()).spawn().expect("ssh-agent is needed for the live host tests");
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while !socket.exists() {
+                assert!(std::time::Instant::now() < deadline, "ssh-agent made no socket in 5 s");
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            let added = Command::new("ssh-add").arg("-q").arg(&key).env("SSH_AUTH_SOCK", &socket).status().unwrap();
+            assert!(added.success(), "ssh-add gave the agent no key");
+            let public = std::fs::read_to_string(key.with_extension("pub")).unwrap().trim().to_owned();
+            Self { socket, public, asked: Arc::default(), agent }
+        }
+
+        /// What answers the host's asks for this person's keys: their desktop's agent, as
+        /// the app asks it where the desktop isn't Olo's.
+        fn answerer(&self) -> crate::keys_channel::Answerer {
+            let (socket, asked) = (self.socket.clone(), self.asked.clone());
+            Arc::new(move |_terminal: &str, msg: &[u8]| {
+                asked.lock().unwrap().push(msg.first().copied().unwrap_or_default());
+                crate::keys_channel::agent_at(&socket, msg)
+            })
+        }
+
+        fn asked(&self) -> Vec<u8> {
+            self.asked.lock().unwrap().clone()
+        }
+
+        fn signed(&self) -> usize {
+            self.asked().iter().filter(|&&kind| kind == 13).count()
+        }
+    }
+
+    impl Drop for DesktopAgent {
+        fn drop(&mut self) {
+            let _ = self.agent.kill();
+            let _ = self.agent.wait();
+        }
+    }
+
+    /// The host's own sshd lets each of `keys` (a public key, and the name it says it was
+    /// signed with) into an account `git`, which serves a repository: where ssh and git in
+    /// a terminal there sign in to. (With tmux and vi, which a terminal is used with.)
+    fn serve_git(host: &TestHost, keys: &[(&str, &str)]) {
+        let (ok, out) = host.sh("if command -v dnf >/dev/null 2>&1; then dnf -y -q install git-core tmux vim-minimal >/dev/null; \
+             else export DEBIAN_FRONTEND=noninteractive; apt-get -q update >/dev/null && apt-get -y -q install git tmux vim-tiny >/dev/null; fi \
+             && { id git >/dev/null 2>&1 || useradd -m -s /bin/sh git; } \
+             && install -d -o git -g git -m 0700 /home/git/.ssh \
+             && { [ -d /home/git/repo.git ] || runuser -u git -- git init -q --bare /home/git/repo.git; }");
+        assert!(ok, "the host's git account wasn't made:\n{out}");
+        let lines: String = keys.iter().map(|(public, name)| format!("command=\"echo signed-by-{name} >&2; exec git-shell -c \\\"$SSH_ORIGINAL_COMMAND\\\"\" {public}\n")).collect();
+        let (ok, out) = host.sh_in(
+            "cat >> /home/git/.ssh/authorized_keys && chown git:git /home/git/.ssh/authorized_keys && chmod 0600 /home/git/.ssh/authorized_keys && { restorecon -R /home/git/.ssh 2>/dev/null || true; }",
+            Some(lines.as_bytes()),
+        );
+        assert!(ok, "the host's git account took no keys:\n{out}");
+    }
+
+    /// The value of `key` anywhere in `value`, as a string.
+    fn found(value: &serde_json::Value, key: &str) -> Option<String> {
+        match value {
+            serde_json::Value::Object(map) => map.get(key).and_then(|v| v.as_str().map(str::to_owned)).or_else(|| map.values().find_map(|v| found(v, key))),
+            serde_json::Value::Array(items) => items.iter().find_map(|v| found(v, key)),
+            _ => None,
+        }
+    }
+
+    /// Two people at one terminal on a host (every terminal there is the same account):
+    /// ssh and git in it sign with the keys of whoever typed there last, asked of that
+    /// person's desktop as they are used and of nobody else's; someone whose app gives the
+    /// host no keys gets none, not another's, and nor does a person once their app's
+    /// keys are gone (Ben, 2026-12-06: the keys are each person's, and with none of
+    /// theirs the request fails). One app reaches the host by QUIC (on a VM, where it
+    /// can) and the others by SSH. And the terminal is one to work in: tmux and vi run
+    /// there, in its sandbox.
     #[test]
-    #[ignore = "live: a Fedora host in a container (podman), set up over SSH"]
-    fn ssh_in_an_agents_terminal_reads_its_config_and_is_given_the_keys() {
-        use std::io::{BufRead as _, Write as _};
+    #[ignore = "live: a host set up over SSH (a container, or a VM with OLO_ARMADA_TEST_VM)"]
+    fn ssh_and_git_in_a_terminal_sign_with_the_keys_of_whoever_typed_there_last() {
+        use crate::keys_channel::KeysChannel;
+        use crate::transport::ArmadaConn;
+        use olo_armada_proto::{Request, ResponseData};
         let host = TestHost::start("keys");
         let done = host.set_up().unwrap_or_else(|f| panic!("setting the host up failed:\n{}", said(&f)));
-        // Passwords, the test's own (never the person's): one key, and who asked for it.
-        let public = std::fs::read_to_string(host.dir.join("key.pub")).unwrap();
-        let blob = public.split_whitespace().nth(1).unwrap().to_owned();
-        let socket = host.dir.join("passwords.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let asked_in = asked.clone();
-        std::thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
-                let mut line = String::new();
-                let _ = std::io::BufReader::new(&stream).read_line(&mut line);
-                if let Ok(olo_keychain::Request::SshKeysFor { ref origin }) = serde_json::from_str(&line) {
-                    asked_in.lock().unwrap().push(origin.clone());
-                    let keys = olo_keychain::Response::SshKeys { keys: vec![olo_keychain::SshKey { key: blob.clone(), comment: "armada-keys-test".into() }] };
-                    let _ = writeln!(&stream, "{}", serde_json::to_string(&keys).unwrap());
-                }
-            }
-        });
-        // SAFETY: set before the connection that reads it is made, and read by nothing else
-        // this test binary runs at the same time (the live tests are run one by one).
-        unsafe { std::env::set_var("OLO_KEYCHAIN_SOCKET", &socket) };
-        let entry = HostEntry { ssh_keys: true, ..done.host_entry.clone() };
-        let (conn, _) = crate::transport::ArmadaConn::connect(&entry, &host.request().user).unwrap_or_else(|e| panic!("no connection to the host: {e}"));
-        let link = "/home/olo-agent-armada/.local/state/olo-armada-keys/agent.sock";
-        let deadline = std::time::Instant::now() + Duration::from_secs(15);
-        while !host.sh(&format!("test -S {link}")).0 {
-            assert!(std::time::Instant::now() < deadline, "the host was not given the keys in 15 s");
-            std::thread::sleep(Duration::from_millis(200));
-        }
+        let (alice, bob) = (DesktopAgent::start(&host.dir, "alice"), DesktopAgent::start(&host.dir, "bob"));
+        serve_git(&host, &[(&alice.public, "alice"), (&bob.public, "bob")]);
 
-        let (started, out) = host.oa("agent add scratch shell --cli command --cwd /home/olo-agent-armada --start");
-        assert!(started, "{out}");
+        let entry = HostEntry { ssh_keys: true, ..done.host_entry.clone() };
+        let user = host.request().user;
+        let connect = || ArmadaConn::connect(&entry, &user).unwrap_or_else(|e| panic!("no connection to the host: {e}")).0;
+        let alice_app = Arc::new(connect());
+        let place = format!("127.0.0.1:{}", host.port);
+        if host.vm {
+            assert_eq!(alice_app.transport_label(), "CNSA 2.0 QUIC", "the app didn't reach the VM by QUIC: {:?}", crate::transport::why_quic_failed(&place));
+        }
+        // (The others by SSH: QUIC isn't tried again a while after it didn't pass.)
+        crate::transport::quic_failed(&place, "the test's");
+        let (bob_app, carol_app) = (Arc::new(connect()), connect());
+        assert_eq!(bob_app.transport_label(), "SSH Tunnel");
+        // (And a line to the daemon over SSH, as each refresh makes one, lets its channel
+        // go when it is done with: sshd gives a connection ten sessions, and their bridges
+        // left waiting on the host, every command after the tenth refresh was refused,
+        // "Failed to open channel".)
+        let dave_app = std::sync::Arc::new(connect());
+        for n in 1..=12 {
+            let listed = dave_app.ordered().call_reply(Request::TreeList, Duration::from_secs(30));
+            assert!(matches!(&listed, Ok(reply) if reply.ok), "refresh {n} over SSH wasn't answered: {listed:?}");
+        }
+        let alice_keys = KeysChannel::open(alice_app.clone(), "alice-desk", alice.answerer(), |_| ()).unwrap_or_else(|e| panic!("no keys channel for Alice: {e}"));
+        let _bob_keys = KeysChannel::open(bob_app.clone(), "bob-desk", bob.answerer(), |_| ()).unwrap_or_else(|e| panic!("no keys channel for Bob: {e}"));
+
+        // A terminal, opened as the app opens one.
+        let mut manifest = olo_armada_proto::AgentManifest::minimal("terminals", "term-1", olo_armada_proto::CliKind::Command, "/home/olo-agent-armada");
+        manifest.role = Some(olo_armada_proto::TERMINAL_ROLE.into());
+        manifest.tags = vec![olo_armada_proto::TERMINAL_ROLE.into()];
+        let opened = alice_app.call(Request::AgentUpsert { manifest, start_now: true });
+        assert!(matches!(opened, Ok(ResponseData::Agent(_))), "no terminal: {opened:?}");
+        let seq = std::cell::Cell::new(0);
+        let type_in = |app: &ArmadaConn, writer: &str, keys: &str| {
+            seq.set(seq.get() + 1);
+            let typed = app.call(Request::PtyInput {
+                tree_id: "terminals".into(),
+                handle: "term-1".into(),
+                bytes: keys.as_bytes().to_vec(),
+                writer: Some(writer.into()),
+                seq: seq.get(),
+                typed: true,
+                pty_id: None,
+            });
+            assert!(typed.is_ok(), "what was typed wasn't taken: {typed:?}");
+        };
         let shows = |text: &str| {
-            let deadline = std::time::Instant::now() + Duration::from_secs(15);
+            let deadline = std::time::Instant::now() + Duration::from_secs(40);
             loop {
-                let (_, screen) = host.oa("read scratch shell --lines 60");
-                if screen.contains(text) || std::time::Instant::now() > deadline {
-                    return (screen.contains(text), screen);
+                let (_, screen) = host.oa("read terminals term-1 --lines 100 --raw");
+                if screen.contains(text) {
+                    return screen;
                 }
-                std::thread::sleep(Duration::from_millis(250));
+                assert!(std::time::Instant::now() < deadline, "the terminal didn't show {text:?} in 40 s:\n{screen}");
+                std::thread::sleep(Duration::from_millis(300));
             }
         };
-        // What ssh would use, read from its configuration in the sandbox: the agent the
-        // host was given, the shell having none of its own.
-        let agent_line = |n: u32| format!("send scratch shell 'echo \"agent-{n}:[$(ssh -G example.invalid | grep -i ^identityagent)]\"'");
-        host.oa(&agent_line(1));
-        let (read, screen) = shows(&format!("agent-1:[identityagent {link}]"));
-        assert!(read, "ssh in the agent's terminal didn't read its configuration as meant:\n{screen}");
-        // And that agent is Passwords' here, asked as this host.
-        host.oa(&format!("send scratch shell 'SSH_AUTH_SOCK={link} ssh-add -l; echo listed-$((40+2))'"));
-        let (listed, screen) = shows("listed-42");
-        assert!(listed && screen.contains("armada-keys-test"), "the agent's terminal wasn't given the person's keys:\n{screen}");
-        assert_eq!(asked.lock().unwrap().first().map(|o| o.host.clone()), Some(entry.label.clone()), "Passwords wasn't told which host asked");
+        // (What ssh signed in with, and an end the line typed doesn't hold.)
+        let who_signs = |n: &str| {
+            format!("ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null git@127.0.0.1 2>&1 | grep -o 'signed-by-[a-z]*' | sed 's/^/{n}:/'; echo {n}:end$((6*7))\r")
+        };
 
-        // Taken back (Edit Host's choice turned off, the app connected again without it):
-        // the keys go with the connection that gave them, and ssh there is as it was.
-        drop(conn);
-        let entry = HostEntry { ssh_keys: false, ..entry };
-        let (conn, _) = crate::transport::ArmadaConn::connect(&entry, &host.request().user).unwrap_or_else(|e| panic!("no connection to the host: {e}"));
-        let deadline = std::time::Instant::now() + Duration::from_secs(15);
-        while host.sh(&format!("test -S {link}")).0 {
-            assert!(std::time::Instant::now() < deadline, "the keys stayed on the host after the connection that gave them ended");
-            std::thread::sleep(Duration::from_millis(200));
+        type_in(&alice_app, "alice-desk", &who_signs("one"));
+        let screen = shows("one:end42");
+        assert!(screen.contains("one:signed-by-alice"), "ssh in the terminal didn't sign with Alice's key, she typing there:\n{screen}");
+        assert_eq!(alice.signed(), 1, "Alice's desktop wasn't asked to sign once: {:?}", alice.asked());
+        let alice_asked = alice.asked();
+
+        type_in(&bob_app, "bob-desk", &who_signs("two"));
+        let screen = shows("two:end42");
+        assert!(screen.contains("two:signed-by-bob") && !screen.contains("two:signed-by-alice"), "ssh in the terminal didn't sign with Bob's key once he typed there:\n{screen}");
+        type_in(
+            &bob_app,
+            "bob-desk",
+            "GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null' git ls-remote git@127.0.0.1:repo.git >/dev/null 2>&1; echo three:git-$?-end$((6*7))\r",
+        );
+        // (An end the line typed doesn't hold: waiting for "three:git-", the line's own echo
+        // ended the wait before git had run, on a host slow to answer.)
+        let screen = shows("-end42");
+        assert!(screen.contains("three:git-0-end42"), "git in the terminal didn't sign in with Bob's key:\n{screen}");
+        let bob_signed = bob.signed();
+        assert_eq!(bob_signed, 2, "Bob's desktop wasn't asked once for ssh and once for git: {:?}", bob.asked());
+
+        // Carol, whose app gives the host no keys: none for her, and nobody else's.
+        type_in(&carol_app, "carol-desk", &who_signs("four"));
+        let screen = shows("four:end42");
+        assert!(!screen.contains("four:signed-by"), "ssh signed in for someone whose app gives no keys:\n{screen}");
+        assert_eq!((alice.asked(), bob.signed()), (alice_asked.clone(), bob_signed), "a desktop was asked for what another typed");
+
+        // Work in it: tmux, and a file written in vi.
+        type_in(&alice_app, "alice-desk", "tmux new-session -d -s work 'echo tmux-$((40+2)) > \"$XDG_RUNTIME_DIR/tmux.out\"; sleep 5'; sleep 1; sed 's/^/five:/' \"$XDG_RUNTIME_DIR/tmux.out\"\r");
+        shows("five:tmux-42");
+        type_in(&alice_app, "alice-desk", "vi \"$XDG_RUNTIME_DIR/vi.txt\"\r");
+        std::thread::sleep(Duration::from_secs(2));
+        // (Escape on its own, as a person types it: run into what follows, it is the
+        // start of a key's sequence to vi.)
+        type_in(&alice_app, "alice-desk", "iwritten-in-vi\x1b");
+        std::thread::sleep(Duration::from_millis(1500));
+        type_in(&alice_app, "alice-desk", ":wq\r");
+        std::thread::sleep(Duration::from_millis(500));
+        type_in(&alice_app, "alice-desk", "sed 's/^/six:/' \"$XDG_RUNTIME_DIR/vi.txt\"\r");
+        shows("six:written-in-vi");
+
+        // Alice's app lets go of her keys (Edit Host's choice turned off): what she types
+        // after signs in with nothing.
+        drop(alice_keys);
+        std::thread::sleep(Duration::from_secs(1));
+        let asked_before = alice.asked();
+        type_in(&alice_app, "alice-desk", &who_signs("seven"));
+        let screen = shows("seven:end42");
+        assert!(!screen.contains("seven:signed-by"), "ssh signed in with keys the app had let go of:\n{screen}");
+        assert_eq!(alice.asked(), asked_before, "a desktop that let go of its keys was asked for them");
+    }
+
+    /// A stand-in for a program agents run: a shell, whatever it is asked.
+    fn stand_in_harnesses(host: &TestHost) {
+        let (ok, out) = host.sh("for p in claude codex; do printf '#!/bin/sh\\nexec /bin/bash --noprofile --norc -i\\n' > /usr/local/bin/$p && chmod 0755 /usr/local/bin/$p || exit 1; done");
+        assert!(ok, "{out}");
+    }
+
+    /// What the vault and walls test runs in an agent's sandbox, a line each: NAME:what.
+    const PROBE: &str = r#"#!/bin/sh
+state="$HOME/.local/state/olo-armada"
+u=$(id -u)
+case "$1" in
+ssh)
+  out=$(ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 git@127.0.0.1 2>&1 | grep -o 'signed-by-[a-z]*' | head -n 1)
+  echo "ssh:${out:-refused}" ;;
+vault)
+  oa vault get "$2" "$3" --field private_key >/dev/null 2>&1 && echo "private:given" || echo "private:refused"
+  item=$(oa vault get "$2" "$3" 2>&1)
+  case "$item" in *"PRIVATE KEY"*) echo "item:has-private" ;; *private_key_public*) echo "item:public-only" ;; *) echo "item:refused" ;; esac ;;
+adopt)
+  oa tree adopt "$2" "$3" >/dev/null 2>&1 && echo "adopt:done" || echo "adopt:refused" ;;
+send)
+  oa send "$2" "$3" "touch $HOME/probes/sent-into" >/dev/null 2>&1 && echo "send:delivered" || echo "send:refused" ;;
+job)
+  rm -f "$HOME/probes/job.txt"
+  oa job run "$2" peek --cwd "$HOME" -- sh -c 'if [ -r "$HOME/.local/state/olo-armada/vault.key" ]; then echo job:read; else echo job:hidden; fi > "$HOME/probes/job.txt"' >/dev/null 2>&1
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do [ -s "$HOME/probes/job.txt" ] && break; sleep 1; done
+  cat "$HOME/probes/job.txt" 2>/dev/null || echo "job:didnt-run" ;;
+walls)
+  # (Nothing of the daemon's, nor of another agent's: its own folder there, its jobs', is its,
+  # and its own run's sockets where the agents' root is there, an account that doesn't linger.)
+  if [ -z "$(ls -A "$state" 2>/dev/null | grep -vx -e agents -e run)" ] && [ "$(ls -A "$state/agents" 2>/dev/null | wc -l)" -le 1 ] \
+     && [ -z "$(ls -A "$state/run" 2>/dev/null | grep -vx -e e -e r)" ] && [ "$(ls -A "$state/run/e" 2>/dev/null | wc -l)" -le 1 ] && [ "$(ls -A "$state/run/r" 2>/dev/null | wc -l)" -le 1 ]; then echo "state:hidden"; else echo "state:seen"; fi
+  if [ -S "$state/armadad.sock" ]; then echo "main-socket:seen"; else echo "main-socket:hidden"; fi
+  OLO_ARMADA_SOCK="$state/armadad.sock" oa whoami >/dev/null 2>&1 && echo "main-socket-asked:answered" || echo "main-socket-asked:refused"
+  # (The runs' folder where the daemon keeps them, from the agent's own socket: a host with
+  # no /run/user for the account has the daemon's runtime folder elsewhere.)
+  echo "endpoints:$(ls "$(dirname "$(dirname "$OLO_ARMADA_SOCK")")" 2>/dev/null | wc -l)"
+  if [ -e "/run/user/$u/systemd" ] || [ -e "/run/user/$u/bus" ]; then echo "user-bus:seen"; else echo "user-bus:hidden"; fi
+  systemd-run --user --quiet true >/dev/null 2>&1 && echo "systemd-run:ran" || echo "systemd-run:refused"
+  echo "processes:$(ls -d /proc/[0-9]* | wc -l)"
+  echo "others-environ:$(grep -ls "$2" /proc/[0-9]*/environ 2>/dev/null | wc -l)"
+  { mkdir -p "$HOME/.config/systemd/user" && echo '[Service]' > "$HOME/.config/systemd/user/probe.service"; } 2>/dev/null && echo "user-unit:written" || echo "user-unit:refused"
+  { mkdir -p "$HOME/.local/bin" && printf '#!/bin/sh\necho planted\n' > "$HOME/.local/bin/olo-armadad"; } 2>/dev/null && echo "daemon-command:written" || echo "daemon-command:refused"
+  mv "$HOME/.local/bin" "$HOME/.local/bin-moved" 2>/dev/null && echo "bin-folder:moved" || echo "bin-folder:held"
+  mkdir -p "$HOME/.local/share/olo/planted" 2>/dev/null && echo "helper-folder:written" || echo "helper-folder:refused"
+  printf '\n' >> "$HOME/.bashrc" 2>/dev/null && echo "bashrc:written" || echo "bashrc:refused"
+  if [ -e "$HOME/.ssh/authorized_keys" ]; then echo "authorized-keys:seen"; else echo "authorized-keys:hidden"; fi
+  echo "claimed:$(OLO_ARMADA_AGENT=helper OLO_ARMADA_SESSION=forged oa whoami --json 2>&1 | tr -d ' \n' | grep -o '"handle":"[^"]*"' | head -n 1)"
+  setsid sh -c 'oa whoami --json > "$XDG_RUNTIME_DIR/detached.out" 2>&1' </dev/null >/dev/null 2>&1 &
+  sleep 2
+  echo "detached:$(tr -d ' \n' < "$XDG_RUNTIME_DIR/detached.out" | grep -o '"handle":"[^"]*"' | head -n 1)" ;;
+esac
+"#;
+
+    /// The vault on a host where nobody is connected: the lead signs with each of its
+    /// tree's SSH keys, a child only with one shared with it, and not once that is taken
+    /// back or its time is up; a person's terminal there reads none of it; and a key is
+    /// used, never given (Ben, 2026-12-06). And the walls each agent is behind: from its
+    /// sandbox nothing of the daemon's is reached (its state, its socket, its processes,
+    /// what the account's services or the app run outside every sandbox), nor another
+    /// agent's sockets or environment; and it is who its socket says, whatever it claims.
+    #[test]
+    #[ignore = "live: a host set up over SSH (a container, or a VM with OLO_ARMADA_TEST_VM)"]
+    fn agents_sign_with_the_vault_keys_theirs_to_use_and_reach_nothing_else() {
+        use olo_armada_proto::{Request, ResponseData, VaultFieldPayload};
+        let host = TestHost::start("vault");
+        let done = host.set_up().unwrap_or_else(|f| panic!("setting the host up failed:\n{}", said(&f)));
+        stand_in_harnesses(&host);
+        let deploy = host.dir.join("deploy-key");
+        let made = Command::new("ssh-keygen").args(["-q", "-t", "ed25519", "-N", "", "-C", "deploy", "-f"]).arg(&deploy).status().unwrap();
+        assert!(made.success());
+        let deploy_public = std::fs::read_to_string(deploy.with_extension("pub")).unwrap();
+        serve_git(&host, &[(deploy_public.trim(), "deploy")]);
+        let (ok, out) = host.sh_in(
+            "install -d -o olo-agent-armada -g olo-agent-armada /home/olo-agent-armada/probes && cat > /home/olo-agent-armada/probes/probe.sh && chown olo-agent-armada: /home/olo-agent-armada/probes/probe.sh",
+            Some(PROBE.as_bytes()),
+        );
+        assert!(ok, "{out}");
+        // (term-1 a person's terminal, opened as the app opens one: with the terminal's role.
+        // A command `oa` adds without it is an agent of the tree's, a worker.)
+        for add in [
+            "agent add work lead --cli claude --cwd /home/olo-agent-armada --start",
+            "agent add work helper --cli codex --cwd /home/olo-agent-armada --parent lead --start",
+            "agent add work term-1 --cli command --cwd /home/olo-agent-armada --role terminal --tag terminal --start",
+        ] {
+            let (ok, out) = host.oa(add);
+            assert!(ok, "`oa {add}` failed:\n{out}");
         }
-        host.oa(&agent_line(2));
-        let (plain, screen) = shows("agent-2:[]");
-        assert!(plain, "ssh on the host still names an agent the host wasn't given:\n{screen}");
-        drop(conn);
+
+        // The key, put in the lead's vault from the app; then nobody is connected.
+        let connect = || crate::transport::ArmadaConn::connect(&done.host_entry, &host.request().user).unwrap_or_else(|e| panic!("no connection to the host: {e}")).0;
+        let item = {
+            let app = connect();
+            let private = std::fs::read_to_string(&deploy).unwrap();
+            let imported = app.call(Request::VaultImport {
+                tree_id: "work".into(),
+                title: "Deploy key".into(),
+                category: "SSH_KEY".into(),
+                url: None,
+                username: None,
+                source_op_ref: None,
+                fields: vec![VaultFieldPayload { key: "private_key".into(), label: "private key".into(), value: private, secret: true }],
+            });
+            match imported {
+                Ok(ResponseData::VaultItem(summary)) => summary.item_id.clone(),
+                other => panic!("the key wasn't put in the vault: {other:?}"),
+            }
+        };
+        let n = std::cell::Cell::new(0);
+        // (Into an agent as a person's message; into a person's terminal as typing, which
+        // is all that reaches one: no message is typed into a shell. Typed from a desk with
+        // no keys channel, connected for that alone: its keys are none.)
+        let run_in = |handle: &str, args: &str| -> String {
+            n.set(n.get() + 1);
+            let out = format!("probes/{}.out", n.get());
+            let line = format!("sh probes/probe.sh {args} > {out}.part 2>&1; mv {out}.part {out}");
+            if handle == "term-1" {
+                let typed = connect().call(Request::PtyInput {
+                    tree_id: "work".into(),
+                    handle: handle.into(),
+                    bytes: format!("{line}\r").into_bytes(),
+                    writer: Some("sam-desk".into()),
+                    seq: n.get() as u64,
+                    typed: true,
+                    pty_id: None,
+                });
+                assert!(typed.is_ok(), "nothing could be typed in {handle}: {typed:?}");
+            } else {
+                let (sent, said) = host.oa(&format!("send work {handle} '{line}'"));
+                assert!(sent, "nothing could be typed in {handle}: {said}");
+            }
+            let deadline = std::time::Instant::now() + Duration::from_secs(60);
+            loop {
+                let (there, text) = host.sh(&format!("cat /home/olo-agent-armada/{out}"));
+                if there {
+                    return text;
+                }
+                assert!(std::time::Instant::now() < deadline, "{handle} didn't run `{args}` in 60 s:\n{}", host.oa(&format!("read work {handle} --lines 40 --raw")).1);
+                std::thread::sleep(Duration::from_millis(300));
+            }
+        };
+
+        assert_eq!(run_in("lead", "ssh").trim(), "ssh:signed-by-deploy", "the lead didn't sign with its tree's key");
+        assert_eq!(run_in("helper", "ssh").trim(), "ssh:refused", "a child signed with a key nobody shared with it");
+        let grant = |ttl: &str| {
+            let (ok, out) = host.oa(&format!("vault grant work {item} --to helper{ttl} --json"));
+            let reply: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("the share wasn't made: {out}"));
+            assert!(ok, "the share wasn't made: {out}");
+            found(&reply, "grant_id").unwrap_or_else(|| panic!("the share has no id: {out}"))
+        };
+        let shared = grant("");
+        assert_eq!(run_in("helper", "ssh").trim(), "ssh:signed-by-deploy", "a child didn't sign with a key shared with it");
+        let (ok, out) = host.oa(&format!("vault revoke work {shared}"));
+        assert!(ok, "{out}");
+        assert_eq!(run_in("helper", "ssh").trim(), "ssh:refused", "a child signed with a key taken back from it");
+        // (Long enough for one probe on a busy host: at 6 s, the share had ended before the
+        // child's ssh ran, three tests at once in containers. Its end is waited for from when
+        // the answer came, which it can't be after: waited for from when it was asked, with
+        // `oa` over SSH taking more than a second on a busy host, the probe ran just before.)
+        grant(" --ttl-secs 30");
+        let answered = std::time::Instant::now();
+        assert_eq!(run_in("helper", "ssh").trim(), "ssh:signed-by-deploy", "a child didn't sign with a key shared with it for a while");
+        std::thread::sleep(Duration::from_secs(31).saturating_sub(answered.elapsed()));
+        assert_eq!(run_in("helper", "ssh").trim(), "ssh:refused", "a child signed with a key whose share had ended");
+        assert_eq!(run_in("lead", &format!("vault work {item}")), "private:refused\nitem:public-only\n", "the lead was given the private key");
+        assert_eq!(run_in("term-1", &format!("vault work {item}")), "private:refused\nitem:refused\n", "a person's terminal read the lead's vault");
+        assert_eq!(run_in("term-1", "ssh").trim(), "ssh:refused", "a person's terminal signed with a vault key not shared with it");
+
+        // The walls. (The child's session, read here from its environment: what the lead
+        // must not find in any process it sees.)
+        // (Read as the account, whose processes they are: a container's root, as `podman exec`
+        // runs it, has no CAP_SYS_PTRACE, and reads no other user's environment.)
+        let find = "for p in /proc/[0-9]*; do e=$(tr '\\0' '\\n' < $p/environ); case \"$e\" in *OLO_ARMADA_AGENT=helper*) printf '%s\\n' \"$e\" | sed -n 's/^OLO_ARMADA_SESSION=//p';; esac; done 2>/dev/null | head -n 1\n";
+        let (_, token) = host.sh_in("runuser -u olo-agent-armada -- sh", Some(find.as_bytes()));
+        let token = token.trim().to_owned();
+        assert!(!token.is_empty(), "the child has no session in its environment");
+        let walls = run_in("lead", &format!("walls {token}"));
+        let said = |name: &str| walls.lines().find_map(|l| l.strip_prefix(&format!("{name}:"))).unwrap_or("(not said)").to_owned();
+        for (name, expected) in [
+            ("state", "hidden"),
+            ("main-socket", "hidden"),
+            ("main-socket-asked", "refused"),
+            ("endpoints", "1"),
+            ("user-bus", "hidden"),
+            ("systemd-run", "refused"),
+            ("others-environ", "0"),
+            ("user-unit", "refused"),
+            ("daemon-command", "refused"),
+            ("bin-folder", "held"),
+            ("helper-folder", "refused"),
+            ("bashrc", "refused"),
+            ("authorized-keys", "hidden"),
+            ("claimed", "\"handle\":\"lead\""),
+            ("detached", "\"handle\":\"lead\""),
+        ] {
+            assert_eq!(said(name), expected, "{name}: an agent reached past its sandbox's walls:\n{walls}");
+        }
+        let seen: usize = said("processes").parse().unwrap_or(usize::MAX);
+        assert!(seen < 20, "the lead sees {seen} processes: more than its sandbox's\n{walls}");
+        assert_eq!(run_in("lead", "job work").trim(), "job:hidden", "a job the lead asked for read the daemon's state");
+        assert_eq!(run_in("helper", "adopt work helper").trim(), "adopt:refused", "a child took its tree over");
+        assert_eq!(run_in("lead", "send work term-1").trim(), "send:refused", "the lead typed in a person's terminal");
+        let (planted, _) = host.sh("test -e /home/olo-agent-armada/probes/sent-into || grep -q planted /home/olo-agent-armada/.local/bin/olo-armadad 2>/dev/null || test -e /home/olo-agent-armada/.config/systemd/user/probe.service");
+        assert!(!planted, "something an agent planted is on the host outside its sandbox");
+
+        // An agent's screen, reached as the app reaches it (the shared pane's source over the
+        // app's opener, on a connection of the app's): through the daemon's relay into the
+        // agent's sandbox, where its helper runs. (A stand-in for Olo's helper, which says
+        // where it runs, and refuses a rename on its errors, as the helper refuses a command.)
+        // The pane refused an agent's screen's name (`NAME@RUN`) without asking, and the
+        // relay lost how a command ended: a refused one read as done.
+        let helper = format!(
+            "cd \"$HOME\" && f={file} && mkdir -p \"$(dirname \"$f\")\" && printf '%s\\n' '#!/bin/sh' 'if [ -e /home/olo-agent-armada/.local/state/olo-armada/armadad.sock ]; then s=seen; else s=hidden; fi' 'echo \"helper:$*:state-$s\"' 'if [ \"$2\" = rename ]; then echo \"refused:$*:state-$s\" >&2; exit 3; fi' 'if [ \"$2\" = follow ]; then echo \"{{\\\"t\\\":\\\"snapshot\\\",\\\"proto\\\":1,\\\"status\\\":{{}},\\\"screens\\\":[{{\\\"name\\\":\\\"shot\\\",\\\"title\\\":\\\"state-$s\\\",\\\"state\\\":\\\"running\\\",\\\"width\\\":1280,\\\"height\\\":800,\\\"scale\\\":1.0,\\\"last_used\\\":1700000000123,\\\"actions\\\":7}}]}}\"; cat >/dev/null; fi' > \"$f\" && chmod 0755 \"$f\"",
+            file = crate::screens_host::helper_file()
+        );
+        let (ok, out) = host.sh_in("runuser -u olo-agent-armada -- sh -s", Some(helper.as_bytes()));
+        assert!(ok, "the stand-in helper wasn't put on the host: {out}");
+        // (Read as the account, as the child's session is above: a container's root may not
+        // read another's environment.)
+        let find = "for p in /proc/[0-9]*; do e=$(tr '\\0' '\\n' < $p/environ); case \"$e\" in *OLO_ARMADA_AGENT=lead*) printf '%s\\n' \"$e\" | sed -n 's|^XDG_RUNTIME_DIR=.*/||p'; break;; esac; done 2>/dev/null\n";
+        let (_, run) = host.sh_in("runuser -u olo-agent-armada -- sh", Some(find.as_bytes()));
+        assert!(!run.trim().is_empty(), "the lead's run wasn't found in its environment");
+        let screen = format!("shot@{}", run.trim());
+        let (app, _) = crate::transport::ArmadaConn::connect(&done.host_entry, &host.request().user).unwrap_or_else(|e| panic!("no connection to the host: {e}"));
+        let opener: Arc<dyn olo_screen_pane::StreamOpener> = Arc::new(crate::screens_host::ArmadaScreens::new(app.shell()));
+        let no = || Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let live = opener.open_live(&screen, no()).unwrap_or_else(|e| panic!("the agent's screen wasn't opened: {e}"));
+        let (said_tx, said_rx) = std::sync::mpsc::channel();
+        let mut reader = live.reader;
+        std::thread::spawn(move || {
+            let mut said = String::new();
+            let _ = std::io::Read::read_to_string(&mut reader, &mut said);
+            let _ = said_tx.send(said);
+        });
+        let said = said_rx.recv_timeout(Duration::from_secs(30)).expect("the agent's screen's stream didn't end with its helper");
+        assert!(said.contains("helper:screen stream shot:state-hidden"), "the agent's screen wasn't reached in its sandbox through the relay:\n{said}");
+        let info = olo_screen_pane::ScreenInfo {
+            id: olo_screen_pane::ScreenId::host("test", "Test Host", screen.clone()),
+            title: None,
+            state: olo_screen_pane::ScreenState::Running,
+            size: None,
+            scale: 1.0,
+            sound: false,
+            started_ms: None,
+            last_used_ms: None,
+            disconnected_at_ms: None,
+            actions: None,
+            controlled: false,
+            owner: None,
+            capabilities: olo_screen_pane::PaneCapabilities::remote_default(),
+        };
+        let source = olo_screen_pane::StreamScreenSource::new(info, opener);
+        let refused = olo_screen_pane::ScreenSource::rename(&source, Some("Checked")).expect_err("a rename the helper refused in the agent's sandbox was taken as done");
+        assert!(refused.contains("refused:screen rename shot") && refused.contains("state-hidden"), "the helper's refusal wasn't said in its words: {refused}");
+        // And its screens followed in its sandbox, as the app follows them to know when each
+        // was last used (a Stop that doesn't say so is refused as stale): they had no
+        // telling, and every Stop of an agent's screen from the app was refused.
+        let following = crate::screens_host::Following::default();
+        let mut told = None;
+        crate::screens_host::follow(&app.shell(), &following, Some(run.trim()), |event| {
+            told = Some(event);
+            false
+        });
+        let Some(olo_rex_link::screen_wire::FollowEvent::Snapshot { screens, .. }) = told else { panic!("the agent's screens weren't told of in its sandbox: {told:?}") };
+        assert!(
+            screens.iter().any(|s| s.name == "shot" && s.last_used == Some(1_700_000_000_123) && s.actions == Some(7) && s.title.as_deref() == Some("state-hidden")),
+            "the agent's screens weren't told of from its sandbox: {screens:?}"
+        );
+        // And an agent started again has its screens told again, by its new run: the app
+        // kept their old run's names, and Start Screen was refused, "that agent isn't
+        // running", of one that was. (Each agent keeps a screen in its state, as Olo's
+        // `olo-screen` keeps one; a stand-in for it, where Agent Screens put it, lists it.)
+        let keep = b"set -e; for d in /home/olo-agent-armada/.local/state/olo-armada/agents/*/; do mkdir -p \"$d/xdg-state/olo/screens/shot\"; done\n\
+            b=/home/olo-agent-armada/.local/share/olo/desktop/bin; mkdir -p $b\n\
+            printf '%s\\n' '#!/bin/sh' 'if [ \"$1\" = list ]; then echo \"[{\\\"name\\\":\\\"shot\\\",\\\"state\\\":\\\"stopped\\\"}]\"; fi' > $b/olo-screen; chmod 0755 $b/olo-screen\n";
+        let (ok, out) = host.sh_in("runuser -u olo-agent-armada -- sh", Some(keep));
+        assert!(ok, "the agents' screens weren't kept: {out}");
+        let (pushed_tx, pushed) = std::sync::mpsc::channel();
+        app.spawn_push_listener(
+            move |push| {
+                if let olo_armada_proto::wire::ServerPush::ScreensUpdated(screens) = push {
+                    let _ = pushed_tx.send(screens.into_iter().map(|s| s.screen_id).collect::<Vec<_>>());
+                }
+            },
+            || {},
+        );
+        let run_of = |handle: &str| {
+            let find = format!(
+                "for p in /proc/[0-9]*; do e=$(tr '\\0' '\\n' < $p/environ); case \"$e\" in *OLO_ARMADA_AGENT={handle}*) printf '%s\\n' \"$e\" | sed -n 's|^XDG_RUNTIME_DIR=.*/||p'; break;; esac; done 2>/dev/null\n"
+            );
+            host.sh_in("runuser -u olo-agent-armada -- sh", Some(find.as_bytes())).1.trim().to_owned()
+        };
+        // (An agent: a person's terminal that ends is gone, not started again.)
+        let before = run_of("helper");
+        // (Stopped, and its end told, as the run's folder going tells it, before it is
+        // started again: a person starts it later than the telling of its end, which had
+        // passed for the telling of its start.)
+        let (ok, out) = host.oa("stop work helper");
+        assert!(ok, "`oa stop` failed: {out}");
+        let gone = format!("shot@{before}");
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        loop {
+            match pushed.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())) {
+                Ok(screens) if !screens.contains(&gone) => break,
+                Ok(_) => {}
+                Err(_) => panic!("helper's stop wasn't told to the app ({gone} still there)"),
+            }
+        }
+        while pushed.recv_timeout(Duration::from_secs(3)).is_ok() {}
+        let (ok, out) = host.oa("start work helper");
+        assert!(ok, "`oa start` failed: {out}");
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        let after = loop {
+            let now = run_of("helper");
+            if !now.is_empty() && now != before {
+                break now;
+            }
+            assert!(std::time::Instant::now() < deadline, "helper didn't start again in a run of its own (it was {before})");
+            std::thread::sleep(Duration::from_millis(500));
+        };
+        let wanted = format!("shot@{after}");
+        let mut told = Vec::new();
+        while !told.contains(&wanted) {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            match pushed.recv_timeout(left) {
+                Ok(screens) => told = screens,
+                Err(_) => {
+                    let listed = app.call(olo_armada_proto::Request::ScreenList);
+                    panic!("helper's screen wasn't told by its new run ({wanted}); last told: {told:?}\nlisted now: {listed:?}")
+                }
+            }
+        }
+    }
+
+    /// An agent's sockets outlive the account's login sessions where the account doesn't
+    /// linger (a host set up by hand, or its linger turned off since): logind removes the
+    /// account's `/run/user/UID` as its last session ends, and the daemon, started while one
+    /// was open, had every agent's SSH agent and socket there (a terminal's ssh: "Error
+    /// connecting to agent: No such file or directory"). And that folder, made again as the
+    /// account is signed in to, is out of an agent's reach: its systemd runs what it's asked
+    /// outside every sandbox.
+    #[test]
+    #[ignore = "live: a Fedora host in a container (podman), or a VM where OLO_ARMADA_TEST_VM names one, set up over SSH"]
+    fn agents_sockets_outlive_the_accounts_sessions_where_it_doesnt_linger() {
+        let host = TestHost::start("linger");
+        host.set_up().unwrap_or_else(|f| panic!("setting the host up failed:\n{}", said(&f)));
+        let waited = |test: &str| {
+            let deadline = std::time::Instant::now() + Duration::from_secs(30);
+            loop {
+                if host.sh(test).0 {
+                    return true;
+                }
+                if std::time::Instant::now() > deadline {
+                    return false;
+                }
+                std::thread::sleep(Duration::from_millis(300));
+            }
+        };
+        // (Signed in to through PAM, as a person's SSH session is, so logind makes its folder:
+        // from a service of its own, outside every session. Run from this test's SSH session,
+        // `runuser -l` stays in that session, the login's: the account was given none, and the
+        // folder there came and went with what else had signed in to it.)
+        // (Its own sleep known by its PID, written as it starts: found by name, another
+        // sleep of the account's could be taken for it.)
+        // (`--expand-environment=no`: the service manager turns a command line's `$$` into
+        // `$`, and the shell wrote `$` for its PID.)
+        let session =
+            "rm -f /var/tmp/olo-linger-sleep.pid; systemd-run --quiet --collect --expand-environment=no runuser -l olo-agent-armada -c 'echo $$ > /var/tmp/olo-linger-sleep.pid; exec sleep 600'";
+        let login = "/run/user/$(id -u olo-agent-armada)";
+        // (Signed in when logind holds the sign-in in a session of the account's, and its
+        // folder is made: the folder alone could be one left from when it lingered.)
+        let signed_in = format!(
+            "p=$(cat /var/tmp/olo-linger-sleep.pid 2>/dev/null) && test -n \"$p\" && test \"$(stat -c %U /proc/$p)\" = olo-agent-armada && grep -q '/session-' /proc/$p/cgroup && test -d {login}/systemd"
+        );
+        // (Lingering turned off by itself, and seen to be: sent to the background with the
+        // sign-in, whether it was went unasked.)
+        let (ok, out) = host.sh("loginctl disable-linger olo-agent-armada && test ! -e /var/lib/systemd/linger/olo-agent-armada");
+        if !ok && !host.vm {
+            eprintln!("not tried: no logind here ({})", out.trim());
+            return;
+        }
+        assert!(ok, "the account still lingers: {out}");
+        let (ok, out) = host.sh(session);
+        assert!(ok, "{out}");
+        if !waited(&signed_in) {
+            // (A VM has logind; only a container may make none.)
+            assert!(!host.vm, "the VM gave the account no login runtime folder as it was signed in to");
+            eprintln!("not tried: the account is given no login runtime folder here");
+            return;
+        }
+        let (ok, out) = host.sh("systemctl restart olo-armadad");
+        assert!(ok, "{out}");
+        assert!(waited("cd /home/olo-agent-armada && runuser -u olo-agent-armada -- /usr/local/bin/oa list"), "the daemon didn't answer once started again");
+        let (ok, out) = host.oa("agent add work term-1 --cli command --cwd /home/olo-agent-armada --start");
+        assert!(ok, "`oa agent add` failed:\n{out}");
+        let find = "for p in /proc/[0-9]*; do e=$(tr '\\0' '\\n' < $p/environ); case \"$e\" in *OLO_ARMADA_AGENT=term-1*) printf '%s\\n' \"$e\" | sed -n 's/^SSH_AUTH_SOCK=//p'; break;; esac; done 2>/dev/null\n";
+        let mut keys = String::new();
+        for _ in 0..60 {
+            keys = host.sh_in("runuser -u olo-agent-armada -- sh", Some(find.as_bytes())).1.trim().to_owned();
+            if !keys.is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        assert!(!keys.is_empty(), "term-1 didn't start with an SSH agent");
+
+        // The account's last session ends; term-1, still running, asked from inside its
+        // sandbox, reaches its SSH agent and the daemon still.
+        let (ok, out) = host.sh("loginctl terminate-user olo-agent-armada");
+        assert!(ok, "{out}");
+        assert!(waited(&format!("! test -e {login}")), "the account's login folder wasn't removed as its last session ended");
+        let (sent, said) = host.oa("send work term-1 'ssh-add -l >/dev/null 2>&1; k=$?; oa whoami >/dev/null 2>&1; echo keys=$k daemon=$? > sockets-probe'");
+        assert!(sent, "nothing could be typed in term-1: {said}");
+        assert!(waited("test -s /home/olo-agent-armada/sockets-probe"), "term-1 didn't answer:\n{}", host.oa("read work term-1 --lines 20 --raw").1);
+        let (_, asked) = host.sh("cat /home/olo-agent-armada/sockets-probe");
+        assert_eq!(asked.trim(), "keys=1 daemon=0", "term-1's sockets ({keys}) went with the account's login folder (keys=2: no SSH agent; keys=1: one with no keys; daemon≠0: no daemon)");
+
+        // Signed in to again: its login folder, made after the sandbox started, unseen there.
+        let (ok, out) = host.sh(session);
+        assert!(ok, "{out}");
+        assert!(waited(&signed_in), "the account wasn't signed in to again, its login folder made");
+        let (sent, said) = host.oa("send work term-1 'if test -e /run/user/$(id -u)/systemd; then echo seen; else echo hidden; fi > linger-probe'");
+        assert!(sent, "nothing could be typed in term-1: {said}");
+        assert!(waited("test -s /home/olo-agent-armada/linger-probe"), "term-1 didn't answer:\n{}", host.oa("read work term-1 --lines 20 --raw").1);
+        let (_, seen) = host.sh("cat /home/olo-agent-armada/linger-probe");
+        assert_eq!(seen.trim(), "hidden", "an agent reached the account's login folder, made after its sandbox started");
+    }
+
+    /// A host where agents can't be given a sandbox of their own (a container whose /proc
+    /// is partly hidden, as Docker and Podman make one: the kernel mounts no other /proc
+    /// there) is refused at setting up, in words saying why and what to do: it was set up,
+    /// and every terminal then showed bwrap's "Can't mount proc on /proc".
+    #[test]
+    #[ignore = "live: a Fedora host in a container (podman), set up over SSH"]
+    fn a_host_that_cant_give_agents_a_sandbox_is_refused_in_words() {
+        let host = TestHost::start_container(Image::Fedora, "confined", false);
+        let failure = host.set_up().expect_err("a host that can't sandbox agents was set up");
+        assert!(failure.output.contains("can’t be given a sandbox of their own") && failure.output.contains("virtual machine"), "the refusal doesn't say why:\n{}", said(&failure));
+    }
+
+    /// A host on the last release (2026.12.05.5: agents in sandboxes of the account's own
+    /// user namespace, which could reach the daemon as a person; the person's keys by a
+    /// link in the home) updated to this build: what ran in the old sandboxes is ended,
+    /// the agents are kept and start again in sandboxes of their own, and the link and the
+    /// ssh configuration that named it are gone, the person's own kept. The released
+    /// daemon is the one `OLO_ARMADA_RELEASED_DAEMON` names (that release's static build).
+    #[test]
+    #[ignore = "live: a host set up over SSH, from the daemon OLO_ARMADA_RELEASED_DAEMON names"]
+    fn a_host_on_the_last_release_is_updated_its_old_sandboxes_ended_and_its_keys_link_gone() {
+        let Some(released) = std::env::var_os("OLO_ARMADA_RELEASED_DAEMON").map(PathBuf::from) else {
+            eprintln!("not tried: OLO_ARMADA_RELEASED_DAEMON names no released daemon");
+            return;
+        };
+        let host = TestHost::start("release");
+        let carried = carried_daemon_file_in(&host.dir.join("daemon"), "x86_64").expect("the app carries a daemon for x86_64 hosts");
+        host.set_up_with(&released).unwrap_or_else(|f| panic!("setting the host up with the release failed:\n{}", said(&f)));
+        let (started, out) = host.oa("agent add scratch shell --cli command --cwd /home/olo-agent-armada --start");
+        assert!(started, "{out}");
+        let shell_pid = |host: &TestHost| -> Option<u64> {
+            let (ok, out) = host.oa("list --tree scratch --json");
+            let reply: serde_json::Value = serde_json::from_str(&out).ok().filter(|_| ok)?;
+            reply["data"]["data"].as_array()?.iter().find(|a| a["handle"] == "shell" && a["has_pty"] == true)?["pid"].as_u64()
+        };
+        let old = shell_pid(&host).expect("the shell runs under the released daemon");
+        // What that release left when an app gave it keys, beside the person's own.
+        let (ok, out) = host.sh("runuser -u olo-agent-armada -- sh -c 'cd && mkdir -p .local/state/olo-armada-keys .ssh && ln -sf /run/nothing .local/state/olo-armada-keys/agent.sock \
+             && printf \"Host *\\n  IdentityAgent ~/.local/state/olo-armada-keys/agent.sock\\n\" > .ssh/olo-armada-keys.conf \
+             && printf \"Include olo-armada-keys.conf\\nHost example\\n  User me\\n\" > .ssh/config && chmod 0600 .ssh/config'");
+        assert!(ok, "{out}");
+
+        host.set_up_with(&carried).unwrap_or_else(|f| panic!("updating the host from the release failed:\n{}", said(&f)));
+        assert!(!host.sh(&format!("kill -0 {old}")).0, "what ran in the release's sandbox runs on under this build");
+        let (ok, out) = host.oa("start scratch shell");
+        assert!(ok || out.contains("already"), "the agent wasn't kept to start again:\n{out}");
+        let new = shell_pid(&host).expect("the shell runs again");
+        assert_ne!(new, old);
+        host.oa("send scratch shell 'echo again-$((40+2)):$(ls -d /proc/[0-9]* | wc -l)'");
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        let screen = loop {
+            let (_, screen) = host.oa("read scratch shell --lines 40 --raw");
+            if screen.contains("again-42:") || std::time::Instant::now() > deadline {
+                break screen;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        };
+        let seen: usize = screen.split("again-42:").nth(1).and_then(|rest| rest.split_whitespace().next()).and_then(|n| n.parse().ok()).unwrap_or(usize::MAX);
+        assert!(seen < 20, "the shell started again isn't in a sandbox of its own (it sees {seen} processes):\n{screen}");
+        let (_, left) = host.sh("cd /home/olo-agent-armada && ls -d .local/state/olo-armada-keys .ssh/olo-armada-keys.conf 2>/dev/null; cat .ssh/config");
+        assert!(!left.contains("olo-armada-keys") && left.contains("Host example"), "the release's keys link is left, or the person's ssh configuration went with it:\n{left}");
     }
 
     /// Removing Agent Armada from a host it was set up on, with an agent at work there,
@@ -3161,7 +3940,7 @@ mod tests {
         assert!(again.is_empty(), "a host Agent Armada was removed from is offered steps again: {:?}", again.iter().map(|step| step.id).collect::<Vec<_>>());
 
         host.set_up().unwrap_or_else(|f| panic!("setting the host up after removing Agent Armada failed:\n{}", said(&f)));
-        assert!(host.daemon_pid().is_some(), "the daemon doesn’t answer on the host set up again");
+        host.answering("the daemon doesn’t answer on the host set up again");
     }
 
     /// A host as the build of 2026-12-04 left it (the account, a `~/.local` that is root's, a
@@ -3180,7 +3959,7 @@ mod tests {
         assert_eq!(host.daemon_pid(), None, "the host was not left broken: its daemon answers");
 
         host.set_up().unwrap_or_else(|f| panic!("setting the broken host up again failed:\n{}", said(&f)));
-        assert!(host.daemon_pid().is_some(), "the daemon still does not answer");
+        host.answering("the daemon still does not answer");
     }
 
     /// When the daemon can't start for a reason setting up doesn't mend (here a file where its
@@ -3222,7 +4001,7 @@ mod tests {
         let (ok, out) = host.sh("rm -f /home/olo-agent-armada/.local/state/olo-armada");
         assert!(ok, "{out}");
         host.set_up().unwrap_or_else(|f| panic!("setting the host up again, what stood in the daemon's way gone, failed:\n{}", said(&f)));
-        assert!(host.daemon_pid().is_some(), "the daemon still does not answer");
+        host.answering("the daemon still does not answer");
     }
 
     #[test]

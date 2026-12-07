@@ -1000,8 +1000,14 @@ Allow This Terminal lets it add and change items without asking until Passwords 
 Allow it on the phone
 Разрешите доступ на телефоне
 
-Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Olo Rex Client.
-Разрешить программам на «{}» входить с вашими ключами SSH? Запрос поступил из терминала там через Olo Rex Client.
+Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
+Разрешить программам на «{}» входить с вашими ключами SSH? Запрос поступил из терминала там через {}.
+
+Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
+Разрешить терминалам на «{}», в которых вы печатаете, входить с вашими ключами SSH? Запрос поступил из терминала «{}» там через {}, с {}.
+
+Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}.
+Разрешить терминалам на «{}», в которых вы печатаете, входить с вашими ключами SSH? Запрос поступил из терминала «{}» там через {}.
 
 Allow {} to add an item to {}?
 Разрешить {} создать запись в {}?
@@ -8722,7 +8728,7 @@ Olo’s language:
 Olo’s module checks the kernel as it loads, and it stayed out of this one. Olo Doctor says why.
 Модуль Olo проверяет ядро при загрузке и в это ядро не вошёл. Olo Doctor объясняет почему.
 
-Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
+Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Собственные приложения Olo смогут входить с их помощью, пока Passwords не заблокируется или в течение 10 минут после последнего использования. Сами ключи остаются здесь.
 
 Olo’s phone service isn’t running.
@@ -9850,7 +9856,7 @@ Programs Using the Network
 Programs Using the {}
 Программы, использующие {}
 
-Programs on that host can then use them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
+Programs on that host can then use them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Программы на этом узле смогут пользоваться ими, пока Passwords не заблокируется или в течение 10 минут после последнего использования. Сами ключи остаются здесь.
 
 Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
@@ -13281,6 +13287,9 @@ This will {}.
 
 Those in the Background list use only spare memory. When memory runs short, they give it up first and slow down.
 Те, что есть в списке «Фон», используют только свободную память. Когда памяти не хватает, они первыми отдают её и работают медленнее.
+
+Those terminals can then use your keys until Passwords locks, or until 10 minutes after their last use. The keys themselves stay on this computer.
+Тогда эти терминалы смогут использовать ваши ключи, пока Passwords не заблокируется, или до 10 минут после последнего использования. Сами ключи остаются на этом компьютере.
 
 Threads
 Потоки

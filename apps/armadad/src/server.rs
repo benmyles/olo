@@ -11,8 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use olo_armada_core::ArmadaEngine;
-use olo_armada_proto::{ENV_SOCK, RpcEnvelope, RpcReply, SOCKET_NAME, ServerPush};
-use olo_armada_pty::pty::{take_handoff_file, write_handoff_file};
+use olo_armada_proto::{CallerContext, ENV_SOCK, Principal, RpcEnvelope, RpcReply, SOCKET_NAME, ServerPush};
+use olo_armada_pty::pty::write_handoff_file;
 
 static RELOAD_REQUESTED: AtomicBool = AtomicBool::new(false);
 
@@ -101,17 +101,76 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     let user = std::env::var("USER").unwrap_or_else(|_| olo_armada_proto::DEFAULT_HOST_USER.into());
     // (Said with the folder's name: "io error: Permission denied" in a journal names nothing to mend.)
     std::fs::create_dir_all(&state_dir).map_err(|e| format!("cannot create its state folder {}: {e}", state_dir.display()))?;
-    let engine = ArmadaEngine::open(state_dir.clone(), sock_path.clone(), home, user).map_err(|e| format!("cannot open its state in {}: {e}", state_dir.display()))?;
+    // (Nothing in a sandbox reads this process's memory or its descriptors.)
+    // SAFETY: a plain prctl of this process.
+    unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) };
 
-    // Adopt any inherited PTYs from a `SIGURG` hot-upgrade!
+    // (Another daemon of this account's running: nothing here is touched, its agents'
+    // folders and what a build handed it least of all. A build updating in place finds no
+    // listener: its own closed as it executed.)
+    if UnixStream::connect(&sock_path).is_ok() {
+        return Err(format!("olo-armadad is already listening at {}", sock_path.display()));
+    }
+    // What the build before handed over (an update in place), and what it said in this
+    // process's environment, read and taken out of it before any thread runs (the engine
+    // starts some): the folder its agents' sockets are in believed only where its plan is
+    // this start's. (Believed first, a folder named by a service's environment at a cold
+    // start had its folders taken for runs, and those not running removed.)
+    let token = crate::handoff::given_token();
+    let handed_root = std::env::var_os(olo_armada_core::screens::AGENTS_ROOT_ENV).filter(|v| !v.is_empty()).map(PathBuf::from);
+    // SAFETY: at the daemon's start, before any thread reads the environment.
+    unsafe { std::env::remove_var(olo_armada_core::screens::AGENTS_ROOT_ENV) };
     let handoff_path = state_dir.join("handoff.json");
-    if let Ok(entries) = take_handoff_file(&handoff_path)
-        && !entries.is_empty()
-    {
+    let (terminals, terminals_file, handed_over) = crate::handoff::take_terminals(&handoff_path);
+    let taken = crate::handoff::take(&state_dir, terminals, terminals_file, token);
+    let engine = ArmadaEngine::open(state_dir.clone(), sock_path.clone(), home.clone(), user, handed_root.as_deref().filter(|_| taken.ours))
+        .map_err(|e| format!("cannot open its state in {}: {e}", state_dir.display()))?;
+    if let Ok(exe) = std::env::current_exe().map(installed_path) {
+        engine.set_sandbox_init(exe);
+    }
+
+    // (Its socket where every sandbox hides it: in the state folder itself, or the runtime
+    // folder itself, where that is the account's alone. Elsewhere, a sandbox showed it, and
+    // an agent there asked as the account's person: in a folder of the state folder's, an
+    // agent's jobs folder was one, bound into its sandbox.)
+    let parent = sock_path.parent().and_then(|dir| std::fs::canonicalize(dir).ok());
+    let hidden_in = [std::fs::canonicalize(&state_dir).ok(), std::fs::canonicalize(engine.screens.runtime()).ok().filter(|r| olo_armada_core::endpoints::private_dir(r))];
+    if !parent.is_some_and(|at| hidden_in.iter().flatten().any(|root| *root == at)) {
+        return Err(format!(
+            "its socket {} must be in its state folder ({}) or the runtime folder ({}) itself, which every agent's sandbox hides: elsewhere an agent could reach it",
+            sock_path.display(),
+            state_dir.display(),
+            engine.screens.runtime().display()
+        ));
+    }
+
+    if !taken.terminals.is_empty() {
         // SAFETY: entries came from our previous process right before exec.
-        let adopted = unsafe { engine.adopt_handoff(&entries) };
+        let adopted = unsafe { engine.adopt_handoff(&taken.terminals) };
         tracing::info!(adopted, "adopted inherited PTYs after SIGURG hot-upgrade");
     }
+    for h in &taken.endpoints {
+        // SAFETY: the descriptors were this process's before its exec, named by the plan
+        // only the build it executed is given.
+        if unsafe { engine.endpoints.adopt(&engine, h) }.is_none() {
+            // (Its terminal ended with them: running on, it looked alive with sockets no one
+            // answered, and its keys asked nobody.)
+            if let Some(sess) = engine.ptys.get(&h.tree_id, &h.handle).filter(|s| s.run == h.spawn) {
+                engine.ptys.remove_this(&h.tree_id, &h.handle, &sess.pty_id);
+                sess.terminate(Duration::from_millis(500));
+            }
+            tracing::warn!(agent = %h.handle, "an agent's sockets couldn't be taken up: it was ended, to be started again");
+        }
+    }
+    // (Run folders of agents that ended with a daemon that didn't hand them over.)
+    let stale = engine.endpoints.remove_stale();
+    if stale > 0 {
+        tracing::info!(stale, "removed the run folders of agents that ended with the daemon before");
+    }
+    // (What a build from before started: ended, once; and whenever one handed over, put
+    // back for a while, its jobs as well as its terminals.)
+    crate::handoff::sweep_legacy(&engine, !taken.ours && handed_over);
+    crate::handoff::remove_old_keys_link(&home);
     // Reconcile any persisted agents whose terminal did not survive a crash/restart.
     engine.reconcile_after_adopt();
 
@@ -120,10 +179,7 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
         let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
     }
     if sock_path.exists() {
-        // Only remove stale socket if nothing is listening.
-        if UnixStream::connect(&sock_path).is_ok() {
-            return Err(format!("olo-armadad is already listening at {}", sock_path.display()));
-        }
+        // (Nothing listens on it: asked above.)
         let _ = std::fs::remove_file(&sock_path);
     }
 
@@ -183,7 +239,7 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     loop {
         engine.ptys.serve_spawns();
         if RELOAD_REQUESTED.swap(false, Ordering::SeqCst) {
-            let status = engine.handle(RpcEnvelope { id: 0, caller: Default::default(), request: olo_armada_proto::Request::DaemonStatus });
+            let status = engine.handle(RpcEnvelope { id: 0, caller: CallerContext::operator(), request: olo_armada_proto::Request::DaemonStatus });
             let held = match status.data {
                 Some(olo_armada_proto::ResponseData::DaemonStatus(st)) => st.upgrade_hold_until.is_some_and(|until| until > olo_armada_proto::now_ms()),
                 _ => false,
@@ -192,89 +248,53 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
                 tracing::warn!("SIGURG ignored: daemon upgrade hold is active");
             } else if let Ok(exe) = std::env::current_exe().map(installed_path) {
                 let entries = engine.ptys.prepare_all_handoffs(&state_dir);
-                if write_handoff_file(&handoff_path, &entries).is_ok() {
+                // (The terminals file first: the plan names it.)
+                let token = write_handoff_file(&handoff_path, &entries).and_then(|()| crate::handoff::write(&state_dir, &engine, &handoff_path));
+                if let Ok(token) = token {
+                    // (The people's keys channels are opened again to the next build.)
+                    engine.keys.close_all();
                     // (The socket stays where it is: the build that takes over finds nobody
                     // answering on it and binds its own, and if there is no taking over, this
                     // daemon is still the one answering. Removed first, as it was, a failed
                     // exec left a daemon nobody could reach.)
                     let args: Vec<String> = std::env::args().skip(1).collect();
-                    let err = std::os::unix::process::CommandExt::exec(std::process::Command::new(&exe).args(args));
+                    // (And the folder this one chose for its agents' sockets: chosen again, an
+                    // account's linger turned on since moved it, and the next build took up
+                    // none of them.)
+                    let mut next = std::process::Command::new(&exe);
+                    next.args(args).env(crate::handoff::token_env(), token);
+                    if let Ok(root) = engine.endpoints.root() {
+                        next.env(olo_armada_core::screens::AGENTS_ROOT_ENV, root);
+                    }
+                    let err = std::os::unix::process::CommandExt::exec(&mut next);
                     tracing::error!("could not re-execute {} for the upgrade: {err}; carrying on as the build that was running", exe.display());
-                    let _ = std::fs::remove_file(&handoff_path);
                 }
-                // (Not handed over after all: the terminals are read here again.)
+                // (Not handed over after all: the terminals and sockets are this one's again,
+                // and neither file is left for a start to come.)
+                let _ = std::fs::remove_file(&handoff_path);
+                crate::handoff::undo(&state_dir, &engine);
                 engine.ptys.resume_after_handoff(&entries);
             }
         }
     }
 }
 
-#[cfg(target_os = "linux")]
-fn read_peer_cred(stream: &UnixStream) -> Option<(u32, u32)> {
-    let mut cred = libc::ucred { pid: 0, uid: 0, gid: 0 };
+/// Whether the other end of `stream` is this account (the socket and its folder are the
+/// account's alone; this says so again).
+fn peer_is_me(stream: &UnixStream) -> bool {
+    let mut cred = libc::ucred { pid: 0, uid: u32::MAX, gid: 0 };
     let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    // SAFETY: getsockopt(SO_PEERCRED) populates `cred` from kernel credentials for UnixStream.
-    let rc = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, &mut cred as *mut libc::ucred as *mut libc::c_void, &mut len) };
-    if rc == 0 && cred.pid > 0 { Some((cred.pid as u32, cred.uid)) } else { None }
+    // SAFETY: SO_PEERCRED into a ucred of ours; geteuid has no preconditions.
+    unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&mut cred as *mut libc::ucred).cast(), &mut len) == 0 && cred.uid == libc::geteuid() }
 }
 
-#[cfg(not(target_os = "linux"))]
-fn read_peer_cred(_stream: &UnixStream) -> Option<(u32, u32)> {
-    None
-}
-
-fn handle_unix_client(engine: Arc<ArmadaEngine>, mut stream: UnixStream) {
-    let peer_cred = read_peer_cred(&stream);
-    let reader_stream = match stream.try_clone() {
-        Ok(s) => s,
-        Err(_) => return,
-    };
-    let mut reader = BufReader::new(reader_stream);
-    let mut line = String::new();
-    let mut authed_user: Option<String> = None;
-
-    while reader.read_line(&mut line).unwrap_or(0) > 0 {
-        let trimmed = line.trim();
-        if trimmed == "SUBSCRIBE_PUSH" {
-            let rx = engine.subscribe_push();
-            while let Ok(push) = rx.recv() {
-                if let Ok(json) = serde_json::to_string(&push) {
-                    if stream.write_all(format!("{json}\n").as_bytes()).is_err() {
-                        break;
-                    }
-                    let _ = stream.flush();
-                }
-            }
-            break;
-        }
-        if !trimmed.is_empty() {
-            let reply = match serde_json::from_str::<RpcEnvelope>(trimmed) {
-                Ok(mut env) => {
-                    // Always overwrite caller peer_pid / peer_uid from kernel SO_PEERCRED (never trust client JSON!).
-                    if let Some((pid, uid)) = peer_cred {
-                        env.caller.peer_pid = Some(pid);
-                        env.caller.peer_uid = Some(uid);
-                        env.caller.verified_from_socket = true;
-                    }
-                    if let olo_armada_proto::Request::Hello { ref user, .. } = env.request {
-                        authed_user = Some(user.handle.clone());
-                    }
-                    engine.handle(env)
-                }
-                Err(e) => RpcReply::err(0, "invalid_json", format!("malformed RPC envelope: {e}")),
-            };
-            if let Ok(json) = serde_json::to_string(&reply) {
-                if stream.write_all(format!("{json}\n").as_bytes()).is_err() {
-                    break;
-                }
-                let _ = stream.flush();
-            }
-        }
-        line.clear();
+/// A connection to the daemon's own socket: a person's (no sandbox can reach it), each
+/// request theirs, a push stream or their app's keys channel opened on it instead.
+fn handle_unix_client(engine: Arc<ArmadaEngine>, stream: UnixStream) {
+    if !peer_is_me(&stream) {
+        return;
     }
-    if let Some(u) = authed_user {
-        engine.disconnect_user(&u);
-    }
+    olo_armada_core::endpoints::serve_rpc(&engine, stream, Principal::Operator, true);
 }
 
 /// Helper to subscribe to push events from a running local `olo-armadad`.

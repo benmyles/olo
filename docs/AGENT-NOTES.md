@@ -5846,6 +5846,15 @@ above is of the days before). What met:
   test --no-fail-fast -p A -p B …`) took six minutes. The same holds for
   `jato clippy` and `jato build`: name every package in one run.
 
+**`jato clippy … -- -D warnings` stops before your packages** (2026-12-07):
+- The toolchain's clippy has lints the tree's other crates don't pass
+  (`chunks_exact_to_as_chunks` and `type_complexity` in `olo-images`,
+  `unnecessary_to_owned` in `olo-onepassword`'s fake), and with `-D
+  warnings` the run ends at those dependencies, the packages asked for
+  never checked. Run it without `-D`, and keep the warnings on the files
+  your change touched (`git diff --name-only`, then the `-->` lines of
+  the log), its own lines among them.
+
 **A test that fails only in the whole suite** (2026-12-02):
 - A release stopped twice at its suite on `olo-airplay`'s
   `the_older_form_and_stopped_there`, which passed every time it was run
@@ -6195,6 +6204,120 @@ above is of the days before). What met:
   copies over them (`armada-pty`'s `ssh_configs_for_sandbox`); anything
   else of root's a sandboxed program checks the owner of will need the
   same.
+- **bwrap's `--args FD` takes options only (2026-12-06).** Arguments
+  read from the descriptor are options; a `--` and a command among them
+  are not run, and bwrap prints its usage and exits 1 (bubblewrap 0.12
+  here: `printf -- '--dev-bind\0/\0/\0--\0/bin/echo\0hi\0' | bwrap
+  --args 0` says only its usage). Armada keeps the options (the
+  workload's environment among them) in the memory file and the command
+  on bwrap's command line (`Launch::tail`); every sandboxed start failed
+  until then, the sign-in test's "exited before completing (exit 1)"
+  among them.
+- **Armada's engine tests make agents' sockets in the runtime folder
+  they are given (2026-12-06).** `ArmadaEngine::open` uses the account's
+  (`$XDG_RUNTIME_DIR/olo-armada/{e,r}`), which is RAM and the person's:
+  tests open the engine with a folder of their own (`open_in`, the
+  tests' `test_engine`), since an agent a test ends by hand
+  (`terminate`) leaves its run folder (25 were left in a day). A daemon
+  removes those no agent of its own has at its start
+  (`Endpoints::remove_stale`).
+- **bwrap can't mount onto a link (2026-12-06).** A bind whose
+  destination is a symbolic link fails the whole sandbox: the host's
+  `~/.local/bin/oa`, a link to the daemon, failed
+  every terminal on a VM, and the app showed nothing (a terminal whose
+  shell ended was taken away; one that fails as it starts is now kept,
+  saying why). `armada-pty`'s `mount_point()` follows links first.
+- **Armada's live tests on real hosts (2026-12-06).** `tools/dev/armada-vm`
+  boots Fedora 44 and Debian 13 cloud images under QEMU in a container;
+  `OLO_ARMADA_TEST_VM=fedora44|debian13` runs `host_setup`'s live tests
+  on them (`OLO_ARMADA_RELEASED_DAEMON` names the last release's static
+  daemon for the update test). The container hosts need
+  `--security-opt unmask=ALL`: Podman masks parts of `/proc`, and the
+  kernel then mounts no other `/proc` for bwrap (setting up such a host
+  is refused, in words). The two differ where a test looks at files:
+  Mesa's gallium is `/usr/lib64/libgallium*` on Fedora,
+  `/usr/lib/x86_64-linux-gnu/libgallium*` on Debian, whose `ldconfig` is
+  only on root's PATH. A VM set up by hand lacks the libraries Agent
+  Screens draw with; the wizard installs them (`host_setup.rs`'s list).
+  To sign an account in as a person would (a logind session, its
+  `/run/user/UID`), run `runuser -l` from a service:
+  `systemd-run --collect --expand-environment=no runuser -l ACCOUNT -c
+  '…'` (without `--expand-environment=no` the service manager expands
+  the command line first, so a shell's `$$` reaches it as `$`: a test
+  wrote `$` for its PID and looked for `/proc/$`). Run over SSH,
+  even under `setsid`, it stays in the SSH login's session (pam_systemd
+  makes none for a process already in one): the account gets no session
+  and its folder comes and goes with whatever else signed in to it (a
+  live test passed at 07:36 and failed at 09:53 on that alone).
+  A container host's root (`podman exec`, Podman's default capabilities)
+  has no `CAP_SYS_PTRACE`: it reads no other user's `/proc/PID/environ`,
+  and says nothing when `2>/dev/null` hides it. Read the account's
+  processes as the account (`runuser -u olo-agent-armada -- sh`); the
+  VM's `sudo` root reads them all, so a test passing there proves
+  nothing of this. A test that waits for words on a terminal waits for
+  ones the line typed can't hold (`end$((6*7))`), and gives a share
+  that must still hold long enough for a busy host's probe (30 s, not 6).
+  The live tests give each host the daemon the app carries for this
+  machine (`olo_armadad_carried`, built with the tests). Till 2026-12-07
+  they gave it `target/debug/olo-armadad`, which `jato test -p
+  olo-armada` never builds: a day of runs tested a daemon hours old,
+  and a fix in it passed, or failed, without being there.
+  The daemon lists an agent's screens with `olo-screen list` in its
+  sandbox (`~/.local/share/olo/desktop/bin/olo-screen`, where Set Up
+  Agent Screens puts it), not with Olo's helper: a test host without
+  it lists none, so a test of screens puts a stand-in there.
+- **An Armada fixture made by hand, and the SSH fallback (2026-12-07).**
+  An account made with `useradd` rather than by Set Up doesn't linger:
+  when its last login ended (the app's own connection is one), logind
+  removed `/run/user/UID` and every agent's run folder with it, and the
+  agents' sockets and screens were gone though the daemon called them
+  live. A person's terminal kept running with an `SSH_AUTH_SOCK` that
+  led nowhere, found hours later by its ssh. The daemon now keeps its
+  runtime folder there only for an account that lingers (HACKING,
+  "Each run of an agent has two sockets"), but a fixture made by hand
+  still isn't a host Set Up made: `sudo loginctl enable-linger
+  olo-agent-armada`, as Set Up does. `ss -xlp` lists a listener by the
+  path it was bound to, removed or not: whether a socket is there is
+  `ls`'s to say. To see the app over the SSH fallback, fail a connect once (the
+  account's shell broken): QUIC isn't tried again for a while after it
+  failed, so the next connect is by SSH. There, russh sends nothing
+  when a `Channel` is dropped (no EOF, no close): a command on the host
+  reading its input waits forever and keeps one of the ten sessions
+  sshd gives a connection ("no more sessions" in sshd's log, "Failed to
+  open channel (ConnectFailed)" in the app). Let a channel go with
+  `eof()` and `close()`.
+- **Pictures of Armada with Olo Passwords (2026-12-06).** `tsession run`
+  sets no `OLO_SESSION`, so the app asks `SSH_AUTH_SOCK` for a host's
+  keys and Passwords is never asked: give it `OLO_SESSION=1`. The Vault's
+  import runs `op`, which on this Rex host is the desktop's command
+  (`~/.local/share/olo/rex-commands/op`) and outside a Rex session finds
+  no `op` of the host's: give it the tree's (`OLO_ARMADA_OP_BIN=
+  target/debug/olo-op`). A test Passwords locks after its idle time and
+  then asks for the account's password, which is never an agent's to
+  type: keep it on this computer and set Lock After to Never. Started
+  again it is locked as it starts, for the same password: put
+  `"local_only": false` in its `passwords.json` (the session's
+  `XDG_CONFIG_HOME/olo`), start it with the same `OLO_PASSWORDS_KEYFILE`
+  and choose Keep Only on This Computer again: its store opens as it was,
+  keys and all. Only a key's signature asks the person (the alert); a
+  list of keys is answered without a word, so `ssh-add -l` never shows
+  the alert: `ssh-add -L > k.pub; ssh-keygen -Y sign -f k.pub -n file F`
+  does.
+- **Two facts of Unix sockets and terminals the reviews leaned on
+  (2026-12-07).** A connected Unix socket keeps its peer's address after
+  the peer has closed: `peer_addr()` is no test of a connection being
+  open (Armada's agent sockets kept a descriptor for every call so,
+  till they ran out). And `TIOCGSID` answers on a terminal's master as
+  well as its slave: the session of the program on the other side,
+  which is how a hand-over's terminal is shown to be the one it says
+  (`TIOCGPTN` succeeds on a master alone).
+- **The debug daemon went missing between test runs (2026-12-06).**
+  `target/debug/olo-armadad` was gone after a `jato test` of olo-armada
+  (8 of 10 live tests failed "no olo-armadad above …"). Jato 0.22.28
+  removed both a package's executables when a dependency they share
+  with a narrower build changed; 0.22.29 keeps the last ones built till
+  Cargo builds their package again. Under an older Jato, `jato build -p
+  olo-armadad` before the live tests puts them back.
 - **A session left built in the tree takes back a release's data
   (2026-12-05).** The session records the tree it was built from
   (`share/olo/build-dir`) and, after an install, copied that tree's

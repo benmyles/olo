@@ -159,6 +159,9 @@ pub enum PasswordsMode {
     /// Remote screen where password sharing is not yet available (until Step 8)
     /// or disabled by host policy: renders a plain explanation.
     Unavailable(String),
+    /// Remote screen whose passwords come from elsewhere (Armada's vault): a short title,
+    /// and a line saying where. (As one sentence, it was all set as a bold title.)
+    Elsewhere { title: String, detail: String },
 }
 
 /// Capabilities of a screen's source/host, driving which controls are offered
@@ -319,6 +322,11 @@ pub struct ScreenInfo {
     pub actions: Option<usize>,
     /// Whether a viewer currently holds Take Control on this screen.
     pub controlled: bool,
+    /// Whose screen it is, where its source says (an agent's on an Olo Agent
+    /// Armada host: its handle, "lead"), said in the header beside where it runs.
+    /// (Armada's narrow window drops its list of screens, which said it, and the
+    /// header named only the host, as its heading does.)
+    pub owner: Option<String>,
     /// Capabilities of this screen's source/host.
     pub capabilities: PaneCapabilities,
 }
@@ -705,6 +713,7 @@ mod tests {
                 disconnected_at_ms: None,
                 actions: None,
                 controlled: false,
+                owner: None,
                 capabilities: PaneCapabilities::local(&self.id.name),
             }
         }

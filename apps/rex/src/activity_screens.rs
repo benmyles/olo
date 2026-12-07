@@ -119,6 +119,7 @@ impl ActivityScreenItem {
             disconnected_at_ms: self.disconnected_at_ms,
             actions: self.actions,
             controlled: self.controlled,
+            owner: None,
             capabilities: caps,
         }
     }

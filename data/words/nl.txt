@@ -992,8 +992,14 @@ Met ‘Deze terminal toestaan’ voegt het zonder te vragen onderdelen toe en wi
 Allow it on the phone
 Sta het toe op de telefoon
 
-Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Olo Rex Client.
-Mogen programma’s op ‘{}’ zich aanmelden met uw SSH-sleutels? Een terminal daar vraagt hierom via Olo Rex Client.
+Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
+Mogen programma’s op ‘{}’ zich aanmelden met uw SSH-sleutels? Een terminal daar vraagt hierom via {}.
+
+Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
+Mogen de terminals op ‘{}’ waarin u typt zich aanmelden met uw SSH-sleutels? Terminal ‘{}’ daar vraagt hierom via {}, vanaf {}.
+
+Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}.
+Mogen de terminals op ‘{}’ waarin u typt zich aanmelden met uw SSH-sleutels? Terminal ‘{}’ daar vraagt hierom via {}.
 
 Allow {} to add an item to {}?
 {} toestaan een onderdeel te maken in {}?
@@ -8666,7 +8672,7 @@ Taal van Olo:
 Olo’s module checks the kernel as it loads, and it stayed out of this one. Olo Doctor says why.
 Olo’s module controleert de kernel bij het laden en is buiten deze gebleven. Olo Doctor zegt waarom.
 
-Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
+Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Olo’s eigen apps kunnen er dan mee aanmelden, totdat Passwords vergrendelt of tot 10 minuten na het laatste gebruik. De sleutels zelf blijven hier.
 
 Olo’s phone service isn’t running.
@@ -9790,7 +9796,7 @@ Programma’s die het netwerk gebruiken
 Programs Using the {}
 Programma’s die {} gebruiken
 
-Programs on that host can then use them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
+Programs on that host can then use them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Programma’s op die host kunnen ze dan gebruiken, totdat Passwords vergrendelt of tot 10 minuten na het laatste gebruik. De sleutels zelf blijven hier.
 
 Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
@@ -13213,6 +13219,9 @@ Dit zal {}.
 
 Those in the Background list use only spare memory. When memory runs short, they give it up first and slow down.
 Die in de lijst Achtergrond gebruiken alleen vrij geheugen. Raakt het geheugen op, dan geven zij het als eerste af en worden ze trager.
+
+Those terminals can then use your keys until Passwords locks, or until 10 minutes after their last use. The keys themselves stay on this computer.
+Die terminals kunnen je sleutels dan gebruiken totdat Passwords vergrendelt of tot 10 minuten na het laatste gebruik. De sleutels zelf blijven op deze computer.
 
 Threads
 Threads

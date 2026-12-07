@@ -1,0 +1,463 @@
+//! Who may do what. The daemon knows who asks by the socket the request came in on
+//! ([`Principal`], stamped by its listener): a person (whoever can reach the daemon's own
+//! socket, which no sandbox can), or one run of one agent (its own socket). Nothing a
+//! request says of who sent it is believed.
+//!
+//! A person may do anything. An agent may do only what is listed here for it, in its own
+//! tree, and nothing else: a request not named is refused. The tree's lead (its owner) may
+//! run the tree; any other agent may act for itself and the agents below it.
+
+use olo_armada_proto::{CallerContext, CliKind, Principal, Request, ResponseData};
+
+use crate::db::StoredAgent;
+use crate::engine::ArmadaEngine;
+
+type Refusal = (String, String);
+
+/// Where `path` really is: absolute, with no `..`, its links followed (a link in a folder its
+/// maker may write could lead anywhere, and a sandbox's mount follows it); for one not there
+/// yet, its folder's real place and its name.
+fn real_path(path: &str) -> Option<std::path::PathBuf> {
+    let p = std::path::Path::new(path);
+    if !p.is_absolute() || p.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+        return None;
+    }
+    if let Ok(found) = std::fs::canonicalize(p) {
+        return Some(found);
+    }
+    Some(real_path(p.parent()?.to_str()?)?.join(p.file_name()?))
+}
+
+/// What one entry of a path policy does where it is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Entry {
+    ReadOnly,
+    Hidden,
+    Shown,
+    Writable,
+}
+
+/// What `acl`'s sandbox does at `p` (a real path), as its mounts are laid: the entries over
+/// `p` that are deepest, whose word is the last (none: the host's own, as it is). (Any
+/// entry over it was taken as its word: a folder shown or made writable above one hidden
+/// let a child be given what was hidden there.)
+fn entries_at(p: &std::path::Path, acl: &olo_armada_proto::PathAcl) -> Vec<Entry> {
+    let mut deepest: (usize, Vec<Entry>) = (0, Vec::new());
+    for (entry, list) in [(Entry::ReadOnly, &acl.read_only), (Entry::Hidden, &acl.closed), (Entry::Shown, &acl.allow_read), (Entry::Writable, &acl.allow_write)] {
+        for at in list.iter().filter_map(|r| real_path(r)).filter(|r| p.starts_with(r)) {
+            let depth = at.components().count();
+            if depth > deepest.0 {
+                deepest = (depth, vec![entry]);
+            } else if depth == deepest.0 {
+                deepest.1.push(entry);
+            }
+        }
+    }
+    deepest.1
+}
+
+/// `child`, the path policy an agent gives an agent it makes (whose folder is `child_cwd`),
+/// made no wider than its own, `mine` (its folder `my_cwd`): what it hides or keeps read-only
+/// the child does too, and the child may be given to read or write only what it may itself,
+/// as its sandbox lays it (the deepest entry's word). Refused, saying why, where the child
+/// is asked more. Each path is kept where it really is, and the policy marked so, which its
+/// launch holds it to.
+fn narrow_paths(child: &mut olo_armada_proto::PathAcl, child_cwd: &str, mine: &olo_armada_proto::PathAcl, my_cwd: &str) -> Result<(), String> {
+    use std::path::Path;
+    let limited = !mine.read_only.is_empty() || !mine.allow_write.is_empty();
+    let my_folder = real_path(my_cwd);
+    let may_write = |p: &Path| {
+        let over = entries_at(p, mine);
+        if over.is_empty() { !limited || my_folder.as_ref().is_some_and(|f| p.starts_with(f)) } else { over.iter().all(|e| *e == Entry::Writable) }
+    };
+    let may_read = |p: &Path| !entries_at(p, mine).contains(&Entry::Hidden);
+    let its_own = |p: &Path, list: &[String]| list.iter().filter_map(|m| real_path(m)).any(|m| m == p);
+    let real = |p: &str| real_path(p).ok_or_else(|| format!("`{p}` isn’t a folder’s full path"));
+    // (Each kept as it was found, where it really is: a link of the maker's, named and then
+    // turned elsewhere before its child started, had the child given what was never asked.)
+    for p in child.allow_write.iter_mut() {
+        let at = real(p)?;
+        if !may_write(&at) {
+            return Err(format!("`{p}` can’t be made writable for an agent you make: you can’t write there yourself"));
+        }
+        *p = at.to_string_lossy().into_owned();
+    }
+    // (A folder kept read-only is the host's, bound afresh: one within a folder its maker
+    // can't see showed it, so it is asked as a folder shown is. Its maker's own is its.)
+    for (list, ro) in [(&mut child.allow_read, false), (&mut child.read_only, true)] {
+        for p in list.iter_mut() {
+            let at = real(p)?;
+            if !may_read(&at) && !(ro && its_own(&at, &mine.read_only)) {
+                return Err(format!("`{p}` can’t be shown to an agent you make: it is hidden from you"));
+            }
+            *p = at.to_string_lossy().into_owned();
+        }
+    }
+    for p in child.closed.iter_mut() {
+        if let Some(at) = real_path(p) {
+            *p = at.to_string_lossy().into_owned();
+        }
+    }
+    if limited && !real_path(child_cwd).is_some_and(|at| may_write(&at)) {
+        return Err(format!("an agent you make works in a folder you may write: `{child_cwd}` isn’t one"));
+    }
+    for (theirs, ours) in [(&mut child.closed, &mine.closed), (&mut child.read_only, &mine.read_only)] {
+        for p in ours {
+            let p = real_path(p).map_or_else(|| p.clone(), |at| at.to_string_lossy().into_owned());
+            if !theirs.contains(&p) {
+                theirs.push(p);
+            }
+        }
+    }
+    // (Limited as its maker is: a child of one that may write only in its folder and those
+    // it names, given no list of its own, wrote wherever the account may.)
+    if limited && child.read_only.is_empty() && child.allow_write.is_empty() {
+        child.allow_write.push(real_path(child_cwd).map_or_else(|| child_cwd.to_owned(), |at| at.to_string_lossy().into_owned()));
+    }
+    child.exact = true;
+    Ok(())
+}
+
+/// `manifest`, of an agent that agent `me` makes or changes, given no more than `me` has
+/// itself: no sudo, full permissions or Token Pool it hasn't, no file it can't reach. Done
+/// again once the tree's template for its kind is applied, which may give a whole policy.
+pub(crate) fn narrow_to_maker(manifest: &mut olo_armada_proto::AgentManifest, me: &StoredAgent) -> Result<(), Refusal> {
+    manifest.policy.allow_sudo &= me.manifest.policy.allow_sudo;
+    manifest.policy.full_permissions &= me.manifest.policy.full_permissions;
+    manifest.policy.allow_token_pool &= me.manifest.policy.allow_token_pool;
+    // (Its folder where it really is: its launch is held to it, and a write root named by a
+    // link turned elsewhere before it started had it write there.)
+    if let Some(at) = real_path(&manifest.cwd) {
+        manifest.cwd = at.to_string_lossy().into_owned();
+    }
+    // (And no more of the files: a child's policy that named a folder writable, or none
+    // read-only, was a sandbox wider than its maker's.)
+    narrow_paths(&mut manifest.policy.path_acl, &manifest.cwd, &me.manifest.policy.path_acl, &me.manifest.cwd).map_err(refuse)?;
+    // (Read by the daemon, outside every sandbox: a person's to name.)
+    manifest.brief_path = None;
+    Ok(())
+}
+
+fn refuse(why: impl Into<String>) -> Refusal {
+    ("forbidden".into(), why.into())
+}
+
+/// Who asks, as the daemon knows it.
+pub enum Who {
+    Person,
+    Agent(Box<StoredAgent>),
+}
+
+impl ArmadaEngine {
+    /// Who `caller` is: a person, or the agent whose socket it came in on (if that agent is
+    /// still kept, and that run is its current one and still open). Nobody (a request no
+    /// listener stamped) is refused everything.
+    pub(crate) fn who(&self, caller: &CallerContext) -> Result<Who, Refusal> {
+        match &caller.principal {
+            Principal::Operator => Ok(Who::Person),
+            Principal::Agent { agent_id, spawn } => {
+                // (Its current run, still open, and no other: a request that comes in as its
+                // run ends, or after, asks nothing. Only one replaced was refused, and one
+                // whose run had ended was taken as the agent's still.)
+                if self.endpoints.of_principal(agent_id, *spawn).is_none() {
+                    return Err(refuse("this run of the agent has ended"));
+                }
+                self.db.get_agent_by_id(agent_id).map(|a| Who::Agent(Box::new(a))).map_err(|_| refuse("the agent asking is no longer kept"))
+            }
+            Principal::Nobody => Err(refuse("who is asking isn’t known")),
+        }
+    }
+
+    /// The tree's owner, its lead: the agent the tree names, while it is one that can be
+    /// (kept, a harness agent and not a read-only fork); else the one parentless harness
+    /// agent that isn't a fork, where there is exactly one; else none.
+    pub(crate) fn tree_owner(&self, tree_id: &str) -> Option<String> {
+        let tree = self.db.get_tree(tree_id).ok()?;
+        let agents = self.db.list_stored_agents(Some(tree_id)).ok()?;
+        if let Some(owner) = tree.owner_role_handle
+            && agents.iter().any(|a| a.manifest.handle == owner && a.manifest.cli != CliKind::Command && !a.lineage.read_only_fork)
+        {
+            return Some(owner);
+        }
+        let mut leads = agents.iter().filter(|a| a.manifest.parent_handle.is_none() && a.manifest.cli != CliKind::Command && !a.lineage.is_fork);
+        let lead = leads.next()?;
+        leads.next().is_none().then(|| lead.manifest.handle.clone())
+    }
+
+    /// `manifest` with its tree's template for its kind applied (once applied, again changes
+    /// nothing).
+    pub(crate) fn with_kind(&self, manifest: &mut olo_armada_proto::AgentManifest) {
+        if let Ok(tree) = self.db.get_tree(&manifest.tree_id)
+            && let Some(kind_name) = manifest.kind.clone()
+            && let Some(tpl) = tree.templates.iter().find(|t| t.name == kind_name)
+        {
+            manifest.apply_template(tpl);
+        }
+    }
+
+    /// Whether `handle` is below `ancestor` in `tree_id` (a child, a child's child…).
+    pub(crate) fn is_below(&self, tree_id: &str, handle: &str, ancestor: &str) -> bool {
+        let mut at = handle.to_owned();
+        for _ in 0..64 {
+            let Ok(agent) = self.db.get_agent(tree_id, &at) else { return false };
+            match agent.manifest.parent_handle {
+                Some(parent) if parent == ancestor => return true,
+                Some(parent) => at = parent,
+                None => return false,
+            }
+        }
+        false
+    }
+
+    /// Whether agent `me` may act on `handle` of its tree: itself; never a person's terminal,
+    /// wherever it is in the tree; one below it, or any where it is the lead.
+    pub(crate) fn may_act_on(&self, me: &StoredAgent, handle: &str) -> bool {
+        let tree = &me.manifest.tree_id;
+        // (One of its tree's, kept: a lead passed for a handle its tree has none of, as
+        // "OTHER/HANDLE" is, which the screens' requests read as another tree's agent.)
+        if self.db.get_agent(tree, handle).is_err() {
+            return false;
+        }
+        if handle == me.manifest.handle {
+            return true;
+        }
+        // (Asked before what is below: a person may open one under an agent, `oa`'s
+        // `--parent`, and its lead read it and stopped it.)
+        if self.is_persons_terminal(tree, handle) {
+            return false;
+        }
+        self.is_below(tree, handle, &me.manifest.handle) || self.tree_owner(tree).as_deref() == Some(me.manifest.handle.as_str())
+    }
+
+    /// A terminal a person opened: its keys are the person's, and no agent writes in it,
+    /// reads it or changes it.
+    pub(crate) fn is_persons_terminal(&self, tree_id: &str, handle: &str) -> bool {
+        // (Marked as it was made, and kept whatever its manifest becomes: see `AgentUpsert`.
+        // And the shell running now, if it started as one, whatever its record says since:
+        // a harness's session taken up onto a terminal's record, its shell still running,
+        // left the shell unmarked. Ended too, while its session is kept: its screen is still
+        // the person's.)
+        self.db.get_agent(tree_id, handle).is_ok_and(|a| a.lineage.opened_by_person) || self.ptys.get(tree_id, handle).is_some_and(|p| p.personal)
+    }
+
+    /// Whether `who` may make request `req`; what it asks may be narrowed to what it may
+    /// see (an agent's vault is its own, a cursor is its own).
+    pub(crate) fn authorize(&self, who: &Who, req: &mut Request) -> Result<(), Refusal> {
+        let Who::Agent(me) = who else { return Ok(()) };
+        let tree = me.manifest.tree_id.clone();
+        let handle = me.manifest.handle.clone();
+        let lead = self.tree_owner(&tree).as_deref() == Some(handle.as_str());
+        let own = |t: &str| if t == tree { Ok(()) } else { Err(refuse(format!("`{handle}` may act only in its own tree, `{tree}`"))) };
+        let lead_only = |what: &str| if lead { Ok(()) } else { Err(refuse(format!("only the tree’s lead may {what}"))) };
+        let on = |h: &str| if self.may_act_on(me, h) { Ok(()) } else { Err(refuse(format!("`{handle}` may not act on `{h}`"))) };
+        // (Its own prompts are a person's, or its lead's, to answer.)
+        let on_other = |h: &str| if h == handle { Err(refuse("an agent can’t answer its own prompts")) } else { on(h) };
+        let no_terminal = |t: &str, h: &str| if self.is_persons_terminal(t, h) { Err(refuse(format!("`{h}` is a person’s terminal: no agent types in it"))) } else { Ok(()) };
+        match req {
+            Request::DaemonStatus | Request::WhoAmI { .. } | Request::SlotList | Request::TreeList | Request::ScreenList => Ok(()),
+            Request::DaemonHold { .. } => lead_only("hold the daemon’s updates"),
+
+            Request::TreeGet { tree_id } | Request::TreeExport { tree_id } => own(tree_id),
+            Request::TreeUp { tree_id, .. } => own(tree_id).and(lead_only("start the whole tree")),
+            Request::TreeDrain { selector, .. } | Request::TreeRestore { selector, .. } => own(&selector.tree_id).and(lead_only("drain or restore the tree")),
+
+            Request::AgentList { tree_id, .. } => {
+                if tree_id.is_none() {
+                    *tree_id = Some(tree.clone());
+                }
+                own(tree_id.as_deref().unwrap_or_default())
+            }
+            Request::AgentUpsert { manifest, .. } => {
+                own(&manifest.tree_id)?;
+                // (A new agent is always below one: none an agent makes is a lead, or a
+                // tree's owner.)
+                let Some(parent) = manifest.parent_handle.clone() else { return Err(refuse("an agent can’t make an agent with no parent")) };
+                if !(parent == handle || (lead && self.db.get_agent(&tree, &parent).is_ok())) && !self.is_below(&tree, &parent, &handle) {
+                    return Err(refuse(format!("`{handle}` may make agents only below itself")));
+                }
+                if let Ok(existing) = self.db.get_agent(&tree, &manifest.handle) {
+                    on(&existing.manifest.handle)?;
+                    if existing.manifest.handle == handle {
+                        return Err(refuse("an agent can’t change its own manifest"));
+                    }
+                }
+                // (Its kind's whole first, then narrowed: narrowed first, the read-only folder
+                // its maker gave it made its policy no longer the default one, and its kind's
+                // policy, with what that hid, was never applied.)
+                self.with_kind(manifest);
+                narrow_to_maker(manifest, me)
+            }
+            Request::AgentStart { tree_id, handle: h } | Request::AgentFork { tree_id, handle: h, .. } | Request::AgentRead { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
+            Request::AgentStop { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
+            Request::AgentPrune { tree_id, handle: h } => own(tree_id).and(lead_only("prune an agent")).and(on(h)),
+            Request::AgentAckDrain { tree_id, handle: h } | Request::AgentSetWaitState { tree_id, handle: h, .. } | Request::AgentSetStatusNote { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
+            Request::AgentSetAssist { tree_id, handle: h, full_permissions, allow_sudo, .. } => {
+                own(tree_id).and(on(h))?;
+                if *h == handle {
+                    return Err(refuse("an agent can’t change its own assistance"));
+                }
+                if full_permissions.is_some_and(|v| v && !me.manifest.policy.full_permissions) || allow_sudo.is_some_and(|v| v && !me.manifest.policy.allow_sudo) {
+                    return Err(refuse("an agent can’t give more than it has"));
+                }
+                Ok(())
+            }
+
+            Request::Send { selector, .. } => {
+                own(&selector.tree_id)?;
+                for target in self.select_agents(selector)? {
+                    no_terminal(&target.manifest.tree_id, &target.manifest.handle)?;
+                }
+                Ok(())
+            }
+            Request::Tell { target_tree, target_handle, .. } => own(target_tree).and(no_terminal(target_tree, target_handle)),
+            Request::InboxList { tree_id, handle: h, .. } | Request::InboxUnpin { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
+            Request::Approve { tree_id, handle: h, .. }
+            | Request::AnswerQuestion { tree_id, handle: h, .. }
+            | Request::SlowMenuAction { tree_id, handle: h, .. }
+            | Request::SendKey { tree_id, handle: h, .. } => own(tree_id).and(on_other(h)).and(no_terminal(tree_id, h)),
+            Request::VerbCompact { tree_id, handle: h } | Request::VerbSetEffort { tree_id, handle: h, .. } | Request::VerbContext { tree_id, handle: h } => {
+                own(tree_id).and(on(h)).and(no_terminal(tree_id, h))
+            }
+
+            Request::Watch { tree_id, role_cursor, .. } => {
+                own(tree_id)?;
+                // (A cursor is its own: another's is never moved.)
+                if role_cursor.is_some() {
+                    *role_cursor = Some(handle.clone());
+                }
+                Ok(())
+            }
+
+            Request::JobRun { tree_id, output_path, .. } => {
+                own(tree_id)?;
+                if output_path.as_deref().is_some_and(|p| p.contains('/') || p.starts_with('.')) {
+                    return Err(refuse("an agent’s job log is named by a file name alone"));
+                }
+                Ok(())
+            }
+            Request::JobList { tree_id } => own(tree_id),
+            Request::JobCancel { job_id } | Request::JobWait { job_id, .. } => {
+                let job = self.db.get_job(job_id).ok().flatten().ok_or_else(|| refuse(format!("no job `{job_id}`")))?;
+                own(&job.tree_id)?;
+                let mine = job.requested_by.as_deref().is_some_and(|by| by == handle || self.is_below(&tree, by, &handle));
+                if matches!(req, Request::JobCancel { .. }) && !lead && !mine {
+                    return Err(refuse("an agent may cancel its own jobs and those of the agents below it"));
+                }
+                Ok(())
+            }
+            Request::SlotAcquire { holder, .. } | Request::SlotRelease { holder, .. } => {
+                if !holder.starts_with(&format!("{handle}:")) {
+                    *holder = format!("{handle}:{holder}");
+                }
+                Ok(())
+            }
+
+            Request::PinList { tree_id } | Request::PinSet { tree_id, .. } | Request::PinData { tree_id, .. } | Request::PinRemove { tree_id, .. } | Request::PinAction { tree_id, .. } => own(tree_id),
+            Request::BoardGet { tree_id } | Request::BoardAdd { tree_id, .. } | Request::BoardRemove { tree_id, .. } | Request::BoardMove { tree_id, .. } => own(tree_id),
+
+            Request::ScreenCreate { assign_agent, .. } => {
+                let whose = assign_agent.get_or_insert_with(|| handle.clone()).clone();
+                // (Its tree's agents by name alone: "TREE/HANDLE" is read as another's when the
+                // screen is made, whatever was checked here.)
+                if whose.contains('/') {
+                    return Err(refuse("an agent names a screen’s agent by its handle alone"));
+                }
+                on(&whose)
+            }
+            Request::ScreenStop { screen_id } | Request::ScreenVaultList { screen_id } | Request::ScreenVaultFill { screen_id, .. } => self.screen_is_for(me, screen_id),
+            Request::ScreenAssign { .. } => Err(refuse("a screen is its agent’s from when it starts: start one for the agent instead")),
+            // (A reference is read with the account's own `op`, which reaches whatever the
+            // account may: a person's to ask. An agent's screen is filled from the vault, with
+            // what is shared with it.)
+            Request::ScreenPasteSecret { secret_value: None, .. } => {
+                Err(refuse("an agent’s screen is filled from the vault, with what is shared with it: a password reference is read for a person alone"))
+            }
+            Request::ScreenPasteSecret { tree_id, handle: h, screen_id, .. } => own(tree_id).and(on(h)).and(self.screen_is_for(me, screen_id)),
+
+            Request::VaultList { tree_id, agent_handle } => {
+                own(tree_id)?;
+                if !lead {
+                    *agent_handle = Some(handle.clone());
+                }
+                Ok(())
+            }
+            Request::VaultImport { tree_id, .. } | Request::VaultRemove { tree_id, .. } | Request::VaultGrant { tree_id, .. } | Request::VaultRevoke { tree_id, .. } => {
+                own(tree_id).and(lead_only("change the tree’s vault"))
+            }
+            Request::VaultRead { tree_id, screen_id, .. } => {
+                own(tree_id)?;
+                // (A screen's program asks through its agent's socket: as that agent.)
+                *screen_id = None;
+                Ok(())
+            }
+
+            // A person's alone: signing in, the pool, profiles and presence, the host's
+            // folders, terminals' input and colours, making trees and handing them over,
+            // importing sessions from anywhere on the host.
+            Request::Hello { .. }
+            | Request::FsList { .. }
+            | Request::TreeCreate { .. }
+            | Request::TreeAdopt { .. }
+            | Request::SessionImport { .. }
+            | Request::SlotConfigure { .. }
+            | Request::ProfileGet { .. }
+            | Request::ProfileSave { .. }
+            | Request::PresenceUpdate { .. }
+            | Request::PresenceList
+            | Request::NotificationsDrain { .. }
+            | Request::PtyAttach { .. }
+            | Request::PtyInput { .. }
+            | Request::PtyResize { .. }
+            | Request::PtyColors { .. }
+            | Request::PoolStatus
+            | Request::PoolAccountUpsert { .. }
+            | Request::PoolAccountSetEnabled { .. }
+            | Request::PoolAccountRemove { .. }
+            | Request::ProviderList
+            | Request::ProviderSetPoolEnabled { .. }
+            | Request::ProviderLoginStart { .. }
+            | Request::AgyAuthStatus
+            | Request::AgyLoginStart
+            | Request::AgyLoginPoll { .. }
+            | Request::AgyLoginSubmitCode { .. }
+            | Request::AgyLoginCancel { .. } => Err(refuse(format!("`{handle}` is an agent, and this is a person’s to do"))),
+        }
+    }
+
+    /// Whether screen `screen_id` is one `me` may use: its own or one below it (any of its
+    /// tree's, for the lead).
+    fn screen_is_for(&self, me: &StoredAgent, screen_id: &str) -> Result<(), Refusal> {
+        match self.screen_owner(screen_id) {
+            Some((tree, h)) if tree == me.manifest.tree_id && self.may_act_on(me, &h) => Ok(()),
+            _ => Err(refuse(format!("screen `{screen_id}` isn’t `{}`’s", me.manifest.handle))),
+        }
+    }
+
+    /// What an agent is answered, narrowed to what it may see: its own tree alone, and no
+    /// other agent's environment.
+    pub(crate) fn narrow(&self, who: &Who, data: &mut ResponseData) {
+        let Who::Agent(me) = who else { return };
+        let tree = me.manifest.tree_id.as_str();
+        match data {
+            ResponseData::Trees(trees) => trees.retain(|t| t.tree_id == tree),
+            ResponseData::TreeManifest(manifest) => {
+                // (Another's environment and brief are theirs, and a kind's environment may
+                // hold a provider's key: the daemon gives each what it is to have as it
+                // starts. An agent never writes a tree back, so nothing is lost by it.)
+                for agent in &mut manifest.agents {
+                    if agent.handle != me.manifest.handle {
+                        agent.env.clear();
+                        agent.brief_path = None;
+                        agent.brief_text = None;
+                    }
+                }
+                for template in &mut manifest.templates {
+                    template.env.clear();
+                }
+            }
+            ResponseData::Agents(agents) => agents.retain(|a| a.tree_id == tree),
+            ResponseData::Screens(screens) => screens.retain(|s| self.screen_is_for(me, &s.screen_id).is_ok()),
+            _ => {}
+        }
+    }
+}

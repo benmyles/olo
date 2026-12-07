@@ -992,8 +992,14 @@ Permitir este terminal deixa que ele adicione e altere itens sem perguntar até 
 Allow it on the phone
 Permita no celular
 
-Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through Olo Rex Client.
-Permitir que programas em “{}” entrem usando suas chaves SSH? Um terminal de lá solicitou isso pelo Olo Rex Client.
+Allow programs on “{}” to sign in with your SSH keys? A terminal there asks, through {}.
+Permitir que programas em “{}” entrem usando suas chaves SSH? Um terminal de lá solicitou isso pelo {}.
+
+Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}, from {}.
+Permitir que os terminais em “{}” nos quais você digita entrem usando suas chaves SSH? O terminal “{}” de lá solicitou isso pelo {}, a partir de {}.
+
+Allow the terminals you type in on “{}” to sign in with your SSH keys? Its terminal “{}” asks, through {}.
+Permitir que os terminais em “{}” nos quais você digita entrem usando suas chaves SSH? O terminal “{}” de lá solicitou isso pelo {}.
 
 Allow {} to add an item to {}?
 Permitir que {} crie um item em {}?
@@ -8666,7 +8672,7 @@ Idioma do Olo:
 Olo’s module checks the kernel as it loads, and it stayed out of this one. Olo Doctor says why.
 O módulo do Olo verifica o kernel ao ser carregado e ficou de fora deste. O Olo Doctor diz por quê.
 
-Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
+Olo’s own apps can then sign in with them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Os apps do Olo poderão usá-las para entrar até o Passwords ser bloqueado ou por 10 minutos após o último uso. As chaves permanecem aqui.
 
 Olo’s phone service isn’t running.
@@ -9790,7 +9796,7 @@ Programas que usam a rede
 Programs Using the {}
 Programas que usam {}
 
-Programs on that host can then use them, until Passwords locks or for 10 minutes after the last. The keys themselves stay here.
+Programs on that host can then use them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Os programas nesse host poderão usá-las até o Passwords ser bloqueado ou por 10 minutos após o último uso. As chaves permanecem aqui.
 
 Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
@@ -13213,6 +13219,9 @@ A operação vai {}.
 
 Those in the Background list use only spare memory. When memory runs short, they give it up first and slow down.
 Os da lista Fundo usam só a memória livre. Quando a memória fica escassa, eles a cedem primeiro e ficam mais lentos.
+
+Those terminals can then use your keys until Passwords locks, or until 10 minutes after their last use. The keys themselves stay on this computer.
+Esses terminais poderão usar suas chaves até que o Passwords seja bloqueado ou até 10 minutos após o último uso. As chaves continuam neste computador.
 
 Threads
 Threads

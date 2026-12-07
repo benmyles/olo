@@ -409,6 +409,32 @@ impl Cell<'_> {
         self.texts.push(text);
     }
 
+    /// Its text, `head` then `tail`, set left: where both don't fit,
+    /// `head` is cut short with "…" (to "…" alone, where a letter won't
+    /// fit) and `tail` kept whole, the part that tells a row from others
+    /// alike ("Staging l… (username)": cut at its end, two rows read
+    /// "Staging login (use…"). Only where `tail` doesn't fit beside a
+    /// "…" is the whole cut at its end. Its whole is what agents read,
+    /// and the tip of the pointer resting on it.
+    pub fn text_keeping(&mut self, g: &mut Painter, head: &str, tail: &str) {
+        let whole: SharedString = format!("{head}{tail}").into();
+        let font = style::ui_font(FontWeight::NORMAL);
+        let room = self.bounds.size.width - px(m::CELL_INSET) * 2.0;
+        let tail_w = style::text_width(tail.to_owned(), style::PLAIN_SIZE, font.clone());
+        let head_room = room - tail_w;
+        if self.align != style::Align::Left || head_room < style::text_width("…", style::PLAIN_SIZE, font.clone()) || style::text_width(whole.clone(), style::PLAIN_SIZE, font.clone()) <= room {
+            let color = self.text_color;
+            return self.text_with(g, whole, font, color);
+        }
+        let (x, y) = (self.bounds.left() + px(m::CELL_INSET), self.bounds.center().y);
+        let shown =
+            if head_room < style::text_width("M…", style::PLAIN_SIZE, font.clone()) { SharedString::from("…") } else { style::fit(g, head.to_owned().into(), style::PLAIN_SIZE, &font, head_room) };
+        let at = style::label(g, x, y, style::Align::Left, shown, style::PLAIN_SIZE, font.clone(), self.text_color);
+        let end = style::label(g, at.right(), y, style::Align::Left, tail.to_owned(), style::PLAIN_SIZE, font, self.text_color);
+        g.note_cut(whole.clone(), Bounds::from_corners(at.origin, end.bottom_right()));
+        self.texts.push(whole);
+    }
+
     /// A 16-point icon at its left (`icon`, else `fallback`), then its
     /// text: an app's or a file's name.
     pub fn icon_text(&mut self, g: &mut Painter, icon: &str, fallback: &str, text: impl Into<SharedString>) {

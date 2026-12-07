@@ -28,9 +28,15 @@ use olo_kit::{
 const KEYS: &[&str] = &["vault", "kind", "shared"];
 
 /// Plain explanation shown in the Passwords tab when password sharing isn't
-/// available for a screen (e.g. a remote host screen before Step 8).
-pub(crate) fn unavailable_view(reason: impl Into<SharedString>) -> Element {
-    div().size_full().child(EmptyState::new(reason.into()).icon("passwords")).into_any_element()
+/// available for a screen (e.g. a remote host screen before Step 8):
+/// `compact` (no icon) in a short pane, where the icon, its line and two of
+/// detail filled the tab to its edges.
+pub(crate) fn unavailable_view(reason: impl Into<SharedString>, detail: Option<String>, compact: bool) -> Element {
+    let mut empty = EmptyState::new(reason.into()).icon("passwords").compact(compact);
+    if let Some(detail) = detail {
+        empty = empty.detail(detail);
+    }
+    div().size_full().child(empty).into_any_element()
 }
 
 /// What Passwords said, or why it couldn't.

@@ -33,6 +33,10 @@ enum Input {
 /// One live PTY session with its own `GhosttyTerminal` and strictly ordered writer.
 pub struct PtySession {
     pub pty_id: String,
+    /// The run of its agent's sockets it was started with (`PtySpawnConfig::run`).
+    pub run: u64,
+    /// A person's terminal, as it was started (`PtySpawnConfig::personal`).
+    pub personal: bool,
     pub tree_id: String,
     pub handle: String,
     pub pid: u32,
@@ -52,15 +56,26 @@ pub struct PtySession {
     typing: Mutex<()>,
     /// The last numbered write taken from each client that numbers them, the latest last.
     input_seen: Mutex<Vec<(String, u64)>>,
+    /// Who last typed here (the writer id of a person's app run), whose desktop this
+    /// terminal's SSH keys are asked of; none since anything else wrote here (an agent, the
+    /// daemon), or since the terminal was handed to another build of the daemon. With it, its
+    /// turn: counted up at each change of who it is, so what one asked in an earlier turn
+    /// (theirs, someone else's between, theirs again) is never taken for this one's.
+    typist: Mutex<(Option<String>, u64)>,
     /// The size last set: columns, rows, and a cell's width and height in pixels.
     size: Mutex<(u16, u16, u16, u16)>,
+    /// How long its program ran, from its start to its end, once it has ended: none for one
+    /// adopted from the build before (whose start this one didn't see), or still running.
+    /// (Measured where it ends, not where it is looked at: a busy look 6 s on took a shell
+    /// that failed in 1 for one that had run.)
+    lived: Arc<Mutex<Option<Duration>>>,
 }
 
 impl PtySession {
     /// Spawn a new PTY session and start its reader + ordered writer threads.
     pub fn spawn(tree_id: String, handle: String, cfg: &PtySpawnConfig, on_event: Option<mpsc::Sender<PtyEvent>>) -> Result<Arc<Self>, PtyError> {
         let pty = Arc::new(SpawnedPty::spawn(cfg)?);
-        Self::from_spawned(new_id(), tree_id, handle, pty, cfg.cols, cfg.rows, None, on_event)
+        Self::from_spawned(new_id(), cfg.run, cfg.personal, tree_id, handle, pty, cfg.cols, cfg.rows, None, on_event)
     }
 
     /// Adopt an inherited PTY across a `SIGURG` hot-upgrade.
@@ -68,14 +83,14 @@ impl PtySession {
     /// # Safety
     /// `entry.master_fd` must be a valid inherited PTY master descriptor.
     pub unsafe fn adopt(entry: &HandoffEntry, on_event: Option<mpsc::Sender<PtyEvent>>) -> Result<Arc<Self>, PtyError> {
-        let pty = Arc::new(unsafe { SpawnedPty::adopt(entry.master_fd, entry.pid as libc::pid_t) });
+        let pty = Arc::new(unsafe { SpawnedPty::adopt(entry.master_fd, entry.pid as libc::pid_t, (entry.started_ns > 0).then_some(entry.started_ns)) });
         // (Its screen as the build before left it; a blank one where that can't be read.)
         let screen = entry.screen.as_ref().and_then(|file| {
             let bytes = std::fs::read(file).ok();
             let _ = std::fs::remove_file(file);
             olo_rex_vt::snapshot::SnapshotDecoder::decode_all(bytes?, false, None).ok().map(|(term, _)| term)
         });
-        let sess = Self::from_spawned(entry.pty_id.clone(), entry.tree_id.clone(), entry.handle.clone(), pty, entry.cols, entry.rows, screen, on_event)?;
+        let sess = Self::from_spawned(entry.pty_id.clone(), entry.run, entry.personal, entry.tree_id.clone(), entry.handle.clone(), pty, entry.cols, entry.rows, screen, on_event)?;
         *sess.input_seen.lock().unwrap_or_else(|e| e.into_inner()) = entry.input_seen.clone();
         Ok(sess)
     }
@@ -83,6 +98,8 @@ impl PtySession {
     #[allow(clippy::too_many_arguments)]
     fn from_spawned(
         pty_id: String,
+        run: u64,
+        personal: bool,
         tree_id: String,
         handle: String,
         pty: Arc<SpawnedPty>,
@@ -91,6 +108,10 @@ impl PtySession {
         screen: Option<GhosttyTerminal>,
         on_event: Option<mpsc::Sender<PtyEvent>>,
     ) -> Result<Arc<Self>, PtyError> {
+        // (From its fork, on the forking thread, or its start as the build before said it:
+        // taken before a start waited its turn there, a shell that failed at once after a
+        // busy wait had run long enough to be no failure, and one adopted had no start.)
+        let started_ns = pty.started_ns;
         let term = match screen {
             Some(term) => term,
             None => GhosttyTerminal::new(cols.max(20), rows.max(5)).map_err(|e| PtyError::Io(io::Error::other(e.to_string())))?,
@@ -99,6 +120,7 @@ impl PtySession {
         let handing_over = Arc::new((Mutex::new(false), Condvar::new()));
         let alive = Arc::new(AtomicBool::new(true));
         let exit_code = Arc::new(Mutex::new(None));
+        let lived = Arc::new(Mutex::new(None));
         let subscribers: Arc<Mutex<Vec<mpsc::Sender<PtyEvent>>>> = Arc::new(Mutex::new(on_event.into_iter().collect()));
         let (input_tx, input_rx) = mpsc::channel::<Input>();
 
@@ -148,6 +170,7 @@ impl PtySession {
         let reader_term = term.clone();
         let reader_alive = alive.clone();
         let reader_exit = exit_code.clone();
+        let reader_lived = lived.clone();
         let reader_subs = subscribers.clone();
         // (What the terminal answers to the program's own questions goes to the program
         // as what is typed does, by the one writer.)
@@ -220,6 +243,10 @@ impl PtySession {
                     }
                 }
                 let final_code = code.unwrap_or(-1);
+                // (Before its code: whoever sees the code sees how long it ran.)
+                if let (Some(started), Ok(mut l)) = (started_ns, reader_lived.lock()) {
+                    *l = Some(Duration::from_nanos(crate::pty::monotonic_ns().saturating_sub(started)));
+                }
                 if let Ok(mut ec) = reader_exit.lock() {
                     *ec = Some(final_code);
                 }
@@ -230,6 +257,8 @@ impl PtySession {
 
         Ok(Arc::new(Self {
             pty_id,
+            run,
+            personal,
             tree_id,
             handle,
             pid: pty.pid as u32,
@@ -243,7 +272,9 @@ impl PtySession {
             handing_over,
             typing: Mutex::new(()),
             input_seen: Mutex::new(Vec::new()),
+            typist: Mutex::new((None, 0)),
             size: Mutex::new((cols, rows, 0, 0)),
+            lived,
         }))
     }
 
@@ -255,13 +286,38 @@ impl PtySession {
         self.exit_code.lock().ok().and_then(|g| *g)
     }
 
+    /// How long its program ran, start to end, once ended (see `lived`).
+    pub fn lived(&self) -> Option<Duration> {
+        self.lived.lock().ok().and_then(|g| *g)
+    }
+
     /// Enqueue bytes in strict FIFO order into the PTY. Refused (`WouldBlock`) while the
     /// terminal is handed to the daemon's next build: taken then, they would be written by
     /// nobody, or written and never answered for, so whoever asks is to ask again.
+    /// Written by anything but a person typing (an agent's message, the daemon answering a
+    /// question for its program): from now on nobody's desktop is asked for this
+    /// terminal's SSH keys, till a person types here again.
     pub fn write_input(&self, bytes: Vec<u8>) -> io::Result<()> {
+        self.enqueue(bytes, Some(None))
+    }
+
+    /// `bytes` queued for the program, in order; `typist`, when given, becomes who last
+    /// typed here in the same step, before the program can read them (so what they start
+    /// asks the right desktop). Refused (`WouldBlock`) while the terminal is handed to the
+    /// daemon's next build: taken then, they would be written by nobody, or written and
+    /// never answered for, so whoever asks is to ask again.
+    fn enqueue(&self, bytes: Vec<u8>, typist: Option<Option<&str>>) -> io::Result<()> {
         let handing = self.handing_over.0.lock().unwrap_or_else(|e| e.into_inner());
         if *handing {
             return Err(io::Error::new(io::ErrorKind::WouldBlock, "the terminal is being handed to the daemon's next build"));
+        }
+        if let Some(typist) = typist
+            && !bytes.is_empty()
+        {
+            let mut now = self.typist.lock().unwrap_or_else(|e| e.into_inner());
+            if now.0.as_deref() != typist {
+                *now = (typist.map(ToOwned::to_owned), now.1 + 1);
+            }
         }
         self.input_tx.send(Input::Bytes(bytes)).map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "pty writer closed"))
     }
@@ -269,22 +325,32 @@ impl PtySession {
     /// Bytes a client numbers (`writer`'s write `seq`, counted from 1) are written once:
     /// the same write come again, or an earlier one, is taken as written. A client sends
     /// a write again when its answer never came, and can't know whether it was written.
-    pub fn write_input_once(&self, writer: &str, seq: u64, bytes: Vec<u8>) -> io::Result<()> {
+    /// `typed`: a person typed them (keys, a paste), so the terminal's keys are theirs from
+    /// now on; false for what the client's terminal answers of itself, which changes
+    /// nothing. A write sent again changes nothing either.
+    pub fn write_input_once(&self, writer: &str, seq: u64, bytes: Vec<u8>, typed: bool) -> io::Result<()> {
         let mut seen = self.input_seen.lock().unwrap_or_else(|e| e.into_inner());
         let at = seen.iter().position(|(who, _)| who == writer);
         if at.is_some_and(|at| seq <= seen[at].1) {
             return Ok(());
         }
-        self.write_input(bytes)?;
+        self.enqueue(bytes, typed.then_some(Some(writer)))?;
         if let Some(at) = at {
             seen.remove(at);
         }
         seen.push((writer.to_owned(), seq));
         // (One a client that ever typed here; the oldest go.)
-        if seen.len() > 16 {
+        if seen.len() > 64 {
             seen.remove(0);
         }
         Ok(())
+    }
+
+    /// Who last typed here, if a person did and nothing else has written since, and the
+    /// turn they have typed in since (see `typist`).
+    pub fn typist(&self) -> Option<(String, u64)> {
+        let now = self.typist.lock().unwrap_or_else(|e| e.into_inner());
+        now.0.clone().map(|who| (who, now.1))
     }
 
     /// Resize both the kernel PTY and the in-process `GhosttyTerminal`. A cell size of 0
@@ -426,7 +492,20 @@ impl PtySession {
             Some(file)
         });
         let input_seen = self.input_seen.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        HandoffEntry { pty_id: self.pty_id.clone(), tree_id: self.tree_id.clone(), handle: self.handle.clone(), master_fd: self.pty.prepare_for_exec(), pid: self.pid, cols, rows, screen, input_seen }
+        HandoffEntry {
+            pty_id: self.pty_id.clone(),
+            tree_id: self.tree_id.clone(),
+            handle: self.handle.clone(),
+            master_fd: self.pty.prepare_for_exec(),
+            pid: self.pid,
+            cols,
+            rows,
+            screen,
+            input_seen,
+            run: self.run,
+            personal: self.personal,
+            started_ns: self.pty.started_ns.unwrap_or(0),
+        }
     }
 
     /// The hand-over didn't happen (the next build couldn't be run): reading goes on here,
@@ -512,7 +591,7 @@ impl PtyManager {
             }
             _ => SpawnedPty::spawn(cfg)?,
         };
-        let sess = PtySession::from_spawned(new_id(), tree_id.clone(), handle.clone(), Arc::new(pty), cfg.cols, cfg.rows, None, on_event)?;
+        let sess = PtySession::from_spawned(new_id(), cfg.run, cfg.personal, tree_id.clone(), handle.clone(), Arc::new(pty), cfg.cols, cfg.rows, None, on_event)?;
         self.sessions.lock().unwrap().insert((tree_id, handle), sess.clone());
         self.wake_watchers();
         Ok(sess)
@@ -524,6 +603,13 @@ impl PtyManager {
 
     pub fn remove(&self, tree_id: &str, handle: &str) -> Option<Arc<PtySession>> {
         self.sessions.lock().unwrap().remove(&(tree_id.to_owned(), handle.to_owned()))
+    }
+
+    /// [`Self::remove`] of the terminal `pty_id` only: not one started since in its place.
+    pub fn remove_this(&self, tree_id: &str, handle: &str, pty_id: &str) -> Option<Arc<PtySession>> {
+        let mut sessions = self.sessions.lock().unwrap();
+        let key = (tree_id.to_owned(), handle.to_owned());
+        if sessions.get(&key).is_some_and(|s| s.pty_id == pty_id) { sessions.remove(&key) } else { None }
     }
 
     /// How many terminals have joined so far: read before looking at them, and given to
@@ -659,7 +745,10 @@ mod tests {
             allow_sudo: false,
             allow_token_pool: false,
             path_acl: PathAcl::default(),
-            sandbox_dir: None,
+            sandbox: None,
+            supervise: None,
+            run: 0,
+            personal: false,
         };
         let sess = mgr.spawn("t1".into(), "w1".into(), &cfg, None).expect("spawn pty");
         // Send 20 sequential chunks back-to-back to verify strict ordering.
@@ -709,7 +798,10 @@ mod tests {
             allow_sudo: false,
             allow_token_pool: false,
             path_acl: PathAcl::default(),
-            sandbox_dir: None,
+            sandbox: None,
+            supervise: None,
+            run: 0,
+            personal: false,
         };
         let sess = mgr.spawn("t1".into(), "asks".into(), &cfg, None).expect("spawn pty");
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -736,7 +828,10 @@ mod tests {
             allow_sudo: false,
             allow_token_pool: false,
             path_acl: PathAcl::default(),
-            sandbox_dir: None,
+            sandbox: None,
+            supervise: None,
+            run: 0,
+            personal: false,
         };
         let old = mgr.spawn("t1".into(), "w1".into(), &cfg, None).expect("spawn pty");
         let shows = |sess: &PtySession, text: &str| {
@@ -747,7 +842,7 @@ mod tests {
             sess.plain_text(100).contains(text)
         };
         assert!(shows(&old, "shown-before"));
-        old.write_input_once("client", 7, Vec::new()).unwrap();
+        old.write_input_once("client", 7, Vec::new(), true).unwrap();
 
         let mut entries = mgr.prepare_all_handoffs(&dir);
         assert_eq!(entries.len(), 1);
@@ -766,8 +861,8 @@ mod tests {
         assert!(shows(&new, "meanwhile-1"), "what was written during the hand-over was lost:\n{}", new.plain_text(100));
         // (A client's numbered write, taken before the hand-over and sent again after it
         // because its answer was lost, is not written a second time; its next one is.)
-        new.write_input_once("client", 7, b"again\n".to_vec()).unwrap();
-        new.write_input_once("client", 8, b"2\n".to_vec()).unwrap();
+        new.write_input_once("client", 7, b"again\n".to_vec(), true).unwrap();
+        new.write_input_once("client", 8, b"2\n".to_vec(), true).unwrap();
         assert!(shows(&new, "after-2"), "a write sent again was written twice:\n{}", new.plain_text(100));
         let mut told = Vec::new();
         while let Ok(PtyEvent::Output { bytes, .. }) = hears.try_recv() {
@@ -789,8 +884,7 @@ mod tests {
             eprintln!("not tried: this machine has no bwrap");
             return;
         }
-        let secret = PathBuf::from(format!("/var/tmp/olo-armada-pty-test-{}-secret", std::process::id()));
-        std::fs::write(&secret, "x").unwrap();
+        let dir = test_dir("outlives");
         let cfg = PtySpawnConfig {
             argv: vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()],
             cwd: PathBuf::from("/var/tmp"),
@@ -800,8 +894,11 @@ mod tests {
             env_strip: Vec::new(),
             allow_sudo: false,
             allow_token_pool: false,
-            path_acl: PathAcl { closed: vec![secret.to_string_lossy().into_owned()], ..PathAcl::default() },
-            sandbox_dir: None,
+            path_acl: PathAcl::default(),
+            sandbox: Some(test_sandbox(&dir)),
+            supervise: None,
+            run: 0,
+            personal: false,
         };
 
         // This thread is the daemon's main thread; the client's is one that comes and goes.
@@ -830,7 +927,7 @@ mod tests {
         if let Ok(sess) = &sess {
             sess.terminate(Duration::from_millis(300));
         }
-        let _ = std::fs::remove_file(&secret);
+        let _ = std::fs::remove_dir_all(&dir);
         assert!(alive, "the process ended with the thread that asked for it: {:?}", sess.err().map(|e| e.to_string()));
     }
 
@@ -846,11 +943,10 @@ mod tests {
             eprintln!("not tried: this machine has no bwrap or no ssh");
             return;
         }
-        let dir = PathBuf::from(format!("/var/tmp/olo-armada-pty-ssh-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let secret = dir.join("secret");
-        std::fs::write(&secret, "x").unwrap();
+        let dir = test_dir("ssh");
+        let mut sandbox = test_sandbox(&dir);
+        sandbox.home = std::env::var_os("HOME").map(PathBuf::from).unwrap();
+        sandbox.ssh = None;
         let mgr = PtyManager::new();
         let cfg = PtySpawnConfig {
             argv: vec!["/bin/sh".into(), "-c".into(), "said=$(ssh -G example.invalid 2>&1 >/dev/null); echo \"ssh ended $? [$said]\"; sleep 30".into()],
@@ -861,8 +957,11 @@ mod tests {
             env_strip: Vec::new(),
             allow_sudo: false,
             allow_token_pool: false,
-            path_acl: PathAcl { closed: vec![secret.to_string_lossy().into_owned()], ..PathAcl::default() },
-            sandbox_dir: Some(dir.join("sandbox")),
+            path_acl: PathAcl::default(),
+            sandbox: Some(sandbox),
+            supervise: None,
+            run: 0,
+            personal: false,
         };
         let sess = mgr.spawn("t1".into(), "w1".into(), &cfg, None).expect("spawn pty");
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
@@ -874,5 +973,207 @@ mod tests {
         sess.terminate(Duration::from_millis(300));
         let _ = std::fs::remove_dir_all(&dir);
         assert!(text.contains("ssh ended 0 []"), "ssh refused its configuration in the sandbox:\n{text}");
+    }
+
+    /// A terminal takes none of the daemon's descriptors but its own: with no supervisor,
+    /// whatever the daemon had at the supervisor's number, and everything after it, went in
+    /// (while the daemon hands itself over, every terminal's and socket's is open across exec).
+    #[test]
+    fn a_terminal_takes_none_of_the_daemons_descriptors() {
+        use std::os::fd::AsRawFd as _;
+        let held = std::fs::File::open("/dev/null").unwrap();
+        // SAFETY: a copy of a descriptor of ours at the first free number from 300, open
+        // across exec as F_DUPFD makes it.
+        let fd = unsafe { libc::fcntl(held.as_raw_fd(), libc::F_DUPFD, 300) };
+        assert!(fd >= 300);
+        let cfg = PtySpawnConfig {
+            argv: vec!["/bin/sh".into(), "-c".into(), "for f in /proc/self/fd/*; do echo \"fd:${f##*/}\"; done; echo listed; sleep 30".into()],
+            cwd: PathBuf::from("/var/tmp"),
+            cols: 120,
+            rows: 40,
+            env: BTreeMap::new(),
+            env_strip: Vec::new(),
+            allow_sudo: false,
+            allow_token_pool: false,
+            path_acl: PathAcl::default(),
+            sandbox: None,
+            supervise: None,
+            run: 0,
+            personal: false,
+        };
+        let sess = PtyManager::new().spawn("t1".into(), "fds".into(), &cfg, None).expect("spawn pty");
+        // SAFETY: the copy made above, ours to close (the terminal has started).
+        unsafe { libc::close(fd) };
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut text = String::new();
+        while Instant::now() < deadline && !text.contains("listed") {
+            std::thread::sleep(Duration::from_millis(50));
+            text = sess.plain_text(40);
+        }
+        sess.terminate(Duration::from_millis(300));
+        assert!(text.contains("listed"), "the terminal didn't start:\n{text}");
+        assert!(!text.lines().any(|l| l.trim() == format!("fd:{fd}")), "the terminal had the daemon's descriptor {fd}:\n{text}");
+    }
+
+    /// A folder its maker hid stays hidden where the policy shows a folder above it: shown
+    /// after it, the folder above laid the host's own over what hid it (a child given its
+    /// maker's hidden folder, and its own wider one to read, read what its maker couldn't).
+    #[test]
+    fn a_folder_hidden_stays_hidden_under_one_shown() {
+        if crate::sandbox::find_bwrap().is_none() {
+            eprintln!("not tried: this machine has no bwrap");
+            return;
+        }
+        let dir = test_dir("nested");
+        let sandbox = test_sandbox(&dir);
+        for (sub, file) in [("work/secret", "key"), ("work/open", "note")] {
+            std::fs::create_dir_all(dir.join(sub)).unwrap();
+            std::fs::write(dir.join(sub).join(file), "x").unwrap();
+        }
+        let s = |p: &std::path::Path| p.to_string_lossy().into_owned();
+        let work = dir.join("work");
+        let cfg = PtySpawnConfig {
+            argv: vec!["/bin/sh".into(), "-c".into(), format!("for f in {w}/secret/key {w}/open/note; do [ -e $f ] && echo \"sees ${{f##*/}}\"; done; echo checked; sleep 30", w = s(&work))],
+            cwd: PathBuf::from("/var/tmp"),
+            cols: 200,
+            rows: 20,
+            env: BTreeMap::new(),
+            env_strip: Vec::new(),
+            allow_sudo: false,
+            allow_token_pool: false,
+            path_acl: PathAcl { closed: vec![s(&work.join("secret"))], allow_read: vec![s(&work)], ..PathAcl::default() },
+            sandbox: Some(sandbox),
+            supervise: None,
+            run: 0,
+            personal: false,
+        };
+        let sess = PtyManager::new().spawn("t1".into(), "nested".into(), &cfg, None).expect("spawn pty");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut text = String::new();
+        while Instant::now() < deadline && !text.contains("checked") {
+            std::thread::sleep(Duration::from_millis(50));
+            text = sess.plain_text(20);
+        }
+        sess.terminate(Duration::from_millis(300));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(text.contains("sees note") && !text.contains("sees key"), "a folder hidden under one shown was seen, or the one shown wasn't:\n{text}");
+    }
+
+    fn test_dir(name: &str) -> PathBuf {
+        let dir = PathBuf::from(format!("/var/tmp/olo-armada-pty-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// A sandbox laid out as the daemon lays one out, in `dir`: a home, a runtime folder
+    /// and a state folder of its own.
+    fn test_sandbox(dir: &std::path::Path) -> crate::sandbox::Sandbox {
+        for sub in ["home/.ssh", "home/.local/state/daemon", "home/.local/bin", "run/olo-armada/r/a1", "run/olo-armada/e/a1", "ssh"] {
+            std::fs::create_dir_all(dir.join(sub)).unwrap();
+        }
+        crate::sandbox::Sandbox {
+            home: dir.join("home"),
+            runtime_root: dir.join("run"),
+            state: dir.join("home/.local/state/daemon"),
+            endpoints: Some(dir.join("run/olo-armada/e/a1")),
+            runtime: Some(dir.join("run/olo-armada/r/a1")),
+            ssh: Some(dir.join("ssh")),
+            ssh_copies: Some(dir.join("ssh-copies")),
+            ..Default::default()
+        }
+    }
+
+    /// What every sandbox is walled off from, as an agent in one would try it: the daemon's
+    /// state (its socket, the vault's key) even where the agent's policy binds the folder
+    /// holding it back in (the walls go up last); the account's runtime folder but for the
+    /// agent's own part of it; other processes (its own `/proc`); the host's `/tmp`; and a
+    /// file the daemon protects, which can be neither written nor renamed away with its
+    /// folder; and the account's login runtime folder, though the daemon's is elsewhere.
+    /// (Each of these was open to an agent: the state folder's socket made any agent the
+    /// operator, the runtime folder held every other agent's sockets, and the login one
+    /// the account's systemd, which runs what it's asked outside the sandbox.)
+    #[test]
+    fn a_sandbox_keeps_its_agent_from_the_daemon_and_the_others() {
+        if crate::sandbox::find_bwrap().is_none() {
+            eprintln!("not tried: this machine has no bwrap");
+            return;
+        }
+        let dir = test_dir("walls");
+        let mut sandbox = test_sandbox(&dir);
+        std::fs::write(sandbox.state.join("vault.key"), "secret").unwrap();
+        std::fs::write(sandbox.runtime_root.join("other-agent.sock"), "").unwrap();
+        std::fs::write(sandbox.runtime.as_ref().unwrap().join("mine"), "mine").unwrap();
+        let protected = sandbox.home.join(".local/bin/olo-armadad");
+        std::fs::write(&protected, "#!/bin/sh\n").unwrap();
+        // (What is in this account's own, where it has one: its systemd's folder, its bus.)
+        // SAFETY: `getuid()` has no preconditions.
+        let login = std::fs::read_dir(format!("/run/user/{}", unsafe { libc::getuid() })).ok().and_then(|mut d| d.next()).and_then(Result::ok).map(|e| e.path());
+        // (And links, as hosts have them: `oa`, as setting a host up makes it, and a
+        // `.config` kept in a dotfiles folder, with a folder the daemon protects in it.
+        // bwrap mounts onto no link: no agent started on a host set up.)
+        let oa = sandbox.home.join(".local/bin/oa");
+        std::os::unix::fs::symlink(&protected, &oa).unwrap();
+        std::fs::create_dir_all(sandbox.home.join("dotfiles/config/systemd")).unwrap();
+        std::os::unix::fs::symlink(sandbox.home.join("dotfiles/config"), sandbox.home.join(".config")).unwrap();
+        let units = sandbox.home.join(".config/systemd");
+        sandbox.protected = vec![protected.clone(), oa, units.clone()];
+        let s = |p: &std::path::Path| p.to_string_lossy().into_owned();
+        let script = format!(
+            "for f in {state}/vault.key {root}/other-agent.sock {own}/mine {login}; do [ -e $f ] && echo \"sees $f\"; done; \
+             echo procs=$(ls /proc | grep -c '^[0-9]'); \
+             echo tmpdev=$(stat -c %d /tmp); \
+             echo x >> {prot} 2>/dev/null && echo wrote-protected; \
+             mv {bin} {home}/.local/moved 2>/dev/null && echo moved-protected; \
+             mv {home}/.local/state {home}/.local/state-moved 2>/dev/null && echo moved-state; \
+             touch {units}/user.service 2>/dev/null && echo wrote-units; \
+             echo walls-checked; sleep 30",
+            state = s(&sandbox.state),
+            root = s(&sandbox.runtime_root),
+            own = s(sandbox.runtime.as_ref().unwrap()),
+            login = login.as_deref().map(s).unwrap_or_default(),
+            prot = s(&protected),
+            bin = s(&sandbox.home.join(".local/bin")),
+            home = s(&sandbox.home),
+            units = s(&units),
+        );
+        let cfg = PtySpawnConfig {
+            argv: vec!["/bin/sh".into(), "-c".into(), script],
+            cwd: PathBuf::from("/var/tmp"),
+            cols: 200,
+            rows: 40,
+            env: BTreeMap::new(),
+            env_strip: Vec::new(),
+            allow_sudo: false,
+            allow_token_pool: false,
+            // (A policy that binds back the folder the daemon's state is in, and the whole
+            // host read-only: the host's `/proc` came back with it.)
+            path_acl: PathAcl { read_only: vec!["/".into()], allow_write: vec![s(&sandbox.home.join(".local"))], ..PathAcl::default() },
+            sandbox: Some(sandbox),
+            supervise: None,
+            run: 0,
+            personal: false,
+        };
+        let sess = PtyManager::new().spawn("t1".into(), "walls".into(), &cfg, None).expect("spawn pty");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut text = String::new();
+        while Instant::now() < deadline && !text.contains("walls-checked") {
+            std::thread::sleep(Duration::from_millis(50));
+            text = sess.plain_text(40);
+        }
+        sess.terminate(Duration::from_millis(300));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(text.contains("walls-checked"), "the sandbox didn't start:\n{text}");
+        let seen: Vec<&str> = text.lines().filter(|l| l.starts_with("sees ")).collect();
+        assert_eq!(seen.len(), 1, "it saw what it shouldn't, or not its own runtime folder: {seen:?}\n{text}");
+        assert!(seen[0].ends_with("/mine"), "{seen:?}");
+        let procs: usize = text.lines().find_map(|l| l.strip_prefix("procs=")).and_then(|n| n.trim().parse().ok()).unwrap_or(999);
+        assert!(procs <= 6, "it sees processes outside its sandbox ({procs}):\n{text}");
+        // (Its `/tmp` a file system of its own, not the host's: told by the device, so the
+        // test leaves nothing in the host's.)
+        let tmp_dev: Option<u64> = text.lines().find_map(|l| l.strip_prefix("tmpdev=")).and_then(|n| n.trim().parse().ok());
+        assert!(tmp_dev.is_some() && tmp_dev != Some(std::os::unix::fs::MetadataExt::dev(&std::fs::metadata("/tmp").unwrap())), "it shares the host's /tmp ({tmp_dev:?}):\n{text}");
+        assert!(!text.contains("wrote-protected") && !text.contains("moved-protected") && !text.contains("wrote-units"), "a protected file was changed:\n{text}");
+        assert!(!text.contains("moved-state"), "the folder above the daemon's state was moved, for the next sandbox to see it where it went:\n{text}");
     }
 }

@@ -66,26 +66,58 @@ struct PaneChromeLayout {
     /// TabView's top strip (`tile-h-third`, `pane_h < 226 && pane_w >= 640`).
     compact_inline_tabs: bool,
     wrap_buttons: bool,
+    /// The Live well alone, the whole pane: no header, no tabs ([`LIVE_ONLY_H`]).
+    live_only: bool,
 }
 
-fn plan_pane_chrome(pane_w: f32, pane_h: f32, is_live_running: bool) -> PaneChromeLayout {
+/// Below this high, or [`LIVE_ONLY_W`] wide, a pane showing a running screen live is that
+/// screen and nothing else, where its host asks ([`ScreenPane::set_live_only_when_cramped`]):
+/// its header and tabs left it a strip (in Agent Armada, 6 points under Fill Password…'s
+/// sheet in a short window), or, beside it, read "…" four times over a screen a third of the
+/// pane's width. What they would have said is that host's to say: the sheet beside or over
+/// it names the screen. (For every host, it took Take Control from a short wide pane, which
+/// has room for it on its tabs' strip, and the tabs from a narrow one with nothing beside.)
+const LIVE_ONLY_H: f32 = 160.0;
+/// See [`LIVE_ONLY_H`]: narrower than its four tabs' labels and its header's buttons.
+const LIVE_ONLY_W: f32 = 300.0;
+
+fn plan_pane_chrome(pane_w: f32, pane_h: f32, is_live_running: bool, live_only_when_cramped: bool) -> PaneChromeLayout {
+    if is_live_running && live_only_when_cramped && (pane_h < LIVE_ONLY_H || pane_w < LIVE_ONLY_W) {
+        return PaneChromeLayout { outer_py: 0.0, outer_gap: 0.0, hide_subtitle: true, hide_footer_caption: true, compact_inline_tabs: false, wrap_buttons: false, live_only: true };
+    }
     // 1. Very short horizontal tile (e.g. `tile-h-third`, ~175–210 pt pane height):
     //    when wide enough (`>= 640 pt`), merge title, compact status, and controls
     //    right onto the TabView's top strip and use uniform 6 pt margins around the
     //    Live well so the preview gets nearly double the area (Opus #7 / Neon-look #12).
     if is_live_running && pane_h < 226.0 {
-        return PaneChromeLayout { outer_py: 6.0, outer_gap: 6.0, hide_subtitle: true, hide_footer_caption: true, compact_inline_tabs: pane_w >= 640.0, wrap_buttons: false };
+        return PaneChromeLayout { outer_py: 6.0, outer_gap: 6.0, hide_subtitle: true, hide_footer_caption: true, compact_inline_tabs: pane_w >= 640.0, wrap_buttons: false, live_only: false };
     }
     // 2. Tight height (~226..262 pt): hide subtitle to keep Live well generous.
     if is_live_running && pane_h < 262.0 {
-        return PaneChromeLayout { outer_py: 8.0, outer_gap: 8.0, hide_subtitle: true, hide_footer_caption: false, compact_inline_tabs: false, wrap_buttons: false };
+        return PaneChromeLayout { outer_py: 8.0, outer_gap: 8.0, hide_subtitle: true, hide_footer_caption: false, compact_inline_tabs: false, wrap_buttons: false, live_only: false };
     }
     // 3. Moderate height (e.g. `tile-h-half`, ~275 pt): full header + footer,
     //    slightly tighter vertical rhythm so the well stays generous.
     let outer_py = if pane_h < 320.0 { 10.0 } else { m::WINDOW_INSET };
     let outer_gap = if pane_h < 320.0 { 8.0 } else { m::SPACING };
     let wrap_buttons = pane_w < NARROW_HEADER_WRAP_W;
-    PaneChromeLayout { outer_py, outer_gap, hide_subtitle: false, hide_footer_caption: false, compact_inline_tabs: false, wrap_buttons }
+    PaneChromeLayout { outer_py, outer_gap, hide_subtitle: false, hide_footer_caption: false, compact_inline_tabs: false, wrap_buttons, live_only: false }
+}
+
+/// A compact status as room allows (`fits`): where it can't all be said, a part of it whole,
+/// whose screen it is (the green dot saying it runs), else that it runs. ("Running · lead’s
+/// scre…" was cut mid-word, under the header and on the tabs' strip of a horizontal third.)
+/// None where no whole part fits: the dot alone says it runs. ("Running" left where it
+/// didn't fit was cut to "Runn…".)
+fn status_said_whole(label: &str, tone: CompactStatusTone, fits: impl Fn(&str) -> bool) -> Option<String> {
+    if tone != CompactStatusTone::Running || fits(label) {
+        return Some(label.to_owned());
+    }
+    match label.split_once(" · ") {
+        Some((_, whose)) if fits(whose) => Some(whose.to_owned()),
+        Some((state, _)) if fits(state) => Some(state.to_owned()),
+        _ => None,
+    }
 }
 
 /// Shared header bar layout used by both [`ScreenPane::header`] and host
@@ -1001,6 +1033,8 @@ impl PaneState {
                 Some(loc) => format!("Running {loc}"),
                 None => "Running".to_owned(),
             });
+            // (Said as whose it is: "· lead ·" left a reader to guess what the word was.)
+            parts.extend(info.owner.as_ref().map(|owner| format!("{owner}’s screen")));
             // (The later of the two: a screen stopped and started again has a start its
             // history, read before then, doesn't hold yet. A host's screen said "up 6
             // min" a minute after it was started again: Agent Armada, 2026-12-04.)
@@ -1022,6 +1056,7 @@ impl PaneState {
                 Some(loc) => format!("{state_word} {loc}"),
                 None => state_word.to_owned(),
             });
+            parts.extend(info.owner.as_ref().map(|owner| format!("{owner}’s screen")));
         }
         if action_count > 0 {
             parts.push(format!("{} action{}", style::thousands(action_count), if action_count == 1 { "" } else { "s" }));
@@ -1250,7 +1285,7 @@ pub enum PaneMsg {
         conn_gen: u64,
         message: String,
     },
-    Started(ScreenId, Result<ScreenInfo, String>),
+    Started(ScreenId, Box<Result<ScreenInfo, String>>),
     Stopped(ScreenId, Arc<dyn ScreenSource>, Option<u64>, Result<(), String>),
     Cleared(ScreenId, Arc<dyn ScreenSource>, Result<(), String>),
     Renamed(ScreenId, Arc<dyn ScreenSource>, u64, Option<String>, Result<(), String>),
@@ -1376,6 +1411,9 @@ pub struct ScreenPane {
     /// breadcrumb strip (`tile-v-third`), so the pane header omits its action
     /// button row to save ~32 pt height and give the title/subtitle full width (Opus #3).
     hide_header_actions: bool,
+    /// Whether a running screen on the Live tab is shown alone in a cramped pane: the
+    /// host's to ask, where something of its own names the screen ([`LIVE_ONLY_H`]).
+    live_only_when_cramped: bool,
     /// Whether the header subtitle includes `· W × H` (`true` for standalone
     /// Agent Screens; `false` when embedded in Rex which displays size + zoom
     /// in its status bar — Opus Minor).
@@ -1435,6 +1473,7 @@ impl ScreenPane {
             live_scale_cb: None,
             source_binding_gen: 0,
             hide_header_actions: false,
+            live_only_when_cramped: false,
             show_header_size: true,
             watching: None,
             pending_live: Arc::new(Mutex::new(None)),
@@ -1485,6 +1524,17 @@ impl ScreenPane {
     pub fn set_hide_header_actions(&mut self, hide: bool, cx: &mut Cx<Self>) {
         if self.hide_header_actions != hide {
             self.hide_header_actions = hide;
+            cx.invalidate();
+        }
+    }
+
+    /// Show a running screen on the Live tab alone, with no header and no tabs, while the
+    /// pane is under [`LIVE_ONLY_H`] high or [`LIVE_ONLY_W`] wide: for a host that names the
+    /// screen itself meanwhile (Agent Armada, while Fill Password…'s sheet is open beside or
+    /// under it). Off, as it is unless asked, a cramped pane keeps what it can of them.
+    pub fn set_live_only_when_cramped(&mut self, live_only: bool, cx: &mut Cx<Self>) {
+        if self.live_only_when_cramped != live_only {
+            self.live_only_when_cramped = live_only;
             cx.invalidate();
         }
     }
@@ -1656,7 +1706,7 @@ impl ScreenPane {
             }
         }
         if let (Some(pane_w), Some(pane_h)) = (self.width, self.height) {
-            return analytical_live_fit_scale(pane_w, pane_h, self.hide_header_actions, sw as f32, sh as f32);
+            return analytical_live_fit_scale(pane_w, pane_h, self.hide_header_actions, self.live_only_when_cramped, sw as f32, sh as f32);
         }
         None
     }
@@ -2032,7 +2082,7 @@ impl ScreenPane {
         let orig_id = source.id().clone();
         self.state.set_busy(true);
         let me = self.me.clone();
-        std::thread::spawn(move || me.send(PaneMsg::Started(orig_id, source.start())));
+        std::thread::spawn(move || me.send(PaneMsg::Started(orig_id, Box::new(source.start()))));
         cx.invalidate();
     }
 
@@ -2595,9 +2645,12 @@ impl ScreenPane {
             ScreenLocation::Local => None,
         };
         let state_word = if info.is_running() { "Running" } else { "Stopped" };
-        let label = match loc {
-            Some(h) => format!("{state_word} · {h}"),
-            None => state_word.to_owned(),
+        // (Whose it is, where that is said, as the full header says it: the host is its
+        // window's heading's to say. "Running · lead" didn't say "lead" was a name.)
+        let label = match (&info.owner, loc) {
+            (Some(owner), _) => format!("{state_word} · {owner}’s screen"),
+            (None, Some(h)) => format!("{state_word} · {h}"),
+            (None, None) => state_word.to_owned(),
         };
         (label, if info.is_running() { CompactStatusTone::Running } else { CompactStatusTone::Muted })
     }
@@ -2654,7 +2707,9 @@ impl ScreenPane {
 
             let sx = t.right() + px(10.0);
             let sroom = (r.right() - sx).max(px(0.0));
-            if sroom >= px(48.0) && !status_label.is_empty() {
+            // (Its dot wherever there is room for that: under 48 points, the status went
+            // altogether, and with it what an agent reads of it.)
+            if sroom >= px(13.0) && !status_label.is_empty() {
                 let dot_center = point(sx + px(4.0), r.center().y);
                 let (dot_color, text_ink, weight) = match status_tone {
                     CompactStatusTone::Running => (Some(c(p.success)), style::secondary_text(&p), FontWeight::NORMAL),
@@ -2675,9 +2730,16 @@ impl ScreenPane {
                     sx + px(13.0)
                 };
                 let text_room = (r.right() - text_x).max(px(0.0));
-                if text_room >= px(24.0) {
-                    let st_r = style::label_on_baseline_fit(g, text_x, baseline, style::Align::Left, status_label.clone(), style::SMALL_SIZE, style::ui_font(weight), text_ink, text_room);
-                    agent::record(g, agent::Node::label(status_label.clone(), st_r));
+                let fits = |t: &str| style::text_width(t.to_owned(), style::SMALL_SIZE, style::ui_font(weight)) <= text_room;
+                match if text_room >= px(24.0) { status_said_whole(&status_label, status_tone, fits) } else { None } {
+                    // (Said whole to an agent where a part of it is drawn: "lead’s screen"
+                    // alone lost what the dot says, that it runs.)
+                    Some(label) => {
+                        let st_r = style::label_on_baseline_fit(g, text_x, baseline, style::Align::Left, SharedString::from(label), style::SMALL_SIZE, style::ui_font(weight), text_ink, text_room);
+                        agent::record(g, agent::Node::label(status_label.clone(), st_r));
+                    }
+                    // (Drawn as its dot alone, said whole to an agent.)
+                    None => agent::record(g, agent::Node::label(status_label.clone(), Bounds { origin: point(sx, r.top()), size: size(px(13.0), r.size.height) })),
                 }
             }
         })
@@ -2743,7 +2805,7 @@ impl ScreenPane {
                 {
                     let sx = t.right() + px(10.0);
                     let sroom = (r.right() - sx).max(px(0.0));
-                    if sroom >= px(48.0) {
+                    if sroom >= px(13.0) {
                         let dot_center = point(sx + px(4.0), r.center().y);
                         let (dc, ink, weight) = match tone {
                             CompactStatusTone::Running => (Some(c(p.success)), style::secondary_text(&p), FontWeight::NORMAL),
@@ -2761,9 +2823,14 @@ impl ScreenPane {
                         }
                         let text_x = sx + px(13.0);
                         let text_room = (r.right() - text_x).max(px(0.0));
-                        if text_room >= px(24.0) {
-                            let st_r = style::label_fit(g, text_x, r.center().y, style::Align::Left, label.clone(), style::SMALL_SIZE, style::ui_font(weight), ink, text_room);
-                            agent::record(g, agent::Node::label(label.clone(), st_r));
+                        let fits = |t: &str| style::text_width(t.to_owned(), style::SMALL_SIZE, style::ui_font(weight)) <= text_room;
+                        match if text_room >= px(24.0) { status_said_whole(label, tone, fits) } else { None } {
+                            Some(said) => {
+                                let st_r = style::label_fit(g, text_x, r.center().y, style::Align::Left, said, style::SMALL_SIZE, style::ui_font(weight), ink, text_room);
+                                agent::record(g, agent::Node::label(label.clone(), st_r));
+                            }
+                            // (Drawn as its dot alone, said whole to an agent.)
+                            None => agent::record(g, agent::Node::label(label.clone(), Bounds { origin: point(sx, r.top()), size: size(px(13.0), r.size.height) })),
                         }
                     }
                 }
@@ -3480,7 +3547,7 @@ impl ScreenPane {
                     Err(e) => self.alert(&format!("The windows couldn't be moved: {e}"), cx),
                 }
             }
-            PaneMsg::Started(orig_id, r) => match r {
+            PaneMsg::Started(orig_id, r) => match *r {
                 Ok(info) => {
                     self.state.on_started_reply(&orig_id, Some(info.clone()));
                     cx.emit(ScreenPaneEvent::Started(info));
@@ -3551,7 +3618,7 @@ impl View for ScreenPane {
         let pane_w = self.width.unwrap_or_else(|| f32::from(cx.viewport_size().width));
         let pane_h = self.height.unwrap_or_else(|| f32::from(cx.viewport_size().height));
         let shown = self.state.shown_tab();
-        let layout = plan_pane_chrome(pane_w, pane_h, running && shown == Tab::Live);
+        let layout = plan_pane_chrome(pane_w, pane_h, running && shown == Tab::Live, self.live_only_when_cramped);
         // The tab's area: inside the pane's inset, then the tab view's.
         let area_w = (pane_w - 4.0 * m::WINDOW_INSET).max(120.0);
         if let Some(replay) = &self.replay {
@@ -3597,11 +3664,17 @@ impl View for ScreenPane {
                         });
                         shares.element()
                     }
-                    PasswordsMode::Unavailable(reason) => shares::unavailable_view(reason.clone()),
+                    // (Short where the pane leaves its tab less than the view's ~140 pt with
+                    // its icon: the pane's head and tabs take ~100.)
+                    PasswordsMode::Unavailable(reason) => shares::unavailable_view(reason.clone(), None, pane_h < 260.0),
+                    PasswordsMode::Elsewhere { title, detail } => shares::unavailable_view(title.clone(), Some(detail.clone()), pane_h < 260.0),
                 },
                 (_, None) => div().into_any_element(),
             }
         };
+        if layout.live_only && shown == Tab::Live {
+            return div().size_full().child(content).into_any_element();
+        }
         let tab_count = tabs.len();
         let tab_view = TabView::new("screen-tabs", labels, i).on_select(cx.listener(move |p: &mut ScreenPane, i: &usize, cx| {
             if let Some(tab) = tabs.get(*i) {
@@ -3738,14 +3811,25 @@ fn truncate_command_clean(g: &mut Painter, cmd: &str, font_size: f32, font: &olo
 /// matching [`ScreenPane::body`], [`TabView`], and [`PictureWell::paint`] so
 /// host status bars report the exact zoom percentage on the same frame after
 /// any window resize or tile change (Opus #1 / Neon-look #1).
-fn analytical_live_fit_scale(pane_w: f32, pane_h: f32, hide_header_actions: bool, sw: f32, sh: f32) -> Option<f32> {
+/// The scale a pane of `pane_w` × `pane_h` points draws a running screen of `screen_w` ×
+/// `screen_h` at on its Live tab, its header's buttons shown: for a host weighing one layout
+/// of its own against another by the screen each leaves (Agent Armada's fill sheet, beside
+/// the screen or under it). `live_only_when_cramped` as the host would set it
+/// ([`ScreenPane::set_live_only_when_cramped`]).
+pub fn fit_scale_in(pane_w: f32, pane_h: f32, live_only_when_cramped: bool, screen_w: f32, screen_h: f32) -> Option<f32> {
+    analytical_live_fit_scale(pane_w, pane_h, false, live_only_when_cramped, screen_w, screen_h)
+}
+
+fn analytical_live_fit_scale(pane_w: f32, pane_h: f32, hide_header_actions: bool, live_only_when_cramped: bool, sw: f32, sh: f32) -> Option<f32> {
     if pane_w <= 0.0 || pane_h <= 0.0 || sw <= 0.0 || sh <= 0.0 {
         return None;
     }
-    let layout = plan_pane_chrome(pane_w, pane_h, true);
+    let layout = plan_pane_chrome(pane_w, pane_h, true, live_only_when_cramped);
     let tab_h = olo_kit::widgets::TAB_HEIGHT;
     let frame_pts = 2.0_f32;
-    let (well_w, well_h) = if layout.compact_inline_tabs {
+    let (well_w, well_h) = if layout.live_only {
+        (pane_w, pane_h)
+    } else if layout.compact_inline_tabs {
         let tab_outer_w = (pane_w - 2.0 * m::WINDOW_INSET).max(1.0);
         let tab_outer_h = (pane_h - 12.0).max(1.0);
         let w = (tab_outer_w - 2.0 * frame_pts - 2.0 * COMPACT_WELL_PAD).max(1.0);
@@ -3849,6 +3933,7 @@ mod tests {
                 disconnected_at_ms: None,
                 actions: None,
                 controlled: false,
+                owner: None,
                 capabilities: PaneCapabilities::local(name),
             };
             Arc::new(MockSource { id, info: Mutex::new(info), log: Arc::default(), allow_clipboard: true })
@@ -3871,6 +3956,7 @@ mod tests {
                 disconnected_at_ms: None,
                 actions: None,
                 controlled: false,
+                owner: None,
                 capabilities: caps,
             };
             Arc::new(MockSource { id, info: Mutex::new(info), log: Arc::default(), allow_clipboard: false })
@@ -4008,6 +4094,19 @@ mod tests {
         assert_eq!(pane.should_watch_live(), None);
         let ms = pane.menu_state(true, true, false, false, true, false);
         assert!(!ms.running && ms.can_clear && !ms.can_control && ms.can_export && ms.can_screenshot);
+    }
+
+    #[test]
+    fn an_agents_screen_says_whose_it_is() {
+        // (Olo Agent Armada's narrow window drops its list of screens, which said whose
+        // each is: the header named only the host, which its heading names too.)
+        let source = MockSource::remote_running("h1", "build-box", "web", true, None);
+        let mut info = source.info();
+        info.owner = Some("lead".into());
+        let mut pane = PaneState::new(Tab::Live);
+        pane.set_source(Some(source));
+        pane.update_info(info);
+        assert_eq!(pane.header_subtitle(3, None, None, 10_000), "Running on build-box · lead’s screen · up 9 s · 3 actions · 1280 × 800");
     }
 
     #[test]
@@ -4683,7 +4782,7 @@ mod tests {
     fn opus_r2_short_narrow_chrome_plan_analytical_zoom_and_strict_stop() {
         // Short horizontal third (`tile-h-third`: 1240 x 210 pt pane): merges title/status/controls
         // onto TabView's top strip with uniform 6 pt well margins (Opus #7).
-        let h_third = plan_pane_chrome(1240.0, 210.0, true);
+        let h_third = plan_pane_chrome(1240.0, 210.0, true, false);
         assert!(h_third.hide_subtitle);
         assert!(h_third.hide_footer_caption);
         assert!(h_third.compact_inline_tabs);
@@ -4692,29 +4791,43 @@ mod tests {
         assert!(well_h_third >= 130.0, "tile-h-third Live well should be >= 130 pt, got {well_h_third}");
 
         // Horizontal half (`tile-h-half`: 1000 x 275 pt pane): keeps full header & footer.
-        let h_half = plan_pane_chrome(1000.0, 275.0, true);
+        let h_half = plan_pane_chrome(1000.0, 275.0, true, false);
         assert!(!h_half.hide_subtitle);
         assert!(!h_half.hide_footer_caption);
         assert!(!h_half.compact_inline_tabs);
         assert!(!h_half.wrap_buttons);
 
         // Quarter tile (`640 x 400`): single header row (`[Take Screenshot…] [Screen ▾]`), no wrap.
-        let quarter = plan_pane_chrome(640.0, 400.0, true);
+        let quarter = plan_pane_chrome(640.0, 400.0, true, false);
         assert!(!quarter.wrap_buttons);
 
         // Narrow vertical third (`tile-v-third`: 426 x 700 pt pane): wraps buttons unless host hides them.
-        let v_third = plan_pane_chrome(426.0, 700.0, true);
+        let v_third = plan_pane_chrome(426.0, 700.0, true, false);
         assert!(!v_third.hide_subtitle);
         assert!(!v_third.hide_footer_caption);
         assert!(v_third.wrap_buttons);
 
         // Opus #1 / Neon-look #1: analytical zoom scale tracks tile dimensions immediately.
-        let s_full = analytical_live_fit_scale(960.0, 620.0, false, 1440.0, 900.0).unwrap();
-        let s_vhalf = analytical_live_fit_scale(640.0, 620.0, false, 1440.0, 900.0).unwrap();
-        let s_vthird = analytical_live_fit_scale(426.0, 620.0, true, 1440.0, 900.0).unwrap();
-        let s_hhalf = analytical_live_fit_scale(1000.0, 275.0, false, 1440.0, 900.0).unwrap();
+        let s_full = analytical_live_fit_scale(960.0, 620.0, false, false, 1440.0, 900.0).unwrap();
+        let s_vhalf = analytical_live_fit_scale(640.0, 620.0, false, false, 1440.0, 900.0).unwrap();
+        let s_vthird = analytical_live_fit_scale(426.0, 620.0, true, false, 1440.0, 900.0).unwrap();
+        let s_hhalf = analytical_live_fit_scale(1000.0, 275.0, false, false, 1440.0, 900.0).unwrap();
         assert!(s_full > s_vhalf && s_vhalf > s_vthird, "narrower tiles must decrease zoom scale: full={s_full} vhalf={s_vhalf} vthird={s_vthird}");
         assert!(s_hhalf < s_full, "shorter h-half tile must shrink zoom scale: hhalf={s_hhalf} full={s_full}");
+        // A pane too short for its header and tabs (110 pt, under a sheet of its host's in a
+        // short window) draws the screen nearly its whole height: with them, a strip.
+        let short = fit_scale_in(500.0, 110.0, true, 1280.0, 800.0).unwrap();
+        assert!(short * 800.0 >= 90.0, "a short pane drew its screen {} pt high", short * 800.0);
+        // And one too narrow for its tabs and header (234 pt, beside that sheet) shows the
+        // screen alone: with them, its four tabs were cut to "…" and its header ran over.
+        assert!(plan_pane_chrome(234.0, 200.0, true, true).live_only, "a pane too narrow for its tabs kept them");
+        assert!(!plan_pane_chrome(234.0, 200.0, false, true).live_only, "a pane showing no running screen lost its tabs");
+        assert!(!plan_pane_chrome(LIVE_ONLY_W, 200.0, true, true).live_only, "a pane wide enough for its tabs lost them");
+        // Only where its host asks: a short wide pane (Armada's horizontal third) keeps Take
+        // Control and its tabs on the tabs' strip, and a narrow one its tabs.
+        let short_wide = plan_pane_chrome(1000.0, 140.0, true, false);
+        assert!(!short_wide.live_only && short_wide.compact_inline_tabs, "a short wide pane lost Take Control and its tabs to a host that didn't ask");
+        assert!(!plan_pane_chrome(234.0, 400.0, true, false).live_only, "a narrow pane lost its tabs to a host that didn't ask");
 
         // Astra #6 / Neon #2: strict Stop expectations fail closed when local history is unreadable/unverified.
         assert!(capture_stop_expectations_strict(true, Some(1000), None, None, None, false).is_err());

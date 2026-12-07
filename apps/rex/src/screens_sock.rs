@@ -8194,6 +8194,7 @@ mod tests {
             disconnected_at_ms: None,
             actions: Some(3),
             controlled: false,
+            owner: None,
             capabilities: olo_screen_pane::PaneCapabilities::remote_default(),
         };
         let src = Arc::new(olo_screen_pane::StreamScreenSource::with_host_cache(info, pane_opener, Arc::new(olo_screen_pane::HostProtocolCache::new())));
@@ -8246,6 +8247,7 @@ mod tests {
             disconnected_at_ms: None,
             actions: Some(3),
             controlled: false,
+            owner: None,
             capabilities: olo_screen_pane::PaneCapabilities::remote_default(),
         };
         let src = Arc::new(olo_screen_pane::StreamScreenSource::with_host_cache(info, pane_opener, Arc::new(olo_screen_pane::HostProtocolCache::fixed(full_caps))));

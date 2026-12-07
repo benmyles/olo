@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use olo_armada_proto::{AuthLevel, QUIC_ALPN, RpcEnvelope, RpcReply, UserIdentity, new_id};
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 
 use crate::server::{unix_rpc, unix_subscribe_push};
 
@@ -29,14 +29,26 @@ use crate::server::{unix_rpc, unix_subscribe_push};
 pub fn run_quic_bridge(sock_path: PathBuf, user_handle: String, user_email: String, display_name: String, key_fingerprint: Option<String>, bind_addr_opt: Option<String>) -> Result<(), String> {
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().worker_threads(4).build().map_err(|e| e.to_string())?;
 
-    rt.block_on(async move {
+    let served = rt.block_on(async move {
         let cert = olo_pqc::tls::generate_mldsa87_self_signed("olo-armadad").map_err(|e| format!("ML-DSA-87 cert error: {e}"))?;
         let sha384_hex = cert.sha384_hex.clone();
         let server_cfg = build_quic_server_config(&cert)?;
 
         let bind_str = bind_addr_opt.or_else(|| std::env::var("OLO_ARMADA_QUIC_BIND").ok().filter(|s| !s.trim().is_empty())).unwrap_or_else(|| format!("{}:0", Ipv4Addr::LOCALHOST));
         let bind_addr: SocketAddr = bind_str.parse().map_err(|e| format!("invalid QUIC bind address `{bind_str}`: {e}"))?;
-        let endpoint = quinn::Endpoint::server(server_cfg, bind_addr).map_err(|e| format!("bind QUIC UDP socket on {bind_addr}: {e}"))?;
+        // (A port the host fixed may still be held a moment by the bridge of a connection
+        // just ended, which ends as its SSH channel closes: a reconnecting app found it
+        // "already in use" and fell back to SSH.)
+        let held_until = std::time::Instant::now() + Duration::from_secs(3);
+        let endpoint = loop {
+            match quinn::Endpoint::server(server_cfg.clone(), bind_addr) {
+                Ok(endpoint) => break endpoint,
+                Err(e) if e.kind() == std::io::ErrorKind::AddrInUse && bind_addr.port() != 0 && std::time::Instant::now() < held_until => {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+                Err(e) => return Err(format!("bind QUIC UDP socket on {bind_addr}: {e}")),
+            }
+        };
         let local_addr = endpoint.local_addr().map_err(|e| e.to_string())?;
         let port = local_addr.port();
         let token = format!("{}{}", new_id().replace('-', ""), new_id().replace('-', ""));
@@ -60,6 +72,29 @@ pub fn run_quic_bridge(sock_path: PathBuf, user_handle: String, user_email: Stri
         });
         println!("{ready}");
 
+        // (Its SSH channel is the app's: closed, the app gone or given up on this way in,
+        // the bridge ends with it at once and its port is free. It served on till QUIC
+        // gave up, a minute, holding the port: a host whose QUIC port is fixed took no
+        // other connection by QUIC meanwhile.)
+        let channel_closed = async {
+            let mut input = tokio::io::stdin();
+            let mut buf = [0u8; 256];
+            while tokio::io::AsyncReadExt::read(&mut input, &mut buf).await.is_ok_and(|n| n > 0) {}
+        };
+        tokio::select! {
+            served = serve(endpoint, token, identity, sock_path) => served,
+            () = channel_closed => Ok(()),
+        }
+    });
+    // (Nothing left waited on: what a request it was answering does is the daemon's.)
+    rt.shutdown_timeout(Duration::from_millis(500));
+    served
+}
+
+/// The QUIC connection the app makes to `endpoint`, its requests passed to the daemon at
+/// `sock_path` as `identity`'s, each stream opened with `token`.
+async fn serve(endpoint: quinn::Endpoint, token: String, identity: UserIdentity, sock_path: PathBuf) -> Result<(), String> {
+    {
         // Wait up to 30 seconds for the first client connection, then serve until disconnected.
         let incoming = tokio::time::timeout(Duration::from_secs(30), endpoint.accept())
             .await
@@ -77,7 +112,10 @@ pub fn run_quic_bridge(sock_path: PathBuf, user_handle: String, user_email: Stri
             tokio::spawn(async move {
                 let mut reader = BufReader::new(recv);
                 let mut header = String::new();
-                if reader.read_line(&mut header).await.unwrap_or(0) == 0 {
+                // (Who is asking, said at once and in a line of a header's length: before the
+                // token was checked, a line that never ended grew the bridge with what came.)
+                if !matches!(tokio::time::timeout(AUTH_WAIT, bounded_line(&mut reader, MAX_HEADER, &mut header)).await, Ok(Some(()))) {
+                    let _ = send.finish();
                     return;
                 }
                 let h = header.trim();
@@ -88,6 +126,33 @@ pub fn run_quic_bridge(sock_path: PathBuf, user_handle: String, user_email: Stri
                     if tok != expected_tok {
                         let _ = send.write_all(b"{\"ok\":false,\"error\":\"unauthorized\"}\n").await;
                         let _ = send.finish();
+                        return;
+                    }
+                    // (The app run's keys channel: the daemon's lines out, its answers in.)
+                    if mode == "KEYS" {
+                        let writer = parts.next().unwrap_or("").to_owned();
+                        if !olo_armada_proto::keys::writer_ok(&writer) {
+                            let _ = send.finish();
+                            return;
+                        }
+                        let Ok(mut daemon) = tokio::net::UnixStream::connect(&sock).await else {
+                            let _ = send.finish();
+                            return;
+                        };
+                        if daemon.write_all(format!("{} {writer}\n", olo_armada_proto::keys::KEYS_HEADER).as_bytes()).await.is_err() {
+                            return;
+                        }
+                        let (mut from_daemon, mut to_daemon) = daemon.into_split();
+                        let mut from_app = reader;
+                        let inward = async {
+                            let _ = tokio::io::copy(&mut from_app, &mut to_daemon).await;
+                            let _ = to_daemon.shutdown().await;
+                        };
+                        let outward = async {
+                            let _ = tokio::io::copy(&mut from_daemon, &mut send).await;
+                            let _ = send.finish();
+                        };
+                        tokio::join!(inward, outward);
                         return;
                     }
                     if mode == "PUSH" {
@@ -118,7 +183,7 @@ pub fn run_quic_bridge(sock_path: PathBuf, user_handle: String, user_email: Stri
                 }
 
                 let mut line = String::new();
-                while reader.read_line(&mut line).await.unwrap_or(0) > 0 {
+                while bounded_line(&mut reader, olo_armada_core::endpoints::MAX_REQUEST_LINE as u64, &mut line).await.is_some() {
                     let trimmed = line.trim();
                     if !trimmed.is_empty() {
                         let reply = match serde_json::from_str::<RpcEnvelope>(trimmed) {
@@ -142,7 +207,19 @@ pub fn run_quic_bridge(sock_path: PathBuf, user_handle: String, user_email: Stri
             });
         }
         Ok(())
-    })
+    }
+}
+
+/// The longest header a stream may begin with, and how long it has to say it.
+const MAX_HEADER: u64 = 4096;
+const AUTH_WAIT: Duration = Duration::from_secs(10);
+
+/// The next line of `reader` into `out`, of at most `max` bytes with its end: None at the
+/// end, on an error, or where it is longer.
+async fn bounded_line<R: tokio::io::AsyncBufRead + Unpin>(reader: &mut R, max: u64, out: &mut String) -> Option<()> {
+    out.clear();
+    let n = (&mut *reader).take(max).read_line(out).await.ok()?;
+    (n > 0 && (out.ends_with('\n') || (n as u64) < max)).then_some(())
 }
 
 fn build_quic_server_config(cert: &olo_pqc::tls::MlDsa87Cert) -> Result<quinn::ServerConfig, String> {

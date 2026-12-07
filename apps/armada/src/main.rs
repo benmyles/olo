@@ -14,6 +14,7 @@ mod fleet;
 mod host_dialog;
 mod host_setup;
 mod host_wizard;
+mod keys_channel;
 mod launch_lead_dialog;
 mod pins;
 mod provider_login_dialog;
@@ -39,7 +40,7 @@ use olo_kit::{
     WindowOptions, canvas, div, fill, icons, metrics as m, open_window, point, px, size, style, theme,
     widgets::{
         ArrowButton, Button, Cell, CheckBox, Column, ColumnListView, Front, Light, ListModel, MenuField, Panes, SidePane, StringView, TabView, TextControl, TextField, TextFieldEvent, button_row,
-        level_bar, light, side_divider_within,
+        divider_for, level_bar, light, side_divider_within,
     },
 };
 use olo_theme::{Rgba, ThemeMode};
@@ -120,17 +121,21 @@ enum ConfirmAction {
     RemoveVaultItem {
         item_id: String,
         title: String,
-        grant_count: usize,
+        /// What the question says of it ([`crate::vault_tab::removal_said`]).
+        said: String,
     },
     RevokeVaultGrant {
         grant_id: String,
         item_title: String,
         grantee: String,
+        /// Which of the agent's shares of the item it is, where it has more than one.
+        which: Option<String>,
+        item_id: String,
+        /// The share gives the item's key, which the agent's SSH agent offers.
+        key: bool,
     },
     /// A stopped screen and everything it kept, to the host's Trash.
-    DeleteScreen {
-        name: String,
-    },
+    DeleteScreen { name: String },
 }
 
 #[derive(Clone)]
@@ -153,11 +158,16 @@ enum Msg {
     ProviderAuthUpdated(CliKind, AgyAuthStatus),
     SetProviderPool(CliKind, bool),
     OpenLaunchLeadDialog,
-    LeadLaunched(Box<AgentView>),
+    /// A lead launched on a connection (taken only while it is still the app's).
+    LeadLaunched(std::sync::Weak<ArmadaConn>, Box<AgentView>),
     /// A terminal on the host, in the folder given (the tree's, or the account's home).
     NewTerminal(Option<String>),
+    /// A folder chosen for a new terminal, with the connection and the tree it was chosen
+    /// in: by then another host's, a terminal opened there, in a folder of the same name.
+    NewTerminalIn(std::sync::Weak<ArmadaConn>, String, String),
     ChooseTerminalFolder,
-    TerminalOpened(Result<Box<AgentView>, String>),
+    /// A terminal opened on a connection (taken only while it is still the app's).
+    TerminalOpened(std::sync::Weak<ArmadaConn>, Result<Box<AgentView>, String>),
     ToggleAgentAutoApprove(bool),
     ToggleAgentKeepGoing(bool),
     ToggleAgentFullPermissions(bool),
@@ -165,17 +175,35 @@ enum Msg {
     VaultItemImported(VaultItemSummary),
     RemoveSelectedVaultItem,
     RevokeSelectedVaultGrant,
+    /// A share taken back from its item's menu, by its id.
+    RevokeVaultGrant(String),
     SelectShareGrantee(usize),
     SelectShareTtl(usize),
-    SelectFillVaultItem(usize),
-    SelectFillVaultField(usize),
+    /// The fill sheet's item, by the id of the one its menu showed at that row.
+    SelectFillVaultItem(Option<String>),
+    /// The terminal of an agent's, as it was shown: (tree, handle, its id).
+    PtyShown(String, String, String),
+    /// A screen's agent's vault, as the daemon gave it for the fill sheet.
+    /// The answer to the fill sheet's asking number `.0`.
+    ScreenFillItems(u64, Result<(String, VaultSnapshot), String>),
+    /// A share that answer `.0` counted on has ended: the fill sheet asks again (by its
+    /// answer alone, a login whose share had ended was still offered).
+    FillShareEnded(u64),
+    /// The fill sheet's field: the item its menu was drawn for, and the field's key there.
+    SelectFillVaultField(Option<(String, String)>),
     // (Boxed, as the daemon's pushes below are: a whole snapshot of a host is over a
     // kilobyte, and every message would be as large.)
-    Connected(Result<Box<ConnectedPayload>, String>),
-    Refreshed(Result<Box<FullSnapshot>, String>),
+    /// A connection asked for ended: which asking it was ([`ArmadaApp::connect_generation`]).
+    Connected(u64, Result<Box<ConnectedPayload>, String>),
+    /// A snapshot read on a connection: applied only while it is still the app's (one read
+    /// on the host before, answered after a switch, was laid over the new host's).
+    Refreshed(std::sync::Weak<ArmadaConn>, Result<Box<FullSnapshot>, String>),
     /// The daemon's status and its trees, asked again after an agent started or ended,
     /// with the host they were asked of (its id).
-    StatusLoaded(Option<(Option<String>, DaemonStatus, Vec<TreeSummary>)>),
+    /// The status and trees read again on a connection: taken only while it is still the
+    /// app's (by its host's id, one read before a daemon was updated, and answered after the
+    /// app connected to the new one, was taken for the new one's).
+    StatusLoaded(std::sync::Weak<ArmadaConn>, Option<(DaemonStatus, Vec<TreeSummary>)>),
     ActionResult(Result<String, String>),
     Push(Box<ServerPush>),
     /// The colours the terminal shown is drawn in, to tell its host.
@@ -222,9 +250,12 @@ enum Msg {
     CancelConfirm,
     ExecuteConfirm,
     RetryConnect,
-    /// What was typed into a terminal couldn't be sent to the host, and was given up.
     /// What the app's writer of terminal input says of what was typed.
     Typing(TypingTold),
+    /// The keys channel opened for connection number `.0` ended, to be opened again or not.
+    KeysChannelEnded(u64, bool),
+    /// Time to open connection number `.0`'s keys channel again.
+    ReopenKeysChannel(u64),
     /// A choice in View ▸ Terminal.
     TerminalLook(TerminalLook),
     /// The connection (by its address) whose host stopped telling it what happens.
@@ -239,6 +270,8 @@ enum Msg {
 #[derive(Clone)]
 struct ConnectedPayload {
     host_id: String,
+    /// The host's entry as it was connected to: what the keys channel is opened for.
+    host: crate::config::HostEntry,
     conn: Arc<ArmadaConn>,
     status: DaemonStatus,
     /// The host's daemon is another build than the one this app carries for it.
@@ -283,7 +316,25 @@ struct ArmadaApp {
     pty_tx: std::sync::mpsc::Sender<PtyWrite>,
     /// The connection that writer types through (the app's own, as it changes).
     typing_conn: TypingConn,
+    /// The connected host's terminals' way to this desktop's SSH keys, while its entry
+    /// allows it (`keys_channel.rs`).
+    keys_channel: Option<crate::keys_channel::KeysChannel>,
+    /// The number of the connection terminal input goes through (raised at each), and how
+    /// often its keys channel has been opened again.
+    keys_conn: u64,
+    keys_tries: u32,
+    /// When the keys channel there is now was opened: one that lasted a while ends with its
+    /// tries counted afresh (a daemon updated now and again, one connection kept).
+    keys_opened: Option<std::time::Instant>,
+    /// The app's own messages, from its other threads.
+    messenger: olo_kit::Messenger<Msg>,
     connected_host_id: Option<String>,
+    /// The host's entry as the connection there now was made to it (its address, its keys
+    /// permission): the keys channel is opened only while the entry is still that.
+    connected_host: Option<crate::config::HostEntry>,
+    /// How many connections have been asked for: one that ends after another was asked is
+    /// let go (a late one, to a host's address before an edit, got the new address's keys).
+    connect_generation: u64,
     connecting: bool,
     /// Which try at connecting again by itself this is, after the host went quiet; 0: none.
     reconnect_try: u32,
@@ -328,10 +379,39 @@ struct ArmadaApp {
     pins_pane: crate::pins::PinsPane,
     selected_vault_item: Option<String>,
     selected_vault_grant: Option<String>,
-    share_grantee_idx: usize,
+    /// The agent chosen in the share's sheet, by its name: an index into the tree's agents,
+    /// which change under an open sheet, shared with whoever came to be at it. With its id,
+    /// as it was when chosen: one pruned and made again under the name since is another.
+    share_grantee: Option<String>,
+    share_grantee_id: Option<String>,
+    /// The item the share's sheet shares, by its tree and id, as it opened: the selection
+    /// moves under an open sheet (an import that finishes selects what it added), and the
+    /// sheet's agent, fields and time were given to whatever it had moved to.
+    share_item: Option<(String, String)>,
     share_ttl_idx: usize,
-    fill_vault_item_idx: usize,
-    fill_vault_field_idx: usize,
+    /// The item and field the fill sheet shows chosen, by the item's id and the field's key:
+    /// what is typed is what was shown. (By their places in the lists, a share that ended
+    /// while the sheet was open moved the next item into the first one's place, and a field
+    /// shown as the only one, "username", was asked for as "password".)
+    fill_choice: Option<(String, String)>,
+    /// The title of the item chosen there, to name it once it has gone (with the item, its
+    /// title went, and the line said only "the item chosen" beside an empty menu).
+    fill_chosen_title: String,
+    /// What the daemon's answer for the sheet's screen offers to type, worked out once as it
+    /// came (worked out at each use, a redraw filtered the whole vault five times over).
+    fill_offered: Vec<VaultItemSummary>,
+    /// The asking of [`Self::fill_asked`] still out, if one is, and whether the vault changed
+    /// again since it went: one read at a time, and one more after it (each push asked
+    /// again, and a burst of imports queued a read apiece on the shared workers).
+    fill_out: Option<u64>,
+    fill_again: bool,
+    /// The screen the fill sheet was opened for, and its agent's vault as the daemon gave it
+    /// then (None while it is asked): the selected tree's said nothing of another tree's
+    /// screen, whose lead may have the same name. Forgotten as the sheet closes.
+    screen_fill: Option<(String, Option<VaultSnapshot>)>,
+    /// Which asking of the daemon the open fill sheet's is: an answer to an earlier one,
+    /// coming late, is no answer of this sheet's (its error closed the one opened since).
+    fill_asked: u64,
 
     terminal: Child<TerminalView>,
     /// Whether something is selected in it ([`TerminalView::selection_flag`]): Edit ▸ Copy
@@ -427,8 +507,9 @@ impl ArmadaApp {
             TextFieldEvent::Entered => this.message(Msg::Screens(crate::screens_tab::ScreensMsg::New), cx),
             TextFieldEvent::Changed | TextFieldEvent::Typed(_) => this.message(Msg::Screens(crate::screens_tab::ScreensMsg::NameTyped), cx),
         });
-        let sheet_field_a = cx.new_view(|_| TextField::new().name("Field A").hint(""));
-        let sheet_field_b = cx.new_view(|_| TextField::new().name("Field B").hint(""));
+        // (What a share's sheet asks, beyond whom and for how long: neither is needed.)
+        let sheet_field_a = cx.new_view(|_| TextField::new().name("Fields").hint("All of them"));
+        let sheet_field_b = cx.new_view(|_| TextField::new().name("Reason").hint("Optional"));
         cx.subscribe(&sheet_field_a, |this, ev: &TextFieldEvent, cx| {
             if matches!(ev, TextFieldEvent::Entered) {
                 this.message(Msg::SubmitSheet, cx);
@@ -449,7 +530,14 @@ impl ArmadaApp {
             daemon_behind: false,
             pty_tx,
             typing_conn,
+            keys_channel: None,
+            keys_conn: 0,
+            keys_tries: 0,
+            keys_opened: None,
+            messenger: cx.messenger(),
             connected_host_id: None,
+            connected_host: None,
+            connect_generation: 0,
             connecting: false,
             reconnect_try: 0,
             connection_error: None,
@@ -487,10 +575,17 @@ impl ArmadaApp {
             pins_pane: Default::default(),
             selected_vault_item: None,
             selected_vault_grant: None,
-            share_grantee_idx: 0,
+            share_grantee: None,
+            share_grantee_id: None,
+            share_item: None,
             share_ttl_idx: 1,
-            fill_vault_item_idx: 0,
-            fill_vault_field_idx: 1,
+            fill_choice: None,
+            fill_chosen_title: String::new(),
+            fill_offered: Vec::new(),
+            fill_out: None,
+            fill_again: false,
+            screen_fill: None,
+            fill_asked: 0,
             terminal,
             term_selected,
             prompt_field,
@@ -570,16 +665,64 @@ impl ArmadaApp {
             .unwrap_or_else(|| "this host".into())
     }
 
+    /// Which host the app is connected to, as what is typed is kept to it: its entry and
+    /// address (empty with none).
+    fn host_key(&self) -> String {
+        self.connected_host.as_ref().map(|h| format!("{}\n{}", h.id, h.address)).unwrap_or_default()
+    }
+
     /// The daemon's account's home on the host connected to (empty before it says).
     fn host_home(&self) -> String {
         self.status.as_ref().map(|s| s.home.clone()).unwrap_or_default()
     }
 
     /// The app's connection, as it is now, is the one terminal input is typed through.
-    fn typing_through_conn(&self) {
+    /// The connection changed: what is typed goes through the new one, and the host's
+    /// terminals ask this desktop for SSH keys through it (where the host's entry allows
+    /// it), the last connection's keys channel closed.
+    fn typing_through_conn(&mut self) {
         let (slot, changed) = &*self.typing_conn;
-        *slot.lock().unwrap_or_else(|e| e.into_inner()) = self.conn.clone();
+        *slot.lock().unwrap_or_else(|e| e.into_inner()) = self.conn.clone().map(|conn| (conn, self.host_key()));
         changed.notify_all();
+        self.keys_conn += 1;
+        self.keys_tries = 0;
+        self.open_keys_channel();
+    }
+
+    /// The connection's keys channel opened (again), where the entry connected to, as it
+    /// still is, allows it: an address changed since, or keys turned off, has none, though
+    /// the connection lasts till the next.
+    fn open_keys_channel(&mut self) {
+        self.keys_channel = None;
+        let connected = self.connected_host.as_ref();
+        let host = connected.and_then(|was| self.config.hosts.iter().find(|h| h.id == was.id && h.address == was.address));
+        let (Some(conn), Some(host)) = (&self.conn, host) else { return };
+        if !host.ssh_keys {
+            return;
+        }
+        let (number, messenger) = (self.keys_conn, self.messenger.clone());
+        let ended = move |again| {
+            messenger.send(Msg::KeysChannelEnded(number, again));
+        };
+        match crate::keys_channel::KeysChannel::open(conn.clone(), crate::keys_channel::writer_id(), crate::keys_channel::desktop_answerer(host.label.clone(), host.address.clone()), ended) {
+            Ok(channel) => {
+                self.keys_channel = Some(channel);
+                self.keys_opened = Some(std::time::Instant::now());
+            }
+            Err(why) => tracing::warn!("{}: no keys channel: {why}", host.label),
+        }
+    }
+
+    /// Whether a change to the hosts' entries ends the keys channel at once (not at the
+    /// reconnection it may start): the entry connected to gone, its address changed, or
+    /// its keys turned off.
+    fn keys_channel_still_allowed(&mut self) {
+        let changed = self.connected_host.as_ref().is_some_and(|was| self.config.hosts.iter().find(|h| h.id == was.id).is_none_or(|h| h.address != was.address || !h.ssh_keys));
+        if changed {
+            self.keys_channel = None;
+            // (And what may yet end it: none is opened again for this connection.)
+            self.keys_conn += 1;
+        }
     }
 
     /// The window's text field with the keyboard, of those it shows now: Edit's Copy,
@@ -635,6 +778,8 @@ impl ArmadaApp {
         let user = self.config.user.clone();
         let active_tree = self.active_tree.clone();
         let hid = host.id.clone();
+        self.connect_generation += 1;
+        let generation = self.connect_generation;
 
         cx.work(
             move || -> Result<Box<ConnectedPayload>, String> {
@@ -646,9 +791,9 @@ impl ArmadaApp {
                 };
                 let snapshot = fetch_snapshot(&conn, active_tree.or(profile.active_tree.clone()))?;
                 let daemon_behind = crate::host_setup::daemon_is_behind(&status);
-                Ok(Box::new(ConnectedPayload { host_id: hid, conn, status, daemon_behind, profile, snapshot }))
+                Ok(Box::new(ConnectedPayload { host_id: hid, host, conn, status, daemon_behind, profile, snapshot }))
             },
-            Msg::Connected,
+            move |done| Msg::Connected(generation, done),
         );
         cx.invalidate();
     }
@@ -661,7 +806,41 @@ impl ArmadaApp {
             return;
         };
         let tree = self.active_tree.clone();
-        cx.work(move || fetch_snapshot(&conn, tree).map(Box::new), Msg::Refreshed);
+        let from = Arc::downgrade(&conn);
+        cx.work(move || fetch_snapshot(&conn, tree).map(Box::new), move |read| Msg::Refreshed(from, read));
+    }
+
+    /// Opens a terminal, a shell the daemon keeps (it is there again after this app closes,
+    /// as an agent is): in the tree showing, or one of its own on a host with none; in
+    /// `folder`, or the tree's own.
+    fn open_terminal(&mut self, folder: Option<String>, cx: &mut Cx<Self>) {
+        let Some(conn) = self.conn.clone() else {
+            self.toast = Some(("Connect to a host before opening a terminal.".into(), true));
+            cx.invalidate();
+            return;
+        };
+        let tree = self.active_tree.clone().unwrap_or_else(|| TERMINALS_TREE.to_owned());
+        let cwd = folder.or_else(|| self.trees.iter().find(|t| t.tree_id == tree).map(|t| t.root_cwd.clone())).filter(|f| !f.is_empty()).unwrap_or_else(|| self.host_home());
+        let taken: HashSet<&str> = self.agents.iter().filter(|a| a.tree_id == tree).map(|a| a.handle.as_str()).collect();
+        let handle = (1..).map(|n| format!("term-{n}")).find(|h| !taken.contains(h.as_str())).unwrap_or_default();
+        let mut manifest = olo_armada_proto::AgentManifest::minimal(&tree, &handle, CliKind::Command, &cwd);
+        manifest.role = Some(TERMINAL_ROLE.into());
+        manifest.tags = vec![TERMINAL_ROLE.into()];
+        manifest.owner_label = Some(self.config.user.handle.clone());
+        let from = Arc::downgrade(&conn);
+        cx.work(
+            move || match conn.call(Request::AgentUpsert { manifest, start_now: true }) {
+                Ok(ResponseData::Agent(view)) => Ok(Box::new(view)),
+                Ok(_) => Err("The host answered something else than the terminal.".to_owned()),
+                Err(e) => Err(e),
+            },
+            move |opened| Msg::TerminalOpened(from, opened),
+        );
+    }
+
+    /// Whether `from` is the app's connection now.
+    fn still_connected_by(&self, from: &std::sync::Weak<ArmadaConn>) -> bool {
+        self.conn.as_ref().is_some_and(|c| std::ptr::eq(from.as_ptr(), Arc::as_ptr(c)))
     }
 
     /// Asks the daemon its status and its trees again, off the UI thread: the status
@@ -675,13 +854,13 @@ impl ArmadaApp {
             return;
         }
         self.status_asking = true;
-        let host = self.connected_host_id.clone();
+        let from = Arc::downgrade(&conn);
         cx.work(
             move || match (conn.call(Request::DaemonStatus), conn.call(Request::TreeList)) {
-                (Ok(ResponseData::DaemonStatus(status)), Ok(ResponseData::Trees(trees))) => Some((host, status, trees)),
+                (Ok(ResponseData::DaemonStatus(status)), Ok(ResponseData::Trees(trees))) => Some((status, trees)),
                 _ => None,
             },
-            Msg::StatusLoaded,
+            move |loaded| Msg::StatusLoaded(from, loaded),
         );
     }
 
@@ -691,17 +870,49 @@ impl ArmadaApp {
     fn set_active_tree(&mut self, tree: Option<String>) {
         if self.active_tree != tree {
             self.board_pane.fleet.tree_changed();
+            // (What was said was of the last tree: "Shared “Sam’s key” with helper" stood
+            // under a tree with neither. So was a question open: confirmed, it sent the last
+            // tree's share with this one's name.)
+            self.toast = None;
+            self.pending_confirm = None;
         }
         self.active_tree = tree;
     }
 
-    fn apply_snapshot(&mut self, snap: FullSnapshot, cx: &mut Cx<Self>) {
+    /// Whether the daemon's agent views can be put in order by their times
+    /// ([`DaemonStatus::ordered_views`]).
+    fn views_ordered(&self) -> bool {
+        self.status.as_ref().is_some_and(|s| s.ordered_views)
+    }
+
+    /// Whether what is shown of `view`'s agent is newer than it.
+    fn shown_newer(&self, view: &AgentView) -> bool {
+        self.views_ordered() && self.agents.iter().any(|a| view.older_than(a))
+    }
+
+    /// A launch's answer, `view`, first in its tree's list in place of its handle's row: what
+    /// is shown of it kept where that is newer (told running by a push before this answer
+    /// came). (By handle alone, a lead launched took the row of every tree's lead.)
+    fn show_launched(&mut self, view: AgentView) {
+        let view = if self.shown_newer(&view) { self.agents.iter().find(|a| a.agent_id == view.agent_id).cloned().unwrap_or(view) } else { view };
+        // (The list is one tree's, the launch's now: another's kept, two leads stood in it,
+        // one name for both, until the tree was read again.)
+        self.agents.retain(|a| a.tree_id == view.tree_id && a.handle != view.handle);
+        self.agents.insert(0, view);
+    }
+
+    /// `snap` shown: as it is where it is a connection's first (`baseline`), else with each
+    /// agent as the newer of what it says and what was pushed meanwhile.
+    fn apply_snapshot(&mut self, snap: FullSnapshot, baseline: bool, cx: &mut Cx<Self>) {
         if snap.status.is_some() {
             self.status = snap.status;
         }
         self.trees = snap.trees;
         self.set_active_tree(snap.active_tree);
-        self.agents = snap.agents;
+        // (Merged only with what this connection was told, and only by a daemon whose views
+        // can be put in order: another host's agent of the same id, restored from the same
+        // database, was kept over this one's.)
+        self.agents = if baseline || !self.views_ordered() { snap.agents } else { olo_armada_proto::newest_views(snap.agents, &self.agents) };
         self.other_live.clear();
         self.board = snap.board;
         self.jobs = snap.jobs;
@@ -712,6 +923,8 @@ impl ArmadaApp {
         self.vault = snap.vault;
         self.vault_changed();
         self.last_updated = current_hhmm();
+        // (Before another is selected in its place.)
+        self.share_sheet_still_fits();
         if self.selected_vault_item.as_ref().is_none_or(|id| !self.vault.items.iter().any(|i| &i.item_id == id)) {
             self.selected_vault_item = self.vault.items.first().map(|i| i.item_id.clone());
         }
@@ -722,6 +935,7 @@ impl ArmadaApp {
             self.selected_board_entry = self.board.first().map(|e| e.id.clone());
         }
         self.screens = snap.screens;
+        self.screens_listed(cx);
         self.presence = snap.presence;
         self.pins = snap.pins;
 
@@ -739,6 +953,16 @@ impl ArmadaApp {
         }
         self.sync_terminal_for_selected(cx);
         cx.invalidate();
+    }
+
+    /// The list's selection put on the row of the agent shown, wherever the list's order has
+    /// it now. (A terminal that failed as it started goes to the top, problems first: the
+    /// list kept the row it had, and so lit another agent than the one shown.)
+    fn keep_agent_row(&mut self) {
+        let row = self.selected_agent.as_ref().and_then(|sel| self.ordered_agents().iter().position(|(a, _)| &a.handle == sel));
+        if let Some(row) = row {
+            self.agent_list.state_mut().select(row);
+        }
     }
 
     /// Hierarchical agent tree ordering (roots first, children indented under parent;
@@ -794,7 +1018,9 @@ impl ArmadaApp {
             let live = agent.state.is_live();
             cx.work(
                 move || match conn.call(Request::PtyAttach { tree_id: tree_id.clone(), handle: handle.clone(), cols, rows }) {
-                    Ok(ResponseData::PtyAttached { snapshot, .. }) => {
+                    Ok(ResponseData::PtyAttached { snapshot, pty_id, .. }) => {
+                        // (The terminal shown is this one: what is typed in it is for it.)
+                        messenger.send(Msg::PtyShown(tree_id.clone(), handle.clone(), pty_id));
                         messenger.send(Msg::Push(Box::new(ServerPush::PtySnapshot { tree_id, handle, snapshot })));
                         Ok(String::new())
                     }
@@ -842,11 +1068,12 @@ impl ArmadaApp {
         };
         let tree = self.active_tree.clone();
         let messenger = cx.messenger();
+        let from = Arc::downgrade(&conn);
         cx.work(
             move || {
                 conn.call(req)?;
                 if let Ok(snap) = fetch_snapshot(&conn, tree) {
-                    messenger.send(Msg::Refreshed(Ok(Box::new(snap))));
+                    messenger.send(Msg::Refreshed(from, Ok(Box::new(snap))));
                 }
                 Ok(ok_msg)
             },
@@ -875,7 +1102,9 @@ impl ArmadaApp {
             .item("New Terminal in Folder…", "terminal.new_in")
             .separator()
             .item("Manage Token Pool…", "pool.manage")
-            .item("Import Password to Lead Vault…", "vault.import")
+            .item("Import from Passwords…", "vault.import")
+            // (A tree with no lead has no vault to import into.)
+            .enabled(self.active_tree.is_none() || self.has_vault_owner())
             .separator()
             .item("Refresh", "refresh")
             .key("r")
@@ -1109,13 +1338,10 @@ impl ArmadaApp {
             let badge_bounds =
                 style::label_on_baseline(g, right, style::baseline_at(g, y1, style::PLAIN_SIZE), style::Align::Right, badge_text, style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), badge_ink);
 
-            let name_color = if cell.selected {
-                cell.text_color
-            } else if matches!(agent.state, AgentState::AuthExpired { .. } | AgentState::ResumeMismatch { .. }) || matches!(agent.state, AgentState::Exited { code } if code != 0) {
-                style::c(olo_theme::readable(p.failure, p.document_background, 4.5))
-            } else {
-                cell.text_color
-            };
+            // (A failed row's name in error ink, selected or not, as its line is: selected, it
+            // went to plain ink and the row seen read as another kind of row.)
+            let failed = matches!(agent.state, AgentState::AuthExpired { .. } | AgentState::ResumeMismatch { .. }) || matches!(agent.state, AgentState::Exited { code } if code != 0);
+            let name_color = if failed { style::c(olo_theme::readable(p.failure, if cell.selected { p.list_selected_background } else { p.document_background }, 4.5)) } else { cell.text_color };
             let name_max = (badge_bounds.left() - text_x - px(6.0)).max(px(20.0));
             style::label_fit(g, text_x, y1, style::Align::Left, agent.handle.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), name_color, name_max);
 
@@ -1125,8 +1351,15 @@ impl ArmadaApp {
                 agent.state,
                 AgentState::WaitingApproval(_) | AgentState::WaitingQuestion(_) | AgentState::QueuedQuestion(_) | AgentState::ProviderCapacity { .. } | AgentState::QuotaExhausted { .. }
             );
+            // (What stopped it in error ink, as its name is: only the mark was red.)
+            let is_error = failed;
             let sub_color = if is_warn {
                 if cell.selected { warning_ink_on(p.list_selected_background, &p) } else { warning_ink_on(p.document_background, &p) }
+            } else if is_error {
+                // (Selected too, as a warning's line is: the reason went to plain ink on the
+                // row shown, the very one the person is reading.)
+                let behind = if cell.selected { p.list_selected_background } else { p.document_background };
+                style::c(olo_theme::readable(p.failure, behind, 4.5))
             } else if cell.selected {
                 cell.text_color.opacity(0.85)
             } else {
@@ -1465,108 +1698,320 @@ impl ArmadaApp {
 
     // ---- Tab 2: Scoped Lead & Subagent Passwords Vault ---------------------
 
+    /// Whether the tree shown has a lead to own its vault (a tree of a person's terminals
+    /// alone has none, nor one of two parentless harnesses where neither is named its lead:
+    /// the daemon says none, and none is taken for "lead" here).
+    fn has_vault_owner(&self) -> bool {
+        let owner = self.vault.owner_handle.as_str();
+        if owner.is_empty() {
+            return false;
+        }
+        // (As the daemon has it: a lead is a harness agent, never a command, and not a
+        // read-only fork.)
+        self.agents.iter().any(|a| a.handle == owner && a.cli != CliKind::Command && !a.lineage.read_only_fork)
+    }
+
+    /// The id of agent `handle` of the selected tree, as the app knows it now.
+    fn agent_id_of(&self, handle: Option<&str>) -> Option<String> {
+        let handle = handle?;
+        self.agents.iter().find(|a| a.handle == handle).map(|a| a.agent_id.clone())
+    }
+
+    /// The item the share's sheet shares, while it is in the vault shown.
+    fn item_shared(&self) -> Option<&VaultItemSummary> {
+        let (tree, id) = self.share_item.as_ref()?;
+        (self.vault.tree_id == *tree).then(|| self.vault.items.iter().find(|i| &i.item_id == id)).flatten()
+    }
+
+    /// The share's sheet put away where what it shares is gone from the vault, saying so: the
+    /// item selected in its place was another's to share, under the same sheet.
+    fn share_sheet_still_fits(&mut self) {
+        if self.sheet == InlineSheet::ShareVaultItem && self.item_shared().is_none() {
+            self.sheet = InlineSheet::None;
+            self.toast = Some(("The item being shared is no longer in the vault: nothing was shared.".into(), true));
+        }
+    }
+
     fn subagent_handles(&self) -> Vec<String> {
-        let owner = if self.vault.owner_handle.is_empty() { "lead" } else { self.vault.owner_handle.as_str() };
-        let mut out: Vec<String> = self.agents.iter().filter(|a| a.handle != owner && !a.lineage.read_only_fork).map(|a| a.handle.clone()).collect();
+        let owner = self.vault.owner_handle.as_str();
+        // (Not a person's terminal: it asks its typist's desktop for keys, and is no agent's.)
+        let mut out: Vec<String> = self.agents.iter().filter(|a| a.handle != owner && !a.lineage.read_only_fork && !a.lineage.opened_by_person).map(|a| a.handle.clone()).collect();
         out.sort();
         out
     }
 
-    fn vault_items_for_screen(&self, scr: &RemoteScreenInfo) -> Vec<VaultItemSummary> {
-        let Some(agent) = scr.assigned_agent.as_deref() else { return Vec::new() };
-        let owner = if self.vault.owner_handle.is_empty() { "lead" } else { self.vault.owner_handle.as_str() };
-        if agent == owner {
-            return self.vault.items.clone();
-        }
-        let now = olo_armada_proto::now_ms();
-        let active: Vec<&VaultGrantInfo> = self.vault.grants.iter().filter(|g| g.grantee_handle == agent && g.expires_at.is_none_or(|e| e > now)).collect();
-        let mut out = Vec::new();
-        for item in &self.vault.items {
-            let matching: Vec<&&VaultGrantInfo> = active.iter().filter(|g| g.item_id == item.item_id).collect();
-            if matching.is_empty() {
-                continue;
-            }
-            let mut copy = item.clone();
-            let all = matching.iter().any(|g| g.allowed_fields.is_empty());
-            if !all {
-                copy.field_keys.retain(|k| matching.iter().any(|g| g.allowed_fields.iter().any(|a| a.eq_ignore_ascii_case(k))));
-            }
-            out.push(copy);
-        }
-        out
+    /// Whether `scr` is an agent's of the selected tree, or may be (a daemon from before
+    /// screens said their tree): its vault is the one shown.
+    pub(crate) fn screen_in_active_tree(&self, scr: &RemoteScreenInfo) -> bool {
+        scr.tree_id.as_deref().is_none_or(|tree| Some(tree) == self.active_tree.as_deref())
     }
 
-    fn build_share_vault_sheet(&self, cx: &mut Cx<Self>, p: &olo_theme::Palette) -> Element {
-        let item_title = self.selected_vault_item.as_deref().and_then(|id| self.vault.items.iter().find(|i| i.item_id == id)).map(|i| i.title.clone()).unwrap_or_else(|| "Selected Item".into());
-        let grantees: Vec<SharedString> = self.subagent_handles().into_iter().map(SharedString::from).collect();
+    /// What can be typed into screen `scr`: the items its agent has, as the daemon said when
+    /// its sheet opened, or, before that, as the selected tree's vault has them where the
+    /// screen is that tree's (none known of another tree's); never an SSH key (a key signs,
+    /// and was offered as the first thing to type, its fingerprint).
+    fn vault_items_for_screen(&self, scr: &RemoteScreenInfo) -> std::borrow::Cow<'_, [VaultItemSummary]> {
+        self.fill_items_for(scr, self.sheet == InlineSheet::FillScreenVault)
+    }
+
+    /// [`Self::vault_items_for_screen`], the sheet's answer counted where `sheet_open`: as
+    /// Type It puts the sheet away, what it showed. (Asked as the sheet was put away, a
+    /// screen of another tree had nothing, and what was shown chosen was refused.)
+    fn fill_items_for(&self, scr: &RemoteScreenInfo, sheet_open: bool) -> std::borrow::Cow<'_, [VaultItemSummary]> {
+        // (The sheet's answer only while the sheet is open: kept after it was put away by
+        // leaving the tab, an empty one kept Fill off after a password was shared.)
+        // (Nothing before its answer: the selected tree's vault filtered at each redraw meanwhile,
+        // for menus that wait for the answer.)
+        if let Some((id, answer)) = &self.screen_fill
+            && *id == scr.screen_id
+            && sheet_open
+        {
+            return std::borrow::Cow::Borrowed(if answer.is_some() { &self.fill_offered[..] } else { &[] });
+        }
+        let mut items = if !self.screen_in_active_tree(scr) {
+            Vec::new()
+        } else if let Some(agent) = scr.assigned_agent.as_deref() {
+            let owner = self.vault.owner_handle.as_str();
+            items_shared(&self.vault, (agent != owner).then_some(agent))
+        } else {
+            Vec::new()
+        };
+        items.retain(|i| !crate::vault_tab::is_ssh_key(i));
+        std::borrow::Cow::Owned(items)
+    }
+
+    /// The sheet that shares the selected item with a subagent, in a tab `avail_w` wide: its
+    /// four controls in two columns, each column's fields on one edge, where there is room
+    /// (one under another they pressed the table to a row and a half); one under another
+    /// where there isn't.
+    fn build_share_vault_sheet(&self, cx: &mut Cx<Self>, p: &olo_theme::Palette, avail_w: f32) -> Element {
+        let item = self.item_shared();
+        let item_title = item.map(|i| i.title.clone()).unwrap_or_else(|| "Selected Item".into());
+        // (An SSH key is one thing to share, used whole: no fields to choose among.)
+        let is_key = item.is_some_and(crate::vault_tab::is_ssh_key);
+        let handles = self.subagent_handles();
+        let grantees: Vec<SharedString> = handles.iter().cloned().map(SharedString::from).collect();
         let ttl_opts = vec![SharedString::from("15 minutes"), SharedString::from("30 minutes"), SharedString::from("1 hour"), SharedString::from("4 hours"), SharedString::from("Until revoked")];
-        let inner = div()
+        // (One it has already: the sheet looked the same as for a first share.)
+        let chosen = self.share_grantee.as_ref().and_then(|g| handles.iter().position(|h| h == g));
+        let grantee = chosen.and_then(|i| handles.get(i));
+        let has_it =
+            item.zip(grantee).and_then(|(item, who)| self.vault.grants.iter().filter(|g| g.item_id == item.item_id && &g.grantee_handle == who).max_by_key(|g| g.expires_at.unwrap_or(i64::MAX)));
+        // (Said of what it is: "the key itself never reaches the agent" was said of a
+        // login too. And of an agent that has it already, said in its place, not under it:
+        // a line more pressed the items above to a row cut through its letters.)
+        let said = match (has_it, grantee) {
+            (Some(grant), Some(who)) => {
+                let left = crate::vault_tab::lasts(grant.expires_at).0.to_lowercase();
+                // (Not begun with the agent's name, in its lower case, nor "revoked on its
+                // own", read as ending by itself.)
+                if is_key {
+                    olo_kit::tr!("Already shared with {} ({}): sharing it again adds a second share, with a time of its own, revoked separately. The key itself never reaches the agent.", who, left)
+                } else {
+                    olo_kit::tr!("Already shared with {} ({}): sharing it again adds a second share, with a time of its own, revoked separately.", who, left)
+                }
+            }
+            _ if is_key => "The agent’s ssh and git can sign with it until the share ends or you revoke it. The key itself never reaches the agent.".to_owned(),
+            _ => "The agent can have it typed into its screens until the share ends or you revoke it.".to_owned(),
+        };
+        let mut inner = div()
             .flex()
             .flex_col()
             .gap(px(m::TIGHT))
             .w_full()
-            .child(StringView::new(format!("Temporarily Share “{item_title}” with Subagent Vault")).bold(true).height(m::LABEL_ROW))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(m::SPACING))
-                    .w_full()
-                    .child(MenuField::new("vault-share-grantee", grantees, self.share_grantee_idx).label("Subagent:").on_change(cx.msg_with(|i: &usize| Msg::SelectShareGrantee(*i))))
-                    .child(MenuField::new("vault-share-ttl", ttl_opts, self.share_ttl_idx).label("Expires:").on_change(cx.msg_with(|i: &usize| Msg::SelectShareTtl(*i)))),
-            )
-            .child(TextControl::new(cx, &self.sheet_field_a).label("Fields (opt):").divider(110.0))
-            .child(TextControl::new(cx, &self.sheet_field_b).label("Reason (opt):").divider(110.0))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_end()
-                    .gap(px(m::TIGHT))
-                    .w_full()
-                    .child(Button::new("Cancel").small().on_click(cx.msg(Msg::CloseSheet)))
-                    .child(Button::new("Share Temporarily").small().on_click(cx.msg(Msg::SubmitSheet))),
-            );
+            .child(StringView::new(format!("Share “{item_title}” with an Agent")).bold(true).cut(true).height(m::LABEL_ROW))
+            .child(StringView::new(said).small(true).dim(has_it.is_none()).wrap(true));
+        let who = MenuField::new("vault-share-grantee", grantees, chosen.unwrap_or(olo_kit::widgets::NONE_CHOSEN)).label("Agent:").on_change(cx.msg_with(|i: &usize| Msg::SelectShareGrantee(*i)));
+        let ttl = MenuField::new("vault-share-ttl", ttl_opts, self.share_ttl_idx).label("Lasts:").on_change(cx.msg_with(|i: &usize| Msg::SelectShareTtl(*i)));
+        let fields = (!is_key).then(|| TextControl::new(cx, &self.sheet_field_a).label("Fields:"));
+        let reason = TextControl::new(cx, &self.sheet_field_b).label("Reason:");
+        let half = |e: Element| div().flex_1().min_w_0().child(e).into_element();
+        let row = || div().flex().flex_row().items_center().gap(px(m::SECTION)).w_full();
+        if avail_w >= 420.0 {
+            let first = divider_for(&["Agent:", if is_key { "Reason:" } else { "Fields:" }]);
+            let second = divider_for(&["Lasts:", "Reason:"]);
+            inner = inner.child(row().child(half(who.divider(first).into_element())).child(half(ttl.divider(second).into_element())));
+            inner = inner.child(match fields {
+                Some(fields) => row().child(half(fields.divider(first).into_element())).child(half(reason.divider(second).into_element())).into_element(),
+                None => reason.divider(first).into_element(),
+            });
+        } else {
+            let first = divider_for(&["Agent:", "Lasts:", "Fields:", "Reason:"]);
+            inner = inner.child(who.divider(first)).child(ttl.divider(first));
+            if let Some(fields) = fields {
+                inner = inner.child(fields.divider(first));
+            }
+            inner = inner.child(reason.divider(first));
+        }
+        let inner = inner.child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_end()
+                .gap(px(m::TIGHT))
+                .w_full()
+                .child(Button::new("Cancel").on_click(cx.msg(Msg::CloseSheet)))
+                .child(Button::new("Share").default(true).on_click(cx.msg(Msg::SubmitSheet))),
+        );
         olo_card("vault-share-sheet", Some(p.keyboard_navigation), Some(p.keyboard_navigation), inner)
     }
 
-    fn build_fill_screen_vault_sheet(&self, cx: &mut Cx<Self>, p: &olo_theme::Palette, scr: &RemoteScreenInfo) -> Element {
+    /// Asks the daemon what the selected screen's agent may type, for the fill sheet: as it
+    /// opens (`fresh`: nothing offered till it answers, nothing chosen), and again as the
+    /// vault changes under it (what it offered, and what was chosen, kept till then).
+    fn ask_fill_items(&mut self, fresh: bool, cx: &mut Cx<Self>) {
+        let (Some(scr), Some(conn)) = (self.current_screen(), self.conn.clone()) else { return };
+        let id = scr.screen_id.clone();
+        if fresh {
+            self.screen_fill = Some((id.clone(), None));
+            self.fill_offered.clear();
+            self.fill_choice = None;
+            self.fill_again = false;
+        } else if self.screen_fill.as_ref().is_none_or(|(asked, _)| *asked != id) {
+            // (Asked again for the screen it was opened for, never another: moved to the one
+            // shown now, it typed into the screen that took the first's place.)
+            self.close_fill_sheet();
+            return;
+        } else if self.fill_out.is_some() {
+            self.fill_again = true;
+            return;
+        }
+        self.fill_asked += 1;
+        let asked = self.fill_asked;
+        self.fill_out = Some(asked);
+        cx.work(
+            move || match conn.call(Request::ScreenVaultList { screen_id: id.clone() })? {
+                ResponseData::VaultSnapshot(snap) => Ok((id, snap)),
+                _ => Err("the daemon answered something else".to_owned()),
+            },
+            move |got| Msg::ScreenFillItems(asked, got),
+        );
+    }
+
+    /// Puts Fill Password…'s sheet away and lets go of what it asked: its screen is no longer
+    /// the one shown, or the connection it asked on was replaced.
+    pub(crate) fn close_fill_sheet(&mut self) {
+        if self.sheet == InlineSheet::FillScreenVault {
+            self.sheet = InlineSheet::None;
+        }
+        self.screen_fill = None;
+        self.fill_offered.clear();
+        self.fill_choice = None;
+        self.fill_asked += 1;
+        self.fill_out = None;
+        self.fill_again = false;
+    }
+
+    /// What Fill Password…'s sheet for `scr` says under its title, and whether it says what
+    /// went wrong: the item or field chosen gone, and what to do (the menus went blank, and
+    /// nothing said why).
+    fn fill_sheet_says(&self, scr: &RemoteScreenInfo) -> (String, bool) {
+        let known = self.screen_fill.as_ref().filter(|(id, _)| *id == scr.screen_id).and_then(|(_, snap)| snap.as_ref());
+        let items = self.vault_items_for_screen(scr);
+        let owner = scr.assigned_agent.as_deref().unwrap_or("unassigned");
+        let lead = known.is_some_and(|snap| snap.scope_agent.is_none());
+        // (Gone with nothing left in its place too: "no password is shared" didn't say which
+        // had gone.)
+        if let (Some(_), Some((id, field))) = (known, &self.fill_choice) {
+            // (Named as it was chosen: with the menu empty, nothing else said which had gone.)
+            let gone = &self.fill_chosen_title;
+            match items.iter().find(|i| &i.item_id == id) {
+                // ("Choose another" over empty menus asked for what wasn't there.)
+                None if lead && items.is_empty() => return (olo_kit::tr!("“{}” is no longer in the vault, and there is nothing else to type.", gone), true),
+                None if lead => return (olo_kit::tr!("“{}” is no longer in the vault: choose another.", gone), true),
+                None if items.is_empty() => return (olo_kit::tr!("“{}” is no longer shared with {}, and there is nothing else to type.", gone, owner), true),
+                None => return (olo_kit::tr!("“{}” is no longer shared with {}: choose another.", gone, owner), true),
+                Some(i) if !fill_fields(i).contains(field) => return (olo_kit::tr!("“{}” no longer has a “{}” field: choose another field.", i.title, field), true),
+                Some(_) => {}
+            }
+        }
+        // (Whole sentences, each through the words layer: "It is typed…" after "the lead
+        // has every item" read as the item typed. Where there is nothing to type, how it is
+        // typed goes unsaid.)
+        let said = match known {
+            None => olo_kit::tr!("Finding what its agent may type…").to_owned(),
+            Some(snap) if snap.scope_agent.is_none() && items.is_empty() => olo_kit::tr!("The vault has no password to type yet.").to_owned(),
+            Some(snap) if snap.scope_agent.is_none() => {
+                olo_kit::tr!("From the Lead Vault: the lead has every item. The password is typed into the field that has the keyboard on the screen, and goes through no agent’s terminal.").to_owned()
+            }
+            Some(_) if items.is_empty() => olo_kit::tr!("No password in the vault is shared with {}.", owner),
+            Some(_) => olo_kit::tr!("From what is shared with {}. The password is typed into the field that has the keyboard on the screen, and goes through no agent’s terminal.", owner),
+        };
+        (said, false)
+    }
+
+    /// The height of Fill Password…'s sheet for `scr`, `width` wide, its menus side by side:
+    /// what it says measured as it wraps there (assumed two lines, a third ran the page over
+    /// its foot).
+    pub(crate) fn fill_sheet_height(&self, scr: &RemoteScreenInfo, width: f32) -> f32 {
+        let (said, _) = self.fill_sheet_says(scr);
+        // (Inside the card: its padding, as `olo_card_inner` has it.)
+        let inner = width - (m::CARD_INSET + 2.0) - m::CARD_INSET;
+        let mut wrapper = olo_kit::text_system().line_wrapper(style::ui_font(FontWeight::NORMAL), px(style::SMALL_SIZE));
+        let lines = 1 + wrapper.wrap_line(&[olo_kit::LineFragment::text(&said)], px(inner)).count();
+        let text = (lines as f32 * style::SMALL_SIZE * style::LINE_HEIGHT).ceil();
+        2.0 * m::STACK + m::LABEL_ROW + text + 2.0 * m::CONTROL_HEIGHT + 3.0 * m::TIGHT
+    }
+
+    /// Fill Password…'s sheet; `narrow`, in a column of its own beside the screen (its
+    /// controls one under another), as the Screens tab puts it where the screens' list was.
+    fn build_fill_screen_vault_sheet(&self, cx: &mut Cx<Self>, p: &olo_theme::Palette, scr: &RemoteScreenInfo, narrow: bool) -> Element {
+        let asked = self.screen_fill.as_ref().filter(|(id, _)| *id == scr.screen_id);
+        let known = asked.and_then(|(_, snap)| snap.as_ref());
         let items = self.vault_items_for_screen(scr);
         let item_labels: Vec<SharedString> = items.iter().map(|i| SharedString::from(i.title.clone())).collect();
-        let chosen_item = items.get(self.fill_vault_item_idx).or_else(|| items.first());
-        let fields: Vec<SharedString> = chosen_item
-            .map(|i| if i.field_keys.is_empty() { vec![SharedString::from("password")] } else { i.field_keys.iter().map(|k| SharedString::from(k.clone())).collect() })
-            .unwrap_or_else(|| vec![SharedString::from("password")]);
-        let f_idx = self.fill_vault_field_idx.min(fields.len().saturating_sub(1));
-        let owner = scr.assigned_agent.as_deref().unwrap_or("unassigned");
+        // (What is chosen, as it will be typed; the first and its usual field before that.
+        // One chosen that is no longer there shows nothing chosen, and nothing is typed until
+        // another is: shown, the first in its place looked chosen, and was refused. Where only
+        // its field has gone, the item stays chosen, and a field is to be.)
+        let (at, field_key) = match &self.fill_choice {
+            Some((id, field)) => match items.iter().position(|i| &i.item_id == id) {
+                Some(at) if fill_fields(&items[at]).contains(field) => (Some(at), field.clone()),
+                Some(at) => (Some(at), String::new()),
+                None => (None, String::new()),
+            },
+            None => (items.first().map(|_| 0), items.first().map(fill_default_field).unwrap_or_default()),
+        };
+        let drawn = at.and_then(|at| items.get(at));
+        let field_keys: Vec<String> = drawn.map(fill_fields).unwrap_or_default();
+        let fields: Vec<SharedString> = field_keys.iter().cloned().map(SharedString::from).collect();
+        let f_idx = field_keys.iter().position(|f| *f == field_key).unwrap_or(olo_kit::widgets::NONE_CHOSEN);
+        let (from, wrong) = self.fill_sheet_says(scr);
+        let mut said = StringView::new(from).small(true).wrap(true);
+        // (Readable on the sheet's own fill, lifted from the panel: judged on the panel's, it
+        // was 4.36:1 on the sheet in dark.)
+        said = if wrong { said.color(style::c(olo_theme::readable(p.failure, sheet_fill(p), 4.5))) } else { said.dim(true) };
+        let ready = known.is_some() && drawn.is_some() && f_idx != olo_kit::widgets::NONE_CHOSEN;
+        // (Each row's choice is what it showed, by id: by its place, a share that ended under
+        // the open menu had the next item chosen in its place.)
+        let ids: Vec<String> = items.iter().map(|i| i.item_id.clone()).collect();
+        let item = MenuField::new("screen-fill-item", item_labels, at.unwrap_or(olo_kit::widgets::NONE_CHOSEN))
+            .label("Item:")
+            .on_change(cx.msg_with(move |i: &usize| Msg::SelectFillVaultItem(ids.get(*i).cloned())));
+        let drawn_id = drawn.map(|i| i.item_id.clone());
+        // (As wide as any field it may come to show: with no item chosen, it shrank to its
+        // arrow beside the item's menu, and looked broken.)
+        let every_field: Vec<SharedString> = items.iter().flat_map(fill_fields).map(SharedString::from).collect();
+        let field = MenuField::new("screen-fill-field", fields, f_idx)
+            .room_for(every_field)
+            .label("Field:")
+            .enabled(drawn.is_some())
+            .on_change(cx.msg_with(move |i: &usize| Msg::SelectFillVaultField(drawn_id.clone().zip(field_keys.get(*i).cloned()))));
+        let controls = if narrow {
+            let at = divider_for(&["Item:", "Field:"]);
+            div().flex().flex_col().gap(px(m::TIGHT)).w_full().child(item.divider(at)).child(field.divider(at)).into_element()
+        } else {
+            div().flex().flex_row().items_center().gap(px(m::SPACING)).w_full().child(item).child(field).into_element()
+        };
         let inner = div()
             .flex()
             .flex_col()
             .gap(px(m::TIGHT))
             .w_full()
-            .child(StringView::new(format!("Type a Password into “{}”", scr.name)).bold(true).cut(true).height(m::LABEL_ROW))
-            .child(
-                StringView::new(format!("From what is shared with {owner}. It is typed into the field that has the keyboard on the screen, and goes through no agent’s terminal."))
-                    .small(true)
-                    .dim(true)
-                    .wrap(true),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(m::SPACING))
-                    .w_full()
-                    .child(
-                        MenuField::new("screen-fill-item", item_labels, self.fill_vault_item_idx.min(items.len().saturating_sub(1)))
-                            .label("Item:")
-                            .on_change(cx.msg_with(|i: &usize| Msg::SelectFillVaultItem(*i))),
-                    )
-                    .child(MenuField::new("screen-fill-field", fields, f_idx).label("Field:").on_change(cx.msg_with(|i: &usize| Msg::SelectFillVaultField(*i)))),
-            )
+            .child(StringView::new(olo_kit::tr!("Type a Password into “{}”", scr.name)).bold(true).cut(true).height(m::LABEL_ROW))
+            .child(said)
+            .child(controls)
             .child(
                 div()
                     .flex()
@@ -1576,7 +2021,7 @@ impl ArmadaApp {
                     .gap(px(m::TIGHT))
                     .w_full()
                     .child(Button::new("Cancel").on_click(cx.msg(Msg::CloseSheet)))
-                    .child(Button::new("Type It").default(true).on_click(cx.msg(Msg::SubmitSheet))),
+                    .child(Button::new("Type It").default(true).enabled(ready).on_click(cx.msg(Msg::SubmitSheet))),
             );
         olo_card("screen-fill-vault-sheet", Some(p.keyboard_navigation), Some(p.keyboard_navigation), inner)
     }
@@ -1879,6 +2324,7 @@ impl ArmadaApp {
             }
             Msg::SelectTab(i) => {
                 self.tab = MainTab::from_index(i);
+                self.close_fill_sheet();
                 self.sheet = InlineSheet::None;
                 self.pending_confirm = None;
                 cx.invalidate();
@@ -1953,11 +2399,14 @@ impl ArmadaApp {
                 self.config.active_host_id = active_id.clone();
                 self.config.user = user;
                 let _ = save_config(&self.config);
+                // (Its keys off, or its address changed, from now: not at the reconnection.)
+                self.keys_channel_still_allowed();
                 if reconnect {
                     if let Some(hid) = active_id {
                         self.connect_host(&hid, cx);
                     } else {
                         self.conn = None;
+                        self.close_fill_sheet();
                         self.typing_through_conn();
                         self.connected_host_id = None;
                     }
@@ -1973,9 +2422,9 @@ impl ArmadaApp {
                 }
                 self.config.active_host_id = Some(host.id.clone());
                 let _ = save_config(&self.config);
-                {
-                    self.connect_host(&host.id, cx);
-                }
+                // (As Manage Hosts does: its keys off, or its address changed, from now.)
+                self.keys_channel_still_allowed();
+                self.connect_host(&host.id, cx);
                 cx.invalidate();
             }
             Msg::HostDeprovisioned(host_id) => {
@@ -1985,6 +2434,7 @@ impl ArmadaApp {
                 }
                 if self.connected_host_id.as_deref() == Some(host_id.as_str()) {
                     self.conn = None;
+                    self.close_fill_sheet();
                     self.typing_through_conn();
                     self.connected_host_id = None;
                     self.trees.clear();
@@ -2071,17 +2521,21 @@ impl ArmadaApp {
                 let tree = self.active_tree.clone().filter(|t| t != TERMINALS_TREE).unwrap_or_default();
                 let cwd = self.trees.iter().find(|t| t.tree_id == tree).map(|t| t.root_cwd.clone()).unwrap_or_else(|| self.host_home());
                 let messenger = cx.messenger();
+                let from = Arc::downgrade(&conn);
                 LaunchLeadDialog::open(
                     conn,
                     self.active_host_label(),
                     tree,
                     cwd,
                     Arc::new(move |view| {
-                        messenger.send(Msg::LeadLaunched(Box::new(view)));
+                        messenger.send(Msg::LeadLaunched(from.clone(), Box::new(view)));
                     }),
                 );
             }
-            Msg::LeadLaunched(view) => {
+            // (A launch answered after the app connected to another host, or the same one
+            // again: let go before it showed its tree, which was then saved as this host's.)
+            Msg::LeadLaunched(from, _) | Msg::TerminalOpened(from, _) if !self.still_connected_by(&from) => {}
+            Msg::LeadLaunched(_, view) => {
                 let handle = view.handle.clone();
                 let full_s = if view.full_permissions { " (full permissions)" } else { "" };
                 self.selected_agent = Some(handle.clone());
@@ -2089,63 +2543,54 @@ impl ArmadaApp {
                 // (Its tree is the one to show: the host's first, or another than was showing.)
                 self.set_active_tree(Some(view.tree_id.clone()));
                 self.persist_profile();
-                self.agents.retain(|a| a.handle != handle);
-                self.agents.insert(0, *view);
+                self.show_launched(*view);
                 self.refresh_live(cx);
             }
-            Msg::NewTerminal(folder) => {
-                let Some(conn) = self.conn.clone() else {
-                    self.toast = Some(("Connect to a host before opening a terminal.".into(), true));
+            Msg::NewTerminalIn(from, tree, folder) => {
+                // (On the host and in the tree it was chosen in, as they are now: in another
+                // tree, its names were those of a tree not read, and "term-1" taken there had
+                // its folder changed.)
+                let tree_now = self.active_tree.clone().unwrap_or_else(|| TERMINALS_TREE.to_owned());
+                if !self.still_connected_by(&from) || tree_now != tree {
+                    // (Outcome first, and true after a reconnect to the same host too: "another
+                    // host was shown" was not, there.)
+                    self.toast = Some(("No terminal was opened: the connection or the tree changed while the folder was chosen. Choose it again.".into(), true));
                     cx.invalidate();
                     return;
-                };
-                // A terminal is a shell the daemon keeps (it is there again after this app
-                // closes, as an agent is): in the tree showing, or in one of its own on a
-                // host with none.
-                let tree = self.active_tree.clone().unwrap_or_else(|| TERMINALS_TREE.to_owned());
-                let cwd = folder.or_else(|| self.trees.iter().find(|t| t.tree_id == tree).map(|t| t.root_cwd.clone())).filter(|f| !f.is_empty()).unwrap_or_else(|| self.host_home());
-                let taken: HashSet<&str> = self.agents.iter().filter(|a| a.tree_id == tree).map(|a| a.handle.as_str()).collect();
-                let handle = (1..).map(|n| format!("term-{n}")).find(|h| !taken.contains(h.as_str())).unwrap_or_default();
-                let mut manifest = olo_armada_proto::AgentManifest::minimal(&tree, &handle, CliKind::Command, &cwd);
-                manifest.role = Some(TERMINAL_ROLE.into());
-                manifest.tags = vec![TERMINAL_ROLE.into()];
-                manifest.owner_label = Some(self.config.user.handle.clone());
-                cx.work(
-                    move || match conn.call(Request::AgentUpsert { manifest, start_now: true }) {
-                        Ok(ResponseData::Agent(view)) => Ok(Box::new(view)),
-                        Ok(_) => Err("The host answered something else than the terminal.".to_owned()),
-                        Err(e) => Err(e),
-                    },
-                    Msg::TerminalOpened,
-                );
+                }
+                self.open_terminal(Some(folder), cx);
             }
+            Msg::NewTerminal(folder) => self.open_terminal(folder, cx),
             Msg::ChooseTerminalFolder => {
                 let Some(conn) = self.conn.clone() else {
                     self.toast = Some(("Connect to a host before opening a terminal.".into(), true));
                     cx.invalidate();
                     return;
                 };
-                let start = self.active_tree.as_deref().and_then(|id| self.trees.iter().find(|t| t.tree_id == id)).map(|t| t.root_cwd.clone()).unwrap_or_else(|| self.host_home());
+                let tree = self.active_tree.clone().unwrap_or_else(|| TERMINALS_TREE.to_owned());
+                let start = self.trees.iter().find(|t| t.tree_id == tree).map(|t| t.root_cwd.clone()).unwrap_or_else(|| self.host_home());
                 let messenger = cx.messenger();
+                let from = Arc::downgrade(&conn);
                 RemoteFolderDialog::open(
                     conn,
                     self.active_host_label(),
                     start,
                     Arc::new(move |folder| {
-                        messenger.send(Msg::NewTerminal(Some(folder)));
+                        messenger.send(Msg::NewTerminalIn(from.clone(), tree.clone(), folder));
                     }),
                 );
             }
-            Msg::TerminalOpened(Ok(view)) => {
+            Msg::TerminalOpened(_, Ok(view)) => {
                 self.selected_agent = Some(view.handle.clone());
                 self.set_active_tree(Some(view.tree_id.clone()));
                 self.persist_profile();
+                // (The Screens tab left: its fill sheet, and what it asked, with it.)
+                self.close_fill_sheet();
                 self.tab = MainTab::Agent;
-                self.agents.retain(|a| !(a.tree_id == view.tree_id && a.handle == view.handle));
-                self.agents.insert(0, *view);
+                self.show_launched(*view);
                 self.refresh_live(cx);
             }
-            Msg::TerminalOpened(Err(e)) => {
+            Msg::TerminalOpened(_, Err(e)) => {
                 self.toast = Some((format!("The terminal didn’t open: {e}"), true));
                 cx.invalidate();
             }
@@ -2215,6 +2660,11 @@ impl ArmadaApp {
                     cx.invalidate();
                     return;
                 };
+                if !self.has_vault_owner() {
+                    self.toast = Some(("This tree has no lead to use a vault.".into(), true));
+                    cx.invalidate();
+                    return;
+                }
                 let messenger = cx.messenger();
                 VaultImportDialog::open(
                     conn,
@@ -2243,40 +2693,117 @@ impl ArmadaApp {
             Msg::RemoveSelectedVaultItem => {
                 let Some(item_id) = self.selected_vault_item.clone() else { return };
                 if let Some(it) = self.vault.items.iter().find(|i| i.item_id == item_id).cloned() {
-                    self.pending_confirm = Some(ConfirmAction::RemoveVaultItem { item_id: it.item_id, title: it.title, grant_count: it.active_grants });
+                    let said = crate::vault_tab::removal_said(&it, &self.vault.items, &self.vault.grants);
+                    self.pending_confirm = Some(ConfirmAction::RemoveVaultItem { item_id: it.item_id, title: it.title, said });
                     cx.invalidate();
                 }
+            }
+            Msg::RevokeVaultGrant(grant_id) => {
+                self.selected_vault_grant = Some(grant_id);
+                self.message(Msg::RevokeSelectedVaultGrant, cx);
             }
             Msg::RevokeSelectedVaultGrant => {
                 let Some(grant_id) = self.selected_vault_grant.clone() else { return };
                 if let Some(g) = self.vault.grants.iter().find(|g| g.grant_id == grant_id).cloned() {
-                    self.pending_confirm = Some(ConfirmAction::RevokeVaultGrant { grant_id: g.grant_id, item_title: g.item_title, grantee: g.grantee_handle });
+                    let item = self.vault.items.iter().find(|i| i.item_id == g.item_id);
+                    let which = crate::vault_tab::which_share(&g, &self.vault.grants, item.map_or(&[][..], |i| &i.field_keys), true, olo_armada_proto::now_ms());
+                    let key = item.is_some_and(|i| crate::vault_tab::share_gives_a_key(i, &g.allowed_fields));
+                    self.pending_confirm = Some(ConfirmAction::RevokeVaultGrant { grant_id: g.grant_id, item_id: g.item_id, item_title: g.item_title, grantee: g.grantee_handle, which, key });
                     cx.invalidate();
                 }
             }
             Msg::SelectShareGrantee(i) => {
-                self.share_grantee_idx = i;
+                self.share_grantee = self.subagent_handles().get(i).cloned();
+                self.share_grantee_id = self.agent_id_of(self.share_grantee.as_deref());
                 cx.invalidate();
             }
             Msg::SelectShareTtl(i) => {
                 self.share_ttl_idx = i;
                 cx.invalidate();
             }
-            Msg::SelectFillVaultItem(i) => {
-                self.fill_vault_item_idx = i;
-                self.fill_vault_field_idx = 0;
+            Msg::ScreenFillItems(asked, got) => {
+                if self.fill_out == Some(asked) {
+                    self.fill_out = None;
+                }
+                // (This sheet's asking, while it is open: none other's.)
+                if asked != self.fill_asked || self.sheet != InlineSheet::FillScreenVault {
+                    return;
+                }
+                match got {
+                    Ok((id, snap)) => {
+                        if self.screen_fill.as_ref().is_some_and(|(asked, _)| *asked == id) {
+                            let mut offered = if snap.tree_id.is_empty() { Vec::new() } else { items_shared(&snap, snap.scope_agent.as_deref()) };
+                            offered.retain(|i| !crate::vault_tab::is_ssh_key(i));
+                            self.fill_offered = offered;
+                            // (Asked again as the first of the agent's shares ends.)
+                            let now = olo_armada_proto::now_ms();
+                            if let Some(agent) = snap.scope_agent.as_deref()
+                                && let Some(ends) = snap.grants.iter().filter(|g| g.grantee_handle == agent).filter_map(|g| g.expires_at).filter(|e| *e > now).min()
+                            {
+                                cx.after(std::time::Duration::from_millis((ends - now) as u64 + 500), Msg::FillShareEnded(asked));
+                            }
+                            self.screen_fill = Some((id, Some(snap)));
+                            // (The first and its usual field, where nothing was chosen yet: asked
+                            // again, what was chosen stays, and the sheet says if it has gone.)
+                            if self.fill_choice.is_none()
+                                && let Some(first) = self.current_screen().and_then(|scr| self.vault_items_for_screen(&scr).first().cloned())
+                            {
+                                self.fill_choice = Some((first.item_id.clone(), fill_default_field(&first)));
+                                self.fill_chosen_title = first.title;
+                            }
+                        }
+                    }
+                    // (Asked again as the vault changed, what it had stays: the daemon checks
+                    // again what is typed. Closed, a sheet in use went with a passing error.)
+                    Err(_) if self.screen_fill.as_ref().is_some_and(|(_, snap)| snap.is_some()) => {}
+                    // (The vault changed while it was first asked: asked again below, before
+                    // the sheet is put away for a failure that may have passed.)
+                    Err(_) if self.fill_again => {}
+                    Err(why) => {
+                        self.close_fill_sheet();
+                        self.toast = Some((format!("What may be typed into the screen couldn’t be found: {why}"), true));
+                    }
+                }
+                // (The vault changed again while it was asked: once more, for all of it.)
+                if self.sheet == InlineSheet::FillScreenVault && std::mem::take(&mut self.fill_again) {
+                    self.ask_fill_items(false, cx);
+                }
                 cx.invalidate();
             }
-            Msg::SelectFillVaultField(i) => {
-                self.fill_vault_field_idx = i;
+            Msg::FillShareEnded(asked) => {
+                if asked == self.fill_asked && self.sheet == InlineSheet::FillScreenVault {
+                    self.ask_fill_items(false, cx);
+                }
+            }
+            Msg::PtyShown(tree, handle, pty_id) => {
+                if let Some(agent) = self.agents.iter_mut().find(|a| a.tree_id == tree && a.handle == handle) {
+                    agent.pty_id = Some(pty_id);
+                }
+            }
+            Msg::SelectFillVaultItem(id) => {
+                let item = self.current_screen().and_then(|scr| id.and_then(|id| self.vault_items_for_screen(&scr).iter().find(|i| i.item_id == id).cloned()));
+                if let Some(item) = item {
+                    self.fill_choice = Some((item.item_id.clone(), fill_default_field(&item)));
+                    self.fill_chosen_title = item.title;
+                }
                 cx.invalidate();
             }
-            Msg::Connected(res) => {
+            Msg::SelectFillVaultField(pick) => {
+                let offered = |id: &str, field: &String| self.current_screen().is_some_and(|scr| self.vault_items_for_screen(&scr).iter().any(|i| i.item_id == id && fill_fields(i).contains(field)));
+                if let Some((id, field)) = pick.filter(|(id, field)| offered(id, field)) {
+                    self.fill_choice = Some((id, field));
+                }
+                cx.invalidate();
+            }
+            // (Another connection asked for since: this one is let go.)
+            Msg::Connected(generation, _) if generation != self.connect_generation => {}
+            Msg::Connected(_, res) => {
                 self.connecting = false;
                 match res {
                     Ok(payload) => {
                         let payload = *payload;
                         self.connected_host_id = Some(payload.host_id);
+                        self.connected_host = Some(payload.host);
                         // (Its snapshot has the counts; an ask of the last connection's
                         // is no reason to wait.)
                         self.status_asking = false;
@@ -2298,10 +2825,15 @@ impl ArmadaApp {
                             },
                         );
                         self.reconnect_try = 0;
+                        // (A question open was of the last connection's host: confirmed, it
+                        // removed the item of the same id from this one's. So was a fill
+                        // sheet, and what it asked still out.)
+                        self.pending_confirm = None;
+                        self.close_fill_sheet();
                         self.conn = Some(payload.conn);
                         self.typing_through_conn();
                         self.connection_error = None;
-                        self.apply_snapshot(payload.snapshot, cx);
+                        self.apply_snapshot(payload.snapshot, true, cx);
                         self.pool_pane = PoolPane::default();
                         self.probe_pool(cx);
                     }
@@ -2315,16 +2847,48 @@ impl ArmadaApp {
                     Err(e) => {
                         self.reconnect_try = 0;
                         self.conn = None;
-                        self.typing_through_conn();
+                        self.close_fill_sheet();
                         self.connected_host_id = None;
+                        self.connected_host = None;
+                        self.typing_through_conn();
                         self.connection_error = Some(e);
                         cx.invalidate();
                     }
                 }
             }
+            Msg::KeysChannelEnded(number, again) => {
+                // (Another connection's, or one let go of: nothing to do.)
+                if number != self.keys_conn {
+                    return;
+                }
+                self.keys_channel = None;
+                // (Opened again a few times, waiting longer each: a daemon that keeps closing
+                // it is let be till the next connection. One that lasted a minute is counted
+                // afresh: five updates of the daemon on one connection left it closed.)
+                if self.keys_opened.take().is_some_and(|at| at.elapsed() > std::time::Duration::from_secs(60)) {
+                    self.keys_tries = 0;
+                }
+                if again && self.keys_tries < 5 {
+                    self.keys_tries += 1;
+                    cx.after(std::time::Duration::from_secs(1 << self.keys_tries), Msg::ReopenKeysChannel(number));
+                }
+            }
+            Msg::ReopenKeysChannel(number) => {
+                if number == self.keys_conn && self.keys_channel.is_none() {
+                    self.open_keys_channel();
+                }
+            }
             Msg::Typing(TypingTold::Lost) => {
                 self.toast = Some((format!("What you typed didn’t reach {}.", self.active_host_label()), true));
                 cx.invalidate();
+            }
+            // (The terminal shown again as it is now: the one typed in had ended.)
+            Msg::Typing(TypingTold::Gone(tree, handle)) => {
+                if self.current_agent().is_some_and(|a| a.tree_id == tree && a.handle == handle) {
+                    self.toast = Some(("The terminal you typed in had ended, so what you typed wasn’t sent to it.".into(), true));
+                    self.sync_terminal_for_selected(cx);
+                    cx.invalidate();
+                }
             }
             // (Of the terminal shown: one left for another has nothing waiting on it.)
             Msg::Typing(TypingTold::Went(tree, handle, typed)) => {
@@ -2376,14 +2940,12 @@ impl ArmadaApp {
                     self.connect_host(&hid, cx);
                 }
             }
-            Msg::StatusLoaded(loaded) => {
+            // (Of the connection now: a reply slower than a switch to another host put that
+            // one's trees in this one's picker. Its ask was let go as the app connected.)
+            Msg::StatusLoaded(from, _) if !self.still_connected_by(&from) => {}
+            Msg::StatusLoaded(_, loaded) => {
                 self.status_asking = false;
-                // (Of the host connected now: a reply slower than a switch to another
-                // host put that one's trees in this one's picker.)
-                if let Some((host, status, trees)) = loaded
-                    && self.conn.is_some()
-                    && host == self.connected_host_id
-                {
+                if let Some((status, trees)) = loaded {
                     self.status = Some(status);
                     self.trees = trees;
                     cx.invalidate();
@@ -2392,8 +2954,9 @@ impl ArmadaApp {
                     self.ask_status(cx);
                 }
             }
-            Msg::Refreshed(res) => match res {
-                Ok(snap) => self.apply_snapshot(*snap, cx),
+            Msg::Refreshed(from, _) if !self.still_connected_by(&from) => {}
+            Msg::Refreshed(_, res) => match res {
+                Ok(snap) => self.apply_snapshot(*snap, false, cx),
                 Err(e) => {
                     self.toast = Some((e, true));
                     cx.invalidate();
@@ -2420,10 +2983,24 @@ impl ArmadaApp {
                 }
                 ServerPush::PtySnapshot { tree_id, handle, snapshot } => {
                     if self.selected_agent.as_deref() == Some(handle.as_str()) && self.active_tree.as_deref() == Some(tree_id.as_str()) {
-                        self.terminal.update(cx, |t, cx| t.load_content(&snapshot, cx));
+                        // (One whose program has ended, kept to show why: no cursor, which
+                        // said it could be typed in.)
+                        let ended = self.current_agent().is_some_and(|a| !a.state.is_live());
+                        self.terminal.update(cx, |t, cx| {
+                            t.load_content(&snapshot, cx);
+                            if ended {
+                                t.write_vt(b"\x1b[?25l", cx);
+                            }
+                        });
                     }
                 }
                 ServerPush::AgentUpdated(view) => {
+                    // (Older than what is shown of it, it is news already passed: a push
+                    // that waited behind a list read after it, or one the daemon sent late,
+                    // put a working terminal back to "Starting".)
+                    if self.shown_newer(&view) {
+                        return;
+                    }
                     // (One that started or ended changes how many are live on the host and
                     // in its tree, which the status line and the tree picker say: the
                     // daemon is asked again.)
@@ -2436,8 +3013,20 @@ impl ArmadaApp {
                         self.other_live.insert(view.agent_id.clone(), view.state.is_live());
                     }
                     // (A terminal whose shell has ended is gone from its tree, on the host
-                    // and here: what is shown moves on to the first of its tree left.)
-                    if view.role.as_deref() == Some(TERMINAL_ROLE) && !view.state.is_live() {
+                    // and here: what is shown moves on to the first of its tree left. But
+                    // one that failed as it started keeps its screen there, saying why, and
+                    // stays here to show it.)
+                    let failed_at_once = view.has_pty && matches!(view.state, AgentState::Exited { code } if code != 0);
+                    // (The terminal shown failed as it started: the status line says so too.)
+                    if let AgentState::Exited { code } = view.state
+                        && failed_at_once
+                        && view.role.as_deref() == Some(TERMINAL_ROLE)
+                        && self.selected_agent.as_deref() == Some(view.handle.as_str())
+                        && self.active_tree.as_deref() == Some(view.tree_id.as_str())
+                    {
+                        self.toast = Some((format!("{} failed as it started (exit {code}).", view.handle), true));
+                    }
+                    if view.role.as_deref() == Some(TERMINAL_ROLE) && !view.state.is_live() && !failed_at_once {
                         // (By its tree too: every tree's first terminal is "term-1", and one
                         // ending in another tree put "No agent selected." in place of this one.)
                         let was_shown = self.selected_agent.as_deref() == Some(view.handle.as_str()) && self.active_tree.as_deref() == Some(view.tree_id.as_str());
@@ -2453,9 +3042,15 @@ impl ArmadaApp {
                             && view.state.is_live()
                             && self.selected_agent.as_deref() == Some(view.handle.as_str())
                             && self.active_tree.as_deref() == Some(view.tree_id.as_str());
+                        let ended_shown = was_live == Some(true)
+                            && !view.state.is_live()
+                            && self.selected_agent.as_deref() == Some(view.handle.as_str())
+                            && self.active_tree.as_deref() == Some(view.tree_id.as_str());
                         *existing = view;
                         if started_shown {
                             self.sync_terminal_for_selected(cx);
+                        } else if ended_shown {
+                            self.terminal.update(cx, |t, cx| t.write_vt(b"\x1b[?25l", cx));
                         }
                     } else if self.active_tree.as_deref() == Some(view.tree_id.as_str()) {
                         self.agents.push(view);
@@ -2471,6 +3066,7 @@ impl ArmadaApp {
                         // the daemon's watch for each agent at work in another tree.)
                         return;
                     }
+                    self.keep_agent_row();
                     cx.invalidate();
                 }
                 ServerPush::BoardUpdated { tree_id, entries } => {
@@ -2493,13 +3089,21 @@ impl ArmadaApp {
                 }
                 ServerPush::ScreensUpdated(screens) => {
                     self.screens = screens;
-                    cx.invalidate();
+                    self.screens_listed(cx);
                 }
                 ServerPush::VaultUpdated(vault) => {
-                    if self.active_tree.as_deref() == Some(vault.tree_id.as_str()) {
+                    let tree = vault.tree_id.clone();
+                    if self.active_tree.as_deref() == Some(tree.as_str()) {
                         self.vault = vault;
                         self.vault_changed();
+                        self.share_sheet_still_fits();
                         cx.invalidate();
+                    }
+                    // (The fill sheet's list is the daemon's answer for its screen: asked again
+                    // as the vault changes under it. Asked only as it opened, a login removed
+                    // or unshared on the host stayed offered, and Type It was refused.)
+                    if self.sheet == InlineSheet::FillScreenVault && self.current_screen().is_some_and(|s| s.tree_id.as_deref().is_none_or(|t| t == tree)) {
+                        self.ask_fill_items(false, cx);
                     }
                 }
                 ServerPush::Notification(n) => {
@@ -2517,7 +3121,7 @@ impl ArmadaApp {
             },
             Msg::PtyBytes(bytes, typed) => {
                 if let Some(agent) = self.current_agent() {
-                    let _ = self.pty_tx.send(PtyWrite { tree_id: agent.tree_id, handle: agent.handle, bytes, typed });
+                    let _ = self.pty_tx.send(PtyWrite { tree_id: agent.tree_id, handle: agent.handle, bytes, typed, pty_id: agent.pty_id, host: self.host_key() });
                 }
             }
             Msg::PtyResized(cols, rows) => {
@@ -2594,7 +3198,10 @@ impl ArmadaApp {
             }
             Msg::StartAgent => {
                 if let Some(a) = self.current_agent() {
-                    self.run_daemon_action(Request::AgentStart { tree_id: a.tree_id, handle: a.handle }, "Agent started.", cx);
+                    // (A terminal's row and screen say how its start went: "Agent started."
+                    // stood beside one that had failed as it started.)
+                    let said = if a.role.as_deref() == Some(TERMINAL_ROLE) { "" } else { "Agent started." };
+                    self.run_daemon_action(Request::AgentStart { tree_id: a.tree_id, handle: a.handle }, said, cx);
                 }
             }
             Msg::StopAgent => {
@@ -2685,13 +3292,31 @@ impl ArmadaApp {
                     );
                 });
                 self.sheet_field_b.update(cx, |f, cx| f.set_text("", cx));
-                if !matches!(sheet, InlineSheet::FillScreenVault) {
+                if matches!(sheet, InlineSheet::ShareVaultItem) {
+                    // (The first agent, by name, as the sheet opens.)
+                    self.share_grantee = self.subagent_handles().into_iter().next();
+                    self.share_grantee_id = self.agent_id_of(self.share_grantee.as_deref());
+                    self.share_item = self.active_tree.clone().zip(self.selected_vault_item.clone());
+                    // (The table gives the sheet its room, down to a row or so: the item
+                    // shared is kept in view, where it was cut in half.)
+                    self.vault_pane.show_selected();
+                    // (A key's sheet has no fields to name: the reason is its first field.
+                    // The hidden one had the keyboard, and what was typed went nowhere seen.)
+                    let key = self.item_shared().is_some_and(crate::vault_tab::is_ssh_key);
+                    if key { self.sheet_field_b.focus(cx) } else { self.sheet_field_a.focus(cx) }
+                } else if !matches!(sheet, InlineSheet::FillScreenVault) {
                     self.sheet_field_a.focus(cx);
+                }
+                if matches!(sheet, InlineSheet::FillScreenVault) {
+                    self.ask_fill_items(true, cx);
                 }
                 cx.invalidate();
             }
             Msg::CloseSheet => {
                 self.sheet = InlineSheet::None;
+                // (What the daemon said its agent may type, forgotten with the sheet: kept,
+                // an answer of nothing kept Fill Password… off once something was shared.)
+                self.close_fill_sheet();
                 cx.invalidate();
             }
             Msg::SubmitSheet => {
@@ -2701,9 +3326,19 @@ impl ArmadaApp {
                 self.sheet = InlineSheet::None;
                 match sheet {
                     InlineSheet::ShareVaultItem => {
-                        let Some(item_id) = self.selected_vault_item.clone() else { return };
-                        let grantees = self.subagent_handles();
-                        let Some(grantee) = grantees.get(self.share_grantee_idx).or_else(|| grantees.first()).cloned() else { return };
+                        // (The item the sheet showed, still in the vault: no other in its place,
+                        // whatever is selected now.)
+                        let Some((tree_id, item_id)) = self.item_shared().is_some().then(|| self.share_item.clone()).flatten() else {
+                            self.toast = Some(("The item chosen is no longer in the vault: nothing was shared.".into(), true));
+                            cx.invalidate();
+                            return;
+                        };
+                        // (The one chosen, by name, still there: no other in its place.)
+                        let Some(grantee) = self.share_grantee.clone().filter(|g| self.subagent_handles().contains(g)) else {
+                            self.toast = Some(("The agent chosen is no longer in the tree: nothing was shared.".into(), true));
+                            cx.invalidate();
+                            return;
+                        };
                         let ttl_secs: Option<u64> = match self.share_ttl_idx {
                             0 => Some(15 * 60),
                             1 => Some(30 * 60),
@@ -2711,30 +3346,66 @@ impl ArmadaApp {
                             3 => Some(4 * 60 * 60),
                             _ => None,
                         };
-                        let allowed_fields: Vec<String> = a.split(',').map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()).collect();
+                        let item = self.vault.items.iter().find(|i| i.item_id == item_id);
+                        // (A key's share is its key alone: none named gives every field, and
+                        // an item of a key may keep a password or a note besides.)
+                        let allowed_fields: Vec<String> = match item.filter(|i| crate::vault_tab::is_ssh_key(i)) {
+                            Some(key) => match crate::vault_tab::key_fields(key) {
+                                Some(fields) => fields,
+                                None => {
+                                    self.toast = Some(("Which of this item’s fields is its key isn’t known, so it wasn’t shared.".into(), true));
+                                    cx.invalidate();
+                                    return;
+                                }
+                            },
+                            None => {
+                                let named: Vec<String> = a.split(',').map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()).collect();
+                                // (Commas alone name no field: sent as none, that was every field.)
+                                if named.is_empty() && !a.is_empty() {
+                                    self.toast = Some(("Name the fields to share, apart by commas: nothing was shared.".into(), true));
+                                    cx.invalidate();
+                                    return;
+                                }
+                                named
+                            }
+                        };
                         let note = (!b.is_empty()).then_some(b);
-                        if let Some(tid) = self.active_tree.clone() {
-                            self.run_daemon_action(
-                                Request::VaultGrant { tree_id: tid, item_id, grantee_handle: grantee, ttl_secs, allowed_fields, note },
-                                "Temporary share granted to subagent vault & synced screens.",
-                                cx,
-                            );
-                        }
+                        // (What was shared, with whom, for how long. It said "Temporary share
+                        // granted to subagent vault & synced screens." for an SSH key too.)
+                        let title = self.vault.items.iter().find(|i| i.item_id == item_id).map(|i| i.title.clone()).unwrap_or_default();
+                        let lasting = match self.share_ttl_idx {
+                            0 => " for 15 minutes",
+                            1 => " for 30 minutes",
+                            2 => " for an hour",
+                            3 => " for 4 hours",
+                            _ => ", until you revoke it",
+                        };
+                        let said = format!("Shared “{title}” with {grantee}{lasting}.");
+                        let grantee_agent_id = self.share_grantee_id.clone();
+                        self.run_daemon_action(Request::VaultGrant { tree_id, item_id, grantee_handle: grantee, ttl_secs, allowed_fields, note, grantee_agent_id }, said, cx);
                     }
                     InlineSheet::FillScreenVault => {
-                        if let Some(scr) = self.current_screen() {
-                            let items = self.vault_items_for_screen(&scr);
-                            if let Some(item) = items.get(self.fill_vault_item_idx).or_else(|| items.first()) {
-                                let field = item.field_keys.get(self.fill_vault_field_idx).cloned().unwrap_or_else(|| "password".into());
-                                {
-                                    self.run_daemon_action(
-                                        Request::ScreenVaultFill { screen_id: scr.screen_id, item_id: item.item_id.clone(), field: field.clone() },
-                                        format!("Typed “{}” ({field}) into the screen.", item.title),
-                                        cx,
-                                    );
+                        // (The screen the sheet was opened for, still the one shown.)
+                        let opened_for = self.screen_fill.as_ref().map(|(id, _)| id.clone());
+                        if let Some(scr) = self.current_screen().filter(|s| Some(&s.screen_id) == opened_for.as_ref()) {
+                            // (What the sheet showed chosen, still there to type: never another
+                            // in its place.)
+                            let choice = self.fill_choice.take();
+                            let chosen =
+                                choice.and_then(|(id, field)| self.fill_items_for(&scr, true).iter().find(|i| i.item_id == id).filter(|i| fill_fields(i).contains(&field)).map(|i| (i.clone(), field)));
+                            match chosen {
+                                Some((item, field)) => self.run_daemon_action(
+                                    Request::ScreenVaultFill { screen_id: scr.screen_id, item_id: item.item_id.clone(), field: field.clone() },
+                                    format!("Typed “{}” ({field}) into the screen.", item.title),
+                                    cx,
+                                ),
+                                None => {
+                                    self.toast = Some(("What was chosen is no longer shared with the screen’s agent: nothing was typed.".into(), true));
+                                    cx.invalidate();
                                 }
                             }
                         }
+                        self.close_fill_sheet();
                     }
                     InlineSheet::None => {}
                 }
@@ -2842,16 +3513,41 @@ impl ArmadaApp {
     fn build_confirm_alert_for_tab(&self, tab: MainTab, cx: &mut Cx<Self>) -> Option<Element> {
         let action = self.pending_confirm.as_ref()?;
         let (title, detail, confirm_label) = match (tab, action) {
-            (MainTab::Vault, ConfirmAction::RemoveVaultItem { title, grant_count, .. }) => {
-                let extra = match *grant_count {
-                    0 => "This item will be permanently removed from the Lead Vault.".to_owned(),
-                    1 => "This will also revoke 1 active subagent share and remove it from synced Agent Screens.".to_owned(),
-                    n => format!("This will also revoke {n} active subagent shares and remove it from synced Agent Screens."),
-                };
-                (format!("Remove “{title}”?"), extra, "Remove Item")
+            // (As the vault is now, where the item still is: frozen as it was asked, another
+            // removed or shared meanwhile went unsaid.)
+            (MainTab::Vault, ConfirmAction::RemoveVaultItem { item_id, title, said }) => {
+                let said_now = self.vault.items.iter().find(|i| &i.item_id == item_id).map(|it| crate::vault_tab::removal_said(it, &self.vault.items, &self.vault.grants));
+                (format!("Remove “{title}”?"), said_now.unwrap_or_else(|| said.clone()), "Remove Item")
             }
-            (MainTab::Vault, ConfirmAction::RevokeVaultGrant { item_title, grantee, .. }) => {
-                (format!("Revoke {grantee}’s access to “{item_title}”?"), "The credential will be removed immediately from that subagent’s synced Agent Screens.".to_owned(), "Revoke Share")
+            (MainTab::Vault, ConfirmAction::RevokeVaultGrant { grant_id, item_id, item_title, grantee, which, key }) => {
+                // (What the agent keeps, as the vault is now: worked out as the question was
+                // asked, a share made while it was open went unsaid. Every share listed
+                // counts, as the host's clock has it in force: `kept_by_another_share`.)
+                let (grants, items) = (&self.vault.grants, &self.vault.items);
+                let leads = *grantee == self.vault.owner_handle;
+                let kept = leads || crate::vault_tab::kept_by_another_share(grants, items, grant_id, item_id, grantee, *key);
+                let others = kept || crate::vault_tab::kept_by_another_share(grants, items, grant_id, item_id, grantee, false);
+                // (A share, where the agent has another of the item: "access" said it lost it.)
+                let what = if others { "share of" } else { "access to" };
+                let title = match which {
+                    Some(which) => format!("Revoke {grantee}’s {what} “{item_title}” ({which})?"),
+                    None => format!("Revoke {grantee}’s {what} “{item_title}”?"),
+                };
+                // (What the daemon does: this share ends, and with the agent's only share of the
+                // item, what it gave. Where another share of the item doesn't give the key by
+                // the fields this app sees, it may still, as the daemon offers whatever field
+                // holds a key: said outright, one share of two said the agent could no longer
+                // sign, and the other, by the key's label, still let it; hedged where it was
+                // the agent's only share, the question sent a person looking for another.)
+                let detail = match (*key, kept, others) {
+                    _ if leads => format!("This share ends at once, but {grantee} leads the tree now, and the lead has every item."),
+                    (true, true, _) => format!("This share ends at once, but {grantee} has another share of this key: its SSH agent offers the key until that one ends too."),
+                    (true, false, true) => format!("This share ends at once, and {grantee}’s SSH agent stops offering the key unless {grantee}’s other share of this item gives it too."),
+                    (true, false, false) => format!("This share ends at once, and {grantee}’s SSH agent stops offering the key."),
+                    (false, true, _) => format!("This share ends at once, but {grantee} has another share of this item: its synced Agent Screens keep it until that one ends too."),
+                    (false, false, _) => format!("This share ends at once, and the item leaves {grantee}’s synced Agent Screens."),
+                };
+                (title, detail, "Revoke Share")
             }
 
             (MainTab::Screens, ConfirmAction::DeleteScreen { name }) => {
@@ -2921,7 +3617,13 @@ impl ArmadaApp {
             .child(bg)
             .child(div().flex_1().min_w_0().child(StringView::new(left_text).small(true).color(left_color).cut_words(true).height(16.0)));
         if !right_text.is_empty() && win_w >= 480.0 {
-            row = row.child(div().flex_shrink_0().child(StringView::new(right_text).small(true).color(right_color).height(16.0)));
+            // (As wide as it is, to three fifths of the row, then cut where a word ends, its
+            // whole in a tip: a long one, an error the host's shell said, ran off the
+            // window's edge, the host's line squeezed to "…" beside it.)
+            let room = (win_w - 2.0 * m::WINDOW_INSET - m::SPACING).max(0.0);
+            let natural = f32::from(style::text_width(right_text.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))) + 1.0;
+            let shown = StringView::new(right_text).small(true).color(right_color).cut_words(true).right(true).height(16.0);
+            row = row.child(div().flex_shrink_0().w(px(natural.min(room * 0.6))).child(shown));
         }
         row.into_element()
     }
@@ -3003,6 +3705,14 @@ struct PtyWrite {
     /// Its number among what is typed in that terminal (the view's own count: what its
     /// predictions are told of by); 0 for what isn't typing (a mouse report).
     typed: u64,
+    /// The terminal it was typed in, as the app knew it: sent again after a reconnect, it
+    /// is written there or nowhere (it went to whatever terminal had the name then: another
+    /// started in its place, or another host's, chosen meanwhile).
+    pty_id: Option<String>,
+    /// The host it was typed for ([`ArmadaApp::host_key`]): sent to that one or none. (Typed
+    /// as another host was chosen, it waited for a connection, and went in plain to the new
+    /// host's terminal of the same name.)
+    host: String,
 }
 
 /// What the writer says of what was typed, for the terminal's predictions (a letter is
@@ -3015,11 +3725,15 @@ enum TypingTold {
     Answered(String, String, u64),
     /// It reached no host, and was given up.
     Lost,
+    /// The terminal it was typed in had ended (another of its name may be there): nothing
+    /// was written.
+    Gone(String, String),
 }
 
 /// The connection the app's one writer of terminal input types through: whichever the app
-/// has now, none between two. The writer waits here for one.
-type TypingConn = Arc<(olo_sync::Mutex<Option<Arc<ArmadaConn>>>, olo_sync::Condvar)>;
+/// has now, with the host it is to ([`ArmadaApp::host_key`]), none between two. The writer
+/// waits here for one.
+type TypingConn = Arc<(olo_sync::Mutex<Option<(Arc<ArmadaConn>, String)>>, olo_sync::Condvar)>;
 
 /// How long what was typed waits for a connection that takes it before it is given up
 /// and said (a daemon being updated is back in a second or two; a host gone is gone).
@@ -3038,13 +3752,15 @@ const TYPING_WAITS: std::time::Duration = std::time::Duration::from_secs(20);
 fn pty_writer(through: TypingConn, told: impl Fn(TypingTold) + Send + 'static) -> std::sync::mpsc::Sender<PtyWrite> {
     let (tx, rx) = std::sync::mpsc::channel::<PtyWrite>();
     let spawned = std::thread::Builder::new().name("armada-pty-input".into()).spawn(move || {
-        let writer = olo_armada_proto::new_id();
+        // (The run's one writer id: the host asks this desktop for the SSH keys of the
+        // terminals typed in here by it, on the keys channel of the same name.)
+        let writer = crate::keys_channel::writer_id().to_owned();
         let mut seq = 0u64;
         let mut link: Option<crate::transport::OrderedLink> = None;
         let mut held: Option<PtyWrite> = None;
         while let Some(mut write) = held.take().or_else(|| rx.recv().ok()) {
             while let Ok(next) = rx.try_recv() {
-                if next.tree_id == write.tree_id && next.handle == write.handle {
+                if next.tree_id == write.tree_id && next.handle == write.handle && next.pty_id == write.pty_id && next.host == write.host {
                     write.bytes.extend_from_slice(&next.bytes);
                     write.typed = write.typed.max(next.typed);
                 } else {
@@ -3054,7 +3770,10 @@ fn pty_writer(through: TypingConn, told: impl Fn(TypingTold) + Send + 'static) -
             }
             seq += 1;
             let (of_tree, of_handle, typed) = (write.tree_id.clone(), write.handle.clone(), write.typed);
-            let request = Request::PtyInput { tree_id: write.tree_id, handle: write.handle, bytes: write.bytes, writer: Some(writer.clone()), seq };
+            // (Typed, a key or a paste: the terminal's SSH keys are asked of this desktop from
+            // now on. A mouse report or the terminal's own answer changes nothing.)
+            let request = Request::PtyInput { tree_id: write.tree_id, handle: write.handle, bytes: write.bytes, writer: Some(writer.clone()), seq, typed: typed > 0, pty_id: write.pty_id };
+            let mut gone = false;
             if typed > 0 {
                 told(TypingTold::Went(of_tree.clone(), of_handle.clone(), typed));
             }
@@ -3070,8 +3789,12 @@ fn pty_writer(through: TypingConn, told: impl Fn(TypingTold) + Send + 'static) -
                     }
                     now = changed.wait_timeout(now, left).unwrap_or_else(|e| e.into_inner()).0;
                 }
-                let Some(conn) = now.clone() else { break false };
+                let Some((conn, host)) = now.clone() else { break false };
                 drop(now);
+                // (Another host's connection now: what was typed for the last is given up.)
+                if host != write.host {
+                    break false;
+                }
                 if link.as_ref().is_none_or(|l| !Arc::ptr_eq(l.conn(), &conn)) {
                     link = Some(conn.ordered());
                 }
@@ -3079,7 +3802,10 @@ fn pty_writer(through: TypingConn, told: impl Fn(TypingTold) + Send + 'static) -
                 match line.call_reply(request.clone(), std::time::Duration::from_secs(10)) {
                     // (Answered: written, or refused in the daemon's words, which sending it
                     // again wouldn't change. A bridge that couldn't ask the daemon is neither.)
-                    Ok(reply) if reply.ok || !matches!(reply.error_code.as_deref(), Some("daemon_unreachable" | "handing_over")) => break true,
+                    Ok(reply) if reply.ok || !matches!(reply.error_code.as_deref(), Some("daemon_unreachable" | "handing_over")) => {
+                        gone = reply.error_code.as_deref() == Some("pty_gone");
+                        break true;
+                    }
                     _ if std::time::Instant::now() >= give_up => break false,
                     _ => {
                         // (Not taken: again shortly, or at once on another connection.)
@@ -3090,7 +3816,10 @@ fn pty_writer(through: TypingConn, told: impl Fn(TypingTold) + Send + 'static) -
             };
             if taken {
                 if typed > 0 {
-                    told(TypingTold::Answered(of_tree, of_handle, typed));
+                    told(TypingTold::Answered(of_tree.clone(), of_handle.clone(), typed));
+                }
+                if gone {
+                    told(TypingTold::Gone(of_tree, of_handle));
                 }
             } else {
                 held = None;
@@ -3146,9 +3875,6 @@ fn armada_blank_well() -> Element {
     .into_element()
 }
 
-/// BeOS sunken empty well: preserves the sunken frame even when empty, anchors
-/// the 48pt icon + bold title + guidance cleanly at ⅓ well height so paired empty
-/// columns align on the exact same horizontal baseline!
 /// An empty well for the room a page has: whole with its icon, without it in a short
 /// one, and its title alone where a tile is a third of the screen high (its three lines
 /// under the title ran past the well's edges there).
@@ -3174,10 +3900,15 @@ fn armada_empty_well_for(icon: &'static str, title: &str, detail: &str, avail_h:
         .justify_center()
         .px(px(m::SPACING))
         .child(bg)
-        .child(div().relative().max_w_full().child(StringView::new(said).dim(true).cut(true).height(m::LABEL_ROW)))
+        // (The width of the well: in one as wide as its words, a cut title had none, and
+        // said "…".)
+        .child(div().relative().w_full().child(StringView::new(said).dim(true).cut(true).centred(true).height(m::LABEL_ROW)))
         .into_element()
 }
 
+/// BeOS sunken empty well: preserves the sunken frame even when empty, anchors
+/// the 48pt icon + bold title + guidance cleanly at ⅓ well height so paired empty
+/// columns align on the exact same horizontal baseline!
 fn armada_empty_well(icon: &'static str, title: &str, detail: &str, compact: bool) -> Element {
     armada_empty_well_with(icon, title, detail, compact, 300.0, Vec::new())
 }
@@ -3359,7 +4090,9 @@ pub(crate) fn beos_alert_card_opt(key_id: &'static str, icon_name: &'static str,
     .h(px(32.0))
     .flex_shrink_0();
 
-    let mut content_col = div().flex_1().min_w_0().flex().flex_col().gap(px(m::TIGHT)).child(StringView::new(title).bold(true).height(m::LABEL_ROW));
+    // (Its title wraps: an item's long name, or which of two shares is meant, ran past
+    // the card's edge on one line.)
+    let mut content_col = div().flex_1().min_w_0().flex().flex_col().gap(px(m::TIGHT)).child(StringView::new(title).bold(true).wrap(true));
     for el in body {
         content_col = content_col.child(el);
     }
@@ -3398,15 +4131,19 @@ fn olo_card_inner(key_id: impl Into<SharedString>, selected: bool, left_accent: 
         let p = theme::palette();
         let r = style::snap(g, b);
         if let Some(bt) = border_tint {
-            let lifted = olo_theme::mix(p.panel_background, olo_theme::WHITE, if p.mode == ThemeMode::Dark { 0.06 } else { 0.4 });
+            let lifted = sheet_fill(&p);
             style::fill_rect(g, r, style::c(lifted));
             style::frame_rect(g, r, style::c(olo_theme::readable(bt, lifted, 3.0)));
         } else if selected {
             style::fill_rect(g, r, style::c(p.list_selected_background));
         }
         if let Some(acc) = left_accent {
-            let stripe = Bounds::new(point(r.left() + px(1.0), r.top() + px(1.0)), size(px(3.0), (r.size.height - px(2.0)).max(px(0.0))));
-            style::fill_rect(g, style::snap(g, stripe), style::c(acc));
+            // (Against the frame's line, as wide as that is drawn: a point in from the edge
+            // left a pixel of the fill between them at 1.5×, the line being one there.)
+            let line = style::hairline(g);
+            let left = r.left() + line;
+            let stripe = Bounds::new(point(left, r.top() + line), size(style::snap_coord(g, left + px(3.0)) - left, (r.size.height - line - line).max(px(0.0))));
+            style::fill_rect(g, stripe, style::c(acc));
         }
     })
     .paint_key(style::key((&key_id, selected, left_accent, border_tint)))
@@ -3414,6 +4151,11 @@ fn olo_card_inner(key_id: impl Into<SharedString>, selected: bool, left_accent: 
     .inset_0();
     let (pad_left, pad_right, pad_y) = if plain { (0.0, 0.0, 0.0) } else { (m::CARD_INSET + 2.0, m::CARD_INSET, pad_y) };
     div().relative().w_full().flex_shrink_0().pl(px(pad_left)).pr(px(pad_right)).py(px(pad_y)).child(bg).child(content).into_element()
+}
+
+/// The fill of an alert or a sheet in the page: the panel lifted a little ([`olo_card_inner`]).
+fn sheet_fill(p: &olo_theme::Palette) -> Rgba {
+    olo_theme::mix(p.panel_background, olo_theme::WHITE, if p.mode == ThemeMode::Dark { 0.06 } else { 0.4 })
 }
 
 fn clean_approval_button_label(ch: &olo_armada_proto::ApprovalChoice, avail_w: f32) -> String {
@@ -3460,11 +4202,45 @@ fn format_elapsed_ms(started_at: Option<i64>, finished_at: Option<i64>, now_ms: 
     }
 }
 
+/// Now, by this computer's clock. (By the epoch's: "Updated 06:14" when the person's clock
+/// said otherwise.)
 fn current_hhmm() -> String {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let h = (secs / 3600) % 24;
-    let m = (secs / 60) % 60;
-    format!("{h:02}:{m:02}")
+    let now = olo_kit::clock::now();
+    format!("{:02}:{:02}", now.hour, now.minute)
+}
+
+/// The fields of `item` the fill sheet offers: its own, or a password where it names none.
+fn fill_fields(item: &VaultItemSummary) -> Vec<String> {
+    if item.field_keys.is_empty() { vec!["password".into()] } else { item.field_keys.clone() }
+}
+
+/// The field of `item` the fill sheet chooses first: its password where it has one.
+fn fill_default_field(item: &VaultItemSummary) -> String {
+    let fields = fill_fields(item);
+    fields.iter().find(|f| f.eq_ignore_ascii_case("password")).cloned().unwrap_or_else(|| fields[0].clone())
+}
+
+/// The items of `vault` that `agent` may use: all of them for its lead (None), else those
+/// shared with it now, each with the fields shared alone.
+fn items_shared(vault: &VaultSnapshot, agent: Option<&str>) -> Vec<VaultItemSummary> {
+    let Some(agent) = agent else { return vault.items.clone() };
+    let now = olo_armada_proto::now_ms();
+    // (The agent's shares by item, gathered once: looked for per item, a vault of a thousand
+    // shares was a million comparisons a redraw.)
+    let mut active: HashMap<&str, Vec<&VaultGrantInfo>> = HashMap::new();
+    for g in vault.grants.iter().filter(|g| g.grantee_handle == agent && g.expires_at.is_none_or(|e| e > now)) {
+        active.entry(g.item_id.as_str()).or_default().push(g);
+    }
+    let mut out = Vec::new();
+    for item in &vault.items {
+        let Some(matching) = active.get(item.item_id.as_str()) else { continue };
+        let mut copy = item.clone();
+        if !matching.iter().any(|g| g.allowed_fields.is_empty()) {
+            copy.field_keys.retain(|k| matching.iter().any(|g| g.allowed_fields.iter().any(|a| a.eq_ignore_ascii_case(k))));
+        }
+        out.push(copy);
+    }
+    out
 }
 
 fn fetch_snapshot(conn: &Arc<ArmadaConn>, requested_tree: Option<String>) -> Result<FullSnapshot, String> {
@@ -3588,6 +4364,8 @@ fn agent_subline(agent: &AgentView) -> String {
         AgentState::QuotaExhausted { provider, .. } => format!("Out of quota ({provider})"),
         AgentState::AuthExpired { provider, .. } => format!("Signed out ({provider})"),
         AgentState::ResumeMismatch { .. } => "Resumed another conversation".into(),
+        // (A terminal kept after it failed as it started: kept for that alone.)
+        AgentState::Exited { code } if *code != 0 && agent.role.as_deref() == Some(TERMINAL_ROLE) && agent.has_pty => format!("Failed as it started (exit {code})"),
         AgentState::Exited { code } if *code != 0 => format!("Exited ({code})"),
         _ => {
             let mut parts: Vec<String> = Vec::new();
