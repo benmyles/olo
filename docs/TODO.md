@@ -748,7 +748,8 @@ something nobody here has is in "Blocked", with what it waits for.
     in Edit Host; Armada one of Olo's terminals to the keyboard, with an
     Edit menu (⌘C, ⌘V, ⌘A by profile).
   - [x] **Ben's of 2026-12-06: a terminal's SSH keys are its typist's,
-    the vault's are the lead's** ("when ssh needs a key, ask the Olo
+    the vault's are the lead's** (70f58fb1e, released in v2026.12.07,
+    the host's agents service left as it is under the hold) ("when ssh needs a key, ask the Olo
     Passwords or 1Password of the Armada person using that terminal";
     the lead's vault items "even when I'm not connected"). A terminal's
     ssh and git ask the desktop of whoever typed in it last, through a
@@ -3889,7 +3890,7 @@ something nobody here has is in "Blocked", with what it waits for.
   write synced to disk against a wall clock: make each wait for its
   event, or give the release's judgement of a busy machine (which
   already excuses the suite's time) to deadlines too. The release was
-  run again meanwhile.
+  run again meanwhile, and its suite passed.
 - **Armada's live host tests: "the daemon still does not answer" right
   after a setup that said it answered**, twice in four runs of both VM
   suites on 2026-12-07, each in a different test that starts from a
