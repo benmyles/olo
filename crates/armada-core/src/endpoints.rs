@@ -759,7 +759,7 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
         let wire = olo_armada_proto::wire_of(trimmed);
         let reply = match serde_json::from_str::<RpcEnvelope>(trimmed) {
             Ok(mut env) => {
-                env.caller = CallerContext { principal: principal.clone(), hello_before: hello.held.clone(), ..env.caller };
+                env.caller = CallerContext { principal: principal.clone(), hello_before: hello.held.clone(), wire: Some(wire), ..env.caller };
                 let said = match env.request {
                     olo_armada_proto::Request::Hello { ref user, .. } => Some(user.handle.clone()),
                     _ => None,

@@ -15445,6 +15445,9 @@ ancora circa {} s
 after a tick
 dopo un tick
 
+agent {}
+agente {}
+
 all day
 tutto il giorno
 

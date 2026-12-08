@@ -37876,7 +37876,8 @@ touching it:
   standing approval/question boxes first, `--allow-mode-change` guard,
   daemon-owned Job Runner with named exclusive locks + counted resource
   slots + capacity-only retries, remote Token Pool management, and
-  remote Agent Screens with zero-leak `paste-secret`.
+  remote Agent Screens (a person's password reference typed into a
+  screen with `paste-secret`, and nowhere else).
 - **Host daemon & CLI (`apps/armadad`):** `olo-armadad` (Unix socket
   + SSH-bootstrapped CNSA 2.0 QUIC bridge pinned by ephemeral ML-DSA-87
   SHA-384 cert, `SIGURG` upgrade hold), `oa` CLI, and `oa setup-host`
@@ -38421,7 +38422,7 @@ in it is a fixture, a demo or a painted stand-in):
   person's terminal (`may_message`); a fork is a new agent, refused
   onto a name that is taken, its own name made from random bits; a
   password reference (`paste-secret`) is read for a person alone, an
-  agent's screen filled from the vault; what it reads of its tree has
+  agent's screen filled from its project's Vault; what it reads of its tree has
   no kind's environment and no other agent's brief. Who may cancel a
   job is `access.rs`'s alone. The daemon opens nothing an agent can
   write by name with its own rights: a job's log is made `O_NOFOLLOW`,
@@ -38491,11 +38492,9 @@ in it is a fixture, a demo or a painted stand-in):
   Password… asks the daemon what the screen's agent may type
   (`ScreenVaultList`: another tree's lead may have the same name),
   offers no SSH key (a key signs; its fingerprint was offered first),
-  and the daemon types any field the agent may use but a private key,
-  a username as much as a password (each one the sheet offered and not
-  marked secret was refused); a
-  key's share names its key's fields (`vault_tab::key_fields`: none
-  named is every field, a password kept with the key too).
+  and the daemon types any field of the item but a private key, a
+  username as much as a password (each one the sheet offered and not
+  marked secret was refused).
   **And what the third left** (the same day): a sandbox's mounts are
   made outermost first (the policy's by depth; at one depth read-only,
   closed, read, write), so a folder hidden stays hidden under one shown
@@ -38511,14 +38510,9 @@ in it is a fixture, a demo or a painted stand-in):
   number, and keys listed or a signature asked for one typist never go
   to the next. A terminal has lived from its fork
   (`SpawnedPty::started_ns`, handed over). A fork's lineage is made
-  with it (`insert_agent_as`). A share names its agent by id as well
-  as by name (`VaultGrant::grantee_agent_id`: one pruned and made again
-  with the name isn't given it); a granted name gives the field whose
-  key it is, and a label only where no field has that key
-  (`vault_keys::keep_permitted`); a key's share is its fields named as
-  the key (`private_key`, "Private Key"), never one whose name only
-  holds it ("Private Key Passphrase"). `oa vault grant` refuses `--ttl`
-  or `--fields` with no value. The account's SSH files are copied into
+  with it (`insert_agent_as`). An item an agent added is known as its by
+  the agent's id as well as its name (`vault_items.created_by_agent`:
+  one pruned and made again with the name may not remove it). The account's SSH files are copied into
   an agent's folder through held descriptors (`sandboxes::HeldDir`:
   nothing followed; a link left there is replaced, never written
   through). In the app, what is typed is kept to the host it was typed
@@ -38527,10 +38521,7 @@ in it is a fixture, a demo or a painted stand-in):
   it once it was open (`Msg::KeysChannelEnded`); a host saved in the
   setup wizard ends it as Manage Hosts does; the fill sheet keeps the
   item and field it shows (`fill_choice`) and types nothing once they
-  aren't the agent's; the share sheet closes when its item goes; two
-  shares of one item with one agent are told apart by their fields and
-  time left (`vault_tab::which_share`); the vault's owner is the
-  daemon's word, none where it names none.
+  aren't in the Vault any more.
   **And what the fourth left** (2026-12-07): an agent's path policy
   for an agent it makes is narrowed as the mounts lay it, by the
   deepest entry's word (`access::entries_at`): no folder hidden from
@@ -38561,18 +38552,15 @@ in it is a fixture, a demo or a painted stand-in):
   answer was made, the answer listed the person replaced, and counted
   them; let go again by the connection's guard, it could take the stamp
   of another connection that said hello as them in that millisecond). The account's
-  `~/.ssh` is copied from where it leads, a folder at a time. `oa vault
-  grant` reads every word after the item (`--ttl=30m` too), and refuses
-  one it doesn't know or one given twice. In the app, the share sheet
-  shares the item it opened for (`share_item`); the fill sheet's menus
+  `~/.ssh` is copied from where it leads, a folder at a time. In the
+  app, the fill sheet's menus
   give the ids they showed, and nothing is typed while what was chosen
   is gone; a keys channel that fails before it is ready is tried again
   (only a daemon that answers that it has none isn't); the fill answer
   is read only while its sheet is open, and asked again as the vault
   changes under it (asked only as it opened, a login removed on the
-  host stayed offered, and Type It was refused); an alert's title wraps; a
-  revoke or removal of an SSH key says the SSH agents stop offering it
-  at once. And from the lead's last pass: the terminals file's identity
+  host stayed offered, and Type It was refused); an alert's title wraps;
+  a removal says an SSH key in the item stops signing at once. And from the lead's last pass: the terminals file's identity
   (`FileId`: device, inode, change time) is read from the open file
   before it is removed, since removing it changes its change time. A
   connection's hello is held by a guard (`Hello`): a connection is one
@@ -38605,45 +38593,13 @@ in it is a fixture, a demo or a painted stand-in):
   puts a question away). A launch's
   answer takes the row of its handle in its tree, the list then that
   tree's alone (it is one tree's), kept where what is shown is newer
-  (`ArmadaApp::show_launched`). A
-  share's entry in an item's menu says only what tells it from the
-  agent's other shares of that item (the time left, rounded to the
-  nearest, every row by one reading of the clock; or its fields alone,
-  where another of the same time left gives different fields, a share
-  of each of the item's fields being one of every field and a field
-  the item's however it is spelt, as the daemon has it; when it was
-  made where two give the same: `which_share`; the shares' table says
-  the same after the item's name, its time left to its Lasts column; times by this computer's clock,
-  `olo_kit::clock`; a field's name that reads as these words, "every
-  field" or two fields, quoted). The confirmations say only what the
-  daemon does, whatever the clocks and whatever the app can't see (a
-  field named by its label): a removal says whose shares end, by name
-  as the items' Agents column counts them (each agent once, however
-  many shares it has: "Shared" read as a count of shares), not how
-  many, and of a key whose
-  agents' SSH agents stop offering it, those a share let sign (one of
-  its public key alone never did); a key imported again from the same
-  item may keep the lead's SSH agent offering it, which is said, hedged
-  ("another “Sam's key” imported from the same place" where the two
-  have one title, as importing
-  again gives them; of two or more, none named; the app sees no key to
-  tell: the other may hold the key as it was
-  then, or another since); what it was imported from is "left as it
-  is", not "the copy in Olo Passwords" (it may be 1Password's, or gone:
-  `vault_tab::removal_said`, worked out as the question is drawn);
-  a revoke says this share ends, and with the agent's only share of the
-  item that it stops signing; where the app sees another that gives the
-  key, that it signs on by that one (`kept_by_another_share`); and only
-  where it has another share of the item that doesn't by the fields the
-  app sees, that it stops unless that one gives the key too (the daemon
-  offers whatever field holds a key, which the app can't see). The
-  revoke's words are worked out as it is drawn, from the vault as it is
-  then (a share made while it was open went unsaid), and every share
-  the vault lists counts, whatever this computer's clock says: the
-  daemon lists those in force by the host's (judged by this one's, a
-  share the host still honoured was said to have ended); to a share of
-  the lead's (an agent made lead since) it says the lead has every
-  item. A live test that needs the account signed in, as a
+  (`ArmadaApp::show_launched`). Remove's question says what the daemon
+  does and what it can't undo: no agent reads the item or signs with a
+  key in it any more, and a password an agent has already read it may
+  still have, to be changed where it is used; one imported stays in the
+  store it came from (`vault_tab::removal_said`). (What the reviews found
+  of the shares an item had, before the Vault was every agent's, went
+  with them: 2026-12-08.) A live test that needs the account signed in, as a
   person is, signs it in from a service of its own (`systemd-run
   runuser -l`): `runuser -l` run from the test's SSH session stays in
   that session, and logind gives the account none; it waits for the
@@ -39199,24 +39155,79 @@ in it is a fixture, a demo or a painted stand-in):
   (Ben's "(1)" was one with 15 % left).
 - **Vault, Providers** (`vault_tab.rs`, `providers.rs`): kit tables; the
   host's Token Pool is installed, managed and signed in to from the app
-  (`olo_pool_ui::remote`, shared with Rex). The vault is the **Lead
-  Vault** wherever it is named, its items listed by name, a kind said
-  one way ("API credential", `kind_said`). **The lead has every item**,
-  whether a person is connected or not; a subagent has what is shared
-  with it (a grant, its fields, its expiry), asked again at every read,
-  fill and signature, so a revoke holds at once. **An SSH key in the
-  vault signs and is never read** (`vault_keys.rs`): the agent's SSH
-  agent offers the keys it may use (the lead all of its tree's; another
-  agent those shared with it; a terminal those shared with it, after its
-  typist's) and the daemon signs with them (`olo-ssh-sign`, Passwords'
-  reader and signer, shared); a read gives its public key
-  (`private_key_public`). Each signature is in the audit log. Share is
-  off, with the reason in its tip, where the tree has no agent but its
-  lead. An item's menu takes back each of its shares ("Revoke Share
-  with NAME", and what it gives and its time left where one agent has
-  two, when it was made too where those are the same): a window
-  too short for the shares' table, and so for its Revoke Share, had no
-  way to. Fill Password… (the Screens tab) puts its sheet where the
+  (`olo_pool_ui::remote`, shared with Rex). **A project's Vault is every
+  agent's of it** (Ben, 2026-12-08: "the vault is just what is shared
+  with agents (any agent)"): any agent of the project lists it, reads
+  any field of any item (`oa vault get`) and adds to it (`oa vault
+  add`), and its SSH agent offers every key in it; an agent of another
+  project has none of it, on its own socket or its key socket. Who may
+  remove an item: a person, or the agent that added it, known by its
+  id (`vault_items.created_by_agent`), refused in words otherwise.
+  Where an item came from (`source_op_ref`, imported from a person's
+  Passwords or 1Password) is a person's alone to say. There are no
+  shares: `vault_grants` keeps the rows an older daemon made, never
+  read (a downgrade finds them as they were), and a share or a revoke
+  from an older app or `oa` is answered `vault_shares_gone`, in words.
+  **An older app is refused adding to it**: one that reads a wire
+  below 2 (`VAULT_SHARED_WIRE`; the listener stamps each envelope's
+  level into `CallerContext::wire`, kept through `handle`'s reset) is
+  told "This host’s Vault is now shared with every agent of a project.
+  Update Olo Agent Armada on this computer to add to it." (words that
+  hold for an older `oa` too; it calls it the lead's, and a person
+  adding there believes one agent will read it); it lists, reads and
+  removes as before. Who added an item says whether an agent did
+  (`VaultItemSummary::added_by_agent`, from `created_by_agent`: an
+  agent may be named anything, a person's name among them), in words
+  the app's Added By and `oa vault list` share ("agent b-api", the
+  word first so a name cut short still says it); an item from before
+  agents added is a person's there (only a lead could add then, and
+  which wasn't kept). **The update is said once**: the first start of a
+  build with the shared Vault counts, per project, the items only its
+  lead could use before (no share in force) and the SSH keys among them
+  (`vault_became_shared`, a table of its own; `daemon_meta`'s
+  `vault_shared_with_project_at` marks it done), then says it in an
+  event in the project (`DaemonNotice`, which every build reads) once,
+  and to a person's `oa vault list` once (`from_shell`; an agent's shell
+  isn't told again); the app says it over the tab until the person
+  closes it (`ClientConfig::vault_notices_closed`, by host, project and
+  the update's time). Against an older host (its snapshot says no
+  `shared_with_project`) the tab says its Vault is its lead's there, with
+  Set Up This Host Again…, and nothing the app says calls it every
+  agent's: who uses what is put in a Vault is said from one place,
+  `vault_tab::VaultReach` (the empty Vault, the line under its heading,
+  Add, Import, what is said once an item is in, the Screens tab, and
+  Fill Password…'s tip and sheet, the sheet by the screen's own
+  project's word), which says its lead's alone until the host is set up
+  again (there an item is the lead's, and this app has no way to share
+  it), every agent's of the project on a host since, and nothing of who
+  before a project's Vault has come. `oa vault list` says it by the
+  same word (`shared_with_project`): a daemon of before, left running
+  after `oa` was updated, is such a host. **It is not a wall**: an agent runs as the
+  host's account, which can read what the Vault keeps; sealing
+  (`vault.key`, XChaCha20-Poly1305, each item bound to its project and
+  id) keeps the items from a copy of the database alone, and a private
+  key is never read out (it signs in the daemon), which keeps it out of
+  a transcript a model provider is sent. Reads, adds, removals, fills
+  and signatures are each in the audit log (a password an agent read,
+  it may still have once the item is removed: the log says which).
+  The tab is one table: Title, then Username, For (the address's host),
+  Added By and Added, as wide as what they hold asks, the title having
+  the rest; where there isn't room they go whole, For first, then
+  Added, Added By and Username. The widths and what the table says of
+  each item are worked out when the Vault changes
+  (`ArmadaApp::vault_changed`, which also puts the items by name),
+  never at a drawing: the tab is drawn at every push from the host. Its
+  footer: Add Item… (the default where it is empty), Import from
+  Passwords…, Remove Item… (also each row's menu), Updated and Refresh,
+  each button whole or not there, the last to go first. An item just
+  added is selected where it stands and brought into view
+  (`VaultPane::show_selected`, `ListModel::reveal`). **An SSH key in
+  the Vault signs and is never read** (`vault_keys.rs`): the agent's SSH
+  agent offers its project's keys (a terminal's after its typist's) and
+  the daemon signs with them (`olo-ssh-sign`, Passwords' reader and
+  signer, shared); a read gives its public key (`private_key_public`).
+  An item removed stops signing at once (each signature reads the Vault
+  again). Fill Password… (the Screens tab) puts its sheet where the
   screens' list was, beside the screen it types into where the list
   would be (620 points of tab); elsewhere beside it or under it,
   whichever draws the screen larger (`olo_screen_pane::fit_scale_in`;
@@ -39231,36 +39242,29 @@ in it is a fixture, a demo or a painted stand-in):
   or as the first's run ended, or another connection, puts it away and
   lets go of what it asked (`ArmadaApp::close_fill_sheet`; moved to the
   screen shown, it typed into the one that took the first's place). It
-  asks the host again as the vault changes, one read at a time and one
+  asks the host again as the Vault changes, one read at a time and one
   more after it however many pushes came (`fill_out`, `fill_again`), and
   what it offers is worked out once as each answer comes, nothing
-  before the first (`fill_offered`; asked again as the first of the
-  agent's shares in it ends, `Msg::FillShareEnded`, its answer alone
-  having offered a login whose share had ended; an agent's shares gathered by item in `items_shared`:
-  looked for at each use, a redraw filtered a vault of a thousand items
-  five times over); Type It looks the choice up in that same answer (it
-  was looked up after the sheet was put away, and a screen of another
-  tree had nothing). Where the item or field chosen has gone, the menu
-  empty or not, the sheet says so, naming
-  it, in the failure's ink as readable on the sheet's own lifted fill
+  before the first (`fill_offered`); Type It looks the choice up in that
+  same answer (it was looked up after the sheet was put away, and a
+  screen of another project had nothing). Where the item or field
+  chosen has gone, the menu empty or not, the sheet says so, naming it,
+  in the failure's ink as readable on the sheet's own lifted fill
   (`sheet_fill`), and what to do; the Field menu keeps the width of
-  every field it may come to show. Side by side, the passwords'
-  table has 54 % of the tab and the shares' 46 %, but where the shares'
-  names ask more, they take what the passwords' table doesn't ask for
-  (its titles, to 200 points, its kinds and its Agents column: a share's
-  name says its fields too, and "Stagin… (username)" was cut beside a
-  table with room to spare). **A name has its
-  column's room first** (to 200 points), then the kind up to the longest
-  kind listed, cut before the name is; the shares' "Agent" column is as
-  wide as the longest agent shared with, "Lasts" as "Until revoked", and
-  the item's name has the rest, its title giving way before what tells
-  the share apart (`Cell::text_keeping`). Those widths are worked out
-  when the vault changes (`ArmadaApp::vault_changed`, which also puts
-  the items by name), never at a drawing: the tab is drawn at every
-  push from the host. The passwords' last column, "Agents", counts the
-  agents an item is shared with, each once. An item just imported is selected where it stands and brought
-  into view (`VaultPane::show_selected`, `ListModel::reveal`).
-- **Import to Lead Vault** (`vault_import_dialog.rs`) lists the person's
+  every field it may come to show.
+- **Add to the Vault** (`vault_add_dialog.rs`): Title, Username,
+  Password (a secure field: bullets, and nothing of it in what agents
+  read of the window) and URL, saying first that every agent of the
+  project can read and use what is added; Add Item is off until there is
+  a title. The password is moved into the request's field, which forgets
+  it when dropped and is printed only as its length
+  (`VaultFieldPayload`'s `Debug`), and the field is cleared as the window
+  closes (`TextField::clear_secret`). Its height is what it holds (its
+  error line too): no least height of its own. `olo-armada --open
+  vault-add` opens it, for the lint and pictures, once the host's first
+  snapshot names a project: sent as the app starts, it found no
+  connection and opened nothing.
+- **Import into the Vault** (`vault_import_dialog.rs`) lists the person's
   own store through `op` (Olo Passwords', or 1Password's). **The store
   is asked once the window has drawn, never as it is made**: Passwords
   answers `op` by asking the person in a window of its own, which the

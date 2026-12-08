@@ -1,5 +1,6 @@
-//! Importing credentials from the operator's own password store (Olo Passwords or
-//! 1Password, through `op`) into a tree's Lead Vault, or adding one by hand.
+//! Importing items from a person's own password store (Olo Passwords or 1Password, through
+//! `op`) into a project's Vault, which every agent of the project can read and use. (Adding
+//! one by hand is the Vault's Add Item…, `vault_add_dialog`.)
 //!
 //! A real store has thousands of items, so the list is one to work in: it loads as the
 //! window opens, narrows as you type (every word, in an item's name, vault, username or
@@ -10,10 +11,10 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use olo_armada_proto::{OpItemOverview, Request, ResponseData, VaultFieldPayload, VaultItemSummary};
+use olo_armada_proto::{OpItemOverview, Request, ResponseData, VaultItemSummary};
 use olo_kit::{
     Child, Cx, Element, FontWeight, IntoElement as _, Painter, ParentElement as _, SharedString, Styled as _, View, WindowOptions, div, metrics as m, open_window, px, style, theme,
-    widgets::{BBox, Button, Cell, Column, ColumnListView, ListModel, MenuField, StringView, TextControl, TextField, TextFieldEvent, button_row, divider_for, inline_error},
+    widgets::{BBox, Button, Cell, Column, ColumnListView, ListModel, MenuField, StringView, TextControl, TextField, TextFieldEvent, button_row, inline_error},
 };
 
 use crate::transport::ArmadaConn;
@@ -29,11 +30,9 @@ pub type OnVaultImported = Arc<dyn Fn(VaultItemSummary) + Send + Sync>;
 pub struct VaultImportDialog {
     conn: Arc<ArmadaConn>,
     tree_id: String,
+    /// Who will use what is imported, as the host says.
+    reach: crate::vault_tab::VaultReach,
     search: Child<TextField>,
-    manual_title: Child<TextField>,
-    manual_url: Child<TextField>,
-    manual_user: Child<TextField>,
-    manual_pass: Child<TextField>,
     /// Every item the store listed, and what each is searched by (lower case).
     items: Vec<OpItemOverview>,
     haystacks: Vec<String>,
@@ -56,7 +55,6 @@ pub struct VaultImportDialog {
     listed_once: bool,
     /// An import under way: how many of how many are done, and its Stop.
     importing: Option<(usize, usize, Arc<AtomicBool>)>,
-    adding: bool,
     error: Option<String>,
     on_imported: OnVaultImported,
 }
@@ -76,9 +74,6 @@ pub enum VaultImportMsg {
     /// The import ended: stopped or through, with the failures.
     ImportEnded(Vec<(String, String)>),
     StopImport,
-    AddManual,
-    Added(Result<Box<VaultItemSummary>, String>),
-    Changed,
     Cancel,
 }
 
@@ -95,38 +90,25 @@ fn narrow(items: &[OpItemOverview], haystacks: &[String], query: &str, vault: Op
 }
 
 impl VaultImportDialog {
-    pub fn open(conn: Arc<ArmadaConn>, tree_id: String, on_imported: OnVaultImported) {
-        let opts = WindowOptions::new("Import to Lead Vault", 640.0, 560.0).dialog().child().fits_content();
-        open_window(opts, move |cx| Self::new(conn, tree_id, on_imported, cx));
+    pub fn open(conn: Arc<ArmadaConn>, tree_id: String, reach: crate::vault_tab::VaultReach, on_imported: OnVaultImported) {
+        let opts = WindowOptions::new("Import into the Vault", 640.0, 480.0).dialog().child().fits_content();
+        open_window(opts, move |cx| Self::new(conn, tree_id, reach, on_imported, cx));
     }
 
-    fn new(conn: Arc<ArmadaConn>, tree_id: String, on_imported: OnVaultImported, cx: &mut Cx<Self>) -> Self {
+    fn new(conn: Arc<ArmadaConn>, tree_id: String, reach: crate::vault_tab::VaultReach, on_imported: OnVaultImported, cx: &mut Cx<Self>) -> Self {
         let search = cx.new_view(|_| TextField::new().name("Search").hint("Name, vault, username or address"));
-        let manual_title = cx.new_view(|_| TextField::new().name("Title").hint("What to call it"));
-        let manual_url = cx.new_view(|_| TextField::new().name("URL").hint("Where it signs in (optional)"));
-        let manual_user = cx.new_view(|_| TextField::new().name("Username"));
-        let manual_pass = cx.new_view(|_| TextField::new().name("Password").password(true));
 
         cx.subscribe(&search, |this, ev: &TextFieldEvent, cx| match ev {
             TextFieldEvent::Changed | TextFieldEvent::Typed(_) => this.message(VaultImportMsg::Narrowed, cx),
             TextFieldEvent::Entered => this.message(VaultImportMsg::ImportSelected, cx),
         });
-        for f in [&manual_title, &manual_url, &manual_user, &manual_pass] {
-            cx.subscribe(f, |this, ev: &TextFieldEvent, cx| match ev {
-                TextFieldEvent::Changed | TextFieldEvent::Typed(_) => this.message(VaultImportMsg::Changed, cx),
-                TextFieldEvent::Entered => this.message(VaultImportMsg::AddManual, cx),
-            });
-        }
         search.focus(cx);
 
         let this = Self {
             conn,
             tree_id,
+            reach,
             search,
-            manual_title,
-            manual_url,
-            manual_user,
-            manual_pass,
             items: Vec::new(),
             haystacks: Vec::new(),
             vaults: Vec::new(),
@@ -139,7 +121,6 @@ impl VaultImportDialog {
             answer: None,
             listed_once: false,
             importing: None,
-            adding: false,
             error: None,
             on_imported,
         };
@@ -248,51 +229,6 @@ impl VaultImportDialog {
         .detach();
         cx.invalidate();
     }
-
-    fn add_manual(&mut self, cx: &mut Cx<Self>) {
-        let title = self.manual_title.read(cx).text().trim().to_owned();
-        let url = self.manual_url.read(cx).text().trim().to_owned();
-        let username = self.manual_user.read(cx).text().trim().to_owned();
-        let password = self.manual_pass.read(cx).text().to_owned();
-        if title.is_empty() {
-            self.error = Some("Give the credential a title.".into());
-            cx.invalidate();
-            return;
-        }
-        let mut fields = Vec::new();
-        if !username.is_empty() {
-            fields.push(VaultFieldPayload { key: "username".into(), label: "Username".into(), value: username.clone(), secret: false });
-        }
-        if !password.is_empty() {
-            fields.push(VaultFieldPayload { key: "password".into(), label: "Password".into(), value: password, secret: true });
-        }
-        if fields.is_empty() {
-            self.error = Some("Enter a username, a password, or both.".into());
-            cx.invalidate();
-            return;
-        }
-        self.adding = true;
-        self.error = None;
-        let (conn, tree_id, messenger) = (self.conn.clone(), self.tree_id.clone(), cx.messenger());
-        olo_kit::app_kit::pool::run(move || {
-            let res = match conn.call(Request::VaultImport {
-                tree_id,
-                title,
-                category: "LOGIN".into(),
-                url: (!url.is_empty()).then_some(url),
-                username: (!username.is_empty()).then_some(username),
-                source_op_ref: None,
-                fields,
-            }) {
-                Ok(ResponseData::VaultItem(summary)) => Ok(Box::new(summary)),
-                Ok(_) => Err("The host answered something else than the item.".into()),
-                Err(e) => Err(e),
-            };
-            messenger.send(VaultImportMsg::Added(res));
-        })
-        .detach();
-        cx.invalidate();
-    }
 }
 
 impl View for VaultImportDialog {
@@ -381,32 +317,13 @@ impl View for VaultImportDialog {
                     stop.store(true, Ordering::SeqCst);
                 }
             }
-            VaultImportMsg::AddManual => self.add_manual(cx),
-            VaultImportMsg::Added(Ok(summary)) => {
-                self.adding = false;
-                (self.on_imported)(*summary);
-                cx.close_window();
-            }
-            VaultImportMsg::Added(Err(e)) => {
-                self.adding = false;
-                self.error = Some(e);
-                cx.invalidate();
-            }
-            VaultImportMsg::Changed => {
-                if self.error.is_some() {
-                    self.error = None;
-                }
-                cx.invalidate();
-            }
             VaultImportMsg::Cancel => cx.close_window(),
         }
     }
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
-        let div_x = divider_for(&["Title:", "URL:", "Username:", "Password:"]);
-        let has_manual = !self.manual_title.read(cx).text().trim().is_empty();
         let chosen = self.list.state().selected.len();
-        let busy = self.importing.is_some() || self.adding;
+        let busy = self.importing.is_some();
 
         let cols = vec![Column::new("Item", 250.0), Column::new("Vault", 120.0), Column::new("Username", 190.0)];
         let table = ColumnListView::new(cx, "armada-vault-import", &self.list, cols, self.shown.len(), move |this: &Self, cell: &mut Cell, g: &mut Painter| {
@@ -492,21 +409,22 @@ impl View for VaultImportDialog {
             .child(div().h(px(232.0)).w_full().child(listed))
             .child(actions);
 
-        let manual_box = BBox::new("Or Add One by Hand")
-            .child(TextControl::new(cx, &self.manual_title).label("Title:").divider(div_x))
-            .child(TextControl::new(cx, &self.manual_url).label("URL:").divider(div_x))
-            .child(TextControl::new(cx, &self.manual_user).label("Username:").divider(div_x))
-            .child(TextControl::new(cx, &self.manual_pass).label("Password:").divider(div_x))
-            .child(div().pl(px(div_x)).child(Button::new(if self.adding { "Adding…" } else { "Add to Lead Vault" }).enabled(has_manual && !busy).on_click(cx.msg(VaultImportMsg::AddManual))));
-
-        let mut col = div().w_full().flex().flex_col().gap(px(m::SECTION)).p(px(m::WINDOW_INSET)).child(store_box).child(manual_box);
+        // (Whose it will be, said before anything is chosen, as the host has it.)
+        let mut col = div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(m::SPACING))
+            .p(px(m::WINDOW_INSET))
+            .child(StringView::new(self.reach.importing()).wrap(true))
+            .child(store_box);
         if let Some(err) = &self.error {
             col = col.child(inline_error(err.clone()));
         }
         let buttons =
             button_row().child(Button::new("Reload").enabled(!self.loading && !busy).on_click(cx.msg(VaultImportMsg::Reload))).child(Button::new("Close").on_click(cx.msg(VaultImportMsg::Cancel)));
 
-        crate::dialog_csd_wrap("Import to Lead Vault", "vault-import-border", col.child(buttons).into_element(), cx)
+        crate::dialog_csd_wrap("Import into the Vault", "vault-import-border", col.child(buttons).into_element(), cx)
     }
 }
 

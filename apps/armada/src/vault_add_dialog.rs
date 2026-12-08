@@ -1,0 +1,255 @@
+//! Adding an item to a project's Vault by hand: what it is called, a username and a password
+//! (a secure field: bullets on the screen, and nothing an agent reads of the window), and
+//! where it signs in. What is added there, every agent of the project can read and use.
+
+use std::sync::Arc;
+
+use olo_armada_proto::{Request, ResponseData, VaultFieldPayload, VaultItemSummary};
+use olo_kit::{
+    Child, Cx, Element, IntoElement as _, ParentElement as _, Styled as _, View, WindowOptions, div, metrics as m, open_window, px,
+    widgets::{Button, StringView, TextControl, TextField, TextFieldEvent, button_row, divider_for, inline_error},
+};
+
+use crate::vault_tab::VaultReach;
+
+/// How a request reaches the host (the app's connection's `call`).
+pub type Caller = Arc<dyn Fn(Request) -> Result<ResponseData, String> + Send + Sync>;
+
+/// Told the item once the host has it.
+pub type OnAdded = Arc<dyn Fn(VaultItemSummary) + Send + Sync>;
+
+pub struct VaultAddDialog {
+    call: Caller,
+    tree_id: String,
+    /// Who will use what is added, as the host says.
+    reach: VaultReach,
+    title: Child<TextField>,
+    username: Child<TextField>,
+    password: Child<TextField>,
+    url: Child<TextField>,
+    adding: bool,
+    error: Option<String>,
+    on_added: OnAdded,
+}
+
+#[derive(Clone)]
+pub enum VaultAddMsg {
+    Changed,
+    Add,
+    Added(Result<Box<VaultItemSummary>, String>),
+    Cancel,
+}
+
+impl VaultAddDialog {
+    pub fn options() -> WindowOptions {
+        // (Its height its content's: the least given is less than any form needs.)
+        WindowOptions::new("Add to the Vault", 460.0, 120.0).dialog().child()
+    }
+
+    pub fn open(call: Caller, tree_id: String, reach: VaultReach, on_added: OnAdded) {
+        open_window(Self::options(), move |cx| Self::new(call, tree_id, reach, on_added, cx));
+    }
+
+    pub(crate) fn new(call: Caller, tree_id: String, reach: VaultReach, on_added: OnAdded, cx: &mut Cx<Self>) -> Self {
+        let title = cx.new_view(|_| TextField::new().name("Title").hint("What to call it"));
+        let username = cx.new_view(|_| TextField::new().name("Username"));
+        let password = cx.new_view(|_| TextField::new().name("Password").password(true));
+        let url = cx.new_view(|_| TextField::new().name("URL").hint("Where it signs in (optional)"));
+        for field in [&title, &username, &password, &url] {
+            cx.subscribe(field, |this, ev: &TextFieldEvent, cx| match ev {
+                TextFieldEvent::Changed | TextFieldEvent::Typed(_) => this.message(VaultAddMsg::Changed, cx),
+                TextFieldEvent::Entered => this.message(VaultAddMsg::Add, cx),
+            });
+        }
+        title.focus(cx);
+        Self { call, tree_id, reach, title, username, password, url, adding: false, error: None, on_added }
+    }
+
+    /// What Add sends for what is typed, or what is missing. (The password is moved into
+    /// its field, which forgets it when it is dropped, and is printed only as its length.)
+    pub(crate) fn request(&self, cx: &mut Cx<Self>) -> Result<Request, &'static str> {
+        let title = self.title.read(cx).text().trim().to_owned();
+        if title.is_empty() {
+            return Err("Give the item a title.");
+        }
+        let username = self.username.read(cx).text().trim().to_owned();
+        let password = self.password.read(cx).text().to_owned();
+        let url = self.url.read(cx).text().trim().to_owned();
+        let mut fields = Vec::new();
+        if !username.is_empty() {
+            fields.push(VaultFieldPayload { key: "username".into(), label: "Username".into(), value: username.clone(), secret: false });
+        }
+        if !password.is_empty() {
+            fields.push(VaultFieldPayload { key: "password".into(), label: "Password".into(), value: password, secret: true });
+        }
+        if fields.is_empty() {
+            return Err("Enter a username, a password, or both.");
+        }
+        Ok(Request::VaultImport {
+            tree_id: self.tree_id.clone(),
+            title,
+            category: "LOGIN".into(),
+            url: (!url.is_empty()).then_some(url),
+            username: (!username.is_empty()).then_some(username),
+            source_op_ref: None,
+            fields,
+        })
+    }
+
+    fn add(&mut self, cx: &mut Cx<Self>) {
+        if self.adding {
+            return;
+        }
+        let request = match self.request(cx) {
+            Ok(request) => request,
+            Err(missing) => {
+                self.error = Some(missing.to_owned());
+                cx.invalidate();
+                return;
+            }
+        };
+        self.adding = true;
+        self.error = None;
+        let (call, messenger) = (self.call.clone(), cx.messenger());
+        olo_kit::app_kit::pool::run(move || {
+            let added = match call(request) {
+                Ok(ResponseData::VaultItem(summary)) => Ok(Box::new(summary)),
+                Ok(_) => Err("The host answered something else than the item.".to_owned()),
+                Err(why) => Err(why),
+            };
+            messenger.send(VaultAddMsg::Added(added));
+        })
+        .detach();
+        cx.invalidate();
+    }
+
+    fn forget_password(&self, cx: &mut Cx<Self>) {
+        self.password.update(cx, |field, cx| field.clear_secret(cx));
+    }
+}
+
+impl View for VaultAddDialog {
+    type Message = VaultAddMsg;
+
+    fn window_closing(&mut self, cx: &mut Cx<Self>) {
+        self.forget_password(cx);
+    }
+
+    fn message(&mut self, msg: VaultAddMsg, cx: &mut Cx<Self>) {
+        match msg {
+            VaultAddMsg::Changed => {
+                // (What was missing is said until something is typed.)
+                self.error = None;
+                cx.invalidate();
+            }
+            VaultAddMsg::Add => self.add(cx),
+            VaultAddMsg::Added(Ok(summary)) => {
+                self.adding = false;
+                (self.on_added)(*summary);
+                self.forget_password(cx);
+                cx.close_window();
+            }
+            VaultAddMsg::Added(Err(why)) => {
+                self.adding = false;
+                self.error = Some(why);
+                cx.invalidate();
+            }
+            VaultAddMsg::Cancel => cx.close_window(),
+        }
+    }
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        let div_x = divider_for(&["Title:", "Username:", "Password:", "URL:"]);
+        let titled = !self.title.read(cx).text().trim().is_empty();
+        let fields = div()
+            .flex()
+            .flex_col()
+            .gap(px(m::TIGHT))
+            .w_full()
+            .child(TextControl::new(cx, &self.title).label("Title:").divider(div_x))
+            .child(TextControl::new(cx, &self.username).label("Username:").divider(div_x))
+            .child(TextControl::new(cx, &self.password).label("Password:").divider(div_x))
+            .child(TextControl::new(cx, &self.url).label("URL:").divider(div_x));
+        // (Whose it will be, said before anything is typed, as the host has it.)
+        let mut col = div().w_full().flex().flex_col().gap(px(m::SPACING)).p(px(m::WINDOW_INSET));
+        if let Some(said) = self.reach.adding() {
+            col = col.child(StringView::new(said).wrap(true));
+        }
+        let mut col = col.child(fields);
+        if let Some(why) = &self.error {
+            col = col.child(inline_error(why.clone()));
+        }
+        let buttons = button_row()
+            .child(Button::new("Cancel").on_click(cx.msg(VaultAddMsg::Cancel)))
+            .child(Button::new(if self.adding { "Adding…" } else { "Add Item" }).default(true).enabled(titled && !self.adding).on_click(cx.msg(VaultAddMsg::Add)));
+        crate::dialog_csd_wrap("Add to the Vault", "vault-add-border", col.child(buttons).into_element(), cx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A password typed into Add goes to the host in the item's password field, and is in
+    /// nothing else: not in what agents read of the window (a password field gave its text
+    /// to an agent's tree once), nor in the request as a log or a debug print says it.
+    #[test]
+    fn a_typed_password_is_sent_and_in_no_tree_or_print() {
+        const TYPED: &str = "correct-horse-7491";
+        let mut lint = olo_kit::lint::Lint::new();
+        let (sent, asked) = std::sync::mpsc::channel();
+        let nodes = lint.tree_after(
+            &VaultAddDialog::options(),
+            |cx| {
+                let call: Caller = Arc::new(|_| Err("not sent by this test".to_owned()));
+                VaultAddDialog::new(call, "website".into(), VaultReach::Project, Arc::new(|_| {}), cx)
+            },
+            move |dialog, cx| {
+                dialog.title.update(cx, |f, cx| f.set_text("Staging admin", cx));
+                dialog.username.update(cx, |f, cx| f.set_text("qa@example.com", cx));
+                dialog.password.update(cx, |f, cx| f.set_text(TYPED, cx));
+                let _ = sent.send(dialog.request(cx));
+                cx.invalidate();
+            },
+        );
+        let read = format!("{nodes:?}");
+        assert!(read.contains("qa@example.com"), "the tree read wasn't the form's");
+        assert!(!read.contains(TYPED), "the typed password is in what agents read of the window");
+        let request = asked.recv().unwrap().expect("a titled item with a password wasn't asked for");
+        assert!(!format!("{request:?}").contains(TYPED), "the request, printed, holds the password");
+        let Request::VaultImport { fields, source_op_ref, .. } = &request else { panic!("{request:?}") };
+        assert!(fields.iter().any(|f| f.key == "password" && f.secret && f.value == TYPED), "the password typed isn't what is sent");
+        assert!(source_op_ref.is_none());
+    }
+
+    /// Who will use what a person adds is said as the host has it. An older host's word on a
+    /// project's Vault (as its daemon sends it: no `shared_with_project`) has every sentence
+    /// say its lead alone uses it, Add itself among them, and none say every agent: there an
+    /// item is the lead's, and this app can't share it, so a person believing "every agent"
+    /// waited for a builder that never got the password. A host since says every agent.
+    #[test]
+    fn what_is_added_is_said_to_be_the_leads_on_an_older_host_and_every_agents_since() {
+        let older = r#"{"tree_id":"website","owner_handle":"lead","scope_agent":null,"items":[],"grants":[],"lead_synced_screens":[]}"#;
+        let since = r#"{"tree_id":"website","owner_handle":"","items":[],"shared_with_project":true}"#;
+        for (snapshot, says, never) in [(older, "only this project’s lead", "every agent"), (since, "every agent of this project", "this project’s lead")] {
+            let reach = VaultReach::of(&serde_json::from_str(snapshot).unwrap());
+            let mut lint = olo_kit::lint::Lint::new();
+            let nodes = lint.tree_after(
+                &VaultAddDialog::options(),
+                move |cx| {
+                    let call: Caller = Arc::new(|_| Err("not sent by this test".to_owned()));
+                    VaultAddDialog::new(call, "website".into(), reach, Arc::new(|_| {}), cx)
+                },
+                |_, cx| cx.invalidate(),
+            );
+            let add = format!("{nodes:?}");
+            let said = [add.as_str(), reach.empty(), reach.importing(), &reach.landed("Staging admin", false), &reach.landed("Staging admin", true)];
+            for words in said {
+                assert!(words.to_lowercase().contains(says), "{snapshot}: doesn’t say “{says}”: {words}");
+            }
+            for words in said.into_iter().chain([reach.screens(), reach.filling(), reach.nothing_to_fill()]).chain(reach.listed()) {
+                assert!(!words.to_lowercase().contains(never), "{snapshot}: says “{never}”: {words}");
+            }
+        }
+    }
+}

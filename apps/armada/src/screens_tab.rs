@@ -361,7 +361,7 @@ impl ArmadaApp {
             show_location: true,
             passwords: PasswordsMode::Elsewhere {
                 title: "Passwords Come from the Vault".into(),
-                detail: "A lead’s screens have every item in the Lead Vault; a subagent’s screens have what is shared with it.".into(),
+                detail: crate::vault_tab::VaultReach::of(&self.vault).screens().into(),
             },
         }
     }
@@ -1072,12 +1072,10 @@ impl ArmadaApp {
         if avail_w >= 460.0 {
             let mut fill = Button::new("Fill Password…").enabled(can_fill && idle && self.sheet == InlineSheet::None).on_click(cx.msg(Msg::OpenSheet(InlineSheet::FillScreenVault)));
             if !can_fill && is_running {
-                let lead = self.vault.owner_handle.as_str();
-                fill = fill.tip(match kept.as_ref().and_then(|s| s.assigned_agent.clone()) {
-                    // (The lead has every item: with none, the vault is empty.)
-                    Some(agent) if agent == lead => olo_kit::tr!("The vault has no password to type yet: import a login in the Vault.").to_owned(),
-                    Some(agent) => olo_kit::tr!("No password in the vault is shared with {}.", agent),
-                    None => olo_kit::tr!("Only an agent’s own screens are filled from the vault: this one is the account’s.").to_owned(),
+                fill = fill.tip(if kept.as_ref().is_some_and(|s| s.assigned_agent.is_some()) {
+                    crate::vault_tab::VaultReach::of(&self.vault).nothing_to_fill()
+                } else {
+                    "Only an agent’s own screens are filled from the Vault: this one is the account’s."
                 });
             }
             footer = footer.child(fill);

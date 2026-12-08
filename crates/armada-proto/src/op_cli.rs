@@ -151,7 +151,7 @@ pub fn read_ssh_private_key(raw_ref: &str) -> Result<String, OpError> {
     Err(OpError::MissingKey(parsed.raw))
 }
 
-/// Full item pulled from local Olo Passwords / 1Password CLI ready to import into a tree's Lead Vault.
+/// Full item pulled from local Olo Passwords / 1Password CLI ready to import into a project's Vault.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImportedOpItem {
     pub title: String,

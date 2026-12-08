@@ -15445,6 +15445,9 @@ quedan unos {} s
 after a tick
 tras un tic
 
+agent {}
+agente {}
+
 all day
 todo el día
 

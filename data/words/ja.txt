@@ -15409,6 +15409,9 @@ about {} s left
 after a tick
 次のティックで
 
+agent {}
+エージェント {}
+
 all day
 終日
 

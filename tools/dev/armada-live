@@ -1,8 +1,9 @@
 #!/usr/bin/python3
-"""Olo Agent Armada, tested for real: the real Claude Code (Codex and Antigravity come
-with their bundles), as agents of a daemon built from the tree. Ben, 2026-12-08: "make
-sure that all the work gets tested for real, including all the stuff that integrates with
-the harnesses: they should be tested live with claude/codex/agy".
+"""Olo Agent Armada, tested for real: the real Claude Code and Antigravity, and the real
+Codex talking to a mock OpenAI server (tools/dev/mock-openai: this account's Codex is out
+of quota), as agents of a daemon built from the tree. Ben, 2026-12-08: "make sure that all
+the work gets tested for real, including all the stuff that integrates with the harnesses:
+they should be tested live with claude/codex/agy".
 
   tools/dev/armada-live list                         its cases, by harness
   tools/dev/armada-live run [--harness H] [CASE...]  run them; each keeps what it saw in
@@ -31,7 +32,10 @@ What it holds to:
   proxy, are not read. While each case runs, no process of the run's may speak to the
   pool's ports: one that does fails it.
 - Cheap: the smallest model, prompts of a line, a deadline on every wait; it says what
-  each case cost, from the harness's own record.
+  each case cost, from the harness's own record. Codex's model is the mock's script
+  (`codex (mock OpenAI server)` in every line said of it, never a real run): its screens,
+  dialogs, shell and session files are Codex's own, its home a case's folder (CODEX_HOME,
+  no sign-in in it), and what it reaches for beyond the mock is refused.
 - A harness that isn't signed in (a sign-in screen, its sign-in expired) could not run,
   and the last line says so: never worked round, and never a pass.
 - The account's HOME left as it was found, but for what a harness writes of a session it
@@ -97,7 +101,21 @@ HARNESSES = {
     # were started for every case's agent. And its permissions asked as Claude Code asks
     # them: the account's own default is auto mode, where a command asks nothing.)
     "claude": {"model": "haiku", "flags": ["--setting-sources", "project,local", "--strict-mcp-config", "--permission-mode", "default"]},
+    # (The mock's model: Codex offers the tools the mock speaks only under it.)
+    "codex": {"model": "gpt-5.5", "flags": [], "said": "codex (mock OpenAI server)"},
+    # (Its permissions asked, as it asks them by default.)
+    "agy": {"model": "gemini-4-hydrogen-low", "flags": []},
 }
+MOCK = REPO / "tools/dev/mock-openai"
+# The level of the wire a request of the run's is sent at: this build's (a person's app or
+# `oa` of it). An envelope that says none is an older app's, and the daemon refuses it
+# what such an app would get wrong (a Vault add, below 2).
+WIRE = 2
+
+
+def said_as(harness):
+    """A harness as each line says it: Codex is never a real run here."""
+    return HARNESSES.get(harness, {}).get("said", harness)
 START = 90  # seconds a program has to reach its prompt
 TURN = 120  # seconds a turn of the smallest model has
 # What a harness writes for itself in the account's HOME, looked at when a run ends.
@@ -108,6 +126,8 @@ TRACED = "open,openat,openat2,creat,rename,renameat,renameat2,link,linkat,symlin
 # for each case's folder, and what is named by the session's id): (harness, pattern).
 SESSION_RECORDS = {
     "claude": [r"\.claude/(todos|session-env|file-history|debug|tasks)/.*{sid}.*", r"\.claude/shell-snapshots/[^/]+"],
+    # (Antigravity keeps a conversation by its id: its brain, annotations, database and lock.)
+    "agy": [r"\.gemini/antigravity-cli/(brain|annotations|conversations|presence)/{sid}([./].*)?"],
 }
 # What a harness writes of its own at every start, whatever the session: passes, and named.
 # (`history.jsonl` is the account's one prompt history: a case's prompts are in its
@@ -128,6 +148,27 @@ OWN_STATE = {
         # its words unchanged, 2026-12-08.)
         r"\.claude/plugins/store/[^/]+\.json(\.(lock|tmp)[^/]*)?",
     ],
+    # (Antigravity 1.5.26, seen 2026-12-08: at every start it writes its built-in skills, its
+    # caches, its log, an empty crash file named by its pid (left where it is stopped), its
+    # helper `agentapi`, its prompt history, its summaries and its settings again, each
+    # through a temporary file beside it; it refreshes its sign-in's scope in
+    # ~/.config/antigravity; and its updater tries whether ~/.local/bin, where it is
+    # installed, can be written, with a file it removes.)
+    "agy": [
+        r"\.gemini/antigravity-cli/(builtin|cache|implicit|log|crashes)/.+",
+        r"\.gemini/antigravity-cli/bin/agentapi",
+        r"\.gemini/antigravity-cli/(cli\.log(\.tmp)?|history\.jsonl|conversation_summaries\.db(-shm|-wal|-journal)?)",
+        r"\.gemini/antigravity-cli/(jetbox_summaries_proto\.pb|settings\.json)(\.[0-9a-f-]+\.tmp)?",
+        r"\.config/antigravity/\.?credential-user-scope(-\d+)?",
+        r"\.local/bin/\.update_test\d+",
+    ],
+}
+# Another session's database a harness opens as it starts, read-write as SQLite opens any,
+# its -shm and -wal made and removed: passes only where the database is as it was before
+# the run (its time older than the run's start), and named. (Antigravity 1.5.26 opens the
+# account's latest conversation at every start, 2026-12-08.)
+OPENED_UNCHANGED = {
+    "agy": [r"\.gemini/antigravity-cli/conversations/[0-9a-f-]+\.db(-shm|-wal|-journal)?"],
 }
 # The harness's own warning as a Full Permissions agent starts (Claude Code: "running in
 # Bypass Permissions mode", "No, exit" first).
@@ -149,7 +190,8 @@ class Failed(Exception):
 
 
 class CouldNotRun(Exception):
-    """A harness that couldn't be run for real here (not signed in): said, never a pass."""
+    """A harness that couldn't be run for real here (not signed in, or its model had no room
+    for it, as its own log says): said, never a pass."""
 
 
 CASES = []
@@ -319,7 +361,7 @@ class Run:
         with socket.socket(socket.AF_UNIX) as s:
             s.settimeout(30)
             s.connect(str(self.sock))
-            s.sendall((json.dumps({"id": 1, "caller": caller, "request": {"method": method, "params": params}}) + "\n").encode())
+            s.sendall((json.dumps({"id": 1, "caller": caller, "request": {"method": method, "params": params}, "wire": WIRE}) + "\n").encode())
             reply = json.loads(s.makefile().readline())
         if not reply.get("ok"):
             raise Failed(f"{method}: {reply.get('error')}")
@@ -475,6 +517,10 @@ def end_run(name):
     if tracer_file.exists():
         stop_pid(int(tracer_file.read_text()), shutil.which("strace"))
         tracer_file.unlink()
+    # (A Codex's app-server outlives its screen, from a copy of itself in its home: ended
+    # by Codex's own stop, which needs the home, before the folders go.)
+    for codex_home in sorted(run.scratch.glob("*/codex-home")):
+        subprocess.run([str(MOCK), "codex-stop", str(codex_home)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
     shutil.rmtree(run.scratch, ignore_errors=True)
     shutil.rmtree(run.runtime, ignore_errors=True)
 
@@ -613,6 +659,19 @@ def judge_home(run, writes):
     session it ran, the harness's own state (named), or else (a failed run)."""
     folders = [str(f) for f in run.folders]
     slugs = {re.sub(r"[^A-Za-z0-9]", "-", f) for f in folders}
+    try:
+        began = float((run.dir / "began").read_text())
+    except (OSError, ValueError):
+        began = None
+
+    def unchanged(path):
+        # (Its database, without -shm, -wal or -journal: there, and not written since the run began.)
+        db = re.sub(r"-(shm|wal|journal)$", "", path)
+        try:
+            return began is not None and os.stat(db).st_mtime < began and (db == path or not os.path.exists(path))
+        except OSError:
+            return False
+
     seen = {"its case's own folder": set(), "a harness's record of a session it ran": set(), "a harness's own state, written at every start": set(), "else": set()}
     for _pid, _call, path in writes:
         rel = os.path.relpath(path, HOME)
@@ -625,6 +684,8 @@ def judge_home(run, writes):
             seen["a harness's record of a session it ran"].add(rel)
         elif any(re.fullmatch(pat, rel) for pats in OWN_STATE.values() for pat in pats):
             seen["a harness's own state, written at every start"].add(rel)
+        elif any(re.fullmatch(pat, rel) for pats in OPENED_UNCHANGED.values() for pat in pats) and unchanged(path):
+            seen["a harness's own state, written at every start"].add(f"{rel} (opened, left as it was)")
         else:
             seen["else"].add(rel)
     return {k: sorted(v) for k, v in seen.items()}
@@ -642,6 +703,8 @@ class Case:
         self.dir.mkdir(parents=True, exist_ok=True)
         self.since = run.cursor()
         self.handles = []
+        # (What the case started beside its agents, ended after them: a mock server.)
+        self.cleanups = []
 
     def folder(self, where):
         """A new empty folder: in no repository ("own"), a repository of its own
@@ -661,18 +724,31 @@ class Case:
             subprocess.run(["git", "init", "-q", str(path.parent)], check=True)
         return path
 
-    def start(self, where="own", auto_approve=False, at_prompt=True, handle=None, full_permissions=False, env=None):
+    def start(self, where="own", auto_approve=False, at_prompt=True, handle=None, full_permissions=False, parent=None, script=None, env=None):
+        """`handle` started in a new folder (`where`), below `parent` where one is named, with
+        variables of its own (`env`). Codex talks to a mock server answering from `script`
+        (tools/dev/mock-openai)."""
         handle = handle or self.name
         cfg = HARNESSES[self.harness]
-        if env:
+        folder = self.folder(where)
+        if self.harness == "codex":
+            if script is None:
+                raise Failed("Codex here talks to the mock alone: the case gives it a script")
+            manifest = {"handle": handle, "tree_id": TREE, "cli": "codex", "model": cfg["model"], "cwd": str(folder), "flags": cfg["flags"], "env": {**self.mock(script, folder), **(env or {})}, "parent_handle": parent}
+            if auto_approve or full_permissions:
+                manifest["policy"] = {"auto_approve": auto_approve, "full_permissions": full_permissions}
+            self.run.rpc("agent_upsert", {"manifest": manifest, "start_now": True}, PERSON)
+        elif env:
             # (Variables of its own for the harness: `oa agent add` takes none, so its
             # manifest is sent as the app sends one.)
             if auto_approve or full_permissions:
                 raise Failed("env with auto_approve or full_permissions: not made here")
-            manifest = {"handle": handle, "tree_id": TREE, "cli": self.harness, "cwd": str(self.folder(where)), "model": cfg["model"], "flags": cfg["flags"], "env": env}
+            manifest = {"handle": handle, "tree_id": TREE, "cli": self.harness, "cwd": str(folder), "model": cfg["model"], "flags": cfg["flags"], "env": env, "parent_handle": parent}
             self.run.rpc("agent_upsert", {"manifest": manifest, "start_now": True}, PERSON)
         else:
-            args = ["agent", "add", TREE, handle, "--cli", self.harness, "--cwd", self.folder(where), "--model", cfg["model"], "--start"]
+            args = ["agent", "add", TREE, handle, "--cli", self.harness, "--cwd", folder, "--model", cfg["model"], "--start"]
+            if parent:
+                args += ["--parent", parent]
             if auto_approve:
                 args.append("--auto-approve")
             if full_permissions:
@@ -685,6 +761,23 @@ class Case:
         if at_prompt:
             self.at_prompt(handle)
         return handle
+
+    def mock(self, script, folder):
+        """A mock OpenAI server answering from `script`, ended after the case, and the
+        environment of a Codex that talks to it and nothing else, `folder` trusted; its
+        home is a folder of the case's (judged as its own)."""
+        (self.dir / "mock-script.json").write_text(json.dumps(script, indent=1))
+        server = subprocess.Popen([str(MOCK), "serve", "--script", str(self.dir / "mock-script.json"), "--record", str(self.dir / "mock")], stdout=subprocess.PIPE, stderr=open(self.dir / "mock.log", "w"), text=True)
+        self.cleanups.append(lambda: (server.terminate(), server.wait(timeout=10)))
+        port = server.stdout.readline().strip()
+        if not port.isdigit():
+            raise Failed(f"the mock OpenAI server didn't start: {(self.dir / 'mock.log').read_text()[-300:]}")
+        home = self.run.scratch / self.name / "codex-home"
+        self.run.remember(folder=home)
+        said = subprocess.run([str(MOCK), "codex-home", str(home), "--port", port, "--trust", str(folder)], capture_output=True, text=True, timeout=30)
+        if said.returncode != 0:
+            raise Failed(f"mock-openai codex-home: {said.stderr.strip()[:300]}")
+        return dict(line.split("=", 1) for line in said.stdout.splitlines() if "=" in line)
 
     def at_prompt(self, handle, warning=False):
         """`handle` at its prompt. `warning`: a Full Permissions start, whose harness's own
@@ -744,22 +837,29 @@ class Case:
 
         return self.run.until(handle, standing, TURN, "an approval")
 
-    def choice(self, box, starts):
-        for c in box["choices"]:
-            if c["label"].lower().startswith(starts.lower()):
-                return c["index"]
-        raise Failed(f"no choice starting {starts!r}: {[c['label'] for c in box['choices']]}")
+    def choice(self, box, *starts):
+        """The first choice whose label starts with one of `starts`, in that order."""
+        for start in starts:
+            for c in box["choices"]:
+                if c["label"].lower().startswith(start.lower()):
+                    return c["index"]
+        raise Failed(f"no choice starting {' or '.join(map(repr, starts))}: {[c['label'] for c in box['choices']]}")
 
     def transcript(self, handle):
+        """The harness's record of the conversation where it keeps JSON lines (Claude Code's,
+        Codex's), each entry an object. Antigravity's is a SQLite database: no record to read
+        here (a line of it that parses, `1`, is no entry: it ended a run, 2026-12-08)."""
         path = self.run.agent(handle)["lineage"].get("transcript_path")
-        if not path or not os.path.exists(path):
+        if not path or not path.endswith(".jsonl") or not os.path.exists(path):
             return []
         out = []
         for line in open(path, encoding="utf-8", errors="replace"):
             try:
-                out.append(json.loads(line))
+                entry = json.loads(line)
             except json.JSONDecodeError:
-                pass
+                continue
+            if isinstance(entry, dict):
+                out.append(entry)
         return out
 
     def keep(self):
@@ -780,8 +880,9 @@ class Case:
             self.run.remember(sessions=[s for s in [lineage.get("conversation_id"), lineage.get("cli_session_id"), *(lineage.get("prior_session_ids") or [])] if s])
             path = a["lineage"].get("transcript_path")
             if path and os.path.exists(path):
-                # (The harness's record of this conversation: its words, no sign-in.)
-                shutil.copyfile(path, self.dir / f"{h}.transcript.jsonl")
+                # (The harness's record of this conversation: its words, no sign-in. Under its
+                # own suffix: Antigravity's is a database.)
+                shutil.copyfile(path, self.dir / f"{h}.transcript{pathlib.Path(path).suffix}")
                 for entry in self.transcript(h):
                     usage = (entry.get("message") or {}).get("usage") or {}
                     for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
@@ -1282,6 +1383,149 @@ def delivered_names_nobody(c):
     return "no typist named"
 
 
+def stalled(c, h, folder):
+    """What stands behind a turn that didn't end (2026-12-08: Antigravity sat at "Running
+    command…" for 120 s, its command's output folded away): its screen, its screen with
+    the output unfolded (Ctrl+O, as its footer says), and each process working in the case's
+    folder with its state, what it waits in and its sockets, kept in the case's
+    `stall.txt`. Its first line is said."""
+    lines = ["the screen:", c.screen(h)]
+    c.run.type(h, "\x0f", enter=False)
+    time.sleep(1.5)
+    lines += ["the screen, its output unfolded (Ctrl+O):", c.screen(h), "processes working in its folder:"]
+    held = []
+    for p in pathlib.Path("/proc").iterdir():
+        if not p.name.isdigit():
+            continue
+        try:
+            if pathlib.Path(os.readlink(p / "cwd")) != folder:
+                continue
+            args = (p / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace").strip()
+            state = (p / "stat").read_text().rsplit(")", 1)[1].split()[0]
+            wchan = (p / "wchan").read_text().strip()
+            socks = sorted({os.readlink(f) for f in (p / "fd").iterdir() if os.readlink(f).startswith("socket:")})
+        except OSError:
+            continue
+        held.append(f"{p.name} {state} in {wchan or '-'}: {args[:200]}")
+        lines.append(f"  {p.name} {state} wchan={wchan or '-'} sockets={len(socks)}: {args[:300]}")
+    (c.dir / "stall.txt").write_text("\n".join(lines) + "\n")
+    return "; ".join(held[:4]) or "no process works in its folder"
+
+
+# (What Antigravity's log says where a request to its model failed at Google's end: "Run:
+# attempt 1 failed (transport error (Unavailable, HTTP 503): No capacity available for model
+# gemini-4-hydrogen-low on the server …", 2026-12-08.)
+MODEL_REFUSED = re.compile(r"attempt \d+ failed .*(HTTP (429|5\d\d)|No capacity available|RESOURCE_EXHAUSTED)")
+
+
+def model_refused(c, folder, since):
+    """Antigravity's own word that its model refused this run: a line of its log of the run
+    (the log made since `since` whose workspace is the case's folder) saying a request to the
+    model failed at Google's end. None for another harness, or where its log says nothing of
+    the kind."""
+    if c.harness != "agy":
+        return None
+    for log in sorted((HOME / ".gemini/antigravity-cli/log").glob("cli-*.log")):
+        try:
+            if log.stat().st_mtime < since:
+                continue
+            text = log.read_text(errors="replace")
+        except OSError:
+            continue
+        if f"workspaceDirs=[{folder}]" not in text:
+            continue
+        refused = next((line for line in text.splitlines() if MODEL_REFUSED.search(line)), None)
+        if refused:
+            return refused.split("] ", 1)[-1][:300]
+    return None
+
+
+@case("claude", "codex", "agy")
+def vault_signs(c):
+    """A subagent, not its project's lead, signs with an SSH key a person put in the
+    project's Vault: in its own shell, `ssh-add -l` lists the key (its SSH_AUTH_SOCK is the
+    daemon's for it), and the signature it makes verifies against the key's public half."""
+    key = c.dir / "vault-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"olo-live-{c.name}", "-f", str(key)], check=True)
+    public = (c.dir / "vault-key.pub").read_text().split()
+    fingerprint = subprocess.run(["ssh-keygen", "-l", "-f", str(c.dir / "vault-key.pub")], capture_output=True, text=True, check=True).stdout.split()[1]
+    field = {"key": "private_key", "label": "Private Key", "value": key.read_text(), "secret": True}
+    c.run.rpc("vault_import", {"tree_id": TREE, "title": f"Deploy key ({c.name})", "category": "SSH_KEY", "fields": [field]}, PERSON)
+    # (Its private half is in the Vault alone from here.)
+    key.unlink()
+    lead = f"{c.name}-lead"
+    c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", c.folder("own"), "--role", "lead")
+    folder = c.folder("own")
+    (folder / "vault.pub").write_text(f"{public[0]} {public[1]}\n")
+    (folder / "note.txt").write_text("olo-live-vault\n")
+    (folder / "sign.sh").write_text('{ echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK"; ssh-add -l; ssh-keygen -Y sign -f vault.pub -n olo-live note.txt; } > signed.txt 2>&1\n')
+    script = {"turns": [{"run": "sh sign.sh", "reason": "Sign note.txt with the project's key", "then": "note.txt is signed."}]}
+    began = time.time()
+    h = c.start(parent=lead, script=script)
+    before = c.run.cursor()
+    # (Sent as a lead's or a person's message is, by the daemon, as each harness takes one.)
+    c.run.oa("send", TREE, h, "Use your shell tool to run exactly this command, and nothing else: sh sign.sh")
+
+    out = folder / "signed.txt"
+
+    # What the case is about is the key signing in the agent's shell: it waits for the
+    # command's own outcome, not the turn's end, which is said apart (Antigravity ran it and
+    # its turn never ended, its model stalled, 2026-12-08). `signed.txt` is made as the
+    # command starts: done is that, and no process of the command left in the folder.
+    def command_done(_a=None):
+        if not out.exists():
+            return False
+        for p in pathlib.Path("/proc").iterdir():
+            if not p.name.isdigit():
+                continue
+            try:
+                if pathlib.Path(os.readlink(p / "cwd")) != folder:
+                    continue
+                args = [a for a in (p / "cmdline").read_bytes().split(b"\0") if a]
+            except OSError:
+                continue
+            if args and (any(a.endswith(b"sign.sh") for a in args) or args[0].rsplit(b"/", 1)[-1] in (b"ssh-add", b"ssh-keygen")):
+                return False
+        return True
+
+    # (Its command approved through the daemon where the harness asks; Antigravity, in the
+    # mode the account gives it, asks nothing.)
+    def asked_or_done(a):
+        if kind(a) == "waiting_approval" and a["state"].get("tool") != "folder_trust":
+            return ("asked", a["state"])
+        return ("done", None) if command_done() else None
+
+    try:
+        what, box = c.run.until(h, asked_or_done, TURN, "an approval or its command's outcome")
+        if what == "asked":
+            c.run.oa("approve", TREE, h, box["approval_id"], c.choice(box, "Yes", "Allow once", "Allow"))
+            c.run.until(h, command_done, TURN, "its command's outcome once approved")
+    except Failed as why:
+        # (Never run because the model refused, as the harness's own log says: Google's, not
+        # Olo's, and never a pass. Said nothing of, it is a failure.)
+        refused = None if out.exists() else model_refused(c, folder, began)
+        if refused:
+            raise CouldNotRun(f"its model never ran the command: Antigravity's log says {refused!r}") from None
+        raise Failed(f"{why}; at the stall: {stalled(c, h, folder)}") from None
+    said = out.read_text(errors="replace") if out.exists() else "(no signed.txt: the command didn't run)"
+    (c.dir / "signed.txt").write_text(said)
+    sock = next((line.split("=", 1)[1] for line in said.splitlines() if line.startswith("SSH_AUTH_SOCK=")), "")
+    listed = any(fingerprint in line for line in said.splitlines())
+    allowed = c.dir / "allowed_signers"
+    allowed.write_text(f"olo-live {public[0]} {public[1]}\n")
+    sig = folder / "note.txt.sig"
+    verified = sig.exists() and subprocess.run(["ssh-keygen", "-Y", "verify", "-f", str(allowed), "-I", "olo-live", "-n", "olo-live", "-s", str(sig)], stdin=open(folder / "note.txt"), capture_output=True).returncode == 0
+    if not (sock.endswith("/k.sock") and listed and verified):
+        raise Failed(f"SSH_AUTH_SOCK {sock or 'unset'}, its key {'listed' if listed else 'not listed'}, signature {'verified' if verified else 'none or not verified'}: {said.strip()[:400]!r}")
+    asked = "approved through the daemon" if what == "asked" else "run without asking (its harness asked nothing)"
+    try:
+        c.turn_end(h, before)
+        turn = "its turn ended"
+    except Failed:
+        turn = f"its turn hadn't ended after {TURN} s (at the stall: {stalled(c, h, folder)})"
+    return f"its command {asked}; its SSH_AUTH_SOCK is the daemon's ({sock}); `ssh-add -l` listed {fingerprint}; its signature verified; {turn}"
+
+
 # --- the command ------------------------------------------------------------------------
 
 
@@ -1303,6 +1547,7 @@ def run_cases(args):
         except FileExistsError:
             continue
     say(f"armada-live {name}: {len(wanted)} cases; records in {run.dir}")
+    (run.dir / "began").write_text(f"{time.time()}\n")
     run.build(args.bin, slot=not args.no_slot)
     # (The daemon alone first: nothing of its may change the account's HOME.)
     (written, unplaced), refused, others = run.daemon_alone()
@@ -1321,6 +1566,9 @@ def run_cases(args):
     skipped = {}
     ends = []
     jobs = [(n, h, fn) for n, hs, fn, _ in CASES if n in wanted for h in hs if args.harness in (None, h)]
+    # (A case of several harnesses runs once for each, under a name of each's: its agents'
+    # handles, its folders and its records apart.)
+    several = {n for n, hs, _, _ in CASES if len(hs) > 1}
     again = set()
     try:
         run.start_daemon(run.dir / "cases.trace")
@@ -1338,19 +1586,20 @@ def run_cases(args):
             if harness in skipped or ended:
                 why = skipped.get(harness) or ended
                 results.append((name_, harness, "COULD-NOT-RUN", why, {}))
-                say(f"COULD-NOT-RUN {harness} {name_}: {why}")
+                say(f"COULD-NOT-RUN {said_as(harness)} {name_}: {why}")
                 at += 1
                 continue
             try:
                 # (Once more: a handle and folders of its own, the first's are in the state.)
-                c = Case(run, harness, name_ + "-again" if (name_, harness) in again else name_)
+                own = f"{name_}-{harness}" if name_ in several else name_
+                c = Case(run, harness, own + "-again" if (name_, harness) in again else own)
             except (Failed, subprocess.TimeoutExpired) as why:
                 if run.tracer_ended() and (name_, harness) not in again:
                     again.add((name_, harness))
                     continue
                 verdict = "COULD-NOT-RUN" if run.tracer_ended() else "FAIL"
                 said = f"{run.tracer_ended() or 'its daemon'}: {why}"
-                say(f"{verdict} {harness} {name_}: {said}")
+                say(f"{verdict} {said_as(harness)} {name_}: {said}")
                 results.append((name_, harness, verdict, said, {}))
                 at += 1
                 continue
@@ -1370,10 +1619,10 @@ def run_cases(args):
             if ended:
                 if (name_, harness) not in again:
                     again.add((name_, harness))
-                    say(f"({harness} {name_} cut off by its tracer's end, as it stood: {said[:200]}; once more)")
+                    say(f"({said_as(harness)} {name_} cut off by its tracer's end, as it stood: {said[:200]}; once more)")
                     continue
                 verdict, said = "COULD-NOT-RUN", f"{ended}; as it stood: {said}"
-                say(f"COULD-NOT-RUN {harness} {name_}: {said}")
+                say(f"COULD-NOT-RUN {said_as(harness)} {name_}: {said}")
                 results.append((name_, harness, verdict, said, {}))
                 at += 1
                 continue
@@ -1386,12 +1635,14 @@ def run_cases(args):
                 spent = {}
                 said += f" (its record not kept: {why})"
             c.stop_all()
+            for cleanup in c.cleanups:
+                cleanup()
             took = time.time() - began
             cost = f"in {spent.get('input_tokens', 0)} + cache {spent.get('cache_read_input_tokens', 0) + spent.get('cache_creation_input_tokens', 0)}, out {spent.get('output_tokens', 0)} tokens" if spent else "no record"
             if (name_, harness) in again:
                 said += " (its second run: its first was cut off by its tracer's end)"
-            (c.dir / "verdict.txt").write_text(f"{verdict} {harness} {name_}: {said}\n{cost}; {took:.0f} s\n")
-            say(f"{verdict} {harness} {name_}: {said} ({cost}; {took:.0f} s)")
+            (c.dir / "verdict.txt").write_text(f"{verdict} {said_as(harness)} {name_}: {said}\n{cost}; {took:.0f} s\n")
+            say(f"{verdict} {said_as(harness)} {name_}: {said} ({cost}; {took:.0f} s)")
             results.append((name_, harness, verdict, said, spent))
             at += 1
     finally:
@@ -1399,7 +1650,7 @@ def run_cases(args):
     home_ok = say_home(run, partly=args.keep)
     counts = {v: sum(1 for r in results if r[2] == v) for v in ("PASS", "FAIL", "COULD-NOT-RUN")}
     total = {k: sum(r[4].get(k, 0) for r in results) for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")}
-    skips = "; ".join([f"{h} could not run: {why}" for h, why in skipped.items()] + ([f"its tracer ended {len(ends)} times, strace 7.3's race (the head): {ends[0]}"] if ends else []))
+    skips = "; ".join([f"{said_as(h)} could not run: {why}" for h, why in skipped.items()] + ([f"its tracer ended {len(ends)} times, strace 7.3's race (the head): {ends[0]}"] if ends else []))
     say(f"armada-live {name}: {counts['PASS']} passed, {counts['FAIL']} failed, {counts['COULD-NOT-RUN']} could not run (never a pass){'; ' + skips if skips else ''}; HOME {'as found but for its sessions' if home_ok else 'CHANGED'}; spent in {total['input_tokens']} + cache {total['cache_read_input_tokens'] + total['cache_creation_input_tokens']}, out {total['output_tokens']} tokens")
     return 0 if counts["FAIL"] == 0 and counts["COULD-NOT-RUN"] == 0 and home_ok else 1
 

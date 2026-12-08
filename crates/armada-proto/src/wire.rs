@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     events::{
         AgyAuthStatus, AgyLoginSession, ArmadaEvent, BoardEntry, BoardSection, EventKind, InboxItem, JobRecord, MessageEnvelope, PinInfo, PoolAccountInfo, PoolStatus, PresenceEntry,
-        ProviderConfigInfo, QueuedNotification, RemoteScreenInfo, SendReceipt, SlotInfo, UserIdentity, UserProfile, VaultFieldPayload, VaultGrantInfo, VaultItemDetail, VaultItemSummary,
+        ProviderConfigInfo, QueuedNotification, RemoteScreenInfo, SendReceipt, SlotInfo, UserIdentity, UserProfile, VaultFieldPayload, VaultItemDetail, VaultItemSummary,
         VaultSecretValue, VaultSnapshot,
     },
     state::{AgentView, UsageStats, WaitState},
@@ -168,6 +168,11 @@ pub struct CallerContext {
     /// (Released after the reply was made, the reply listed the person replaced.)
     #[serde(skip)]
     pub hello_before: Option<(String, i64)>,
+    /// The level of the wire its sender reads ([`WIRE_LEVEL`]), as the envelope said it
+    /// (0: said none): set by the daemon's listener, never read from a request's fields.
+    /// None for a request that came in by no socket (the daemon's own).
+    #[serde(skip)]
+    pub wire: Option<u32>,
 }
 
 /// Who a request is from ([`CallerContext::principal`]).
@@ -783,12 +788,20 @@ pub enum Request {
         login_id: String,
     },
 
-    // --- Scoped Lead & Subagent Passwords Vaults (with automatic Agent Screen flow) ---
+    // --- A project's Vault: what every agent of the project can read and use ---
     VaultList {
         tree_id: String,
+        /// (An older sender's: the Vault had a lead's view and each agent's. Read, and
+        /// passed over: every agent of the project has the whole of it.)
         #[serde(default)]
         agent_handle: Option<String>,
+        /// Asked by `oa vault list` in a person's shell: what the update that shared the
+        /// Vault changed is said there once ([`BecameShared::shell_told`]).
+        #[serde(default)]
+        from_shell: bool,
     },
+    /// An item added: by hand (`oa vault add`, the app's Add Item…), or imported from a
+    /// person's password store (`source_op_ref` says where from, a person's alone to say).
     VaultImport {
         tree_id: String,
         title: String,
@@ -805,6 +818,9 @@ pub enum Request {
         tree_id: String,
         item_id: String,
     },
+    /// (An older sender's, from when an item was shared with one agent at a time: answered
+    /// in words, `vault_shares_gone`, every new daemon's Vault being every agent's. Its
+    /// fields stay, so that it is read, and answered, rather than refused unread.)
     VaultGrant {
         tree_id: String,
         item_id: String,
@@ -820,6 +836,7 @@ pub enum Request {
         #[serde(default)]
         grantee_agent_id: Option<String>,
     },
+    /// (An older sender's, answered as [`Request::VaultGrant`] is.)
     VaultRevoke {
         tree_id: String,
         grant_id: String,
@@ -853,11 +870,18 @@ pub struct RpcEnvelope {
     pub request: Request,
 }
 
-/// The level of the wire this build reads, said beside an envelope's fields (`"wire": 1`):
-/// a reader that says none (every build before this one) is sent nothing it would fail on
+/// The level of the wire this build reads, said beside an envelope's fields (`"wire": 2`):
+/// a reader that says none (every build before levels) is sent nothing it would fail on
 /// ([`RpcReply::for_wire`]). 1: event kinds it doesn't know are read as
-/// [`EventKind::Unknown`].
-pub const WIRE_LEVEL: u32 = 1;
+/// [`EventKind::Unknown`]. 2: it knows a project's Vault is every agent's (an app below
+/// it calls it the lead's, so the daemon won't take an item into it from one:
+/// `vault_client_too_old`).
+pub const WIRE_LEVEL: u32 = 2;
+
+/// The least level of the wire a sender adds to or imports into a Vault at: one below it
+/// says the Vault is its lead's, and a person who adds there believes one agent will read
+/// what every agent of the project can.
+pub const VAULT_SHARED_WIRE: u32 = 2;
 
 impl RpcEnvelope {
     /// This envelope as this build sends it: its fields, and the level of the wire it reads.
@@ -973,7 +997,6 @@ pub enum ResponseData {
         files: Vec<crate::files::PastedFile>,
         retention_days: u32,
     },
-    VaultGrant(VaultGrantInfo),
     VaultSecret(VaultSecretValue),
     VaultItemDetail(VaultItemDetail),
     DirListing(DirListing),

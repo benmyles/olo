@@ -2815,7 +2815,7 @@ mod tests {
                 let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
                 // (Dropped, however `up` ends, it is taken down: but for one of its name that
                 // was there before, which is someone else's.)
-                let host = Self { name: name.clone(), port: tcp, dir: dir.clone(), login: "sam", key: PathBuf::from("/var/tmp/olo-armada-vm/key"), vm: true };
+                let host = Self { name: name.clone(), port: tcp, dir: dir.clone(), login: "sam", key: Self::vm_root().join("key"), vm: true };
                 let out = Command::new(Self::vm_tool())
                     // (Down with this run however it ends: killed, its VMs ran on for hours.)
                     .args([
@@ -2855,6 +2855,28 @@ mod tests {
 
         fn vm_tool() -> PathBuf {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/dev/armada-vm")
+        }
+
+        /// Where `tools/dev/armada-vm` keeps its machines and their key, as it chooses it:
+        /// `OLO_ARMADA_VM_ROOT`; else /var/tmp/olo-armada-vm where it is this account's (or
+        /// isn't there yet); else the account's own. (The key was read from the shared folder
+        /// whoever's it was: another account's, its key unreadable, the VM was never reached.)
+        fn vm_root() -> PathBuf {
+            use std::os::unix::fs::MetadataExt as _;
+            if let Some(named) = std::env::var_os("OLO_ARMADA_VM_ROOT").filter(|v| !v.is_empty()) {
+                return PathBuf::from(named);
+            }
+            let shared = PathBuf::from("/var/tmp/olo-armada-vm");
+            // SAFETY: getuid can't fail; getpwuid's record is read at once and copied.
+            let uid = unsafe { libc::getuid() };
+            if std::fs::symlink_metadata(&shared).map_or(true, |m| m.uid() == uid) {
+                return shared;
+            }
+            let name = unsafe {
+                let pw = libc::getpwuid(uid);
+                if pw.is_null() || (*pw).pw_name.is_null() { uid.to_string() } else { std::ffi::CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned() }
+            };
+            PathBuf::from(format!("/var/tmp/olo-armada-vm-{name}"))
         }
 
         /// A container of `image`; `own_proc`: one where a sandbox can mount a /proc of its
@@ -2921,7 +2943,7 @@ mod tests {
                     "-o",
                     "StrictHostKeyChecking=no",
                     "-o",
-                    "UserKnownHostsFile=/var/tmp/olo-armada-vm/known_hosts",
+                    format!("UserKnownHostsFile={}", Self::vm_root().join("known_hosts").display()).as_str(),
                     "-o",
                     "LogLevel=ERROR",
                     "-o",
@@ -3294,15 +3316,6 @@ mod tests {
         assert!(ok, "the host's git account took no keys:\n{out}");
     }
 
-    /// The value of `key` anywhere in `value`, as a string.
-    fn found(value: &serde_json::Value, key: &str) -> Option<String> {
-        match value {
-            serde_json::Value::Object(map) => map.get(key).and_then(|v| v.as_str().map(str::to_owned)).or_else(|| map.values().find_map(|v| found(v, key))),
-            serde_json::Value::Array(items) => items.iter().find_map(|v| found(v, key)),
-            _ => None,
-        }
-    }
-
     /// Two people at one terminal on a host (every terminal there is the same account):
     /// ssh and git in it sign with the keys of whoever typed there last, asked of that
     /// person's desktop as they are used and of nobody else's; someone whose app gives the
@@ -3436,7 +3449,12 @@ mod tests {
 
     /// A stand-in for a program agents run: a shell, whatever it is asked.
     fn stand_in_harnesses(host: &TestHost) {
-        let (ok, out) = host.sh("for p in claude codex; do printf '#!/bin/sh\\nexec /bin/bash --noprofile --norc -i\\n' > /usr/local/bin/$p && chmod 0755 /usr/local/bin/$p || exit 1; done");
+        // (Each draws its harness's prompt as the screen reader knows it, Claude Code's `❯`
+        // under a rule and Codex's `›`: a message to an agent is kept until that is seen, and
+        // a bare shell's `bash-5.3$` had every message kept, nothing typed, 2026-12-08.)
+        let (ok, out) = host.sh(
+            "for p in 'claude ────────\\n❯ ' 'codex › '; do printf '%s\\n' '#!/bin/sh' \"export PS1='${p#* }'\" 'exec /bin/bash --noprofile --norc -i' > /usr/local/bin/${p%% *} && chmod 0755 /usr/local/bin/${p%% *} || exit 1; done",
+        );
         assert!(ok, "{out}");
     }
 
@@ -3488,16 +3506,16 @@ walls)
 esac
 "#;
 
-    /// The vault on a host where nobody is connected: the lead signs with each of its
-    /// tree's SSH keys, a child only with one shared with it, and not once that is taken
-    /// back or its time is up; a person's terminal there reads none of it; and a key is
-    /// used, never given (Ben, 2026-12-06). And the walls each agent is behind: from its
+    /// The Vault on a host where nobody is connected: every agent of the project signs with
+    /// its SSH keys, a child as much as the lead, and a person's terminal too (its typist's
+    /// keys first); none once the key is removed; and a key is used, never given (Ben,
+    /// 2026-12-08: "the vault is just what is shared with agents (any agent)"). And the walls each agent is behind: from its
     /// sandbox nothing of the daemon's is reached (its state, its socket, its processes,
     /// what the account's services or the app run outside every sandbox), nor another
     /// agent's sockets or environment; and it is who its socket says, whatever it claims.
     #[test]
     #[ignore = "live: a host set up over SSH (a container, or a VM with OLO_ARMADA_TEST_VM)"]
-    fn agents_sign_with_the_vault_keys_theirs_to_use_and_reach_nothing_else() {
+    fn every_agent_of_the_project_signs_with_its_vault_keys_and_reaches_nothing_else() {
         use olo_armada_proto::{Request, ResponseData, VaultFieldPayload};
         let host = TestHost::start("vault");
         let done = host.set_up().unwrap_or_else(|f| panic!("setting the host up failed:\n{}", said(&f)));
@@ -3523,7 +3541,7 @@ esac
             assert!(ok, "`oa {add}` failed:\n{out}");
         }
 
-        // The key, put in the lead's vault from the app; then nobody is connected.
+        // The key, put in the project's Vault from the app; then nobody is connected.
         let connect = || crate::transport::ArmadaConn::connect(&done.host_entry, &host.request().user).unwrap_or_else(|e| panic!("no connection to the host: {e}")).0;
         let item = {
             let app = connect();
@@ -3576,31 +3594,17 @@ esac
             }
         };
 
-        assert_eq!(run_in("lead", "ssh").trim(), "ssh:signed-by-deploy", "the lead didn't sign with its tree's key");
-        assert_eq!(run_in("helper", "ssh").trim(), "ssh:refused", "a child signed with a key nobody shared with it");
-        let grant = |ttl: &str| {
-            let (ok, out) = host.oa(&format!("vault grant work {item} --to helper{ttl} --json"));
-            let reply: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("the share wasn't made: {out}"));
-            assert!(ok, "the share wasn't made: {out}");
-            found(&reply, "grant_id").unwrap_or_else(|| panic!("the share has no id: {out}"))
-        };
-        let shared = grant("");
-        assert_eq!(run_in("helper", "ssh").trim(), "ssh:signed-by-deploy", "a child didn't sign with a key shared with it");
-        let (ok, out) = host.oa(&format!("vault revoke work {shared}"));
+        assert_eq!(run_in("lead", "ssh").trim(), "ssh:signed-by-deploy", "the lead didn't sign with its project's key");
+        assert_eq!(run_in("helper", "ssh").trim(), "ssh:signed-by-deploy", "a child, not the lead, didn't sign with its project's key");
+        assert_eq!(run_in("term-1", "ssh").trim(), "ssh:signed-by-deploy", "a person's terminal didn't sign with its project's key");
+        for handle in ["lead", "helper"] {
+            assert_eq!(run_in(handle, &format!("vault work {item}")), "private:refused\nitem:public-only\n", "{handle} was given the private key");
+        }
+        // Removed by a person: no agent signs with it, at once.
+        let (ok, out) = host.oa(&format!("vault rm work {item}"));
         assert!(ok, "{out}");
-        assert_eq!(run_in("helper", "ssh").trim(), "ssh:refused", "a child signed with a key taken back from it");
-        // (Long enough for one probe on a busy host: at 6 s, the share had ended before the
-        // child's ssh ran, three tests at once in containers. Its end is waited for from when
-        // the answer came, which it can't be after: waited for from when it was asked, with
-        // `oa` over SSH taking more than a second on a busy host, the probe ran just before.)
-        grant(" --ttl-secs 30");
-        let answered = std::time::Instant::now();
-        assert_eq!(run_in("helper", "ssh").trim(), "ssh:signed-by-deploy", "a child didn't sign with a key shared with it for a while");
-        std::thread::sleep(Duration::from_secs(31).saturating_sub(answered.elapsed()));
-        assert_eq!(run_in("helper", "ssh").trim(), "ssh:refused", "a child signed with a key whose share had ended");
-        assert_eq!(run_in("lead", &format!("vault work {item}")), "private:refused\nitem:public-only\n", "the lead was given the private key");
-        assert_eq!(run_in("term-1", &format!("vault work {item}")), "private:refused\nitem:refused\n", "a person's terminal read the lead's vault");
-        assert_eq!(run_in("term-1", "ssh").trim(), "ssh:refused", "a person's terminal signed with a vault key not shared with it");
+        assert_eq!(run_in("helper", "ssh").trim(), "ssh:refused", "a child signed with a key removed from the Vault");
+        assert_eq!(run_in("lead", "ssh").trim(), "ssh:refused", "the lead signed with a key removed from the Vault");
 
         // The walls. (The child's session, read here from its environment: what the lead
         // must not find in any process it sees.)

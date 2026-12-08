@@ -6214,5 +6214,23 @@
   "title": "Agent Armada: At Next Start says what the next start does with the Token Pool",
   "caption": "Under Use Token Pool, what the agent's next start does as the host's pool stands: through the pool; to a pool with no account turned on for its harness (its requests fail until it has one); or with its own sign-in, because no pool runs there, Providers has its program sign in on its own, or the pool serves no such program. Use Token Pool's question says the same. It said the pool was used on a host where none ran.",
   "image": "2026-12-08/085140-agent-armada-at-next-start-says-what-the-next-st.png"
+ },
+ {
+  "time": "2026-12-08T07:59:49",
+  "title": "Armada: a project's Vault is every agent's",
+  "caption": "The Vault is no longer its lead's: every agent of a project reads and uses what is in it, and its SSH keys sign for each. A host updated from a lead's Vault says so once, in a notice that counts what changed (the SSH keys apart), closed by the person; the heading's sentence gives way to it while it is shown.",
+  "image": "2026-12-08/075949-armada-a-project-s-vault-is-every-agent-s.png"
+ },
+ {
+  "time": "2026-12-08T07:59:50",
+  "title": "Armada: Add to the Vault, by hand",
+  "caption": "A person adds an item to a project's Vault: a title, a username and a password (bullets on the screen, and nothing an agent reads of the window), and where it signs in. The dialog is as tall as what it holds, its error line too.",
+  "image": "2026-12-08/075950-armada-add-to-the-vault-by-hand.png"
+ },
+ {
+  "time": "2026-12-08T07:59:51",
+  "title": "Armada: an older host's Vault is its lead's",
+  "caption": "Connected to a host that runs an older Armada, the Vault tab says the Vault there is its lead's, and offers to set the host up again to update it.",
+  "image": "2026-12-08/075951-armada-an-older-host-s-vault-is-its-lead-s.png"
  }
 ]

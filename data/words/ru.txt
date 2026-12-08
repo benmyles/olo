@@ -15517,6 +15517,9 @@ about {} s left
 after a tick
 после такта
 
+agent {}
+агент {}
+
 all day
 весь день
 

@@ -15409,6 +15409,9 @@ about {} s left
 after a tick
 다음 틱에
 
+agent {}
+에이전트 {}
+
 all day
 종일
 

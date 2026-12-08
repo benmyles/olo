@@ -15445,6 +15445,9 @@ about {} s left
 after a tick
 एक टिक के बाद
 
+agent {}
+एजेंट {}
+
 all day
 पूरा दिन
 

@@ -15409,6 +15409,9 @@ about {} s left
 after a tick
 下一個時鐘週期後
 
+agent {}
+代理程式 {}
+
 all day
 全天
 

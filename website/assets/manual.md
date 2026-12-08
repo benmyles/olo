@@ -113,7 +113,7 @@ At the top right of every display sits Deskbar: the **Olo** menu (your apps and 
 2. Window menu bar: every window carries its own menus right above the work they act on.
 3. Desktop icons: your disks, Home and desktop files, managed directly by Tracker.
 4. Deskbar: the Olo menu, clock with upcoming events, status tray, live meters and open windows.
-5. Olo Agent Armada: persistent multi-agent fleets with verified resume, scoped vaults and remote hosts.
+5. Olo Agent Armada: persistent multi-agent fleets with verified resume, a shared Vault and remote hosts.
 6. Tracker: your Pictures folder open in Column view, previewing a selected image on the right.
 
 ### Windows, Tabs and Menus
@@ -260,17 +260,17 @@ $ oa screen start qa-desktop --assign qa
 ```
 *Figure 3-2. Starting a persistent multi-agent tree, watching events, running a slotted job and creating a headless Agent Screen*
 
-The **Vault** tab holds encrypted Lead Vault credentials imported from Olo Passwords or 1Password (`op`), granting time-bounded, field-scoped, revocable shares to subagents that flow automatically into each subagent’s headless Agent Screens without leaking secret values into transcripts. The **Providers** tab toggles Token Pool per harness (`Claude Code`, `Codex`, `Pi`), switches direct host accounts (`Antigravity` direct-only), and automatically rolls idle agents over with verified conversation resume.
+The **Vault** tab holds a project’s passwords and SSH keys, added by hand or imported from Olo Passwords or 1Password (`op`) and sealed at rest, which every agent of the project can read and use: the keys sign for its `ssh` and `git`, and a password is typed into its Agent Screens without reaching a transcript. The **Providers** tab toggles Token Pool per harness (`Claude Code`, `Codex`, `Pi`), switches direct host accounts (`Antigravity` direct-only), and automatically rolls idle agents over with verified conversation resume.
 
 | | |
 |---|---|
 | `oa tree up` | Starts or verifies-and-resumes every lane in a tree |
 | `oa watch` | Streams durable agent, approval, board and job events without polling |
 | `oa job run` | Runs a daemon-owned job with exclusive locks and counted slots |
-| `oa vault grant` | Grants a time-bounded, field-scoped credential share to a subagent |
+| `oa vault add` | Adds a password to the project’s Vault, for every agent of it |
 | `oa pool status` | Inspects or switches the host’s Token Pool and direct provider accounts |
 | `oa screen start` | Launches a remote headless Agent Screen with automatic vault sync |
-| `oa screen fill` | Injects a scoped secret directly into a screen field with zero transcript leak |
+| `oa screen fill` | Types a Vault password into a screen’s field, never into a transcript |
 
 *Table 3-1. Core `oa` CLI commands for Olo Agent Armada*
 

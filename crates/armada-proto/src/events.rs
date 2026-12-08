@@ -636,9 +636,9 @@ pub struct ProviderConfigInfo {
     pub direct_detail: Option<String>,
 }
 
-/// One credential field belonging to an Armada Passwords Vault item.
-/// Only transmitted on import/create or authorized secret reads (never in list responses).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// One field of an item in a project's Vault.
+/// Only sent as it is added, or as it is read by someone the Vault lets (never in a list).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VaultFieldPayload {
     pub key: String,
     pub label: String,
@@ -659,7 +659,16 @@ impl Drop for VaultFieldPayload {
     }
 }
 
-/// Safe metadata summary of an item stored in a tree's Lead Vault (never includes secret values).
+/// (Its value never printed: a request's or a reply's debug print, a log of one, held
+/// the password typed into the Vault's Add sheet. How long it is, and whether it is
+/// one, is all it says.)
+impl std::fmt::Debug for VaultFieldPayload {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("VaultFieldPayload").field("key", &self.key).field("label", &self.label).field("value", &format_args!("<{} characters>", self.value.chars().count())).field("secret", &self.secret).finish()
+    }
+}
+
+/// An item of a project's Vault, as it is listed (never a field's value).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VaultItemSummary {
     pub item_id: String,
@@ -674,73 +683,100 @@ pub struct VaultItemSummary {
     pub source_op_ref: Option<String>,
     #[serde(default)]
     pub field_keys: Vec<String>,
+    /// Who added it: a person's name, or an agent's handle.
     pub created_by: String,
     pub created_at: i64,
     pub updated_at: i64,
-    /// How many agents it is shared with now (each once, however many shares it has).
+    /// An agent added it (`created_by` is its handle), where a person may have the same
+    /// name. False from an older daemon, and for an item from before agents added (only a
+    /// project's lead could then, and which wasn't kept).
     #[serde(default)]
-    pub active_grants: usize,
+    pub added_by_agent: bool,
 }
 
-/// Temporary, revocable share of a Lead Vault item into a subagent's own scoped vault
-/// (automatically flowing into any Agent Screens assigned to that subagent).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct VaultGrantInfo {
-    pub grant_id: String,
-    pub tree_id: String,
-    pub item_id: String,
-    pub item_title: String,
-    pub grantee_handle: String,
-    pub granted_by: String,
-    /// Empty means all fields of the item are shared; otherwise strictly limited to these keys.
-    #[serde(default)]
-    pub allowed_fields: Vec<String>,
-    pub granted_at: i64,
-    /// Epoch ms when access automatically expires (`None` = until explicitly revoked).
-    #[serde(default)]
-    pub expires_at: Option<i64>,
-    #[serde(default)]
-    pub note: Option<String>,
-    /// Remote Agent Screens currently assigned to `grantee_handle` that receive this credential.
-    #[serde(default)]
-    pub synced_screens: Vec<String>,
-}
-
-/// Vault overview for a tree (or a subagent's own scoped vault).
+/// A project's Vault: what every agent of the project can read and use.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VaultSnapshot {
     pub tree_id: String,
+    /// The project's lead, "" with none. (Said for an app older than the shared Vault,
+    /// which needs it to read the snapshot at all: nothing here depends on it.)
     pub owner_handle: String,
-    /// Present when this snapshot is scoped to a single subagent's vault.
-    #[serde(default)]
-    pub scope_agent: Option<String>,
     #[serde(default)]
     pub items: Vec<VaultItemSummary>,
+    /// The Vault is the whole project's: said by every daemon since it became so, and by
+    /// none before (an app then says the host is older, and how its Vault differs).
     #[serde(default)]
-    pub grants: Vec<VaultGrantInfo>,
-    /// Screen IDs currently receiving the Lead Vault (when assigned to the lead agent).
+    pub shared_with_project: bool,
+    /// What the update that made it so changed for this project, where it had items then.
     #[serde(default)]
-    pub lead_synced_screens: Vec<String>,
+    pub became_shared: Option<BecameShared>,
 }
 
-/// Single decrypted field returned by an authorized `VaultRead` call.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// What the update that made a project's Vault every agent's changed for it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BecameShared {
+    /// Its items that only its lead could use then (shared with no agent, or whose shares
+    /// had ended).
+    pub items: u32,
+    /// How many of those are SSH keys: a key signs where a password is only read.
+    pub keys: u32,
+    /// When (ms since the epoch).
+    pub at: i64,
+    /// It had been said to a person's `oa vault list` before this answer (it is said
+    /// there once).
+    #[serde(default)]
+    pub shell_told: bool,
+}
+
+impl BecameShared {
+    /// What it changed, in a sentence: "3 items only its lead could use before, 1 of them
+    /// an SSH key every agent can now sign in with." None where nothing was only the lead's.
+    pub fn what_changed(&self) -> Option<String> {
+        let items = match self.items {
+            0 => return None,
+            1 => "1 item only its lead could use before".to_owned(),
+            n => format!("{n} items only its lead could use before"),
+        };
+        Some(match (self.items, self.keys) {
+            (_, 0) => format!("{items}."),
+            (1, _) => format!("{items}: an SSH key every agent can now sign in with."),
+            (_, 1) => format!("{items}, 1 of them an SSH key every agent can now sign in with."),
+            (_, k) => format!("{items}, {k} of them SSH keys every agent can now sign in with."),
+        })
+    }
+
+    /// The whole of what is said of it, without a date: "Since this host was updated,
+    /// every agent of this project can use what is in its Vault: …".
+    pub fn said(&self) -> String {
+        match self.what_changed() {
+            Some(what) => format!("Since this host was updated, every agent of this project can use what is in its Vault: {what}"),
+            None => "Since this host was updated, every agent of this project can use what is in its Vault.".to_owned(),
+        }
+    }
+}
+
+/// One field of an item, read by someone the Vault lets.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VaultSecretValue {
     pub item_id: String,
     pub title: String,
     pub field: String,
     pub value: String,
-    #[serde(default)]
-    pub expires_at: Option<i64>,
 }
 
-/// Full authorized item payload (filtered strictly to permitted fields for subagent callers).
+/// (As a field's: its value never printed.)
+impl std::fmt::Debug for VaultSecretValue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("VaultSecretValue").field("item_id", &self.item_id).field("title", &self.title).field("field", &self.field).field("value", &format_args!("<{} characters>", self.value.chars().count())).finish()
+    }
+}
+
+/// An item whole, as someone the Vault lets reads it (a private SSH key never: its public
+/// key in its place).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VaultItemDetail {
     pub item: VaultItemSummary,
     pub fields: Vec<VaultFieldPayload>,
-    #[serde(default)]
-    pub expires_at: Option<i64>,
 }
 
 /// Lightweight overview of an item discovered via local `op` CLI (Olo Passwords or 1Password).

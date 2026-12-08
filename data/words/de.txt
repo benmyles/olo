@@ -15445,6 +15445,9 @@ noch etwa {} s
 after a tick
 nach einem Takt
 
+agent {}
+Agent {}
+
 all day
 ganztägig
 

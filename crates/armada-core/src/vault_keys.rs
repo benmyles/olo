@@ -1,20 +1,14 @@
-//! The vault's SSH keys, as each agent's SSH agent offers them and signs with them
-//! (`agent_keys`): a key in the vault is used here, in the daemon, and never given out.
+//! The Vault's SSH keys, as each agent's SSH agent offers them and signs with them
+//! (`agent_keys`): a key in a project's Vault signs for every agent of the project, here in
+//! the daemon, and is never given out. That keeps it out of what an agent reads and writes
+//! (its transcript goes to a model's provider); it is no wall: an agent runs as the
+//! account that owns the Vault's key and database.
 
 use olo_armada_proto::VaultFieldPayload;
 use olo_ssh_sign::{looks_like_private_key, private_key, public_blob};
 
 use crate::db::StoredAgent;
 use crate::engine::ArmadaEngine;
-
-/// Of an item's `fields`, those a share naming `permitted` gives: a name gives the field whose
-/// key it is, and only a name that is no field's key gives the field it labels. (By key or by
-/// label alike, a share of a key's `private_key` gave a password labelled so beside it.)
-pub(crate) fn keep_permitted(fields: &mut Vec<VaultFieldPayload>, permitted: &[String]) {
-    let is_a_key = |name: &str| fields.iter().any(|f| f.key.eq_ignore_ascii_case(name));
-    let by_label: Vec<&String> = permitted.iter().filter(|name| !is_a_key(name)).collect();
-    fields.retain(|f| permitted.iter().any(|k| k.eq_ignore_ascii_case(&f.key)) || by_label.iter().any(|k| k.eq_ignore_ascii_case(&f.label)));
-}
 
 /// Of `fields`, the one `name` names: the field whose key it is, else the one field it is
 /// the label of (none where it labels two: which was meant isn't known). (The first by key
@@ -30,22 +24,17 @@ pub(crate) fn field_named(mut fields: Vec<VaultFieldPayload>, name: &str) -> Opt
 }
 
 impl ArmadaEngine {
-    /// The fields of an item `agent` may use now: every one where it is its tree's lead, those
-    /// shared with it otherwise (None: none at all; none of an item past its share's end).
+    /// The fields of item `item_id` of `agent`'s project's Vault, every one (None: the
+    /// project has no such item, or no longer: an item of another project's is none).
     fn usable_fields(&self, agent: &StoredAgent, item_id: &str) -> Option<Vec<VaultFieldPayload>> {
         let tree = &agent.manifest.tree_id;
-        let (allowed, _) = self.authorize_agent_vault_item(tree, &agent.manifest.handle, item_id).ok()?;
         let stored = self.db.get_vault_item(tree, item_id).ok()?;
-        let mut fields = self.vault_crypto.unseal_fields(tree, item_id, &stored.sealed_fields).ok()?;
-        if let Some(permitted) = allowed {
-            keep_permitted(&mut fields, &permitted);
-        }
-        Some(fields)
+        self.vault_crypto.unseal_fields(tree, item_id, &stored.sealed_fields).ok()
     }
 
-    /// The vault's SSH keys `agent` may use now, each as (public key blob, what it is called,
-    /// its item): its tree's every one for the lead, those shared with it for another. A key
-    /// sealed with a passphrase is left out (nobody is here to type it).
+    /// The SSH keys of `agent`'s project's Vault, each as (public key blob, what it is
+    /// called, its item): every agent of the project has every one. A key sealed with a
+    /// passphrase is left out (nobody is here to type it).
     pub fn vault_ssh_keys(&self, agent: &StoredAgent) -> Vec<(Vec<u8>, String, String)> {
         let Ok(items) = self.db.list_vault_items(&agent.manifest.tree_id) else { return Vec::new() };
         let mut out = Vec::new();
@@ -60,23 +49,24 @@ impl ArmadaEngine {
         out
     }
 
-    /// `data` signed for agent `agent_id` with the key of vault item `item_id` whose public
+    /// `data` signed for agent `agent_id` with the key of Vault item `item_id` whose public
     /// blob is `blob`, `flags` as the agent protocol gives them. Whether it may is asked
-    /// again now (a share taken back or ended a moment ago holds), and each signature is
-    /// kept in the audit log.
+    /// again now (the item removed, or the agent pruned, a moment ago holds), and each
+    /// signature is kept in the audit log.
     pub fn vault_sign(&self, agent_id: &str, item_id: &str, blob: &[u8], data: &[u8], flags: u32) -> Result<Vec<u8>, String> {
         let agent = self.db.get_agent_by_id(agent_id).map_err(|_| "the agent is no longer kept".to_owned())?;
-        let fields = self.usable_fields(&agent, item_id).ok_or("the key is no longer the agent’s to use")?;
+        let fields = self.usable_fields(&agent, item_id).ok_or("the key is no longer in the agent’s project’s Vault")?;
         for f in fields.iter().filter(|f| looks_like_private_key(&f.value)) {
             let Ok(key) = private_key(&f.value) else { continue };
             if public_blob(&key).as_deref() != Some(blob) {
                 continue;
             }
             let signature = olo_ssh_sign::sign(&key, data, flags)?;
-            // (Asked again with it made: a share taken back or ended while it was being made
-            // holds. And a signature the audit log doesn't keep isn't given.)
-            if !self.usable_fields(&agent, item_id).is_some_and(|now| now.iter().any(|g| g.key == f.key)) {
-                return Err("the key is no longer the agent’s to use".into());
+            // (Asked again with it made: the item removed, or the agent pruned, while it was
+            // being made holds. And a signature the audit log doesn't keep isn't given.)
+            let still = self.db.get_agent_by_id(agent_id).ok().and_then(|now| self.usable_fields(&now, item_id));
+            if !still.is_some_and(|now| now.iter().any(|g| g.key == f.key)) {
+                return Err("the key is no longer in the agent’s project’s Vault".into());
             }
             let weak = olo_ssh_sign::weak_algorithm(&key);
             self.db
@@ -113,7 +103,7 @@ impl ArmadaEngine {
             .collect()
     }
 
-    /// The agent a screen is for, as (tree, handle): the agent whose sandbox it runs in.
+    /// The agent a screen is for, as (tree, handle): the agent that started it.
     pub(crate) fn screen_owner(&self, screen_id: &str) -> Option<(String, String)> {
         let (_, run) = screen_id.rsplit_once('@')?;
         self.endpoints.all().into_iter().find(|ep| ep.run.file_name().is_some_and(|n| n.to_string_lossy() == run)).map(|ep| (ep.tree_id.clone(), ep.handle.clone()))

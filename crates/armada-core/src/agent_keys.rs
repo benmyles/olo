@@ -1,11 +1,11 @@
 //! Each agent's SSH agent (its `k.sock`, its `SSH_AUTH_SOCK`): the keys it may sign with
 //! now. A terminal a person opened offers first the keys of whoever last typed in it,
 //! asked of that person's desktop over their app's keys channel (Olo Passwords, or the
-//! desktop's own SSH agent, which may ask them), then its vault's. Every other agent offers
-//! its vault's alone: the lead all of its tree's SSH keys, another agent those shared with
-//! it. A vault key signs here, in the daemon, and is never given out; whether the agent
-//! may still use it is asked again at each signature, so a revoke or an expiry holds at
-//! once.
+//! desktop's own SSH agent, which may ask them), then its project's Vault's. Every other
+//! agent offers its project's Vault's alone: every SSH key in it, for every agent of the
+//! project. A Vault key signs here, in the daemon, and is never given out; whether it is
+//! still in the project's Vault is asked again at each signature, so a key removed stops
+//! signing at once.
 //!
 //! Each key listed on a connection is kept with where it came from, and a request to sign
 //! goes there and nowhere else: a key the typist's desktop listed is signed by that
@@ -67,7 +67,7 @@ enum Origin {
     /// The desktop of app run `writer`, over its channel's `generation`-th opening, in the
     /// terminal's typing turn `turn` (`PtySession::typist`).
     Typist { writer: String, generation: u64, turn: u64 },
-    /// The tree's vault, item `item_id`.
+    /// The project's Vault, item `item_id`.
     Vault { item_id: String },
 }
 

@@ -66,7 +66,7 @@ where there's no GPU, with no root; it costs no processor time at rest.
 
 Claude Code, Codex, Antigravity and Pi are first-class citizens across Olo Desktop and remote Linux hosts: persistent agent trees, verified resume, fork safety, structured approvals, daemon-owned jobs, remote Token Pool management, and remote Agent Screens.
 
-- **Olo Agent Armada** (`olo-armada`, `olo-armadad`, `oa` CLI): persistent multi-user agent trees on local or remote Linux hosts with full support for **Claude Code (`claude`)**, **Codex (`codex`)**, **Antigravity (`agy`)**, and **Pi (`pi`)**. Connects via in-memory `op://` SSH keys (Olo Passwords or 1Password) over CNSA 2.0 QUIC, and includes scoped Lead & Subagent Passwords Vaults with automatic Agent Screen flow, unified Providers + Token Pool management with safe seamless auto-resume, and remote Host Agent Screens on every platform.
+- **Olo Agent Armada** (`olo-armada`, `olo-armadad`, `oa` CLI): persistent multi-user agent trees on local or remote Linux hosts with full support for **Claude Code (`claude`)**, **Codex (`codex`)**, **Antigravity (`agy`)**, and **Pi (`pi`)**. Connects via in-memory `op://` SSH keys (Olo Passwords or 1Password) over CNSA 2.0 QUIC, and includes a Vault of passwords and SSH keys every agent of a project can read and use, typed into its Agent Screens, unified Providers + Token Pool management with safe seamless auto-resume, and remote Host Agent Screens on every platform.
 
   Standalone zero-dependency downloads (no Olo Desktop required):
   - Its own page (what it is, with pictures; it can be used without Olo): <https://olo-desktop.com/armada>
@@ -88,7 +88,7 @@ Claude Code, Codex, Antigravity and Pi are first-class citizens across Olo Deskt
   managed inside Olo Agent Armada across all platforms.
 - **Terminal**: shells that outlive upgrades, tab groups and worktrees, pull
   request badges, Keep It Going and Auto Approve.
-- **Multi-user `op://` security**: connect with shared team SSH keys or per-user verified SSH keys stored in Olo Passwords or 1Password (`op://VAULT/ITEM`), plus zero-leak `oa screen paste-secret`.
+- **Multi-user `op://` security**: connect with shared team SSH keys or per-user verified SSH keys stored in Olo Passwords or 1Password (`op://VAULT/ITEM`), plus `oa screen paste-secret`, which types a person's password into a screen and nowhere else.
 - **Integrations**: Google, Fastmail, CalDAV, GitHub and Telegram accounts
   in one place; adding a Google account has Claude Code make its Cloud app
   for you, on an Agent Screen you can follow.

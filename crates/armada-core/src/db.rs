@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use olo_armada_proto::{
     AgentManifest, AgentState, AgentView, ArmadaEvent, BoardEntry, BoardSection, EventKind, InboxItem, JobRecord, MessageEnvelope, QueuedNotification, RemoteScreenInfo, ResourceStats, SessionLineage,
-    SlotInfo, TreeManifest, TreeSummary, UsageStats, UserIdentity, UserProfile, VaultGrantInfo, VaultItemSummary, WaitState, new_id, now_ms,
+    SlotInfo, TreeManifest, TreeSummary, UsageStats, UserIdentity, UserProfile, VaultItemSummary, WaitState, new_id, now_ms,
 };
 use olo_sync::Mutex;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -42,6 +42,9 @@ pub struct Db {
 pub struct StoredVaultItem {
     pub summary: VaultItemSummary,
     pub sealed_fields: Vec<u8>,
+    /// The agent that added it, by its id (none: a person, or a daemon from before this
+    /// was kept): it may remove it, as a person may.
+    pub created_by_agent: Option<String>,
 }
 
 /// Persisted full agent row (manifest + live state + lineage + telemetry).
@@ -928,7 +931,7 @@ impl Db {
         Ok(c.execute("DELETE FROM screens WHERE screen_id = ?1", params![screen_id])? > 0)
     }
 
-    // ---- Scoped Lead & Subagent Passwords Vaults ----
+    // ---- A project's Vault: what every agent of the project can read and use ----
 
     #[allow(clippy::too_many_arguments)]
     pub fn upsert_vault_item(
@@ -942,86 +945,45 @@ impl Db {
         source_op_ref: Option<&str>,
         field_keys: &[String],
         sealed_fields: &[u8],
-        created_by: &str,
+        (created_by, created_by_agent): (&str, Option<&str>),
     ) -> Result<VaultItemSummary, DbError> {
         let now = now_ms();
         let keys_json = serde_json::to_string(field_keys)?;
         let c = self.conn.lock().unwrap();
         c.execute(
-            "INSERT INTO vault_items(item_id, tree_id, title, category, url, username, source_op_ref, field_keys_json, enc_fields, created_by, created_at, updated_at)
-             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)
+            "INSERT INTO vault_items(item_id, tree_id, title, category, url, username, source_op_ref, field_keys_json, enc_fields, created_by, created_at, updated_at, created_by_agent)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?12)
              ON CONFLICT(item_id) DO UPDATE SET
                title=excluded.title, category=excluded.category, url=excluded.url,
                username=excluded.username, source_op_ref=excluded.source_op_ref,
                field_keys_json=excluded.field_keys_json, enc_fields=excluded.enc_fields,
                updated_at=excluded.updated_at",
-            params![item_id, tree_id, title, category, url, username, source_op_ref, keys_json, sealed_fields, created_by, now],
+            params![item_id, tree_id, title, category, url, username, source_op_ref, keys_json, sealed_fields, created_by, now, created_by_agent],
         )?;
         drop(c);
         self.get_vault_item(tree_id, item_id).map(|s| s.summary)
     }
 
     pub fn get_vault_item(&self, tree_id: &str, item_id: &str) -> Result<StoredVaultItem, DbError> {
-        let now = now_ms();
         let c = self.conn.lock().unwrap();
         let row: Option<StoredVaultItem> = c
             .query_row(
-                "SELECT item_id, tree_id, title, category, url, username, source_op_ref, field_keys_json, enc_fields, created_by, created_at, updated_at,
-                        (SELECT COUNT(DISTINCT g.grantee_handle) FROM vault_grants g WHERE g.item_id = vault_items.item_id AND g.tree_id = vault_items.tree_id AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > ?3))
+                "SELECT item_id, tree_id, title, category, url, username, source_op_ref, field_keys_json, created_by, created_at, updated_at, enc_fields, created_by_agent
                  FROM vault_items WHERE tree_id = ?1 AND item_id = ?2",
-                params![tree_id, item_id, now],
-                |r| {
-                    let keys_s: String = r.get(7)?;
-                    Ok(StoredVaultItem {
-                        summary: VaultItemSummary {
-                            item_id: r.get(0)?,
-                            tree_id: r.get(1)?,
-                            title: r.get(2)?,
-                            category: r.get(3)?,
-                            url: r.get(4)?,
-                            username: r.get(5)?,
-                            source_op_ref: r.get(6)?,
-                            field_keys: serde_json::from_str(&keys_s).unwrap_or_default(),
-                            created_by: r.get(9)?,
-                            created_at: r.get(10)?,
-                            updated_at: r.get(11)?,
-                            active_grants: r.get::<_, i64>(12)?.max(0) as usize,
-                        },
-                        sealed_fields: r.get(8)?,
-                    })
-                },
+                params![tree_id, item_id],
+                |r| Ok(StoredVaultItem { summary: vault_item_of(r)?, sealed_fields: r.get(11)?, created_by_agent: r.get(12)? }),
             )
             .optional()?;
         row.ok_or_else(|| DbError::NotFound(format!("vault item `{tree_id}/{item_id}`")))
     }
 
     pub fn list_vault_items(&self, tree_id: &str) -> Result<Vec<VaultItemSummary>, DbError> {
-        let now = now_ms();
         let c = self.conn.lock().unwrap();
         let mut stmt = c.prepare(
-            "SELECT item_id, tree_id, title, category, url, username, source_op_ref, field_keys_json, created_by, created_at, updated_at,
-                    (SELECT COUNT(DISTINCT g.grantee_handle) FROM vault_grants g WHERE g.item_id = vault_items.item_id AND g.tree_id = vault_items.tree_id AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > ?2))
+            "SELECT item_id, tree_id, title, category, url, username, source_op_ref, field_keys_json, created_by, created_at, updated_at, created_by_agent
              FROM vault_items WHERE tree_id = ?1 ORDER BY updated_at DESC, title ASC",
         )?;
-        let rows = stmt
-            .query_map(params![tree_id, now], |r| {
-                let keys_s: String = r.get(7)?;
-                Ok(VaultItemSummary {
-                    item_id: r.get(0)?,
-                    tree_id: r.get(1)?,
-                    title: r.get(2)?,
-                    category: r.get(3)?,
-                    url: r.get(4)?,
-                    username: r.get(5)?,
-                    source_op_ref: r.get(6)?,
-                    field_keys: serde_json::from_str(&keys_s).unwrap_or_default(),
-                    created_by: r.get(8)?,
-                    created_at: r.get(9)?,
-                    updated_at: r.get(10)?,
-                    active_grants: r.get::<_, i64>(11)?.max(0) as usize,
-                })
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
+        let rows = stmt.query_map(params![tree_id], vault_item_of)?.collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
 
@@ -1031,87 +993,71 @@ impl Db {
         Ok(c.execute("DELETE FROM vault_items WHERE tree_id = ?1 AND item_id = ?2", params![tree_id, item_id])? > 0)
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub fn add_vault_grant(
-        &self,
-        tree_id: &str,
-        item_id: &str,
-        (grantee_handle, grantee_id): (&str, Option<&str>),
-        granted_by: &str,
-        allowed_fields: &[String],
-        expires_at: Option<i64>,
-        note: Option<&str>,
-    ) -> Result<VaultGrantInfo, DbError> {
-        let grant_id = olo_armada_proto::short_id("gr");
+    /// Whether the update that made every project's Vault its agents' has been made here
+    /// ([`Self::record_vault_shared`]): once, at the first start of a build since.
+    pub fn vault_sharing_recorded(&self) -> Result<bool, DbError> {
+        Ok(self.get_meta(VAULT_SHARED_AT)?.is_some())
+    }
+
+    /// Every item kept, as (project, item), and whether only its project's lead could use it
+    /// before the Vault was the whole project's: no agent had a share of it then that was
+    /// still in force. (The shares themselves are kept as they were, and never read again
+    /// but for this: a daemon of before, put back, finds them.)
+    pub fn vault_items_before_sharing(&self) -> Result<Vec<(String, String, bool)>, DbError> {
         let now = now_ms();
-        let fields_json = serde_json::to_string(allowed_fields)?;
         let c = self.conn.lock().unwrap();
-        let title: String = c
-            .query_row("SELECT title FROM vault_items WHERE tree_id = ?1 AND item_id = ?2", params![tree_id, item_id], |r| r.get(0))
-            .optional()?
-            .ok_or_else(|| DbError::NotFound(format!("vault item `{tree_id}/{item_id}`")))?;
-        // (Its grantee there as it is written, under the one lock a prune takes too: checked
-        // before, a prune between the two left a share by the name for the next agent of it.)
-        // (And the very agent asked for, where one was: one pruned and made again under its
-        // name while the person's sheet was open is another.)
-        let grantee: Option<String> = c.query_row("SELECT agent_id FROM agents WHERE tree_id = ?1 AND handle = ?2 AND pruned = 0", params![tree_id, grantee_handle], |r| r.get(0)).optional()?;
-        if grantee.is_none() || grantee_id.is_some_and(|id| grantee.as_deref() != Some(id)) {
-            return Err(DbError::NotFound(format!("agent `{tree_id}/{grantee_handle}`")));
-        }
-        c.execute(
-            "INSERT INTO vault_grants(grant_id, tree_id, item_id, grantee_handle, granted_by, allowed_fields_json, granted_at, expires_at, note, revoked_at)
-             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL)",
-            params![grant_id, tree_id, item_id, grantee_handle, granted_by, fields_json, now, expires_at, note],
+        let mut stmt = c.prepare(
+            "SELECT i.tree_id, i.item_id, NOT EXISTS (SELECT 1 FROM vault_grants g WHERE g.tree_id = i.tree_id AND g.item_id = i.item_id AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > ?1))
+             FROM vault_items i ORDER BY i.tree_id",
         )?;
-        Ok(VaultGrantInfo {
-            grant_id,
-            tree_id: tree_id.to_owned(),
-            item_id: item_id.to_owned(),
-            item_title: title,
-            grantee_handle: grantee_handle.to_owned(),
-            granted_by: granted_by.to_owned(),
-            allowed_fields: allowed_fields.to_vec(),
-            granted_at: now,
-            expires_at,
-            note: note.map(ToOwned::to_owned),
-            synced_screens: Vec::new(),
-        })
+        let rows = stmt.query_map(params![now], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
     }
 
-    pub fn list_active_vault_grants(&self, tree_id: &str, grantee_handle: Option<&str>) -> Result<Vec<VaultGrantInfo>, DbError> {
-        let now = now_ms();
-        let c = self.conn.lock().unwrap();
-        let mut out = Vec::new();
-        if let Some(grantee) = grantee_handle {
-            let mut stmt = c.prepare(
-                "SELECT g.grant_id, g.tree_id, g.item_id, i.title, g.grantee_handle, g.granted_by, g.allowed_fields_json, g.granted_at, g.expires_at, g.note
-                 FROM vault_grants g JOIN vault_items i ON i.item_id = g.item_id AND i.tree_id = g.tree_id
-                 WHERE g.tree_id = ?1 AND g.grantee_handle = ?2 AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > ?3)
-                 ORDER BY g.granted_at DESC",
-            )?;
-            let rows = stmt.query_map(params![tree_id, grantee, now], row_to_vault_grant)?;
-            for r in rows.flatten() {
-                out.push(r);
-            }
-        } else {
-            let mut stmt = c.prepare(
-                "SELECT g.grant_id, g.tree_id, g.item_id, i.title, g.grantee_handle, g.granted_by, g.allowed_fields_json, g.granted_at, g.expires_at, g.note
-                 FROM vault_grants g JOIN vault_items i ON i.item_id = g.item_id AND i.tree_id = g.tree_id
-                 WHERE g.tree_id = ?1 AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > ?2)
-                 ORDER BY g.granted_at DESC",
-            )?;
-            let rows = stmt.query_map(params![tree_id, now], row_to_vault_grant)?;
-            for r in rows.flatten() {
-                out.push(r);
-            }
+    /// The update made, at `at`: for each project that had items then, how many only its
+    /// lead could use and how many of those were SSH keys. All at once, with the mark that
+    /// it was made, so it is made once.
+    pub fn record_vault_shared(&self, at: i64, projects: &[(String, u32, u32)]) -> Result<(), DbError> {
+        let mut c = self.conn.lock().unwrap();
+        let tx = c.transaction()?;
+        for (tree_id, items, keys) in projects {
+            tx.execute("INSERT OR IGNORE INTO vault_became_shared(tree_id, items, keys, at) VALUES(?1, ?2, ?3, ?4)", params![tree_id, items, keys, at])?;
         }
-        Ok(out)
+        tx.execute("INSERT INTO daemon_meta(key, value) VALUES(?1, ?2) ON CONFLICT(key) DO NOTHING", params![VAULT_SHARED_AT, at.to_string()])?;
+        tx.commit()?;
+        Ok(())
     }
 
-    pub fn revoke_vault_grant(&self, tree_id: &str, grant_id: &str) -> Result<bool, DbError> {
-        let now = now_ms();
+    /// What the update changed for `tree_id`, where it had items then.
+    pub fn vault_became_shared(&self, tree_id: &str) -> Result<Option<olo_armada_proto::BecameShared>, DbError> {
         let c = self.conn.lock().unwrap();
-        Ok(c.execute("UPDATE vault_grants SET revoked_at = ?3 WHERE tree_id = ?1 AND grant_id = ?2 AND revoked_at IS NULL", params![tree_id, grant_id, now])? > 0)
+        Ok(c.query_row("SELECT items, keys, at, shell_told FROM vault_became_shared WHERE tree_id = ?1", params![tree_id], became_shared_of).optional()?)
+    }
+
+    /// [`Self::vault_became_shared`] for a person's `oa vault list`, which says it once: as
+    /// it was (`shell_told`: said before), and from now on said.
+    pub fn vault_became_shared_for_shell(&self, tree_id: &str) -> Result<Option<olo_armada_proto::BecameShared>, DbError> {
+        let c = self.conn.lock().unwrap();
+        let was = c.query_row("SELECT items, keys, at, shell_told FROM vault_became_shared WHERE tree_id = ?1", params![tree_id], became_shared_of).optional()?;
+        if was.as_ref().is_some_and(|b| !b.shell_told) {
+            c.execute("UPDATE vault_became_shared SET shell_told = 1 WHERE tree_id = ?1", params![tree_id])?;
+        }
+        Ok(was)
+    }
+
+    /// The projects whose event for the update hasn't been raised yet.
+    pub fn vault_became_shared_unannounced(&self) -> Result<Vec<(String, olo_armada_proto::BecameShared)>, DbError> {
+        let c = self.conn.lock().unwrap();
+        let mut stmt = c.prepare("SELECT items, keys, at, shell_told, tree_id FROM vault_became_shared WHERE announced = 0 ORDER BY tree_id")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(4)?, became_shared_of(r)?)))?.collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    /// The update's event raised for `tree_id`.
+    pub fn vault_became_shared_announced(&self, tree_id: &str) -> Result<(), DbError> {
+        let c = self.conn.lock().unwrap();
+        c.execute("UPDATE vault_became_shared SET announced = 1 WHERE tree_id = ?1", params![tree_id])?;
+        Ok(())
     }
 
     /// Purge events & delivered notifications older than `retention_days`.
@@ -1127,23 +1073,33 @@ impl Db {
     }
 }
 
-fn row_to_vault_grant(r: &rusqlite::Row<'_>) -> rusqlite::Result<VaultGrantInfo> {
-    let fields_s: String = r.get(6)?;
-    Ok(VaultGrantInfo {
-        grant_id: r.get(0)?,
+/// The meta key that says the update making every project's Vault its agents' was made.
+const VAULT_SHARED_AT: &str = "vault_shared_with_project_at";
+
+/// An item as listed, from a row whose first eleven columns are
+/// `item_id, tree_id, title, category, url, username, source_op_ref, field_keys_json,
+/// created_by, created_at, updated_at`, and which has `created_by_agent`.
+fn vault_item_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<VaultItemSummary> {
+    let keys_s: String = r.get(7)?;
+    Ok(VaultItemSummary {
+        item_id: r.get(0)?,
         tree_id: r.get(1)?,
-        item_id: r.get(2)?,
-        item_title: r.get(3)?,
-        grantee_handle: r.get(4)?,
-        granted_by: r.get(5)?,
-        // (A list that can't be read is no grant: read as empty, which is "every field", a
-        // damaged one gave what it never covered.)
-        allowed_fields: serde_json::from_str(&fields_s).map_err(|e| rusqlite::Error::FromSqlConversionFailure(6, rusqlite::types::Type::Text, Box::new(e)))?,
-        granted_at: r.get(7)?,
-        expires_at: r.get(8)?,
-        note: r.get(9)?,
-        synced_screens: Vec::new(),
+        title: r.get(2)?,
+        category: r.get(3)?,
+        url: r.get(4)?,
+        username: r.get(5)?,
+        source_op_ref: r.get(6)?,
+        field_keys: serde_json::from_str(&keys_s).unwrap_or_default(),
+        created_by: r.get(8)?,
+        created_at: r.get(9)?,
+        updated_at: r.get(10)?,
+        added_by_agent: r.get::<_, Option<String>>("created_by_agent")?.is_some(),
     })
+}
+
+/// What the update changed for a project, from `items, keys, at, shell_told`.
+fn became_shared_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<olo_armada_proto::BecameShared> {
+    Ok(olo_armada_proto::BecameShared { items: r.get(0)?, keys: r.get(1)?, at: r.get(2)?, shell_told: r.get(3)? })
 }
 
 fn read_agent(c: &Connection, tree_id: &str, handle: &str) -> Result<StoredAgent, DbError> {
@@ -1201,11 +1157,11 @@ fn row_to_stored_agent(r: &rusqlite::Row<'_>) -> rusqlite::Result<StoredAgent> {
 }
 
 /// Agent `handle` of `tree_id` gone for good, with all it was given ([`Db::prune_agent`]):
-/// how many rows of it went.
+/// how many rows of it went. (What it added to the Vault stays: that is the project's, and
+/// a person removes it.)
 fn forget_agent(tx: &rusqlite::Transaction<'_>, tree_id: &str, handle: &str) -> Result<usize, DbError> {
     let now = now_ms();
     let n = tx.execute("DELETE FROM agents WHERE tree_id = ?1 AND handle = ?2", params![tree_id, handle])?;
-    tx.execute("UPDATE vault_grants SET revoked_at = ?3 WHERE tree_id = ?1 AND grantee_handle = ?2 AND revoked_at IS NULL", params![tree_id, handle, now])?;
     // (Its mail goes with it: kept by the name, a message queued while it was stopped was
     // the next one's of that name, a person's terminal's too, and typed into its shell.)
     tx.execute("DELETE FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2", params![tree_id, handle])?;
@@ -1390,11 +1346,20 @@ fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
             revoked_at INTEGER
         );
         CREATE INDEX IF NOT EXISTS idx_vault_grants_lookup ON vault_grants(tree_id, grantee_handle, item_id);
+        CREATE TABLE IF NOT EXISTS vault_became_shared (
+            tree_id TEXT PRIMARY KEY,
+            items INTEGER NOT NULL,
+            keys INTEGER NOT NULL,
+            at INTEGER NOT NULL,
+            announced INTEGER NOT NULL DEFAULT 0,
+            shell_told INTEGER NOT NULL DEFAULT 0
+        );
         ",
     )?;
     // (Columns a table has gained since it was made: added to an older database, its rows
-    // read as none.)
-    for (table, column, kind) in [("inbox", "last_given_at", "INTEGER"), ("inbox", "edited_at", "INTEGER")] {
+    // read as none. A Vault item's `created_by_agent`, the agent that added it by its id: a
+    // daemon of before reads past it.)
+    for (table, column, kind) in [("inbox", "last_given_at", "INTEGER"), ("inbox", "edited_at", "INTEGER"), ("vault_items", "created_by_agent", "TEXT")] {
         let has: bool = c.prepare(&format!("SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1"))?.exists(params![column])?;
         if !has {
             c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;

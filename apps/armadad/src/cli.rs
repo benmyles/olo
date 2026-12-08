@@ -131,16 +131,16 @@ REMOTE TOKEN POOL & AGENT SCREENS:
         a real Olo screen on this host (Agent Screens, set up from the app); started by an
         agent it is that agent's. Drive it with olo-screen (look, tree, click, type, run: olo-screen --help)
   oa screen stop NAME | oa screen assign NAME [HANDLE] | oa screen paste-secret TREE HANDLE NAME op://...
-  oa screen vault NAME | oa screen fill NAME ITEM_ID [FIELD]     a shared password typed into the screen
+  oa screen vault NAME | oa screen fill NAME ITEM_ID [FIELD]     an item of the project's Vault typed into the screen
 
-SCOPED LEAD & SUBAGENT PASSWORDS VAULT (AUTO-FLOWS TO AGENT SCREENS):
-  oa vault list TREE [--agent HANDLE]            List Lead Vault (or a subagent's scoped vault)
-  oa vault import TREE op://VAULT/ITEM           Import item from local Olo Passwords / 1Password into Lead Vault
-  oa vault add TREE TITLE [--username U] [--password-stdin] [--url URL] [--category C]
-  oa vault rm TREE ITEM_ID                       Remove item & revoke all shares/screen access
-  oa vault grant TREE ITEM_ID --to SUBAGENT [--ttl 30m|--ttl-secs N] [--fields a,b] [--note TEXT]
-  oa vault revoke TREE GRANT_ID                  Immediately revoke subagent + Agent Screen access
-  oa vault get TREE ITEM_ID [--field KEY]        Read authorized secret field or item JSON
+A PROJECT'S VAULT (EVERY AGENT OF THE PROJECT READS AND USES WHAT IS IN IT):
+  oa vault list TREE                             What is in the project's Vault, and who added it
+  oa vault add TREE TITLE [--username U] [--password-stdin] [--url URL] [--notes TEXT] [--category C]
+                                                 Add an item (any agent of the project, or a person)
+  oa vault import TREE op://VAULT/ITEM           A person's: an item of their Olo Passwords or 1Password
+  oa vault get TREE ITEM_ID [--field KEY]        Read a field, or the item (an SSH key isn't read: ssh and
+                                                 git sign with it through the agent's SSH agent)
+  oa vault rm TREE ITEM_ID                       Remove an item: a person, or the agent that added it
 
 PROVIDERS, TOKEN POOL & DIRECT ACCOUNT SIGN-IN:
   oa provider list                               Show all 4 harnesses (Token Pool on/off & direct sign-in)
@@ -250,6 +250,8 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         screen_token: std::env::var("OLO_ARMADA_SCREEN_TOKEN").ok().filter(|s| !s.is_empty()),
         principal: Default::default(),
         hello_before: None,
+        // (The daemon's listener says it, from the envelope.)
+        wire: None,
     };
 
     let env = RpcEnvelope { id: 1, caller, request: req };
@@ -866,7 +868,12 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
             _ => Err("usage: oa screen list|start|stop|assign|paste-secret|vault|fill (a screen is driven with olo-screen: olo-screen --help)".into()),
         },
         Some("vault") => match a(1) {
-            Some("list") => Ok(Request::VaultList { tree_id: a(2).ok_or("missing TREE")?.into(), agent_handle: flag_val(args, "--agent") }),
+            Some("list") => {
+                if args.iter().any(|x| x == "--agent" || x.starts_with("--agent=")) {
+                    return Err("`--agent` is gone: every agent of a project has the whole of its Vault (oa vault list TREE).".into());
+                }
+                Ok(Request::VaultList { tree_id: a(2).ok_or("missing TREE")?.into(), agent_handle: None, from_shell: true })
+            }
             Some("import") => {
                 let tree_id = a(2).ok_or("missing TREE")?.to_owned();
                 let op_ref = a(3).ok_or("missing op://VAULT/ITEM")?.to_owned();
@@ -910,36 +917,8 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
                 Ok(Request::VaultImport { tree_id, title, category, url, username, source_op_ref: None, fields })
             }
             Some("rm") => Ok(Request::VaultRemove { tree_id: a(2).ok_or("missing TREE")?.into(), item_id: a(3).ok_or("missing ITEM_ID")?.into() }),
-            Some("grant") => {
-                let tree_id = a(2).ok_or("missing TREE")?.to_owned();
-                let item_id = a(3).ok_or("missing ITEM_ID")?.to_owned();
-                // (Every word after the item read, each an option it has: a word passed over
-                // was a share wider than asked, `--ttl=30m --fields=password` one of every
-                // field until revoked.)
-                let options = options_of(&args[4..], &["--to", "--ttl-secs", "--ttl", "--fields", "--note", "--sock"], &["--toml", "--full"])?;
-                let given = |name: &str| options.get(name).cloned();
-                let grantee_handle = given("--to").ok_or("missing --to SUBAGENT")?;
-                // (A time or fields given that can't be read is an error, not none: "30min" was
-                // a share until revoked, and "--fields ," every field.)
-                let ttl_secs = match (given("--ttl-secs"), given("--ttl")) {
-                    (Some(s), _) => Some(s.trim().parse::<u64>().ok().filter(|n| *n > 0).ok_or_else(|| format!("--ttl-secs {s}: a whole number of seconds, more than 0"))?),
-                    (None, Some(s)) => Some(parse_ttl_secs(&s).filter(|n| *n > 0).ok_or_else(|| format!("--ttl {s}: a time such as 30m, 2h or 90s"))?),
-                    (None, None) => None,
-                };
-                let allowed_fields: Vec<String> = match given("--fields") {
-                    Some(s) => {
-                        let named: Vec<String> = s.split(',').map(|x| x.trim().to_owned()).filter(|x| !x.is_empty()).collect();
-                        if named.is_empty() {
-                            return Err(format!("--fields {s:?}: name the fields to share, apart by commas"));
-                        }
-                        named
-                    }
-                    None => Vec::new(),
-                };
-                let note = given("--note");
-                Ok(Request::VaultGrant { tree_id, item_id, grantee_handle, ttl_secs, allowed_fields, note, grantee_agent_id: None })
-            }
-            Some("revoke") => Ok(Request::VaultRevoke { tree_id: a(2).ok_or("missing TREE")?.into(), grant_id: a(3).ok_or("missing GRANT_ID")?.into() }),
+            // (Said here, the daemon not asked: an older script's share is no share.)
+            Some("grant" | "revoke") => Err("There are no shares in the Vault any more: what is in a project’s Vault, every agent of it can read and use. (oa vault list TREE)".into()),
             Some("get") => Ok(Request::VaultRead {
                 tree_id: a(2).ok_or("missing TREE")?.into(),
                 item_id: a(3).ok_or("missing ITEM_ID")?.into(),
@@ -947,7 +926,7 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
                 screen_id: flag_val(args, "--screen"),
                 screen_token: std::env::var("OLO_ARMADA_SCREEN_TOKEN").ok().filter(|s| !s.is_empty()),
             }),
-            _ => Err("usage: oa vault list|import|add|rm|grant|revoke|get".into()),
+            _ => Err("usage: oa vault list|add|import|get|rm".into()),
         },
         Some("agy") => match a(1) {
             Some("status") => Ok(Request::AgyAuthStatus),
@@ -989,39 +968,6 @@ fn ago(at_ms: i64) -> String {
 
 fn flag_val(args: &[String], flag: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone())
-}
-
-/// The options in `words`, every one read: each of `valued` once, its value after it or
-/// after `=` (`--ttl=30m`), and each of `bare`; any other word, an option given twice, or one
-/// with no value (the last word, or another option after it) is an error. (Read as not
-/// given, a share's `--ttl` at the end was a share till revoked, and its `--fields` every
-/// field.)
-fn options_of(words: &[String], valued: &[&str], bare: &[&str]) -> Result<std::collections::BTreeMap<String, String>, String> {
-    let mut out = std::collections::BTreeMap::new();
-    let mut words = words.iter();
-    while let Some(word) = words.next() {
-        let (name, value) = match word.split_once('=') {
-            Some((name, value)) if name.starts_with("--") => (name, Some(value.to_owned())),
-            _ => (word.as_str(), None),
-        };
-        let value = if bare.contains(&name) && value.is_none() {
-            String::new()
-        } else if valued.contains(&name) {
-            match value {
-                Some(value) => value,
-                None => match words.next() {
-                    Some(value) if !value.starts_with("--") => value.clone(),
-                    _ => return Err(format!("{name} needs a value")),
-                },
-            }
-        } else {
-            return Err(format!("`{word}` isn’t one of this command’s options ({})", valued.join(", ")));
-        };
-        if out.insert(name.to_owned(), value).is_some() {
-            return Err(format!("{name} is given twice"));
-        }
-    }
-    Ok(out)
 }
 
 fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
@@ -1272,24 +1218,9 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
                 println!("  error: {err}");
             }
         }
-        ResponseData::VaultSnapshot(v) => {
-            let scope = v.scope_agent.as_deref().unwrap_or(&v.owner_handle);
-            println!("Vault [{}/{}] — {} item(s), {} active subagent grant(s)", v.tree_id, scope, v.items.len(), v.grants.len());
-            for it in &v.items {
-                println!("  {:<12} {:<24} user={:<22} fields=[{}] grants={}", it.item_id, it.title, it.username.as_deref().unwrap_or("-"), it.field_keys.join(","), it.active_grants);
-            }
-            for g in &v.grants {
-                let ttl = match g.expires_at {
-                    Some(exp) => format!("{}m left", ((exp - now_ms()).max(0)) / 60_000),
-                    None => "until revoked".into(),
-                };
-                let scr = if g.synced_screens.is_empty() { String::new() } else { format!(" screens=[{}]", g.synced_screens.join(",")) };
-                println!("  [GRANT {}] {} -> {} ({}){}", g.grant_id, g.item_title, g.grantee_handle, ttl, scr);
-            }
-        }
-        ResponseData::VaultItem(it) => println!("vault item {} ({}) fields=[{}]", it.item_id, it.title, it.field_keys.join(",")),
-        ResponseData::VaultGrant(g) => {
-            println!("grant {} shared `{}` -> {} (screens: {})", g.grant_id, g.item_title, g.grantee_handle, if g.synced_screens.is_empty() { "none".to_owned() } else { g.synced_screens.join(", ") })
+        ResponseData::VaultSnapshot(v) => print_vault(v),
+        ResponseData::VaultItem(it) => {
+            println!("added {} “{}” (fields: {}): every agent of project {} can read and use it", it.item_id, it.title, it.field_keys.join(", "), it.tree_id)
         }
         ResponseData::VaultSecret(s) => println!("{}", s.value),
         ResponseData::VaultItemDetail(d) => println!("{}", serde_json::to_string_pretty(d).unwrap_or_default()),
@@ -1297,19 +1228,61 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
     }
 }
 
-fn parse_ttl_secs(raw: &str) -> Option<u64> {
-    let s = raw.trim().to_ascii_lowercase();
-    if let Some(d) = s.strip_suffix('d') {
-        d.parse::<u64>().ok()?.checked_mul(86_400)
-    } else if let Some(m) = s.strip_suffix('m') {
-        m.parse::<u64>().ok()?.checked_mul(60)
-    } else if let Some(h) = s.strip_suffix('h') {
-        h.parse::<u64>().ok()?.checked_mul(3600)
-    } else if let Some(sec) = s.strip_suffix('s') {
-        sec.parse::<u64>().ok()
-    } else {
-        s.parse::<u64>().ok()
+/// A project's Vault, as `oa vault list` says it: once after the update that made it every
+/// agent's, what that changed; then a line an item, its id first (what `get` and `rm` take).
+fn print_vault(v: &olo_armada_proto::VaultSnapshot) {
+    if let Some(became) = v.became_shared.as_ref().filter(|b| !b.shell_told) {
+        println!("{}\n", became.said());
     }
+    // (Who uses it, as the daemon says: one from before the shared Vault, still running after
+    // `oa` was updated, keeps it its lead's until the host is set up again.)
+    let shared = v.shared_with_project;
+    if v.items.is_empty() {
+        let whose = if shared { "every agent of this project can read and use" } else { "only this project’s lead can use until this host is set up again" };
+        println!("Project {}’s Vault is empty. What you put here, {whose}:", v.tree_id);
+        println!("  oa vault add {} TITLE --username U --password-stdin", v.tree_id);
+        return;
+    }
+    let items = v.items.len();
+    let them = if items == 1 { "it" } else { "them" };
+    let whose = if shared { format!("every agent of the project can read and use {them}") } else { format!("only its lead can use {them} until this host is set up again") };
+    println!("Project {}’s Vault: {items} item{}, {whose}.", v.tree_id, if items == 1 { "" } else { "s" });
+    let rows: Vec<[String; 6]> = v
+        .items
+        .iter()
+        .map(|it| {
+            let or_dash = |s: &Option<String>| s.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or("–").to_owned();
+            [it.item_id.clone(), it.title.clone(), or_dash(&it.username), or_dash(&it.url), if it.added_by_agent { format!("agent {}", it.created_by) } else { it.created_by.clone() }, day_of(it.created_at)]
+        })
+        .collect();
+    let heads = ["ID", "TITLE", "USERNAME", "FOR", "ADDED BY", "ADDED (UTC)"];
+    // (Each column as wide as its widest, to a point: a long address is cut, never the id.)
+    let caps = [usize::MAX, 32, 28, 36, 20, usize::MAX];
+    let cut = |text: &str, cap: usize| if text.chars().count() > cap { format!("{}…", text.chars().take(cap - 1).collect::<String>()) } else { text.to_owned() };
+    let widths: Vec<usize> = (0..6).map(|c| rows.iter().map(|r| cut(&r[c], caps[c]).chars().count()).chain([heads[c].len()]).max().unwrap_or(0)).collect();
+    let line = |cells: [&str; 6]| {
+        let padded: Vec<String> = cells.iter().enumerate().map(|(c, text)| format!("{:<w$}", cut(text, caps[c]), w = widths[c])).collect();
+        println!("  {}", padded.join("  ").trim_end());
+    };
+    line(heads);
+    for row in &rows {
+        line([&row[0], &row[1], &row[2], &row[3], &row[4], &row[5]]);
+    }
+}
+
+/// The day of `ms` since the epoch, in UTC: `2026-12-08`.
+fn day_of(ms: i64) -> String {
+    // (Howard Hinnant's days-to-civil.)
+    let z = ms.div_euclid(86_400_000) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
 }
 
 /// Run a command in the caller's own process while holding a counted daemon resource slot
@@ -1379,6 +1352,8 @@ fn run_interactive_provider_login(cli: CliKind) -> i32 {
         screen_token: None,
         principal: Default::default(),
         hello_before: None,
+        // (The daemon's listener says it, from the envelope.)
+        wire: None,
     };
     let rpc = |id: u64, request: Request| unix_rpc(&sock, &RpcEnvelope { id, caller: caller.clone(), request });
 
@@ -1517,40 +1492,5 @@ mod tests {
         assert!(said.contains("--file PATH"), "{said}");
         let edit: Vec<String> = ["reminder", "edit", "website", "b-1", "item-1", "--now", "New words."].iter().map(|s| (*s).to_owned()).collect();
         assert!(parse_request(&edit).is_err(), "an edit took --now, which it can't do");
-    }
-
-    /// A share's time or fields that `oa` can't read are refused, not taken for none: "30min"
-    /// was a share till revoked, its key signing on after the half hour, and "--fields ,"
-    /// every field of the item; so too `--ttl` or `--fields` with no value after it, a word it
-    /// doesn't know, or one given twice. `--ttl=30m` is read as `--ttl 30m` (passed over, it
-    /// was a share of every field until revoked).
-    #[test]
-    fn a_share_oa_cant_read_is_refused() {
-        let grant = |extra: &[&str]| {
-            let mut args: Vec<String> = ["vault", "grant", "website", "item-1", "--to", "b-1"].iter().map(|s| (*s).to_owned()).collect();
-            args.extend(extra.iter().map(|s| (*s).to_owned()));
-            parse_request(&args)
-        };
-        let unreadable = [
-            &["--ttl", "30min"][..],
-            &["--ttl", "0"],
-            &["--ttl-secs", "soon"],
-            &["--fields", ","],
-            &["--ttl"],
-            &["--fields"],
-            &["--fields", "--ttl", "2h"],
-            &["--feilds", "password"],
-            &["--ttl", "2h", "--ttl", "4h"],
-            &["password"],
-        ];
-        for unread in unreadable {
-            assert!(grant(unread).is_err(), "{unread:?} was taken");
-        }
-        for (asked, how) in [(&["--ttl", "2h", "--fields", "password"][..], "apart"), (&["--ttl=2h", "--fields=password"], "with =")] {
-            match grant(asked) {
-                Ok(Request::VaultGrant { ttl_secs, allowed_fields, .. }) => assert_eq!((ttl_secs, allowed_fields), (Some(7200), vec!["password".to_owned()]), "{how}"),
-                other => panic!("{how}: {other:?}"),
-            }
-        }
     }
 }

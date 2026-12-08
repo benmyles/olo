@@ -15445,6 +15445,9 @@ restam cerca de {} s
 after a tick
 após um tick
 
+agent {}
+agente {}
+
 all day
 dia inteiro
 

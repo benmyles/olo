@@ -241,7 +241,7 @@ impl ArmadaEngine {
     }
 
     /// Whether `who` may make request `req`; what it asks may be narrowed to what it may
-    /// see (an agent's vault is its own, a cursor is its own).
+    /// see (a cursor is its own).
     pub(crate) fn authorize(&self, who: &Who, req: &mut Request) -> Result<(), Refusal> {
         let Who::Agent(me) = who else { return Ok(()) };
         let tree = me.manifest.tree_id.clone();
@@ -400,23 +400,21 @@ impl ArmadaEngine {
             Request::ScreenStop { screen_id } | Request::ScreenVaultList { screen_id } | Request::ScreenVaultFill { screen_id, .. } => self.screen_is_for(me, screen_id),
             Request::ScreenAssign { .. } => Err(refuse("a screen is its agent’s from when it starts: start one for the agent instead")),
             // (A reference is read with the account's own `op`, which reaches whatever the
-            // account may: a person's to ask. An agent's screen is filled from the vault, with
-            // what is shared with it.)
+            // account may: a person's to ask. An agent's screen is filled from its project's
+            // Vault.)
             Request::ScreenPasteSecret { secret_value: None, .. } => {
-                Err(refuse("an agent’s screen is filled from the vault, with what is shared with it: a password reference is read for a person alone"))
+                Err(refuse("an agent’s screen is filled from its project’s Vault: a password reference is read for a person alone"))
             }
             Request::ScreenPasteSecret { tree_id, handle: h, screen_id, .. } => own(tree_id).and(on(h)).and(self.screen_is_for(me, screen_id)),
 
-            Request::VaultList { tree_id, agent_handle } => {
-                own(tree_id)?;
-                if !lead {
-                    *agent_handle = Some(handle.clone());
-                }
-                Ok(())
-            }
-            Request::VaultImport { tree_id, .. } | Request::VaultRemove { tree_id, .. } | Request::VaultGrant { tree_id, .. } | Request::VaultRevoke { tree_id, .. } => {
-                own(tree_id).and(lead_only("change the tree’s vault"))
-            }
+            // (A project's Vault is every agent's of it: any of them lists it, adds to it and
+            // reads it; what one may remove, and what it may say an item came from, the
+            // engine says. A share, an older sender's, is answered there in words.)
+            Request::VaultList { tree_id, .. }
+            | Request::VaultImport { tree_id, .. }
+            | Request::VaultRemove { tree_id, .. }
+            | Request::VaultGrant { tree_id, .. }
+            | Request::VaultRevoke { tree_id, .. } => own(tree_id),
             Request::VaultRead { tree_id, screen_id, .. } => {
                 own(tree_id)?;
                 // (A screen's program asks through its agent's socket: as that agent.)

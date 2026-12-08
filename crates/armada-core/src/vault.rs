@@ -1,16 +1,15 @@
-//! Encrypted-at-rest Passwords Vault sealing (XChaCha20-Poly1305) and
-//! scoped per-Agent-Screen vault projection (`manifest.json` + live `op` shim).
+//! A project's Vault, sealed at rest (XChaCha20-Poly1305): what every agent of the project
+//! can read and use.
 //!
-//! Design:
-//! - Every tree has a **Lead Vault** whose secrets are sealed with XChaCha20-Poly1305
-//!   using a 256-bit key kept owner-only (`0600`) at `$STATE_DIR/vault.key`.
-//! - AAD binds each ciphertext strictly to `(tree_id, item_id)` so rows cannot be
-//!   transplanted across trees or items.
-//! - Each subagent gets its own scoped vault view consisting solely of active,
-//!   non-expired grants issued by the tree lead or operator (optionally restricted
-//!   to specific field keys).
-//! - An agent's screens run in its sandbox, and what is filled into them is what that
-//!   agent may use, asked again at each fill: a grant taken back or ended holds at once.
+//! - Each project has one Vault. Its items' fields are sealed with XChaCha20-Poly1305
+//!   under a 256-bit key kept owner-only (`0600`) at `$STATE_DIR/vault.key`.
+//! - AAD binds each ciphertext to `(tree_id, item_id)`, so a row can't be moved to another
+//!   project or item and still be read.
+//! - That keeps the items from a copy of the database alone (a backup, another account
+//!   on the host). It doesn't keep them from an agent: agents run as the account that owns
+//!   the key and the database.
+//! - What is filled into an agent's screens is read from its project's Vault at each fill:
+//!   an item removed is filled no more.
 
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;

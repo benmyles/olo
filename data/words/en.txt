@@ -5257,6 +5257,7 @@ about {}
 about {} min left
 about {} s left
 after a tick
+agent {}
 all day
 an hour ago
 and frees {}.

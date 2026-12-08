@@ -6508,6 +6508,28 @@ above is of the days before). What met:
   user, PID and IPC namespaces, their own `/proc`, Landlock on Landlock
   (`sandbox-init` starts nothing where it can't), the supervisor's
   descriptor.
+- **The Vault's wire level, and a dialog tested through the lint
+  (2026-12-08, ARMADA-HOST-16).** An envelope that says no `"wire"`
+  reads as level 0 at the daemon (`wire_of`), and the daemon refuses a
+  Vault add from any level below 2 (`VAULT_SHARED_WIRE`): a client or
+  test that writes an envelope with `serde_json::to_string` instead of
+  `RpcEnvelope::line` is an older app to it. A request made in the
+  process (`CallerContext::wire` None, a test's `eng.handle`) is never
+  refused for it. A dialog's tree can be read in a unit test without
+  building `ArmadaApp` (which reads the account's config and connects):
+  `olo_kit::lint::Lint::tree_after(&options, build, change)` with the
+  dialog's own view; `settle` doesn't wait for work on the pool, so
+  take what a press would send from inside `change` (a method that
+  builds the request) rather than pressing and waiting for it.
+- **One item's hunks of a file that holds two (2026-12-08).** A
+  `git diff -U0` with the other item's hunks left out, put in the index
+  with `git apply --cached --unidiff-zero`, placed a hunk that only adds
+  lines by the line it had in the working tree, after the left-out
+  hunk's: the Vault's note landed five lines inside the next entry. Make
+  the file as the commit should have it (the working tree's, the other
+  item's hunks taken back out), store it (`git hash-object -w`) and
+  stage that (`git update-index --cacheinfo`), then read `git diff`
+  against the working tree: what is left must be the other item's alone.
 - **Claude Code's hooks and first start, as read from 2.1.339 (2026-12-07).**
   The program is one minified binary
   (`~/.local/share/claude/versions/VERSION`): read it with `grep -b -o
@@ -6561,6 +6583,25 @@ above is of the days before). What met:
   a message until the prompt is seen (HACKING, "Nothing is typed before
   its prompt"); anything else that types into a starting harness has
   to wait for `at_prompt` the same way.
+- **A stand-in for a harness has to draw that harness's prompt
+  (2026-12-08).** A test that puts a shell where `claude` or `codex`
+  is looked for gets every `oa send` kept, never typed, since the
+  daemon waits for the harness's own prompt (`olo_agent_screen::
+  at_prompt`): a bare `bash-5.3$` is none, and the host test's first
+  run in a VM waited out its 60 s. Give the shell the prompt the reader
+  knows: `PS1='────────\n❯ '` for Claude Code, `PS1='› '` for Codex
+  (`host_setup.rs`, `stand_in_harnesses`).
+- **A running `olo-armadad` is found by its command line, not its
+  `exe` or `fd` (2026-12-08).** It makes itself non-dumpable (it holds
+  the Vault's keys), so `/proc/PID/exe`, `fd` and `environ` are closed
+  even to its own account: a scan by `readlink exe` finds no daemon, and
+  `ss -xlp` names no holder of its socket. `ps -eo pid,lstart,args`
+  shows it; tell scratch daemons apart by their start time against
+  each state folder's `daemon.log` ("olo-armadad listening … state=").
+  `setsid CMD &` forks again where the backgrounded child leads its own
+  process group (a shell with job control), so `$!` was not the
+  daemon's PID (1906126, the daemon 1906129): read it from `ps` after,
+  or start it with `setsid -f`.
 - **Claude Code's Full Permissions warning writes the account's files
   whichever way it is answered yes (2.1.339, 2026-12-08).** Started
   with `--dangerously-skip-permissions` (an Armada agent with Full

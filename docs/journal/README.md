@@ -24,6 +24,24 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Agent Armada: the Advanced window's sections whole in every language](2026-12-08/084955-agent-armada-the-advanced-window-s-sections-whol.png)
 
+### Armada: an older host's Vault is its lead's
+
+*07:59* — Connected to a host that runs an older Armada, the Vault tab says the Vault there is its lead's, and offers to set the host up again to update it.
+
+![Armada: an older host's Vault is its lead's](2026-12-08/075951-armada-an-older-host-s-vault-is-its-lead-s.png)
+
+### Armada: Add to the Vault, by hand
+
+*07:59* — A person adds an item to a project's Vault: a title, a username and a password (bullets on the screen, and nothing an agent reads of the window), and where it signs in. The dialog is as tall as what it holds, its error line too.
+
+![Armada: Add to the Vault, by hand](2026-12-08/075950-armada-add-to-the-vault-by-hand.png)
+
+### Armada: a project's Vault is every agent's
+
+*07:59* — The Vault is no longer its lead's: every agent of a project reads and uses what is in it, and its SSH keys sign for each. A host updated from a lead's Vault says so once, in a notice that counts what changed (the SSH keys apart), closed by the person; the heading's sentence gives way to it while it is shown.
+
+![Armada: a project's Vault is every agent's](2026-12-08/075949-armada-a-project-s-vault-is-every-agent-s.png)
+
 ### Agent Armada: Keep It Going is turned on in its own pane
 
 *07:37* — Advanced… ▸ Keep It Going begins with the box: the same setting as the head's Keep It Going box and Agent ▸ Keep It Going, each following the others. Its words wrap where the window is narrow, and the field's hint is Olo's one default, Rex's own words, wrapped in the field. ARMADA-HOST-4 B.

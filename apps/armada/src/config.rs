@@ -134,6 +134,10 @@ pub struct ClientConfig {
     /// are in for light and for dark (none: the look's own, followed).
     #[serde(default)]
     pub terminal: olo_rex_term::settings::TermLook,
+    /// The Vault tab's notices of the update that shared a project's Vault with every agent,
+    /// closed by this person: each by host, project and the update's time (said once).
+    #[serde(default)]
+    pub vault_notices_closed: Vec<String>,
 }
 
 pub fn config_dir() -> PathBuf {

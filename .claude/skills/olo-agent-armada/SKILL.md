@@ -1,6 +1,6 @@
 ---
 name: olo-agent-armada
-description: Operate and orchestrate persistent multi-agent fleets with Olo Agent Armada (`oa` CLI and `olo-armadad`) across all 4 supported harnesses (`claude`, `codex`, `agy`, and `pi`), plus daemon-owned jobs, counted resource slots, Tree Status Board, remote Host Token Pool management, direct host Antigravity (`agy`) sign-in, and remote Host Agent Screens (including zero-leak `op://` secret injection). Use whenever managing agent trees, verifying resumes, handling `/fork` safely, running daemon jobs, signing in to Antigravity on a host, or driving `olo-armadad` on a host.
+description: Operate and orchestrate persistent multi-agent fleets with Olo Agent Armada (`oa` CLI and `olo-armadad`) across all 4 supported harnesses (`claude`, `codex`, `agy`, and `pi`), plus daemon-owned jobs, counted resource slots, Tree Status Board, remote Host Token Pool management, direct host Antigravity (`agy`) sign-in, remote Host Agent Screens, and a project's Vault (passwords and SSH keys every agent of the project can read and use). Use whenever managing agent trees, verifying resumes, handling `/fork` safely, running daemon jobs, signing in to Antigravity on a host, or driving `olo-armadad` on a host.
 ---
 
 # Olo Agent Armada (`oa` / `olo-armadad`)
@@ -243,19 +243,18 @@ A burn-down's chart and table:
 Keep a pin small (what fits a panel, not a report), set its data when what it shows changes and
 not on a timer, and remove it when it is no longer true.
 
-### Remote Host Token Pool, Scoped Passwords Vault, Direct Antigravity (`agy`) Sign-In & Remote Agent Screens
+### Remote Host Token Pool, a Project's Vault, Direct Antigravity (`agy`) Sign-In & Remote Agent Screens
 All four are first-class in `oa` and in the `Olo Agent Armada` desktop client (on Olo Desktop and standalone on Linux Wayland):
 ```bash
-# Scoped Lead & Subagent Passwords Vault (encrypted at rest; auto-flows to Agent Screens!)
-oa vault list <TREE_ID> [--agent <HANDLE>] --json
-oa vault import <TREE_ID> "op://Work/Staging Stripe"       # Imports from local Olo Passwords / 1Password into Lead Vault
+# A project's Vault: every agent of the project reads and uses what is in it, and adds to it
+# (sealed at rest; typed into Agent Screens). What you add, every agent of the project can read.
+oa vault list <TREE_ID> --json
 printf '%s' "$SECRET" | oa vault add <TREE_ID> "Staging Admin" --username qa@ex.com --password-stdin --url https://staging.ex.com
-oa vault grant <TREE_ID> <ITEM_ID> --to qa-agy-01 --ttl 30m --fields username,password --note "Checkout QA"
-oa vault revoke <TREE_ID> <GRANT_ID>                       # Immediately strips subagent & Agent Screen access (and its signing)
-oa vault get <TREE_ID> <ITEM_ID> --field password          # The lead: every item; another agent: what is shared with it
-# An SSH key in the vault is never read (`--field private_key_public` gives its public key): your
+oa vault get <TREE_ID> <ITEM_ID> --field password          # any field of any item in your project's Vault
+# An SSH key in the Vault is never read (`--field private_key_public` gives its public key): your
 # `ssh` and `git` sign with it through your own SSH agent (`SSH_AUTH_SOCK`), the daemon signing.
-oa vault rm <TREE_ID> <ITEM_ID>
+oa vault rm <TREE_ID> <ITEM_ID>                            # what you added (a person removes any item)
+oa vault import <TREE_ID> "op://Work/Staging Stripe"       # a person's, at the host: from their Olo Passwords or 1Password
 
 # Providers (Token Pool on/off per harness + Direct Account Sign-In — auto-restarts & resumes live agents!)
 oa provider list --json
@@ -280,8 +279,8 @@ oa agy login                                               # Prints Google OAuth
 oa screen start qa-chrome [--width 1280 --height 800]      # a screen of your own, in your sandbox (`qa-chrome@RUN`)
 oa screen start qa-chrome --assign qa-agy-01               # one for an agent below you, in its sandbox
 oa screen list --json
-oa screen vault <NAME> --json                              # what of the vault its agent may use
-oa screen fill <NAME> <ITEM_ID> [username|password]        # typed into the focused field (zero transcript leak)
+oa screen vault <NAME> --json                              # its agent's project's Vault
+oa screen fill <NAME> <ITEM_ID> [username|password]        # typed into the focused field (nothing of it in your transcript)
 oa screen paste-secret <TREE_ID> <HANDLE> <NAME> "op://Vault/Item/password"   # a person's, at the host: refused to an agent
 oa screen stop <NAME>
 # Drive it with olo-screen, which is on your PATH (the olo-screens skill; `olo-screen --help`):
@@ -294,9 +293,10 @@ A screen's name is letters, digits, `-` and `_`. **An agent's screens run in its
 its own from their start (`oa screen start`, or `olo-screen start` there, which is the same); each
 counts against its `max_screens`. A screen is never given to another agent afterwards (`oa screen
 assign` is refused): start one for it instead.
-> **Agent Screen vault flow:** what is filled into an agent's screen is what that agent may use now (the lead's whole vault, or a subagent's active shares), asked again at every fill: a share revoked or ended holds at once. Plaintext secrets never sit on disk.
+> **The Vault is the project's:** every agent of a project reads any item of its Vault, adds to it, and signs with its SSH keys; an agent of another project has none of it. You remove what you added (`oa vault rm`), a person anything. It is not a wall: you run as the host's account, which can read what the Vault keeps. Never put a password on a command line (`--password-stdin`), in a file or in a message: read it where you use it. Each read, add, removal, fill and signature is in the host's audit log.
+> **Agent Screen vault flow:** what is filled into an agent's screen comes from its project's Vault, read again at every fill: an item removed is gone at once. The Vault is sealed on disk.
 > **Who you are:** the daemon knows you by the socket you reach it on (your sandbox's own), never by what a request says (`OLO_ARMADA_AGENT`, a person's name): what you write on the board is put down to you.
-> **Zero-leak secrets:** `oa screen fill` and `oa screen paste-secret` type into the field that has the keyboard on the screen (`olo-screen type NAME --stdin`: on no command line, nothing of it answered or kept in the screen's history) — plaintext is never printed, logged, or returned to any agent. Focus the field first (`olo-screen click`). An agent fills its screens from the vault alone (`oa screen fill`): a `paste-secret` reference is read with the account's own `op`, which reaches whatever the account may, so only a person asks for one.
+> **Secrets typed into a screen:** `oa screen fill` and `oa screen paste-secret` type into the field that has the keyboard on the screen (`olo-screen type NAME --stdin`: on no command line, nothing of it answered or kept in the screen's history): what is typed is not printed, logged or returned. Focus the field first (`olo-screen click`). An agent fills its screens from the vault alone (`oa screen fill`): a `paste-secret` reference is read with the account's own `op`, which reaches whatever the account may, so only a person asks for one.
 > **Safe Antigravity switching:** `oa agy login` and the desktop sign-in dialog run `agy` in a private `0700` staging home without Token Pool proxy env vars, and only replace `$HOME/.gemini/antigravity-cli/antigravity-oauth-token` (`0600`, atomic rename) after Google returns a valid token. Cancelling leaves any existing sign-in untouched.
 
 ### Host Provisioning & Safe Upgrades
