@@ -4423,7 +4423,31 @@ something nobody here has is in "Blocked", with what it waits for.
   point told by the mount: `statx`'s mount id, or `openat2` refusing
   to cross one; a bind mount in the test); and what prune left is a
   new kind of answer an older `oa` or app can't read (said in a way
-  every build reads).
+  every build reads). Both coded by 10:50 (`statx`'s mount root and
+  `openat2` with `RESOLVE_NO_XDEV`; an error's words,
+  `pruned_leaving`); its second check waits for the build slot.
+  **`PLAN ARMADA-HOST-15 C` read, GO 10:51 with six points**
+  (`GO-ARMADA-HOST-15-C.md`). The plan: Claude Code's
+  `PermissionDenied` hook raised as an event `auto_mode_refused` (its
+  real payload caught on 2.1.339: the tool, the command, the check's
+  reason), kept on the agent until its next turn; the rules told at
+  every start (Claude Code's `SessionStart`; Codex by `-c
+  developer_instructions`, nothing written; Antigravity by an
+  `AGENTS.md` in a folder of the daemon's added with `--add-dir`, if
+  it is seen to be read; else before the first message the daemon
+  delivers); two rules (a refused agent tells its lead and waits; no
+  way round a refusal). The lead's points: one event a turn, not one
+  a refusal; what an older app and `oa` do with an event kind they
+  don't know; Antigravity's added folder seen live before it is
+  relied on (a dialog, what its sandbox then writes, and its
+  conversation's record naming two folders, which ARMADA-HOST-17
+  reads); Pi by the fallback, no flag passed on a guess; the refusal
+  kept over a daemon's update; and "Daemon update ready" 1 px from
+  its button at 1× and 1.5×, mended in C.
+  **Seen by builder-4 (10:44):** a scratch agent started on the
+  default model met Claude Code's limit screen (the account's Fable
+  5.2, until 2026-12-14 by its words); tests name their model. No
+  agent of the fleet is stopped by it. Told to Ben on the pin.
   **What each harness's auto mode does, watched by builder-4 on
   scratch agents (10:03 UTC, `/var/tmp/olo-builder-4/h15/live-auto-modes.md`,
   its `tell` steps read by the lead).** Claude Code 2.1.339: what its
@@ -5331,6 +5355,20 @@ something nobody here has is in "Blocked", with what it waits for.
     looked for at a turn's end instead, said once, found later said
     too. (5) A run taken up from an earlier daemon is never looked for
     (its start is kept in memory alone), with an untrue reason said.
+    **All five mended, and read again by the lead (10:50 UTC, what
+    changed since 10:31: 6 files, 951 lines).** Claude Code's by its
+    project folder ("below" and "beside" both tried); copies 0600 in a
+    0700 folder, a leftover a minute old swept; looked for in a run's
+    first 30 s and at each turn's end, "is recorded now" said when
+    found; the run's start read from its process on the boot's clock,
+    with a test over a hand-over as an update makes it. One small
+    thing back and mended (no time of making told by where the call
+    failed, not by the error's kind). The three parked files of
+    ARMADA-HOST-2 B are on a branch of their own
+    (`armada-host-2b-parked`, `904d0389f`). Built after the trial.
+    Its Pi part joins the item below; the rules a Pi agent is told at
+    its start (ARMADA-HOST-15 C) reach it with its first message,
+    unseen on a real Pi.
   - [ ] **Pi has never met Armada on this host** (the lead, reading
     ARMADA-HOST-17, 2026-12-08): no `pi` is installed here and no
     `~/.pi` exists, so nothing of Armada's Pi support (its start and
@@ -5641,6 +5679,19 @@ something nobody here has is in "Blocked", with what it waits for.
     before ARMADA-HOST-4 B's bar; and, if cheap, the waiting hook's
     30 s look for its parent. Its build, tests and live suite run once
     for all of it; READY names what changed after 10:18.
+    **All mended, and read again by the lead (10:48 UTC, what changed
+    since 10:18: 10 files, 822 lines).** Nothing is typed for a head
+    no road can give (`stuck_head`; receipts `text_not_kept`,
+    `unknown_kind`; one notice a run); an agent's fork starts with
+    the connectors off and says so; Stop says "Agent stopped." where
+    the host gives no words; the waiting hook waits in `poll` on its
+    socket and a pidfd of its parent, no timer; and Codex 0.174's
+    empty field, a rule and its model's line under it, is no longer
+    read as a draft. Three small things back and mended by 10:50 (the
+    hook's fallback without a pidfd read on without end; a test that
+    fails as root; the skill saying what an agent's fork answers).
+    Waits for the build slot; then the gate, the live suite, the two
+    journal pictures, READY.
     **Where D meets ARMADA-HOST-15 (told to both builders, 10:25):**
     after D a person's message reaches Claude Code as a hook's
     context, which its session's words say is not the approval of the
