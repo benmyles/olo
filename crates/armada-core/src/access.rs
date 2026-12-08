@@ -45,6 +45,15 @@ fn refuse(why: impl Into<String>) -> Refusal {
     ("forbidden".into(), why.into())
 }
 
+/// An agent's request that would give Codex agent `handle` a sandbox, change the one it has
+/// (`had`) or set it aside, refused: a person's choice (codex-no-sandbox).
+fn a_persons_sandbox(handle: &str, had: Option<&str>) -> Refusal {
+    refuse(format!(
+        "A Codex agent’s sandbox is a person’s choice: an agent can’t give `{handle}` one, change it or take it away ({}). Ask a person",
+        had.map_or_else(|| "it has none".to_owned(), |s| format!("it has `{s}`"))
+    ))
+}
+
 /// Who asks, as the daemon knows it.
 pub enum Who {
     Person,
@@ -208,30 +217,29 @@ impl ArmadaEngine {
                     manifest.policy.kept_prompt = existing.as_ref().map_or_else(Default::default, |e| e.manifest.policy.kept_prompt);
                 }
                 // (A Codex agent's sandbox is a person's choice, as having none is
-                // (codex-no-sandbox): an agent's request names none for a child it makes,
-                // which has what its kind gives (a kind is a person's), and changes nothing of
-                // one that stands, by its policy, its flags or another kind; one named again as
-                // it stands is no change.)
-                let names = crate::harness::codex_sandbox_of(manifest);
-                let had = existing.as_ref().and_then(|e| crate::harness::codex_sandbox_of(&e.manifest));
+                // (codex-no-sandbox): an agent's request names none for a child it makes, which
+                // has what its kind gives (a kind is a person's). Of one that stands it changes
+                // nothing a person named (by its policy, its flags or another kind, set aside by
+                // Full Permissions or not), and sets none aside (by Full Permissions or Codex's
+                // bypass flag). Named again as it stands, or given back as a bypass is lifted,
+                // is no change. Judged as it would be stored: its kind applied, narrowed to its
+                // maker.)
+                let names = crate::harness::codex_sandbox_named(manifest);
+                let had = existing.as_ref().map(|e| (crate::harness::codex_sandbox_named(&e.manifest), crate::harness::codex_sandbox_of(&e.manifest)));
                 // (Its kind's whole first, then narrowed: narrowed first, its policy was no
                 // longer the default one, and its kind's was never applied.)
                 self.with_kind(manifest);
-                let changed = match existing {
-                    Some(_) => crate::harness::codex_sandbox_of(manifest) != had,
-                    None => names.is_some(),
-                };
-                if changed {
-                    return Err(refuse(format!(
-                        "A Codex agent’s sandbox is a person’s choice: an agent can’t give `{}` one, change it or take it away ({}). Ask a person",
-                        manifest.handle,
-                        had.map_or_else(|| "it has none".to_owned(), |s| format!("it has `{s}`"))
-                    )));
-                }
                 // (The account's connectors a person's switch alone: an agent may keep them off
                 // or turn them off, never on.)
                 manifest.policy.account_mcp &= connectors;
                 narrow_to_maker(manifest, me);
+                let changed = match &had {
+                    None => names.is_some(),
+                    Some((named, runs)) => crate::harness::codex_sandbox_named(manifest) != *named || (runs.is_some() && crate::harness::codex_sandbox_of(manifest).is_none()),
+                };
+                if changed {
+                    return Err(a_persons_sandbox(&manifest.handle, had.and_then(|(named, _)| named).as_deref()));
+                }
                 Ok(())
             }
             Request::AgentStart { tree_id, handle: h } | Request::AgentFork { tree_id, handle: h, .. } | Request::AgentRead { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
@@ -253,6 +261,14 @@ impl ArmadaEngine {
                 }
                 if full_permissions.is_some_and(|v| v && !me.manifest.policy.full_permissions) {
                     return Err(refuse("an agent can’t give more than it has"));
+                }
+                // (Full Permissions sets a Codex agent's sandbox aside: one a person gave it is
+                // theirs to set aside, never an agent's, a lead's included.)
+                if *full_permissions == Some(true)
+                    && let Ok(agent) = self.db.get_agent(tree_id, h)
+                    && let Some(sandbox) = crate::harness::codex_sandbox_of(&agent.manifest)
+                {
+                    return Err(a_persons_sandbox(h, Some(&sandbox)));
                 }
                 Ok(())
             }

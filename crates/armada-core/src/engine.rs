@@ -4453,13 +4453,15 @@ impl ArmadaEngine {
             // (The account's settings not read: what of them its start would have taken, said.
             // Its sandbox is never theirs: none, or a person's.)
             if let Some((given, Some(why))) = &permissions {
-                codex_defaults_said = Some(match &given.approval {
-                    Some(approval) => format!(
-                        "Codex’s own defaults were passed (approval {}, the environment’s secret-named variables left out of its commands): {why}",
-                        approval.as_str().unwrap_or(crate::harness::CODEX_DEFAULT_APPROVAL)
-                    ),
-                    None => format!("Codex’s own default was passed (the environment’s secret-named variables left out of its commands): {why}"),
-                });
+                let mut passed: Vec<String> = Vec::new();
+                if let Some(approval) = &given.approval {
+                    passed.push(format!("approval {}", approval.as_str().unwrap_or(crate::harness::CODEX_DEFAULT_APPROVAL)));
+                }
+                if given.network_access.is_some() {
+                    passed.push("its sandbox with no network and no other folder to write in".to_owned());
+                }
+                passed.push("the environment’s secret-named variables left out of its commands".to_owned());
+                codex_defaults_said = Some(format!("Codex’s own default{} passed ({}): {why}", if passed.len() > 1 { "s were" } else { " was" }, passed.join(", ")));
             }
             let start = crate::harness::CodexStart {
                 effort: stored.manifest.effort,
@@ -6741,11 +6743,14 @@ for i in range(0, len(args), 2):
     /// agent's request that gives a child one (by its policy or by its flags), or changes
     /// anything of one that stands (gives it one, changes the one a person gave it or takes
     /// that away, another kind among the ways), is refused in words, and nothing of it is
-    /// stored. A person's own is taken; an agent's request naming it again as it stands
-    /// changes nothing of it; and a kind a person wrote gives its own to a child made with it.
+    /// stored. Nor may an agent set a person's aside, by Full Permissions (Assist or its
+    /// policy) or Codex's bypass flag, though it has Full Permissions itself; a person may. A
+    /// person's own is taken; an agent's request naming it again as it stands, or giving it
+    /// back as Full Permissions goes, changes nothing of it; and a kind a person wrote gives
+    /// its own to a child made with it.
     #[test]
     fn a_codex_agents_sandbox_is_a_persons_to_give_change_or_take_away() {
-        let (eng, dir) = test_engine();
+        let (eng, _dir) = test_engine();
         let mut tree = TreeManifest { tree_id: "website".into(), name: "Website".into(), root_cwd: "/var/tmp".into(), ..Default::default() };
         let mut boxed = olo_armada_proto::KindTemplate { name: "boxed".into(), ..Default::default() };
         boxed.policy = Some(olo_armada_proto::AgentPolicy { sandbox: Some("read-only".into()), ..Default::default() });
@@ -6753,7 +6758,10 @@ for i in range(0, len(args), 2):
         let mut wide = olo_armada_proto::KindTemplate { name: "wide".into(), ..Default::default() };
         wide.policy = Some(olo_armada_proto::AgentPolicy { sandbox: Some("workspace-write".into()), ..Default::default() });
         tree.templates.push(wide);
-        tree.agents.push(AgentManifest::minimal("website", "lead", CliKind::Command, "/var/tmp"));
+        // (Its lead with Full Permissions, which it may give, but never over a person's sandbox.)
+        let mut lead = AgentManifest::minimal("website", "lead", CliKind::Command, "/var/tmp");
+        lead.policy.full_permissions = true;
+        tree.agents.push(lead);
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::TreeCreate { manifest: tree } }).ok);
         let child = |handle: &str, change: fn(&mut AgentManifest)| {
             let mut m = AgentManifest::minimal("website", handle, CliKind::Codex, "/var/tmp");
@@ -6799,7 +6807,57 @@ for i in range(0, len(args), 2):
         refused(by_agent(child("b-1", |m| m.kind = Some("boxed".into()))), "a sandbox given by a kind to one that had none");
         refused(by_agent(child("b-2", |m| m.kind = Some("wide".into()))), "a person's sandbox changed by a kind");
         assert_eq!((sandbox("b-1"), sandbox("b-2").as_deref()), (None, Some("read-only")));
-        let _ = std::fs::remove_dir_all(dir);
+
+        // (Set aside by an agent, its lead with Full Permissions itself: by Assist, by its
+        // policy, by Codex's bypass flag. Each refused, the person's sandbox standing.)
+        let assist = |caller: CallerContext, handle: &str| {
+            let request = Request::AgentSetAssist { tree_id: "website".into(), handle: handle.into(), auto_approve: None, keep_going: None, full_permissions: Some(true), keep_going_message: None, account_mcp: None };
+            eng.handle(RpcEnvelope { id: 3, caller, request })
+        };
+        refused(assist(agent_caller(&eng, "website", "lead"), "b-2"), "Full Permissions switched on by Assist");
+        refused(
+            by_agent(child("b-2", |m| {
+                m.policy.sandbox = Some("read-only".into());
+                m.policy.full_permissions = true;
+            })),
+            "Full Permissions switched on by its policy",
+        );
+        refused(
+            by_agent(child("b-2", |m| {
+                m.policy.sandbox = Some("read-only".into());
+                m.flags = vec!["--yolo".into()];
+            })),
+            "Codex's bypass flag",
+        );
+        let b2 = eng.db.get_agent("website", "b-2").unwrap().manifest;
+        assert!(sandbox("b-2").as_deref() == Some("read-only") && !b2.policy.full_permissions && b2.flags.is_empty(), "{b2:?}");
+
+        // (The same three from a person: taken, its sandbox set aside. Given back by an agent
+        // as Full Permissions goes: no change of a person's.)
+        for (handle, road) in [("b-4", "Assist"), ("b-5", "its policy"), ("b-6", "Codex's bypass flag")] {
+            assert!(asked(CallerContext::operator(), child(handle, |m| m.policy.sandbox = Some("read-only".into()))).ok);
+            let reply = match road {
+                "Assist" => assist(CallerContext::operator(), handle),
+                "its policy" => asked(
+                    CallerContext::operator(),
+                    child(handle, |m| {
+                        m.policy.sandbox = Some("read-only".into());
+                        m.policy.full_permissions = true;
+                    }),
+                ),
+                _ => asked(
+                    CallerContext::operator(),
+                    child(handle, |m| {
+                        m.policy.sandbox = Some("read-only".into());
+                        m.flags = vec!["--yolo".into()];
+                    }),
+                ),
+            };
+            assert!(reply.ok, "{road}, from a person: {:?}", reply.error);
+            assert_eq!(sandbox(handle), None, "{road}, from a person");
+        }
+        assert!(by_agent(child("b-5", |m| m.policy.sandbox = Some("read-only".into()))).ok, "a person's sandbox given back");
+        assert_eq!(sandbox("b-5").as_deref(), Some("read-only"));
     }
 
     /// Folders to keep an agent from or to (`path_acl`), kept by no build now that there is
@@ -11212,6 +11270,31 @@ done"#;
         assert_eq!(toml::from_str::<toml::Table>(&approval).ok(), toml::from_str::<toml::Table>(granular.lines().next().unwrap()).ok(), "{argv:?}");
         assert_eq!(said.iter().filter(|s| s.starts_with("sandbox_mode=")).collect::<Vec<_>>(), ["sandbox_mode=\"read-only\""], "{argv:?}");
         assert!(!said.iter().any(|s| s.starts_with("approvals_reviewer")), "{argv:?}");
+        // (Its network and the folders it writes pinned, the account saying nothing of them:
+        // none, so a trusted folder's own settings can't open them.)
+        for setting in ["sandbox_workspace_write.network_access=false", "sandbox_workspace_write.writable_roots=[]"] {
+            assert_eq!(said.iter().filter(|s| s.split('=').next() == setting.split('=').next()).collect::<Vec<_>>(), [setting], "{argv:?}");
+        }
+
+        // (A person's `workspace-write`, by its policy and by `-s`: the account's network and
+        // folders passed under it; `-s` theirs, no `sandbox_mode` of ours beside it.)
+        let by_policy = codex_home(&account);
+        let argv = started_argv_by(&eng, CallerContext::operator(), "cx5", CliKind::Codex, &work, move |m: &mut AgentManifest| {
+            by_policy(m);
+            m.policy.sandbox = Some("workspace-write".into());
+        });
+        let by_flag = codex_home(&account);
+        let argv6 = started_argv_by(&eng, CallerContext::operator(), "cx6", CliKind::Codex, &work, move |m: &mut AgentManifest| {
+            by_flag(m);
+            m.flags = vec!["-s".into(), "workspace-write".into()];
+        });
+        for (argv, sandbox_mode) in [(&argv, Some("sandbox_mode=\"workspace-write\"")), (&argv6, None)] {
+            let said = given(argv);
+            for setting in ["sandbox_workspace_write.network_access=true", "sandbox_workspace_write.writable_roots=[\"/srv/shared\"]"] {
+                assert_eq!(said.iter().filter(|s| s.split('=').next() == setting.split('=').next()).collect::<Vec<_>>(), [setting], "{argv:?}");
+            }
+            assert_eq!(said.iter().filter(|s| s.starts_with("sandbox_mode=")).map(String::as_str).collect::<Vec<_>>(), sandbox_mode.into_iter().collect::<Vec<_>>(), "{argv:?}");
+        }
 
         let argv = started_argv(&eng, "ag", CliKind::Antigravity, &work, |_| {});
         let at = argv.iter().position(|a| a == "--settings").expect("no settings of its run's own");
@@ -11221,10 +11304,9 @@ done"#;
         assert_eq!(argv.iter().filter(|a| *a == "--settings").count(), 1, "{argv:?}");
         assert_eq!(argv[argv.iter().position(|a| a == "--settings").unwrap() + 1], "/srv/its-own.json");
 
-        for handle in ["cx", "cx2", "cx3", "cx4", "ag", "ag2"] {
+        for handle in ["cx", "cx2", "cx3", "cx4", "cx5", "cx6", "ag", "ag2"] {
             let _ = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: handle.into(), tree_subtree: false } });
         }
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A harness that ends as it starts, a setting its loader refuses among it (Codex 0.174 of
@@ -11258,7 +11340,6 @@ done"#;
         };
         let said = format!("cx stopped as it started: it exited with code 1: {refused}");
         assert!(page.items.iter().any(|i| i.line == said), "{:?}", page.items.iter().map(|i| &i.line).collect::<Vec<_>>());
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// A Codex conversation whose last run ended on the account's shared server a moment ago

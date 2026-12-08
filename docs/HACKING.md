@@ -38982,17 +38982,29 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
     `sandbox_mode="danger-full-access"` is passed, unless a person
     chose a sandbox (`policy.sandbox`, or the manifest's own `-s`,
     `-c sandbox_mode=…`, `--full-auto` or `--approve-for-me`:
-    `harness::codex_sandbox_of`), which is passed as they gave it. The
-    account's `config.toml` is no longer read for `sandbox_mode`, and
-    `sandbox_workspace_write.network_access` and `.writable_roots`
-    aren't passed: they mean nothing with no sandbox.
+    `harness::codex_sandbox_named`), which is passed as they gave it,
+    and set aside by Full Permissions or Codex's bypass flag
+    (`--dangerously-bypass-approvals-and-sandbox`, `--yolo`), which have
+    none (`harness::codex_sandbox_of`). The account's `config.toml` is
+    no longer read for `sandbox_mode`. Under a person's sandbox,
+    `sandbox_workspace_write.network_access` and `.writable_roots` are
+    passed, the account's (its profile's first), else `false` and `[]`:
+    pinned, so a trusted folder's own `.codex/config.toml` can't turn
+    its network on or add a folder it writes (the lead's review of C2).
+    With no sandbox neither is passed: they mean nothing there.
   - *A sandbox is a person's choice.* An agent's `agent_upsert` that
     names one for a child it makes, or changes anything of an agent's
     that stands (gives it one, changes the one a person gave or takes
-    it away, by its policy, its flags or another kind), is refused, "A
-    Codex agent's sandbox is a person's choice" (`access.rs`; a person
-    is known by the request's envelope). A kind a person wrote gives
-    its own to a child made with it. One stored before stands. Armada
+    it away, by its policy, its flags or another kind), or sets a
+    person's aside (Full Permissions in its policy, Codex's bypass flag
+    among its flags), is refused, "A Codex agent's sandbox is a
+    person's choice" (`access.rs`; a person is known by the request's
+    envelope). So is an agent's Assist switching Full Permissions on
+    for one whose sandbox stands, though it has Full Permissions
+    itself. What a request would store is what is judged: its kind
+    applied, narrowed to its maker. A sandbox given back, as Full
+    Permissions goes, is no change. A kind a person wrote gives its own
+    to a child made with it. One stored before stands. Armada
     ships no kind and no default that names one. `oa agent show` names
     it, and that `oa` may not reach the daemon from inside it (nothing
     is built to let it through).

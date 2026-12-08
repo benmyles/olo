@@ -81,21 +81,31 @@ pub const CODEX_AUTO_POLICY: &str = "approval_policy=\"on-request\"";
 /// Codex with no sandbox, as its `sandbox_mode` names it.
 pub const CODEX_NO_SANDBOX: &str = "danger-full-access";
 
-/// The sandbox a Codex agent's manifest names: a person's choice wherever it stands (its
-/// policy's, or its own flags': `-s` and `--sandbox`, `-c sandbox_mode=…`, and `--full-auto`
-/// and `--approve-for-me`, whose own is `workspace-write`), its flags' over its policy's, as
-/// they are passed. None where it has none (codex-no-sandbox), Full Permissions' bypass and a
-/// `danger-full-access` named among it. Another harness's: its policy's alone, which nothing
-/// passes.
+/// The sandbox a Codex agent runs in: a person's choice ([`codex_sandbox_named`]), and none
+/// where it has none (codex-no-sandbox), or where Full Permissions or Codex's bypass flag
+/// among its flags (`--dangerously-bypass-approvals-and-sandbox`, `--yolo`) sets it aside, as
+/// its start does.
 pub fn codex_sandbox_of(manifest: &AgentManifest) -> Option<String> {
+    let bypass = manifest.policy.full_permissions
+        || manifest.flags.iter().take_while(|f| *f != "--").any(|f| f == "--dangerously-bypass-approvals-and-sandbox" || f == "--yolo");
+    if bypass { None } else { codex_sandbox_named(manifest) }
+}
+
+/// The sandbox a Codex agent's manifest names, whether or not Full Permissions or a bypass
+/// flag sets it aside: a person's choice wherever it stands (its policy's, or its own
+/// flags': `-s` and `--sandbox`, `-c sandbox_mode=…`, and `--full-auto` and
+/// `--approve-for-me`, whose own is `workspace-write`), its flags' over its policy's, as they
+/// are passed. None where it names none, or `danger-full-access`. Another harness's: none,
+/// Codex's alone taking one.
+pub fn codex_sandbox_named(manifest: &AgentManifest) -> Option<String> {
     let named = |value: &str| {
         let value = value.trim().trim_matches(|c| c == '"' || c == '\'');
         (!value.is_empty()).then(|| value.to_owned())
     };
-    let policy = manifest.policy.sandbox.as_deref().and_then(named);
     if manifest.cli != CliKind::Codex {
-        return policy;
+        return None;
     }
+    let policy = manifest.policy.sandbox.as_deref().and_then(named);
     let setting = |s: &str| s.split_once('=').filter(|(key, _)| key.trim() == "sandbox_mode").and_then(|(_, value)| named(value));
     let mut flags_say = None;
     let mut it = manifest.flags.iter().take_while(|f| *f != "--");
@@ -124,7 +134,7 @@ fn names_a_mode(manifest: &AgentManifest) -> bool {
         CliKind::Codex => {
             manifest.policy.sandbox.is_some()
                 || named(&["-a", "--ask-for-approval", "-s", "--sandbox", "--approve-for-me", "--full-auto", "--dangerously-bypass-approvals-and-sandbox", "--yolo"])
-                // (A setting given with `-c`, `-cKEY=` or `--config=`, read as [`codex_sandbox_of`]
+                // (A setting given with `-c`, `-cKEY=` or `--config=`, read as [`codex_sandbox_named`]
                 // reads it: `approval_policy`, `sandbox_mode`, `approvals_reviewer`.)
                 || manifest.flags.iter().any(|f| {
                     let f = f.trim_start();
@@ -468,8 +478,10 @@ pub fn codex_may_trust(cwd: &Path) -> bool {
 /// them: a folder's settings (once it is trusted, by the daemon or a person) can't change
 /// them, nor let a secret-named variable reach a command. Its sandbox is none
 /// (codex-no-sandbox), or a person's own ([`codex_sandbox_of`]); never the account's
-/// settings', which are no longer read for it. Its approval policy, outside auto mode, is
-/// the account's own (its profile's first, then its config's), else Codex's own default:
+/// settings', which are no longer read for it. Under a person's, its network and the folders
+/// it writes are the account's (no network and none, where it says nothing). Its approval
+/// policy, outside auto mode, is the account's own (its profile's first, then its
+/// config's), else Codex's own default:
 /// passed as it stands, whatever its kind (an `approval_policy` of the account's that is a
 /// table, not words, is the account's all the same: the lead's review of C2).
 #[derive(Clone, Debug, PartialEq)]
@@ -478,11 +490,18 @@ pub struct CodexPermissions {
     pub sandbox: Option<toml::Value>,
     /// `approval_policy`: none passed in auto mode, whose own stands ([`CODEX_AUTO_POLICY`]).
     pub approval: Option<toml::Value>,
+    /// `sandbox_workspace_write.network_access` and `.writable_roots`, where a person's
+    /// sandbox stands: pinned, so a trusted folder's own settings can't turn its network on
+    /// or add a folder it writes (the lead's review of C2). None with no sandbox, where they
+    /// mean nothing.
+    pub network_access: Option<toml::Value>,
+    pub writable_roots: Option<toml::Value>,
     pub ignore_default_excludes: toml::Value,
 }
 
 /// The account's Codex `config.toml` as a start reads it ([`codex_permissions`]): for the
 /// keys of its permissions alone (`profile`, `approval_policy`,
+/// `sandbox_workspace_write.network_access` and `.writable_roots`,
 /// `shell_environment_policy.ignore_default_excludes`), never written, and nothing else of
 /// it kept, logged or put in an event (a provider's key can be in it). A TOML error is never
 /// quoted: it quotes the file's line.
@@ -564,9 +583,12 @@ pub fn codex_permissions(manifest: &AgentManifest, account: &CodexAccount) -> Op
     // (In auto mode its own three settings say its sandbox and its approvals, and nothing
     // here is passed beside them.)
     let auto = auto_mode(manifest).is_some();
+    let stands = codex_sandbox_of(manifest);
     Some((CodexPermissions {
-        sandbox: (!auto).then(|| codex_sandbox_of(manifest).unwrap_or_else(|| CODEX_NO_SANDBOX.to_owned()).into()),
+        sandbox: (!auto).then(|| stands.clone().unwrap_or_else(|| CODEX_NO_SANDBOX.to_owned()).into()),
         approval: (!auto).then(|| given(&["approval_policy"], CODEX_DEFAULT_APPROVAL.into())),
+        network_access: stands.is_some().then(|| given(&["sandbox_workspace_write", "network_access"], false.into())),
+        writable_roots: stands.is_some().then(|| given(&["sandbox_workspace_write", "writable_roots"], toml::Value::Array(Vec::new()))),
         ignore_default_excludes: given(&["shell_environment_policy", "ignore_default_excludes"], false.into()),
     }, why))
 }
@@ -634,6 +656,12 @@ pub fn codex_settings(start: &CodexStart<'_>, own: &[String]) -> Vec<String> {
             && !own_flag(&[&["-a", "--ask-for-approval"][..], &BOTH[..]].concat())
         {
             ours.push(("approval_policy".into(), toml_value(approval)));
+        }
+        // (A person's sandbox pinned: its network and the folders it writes.)
+        for (key, value) in [("sandbox_workspace_write.network_access", &p.network_access), ("sandbox_workspace_write.writable_roots", &p.writable_roots)] {
+            if let Some(value) = value {
+                ours.push((key.into(), toml_value(value)));
+            }
         }
         ours.push(("shell_environment_policy.ignore_default_excludes".into(), toml_value(&p.ignore_default_excludes)));
     }
