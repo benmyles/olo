@@ -6,7 +6,7 @@
 
 use std::{path::PathBuf, sync::mpsc, time::Duration};
 
-use olo_kit_base::watch::watch;
+use olo_watch::watch;
 
 #[test]
 fn a_refusal_is_not_kept() {

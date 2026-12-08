@@ -3,6 +3,11 @@
 //! `grep-searcher` reads file contents, skipping binary files. Matching
 //! follows ripgrep's defaults: a literal string, smart case (case-blind
 //! unless the query has a capital letter).
+//!
+//! Tracker's Find window's engine, and the one the Armada daemon answers a
+//! file manager's Find with: each makes its own item of a path found
+//! (`make`: Tracker an `Entry`, the daemon what it sends), and the rest
+//! is this, once.
 
 use olo_sync::Mutex;
 use std::{
@@ -19,8 +24,6 @@ use grep_matcher::Matcher;
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkMatch};
 use ignore::{WalkBuilder, WalkState};
-
-use crate::fs::{self, Entry};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -41,10 +44,11 @@ impl Mode {
     }
 }
 
-/// A result: the item, and for a contents match the first matching line.
+/// A result: the item (as the caller's `make` made it of its path), and
+/// for a contents match the first matching line.
 #[derive(Debug, Clone)]
-pub struct Hit {
-    pub entry: Entry,
+pub struct Hit<T> {
+    pub entry: T,
     pub line: Option<(u64, String)>,
 }
 
@@ -73,22 +77,23 @@ fn matcher(text: &str) -> Option<RegexMatcher> {
     RegexMatcherBuilder::new().fixed_strings(true).case_smart(true).build(text).ok()
 }
 
-/// Run `q` on worker threads until done or `cancel` is set. `send` gets
-/// batches of hits (at most every 150 ms) and is called a last time with
-/// `done = true`.
-pub fn spawn(q: Query, cancel: Arc<AtomicBool>, progress: Arc<Progress>, send: impl Fn(Vec<Hit>, bool) + Send + 'static) {
+/// Run `q` on worker threads until done or `cancel` is set. `make` makes
+/// the caller's item of each path found (None: it went meanwhile, and isn't
+/// a hit); `send` gets batches of hits (at most every 150 ms) and is called
+/// a last time with `done = true`.
+pub fn spawn<T: Send + 'static>(q: Query, cancel: Arc<AtomicBool>, progress: Arc<Progress>, make: impl Fn(&Path) -> Option<T> + Send + Sync + 'static, send: impl Fn(Vec<Hit<T>>, bool) + Send + 'static) {
     std::thread::spawn(move || {
         let Some(m) = matcher(q.text.trim()) else {
             send(Vec::new(), true);
             return;
         };
-        let (tx, rx) = mpsc::channel::<Hit>();
+        let (tx, rx) = mpsc::channel::<Hit<T>>();
         let walker = {
             let cancel = cancel.clone();
             let root = q.root.clone();
             let mode = q.mode;
             let everything = q.everything;
-            std::thread::spawn(move || walk(&root, mode, everything, &m, &cancel, &progress, tx))
+            std::thread::spawn(move || walk(&root, mode, everything, &m, &cancel, &progress, &make, tx))
         };
         // Batch results so the window redraws a few times a second, not
         // once per hit.
@@ -115,7 +120,8 @@ pub fn spawn(q: Query, cancel: Arc<AtomicBool>, progress: Arc<Progress>, send: i
     });
 }
 
-fn walk(root: &Path, mode: Mode, everything: bool, m: &RegexMatcher, cancel: &AtomicBool, progress: &Progress, tx: mpsc::Sender<Hit>) {
+#[allow(clippy::too_many_arguments)]
+fn walk<T: Send>(root: &Path, mode: Mode, everything: bool, m: &RegexMatcher, cancel: &AtomicBool, progress: &Progress, make: &(impl Fn(&Path) -> Option<T> + Sync), tx: mpsc::Sender<Hit<T>>) {
     let skip = skipped_mounts();
     WalkBuilder::new(root).standard_filters(!everything).filter_entry(move |e| !skip.iter().any(|m| m == e.path())).follow_links(false).build_parallel().run(|| {
         let tx = tx.clone();
@@ -140,7 +146,7 @@ fn walk(root: &Path, mode: Mode, everything: bool, m: &RegexMatcher, cancel: &At
             let is_file = dent.file_type().is_some_and(|t| t.is_file());
             let line = if !by_name && mode != Mode::Names && is_file { first_match(&mut searcher, m, path) } else { None };
             if (by_name || line.is_some())
-                && let Some(entry) = fs::entry(path)
+                && let Some(entry) = make(path)
                 && tx.send(Hit { entry, line }).is_err()
             {
                 return WalkState::Quit;
@@ -226,9 +232,11 @@ impl Sink for First<'_> {
 mod tests {
     use super::*;
 
-    fn run(root: &Path, text: &str, mode: Mode, everything: bool) -> Vec<Hit> {
+    /// Each hit made as its path (the name and the path are what's asked).
+    fn run(root: &Path, text: &str, mode: Mode, everything: bool) -> Vec<Hit<PathBuf>> {
         let (tx, rx) = mpsc::channel();
-        spawn(Query { root: root.into(), text: text.into(), mode, everything }, Arc::new(AtomicBool::new(false)), Arc::default(), move |hits, done| {
+        let make = |p: &Path| Some(p.to_owned());
+        spawn(Query { root: root.into(), text: text.into(), mode, everything }, Arc::new(AtomicBool::new(false)), Arc::default(), make, move |hits, done| {
             let _ = tx.send((hits, done));
         });
         let mut all = Vec::new();
@@ -238,7 +246,7 @@ mod tests {
                 break;
             }
         }
-        all.sort_by(|a, b| a.entry.path.cmp(&b.entry.path));
+        all.sort_by(|a, b| a.entry.cmp(&b.entry));
         all
     }
 
@@ -258,7 +266,7 @@ mod tests {
         std::fs::create_dir_all(dir.join("ignored")).unwrap();
         std::fs::write(dir.join("ignored/report.log"), "report").unwrap();
 
-        let names = |hits: &[Hit]| hits.iter().map(|h| h.entry.name.clone()).collect::<Vec<_>>();
+        let names = |hits: &[Hit<PathBuf>]| hits.iter().map(|h| h.entry.file_name().unwrap().to_string_lossy().into_owned()).collect::<Vec<_>>();
 
         // Smart case: lower-case query is case-blind.
         assert_eq!(names(&run(&dir, "report", Mode::Names, false)), ["Report.txt"]);

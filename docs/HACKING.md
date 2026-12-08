@@ -1232,6 +1232,11 @@ after a burst it says a change).
 | `crates/kit-base` | `olo-kit-base`: what the kit has that doesn't draw, re-exported by olo-kit under the same names: `instance` (one process per app), `settings`, `notify`, `files`, `places`, `watch`, `tracker`, `metrics` (the spacing system), `Proxy`, `search` (the query language, facets and suggestions), `masonry` (cards in columns), and `store` (an app's own files, written whole), `commands`, the socket agents and the command palette read apps through (its protocol, server and client), with `review`'s findings and `layout_review`'s checks, `list` (a list's selection and type-select), `spell` and `keys` (the keyboard profile's keys). Nothing in it draws. |
 | `crates/yuv` | `olo-yuv`: a video's picture as its decoder made it (`YuvFrame`: Y'CbCr 4:2:0 planes, or `YuvMemory`, the decoder's own memory) and the matrix that makes RGB of it. olo-interface draws it (`Painter::paint_yuv`) and re-exports it; what decodes (olo-images, olo-video, olo-vaapi) makes it. |
 | `crates/xdg` | `olo-xdg`: freedesktop plumbing shared by app_server and the kit: data dirs, `.desktop` entries, icon lookup/decoding (`load_icon`, in the current theme: `themes`; Olo's icons are drawings rendered for the size and kept, `svg`, a theme's colours over the classic set's, `svg::recolour`: docs/ICONS.md), our own apps (`apps::our_app`), MIME types (`mime::for_path`), opening files and URLs with the right app (`open::open`, `open::handler_cached`: never `xdg-open`; the person's own choice first (`open::set_default`, kept in `~/.config/olo/default-apps.list` in mimeapps.list's form and copied into `olo-mimeapps.list` for other programs; `handler_cached` notices it changed, in any process), then Olo's apps, except that links and web pages go to the browser chosen in mimeapps.list, else `olo-chrome`; Open With's few apps for a kind, `open::handlers_for`: as the person set them (`set_offered`, Preferences ▸ Default Apps ▸ Open With), else the one it opens in, Olo's own for it, then those whose entries claim it or a broader kind, by name, eight at most; worked out off the UI thread by `open::warm` (a folder's kinds, as Tracker lists it) and read by menus from `offer_cached`; `open::kind_of` names a kind by the file's name alone; `open::every_app` is every app whose command takes files (`DesktopEntry::takes_files`), Olo's first, and `Handler::icon` its icon; the person's own kinds of file are `mime::own_kinds` (`set_own_kinds`; `mime::type_for_extensions` keeps the type its extensions all share, else makes one of Olo's own, `application/x-olo-kind-EXT`, which `mime::from_name` gives first); desktop entries are kept until an applications folder changes, `desktop_entry::all_cached`; and the same for other programs: `open::for_others` gives the hidden `olo.viewer`, `olo.styled-edit` and `olo.tracker` desktop entries, each listing every type shared-mime-info knows that Olo opens with it, and an `olo-mimeapps.list` making them the defaults, which GIO, `gio open`/xdg-open and xdg-desktop-portal's OpenURI read before `mimeapps.list` while `XDG_CURRENT_DESKTOP` names Olo; olo-session writes them into `~/.local/share/applications` at start, makes that folder's `mimeinfo.cache` again when they change (`open::mime_cache`, as update-desktop-database would: GIO only finds an app for a type through it) and removes ones it wrote that are no longer wanted, `X-Olo-Written=true`; and, once Olo's Chrome is installed, `open::offer_browser` writes `~/.local/share/applications/olo-mimeapps.list` naming it for web pages and links, read after every `mimeapps.list` in the config directories so a browser the person chose wins, but ahead of the system's lists), `find_program`, `spawn_detached` (`spawn_detached_app` and `open::spawn_app` for a desktop entry's program, in a scope of its own: `scope`; Olo's own programs keep the launcher's stderr, the session's journal, so what Deskbar, Tracker or the palette starts logs like the rest; others' goes nowhere). Olo's own icons are drawings (`icons/svg/NAME.svg`), rendered for the size asked and kept once rendered (`svg`: the classes a drawing is drawn for its size by, `own`'s cache in `~/.cache/olo/icons`; docs/ICONS.md, "Drawings"); an icon not yet drawn uses its pre-scaled pictures. |
+| `crates/files` | `olo-files`: the rules about files Olo's file managers share, each kept and tested once, with nothing of a desktop's (no kit, D-Bus or Wayland: the Armada daemon builds it statically): the Trash (`trash`: a reserved place and its `.trashinfo`, where an item came from, putting it back) and the rename that never replaces (`file`), both re-exported by olo-xdg as `olo_xdg::trash` and `olo_xdg::file`; a copy's name (`names`: "notes copy.txt"); a job's counters, what counts as progress and the Stop that wakes a blocked worker (`progress`: `Progress`, `fraction`, `CancelWake`); the copy loop (`copy`: `copy_file_range` in chunks, Stop between them, nothing left at the name when stopped). Every app has it (through olo-xdg), so nothing of a search's is in it: that is `olo-find` and `olo-file-index`. |
+| `crates/find` | `olo-find`: Find's engine, on ripgrep's walker (`ignore`) and searcher (`grep-searcher`): names, contents or both under a folder, streamed in batches, Stop between files, each hit made the caller's own item by a `make` closure (Tracker's Find window, an `Entry`; the Armada daemon's). A crate of its own, never a feature of `olo-files`: the workspace unifies features across every package (`.cargo/config.toml`), so a feature one app turns on is on in every app's build, and every app would build ripgrep's crates. |
+| `crates/file-index` | `olo-file-index`: the files under a home, for finding by name (`keep`: walked once on a thread of its own, at most 400,000, then each folder followed by `olo-watch`, and walked again only when asked past an eighth of the kernel's watches); the palette's, and the Armada daemon's. A crate of its own for the same reason as `olo-find`. |
+| `crates/folder-view` | `olo-folder-view`: a folder's view as Tracker shows one (see "Tracker", "A folder's view"): `FolderWin` (icons, mini icons, list, columns, the Navigator, the count bar), its model, columns, items, Go to, the folder sorts and widths, the watcher of shown folders, and `fs` (an item, `Entry`, and the paths, local and `rex://`). The app that holds views gives it a `Holder` (`set_holder`: what a view asks, `FolderAsk`, and what it shows of the app's: thumbnails, DiskBackup's marks, archive commands, AppImage icons) and a `remote::Remote` for `rex://` paths. A crate beside the kit, not in it: two apps hold it, and a change to it rebuilds those two, not every app. |
+| `crates/watch` | `olo-watch`: following files and folders by the kernel's events (inotify; one thread a process, nothing on a timer), re-exported by olo-kit-base as `olo_kit_base::watch` (and so `olo_kit::watch`); a crate of its own so what isn't a kit app (`olo-file-index`, the Armada daemon) follows folders the same way. |
 | `crates/release` | `olo-release`: Olo's releases on GitHub (the newest, with its checksum file and commit's time; their list, `list`, and one by its tag, `install --tag`, for About Olo; downloaded, checked, unpacked, put in place): Setup's install, and the program an installed Olo's session asks for upgrades (`olo-release latest`, `install`). |
 | `crates/mail` | `olo-mail`: mail accounts read for one-time codes (see "Codes sent by mail"): Gmail and Fastmail over IMAP with an app password kept in the login keyring, natively (rustls with the system's certificates; IMAP: LOGIN, SELECT, SEARCH, FETCH, IDLE; MIME: encoded words, multipart, quoted-printable, base64, charsets, HTML made words); `Watch` an account's mail for a while on a thread of its own (the inbox told at once, IDLE; where else mail lands, a rule's folder or the junk, every five seconds); and Mail's engine (see "Mail's engine"): the mail kept on disk (`store`), conversations and places (`book`), keeping it in step and acting on it (`sync`), SMTP (`smtp`), writing messages (`compose`), HTML read as blocks (`rich`); `standin`, stand-in IMAP and SMTP servers for tests and the demo (`demo`). |
 | `crates/calendar` | `olo-calendar`: Calendar's engine (see "Calendar's engine"): iCalendar read and written back whole (`ical`), repeating events worked out (`rrule`), events with their zones, exceptions and occurrences (`event`), CalDAV for every account (`dav`), the accounts and their sign-ins (`account`), calendars kept on disk in step with their servers (`store`), and a stand-in server (`standin`). |
@@ -23340,9 +23345,11 @@ put it away.
   commands with their keys (`olo_kit::commands`, asked of the process
   that owns the front window; disabled items are shown dimmed), Passwords'
   items (`olo_keychain::Request::Search` while unlocked; choosing one
-  is `Request::Show`), files under home by name (`sources::Index`: an
+  is `Request::Show`), files under home by name (`olo-file-index`,
+  kept by `olo_file_index::keep` on a thread of its own, the Armada daemon's
+  index too: an
   `ignore` walk on start, at most 400,000, then each folder followed,
-  `olo_kit::watch::watch_dir_entries`: told of names that come, go or
+  `olo_watch::watch_dir_entries`: told of names that come, go or
   move, and of edits to the files that decide what's listed (`.gitignore`,
   `.ignore`), never of a document written (each write listed its folder
   again: 62 % of a core with one file of 12,000 rewritten 25 times a
@@ -23761,16 +23768,46 @@ itself, docs/TODO.md). A file's menu has Older
 Versions… (while DiskBackup is set up), which opens DiskBackup's window
 of its versions (`olo-diskbackup --versions-window PATH`).
 
+**A folder's view** (`crates/folder-view`, `olo-folder-view`; ARMADA-HOST-10,
+2026-12-08): a folder window's view is a crate of its own, so the Armada
+app's file manager shows a host's home as Tracker shows a folder:
+`folder.rs` (`FolderWin`), `model.rs`, `columns.rs`, `items.rs`,
+`goto.rs`, `sorts.rs`, `widths.rs`, `watch.rs` (the watcher of shown
+folders) and `fs.rs` (an `Entry`, the paths, local and `rex://`, opening
+and making), with what the windows and their app share (`shared.rs`:
+`WinInfo` and `publish`, hidden files, the Navigator, Undo's names, the
+places, Paste, `dropped_into`, `SavedFolder`). Tracker holds them
+(`holder.rs`): `olo_folder_view::set_holder(holder::Tracker)` before any
+window, which sends each `FolderAsk` to the hub as `ToHub::Asked`, wraps
+a window's saved state as `SavedWindow::Folder`, and answers for what is
+Tracker's alone (`thumbs.rs`' pictures, `backups.rs`' marks,
+`archives.rs`' commands, `appimages.rs`' icons; the view names them as
+before, `crate::thumbs::of`, through the holder); and
+`olo_folder_view::remote::set(holder::Rex)`, through which every
+`rex://` path the view lists, looks at, makes or opens goes to `rex.rs`
+(unchanged). Job kinds a view asks for are `JobKind`, made `ops::Kind`
+by the hub. What changes files (ops.rs, undo.rs), the desktop, the
+panels, Quick Look, thumbnails, backups and archives stay Tracker's; the
+progress, Stop, copy loop and copy names they run on are `olo-files'`
+(see the crates' table), and Find's engine is `olo-find` (a hit made an
+`Entry` by `fs::entry`). Its tests run in the
+crate they test (`jato test -p olo-folder-view`); Tracker's own tests
+make their folders with `olo_folder_view::fs::testing::fresh_test_dir`
+(feature `testing`, a dev-dependency). The words its windows say are
+gathered from it as from an app (`tools/dev/words`).
+
 On olo-kit. Every window is its own view on a looper of its own
 (`FolderWin`, `Desktop`, `InfoWin`, `FindWin`, `GoToWin`, `StatusWin`,
 `QuickLook`), and does what it can by itself: it lists its folder on
 workers that answer through its messenger, selects, takes the keyboard,
 drags out, edits a name, makes a new folder, pastes, and takes what's
 dragged over it (`View::drop_over` says where and how, a folder in it or
-its own; `dropped` gets it with its data: `crate::dropped_into` moves,
+its own; `dropped` gets it with its data: `olo_folder_view::dropped_into` moves,
 copies, asks, links or saves it). What opens other windows or changes
 files it asks of the app's looper, the hub (`Hub`, main.rs), through the
-proxy (`ToHub`): a folder to open, a job to run, a name to change, Undo.
+proxy (`ToHub`; a folder window's asks are `olo_folder_view::FolderAsk`,
+taken as `ToHub::Asked`): a folder to open, a job to run, a name to
+change, Undo.
 The hub tells windows what happened by a message (`FolderMsg`,
 `DesktopMsg`, `InfoMsg`, `FindMsg`, `QuickMsg`): changes seen on disk
 (one `Arc` of them to every window, each taking what's its own), a
@@ -23904,7 +23941,7 @@ deferred so the Tracker can update the window back):
 - **Navigator bar and remote Rex hosts (`rex://HOST/PATH`)** (2026-11-25;
   `crates/kit-base/src/tracker.rs`, `crates/kit/src/go_to.rs`,
   `crates/rex-link/src/fs_op.rs`, `apps/rex/src/files_sock.rs`,
-  `apps/tracker/src/rex.rs`, `apps/tracker/src/folder.rs`):
+  `apps/tracker/src/rex.rs`, `crates/folder-view/src/folder.rs`):
   - Every `FolderWin` has a **Navigator bar** directly under its menu bar
     (`View ▸ Show Navigator`, on by default, saved in
     `TrackerSettings::show_navigator`): bevelled 22 × 20 pt Back, Forward,

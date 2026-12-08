@@ -31,9 +31,12 @@ zbus = { version = "5.19", default-features = false, features = ["blocking-api",
 serde.workspace = true
 serde_json.workspace = true
 libc = "0.2"
-# Find is ripgrep: its walker and searcher.
-ignore = "0.4"
-grep-searcher = "0.1"
-grep-regex = "0.1"
-grep-matcher = "0.1"
+# Its folder windows' view (shared with the Armada app's file manager), and
+# the file rules, Find's engine (ripgrep's walker and searcher) with them.
+olo-folder-view.workspace = true
+olo-files.workspace = true
+olo-find.workspace = true
 olo-preview = { workspace = true, features = ["kit"] }
+
+[dev-dependencies]
+olo-folder-view = { workspace = true, features = ["testing"] }

@@ -428,7 +428,7 @@ pub fn entry(path: &Path) -> Option<Entry> {
 /// an apparently empty directory.
 fn entry_checked(path: &Path) -> std::io::Result<Option<Entry>> {
     if let Some(rex) = rex_path(path) {
-        return Ok(crate::rex::stat(&rex).ok().and_then(|s| s.entry));
+        return Ok(crate::remote::stat(&rex).ok().and_then(|s| s.entry));
     }
     if is_remote(path) {
         return Ok(None);
@@ -536,7 +536,7 @@ pub fn list(dir: &Path, hidden: bool) -> std::io::Result<Vec<Entry>> {
 /// [`list`], counting items into `count` as it goes (for progress).
 pub fn list_counting(dir: &Path, hidden: bool, count: &std::sync::atomic::AtomicU64) -> std::io::Result<Vec<Entry>> {
     if dir == Path::new(REX_SCHEME) {
-        let mut hosts = crate::rex::hosts().map_err(std::io::Error::other)?;
+        let mut hosts = crate::remote::hosts().map_err(std::io::Error::other)?;
         hosts.sort_by(|a, b| b.state.is_connected().cmp(&a.state.is_connected()).then_with(|| a.label.to_lowercase().cmp(&b.label.to_lowercase())));
         let entries: Vec<Entry> = hosts
             .into_iter()
@@ -559,7 +559,7 @@ pub fn list_counting(dir: &Path, hidden: bool, count: &std::sync::atomic::Atomic
         return Ok(entries);
     }
     if let Some(rex) = rex_path(dir) {
-        let res = crate::rex::list(&rex, hidden).map_err(std::io::Error::other)?;
+        let res = crate::remote::list(&rex, hidden).map_err(std::io::Error::other)?;
         count.fetch_add(res.entries.len() as u64, std::sync::atomic::Ordering::Relaxed);
         return Ok(res.entries);
     }
@@ -676,31 +676,14 @@ pub fn volume_label() -> String {
 
 // ---- operations ---------------------------------------------------------
 
-pub use olo_xdg::file::{NotYours, OwnFolder, rename_new, rename_new_from};
-pub use olo_xdg::trash::{Moved, claim, move_into_free, move_to_trash_in, trash_dir, trash_files, trash_is_empty, trash_name, trash_origin, unique, write_new};
+pub use olo_files::file::{NotYours, OwnFolder, rename_new, rename_new_from};
+pub use olo_files::trash::{Moved, claim, move_into_free, move_to_trash_in, trash_dir, trash_files, trash_is_empty, trash_name, trash_origin, unique, write_new};
 
-/// Where a copy of `from` dropped into `dir` goes: its own name, or
-/// "name copy" when copying into the folder it is already in.
-pub fn copy_target(from: &Path, dir: &Path) -> PathBuf {
-    let name = from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    if from.parent() == Some(dir) { unique(dir, &copy_name(&name)) } else { unique(dir, &name) }
-}
-
-/// "notes copy.txt" for "notes.txt"; copying a copy gives "notes copy.txt"
-/// again (made unique as "notes copy 2.txt"), never "notes copy copy.txt".
-pub fn copy_name(name: &str) -> String {
-    let (stem, ext) = match name.rsplit_once('.') {
-        Some((s, e)) if !s.is_empty() => (s, format!(".{e}")),
-        _ => (name, String::new()),
-    };
-    let base = stem.trim_end_matches(|c: char| c.is_ascii_digit());
-    let base = base.strip_suffix(" copy ").or_else(|| stem.strip_suffix(" copy")).unwrap_or(stem);
-    format!("{base} copy{ext}")
-}
+pub use olo_files::names::{copy_name, copy_target};
 
 pub fn new_folder(dir: &Path) -> std::io::Result<PathBuf> {
     if let Some(rex) = rex_path(dir) {
-        let (made, _) = crate::rex::mkdir(&rex.join("New Folder"), true).map_err(std::io::Error::other)?;
+        let (made, _) = crate::remote::mkdir(&rex.join("New Folder"), true).map_err(std::io::Error::other)?;
         return Ok(made.to_path_buf());
     }
     let p = unique(dir, "New Folder");
@@ -715,7 +698,7 @@ pub fn rename(path: &Path, name: &str) -> std::io::Result<PathBuf> {
     if let Some(rex) = rex_path(path) {
         let parent = rex.parent().ok_or_else(|| std::io::Error::other("cannot rename root"))?;
         let to = parent.join(name);
-        let moved = crate::rex::rename(&rex, &to, false).map_err(std::io::Error::other)?;
+        let moved = crate::remote::rename(&rex, &to, false).map_err(std::io::Error::other)?;
         return Ok(moved.to_path_buf());
     }
     let to = path.with_file_name(name);
@@ -742,7 +725,7 @@ pub fn make_link(path: &Path) -> std::io::Result<PathBuf> {
 /// A link to `path` in `dir` ("name link" if `dir` is where it is).
 pub fn link_into(path: &Path, dir: &Path) -> std::io::Result<PathBuf> {
     let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let to = if path.parent() == Some(dir) { unique(dir, &format!("{name} link")) } else { unique(dir, &name) };
+    let to = if path.parent() == Some(dir) { unique(dir, format!("{name} link")) } else { unique(dir, &name) };
     std::os::unix::fs::symlink(path, &to)?;
     Ok(to)
 }
@@ -768,7 +751,7 @@ pub fn clipping(dir: &Path, text: &str) -> std::io::Result<PathBuf> {
     }
     let file_name = format!("{name} clipping.txt");
     if let Some(rex) = rex_path(dir) {
-        let made = crate::rex::write_file(&rex.join(&file_name), true, text.as_bytes()).map_err(std::io::Error::other)?;
+        let made = crate::remote::write_file(&rex.join(&file_name), true, text.as_bytes()).map_err(std::io::Error::other)?;
         return Ok(made.to_path_buf());
     }
     write_new(dir, &file_name, text.as_bytes())
@@ -778,7 +761,7 @@ pub fn clipping(dir: &Path, text: &str) -> std::io::Result<PathBuf> {
 /// name, or a free one beside it.
 pub fn save_new(dir: &Path, name: &str, data: &[u8]) -> std::io::Result<PathBuf> {
     if let Some(rex) = rex_path(dir) {
-        let made = crate::rex::write_file(&rex.join(name), true, data).map_err(std::io::Error::other)?;
+        let made = crate::remote::write_file(&rex.join(name), true, data).map_err(std::io::Error::other)?;
         return Ok(made.to_path_buf());
     }
     write_new(dir, name, data)
@@ -797,7 +780,7 @@ pub fn link_clipping(dir: &Path, url: &str, title: &str) -> std::io::Result<Path
     let file_name = olo_kit::tr!("{} link clipping.txt", name);
     let body = format!("{url}\n");
     if let Some(rex) = rex_path(dir) {
-        let made = crate::rex::write_file(&rex.join(&file_name), true, body.as_bytes()).map_err(std::io::Error::other)?;
+        let made = crate::remote::write_file(&rex.join(&file_name), true, body.as_bytes()).map_err(std::io::Error::other)?;
         return Ok(made.to_path_buf());
     }
     write_new(dir, &file_name, body.as_bytes())
@@ -815,7 +798,7 @@ pub fn pasted_picture(dir: &Path, kind: &str, data: &[u8]) -> std::io::Result<Pa
     let ext: String = ext.chars().filter(|c| c.is_ascii_alphanumeric()).take(8).collect();
     let file_name = olo_kit::tr!("Pasted Picture.{}", if ext.is_empty() { "img" } else { &ext });
     if let Some(rex) = rex_path(dir) {
-        let made = crate::rex::write_file(&rex.join(&file_name), true, data).map_err(std::io::Error::other)?;
+        let made = crate::remote::write_file(&rex.join(&file_name), true, data).map_err(std::io::Error::other)?;
         return Ok(made.to_path_buf());
     }
     write_new(dir, &file_name, data)
@@ -868,14 +851,14 @@ pub fn open_in_rex(dir: &Path) {
 
 pub fn open_in_viewer(path: &Path) {
     if let Some(rp) = rex_path(path) {
-        std::thread::spawn(move || match crate::rex::read_to_cache(&rp) {
+        std::thread::spawn(move || match crate::remote::read_to_cache(&rp) {
             Ok(local) => {
                 let viewer = olo_xdg::find_program("olo-viewer").map_or_else(|| "olo-viewer".into(), PathBuf::into_os_string);
                 if let Err(e) = opener::spawn(&[viewer, local.into_os_string()]) {
                     tracing::warn!("viewer {}: {e}", rp.to_uri());
                 }
             }
-            Err(e) => crate::to_hub(crate::ToHub::Said(olo_kit::tr!("Couldn’t open “{}”: {}", rp.file_name(), e))),
+            Err(e) => crate::ask(crate::FolderAsk::Said(olo_kit::tr!("Couldn’t open “{}”: {}", rp.file_name(), e))),
         });
         return;
     }
@@ -918,9 +901,9 @@ pub fn open_files(entries: &[Entry], from: Option<OpenedFrom>) {
         for e in &fine {
             match (&from, e.is_dir) {
                 (_, false) => open_now(e),
-                (Some(f), true) if folders == 1 => crate::to_hub(crate::ToHub::GoIn { win: f.win, path: e.path.clone() }),
-                (Some(f), true) => crate::to_hub(crate::ToHub::Open { path: e.path.clone(), from: Some(f.path.clone()) }),
-                (None, true) => crate::to_hub(crate::ToHub::Open { path: e.path.clone(), from: None }),
+                (Some(f), true) if folders == 1 => crate::ask(crate::FolderAsk::GoIn { win: f.win, path: e.path.clone() }),
+                (Some(f), true) => crate::ask(crate::FolderAsk::Open { path: e.path.clone(), from: Some(f.path.clone()) }),
+                (None, true) => crate::ask(crate::FolderAsk::Open { path: e.path.clone(), from: None }),
             }
         }
         if let Some(why) = cannot_open_text(&unopened) {
@@ -958,19 +941,19 @@ pub fn open_in_viewer_checked(entry: &Entry) {
 fn open_now(entry: &Entry) {
     if let Some(rp) = rex_path(&entry.path) {
         let name = entry.name.clone();
-        std::thread::spawn(move || match crate::rex::read_to_cache(&rp) {
+        std::thread::spawn(move || match crate::remote::read_to_cache(&rp) {
             Ok(local) => {
                 if let Err(e) = opener::open(&opener::Target::Path(local)) {
-                    crate::to_hub(crate::ToHub::Said(olo_kit::tr!("Couldn’t open “{}”: {}", name, e)));
+                    crate::ask(crate::FolderAsk::Said(olo_kit::tr!("Couldn’t open “{}”: {}", name, e)));
                 }
             }
-            Err(e) => crate::to_hub(crate::ToHub::Said(olo_kit::tr!("Couldn’t open “{}”: {}", name, e))),
+            Err(e) => crate::ask(crate::FolderAsk::Said(olo_kit::tr!("Couldn’t open “{}”: {}", name, e))),
         });
         return;
     }
     // An archive Olo reads is looked into in Tracker, as a folder is.
     if !entry.is_dir && entry.kind == Kind::Archive && opens_inside(&entry.name) {
-        crate::to_hub(crate::ToHub::OpenArchive(entry.path.clone()));
+        crate::ask(crate::FolderAsk::OpenArchive(entry.path.clone()));
         return;
     }
     let (path, program) = (entry.path.clone(), matches!(entry.kind, Kind::Executable | Kind::Application));
@@ -1069,8 +1052,32 @@ pub fn permissions_string(mode: u32, is_dir: bool) -> String {
     s
 }
 
+/// For tests, here and in the apps on this crate (feature `testing`).
+#[cfg(any(test, feature = "testing"))]
+pub mod testing {
+    use std::path::PathBuf;
+
+    /// A folder of the test's own under /var/tmp, made new (never one
+    /// that was there: another test's, of a process with the same id in
+    /// another namespace, isn't taken or deleted); the test deletes it.
+    pub fn fresh_test_dir(prefix: &str) -> PathBuf {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+        loop {
+            let dir = PathBuf::from(format!("/var/tmp/{prefix}-{}-{now}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+            match std::fs::create_dir(&dir) {
+                Ok(()) => return dir,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => panic!("a test folder: {e}"),
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
+    use super::testing::fresh_test_dir;
     use super::*;
 
     /// Rename never takes a name that is there, whatever is there: a link
@@ -1144,22 +1151,6 @@ pub(crate) mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// A folder of the test's own under /var/tmp, made new (never one
-    /// that was there: another test's, of a process with the same id in
-    /// another namespace, isn't taken or deleted); the test deletes it.
-    pub(crate) fn fresh_test_dir(prefix: &str) -> PathBuf {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-        loop {
-            let dir = PathBuf::from(format!("/var/tmp/{prefix}-{}-{now}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-            match std::fs::create_dir(&dir) {
-                Ok(()) => return dir,
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => panic!("a test folder: {e}"),
-            }
-        }
-    }
 
     /// A link is what it points to; one whose target is gone says "Broken
     /// Link", has no size (not its target's name's length) and can't be
@@ -1268,16 +1259,6 @@ pub(crate) mod tests {
         let three = why(&[&near, &far, &looped, &good]).unwrap();
         assert_eq!(three, "“near.txt” and 2 other links can’t be opened.\n\nThe items they point to are missing or can’t be reached.");
         std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn copy_names() {
-        assert_eq!(copy_name("notes.txt"), "notes copy.txt");
-        assert_eq!(copy_name("notes copy.txt"), "notes copy.txt");
-        assert_eq!(copy_name("notes copy 12.txt"), "notes copy.txt");
-        assert_eq!(copy_name("photo 3.png"), "photo 3 copy.png");
-        assert_eq!(copy_name("2024"), "2024 copy");
-        assert_eq!(copy_name(".bashrc"), ".bashrc copy");
     }
 
     #[test]

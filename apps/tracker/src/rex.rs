@@ -30,72 +30,7 @@ use crate::{
     ops::{CancelWake, Progress},
 };
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum HostState {
-    Connected,
-    Connecting,
-    Reconnecting,
-    Disconnected,
-    Error(String),
-    RexNotRunning,
-    Unknown,
-}
-
-impl HostState {
-    pub fn from_wire(state: &str, err: Option<String>) -> Self {
-        match state {
-            "connected" => HostState::Connected,
-            "connecting" => HostState::Connecting,
-            "reconnecting" => HostState::Reconnecting,
-            "disconnected" => HostState::Disconnected,
-            "error" => HostState::Error(err.unwrap_or_else(|| "connection error".into())),
-            _ => HostState::Unknown,
-        }
-    }
-
-    pub fn is_connected(&self) -> bool {
-        *self == HostState::Connected
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct HostInfo {
-    pub label: String,
-    pub state: HostState,
-}
-
-#[derive(Debug, Clone)]
-pub struct ListResult {
-    pub host: String,
-    pub resolved: String,
-    pub free_bytes: Option<u64>,
-    pub entries: Vec<Entry>,
-}
-
-#[derive(Debug, Clone)]
-pub struct StatResult {
-    pub host: String,
-    pub resolved: String,
-    pub exists: bool,
-    pub entry: Option<Entry>,
-    pub endpoint_id: Option<String>,
-    pub dev: Option<u64>,
-    pub ino: Option<u64>,
-    pub size: Option<u64>,
-    pub mtime_secs: Option<i64>,
-    pub mtime_nanos: Option<u32>,
-    pub ctime_secs: Option<i64>,
-    pub ctime_nanos: Option<u32>,
-    /// `lstat` (non-following) identity fields identifying the directory entry
-    /// itself (including valid and dangling symlinks) for verified removal.
-    pub lstat_dev: Option<u64>,
-    pub lstat_ino: Option<u64>,
-    pub lstat_size: Option<u64>,
-    pub lstat_mtime_secs: Option<i64>,
-    pub lstat_mtime_nanos: Option<u32>,
-    pub lstat_ctime_secs: Option<i64>,
-    pub lstat_ctime_nanos: Option<u32>,
-}
+pub use olo_folder_view::remote::{HostInfo, HostState, ListResult, StatResult};
 
 /// Verified endpoint and source `lstat` inode/version snapshot attached to a
 /// Move's post-copy source removal so concurrent replacement or host

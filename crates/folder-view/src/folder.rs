@@ -3,7 +3,7 @@
 //! view, on a looper of its own: it lists its folder (on workers),
 //! selects, takes the keyboard, drags out, takes what's dropped on it,
 //! edits a name; what opens other windows or changes files it asks of
-//! the app ([`crate::ToHub`]), which tells it what happened
+//! the app ([`crate::FolderAsk`]), which tells it what happened
 //! ([`FolderMsg`]).
 
 use std::{
@@ -32,13 +32,14 @@ use olo_kit::{
 use olo_kit_base::list::{ListState, Mods, SelectionBand, TypeSelect};
 use olo_theme::mix;
 
+use olo_files::progress::CancelWake;
+
 use crate::{
-    SavedFolder, ToHub, ViewMode, WinInfo, columns,
+    FolderAsk, JobKind, SavedFolder, ViewMode, WinInfo, ask, columns,
     fs::{self, Entry},
     items::{self, DropTarget, Look, Rename, Spring},
     model::{Loader, Order, Pane, SortKey},
-    ops::{self, CancelWake},
-    to_hub, undo, watch,
+    watch,
 };
 
 /// How long after a click on a selected item's name editing starts (a
@@ -107,7 +108,7 @@ pub struct VerifiedListing {
     pub entries: Vec<Entry>,
     pub sorted_order: crate::model::Order,
     pub free_bytes: Option<u64>,
-    pub host_state: Option<crate::rex::HostState>,
+    pub host_state: Option<crate::remote::HostState>,
     pub select: Option<PathBuf>,
 }
 
@@ -296,7 +297,7 @@ pub enum FolderMsg {
         generation: u64,
         result: Result<Vec<Entry>, String>,
         free_bytes: Option<u64>,
-        host_state: Option<crate::rex::HostState>,
+        host_state: Option<crate::remote::HostState>,
         resolved: Option<PathBuf>,
     },
     /// Local free space refreshed off the UI thread after listing or incremental
@@ -331,7 +332,7 @@ pub enum FolderMsg {
     /// typed in it.
     EditNameAgain(PathBuf, String),
     /// An Empty Trash chosen here left something: said over this window.
-    Leftovers(crate::ops::Leftovers),
+    Leftovers(crate::Leftovers),
     /// Opened from this folder's window: Back goes there.
     CameFrom(PathBuf),
     /// Goes to a folder in this window (a link opened here found one:
@@ -440,7 +441,7 @@ pub struct FolderWin {
     /// Monotonic sequence number for watcher-driven free-space measurements.
     free_refresh_seq: u64,
     /// Connection state of a remote host, shown as the Navigator's live status light.
-    pub remote_state: Option<crate::rex::HostState>,
+    pub remote_state: Option<crate::remote::HostState>,
     nav_hover: Option<NavBtn>,
     nav_press: Option<NavBtn>,
     /// Inline address-bar edit in the Navigator path well.
@@ -1008,7 +1009,7 @@ impl FolderWin {
         let Some(r) = self.editing.take() else { return };
         if commit {
             let name = r.text(cx);
-            to_hub(ToHub::Rename { win: Some(self.id), path: r.path, name });
+            ask(FolderAsk::Rename { win: Some(self.id), path: r.path, name });
         }
         // The keyboard back to the view.
         self.focus_after_edit = true;
@@ -1977,8 +1978,8 @@ impl FolderWin {
         let is_remote = remote.is_some();
         let remote_state = self.remote_state.clone();
         let is_connecting =
-            matches!(remote_state, Some(crate::rex::HostState::Connecting | crate::rex::HostState::Reconnecting)) || (is_remote && self.loading && self.error.is_none() && remote_state.is_none());
-        let is_disconnected = is_remote && !is_connecting && !matches!(remote_state, Some(crate::rex::HostState::Connected));
+            matches!(remote_state, Some(crate::remote::HostState::Connecting | crate::remote::HostState::Reconnecting)) || (is_remote && self.loading && self.error.is_none() && remote_state.is_none());
+        let is_disconnected = is_remote && !is_connecting && !matches!(remote_state, Some(crate::remote::HostState::Connected));
         let parent_plan = plan_parent(self.view, &self.path, self.panes.last().map(|p| p.path.as_path()));
         // Popping an already-open column pane works locally in memory even when
         // the remote host is disconnected.
@@ -2331,9 +2332,9 @@ impl FolderWin {
     /// host isn't connected, Rex isn't running, or a folder can't be read.
     fn error_view(&self, err: &str, cx: &mut Cx<Self>) -> Element {
         let rex = fs::rex_path(&self.path);
-        let is_rex_stopped = matches!(self.remote_state, Some(crate::rex::HostState::RexNotRunning)) || err.contains("Rex isn");
+        let is_rex_stopped = matches!(self.remote_state, Some(crate::remote::HostState::RexNotRunning)) || err.contains("Rex isn");
         let is_remote_conn =
-            is_rex_stopped || (rex.is_some() && matches!(self.remote_state, Some(crate::rex::HostState::Disconnected | crate::rex::HostState::Error(_) | crate::rex::HostState::Unknown)));
+            is_rex_stopped || (rex.is_some() && matches!(self.remote_state, Some(crate::remote::HostState::Disconnected | crate::remote::HostState::Error(_) | crate::remote::HostState::Unknown)));
         let (title, body): (String, String) = if is_rex_stopped {
             ("Rex isn’t running".to_owned(), "Open Rex to browse files on remote hosts.".to_owned())
         } else if let Some(rp) = &rex
@@ -2442,7 +2443,7 @@ impl FolderWin {
         let (entries, list) = self.current();
         let n = entries.len();
         let loading = self.loading && self.entries.is_empty() && self.error.is_none();
-        let is_connecting = matches!(self.remote_state, Some(crate::rex::HostState::Connecting | crate::rex::HostState::Reconnecting));
+        let is_connecting = matches!(self.remote_state, Some(crate::remote::HostState::Connecting | crate::remote::HostState::Reconnecting));
         let path_error = self.path_edit.as_ref().and_then(|pe| pe.error.clone());
         let path_pending = self.path_edit.as_ref().is_some_and(|pe| pe.pending_shown);
         let (count, muted_count, error_count) = if let Some(err) = path_error {
@@ -2629,7 +2630,7 @@ impl FolderWin {
         if self.spring.rest(dir) {
             cx.after_do(items::SPRING + Duration::from_millis(10), |f, _| {
                 if let Some(dir) = f.spring.due() {
-                    to_hub(ToHub::Open { path: dir, from: None });
+                    ask(FolderAsk::Open { path: dir, from: None });
                 }
             });
         }
@@ -2677,7 +2678,7 @@ impl FolderWin {
                 let trash = fs::trash_files();
                 let paths: Vec<PathBuf> = paths.into_iter().filter(|p| !p.starts_with(&trash)).collect();
                 if !paths.is_empty() {
-                    to_hub(ToHub::Job { kind: ops::Kind::Trash, sources: paths, dest: None, origin: Some(self.id) });
+                    ask(FolderAsk::Job { kind: JobKind::Trash, sources: paths, dest: None, origin: Some(self.id) });
                 }
                 return;
             }
@@ -2747,12 +2748,12 @@ impl FolderWin {
             }
         }
         let (selected, entries, dir) = (self.selected_paths(), self.selected_entries(), self.current_dir());
-        let job = |kind: ops::Kind, sources: Vec<PathBuf>, id: u64| to_hub(ToHub::Job { kind, sources, dest: None, origin: Some(id) });
+        let job = |kind: JobKind, sources: Vec<PathBuf>, id: u64| ask(FolderAsk::Job { kind, sources, dest: None, origin: Some(id) });
         if (cmd.starts_with("compress") || cmd.starts_with("extract")) && crate::archives::command(cmd, selected.clone(), dir.clone(), self.id) {
             return;
         }
         match cmd {
-            "quick-look" => to_hub(ToHub::QuickLook(self.id)),
+            "quick-look" => ask(FolderAsk::QuickLook(self.id)),
             // (One folder: there, in this window. Several: a window each, as
             // one window can't be in several places; files by their apps,
             // together, so links that can't be opened are said once.)
@@ -2763,7 +2764,7 @@ impl FolderWin {
                 let all_folders = entries.iter().filter(|e| e.is_dir).count();
                 for e in &folders {
                     if all_folders > 1 {
-                        to_hub(ToHub::Open { path: e.path.clone(), from: Some(self.path.clone()) });
+                        ask(FolderAsk::Open { path: e.path.clone(), from: Some(self.path.clone()) });
                     } else {
                         self.open(e, cx);
                     }
@@ -2773,7 +2774,7 @@ impl FolderWin {
             }
             "open-new-window" => {
                 for e in entries.iter().filter(|e| e.is_dir) {
-                    to_hub(ToHub::Open { path: e.path.clone(), from: Some(self.path.clone()) });
+                    ask(FolderAsk::Open { path: e.path.clone(), from: Some(self.path.clone()) });
                 }
             }
             // The folder it's in (in column view, closing the deepest child
@@ -2784,13 +2785,13 @@ impl FolderWin {
                     let to = cx.messenger();
                     let dir_clone = dir.clone();
                     std::thread::spawn(move || {
-                        let result = crate::rex::mkdir(&rp.join("New Folder"), true).map(|(p, e)| (p.to_path_buf(), e));
+                        let result = crate::remote::mkdir(&rp.join("New Folder"), true).map(|(p, e)| (p.to_path_buf(), e));
                         to.send(FolderMsg::Created { dir: dir_clone, result });
                     });
                 } else {
                     match fs::new_folder(&dir) {
                         Ok(p) => {
-                            to_hub(ToHub::Done(olo_kit::words::tr("New Folder").into(), undo::Change::Made(vec![p.clone()])));
+                            ask(FolderAsk::Made(olo_kit::words::tr("New Folder").into(), vec![p.clone()]));
                             self.add_entry(&p);
                             self.edit_name(&p, cx);
                         }
@@ -2802,7 +2803,7 @@ impl FolderWin {
                 self.end_path_edit(cx);
                 self.reload(self.hidden);
             }
-            "navigator" => to_hub(ToHub::ToggleNavigator),
+            "navigator" => ask(FolderAsk::ToggleNavigator),
             "terminal" => {
                 if !fs::is_remote(&dir) {
                     fs::open_in_terminal(&dir);
@@ -2813,7 +2814,7 @@ impl FolderWin {
             "forward" => self.go(1, cx),
             // File ▸ New Window (⌘N): another window on this folder, as
             // it shows it, beside this one (always a new one).
-            "new" => to_hub(ToHub::NewWindow(dir, Some(self.view))),
+            "new" => ask(FolderAsk::NewWindow(dir, Some(self.view))),
             "new-window" => {
                 if let Some(app) = entries.first().and_then(fs::running_app) {
                     fs::new_window(app);
@@ -2840,14 +2841,14 @@ impl FolderWin {
                     if fs::is_remote(&dir) {
                         std::thread::spawn(move || {
                             if let Some(e) = fs::entry(&dir) {
-                                to_hub(ToHub::GetInfo(vec![e]));
+                                ask(FolderAsk::GetInfo(vec![e]));
                             }
                         });
                     } else {
-                        to_hub(ToHub::GetInfo(fs::entry(&dir).into_iter().collect()));
+                        ask(FolderAsk::GetInfo(fs::entry(&dir).into_iter().collect()));
                     }
                 } else {
-                    to_hub(ToHub::GetInfo(entries));
+                    ask(FolderAsk::GetInfo(entries));
                 }
             }
             "rename" => {
@@ -2858,21 +2859,21 @@ impl FolderWin {
             }
             "duplicate" => {
                 if !selected.is_empty() {
-                    job(ops::Kind::Duplicate, selected, self.id);
+                    job(JobKind::Duplicate, selected, self.id);
                 }
             }
             "link" => {
                 if !fs::is_remote(&dir) {
                     let made: Vec<PathBuf> = selected.iter().filter_map(|p| fs::make_link(p).ok()).collect();
-                    to_hub(ToHub::Done(if made.len() == 1 { "Create Link" } else { "Create Links" }.into(), undo::Change::Made(made)));
-                    to_hub(ToHub::ReloadAll);
+                    ask(FolderAsk::Made(if made.len() == 1 { "Create Link" } else { "Create Links" }.into(), made));
+                    ask(FolderAsk::ReloadAll);
                 }
             }
-            "undo" => to_hub(ToHub::UndoRedo(false, Some(self.id))),
-            "redo" => to_hub(ToHub::UndoRedo(true, Some(self.id))),
+            "undo" => ask(FolderAsk::UndoRedo(false, Some(self.id))),
+            "redo" => ask(FolderAsk::UndoRedo(true, Some(self.id))),
             "trash" => {
                 if !selected.is_empty() && !fs::is_remote(&dir) {
-                    job(ops::Kind::Trash, selected, self.id);
+                    job(JobKind::Trash, selected, self.id);
                 }
             }
             "remote-delete" => {
@@ -2887,7 +2888,7 @@ impl FolderWin {
                     let id = self.id;
                     let _ = open_alert(cx, "Delete", "trash-full", &msg, &["Cancel", "Delete"], move |choice, _| {
                         if *choice == Some(1) {
-                            to_hub(ToHub::Job { kind: ops::Kind::Delete, sources: selected.clone(), dest: None, origin: Some(id) });
+                            ask(FolderAsk::Job { kind: JobKind::Delete, sources: selected.clone(), dest: None, origin: Some(id) });
                         }
                     });
                 }
@@ -2896,7 +2897,7 @@ impl FolderWin {
                 let top = fs::trash_files();
                 let items: Vec<PathBuf> = selected.into_iter().filter(|p| p.parent() == Some(top.as_path())).collect();
                 if !items.is_empty() {
-                    job(ops::Kind::Restore, items, self.id);
+                    job(JobKind::Restore, items, self.id);
                 }
             }
             "empty-trash" => crate::confirm_empty_trash(cx, self.id),
@@ -2929,7 +2930,7 @@ impl FolderWin {
             "view-mini" => self.set_view(ViewMode::MiniIcons),
             "view-list" => self.set_view(ViewMode::List),
             "view-columns" => self.set_view(ViewMode::Columns),
-            "hidden" => to_hub(ToHub::Hidden),
+            "hidden" => ask(FolderAsk::Hidden),
             "sort-default" => {
                 self.sort = None;
                 crate::sorts::remember(&self.path, None);
@@ -2970,17 +2971,17 @@ impl FolderWin {
                 if crate::show_navigator() {
                     self.begin_path_edit(cx);
                 } else {
-                    to_hub(ToHub::GoTo(self.location()));
+                    ask(FolderAsk::GoTo(self.location()));
                 }
             }
             "go-to" => {
                 self.end_path_edit(cx);
-                to_hub(ToHub::GoTo(self.location()));
+                ask(FolderAsk::GoTo(self.location()));
             }
             // (Agents': straight there.)
             c if c.starts_with("go-to:") => {
                 if let Some(p) = crate::goto::parse(&c["go-to:".len()..], &dir) {
-                    to_hub(ToHub::Reveal(p, false));
+                    ask(FolderAsk::Reveal(p, false));
                 }
             }
             // Open With ▸ an app (Always: and make it the kind's).
@@ -2992,9 +2993,9 @@ impl FolderWin {
                     self.go_to(dir, None, cx);
                 }
             }
-            "find" => to_hub(ToHub::Find),
+            "find" => ask(FolderAsk::Find),
             "close" => cx.close_window(),
-            "quit" => to_hub(ToHub::Quit),
+            "quit" => ask(FolderAsk::Quit),
             _ => {}
         }
         cx.invalidate();
@@ -3019,12 +3020,12 @@ impl FolderWin {
                 let moved: Vec<PathBuf> = paths.iter().map(|p| fs::join_name(dir, &fs::leaf_name(p))).collect();
                 crate::copy_clip(olo_kit_base::clipboard::files(&moved, false));
             }
-            let kind = if cut { ops::Kind::Move } else { ops::Kind::Copy };
-            return to_hub(ToHub::Job { kind, sources: paths, dest: Some(dir.to_owned()), origin: Some(self.id) });
+            let kind = if cut { JobKind::Move } else { JobKind::Copy };
+            return ask(FolderAsk::Job { kind, sources: paths, dest: Some(dir.to_owned()), origin: Some(self.id) });
         }
         if fs::is_remote(dir) {
             let Some(save) = crate::prepare_remote_paste(mime, data) else { return };
-            return to_hub(ToHub::RemoteSave { dir: dir.to_owned(), save, origin: Some(self.id) });
+            return ask(FolderAsk::RemoteSave { dir: dir.to_owned(), save, origin: Some(self.id) });
         }
         let saved = if let Some(kind) = mime.strip_prefix("image/") {
             fs::pasted_picture(dir, kind, &data)
@@ -3039,8 +3040,8 @@ impl FolderWin {
         };
         match saved {
             Ok(p) => {
-                to_hub(ToHub::Done("Paste".into(), undo::Change::Made(vec![p])));
-                to_hub(ToHub::ReloadAll);
+                ask(FolderAsk::Made("Paste".into(), vec![p]));
+                ask(FolderAsk::ReloadAll);
             }
             Err(e) => self.error(olo_kit::tr!("Couldn't paste: {}", e), cx),
         }
@@ -3197,7 +3198,7 @@ impl View for FolderWin {
                         }
                         self.edit_name(&p, cx);
                     }
-                    to_hub(ToHub::ReloadAll);
+                    ask(FolderAsk::ReloadAll);
                 }
                 Err(e) => self.error(olo_kit::tr!("Couldn't create a folder: {}", e), cx),
             },
@@ -3272,7 +3273,7 @@ impl View for FolderWin {
                 if let Some(e) = self.step_selection(d) {
                     let row = self.current().0.iter().position(|x| x.path == e.path);
                     self.show.extend(row.map(|r| (self.active, r)));
-                    to_hub(ToHub::Look(self.id, e));
+                    ask(FolderAsk::Look(self.id, e));
                 }
             }
             FolderMsg::Pasted(dir, found) => {
@@ -3310,7 +3311,7 @@ impl View for FolderWin {
 
     fn window_closing(&mut self, _: &mut Cx<Self>) {
         self.path_resolver.shutdown();
-        to_hub(ToHub::Closed(self.id));
+        ask(FolderAsk::Closed(self.id));
     }
 
     fn save_state(&mut self, _: &mut Cx<Self>) -> Option<String> {
@@ -3330,7 +3331,7 @@ impl View for FolderWin {
             selected => selected,
         };
         let folder = self.saved_folder(selected);
-        serde_json::to_string(&crate::SavedWindow::Folder(folder)).ok()
+        crate::holder().saved(folder)
     }
 
     fn takes_drops(&self) -> bool {
@@ -3517,7 +3518,7 @@ fn resolve_and_verify(job: &PathResolveJob, cancel: &AtomicBool, wake: &CancelWa
         if let Some(local) = rp.local_path() {
             return resolve_and_verify_local(&local, job, cancel);
         }
-        let st = match crate::rex::stat_cancellable(&rp, cancel, Some(wake)) {
+        let st = match crate::remote::stat_cancellable(&rp, cancel, Some(wake)) {
             Ok(st) => st,
             Err(why) => return (AddressOutcome::Error(why), empty()),
         };
@@ -3540,7 +3541,7 @@ fn resolve_and_verify(job: &PathResolveJob, cancel: &AtomicBool, wake: &CancelWa
         } else {
             (canon, None)
         };
-        let mut listed = match crate::rex::list_cancellable(&dir_rex, job.hidden, cancel, Some(wake)) {
+        let mut listed = match crate::remote::list_cancellable(&dir_rex, job.hidden, cancel, Some(wake)) {
             Ok(res) => res,
             Err(why) => return (AddressOutcome::Error(why), empty()),
         };
@@ -3554,7 +3555,7 @@ fn resolve_and_verify(job: &PathResolveJob, cancel: &AtomicBool, wake: &CancelWa
         let sorted_order = crate::sorts::of(&dir);
         crate::model::sort_entries(&mut listed.entries, sorted_order);
         return (
-            AddressOutcome::Ready(VerifiedListing { dir, entries: listed.entries, sorted_order, free_bytes: listed.free_bytes, host_state: Some(crate::rex::HostState::Connected), select }),
+            AddressOutcome::Ready(VerifiedListing { dir, entries: listed.entries, sorted_order, free_bytes: listed.free_bytes, host_state: Some(crate::remote::HostState::Connected), select }),
             kinds,
         );
     }
@@ -3928,7 +3929,7 @@ mod tests {
     #[test]
     fn a_folders_menu_pastes_into_it() {
         use super::{clipboard_items, paste_place};
-        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-paste-into");
+        let dir = crate::fs::testing::fresh_test_dir("olo-tracker-paste-into");
         std::fs::create_dir(dir.join("Pictures")).unwrap();
         std::fs::write(dir.join("notes.txt"), "x").unwrap();
         let (folder, file) = (crate::fs::entry(&dir.join("Pictures")).unwrap(), crate::fs::entry(&dir.join("notes.txt")).unwrap());
@@ -3999,7 +4000,7 @@ mod tests {
     #[test]
     fn local_path_resolution_distinguishes_dirs_hidden_files_and_missing() {
         use super::{LocalResolution, resolve_local_path};
-        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-addr-resolve");
+        let dir = crate::fs::testing::fresh_test_dir("olo-tracker-addr-resolve");
         let sub = dir.join("sub");
         std::fs::create_dir(&sub).unwrap();
         let vis = dir.join("readme.txt");
@@ -4143,9 +4144,9 @@ mod tests {
         use std::{os::unix::fs::PermissionsExt, sync::atomic::AtomicBool};
 
         use super::{AddressOutcome, PathResolveJob, resolve_and_verify};
-        use crate::ops::CancelWake;
+        use olo_files::progress::CancelWake;
 
-        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-verify-listing");
+        let dir = crate::fs::testing::fresh_test_dir("olo-tracker-verify-listing");
         let good = dir.join("readable");
         let locked = dir.join("locked");
         std::fs::create_dir(&good).unwrap();

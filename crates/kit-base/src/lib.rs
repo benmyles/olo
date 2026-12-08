@@ -35,7 +35,9 @@ pub mod settings;
 pub mod spell;
 pub mod store;
 pub mod tracker;
-pub mod watch;
+/// Following files and folders: a crate of its own (`olo-watch`), so what
+/// isn't a kit app (the Armada daemon) follows folders the same way.
+pub use olo_watch as watch;
 pub mod words;
 pub mod workspaces;
 

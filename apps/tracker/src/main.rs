@@ -13,24 +13,15 @@ mod appimages;
 mod archive_win;
 mod archives;
 mod backups;
-mod columns;
 mod desktop;
 mod filemanager;
-mod find;
-mod folder;
-mod fs;
-mod goto;
-mod items;
-mod model;
+mod holder;
 mod ops;
 mod panels;
 mod quicklook;
 mod rex;
-mod sorts;
 mod thumbs;
 mod undo;
-mod watch;
-mod widths;
 
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
@@ -43,24 +34,28 @@ use std::{
 };
 
 use olo_kit::{
-    ClipboardData, ClipboardEntry, ClipboardItem, DragAction, Dropped, Menu, WindowCx, WindowHandle, WindowOptions,
+    WindowHandle, WindowOptions,
     instance::{self, Launch},
-    menu,
     notify::{Note, NoteEvent, NoteId, Notifier},
     places,
-    widgets::{open_alert, open_app_alert},
+    widgets::open_app_alert,
     workspaces,
 };
 use olo_sync::Mutex;
 
-pub use fs::Entry;
-/// How a window shows its folder; new windows follow Preferences ▸ Tracker.
-pub use olo_protocol::FolderView as ViewMode;
+// A folder's view is `olo-folder-view`'s (Tracker's windows, the Armada
+// app's file manager), Find's engine `olo-find`'s; Tracker holds them
+// (`holder.rs`).
+use olo_find as find;
+use olo_folder_view::{columns, folder, fs, goto, items, watch};
+pub use olo_folder_view::{
+    Entry, FolderAsk, JobKind, PendingRemoteSave, SavedFolder, ViewMode, WinInfo, confirm_empty_trash, copy_clip, dropped_into, hidden, info_of, now_on_disk, open_with, publish, say_leftovers,
+    say_leftovers_alone, shared,
+};
 
 use crate::{
     desktop::{Desktop, DesktopMsg},
     folder::{FolderMsg, FolderWin},
-    model::SortKey,
     panels::{FindMsg, FindWin, InfoMsg, InfoWin, StatusWin},
     quicklook::{QuickLook, QuickMsg},
 };
@@ -85,31 +80,6 @@ pub enum ToHub {
     Marks(PathBuf, Option<HashSet<String>>),
     /// DiskBackup went on or off, or finished a backup (on, its last).
     Backup(bool, Option<i64>),
-    /// Something every window shows changed (the places): shown again.
-    Refresh,
-    // ---- from windows ----
-    /// A window said what it shows now ([`publish`]).
-    Told(u64),
-    Closed(u64),
-    /// A folder, in its window (brought forward, or opened); `from`: the
-    /// folder of the window it was opened in, where its Back goes.
-    Open {
-        path: PathBuf,
-        from: Option<PathBuf>,
-    },
-    /// A folder, in folder window `win` (it was opened there: a link found
-    /// a folder as it was opened, `fs::open_files`); in a window of its
-    /// own if that one's gone.
-    GoIn {
-        win: u64,
-        path: PathBuf,
-    },
-    /// Another window, always: on a folder, shown this way (None: as
-    /// Preferences has it).
-    NewWindow(PathBuf, Option<ViewMode>),
-    /// Show a path: a folder opens (`.1`: its parent does, with it
-    /// selected); anything else is selected in its folder's window.
-    Reveal(PathBuf, bool),
     /// A remote `rex://HOST/PATH` was stat'ed off the looper for Reveal.
     RemoteRevealed {
         orig: PathBuf,
@@ -122,51 +92,12 @@ pub enum ToHub {
         old: PathBuf,
         result: Result<PathBuf, String>,
     },
-    /// View ▸ Show Navigator toggled in a window.
-    ToggleNavigator,
-    GetInfo(Vec<Entry>),
-    Find,
-    /// Go to File or Folder, asked in a window on this folder.
-    GoTo(PathBuf),
-    /// A name edited in place, taken (`win`: the folder window it was
-    /// edited in, which selects it under its new name).
-    Rename {
-        win: Option<u64>,
-        path: PathBuf,
-        name: String,
-    },
-    /// A file operation, run in the background.
-    Job {
-        kind: ops::Kind,
-        sources: Vec<PathBuf>,
-        dest: Option<PathBuf>,
-        origin: Option<u64>,
-    },
-    /// A clipboard paste or content drop into a remote `rex://` folder, run as
-    /// a tracked background job with live progress and Stop support (zero UI copy).
-    RemoteSave {
-        dir: PathBuf,
-        save: PendingRemoteSave,
-        origin: Option<u64>,
-    },
     /// A step done there and then (a new folder, a paste, icons placed).
     Done(String, undo::Change),
-    /// Edit ▸ Undo (false) or Redo, asked in a window.
-    UndoRedo(bool, Option<u64>),
-    /// Show Hidden Files, on or off (every window).
-    Hidden,
-    ReloadAll,
-    /// Space / ⌘Y in a window: its selection in Quick Look, or Quick
-    /// Look closed.
-    QuickLook(u64),
-    /// This item of a window's, in Quick Look (it stepped there).
-    Look(u64, Entry),
     /// Quick Look's arrows: its window's selection a step on.
     LookStep(isize),
     LookClosed,
     StopJob(u64),
-    /// An archive, looked into in a window of its own (`archive_win.rs`).
-    OpenArchive(PathBuf),
     /// Compress or Extract (`archives.rs`): `targets`, a name chosen for
     /// the archive; `password`, an archive's.
     ArchiveJob {
@@ -179,21 +110,32 @@ pub enum ToHub {
         /// Keep the password in Passwords once the job has worked.
         keep: bool,
     },
-    /// Something to tell the person, from a worker.
-    Said(String),
     /// A window to another display has its copy there: it goes here.
     Gone(u64),
-    Quit,
+    /// What a folder window (or what it shares with the app) asks.
+    Asked(FolderAsk),
 }
 
-pub fn to_hub(message: ToHub) {
+pub fn to_hub(message: impl Into<ToHub>) {
+    // (A `ToHub`, always: the looper takes nothing else.)
+    let message: ToHub = message.into();
     olo_kit::proxy().send(message);
 }
 
-/// What Paste takes from the clipboard, best first: files (as file
-/// managers copy them), a picture, text.
-pub const PASTEABLE: &[&str] =
-    &[olo_kit_base::clipboard::FILES[0], olo_kit_base::clipboard::FILES[1], "image/png", "image/jpeg", "image/webp", "image/gif", "image/", "text/plain;charset=utf-8", "text/plain", "UTF8_STRING"];
+impl From<FolderAsk> for ToHub {
+    fn from(ask: FolderAsk) -> ToHub {
+        ToHub::Asked(ask)
+    }
+}
+
+/// The file operations running (Tracker Status shows them; an upgrade
+/// waits for them).
+static JOBS: Mutex<Vec<Arc<ops::Job>>> = Mutex::new(Vec::new());
+
+/// The file operations running.
+pub fn jobs() -> Vec<Arc<ops::Job>> {
+    JOBS.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
 
 /// Jobs that finish sooner than this never show the status window.
 const STATUS_DELAY: Duration = Duration::from_millis(400);
@@ -210,495 +152,6 @@ fn notify_after() -> Duration {
         return Duration::from_millis(ms);
     }
     NOTIFY_AFTER
-}
-
-/// Whether Paste would find something to take.
-pub fn can_paste() -> bool {
-    let types = olo_kit::clipboard::types();
-    PASTEABLE.iter().any(|w| types.iter().any(|t| if w.ends_with('/') { t.starts_with(w) } else { t == w }))
-}
-
-// ---- what the windows and the app share -------------------------------------
-
-/// What a window shows, as the app knows it (the window says, when it
-/// changes: [`publish`]): its folders (watched), the one item selected
-/// (Quick Look follows it), what an upgrade keeps of it.
-#[derive(Clone)]
-pub struct WinInfo {
-    pub path: PathBuf,
-    /// The window's surface (which workspace it's on).
-    pub surface: Option<u32>,
-    pub watched: Vec<PathBuf>,
-    pub selected: Option<Entry>,
-    pub folder: Option<SavedFolder>,
-    pub find: bool,
-}
-
-impl WinInfo {
-    /// Whether `other` says the same of everything the app acts on: all
-    /// but the window's size.
-    pub fn same_but_for_size(&self, other: &WinInfo) -> bool {
-        let sized = |f: &Option<SavedFolder>, size| f.clone().map(|f| SavedFolder { size, ..f });
-        let size = self.folder.as_ref().map_or((0, 0), |f| f.size);
-        self.path == other.path
-            && self.surface == other.surface
-            && self.watched == other.watched
-            && self.selected.as_ref().map(|e| &e.path) == other.selected.as_ref().map(|e| &e.path)
-            && sized(&self.folder, size) == sized(&other.folder, size)
-            && self.find == other.find
-    }
-
-    /// Whether `other` says the same.
-    pub fn same(&self, other: &WinInfo) -> bool {
-        self.path == other.path
-            && self.surface == other.surface
-            && self.watched == other.watched
-            && self.selected.as_ref().map(|e| &e.path) == other.selected.as_ref().map(|e| &e.path)
-            && self.folder == other.folder
-            && self.find == other.find
-    }
-}
-
-/// The standard folders, favourites and recent folders (the Go menu), as
-/// last read: read again on a worker when a few seconds old, so a menu
-/// never waits for the disk.
-struct PlacesCache {
-    places: Arc<places::Places>,
-    read: Option<Instant>,
-    reading: bool,
-}
-
-struct Shared {
-    /// Hidden files are listed (every window's).
-    hidden: AtomicBool,
-    /// Navigator bar shown under the menu bar (every folder window, saved in settings).
-    show_navigator: AtomicBool,
-    /// Edit ▸ Undo's and Redo's names, and whether there's a step for
-    /// each.
-    undo: Mutex<[(String, bool); 2]>,
-    places: Mutex<PlacesCache>,
-    /// The file operations running (Tracker Status shows them; an
-    /// upgrade waits for them).
-    jobs: Mutex<Vec<Arc<ops::Job>>>,
-    infos: Mutex<HashMap<u64, WinInfo>>,
-}
-
-fn shared() -> &'static Shared {
-    static SHARED: OnceLock<Shared> = OnceLock::new();
-    SHARED.get_or_init(|| Shared {
-        hidden: AtomicBool::new(false),
-        show_navigator: AtomicBool::new(true),
-        undo: Mutex::new([("Undo".into(), false), ("Redo".into(), false)]),
-        places: Mutex::new(PlacesCache { places: Arc::new(places::Places::default()), read: None, reading: false }),
-        jobs: Mutex::new(Vec::new()),
-        infos: Mutex::new(HashMap::new()),
-    })
-}
-
-/// Whether folder windows show the Navigator bar under the menu bar.
-pub fn show_navigator() -> bool {
-    shared().show_navigator.load(Ordering::Relaxed)
-}
-
-/// A window says what it shows now.
-pub fn publish(id: u64, info: WinInfo) {
-    shared().infos.lock().unwrap_or_else(|e| e.into_inner()).insert(id, info);
-    to_hub(ToHub::Told(id));
-}
-
-/// [`publish`], of something the app only keeps (the window's size, for
-/// an upgrade to bring back): kept, and the app's looper not woken for
-/// it. A window resized live said its size sixty times a second, and
-/// each had the app work out every window's watches again.
-pub fn keep(id: u64, info: WinInfo) {
-    shared().infos.lock().unwrap_or_else(|e| e.into_inner()).insert(id, info);
-}
-
-fn info_of(id: u64) -> Option<WinInfo> {
-    shared().infos.lock().unwrap_or_else(|e| e.into_inner()).get(&id).cloned()
-}
-
-/// Edit ▸ Undo's and Redo's names, and whether there's a step for each.
-pub fn undo_names() -> [(String, bool); 2] {
-    shared().undo.lock().unwrap_or_else(|e| e.into_inner()).clone()
-}
-
-/// The file operations running.
-pub fn jobs() -> Vec<Arc<ops::Job>> {
-    shared().jobs.lock().unwrap_or_else(|e| e.into_inner()).clone()
-}
-
-pub fn places() -> Arc<places::Places> {
-    let mut c = shared().places.lock().unwrap_or_else(|e| e.into_inner());
-    let stale = c.read.is_none_or(|t| t.elapsed() > Duration::from_secs(3)) && !c.reading;
-    if stale {
-        c.reading = true;
-        std::thread::spawn(|| {
-            let mut p = places::load();
-            // Only folders that are there.
-            p.favorites.retain(|d| d.is_dir());
-            p.recent.retain(|d| d.is_dir());
-            let mut c = shared().places.lock().unwrap_or_else(|e| e.into_inner());
-            let changed = *c.places != p;
-            *c = PlacesCache { places: Arc::new(p), read: Some(Instant::now()), reading: false };
-            drop(c);
-            if changed {
-                to_hub(ToHub::Refresh);
-            }
-        });
-    }
-    c.places.clone()
-}
-
-/// The places were changed here (a favourite added): read again.
-pub fn places_changed() {
-    shared().places.lock().unwrap_or_else(|e| e.into_inner()).read = None;
-    to_hub(ToHub::Refresh);
-}
-
-/// Copies `clip` (each form's type and data) to the clipboard.
-pub fn copy_clip(clip: olo_kit_base::clipboard::Clip) {
-    let entries = clip.into_iter().map(|(mime, bytes)| ClipboardEntry::Data(ClipboardData { mime, bytes })).collect();
-    olo_kit::clipboard::write(ClipboardItem::from_entries(entries));
-}
-
-/// Open With ▸ an app (`open-with:ID`; Always: and make it the kind's,
-/// `always-open-with:ID`), or Other… (`open-with-other`: a window to
-/// choose any app).
-pub fn open_with(cmd: &str, entries: &[Entry]) {
-    let Some(kind) = folder::open_with_kind(entries) else { return };
-    let (cmd, entries) = (cmd.to_owned(), entries.to_vec());
-    // The links looked at as they are now, on a thread (as Open does): a
-    // link that can't be opened has nothing for the app to open, and is
-    // said, with any others, once; the rest are opened all the same.
-    std::thread::spawn(move || {
-        let (fine, unopened) = fs::reachable(entries);
-        if let Some(why) = fs::cannot_open_text(&unopened) {
-            fs::cannot_open(why);
-        }
-        if !fine.is_empty() {
-            olo_kit::open_with::run(&cmd, kind, fine.into_iter().map(|e| e.path).collect());
-        }
-    });
-}
-
-/// Empty Trash, asked over the window it was chosen in (`origin`: what it
-/// couldn't remove is said over that window too).
-pub fn confirm_empty_trash(cx: &mut WindowCx, origin: u64) {
-    let _ = open_alert(cx, "Empty Trash", "trash-full", "Are you sure you want to permanently remove all items from the Trash?", &["Cancel", "Empty Trash"], move |choice, _| {
-        if *choice == Some(1) {
-            to_hub(ToHub::Job { kind: ops::Kind::EmptyTrash, sources: Vec::new(), dest: None, origin: Some(origin) });
-        }
-    });
-}
-
-/// The buttons of the alert that says what an emptying left: OK, and
-/// before it Show Folder where something couldn't be put back (the folder
-/// it is in, which the Trash doesn't show).
-fn leftovers_buttons(left: &ops::Leftovers) -> &'static [&'static str] {
-    if left.show.is_some() { &["Show Folder", "OK"] } else { &["OK"] }
-}
-
-/// What an emptying couldn't remove (or a move couldn't let go of), said
-/// where the person is looking: a warning alert over the window it was
-/// chosen in. (It was a
-/// notification: from the app in front that is filed as read, with no
-/// banner, so nobody saw it — QA 028.)
-pub fn say_leftovers(cx: &mut WindowCx, left: ops::Leftovers) {
-    let show = left.show.clone();
-    let _ = open_alert(cx, left.title, "warning", &left.message, leftovers_buttons(&left), move |choice, _| {
-        if let (Some(0), Some(dir)) = (choice, &show) {
-            to_hub(ToHub::Open { path: dir.clone(), from: None });
-        }
-    });
-}
-
-/// [`say_leftovers`] where the window it was chosen in is gone: the
-/// program's own alert.
-fn say_leftovers_alone(left: ops::Leftovers) {
-    let show = left.show.clone();
-    let _ = open_app_alert(left.title, "warning", &left.message, leftovers_buttons(&left), move |choice| {
-        if let (Some(0), Some(dir)) = (choice, &show) {
-            to_hub(ToHub::Open { path: dir.clone(), from: None });
-        }
-    });
-}
-
-/// An item's new state on disk (Some(None): gone) by its folder's
-/// changes; None if they don't touch it.
-pub fn now_on_disk(changes: &[watch::Change], path: &Path) -> Option<Option<Entry>> {
-    changes.iter().find_map(|c| match c {
-        watch::Change::Item { path: p, entry, .. } if p == path => Some(entry.clone()),
-        watch::Change::Rescan(d) if path.parent() == Some(d.as_path()) => Some(fs::entry(path)),
-        _ => None,
-    })
-}
-
-fn clipping_file_name(text: &str) -> String {
-    // Bound word/character scanning strictly to the characters the filename can
-    // actually use (40 chars across up to 6 words) so a single multi-MB word
-    // never allocates a multi-MB intermediate string.
-    let mut name = String::with_capacity(48);
-    let mut words = 0usize;
-    let mut in_word = false;
-    let mut count = 0usize;
-    for ch in text.chars() {
-        if ch.is_whitespace() {
-            if in_word {
-                in_word = false;
-                if words >= 6 {
-                    break;
-                }
-            }
-            continue;
-        }
-        if !in_word {
-            if words > 0 {
-                if count >= 40 {
-                    break;
-                }
-                name.push(' ');
-                count += 1;
-            }
-            words += 1;
-            in_word = true;
-        }
-        if ch != '/' && !ch.is_control() {
-            if count >= 40 {
-                break;
-            }
-            name.push(ch);
-            count += 1;
-        }
-    }
-    let trimmed = name.trim_matches(['.', ' ']);
-    let base = if trimmed.is_empty() { "Clipping" } else { trimmed };
-    format!("{base} clipping.txt")
-}
-
-fn link_clipping_file_name(url: &str, title: &str) -> String {
-    let site = url.split_once("://").map_or(url, |(_, r)| r).split(['/', '?', '#']).next().unwrap_or("").trim_start_matches("www.");
-    let words = if title.trim().is_empty() || title.trim() == url { site } else { title };
-    let mut name: String = words.chars().filter(|c| *c != '/' && !c.is_control()).take(40).collect();
-    name = name.trim_matches(['.', ' ']).to_owned();
-    if name.is_empty() {
-        name = "Link".into();
-    }
-    olo_kit::tr!("{} link clipping.txt", name)
-}
-
-/// Owned payload handed off from UI paste/drop to the background
-/// `tracker-paste` worker without scanning or copying large buffers on the UI
-/// looper.
-pub enum PendingRemoteSave {
-    /// Already-named binary payload (e.g. `image/*` or `named_file`).
-    Exact { name: String, data: Vec<u8> },
-    /// Raw text clipping bytes (UTF-8 normalization, blank check, and exact
-    /// filename generation run on the worker thread; `preview_name` is derived
-    /// from at most the first 4 KiB on the UI thread).
-    Text { preview_name: String, data: Vec<u8> },
-    /// Raw `text/x-moz-url` bytes (decoded on the worker thread).
-    MozUrl { preview_name: String, data: Vec<u8> },
-}
-
-impl PendingRemoteSave {
-    fn preview_name(&self) -> &str {
-        match self {
-            Self::Exact { name, .. } => name,
-            Self::Text { preview_name, .. } | Self::MozUrl { preview_name, .. } => preview_name,
-        }
-    }
-
-    fn raw_len(&self) -> usize {
-        match self {
-            Self::Exact { data, .. } | Self::Text { data, .. } | Self::MozUrl { data, .. } => data.len(),
-        }
-    }
-
-    /// Resolve final `(filename, bytes)` on the worker thread, returning `None`
-    /// for whitespace-only text clippings.
-    fn materialize(self) -> Option<(String, Vec<u8>)> {
-        match self {
-            Self::Exact { name, data } => Some((name, data)),
-            Self::MozUrl { data, .. } => {
-                if let Some((url, title)) = olo_kit_base::files::moz_url(&data) {
-                    return Some((link_clipping_file_name(&url, &title), format!("{url}\n").into_bytes()));
-                }
-                Self::Text { preview_name: String::new(), data }.materialize()
-            }
-            Self::Text { data, .. } => match String::from_utf8(data) {
-                Ok(text) => (!text.trim().is_empty()).then(|| (clipping_file_name(&text), text.into_bytes())),
-                Err(err) => {
-                    let text = String::from_utf8_lossy(err.as_bytes()).into_owned();
-                    (!text.trim().is_empty()).then(|| (clipping_file_name(&text), text.into_bytes()))
-                }
-            },
-        }
-    }
-}
-
-fn bounded_text_preview_name(data: &[u8]) -> String {
-    let prefix = &data[..data.len().min(4096)];
-    let sample = String::from_utf8_lossy(prefix);
-    clipping_file_name(&sample)
-}
-
-/// Prepare a clipboard paste for a remote `rex://` folder without scanning or
-/// copying the owned `data` buffer on the UI thread.
-pub fn prepare_remote_paste(mime: &str, data: Vec<u8>) -> Option<PendingRemoteSave> {
-    if let Some(kind) = mime.strip_prefix("image/") {
-        let ext = match kind.trim_start_matches("x-") {
-            "jpeg" | "jpg" | "pjpeg" => "jpg",
-            "svg+xml" => "svg",
-            "vnd.microsoft.icon" | "icon" => "ico",
-            other => other,
-        };
-        let ext: String = ext.chars().filter(|c| c.is_ascii_alphanumeric()).take(8).collect();
-        let file_name = olo_kit::tr!("Pasted Picture.{}", if ext.is_empty() { "img" } else { &ext });
-        return Some(PendingRemoteSave::Exact { name: file_name, data });
-    }
-    if mime.starts_with("text/") || mime == "UTF8_STRING" {
-        if data.is_empty() {
-            return None;
-        }
-        let preview_name = bounded_text_preview_name(&data);
-        return Some(PendingRemoteSave::Text { preview_name, data });
-    }
-    None
-}
-
-fn prepare_remote_drop(mime: &str, data: Vec<u8>) -> Option<PendingRemoteSave> {
-    if let Some(name) = olo_kit_base::files::named_file(mime) {
-        return Some(PendingRemoteSave::Exact { name, data });
-    }
-    if data.is_empty() {
-        return None;
-    }
-    if mime == "text/x-moz-url" {
-        return Some(PendingRemoteSave::MozUrl { preview_name: "Link clipping.txt".into(), data });
-    }
-    let preview_name = bounded_text_preview_name(&data);
-    Some(PendingRemoteSave::Text { preview_name, data })
-}
-
-/// Owned version of [`dropped_into`] so folder drops move `drop.data` into a
-/// background remote save job with zero UI-thread payload copy.
-pub fn dropped_into_owned(mut drop: Dropped, paths: Vec<PathBuf>, dest: PathBuf, origin: Option<u64>, cx: &mut WindowCx) -> Result<Vec<String>, String> {
-    let wants_link = drop.types.iter().any(|t| t == olo_kit::dnd::LINK_TYPE);
-    let is_deskbar_app_link = wants_link && drop.mime == "text/uri-list" && drop.action != DragAction::Ask;
-    if !is_deskbar_app_link && (drop.mime != "text/uri-list" || paths.is_empty()) && fs::is_remote(&dest) {
-        let data = std::mem::take(&mut drop.data);
-        if let Some(save) = prepare_remote_drop(&drop.mime, data) {
-            to_hub(ToHub::RemoteSave { dir: dest, save, origin });
-        }
-        return Ok(Vec::new());
-    }
-    dropped_into(&drop, paths, dest, origin, cx)
-}
-
-/// What was dropped on folder `dest` (in window `origin`, whose `cx`
-/// this is) goes into it: files moved or copied (a job), or asked about
-/// (a menu where they fell); an application dragged out of Deskbar, a
-/// link to it; a picture, a link or text, a file of it. The links made
-/// (their names), or why it couldn't be done.
-pub fn dropped_into(drop: &Dropped, paths: Vec<PathBuf>, dest: PathBuf, origin: Option<u64>, cx: &mut WindowCx) -> Result<Vec<String>, String> {
-    let job = move |kind: ops::Kind, sources: Vec<PathBuf>, dest: PathBuf| to_hub(ToHub::Job { kind, sources, dest: Some(dest), origin });
-    let wants_link = drop.types.iter().any(|t| t == olo_kit::dnd::LINK_TYPE);
-    // An application dragged out of Deskbar: a link to it, named as
-    // the application is.
-    if wants_link && drop.mime == "text/uri-list" && drop.action != DragAction::Ask {
-        let mut names = Vec::new();
-        let mut failed = None;
-        for p in &paths {
-            match fs::app_link_into(p, &dest) {
-                Ok(to) => names.extend(to.file_name().map(|n| n.to_string_lossy().into_owned())),
-                Err(e) => {
-                    failed = Some(olo_kit::tr!("Couldn't create a link: {}", e));
-                    break;
-                }
-            }
-        }
-        to_hub(ToHub::ReloadAll);
-        return match failed {
-            Some(e) => Err(e),
-            None => Ok(names),
-        };
-    }
-    if drop.mime != "text/uri-list" || paths.is_empty() {
-        // A file offered by its contents (a picture from a web page),
-        // else text or a link: a clipping file, as BeOS made.
-        if fs::is_remote(&dest) {
-            if let Some(save) = prepare_remote_drop(&drop.mime, drop.data.clone()) {
-                to_hub(ToHub::RemoteSave { dir: dest, save, origin });
-            }
-            return Ok(Vec::new());
-        }
-        let saved = if let Some(name) = olo_kit_base::files::named_file(&drop.mime) {
-            Some(fs::save_new(&dest, &name, &drop.data))
-        } else if let Some((url, title)) = (drop.mime == "text/x-moz-url").then(|| olo_kit_base::files::moz_url(&drop.data)).flatten() {
-            Some(fs::link_clipping(&dest, &url, &title))
-        } else {
-            let text = String::from_utf8_lossy(&drop.data).into_owned();
-            (!text.trim().is_empty()).then(|| fs::clipping(&dest, &text))
-        };
-        return match saved {
-            Some(Ok(p)) => {
-                to_hub(ToHub::Done("Drop".into(), undo::Change::Made(vec![p])));
-                to_hub(ToHub::ReloadAll);
-                Ok(Vec::new())
-            }
-            Some(Err(e)) => Err(olo_kit::tr!("Couldn't save what was dropped: {}", e)),
-            None => Ok(Vec::new()),
-        };
-    }
-    // Nothing goes into itself.
-    if let Some(p) = paths.iter().find(|p| (fs::is_remote(p) || p.is_dir()) && fs::starts_with_dir(&dest, p)) {
-        let name = fs::leaf_name(p);
-        return Err(olo_kit::tr!("“{}” can't go inside itself.", name));
-    }
-    let any_remote = fs::is_remote(&dest) || paths.iter().any(|p| fs::is_remote(p));
-    match drop.action {
-        DragAction::Ask => {
-            // The menu for a secondary-button drop, where it fell.
-            let same = paths.iter().all(|p| fs::parent_of(p).as_deref() == Some(dest.as_path()));
-            let mut menu = Menu::new("").item("Move Here", "move").enabled(!same).item("Copy Here", "copy");
-            if !any_remote {
-                menu = menu.item("Create Link Here", "link");
-            }
-            let menu = menu.separator().item("Cancel", "cancel");
-            menu::context_menu(cx, menu, drop.position, move |cmd, _| {
-                let (paths, dest) = (paths.clone(), dest.clone());
-                match cmd {
-                    "move" => job(ops::Kind::Move, paths, dest),
-                    "copy" => job(ops::Kind::Copy, paths, dest),
-                    "link" if !any_remote => {
-                        let mut made = Vec::new();
-                        for p in &paths {
-                            match fs::link_into(p, &dest) {
-                                Ok(l) => made.push(l),
-                                Err(e) => {
-                                    let _ = open_app_alert("Tracker", "about", &olo_kit::tr!("Couldn't create a link: {}", e), &["OK"], |_| {});
-                                    break;
-                                }
-                            }
-                        }
-                        to_hub(ToHub::Done(if made.len() == 1 { "Create Link" } else { "Create Links" }.into(), undo::Change::Made(made)));
-                        to_hub(ToHub::ReloadAll);
-                    }
-                    _ => {}
-                }
-            });
-        }
-        DragAction::Move => {
-            // Already there: nothing to move.
-            let paths: Vec<PathBuf> = paths.into_iter().filter(|p| fs::parent_of(p).as_deref() != Some(dest.as_path())).collect();
-            if !paths.is_empty() {
-                job(ops::Kind::Move, paths, dest);
-            }
-        }
-        DragAction::Copy => job(ops::Kind::Copy, paths, dest),
-    }
-    Ok(Vec::new())
 }
 
 // ---- the app's looper ---------------------------------------------------------
@@ -788,68 +241,6 @@ struct Saved {
     desktop_selected: Vec<PathBuf>,
 }
 
-#[derive(Debug, serde::Serialize, serde::Deserialize, Clone, PartialEq)]
-pub struct SavedFolder {
-    pub path: PathBuf,
-    /// Raw Unix byte fallback when `path` is non-UTF-8.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub path_bytes: Option<Vec<u8>>,
-    /// Deepest open directory in Column View (independent of active selection),
-    /// so in-place upgrades restore open columns even when nothing is selected
-    /// inside the deepest pane. Older saved states omit this field.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub location: Option<PathBuf>,
-    /// Raw Unix byte fallback when `location` is non-UTF-8 (JSON cannot encode
-    /// arbitrary `OsStr` bytes in a `PathBuf` string).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub location_bytes: Option<Vec<u8>>,
-    pub size: (u32, u32),
-    pub view: ViewMode,
-    pub sort: (SortKey, bool),
-    /// `sort` was chosen (else Olo's own order: as before it was kept).
-    #[serde(default)]
-    pub own_sort: bool,
-    pub selected: Vec<PathBuf>,
-    /// Raw Unix byte fallback for any non-UTF-8 entries of `selected`.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub selected_bytes: Vec<Vec<u8>>,
-}
-
-impl SavedFolder {
-    /// Lossless root directory path for upgrade restoration.
-    pub fn root_path(&self) -> PathBuf {
-        #[cfg(unix)]
-        if let Some(bytes) = &self.path_bytes {
-            use std::os::unix::ffi::OsStringExt;
-            return PathBuf::from(std::ffi::OsString::from_vec(bytes.clone()));
-        }
-        self.path.clone()
-    }
-
-    /// Lossless deepest open directory for Column View restoration.
-    pub fn location_path(&self) -> Option<PathBuf> {
-        #[cfg(unix)]
-        if let Some(bytes) = &self.location_bytes {
-            use std::os::unix::ffi::OsStringExt;
-            return Some(PathBuf::from(std::ffi::OsString::from_vec(bytes.clone())));
-        }
-        self.location.clone()
-    }
-
-    /// Lossless selected paths for upgrade restoration.
-    pub fn selected_paths(&self) -> Vec<PathBuf> {
-        let mut out = self.selected.clone();
-        #[cfg(unix)]
-        {
-            use std::os::unix::ffi::OsStringExt;
-            for bytes in &self.selected_bytes {
-                out.push(PathBuf::from(std::ffi::OsString::from_vec(bytes.clone())));
-            }
-        }
-        out
-    }
-}
-
 /// What one window keeps for an upgrade (`View::save_state`).
 #[derive(serde::Serialize, serde::Deserialize)]
 pub enum SavedWindow {
@@ -857,10 +248,6 @@ pub enum SavedWindow {
     Find,
     /// The desktop: what's selected on it.
     Desktop(Vec<PathBuf>),
-}
-
-fn hidden() -> bool {
-    shared().hidden.load(Ordering::Relaxed)
 }
 
 /// Something couldn't be done: said as that, with a failure's icon (it
@@ -1423,7 +810,7 @@ impl Hub {
     }
 
     fn share_jobs(&self) {
-        *shared().jobs.lock().unwrap_or_else(|e| e.into_inner()) = self.jobs.iter().map(|(j, _)| j.clone()).collect();
+        *JOBS.lock().unwrap_or_else(|e| e.into_inner()) = self.jobs.iter().map(|(j, _)| j.clone()).collect();
     }
 
     fn job_done(&mut self, id: u64, outcome: ops::Outcome) {
@@ -1498,7 +885,7 @@ impl Hub {
             std::thread::spawn(move || {
                 for a in archives {
                     if let Err(e) = archives::keep_password(&a, &pw) {
-                        to_hub(ToHub::Said(olo_kit::tr!("The password of “{}” couldn’t be kept: {}", a.file_name().unwrap_or_default().to_string_lossy(), e)));
+                        to_hub(FolderAsk::Said(olo_kit::tr!("The password of “{}” couldn’t be kept: {}", a.file_name().unwrap_or_default().to_string_lossy(), e)));
                     }
                 }
             });
@@ -1556,7 +943,7 @@ impl Hub {
                     self.refresh();
                 }
             }
-            ToHub::Thumb | ToHub::Refresh => self.refresh(),
+            ToHub::Thumb | ToHub::Asked(FolderAsk::Refresh) => self.refresh(),
             ToHub::JobSlow(id) => {
                 if self.jobs.iter().any(|(j, _)| j.id == id) && self.status.as_ref().is_none_or(|w| !w.is_open()) {
                     self.status = Some(olo_kit::open_window(panels::status_options(), StatusWin::new));
@@ -1574,22 +961,22 @@ impl Hub {
                     self.refresh();
                 }
             }
-            ToHub::Told(id) => {
+            ToHub::Asked(FolderAsk::Told(id)) => {
                 self.sync_watches();
                 self.follow_selection(id);
             }
-            ToHub::Closed(id) => {
+            ToHub::Asked(FolderAsk::Closed(id)) => {
                 self.windows.retain(|s| s.id != id);
                 shared().infos.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
                 self.sync_watches();
             }
-            ToHub::Open { path, from } => {
+            ToHub::Asked(FolderAsk::Open { path, from }) => {
                 let id = self.open_folder(&path);
                 if let (Some(from), Some(f)) = (from, self.folder(id)) {
                     f.messenger().send(FolderMsg::CameFrom(from));
                 }
             }
-            ToHub::GoIn { win, path } => match self.folder(win) {
+            ToHub::Asked(FolderAsk::GoIn { win, path }) => match self.folder(win) {
                 Some(f) => {
                     f.messenger().send(FolderMsg::GoTo(path));
                 }
@@ -1597,11 +984,11 @@ impl Hub {
                     self.open_folder(&path);
                 }
             },
-            ToHub::NewWindow(path, view) => {
+            ToHub::Asked(FolderAsk::NewWindow(path, view)) => {
                 self.new_folder_window(path, view.unwrap_or(self.default_view), (560, 380), |_| {});
             }
-            ToHub::Reveal(path, true) => self.show_in_parent(&path),
-            ToHub::Reveal(path, false) => self.reveal(&path),
+            ToHub::Asked(FolderAsk::Reveal(path, true)) => self.show_in_parent(&path),
+            ToHub::Asked(FolderAsk::Reveal(path, false)) => self.reveal(&path),
             ToHub::RemoteRevealed { orig, in_parent, result } => self.remote_revealed(orig, in_parent, result),
             ToHub::RemoteRenamed { win, old, result } => {
                 self.reload_all();
@@ -1615,29 +1002,29 @@ impl Hub {
                     Err(e) => error(olo_kit::tr!("Couldn’t rename “{}”: {}", fs::leaf_name(&old), e)),
                 }
             }
-            ToHub::ToggleNavigator => {
+            ToHub::Asked(FolderAsk::ToggleNavigator) => {
                 let now = !shared().show_navigator.load(Ordering::Relaxed);
                 shared().show_navigator.store(now, Ordering::Relaxed);
                 olo_kit_base::settings::update(move |s| s.tracker.show_navigator = now);
                 self.refresh();
             }
-            ToHub::GetInfo(entries) => {
+            ToHub::Asked(FolderAsk::GetInfo(entries)) => {
                 for e in entries {
                     self.open_info(e);
                 }
             }
-            ToHub::Find => self.open_find(),
-            ToHub::GoTo(base) => self.open_go_to(base),
-            ToHub::Rename { win, path, name } => {
+            ToHub::Asked(FolderAsk::Find) => self.open_find(),
+            ToHub::Asked(FolderAsk::GoTo(base)) => self.open_go_to(base),
+            ToHub::Asked(FolderAsk::Rename { win, path, name }) => {
                 if let Some(new) = self.rename(win, &path, &name)
                     && let Some(f) = win.and_then(|w| self.folder(w))
                 {
                     f.messenger().send(FolderMsg::Select(vec![new]));
                 }
             }
-            ToHub::Job { kind, sources, dest, origin } => self.start_job(kind, sources, dest, origin),
-            ToHub::RemoteSave { dir, save, origin } => self.start_remote_save(dir, save, origin),
-            ToHub::OpenArchive(path) => {
+            ToHub::Asked(FolderAsk::Job { kind, sources, dest, origin }) => self.start_job(kind.into(), sources, dest, origin),
+            ToHub::Asked(FolderAsk::RemoteSave { dir, save, origin }) => self.start_remote_save(dir, save, origin),
+            ToHub::Asked(FolderAsk::OpenArchive(path)) => {
                 let options = archive_win::options(&path);
                 olo_kit::open_window(options, move |cx| archive_win::ArchiveWin::new(path, cx));
             }
@@ -1648,16 +1035,17 @@ impl Hub {
                 }
                 self.run_job_with(kind, sources, dest, targets, origin, record, password);
             }
-            ToHub::Said(message) => error(message),
+            ToHub::Asked(FolderAsk::Said(message)) => error(message),
             ToHub::Done(name, change) => self.done(&name, change),
-            ToHub::UndoRedo(redo, origin) => self.undo_redo(redo, origin),
-            ToHub::Hidden => {
+            ToHub::Asked(FolderAsk::Made(name, made)) => self.done(&name, undo::Change::Made(made)),
+            ToHub::Asked(FolderAsk::UndoRedo(redo, origin)) => self.undo_redo(redo, origin),
+            ToHub::Asked(FolderAsk::Hidden) => {
                 shared().hidden.fetch_xor(true, Ordering::Relaxed);
                 self.reload_all();
             }
-            ToHub::ReloadAll => self.reload_all(),
-            ToHub::QuickLook(source) => self.toggle_quick_look(source),
-            ToHub::Look(source, entry) => self.show_quick_look(source, entry),
+            ToHub::Asked(FolderAsk::ReloadAll) => self.reload_all(),
+            ToHub::Asked(FolderAsk::QuickLook(source)) => self.toggle_quick_look(source),
+            ToHub::Asked(FolderAsk::Look(source, entry)) => self.show_quick_look(source, entry),
             ToHub::LookStep(d) => {
                 let Some(source) = self.look.as_ref().map(|l| l.source) else { return };
                 let _ = match self.shown(source).map(|s| &s.win) {
@@ -1687,7 +1075,7 @@ impl Hub {
                     _ => false,
                 };
             }
-            ToHub::Quit => olo_kit::quit(),
+            ToHub::Asked(FolderAsk::Quit) => olo_kit::quit(),
         }
     }
 
@@ -1764,6 +1152,9 @@ fn main() {
     // for Quick Look.)
     olo_preview::kit::at_start();
     olo_preview::audio::set_identity("Tracker", "olo-tracker");
+    // (Tracker holds its folder windows, and reaches `rex://` through Rex.)
+    olo_folder_view::set_holder(holder::Tracker);
+    olo_folder_view::remote::set(holder::Rex);
     olo_kit::run(APP_ID, move |app| {
         instance::listen(APP_ID, olo_kit::proxy());
         // (What an emptying that never finished left hidden in the Trash —
@@ -1867,7 +1258,7 @@ fn main() {
         });
         olo_kit::on_move_window(move_window);
         // A file operation under way: the new version waits for it.
-        olo_kit::upgrade_waits_while(|| !shared().jobs.lock().unwrap_or_else(|e| e.into_inner()).is_empty());
+        olo_kit::upgrade_waits_while(|| !JOBS.lock().unwrap_or_else(|e| e.into_inner()).is_empty());
         let restored = olo_kit::restored_state().and_then(|s| serde_json::from_str::<Saved>(&s).ok());
         if desktop {
             hub.open_desktop(restored.as_ref().map(|s| s.desktop_selected.clone()).unwrap_or_default());

@@ -1,0 +1,10 @@
+[package]
+name = "olo-files"
+description = "The file rules Olo's file managers share, with nothing of a desktop's: the Trash, a rename that never replaces, a copy's name, progress and Stop, and the copy loop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+olo-sync.workspace = true
+libc = "0.2"

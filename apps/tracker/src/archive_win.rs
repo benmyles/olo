@@ -29,7 +29,7 @@ use olo_kit::{
 };
 use olo_kit_base::metrics as m;
 
-use crate::{ToHub, ops, to_hub, undo};
+use crate::{FolderAsk, ToHub, ops, to_hub, undo};
 
 /// One thing at the level shown.
 #[derive(Clone, Debug)]
@@ -245,7 +245,7 @@ impl ArchiveWin {
             let path = self.path.clone();
             std::thread::spawn(move || {
                 if let Err(e) = crate::archives::keep_password(&path, &pw) {
-                    to_hub(ToHub::Said(olo_kit::tr!("The password of “{}” couldn’t be kept: {}", path.file_name().unwrap_or_default().to_string_lossy(), e)));
+                    to_hub(FolderAsk::Said(olo_kit::tr!("The password of “{}” couldn’t be kept: {}", path.file_name().unwrap_or_default().to_string_lossy(), e)));
                 }
             });
         }
@@ -337,7 +337,7 @@ impl View for ArchiveWin {
                         self.keep_worked();
                         self.note = Some((olo_kit::words::count(made.len() as u64, "1 item taken out.", "{n} items taken out."), false));
                         to_hub(ToHub::Done("Extract".into(), undo::Change::Made(made)));
-                        to_hub(ToHub::ReloadAll);
+                        to_hub(FolderAsk::ReloadAll);
                     }
                     Err(e) if e.is_empty() => {
                         self.wants = Some(wrong);

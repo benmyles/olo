@@ -1,0 +1,11 @@
+[package]
+name = "olo-watch"
+description = "Follow files and folders as they change, from the kernel's events (inotify): one thread a process, nothing on a timer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+olo-sync.workspace = true
+tracing.workspace = true
+libc = "0.2"

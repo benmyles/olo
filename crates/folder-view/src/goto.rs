@@ -9,10 +9,9 @@ use std::path::{Path, PathBuf};
 use olo_kit::{Painter, WindowHandle, go_to, widgets::list::Cell};
 
 use crate::{
-    ToHub,
+    FolderAsk, ask,
     folder::name_cell,
     fs::{self, Entry},
-    to_hub,
 };
 
 pub use go_to::parse;
@@ -53,7 +52,7 @@ pub type GoToWin = go_to::GoTo<Names>;
 
 /// Opens it, for the window whose folder is `base`.
 pub fn open(base: PathBuf) -> WindowHandle<GoToWin> {
-    go_to::open::<Names>(base, String::new(), |path| to_hub(ToHub::Reveal(path, false)))
+    go_to::open::<Names>(base, String::new(), |path| ask(FolderAsk::Reveal(path, false)))
 }
 
 #[cfg(test)]

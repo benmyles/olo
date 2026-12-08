@@ -850,6 +850,21 @@ vanished.
 the kit** (`crates/kit`), documented in HACKING.md, with an example in
 `crates/kit/examples` and, if it lays things out, a lint test.
 
+**A folder's view in your app** (`olo-folder-view`, beside the kit:
+HACKING.md, "Tracker", "A folder's view"). Tracker's folder windows are
+a crate any app can hold, as BeOS's Tracker was the one file browser
+every app's file panel was made of. The view lists, selects, drags,
+edits a name in place and follows its folders by itself; it never
+changes a file or opens a window, it asks the app that holds it. Give
+it a `Holder` once, before any window (`olo_folder_view::set_holder`),
+whose `ask` takes each `FolderAsk` (open this, run this job, undo) on
+your looper and tells the view what happened, and whose other methods
+say what of yours it shows (thumbnails, marks, extra menu items; each
+none by default); and a `remote::Remote` if it is to show a remote
+host's files. Its file rules (the Trash, a copy's name, progress and
+Stop) are `olo-files'`, so a job you run says and does what Tracker's
+would.
+
 **What every app does the same way** (HACKING.md, "What every app
 does the same way"): one process an app (`instance::forward` first in
 `main`, `instance::listen` in `run`), menus with the standard items

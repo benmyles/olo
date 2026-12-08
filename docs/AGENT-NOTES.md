@@ -1014,6 +1014,29 @@ the same day:
   keep every `jato` command, `diag` too, out of the time pictures are
   taken.
 
+### A feature one app turns on is on in every app, and a crate moved out of an app (2026-12-08, ARMADA-HOST-10)
+
+- **A feature doesn't keep a crate's optional dependencies out of the
+  other apps here.** The workspace unifies features across every
+  package (`.cargo/config.toml`, `feature-unification = "workspace"`),
+  so a feature any package turns on is on in every build of that crate,
+  whoever asks: `olo-files` had Find (ripgrep's crates) behind a `find`
+  feature only Tracker turned on, and `jato check -p olo-xdg` compiled
+  `grep-searcher` and `ignore`, every app's dependency list gaining
+  them (`cargo tree -p APP` shows the same). What only some apps may
+  link goes in a crate of its own (`olo-find`, `olo-file-index`), and
+  `cargo tree -p APP -e normal` before and after shows what an app
+  gained.
+- **Moving an app's files into a crate keeps its `crate::NAME` paths
+  working**: in the new crate, a module (or a `pub(crate) mod` of
+  functions that ask the app) under the old name; in the app, `use
+  NEW_CRATE::{module, …}` at its root, which `crate::module::…` then
+  finds. Tracker's view moved with no edit to `items.rs` that way.
+- **`tools/dev/words` reads the words of `apps/*` and of named crates
+  only** (`in_code`: `crates/kit`, `crates/folder-view`): a crate whose
+  windows say words is added there, or `words gather` never sees a new
+  one of its words.
+
 ### `libc` lacks a syscall's number on one target, and a build that is allowed to fail says so only in a warning (2026-12-01)
 
 The Token Pool app carries `olo-pool-host` built for x86_64 and aarch64

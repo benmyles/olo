@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 olo-sync.workspace = true
+olo-files.workspace = true
 olo-app.workspace = true
 olo-theme.workspace = true
 png = "0.18"

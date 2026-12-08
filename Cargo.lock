@@ -7944,6 +7944,52 @@ dependencies = [
 ]
 
 [[package]]
+name = "olo-file-index"
+version = "0.1.0"
+dependencies = [
+ "ignore",
+ "olo-sync",
+ "olo-watch",
+ "tracing",
+]
+
+[[package]]
+name = "olo-files"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "olo-sync",
+]
+
+[[package]]
+name = "olo-find"
+version = "0.1.0"
+dependencies = [
+ "grep-matcher",
+ "grep-regex",
+ "grep-searcher",
+ "ignore",
+ "olo-sync",
+]
+
+[[package]]
+name = "olo-folder-view"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "olo-files",
+ "olo-kit",
+ "olo-kit-base",
+ "olo-protocol",
+ "olo-sync",
+ "olo-theme",
+ "olo-xdg",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "olo-fuzz"
 version = "0.1.0"
 dependencies = [
@@ -8211,6 +8257,7 @@ dependencies = [
  "memchr",
  "olo-protocol",
  "olo-sync",
+ "olo-watch",
  "olo-xdg",
  "serde",
  "serde_json",
@@ -8421,18 +8468,17 @@ dependencies = [
 name = "olo-palette"
 version = "0.1.0"
 dependencies = [
- "ignore",
  "jiff",
  "libc",
  "olo-ai",
  "olo-calendar",
  "olo-complete",
  "olo-crash",
+ "olo-file-index",
  "olo-keychain",
  "olo-kit",
  "olo-kit-base",
  "olo-protocol",
- "olo-sync",
  "olo-todo",
  "olo-xdg",
  "serde",
@@ -9469,16 +9515,15 @@ dependencies = [
 name = "olo-tracker"
 version = "0.1.0"
 dependencies = [
- "grep-matcher",
- "grep-regex",
- "grep-searcher",
- "ignore",
  "image",
  "libc",
  "md5",
  "olo-appimage",
  "olo-archive",
  "olo-crash",
+ "olo-files",
+ "olo-find",
+ "olo-folder-view",
  "olo-images",
  "olo-keychain",
  "olo-kit",
@@ -9598,6 +9643,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "olo-watch"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "olo-sync",
+ "tracing",
+]
+
+[[package]]
 name = "olo-weather"
 version = "0.1.0"
 dependencies = [
@@ -9654,6 +9708,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "olo-app",
+ "olo-files",
  "olo-sync",
  "olo-theme",
  "png 0.18.1",

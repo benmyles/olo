@@ -1,0 +1,15 @@
+[package]
+name = "olo-file-index"
+description = "The files under a home, for finding by name: walked once, then each folder followed by the kernel's events; the palette's index and the Armada daemon's"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# A crate of its own, not a feature of olo-files: this workspace unifies
+# features across every package (`.cargo/config.toml`), so a feature any
+# app turned on would be on in every app's build.
+[dependencies]
+olo-sync.workspace = true
+olo-watch.workspace = true
+tracing.workspace = true
+ignore = "0.4"

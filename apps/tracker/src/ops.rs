@@ -16,12 +16,11 @@
 //! crash can leave an abandoned stage (before the publish) or the whole copy
 //! at its name with some or all of the source (after it).
 
-use olo_sync::Mutex;
 use std::{
     ffi::{OsStr, OsString},
     fs::{self as sfs, File},
-    io::{self, Read, Write},
-    os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd},
+    io::{self, Write},
+    os::fd::{AsRawFd, FromRawFd, OwnedFd},
     os::unix::fs::{DirBuilderExt, MetadataExt},
     path::{Path, PathBuf},
     sync::{
@@ -54,74 +53,20 @@ pub enum Kind {
     Extract,
 }
 
-/// Counters the worker updates and the status window reads.
-#[derive(Debug, Default)]
-pub struct Progress {
-    pub total_bytes: AtomicU64,
-    pub done_bytes: AtomicU64,
-    pub total_items: AtomicU64,
-    pub done_items: AtomicU64,
-    /// Still measuring what there is to do.
-    pub counting: AtomicBool,
-    /// Name of the item being worked on.
-    pub current: Mutex<String>,
-}
+pub use olo_files::progress::{CancelWake, Progress};
 
-impl Progress {
-    /// 0–1. Each item counts as `ITEM_COST` bytes of work as well as its
-    /// size, so thousands of tiny files and one huge one both move the bar
-    /// at the pace the job actually goes.
-    pub fn fraction(&self) -> f32 {
-        const ITEM_COST: f64 = 64.0 * 1024.0;
-        let (tb, db) = (self.total_bytes.load(Ordering::Relaxed), self.done_bytes.load(Ordering::Relaxed));
-        let (ti, di) = (self.total_items.load(Ordering::Relaxed), self.done_items.load(Ordering::Relaxed));
-        let total = tb as f64 + ti as f64 * ITEM_COST;
-        if total == 0.0 || self.counting.load(Ordering::Relaxed) {
-            return 0.0;
+impl From<olo_folder_view::JobKind> for Kind {
+    fn from(kind: olo_folder_view::JobKind) -> Kind {
+        use olo_folder_view::JobKind as J;
+        match kind {
+            J::Copy => Kind::Copy,
+            J::Move => Kind::Move,
+            J::Duplicate => Kind::Duplicate,
+            J::Trash => Kind::Trash,
+            J::Restore => Kind::Restore,
+            J::EmptyTrash => Kind::EmptyTrash,
+            J::Delete => Kind::Delete,
         }
-        ((db.min(tb) as f64 + di.min(ti) as f64 * ITEM_COST) / total).min(1.0) as f32
-    }
-
-    fn set_current(&self, p: &Path) {
-        if let Ok(mut c) = self.current.lock() {
-            *c = fs::leaf_name(p);
-        }
-    }
-}
-
-/// Wakeable `eventfd` paired with [`Job::cancel`] so blocking Unix-socket waits
-/// in [`crate::rex`] observe Stop immediately with zero 200 ms polling.
-#[derive(Debug)]
-pub struct CancelWake(Option<OwnedFd>);
-
-impl Default for CancelWake {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl CancelWake {
-    pub fn new() -> Self {
-        // SAFETY: eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC) returns a fresh fd or -1.
-        let fd = unsafe { libc::eventfd(0, libc::EFD_NONBLOCK | libc::EFD_CLOEXEC) };
-        if fd < 0 {
-            Self(None)
-        } else {
-            // SAFETY: fd >= 0 is a freshly created owned descriptor.
-            Self(Some(unsafe { OwnedFd::from_raw_fd(fd) }))
-        }
-    }
-
-    pub fn wake(&self) {
-        if let Some(fd) = &self.0 {
-            let one: u64 = 1;
-            // SAFETY: writing 8 bytes to a non-blocking eventfd is thread-safe.
-            let _ = unsafe { libc::write(fd.as_raw_fd(), (&raw const one).cast::<libc::c_void>(), 8) };
-        }
-    }
-
-    pub fn raw_fd(&self) -> Option<RawFd> {
-        self.0.as_ref().map(AsRawFd::as_raw_fd)
     }
 }
 
@@ -166,16 +111,7 @@ pub struct Outcome {
     pub stayed: Option<Leftovers>,
 }
 
-/// What a job left that the person should know, though it is no failure
-/// — an emptying that couldn't remove everything, a move that happened but
-/// couldn't let go of all it came from: a warning alert's title and words
-/// (what happened in bold, over why and where), and a folder to show.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Leftovers {
-    pub title: &'static str,
-    pub message: String,
-    pub show: Option<PathBuf>,
-}
+pub use olo_folder_view::Leftovers;
 
 fn title(kind: Kind, sources: &[PathBuf], dest: Option<&Path>) -> String {
     let what = match sources {
@@ -253,10 +189,7 @@ struct Worker<'a> {
     cancel_wake: &'a CancelWake,
 }
 
-/// The error a cancelled job unwinds with.
-fn cancelled() -> io::Error {
-    io::Error::new(io::ErrorKind::Interrupted, "cancelled")
-}
+use olo_files::progress::cancelled;
 
 /// Attach the item's name to an error, for the alert.
 fn context(e: io::Error, p: &Path) -> io::Error {
@@ -343,7 +276,7 @@ impl Worker<'_> {
                 self.measure_moves(sources.iter().map(|s| (s.as_path(), dir.to_path_buf())))?;
                 for s in sources {
                     self.check()?;
-                    self.p.set_current(s);
+                    self.p.set_current(fs::leaf_name(s));
                     // (Into the folder it is in already — Cut, then Paste
                     // where it was: nothing to do, and no step for Undo. Its
                     // own name counted as taken, so it was renamed "shots 2"
@@ -364,7 +297,7 @@ impl Worker<'_> {
                 self.measure_moves(sources.iter().zip(targets).map(|(s, target)| (s.as_path(), standing(target.parent().unwrap_or(Path::new("/"))))))?;
                 for (s, target) in sources.iter().zip(targets) {
                     self.check()?;
-                    self.p.set_current(s);
+                    self.p.set_current(fs::leaf_name(s));
                     let name = |p: &Path| p.file_name().unwrap_or_default().to_string_lossy().into_owned();
                     if sfs::symlink_metadata(s).is_err() {
                         return Err(io::Error::other(olo_kit::tr!("“{}” isn't there any more", name(s))));
@@ -391,7 +324,7 @@ impl Worker<'_> {
                 self.measure_moves(sources.iter().map(|s| (s.as_path(), into.clone())))?;
                 for s in sources {
                     self.check()?;
-                    self.p.set_current(s);
+                    self.p.set_current(fs::leaf_name(s));
                     let name = s.file_name().unwrap_or_default();
                     // (A copy across volumes is staged in the Trash's own folder,
                     // out of `files` and `info`, so an Empty Trash can't retire
@@ -411,7 +344,7 @@ impl Worker<'_> {
                 self.measure_moves(sources.iter().map(|s| (s.as_path(), fs::trash_origin(s).ok().and_then(|(origin, _)| origin.parent().map(standing)).unwrap_or_else(|| s.to_path_buf()))))?;
                 for s in sources {
                     self.check()?;
-                    self.p.set_current(s);
+                    self.p.set_current(fs::leaf_name(s));
                     // (Emptied, or put back by hand, since: an undo said so.)
                     if sfs::symlink_metadata(s).is_err() {
                         return Err(io::Error::other(olo_kit::tr!("“{}” isn't in the Trash any more", s.file_name().unwrap_or_default().to_string_lossy())));
@@ -516,7 +449,7 @@ impl Worker<'_> {
     /// counted by the move).
     fn copy_as(&self, from: &Path, to: &Path, items: bool) -> io::Result<()> {
         self.check()?;
-        self.p.set_current(from);
+        self.p.set_current(fs::leaf_name(from));
         let md = sfs::symlink_metadata(from).map_err(|e| context(e, from))?;
         let r = if md.file_type().is_symlink() {
             std::os::unix::fs::symlink(sfs::read_link(from)?, to)
@@ -549,56 +482,7 @@ impl Worker<'_> {
     }
 
     fn copy_file(&self, from: &Path, to: &Path, md: &sfs::Metadata) -> io::Result<()> {
-        let src = File::open(from)?;
-        let dst = sfs::OpenOptions::new().write(true).create_new(true).open(to)?;
-        let r = self.copy_data(&src, &dst, md.len());
-        if r.is_err() {
-            drop(dst);
-            let _ = sfs::remove_file(to);
-            return r;
-        }
-        dst.set_permissions(md.permissions())?;
-        let times = sfs::FileTimes::new().set_modified(md.modified()?).set_accessed(md.accessed()?);
-        let _ = dst.set_times(times);
-        Ok(())
-    }
-
-    /// Copy contents in chunks, kernel-side when possible.
-    fn copy_data(&self, src: &File, dst: &File, len: u64) -> io::Result<()> {
-        const CHUNK: usize = 8 << 20;
-        let mut left = len;
-        let mut kernel = true;
-        let mut buf = Vec::new();
-        while left > 0 || !kernel {
-            self.check()?;
-            let n = if kernel {
-                // SAFETY: valid fds; null offsets use and advance the file positions.
-                let n = unsafe { libc::copy_file_range(src.as_raw_fd(), std::ptr::null_mut(), dst.as_raw_fd(), std::ptr::null_mut(), CHUNK, 0) };
-                if n < 0 {
-                    let e = io::Error::last_os_error();
-                    match e.raw_os_error() {
-                        // Not supported here: fall back to read/write.
-                        Some(libc::EXDEV | libc::EINVAL | libc::ENOSYS | libc::EOPNOTSUPP) if left == len => {
-                            kernel = false;
-                            buf.resize(1 << 20, 0);
-                            continue;
-                        }
-                        _ => return Err(e),
-                    }
-                }
-                n as usize
-            } else {
-                let n = (&*src).read(&mut buf)?;
-                (&*dst).write_all(&buf[..n])?;
-                n
-            };
-            if n == 0 {
-                break; // end of file (it may have shrunk meanwhile)
-            }
-            left = left.saturating_sub(n as u64);
-            self.p.done_bytes.fetch_add(n as u64, Ordering::Relaxed);
-        }
-        Ok(())
+        olo_files::copy::copy_file(from, to, md, self.p, self.cancel)
     }
 
     /// Delete `p` (recursively), counting items as it goes.
@@ -609,7 +493,7 @@ impl Worker<'_> {
     /// it.
     fn remove(&self, p: &Path, gone: &mut u64) -> io::Result<()> {
         self.check()?;
-        self.p.set_current(p);
+        self.p.set_current(fs::leaf_name(p));
         let md = sfs::symlink_metadata(p)?;
         if md.is_dir() {
             self.p.done_items.fetch_add(1, Ordering::Relaxed);
@@ -622,7 +506,7 @@ impl Worker<'_> {
             remove_tree_noting(
                 p,
                 &mut |q| {
-                    self.p.set_current(q);
+                    self.p.set_current(fs::leaf_name(q));
                     self.p.done_items.fetch_add(1, Ordering::Relaxed);
                     Ok(())
                 },
@@ -806,7 +690,7 @@ impl Worker<'_> {
                 self.p.counting.store(false, Ordering::Relaxed);
                 for s in sources {
                     self.check()?;
-                    self.p.set_current(s);
+                    self.p.set_current(fs::leaf_name(s));
                     let rp = fs::rex_path(s).ok_or_else(|| io::Error::other("not a remote path"))?;
                     crate::rex::remove(&rp).map_err(|e| context(io::Error::other(e), s))?;
                     self.p.done_items.fetch_add(1, Ordering::Relaxed);
@@ -817,7 +701,7 @@ impl Worker<'_> {
                 self.p.counting.store(false, Ordering::Relaxed);
                 for (s, target) in sources.iter().zip(targets) {
                     self.check()?;
-                    self.p.set_current(s);
+                    self.p.set_current(fs::leaf_name(s));
                     let (Some(sr), Some(tr)) = (fs::rex_path(s), fs::rex_path(target)) else {
                         return Err(io::Error::other("can’t undo across local and remote paths"));
                     };
@@ -851,7 +735,7 @@ impl Worker<'_> {
                 self.p.counting.store(false, Ordering::Relaxed);
                 for s in sources {
                     self.check()?;
-                    self.p.set_current(s);
+                    self.p.set_current(fs::leaf_name(s));
                     let dir = match dest {
                         Some(d) => d.to_owned(),
                         None => fs::parent_of(s).ok_or_else(|| io::Error::other("no destination folder"))?,
@@ -877,7 +761,7 @@ impl Worker<'_> {
                 self.p.counting.store(false, Ordering::Relaxed);
                 for s in sources {
                     self.check()?;
-                    self.p.set_current(s);
+                    self.p.set_current(fs::leaf_name(s));
                     match (fs::rex_path(s), fs::rex_path(dir)) {
                         (Some(sr), Some(dr)) if sr.host.eq_ignore_ascii_case(&dr.host) => {
                             let target = dr.join(sr.file_name());
@@ -2475,7 +2359,7 @@ mod tests {
     /// move a folder it can't write `..` in. QA 027.)
     #[test]
     fn a_read_only_folder_is_trashed_restored_and_moved_with_its_modes() {
-        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-own-ro");
+        let dir = crate::fs::testing::fresh_test_dir("olo-tracker-own-ro");
         let (work, trash) = (dir.join("Work"), dir.join("Trash"));
         let from = work.join("HomeRO");
         sfs::create_dir_all(from.join("sub")).unwrap();
@@ -2513,7 +2397,7 @@ mod tests {
     #[test]
     fn a_read_only_folder_moved_to_another_disk_leaves_nothing_behind() {
         let Some(other) = on_another_volume("olo-tracker-ro-exdev") else { return };
-        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-ro-exdev-test");
+        let dir = crate::fs::testing::fresh_test_dir("olo-tracker-ro-exdev-test");
         let from = other.join("box");
         sfs::create_dir_all(from.join("ro")).unwrap();
         sfs::write(from.join("ro/mine.txt"), b"mine").unwrap();
@@ -2662,7 +2546,7 @@ mod tests {
     #[test]
     fn a_name_that_isnt_utf8_comes_back_from_the_trash_as_it_was() {
         use std::os::unix::ffi::OsStrExt as _;
-        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-bytes");
+        let dir = crate::fs::testing::fresh_test_dir("olo-tracker-bytes");
         let (work, trash) = (dir.join("work"), dir.join("Trash"));
         sfs::create_dir_all(&work).unwrap();
         sfs::create_dir_all(&trash).unwrap();
@@ -2684,7 +2568,7 @@ mod tests {
     /// Undo. (It was renamed "shots 2", its own name counted as taken.)
     #[test]
     fn a_move_into_its_own_folder_does_nothing() {
-        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-same-folder");
+        let dir = crate::fs::testing::fresh_test_dir("olo-tracker-same-folder");
         sfs::write(dir.join("shots"), "s").unwrap();
         let o = run(Kind::Move, vec![dir.join("shots")], Some(dir.clone()));
         assert!(o.error.is_none(), "{o:?}");
@@ -2772,7 +2656,7 @@ mod tests {
     #[test]
     fn a_move_across_file_systems_counts_what_was_chosen() {
         let Some(other) = on_another_volume("olo-tracker-counts") else { return };
-        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-counts-test");
+        let dir = crate::fs::testing::fresh_test_dir("olo-tracker-counts-test");
         for (name, bytes) in [("clip", 3000), ("shots", 5000)] {
             sfs::create_dir_all(other.join(name).join("in")).unwrap();
             sfs::write(other.join(name).join("in/a.bin"), vec![1u8; bytes]).unwrap();
@@ -2798,7 +2682,7 @@ mod tests {
     #[test]
     fn hard_links_moved_to_another_disk_leave_nothing_and_say_nothing() {
         let Some(other) = on_another_volume("olo-tracker-links") else { return };
-        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-links-test");
+        let dir = crate::fs::testing::fresh_test_dir("olo-tracker-links-test");
         let from = other.join("pair");
         sfs::create_dir_all(&from).unwrap();
         sfs::write(from.join("a.bin"), b"same").unwrap();
@@ -2818,7 +2702,7 @@ mod tests {
     #[test]
     fn a_named_pipe_in_a_folder_is_copied_without_waiting_on_it() {
         use std::os::unix::{ffi::OsStrExt as _, fs::FileTypeExt as _};
-        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-fifo");
+        let dir = crate::fs::testing::fresh_test_dir("olo-tracker-fifo");
         sfs::create_dir_all(dir.join("box")).unwrap();
         sfs::create_dir_all(dir.join("into")).unwrap();
         sfs::write(dir.join("box/a.txt"), "a").unwrap();
@@ -2841,7 +2725,7 @@ mod tests {
     #[test]
     fn across_file_systems_into_a_taken_name_keeps_both() {
         let Some(other) = on_another_volume("olo-tracker-exdev") else { return };
-        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-exdev-test");
+        let dir = crate::fs::testing::fresh_test_dir("olo-tracker-exdev-test");
         let dest = dir.join("dest");
         sfs::create_dir_all(&dest).unwrap();
         sfs::create_dir_all(other.join("photos")).unwrap();
@@ -2886,7 +2770,7 @@ mod tests {
     #[test]
     fn a_copy_that_fails_leaves_no_stage_of_its_own() {
         let Some(other) = on_another_volume("olo-tracker-stage") else { return };
-        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-stage-test");
+        let dir = crate::fs::testing::fresh_test_dir("olo-tracker-stage-test");
         let dest = dir.join("dest");
         sfs::create_dir_all(&dest).unwrap();
         // (A lookalike stage, which isn't this move's: it and its file stay.)
@@ -2916,7 +2800,7 @@ mod tests {
     #[test]
     fn a_retry_publishes_the_stage_never_the_source_again() {
         let Some(other) = on_another_volume("olo-tracker-retry") else { return };
-        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-retry-test");
+        let dir = crate::fs::testing::fresh_test_dir("olo-tracker-retry-test");
         let dest = dir.join("dest");
         sfs::create_dir_all(&dest).unwrap();
         // (Two names taken where it is going.)
@@ -2966,7 +2850,7 @@ mod tests {
     #[test]
     fn one_copy_for_three_taken_names() {
         let Some(other) = on_another_volume("olo-tracker-copy-once") else { return };
-        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-copy-once-test");
+        let dir = crate::fs::testing::fresh_test_dir("olo-tracker-copy-once-test");
         let dest = dir.join("dest");
         sfs::create_dir_all(&dest).unwrap();
         for name in ["big", "big 2", "big 3"] {
@@ -3000,7 +2884,7 @@ mod tests {
             let _ = sfs::remove_dir_all(&other);
             return;
         }
-        let dir = crate::fs::tests::fresh_test_dir("olo-tracker-there-test");
+        let dir = crate::fs::testing::fresh_test_dir("olo-tracker-there-test");
         let trash = dir.join("Trash");
         sfs::create_dir_all(&trash).unwrap();
         // (A folder in one that can't be written to: it copies, and what is
@@ -3031,23 +2915,6 @@ mod tests {
         sfs::set_permissions(other.join("held"), sfs::Permissions::from_mode(0o755)).unwrap();
         sfs::remove_dir_all(&other).unwrap();
         sfs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn cancel_removes_partial_copy() {
-        let dir = std::env::temp_dir().join(format!("olo-ops-c-{}", std::process::id()));
-        let _ = sfs::remove_dir_all(&dir);
-        sfs::create_dir_all(dir.join("dst")).unwrap();
-        sfs::write(dir.join("f.bin"), vec![1u8; 1 << 20]).unwrap();
-        let (tx, rx) = mpsc::channel();
-        let job = start(1, Kind::Copy, vec![dir.join("f.bin")], Some(dir.join("dst")), Vec::new(), move |o| tx.send(o).unwrap());
-        job.cancel.store(true, Ordering::Relaxed);
-        let o = rx.recv().unwrap();
-        // Either it finished before the cancel landed, or nothing is left behind.
-        if o.cancelled {
-            assert!(!dir.join("dst/f.bin").exists());
-        }
-        let _ = sfs::remove_dir_all(&dir);
     }
 
     #[test]

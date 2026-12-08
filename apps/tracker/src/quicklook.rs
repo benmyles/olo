@@ -30,7 +30,7 @@ use olo_preview::{
 use olo_theme::mix;
 
 use crate::{
-    ToHub,
+    FolderAsk, ToHub,
     fs::{self, Entry},
     items,
     ops::CancelWake,
@@ -462,7 +462,7 @@ impl QuickLook {
     /// kind), and goes.
     fn open(&mut self, cx: &mut Cx<Self>) {
         if self.entry.is_dir {
-            to_hub(ToHub::Open { path: self.entry.path.clone(), from: None });
+            to_hub(FolderAsk::Open { path: self.entry.path.clone(), from: None });
         } else {
             fs::open(&self.entry);
         }

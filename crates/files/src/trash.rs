@@ -689,7 +689,7 @@ mod tests {
 
         /// `from` moved into this Trash, as a caller does: a rename only.
         fn trash_it(&self, from: &Path) -> io::Result<PathBuf> {
-            move_to_trash_in(&self.trash(), from, &leaf(from), from, || Ok(()), |f, t| rename_new(f, t).map_err(Moved::Nowhere))
+            move_to_trash_in(&self.trash(), from, leaf(from), from, || Ok(()), |f, t| rename_new(f, t).map_err(Moved::Nowhere))
         }
 
         /// What is in one of the Trash's folders, sorted (nothing where the

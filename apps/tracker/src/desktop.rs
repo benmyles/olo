@@ -19,11 +19,11 @@ use olo_kit::{
 use olo_kit_base::list::SelectionBand;
 
 use crate::{
-    ToHub, WinInfo,
+    FolderAsk, JobKind, ToHub, WinInfo,
     folder::mods,
     fs::{self, Entry},
     items::{self, DropTarget, ICON_CELL, ItemLayout, Look, Rename, Spring},
-    ops, to_hub, undo, watch,
+    to_hub, undo, watch,
 };
 
 /// Room left for the Deskbar in the top-right corner (its width).
@@ -470,7 +470,7 @@ impl Desktop {
     /// Opens `e`: a folder's window, a file by what opens its kind.
     fn open(&self, e: &Entry) {
         if e.is_dir {
-            to_hub(ToHub::Open { path: e.path.clone(), from: None });
+            to_hub(FolderAsk::Open { path: e.path.clone(), from: None });
         } else {
             fs::open(e);
         }
@@ -484,7 +484,7 @@ impl Desktop {
         let Some(r) = self.editing.take() else { return };
         if commit {
             let name = r.text(cx);
-            to_hub(ToHub::Rename { win: None, path: r.path, name });
+            to_hub(FolderAsk::Rename { win: None, path: r.path, name });
         }
         self.focus_after_edit = true;
         cx.invalidate();
@@ -517,7 +517,7 @@ impl Desktop {
                 self.selected.retain(|&i| self.items.get(i).is_some_and(|it| it.entry.path.parent() == Some(dir.as_path())));
                 let paths = self.movable();
                 if !paths.is_empty() {
-                    to_hub(ToHub::Job { kind: ops::Kind::Trash, sources: paths, dest: None, origin: Some(self.id) });
+                    to_hub(FolderAsk::Job { kind: JobKind::Trash, sources: paths, dest: None, origin: Some(self.id) });
                 }
             }
             "rename" => {
@@ -541,16 +541,16 @@ impl Desktop {
                 }
             }
             "empty-trash" => crate::confirm_empty_trash(cx, self.id),
-            "undo" => to_hub(ToHub::UndoRedo(false, Some(self.id))),
-            "redo" => to_hub(ToHub::UndoRedo(true, Some(self.id))),
+            "undo" => to_hub(FolderAsk::UndoRedo(false, Some(self.id))),
+            "redo" => to_hub(FolderAsk::UndoRedo(true, Some(self.id))),
             "terminal" => fs::open_in_terminal(&desktop_dir()),
             "rex" => fs::open_in_rex(&desktop_dir()),
             // From the desktop: a window on Home.
-            "new" => to_hub(ToHub::NewWindow(fs::home(), None)),
+            "new" => to_hub(FolderAsk::NewWindow(fs::home(), None)),
             "backgrounds" => {
                 let _ = olo_xdg::spawn_detached("olo-preferences backgrounds");
             }
-            "info" => to_hub(ToHub::GetInfo(self.selected_entries())),
+            "info" => to_hub(FolderAsk::GetInfo(self.selected_entries())),
             "older-versions" => {
                 if let Some(e) = self.selected_entries().first() {
                     crate::backups::older_versions(&e.path);
@@ -863,7 +863,7 @@ impl View for Desktop {
         if self.spring.rest(spring_to.as_deref()) {
             cx.after_do(items::SPRING + Duration::from_millis(10), |d, _| {
                 if let Some(dir) = d.spring.due() {
-                    to_hub(ToHub::Open { path: dir, from: None });
+                    to_hub(FolderAsk::Open { path: dir, from: None });
                 }
             });
         }
@@ -882,7 +882,7 @@ impl View for Desktop {
                 let trash = fs::trash_files();
                 let paths: Vec<PathBuf> = paths.into_iter().filter(|p| !p.starts_with(&trash)).collect();
                 if !paths.is_empty() {
-                    to_hub(ToHub::Job { kind: ops::Kind::Trash, sources: paths, dest: None, origin: Some(self.id) });
+                    to_hub(FolderAsk::Job { kind: JobKind::Trash, sources: paths, dest: None, origin: Some(self.id) });
                 }
                 return;
             }

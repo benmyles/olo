@@ -1,0 +1,193 @@
+//! The app that holds folder views: what a view asks of it ([`FolderAsk`],
+//! on the app's looper: opening windows, every job that changes files,
+//! Undo, Quick Look…), and what it shows of an item that isn't the view's
+//! own (a thumbnail, a backup's mark, an archive's commands, an AppImage's
+//! icon), each nothing where the app has none. Given once as the app
+//! starts ([`set_holder`]): Tracker's sends each ask to its hub.
+
+use std::{
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
+
+use olo_kit::Menu;
+
+use crate::{PendingRemoteSave, SavedFolder, ViewMode, fs::Entry, thumbs};
+
+/// A file job a view asks for (the app runs it on a worker, with progress
+/// and Stop).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobKind {
+    Copy,
+    Move,
+    Duplicate,
+    Trash,
+    /// Put items in the Trash back where they came from.
+    Restore,
+    EmptyTrash,
+    /// Permanently delete remote items (confirmed first).
+    Delete,
+}
+
+/// What a folder view (or what it shares with the app) asks of the app.
+pub enum FolderAsk {
+    /// A window said what it shows now ([`crate::publish`]).
+    Told(u64),
+    Closed(u64),
+    /// A folder, in its window (brought forward, or opened); `from`: the
+    /// folder of the window it was opened in, where its Back goes.
+    Open { path: PathBuf, from: Option<PathBuf> },
+    /// A folder, in folder window `win` (it was opened there: a link found
+    /// a folder as it was opened, `fs::open_files`); in a window of its
+    /// own if that one's gone.
+    GoIn { win: u64, path: PathBuf },
+    /// Another window, always: on a folder, shown this way (None: as
+    /// Preferences has it).
+    NewWindow(PathBuf, Option<ViewMode>),
+    /// Show a path: a folder opens (`.1`: its parent does, with it
+    /// selected); anything else is selected in its folder's window.
+    Reveal(PathBuf, bool),
+    /// View ▸ Show Navigator toggled in a window.
+    ToggleNavigator,
+    GetInfo(Vec<Entry>),
+    Find,
+    /// Go to File or Folder, asked in a window on this folder.
+    GoTo(PathBuf),
+    /// A name edited in place, taken (`win`: the folder window it was
+    /// edited in, which selects it under its new name).
+    Rename { win: Option<u64>, path: PathBuf, name: String },
+    /// A file operation, run in the background.
+    Job { kind: JobKind, sources: Vec<PathBuf>, dest: Option<PathBuf>, origin: Option<u64> },
+    /// A clipboard paste or content drop into a remote `rex://` folder, run as
+    /// a tracked background job with live progress and Stop support (zero UI copy).
+    RemoteSave { dir: PathBuf, save: PendingRemoteSave, origin: Option<u64> },
+    /// Made there and then (a new folder, a paste, links), under this name
+    /// for Undo.
+    Made(String, Vec<PathBuf>),
+    /// Edit ▸ Undo (false) or Redo, asked in a window.
+    UndoRedo(bool, Option<u64>),
+    /// Show Hidden Files, on or off (every window).
+    Hidden,
+    ReloadAll,
+    /// Something every window shows changed (the places): shown again.
+    Refresh,
+    /// Space / ⌘Y in a window: its selection in Quick Look, or Quick
+    /// Look closed.
+    QuickLook(u64),
+    /// This item of a window's, in Quick Look (it stepped there).
+    Look(u64, Entry),
+    /// An archive, looked into in a window of its own.
+    OpenArchive(PathBuf),
+    /// Something to tell the person, from a worker.
+    Said(String),
+    Quit,
+}
+
+/// The app that holds folder views.
+pub trait Holder: Send + Sync + 'static {
+    /// Takes what a view asks, on the app's looper.
+    fn ask(&self, ask: FolderAsk);
+    /// A folder window's state for an upgrade, as the app keeps its windows'
+    /// (`View::save_state`).
+    fn saved(&self, folder: SavedFolder) -> Option<String>;
+    /// The file at `path` made small ([`thumbs::of`]).
+    fn thumb(&self, _path: &Path, _of: thumbs::Of, _px: u32, _scale: f32) -> Option<thumbs::Thumb> {
+        None
+    }
+    /// How many thumbnails have been made ([`thumbs::made`]).
+    fn thumbs_made(&self) -> u64 {
+        0
+    }
+    /// Whether backups are on (DiskBackup's marks shown).
+    fn backups_on(&self) -> bool {
+        false
+    }
+    /// Whether the file at `path` is backed up as it is now.
+    fn backed_up(&self, _path: &Path) -> bool {
+        false
+    }
+    /// Older versions of `path` shown (File ▸ Older Versions…).
+    fn older_versions(&self, _path: &Path) {}
+    /// The archive commands for what's selected, added to `menu`.
+    fn archive_items(&self, menu: Menu, _entries: &[Entry]) -> Menu {
+        menu
+    }
+    /// An archive command chosen: whether it was one.
+    fn archive_command(&self, _command: &str, _selected: Vec<PathBuf>, _dir: PathBuf, _origin: u64) -> bool {
+        false
+    }
+    /// An item's own icon, where it carries one (an AppImage's).
+    fn app_icon(&self, _entry: &Entry) -> Option<&'static str> {
+        None
+    }
+}
+
+/// Before an app gives its own (and in tests): asks go nowhere.
+struct Nobody;
+
+impl Holder for Nobody {
+    fn ask(&self, _: FolderAsk) {}
+
+    fn saved(&self, _: SavedFolder) -> Option<String> {
+        None
+    }
+}
+
+static HOLDER: OnceLock<Box<dyn Holder>> = OnceLock::new();
+
+/// The app holding the views, given once as it starts.
+pub fn set_holder(holder: impl Holder) {
+    let _ = HOLDER.set(Box::new(holder));
+}
+
+/// The app holding the views (one whose asks go nowhere, before one is
+/// given).
+pub fn holder() -> &'static dyn Holder {
+    HOLDER.get().map_or(&Nobody, |h| &**h)
+}
+
+/// Asks the app ([`Holder::ask`]).
+pub fn ask(ask: FolderAsk) {
+    holder().ask(ask);
+}
+
+/// What of the app's the views show, by the names they had in Tracker.
+pub(crate) mod backups {
+    use std::path::Path;
+
+    pub fn on() -> bool {
+        super::holder().backups_on()
+    }
+
+    pub fn backed_up(path: &Path) -> bool {
+        super::holder().backed_up(path)
+    }
+
+    pub fn older_versions(path: &Path) {
+        super::holder().older_versions(path);
+    }
+}
+
+pub(crate) mod archives {
+    use std::path::PathBuf;
+
+    use olo_kit::Menu;
+
+    use crate::fs::Entry;
+
+    pub fn menu_items(menu: Menu, entries: &[Entry]) -> Menu {
+        super::holder().archive_items(menu, entries)
+    }
+
+    pub fn command(command: &str, selected: Vec<PathBuf>, dir: PathBuf, origin: u64) -> bool {
+        super::holder().archive_command(command, selected, dir, origin)
+    }
+}
+
+pub(crate) mod appimages {
+    use crate::fs::Entry;
+
+    pub fn icon(e: &Entry) -> Option<&'static str> {
+        super::holder().app_icon(e)
+    }
+}

@@ -21,10 +21,10 @@ use olo_protocol::TrackerSettings;
 use olo_theme::mix;
 
 use crate::{
-    ToHub,
+    FolderAsk, ask,
     folder::{FolderMsg, FolderWin, mods, plain_extra},
     fs::{self, Entry, Kind},
-    items, to_hub,
+    items,
 };
 
 /// Width of the preview after the last column.
@@ -172,7 +172,7 @@ impl FolderWin {
             self.cols.sizing = None;
             if crate::widths::set(&dir, None, true) {
                 cx.invalidate();
-                to_hub(ToHub::Refresh);
+                ask(FolderAsk::Refresh);
             }
         } else {
             self.cols.sizing = Some((k, e.position.x, self.col_w(k), dir));
@@ -189,7 +189,7 @@ impl FolderWin {
         }
         if crate::widths::set(&dir, Some(dragged_width(here, f32::from(e.position.x - from))), false) {
             cx.invalidate();
-            to_hub(ToHub::Refresh);
+            ask(FolderAsk::Refresh);
         }
     }
 

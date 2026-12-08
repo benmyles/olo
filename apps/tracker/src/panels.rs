@@ -25,7 +25,7 @@ use olo_kit::{
 use olo_kit_base::metrics as m;
 
 use crate::{
-    FIND_FOLLOWS, ToHub, WinInfo, find,
+    FIND_FOLLOWS, FolderAsk, ToHub, WinInfo, find,
     folder::{self, name_cell},
     fs::{self, Entry},
     items, ops, to_hub, watch,
@@ -156,7 +156,7 @@ impl View for InfoWin {
     }
 
     fn window_closing(&mut self, _: &mut Cx<Self>) {
-        to_hub(ToHub::Closed(self.id));
+        to_hub(FolderAsk::Closed(self.id));
     }
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
@@ -238,7 +238,7 @@ impl View for InfoWin {
 /// What a Find window is told.
 pub enum FindMsg {
     /// Results came (of search `.0`): the last, with `.2`.
-    Found(u64, Vec<find::Hit>, bool),
+    Found(u64, Vec<find::Hit<Entry>>, bool),
     /// Changes seen on disk.
     Changed(Arc<Vec<watch::Change>>),
     /// Quick Look's arrows: the selection a step on.
@@ -254,7 +254,7 @@ pub struct FindWin {
     /// Index into `find::Mode::LABELS`.
     mode: usize,
     everything: bool,
-    pub results: Vec<find::Hit>,
+    pub results: Vec<find::Hit<Entry>>,
     /// The mode the current results were found with.
     shown_mode: find::Mode,
     pub list: ListModel,
@@ -353,7 +353,7 @@ impl FindWin {
         self.shown_mode = find::Mode::from_index(self.mode);
         let query = find::Query { root: if self.root == 0 { fs::home() } else { PathBuf::from("/") }, text, mode: self.shown_mode, everything: self.everything };
         let (to, generation) = (cx.messenger(), self.generation);
-        find::spawn(query, self.cancel.clone(), self.progress.clone(), move |hits, done| {
+        find::spawn(query, self.cancel.clone(), self.progress.clone(), fs::entry, move |hits, done| {
             to.send(FindMsg::Found(generation, hits, done));
         });
         cx.invalidate();
@@ -373,7 +373,7 @@ impl FindWin {
     }
 
     /// Results came: `done` once the search is over.
-    pub fn found(&mut self, generation: u64, hits: Vec<find::Hit>, done: bool, cx: &mut Cx<Self>) {
+    pub fn found(&mut self, generation: u64, hits: Vec<find::Hit<Entry>>, done: bool, cx: &mut Cx<Self>) {
         if generation != self.generation {
             return;
         }
@@ -410,10 +410,10 @@ impl FindWin {
     fn run(&mut self, cmd: &str, _: &mut Cx<Self>) {
         let Some(e) = self.selected() else { return };
         match cmd {
-            "open" if e.is_dir => to_hub(ToHub::Open { path: e.path, from: None }),
+            "open" if e.is_dir => to_hub(FolderAsk::Open { path: e.path, from: None }),
             "open" => fs::open(&e),
-            "parent" => to_hub(ToHub::Reveal(e.path, true)),
-            "quick-look" => to_hub(ToHub::QuickLook(self.id)),
+            "parent" => to_hub(FolderAsk::Reveal(e.path, true)),
+            "quick-look" => to_hub(FolderAsk::QuickLook(self.id)),
             _ => {}
         }
     }
@@ -465,7 +465,7 @@ impl View for FindWin {
             FindMsg::Changed(changes) => self.changed(|path| crate::now_on_disk(&changes, path), cx),
             FindMsg::Step(d) => {
                 if let Some(e) = self.step_selection(d, cx) {
-                    to_hub(ToHub::Look(self.id, e));
+                    to_hub(FolderAsk::Look(self.id, e));
                 }
                 cx.invalidate();
             }
@@ -480,7 +480,7 @@ impl View for FindWin {
 
     fn window_closing(&mut self, _: &mut Cx<Self>) {
         self.cancel.store(true, Ordering::Relaxed);
-        to_hub(ToHub::Closed(self.id));
+        to_hub(FolderAsk::Closed(self.id));
     }
 
     fn save_state(&mut self, _: &mut Cx<Self>) -> Option<String> {

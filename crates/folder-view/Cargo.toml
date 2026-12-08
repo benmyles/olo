@@ -1,0 +1,23 @@
+[package]
+name = "olo-folder-view"
+description = "A folder's view as Tracker shows one (icons, list, columns, the Navigator), for any app that holds one: Tracker's windows, the Armada app's file manager"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# What other crates' tests make their test folders with (`fs::tests`).
+testing = []
+
+[dependencies]
+olo-files.workspace = true
+olo-kit.workspace = true
+olo-kit-base.workspace = true
+olo-protocol.workspace = true
+olo-sync.workspace = true
+olo-theme.workspace = true
+olo-xdg.workspace = true
+libc = "0.2"
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true

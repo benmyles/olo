@@ -12,7 +12,10 @@ use std::{
 pub mod apps;
 pub mod desktop_entry;
 pub mod electron;
-pub mod file;
+/// The rename that never replaces and the Trash: `olo-files`' (the file
+/// rules Tracker, the Armada daemon and the rest share, with nothing of a
+/// desktop's), here where they always were.
+pub use olo_files::{file, trash};
 pub mod legacy;
 pub mod locale;
 pub mod mime;
@@ -24,7 +27,6 @@ pub mod session;
 pub mod settings;
 pub mod svg;
 pub mod themes;
-pub mod trash;
 pub mod wallpapers;
 
 /// The device-pixel sizes Olo's icons are given to other programs at

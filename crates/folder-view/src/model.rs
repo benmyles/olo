@@ -143,14 +143,14 @@ impl FolderWin {
         let counter = if pane.is_none() { counter } else { Arc::default() };
         std::thread::spawn(move || {
             let (result, free_bytes, host_state, resolved, fetch_local_space) = if let Some(rex) = fs::rex_path(&path) {
-                match crate::rex::list(&rex, hidden) {
+                match crate::remote::list(&rex, hidden) {
                     Ok(res) => {
                         counter.fetch_add(res.entries.len() as u64, std::sync::atomic::Ordering::Relaxed);
                         let canonical = fs::RexPath::new(&res.host, &res.resolved).to_path_buf();
-                        (Ok(res.entries), res.free_bytes, Some(crate::rex::HostState::Connected), Some(canonical), false)
+                        (Ok(res.entries), res.free_bytes, Some(crate::remote::HostState::Connected), Some(canonical), false)
                     }
                     Err(e) => {
-                        let st = crate::rex::host_state(&rex.host);
+                        let st = crate::remote::host_state(&rex.host);
                         (Err(e), None, Some(st), None, false)
                     }
                 }
@@ -178,7 +178,7 @@ impl FolderWin {
     }
 
     /// A listing came back; ignore it if a newer one was asked for since.
-    pub fn listed(&mut self, path: &Path, generation: u64, result: Result<Vec<Entry>, String>, free_bytes: Option<u64>, host_state: Option<crate::rex::HostState>, resolved: Option<PathBuf>) {
+    pub fn listed(&mut self, path: &Path, generation: u64, result: Result<Vec<Entry>, String>, free_bytes: Option<u64>, host_state: Option<crate::remote::HostState>, resolved: Option<PathBuf>) {
         self.stamp += 1;
         let sort = self.sort;
         let mut first = None;
