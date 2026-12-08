@@ -17,42 +17,84 @@ something nobody here has is in "Blocked", with what it waits for.
   sockets went with `/run/user/1002`** (found by the lead when its push
   ended `Permission denied (publickey)` after its checks had passed, 547
   s; Ben, minutes later: "builder-2 can't contact you"). The account
-  `olo-agent-armada` on this host doesn't linger
-  (`/var/lib/systemd/linger` holds only another account's name), and
-  this host's daemon is from before `70f58fb1e`, which keeps each run's
-  `d.sock` and `k.sock` under the login's runtime folder whoever the
-  account is. When the account's last login ended (the app's own
-  connection is one), logind removed the folder: in the lead's sandbox
-  both of its run's folders are bound to deleted ones
-  (`…/e/1e9d5572344176ca//deleted` in `mountinfo`, emptied in one
-  instant), a new `/run/user/1002` is mounted, and builder-2's record
-  has the same refusal for its own socket. Since then no agent can run
-  `oa`: no message between agents, no build slot (`slot-run` asks the
-  daemon), no pin, board or status note from the lead, no SSH key. **B3
-  is on the lead's `main` (`bc876daa4`, then `a416e84e1`), not on
-  GitHub; no release was started.** The fault and its mend are in
-  AGENT-NOTES since 2026-12-07 ("An Armada fixture made by hand"); what
-  was missing is this host's own linger, in the lead's list of what to
-  check before the host is updated, and not looked at before. **Asked of
-  Ben, 16:44:** `sudo loginctl enable-linger olo-agent-armada`, then
-  each of the five agents stopped and started (new sockets; its
-  conversation resumes). Then: the push again, the release, each builder
-  told where it stands. To make of it: (1) `oa status` and the app say
-  plainly where an account doesn't linger and its daemon keeps sockets
-  in the login's folder, and Set Up's check of a host it didn't make
-  offers the linger step; (2) an agent whose own socket is gone is seen
-  by the daemon (it calls them live) and said on its row; (3) the
-  release's notes for hosts on a daemon older than `70f58fb1e`. With
-  ARMADA-HOST-12 or an item of its own, the lead's to write once the
-  fleet is back. **Also Ben's, 16:40: "just increase the slots to like
-  32"** and "where does that seemingly arbitrary number of 4 slots even
-  come from?": four is the skill's example (`oa slot set build 4`),
-  never derived from this computer (64 processors); `oa slot set` is a
-  person's alone, so the lead gave him the line (`oa slot set build
-  32`); the lead's release script, which held all four places for a
-  quiet machine and so made every builder wait 50 minutes, takes one
-  place from now on, and a timed test that fails under load is run
-  again.
+  `olo-agent-armada` didn't linger, and the daemon kept each run's
+  `d.sock` and `k.sock` in the login's runtime folder
+  (`/run/user/1002/olo-armada/e/ID`): when the account's last login
+  ended, logind removed it. In the lead's sandbox both of its run's
+  folders are bound to deleted ones (`…/e/1e9d5572344176ca//deleted` in
+  `mountinfo`, emptied in one instant), and builder-2's record has the
+  same refusal for its own. Since then no agent can run `oa`: no message
+  between agents, no build slot, no pin, board or status note, no SSH
+  key. **B3 is on the lead's `main` (`bc876daa4`), not on GitHub; no
+  release was started.**
+  **Why, as far as the lead can read from inside its session (16:50 UTC;
+  this corrects what it first wrote here and told Ben, that the host's
+  daemon was from before the mend):** (a) The installed daemon is
+  v2026.12.07 itself (the release file's SHA-256), which holds
+  `70f58fb1e` (no agent's sockets in a login's folder unless the account
+  lingers). But `screens::agents_root` takes the folder the daemon
+  before it handed over at an update in place before it asks anything
+  (`handed.filter(private_dir)`), and this host was updated in place on
+  2026-12-07 from v2026.12.05.5, whose folder was the login's: the mend
+  reaches only a daemon started fresh. (b) Set Up has turned lingering
+  on for the dedicated account in every release since v2026.12.05
+  (`loginctl enable-linger` in the account's step), and Set Up made this
+  account (its home is from 2026-12-05 20:36; the receipt says
+  `created_dedicated_user`), yet `/var/lib/systemd/linger` had no file
+  for it until 16:45 today. Which of two is not known: the step's line
+  is skipped without a word where `loginctl list-users` doesn't answer,
+  and nothing looks afterwards; or something turned it off since (no
+  agent's record on this host has a `disable-linger`; logind's journal
+  isn't the lead's to read). (c) The receipt says `"enabled_linger":
+  false` for a dedicated account whatever the step did (the field is
+  written for the login mode alone). (d) Nothing told anyone: not `oa
+  status`, not the app, not Set Up's check; the daemon went on calling
+  every agent live. (e) The lead's `slot-run` ended in a traceback
+  (`KeyError: 'data'`) where the daemon couldn't be asked (builder-2's
+  NOTE, 16:44): mended, it says `oa`'s words and runs nothing.
+  **Ben, 16:45 to 16:52:** lingering is on (16:45); "why didn't that
+  linger command happen as part of provisioning?" (request 70); "can you
+  stop and start the agents" (the lead cannot: its own socket is what is
+  gone), then "ok write a script and put it in your home dir that i can
+  run": `~/restart-agents.sh` (`oa stop` and `oa start` for each of the
+  five, run from a login of his own; nothing as root). After it: the
+  push again, the release (one place of the slot), each builder told
+  where it stands, the pins and the board. **To build: ARMADA-HOST-19**
+  (`items/ARMADA-HOST-19.md`, builder-4's first once C has landed): Set
+  Up looks that lingering is on after its step and says so where it
+  isn't, never silently; the receipt true for a dedicated account; a
+  daemon handed a login's folder by the one before it doesn't put new
+  runs there unless the account lingers; the daemon sees a run's sockets
+  gone, makes them again at the same path (possible once ARMADA-HOST-15
+  has taken the sandbox away), and until then says on the agent's row
+  and in an event that it is cut off; `oa status` and the app say where
+  an account doesn't linger; `oa`'s own words where its socket is gone;
+  a machine test (a login ends; an update in place from v2026.12.07); a
+  line for the release's notes.
+
+- **Request 69: any agent sets a slot's size (Ben, 2026-12-08, 16:40 to
+  16:49 UTC).** "just increase the slots to like 32"; "where does that
+  seemingly arbitrary number of 4 slots even come from?"; "also change
+  it so that lead agent has ability to change the slots that shouldn't
+  be limited to a human"; then, his own terminal in the app having
+  refused him ("i tried oa slot set build 32 and it told me term-1 is an
+  agent and i can't do it lol") and he having set it from a login of his
+  own: "make it so that agents can change the slots we're not trying to
+  "lock it down" we trust agents for stuff like that". Four is the
+  skill's own example (`oa slot set build 4`), never derived from this
+  computer (64 processors). `SlotConfigure` is in `access.rs`'s list of
+  what is a person's alone (a person's terminal counted as an agent
+  there), and the engine's own gate asks for a lead or a person.
+  **ARMADA-HOST-18** (`items/ARMADA-HOST-18.md`; with ARMADA-HOST-8 A,
+  builder-3's next, as its first commit): any agent of the account sets
+  a slot's size; an event says who changed it and from what to what; the
+  skill and `oa`'s help say what a place is and give no number as if it
+  were one to copy; and the refusal a person meets in a terminal of
+  their own says what it is and where it is done, not "is an agent". The
+  lead's own part, done: its release script takes one place of the slot,
+  not all (it held all four for a quiet machine, and every builder would
+  have waited 50 minutes); a timed test that fails under the builders'
+  load is run again.
 
 - **ARMADA-HOST-0: a daemon started for a test ends the agents around
   it (Ben, 2026-12-07, of the builder found dead with exit 137: "why
