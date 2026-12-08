@@ -4730,6 +4730,19 @@ something nobody here has is in "Blocked", with what it waits for.
   (decision P1's first answer, the default meanwhile); `oa status`
   says an upgrade hold in words, and Set Up's step prints it with
   `printf`.
+  **`READY ARMADA-HOST-15 C` again, 16:26 UTC, rebased on C2
+  (`81a80b2ba`; builder-4's snapshot `a2488ff1c`): read whole by the
+  lead, nothing sent back.** Rule 4 names the agent's own folder by
+  its path on every road (the four long cases 12 of 12); the mock
+  answers Codex's auto review; Claude Code's paste of the typed rules
+  is counted as its own record; the live tool skips a harness's later
+  cases only where it isn't signed in (one case's could-not-run had
+  taken 29 with it); `long-at-turn-end`'s prompt mended (3 of 3);
+  builder-4's whole suite on that tree: 46 of 46 (`1208-160432`).
+  **Not run by the lead on that tree:** B3 lands first, C is rebased
+  over it as its final commits, and the lead then runs everything once
+  on that head (the tests, the machine's 11 host tests and the three
+  updates, the whole live suite) before A, B and C land.
   **What each harness's auto mode does, watched by builder-4 on
   scratch agents (10:03 UTC, `/var/tmp/olo-builder-4/h15/live-auto-modes.md`,
   its `tell` steps read by the lead).** Claude Code 2.1.339: what its
@@ -5493,7 +5506,7 @@ something nobody here has is in "Blocked", with what it waits for.
     become Rex's and Terminal's ("If you have any remaining work please
     continue, otherwise stand by for further instructions."), one text
     for Olo.
-  - [ ] **ARMADA-HOST-4 B3: Keep It Going waits two minutes and speaks
+  - [x] **ARMADA-HOST-4 B3: Keep It Going waits two minutes and speaks
     three times in a row at most, both settings** (Ben, 2026-12-08,
     06:50 UTC, request 65, when told Rex has both and Armada waits a
     fixed 20 seconds with no limit: "yes add it to armada too and the
@@ -5664,6 +5677,27 @@ something nobody here has is in "Blocked", with what it waits for.
     records of two conversations made by a case its tracer's end cut
     off (strace 7.3's race): the tool's accounting, left where they
     are.
+    **`READY` again 16:00 UTC, rebased on C2 (`81a80b2ba`), tree
+    `c5c6f1325ca9`; read and run by the lead, `COMMIT` 16:25 UTC.**
+    The mend: a request its hook holds is counted down once, from its
+    call, whatever its box is drawn as since (`redrawn`: its words
+    with every space and line break out; a box gone for 3 s at its
+    prompt or at work lets its hook go with no answer); a question
+    read while a request is held is quiet until the hold ends; the
+    countdown's card sits on whole rows of the terminal; the Yes
+    alert's words. The lead read `auto_answer.rs`, the look and the
+    raise in `engine.rs`, `match_box` and `redrawn` whole (no key is
+    ever typed for a request held), all 58 pictures light beside dark
+    at each scale, and ran it: 367 tests passed, none failed; the
+    whole live suite of that build (run `1208-160440`, ended 16:24):
+    43 passed, 1 failed, 1 not tried, HOME as found; every Auto
+    Approve case passed with the real Claude Code; the failure is
+    `long-at-turn-end`, the model's choice on the case's own prompt
+    ("Use no tool at all"), which passed at all four sizes when run
+    again alone (`1208-162314`). **Points 10 and 12 are built and
+    tested without the real thing: `kept-prompt-no` with the real
+    Claude Code under Full Permissions waits on F1.** Its commit on
+    `main`: `bc876daa4`.
   - [ ] **A view pushed for a countdown can lose to a list read
     before it** (found by builder-2 by reading, 2026-12-08; not
     reproduced): `newest_views` keeps a list's view unless the one
@@ -5691,6 +5725,68 @@ something nobody here has is in "Blocked", with what it waits for.
   - [ ] "Daemon update ready" and its "Update…" sit 1 px apart at 1×
     and 1.5× on the main window (`main.rs`, the update row;
     `tsession review`, builder-2's NOTE).
+  - [ ] **A box taller than its terminal is not read: no card, a
+    green mark, and the agent asks** (`main`'s; builder-2's NOTE at
+    B3's READY, 2026-12-08, seen at `645b5a6d7`). Where Claude Code's
+    box has more rows than the terminal (a third of a tiled window at
+    2×, a long command), its top rows scroll away and the screen reads
+    as a box of no request, then a question, then nothing; after 2 s
+    the agent is idle. Nothing is raised. Point 6 of ARMADA-HOST-4 B4
+    (a MUST, with a live case in an 8-row terminal): read from the
+    scrollback, or from the hook's own report of the request.
+  - [ ] **A box drawn again waits 2 s for a hook's word that is not
+    coming** (B3's own; the one picture builder-2 couldn't explain,
+    BOX-narrow dark at 1×, twice). The lead's reading: a new screen
+    key starts `box_first_seen` again, its broken words match no
+    request, past 10 s from the ask that is `Silent`, and `hold_event`
+    keeps its state unsaved for `HOOK_GRACE`; the view shows the state
+    from before with the countdown by its words. Point 7 of B4: a
+    test that shows it or shows the lead wrong, then the mend.
+  - [ ] **Two things about a request held, to settle by a live run**
+    (read by the lead in `auto_answer.rs`, both bounded by the
+    countdown, neither types a key): every box of an agent is quiet
+    while any request of its hook's is held, so a box a person just
+    stopped is raised only when the other's countdown ends; and a box
+    read as no request stands with the held request's countdown line
+    over it. Both need two dialogs at once: does Claude Code ever hold
+    two `PermissionRequest` hooks at a time? Point 8 of B4.
+  - [ ] **Claude Code 2.1's dashed rules (`╌`, U+254C) are drawn as
+    crosses** in Armada's terminal and Rex Terminal (`rex-term`'s
+    `terminal_pane.rs` `draw_box` has no case for the dashed box
+    characters; builder-2's NOTE, 2026-12-08). Sent to the first
+    builder 16:14 and folded into ARMADA-HOST-1 B (read ahead by the
+    lead 16:19: the dashed ones as dashes where the solid line of
+    their weight is, every arm of U+2500 to U+257F from one table
+    checked against Unicode's names, what isn't drawn left to the
+    font, never a cross; a test at the three scales). Done when B
+    lands, with its picture before and after in both.
+  - [ ] **For H1 (builder-2's note):** once Codex's hooks are on,
+    Auto Approve still answers Codex's box on its screen after the
+    countdown, and through the hook only where the countdown is 0.
+    To say to Ben with H1's answer, and to mend then.
+  - [ ] **`long-at-turn-end`'s prompt asked for two things at once**
+    (the live suite's own; failed once in the lead's suite of B3, run
+    `1208-160440`, and passed in the suite beside it): "Use no tool at
+    all … If one comes, do what it says", and a message over a hook's
+    10,000 can only be done by a Read of its file; the model answered
+    that it hadn't opened the file because it was told to use no
+    tools. The message itself came right (its line and its file, by
+    `turn_end`). Mended by builder-4 in ARMADA-HOST-15 C's copy of the
+    tool (the prompt says to read a file a message names, with the
+    Read tool and only for that; 3 of 3, run `1208-162302`): done when
+    C lands.
+  - [ ] **A message can be told `delivered` while it sits in the
+    field** (D's, on `main`; found by builder-4, 2026-12-08, in
+    ARMADA-HOST-15 C's READY): `look_typed` takes "its field drawn
+    empty" for taken on a screen from before the harness drew what was
+    typed (its first look is 100 ms after the typing), so a harness
+    that draws a paste later than that is told `delivered` at once and
+    the 3 s check that clears a text not taken never runs. Mostly it
+    is taken soon after; where it isn't, the receipt is wrong.
+    builder-4's next item, in a worktree of its own while C waits on
+    `MAIN`: "empty again" counts only on a screen drawn after the
+    typing (an output count kept by the session, marked at the
+    typing), with a test whose fake draws late.
   - [ ] **Auto Approve with Full Permissions on, for a lead too**
     (Ben, 2026-12-08, 07:18 UTC, request 66: "also the auto approve
     should work for the lead agent too even with full permissions on
@@ -5733,7 +5829,13 @@ something nobody here has is in "Blocked", with what it waits for.
     switch on (an agent, a lead included, may set No or Leave); what
     is never answered (a folder's trust, the Full Permissions
     warning, a plan, a question, a box no hook reported) stays so.
-  - [ ] **Auto Approve waits, and shows its countdown** (Ben,
+    **On `main` with B3 (`bc876daa4`, 16:28 UTC), built and tested
+    without the real thing:** both boxes are enabled and the
+    three-valued setting is in Advanced…; what stays open is the live
+    proof with the real Claude Code under Full Permissions
+    (`kept-prompt-no`, not tried), which waits on Ben's F1. Requests
+    66 and 68 stay open until then.
+  - [x] **Auto Approve waits, and shows its countdown** (Ben,
     2026-12-08, 08:05 UTC, request 67: "also for the auto approve
     there should be a delay with a countdown thing like in rex
     terminal and in advanced allow the delay to be customizable and
@@ -5744,6 +5846,10 @@ something nobody here has is in "Blocked", with what it waits for.
     terminal as Rex shows it (`agent_marks::auto_approve_countdown`,
     with Stop, which makes the question the person's), the deadline
     the daemon's so every app shows the same count.
+    **On `main` with B3 (`bc876daa4`, 16:28 UTC):** the lead's live
+    cases `auto-approve` (allowed by its hook 5 s after its call),
+    `auto-approve-stopped` and `auto-approve-resized` (one countdown
+    through a resize, 30 s) passed on its own build.
   - [ ] **ARMADA-HOST-4 B, the lead's live run of the rebased bundle
     (07:48 to 07:57 UTC, a real Claude Code 2.1.339, the app through
     its own controls): four faults, back as `FIX`.** (1) A real
@@ -6862,6 +6968,26 @@ something nobody here has is in "Blocked", with what it waits for.
     model's doubt of a hook-given message, one time in four today:
     the first seen on the `tool_end` road since D). The other is the
     Codex mock's known one (`own-conversation`).
+    **`READY` again 16:06 UTC as one commit (`e6a97b465` on
+    `1a3004bd9`, 47 files): read by the lead across its rebase, run,
+    and sent back 16:13 (`FIX-builder-3-2B-2.md`).** All four musts
+    done: what an event is to Activity is written with it (`act`,
+    `act_key`, `act_n`, `act_from`; a list of a tree with a million
+    other events in 2 ms), one row a pin's run with `PinNews`, the
+    live cases for a message's files (seven), `tell_people` gone. The
+    lead's run: 371 tests passed, none failed; **the whole live suite,
+    48 of 48, HOME as found (`1208-161000`)**. Back for one must:
+    `fill_activity` reads an older database's events once as the
+    columns are made, and this host has about 1,350,000: how long its
+    first start takes and what it holds in memory, measured, what an
+    app and a hook's `oa` see meanwhile, in batches that can be picked
+    up again if it is more than a few seconds, a line for the
+    release's notes. And six small (a standing count dropped by
+    `pin_changed`'s second arm; `ActivityMark.seqs` unbounded; a list
+    scrolled past 500 rows cut by a refresh; `oa send --attach`
+    removing files where no answer came; AGENT-NOTES' trace of a
+    daemon that can't be traced; "changed 2 times" where one was
+    another's). Lands after B3.
 
 - **Armada: importing an item again adds another of the same title**
   (Import from Passwords…; Opus's eighth look of the SSH keys bundle,
