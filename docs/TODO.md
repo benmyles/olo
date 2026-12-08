@@ -5504,6 +5504,32 @@ something nobody here has is in "Blocked", with what it waits for.
     with Keep It Going on (one read serves). **It goes onto `main` with
     17 in (`645b5a6d7`) after its build's tests**, the pictures and the
     live cases from a build of that tree.
+    **On `645b5a6d7` since 13:14 (uncommitted, 39 files; the lead's
+    snapshot 6, tree `3f7eb611551a`); the range against snapshot 5
+    read whole (273 lines): nothing found, the one read a look done.
+    The lead's own run of it, ahead of READY (13:16 to 13:26,
+    `/var/tmp/olo-armada-lead/review-b3r/`):** `test-changed
+    645b5a6d7` 355 passed, **3 failed, the same three as in
+    builder-2's own build** (two of the app's `tree_rows` tests: an
+    Advanced menu still asking a daemon from before, and a held
+    request's countdown not found over the terminal; and the engine's
+    `a_box_claude_code_keeps_is_answered_as_its_setting_says`, "idle:
+    not within 30 s"); builder-2 mended them by 13:28, their causes
+    owed in READY. **The whole live suite on that build
+    (`/var/tmp/olo-armada-live/1208-131929`): 17 passed, 1 failed, 23
+    could not run**, both the live tool's, back to builder-2
+    (`FIX-builder-2-B3-live-suite.md`): (1) `kept-prompt-no` says it
+    could not run (Full Permissions: F1), and the runner takes any
+    "could not run" as its harness's, so the 22 Claude Code cases
+    after it were never started (every case of message delivery among
+    them): a case that can't be tried here stops nothing but itself
+    (two such are on `main` already, `message-at-start`'s and
+    Antigravity's). (2) `auto-approve` fails every time as written:
+    the product held its answer 5.04 s (the agent's own record), but
+    the case's wait sleeps in `oa watch` for 5 s while nothing is an
+    event (rightly), and sees the box 0.6 s before its end; it has
+    passed nowhere on record. The lead ran the 22 by name on the same
+    build (below, when they end).
   - [ ] **Auto Approve with Full Permissions on, for a lead too**
     (Ben, 2026-12-08, 07:18 UTC, request 66: "also the auto approve
     should work for the lead agent too even with full permissions on
