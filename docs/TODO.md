@@ -4539,6 +4539,29 @@ something nobody here has is in "Blocked", with what it waits for.
     own process. The machine tests (all 11 of `host_setup`, then the
     update from `v2026.12.05.5`, `v2026.12.07` and `v2026.12.08`)
     began 12:28.
+    **The machine run, 12:28 to 12:36
+    (`/var/tmp/olo-armada-lead/review-15f/vmtest/run2.log`): 10 of the
+    11 host tests pass; the update from a release fails from all
+    three releases, in its own first half.** `set_up_with(&released)`
+    makes "a host on a release" with this build's steps and the
+    release's `oa`, and this build's step 8 (Remove files unused for
+    30 days from ~/tmp) asks that `oa` for `temp`, which no release
+    has: "error: unknown command `temp`", exit 2, 32 s. So nothing
+    after it has ever run, anywhere. Back to builder-4 at 12:37
+    (`items/FIX-builder-4-15B-update-test-fails.md`): the host is what
+    the release's own Set Up left (this build's steps less those the
+    release didn't have, each named; or only what the test needs of
+    it), then this build's Set Up runs whole and every step passes;
+    say whether any step of the product can meet an older `oa` (each
+    after the step that puts this build's in place, called by its
+    path, never by `PATH`); and run it from all three releases before
+    it comes back. The eleventh,
+    `a_host_in_a_confined_container_is_set_up_and_runs_agents`, fails
+    for this session's reason (with a machine named it still builds
+    its container on this computer: `newuidmap … Operation not
+    permitted`): to be made in the machine, or said `not tried:`.
+    **Nothing of ARMADA-HOST-15 lands before the update passes from
+    all three releases, in builder-4's run and in the lead's.**
   **What builder-4 saw for C, with the harnesses as installed
   (`/var/tmp/olo-builder-4/h15/c-seen.md`, read by the lead).**
   Antigravity 1.5.26, a real run: the rules in an `AGENTS.md` of a
@@ -6172,6 +6195,49 @@ something nobody here has is in "Blocked", with what it waits for.
     rules): one answer, joined, inside the 10,000. `end_run`'s and the
     notes' account of bwrap above Claude Code is put right at
     builder-4's rebase.
+    **The proofs, 12:05 to 12:35 (`/var/tmp/olo-builder/PLAN-C2-1100.md`,
+    its last three sections, read whole; fixtures and logs in
+    `/var/tmp/olo-builder/c2/`), and the lead's answers (12:38,
+    `items/ANSWER-PLAN-C2-proofs.md`).** Codex 0.174 on the mock, 45
+    starts: it is ready when its footer's model line is drawn, not
+    when its field is (a Return before it was lost 6 times in 6 on the
+    shared server's road; with any `-c` none was lost); a second
+    Return after the sign takes the words left. Hooks given by `-c`
+    run, at a resume too, but stop the start at a person's dialog
+    ("Hooks need review") until trusted; the trust is a hash of the
+    hook's words kept in the account's `config.toml`, the same for
+    every agent of the account, and holds over an `oa` replaced in
+    place (never passed by the daemon: the bypass by another name).
+    `PermissionRequest` can hold a person's answer for minutes, and
+    its deny reaches the model. A turn's begin and end with its last
+    message are in the record, a 71 ms turn whole. `--no-daemon` is
+    real. **Decided:** a folder's trust for one run only together
+    with the agent's permissions passed by the start (a trusted
+    folder's own `.codex/config.toml` ran Codex with Full Access
+    otherwise); what else that file can do named in the notice. `oa`
+    from a sandboxed Codex is out of C2 and stays as today (the
+    socket key alone does nothing; the sandbox's network on opens
+    every socket and the network): back with C1 and H1. A
+    conversation begun before C is resumed with `--no-daemon` after
+    the daemon waits out the shared server's hold by the clock (under
+    60 s since its own last run ended); the lock screen met all the
+    same is a person's question, and the daemon presses no key on it.
+    The hooks' road is built off until H1 is answered. Antigravity
+    1.5.26, real, within the limits: no hooks for one run
+    (`--settings` refuses a `hooks` key), so none in C2; its folder's
+    trust for one run by `--settings {"trustedWorkspaces": […]}`,
+    which leaves the account's settings unchanged; its record gives a
+    turn's end and last message. Its bypass flag waits on F1.
+  - [ ] **Every live run with Antigravity leaves a trusted folder in
+    the account's `~/.gemini/antigravity-cli/settings.json`**
+    (Antigravity's own write after the daemon answers its question
+    for the agent's own folder; the folders are gone with the run).
+    C2's `--settings` for the one run ends it. The entries already
+    there are the account's file: left, and Ben told when C2 lands.
+  - [ ] **Codex leaves sockets and locks in `/tmp/codex-daemon-UID`**
+    (56 empty ones from the first builder's proofs on the shared
+    server's road, one a home; other builders' runs share the folder,
+    so none was removed). `--no-daemon` and any `-c` leave none.
   - [ ] **What a person sees of a message given at a tool's end or by
     a wake** (nothing is written in the agent's terminal, by design;
     at a turn's end Claude Code draws "Stop hook says: …"): the pane
