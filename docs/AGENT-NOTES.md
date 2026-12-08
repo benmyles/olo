@@ -6778,6 +6778,39 @@ above is of the days before). What met:
   features.plugins=false` turn its ChatGPT apps and plugins off;
   `codex features list` shows what a start's `-c` makes of them
   (give it a `CODEX_HOME` of your own: it writes there).
+- **Codex 0.174 on the mock: what the C2 proofs found (2026-12-08).**
+  Any `-c`, or the hidden `--no-daemon`, runs it without the account's
+  shared background server; a plain start leaves that server running
+  (two processes under `CODEX_HOME/packages/app-server-daemon`), and it
+  holds a conversation 30 to 60 s after its screen ends, so a resume
+  then meets "🔒 This conversation is open in another app". A folder is
+  trusted for one start by `-c 'projects={"<folder>"={trust_level="trusted"}}'`;
+  the dotted form splits a path with a dot (`.cache`) and fails. Its
+  field is drawn before its session takes a Return, with "? for
+  shortcuts" alone under it: wait for its status line's folder
+  ("GPT-5.5 default · ~/…") or "← for agents" beside that hint. Never
+  read its model's name for it (`codex-mini-latest` has no digit), and
+  the account's `tui.status_line` (items `model`, `current-dir`,
+  `git-branch`, …) can move the folder first or draw nothing at all.
+  Its warnings (" ⚠ 1 warning · f2 to view") open with F2, `\x1bOQ`:
+  a subfolder trusted alone lists its repository root's `.codex` there
+  as "disabled … until the project is trusted". A no to its "Folder
+  access" leaves it at its Command Center, whose list has the
+  keyboard: what is typed there is the list's keys. Its rollout's lines
+  name their event first (`{"timestamp":…,"ordinal":…,"type":"event_msg",
+  "payload":{"type":"task_complete",…`), so a line too long to read is
+  known by its head; `serde_json`'s own order (keys sorted) puts the
+  payload first, so write test lines by hand. Hooks given by `-c` are
+  held for a person's review like any other ("Hooks need review"); its
+  `PermissionRequest` input names its shell "Bash" and takes Claude
+  Code's answer words. Run Codex against the mock with a `CODEX_HOME`
+  of your own (`tools/dev/mock-openai codex-home`), never the account's.
+- **Antigravity 1.5.26's `--settings FILE` is per key (2026-12-08).** A
+  key the file names replaces the account's value for that run, lists
+  not merged (`{"trustedWorkspaces": []}` asked again for a folder the
+  account trusts); a key it doesn't name is the account's. `hooks` is
+  refused ("unknown setting"). It opens the account's newest
+  conversation as it starts, whichever run made it.
 - **Antigravity 1.5.25's `--settings` knows no MCP key.**
   `allowedMcpServers`, `mcpServers`, `mcpEnabled`, `mcpAllowlist`
   and `mcp` are refused ("unknown setting"); its servers live in

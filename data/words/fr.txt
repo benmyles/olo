@@ -17471,6 +17471,9 @@ Resté dans la corbeille : {}.
 {} waits on an approval: it gets this once that’s answered.
 {} attend une approbation : il le recevra une fois qu’elle aura une réponse.
 
+{} waits on you at its terminal: it gets this once you’ve gone on from there.
+{} vous attend dans son terminal : il le recevra une fois que vous y aurez poursuivi.
+
 {} wants to run this with sudo{}:
 {} veut exécuter ceci avec sudo{} :
 

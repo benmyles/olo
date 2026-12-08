@@ -285,7 +285,8 @@ impl DeliveryRoad {
     }
 }
 
-/// Why a message is kept rather than given now (`stored_in_inbox`): what it waits for.
+/// Why a message is kept rather than given now (`stored_in_inbox`; beside `held_waiting_approval`
+/// where what stands is a person's own screen, `persons_dialog`): what it waits for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KeptBecause {

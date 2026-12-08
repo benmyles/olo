@@ -17471,6 +17471,9 @@ Ficou na lixeira: {}.
 {} waits on an approval: it gets this once that’s answered.
 {} aguarda uma aprovação: recebe isto assim que ela for respondida.
 
+{} waits on you at its terminal: it gets this once you’ve gone on from there.
+{} aguarda você no terminal dele: recebe isto assim que você seguir adiante por lá.
+
 {} wants to run this with sudo{}:
 {} quer executar este comando com sudo{}:
 

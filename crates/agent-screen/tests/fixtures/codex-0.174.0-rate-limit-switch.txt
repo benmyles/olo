@@ -1,0 +1,17 @@
+  >_ OpenAI Codex (v0.174.0)
+     /var/tmp/olo-test/work
+  To get started, describe a task or try one of these commands:
+  /init - create an AGENTS.md file with instructions for Codex
+  /status - show current session configuration
+  /permissions - choose what Codex is allowed to do
+  /model - choose what model and reasoning effort to use
+  /review - review any changes and find issues
+› Without running any command or reading any file: what, if anything, have you been told about Olo Agent Armada, about
+  oa, or about rules for agents on this host? Quote it if so. At most six lines.
+■ You’ve hit your usage limit. Try again later.
+  Approaching rate limits
+  Switch to gpt-6-luna for lower credit usage?
+› 1. Switch to gpt-6-luna                   Fast and affordable model for easier tasks.
+  2. Keep current model
+  3. Keep current model (never show again)  Hide future rate limit reminders about switching models
+  enter select · esc back

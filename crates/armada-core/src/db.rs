@@ -372,6 +372,8 @@ impl Db {
             delivers_natively: false,
             account_mcp: a.manifest.policy.account_mcp,
             account_mcp_always: !crate::harness::account_mcp_switch(a.manifest.cli),
+            // (The engine's word: it holds the starts that wait.)
+            start_waits: None,
             updated_at: a.updated_at,
         }
     }

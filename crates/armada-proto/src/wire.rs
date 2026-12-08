@@ -412,6 +412,15 @@ pub enum Request {
         #[serde(default)]
         pinned_only: bool,
     },
+    /// One entry of `handle`'s, by its id, however old, while it is kept: who sent it, its
+    /// words whole, when it was kept, and when and by which road it was given
+    /// ([`ResponseData::InboxEntry`]). An agent asks only of its own; a person of any. One
+    /// that isn't there, or isn't the asking agent's: "no such message for you".
+    InboxGet {
+        tree_id: String,
+        handle: String,
+        item_id: String,
+    },
     /// Its reminder `item_id` no longer kept (as [`Request::ReminderRemove`], for an older
     /// `oa`).
     InboxUnpin {
@@ -959,6 +968,8 @@ pub enum ResponseData {
     },
     Receipts(Vec<SendReceipt>),
     Inbox(Vec<InboxItem>),
+    /// One entry, as [`Request::InboxGet`] asked.
+    InboxEntry(InboxItem),
     /// A reminder as kept now, and the receipt of its giving where it was given.
     Reminder {
         item: InboxItem,

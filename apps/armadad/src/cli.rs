@@ -765,7 +765,9 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
             })
         }
         Some("inbox") => {
-            if a(1) == Some("unpin") {
+            if let Some(at) = args.iter().position(|x| x == "--id") {
+                Ok(Request::InboxGet { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into(), item_id: args.get(at + 1).ok_or("--id needs an ID")?.clone() })
+            } else if a(1) == Some("unpin") {
                 Ok(Request::InboxUnpin { tree_id: a(2).ok_or("missing TREE")?.into(), handle: a(3).ok_or("missing HANDLE")?.into(), item_id: a(4).ok_or("missing ITEM_ID")?.into() })
             } else {
                 Ok(Request::InboxList { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into(), pinned_only: args.iter().any(|x| x == "--pinned") })
@@ -1183,6 +1185,16 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
                     println!("           set by {} {} · {given}", olo_armada_proto::said_by(&it.envelope), ago(it.edited_at.unwrap_or(it.created_at)));
                 }
             }
+        }
+        ResponseData::InboxEntry(it) => {
+            let given = match (it.delivered_at, it.via) {
+                (Some(at), Some(via)) => format!("given {}, {}", ago(at), via.said()),
+                (Some(at), None) => format!("given {}", ago(at)),
+                (None, _) => "not given yet".to_owned(),
+            };
+            println!("{} · from {} · kept {} · {given}", it.id, olo_armada_proto::said_by(&it.envelope), ago(it.created_at));
+            println!();
+            println!("{}", it.body);
         }
         ResponseData::Reminder { item, given } => {
             println!("reminder {} for {}: {}", item.id, item.agent_handle, item.body.lines().next().unwrap_or(""));

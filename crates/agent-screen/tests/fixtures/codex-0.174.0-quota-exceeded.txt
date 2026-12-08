@@ -1,0 +1,40 @@
+
+  >_ OpenAI Codex (v0.174.0)
+     /var/tmp/olo-test/work
+
+
+› Say one
+
+
+■ Quota exceeded. Check your plan and billing details.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-5.5 default · /var/tmp/olo-test/work · Say one
+  ← for agents · ? for shortcuts

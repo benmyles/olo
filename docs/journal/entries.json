@@ -6250,5 +6250,41 @@
   "title": "Armada: Keep It Going's default words name no one",
   "caption": "Under Keep It Going's words, the hint says the default words come under a line that names no one, as they now do (a person's own words come 'in NAME's words'). It quoted '[Keep It Going]', a line no longer given. In all 13 catalogs. ARMADA-HOST-1 D.",
   "image": "2026-12-08/115154-armada-keep-it-going-s-default-words-name-no-one.png"
+ },
+ {
+  "time": "2026-12-08T13:59:20",
+  "title": "Agent Armada: Codex's own folder, its settings and its screens a person's",
+  "caption": "A Codex agent whose folder has Codex settings of its own (.codex) isn't trusted by the daemon: Codex's own question stands for a person, in its words, the .codex it would let in named, its no 'Don't Trust Folder' (Codex goes back to its Command Center: nothing exits). Its other screens that are a person's are named in the list: its conversation held by its shared server ('Open in another app: press R'), its hooks to review, out of quota.",
+  "image": "2026-12-08/135920-agent-armada-codex-s-own-folder-its-settings-and.png"
+ },
+ {
+  "time": "2026-12-08T13:59:21",
+  "title": "Agent Armada: a Codex box names no tool",
+  "caption": "Codex's approval names no tool: its command is shown after '$ ' as Codex shows it, never as Claude Code's 'Bash'.",
+  "image": "2026-12-08/135921-agent-armada-a-codex-box-names-no-tool.png"
+ },
+ {
+  "time": "2026-12-08T13:59:21",
+  "title": "Agent Armada: an answer's toast says the answer",
+  "caption": "After a box is answered in the app, its toast names the choice in the box's own words ('Answered \u201cBack to Agent Command Center\u201d.'), where 'Approval sent.' after a no said the opposite of what was done.",
+  "image": "2026-12-08/135921-agent-armada-an-answer-s-toast-says-the-answer.png"
+ },
+ {
+  "time": "2026-12-08T15:06:42",
+  "title": "Agent Armada: Codex's Command Center and its offer to switch model, a person's",
+  "caption": "Codex's Command Center (where a no to its folder's trust leaves it) and its offer at the account's usage limit to switch model are named on the agent's row ('Command Center: unlock terminal', 'Account\u2019s limit: asks to switch model'), where the first read 'idle' and a message's letters would have been its list's keys.",
+  "image": "2026-12-08/150642-agent-armada-codex-s-command-center-and-its-offe.png"
+ },
+ {
+  "time": "2026-12-08T15:06:43",
+  "title": "Agent Armada: a start that waits for Codex says when",
+  "caption": "A Codex agent resumed while the account's shared server still holds its conversation is answered at once and waits on its own: its row says 'Waits for Codex until 2:52:21', its head '\u00b7 starts at 2:52:21', its pane why; Stop withdraws it. The request used to be held for up to a minute, past the app's 30 s.",
+  "image": "2026-12-08/150643-agent-armada-a-start-that-waits-for-codex-says-w.png"
+ },
+ {
+  "time": "2026-12-08T15:06:43",
+  "title": "Agent Armada: a message behind a person's screen says so",
+  "caption": "A message sent to an agent standing at a screen that is a person's (its folder's trust, Codex's Command Center or lock) is kept, and the status line says 'pc-center waits on you at its terminal: it gets this once you\u2019ve gone on from there.', not that it waits on an approval.",
+  "image": "2026-12-08/150643-agent-armada-a-message-behind-a-person-s-screen-.png"
  }
 ]

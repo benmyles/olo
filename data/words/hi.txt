@@ -17471,6 +17471,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} waits on an approval: it gets this once that’s answered.
 {} एक मंज़ूरी की प्रतीक्षा में है: उसका जवाब मिलते ही उसे यह मिलेगा।
 
+{} waits on you at its terminal: it gets this once you’ve gone on from there.
+{} अपने टर्मिनल पर आपकी प्रतीक्षा में है: वहाँ से आपके आगे बढ़ते ही उसे यह मिलेगा।
+
 {} wants to run this with sudo{}:
 {} इसे sudo से चलाना चाहता है{}:
 

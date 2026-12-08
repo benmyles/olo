@@ -355,7 +355,7 @@ fn claude_anywhere(store: &Store, conversation_id: &str) -> Option<PathBuf> {
 
 /// A file opened to read without moving its access time where the daemon may (its own), and
 /// plainly where it may not.
-fn open_quietly(path: &Path) -> std::io::Result<fs::File> {
+pub(crate) fn open_quietly(path: &Path) -> std::io::Result<fs::File> {
     fs::OpenOptions::new().read(true).custom_flags(libc::O_NOATIME).open(path).or_else(|_| fs::File::open(path))
 }
 

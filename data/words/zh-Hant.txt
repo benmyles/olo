@@ -17344,6 +17344,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {} waits on an approval: it gets this once that’s answered.
 {} 正在等待核准：核准得到答覆後就會收到。
 
+{} waits on you at its terminal: it gets this once you’ve gone on from there.
+{} 正在它的終端機裡等你：你在那裡繼續之後就會收到。
+
 {} wants to run this with sudo{}:
 {} 想用 sudo 執行以下指令{}：
 

@@ -84,8 +84,22 @@ pub struct ArmadaEngine {
     /// The agents whose run is being started or ended now, by what, and who waits for it
     /// ([`Self::hold_run`]).
     runs_held: Mutex<HashMap<(String, String), RunQueue>>,
-    /// Told each time one of `runs_held` is let go.
+    /// Told each time one of `runs_held` is let go, and each time one more waits for it.
     runs_freed: olo_sync::Condvar,
+    /// When each agent's last run ended, as the daemon saw it end (a stop, a restart, its
+    /// exit), for as long as the daemon runs: what a Codex start waits on
+    /// ([`Self::wait_out_shared_server`]).
+    runs_ended: Mutex<HashMap<(String, String), Instant>>,
+    /// How long Codex's shared background server holds a conversation after the screen that
+    /// used it ended: more than 30 s and less than 60 (seen, 0.174). A test's is shorter.
+    codex_server_hold_ms: std::sync::atomic::AtomicU64,
+    /// Whether Codex agents are given the daemon's hooks, and their reports taken
+    /// ([`CODEX_HOOKS`]): with it off, a Codex report changes nothing.
+    pub(crate) codex_hooks: std::sync::atomic::AtomicBool,
+    /// The starts waiting by the clock before their harness is run, each by its ticket
+    /// ([`ArmadaEngine::start_after_shared_server`]): withdrawn by whatever holds the run.
+    start_waits: Mutex<HashMap<(String, String), (u64, olo_armada_proto::StartWait)>>,
+    start_wait_tickets: std::sync::atomic::AtomicU64,
     /// Resumed agents awaiting Stage-2 verification after their first post-resume turn completes.
     pending_stage2_verify: Mutex<HashMap<(String, String), (String, u64)>>,
     /// Event seq at which each standing box was first opened (so `watch` never spins on already-seen boxes).
@@ -165,6 +179,9 @@ struct RunMarks {
     began: Option<std::time::SystemTime>,
     /// Its process asked for it (a run taken up): asked once.
     began_read: bool,
+    /// Its harness's record of its turns, read on look by look ([`crate::harness::TurnRecord`]),
+    /// by its path: under a lock of its own, read with no lock shared between agents held.
+    turn_record: Option<(PathBuf, Arc<Mutex<crate::harness::TurnRecord>>)>,
 }
 
 impl RunMarks {
@@ -189,6 +206,7 @@ impl RunMarks {
             unsure_told: false,
             began: None,
             began_read: false,
+            turn_record: None,
         }
     }
 
@@ -210,6 +228,23 @@ impl RunMarks {
 /// the brief given as a run starts; a look between costs an agent standing unprompted nothing.
 const CONVERSATION_LOOKED_FOR_AT_START: Duration = Duration::from_secs(30);
 
+/// Whether a Codex agent is given the daemon's hooks (`harness::CODEX_HOOK_EVENTS`, by `-c`
+/// for its run alone). Not until Ben's decision H1: Codex runs no hook a person hasn't
+/// trusted in its own review ("Hooks need review", once an account and again whenever their
+/// words change), and that review is a person's dialog, which nothing here answers. Off,
+/// Codex is told by the typed road and read by its record and its screen, as before.
+const CODEX_HOOKS: bool = false;
+// (The engine's own `codex_hooks` holds it: a test of the road turns it on there.)
+
+/// The command Codex's hooks run, the event's name after it: `oa` by name, on the agent's
+/// path, so that its words, which Codex's trust of them is kept by, are the same at every
+/// start and every build.
+const CODEX_HOOK_COMMAND: &str = "oa hook codex";
+
+/// How much later than the shared server's hold a start waiting for it runs, and less than
+/// which is no wait: the clock's slack.
+const SHARED_SERVER_SLACK: Duration = Duration::from_millis(25);
+
 /// How long a harness the shared reader reads may be starting, its prompt not seen, before
 /// that is said, once ([`RunMarks::unseen_told`]).
 const PROMPT_UNSEEN_NOTICE_AFTER: Duration = Duration::from_secs(60);
@@ -222,6 +257,14 @@ enum PersonsDialog {
     Trust { folder: Option<String> },
     /// Claude Code's warning before it runs with no permission checks.
     FullPermissions,
+    /// Codex's screen over a conversation its shared server still holds.
+    CodexOpenElsewhere,
+    /// Codex's review of hooks new or changed.
+    CodexHooksReview,
+    /// Codex's Command Center, its list holding the keyboard.
+    CodexCommandCenter,
+    /// Codex's offer at the account's rate limits to switch the conversation's model.
+    CodexRateLimitSwitch,
 }
 
 impl PersonsDialog {
@@ -232,6 +275,20 @@ impl PersonsDialog {
         if let Some(trust) = olo_agent_screen::parse_folder_trust(screen) {
             return Some(PersonsDialog::Trust { folder: trust.folder });
         }
+        if cli == CliKind::Codex {
+            if olo_agent_screen::codex_open_elsewhere(screen).is_some() {
+                return Some(PersonsDialog::CodexOpenElsewhere);
+            }
+            if olo_agent_screen::codex_hooks_review(screen).is_some() {
+                return Some(PersonsDialog::CodexHooksReview);
+            }
+            if olo_agent_screen::codex_rate_limit_switch(screen).is_some() {
+                return Some(PersonsDialog::CodexRateLimitSwitch);
+            }
+            if olo_agent_screen::codex_command_center(screen) {
+                return Some(PersonsDialog::CodexCommandCenter);
+            }
+        }
         (cli == CliKind::Claude && olo_agent_screen::parse_full_permissions_warning(screen).is_some()).then_some(PersonsDialog::FullPermissions)
     }
 
@@ -240,6 +297,10 @@ impl PersonsDialog {
         match state {
             AgentState::WaitingApproval(b) if b.tool.as_deref() == Some(crate::harness::TRUST_TOOL) => Some(PersonsDialog::Trust { folder: b.command.clone() }),
             AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::FULL_PERMISSIONS_DIALOG) => Some(PersonsDialog::FullPermissions),
+            AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_OPEN_ELSEWHERE_DIALOG) => Some(PersonsDialog::CodexOpenElsewhere),
+            AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_HOOKS_REVIEW_DIALOG) => Some(PersonsDialog::CodexHooksReview),
+            AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_COMMAND_CENTER_DIALOG) => Some(PersonsDialog::CodexCommandCenter),
+            AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG) => Some(PersonsDialog::CodexRateLimitSwitch),
             _ => None,
         }
     }
@@ -249,6 +310,10 @@ impl PersonsDialog {
             PersonsDialog::Trust { folder: Some(folder) } if !folder.is_empty() => format!("its harness's question whether to trust {folder}"),
             PersonsDialog::Trust { .. } => "its harness's question whether to trust a folder".into(),
             PersonsDialog::FullPermissions => "Claude Code's warning before it runs with Full Permissions".into(),
+            PersonsDialog::CodexOpenElsewhere => "Codex's screen saying its conversation is open in another app".into(),
+            PersonsDialog::CodexHooksReview => "Codex's review of hooks new or changed".into(),
+            PersonsDialog::CodexCommandCenter => "Codex's Command Center, whose list of tasks has the keyboard".into(),
+            PersonsDialog::CodexRateLimitSwitch => "Codex's offer, at its account's usage limit, to switch the conversation's model".into(),
         }
     }
 }
@@ -517,6 +582,11 @@ impl ArmadaEngine {
             pending_restarts: Mutex::new(HashMap::new()),
             runs_held: Mutex::new(HashMap::new()),
             runs_freed: olo_sync::Condvar::new(),
+            runs_ended: Mutex::new(HashMap::new()),
+            codex_server_hold_ms: std::sync::atomic::AtomicU64::new(60_000),
+            codex_hooks: std::sync::atomic::AtomicBool::new(CODEX_HOOKS),
+            start_waits: Mutex::new(HashMap::new()),
+            start_wait_tickets: std::sync::atomic::AtomicU64::new(0),
             pending_stage2_verify: Mutex::new(HashMap::new()),
             box_opened_seq: Mutex::new(HashMap::new()),
             pending_briefs: Mutex::new(HashMap::new()),
@@ -739,6 +809,7 @@ impl ArmadaEngine {
                                 continue;
                             }
                             let code = sess.exit_code().unwrap_or(-1);
+                            eng.run_ended(&sess.tree_id, &sess.handle);
                             // (Its sandbox has ended: so have its sockets, its run's alone. A turn's
                             // end held for its words goes with it: its exit is told with them.)
                             eng.endpoints.retire_run(&sess.tree_id, &sess.handle, sess.run);
@@ -856,6 +927,54 @@ impl ArmadaEngine {
                         // among its last lines with words, and Codex's stands high above its
                         // prompt on a tall terminal: `a_compaction_gives_the_reminders_again_once`.)
                         let (mut next_state, compacted) = classify_screen(stored.manifest.cli, &bottom, &stored.state);
+                        // (Its harness's hour of a reset is read in this host's zone; one whose
+                        // environment names another is given its words and no time: a wrong
+                        // time is worse than none.)
+                        if let AgentState::QuotaExhausted { ref mut reset_at, .. } = next_state
+                            && stored.manifest.env.get("TZ").is_some_and(|tz| std::env::var("TZ").ok().as_deref() != Some(tz.as_str()))
+                        {
+                            *reset_at = None;
+                        }
+                        // (Its harness's own record of its turns, Codex's or Antigravity's, once its
+                        // conversation is known: a turn under way is work, whatever its screen shows
+                        // of a prompt under a long answer; one begun and ended between two looks is a
+                        // turn's end all the same; and its last message is the one its record gives,
+                        // whole.)
+                        let mut record_turn_end = false;
+                        let mut record_said: Option<String> = None;
+                        let record_path = match (stored.manifest.cli, stored.lineage.conversation_id.as_deref()) {
+                            (CliKind::Codex, Some(_)) => stored.lineage.transcript_path.clone().map(PathBuf::from),
+                            (CliKind::Antigravity, Some(cid)) => Some(eng.store_of(&stored.manifest).agy_log(cid)),
+                            _ => None,
+                        };
+                        if let Some(path) = record_path {
+                            let at_rest = matches!(next_state, AgentState::Idle);
+                            let cli = stored.manifest.cli;
+                            // (Read with no lock shared between agents held: the engine's `runs`,
+                            // which every hook of every agent takes first, was held while a resumed
+                            // conversation's whole record was read and parsed, the lead's review of
+                            // C2. A look reads a bounded part of it: `TurnRecord::read_on`.)
+                            let record = eng.with_run(&key, |marks| {
+                                if marks.turn_record.as_ref().is_none_or(|(at, _)| *at != path) {
+                                    marks.turn_record = crate::harness::TurnRecord::of(cli, path.clone()).map(|record| (path.clone(), Arc::new(Mutex::new(record))));
+                                }
+                                marks.turn_record.as_ref().map(|(_, record)| Arc::clone(record))
+                            });
+                            let (under_way, untold) = record.map_or((false, None), |record| {
+                                let mut record = record.lock().unwrap_or_else(|e| e.into_inner());
+                                record.read_on();
+                                let under_way = record.under_way_now();
+                                // (Its end told at the look that reads it at rest, its words with it:
+                                // never an earlier turn's words for a turn its record doesn't hold.)
+                                let untold = if !under_way && at_rest { record.untold_end() } else { None };
+                                (under_way, untold)
+                            });
+                            if under_way && at_rest {
+                                next_state = AgentState::Working;
+                            }
+                            record_turn_end = untold.is_some();
+                            record_said = untold.flatten();
+                        }
                         // (Its harness's own prompt seen in this run, by the reader's own word, not
                         // by its state (one blank look reads "idle"): for the notice of one never
                         // seen. What is typed for it (its brief, a kept message), and whether
@@ -967,6 +1086,22 @@ impl ArmadaEngine {
                             asked.prompt = words;
                         }
 
+                        // (Codex's question about a folder with Codex settings of its own says so,
+                        // with where they are: what a person's yes lets in.)
+                        if stored.manifest.cli == CliKind::Codex
+                            && let AgentState::WaitingApproval(ref mut asked) = next_state
+                            && asked.tool.as_deref() == Some(crate::harness::TRUST_TOOL)
+                            && !crate::harness::codex_may_trust(std::path::Path::new(&stored.manifest.cwd))
+                        {
+                            let said = format!(
+                                " Its folder has Codex settings of its own ({}/.codex), which a yes lets in: a person’s to answer, never Olo Agent Armada’s.",
+                                stored.manifest.cwd.trim_end_matches('/')
+                            );
+                            if !asked.summary.ends_with(&said) {
+                                asked.summary.push_str(&said);
+                            }
+                        }
+
                         // The agent's own folder, asked to be trusted as its harness first starts in
                         // it, is trusted (Ben, 2026-12-07: "you need to be able to auto trust that it
                         // can't fail on that"): the dialog's own yes, the mark seen on it before
@@ -980,13 +1115,16 @@ impl ArmadaEngine {
                             && !persons_terminal(&stored)
                         {
                             let trust = olo_agent_screen::parse_folder_trust(&bottom);
-                            let its_own = trust.as_ref().is_some_and(|t| trust_is_its_own(t, &stored.manifest.cwd, &eng.home_dir, &eng.chosen_folders(&stored)));
+                            // (Nor a folder with Codex settings of its own: a person's to trust,
+                            // whatever folder it is. See `harness::codex_may_trust`.)
+                            let settings_of_its_own = stored.manifest.cli == CliKind::Codex && !crate::harness::codex_may_trust(std::path::Path::new(&stored.manifest.cwd));
+                            let its_own = !settings_of_its_own && trust.as_ref().is_some_and(|t| trust_is_its_own(t, &stored.manifest.cwd, &eng.home_dir, &eng.chosen_folders(&stored)));
                             // (Once read asking more than is its own, a repository that isn't its
                             // own (or one it couldn't name) or a folder added, it is the person's
                             // while it stands: no later read answers it, whatever is missing from
                             // that read. A redraw in a shorter terminal, read as the folder's alone,
                             // had the daemon trust a whole repository, 2026-12-08.)
-                            let wider = !its_own && trust.as_ref().is_some_and(|t| t.is_add_dir || t.repository.is_some());
+                            let wider = settings_of_its_own || (!its_own && trust.as_ref().is_some_and(|t| t.is_add_dir || t.repository.is_some()));
                             let own = trust.filter(|_| its_own).map(|trust| (trust.selected_index, trust.trust_index));
                             match eng.trust_look(&key, &sess, own, wider) {
                                 TrustLook::Wait => hold_event = true,
@@ -1169,7 +1307,7 @@ impl ArmadaEngine {
                         // On transition from Working -> Idle / Done, capture real last_message from transcript
                         // AND run Stage-2 verified resume progression check if pending!
                         // (Never a person's terminal's: see its exit's.)
-                        let turn_finished = !persons_terminal(&stored) && matches!(prev_state, AgentState::Working) && matches!(next_state, AgentState::Idle | AgentState::Done);
+                        let turn_finished = !persons_terminal(&stored) && (matches!(prev_state, AgentState::Working) || record_turn_end) && matches!(next_state, AgentState::Idle | AgentState::Done);
                         let mut hold_turn_end = false;
                         // (Its conversation, at each turn's end until it is recorded: none sure is
                         // said once, at the end of a turn that was asked of it; found later, that
@@ -1214,6 +1352,11 @@ impl ArmadaEngine {
                             // Code writes the entry a little after the screen shows its prompt:
                             // "olo-live-ok" was told as the screen's banner and footer, 2026-12-08.)
                             match crate::harness::extract_last_assistant_message_detail(tp, "") {
+                                // (Codex's, as its record of the turn's end gives it.)
+                                _ if record_said.is_some() => {
+                                    stored.last_message = record_said.clone();
+                                    awaiting_final_turn.remove(&key);
+                                }
                                 Some(detail) if detail.is_final_turn => {
                                     stored.last_message = Some(detail.text);
                                     awaiting_final_turn.remove(&key);
@@ -1475,6 +1618,7 @@ impl ArmadaEngine {
         let pid = live.as_ref().filter(|s| s.is_alive()).map(|s| s.pid);
         let mut view = self.db.to_agent_view(stored, pty_id, pid);
         view.delivers_natively = delivers_natively(&stored.manifest);
+        view.start_waits = self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).get(&(stored.manifest.tree_id.clone(), stored.manifest.handle.clone())).map(|(_, wait)| wait.clone());
         view
     }
 
@@ -1520,6 +1664,7 @@ impl ArmadaEngine {
                 | Request::AgentList { .. }
                 | Request::AgentRead { .. }
                 | Request::InboxList { .. }
+                | Request::InboxGet { .. }
                 | Request::VerbContext { .. }
                 | Request::Watch { .. }
                 | Request::JobList { .. }
@@ -1886,6 +2031,7 @@ impl ArmadaEngine {
                         let held = self.hold_run(&ag.manifest.tree_id, &ag.manifest.handle, RunWork::Restart);
                         if let Some(sess) = self.ptys.remove(&ag.manifest.tree_id, &ag.manifest.handle) {
                             end_run(&sess, ag.manifest.cli);
+                            self.run_ended(&ag.manifest.tree_id, &ag.manifest.handle);
                         }
                         views.push(self.start_held(&ag.manifest.tree_id, &ag.manifest.handle, caller, &held)?);
                     }
@@ -2007,6 +2153,7 @@ impl ArmadaEngine {
                     let cli = self.db.get_agent(&tree_id, &h).map(|ag| ag.manifest.cli).unwrap_or(CliKind::Command);
                     if let Some(sess) = self.ptys.remove(&tree_id, &h) {
                         end_run(&sess, cli);
+                        self.run_ended(&tree_id, &h);
                     }
                     self.endpoints.retire(&tree_id, &h);
                     if let Ok(mut ag) = self.db.get_agent(&tree_id, &h) {
@@ -2330,6 +2477,7 @@ impl ArmadaEngine {
 
             // (Each its own method, out of this one's frame, as the vault's and the screens' are.)
             req @ (Request::AgentSetAdvanced { .. }
+            | Request::InboxGet { .. }
             | Request::InboxUnpin { .. }
             | Request::ReminderAdd { .. }
             | Request::ReminderEdit { .. }
@@ -2966,12 +3114,19 @@ impl ArmadaEngine {
     }
 
     /// An agent's own settings and reminders: `AgentSetAdvanced`, `ReminderAdd`, `ReminderEdit`,
-    /// `ReminderRemove` (and `InboxUnpin`, an older oa's), `ReminderGive` (`dispatch`'s, kept
+    /// `ReminderRemove` (and `InboxUnpin`, an older oa's), `ReminderGive`, `InboxGet` (`dispatch`'s, kept
     /// out of its frame).
     #[inline(never)]
     fn agents_own_request(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
         let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
         match req {
+            // (An agent's own alone; another's is answered as one never there, so that its
+            // being there isn't told either.)
+            Request::InboxGet { tree_id, handle, item_id } => {
+                let theirs = self.resolve_caller_agent(caller)?.is_none_or(|me| me.manifest.tree_id == tree_id && me.manifest.handle == handle);
+                let found = if theirs { self.db.list_inbox_ids(&[item_id]).map_err(dbe)?.into_iter().find(|it| it.tree_id == tree_id && it.agent_handle == handle) } else { None };
+                found.map(ResponseData::InboxEntry).ok_or_else(|| ("not_found".to_owned(), "no such message for you".to_owned()))
+            }
             Request::AgentSetAdvanced { tree_id, handle, keep_going_message, model, allow_token_pool } => {
                 if self.is_persons_terminal(&tree_id, &handle) {
                     return Err(("persons_terminal".into(), format!("`{handle}` is a person’s terminal: it has none of an agent’s settings")));
@@ -3339,7 +3494,16 @@ impl ArmadaEngine {
     /// waits on nothing that waits on it. Never by the monitor: what it starts or ends
     /// goes to a thread of its own (`spawn_rolling_restart`).
     /// Served in the order they came: a person's Stop and then Start act in that order.
+    /// What holds the run withdraws a start of it waiting by the clock (a Stop, another start,
+    /// a restart): that one comes in its place ([`Self::start_after_shared_server`]).
     pub(crate) fn hold_run(&self, tree_id: &str, handle: &str, work: RunWork) -> RunHeld<'_> {
+        let held = self.hold_run_queued(tree_id, handle, work);
+        self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).remove(&held.key);
+        held
+    }
+
+    /// [`Self::hold_run`], a start waiting left as it is.
+    fn hold_run_queued(&self, tree_id: &str, handle: &str, work: RunWork) -> RunHeld<'_> {
         let key = (tree_id.to_owned(), handle.to_owned());
         let mut runs = self.runs_held.lock().unwrap_or_else(|e| e.into_inner());
         let queue = runs.entry(key.clone()).or_default();
@@ -3364,6 +3528,96 @@ impl ArmadaEngine {
     fn start_agent_internal(&self, tree_id: &str, handle: &str, caller: &CallerContext) -> Result<AgentView, (String, String)> {
         let held = self.hold_run(tree_id, handle, RunWork::Start);
         self.start_held(tree_id, handle, caller, &held)
+    }
+
+    /// That an agent's run ended now, as the daemon saw it ([`Self::runs_ended`]).
+    fn run_ended(&self, tree_id: &str, handle: &str) {
+        self.runs_ended.lock().unwrap_or_else(|e| e.into_inner()).insert((tree_id.to_owned(), handle.to_owned()), Instant::now());
+    }
+
+    /// What is left of the minute Codex's shared background server holds the conversation
+    /// of `key`'s last run after that run ended, where any is.
+    fn shared_server_left(&self, key: &(String, String)) -> Option<Duration> {
+        let ended = self.runs_ended.lock().unwrap_or_else(|e| e.into_inner()).get(key).copied()?;
+        let hold = Duration::from_millis(self.codex_server_hold_ms.load(Ordering::Relaxed));
+        hold.checked_sub(ended.elapsed()).filter(|left| *left > SHARED_SERVER_SLACK)
+    }
+
+    /// A start of `stored` that waits `left` for Codex's shared background server to let go
+    /// of its conversation: answered at once, the agent starting with the time it runs and
+    /// why ([`AgentView::start_waits`]), said once; the wait and the start go on without the
+    /// requester, on a thread of their own. A request was held the whole of it, up to a
+    /// minute, and the app gives up on one at 30 s: a person's Restart was told the host
+    /// didn't answer, and the agent started by itself 30 s later (the lead's review of C2).
+    /// Whatever holds the run meanwhile withdraws it (a Stop; another start, which waits in
+    /// its place); a start that fails after the wait is told as one that fails at once is,
+    /// its state put back and an event saying why.
+    fn start_after_shared_server(&self, mut stored: StoredAgent, left: Duration, caller: &CallerContext) -> Result<AgentView, (String, String)> {
+        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let (tree_id, handle) = (stored.manifest.tree_id.clone(), stored.manifest.handle.clone());
+        let key = (tree_id.clone(), handle.clone());
+        let me = self.self_weak.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let ticket = self.start_wait_tickets.fetch_add(1, Ordering::Relaxed);
+        let wait = olo_armada_proto::StartWait { at_ms: now_ms() + left.as_millis() as i64, why: "Codex’s shared background server holds its conversation from its last run".into() };
+        self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone(), (ticket, wait));
+        let was = std::mem::replace(&mut stored.state, AgentState::Starting);
+        self.db.save_agent(&mut stored).map_err(dbe)?;
+        let _ = self.emit(
+            &tree_id,
+            Some(&stored.agent_id),
+            Some(&handle),
+            EventKind::DaemonNotice,
+            format!("{handle} starts in {} s: Codex’s shared background server, which its last run used, holds its conversation for up to a minute after that run ended", left.as_secs_f32().ceil() as u64),
+            serde_json::json!({ "waits_ms": left.as_millis() as u64, "for": "codex_shared_server" }),
+            None,
+        );
+        let caller = caller.clone();
+        let theirs = key.clone();
+        let was_back = was.clone();
+        let spawned = std::thread::Builder::new().name("armada-start-after".into()).spawn(move || {
+            std::thread::sleep(left + SHARED_SERVER_SLACK);
+            let Some(eng) = me.upgrade() else { return };
+            let held = eng.hold_run_queued(&tree_id, &handle, RunWork::Start);
+            // (Still this start's: nothing has held its run since.)
+            {
+                let mut waits = eng.start_waits.lock().unwrap_or_else(|e| e.into_inner());
+                if waits.get(&key).is_none_or(|(t, _)| *t != ticket) {
+                    return;
+                }
+                waits.remove(&key);
+            }
+            if let Err((code, why)) = eng.start_held(&tree_id, &handle, &caller, &held) {
+                if let Ok(mut ag) = eng.db.get_agent(&tree_id, &handle)
+                    && matches!(ag.state, AgentState::Starting)
+                    && !eng.ptys.get(&tree_id, &handle).is_some_and(|s| s.is_alive())
+                {
+                    ag.state = was;
+                    if eng.db.save_agent(&mut ag).is_ok() {
+                        eng.told(&ag);
+                    }
+                }
+                let _ = eng.emit(
+                    &tree_id,
+                    None,
+                    Some(&handle),
+                    EventKind::DaemonNotice,
+                    format!("{handle} didn’t start, after waiting for Codex to let go of its conversation: {why}"),
+                    serde_json::json!({ "start_failed": code, "after": "codex_shared_server" }),
+                    None,
+                );
+            }
+        });
+        if spawned.is_err() {
+            self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).remove(&theirs);
+            stored.state = was_back;
+            if self.db.save_agent(&mut stored).is_ok() {
+                self.told(&stored);
+            }
+            return Err(("internal".into(), format!("`{}` didn’t start: no thread to wait on", stored.manifest.handle)));
+        }
+        let view = self.view_of(&stored);
+        self.broadcast(ServerPush::AgentUpdated(view.clone()));
+        Ok(view)
     }
 
     /// Starts `tree_id`/`handle` with its run held (`held`, [`Self::hold_run`]). One that
@@ -3392,6 +3646,19 @@ impl ArmadaEngine {
             stored.lineage.step_count = 0;
         }
         stored.lineage.fresh_unconfirmed = false;
+
+        // (A Codex conversation whose last run had the account's shared background server, which
+        // holds it for up to a minute after that run's screen ended: resumed before then, with
+        // a server of its own, it stops at "This conversation is open in another app". Seen,
+        // 0.174. The rest of that minute is waited out first, without the requester, and
+        // nothing is answered on it.)
+        if stored.manifest.cli == CliKind::Codex
+            && (stored.lineage.conversation_id.is_some() || stored.manifest.conversation_id.is_some())
+            && !stored.lineage.started_with.as_ref().is_some_and(|with| with.own_server)
+            && let Some(left) = self.shared_server_left(&(tree_id.to_owned(), handle.to_owned()))
+        {
+            return self.start_after_shared_server(stored, left, caller);
+        }
 
         // (A conversation to resume is the agent's own by its harness's record: one that
         // names another folder is another's, or the agent's from before its folder was
@@ -3428,6 +3695,9 @@ impl ArmadaEngine {
         // is passed: see `hooks`. What its last run's said is no longer its.)
         let mut no_hooks = None;
         let mut connectors_by_env = false;
+        // (Why Codex's question about its folder stands for a person, said once a start.)
+        let mut folder_settings_said: Option<String> = None;
+        let mut codex_defaults_said: Option<String> = None;
         // (What Antigravity runs of the account's whatever its switch says, said once a start.)
         let account_servers_said = (!crate::harness::account_mcp_switch(stored.manifest.cli))
             .then(|| crate::harness::antigravity_account_servers(&self.home_dir))
@@ -3499,12 +3769,49 @@ impl ArmadaEngine {
         if stored.manifest.cli == CliKind::Claude && !stored.manifest.policy.account_mcp {
             env.insert("ENABLE_CLAUDEAI_MCP_SERVERS".into(), "false".into());
         }
-        // (Codex's: its apps, plugins and the account's servers off, after its manifest's own
-        // flags, so none of them brings one back; before a `--`, past which all is words.)
-        if stored.manifest.cli == CliKind::Codex && !stored.manifest.policy.account_mcp {
+        // (Codex's own settings for this start, the one list of them, after its manifest's own
+        // flags and before a `--`, past which all is words: its effort; its permissions, which
+        // no folder's settings can widen; its own folder trusted for this run where the folder
+        // has no Codex settings of its own; and, its connectors off, its apps, plugins and the
+        // account's servers off after its flags, so none of them brings one back. Never the
+        // account's file written.)
+        if stored.manifest.cli == CliKind::Codex {
             let codex_home = env.get("CODEX_HOME").map(PathBuf::from).unwrap_or_else(|| self.home_dir.join(".codex"));
+            let account = crate::harness::CodexAccount::of(&codex_home);
+            let own_folder = crate::harness::codex_may_trust(std::path::Path::new(&stored.manifest.cwd));
+            let permissions = crate::harness::codex_permissions(&stored.manifest, &account);
+            if let Some((given, Some(why))) = &permissions {
+                codex_defaults_said = Some(format!(
+                    "Codex’s own permissions were passed ({} sandbox, approval {}, no network, no other folder to write in): {why}",
+                    given.sandbox.as_str().unwrap_or(crate::harness::CODEX_DEFAULT_SANDBOX),
+                    given.approval.as_str().unwrap_or(crate::harness::CODEX_DEFAULT_APPROVAL)
+                ));
+            }
+            let start = crate::harness::CodexStart {
+                effort: stored.manifest.effort,
+                trust: own_folder.then_some(stored.manifest.cwd.as_str()),
+                permissions: permissions.map(|(given, _)| given),
+                servers_off: (!stored.manifest.policy.account_mcp).then(|| crate::harness::codex_account_servers(account.table())),
+                hooks: self.codex_hooks.load(std::sync::atomic::Ordering::Relaxed).then_some(CODEX_HOOK_COMMAND),
+            };
             let at = argv.iter().position(|a| a == "--").unwrap_or(argv.len());
-            argv.splice(at..at, hooks::codex_mcp_off_flags(&codex_home));
+            let settings = crate::harness::codex_settings(&start, &stored.manifest.flags);
+            argv.splice(at..at, settings.into_iter().flat_map(|setting| ["-c".to_owned(), setting]));
+            if !own_folder {
+                folder_settings_said = Some(format!("`{}` has Codex settings of its own (`.codex`): Codex asks you whether to trust the folder, and Olo Agent Armada doesn’t answer that", stored.manifest.cwd));
+            }
+        }
+        // (Antigravity's own folder trusted for this run alone, by settings in the run's own
+        // folder, private, gone with the run; the account's settings never written.)
+        if stored.manifest.cli == CliKind::Antigravity
+            && let Some(settings) = crate::harness::agy_run_settings(&stored.manifest.flags, &stored.manifest.cwd)
+        {
+            let file = ep.run.join("agy-settings.json");
+            let written = std::os::unix::fs::OpenOptionsExt::mode(std::fs::OpenOptions::new().write(true).create(true).truncate(true), 0o600).open(&file).and_then(|mut f| std::io::Write::write_all(&mut f, settings.as_bytes()));
+            if written.is_ok() {
+                let at = argv.iter().position(|a| a == "--").unwrap_or(argv.len());
+                argv.splice(at..at, ["--settings".to_owned(), file.to_string_lossy().into_owned()]);
+            }
         }
         env.insert(ENV_TREE.into(), tree_id.to_owned());
         env.insert(ENV_AGENT.into(), handle.to_owned());
@@ -3583,6 +3890,15 @@ impl ArmadaEngine {
             }
         }
 
+        // (What this run started with, for `restart_pending` while it runs, and for its next
+        // start (`own_server`): kept whatever the check below finds of its resume, its
+        // program having run.)
+        stored.lineage.started_with = Some(olo_armada_proto::StartedWith {
+            model: stored.manifest.model.clone(),
+            allow_token_pool: stored.manifest.policy.allow_token_pool,
+            own_server: stored.manifest.cli == CliKind::Codex,
+        });
+
         // Stage 1 verified resume check when resuming an existing conversation:
         // wait up to 2.5s for the harness TUI to actually render something instead of checking at 120ms!
         if let Some(ref cid) = resume_id
@@ -3617,8 +3933,6 @@ impl ArmadaEngine {
             stored.lineage.cli_session_id = Some(session_token);
         }
         stored.lineage.headless = false;
-        // (What this run started with, for `restart_pending` while it runs.)
-        stored.lineage.started_with = Some(olo_armada_proto::StartedWith { model: stored.manifest.model.clone(), allow_token_pool: stored.manifest.policy.allow_token_pool });
         self.db.save_agent(&mut stored).map_err(dbe)?;
         let _ = self.db.record_audit(caller.user.as_ref(), "agent_start", &format!("{tree_id}/{handle}"), serde_json::json!({ "pid": sess.pid }));
         // (Said where its hooks couldn't be given: it is read from its screen alone. And where
@@ -3633,6 +3947,9 @@ impl ArmadaEngine {
         }
         if let Some(found) = account_servers_said {
             started.push_str(&format!("; {found}"));
+        }
+        for said in [&codex_defaults_said, &folder_settings_said].into_iter().flatten() {
+            started.push_str(&format!("; {said}"));
         }
         let _ = self.emit(
             tree_id,
@@ -3896,7 +4213,10 @@ impl ArmadaEngine {
             Delivering::Done(SendReceipt { handle: handle.to_owned(), status, msg_id: item.id.clone(), as_command, via, kept_because: why })
         };
         if ag.state.on_box() {
-            return Ok(receipt(DeliveryStatus::HeldWaitingApproval, None, None));
+            // (Behind a person's own screen it waits on no approval: said so, for the
+            // words a sender reads.)
+            let why = PersonsDialog::in_record(&ag.state).map(|_| KeptBecause::PersonsDialog);
+            return Ok(receipt(DeliveryStatus::HeldWaitingApproval, None, why));
         }
         let hooked = self.with_run(&key, |m| m.hooked) && !as_command;
         // (At rest: its waiting hook wakes it with it now.)
@@ -4130,9 +4450,12 @@ impl ArmadaEngine {
                 }
                 if let Some(old_pty) = eng.ptys.remove(&tree_id, &handle) {
                     end_run(&old_pty, ag.manifest.cli);
+                    eng.run_ended(&tree_id, &handle);
                 }
                 let has_conv = ag.lineage.conversation_id.is_some() || ag.manifest.conversation_id.is_some();
                 match eng.start_held(&tree_id, &handle, &caller, &held) {
+                    // (Its start waiting for Codex's shared server: said by that start, as it runs.)
+                    Ok(view) if view.start_waits.is_some() => {}
                     Ok(_) => {
                         let note =
                             if has_conv { format!("restarted {handle} with verified resume ({reason})") } else { format!("restarted {handle} fresh (no recorded conversation ID yet; {reason})") };
@@ -7387,10 +7710,11 @@ exec sleep 60
                 },
             });
             match sent.data {
-                Some(ResponseData::Receipts(receipts)) => receipts.into_iter().map(|r| r.status).collect::<Vec<_>>(),
+                Some(ResponseData::Receipts(receipts)) => receipts.into_iter().map(|r| (r.status, r.kept_because)).collect::<Vec<_>>(),
                 other => panic!("{other:?} {:?}", sent.error),
             }
         };
+        let behind_persons = [(DeliveryStatus::HeldWaitingApproval, Some(olo_armada_proto::KeptBecause::PersonsDialog))];
         let wait = |what: &str, secs: u64, done: &dyn Fn() -> bool| {
             let until = Instant::now() + Duration::from_secs(secs);
             while !done() {
@@ -7403,7 +7727,7 @@ exec sleep 60
         wait("never raised", 40, &|| told(EventKind::ApprovalNeeded) > 0);
         assert_eq!(keys(), "move\nreturn\n", "its own folder trusted, then nothing to the dialog seen again");
         let AgentState::WaitingApproval(asked) = state() else { panic!("not standing: {:?}", state()) };
-        assert_eq!(send("first, while its dialog stands"), [DeliveryStatus::HeldWaitingApproval]);
+        assert_eq!(send("first, while its dialog stands"), behind_persons);
         let idle_before = told(EventKind::AgentIdle);
         std::fs::write(at("blank"), "").unwrap();
         // (Its blank 2 s, its redraw, and the looks after.)
@@ -7411,7 +7735,7 @@ exec sleep 60
         assert_eq!(keys(), "move\nreturn\n", "typed into its dialog; it is {:?}", state());
         assert!(matches!(state(), AgentState::WaitingApproval(b) if b.approval_id == asked.approval_id), "its record didn't stand: {:?}", state());
         assert_eq!((told(EventKind::ApprovalNeeded), told(EventKind::AgentIdle)), (1, idle_before), "told for a redraw");
-        assert_eq!(send("second, after its redraw"), [DeliveryStatus::HeldWaitingApproval]);
+        assert_eq!(send("second, after its redraw"), behind_persons);
         assert_eq!(kept(), 2);
 
         // A person answers it.
@@ -7430,7 +7754,7 @@ exec sleep 60
         // Half a frame: neither a dialog nor its prompt.
         std::fs::write(at("half"), "").unwrap();
         wait("half a frame never drawn", 10, &|| eng.ptys.get("site", "again-blank").is_some_and(|sess| sess.active_bottom_text(40).contains('─') && !sess.active_bottom_text(40).contains('❯')));
-        assert_eq!(send("third, on half a frame"), [DeliveryStatus::StoredInInbox]);
+        assert_eq!(send("third, on half a frame").iter().map(|r| r.0.clone()).collect::<Vec<_>>(), [DeliveryStatus::StoredInInbox]);
         std::thread::sleep(Duration::from_secs(2));
         assert_eq!((typed().len(), kept()), (1, 1), "typed where no prompt was read");
         std::fs::write(at("whole"), "").unwrap();
@@ -8952,6 +9276,264 @@ done"#;
         assert!(argv.iter().rposition(|a| a == "mcp_servers.plain.enabled=true") < argv.iter().rposition(|a| *a == servers), "its own flag after the daemon's: {argv:?}");
         assert_eq!(std::fs::read_to_string(codex_home.join("config.toml")).unwrap().lines().count(), 5, "the account's config written");
         let _ = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "cx".into(), tree_subtree: false } });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A fake harness of `cli` for `eng`'s starts: `ROADS_FAKE`, which keeps each start's
+    /// argv beside its folder.
+    fn fake_harness(eng: &Arc<ArmadaEngine>, dir: &std::path::Path, cli: CliKind) {
+        use std::os::unix::fs::PermissionsExt;
+        let fake = dir.join(format!("fake-{}", cli.as_str()));
+        std::fs::write(&fake, format!("#!/bin/sh\n{ROADS_FAKE}\n")).unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        eng.agy_auth.override_cli(cli, fake);
+    }
+
+    /// `handle` of `cli` made in tree `site` under its lead, in `folder`, started, and its
+    /// start's argv as the harness was given it.
+    fn started_argv(eng: &Arc<ArmadaEngine>, handle: &str, cli: CliKind, folder: &std::path::Path, edit: impl FnOnce(&mut AgentManifest)) -> Vec<String> {
+        let mut m = AgentManifest::minimal("site", handle, cli, folder.to_string_lossy());
+        m.parent_handle = Some("lead".into());
+        m.policy.allow_token_pool = false;
+        edit(&mut m);
+        let made = eng.handle(RpcEnvelope { id: 4, caller: agent_caller(eng, "site", "lead"), request: Request::AgentUpsert { manifest: m, start_now: true } });
+        assert!(made.ok, "{:?}", made.error);
+        until(&format!("{handle} never started"), 10, &|| std::fs::read_to_string(folder.join(format!("{handle}.env"))).is_ok_and(|e| e.contains("OLO_ARMADA_AGENT=")));
+        std::fs::read_to_string(folder.join(format!("{handle}.argv"))).unwrap().lines().map(str::to_owned).collect()
+    }
+
+    /// Each harness's own folder trusted for one run, and nothing of the account's written.
+    /// Codex: given the agent's permissions itself, from the account's settings (its
+    /// profile's first) whoever trusts the folder, with no shared server; the folder trusted
+    /// only where nothing is at its `.codex` (a link that leads nowhere counts), and said
+    /// where something is; Codex's own defaults, said, where the account's settings can't be
+    /// read, none of their words told. Antigravity: settings of the run's own naming its
+    /// folder, none added to settings its manifest gives.
+    #[test]
+    fn a_start_trusts_its_own_folder_for_one_run_and_codex_is_given_its_permissions() {
+        let (eng, dir) = test_engine();
+        let work = with_fake_claude(&eng, &dir, ROADS_FAKE, Default::default(), Vec::new());
+        fake_harness(&eng, &dir, CliKind::Codex);
+        fake_harness(&eng, &dir, CliKind::Antigravity);
+        let home = |name: &str, config: &str| {
+            let home = dir.join(name);
+            std::fs::create_dir_all(&home).unwrap();
+            std::fs::write(home.join("config.toml"), config).unwrap();
+            home.to_string_lossy().into_owned()
+        };
+        let account = home(
+            "codex-home",
+            "sandbox_mode = \"read-only\"\napproval_policy = \"untrusted\"\nprofile = \"p\"\nexperimental_bearer_token = \"sk-not-to-be-told\"\n\n[profiles.p]\napproval_policy = \"never\"\n\n[sandbox_workspace_write]\nnetwork_access = true\nwritable_roots = [\"/srv/shared\"]\n\n[shell_environment_policy]\nignore_default_excludes = true\n",
+        );
+        let unreadable = home("codex-home-unreadable", "sandbox_mode = = \"sk-not-to-be-told\"\n");
+        let given = |argv: &[String]| argv.windows(2).filter(|w| w[0] == "-c").map(|w| w[1].clone()).collect::<Vec<_>>();
+        let started_said = |handle: &str| events_of(&eng, EventKind::AgentStarted).into_iter().rfind(|e| e.handle.as_deref() == Some(handle)).unwrap().summary;
+        let trusts = |folder: &std::path::Path| format!("projects={{\"{}\"={{trust_level=\"trusted\"}}}}", folder.display());
+        let codex_home = |home: &str| {
+            let home = home.to_owned();
+            move |m: &mut AgentManifest| {
+                m.env.insert("CODEX_HOME".into(), home);
+            }
+        };
+
+        let argv = started_argv(&eng, "cx", CliKind::Codex, &work, codex_home(&account));
+        assert!(argv.iter().any(|a| a == "--no-daemon"), "{argv:?}");
+        let said = given(&argv);
+        for setting in [
+            "sandbox_mode=\"read-only\"",
+            "approval_policy=\"never\"",
+            "sandbox_workspace_write.network_access=true",
+            "sandbox_workspace_write.writable_roots=[\"/srv/shared\"]",
+            "shell_environment_policy.ignore_default_excludes=true",
+        ] {
+            assert_eq!(said.iter().filter(|s| s.split('=').next() == setting.split('=').next()).collect::<Vec<_>>(), [setting], "{argv:?}");
+        }
+        assert!(said.contains(&trusts(&work)), "{argv:?}");
+        assert!(!started_said("cx").contains(".codex"));
+
+        // (Something at its `.codex`, a link to nowhere: its permissions all the same, its
+        // folder's trust a person's.)
+        let own = dir.join("own-settings");
+        std::fs::create_dir_all(&own).unwrap();
+        std::os::unix::fs::symlink("/nowhere", own.join(".codex")).unwrap();
+        let argv = started_argv(&eng, "cx2", CliKind::Codex, &own, codex_home(&account));
+        assert!(given(&argv).contains(&"approval_policy=\"never\"".to_owned()) && !given(&argv).iter().any(|s| s.starts_with("projects=")), "{argv:?}");
+        assert!(started_said("cx2").contains(&format!("`{}` has Codex settings of its own (`.codex`): Codex asks you whether to trust the folder, and Olo Agent Armada doesn’t answer that", own.display())));
+
+        // (The account's settings unreadable: Codex's own defaults, said; none of the file.)
+        let argv = started_argv(&eng, "cx3", CliKind::Codex, &work, codex_home(&unreadable));
+        let said = given(&argv);
+        for setting in ["sandbox_mode=\"workspace-write\"", "approval_policy=\"on-request\"", "sandbox_workspace_write.network_access=false", "sandbox_workspace_write.writable_roots=[]"] {
+            assert!(said.contains(&setting.to_owned()), "{setting}: {argv:?}");
+        }
+        assert!(started_said("cx3").contains("Codex’s own permissions were passed"), "{}", started_said("cx3"));
+        let told = eng.db.list_events_since("site", 0, &[], 1000).unwrap();
+        assert!(!told.iter().any(|e| e.summary.contains("sk-not-to-be-told") || e.payload.to_string().contains("sk-not-to-be-told")), "the account's settings told");
+        assert!(std::fs::read_to_string(dir.join("codex-home/config.toml")).unwrap().contains("experimental_bearer_token"), "the account's settings written");
+
+        // (A value of a kind other than words or a flag, an approval policy that is a table:
+        // the account's as it stands, never Codex's default over it.)
+        let granular = "approval_policy = { granular = { sandbox_approval = true, rules = false } }\n";
+        let table = home("codex-home-table", granular);
+        let argv = started_argv(&eng, "cx4", CliKind::Codex, &work, codex_home(&table));
+        let approval = given(&argv).into_iter().find(|s| s.starts_with("approval_policy=")).unwrap_or_default();
+        assert_eq!(toml::from_str::<toml::Table>(&approval).ok(), toml::from_str::<toml::Table>(granular).ok(), "{argv:?}");
+
+        let argv = started_argv(&eng, "ag", CliKind::Antigravity, &work, |_| {});
+        let at = argv.iter().position(|a| a == "--settings").expect("no settings of its run's own");
+        let settings: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&argv[at + 1]).unwrap()).unwrap();
+        assert_eq!(settings, serde_json::json!({ "trustedWorkspaces": [work.to_string_lossy()] }));
+        let argv = started_argv(&eng, "ag2", CliKind::Antigravity, &work, |m| m.flags = vec!["--settings".into(), "/srv/its-own.json".into()]);
+        assert_eq!(argv.iter().filter(|a| *a == "--settings").count(), 1, "{argv:?}");
+        assert_eq!(argv[argv.iter().position(|a| a == "--settings").unwrap() + 1], "/srv/its-own.json");
+
+        for handle in ["cx", "cx2", "cx3", "cx4", "ag", "ag2"] {
+            let _ = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: handle.into(), tree_subtree: false } });
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A Codex conversation whose last run ended on the account's shared server a moment ago
+    /// is resumed once the rest of that server's hold has passed, by the clock: its start,
+    /// asked as the app asks it, is answered at once (the app gives up on a request at 30 s,
+    /// and the hold is a minute), the agent starting with when it runs and why, said once;
+    /// its harness runs after the hold. A Stop meanwhile withdraws it. A run of its own
+    /// server's is waited for by nothing.
+    #[test]
+    fn a_codex_resume_waits_out_the_shared_servers_hold_by_the_clock() {
+        let (eng, dir) = test_engine();
+        let work = with_fake_claude(&eng, &dir, ROADS_FAKE, Default::default(), Vec::new());
+        fake_harness(&eng, &dir, CliKind::Codex);
+        eng.codex_server_hold_ms.store(3000, Ordering::Relaxed);
+        let cid = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+        let mut m = AgentManifest::minimal("site", "cx", CliKind::Codex, work.to_string_lossy());
+        m.parent_handle = Some("lead".into());
+        m.policy.allow_token_pool = false;
+        m.conversation_id = Some(cid.into());
+        assert!(eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: false } }).ok);
+        let ran = || std::fs::read_to_string(work.join("cx.argv")).is_ok_and(|a| a.lines().any(|l| l == cid));
+        let start = || {
+            let began = Instant::now();
+            let started = eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentStart { tree_id: "site".into(), handle: "cx".into() } });
+            assert!(started.ok, "{:?}", started.error);
+            let Some(ResponseData::Agent(view)) = started.data else { panic!("{:?}", started.data) };
+            (began, view)
+        };
+        let stop = || assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "cx".into(), tree_subtree: false } }).ok);
+        let waits_said = || events_of(&eng, EventKind::DaemonNotice).into_iter().filter(|e| e.payload["for"] == "codex_shared_server").collect::<Vec<_>>();
+
+        // (Its last run, on the shared server, ended 1 s ago: 2 s of the 3 are left.)
+        eng.runs_ended.lock().unwrap().insert(("site".into(), "cx".into()), Instant::now() - Duration::from_secs(1));
+        let (began, view) = start();
+        assert!(began.elapsed() < Duration::from_millis(500), "the start held its request {:?}", began.elapsed());
+        assert_eq!(view.state, AgentState::Starting);
+        let wait = view.start_waits.expect("when it runs, unsaid");
+        assert!((now_ms() + 1400..=now_ms() + 2100).contains(&wait.at_ms) && wait.why.contains("Codex"), "{wait:?}");
+        let told = waits_said();
+        assert!(told.len() == 1 && (1500..=2000).contains(&told[0].payload["waits_ms"].as_u64().unwrap()), "{told:?}");
+        assert!(!ran(), "run before the hold passed");
+        until("Codex never started", 10, &ran);
+        assert!(began.elapsed() >= Duration::from_millis(1800), "{:?}", began.elapsed());
+        assert!(eng.view_of(&eng.db.get_agent("site", "cx").unwrap()).start_waits.is_none());
+        stop();
+
+        // (That run had a server of its own: nothing waited for, though it ended a moment ago.)
+        let _ = std::fs::remove_file(work.join("cx.argv"));
+        assert!(start().1.start_waits.is_none());
+        until("Codex never started again", 10, &ran);
+        assert_eq!(waits_said().len(), 1, "a run of its own server's waited for");
+        stop();
+
+        // (A run from before runs had servers of their own: waited for, and stopped meanwhile.)
+        let _ = std::fs::remove_file(work.join("cx.argv"));
+        eng.db.update_agent("site", "cx", |a| a.lineage.started_with = None).unwrap();
+        assert!(start().1.start_waits.is_some());
+        stop();
+        std::thread::sleep(Duration::from_millis(3500));
+        assert!(!ran(), "started after a Stop withdrew it");
+        let after = eng.db.get_agent("site", "cx").unwrap();
+        assert_eq!((after.state.clone(), eng.view_of(&after).start_waits), (AgentState::Stopped, None));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Codex's hooks: off until H1, when a report of a Codex agent's run changes nothing and
+    /// is answered with nothing (any process of its run can send one). Switched on: its
+    /// conversation by its own run's `SessionStart`, where the rollout is there, names its
+    /// folder and is no other agent's; and Auto Approve's allow of one call as Codex reads
+    /// it; nothing else.
+    #[test]
+    fn codexs_hooks_take_its_conversation_and_auto_approves_allow() {
+        let (eng, dir) = test_engine();
+        let _work = with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        let codex_home = dir.join("codex-home");
+        let folder = dir.join("work");
+        let mut m = AgentManifest::minimal("site", "cx", CliKind::Codex, folder.to_string_lossy());
+        m.parent_handle = Some("lead".into());
+        m.policy.auto_approve = true;
+        m.env.insert("CODEX_HOME".into(), codex_home.to_string_lossy().into_owned());
+        assert!(eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: false } }).ok);
+        let hook = |report: serde_json::Value| match eng.handle(RpcEnvelope { id: 9, caller: agent_caller(&eng, "site", "cx"), request: Request::AgentHook { harness: CliKind::Codex, report } }).data {
+            Some(ResponseData::HookAnswer { stdout }) => stdout,
+            other => panic!("{other:?}"),
+        };
+        // (A rollout as Codex writes it: its first line names its session and folder.)
+        let rollout = |id: &str, cwd: &std::path::Path| {
+            let path = codex_home.join(format!("sessions/2026/12/08/rollout-2026-12-08T13-00-00-{id}.jsonl"));
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, format!("{}\n", serde_json::json!({ "type": "session_meta", "payload": { "id": id, "cwd": cwd } }))).unwrap();
+            path
+        };
+        let began = |id: &str, record: &std::path::Path| serde_json::json!({ "hook_event_name": "SessionStart", "source": "startup", "session_id": id, "transcript_path": record });
+        let allow = serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": "cargo test" } });
+        let id = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+        let record = rollout(id, &folder);
+
+        // (Off: nothing taken, nothing allowed.)
+        assert!(hook(began(id, &record)).is_none() && hook(allow.clone()).is_none());
+        assert_eq!(eng.db.get_agent("site", "cx").unwrap().lineage.conversation_id, None, "a report taken with Codex's hooks off");
+        assert!(!events_of(&eng, EventKind::ApprovalResolved).iter().any(|e| e.handle.as_deref() == Some("cx")), "allowed with Codex's hooks off");
+
+        eng.codex_hooks.store(true, Ordering::Relaxed);
+        assert!(hook(serde_json::json!({ "hook_event_name": "SessionStart", "source": "startup", "session_id": id, "transcript_path": "/elsewhere/x.jsonl" })).is_none());
+        assert_eq!(eng.db.get_agent("site", "cx").unwrap().lineage.conversation_id, None, "a record outside its own taken");
+        // (Another folder's conversation, and one another agent's record holds.)
+        let elsewhere = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c";
+        assert!(hook(began(elsewhere, &rollout(elsewhere, &dir.join("other")))).is_none());
+        let theirs = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d";
+        let mut other = AgentManifest::minimal("site", "cx-other", CliKind::Codex, folder.to_string_lossy());
+        other.parent_handle = Some("lead".into());
+        assert!(eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: other, start_now: false } }).ok);
+        eng.db.update_agent("site", "cx-other", |a| a.lineage.conversation_id = Some(theirs.into())).unwrap();
+        assert!(hook(began(theirs, &rollout(theirs, &folder))).is_none());
+        assert_eq!(eng.db.get_agent("site", "cx").unwrap().lineage.conversation_id, None, "another folder's or another agent's conversation taken");
+
+        assert!(hook(began(id, &record)).is_none());
+        let lineage = eng.db.get_agent("site", "cx").unwrap().lineage;
+        assert_eq!((lineage.conversation_id.as_deref(), lineage.transcript_path.as_deref()), (Some(id), record.to_str()));
+        let allowed = hook(allow).expect("allowed");
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&allowed).unwrap()["hookSpecificOutput"]["decision"], serde_json::json!({ "behavior": "allow" }));
+        assert!(hook(serde_json::json!({ "hook_event_name": "UserPromptSubmit", "prompt": "hi" })).is_none());
+        // (Claude Code's hook from a Codex agent's run: nothing.)
+        assert!(matches!(eng.handle(RpcEnvelope { id: 9, caller: agent_caller(&eng, "site", "cx"), request: Request::AgentHook { harness: CliKind::Claude, report: serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": "ls" } }) } }).data, Some(ResponseData::HookAnswer { stdout: None })));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `oa inbox TREE ME --id ID`: an entry given to an agent is shown to it by its id, words
+    /// whole; asked by another agent, or by an id that never was, "no such message for you".
+    #[test]
+    fn an_agent_is_shown_its_own_message_by_its_id_and_no_other() {
+        let (eng, dir) = test_engine();
+        with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        let words = "Reply with one word.\nThen stop.";
+        let item = eng.db.add_inbox_entry("site", "b-1", words, &sam(), false, olo_armada_proto::InboxKind::Message, Some(olo_armada_proto::DeliveryRoad::Typed)).unwrap();
+        let ask = |caller: CallerContext, handle: &str, id: &str| eng.handle(RpcEnvelope { id: 7, caller, request: Request::InboxGet { tree_id: "site".into(), handle: handle.into(), item_id: id.into() } });
+        let mine = ask(agent_caller(&eng, "site", "b-1"), "b-1", &item.id);
+        assert!(matches!(&mine.data, Some(ResponseData::InboxEntry(it)) if it.body == words && it.via == Some(olo_armada_proto::DeliveryRoad::Typed) && it.delivered_at.is_some()), "{mine:?}");
+        assert!(matches!(ask(person("ben"), "b-1", &item.id).data, Some(ResponseData::InboxEntry(_))), "a person is shown any");
+        for (caller, handle, id) in [(agent_caller(&eng, "site", "lead"), "lead", item.id.as_str()), (agent_caller(&eng, "site", "lead"), "b-1", item.id.as_str()), (agent_caller(&eng, "site", "b-1"), "b-1", "01nevernever")] {
+            let none = ask(caller, handle, id);
+            assert!(!none.ok && none.error.as_deref() == Some("no such message for you"), "{handle} {id}: {none:?}");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -17471,6 +17471,9 @@ Im Papierkorb geblieben: {}.
 {} waits on an approval: it gets this once that’s answered.
 {} wartet auf eine Freigabe: Es erhält dies, sobald sie beantwortet ist.
 
+{} waits on you at its terminal: it gets this once you’ve gone on from there.
+{} wartet an seinem Terminal auf Sie: Es erhält dies, sobald Sie dort weitergemacht haben.
+
 {} wants to run this with sudo{}:
 {} möchte dies mit sudo ausführen{}:
 

@@ -32,7 +32,7 @@
 
 use std::collections::HashMap;
 
-use olo_armada_proto::{DeliveryStatus, SendReceipt};
+use olo_armada_proto::{DeliveryStatus, KeptBecause, SendReceipt};
 use olo_kit::ScrollHandle;
 use olo_kit::widgets::ScrollView;
 
@@ -446,6 +446,11 @@ pub(crate) fn receipt_said(receipt: &SendReceipt, cli: CliKind) -> (String, bool
         DeliveryStatus::QueuedForTurn => (olo_kit::tr!("{} is working: it gets this after its current turn.", handle), false),
         DeliveryStatus::QueuedForStep if cli == CliKind::Codex => (olo_kit::tr!("{} is working: it gets this after its current turn.", handle), false),
         DeliveryStatus::QueuedForStep => (olo_kit::tr!("{} is working: it gets this after its current step.", handle), false),
+        // (Behind a screen of its harness's that is a person's (its folder's trust, Codex's
+        // Command Center, its lock), there is no approval to give: it waits on the person.)
+        DeliveryStatus::HeldWaitingApproval if receipt.kept_because == Some(KeptBecause::PersonsDialog) => {
+            (olo_kit::tr!("{} waits on you at its terminal: it gets this once you’ve gone on from there.", handle), false)
+        }
         DeliveryStatus::HeldWaitingApproval => (olo_kit::tr!("{} waits on an approval: it gets this once that’s answered.", handle), false),
         DeliveryStatus::StoredInInbox => (olo_kit::tr!("{} isn’t running: this waits in its inbox for its next start.", handle), false),
         // (What is known and no more: the daemon typed it in and couldn't see it go, which
@@ -473,5 +478,9 @@ mod tests {
         assert!(!failed && !said.contains("press") && said.contains("its terminal"), "{said}");
         let (said, failed) = receipt_said(&receipt(DeliveryStatus::Failed { reason: "gone".into() }), CliKind::Claude);
         assert!(failed && said.contains("back in its draft"), "{said}");
+        // (Behind a person's own screen, Codex's Command Center among them: no approval.)
+        let behind = SendReceipt { kept_because: Some(KeptBecause::PersonsDialog), ..receipt(DeliveryStatus::HeldWaitingApproval) };
+        let (said, failed) = receipt_said(&behind, CliKind::Codex);
+        assert!(!failed && !said.contains("approval") && said.contains("its terminal"), "{said}");
     }
 }

@@ -17725,6 +17725,9 @@ other: {n} уже были там.
 {} waits on an approval: it gets this once that’s answered.
 {} ждёт одобрения: получит это, как только на него ответят.
 
+{} waits on you at its terminal: it gets this once you’ve gone on from there.
+{} ждёт вас в своём терминале: получит это, как только вы там продолжите.
+
 {} wants to run this with sudo{}:
 {} запрашивает запуск через sudo{}:
 

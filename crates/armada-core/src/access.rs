@@ -348,6 +348,8 @@ impl ArmadaEngine {
             }
             Request::Tell { target_tree, target_handle, .. } => own(target_tree).and(no_terminal(target_tree, target_handle)),
             Request::InboxList { tree_id, handle: h, .. } | Request::InboxUnpin { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
+            // (Its own entries alone: the daemon answers any other as never there.)
+            Request::InboxGet { tree_id, .. } => own(tree_id),
             // (A reminder set by those who direct its agent, as `Send { pin }` sets one;
             // changed or removed by whoever set it, or one above its agent, never a
             // person's but by a person: the engine's `may_change_reminder`; given again as

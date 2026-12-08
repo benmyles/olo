@@ -46,6 +46,540 @@ fn given_model(manifest: &AgentManifest) -> Option<&str> {
     manifest.model.as_deref().map(str::trim).filter(|m| !m.is_empty())
 }
 
+/// Codex 0.174's words under "Trust this folder?" in its "Folder access" dialog, as one
+/// line, up to its choices ("Codex can read, edit, and run files here … Folder settings
+/// can run code automatically, even without a model request. …"); none for another.
+fn codex_trust_words(screen: &str) -> Option<String> {
+    let lines: Vec<&str> = screen.lines().map(str::trim).collect();
+    let head = lines.iter().rposition(|l| l.eq_ignore_ascii_case("folder access"))?;
+    let asked = head + lines[head..].iter().position(|l| l.starts_with("Trust this folder?"))?;
+    let words: Vec<&str> = lines[asked..].iter().take_while(|l| !l.is_empty() && !l.starts_with('›') && !l.starts_with("1.")).copied().collect();
+    let said = words.join(" ");
+    let said = said.strip_prefix("Trust this folder?").unwrap_or(&said).trim();
+    (!said.is_empty()).then(|| said.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(400).collect())
+}
+
+/// What a harness's own record of its conversation (a JSON line an entry) says of its
+/// turns, read on from where the last look left it: a look reads only what was added since,
+/// whole lines alone. Each turn is there whole however short, and its screen's look may
+/// fall on neither its start nor its end: a turn shorter than a look was never told, and a
+/// long answer drawn with its prompt under it was read as at rest (the mock's findings 1
+/// and 3).
+/// - Codex's rollout: `task_started`, then `task_complete` with its `last_agent_message`
+///   (a 71 ms turn among them), or `turn_aborted`. Seen, 0.174.
+/// - Antigravity's `transcript.jsonl`, a line a step written when done: `USER_INPUT`
+///   begins a turn, and the first `PLANNER_RESPONSE` with no `tool_calls` after it ends it,
+///   its `content` the last message. Seen, 1.5.26.
+#[derive(Clone, Debug, Default)]
+pub struct TurnRecord {
+    pub path: PathBuf,
+    agy: bool,
+    /// Antigravity's turns, counted (it names none).
+    begun: u64,
+    read_to: u64,
+    /// Within a line longer than a look reads: what is left of it is passed over.
+    passing: bool,
+    /// The turn under way: begun, not ended.
+    pub under_way: Option<String>,
+    /// It was seen to begin after the first read: one the history ends in may be a run's
+    /// before, ended mid-turn.
+    begun_seen: bool,
+    /// The last turn ended: its id, and its last message where it said one.
+    pub ended: Option<(String, Option<String>)>,
+    /// The last ended turn whose end was told, by its screen or by this record.
+    told: Option<String>,
+    /// What one look reads at most ([`RECORD_LOOK_BYTES`]).
+    pub(crate) look_bytes: u64,
+}
+
+/// What one look reads of a harness's record at most, its first look too: a resumed
+/// conversation's record can be hundreds of MB, and the first look read the whole of it
+/// into memory and parsed every line, at every start.
+pub const RECORD_LOOK_BYTES: u64 = 4 << 20;
+
+impl TurnRecord {
+    /// `cli`'s record at `path`; none for a harness whose record isn't read so.
+    pub fn of(cli: CliKind, path: PathBuf) -> Option<TurnRecord> {
+        matches!(cli, CliKind::Codex | CliKind::Antigravity).then(|| TurnRecord { path, agy: cli == CliKind::Antigravity, look_bytes: RECORD_LOOK_BYTES, ..TurnRecord::default() })
+    }
+
+    /// Reads on from where the last look ended, at most [`Self::look_bytes`] of it: how
+    /// much it read. What was there at the first look is history, of which only its end is
+    /// read (whether its last turn ended), and its last turn's end counts as told. A line
+    /// still being written waits for the next look; one longer than a look reads is known
+    /// by its head alone, the rest of it passed over. Only lines that name an event read
+    /// here are parsed.
+    pub fn read_on(&mut self) -> u64 {
+        use std::io::{Read as _, Seek as _};
+        let Ok(len) = fs::metadata(&self.path).map(|m| m.len()) else { return 0 };
+        if len < self.read_to {
+            *self = TurnRecord { path: std::mem::take(&mut self.path), agy: self.agy, look_bytes: self.look_bytes, ..TurnRecord::default() };
+        }
+        if len == self.read_to {
+            return 0;
+        }
+        let first = self.read_to == 0;
+        let bound = self.look_bytes.max(1);
+        // (History, from its tail: a line cut there is passed over to its end.)
+        let from = if first { len.saturating_sub(bound) } else { self.read_to };
+        let upto = len.min(from + bound);
+        let Ok(mut file) = crate::conversations::open_quietly(&self.path) else { return 0 };
+        let mut added = Vec::new();
+        if file.seek(std::io::SeekFrom::Start(from)).is_err() || file.take(upto - from).read_to_end(&mut added).is_err() {
+            return 0;
+        }
+        let read = added.len() as u64;
+        let mut start = 0;
+        if self.passing || (first && from > 0) {
+            let Some(nl) = added.iter().position(|&b| b == b'\n') else {
+                self.read_to = from + read;
+                self.passing = true;
+                return read;
+            };
+            start = nl + 1;
+            self.passing = false;
+        }
+        match added[start..].iter().rposition(|&b| b == b'\n') {
+            Some(end) => {
+                for line in added[start..start + end].split(|&b| b == b'\n') {
+                    self.line(line, first);
+                }
+                self.read_to = from + (start + end + 1) as u64;
+            }
+            // (A whole look within one line: known by its head, the rest passed over.)
+            None if read == bound => {
+                self.line_head(&added[start..], first);
+                self.read_to = from + read;
+                self.passing = true;
+            }
+            // (A line still being written.)
+            None => self.read_to = from + start as u64,
+        }
+        if first {
+            self.told = self.ended.as_ref().map(|(turn, _)| turn.clone());
+        }
+        read
+    }
+
+    /// The words a line of this record must hold to be one of its events read here.
+    fn events(&self) -> &'static [&'static [u8]] {
+        if self.agy { &[b"USER_INPUT", b"PLANNER_RESPONSE"] } else { &[b"task_started", b"task_complete", b"turn_aborted"] }
+    }
+
+    fn line(&mut self, line: &[u8], first: bool) {
+        if !self.events().iter().any(|event| holds(line, event)) {
+            return;
+        }
+        let Ok(entry) = serde_json::from_slice::<serde_json::Value>(line) else { return };
+        if self.agy {
+            self.agy_step(&entry, first);
+            return;
+        }
+        if entry.get("type").and_then(|t| t.as_str()) != Some("event_msg") {
+            return;
+        }
+        let Some(payload) = entry.get("payload") else { return };
+        let turn = payload.get("turn_id").and_then(|t| t.as_str()).unwrap_or_default().to_owned();
+        match payload.get("type").and_then(|t| t.as_str()) {
+            Some("task_started") => {
+                self.under_way = Some(turn);
+                self.begun_seen = !first;
+            }
+            Some("task_complete") => {
+                self.under_way = None;
+                let said = payload.get("last_agent_message").and_then(|m| m.as_str()).map(str::trim).filter(|m| !m.is_empty()).map(|m| truncate_chars(m, 4096));
+                self.ended = Some((turn, said));
+            }
+            Some("turn_aborted") => self.under_way = None,
+            _ => {}
+        }
+    }
+
+    /// A line longer than a look, by its head (`head`): Codex names its event first
+    /// (`{"timestamp":…,"type":"event_msg","payload":{"type":"task_complete"…`), its end
+    /// then told with no words of its own; Antigravity's step is a turn's start, or a
+    /// response whose tool calls can't be read, whose end is left to its screen.
+    fn line_head(&mut self, head: &[u8], first: bool) {
+        if self.agy {
+            if holds(head, b"\"USER_INPUT\"") {
+                self.begun += 1;
+                self.under_way = Some(self.begun.to_string());
+                self.begun_seen = !first;
+            } else if holds(head, b"\"PLANNER_RESPONSE\"") {
+                self.under_way = None;
+            }
+            return;
+        }
+        let head = &head[..head.len().min(512)];
+        if !holds(head, b"\"event_msg\"") {
+            return;
+        }
+        if holds(head, b"\"task_complete\"") {
+            if let Some(turn) = self.under_way.take() {
+                self.ended = Some((turn, None));
+            }
+        } else if holds(head, b"\"turn_aborted\"") {
+            self.under_way = None;
+        }
+    }
+
+    fn agy_step(&mut self, step: &serde_json::Value, first: bool) {
+        match step.get("type").and_then(|t| t.as_str()) {
+            Some("USER_INPUT") => {
+                self.begun += 1;
+                self.under_way = Some(self.begun.to_string());
+                self.begun_seen = !first;
+            }
+            Some("PLANNER_RESPONSE") if self.under_way.is_some() && step.get("tool_calls").and_then(|c| c.as_array()).is_none_or(|c| c.is_empty()) => {
+                let failed = step.get("status").and_then(|s| s.as_str()).is_some_and(|s| s.eq_ignore_ascii_case("error") || s.eq_ignore_ascii_case("failed"));
+                let said = ["modified_response", "response", "content"]
+                    .iter()
+                    .find_map(|k| step.get(*k).and_then(|t| t.as_str()).map(str::trim).filter(|t| !t.is_empty()))
+                    .filter(|_| !failed)
+                    .map(|t| truncate_chars(t, 4096));
+                self.ended = self.under_way.take().map(|turn| (turn, said));
+            }
+            _ => {}
+        }
+    }
+
+    /// A turn under way that this run's looks saw begin. (One the record held at the first
+    /// read is left to its screen: a run before may have ended in the middle of it, and its
+    /// end will never come.)
+    pub fn under_way_now(&self) -> bool {
+        self.under_way.is_some() && self.begun_seen
+    }
+
+    /// The last turn's end, where it hasn't been told: told now.
+    pub fn untold_end(&mut self) -> Option<Option<String>> {
+        let (turn, said) = self.ended.as_ref()?;
+        if self.told.as_ref() == Some(turn) {
+            return None;
+        }
+        self.told = Some(turn.clone());
+        Some(said.clone())
+    }
+}
+
+/// Whether `hay` holds `needle`.
+fn holds(hay: &[u8], needle: &[u8]) -> bool {
+    !needle.is_empty() && hay.windows(needle.len()).any(|w| w == needle)
+}
+
+/// The settings an Antigravity agent's run is given (`--settings FILE`), where its flags
+/// give none of their own: its own folder trusted for that run alone. Antigravity takes
+/// them key by key over the account's, so the run's trusted folders are the agent's own
+/// alone, and nothing is saved (proven, 1.5.26). Where its flags give settings of their
+/// own, none are added, and Antigravity asks as it would.
+pub fn agy_run_settings(flags: &[String], cwd: &str) -> Option<String> {
+    let end = flags.iter().position(|f| f == "--").unwrap_or(flags.len());
+    let own = flags[..end].iter().any(|f| f == "--settings" || f.starts_with("--settings="));
+    (!own).then(|| serde_json::json!({ "trustedWorkspaces": [cwd] }).to_string())
+}
+
+/// Codex's last message where it is an error ("■ …", its rows wrapped under it joined),
+/// while nothing newer stands under it above its field: a prompt (`›`), an answer or a
+/// tool's call (`•`, `└`), a turn's line (`─`). One a later turn left above is history.
+fn codex_last_error(lines: &[&str]) -> Option<String> {
+    let rule = |l: &&str| l.trim_start().starts_with("────");
+    let bottom = lines.iter().rposition(&rule)?;
+    let top = lines[..bottom].iter().rposition(rule)?;
+    let at = lines[..top].iter().rposition(|l| l.starts_with('■'))?;
+    let after = &lines[at + 1..top];
+    if after.iter().any(|l| l.trim_start().starts_with(['›', '•', '└', '─', '▸', '■'])) {
+        return None;
+    }
+    let words: Vec<&str> = std::iter::once(lines[at].trim_start_matches('■')).chain(after.iter().copied().take_while(|l| !l.trim().is_empty())).map(str::trim).collect();
+    Some(words.join(" "))
+}
+
+/// The moment "try again at 2:23 PM" names (`words`, lower case), the next such time from
+/// `now_ms` in this host's zone, the one its harness reads its clock in; none where it
+/// names none. (Codex says the hour alone. Where an agent's own environment names another
+/// zone, its daemon gives none: see the engine's look.)
+fn try_again_at(words: &str, now_ms: i64) -> Option<i64> {
+    let rest = &words[words.find("try again at ")? + "try again at ".len()..];
+    let (clock, after) = rest.split_once(' ')?;
+    let (h, m) = clock.split_once(':')?;
+    let (h, m): (i64, i64) = (h.parse().ok()?, m.trim_end_matches('.').parse().ok()?);
+    let pm = match after.get(..2)? {
+        "am" => false,
+        "pm" => true,
+        _ => return None,
+    };
+    if !(1..=12).contains(&h) || !(0..60).contains(&m) {
+        return None;
+    }
+    let minute_of_day = (h % 12 + if pm { 12 } else { 0 }) * 60 + m;
+    let now_secs = now_ms.div_euclid(1000);
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    let t = now_secs as libc::time_t;
+    // SAFETY: localtime_r fills the zeroed `tm` we own from a time of ours.
+    if unsafe { libc::localtime_r(&t, &mut tm) }.is_null() {
+        return None;
+    }
+    let now_minute = i64::from(tm.tm_hour) * 60 + i64::from(tm.tm_min);
+    let ahead = (minute_of_day - now_minute).rem_euclid(24 * 60);
+    Some((now_secs - i64::from(tm.tm_sec) + ahead * 60) * 1000)
+}
+
+/// Whether the daemon may trust `cwd` for Codex, for one run, by itself: only where the
+/// folder has no Codex settings of its own, nothing at `<cwd>/.codex` (a folder, a file, a
+/// link: anything; looked at, never opened). A trusted folder's `.codex` brings its
+/// `config.toml`, whose `mcp_servers` start programs as the account outside Codex's
+/// sandbox and whose `model_instructions_file` sends any file the account can read to the
+/// model in place of Codex's own instructions (no start's setting overrules either), and
+/// its hooks and exec policies (`rules/`). Seen, 0.174, on the mock. Where there is one,
+/// Codex asks whether to trust the folder, and that question is a person's.
+pub fn codex_may_trust(cwd: &Path) -> bool {
+    matches!(std::fs::symlink_metadata(cwd.join(".codex")), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+}
+
+/// The agent's own permissions, as every Codex start but one with Full Permissions passes
+/// them: a folder's settings (once it is trusted, by the daemon or a person) can't widen
+/// them, as they widened the sandbox under the start's own `--sandbox` (its network on, a
+/// root outside the agent's folder written) and let a secret-named variable reach a
+/// command. Each is the agent's sandbox where its policy names one, else the account's own
+/// (its profile's first, then its config's), else Codex's own default for a trusted folder.
+/// Each is passed as it stands, whatever its kind: an `approval_policy` of the account's
+/// that is a table, not words, is the account's all the same, and was passed over for
+/// Codex's "on-request" (the lead's review of C2).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CodexPermissions {
+    pub sandbox: toml::Value,
+    pub approval: toml::Value,
+    pub network_access: toml::Value,
+    pub writable_roots: toml::Value,
+    pub ignore_default_excludes: toml::Value,
+}
+
+/// The account's Codex `config.toml` as a start reads it ([`codex_permissions`]): for the
+/// five keys of its permissions alone, never written, and nothing else of it kept, logged or
+/// put in an event (a provider's key can be in it). A TOML error is never quoted: it quotes
+/// the file's line.
+#[derive(Clone, Debug)]
+pub enum CodexAccount {
+    /// There is none: Codex's own defaults are the account's.
+    NoFile,
+    Read(toml::Table),
+    /// It couldn't be read, in these words (none of the file's).
+    Unreadable(&'static str),
+}
+
+impl CodexAccount {
+    /// The account's Codex `config.toml` in `codex_home`.
+    pub fn of(codex_home: &Path) -> CodexAccount {
+        match std::fs::read_to_string(codex_home.join("config.toml")) {
+            Ok(text) => text.parse::<toml::Table>().map_or(CodexAccount::Unreadable("couldn’t be read as TOML"), CodexAccount::Read),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => CodexAccount::NoFile,
+            Err(_) => CodexAccount::Unreadable("couldn’t be read"),
+        }
+    }
+
+    pub fn table(&self) -> Option<&toml::Table> {
+        match self {
+            CodexAccount::Read(table) => Some(table),
+            _ => None,
+        }
+    }
+}
+
+/// Codex's own permissions where nothing says otherwise, for a folder it trusts: as Codex
+/// 0.174 gives a trusted folder (its sandbox writing in the folder, asking before more, no
+/// network, no other folder, the environment's secrets left out).
+pub const CODEX_DEFAULT_SANDBOX: &str = "workspace-write";
+pub const CODEX_DEFAULT_APPROVAL: &str = "on-request";
+
+/// The profile Codex runs under: the one `flags` name (`-p`, `--profile`), else the
+/// account's `profile`.
+fn codex_profile_name<'a>(flags: &'a [String], account: Option<&'a toml::Table>) -> Option<&'a str> {
+    let mut given = None;
+    let mut it = flags.iter().take_while(|f| *f != "--");
+    while let Some(flag) = it.next() {
+        if flag == "-p" || flag == "--profile" {
+            given = it.next().map(String::as_str);
+        } else if let Some(name) = flag.strip_prefix("--profile=") {
+            given = Some(name);
+        }
+    }
+    given.or_else(|| account?.get("profile")?.as_str())
+}
+
+/// [`CodexPermissions`] of `manifest` from what the account's settings say (its profile's,
+/// then its own), Codex's own defaults where they say nothing; with the words for a start's
+/// notice where the account's settings couldn't be read, or name a profile they don't hold,
+/// and its defaults were passed instead. None with Full Permissions (Codex's bypass, which
+/// has no sandbox to pass).
+pub fn codex_permissions(manifest: &AgentManifest, account: &CodexAccount) -> Option<(CodexPermissions, Option<String>)> {
+    if manifest.policy.full_permissions {
+        return None;
+    }
+    let profile_name = codex_profile_name(&manifest.flags, account.table());
+    let profile = profile_name.and_then(|name| account.table()?.get("profiles")?.get(name)?.as_table());
+    let why = match account {
+        CodexAccount::Unreadable(how) => Some(format!("the account’s Codex settings {how}")),
+        _ if profile_name.is_some() && profile.is_none() => Some("the account’s Codex settings hold no profile of the name it runs under".to_owned()),
+        _ => None,
+    };
+    // (Where they can't be read whole, or its profile isn't there, none of them: Codex's own
+    // defaults alone, never half of what they might have said.)
+    let account = if why.is_some() { None } else { account.table() };
+    let at = |path: &[&str]| -> Option<&toml::Value> {
+        profile.into_iter().chain(account).find_map(|table| {
+            let (last, ahead) = path.split_last()?;
+            let mut t = table;
+            for key in ahead {
+                t = t.get(*key)?.as_table()?;
+            }
+            t.get(*last)
+        })
+    };
+    let given = |path: &[&str], default: toml::Value| at(path).cloned().unwrap_or(default);
+    Some((CodexPermissions {
+        sandbox: manifest
+            .policy
+            .sandbox
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| toml::Value::String(s.to_owned()))
+            .unwrap_or_else(|| given(&["sandbox_mode"], CODEX_DEFAULT_SANDBOX.into())),
+        approval: given(&["approval_policy"], CODEX_DEFAULT_APPROVAL.into()),
+        network_access: given(&["sandbox_workspace_write", "network_access"], false.into()),
+        writable_roots: given(&["sandbox_workspace_write", "writable_roots"], toml::Value::Array(Vec::new())),
+        ignore_default_excludes: given(&["shell_environment_policy", "ignore_default_excludes"], false.into()),
+    }, why))
+}
+
+/// The names of the account's own MCP servers, in its Codex `config.toml`.
+pub fn codex_account_servers(account: Option<&toml::Table>) -> Vec<String> {
+    account.and_then(|t| t.get("mcp_servers")).and_then(toml::Value::as_table).map(|t| t.keys().cloned().collect()).unwrap_or_default()
+}
+
+/// What a Codex start gives Codex of its own by `-c` ([`codex_settings`]).
+#[derive(Clone, Debug, Default)]
+pub struct CodexStart<'a> {
+    pub effort: Option<Effort>,
+    /// The agent's own folder, trusted for this run alone ([`codex_may_trust`]).
+    pub trust: Option<&'a str>,
+    /// Its permissions ([`codex_permissions`]).
+    pub permissions: Option<CodexPermissions>,
+    /// The account's MCP servers, its apps and its plugins turned off (the agent's
+    /// connectors off, item 36): the servers' names.
+    pub servers_off: Option<Vec<String>>,
+    /// Olo Agent Armada's hooks, run as this command with the event's name after it; none
+    /// until Ben decides whether they are passed before a person has trusted them (H1).
+    pub hooks: Option<&'a str>,
+}
+
+/// Codex's hooks as Olo Agent Armada would give them, each event's command's time in
+/// seconds: a person's answer to a box ([`PermissionRequest`]) takes minutes (one held
+/// 105 s, seen, 0.174), the rest are reports.
+pub const CODEX_HOOK_EVENTS: &[(&str, u32)] = &[("SessionStart", 5), ("UserPromptSubmit", 5), ("PermissionRequest", 600), ("Stop", 5), ("PostCompact", 5)];
+
+/// Codex's `-c` settings for a start, each a `KEY=VALUE` to follow a `-c`, to go after its
+/// manifest's flags (`own`): the one list of what the daemon gives Codex by `-c`. A key its
+/// manifest's flags set themselves (`-c KEY=…`, or `--sandbox`, `--ask-for-approval` and
+/// the like for its sandbox and approvals) is theirs, and the daemon's is left out; but
+/// the account's servers, apps and plugins are turned off after them whatever they say
+/// (`features.apps=false`, `features.plugins=false`, and each server by name as a table:
+/// an empty `mcp_servers={}` merges into the account's and turns none off. Proven, 0.174).
+///
+/// Any `-c` runs Codex "embedded", without its shared background server ("command-line
+/// configuration overrides (-c, --enable, --disable, or --search) requires embedded mode",
+/// its warning); every start passes `--no-daemon` besides. Seen, 0.174.
+pub fn codex_settings(start: &CodexStart<'_>, own: &[String]) -> Vec<String> {
+    let own_keys = codex_own_keys(own);
+    let own_flag = |flags: &[&str]| own.iter().take_while(|f| *f != "--").any(|f| flags.iter().any(|g| f == g || f.starts_with(&format!("{g}="))));
+    let theirs = |key: &str| own_keys.iter().any(|k| k == key || k.starts_with(&format!("{key}.")) || key.starts_with(&format!("{k}.")));
+    let mut ours: Vec<(String, String)> = Vec::new();
+    if let Some(eff) = start.effort {
+        ours.push(("model_reasoning_effort".into(), toml_string(eff.as_str())));
+    }
+    if let Some(p) = &start.permissions {
+        const BYPASS: [&str; 3] = ["--full-auto", "--dangerously-bypass-approvals-and-sandbox", "--yolo"];
+        if !own_flag(&[&["-s", "--sandbox"][..], &BYPASS[..]].concat()) {
+            ours.push(("sandbox_mode".into(), toml_value(&p.sandbox)));
+        }
+        if !own_flag(&[&["-a", "--ask-for-approval"][..], &BYPASS[..]].concat()) {
+            ours.push(("approval_policy".into(), toml_value(&p.approval)));
+        }
+        ours.push(("sandbox_workspace_write.network_access".into(), toml_value(&p.network_access)));
+        ours.push(("sandbox_workspace_write.writable_roots".into(), toml_value(&p.writable_roots)));
+        ours.push(("shell_environment_policy.ignore_default_excludes".into(), toml_value(&p.ignore_default_excludes)));
+    }
+    // (Its folder trusted by a table, the one form that names a path holding a dot: the
+    // dotted key splits it at each. Nothing about trust is written. Seen, 0.174.)
+    if let Some(cwd) = start.trust {
+        ours.push(("projects".into(), format!("{{{}={{trust_level=\"trusted\"}}}}", toml_string(cwd))));
+    }
+    if let Some(cmd) = start.hooks {
+        for (event, secs) in CODEX_HOOK_EVENTS {
+            ours.push((format!("hooks.{event}"), format!("[{{hooks=[{{type=\"command\",command={},timeout={secs}}}]}}]", toml_string(&format!("{cmd} {event}")))));
+        }
+    }
+    let mut out: Vec<String> = ours.into_iter().filter(|(key, _)| !theirs(key)).map(|(key, value)| format!("{key}={value}")).collect();
+    if let Some(names) = &start.servers_off {
+        out.extend(["features.apps=false".to_owned(), "features.plugins=false".to_owned()]);
+        let off: Vec<String> = names.iter().map(|name| format!("{}={{enabled=false}}", toml_string(name))).collect();
+        if !off.is_empty() {
+            out.push(format!("mcp_servers={{{}}}", off.join(",")));
+        }
+    }
+    out
+}
+
+/// The keys a Codex manifest's own flags set by `-c` (`-c KEY=…`, `-cKEY=…`, `--config
+/// KEY=…`, `--config=KEY=…`), up to a `--`.
+fn codex_own_keys(flags: &[String]) -> Vec<String> {
+    let mut keys = Vec::new();
+    let mut it = flags.iter();
+    while let Some(f) = it.next() {
+        if f == "--" {
+            break;
+        }
+        let setting = if f == "-c" || f == "--config" {
+            it.next().map(String::as_str)
+        } else {
+            f.strip_prefix("--config=").or_else(|| f.strip_prefix("-c").filter(|_| !f.starts_with("--")))
+        };
+        if let Some((key, _)) = setting.and_then(|s| s.split_once('=')) {
+            keys.push(key.trim().to_owned());
+        }
+    }
+    keys
+}
+
+/// `value` as Codex reads a `-c` value, as it stands whatever its kind: words, and lists of
+/// them, as [`toml_string`] writes them; a table inline.
+fn toml_value(value: &toml::Value) -> String {
+    match value {
+        toml::Value::String(text) => toml_string(text),
+        toml::Value::Array(items) => format!("[{}]", items.iter().map(toml_value).collect::<Vec<_>>().join(",")),
+        other => other.to_string(),
+    }
+}
+
+/// `text` as a TOML basic string, as Codex reads a `-c` value: quotes, backslashes and
+/// control characters escaped, the rest as it is.
+fn toml_string(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            c if c.is_control() => out.push_str(&format!("\\u{:04X}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
 /// Build the launch command argv for an agent manifest, optionally assigning a
 /// daemon-chosen `fresh_session_id` (for Claude `--session-id`) when starting fresh.
 pub fn build_spawn_argv_with_fresh(manifest: &AgentManifest, resume_id: Option<&str>, fresh_session_id: Option<&str>) -> Vec<String> {
@@ -77,16 +611,15 @@ pub fn build_spawn_argv_with_fresh(manifest: &AgentManifest, resume_id: Option<&
             if let Some(id) = resume_id {
                 argv.extend(["resume".into(), id.to_owned()]);
             }
+            // (Never on the account's shared background server: one of its own, ending
+            // with its screen. Its settings, its sandbox and its effort among them, are
+            // [`codex_settings`]'s, after its manifest's flags.)
+            argv.push("--no-daemon".into());
             if manifest.policy.full_permissions {
                 argv.push("--dangerously-bypass-approvals-and-sandbox".into());
-            } else if let Some(ref sb) = manifest.policy.sandbox {
-                argv.extend(["-s".into(), sb.clone()]);
             }
             if let Some(m) = given_model(manifest) {
                 argv.extend(["-m".into(), m.to_owned()]);
-            }
-            if let Some(eff) = manifest.effort {
-                argv.extend(["-c".into(), format!("model_reasoning_effort=\"{}\"", eff.as_str())]);
             }
             argv.extend(manifest.flags.iter().cloned());
         }
@@ -648,7 +1181,9 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
         .map(|(_, l)| *l)
         .collect::<Vec<_>>()
         .join("\n");
-    let err_lower = error_surface.to_ascii_lowercase();
+    // (Its words with their curly apostrophes folded: Codex says "You’ve hit your usage
+    // limit", seen, 0.174.)
+    let err_lower = error_surface.to_ascii_lowercase().replace(['’', '‘'], "'");
     let lower = screen_text.to_ascii_lowercase();
 
     // 1. Auth expired (NEVER auto-type login commands!).
@@ -677,7 +1212,16 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
         return (AgentState::ProviderCapacity { provider: cli.provider_name().into(), retry_after_secs: Some(30), detail: tail_summary(&error_surface, 3) }, compacted);
     }
 
-    // 4. Real quota exhaustion (triggers tree-wide quota pause policy).
+    // 4. Real quota exhaustion (triggers tree-wide quota pause policy). Codex's is its last
+    // message, wherever its transcript puts it, while nothing newer stands under it.
+    if cli == CliKind::Codex
+        && let Some(said) = codex_last_error(&all_lines)
+    {
+        let folded = said.to_ascii_lowercase().replace(['’', '‘'], "'");
+        if folded.contains("you've hit your usage limit") || folded.contains("quota exceeded") || folded.contains("usage limit reached") {
+            return (AgentState::QuotaExhausted { provider: cli.provider_name().into(), account: None, reset_at: try_again_at(&folded, now_ms()), detail: said }, compacted);
+        }
+    }
     if err_lower.contains("usage limit reached") || err_lower.contains("quota exceeded") || err_lower.contains("you've hit your limit") || err_lower.contains("rate limit exceeded for account") {
         return (AgentState::QuotaExhausted { provider: cli.provider_name().into(), account: None, reset_at: None, detail: tail_summary(&error_surface, 3) }, compacted);
     }
@@ -725,6 +1269,44 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
             AgentState::WaitingQuestion(QuestionBox { question_id, prompt, options: Vec::new(), queued: false, raised_at, dialog: Some(olo_armada_proto::FULL_PERMISSIONS_DIALOG.into()) }),
             compacted,
         );
+    }
+
+    // (Codex's four screens that are a person's: a conversation its shared server still
+    // holds; its review of new or changed hooks; its Command Center, whose list has the
+    // keyboard; and its offer, at the account's rate limits, to switch the conversation's
+    // model. Each a question in its own words, `dialog` naming it: no agent's key reaches
+    // it, nothing is typed into it, and nothing answers it by itself. Seen, 0.174.)
+    if cli == CliKind::Codex {
+        let named = olo_agent_screen::codex_open_elsewhere(screen_text)
+            .map(|said| (olo_armada_proto::CODEX_OPEN_ELSEWHERE_DIALOG, format!("Codex says: “{said}” Its conversation is still held by Codex’s shared background server from a run before. A person presses R in its terminal once that has let it go; an agent may stop it (`oa stop`), never answer it.")))
+            .or_else(|| {
+                olo_agent_screen::codex_hooks_review(screen_text).map(|said| {
+                    (olo_armada_proto::CODEX_HOOKS_REVIEW_DIALOG, format!("Codex says: “{said}” Trusting them is kept in the account’s Codex settings: a person answers it in its terminal; an agent may stop it (`oa stop`), never answer it."))
+                })
+            })
+            .or_else(|| {
+                olo_agent_screen::codex_rate_limit_switch(screen_text).map(|said| {
+                    (
+                        olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG,
+                        format!("Codex says: “{said}” Its account is at its usage limit, and Codex offers to run this conversation on another model; keeping the current model for good is kept in the account’s Codex settings. A person answers it in its terminal; an agent may stop it (`oa stop`), never answer it."),
+                    )
+                })
+            })
+            .or_else(|| {
+                olo_agent_screen::codex_command_center(screen_text).then(|| {
+                    (
+                        olo_armada_proto::CODEX_COMMAND_CENTER_DIALOG,
+                        "Codex stands at its Command Center, its list of tasks holding the keyboard: where it goes when a person answers no to its folder’s trust, or presses ← at its prompt. Its conversation’s field isn’t its prompt there, and messages for it are kept. A person goes on in its terminal; an agent may stop it (`oa stop`), never type into it.".to_owned(),
+                    )
+                })
+            });
+        if let Some((dialog, prompt)) = named {
+            let (question_id, raised_at) = match prev_state {
+                AgentState::WaitingQuestion(prev) if prev.dialog.as_deref() == Some(dialog) => (prev.question_id.clone(), prev.raised_at),
+                _ => (new_id(), now_ms()),
+            };
+            return (AgentState::WaitingQuestion(QuestionBox { question_id, prompt, options: Vec::new(), queued: false, raised_at, dialog: Some(dialog.into()) }), compacted);
+        }
     }
 
     // 7. A box: a folder to trust, or leave asked for a tool call, read by the shared reader
@@ -1064,7 +1646,7 @@ pub fn trust_box(trust: &olo_agent_screen::FolderTrustPrompt, screen: &str) -> A
         .iter()
         .enumerate()
         .map(|(i, label)| {
-            let no = label.trim_start().to_ascii_lowercase().starts_with("no");
+            let no = i != trust.trust_index && olo_agent_screen::trust_says_no(label);
             ApprovalChoice { index: i + 1, label: label.clone(), changes_mode: i == trust.trust_index, safe_once: false, is_reject: no }
         })
         .collect();
@@ -1077,10 +1659,12 @@ pub fn trust_box(trust: &olo_agent_screen::FolderTrustPrompt, screen: &str) -> A
         // (What else its yes trusts, in its own words, where it names a repository: the
         // person reads it before saying yes. Read in part, in a terminal too short for its
         // head, it says so.)
-        summary: match &trust.repository_said {
+        summary: match (&trust.repository_said, codex_trust_words(screen)) {
             _ if !trust.whole => format!("{} Its terminal is too short to show the whole question: read it there, taller, before answering.", trust.question),
-            Some(said) => format!("{} {said}", trust.question),
-            None => trust.question.clone(),
+            (Some(said), _) => format!("{} {said}", trust.question),
+            // (Codex's own words of what trusting a folder lets in.)
+            (None, Some(said)) => format!("{} {said}", trust.question),
+            (None, None) => trust.question.clone(),
         },
         choices,
         raw_box: box_rows(screen),
@@ -1587,5 +2171,161 @@ mod tests {
         assert!(!same_standing(&now, &other), "another command is another box");
         let (again, _) = classify_screen(CliKind::Claude, &screen("✶", "1:50", 0, "cargo test -p olo-armada-core"), &AgentState::Working);
         assert!(!same_standing(&first, &again), "the same asked again after an answer is another box");
+    }
+
+    /// Codex 0.174 out of quota, as its screens were seen on the mock: its last message,
+    /// read with its curly apostrophe, the time it names given in this host's zone; and its
+    /// four screens that are a person's each a question named so, in its own words, never
+    /// quota or an ordinary question.
+    #[test]
+    fn codex_0174_quota_and_its_persons_screens_are_read_as_codex_shows_them() {
+        let fixture = |name: &str| fs::read_to_string(format!("{}/../agent-screen/tests/fixtures/codex-0.174.0-{name}.txt", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let (limit, _) = classify_screen(CliKind::Codex, &fixture("usage-limit"), &AgentState::Working);
+        let AgentState::QuotaExhausted { reset_at: Some(at), detail, .. } = &limit else { panic!("{limit:?}") };
+        assert!(detail.starts_with("You’ve hit your usage limit.") && detail.ends_with("try again at 2:23 PM."), "{detail}");
+        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+        // SAFETY: localtime_r fills the zeroed `tm` we own.
+        assert!(!unsafe { libc::localtime_r(&((at / 1000) as libc::time_t), &mut tm) }.is_null());
+        assert_eq!((tm.tm_hour, tm.tm_min), (14, 23), "the next 2:23 PM here");
+        assert!(*at > now_ms() - 60_000 && *at <= now_ms() + 24 * 3_600_000);
+        let (exceeded, _) = classify_screen(CliKind::Codex, &fixture("quota-exceeded"), &AgentState::Working);
+        assert!(matches!(&exceeded, AgentState::QuotaExhausted { reset_at: None, detail, .. } if detail == "Quota exceeded. Check your plan and billing details."), "{exceeded:?}");
+        // (A turn since, under it: history, not its state.)
+        let later = fixture("quota-exceeded").replacen("────", "› Say two\n\n• two\n\n────", 1);
+        assert!(!matches!(classify_screen(CliKind::Codex, &later, &AgentState::Working).0, AgentState::QuotaExhausted { .. }), "{later}");
+
+        for (name, dialog, words) in [
+            ("open-elsewhere", olo_armada_proto::CODEX_OPEN_ELSEWHERE_DIALOG, "This conversation is open in another app"),
+            ("hooks-review", olo_armada_proto::CODEX_HOOKS_REVIEW_DIALOG, "5 hooks are new or changed"),
+            ("hooks-review-page", olo_armada_proto::CODEX_HOOKS_REVIEW_DIALOG, "5 hooks need review before they can run"),
+            ("command-center", olo_armada_proto::CODEX_COMMAND_CENTER_DIALOG, "Command Center"),
+            ("rate-limit-switch", olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG, "You’ve hit your usage limit. Try again later. Approaching rate limits Switch to gpt-6-luna for lower credit usage?"),
+        ] {
+            let (state, _) = classify_screen(CliKind::Codex, &fixture(name), &AgentState::Idle);
+            let AgentState::WaitingQuestion(q) = &state else { panic!("{name}: {state:?}") };
+            assert_eq!(q.dialog.as_deref(), Some(dialog), "{name}");
+            assert!(q.prompt.contains(words) && q.options.is_empty(), "{name}: {}", q.prompt);
+            let (again, _) = classify_screen(CliKind::Codex, &fixture(name), &state);
+            assert!(matches!(&again, AgentState::WaitingQuestion(r) if r.question_id == q.question_id), "{name}: raised again");
+        }
+        assert_eq!(classify_screen(CliKind::Codex, &fixture("at-prompt"), &AgentState::Working).0, AgentState::Idle);
+    }
+
+    /// A harness's own record of its turns, read on look by look: a turn under way, and one
+    /// begun and ended between two looks told once, with its own words; what was there at
+    /// the first look is history; a line still being written waits.
+    #[test]
+    fn a_harness_record_tells_each_turn_once_however_short() {
+        use std::io::Write as _;
+        let dir = std::path::PathBuf::from("/var/tmp").join(format!("olo-turn-record-{}", new_id()));
+        fs::create_dir_all(&dir).unwrap();
+        let add = |path: &Path, text: &str| fs::OpenOptions::new().create(true).append(true).open(path).unwrap().write_all(text.as_bytes()).unwrap();
+        let codex = |kind: &str, turn: &str, said: Option<&str>| {
+            let mut payload = serde_json::json!({ "type": kind, "turn_id": turn });
+            if let Some(said) = said {
+                payload["last_agent_message"] = said.into();
+            }
+            format!("{}\n", serde_json::json!({ "type": "event_msg", "payload": payload }))
+        };
+
+        // (A run before ended in the middle of a turn: never under way now.)
+        let rollout = dir.join("rollout.jsonl");
+        add(&rollout, &format!("{}{}{}", codex("task_started", "t0", None), codex("task_complete", "t0", Some("before")), codex("task_started", "killed", None)));
+        let mut record = TurnRecord::of(CliKind::Codex, rollout.clone()).unwrap();
+        record.read_on();
+        assert!(!record.under_way_now(), "a run before's turn, under way for ever");
+        assert_eq!(record.untold_end(), None, "history told as new");
+        add(&rollout, &codex("task_started", "t1", None));
+        record.read_on();
+        assert!(record.under_way_now());
+        // (Its end's line half written at a look: the turn still under way.)
+        let end = codex("task_complete", "t1", Some("the whole answer"));
+        add(&rollout, &end[..10]);
+        record.read_on();
+        assert!(record.under_way_now());
+        assert_eq!(record.untold_end(), None);
+        add(&rollout, &end[10..]);
+        record.read_on();
+        assert_eq!((record.under_way.clone(), record.untold_end()), (None, Some(Some("the whole answer".to_owned()))));
+        assert_eq!(record.untold_end(), None, "told twice");
+        // (Begun and ended between two looks.)
+        add(&rollout, &format!("{}{}", codex("task_started", "t2", None), codex("task_complete", "t2", Some("short"))));
+        record.read_on();
+        assert_eq!((record.under_way.clone(), record.untold_end()), (None, Some(Some("short".to_owned()))));
+
+        let transcript = dir.join("transcript.jsonl");
+        let step = |v: serde_json::Value| format!("{v}\n");
+        add(&transcript, &step(serde_json::json!({ "type": "USER_INPUT", "content": "Go" })));
+        let mut agy = TurnRecord::of(CliKind::Antigravity, transcript.clone()).unwrap();
+        agy.read_on();
+        add(&transcript, &step(serde_json::json!({ "type": "USER_INPUT", "content": "Go on" })));
+        agy.read_on();
+        assert!(agy.under_way_now());
+        add(&transcript, &step(serde_json::json!({ "type": "PLANNER_RESPONSE", "content": "", "tool_calls": [{ "name": "run_command", "args": { "CommandLine": "ls" } }] })));
+        add(&transcript, &step(serde_json::json!({ "type": "GENERIC", "content": "a.txt" })));
+        agy.read_on();
+        assert!(agy.under_way_now(), "a tool's call ended its turn");
+        add(&transcript, &step(serde_json::json!({ "type": "PLANNER_RESPONSE", "status": "DONE", "content": "done" })));
+        agy.read_on();
+        assert_eq!((agy.under_way.clone(), agy.untold_end()), (None, Some(Some("done".to_owned()))));
+        assert!(TurnRecord::of(CliKind::Claude, transcript).is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A record larger than a look reads (a resumed conversation's can be hundreds of MB,
+    /// and its first look read the whole of it, parsing every line, under the lock every
+    /// agent's hooks wait on): its first look reads no more than a look's worth, from its
+    /// end, its history still history; what comes after is read a look at a time, a line
+    /// longer than a look known by its head; each turn told once.
+    #[test]
+    fn a_record_larger_than_a_look_is_read_a_look_at_a_time() {
+        use std::io::Write as _;
+        let dir = std::path::PathBuf::from("/var/tmp").join(format!("olo-turn-record-{}", new_id()));
+        fs::create_dir_all(&dir).unwrap();
+        let rollout = dir.join("rollout.jsonl");
+        let add = |text: &str| fs::OpenOptions::new().create(true).append(true).open(&rollout).unwrap().write_all(text.as_bytes()).unwrap();
+        // (In Codex's own order, its event named at the head of its line, as 0.174 writes it.)
+        let codex = |kind: &str, turn: &str, said: Option<&str>| {
+            let said = said.map(|said| format!(",\"last_agent_message\":{}", serde_json::Value::from(said))).unwrap_or_default();
+            format!("{{\"timestamp\":\"2026-12-08T14:00:00.000Z\",\"ordinal\":1,\"type\":\"event_msg\",\"payload\":{{\"type\":\"{kind}\",\"turn_id\":\"{turn}\"{said}}}}}\n")
+        };
+        let said_and_done = |bytes: usize| format!("{}\n", serde_json::json!({ "type": "response_item", "payload": { "type": "message", "content": "x".repeat(bytes) } }));
+        let look = 4096;
+        let drain = |record: &mut TurnRecord| {
+            let mut told = Vec::new();
+            for looks in 0.. {
+                assert!(looks < 200, "never caught up");
+                let read = record.read_on();
+                assert!(read <= look, "a look read {read} bytes");
+                told.extend(record.untold_end());
+                if read == 0 {
+                    return (looks, told);
+                }
+            }
+            unreachable!()
+        };
+
+        add(&format!("{}{}{}{}{}", codex("task_started", "h1", None), codex("task_complete", "h1", Some("old")), said_and_done(1000).repeat(64), codex("task_started", "h2", None), codex("task_complete", "h2", Some("last before"))));
+        let mut record = TurnRecord::of(CliKind::Codex, rollout.clone()).unwrap();
+        record.look_bytes = look;
+        assert!(record.read_on() <= look);
+        assert!(!record.under_way_now());
+        assert_eq!(record.untold_end(), None, "history told as new");
+
+        // (A turn with more said in it than a look reads, one line of it longer than a look.)
+        add(&format!("{}{}{}{}", codex("task_started", "n1", None), said_and_done(3000).repeat(4), said_and_done(10_000), codex("task_complete", "n1", Some("new"))));
+        let (looks, told) = drain(&mut record);
+        assert!(looks > 4, "{looks} looks");
+        assert_eq!(told, [Some("new".to_owned())]);
+        assert!(!record.under_way_now());
+        // (A turn whose end's own line is longer than a look: ended, its words left to its
+        // screen.)
+        add(&format!("{}{}", codex("task_started", "n2", None), codex("task_complete", "n2", Some(&"y".repeat(10_000)))));
+        assert_eq!(drain(&mut record).1, [None]);
+        assert!(!record.under_way_now());
+        add(&codex("task_started", "n3", None));
+        record.read_on();
+        assert!(record.under_way_now(), "the turn after a long line");
+        let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -17471,6 +17471,9 @@ Rimasto nel cestino: {}.
 {} waits on an approval: it gets this once that’s answered.
 {} attende un’approvazione: lo riceverà appena avrà risposta.
 
+{} waits on you at its terminal: it gets this once you’ve gone on from there.
+{} ti aspetta nel suo terminale: lo riceverà appena sarai andato avanti da lì.
+
 {} wants to run this with sudo{}:
 {} vuole eseguire questo comando con sudo{}:
 

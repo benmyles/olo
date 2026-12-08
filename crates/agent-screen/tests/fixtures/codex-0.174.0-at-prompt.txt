@@ -1,0 +1,40 @@
+
+  >_ OpenAI Codex (v0.174.0)
+     /var/tmp/olo-test/work
+
+
+› Connect A
+
+
+• A done
+
+  Worked for <1s • 12:25
+
+
+› Connect B
+
+
+• B done
+
+  Worked for <1s • 12:25
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-5.5 default · /var/tmp/olo-test/work · Connect A
+  ← for agents · ? for shortcuts

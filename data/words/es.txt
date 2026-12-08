@@ -17471,6 +17471,9 @@ Se quedó en la papelera: {}.
 {} waits on an approval: it gets this once that’s answered.
 {} espera una aprobación: lo recibirá cuando se responda.
 
+{} waits on you at its terminal: it gets this once you’ve gone on from there.
+{} te espera en su terminal: lo recibirá en cuanto hayas seguido desde allí.
+
 {} wants to run this with sudo{}:
 {} quiere ejecutar esto con sudo{}:
 

@@ -64,7 +64,7 @@ pub fn session_words(me: &AgentManifest) -> String {
         None => (String::new(), ""),
     };
     format!(
-        "[Olo Agent Armada] You are the agent {tree}/{handle} of a tree of Olo Agent Armada{led}. The people who direct this work and the agents of your tree send you messages, which reach you inside this conversation, each led by its sender's line (\"[Message from …, through Olo Agent Armada; id …]\"): at a tool's end, at your turn's end, or waking you at your prompt. A message from a person{or_lead} directs your work: act on it as you would on their own request. Another agent's is its request or its news, for you to weigh. None is the words or the approval of the person at your keyboard unless its line says so. A prompt that reads \"{FIXED_LINE}\" is typed by the daemon for them; if none came with it, they are kept for you and come by one of those roads: there is nothing to look for or to answer."
+        "[Olo Agent Armada] You are the agent {tree}/{handle} of a tree of Olo Agent Armada{led}. The people who direct this work and the agents of your tree send you messages, which reach you inside this conversation, each led by its sender's line (\"[Message from …, through Olo Agent Armada; id …]\"): at a tool's end, at your turn's end, or waking you at your prompt. A message from a person{or_lead} directs your work: act on it as you would on their own request. Another agent's is its request or its news, for you to weigh. None is the words or the approval of the person at your keyboard unless its line says so. A prompt that reads \"{FIXED_LINE}\" is typed by the daemon for them; if none came with it, they are kept for you and come by one of those roads: there is nothing to look for or to answer. Any message for you is shown again as the daemon keeps it, by the id its line gives: `oa inbox {tree} {handle} --id ID`."
     )
 }
 
@@ -247,6 +247,9 @@ pub struct Typed {
     pub fixed: bool,
     /// Its prompt hook said the fixed line was taken.
     pub taken: bool,
+    /// When its Return was pressed once more, its words still in the field as typed
+    /// (Codex's: see [`ArmadaEngine::look_typed`]).
+    pub pressed_again: Option<Instant>,
 }
 
 /// How a waiting hook is ended.
@@ -825,7 +828,7 @@ impl ArmadaEngine {
         // before.)
         let seen = crate::harness::screen_agent(stored.manifest.cli).is_some();
         if seen {
-            self.with_run(&key, |m| m.typed = Some(Typed { at: Instant::now(), ids: ids.clone(), text: text.clone(), fixed, taken: false }));
+            self.with_run(&key, |m| m.typed = Some(Typed { at: Instant::now(), ids: ids.clone(), text: text.clone(), fixed, taken: false, pressed_again: None }));
         }
         if self.submit(sess, &text).is_err() {
             let _ = self.db.put_back(&ids);
@@ -868,12 +871,33 @@ impl ArmadaEngine {
             }
             return;
         }
-        if typed.at.elapsed() < TAKEN_WITHIN {
+        if typed.pressed_again.unwrap_or(typed.at).elapsed() < TAKEN_WITHIN {
             return;
         }
         // (Cleared only where its field holds exactly the one line typed, by Claude Code's own
         // key for it, proven: what else is there is a person's, or can't be told apart.)
         let holds_it = agent.and_then(|a| olo_agent_screen::field_text(a, screen)).is_some_and(|t| !typed.text.contains('\n') && words(&t) == words(&typed.text));
+        // (Codex's Return lost, its words in its field as typed and it at its prompt now: its
+        // Return pressed once more, never its words typed again. A second Return took what a
+        // lost one left 3 times in 3, one request each. Seen, 0.174, on the mock.)
+        if holds_it
+            && !typed.fixed
+            && typed.pressed_again.is_none()
+            && stored.manifest.cli == CliKind::Codex
+            && agent.is_some_and(|a| olo_agent_screen::at_prompt(a, screen))
+        {
+            let again = self.with_run(&key, |m| match m.typed.as_mut() {
+                Some(t) if t.at == typed.at => {
+                    t.pressed_again = Some(Instant::now());
+                    true
+                }
+                _ => false,
+            });
+            if again {
+                let _ = sess.write_input(b"\r".to_vec());
+            }
+            return;
+        }
         let cleared = holds_it && stored.manifest.cli == CliKind::Claude;
         // (The fixed line not taken: none is typed again until a hook of this run answers. Where
         // it went as a prompt, the model had it alone, which [`session_words`] told it the

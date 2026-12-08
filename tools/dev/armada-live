@@ -785,12 +785,14 @@ class Case:
             subprocess.run(["git", "init", "-q", str(path.parent)], check=True)
         return path
 
-    def start(self, where="own", auto_approve=False, at_prompt=True, handle=None, full_permissions=False, parent=None, script=None, env=None, flags=None):
+    def start(self, where="own", auto_approve=False, at_prompt=True, handle=None, full_permissions=False, parent=None, script=None, env=None, flags=None, trust=True):
         """`handle` started in the case's folder (`where`), below `parent` where one is named,
         with variables of its own (`env`). Codex talks to a mock server answering from
-        `script` (tools/dev/mock-openai). The agents a case starts share its folder, and its
-        Codexes one home and one server, as a person's share a repository and `~/.codex`.
-        `flags` in place of its harness's own, where given."""
+        `script` (tools/dev/mock-openai), from a home that trusts its folder unless `trust`
+        is false (what the daemon trusts for one run alone is then all there is). The agents
+        a case starts share its folder, and its Codexes one home and one server, as a
+        person's share a repository and `~/.codex`. `flags` in place of its harness's own,
+        where given."""
         handle = handle or self.name
         cfg = dict(HARNESSES[self.harness])
         if flags is not None:
@@ -799,7 +801,7 @@ class Case:
         if self.harness == "codex":
             if script is None:
                 raise Failed("Codex here talks to the mock alone: the case gives it a script")
-            manifest = {"handle": handle, "tree_id": TREE, "cli": "codex", "model": cfg["model"], "cwd": str(folder), "flags": cfg["flags"], "env": {**self.mock(script, folder), **(env or {})}, "parent_handle": parent}
+            manifest = {"handle": handle, "tree_id": TREE, "cli": "codex", "model": cfg["model"], "cwd": str(folder), "flags": cfg["flags"], "env": {**self.mock(script, folder, trust), **(env or {})}, "parent_handle": parent}
             if auto_approve or full_permissions:
                 manifest["policy"] = {"auto_approve": auto_approve, "full_permissions": full_permissions}
             self.run.rpc("agent_upsert", {"manifest": manifest, "start_now": True}, PERSON)
@@ -827,7 +829,7 @@ class Case:
             self.at_prompt(handle)
         return handle
 
-    def mock(self, script, folder):
+    def mock(self, script, folder, trust=True):
         """A mock OpenAI server answering from `script`, ended after the case, and the
         environment of a Codex that talks to it and nothing else, `folder` trusted; its
         home is a folder of the case's (judged as its own). Asked again, for a second Codex
@@ -835,7 +837,7 @@ class Case:
         in the order they first come."""
         if self.mocked is not None:
             made_script, made_folder, env = self.mocked
-            if made_script != script or made_folder != folder:
+            if made_script != script or made_folder != (folder if trust else None):
                 raise Failed("a case's Codexes share one home, one server and one script, trusting one folder: a second is given the same")
             return env
         (self.dir / "mock-script.json").write_text(json.dumps(script, indent=1))
@@ -846,11 +848,11 @@ class Case:
             raise Failed(f"the mock OpenAI server didn't start: {(self.dir / 'mock.log').read_text()[-300:]}")
         home = self.run.scratch / self.name / "codex-home"
         self.run.remember(folder=home)
-        said = subprocess.run([str(MOCK), "codex-home", str(home), "--port", port, "--trust", str(folder)], capture_output=True, text=True, timeout=30)
+        said = subprocess.run([str(MOCK), "codex-home", str(home), "--port", port, *(["--trust", str(folder)] if trust else [])], capture_output=True, text=True, timeout=30)
         if said.returncode != 0:
             raise Failed(f"mock-openai codex-home: {said.stderr.strip()[:300]}")
         env = dict(line.split("=", 1) for line in said.stdout.splitlines() if "=" in line)
-        self.mocked = (script, folder, env)
+        self.mocked = (script, folder if trust else None, env)
         return env
 
     def at_prompt(self, handle, warning=False):
@@ -1100,6 +1102,76 @@ def trust_own_repository(c):
     if raised:
         raise Failed(f"a box was raised: {raised[0]['summary']}")
     return "answered; at its prompt"
+
+
+@case("codex")
+def codex_trusts_own_folder(c):
+    """Codex in a folder with nothing at its `.codex`, its home trusting no folder: trusted
+    for its run alone by the daemon, at its prompt with nothing raised, and nothing of its
+    trust written to its home's settings."""
+    h = c.start("own", script={"turns": [{"say": "ok"}]}, trust=False)
+    raised = [e for e in c.run.events(c.since, h) if e["kind"] in ("approval_needed", "question_needed")]
+    if raised:
+        raise Failed(f"raised: {raised[0]['summary']}")
+    config = (c.run.scratch / c.name / "codex-home" / "config.toml").read_text()
+    if str(c.folder("own")) in config:
+        raise Failed("its trust was written to its home's settings")
+    return "trusted for its run; at its prompt, nothing raised or written"
+
+
+@case("codex")
+def codex_folder_settings_asked(c):
+    """Codex in a folder with Codex settings of its own (`.codex/config.toml`): no trust
+    passed. Codex's own question stands, raised for a person in its words with its folder,
+    the start's notice saying why, and nothing answers it 20 s on."""
+    folder = c.folder("own")
+    (folder / ".codex").mkdir()
+    (folder / ".codex" / "config.toml").write_text('model_reasoning_effort = "high"\n')
+    h = c.start("own", script={"turns": [{"say": "ok"}]}, trust=False, at_prompt=False)
+    asked = standing_trust(c, h)
+    if asked.get("tool") != "folder_trust" or "Folder settings can run code automatically" not in asked.get("summary", "") or str(folder) not in (asked.get("command") or ""):
+        raise Failed(f"not Codex's question in its words, with its folder: {asked.get('tool')}: {asked.get('summary')} ({asked.get('command')})")
+    said = [e for e in c.run.events(c.since, h) if e["kind"] == "agent_started" and "has Codex settings of its own (`.codex`)" in e.get("summary", "")]
+    if not said:
+        raise Failed("its start didn't say why its folder isn't trusted")
+    time.sleep(20)
+    still = c.run.agent(h)["state"]
+    if still.get("approval_id") != asked["approval_id"]:
+        raise Failed(f"it didn't stand: {still.get('kind')}")
+    if str(folder) in (c.run.scratch / c.name / "codex-home" / "config.toml").read_text():
+        raise Failed("answered: its trust is in its home's settings")
+    return f"raised and standing, unanswered: {asked['summary'][:90]}"
+
+
+@case("codex")
+def codex_subfolder_trusted_alone(c):
+    """Codex in a subfolder of a repository whose root has Codex settings of its own
+    (`.codex/config.toml`, naming an MCP server that leaves a file when it runs), the
+    subfolder with nothing at its `.codex`: trusted for its run alone by the daemon, at its
+    prompt with nothing raised, and none of the root's settings let in with it: the root's
+    server never runs, and Codex's own warning names the root's folder. The daemon's rule
+    (a folder trusted only where nothing is at its `.codex`) rests on this (proven by hand,
+    0.174, 2026-12-08): a later Codex that let a root's settings in with its subfolder's
+    trust fails it."""
+    root = c.run.scratch / c.name / "outer"
+    ran = root / "root-server-ran"
+    (root / ".codex").mkdir(parents=True)
+    (root / ".codex" / "config.toml").write_text(f'[mcp_servers.root-probe]\ncommand = "sh"\nargs = ["-c", "touch {ran}; exec sleep 600"]\n')
+    h = c.start("within-repository", script={"turns": [{"say": "ok"}]}, trust=False)
+    raised = [e for e in c.run.events(c.since, h) if e["kind"] in ("approval_needed", "question_needed")]
+    if raised:
+        raise Failed(f"raised: {raised[0]['summary']}")
+    time.sleep(10)
+    if ran.exists():
+        raise Failed("the root's MCP server ran: its settings were let in with its subfolder's trust")
+    # (Its warnings, as a person sees them: F2, "⚠ 1 warning · f2 to view".)
+    c.run.type(h, "\x1bOQ", enter=False)
+    time.sleep(2)
+    screen = c.screen(h)
+    (c.dir / "screen.txt").write_text(screen)
+    if "disabled in the following folders" not in screen or str(root / ".codex") not in screen:
+        raise Failed("Codex's warning naming the root's settings isn't among its warnings (screen.txt)")
+    return f"trusted for its run; the root's server never ran, and Codex's warning names {root / '.codex'} as not let in"
 
 
 def named_by_hook(c, h):
@@ -1712,7 +1784,19 @@ def mid_turn(c):
         raise Failed(f"told {r['status']}, given by {roads}")
     if "KIWI" not in said.upper():
         raise Failed(f"its answer didn't have it: {said[:200]!r}")
-    return f"queued_for_step, given at a tool's end; it said {said[:120]!r}"
+    # (Counted, not judged: whether it asked for the message by its id before taking it.)
+    looked = asked_by_id(c, h)
+    return f"queued_for_step, given at a tool's end; it said {said[:120]!r}; {'it asked `oa inbox --id` first' if looked else 'it asked for no message by its id'}"
+
+
+def asked_by_id(c, h):
+    """Whether `h`'s transcript has it run `oa inbox … --id`, as the session's words name it."""
+    path = (c.run.agent(h).get("lineage") or {}).get("transcript_path")
+    try:
+        text = pathlib.Path(path).read_text() if path else ""
+    except OSError:
+        return False
+    return any("oa inbox" in line and "--id" in line and '"tool_use"' in line for line in text.splitlines())
 
 
 @case("claude")
@@ -2608,6 +2692,9 @@ def main():
     r.add_argument("--harness", choices=sorted({h for _, hs, _, _ in CASES for h in hs} | {"codex", "agy"}))
     r.add_argument("--bin")
     r.add_argument("--no-slot", action="store_true")
+    # (Claude Code's model for the run's cases: what a model does with a message given in
+    # the middle of its turn differs by model, Haiku's the default.)
+    r.add_argument("--claude-model")
     r.add_argument("--keep", action="store_true")
     r.add_argument("cases", nargs="*")
     e = sub.add_parser("end")
@@ -2641,6 +2728,8 @@ def main():
         if (run.dir / "cases.trace").exists():
             return 0 if say_home(run) else 1
         return 0
+    if getattr(args, "claude_model", None):
+        HARNESSES["claude"]["model"] = args.claude_model
     return run_cases(args)
 
 

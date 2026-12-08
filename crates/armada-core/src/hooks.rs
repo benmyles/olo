@@ -64,25 +64,6 @@ pub const HOOK_GRACE: Duration = Duration::from_secs(2);
 /// (Ben, 2026-11-28: "plans should not be".)
 const NEVER_AUTO: &[&str] = &["AskUserQuestion", "ExitPlanMode", "EnterPlanMode"];
 
-/// Codex's own switches, for one start, that leave it none of the account's MCP servers,
-/// ChatGPT apps or plugins (Codex 0.174, proven: `-c features.apps=false` and
-/// `-c features.plugins=false` turn those off; `-c mcp_servers={}` merges into the
-/// account's table rather than emptying it, so each server named in `codex_home`'s
-/// `config.toml` is turned off by name, in one inline table merged the same way:
-/// `-c mcp_servers={"NAME"={enabled=false},…}`. A name in the key, `mcp_servers.NAME.…`,
-/// is split at every dot, and a dotted name failed the start). The file is read, never
-/// written.
-pub fn codex_mcp_off_flags(codex_home: &std::path::Path) -> Vec<String> {
-    let mut out = vec!["-c".to_owned(), "features.apps=false".to_owned(), "-c".to_owned(), "features.plugins=false".to_owned()];
-    let table = std::fs::read_to_string(codex_home.join("config.toml")).ok().and_then(|text| text.parse::<toml::Table>().ok());
-    let servers = table.as_ref().and_then(|t| t.get("mcp_servers")).and_then(toml::Value::as_table);
-    let off: Vec<String> = servers.into_iter().flat_map(|t| t.keys()).map(|name| format!("{}={{enabled=false}}", toml::Value::String(name.clone()))).collect();
-    if !off.is_empty() {
-        out.extend(["-c".to_owned(), format!("mcp_servers={{{}}}", off.join(","))]);
-    }
-    out
-}
-
 /// `flags` (everything Claude Code is started with after the program: the daemon's own
 /// and its manifest's) with the daemon's hooks given in them, and why not where they can't
 /// be (`None`: given); and whether, the account's connectors off, Claude Code's own setting
@@ -496,7 +477,15 @@ fn plain_id(id: &str) -> bool {
 impl ArmadaEngine {
     /// What agent `me`'s hook reported, taken in: what it is to print, if anything.
     pub(super) fn agent_hook(&self, me: &StoredAgent, harness: CliKind, report: &Value) -> Option<String> {
-        if harness != CliKind::Claude || me.manifest.cli != CliKind::Claude {
+        let codex = harness == CliKind::Codex && me.manifest.cli == CliKind::Codex;
+        if !codex && (harness != CliKind::Claude || me.manifest.cli != CliKind::Claude) {
+            return None;
+        }
+        // (Until H1 the daemon takes no hook from Codex that it didn't pass: with Codex's hooks
+        // off, a report of a Codex agent's run changes nothing and is answered with nothing.
+        // Any process of its run could call `oa hook codex`, and was answered: a conversation
+        // recorded, a call allowed. The lead's review of C2.)
+        if codex && !self.codex_hooks.load(std::sync::atomic::Ordering::Relaxed) {
             return None;
         }
         let key = (me.manifest.tree_id.clone(), me.manifest.handle.clone());
@@ -506,6 +495,20 @@ impl ArmadaEngine {
         // (A hook of this run answers: a fixed line may be typed for it again.)
         self.with_run(&key, |m| m.hook_silent = false);
         match event {
+            // (Codex's, where it is given them (`engine::CODEX_HOOKS`): its conversation by its
+            // own run's word; a compaction by its own; and Auto Approve's allow of one call,
+            // answered as Claude Code's is (the same words, proven on 0.174). Nothing else is
+            // answered for it: what it is told goes by the typed road, as without them.)
+            "SessionStart" if codex => {
+                self.hook_codex_began(me, report);
+                None
+            }
+            "PostCompact" if codex => {
+                self.compacted(me, "hook");
+                None
+            }
+            "PermissionRequest" if codex => self.hook_allows(me, &key, now, report),
+            _ if codex => None,
             // (At rest, where it begins afresh or resumed, waiting for its first prompt, and
             // told where its messages will come from.)
             "SessionStart" => {
@@ -526,38 +529,7 @@ impl ArmadaEngine {
                 Some(json!({ "hookSpecificOutput": { "hookEventName": "SessionStart", "additionalContext": super::deliver::session_words(&me.manifest) } }).to_string())
             }
             "PostToolUse" => self.tool_end_handed(me),
-            "PermissionRequest" => {
-                let tool = one_line(report.get("tool_name").and_then(Value::as_str).unwrap_or_default(), 80);
-                let input = report.get("tool_input").cloned().unwrap_or(Value::Null);
-                let words = if input.get("_cut").is_some() { None } else { call_words(&tool, &input) };
-                let said = input.get("description").and_then(Value::as_str).filter(|_| tool == "Bash").map(str::to_owned);
-                // (A long message's whole text, which a road handed it as a path to read
-                // (`deliver::handed_entry`): read without a person asked, whatever its policy.
-                // Claude Code 2.1.339 asks for a Read of any file outside its folder, and a
-                // message for it stood behind a box no one was there to answer.)
-                if tool == "Read" && self.its_message_file(me, &input) {
-                    let _ = self.emit(
-                        &me.manifest.tree_id,
-                        Some(&me.agent_id),
-                        Some(&me.manifest.handle),
-                        EventKind::ApprovalResolved,
-                        format!("{} read the whole text of a message for it, in its own folder: allowed by the daemon", me.manifest.handle),
-                        json!({ "by": "its_message", "through": "hook", "tool": "Read" }),
-                        None,
-                    );
-                    return Some(claude_allow());
-                }
-                let verdict = auto_allows(&me.manifest.policy, me.lineage.read_only_fork, &tool, &input);
-                let declined = match &verdict {
-                    Err(why) if me.manifest.policy.auto_approve => Some(why.clone()),
-                    _ => None,
-                };
-                self.hooks.lock().unwrap_or_else(|e| e.into_inner()).entry(key.clone()).or_default().remember(HookAsk { at: now, tool: tool.clone(), words: words.clone(), said, declined });
-                verdict.ok()?;
-                let said = format!("{tool}: {}", one_line(words.as_deref().unwrap_or("(its input)"), 200));
-                self.allowed(me, said);
-                Some(claude_allow())
-            }
+            "PermissionRequest" => self.hook_allows(me, &key, now, report),
             "PreToolUse" if report.get("tool_name").and_then(Value::as_str) == Some("AskUserQuestion") => {
                 let asked = report.pointer("/tool_input/questions").and_then(Value::as_array).cloned().unwrap_or_default();
                 let first = asked.first().and_then(|q| q.get("question")).and_then(Value::as_str).map(|q| one_line(q, 300)).unwrap_or_default();
@@ -648,6 +620,76 @@ impl ArmadaEngine {
     pub(super) fn submit(&self, sess: &olo_armada_pty::PtySession, text: &str) -> std::io::Result<()> {
         self.typists.lock().unwrap_or_else(|e| e.into_inner()).remove(&(sess.tree_id.clone(), sess.handle.clone()));
         sess.write_message_and_submit(text)
+    }
+
+    /// A `PermissionRequest` hook of `me`'s run: the whole text of a message for it read,
+    /// or Auto Approve's allow of one call; else nothing, and its harness asks as it would.
+    fn hook_allows(&self, me: &StoredAgent, key: &(String, String), now: Instant, report: &Value) -> Option<String> {
+        let tool = one_line(report.get("tool_name").and_then(Value::as_str).unwrap_or_default(), 80);
+        let input = report.get("tool_input").cloned().unwrap_or(Value::Null);
+        let words = if input.get("_cut").is_some() { None } else { call_words(&tool, &input) };
+        let said = input.get("description").and_then(Value::as_str).filter(|_| tool == "Bash").map(str::to_owned);
+        // (A long message's whole text, which a road handed it as a path to read
+        // (`deliver::handed_entry`): read without a person asked, whatever its policy.
+        // Claude Code 2.1.339 asks for a Read of any file outside its folder, and a
+        // message for it stood behind a box no one was there to answer.)
+        if tool == "Read" && self.its_message_file(me, &input) {
+            let _ = self.emit(
+                &me.manifest.tree_id,
+                Some(&me.agent_id),
+                Some(&me.manifest.handle),
+                EventKind::ApprovalResolved,
+                format!("{} read the whole text of a message for it, in its own folder: allowed by the daemon", me.manifest.handle),
+                json!({ "by": "its_message", "through": "hook", "tool": "Read" }),
+                None,
+            );
+            return Some(claude_allow());
+        }
+        let verdict = auto_allows(&me.manifest.policy, me.lineage.read_only_fork, &tool, &input);
+        let declined = match &verdict {
+            Err(why) if me.manifest.policy.auto_approve => Some(why.clone()),
+            _ => None,
+        };
+        self.hooks.lock().unwrap_or_else(|e| e.into_inner()).entry(key.clone()).or_default().remember(HookAsk { at: now, tool: tool.clone(), words: words.clone(), said, declined });
+        verdict.ok()?;
+        let said = format!("{tool}: {}", one_line(words.as_deref().unwrap_or("(its input)"), 200));
+        self.allowed(me, said);
+        Some(claude_allow())
+    }
+
+    /// Codex's conversation, as its own run's `SessionStart` names it (its `session_id`, and
+    /// its rollout under the agent's `CODEX_HOME/sessions`, by its name): taken where none is
+    /// recorded yet, and only where it is the agent's own: its rollout there, naming the
+    /// agent's folder ([`crate::conversations::owner`]), and no other agent's record holding
+    /// its id. A `sessions` folder may be the account's, shared by every Codex agent of it.
+    fn hook_codex_began(&self, me: &StoredAgent, report: &Value) {
+        let Some(id) = report.get("session_id").and_then(Value::as_str).filter(|id| plain_id(id)) else { return };
+        if me.lineage.conversation_id.is_some() {
+            return;
+        }
+        let store = self.store_of(&me.manifest);
+        let sessions = store.codex_sessions();
+        let Some(record) = report
+            .get("transcript_path")
+            .and_then(Value::as_str)
+            .filter(|p| p.len() <= 4096 && !p.contains("/../") && std::path::Path::new(p).starts_with(&sessions) && p.ends_with(&format!("-{id}.jsonl")) && std::path::Path::new(p).is_file())
+            .map(str::to_owned)
+        else {
+            return;
+        };
+        if crate::conversations::owner(CliKind::Codex, &store, &me.manifest.cwd, id) != crate::conversations::Owner::Its {
+            return;
+        }
+        if self.db.find_agent_by_session(id).ok().flatten().is_some_and(|other| other.agent_id != me.agent_id) {
+            return;
+        }
+        let _ = self.db.update_agent(&me.manifest.tree_id, &me.manifest.handle, |now| {
+            if now.lineage.conversation_id.is_none() {
+                now.lineage.conversation_id = Some(id.to_owned());
+                now.lineage.cli_session_id = Some(id.to_owned());
+                now.lineage.transcript_path = Some(record.clone());
+            }
+        });
     }
 
     /// Its conversation, as a hook names it: begun (no longer one that may never have

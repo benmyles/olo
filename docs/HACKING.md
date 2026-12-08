@@ -38429,7 +38429,7 @@ typed road is what is left where none is open
   given `-c features.apps=false`, `-c features.plugins=false` and one
   `-c mcp_servers={"NAME"={enabled=false},…}` naming each server of
   its `config.toml` (read, never written), after its manifest's own
-  flags (`hooks::codex_mcp_off_flags`): `-c mcp_servers={}` merges into
+  flags (`harness::codex_settings`): `-c mcp_servers={}` merges into
   the account's table rather than emptying it, and a name in the key
   (`mcp_servers.NAME.enabled`) is split at every dot, so a dotted name
   failed the start. Where Claude Code's settings can't be added to (a
@@ -38492,6 +38492,171 @@ lost to the daemon (two `codex resume` runs of one conversation).
   and exit; only then is the group signalled. A signal to the group
   ended its sandbox under it mid-save, leaving a copy of
   `~/.claude.json` about one stop in ten (AGENT-NOTES).
+
+### Codex and Antigravity: their own folder, permissions and records (ARMADA-HOST-1 C2, 2026-12-08)
+
+Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
+1.5.26 (the proofs are in the item's plan); what each does:
+
+- **One list of Codex's settings** (`harness::codex_settings`, its `-c`
+  pairs spliced before a `--`): its effort; its permissions; its folder
+  trusted; the daemon's hooks where they are passed; and, its
+  connectors off, its apps, plugins and the account's servers off,
+  always last. A key the manifest's own `-c` sets is left to it (a
+  prefix either way), and so is `sandbox_mode`/`approval_policy` where
+  its flags give `-s`/`-a`/`--full-auto`/a bypass.
+- **Every Codex start passes `--no-daemon`**: its conversation is run by
+  its own process, never the account's shared background server (any
+  `-c` does that too). Its rollout is then held by the run's own
+  process, which is what `conversations::find` asks.
+- **Its permissions, passed by the daemon whoever trusts the folder**:
+  `sandbox_mode`, `approval_policy`,
+  `sandbox_workspace_write.network_access`,
+  `sandbox_workspace_write.writable_roots` and
+  `shell_environment_policy.ignore_default_excludes`, from the
+  account's `config.toml` (`CODEX_HOME`, else `~/.codex`): its profile's
+  (the manifest's `-p`/`--profile`, else its `profile`) over its own,
+  else Codex's own for a trusted folder (`workspace-write`,
+  `on-request`, no network, no other folder, its default excludes).
+  Each is passed as the account's file has it, whatever its kind (an
+  `approval_policy` that is a table goes as an inline table, never
+  Codex's default over it: `harness::toml_value`).
+  The file is read for those keys alone (`harness::CodexAccount`): never
+  written, and nothing else of it kept, logged or put in an event (a
+  provider's key can be in it). Where it can't be read, or names a
+  profile it doesn't hold, Codex's own are passed and the start's
+  notice says so, never the file's words. A folder's own settings can't
+  widen them once trusted (the leaf keys pin them).
+- **Its folder trusted for one run, only where nothing is at its
+  `.codex`** (`harness::codex_may_trust`: one `lstat`, any kind of
+  entry, a link that leads nowhere too, never opened): `-c
+  projects={"<folder>"={trust_level="trusted"}}`, the one form that
+  names a path with a dot in it. Nothing is written. Trust lets in a
+  folder's `config.toml`, its hooks and its exec policies
+  (`.codex/rules`); a subfolder trusted alone lets in none of its
+  repository root's (live: `codex-subfolder-trusted-alone`, whose
+  root's server never runs and whose F2 warnings name the root's
+  `.codex` as not let in). Where something is at `.codex`, no trust is passed:
+  Codex asks ("Folder access … Trust this folder? … Folder settings can
+  run code automatically"), nothing of the folder's is read until it is
+  answered, the box is raised for a person in Codex's words with its
+  folder, and nothing answers it (an agent's yes is refused; the start's
+  notice: "`<folder>` has Codex settings of its own (`.codex`): Codex
+  asks you whether to trust the folder, and Olo Agent Armada doesn't
+  answer that"). The app's buttons for it are "Don't Trust Folder" and
+  "Trust Folder": Codex's no ("Back to Agent Command Center") leaves it
+  running, at its Command Center, so it is never called "No, Exit"
+  (that is Claude Code's no, which ends it). A box's answer is told in
+  the box's own words ("Answered “Back to Agent Command Center”.").
+- **The shared server's hold, waited out by the clock, without the
+  requester.** A run before this one that used the shared server leaves
+  it holding the conversation for up to a minute after its screen
+  ended; resumed then, Codex stops at "This conversation is open in
+  another app". The daemon keeps when each run ended (`runs_ended`, in
+  memory) and a run that had a server of its own
+  (`StartedWith.own_server`); a resume within `codex_server_hold_ms`
+  (60 s) of a shared run's end is answered at once
+  (`engine::start_after_shared_server`): the agent `starting`, its view
+  saying when it runs and why (`AgentView::start_waits`: the row's
+  "Waits for Codex until 2:47:10", the head's
+  "· starts at 2:47:10", the terminal pane's words in place of a
+  screen), said once in a notice (`for: codex_shared_server`,
+  `waits_ms`). The wait and the start go on on a thread of their own,
+  which takes the run's hold when the minute is out. No request is held
+  for it: the app gives up on one at 30 s, and a Restart of every
+  Codex agent an older daemon started waited the whole minute. Whatever
+  holds the run meanwhile (`hold_run`: a Stop, another start, a
+  restart) withdraws it; a start that fails after the wait puts its
+  state back and says why (`start_failed`, `after: codex_shared_server`).
+  A waiting start doesn't outlive its daemon: the next one reconciles
+  it as any run without a terminal.
+- **Codex is at its prompt once a sign of its session's being ready
+  stands under its field** (`olo_agent_screen::at_prompt`, its field
+  the row under the first of its two rules; `codex_ready_under`): its
+  status line's folder, a part of it that is a path wherever it stands
+  ("GPT-5.5 default · ~/work", "/srv/work · GPT-5.5"), or the hint
+  "← for agents", drawn whenever its field is empty and ready. Before,
+  it draws its field with "? for shortcuts" alone under it, and a
+  Return then was lost (6 times in 6). Never its model's name: read by
+  a digit in it, a model named "codex-mini-latest", or a status line
+  of the account's own (`tui.status_line`, which may name no folder or
+  draw nothing), stood `starting` for good. One whose footer shows
+  neither stays `starting`, its messages kept, and after a minute the
+  notice says so and how to read its screen (`prompt_unseen`). A
+  message's Return not taken, its words still in the field as typed and
+  Codex at its prompt, is pressed once more
+  (`deliver::Typed::pressed_again`); its words are never typed twice.
+- **Out of quota** is Codex's last message ("■ …", its wrapped rows
+  joined) while nothing newer stands under it: "You’ve hit your usage
+  limit … try again at 2:23 PM" (its curly apostrophe read as `'`),
+  "Quota exceeded …". The time it names is the next such time in this
+  host's zone; none where the agent's environment names another `TZ`.
+- **Four screens of Codex's that are a person's**, each a question
+  named by its `dialog` that no agent's key reaches, nothing is typed
+  into (`at_prompt` is false on each) and nothing answers:
+  `codex_open_elsewhere` (its lock screen: R once the other has let
+  go); `codex_hooks_review` ("Hooks need review", or its page of them);
+  `codex_command_center` (its list of tasks holding the keyboard, "? help
+  · ↑/↓ move · enter open …", its conversation's field dim beside it:
+  where a person's no to its folder's trust, or their ←, leaves it,
+  and where a message's letters would be the list's keys); and
+  `codex_rate_limit_switch` ("Approaching rate limits / Switch to … for
+  lower credit usage?", its usage-limit line above it: its 1 changes
+  the conversation's model, its 3 is kept in the account's settings).
+  The app lists them as "Open in another app: press R", "Asks to review
+  new hooks", "Command Center: unlock terminal" and "Account’s limit:
+  asks to switch model". A message for one (or for any screen that is
+  a person's) is kept, its receipt `held_waiting_approval` with
+  `kept_because: persons_dialog` ("a dialog that is a person's to
+  answer stands on its terminal"), which the app's status line says as
+  "waits on you at its terminal", not as an approval to give.
+- **Codex's box names no tool** (`parse_approval`): "Bash" is Claude
+  Code's word. The app shows its command after "$ " as Codex does.
+- **Each turn from its harness's own record** (`harness::TurnRecord`,
+  read on at each look from where the last left it, whole lines alone,
+  at most `RECORD_LOOK_BYTES` (4 MiB) a look, and under a lock of its
+  own agent's, never the engine's `runs`, which every agent's hooks take
+  first: a resumed conversation's record can be hundreds of MB; its
+  first look reads only its tail, history; a line longer than a look is
+  known by its head, Codex's event named first; only a line holding an
+  event's name is parsed):
+  Codex's rollout (`task_started`, `task_complete` with its
+  `last_agent_message`, `turn_aborted`) and Antigravity's
+  `transcript.jsonl` (`USER_INPUT`; the first `PLANNER_RESPONSE` with no
+  `tool_calls` after it, its `content`). A turn under way is `working`
+  whatever its screen shows of a prompt under a long answer; one begun
+  and ended between two looks is a turn's end all the same; its last
+  message is the record's, whole. What was there at the first look is
+  history.
+- **Codex's hooks road, built and off** (`engine::CODEX_HOOKS`, held in
+  the engine's `codex_hooks`, until Ben's H1): off, a report from a
+  Codex agent's run (`oa hook codex`, which any of its processes can
+  call) changes nothing and is answered with nothing; its test turns
+  it on at the engine. Passed, they are `-c hooks.<Event>=…` running `oa hook
+  codex <Event>` by name on its path (their words are what Codex's
+  trust of them is kept by). Codex runs no hook a person hasn't trusted
+  in its own review, once an account and again when their words change:
+  the first start shows "Hooks need review / 5 hooks are new or
+  changed", a person's. Answered: `SessionStart` names its conversation
+  (its rollout under its `CODEX_HOME/sessions`, there, naming its folder,
+  its id no other agent's record holds), `PostCompact` its
+  compaction, `PermissionRequest` Auto Approve's allow (Claude Code's
+  words, which Codex takes). `--dangerously-bypass-hook-trust` is never
+  passed.
+- **Antigravity's own folder trusted for one run by `--settings FILE`**
+  (`harness::agy_run_settings`): `{"trustedWorkspaces":["<folder>"]}` in
+  the run's own folder (`agy-settings.json`, 0600, gone with the run).
+  Antigravity takes settings key by key over the account's, lists not
+  merged: the run trusts its own folder alone, and nothing is saved.
+  Where its manifest gives `--settings` of its own, none are added.
+  Antigravity has no hooks for one run (`--settings` refuses `hooks`).
+- **A message by its id: `oa inbox TREE ME --id ID`**
+  (`Request::InboxGet`, `ResponseData::InboxEntry`): who sent it, its
+  words whole, when it was kept, when and by which road it was given,
+  however old while it is kept. An agent is shown its own alone; any
+  other id, its own or another's, is "no such message for you" (exit 1),
+  so that its being there isn't told either. The session's words name
+  it.
 
 ### Tested for real (`tools/dev/armada-live`, 2026-12-08)
 

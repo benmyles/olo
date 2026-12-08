@@ -17344,6 +17344,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} waits on an approval: it gets this once that’s answered.
 {}이(가) 승인을 기다리고 있습니다. 승인에 답하면 받습니다.
 
+{} waits on you at its terminal: it gets this once you’ve gone on from there.
+{}이(가) 터미널에서 기다리고 있습니다. 그곳에서 계속 진행하면 받습니다.
+
 {} wants to run this with sudo{}:
 {}에서 다음 작업을 sudo로 실행하려고 합니다{}:
 

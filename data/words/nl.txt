@@ -17471,6 +17471,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 {} waits on an approval: it gets this once that’s answered.
 {} wacht op een goedkeuring: het krijgt dit zodra die beantwoord is.
 
+{} waits on you at its terminal: it gets this once you’ve gone on from there.
+{} wacht in zijn terminal op je: het krijgt dit zodra je daar verder bent gegaan.
+
 {} wants to run this with sudo{}:
 {} wil dit met sudo uitvoeren{}:
 

@@ -26,6 +26,22 @@ pub const FOLDER_TRUST_TOOL: &str = "folder_trust";
 /// permission checks (Claude Code's "Bypass Permissions mode", an agent with Full
 /// Permissions): a person's to answer, in the agent's terminal, never an agent's.
 pub const FULL_PERMISSIONS_DIALOG: &str = "full_permissions_warning";
+/// Codex's screen over a conversation its shared background server still holds ("This
+/// conversation is open in another app … press R to continue here"): a person's to
+/// answer, when the other app has let go. Seen, 0.174.
+pub const CODEX_OPEN_ELSEWHERE_DIALOG: &str = "codex_open_elsewhere";
+/// Codex's review of hooks new or changed since it was last told to trust them ("Hooks
+/// need review … Trust all and continue"): a person's, whose yes Codex keeps in the
+/// account's settings. Seen, 0.174.
+pub const CODEX_HOOKS_REVIEW_DIALOG: &str = "codex_hooks_review";
+/// Codex's Command Center, its list of tasks holding the keyboard ("? help · ↑/↓ move ·
+/// enter open"), where it stands after a person's no to its folder's trust or their ← at
+/// its prompt: a person's screen, never typed into. Seen, 0.174.
+pub const CODEX_COMMAND_CENTER_DIALOG: &str = "codex_command_center";
+/// Codex's offer at the account's rate limits to switch the conversation's model
+/// ("Approaching rate limits / Switch to … for lower credit usage?"): a person's, its 1
+/// changing the conversation's model and its 3 kept in the account's settings. Seen, 0.174.
+pub const CODEX_RATE_LIMIT_SWITCH_DIALOG: &str = "codex_rate_limit_switch";
 
 /// Structured approval dialog extracted by `olo-armadad` (never an empty generic question).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -330,9 +346,24 @@ pub struct AgentView {
     /// `oa`: "the account's MCP servers: always, its harness has no switch for them".
     #[serde(default)]
     pub account_mcp_always: bool,
+    /// A start of it waiting by the clock before its harness is run (Codex's shared
+    /// background server still holding its conversation from its last run): when it runs,
+    /// and why. Its state is `starting` meanwhile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_waits: Option<StartWait>,
     /// When its agent was saved: from a daemon whose status says `ordered_views`, each save
     /// later than every one before, so the later of two views of one agent is the newer.
     pub updated_at: i64,
+}
+
+/// A start waiting by the clock ([`AgentView::start_waits`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartWait {
+    /// When its harness is run, in ms since the epoch.
+    pub at_ms: i64,
+    /// Why, in words: "Codex’s shared background server holds its conversation from its
+    /// last run".
+    pub why: String,
 }
 
 impl AgentView {

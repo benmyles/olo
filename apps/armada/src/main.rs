@@ -1131,6 +1131,9 @@ impl ArmadaApp {
             // laid out it is left as it is, and the view's first layout says its size.)
             let (cols, rows) = self.terminal.read(cx).grid().unwrap_or((0, 0));
             let live = agent.state.is_live();
+            // (A start waiting for Codex has no terminal yet: said where it will be, with when
+            // and why, never the daemon's "no live PTY" in red.)
+            let waits = agent.start_waits.as_ref().map(|wait| format!("{handle} starts at {}: {}.\r\n\x1b[?25l", start_wait_time(wait), wait.why));
             cx.work(
                 move || match conn
                     .call_reply(Request::PtyAttach { tree_id: tree_id.clone(), handle: handle.clone(), cols, rows })
@@ -1153,8 +1156,8 @@ impl ArmadaApp {
                     // host, has no screen to show: said where its screen would be. It was
                     // the daemon's "agent `big/w1` has no live PTY", in red in the status
                     // line, for choosing a tree whose first agent wasn't running.)
-                    Ok(Err(_)) if !live => {
-                        let said = format!("{handle} isn't running. Start it to see its terminal.\r\n\x1b[?25l");
+                    Ok(Err(_)) if !live || waits.is_some() => {
+                        let said = waits.unwrap_or_else(|| format!("{handle} isn't running. Start it to see its terminal.\r\n\x1b[?25l"));
                         messenger.send(Msg::Push(Box::new(ServerPush::PtySnapshot { tree_id, handle, snapshot: said.into_bytes() })));
                         Ok(String::new())
                     }
@@ -1693,19 +1696,21 @@ impl ArmadaApp {
         // (A shell, not an agent: it has a folder, and none of an agent's model, effort,
         // context, permissions or messages.)
         let is_shell = agent.cli == CliKind::Command;
-        let is_running = agent.has_pty && !matches!(agent.state, AgentState::Stopped | AgentState::Done | AgentState::Exited { .. });
+        // (A start waiting for Codex is under way: its Stop withdraws it.)
+        let is_running = (agent.has_pty || agent.start_waits.is_some()) && !matches!(agent.state, AgentState::Stopped | AgentState::Done | AgentState::Exited { .. });
         // (Its CPU while it runs: "0% CPU" beside Start read as a program idling.)
         let cpu = if is_running { format!(" · {:.0}% CPU", agent.resources.cpu_pct) } else { String::new() };
         let meta = if is_shell {
             format!("{}{cpu}{}", agent.cwd, agent.owner_label.as_deref().map(|o| format!(" · {o}")).unwrap_or_default())
         } else {
             format!(
-                "{} · {} effort · session {} · {:.0}% ctx{cpu}{}",
+                "{} · {} effort · session {} · {:.0}% ctx{cpu}{}{}",
                 agent.model.as_deref().unwrap_or("default"),
                 effort_str,
                 session_short,
                 agent.usage.context_pct,
                 agent.owner_label.as_deref().map(|o| format!(" · {o}")).unwrap_or_default(),
+                agent.start_waits.as_ref().map(|wait| format!(" · starts at {}", start_wait_time(wait))).unwrap_or_default(),
             )
         };
 
@@ -1888,7 +1893,8 @@ impl ArmadaApp {
                 _ => question,
             };
             let title = format!("{} asks: {question}", agent.handle);
-            let shell = matches!(box_info.tool.as_deref(), Some("Bash" | "bash"));
+            // (Codex's box names no tool: its command is a shell's, after "$ " as it shows it.)
+            let shell = matches!(box_info.tool.as_deref(), Some("Bash" | "bash")) || (box_info.tool.is_none() && agent.cli == CliKind::Codex);
             // (Each line of the call its own row: a heredoc, or Claude Code's description
             // under a command. Four at most in the well, the rest counted; the compact strip
             // shows the first.)
@@ -3268,7 +3274,10 @@ impl ArmadaApp {
                     } else if let Some(existing) = self.agents.iter_mut().find(|a| a.agent_id == view.agent_id) {
                         // (The one shown started from elsewhere, by `oa`, its lead or another
                         // desktop: its terminal is attached, where it said it wasn't running.)
-                        let started_shown = was_live == Some(false)
+                        // (So is one whose start waited for Codex, as it runs: live all along.)
+                        let waited = existing.start_waits.is_some();
+                        let ran = waited && view.start_waits.is_none() && view.state.is_live();
+                        let started_shown = (was_live == Some(false) || ran)
                             && view.state.is_live()
                             && self.selected_agent.as_deref() == Some(view.handle.as_str())
                             && self.active_tree.as_deref() == Some(view.tree_id.as_str());
@@ -3277,7 +3286,8 @@ impl ArmadaApp {
                             && self.selected_agent.as_deref() == Some(view.handle.as_str())
                             && self.active_tree.as_deref() == Some(view.tree_id.as_str());
                         *existing = view;
-                        if started_shown {
+                        // (One stopped while its start waited had no terminal: said so again.)
+                        if started_shown || (ended_shown && waited) {
                             self.sync_terminal_for_selected(cx);
                         } else if ended_shown {
                             self.terminal.update(cx, |t, cx| t.write_vt(b"\x1b[?25l", cx));
@@ -3386,9 +3396,14 @@ impl ArmadaApp {
             Msg::Message(msg) => self.message_msg(msg, cx),
             Msg::ApproveChoice(approval_id, choice_index, allow_mode_change) => {
                 let Some(agent) = self.current_agent() else { return };
-                {
-                    self.run_daemon_action(Request::Approve { tree_id: agent.tree_id, handle: agent.handle, approval_id, choice_index, allow_mode_change, reason: None }, "Approval sent.", cx);
-                }
+                // (Its toast says the answer chosen, in the box's own words: "Approval sent."
+                // after "No, exit" to a folder's trust said the opposite of what was done.)
+                let chosen = match &agent.state {
+                    AgentState::WaitingApproval(b) if b.approval_id == approval_id => b.choices.iter().find(|c| c.index == choice_index).map(|c| c.label.clone()),
+                    _ => None,
+                };
+                let said = chosen.map_or_else(|| "Answer sent.".to_owned(), |label| format!("Answered “{label}”."));
+                self.run_daemon_action(Request::Approve { tree_id: agent.tree_id, handle: agent.handle, approval_id, choice_index, allow_mode_change, reason: None }, said, cx);
             }
             Msg::StartAgent => {
                 if let Some(a) = self.current_agent() {
@@ -4349,12 +4364,16 @@ fn approval_words(summary: &str) -> (String, String) {
     }
 }
 
-/// A folder's trust, its buttons by what each does: its no ends the agent's program (the
-/// harness's "No, exit"), never a "Deny" that reads as if it went on; its yes says what it
-/// trusts, the repository too where it does.
+/// A folder's trust, its buttons by what each does: its no ends the agent's program where
+/// the harness's own says so (Claude Code's "No, exit"), never a "Deny" that reads as if it
+/// went on; one that doesn't end it (Codex's "Back to Agent Command Center": Codex stays,
+/// the folder untrusted) says only that; its yes says what it trusts, the repository too
+/// where it does.
 fn trust_button_label(ch: &olo_armada_proto::ApprovalChoice) -> String {
-    if ch.is_reject {
+    if ch.is_reject && ch.label.to_ascii_lowercase().contains("exit") {
         "No, Exit".into()
+    } else if ch.is_reject {
+        "Don’t Trust Folder".into()
     } else if ch.label.to_ascii_lowercase().contains("repository") {
         "Trust Folder and Repository".into()
     } else {
@@ -4555,6 +4574,13 @@ fn cli_short(cli: CliKind) -> &'static str {
     }
 }
 
+/// When a start waiting by the clock runs, as this computer's clock says it: "2:47:10"
+/// (a wait of a minute at most).
+fn start_wait_time(wait: &olo_armada_proto::StartWait) -> String {
+    let at = olo_kit::clock::local(wait.at_ms.div_euclid(1000));
+    format!("{}:{:02}", at.time(), at.second)
+}
+
 /// What an agent's second line says: what stops it, first; else what it says it is doing
 /// (its own note), else its state. How full its context is only where that is known
 /// (a terminal has none, and "0% ctx" under each said nothing).
@@ -4566,11 +4592,21 @@ fn agent_subline(agent: &AgentView) -> String {
         // (Its harness's warning before it runs with no permission checks: the person's to
         // accept, in the terminal under it.)
         AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::FULL_PERMISSIONS_DIALOG) => "Asks to accept Full Permissions".into(),
+        // (Codex's own two that are a person's: its conversation held by its shared server,
+        // a person's R once that lets go; its hooks to review.)
+        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_OPEN_ELSEWHERE_DIALOG) => "Open in another app: press R".into(),
+        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_HOOKS_REVIEW_DIALOG) => "Asks to review new hooks".into(),
+        // (Where a person's no to its folder left it, its list holding the keyboard; and its
+        // offer at the account's limit, a person's, the limit said first.)
+        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_COMMAND_CENTER_DIALOG) => "Command Center: unlock terminal".into(),
+        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG) => "Account’s limit: asks to switch model".into(),
         AgentState::WaitingQuestion(_) | AgentState::QueuedQuestion(_) => "Asks a question".into(),
         AgentState::ProviderCapacity { retry_after_secs, .. } => format!("Provider busy · retry {}s", retry_after_secs.unwrap_or(15)),
         AgentState::QuotaExhausted { provider, .. } => format!("Out of quota ({provider})"),
         AgentState::AuthExpired { provider, .. } => format!("Signed out ({provider})"),
         AgentState::ResumeMismatch { .. } => "Resumed another conversation".into(),
+        // (A start waiting by the clock, for Codex to let go of its conversation: when.)
+        AgentState::Starting if agent.start_waits.is_some() => agent.start_waits.as_ref().map(|wait| format!("Waits for Codex until {}", start_wait_time(wait))).unwrap_or_default(),
         // (A terminal kept after it failed as it started: kept for that alone.)
         AgentState::Exited { code } if *code != 0 && agent.role.as_deref() == Some(TERMINAL_ROLE) && agent.has_pty => format!("Failed as it started (exit {code})"),
         AgentState::Exited { code } if *code != 0 => format!("Exited ({code})"),

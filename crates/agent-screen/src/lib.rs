@@ -381,11 +381,30 @@ fn is_canonical_trust_choice(label: &str, allow_codex_continue: bool) -> bool {
         || nl.starts_with("yes, add /")
         || nl.starts_with("yes, add ~")
         || (allow_codex_continue && (nl == "yes, continue" || nl.starts_with("yes, continue")))
+        // (Codex 0.174's "Folder access" dialog: see `parse_folder_trust`.)
+        || (allow_codex_continue && (nl == CODEX_TRUST_YES || nl == CODEX_TRUST_NO))
         || nl == "no"
         || nl == "no, exit"
         || nl == "no, quit"
         || nl == "no, i don't trust this folder"
         || nl == "no, i don't trust this project"
+}
+
+/// Codex 0.174's "Folder access" dialog's yes and no, as read (`normalize_choice_text`).
+const CODEX_TRUST_YES: &str = "trust and continue";
+const CODEX_TRUST_NO: &str = "back to agent command center";
+
+/// A trust dialog's choice that says yes: "Yes, …", or Codex 0.174's "Trust and continue".
+fn says_yes(label: &str) -> bool {
+    let nl = normalize_choice_text(label);
+    nl.starts_with("yes") || nl == CODEX_TRUST_YES
+}
+
+/// A trust dialog's choice that says no: "No, …", or Codex 0.174's "Back to Agent Command
+/// Center", which leaves the folder untrusted.
+pub fn trust_says_no(label: &str) -> bool {
+    let nl = normalize_choice_text(label);
+    nl.starts_with("no") || nl == CODEX_TRUST_NO
 }
 
 /// What a box that couldn't be read whole asks ([`has_approval_fragment`]):
@@ -838,6 +857,24 @@ pub fn at_prompt(agent: Agent, screen: &str) -> bool {
         return claude_field_row(&lines).is_some();
     }
     let numbered = |s: &str| s.split_once('.').is_some_and(|(n, rest)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) && rest.starts_with(' '));
+    // (Codex 0.174's field is the row under the first of the two rules at its foot, never a
+    // `›` row of its history above them; and Codex is at it only once a sign of its
+    // session's being ready stands under them ([`codex_ready_under`]). Its field, even its
+    // hint, is drawn before, and a Return then was lost 6 times in 6 at 0.6 and 0.9 s, its
+    // words left in the field. Seen, on the mock.)
+    // (Nor while one of its screens that are a person's stands: its lock screen has no field,
+    // and its history's `›` rows above it were read as one, where a message's first letter
+    // is its key: r, f, q. Its Command Center's list has the keyboard, its conversation's
+    // field dim beside it; its offer at the account's rate limits, a chooser.)
+    if agent == Agent::Codex && codex_persons_screen(screen) {
+        return false;
+    }
+    if agent == Agent::Codex
+        && let Some((top, bottom)) = codex_ruled_field(&lines)
+    {
+        let field = lines[top + 1].trim_start().trim_start_matches('›').trim_start();
+        return !numbered(field) && codex_ready_under(&lines, bottom);
+    }
     lines.iter().enumerate().any(|(i, l)| {
         let t = l.trim_start();
         match agent {
@@ -854,6 +891,99 @@ pub fn at_prompt(agent: Agent, screen: &str) -> bool {
             }
         }
     })
+}
+
+/// Codex's screen over a conversation it can't open, its shared background server
+/// holding it for another screen: its own words, as one line, where it stands ("🔒 This
+/// conversation is open in another app / Close it there and press R to continue here.",
+/// keys "r retry · f fork · …"). Seen, 0.174, on the mock.
+pub fn codex_open_elsewhere(screen: &str) -> Option<String> {
+    let lines: Vec<&str> = screen.lines().map(str::trim).collect();
+    let at = lines.iter().rposition(|l| l.contains("This conversation is open in another app"))?;
+    let rest = &lines[at..lines.len().min(at + 6)];
+    if !rest.iter().any(|l| l.contains("press R to continue here")) {
+        return None;
+    }
+    // (Its words, not its key's hint set apart to the right: "r to retry".)
+    Some(rest.iter().filter(|l| !l.is_empty()).take(2).map(|l| l.trim_start_matches('🔒').trim().split("   ").next().unwrap_or_default()).collect::<Vec<_>>().join(" "))
+}
+
+/// Codex's review of hooks new or changed since a person last trusted them: as it stands at
+/// its start ("Hooks need review / N hooks are new or changed. / Hooks can run outside the
+/// sandbox after you trust them. / 1. Review hooks / 2. Trust all and continue / 3.
+/// Continue without trusting (hooks won't run)"), or its page of them ("⚠ N hooks need
+/// review before they can run.", "t trust all · enter review · esc close"): its words, as
+/// one line. Seen, 0.174, on the mock.
+pub fn codex_hooks_review(screen: &str) -> Option<String> {
+    let lines: Vec<&str> = screen.lines().map(str::trim).collect();
+    let at = lines.iter().rposition(|l| l.to_ascii_lowercase().contains("hooks need review"))?;
+    let rest = &lines[at..lines.len().min(at + 30)];
+    if rest.iter().take(12).any(|l| normalize_choice_text(l).contains("trust all and continue")) {
+        return Some(rest.iter().filter(|l| !l.is_empty()).take(3).copied().collect::<Vec<_>>().join(" "));
+    }
+    rest.iter().any(|l| l.contains("t trust all") && l.contains("esc close")).then(|| lines[at].trim_start_matches('⚠').trim().to_owned())
+}
+
+/// Codex's Command Center, its list of tasks beside its conversation, the list holding the
+/// keyboard ("Command Center  by Project  g" over the list, "? help · ↑/↓ move · enter open
+/// …" at its foot, the conversation's field dim to its right): where Codex stands after a
+/// person's no to its folder's trust, and after a person's ← at its prompt. A message's
+/// letters typed there would be keys of the list. Seen, 0.174, on the mock.
+pub fn codex_command_center(screen: &str) -> bool {
+    let lines: Vec<&str> = screen.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let Some(head) = lines.iter().position(|l| l.starts_with("Command Center")) else { return false };
+    lines[head..].iter().rev().take(3).any(|l| l.contains("↑/↓ move") && l.contains("enter open"))
+}
+
+/// Codex's offer to switch the conversation's model at the account's rate limits
+/// ("Approaching rate limits / Switch to gpt-6-luna for lower credit usage? / 1. Switch to
+/// gpt-6-luna / 2. Keep current model / 3. Keep current model (never show again)"): its
+/// words, as one line, its usage-limit line first where that stands above it. Its 1 changes
+/// the model the conversation runs on, and its 3 is kept in the account's settings. Seen,
+/// 0.174, in builder-4's live run, 2026-12-08.
+pub fn codex_rate_limit_switch(screen: &str) -> Option<String> {
+    let lines: Vec<&str> = screen.lines().map(str::trim).collect();
+    let at = lines.iter().rposition(|l| l.eq_ignore_ascii_case("approaching rate limits"))?;
+    let rest: Vec<&str> = lines[at + 1..lines.len().min(at + 10)].iter().copied().filter(|l| !l.is_empty()).collect();
+    if !rest.iter().any(|l| normalize_choice_text(l).contains("keep current model")) {
+        return None;
+    }
+    let limit = lines[..at].iter().rev().filter(|l| !l.is_empty()).take(2).find_map(|l| l.strip_prefix('■')).map(str::trim);
+    let offer = rest.first().filter(|l| !l.starts_with('›') && !l.starts_with("1."));
+    Some(limit.into_iter().chain([lines[at]]).chain(offer.copied()).collect::<Vec<_>>().join(" "))
+}
+
+/// Whether one of Codex's screens that are a person's stands on `screen`: its lock over a
+/// conversation held elsewhere, its review of hooks, its Command Center, its offer at the
+/// account's rate limits.
+fn codex_persons_screen(screen: &str) -> bool {
+    codex_open_elsewhere(screen).is_some() || codex_hooks_review(screen).is_some() || codex_command_center(screen) || codex_rate_limit_switch(screen).is_some()
+}
+
+/// Codex 0.174's field: the two rules it draws at its foot (rows of `─` alone), the first
+/// with its field's `›` row under it.
+fn codex_ruled_field(lines: &[&str]) -> Option<(usize, usize)> {
+    let rule = |l: &&str| {
+        let t = l.trim();
+        t.chars().count() >= 4 && t.chars().all(|c| c == '─')
+    };
+    let bottom = lines.iter().rposition(&rule)?;
+    let top = lines[..bottom].iter().rposition(rule)?;
+    (bottom > top + 1 && lines[top + 1].trim_start().starts_with('›')).then_some((top, bottom))
+}
+
+/// Whether Codex 0.174 shows, under its field's lower rule (`bottom`), a sign it draws only
+/// once its session is ready to take a Return: its status line's folder ("GPT-5.5 default ·
+/// ~/work", "/srv/work · GPT-5.5": a part of it that is a path, wherever it stands), or its
+/// hint for its list of agents ("← for agents · ? for shortcuts"), there whenever its field
+/// is empty. Before, it draws its field with "? for shortcuts" alone under it. Neither sign
+/// is its model's name, which needn't hold a digit ("codex-mini-latest"), and the account's
+/// own status line may hold no folder (`tui.status_line`), or nothing at all: each seen,
+/// 0.174, on the mock, where the model's digit was read for the sign and each such agent
+/// stood starting for good.
+fn codex_ready_under(lines: &[&str], bottom: usize) -> bool {
+    let folder = |part: &str| part == "~" || part.strip_prefix("~/").or_else(|| part.strip_prefix('/')).is_some_and(|rest| rest.chars().next().is_some_and(|c| !c.is_whitespace()));
+    lines[bottom + 1..].iter().map(|l| l.trim()).filter(|l| !l.is_empty()).take(3).any(|line| line.contains("← for agents") || line.split(" · ").any(|part| folder(part.trim())))
 }
 
 /// Where Codex's chat field ends, read down from its "›" row: its own status line ("…%
@@ -2073,7 +2203,7 @@ pub fn parse_full_permissions_warning(screen: &str) -> Option<FullPermissionsWar
 fn confirm_foot_under(lines: &[&str], last: usize) -> bool {
     lines[last + 1..].iter().find(|l| !l.trim().is_empty()).is_some_and(|l| {
         let t = normalize_choice_text(l);
-        t.starts_with("enter to confirm") || t.contains("enter confirm")
+        t.starts_with("enter to confirm") || t.contains("enter confirm") || t.starts_with("enter continue")
     })
 }
 
@@ -2091,7 +2221,11 @@ pub fn parse_folder_trust(screen: &str) -> Option<FolderTrustPrompt> {
     let outside_text: String = outside.iter().map(|(_, l)| *l).collect::<Vec<_>>().join("\n");
     let lower = normalize_choice_text(&outside_text);
     let has_add_dir_header = lower.contains("adding a new directory") && (lower.contains("yes, add") || lower.contains("is this a directory you created or one you trust"));
-    let is_codex_trust = lower.contains("do you trust the contents of this directory") && lower.contains("yes, continue");
+    // (Codex 0.174's: "Folder access", its folder, "Trust this folder? Codex can read, edit,
+    // and run files here …", then "› 1. Trust and continue / 2. Back to Agent Command
+    // Center" over "enter continue · esc back · ^c quit". Seen, on the mock.)
+    let is_codex_access = lower.contains("folder access") && (lower.contains(CODEX_TRUST_YES) || lower.contains(CODEX_TRUST_NO));
+    let is_codex_trust = (lower.contains("do you trust the contents of this directory") && lower.contains("yes, continue")) || is_codex_access;
     let is_folder_trust = has_add_dir_header
         || is_codex_trust
         || lower.contains("trust this folder")
@@ -2137,8 +2271,8 @@ pub fn parse_folder_trust(screen: &str) -> Option<FolderTrustPrompt> {
     }
     choices.reverse();
 
-    let trust_index = choices.iter().position(|(_, _, c)| c.to_ascii_lowercase().starts_with("yes"))?;
-    let has_no = choices.iter().any(|(_, _, c)| c.to_ascii_lowercase().starts_with("no"));
+    let trust_index = choices.iter().position(|(_, _, c)| says_yes(c))?;
+    let has_no = choices.iter().any(|(_, _, c)| trust_says_no(c));
     let first_choice_idx = choices.first()?.0;
     // Require the trust question/header to belong to this SINGLE bottom dialog
     // (within 40 lines above its first choice, never distant scrollback: Claude
@@ -2150,7 +2284,8 @@ pub fn parse_folder_trust(screen: &str) -> Option<FolderTrustPrompt> {
     let dialog_text: String = dialog_lines.iter().map(|(_, l)| *l).collect::<Vec<_>>().join("\n");
     let dialog_lower = normalize_choice_text(&dialog_text);
     let dialog_add_dir_header = dialog_lower.contains("adding a new directory") && (dialog_lower.contains("yes, add") || dialog_lower.contains("is this a directory you created or one you trust"));
-    let dialog_codex_trust = dialog_lower.contains("do you trust the contents of this directory") && dialog_lower.contains("yes, continue");
+    let dialog_codex_access = dialog_lower.contains("folder access") && dialog_lower.contains("trust this folder");
+    let dialog_codex_trust = (dialog_lower.contains("do you trust the contents of this directory") && dialog_lower.contains("yes, continue")) || dialog_codex_access;
     let asked = dialog_add_dir_header
         || dialog_codex_trust
         || dialog_lower.contains("is this a project you created or one you trust")
@@ -2162,10 +2297,8 @@ pub fn parse_folder_trust(screen: &str) -> Option<FolderTrustPrompt> {
     // its foot right under them, are the dialog, read less: with no folder, never one the
     // daemon trusts by itself. Unread, it was taken for a nameless question, and an agent's
     // keys could answer it.)
-    let cut_short = !asked
-        && choices.iter().any(|(_, _, c)| normalize_choice_text(c).starts_with("yes, i trust this folder"))
-        && choices.iter().any(|(_, _, c)| normalize_choice_text(c) == "no, exit")
-        && confirm_foot_under(&lines, last_choice_idx);
+    let pair = |yes: &str, no: &str| choices.iter().any(|(_, _, c)| normalize_choice_text(c).starts_with(yes)) && choices.iter().any(|(_, _, c)| normalize_choice_text(c) == no);
+    let cut_short = !asked && (pair("yes, i trust this folder", "no, exit") || pair(CODEX_TRUST_YES, CODEX_TRUST_NO)) && confirm_foot_under(&lines, last_choice_idx);
     if !has_no || !(asked || cut_short) {
         return None;
     }
@@ -2182,7 +2315,7 @@ pub fn parse_folder_trust(screen: &str) -> Option<FolderTrustPrompt> {
     let mut folder: Option<String> = None;
     for &(i, l) in dialog_lines.iter().filter(|(i, _)| asked && *i < first_choice_idx) {
         let lt = l.to_ascii_lowercase();
-        if lt.contains("accessing workspace") || lt.contains("adding a new directory") {
+        if lt.contains("accessing workspace") || lt.contains("adding a new directory") || (dialog_codex_access && lt.trim() == "folder access") {
             folder = None;
             for (ni, next) in lines.iter().enumerate().skip(i + 1) {
                 if ni >= first_choice_idx || in_draft_box(ni, next.trim()) {
@@ -2506,6 +2639,9 @@ pub fn parse_approval(agent: Agent, screen: &str) -> Option<ApprovalPrompt> {
     let mut tool: Option<String> = None;
     let mut cmd_lines: Vec<String> = Vec::new();
     let mut folded_lines: Option<usize> = None;
+    // (Codex's box names no tool: none is given it. "Bash" is Claude Code's word, and an
+    // approval of Codex's was named so, 2026-12-08: its command after "$ " says what it is.)
+    let names_tools = agent != Agent::Codex;
 
     // A line that says lines are folded away, and how many: the mark
     // (an ellipsis) and its count, alone on their line, "⋯ 28 lines
@@ -2547,7 +2683,7 @@ pub fn parse_approval(agent: Agent, screen: &str) -> Option<ApprovalPrompt> {
             folded_lines = Some(n);
         }
         let tl = t.to_ascii_lowercase();
-        if tool.is_none() {
+        if tool.is_none() && names_tools {
             if tl == "bash command" || tl == "command" || tl.starts_with("bash(") {
                 tool = Some("Bash".into());
             } else if tl.starts_with("edit file") || tl.starts_with("edit(") {
@@ -2584,7 +2720,7 @@ pub fn parse_approval(agent: Agent, screen: &str) -> Option<ApprovalPrompt> {
             folded_lines = Some(n);
         }
         if let Some(c) = t.strip_prefix("$ ") {
-            if tool.is_none() {
+            if tool.is_none() && names_tools {
                 tool = Some("Bash".into());
             }
             cmd_lines.push(c.trim().to_owned());
@@ -2621,7 +2757,7 @@ pub fn parse_approval(agent: Agent, screen: &str) -> Option<ApprovalPrompt> {
         }
     }
 
-    if tool.is_none() {
+    if tool.is_none() && names_tools {
         let ql = question_text.to_ascii_lowercase();
         if ql.contains("command") {
             tool = Some("Bash".into());
@@ -5478,5 +5614,65 @@ esc to cancel              accept-edits · Gemini 4 Neon · xhigh · 1 task(s) �
             assert!(!field_empty(agent, &held), "{agent:?}: words left in its field read as taken:\n{held}");
             assert_eq!(field_text(agent, &held).as_deref(), Some(words), "{agent:?}");
         }
+    }
+
+    /// Codex 0.174, as its screens were seen on the mock: at its prompt only once a sign
+    /// of its session's being ready stands under its field (a Return before it was lost, its
+    /// words left in the field), whatever its model is named and whatever the account's
+    /// status line shows; its folder's trust read in 0.174's words; and its four screens
+    /// that are a person's named, with their words, and nothing else taken for them.
+    #[test]
+    fn codex_0174_is_at_its_prompt_once_ready_and_its_persons_screens_are_named() {
+        let prompt = include_str!("../tests/fixtures/codex-0.174.0-at-prompt.txt");
+        let lock = include_str!("../tests/fixtures/codex-0.174.0-open-elsewhere.txt");
+        let review = include_str!("../tests/fixtures/codex-0.174.0-hooks-review.txt");
+        let page = include_str!("../tests/fixtures/codex-0.174.0-hooks-review-page.txt");
+        let access = include_str!("../tests/fixtures/codex-0.174.0-folder-access.txt");
+        let quota = include_str!("../tests/fixtures/codex-0.174.0-usage-limit.txt");
+        let center = include_str!("../tests/fixtures/codex-0.174.0-command-center.txt");
+        let switch = include_str!("../tests/fixtures/codex-0.174.0-rate-limit-switch.txt");
+        // (Ready, as drawn with a model whose name holds no digit, with a status line of the
+        // account's that names no folder (`tui.status_line=["git-branch"]`, outside a
+        // repository: none at all), and with one whose folder comes first.)
+        let no_digit = include_str!("../tests/fixtures/codex-0.174.0-model-without-digit.txt");
+        let bare = include_str!("../tests/fixtures/codex-0.174.0-status-line-empty.txt");
+        let folder_first = include_str!("../tests/fixtures/codex-0.174.0-status-line-folder-first.txt");
+
+        for ready in [prompt, no_digit, bare, folder_first] {
+            assert!(at_prompt(Agent::Codex, ready), "ready, not read so:\n{ready}");
+        }
+        // (Before its session is ready: its field, and "? for shortcuts" alone under it.)
+        let unready: String = prompt.lines().filter(|l| !l.contains("GPT-5.5 default")).map(|l| if l.contains("← for agents") { "  ? for shortcuts" } else { l }).collect::<Vec<_>>().join("\n");
+        assert!(!at_prompt(Agent::Codex, &unready), "its field drawn, its session not ready:\n{unready}");
+        for persons in [access, lock, review, page, center, switch] {
+            assert!(!at_prompt(Agent::Codex, persons), "{persons}");
+        }
+
+        assert_eq!(codex_open_elsewhere(lock).as_deref(), Some("This conversation is open in another app Close it there and press R to continue here."));
+        assert_eq!(codex_hooks_review(review).as_deref(), Some("Hooks need review 5 hooks are new or changed. Hooks can run outside the sandbox after you trust them."));
+        assert_eq!(codex_hooks_review(page).as_deref(), Some("5 hooks need review before they can run."));
+        assert!(codex_command_center(center));
+        assert_eq!(codex_rate_limit_switch(switch).as_deref(), Some("You’ve hit your usage limit. Try again later. Approaching rate limits Switch to gpt-6-luna for lower credit usage?"));
+        for other in [prompt, access, quota, no_digit, bare] {
+            assert_eq!((codex_open_elsewhere(other), codex_hooks_review(other), codex_command_center(other), codex_rate_limit_switch(other)), (None, None, false, None), "{other}");
+        }
+        assert!(!codex_command_center(switch) && codex_rate_limit_switch(center).is_none());
+
+        let trust = parse_folder_trust(access).expect("0.174's folder access, read");
+        assert_eq!(trust.folder.as_deref(), Some("/var/tmp/olo-test/work"));
+        assert_eq!((trust.selected_index, trust.trust_index), (0, 0));
+        assert!(parse_approval(Agent::Codex, access).is_none(), "a folder's trust is never a tool's approval");
+    }
+
+    /// Antigravity at its prompt under its notice of auto mode ("esc to dismiss") asks
+    /// nothing: 28 questions and 2 approvals were raised so with no one asking (builder-3,
+    /// 1.5.25).
+    #[test]
+    fn antigravity_at_its_prompt_under_its_auto_notice_asks_nothing() {
+        let screen = include_str!("../tests/fixtures/agy-1.5.26-auto-notice-at-prompt.txt");
+        assert_eq!(classify(Agent::Antigravity, screen), State::Idle);
+        assert!(parse_approval(Agent::Antigravity, screen).is_none());
+        assert!(parse_folder_trust(screen).is_none());
+        assert!(at_prompt(Agent::Antigravity, screen));
     }
 }

@@ -17344,6 +17344,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} waits on an approval: it gets this once that’s answered.
 {} は承認待ちです。それに答えたら受け取ります。
 
+{} waits on you at its terminal: it gets this once you’ve gone on from there.
+{} はターミナルであなたを待っています。そこで先に進めたら受け取ります。
+
 {} wants to run this with sudo{}:
 {}がsudoで次の操作{}を実行しようとしています：
 

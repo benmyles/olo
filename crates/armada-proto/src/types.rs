@@ -168,6 +168,11 @@ pub struct StartedWith {
     pub model: Option<String>,
     #[serde(default)]
     pub allow_token_pool: bool,
+    /// Codex: this run had a background server of its own (`--no-daemon`), never the
+    /// account's shared one, which holds a conversation for up to a minute after its
+    /// screen ends (false for a run of an older daemon's, which may have had it).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own_server: bool,
 }
 
 /// Daemon-enforced per-agent capability & security policy.
