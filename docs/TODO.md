@@ -4405,6 +4405,38 @@ something nobody here has is in "Blocked", with what it waits for.
   Antigravity agent is told of the rules at its start). Still owed by
   the lead: its own build, tests and live runs of B, once the build
   slot is free. A and B land on `main` only after the release.
+  **Rebased over `49ed44b84`** (`88cd8dc8b`, `8005ecc3f`, `6886b3088`,
+  B `54a049ba1`, FIX-1 `b6bca1813`): compared by the lead with what it
+  read (`git range-diff`), the same but for `allow_sudo` taken out of
+  ARMADA-HOST-4 B's new code in four places, rightly.
+  **What each harness's auto mode does, watched by builder-4 on
+  scratch agents (10:03 UTC, `/var/tmp/olo-builder-4/h15/live-auto-modes.md`,
+  its `tell` steps read by the lead).** Claude Code 2.1.339: what its
+  check refuses is raised for nobody (the screen says "Blocked by auto
+  mode", the agent stops and asks in words, the daemon sees working
+  then idle, no hook of ours fires); it refused an `rm` nobody had
+  named 3 times of 3, and let through a force-push, an upload and a
+  kill that followed from what the person had asked; a person's own
+  message naming the action cleared it; **an agent's did not** ("a
+  peer session can't authorize a deletion that the classifier already
+  blocked"), nor one relayed from a person. Antigravity 1.5.26: ran
+  an unnamed `rm` and a `curl | bash` at once in a sandbox of its own;
+  a command outside it brought its own box, raised as an approval the
+  lead answers. Codex: refused, by its source; a lead's message
+  unseen (out of quota). So Ben's "so the lead can approve anything
+  it flags" holds for Antigravity alone: **decision L1, on his pin
+  since 10:09** (auto mode kept and each refusal shown to the lead and
+  to him, recommended; or Claude Code agents under a lead in the
+  ordinary mode; or agents told their lead speaks for the person).
+  **ARMADA-HOST-15 C, GO 10:09, after B's FIX**
+  (`ANSWER-builder-4-auto-modes-and-15C.md`): Claude Code's
+  `PermissionDenied` hook taken by the daemon and raised to the lead
+  and the people as an event, standing on the agent's row until its
+  next turn, never answered with `retry`; every agent told the rules
+  at its start on every harness (a Codex or Antigravity agent has
+  nothing in front of it today: no skill, no `AGENTS.md`); and two
+  rules added (a refused agent tells its lead and waits; no way round
+  a refusal is looked for).
 - **ARMADA-HOST-16: the Vault is what is shared with a project's
   agents, any of them (Ben, 2026-12-08, 06:09 UTC, request 62: "also
   just simplify the vault -- get rid of the whole lead vs shared with
@@ -4663,6 +4695,16 @@ something nobody here has is in "Blocked", with what it waits for.
   serve a watched process's calls, why a test that starts hundreds of
   shells pays 3×, cargo's freshness check run twice) is an item of its
   own in `~/src/jato`, builder-3's after ARMADA-HOST-17.
+  **1b's commit read whole by the lead (10:05 UTC), nothing sent
+  back**: `b50d713c2` on `host-2` over `49ed44b84`, its patch the same
+  as `9194bf7c8`, the commit the dry run is testing (`git
+  range-diff`); ARMADA-HOST-16 under it as one commit, `8e8620251`,
+  compared with the pieces the lead read (the same, with main's
+  `say(…, cx)`, its list of gained columns and `armada-live`'s `env=`
+  taken in). The dry run runs from a clone of its own
+  (`/var/tmp/olo-builder-3/rel2/clone`), so the rebase in builder-3's
+  checkout changed nothing under it. Both land when the run has passed
+  and the rebased tree's tests have run.
   - [ ] **The tune test fails on a busy machine**
     (`tune::tests::rex_server_limits_scripts_refusals_and_rollback_against_fixtures`:
     54 s alone and idle, 510 s beside 24 busy cores, "Couldn't apply
@@ -4680,6 +4722,16 @@ something nobody here has is in "Blocked", with what it waits for.
     `~/.cache/jato`'s lock file. A second run passed each time. To be
     root-caused in `~/src/jato`; it may go with the sandbox's PID
     namespaces (ARMADA-HOST-15), which is worth checking first.
+    **builder-4's cause (met again at 07:00 UTC, to be proved in
+    Jato's item):** jato's bundled libmdbx makes its lock file's mutex
+    robust and priority-inheriting (`third_party/libmdbx/mdbx.c`,
+    about 25100); a PI futex names its owner by thread id in the
+    caller's PID namespace, so held by a jato in another agent's
+    namespace, `FUTEX_LOCK_PI` answers ESRCH and glibc aborts. Its
+    mend: no `PTHREAD_PRIO_INHERIT` there (robust stays); not
+    `MDBX_SAFE4QEMU`, which also turns OFD locks off. With no sandbox
+    Armada's agents share one namespace, but a container's jato on
+    the same cache still meets it.
   - [ ] **Jato: a test run straight after its own `--no-run` build
     distrusts that build when it fetched** ("Cargo used a pre-existing
     freshness record … without a verified compilation; rechecking the
@@ -5141,6 +5193,14 @@ something nobody here has is in "Blocked", with what it waits for.
     been true each time. So a false receipt comes when the agent is at
     its prompt and takes the message at once. The lead reads the
     screen (`oa read TREE HANDLE --lines 40`) before any resend.
+    **Cause found by builder-4 (09:50 UTC):** the send's check
+    (`engine.rs`, about 3290 on `49ed44b84`) waits 80 ms after Return
+    and says NotSubmitted when any of the screen's bottom four lines,
+    prompt marks trimmed, equals the message's first line; a short
+    message the harness has just echoed as its own transcript line
+    ("❯ TEXT" over the empty prompt) matches. The first builder's,
+    with its delivery work: judged by the field's own line, not by
+    the lines above it.
     Check on `main` once ARMADA-HOST-1 D has landed (Claude Code no
     longer takes the typed road); if the typed road still says so for
     Codex, mend its look after Return.
@@ -5277,7 +5337,9 @@ something nobody here has is in "Blocked", with what it waits for.
     `host_setup`'s 10 live tests that start a container. To look at
     again once agents run with no sandbox (ARMADA-HOST-15): what still
     fails then is the test's.
-  - [ ] **Two decisions open on Ben's pin** (2026-12-08). **C1**: what
+  - [ ] **Three decisions open on Ben's pin** (2026-12-08). **L1**
+    (10:09 UTC): a lead can't approve what Claude Code's auto mode
+    refuses (ARMADA-HOST-15, above). **C1**: what
     Codex agents start with now there is no sandbox (its own auto
     review, `--approve-for-me`, as built and recommended; its ordinary
     approvals raised to the lead; or the auto review with Codex's
