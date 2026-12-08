@@ -13,6 +13,198 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 21:06 to 21:32 UTC, 2026-12-08: sockets and lingering, then Codex with no sandbox, on main; the journal's conflict being ended; five more read as mended
+
+- **ARMADA-HOST-19, sockets and lingering: ON LOCAL MAIN, `7ed4be2e4`
+  (21:18), not on GitHub yet.** builder-4's `92b5e9288` (on
+  `e9f243dd2`), landed on `8cae9c700`, the same change by patch-id.
+  Request 70 is done on the work pin.
+  - The rebase read by its difference from `eb59c01ed` (258 lines): the
+    skill's two commands mended (`oa stop`, `oa start`), HOST-5's `Gone`
+    and its 13 uses gone for `TestDir`, both sides kept in `db.rs`,
+    `state.rs`, `wire.rs` and the agent's view; catalogs the same.
+  - The lead's run on it (`review-19/r7`): the fast tests passed (the
+    ten host tests that need a container failed as they do here:
+    podman), the build, both lints 0 errors on twelve Armada entries,
+    `wait-turn-end` and `wait-asks` with Codex on the mock and
+    `sockets-made-again` with Claude Code through the pool, each PASS on
+    the test build and on the static daemon.
+  - Its machine tests were run on the commit before the rebase
+    (`review-19/vm5`). **A rebased item's machine tests are not run
+    again one by one: one machine run on the batch's head before each
+    push** (every live host test, then the update from each of the four
+    releases).
+  - Release-notes draft: its line is under What's fixed, with the one
+    for a second daemon of the same account (each daemon now claims its
+    own root), and both Known entries are out. Updating a host says what
+    agents started before keep.
+- **codex-no-sandbox part 1 (the first builder): ON LOCAL MAIN by
+  fast-forward, `292e06828` (the item) and `a58498183` (its fix), 21:31,
+  not on GitHub yet.** Fixed as `3464e27bb`, read whole (416 lines),
+  both points mended; then rebased onto `7ed4be2e4`.
+  - Point 1: where a person's sandbox stands,
+    `sandbox_workspace_write.network_access` and `.writable_roots` are
+    passed again (the account's, else `false` and `[]`); with none,
+    neither. Tested both ways, by policy and by `-s`.
+  - Point 2: `codex_sandbox_of` is what the agent runs in (none under
+    Full Permissions or a bypass flag); what a person named is
+    `codex_sandbox_named`. An agent's upsert is judged on what it would
+    store; an agent's Assist switching Full Permissions on over a
+    sandbox that stands is refused. Three roads tested from an agent
+    (refused) and from a person (taken).
+  - Its own choice, judged right: Full Permissions taken off by an agent
+    gives a person's sandbox back, and that is no change of a person's.
+  - Noted, not sent back: `codex_sandbox_named` gives none for another
+    harness, so an agent's request that names a `policy.sandbox` on a
+    child that isn't Codex is no longer refused. Nothing passes such a
+    sandbox to any harness.
+  - The lead's run on `3464e27bb` (`review-cns/r1`): test-changed
+    passed, the build, both lints 0 errors on thirteen entries,
+    `codex-reviewer-without-sandbox`, `codex-resumed-without-sandbox`,
+    `slot-set-by-agent` and `vault-signs` with Codex on the mock, PASS
+    on both daemons. The rebase's difference (70 lines) read: Activity's
+    exit arm under HOST-19's `CutOff` arm, three tests' own folder
+    removals gone. The run on `a58498183` (`review-cns/r2`):
+    test-changed passed, the build, both lints 0 errors on fourteen
+    entries, the same four cases PASS on both daemons. MAIN sent to all
+    ten. The Antigravity part (its terminal sandbox) stays unbuilt until
+    the quota is back.
+- **People part 1 (builder-10, `ec25a9e28`): its machine tests passed**
+  (`review-ppl/vm1`): eleven host tests in the machine, the update from
+  each of the four releases, lingering here still on after. The
+  confined-container test was not tried (podman here), never counted. It
+  rebases once, then lands.
+- **ARMADA-HOST-12, projects (builder-8): committed `113e06504` on
+  `8cae9c700`; read against the snapshot (532 lines of difference): the
+  three points mended.** `access::named_lead` is the one first word on
+  who leads, the app asks the same, `projects::shown` goes by the
+  daemon's `projects`, and `TreeCreate` refuses a name that differs from
+  the stored one where another project has it. The lead's run in
+  `tree-3` (`review-12/r1`): the fast tests passed (the host tests that
+  need a container failed as they do here), the build, both lints 0
+  errors, `lead-in-a-project` with Claude Code PASS on the test build
+  and on the static daemon; its machine tests are going
+  (`review-12/vm1`). It rebases after codex-no-sandbox lands (`TestDir`;
+  one "Armada's Launch Lead" entry; `open`'s arguments).
+- **ARMADA-HOST-20 part 2, the conversation chooser (builder-5):
+  committed `3cd678b70` on `7ed4be2e4`; read against the snapshot (365
+  lines of difference) with the pictures of the failure well and the
+  afresh intro: both points mended.** `ConversationPane::asks_for` is
+  the one judge (never while a listing is out, nor of a daemon with
+  none, nor again for a record whose listing failed, nor for one
+  listed); the record asked for travels with the asking; a failed
+  listing is said in the well with Try Again, and asked again only when
+  the record changes, the section is shown again or the host is heard
+  after silence. Added by the builder and right: the intro with none
+  current ("begins a new conversation"), the agent taken before the host
+  is heard. Its live check: the record made a FIFO so the listing ran
+  out its 30 s; nothing was asked again until Try Again or news of the
+  agent. The lead's run (`review-20b/r1`, `tree-11`): test-changed, the
+  build, both lints on sixteen entries, `branch-asks` with Claude Code
+  on both daemons. /branch goes on as its own item.
+- **W, the pin table (builder-2): committed `fb03897a5` on `982d21449`,
+  FIXED not sent yet; its difference from the tree the lead read (415
+  lines) read ahead: right.** Point 1: a pin's pictures are compared by
+  key and SHA-256 in order, so the same picture sent again is no change.
+  Point 2: the layout rounds every node's place to a device pixel, so
+  words dropped by points stood a pixel above the labels where the
+  rounding went down; `Button::words_drop` drops them by whole device
+  pixels in their own size and face, and the test holds every cell's
+  line to the drawn label's at five scales. In kit:
+  `Button::label_line`, `Button::words_drop`,
+  `style::paragraph_baseline_with`, `review::drawn_lines`, all added,
+  nothing moved; every app's lints run for it all the same. FIXED W
+  received at 21:31; its pictures looked at (the rows enlarged 4×,
+  pressed, light, 1×: one line) and its figures read (all 80 rows
+  level). It conflicts with main in five files and rebases once
+  journal-joins is on main.
+- **Found, an item to make:** `olo-kit-base`'s
+  `store::tests::written_whole_and_private` failed once under load for
+  builder-5: `flush()` waits "a second at most" (`store.rs:69`) and the
+  store's thread had written nothing by then.
+- **limit-menu's fix `b453b6f43` (builder-6): read (153 lines and the
+  pictures): right.** Its FIXED line never reached the lead; found at
+  21:21 under scratch-pool's READY. `boxed_choice`: a boxed row is the
+  field only where it holds no numbered choice, so a boxed chooser is
+  Blocked again. The row leads with "Its menu needs you" and fits at the
+  sidebar's least width.
+- **scratch-pool `b26e687e2` (builder-6): read whole (604 lines):
+  right.** `pool::PoolAt` (`Account`, `Named` by `OLO_ARMADA_POOL_SOCK`,
+  `Nowhere`), decided at the daemon's start: only a daemon whose state
+  folder is the account's default asks the account's pool; any other
+  asks no socket at all and says so. Checked by the lead:
+  `default_state_dir` is HOME's `.local/state/olo-armada` whatever
+  `XDG_STATE_HOME` says, and no installer sets `OLO_ARMADA_STATE_DIR`.
+  builder-6 rebases its four commits (`f8dd0ccc7`, `db4459cf5`,
+  `b453b6f43`, `b26e687e2`) onto `a58498183`; the lead's run then
+  includes one Claude Code case on each daemon, to see the live tool's
+  road through the pool with a daemon that has none.
+- **agy-quota (builder-9): PLAN judged, GO.** Its finding: with
+  Antigravity's out-of-quota line standing, the daemon's typed road
+  types kept messages, reminders and rules into that screen, and a stop
+  presses Ctrl-C at it. Answers: a person's own message is typed at the
+  line (there is no chooser), nothing of an agent's or the daemon's; a
+  stop at a quota state or a person's dialog is by signal alone, every
+  harness; an agent's own keys at an out-of-quota terminal are refused,
+  every harness; the row says the reset as a local time. Based on
+  limit-menu.
+- **journal-joins (builder-8): READY `a8d93e564` on `7ed4be2e4`, read
+  (343 lines beside the entries; the entries checked by the lead: both
+  forms parse to the same 1,060 in the same order, README.md untouched):
+  right; it lands next, before anything else.** `entries.json` is one
+  entry a line with a leading comma, both journal files join by git's
+  own union merge (`.gitattributes`), `tools/journal.py` reads whatever
+  a join left, `redo` keeps exact repeats once and names a clash, `check
+  [REV]` says what is off, and test-changed runs it for any change under
+  `docs/journal/`. Two things asked before its COMMIT: the two lines in
+  `tools/hooks/prepush-checks`, asking `check` of the pushed tip alone;
+  and a sentence in HACKING on how a landing goes.
+  - **How the lead lands with it (a change to the lead's own rule, the
+    lead's decision):** a builder's commit is cherry-picked as it is.
+    Where `check` then says README.md is out of order (union puts the
+    entry already landed above the one landing, whatever their times),
+    the lead runs `tools/journal.py redo` and commits README.md, as redo
+    wrote it, beside `docs/TODO.md`. Nobody's commit is amended.
+    `entries.json` is never written by the lead: if redo would change
+    it, the item goes back to its builder. Until now the lead's commits
+    named `docs/TODO.md` alone.
+  - Until it is on main nothing else lands: every finished item rebases
+    once onto it, with its one line (`tools/journal.py redo`, amend).
+- **Claude Code's `/background`, found by builder-5 reading the
+  installed program's strings (2.1.339), nothing run:** it hands an
+  agent's conversation to Claude Code's own background service in the
+  account's home, outside the agent's run and what a stop ends, and by
+  the program's own words such a session may use the saved sign-in, not
+  the pool. No live `/background` by anyone; the lead withdrew the probe
+  it had named. /branch's rule asks a person in that case (the fork's
+  start comes from another process), and the fake's test covers it.
+  `CLAUDE_CODE_DISABLE_AGENT_VIEW=1` for every Claude Code agent would
+  switch it off: not built, Ben's to say; put to him as a note on the
+  work pin.
+- **Found by builders, not items yet:**
+  - builder-7: `tools/dev/armada-live` says "the build failed" when it
+    couldn't take its build slot (its build uses the `oa` on PATH, which
+    reaches no daemon once a script has unset `OLO_ARMADA_SOCK`).
+  - builder-6: ui-lint's cache is not keyed on `olo-armadad`, so a
+    change to the daemon alone answers "0 errors" from the cache. Folded
+    into scratch-tidy.
+  - The first builder: a second form of jato's mdbx crash (`ipc-unlock()
+    failed`, `lck_rdt_unlock() failed: err 1`); the lead's retry already
+    matches it.
+  - builder-2 (W): point 2's cause is the layout rounding each node to a
+    device pixel; its mend is in kit (`Button::label_line`,
+    `Button::words_drop`), so every app's lints run for it.
+- **Disk:** the lead cleared 235 dead `/var/tmp/olo-engine-test-*`
+  folders older than half an hour (3 MB; none in use); main's old
+  `test_engine()` left them, and HOST-19's `TestDir` ends that as trees
+  rebase.
+- **builder-8 met Claude Code's own box** for an `rm -rf run/tmp/*` in
+  its scratch (21:13): the lead answered nothing; Claude Code blocked it
+  by itself and the builder went on.
+- **Run trees:** `tree-2a` at `a58498183` (free), `tree-11` at
+  `3cd678b70` (HOST-20 part 2's run), `tree-3` at `113e06504` (HOST-12's
+  machine tests).
+
 ### 20:53 to 21:06 UTC, 2026-12-08: `oa wait` on main; sockets, people, Codex no sandbox, the conversation chooser and the typed-message mend read
 
 - **ARMADA-HOST-5, `oa wait`: ON LOCAL MAIN, `e9f243dd2` (21:02), not on
