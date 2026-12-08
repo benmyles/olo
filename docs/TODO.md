@@ -13,6 +13,107 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **19:30 to 19:43 UTC, 2026-12-08 (newer than the entry below it where
+  they differ).**
+  - **The push of Activity was refused at 19:29 (not "in its checks", as
+    the entry below has it): `main` is not on GitHub past `e01707397`.**
+    The pre-push's tiled layout lint, on the release build of
+    `169de85d3`: "Armada's Hosts" and "Armada's Host Wizard", each 1
+    error in the main window in a vertical third: Button "Save" ends its
+    group, but the status line is 19 pt under it. The button is the
+    Activity tab's footer (`activity_tab.rs`, `save_label`: under 380 pt
+    the footer's only button). Every other Armada entry passed, tiled
+    and not. **It passed its builder's checks and the lead's run, and no
+    lint entry puts the Activity tab in front on purpose.** `FIX
+    activity-lint` to builder-3 at 19:33, first, before 8 A: the cause
+    in a line, mended for every layout and scale, why Activity is in
+    front in those two entries and no other (a tab changing with nothing
+    pressed is a fault of its own), a lint entry for the tab, pictures,
+    both of the pre-push's commands passing. No check is skipped. The
+    refused run's log: `/var/tmp/olo-armada-
+    lead/push/run-1929-refused.log`.
+  - **From here every READY of work that changes a window gives the last
+    lines of the pre-push's own two commands** (`tools/hooks/prepush-
+    checks`, lines 81 and 91: `ui-lint APPS` and `ui-lint --tiles
+    --screens 2560x1600@2 APPS`, with `--dev`), and a view it adds has a
+    lint entry that puts it in front on purpose; the lead runs both
+    before a landing. Told to all ten at 19:33. A run of the pre-push's
+    checks alone on main's head (no push; `push/check.sh`) began at
+    19:34, to see whether the terminal work brings a finding of its own.
+  - **kept-box-test is on `main` (`c9cf1c4b2`, 19:41).** builder-2's
+    `ad159b851` read whole (628 lines of diff: on a host `clock_at()` is
+    `Instant::now()`, `turn_clock` and `hold_clock` are test only,
+    `pause_on_clock(300)` is the one sleep `pause(300)` was, every bound
+    as it was) and run by the lead (145 passed, 0 failed). Picked onto
+    the terminal work it met one conflict (`PtyInput`'s new `keys` in
+    the test that types the person's "x"): the builder's to resolve;
+    `REBASED 55b036b3c` at 19:37, one line different from what was read;
+    the lead's run of it: `test-changed 7f172dba9`, armada-core 147
+    passed, 0 failed. `MAIN c9cf1c4b2` to all ten. W rebases onto it
+    once.
+  - **`PLAN codex-no-sandbox` at 19:35 (the first builder), `GO` at
+    19:39.** From Codex 0.174's source: `--approve-for-me` pushes
+    `sandbox_mode="workspace-write"` after every `-c` the start gives,
+    at a start and at a resume, and `--sandbox` beside it is refused; so
+    no key turns its sandbox off, and auto mode is given by its own keys
+    with the flag left out. With the sandbox off and
+    `approval_policy="on-request"`, the reviewer is asked about nothing
+    but a forced `rm`, an MCP tool not marked read-only and a rules
+    file's commands. **The lead's ruling: the policy is `untrusted`
+    (every command no rule allows goes to the reviewer), so C1, Ben's
+    choice of Codex's reviewer, is kept in substance with the sandbox
+    off;** proved on the mock first (a command not plainly safe goes to
+    the reviewer and never to a person's box, a plainly safe one runs
+    unasked, a refusal is told as today, what an edit does, how often
+    the reviewer is asked in one case); if that fails the builder stops
+    and Ben hears "Codex agents run everything unasked" before anything
+    lands. Told to Ben on the work pin, with the other choice as one
+    line of his. `policy.sandbox` stays a person's choice (an agent's
+    request that adds, changes or removes one is refused; a stored one
+    stands and is shown; no new control anywhere); the account's
+    `config.toml` no longer decides the sandbox; the mock gains
+    `"plain": true`. **Antigravity has a terminal sandbox of its own
+    (`--mode auto`): it goes the same way, part 2, after one live
+    proof** (`enableTerminalSandbox` false in the run's own `--settings`
+    file, nothing under `~/.gemini`), then `PLAN agy-no-sandbox`. Claude
+    Code has none.
+  - **Ben, 19:36, typed: "fyi apparently you have >300gb of build
+    artifacts etc in /var/tmp are we cleaning things up when they're no
+    longer needed?"** We were not. This fleet's part at 19:38, apparent:
+    307 GiB (the lead 121, builder-3 102 of which 93 is one scratch
+    home's `.cache`, the live runs 26, builder-4 24, builder-2 17,
+    builder-7 14, the first builder 3) and 1,769 entries at `/var/tmp`'s
+    top, 1,435 of them `olo-engine-test-*` folders tests left. Removed
+    by the lead at 19:41, 33 GiB of real space: its run tree `tree-4b`
+    and its build (39 GiB apparent), 1,019 dead test folders older than
+    three hours, the `bin` copies (117 MiB a run) in 177 live runs ended
+    over two hours before, their traces, screens and records kept. All
+    ten told at 19:41 to clear their own (`CLEANED before -> after`
+    awaited), and the rule from here: an item's scratch goes within the
+    hour of its `MAIN`, a build copied for a comparison when the
+    comparison is made, a test removes its folder on a panic too, each
+    READY says what scratch it keeps. Not ours and left: `shiftup*`,
+    `olo-release`, `olo-prepush`, `olo-hs`, `olo-pair` (another
+    account's, about 350 GiB). **For items:** `tools/dev/armada-live`
+    keeps a copy of the two binaries in every run's folder for good
+    (remove them as a run ends, or link them); the engine's tests leave
+    their folders; request 77.
+  - **ARMADA-HOST-10 stage 1 is committed (`3ec9975f6` on `7f172dba9`,
+    tree `c1fea1b8b`, 51 files +2,251 −1,409).** The lead's read: by
+    git's own block-move detection 1,055 added lines are moved blocks
+    and 931 are not; every one of the 931, and the 339 removed that did
+    not move, read (`to_hub(ToHub::X)` become `ask(FolderAsk::X)`,
+    `crate::rex::` become `crate::remote::`, `Hit` takes the caller's
+    item, the holder and remote traits, the crates' manifests, the
+    docs); the copy loop compared with Tracker's line by line (the
+    same); Tracker gives its holder and its remote before
+    `olo_kit::run`, so no window can ask before them. The lead's run
+    began at 19:43: `test-changed 7f172dba9`, the builds, a static build
+    of the four crates the daemon is to take, the daemon's dependencies
+    unchanged, the words, both lints for Tracker and the palette, and
+    the lead's own 72 pictures of Tracker from this commit against
+    main's.
+
 - **19:20 to 19:30 UTC, 2026-12-08 (newer than the entry below it where
   they differ).**
   - **ARMADA-HOST-1 B is on `main` (`7f172dba9`, 19:29): an agent's
