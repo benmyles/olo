@@ -4239,7 +4239,9 @@ something nobody here has is in "Blocked", with what it waits for.
   ask a person's open terminal's key socket to sign with that
   person's own SSH keys, up to what their desktop asks; a check by
   ancestry is built for it, and Manage Hosts says what the option
-  means now. **Decision K1, open on Ben's pin since 06:21 UTC:** what
+  means now. **Decision K1, answered by Ben at 06:23 UTC on his pin
+  (a person's press, his verified key, event 3009): "Off for new
+  hosts; plain words; hosts you have keep their setting".** It was: what
   becomes of "Let this host sign in to other hosts with your SSH
   keys". Read by the lead: it is on for every new host
   (`config.rs`, `host_wizard.rs`); Olo Passwords asks once a host
@@ -4247,8 +4249,8 @@ something nobody here has is in "Blocked", with what it waits for.
   then allows it until it locks or 10 minutes after the last use; its
   words promise what the sandbox kept. The lead's recommendation: off
   for new hosts, hosts a person has keep their setting, the words say
-  "programs on the host, its agents included". Nothing of it is built
-  until he answers. Added to the GO at 06:22 (points 13, 14): every
+  "programs on the host, its agents included": that is what he
+  chose, built in part B. Added to the GO at 06:22 (points 13, 14): every
   run's own `d.sock` and `k.sock` answer only that run, by the same
   ancestry (builder-3 found that any agent could be any other, the
   lead included). How it came about, his
