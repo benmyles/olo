@@ -13,6 +13,60 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **20:10 to 20:11 UTC, 2026-12-08 (newer than every entry below it
+  where they differ).**
+  - **NO RELEASE UNTIL EVERYTHING IS DONE (Ben, 20:10, verbatim): "stop
+    even building releases after each thing lands just wait until
+    everything is done before you run the full release stuff".** Typed
+    minutes after he was told v2026.12.08.2 has a fault whose fix would
+    go "in the next release". In force: no `tools/publish-release.sh`,
+    and no release build made for one, until every request on his work
+    pin is done and on GitHub; then one release of all of it, its notes
+    from `/var/tmp/olo-armada-lead/release/NOTES-next-draft.md`, which
+    keeps growing. **Every plan below for a release "when ARMADA-HOST-19
+    is in" is withdrawn.** It overrides `CLAUDE.md`'s "A release after
+    each feature" (Ben, 2026-11-24): that paragraph is to be rewritten
+    with his words by a builder, as a rider to the next docs item
+    (`scratch-tidy`, builder-6). v2026.12.08.2, with its Codex and
+    Antigravity fault, stays the latest release until then; he was told
+    so, and that he can ask for that one fix sooner.
+  - **The lead's reading, told to Ben at 20:11 and his to correct: a
+    push to GitHub is not a release.** Pushes go on, in batches (several
+    landings a push: each runs the pre-push's own release build and the
+    lint of every app). If he says pushes wait too, they wait.
+  - **For builders (told to all ten, 20:11):** no release-profile build
+    of the workspace for an item, and no `ui-lint` without `--dev`, but
+    for a fault that shows only on a release build (then only the
+    packages it needs, said in the READY). The pre-push's own release
+    build is the lead's.
+  - **jato's "Fatal glibc error: pthread_mutex_lock.c:426" is
+    root-caused (builder-2, 20:09): closes that line of the open list.**
+    jato's libmdbx makes its store's shared locks
+    (`~/.cache/jato/index-v3.mdbx-lck`) robust and priority-inheriting;
+    Linux finds such a lock's holder by thread id in the caller's PID
+    namespace, and each agent's shell here has a namespace of its own
+    (the sandbox, which this host still runs). When another builder's
+    jato holds the lock, the kernel answers `ESRCH` and glibc aborts. So
+    it comes with how busy the store is, not by chance. The mend is
+    jato's (built without priority inheritance; every jato on the host
+    stopped for the switch); nothing of jato is switched by the lead (it
+    installs none here). On this host it ends when the host is updated
+    to the build without the sandbox, on Ben's word. Until then runs try
+    again. builder-2 puts the cause in AGENT-NOTES with `argv-whole`.
+  - **W (builder-2) is on `982d21449`, tree `505f910f2`, no conflict:**
+    on `d3aa27e04` clippy 0, test-changed 7 packages, "Armada: 0 errors"
+    from both lint commands; on `982d21449` its test-changed and dev
+    build met jato's crash and run again. `REBASED` to follow.
+    `argv-whole` on `982d21449` too: four tests read a stand-in's file
+    while it still ran; each stand-in now writes under another name and
+    renames.
+  - **people part 1 (builder-10) is on `982d21449`** (two conflicts, its
+    own: `endpoints.rs`, `armada-live`); pictures of the folded head,
+    `people-here` on the dev and the static daemon, then READY.
+  - **677 `olo-engine-test-*` folders (162 MB) at `/var/tmp`'s top**:
+    `test_engine()` never removes its folder. In `scratch-tidy`
+    (builder-6); HOST-5 brings a `Gone` guard its new tests use. The
+    lead clears those there once no run uses them.
 - **19:45 to 20:07 UTC, 2026-12-08 (newer than the entry below it where
   they differ).**
   - **ARMADA-HOST-10 stage 1 is on `main` (`d3aa27e04`, 19:55):
