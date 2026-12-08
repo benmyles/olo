@@ -72,6 +72,56 @@ something nobody here has is in "Blocked", with what it waits for.
   a machine test (a login ends; an update in place from v2026.12.07); a
   line for the release's notes.
 
+- **The restart of 16:52 UTC brought the lead back in the wrong
+  conversation, 2026-12-08: the daemon doesn't follow `/clear`.** Ben
+  ran the lead's script (`oa stop`, `oa start` for each of the five) at
+  16:52. The four builders came back in their own conversations.
+  `olo-lead` came back in `01a2528f…`, the conversation from before
+  Ben's `/clear` at 22:15 on 12-07 (one interrupted request in it), not
+  in `83282053…`, where the day's work is: Claude Code gave what
+  followed the `/clear` a new id (its transcript's third line:
+  `derived-from … via clear`), and the daemon kept the id it had at the
+  lead's start. `oa list --json` said `resume_verified: true` for a
+  resume into a conversation nobody was in. On `main` too:
+  `hooks::hook_began` returns where a hook's `session_id` isn't the
+  recorded one, and nothing else takes the new id. The lead in that
+  conversation (without this one's context) found the cause from the two
+  transcripts and the code at `v2026.12.07`, touched nothing else, and
+  rewrote the script for Ben ("just fix the script and i restart
+  again"): stop, a copy of the transcript, `oa session import olo
+  olo-lead --cli claude --from-home … --id 83282053… --cwd …` (a
+  person's alone), start. Ben ran it at 16:58; the lead is in its own
+  conversation since, and its note is
+  `/var/tmp/olo-armada-lead/recover/NOTE.md`. The copy (478 MB) was
+  removed at 17:01 once the live file was seen to hold all of it.
+  **To build (an item for the first builder after ARMADA-HOST-1 B, whose
+  D made the hooks' road; the lead writes it):** (1) the daemon takes an
+  agent's new conversation where Claude Code says it began one
+  (`SessionStart` with `source: clear`, a new `session_id`, the
+  transcript's own `derived-from`), keeps the one before as its history,
+  and never says a resume is verified for a conversation other than the
+  one the harness is in; with a live case (a real Claude Code, `/clear`,
+  stop, start, the same conversation); Codex's and Antigravity's own
+  ways of beginning anew said, each tried. (2) `oa session import` onto
+  the same home and folder reads the whole transcript into memory and
+  writes it back over itself (478 MB here): a daemon ended in the middle
+  leaves it cut short. Where source and target are the same file it
+  re-points the record and leaves the file alone. (3) A verb for "this
+  agent's conversation is now X" short of an import, a person's. In the
+  release's notes as Known meanwhile (avoid `/clear` in an agent you
+  mean to restart).
+  **16:59 to 17:00 UTC: `main` is on GitHub (`6fe880e41`; the checks
+  passed again, 30 s, the code's tree having passed at 16:38), and the
+  release is being built** (`release/run.sh`, one place of 32; the notes
+  have B3's three lines and two new Known lines: a host whose agents
+  can't reach the daemon, and `/clear` before a restart). All four
+  builders were told at 16:59 (`items/BACK-1659-*.md`: the slot, the
+  release no longer holding them, each one's next; ARMADA-HOST-18 named
+  to builder-3 for after 2 B's READY, ARMADA-HOST-19 to builder-4 for
+  after C lands) and are working. The first builder's note went twice
+  (the lead's own mistake reading `oa tell`'s answer: `"error": null`
+  matched its search for an error).
+
 - **Request 69: any agent sets a slot's size (Ben, 2026-12-08, 16:40 to
   16:49 UTC).** "just increase the slots to like 32"; "where does that
   seemingly arbitrary number of 4 slots even come from?"; "also change
