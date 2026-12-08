@@ -807,6 +807,11 @@ mod tests {
             let words = read(text_of(language.code));
             assert!(!words.is_empty(), "{}: its catalog wasn't found (data/words/{}.txt)", language.code, language.code);
             assert!(!words.is_empty(), "{}: no words", language.code);
+            // (Every word of Olo's list, in every language: the account
+            // move's 161 were in none of the twelve for two weeks, its
+            // window English in each, and `words merge` refused meanwhile.)
+            let lacking: Vec<&str> = english().iter().copied().filter(|w| !words.contains_key(*w)).collect();
+            assert!(lacking.is_empty(), "{}: {} words of en.txt aren't in its catalog, the first “{}” (tools/dev/words missing {})", language.code, lacking.len(), lacking[0], language.code);
             let parts = |text: &str| {
                 let mut found: Vec<String> = Vec::new();
                 let mut rest = text;

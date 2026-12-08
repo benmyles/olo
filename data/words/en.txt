@@ -258,8 +258,6 @@ Add an App…
 Add an account in Preferences
 Add lunch tomorrow at noon
 Add one in Olo Rex Client or in Preferences ▸ Olo Rex Client.
-Add the host it goes to in Olo Rex Client first (Add Host), connected, then move to it.
-Add the host you want to move to and connect to it, then come back here.
 Add the host you want to move to and connect to it, then come back.
 Add the one-time code this page shows to your login {}?
 Add to Collector
@@ -284,7 +282,6 @@ After tap and drag:
 After the active window
 After {n} minutes
 After {n} seconds
-Afterwards, on {}
 Afterwards, {} is stopped; its files stay where they are.
 Again
 Again:
@@ -361,7 +358,6 @@ Along the top of the window
 Already saved as “{}”.
 Also copy your folder in /var/tmp ({})
 Also copy your folders in /var/tmp (you have none)
-Also copy your folders in /var/tmp ({} folders, {})
 Also copy your {} folders in /var/tmp ({})
 Also copy ~/.cache (rebuilt as it’s used)
 Also for subagents watched by a minder
@@ -1056,18 +1052,14 @@ Copy Username
 Copy Value
 Copy Version Info
 Copy a code no tab is waiting for
-Copy its folders in /var/tmp too (it has none)
-Copy its folders in /var/tmp too ({} folders, {})
 Copy the Code That Just Came
 Copy to Clipboard
-Copy ~/.cache too (caches, made again as they are used)
 Copy-on-write
 Copy-on-write is off on index.db to prevent Btrfs fragmentation; the store stays copy-on-write for reflinks. Restoring it briefly restarts kache.
 Copying sessions…
 Copying the items in {} from 1Password. If 1Password asks whether to allow Passwords, choose Allow (and unlock it if it is locked).
 Copying what changed since the first copy
 Copying your files to {}…
-Copying {}’s home to {}…
 Copying…
 Core
 Cores
@@ -1149,7 +1141,6 @@ Couldn’t {}
 Couldn’t {} on {}
 Count accounts turned off or signed out
 Countdown
-Counting files
 Counting the files to copy
 Counting what there is to back up: {}, {} so far.
 Counting what to back up
@@ -1538,7 +1529,6 @@ Everyone with an account on {} may sign in. The list is kept in {}.
 Everything
 Everything Else
 Everything else's brightness
-Everything in its home goes to the host you choose, machine to machine: its files, its agents’ settings, sign-ins and sessions. Its Rex sessions are made again there with each agent back in its own session. The old host is stopped, its files left where they are.
 Everything it needs looked for, in {}.
 Export
 Export Flattened PDF
@@ -2042,7 +2032,6 @@ Is waiting for me
 It Matches
 It backs up once the computer is connected by a cable. {}. {}.
 It backs up once the computer is plugged in. {}. {}.
-It can’t be stopped halfway now.
 It can’t be stopped once it has started.
 It couldn’t be fetched: {}
 It couldn’t be reached ({}). Olo keeps trying.
@@ -2054,7 +2043,6 @@ It didn’t say why.
 It didn’t work.
 It downloads {}
 It goes on once there’s one. {}. {}.
-It has no Rex sessions.
 It has no [repository] in it.
 It has the active window: never lowered while it does.
 It holds the connections to your hosts. Open it to connect to them.
@@ -2086,11 +2074,8 @@ Its click is its own: a resting palm can't press.
 Its contacts haven’t come (Sync Contacts, on the phone)
 Its decoder, on its battery preset (Power Modes), costs less than the processor's cores; off, the processor decodes on battery.
 Its file, {}, is removed
-Its files are copied while it works, then once more after it is stopped: only that last copy keeps it from working.
 Its folder becomes {}, and its branch, {}, takes the new name too.
 Its folder becomes {}; its branch stays as it is.
-Its home
-Its home moves from {} to {}: the paths its agents and tools keep are made the new home’s.
 Its key is damaged.
 Its key isn't in this login keyring: it opens only on the computer that made it.
 Its name is too long.
@@ -2106,11 +2091,8 @@ Its requests go to {}’s Token Pool, which has no {} account turned on: they fa
 Its secret reference, as Passwords’ Copy Secret Reference gives it. Passwords asks once, while it runs, whether Weather may have it.
 Its service isn’t running, so Claude Code and Codex on {} can’t reach it.
 Its service starts with your session: log out and in again, or ask Olo Doctor to start it.
-Its services, Rex’s server there, its crontab
 Its services, accounts and log, managed as root in their own window.
 Its sessions may:
-Its sessions, made again
-Its sessions, services, timers, crontab and Rex server are stopped.
 Its sign-in isn’t in the keyring: sign in again.
 Its vault is gone from 1Password
 Its versions can’t be read: {}.
@@ -2351,7 +2333,6 @@ Looking after a server needs root. Unlock Olo Passwords, or add a key to it that
 Looking at Bluetooth…
 Looking at both hosts
 Looking at its disk…
-Looking at what it holds
 Looking at what’s there
 Looking at what’s there…
 Looking at which processes use it…
@@ -2450,7 +2431,6 @@ Match:
 Max
 Maybe
 Measuring the round trip…
-Measuring what its home holds
 Measuring {}’s home
 Media errors
 Medium
@@ -2504,7 +2484,6 @@ More Menus
 More main windows
 More noise
 More space between windows
-Most of it: {}.
 Mostly clear
 Mostly clear and drizzle
 Mostly clear and flurries
@@ -2630,7 +2609,6 @@ Needs updating
 Needs {} with room to spare · {} free on {}
 Needs {} with room to spare; only {} free on {}.
 Needs {} with room to spare; {} free. Without /var/tmp it fits.
-Needs {} · {} free on {}
 Neither kind of Rex server is in use on {}. Start one of them:
 Network
 Network name
@@ -2904,7 +2882,6 @@ Nothing has changed yet.
 Nothing in the history yet.
 Nothing is backed up or sent until you resume. {}. {}.
 Nothing is changed until you choose something to do.
-Nothing is changed yet.
 Nothing is pasted into {}.
 Nothing more today
 Nothing new
@@ -2916,7 +2893,6 @@ Nothing on {} is known until it connects.
 Nothing on {} is known until it’s connected.
 Nothing on {} was stopped. Try Again goes on with the copy.
 Nothing on {} was stopped; it keeps working. Close leaves the part already copied on {}; nothing else there changes.
-Nothing on {} was stopped; it keeps working. Close leaves what was copied on {}, and its own files as they were.
 Nothing read yet
 Nothing recorded yet. Press Record and talk for a few seconds.
 Nothing to calculate
@@ -3074,8 +3050,6 @@ On your phone, open Telegram ▸ Settings ▸ Devices ▸ Link Desktop Device, a
 On {}
 On {} now: {}. Moving a setting makes it Custom {}; Power Modes says what each mode puts it on.
 On {}, everything is stopped; its files are still there.
-On {}, its own files are put back as they were.
-On {}, its services, crontab and Rex server are running again.
 On “{}”: Settings ▸ Bluetooth ▸ tap ⓘ beside this computer, and turn these on. They can take a minute or two to appear there; leaving that page and opening it again shows them sooner. (If this computer is listed twice, look in both.)
 On “{}”: allow this computer to see your messages and contacts when it asks (or in Bluetooth, the gear beside this computer).
 On: brush starts olo-complete as you next type in it.
@@ -3432,7 +3406,6 @@ Puts what you choose from a backup in place of what's here; the rest stays as it
 Putting Olo’s helper on both hosts
 Putting it in place
 Putting {} back
-Putting {} back as it was.
 Putting {} back…
 Python
 Python bytecode and virtual environments
@@ -3717,7 +3690,6 @@ Rows
 Rows:
 Ruby
 Ruler
-Run again:
 Run module
 Run on it with “olo-screen run”
 Running
@@ -3877,11 +3849,9 @@ Service
 Service Order
 Service bypassing pool · restart recommended
 Services
-Services, crontab and the Rex server
 Session:
 Sessions
 Sessions on this computer may:
-Sessions on {}
 Sessions on {} may:
 Sessions there keep running.
 Sessions used in
@@ -4080,7 +4050,6 @@ Some of what changed takes effect only once the computer starts again.
 Some of what was inside was removed.
 Some room
 Some waiting
-Someone is signed in to {} with a terminal: what they run is stopped too.
 Sonnet 5.5
 Sorry, that didn't work. Please try again.
 Sort By
@@ -4132,7 +4101,6 @@ Starting over…
 Starting the agents on {}
 Starting the agent…
 Starting {} again and putting {} back
-Starting {} again…
 Starting…
 Starts flushing
 Starts flushing writes at 256 MB and caps them at 1 GB, instead of letting gigabytes pile up and stall reads or Btrfs commits (vm.dirty_bytes).
@@ -4174,10 +4142,8 @@ Stopped
 Stopped after ending too often
 Stopped before step {} of {}
 Stopped part way, {}
-Stopped with it: sessions, services, timers, crontab and the Rex server.
 Stopped · {}
 Stopped.
-Stopped: its sessions, its own services and timers, its crontab, Rex’s server there. Its files all stay where they are.
 Stopped: what was restored so far is there.
 Stopping after this step…
 Stopping everything on {}
@@ -4347,7 +4313,6 @@ The New Build
 The Rex server isn’t connected.
 The SSH keys that sign in to {} will sign in to {} too.
 The Theme’s Own
-The Token Pool couldn’t be put on {}: put it there from its Hosts window.
 The Token Pool couldn’t be put there: {}
 The Token Pool doesn’t serve {}: {} starts with its own sign-in.
 The Token Pool no longer supports Antigravity
@@ -4362,7 +4327,6 @@ The Token Pool’s accounts are still on {} ({}). Open {}’s Token Pool there t
 The Token Pool’s accounts are still on {}: both hosts must be in Olo Rex Client to bring them back.
 The Token Pool’s accounts couldn’t be moved
 The Token Pool’s service couldn’t be started there: {}
-The Token Pool’s sign-ins it keeps go with it, kept on the new host.
 The VPN couldn't be saved.
 The Window Server can’t be stopped, only restarted.
 The account answering now
@@ -4415,7 +4379,6 @@ The folder is a place under your home there (src/name).
 The hand-written ones: not fine-tuned yet
 The host didn’t answer
 The host didn’t say what it has.
-The hosts
 The icons on the desktop (Tracker).
 The icons {} is drawn with, everywhere.
 The infrared camera couldn’t be opened (its shutter, or another program).
@@ -4468,7 +4431,6 @@ The next 3 hours
 The next 6 hours
 The next backup sends again what it can.
 The next hours, each its sky and temperature, with the chance of rain or the cloud.
-The old host
 The old host stopped answering
 The one it started on
 The ones you choose, cloned in your home folder there and set up once.
@@ -4563,8 +4525,6 @@ There's no Wi-Fi adapter.
 There: {} <{}>  ·  Here: {} <{}>
 There’s no fingerprint sensor, or fprintd isn’t running.
 There’s no infrared camera.
-There’s {} free on {}; this needs {} ({} plus room to spare).
-There’s {} free on {}; this needs {} ({} plus room to spare). Without /var/tmp it needs {} and fits.
 These apps may have these items whenever they ask. Take one back and the app is asked again the next time.
 These didn’t start on {}: {}.
 These don’t start on {} (built for another machine?): {}. Set Up This Host’s Account installs them again.
@@ -4756,7 +4716,6 @@ Trust this repository’s key?
 Trusting the key…
 Try Again
 Try Again goes on from where it left off. Undo Move starts {} again and puts {} back as it was.
-Try Again goes on from where it stopped. Undo Move starts {} again as it was and puts {} back.
 Try It…
 Try Voice Processing
 Try again now.
@@ -4830,6 +4789,7 @@ Unavailable with this computer's power driver.
 Under the Tray
 Underline
 Undo
+Undo Move
 Undo Transaction {}
 Undo Transaction…
 Undo Window Arrangement
@@ -5116,7 +5076,6 @@ While downloading
 While less is free than
 While sharing or recording the screen (errors wait too)
 While uploading
-While your files are copied, you can keep using {}. It stops only for a last copy of what changed, and stays stopped; its files stay where they are.
 Why
 Why misses missed
 Wi-Fi
@@ -5227,7 +5186,6 @@ Your home folder
 Your home folder is backed up every hour, leaving out what can be downloaded or built again. Once it’s set up, you can change any of it.
 Your home moves from {} to {}: the paths your agents and tools keep are made the new home’s.
 Your home, your agents’ settings, sign-ins and Rex sessions go straight from {} to the host you choose, not through this computer.
-Your home, your agents’ settings, sign-ins and Rex sessions go straight from {} to the host you choose, not through this computer. Afterwards {} is stopped; its files stay where they are.
 Your key agent is asking you about this sign-in.
 Your messages, your contacts and the one-time codes texted to you, on this computer: over Bluetooth, with nothing between and nothing else to install.
 Your name and address on commits made there, as on this computer.
@@ -5248,8 +5206,6 @@ Your repositories
 Your services, timers, crontab and the Rex server on {} are running again.
 Your settings as they were are in “{}”.
 Your shirt against the touchpad
-Your sign-ins in the Token Pool are on {} now.
-Your sign-ins in the Token Pool move to {}.
 Your ssh configuration (~/.ssh/config) sends ssh to another agent, {}, so it doesn’t use the keys in Passwords.
 Your touchpad
 Your voice came in at {} dB; voice processing aims for {} dB.
@@ -5572,7 +5528,6 @@ this connection still uses it
 this event
 this site
 tidying
-to {}.
 today
 today at {}
 today or tomorrow
@@ -5625,7 +5580,6 @@ your own picture
 {n} accounts added.
 {n} accounts updated.
 {n} agent screens are running. Click to watch them.
-{n} agents are back in their own sessions.
 {n} agents carried on where they left off.
 {n} agents need you: an approval, a question or a sign-in
 {n} archived items aren’t
@@ -5721,7 +5675,6 @@ your own picture
 {} Preferences…
 {} Replace with the version backed up {}, or keep both (the restored one named with its time)?
 {} SSH keys for {} now sign in to {} too.
-{} SSH keys that could sign in to {} can sign in to {} too.
 {} Settings…
 {} Type your password.
 {} Wh of {} Wh new ({}%)
@@ -5745,7 +5698,6 @@ your own picture
 {} begun in the last minute (swipes, pinches, holds)
 {} bytes
 {} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
-{} can’t be moved to {}
 {} can’t be set up from here
 {} can’t use sudo on {} without a password, so looking after its server needs root’s own login, or an account that can. Choose a key that root accepts there. If none does, add your public key to /root/.ssh/authorized_keys on that machine, then try again.
 {} can’t use sudo on {} without a password, so looking after its server needs root’s own login, or an account that can. Unlock Olo Passwords, or add a key to it that root there accepts.
@@ -5808,14 +5760,11 @@ your own picture
 {} in the last second, at {}
 {} in {}
 {} in {} files
-{} in {} files, copied machine to machine while it works.
 {} in {} s
 {} in {}, by the last backup.
 {} in {}.
 {} is Fedora’s own: it can be turned off, not removed.
 {} is a read-only fork: nothing is pasted into it.
-{} is as it was
-{} is as it was: its services, Rex’s server there and its crontab started again.
 {} is available.
 {} is back
 {} is back to its own sign-in from its next request.
@@ -5828,15 +5777,12 @@ your own picture
 {} is installed  ·  {} is available
 {} is out of quota, and the Token Pool has no other account of its kind to serve with: add one ({}).
 {} is protected by a password.
-{} is put back as it was before the move.
 {} is ready, made {} ({} to download). Install it? Olo downloads it in the background and switches to it when it's done: your windows stay open.{}
 {} is ready. Click to upgrade.
 {} is running: these take effect at its next start.
 {} is signed in again; {} still isn’t.
 {} is signed out of the Token Pool: sign in to it again ({}).
-{} is stopped, its files all still there.
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
-{} is stopped. Try Again goes on from where it was; Go Back starts it again as it was.
 {} is there already.
 {} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its step if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
 {} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its turn if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
@@ -5860,12 +5806,10 @@ your own picture
 {} isn’t signed in, and it’s used by {}: choose Sign In… under the list.
 {} items in it, {} unpacked
 {} joined the pool; {} still isn’t signed in.
-{} keeps working meanwhile.
 {} kept in {}{}.
 {} kept of {}
 {} kept, still shared with builds' target folders
 {} keys
-{} keys that signed in to {} sign in to {} too.
 {} keys, at {}
 {} knows this computer.
 {} later: gone
@@ -5874,7 +5818,6 @@ your own picture
 {} left the pool.
 {} likely from {}
 {} link clipping.txt
-{} made again on {}.
 {} min
 {} min ago
 {} minutes after
@@ -5898,7 +5841,6 @@ your own picture
 {} of your newest commands, kept back to test it ({} hand-written)
 {} of {}
 {} of {} Events Found
-{} of {} changed files copied
 {} of {} cloned
 {} of {} connected.
 {} of {} connections
@@ -5978,7 +5920,6 @@ your own picture
 {} whole{}, and {} a word at a time
 {} will hold:
 {} will stop keeping “{}” in step. Both copies stay where they are.
-{} with {} made again on {}.
 {} words a minute · {}% right
 {} {}, {} there
 {} µs a report typically, the longest {} µs
@@ -6010,8 +5951,6 @@ your own picture
 {}, all day
 {}, all disks
 {}, and {} is stopped
-{}, in its newest session (a guess)
-{}, in its own session
 {}, in place of its code
 {}, in the folder “{}”
 {}, in “{}”
@@ -6026,7 +5965,6 @@ your own picture
 {}, {}
 {}, {} in all, in {}’s folder on the host. Once they’re gone, {} can’t read them; nothing else of the agent’s is touched.
 {}, {} new to the backup, {} sent so far.
-{}, {} on {}
 {}, {} shown in this Terminal.
 {}, {}%
 {}, {}% of its life used
@@ -6036,7 +5974,6 @@ your own picture
 {}. Click to stop.
 {}. The next backup starts afresh.
 {}. Until then Token Pool asks {} to wait.
-{}/s in {} streams, {} · {} keeps working meanwhile.
 {}: 1 application. Click to show it.
 {}: Auto-Tiling, every window takes a tile. Click to choose a windowing mode.
 {}: Focus, only the active window shows, zoomed. Click to choose a windowing mode.
@@ -6047,7 +5984,6 @@ your own picture
 {}: expected auto, conservative, or off
 {}: it asks for its PIN at every use, so a touch can’t stand for your password
 {}: it can’t keep a secret for Olo (no hmac-secret)
-{}: its shell, in its folder
 {}: left as it is here, as this computer's couldn't be saved first.
 {}: left as it is here. The backup holds no key to open what it has of it (one exported without passwords and sign-ins holds none).
 {}: not here yet
@@ -6060,9 +5996,6 @@ your own picture
 {}: {}
 {}: {} applications. Click to show them.
 {}: {} examples, {} steps, {} ms on the {}
-{}: {}, back in its own session
-{}: {}, in its newest session there (a guess)
-{}: {}, started again
 {}: {}. {}. {}
 {}:00 {} hits, {} misses, {} built incrementally, {} not cacheable
 {}; not allowed {} (sign in again)

@@ -109,6 +109,9 @@ other: Ещё {n}
 1 session
 1 сеанс
 
+1 session with {} is back on {}.
+1 сеанс ({}) снова на {}.
+
 1 time
 1 раз
 
@@ -406,6 +409,9 @@ A finger on the fingerprint sensor can stand for your password. Fingers enrolled
 A frame dropped in the last minute
 За последнюю минуту пропущен один кадр
 
+A host isn’t reached
+Узел недоступен
+
 A host isn’t reached over SSH.
 Хост недоступен по SSH.
 
@@ -432,6 +438,9 @@ A mirror failed ({}): {}
 
 A month
 Месяц
+
+A move needs Olo’s helper on both hosts, built for their machines.
+Для переноса нужна вспомогательная программа Olo на обоих узлах, собранная для их машин.
 
 A name can't have a slash, start with a dot or a dash, or end in .lock.
 Имя не может содержать косую черту, начинаться с точки или дефиса или оканчиваться на .lock.
@@ -468,6 +477,9 @@ A notch scrolls as far in Chrome and other programs as in Olo’s apps.
 
 A palm, ignored ({} so far)
 Ладонь, касание пропущено (всего: {})
+
+A pane
+Панель
 
 A path: /…, ~/… or a name here
 Путь: /…, ~/… или имя в этой папке
@@ -513,6 +525,9 @@ A script of {} failed (code {}).
 
 A setting comes before any [repository].
 Параметр указан до первого раздела [repository].
+
+A shell, in its folder
+Оболочка в своей папке
 
 A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s page in Hosts says whether it has it.
 Небольшая программа Olo, которую Olo Rex Client ставит на каждый узел, отправляет туда то, что вы печатаете, по порядку и сразу. Страница узла в разделе «Узлы» показывает, есть ли она на нём.
@@ -585,6 +600,21 @@ About Olo
 
 About Olo Desktop
 Об Olo Desktop
+
+About a minute left
+Осталась примерно минута
+
+About {n} hours left
+one: Остался примерно {n} час
+few: Осталось примерно {n} часа
+many: Осталось примерно {n} часов
+other: Осталось примерно {n} часа
+
+About {n} minutes left
+one: Осталась примерно {n} минута
+few: Осталось примерно {n} минуты
+many: Осталось примерно {n} минут
+other: Осталось примерно {n} минуты
 
 About {}
 О приложении «{}»
@@ -763,6 +793,9 @@ Add lunch tomorrow at noon
 Add one in Olo Rex Client or in Preferences ▸ Olo Rex Client.
 Добавьте его в Olo Rex Client или в «Настройки ▸ Olo Rex Client».
 
+Add the host you want to move to and connect to it, then come back.
+Добавьте узел, на который хотите перейти, подключитесь к нему и вернитесь сюда.
+
 Add the one-time code this page shows to your login {}?
 Добавить одноразовый код с этой страницы к логину {}?
 
@@ -837,6 +870,9 @@ one: Через {n} секунду
 few: Через {n} секунды
 many: Через {n} секунд
 other: Через {n} секунды
+
+Afterwards, {} is stopped; its files stay where they are.
+После этого {} останавливается; его файлы остаются на месте.
 
 Again
 Ещё раз
@@ -1056,6 +1092,18 @@ Along the top of the window
 
 Already saved as “{}”.
 Уже сохранён как «{}».
+
+Also copy your folder in /var/tmp ({})
+Скопировать и вашу папку в /var/tmp ({})
+
+Also copy your folders in /var/tmp (you have none)
+Скопировать и ваши папки в /var/tmp (у вас их нет)
+
+Also copy your {} folders in /var/tmp ({})
+Скопировать и ваши папки в /var/tmp: {} ({})
+
+Also copy ~/.cache (rebuilt as it’s used)
+Скопировать и ~/.cache (восстанавливается при использовании)
 
 Also for subagents watched by a minder
 Также для субагентов под присмотром миндера
@@ -2008,6 +2056,15 @@ Boost when work arrives and ease back between tasks.
 Boosted {} dB (suggested)
 Усиление на {} дБ (рекомендуется)
 
+Both hosts must be connected in Olo Rex Client to move an account.
+Чтобы перенести учётную запись, оба узла должны быть подключены в Olo Rex Client.
+
+Both hosts must be in Olo Rex Client to go back.
+Чтобы вернуться, оба узла должны быть в Olo Rex Client.
+
+Both hosts must be in Olo Rex Client to move an account.
+Чтобы перенести учётную запись, оба узла должны быть в Olo Rex Client.
+
 Bottom Half
 Нижняя половина
 
@@ -2256,6 +2313,9 @@ Can’t come back as it was: {} and {} more.
 
 Can’t come back as it was: {}.
 Не удалось восстановить: {}.
+
+Can’t move {} to {}
+Не удаётся перенести {} на {}
 
 Can’t reach {}
 Не удаётся связаться с {}
@@ -3184,6 +3244,12 @@ Copying sessions…
 Copying the items in {} from 1Password. If 1Password asks whether to allow Passwords, choose Allow (and unlock it if it is locked).
 Копирование записей {} из 1Password. Если 1Password спросит о доступе для Passwords, выберите «Разрешить». При необходимости разблокируйте 1Password.
 
+Copying what changed since the first copy
+Копирование изменений после первой копии
+
+Copying your files to {}…
+Копирование ваших файлов на {}…
+
 Copying…
 Копирование…
 
@@ -3426,6 +3492,9 @@ Count accounts turned off or signed out
 
 Countdown
 Обратный отсчёт
+
+Counting the files to copy
+Подсчёт файлов для копирования
 
 Counting what there is to back up: {}, {} so far.
 Подсчёт данных для резервной копии: пока {}, {}.
@@ -5695,6 +5764,9 @@ Home
 Home Page
 Домашняя страница
 
+Home folder
+Домашняя папка
+
 Host
 Узел
 
@@ -6646,6 +6718,9 @@ Larger
 Larger Pointer
 Крупный указатель
 
+Largest: {}
+Самые большие: {}
+
 Last
 Последний
 
@@ -7027,6 +7102,9 @@ Looking after a server needs root. Unlock Olo Passwords, or add a key to it that
 Looking at Bluetooth…
 Проверка Bluetooth…
 
+Looking at both hosts
+Проверка обоих узлов
+
 Looking at its disk…
 Проверка диска…
 
@@ -7038,6 +7116,9 @@ Looking at what’s there…
 
 Looking at which processes use it…
 Поиск процессов, использующих устройство…
+
+Looking at {} and {}…
+Проверка {} и {}…
 
 Looking at {}…
 Проверка {}…
@@ -7249,6 +7330,9 @@ Making it again, empty
 Making it…
 Создание…
 
+Making your sessions again on {}
+Воссоздание ваших сеансов на {}
+
 Manage Host…
 Управление узлом…
 
@@ -7317,6 +7401,9 @@ Maybe
 
 Measuring the round trip…
 Измерение времени отклика…
+
+Measuring {}’s home
+Измерение домашней папки на {}
 
 Media errors
 Ошибки носителя
@@ -7603,6 +7690,9 @@ Mouse speed
 Move
 Переместить
 
+Move Account
+Перенести учётную запись
+
 Move All
 Переместить все
 
@@ -7687,6 +7777,9 @@ Move the tile's edge right
 Move the tile's edge up
 Сдвинуть край плитки вверх
 
+Move to Another Host…
+Перенести на другой узел…
+
 Move to Archive
 Переместить в архив
 
@@ -7705,6 +7798,18 @@ Move to the scratchpad
 Move to {}
 Переместить в {}
 
+Move undone
+Перенос отменён
+
+Move {} to another host
+Перенести {} на другой узел
+
+Move {} to {}
+Перенести {} на {}
+
+Moved to {}
+Перенесено на {}
+
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, choose Sign In Again.
 Перемещена на {}, чей Token Pool теперь хранит этот вход. Чтобы пользоваться учётной записью и на {}, выберите «Войти снова».
 
@@ -7717,11 +7822,17 @@ Moved “{}” to the Archive.
 Move…
 Переместить…
 
+Moving Rex over
+Перенос Rex
+
 Moving {} to the Trash
 Перемещение {} в корзину
 
 Moving {} to the Trash…
 Перемещение {} в корзину…
+
+Moving {} to {}…
+Перенос {} на {}…
 
 Multiplex local & remote SSH/Tailscale workspaces with Ghostty VT, splits, floating layers, and live AI agent monitoring.
 Локальные и удалённые рабочие пространства SSH/Tailscale с Ghostty VT, разделением панелей, плавающими слоями и отслеживанием ИИ-агентов.
@@ -7815,6 +7926,15 @@ Needs the typing helper
 
 Needs updating
 Требуется обновление
+
+Needs {} with room to spare · {} free on {}
+Нужно {} с запасом · свободно {} на {}
+
+Needs {} with room to spare; only {} free on {}.
+Нужно {0} с запасом; на {2} свободно лишь {1}.
+
+Needs {} with room to spare; {} free. Without /var/tmp it fits.
+Нужно {} с запасом; свободно {}. Без /var/tmp поместится.
 
 Neither kind of Rex server is in use on {}. Start one of them:
 На {} не используется ни один из типов сервера Rex. Запустите один из них:
@@ -8101,6 +8221,9 @@ No Receivers Paired
 No Reminders
 Нет напоминаний
 
+No Rex sessions.
+Нет сеансов Rex.
+
 No SSH hosts yet
 Узлов SSH пока нет
 
@@ -8229,6 +8352,9 @@ No one on Telegram is called {}.
 
 No open files.
 Нет открытых файлов.
+
+No other host to move to
+Нет другого узла для переноса
 
 No phone found yet.
 Телефон пока не найден.
@@ -8410,6 +8536,9 @@ Not applied.
 Not applied: an administrator's password is needed.
 Не применено: нужен пароль администратора.
 
+Not at their prompts in time, so the move’s message isn’t typed in: {}.
+Не вернулись к приглашению вовремя, поэтому сообщение о переносе не введено: {}.
+
 Not backed up yet
 Копий пока нет
 
@@ -8455,11 +8584,17 @@ Not connected: only public repositories’ pull requests show.
 Not connected: {}.
 Не подключено: {}.
 
+Not copied from /var/tmp: {}.
+Не скопировано из /var/tmp: {}.
+
 Not enough touches to learn from
 Недостаточно касаний для обучения
 
 Not everything could be put back in the Trash.
 Не всё удалось вернуть в корзину.
+
+Not everything of the move’s was tidied away: {}
+Не всё, что осталось от переноса, убрано: {}
 
 Not fixed with the others: it has its own button.
 Не исправляется вместе с остальными: для этого есть своя кнопка.
@@ -8608,6 +8743,9 @@ Nothing found
 Nothing found by that name or address.
 Ничего не найдено по этому имени или адресу.
 
+Nothing has changed yet.
+Пока ничего не изменилось.
+
 Nothing in the history yet.
 История пока пуста.
 
@@ -8629,6 +8767,9 @@ Nothing new
 Nothing new to learn
 Новых примеров для обучения нет
 
+Nothing of yours on {} was deleted.
+Ничего вашего на {} не удалено.
+
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 Узлу «{}» не предоставлено никаких разрешений на этом компьютере. Настроить доступ можно в «Настройки ▸ Olo Rex Client».
 
@@ -8640,6 +8781,12 @@ Nothing on {} is known until it connects.
 
 Nothing on {} is known until it’s connected.
 Состояние {} станет известно после подключения.
+
+Nothing on {} was stopped. Try Again goes on with the copy.
+На {} ничего не остановлено. «Попробовать снова» продолжит копирование.
+
+Nothing on {} was stopped; it keeps working. Close leaves the part already copied on {}; nothing else there changes.
+На {} ничего не остановлено; он продолжает работать. «Закрыть» оставит на {} уже скопированную часть; больше там ничего не изменится.
 
 Nothing read yet
 Ещё ничего не прочитано
@@ -9108,6 +9255,9 @@ On {}
 
 On {} now: {}. Moving a setting makes it Custom {}; Power Modes says what each mode puts it on.
 Сейчас {0}: {1}. После изменения любого параметра включится свой режим {2}. Настройки режимов приведены в разделе «Режимы питания».
+
+On {}, everything is stopped; its files are still there.
+На {} всё остановлено; его файлы на месте.
 
 On “{}”: Settings ▸ Bluetooth ▸ tap ⓘ beside this computer, and turn these on. They can take a minute or two to appear there; leaving that page and opening it again shows them sooner. (If this computer is listed twice, look in both.)
 На «{}» откройте «Настройки ▸ Bluetooth», нажмите ⓘ рядом с компьютером и включите эти параметры. Они могут появиться через минуту или две; если открыть страницу заново, они появятся быстрее. Если компьютер указан дважды, проверьте обе записи.
@@ -10174,6 +10324,9 @@ Put the computer to sleep after:
 Puts what you choose from a backup in place of what's here; the rest stays as it is. What you have now is saved first.
 Выбранные данные из копии заменят текущие, а остальные останутся на месте. Сначала будет сохранено текущее состояние.
 
+Putting Olo’s helper on both hosts
+Установка вспомогательной программы Olo на оба узла
+
 Putting it in place
 Установка на место
 
@@ -10344,6 +10497,9 @@ Reading this computer’s accounts…
 
 Reading your logins in Passwords…
 Чтение логинов в Passwords…
+
+Reading {}’s sessions
+Чтение сеансов на {}
 
 Reading…
 Чтение…
@@ -11062,6 +11218,9 @@ few: Работает ({n} перезапуска)
 many: Работает ({n} перезапусков)
 other: Работает (перезапусков: {n})
 
+Runs again:
+Запустится снова:
+
 Runs on
 Выполняется на
 
@@ -11626,6 +11785,9 @@ Setting up needs root. Nothing on {} is changed yet.
 Setting up the backups in {}’s Google Drive…
 Настройка копий на Google Drive пользователя {}…
 
+Setting up your home on {}
+Настройка вашей домашней папки на {}
+
 Setting up your {} takes your password and two touches of the key:
 Для настройки {} введите свой пароль и дважды коснитесь ключа:
 
@@ -12091,6 +12253,9 @@ Sol 6.1
 Some accounts connected weren’t allowed Google Drive: sign in again there, and allow it.
 У некоторых подключённых аккаунтов нет доступа к Google Drive. Войдите в них снова и разрешите доступ.
 
+Some files couldn’t be labelled for SELinux: {}
+Не удалось пометить некоторые файлы для SELinux: {}
+
 Some items are left out…
 Некоторые элементы пропущены…
 
@@ -12256,8 +12421,14 @@ Starting Up
 Starting over…
 Начинаем заново…
 
+Starting the agents on {}
+Запуск агентов на {}
+
 Starting the agent…
 Запуск агента…
+
+Starting {} again and putting {} back
+Повторный запуск {} и возврат {} в прежнее состояние
 
 Starting…
 Запуск…
@@ -12313,8 +12484,14 @@ Steady snow
 Step 1 is done. Try Again carries on from step 2.
 Шаг 1 выполнен. «Попробовать снова» продолжит с шага 2.
 
+Step {} of 4
+Шаг {} из 4
+
 Step {} of {}
 Шаг {} из {}
+
+Step {} of {} · {} of {} changed files copied
+Шаг {} из {} · скопировано изменённых файлов: {} из {}
 
 Steps 1 to {} are done. Try Again carries on from step {}.
 Шаги с 1 по {} выполнены. «Попробовать снова» продолжит с шага {}.
@@ -12387,6 +12564,9 @@ Stopped: what was restored so far is there.
 
 Stopping after this step…
 Остановка после этого шага…
+
+Stopping everything on {}
+Остановка всего на {}
 
 Stopping the backup
 Остановка копирования
@@ -12880,6 +13060,9 @@ The New Build
 The Rex server isn’t connected.
 Сервер Rex не подключён.
 
+The SSH keys that sign in to {} will sign in to {} too.
+Ключи SSH, которые входят на {}, будут входить и на {}.
+
 The Theme’s Own
 Из темы
 
@@ -13210,6 +13393,12 @@ The most powerful (the processor)
 The most powerful ({})
 Самое мощное устройство ({})
 
+The move didn’t finish, and {} is stopped
+Перенос не завершён, и {} остановлен
+
+The move was given up
+Перенос прерван
+
 The network couldn't be asked for receivers.
 Не удалось найти приёмники в сети.
 
@@ -13230,6 +13419,9 @@ The next backup sends again what it can.
 
 The next hours, each its sky and temperature, with the chance of rain or the cloud.
 Почасовой прогноз: погода, температура и вероятность дождя или облачность.
+
+The old host stopped answering
+Старый узел перестал отвечать
 
 The one it started on
 То, с которого началась работа
@@ -13513,11 +13705,23 @@ There’s no infrared camera.
 These apps may have these items whenever they ask. Take one back and the app is asked again the next time.
 Эти приложения могут получать указанные записи при каждом запросе. Если отозвать разрешение, при следующем запросе снова потребуется подтверждение.
 
+These didn’t start on {}: {}.
+Не запустились на {}: {}.
+
+These don’t start on {} (built for another machine?): {}. Set Up This Host’s Account installs them again.
+Не запускаются на {} (собраны для другой машины?): {}. «Настроить учётную запись этого узла» установит их заново.
+
 These need Bluetooth to listen for the AirPods: Olo Doctor can turn that on.
 Для этих функций Bluetooth должен прослушивать сигналы AirPods. Это можно включить в Olo Doctor.
 
+These still name the old home, left as they are: {}.
+Всё ещё указывают на старую домашнюю папку и оставлены как есть: {}.
+
 These take effect at once:
 Действует сразу:
+
+They’re sent in parallel streams once counted.
+После подсчёта они отправляются параллельными потоками.
 
 ThinkPad
 ThinkPad
@@ -13624,11 +13828,11 @@ This host isn’t reached over SSH.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 Этот узел подключён не по SSH: проверить или изменить его учётную запись отсюда нельзя.
 
-This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
-olo-armadad на этом хосте старее и не принимает файлы: обновите его (Hosts…, Update…), чтобы вставлять файлы.
-
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 Этот хост умеет экспортировать только непрерывный диапазон действий. Выберите соседние действия или обновите Olo на хосте, чтобы экспортировать отфильтрованную часть.
+
+This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
+olo-armadad на этом хосте старее и не принимает файлы: обновите его (Hosts…, Update…), чтобы вставлять файлы.
 
 This is the recommended profile for this touchpad.
 Рекомендуемый профиль для этой сенсорной панели.
@@ -13723,6 +13927,9 @@ Tidying goes on by itself once it’s back, from where it got to.
 Tidying old backups
 Очистка старых копий
 
+Tidying up
+Уборка
+
 Tidying: letting go of old snapshots
 Очистка: удаление старых снимков
 
@@ -13785,6 +13992,9 @@ Title only
 
 Title:
 Заголовок:
+
+To
+Кому
 
 To Do
 К выполнению
@@ -14062,6 +14272,9 @@ Trusting the key…
 Try Again
 Попробовать снова
 
+Try Again goes on from where it left off. Undo Move starts {} again and puts {} back as it was.
+«Попробовать снова» продолжит с того места, где всё остановилось. «Отменить перенос» снова запустит {} и вернёт {} в прежнее состояние.
+
 Try It…
 Попробовать…
 
@@ -14230,6 +14443,9 @@ Typed to a coding agent once its turn is over and its pane has been quiet that l
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 Вводится агенту в панели, когда его ход закончен и панель молчит две минуты, не чаще раза в час. Включается в меню «Агенты» или в меню панели либо вкладки.
 
+Typed, not run:
+Введено, но не запущено:
+
 Typically
 Обычно
 
@@ -14278,6 +14494,9 @@ Underline
 Undo
 Отменить
 
+Undo Move
+Отменить перенос
+
 Undo Transaction {}
 Отменить транзакцию {}
 
@@ -14292,6 +14511,9 @@ Undo window arrangement
 
 Undo {}
 Отменить: {}
+
+Undoing the move…
+Отмена переноса…
 
 Undo…
 Отменить…
@@ -14373,6 +14595,9 @@ Unsafe shutdowns
 
 Until Turned Off
 До отключения
+
+Until this finishes, {} stays stopped.
+Пока это не закончится, {} остаётся остановленным.
 
 Until:
 До:
@@ -15385,6 +15610,12 @@ Yesterday
 Yesterday {}
 Вчера {}
 
+You can keep using {} meanwhile.
+Тем временем можно продолжать работать на {}.
+
+You can keep using {} while your files are copied. Then it stops for good, after a last copy of what changed; its files are kept.
+Пока копируются ваши файлы, можно продолжать работать на {}. Затем он остановится насовсем, после последнего копирования изменений; его файлы сохранятся.
+
 You don't have permission to see inside this folder.
 У вас нет прав на просмотр содержимого этой папки.
 
@@ -15448,6 +15679,12 @@ Your home folder
 Your home folder is backed up every hour, leaving out what can be downloaded or built again. Once it’s set up, you can change any of it.
 Копия домашней папки создаётся каждый час. Данные, которые можно скачать или собрать заново, пропускаются. После настройки всё это можно изменить.
 
+Your home moves from {} to {}: the paths your agents and tools keep are made the new home’s.
+Ваша домашняя папка переезжает с {} на {}: пути, которые хранят ваши агенты и инструменты, будут указывать на новую.
+
+Your home, your agents’ settings, sign-ins and Rex sessions go straight from {} to the host you choose, not through this computer.
+Ваша домашняя папка, настройки агентов, входы и сеансы Rex идут напрямую с {} на выбранный узел, а не через этот компьютер.
+
 Your key agent is asking you about this sign-in.
 Агент ключей запрашивает подтверждение этого входа.
 
@@ -15465,6 +15702,9 @@ Your other devices on Tailscale can reach these sessions.
 
 Your own files and folders
 Ваши файлы и папки
+
+Your own files on {} are back as they were; what was copied stays there.
+Ваши собственные файлы на {} снова такие, как были; скопированное остаётся там.
 
 Your own:
 Свой вариант:
@@ -15495,6 +15735,9 @@ Your phone’s calls, messages and one-time codes.
 
 Your repositories
 Ваши репозитории
+
+Your services, timers, crontab and the Rex server on {} are running again.
+Ваши службы, таймеры, crontab и сервер Rex на {} снова работают.
 
 Your settings as they were are in “{}”.
 Ваши прежние настройки находятся в «{}».
@@ -15666,6 +15909,12 @@ one: и ещё {n} запись внутри
 few: и ещё {n} записи внутри
 many: и ещё {n} записей внутри
 other: и ещё {n} записи внутри
+
+and {n} more panes
+one: и ещё {n} панель
+few: и ещё {n} панели
+many: и ещё {n} панелей
+other: и ещё {n} панели
 
 and {} more
 и ещё {}
@@ -16708,6 +16957,12 @@ few: Открыты {n} экрана агентов. Нажмите для пр�
 many: Открыто {n} экранов агентов. Нажмите для просмотра.
 other: Работающие экраны агентов: {n}. Нажмите для просмотра.
 
+{n} agents carried on where they left off.
+one: {n} агент продолжил с того места, где остановился.
+few: {n} агента продолжили с того места, где остановились.
+many: {n} агентов продолжили с того места, где остановились.
+other: {n} агента продолжили с того места, где остановились.
+
 {n} agents need you: an approval, a question or a sign-in
 one: {n} агент ждёт вас: одобрение, вопрос или вход
 few: {n} агента ждут вас: одобрение, вопрос или вход
@@ -16929,6 +17184,12 @@ one: Контрольные суммы совпали у {n} отправлен�
 few: Контрольные суммы совпали у {n} отправленных пакетов
 many: Контрольные суммы совпали у {n} отправленных пакетов
 other: Контрольные суммы совпали у {n} отправленных пакетов
+
+{n} panes
+one: {n} панель
+few: {n} панели
+many: {n} панелей
+other: {n} панели
 
 {n} pinned
 one: Закреплено {n}
@@ -17176,6 +17437,9 @@ other: {n} уже были там.
 {} Replace with the version backed up {}, or keep both (the restored one named with its time)?
 {} Заменить версией из резервной копии от {} или сохранить обе? Ко второй будет добавлено время восстановления.
 
+{} SSH keys for {} now sign in to {} too.
+Ключи SSH для {1} (их {0}) теперь входят и на {2}.
+
 {} Settings…
 Настройки: {}…
 
@@ -17277,6 +17541,12 @@ other: {n} уже были там.
 
 {} couldn't be found: {}
 Не удалось найти {}: {}
+
+{} couldn’t all be put back: {}
+{} не удалось полностью вернуть: {}
+
+{} couldn’t all be started again: {}
+{} не удалось полностью запустить снова: {}
 
 {} couldn’t be cloned: {}
 Не удалось клонировать {}: {}
@@ -17422,6 +17692,9 @@ other: {n} уже были там.
 {} in {}
 {1}, всего {0}
 
+{} in {} files
+{} в файлах: {}
+
 {} in {} s
 {} за {} с
 
@@ -17488,6 +17761,9 @@ other: {n} уже были там.
 {} is signed out of the Token Pool: sign in to it again ({}).
 {}: выполнен выход из Token Pool. Войдите снова («{}»).
 
+{} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
+{} остановлен, все его файлы на месте. «Попробовать снова» продолжит с того же места; «Вернуться» снова запустит {} как было.
+
 {} is there already.
 {} уже есть.
 
@@ -17521,6 +17797,9 @@ other: {n} уже были там.
 {} is working: it gets this after its current turn.
 {} работает: получит это после текущего хода.
 
+{} is {}, {} is {}: programs built for one don’t run on the other.
+{} — это {}, {} — это {}: программы, собранные для одного, не работают на другом.
+
 {} isn't paired with.
 Сопряжения с {} нет.
 
@@ -17533,14 +17812,14 @@ other: {n} уже были там.
 {} isn’t at its prompt yet: this is given to it there.
 {} ещё не у своей подсказки ввода: это будет передано ему там.
 
-{} isn’t running: start it to paste files into it.
-{} не запущен: запустите его, чтобы вставлять файлы.
-
 {} isn’t given it again after this.
 После этого {} его больше не получит.
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} не установлен на этом хосте, а без него не запустить {}: установите его там.
+
+{} isn’t running: start it to paste files into it.
+{} не запущен: запустите его, чтобы вставлять файлы.
 
 {} isn’t running: this waits in its inbox for its next start.
 {} не запущен: это ждёт во входящих до следующего запуска.
@@ -17668,6 +17947,9 @@ other: {n} уже были там.
 {} of {} connections
 Подключений: {} из {}
 
+{} of {} files
+{} из {} файлов
+
 {} of {} free
 Свободно {} из {}
 
@@ -17769,6 +18051,9 @@ other: {n} уже были там.
 
 {} sent “{}”
 {} отправил «{}»
+
+{} sessions with {} are back on {}.
+Сеансы ({}; {}) снова на {}.
 
 {} shared with this screen
 Этому экрану доступно: {}
@@ -17980,6 +18265,9 @@ other: {n} уже были там.
 {}, all disks
 {}, все диски
 
+{}, and {} is stopped
+{}, и {} остановлен
+
 {}, in place of its code
 {} вместо кода
 
@@ -18000,6 +18288,15 @@ other: {n} уже были там.
 
 {}, over Tailscale
 {}, через Tailscale
+
+{}, resumed
+{}, продолжен
+
+{}, resumed (a guess at which conversation)
+{}, продолжен (беседа выбрана наугад)
+
+{}, started again
+{}, запущен заново
 
 {}, until {}
 {}, до {}

@@ -103,6 +103,9 @@ other: 另有 {n} 项
 1 session
 1 个会话
 
+1 session with {} is back on {}.
+1 个会话（{}）已回到 {}。
+
 1 time
 1 次
 
@@ -400,6 +403,9 @@ A finger on the fingerprint sensor can stand for your password. Fingers enrolled
 A frame dropped in the last minute
 过去一分钟丢了 1 帧
 
+A host isn’t reached
+无法连接到某台主机
+
 A host isn’t reached over SSH.
 无法通过 SSH 连接主机。
 
@@ -426,6 +432,9 @@ A mirror failed ({}): {}
 
 A month
 一个月
+
+A move needs Olo’s helper on both hosts, built for their machines.
+迁移需要两台主机上都有为其机器构建的 Olo 辅助程序。
 
 A name can't have a slash, start with a dot or a dash, or end in .lock.
 名称不能包含斜杠，不能以点或短横线开头，也不能以 .lock 结尾。
@@ -462,6 +471,9 @@ A notch scrolls as far in Chrome and other programs as in Olo’s apps.
 
 A palm, ignored ({} so far)
 已忽略的手掌（目前 {} 次）
+
+A pane
+一个窗格
 
 A path: /…, ~/… or a name here
 输入路径：/…、~/… 或此处的名称
@@ -507,6 +519,9 @@ A script of {} failed (code {}).
 
 A setting comes before any [repository].
 有一项设置出现在第一个 [repository] 段之前。
+
+A shell, in its folder
+Shell，在原文件夹中
 
 A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s page in Hosts says whether it has it.
 Olo Rex Client 会在每台主机上放置一个 Olo 小程序，按顺序立即发送您键入的内容。“主机”中每台主机的页面会显示它是否已有该程序。
@@ -579,6 +594,15 @@ About Olo
 
 About Olo Desktop
 关于 Olo Desktop
+
+About a minute left
+大约还剩 1 分钟
+
+About {n} hours left
+other: 大约还剩 {n} 小时
+
+About {n} minutes left
+other: 大约还剩 {n} 分钟
 
 About {}
 关于 {}
@@ -757,6 +781,9 @@ Add lunch tomorrow at noon
 Add one in Olo Rex Client or in Preferences ▸ Olo Rex Client.
 请在 Olo Rex Client 或“偏好设置 ▸ Olo Rex Client”中添加主机。
 
+Add the host you want to move to and connect to it, then come back.
+请添加要迁移到的主机并连接，然后回到这里。
+
 Add the one-time code this page shows to your login {}?
 将此页面显示的一次性验证码添加到登录项“{}”吗？
 
@@ -825,6 +852,9 @@ other: {n} 分钟后
 
 After {n} seconds
 other: {n} 秒后
+
+Afterwards, {} is stopped; its files stay where they are.
+之后 {} 会停止；其文件保留在原处。
 
 Again
 再次
@@ -1044,6 +1074,18 @@ Along the top of the window
 
 Already saved as “{}”.
 已保存为“{}”。
+
+Also copy your folder in /var/tmp ({})
+同时复制 /var/tmp 中您的文件夹（{}）
+
+Also copy your folders in /var/tmp (you have none)
+同时复制 /var/tmp 中您的文件夹（您没有）
+
+Also copy your {} folders in /var/tmp ({})
+同时复制 /var/tmp 中您的 {} 个文件夹（{}）
+
+Also copy ~/.cache (rebuilt as it’s used)
+同时复制 ~/.cache（使用时会重新生成）
 
 Also for subagents watched by a minder
 也包括由监管器看管的子代理
@@ -1975,6 +2017,15 @@ Boost when work arrives and ease back between tasks.
 Boosted {} dB (suggested)
 已增益 {} dB（建议）
 
+Both hosts must be connected in Olo Rex Client to move an account.
+要迁移账户，两台主机都必须在 Olo Rex Client 中连接。
+
+Both hosts must be in Olo Rex Client to go back.
+要回退，两台主机都必须在 Olo Rex Client 中。
+
+Both hosts must be in Olo Rex Client to move an account.
+要迁移账户，两台主机都必须在 Olo Rex Client 中。
+
 Bottom Half
 下半部分
 
@@ -2223,6 +2274,9 @@ Can’t come back as it was: {} and {} more.
 
 Can’t come back as it was: {}.
 无法恢复原状：{}。
+
+Can’t move {} to {}
+无法将 {} 迁移到 {}
 
 Can’t reach {}
 无法连接 {}
@@ -3127,6 +3181,12 @@ Copying sessions…
 Copying the items in {} from 1Password. If 1Password asks whether to allow Passwords, choose Allow (and unlock it if it is locked).
 正在从 1Password 复制 {} 中的项目。如果 1Password 询问是否允许 Passwords 访问，请选择“允许”。如已锁定，请先解锁。
 
+Copying what changed since the first copy
+正在复制首次复制后发生的更改
+
+Copying your files to {}…
+正在将您的文件复制到 {}…
+
 Copying…
 正在复制…
 
@@ -3369,6 +3429,9 @@ Count accounts turned off or signed out
 
 Countdown
 倒计时
+
+Counting the files to copy
+正在统计要复制的文件
 
 Counting what there is to back up: {}, {} so far.
 正在统计要备份的内容：目前 {}，{}。
@@ -5614,6 +5677,9 @@ Home
 Home Page
 主页
 
+Home folder
+主文件夹
+
 Host
 主机
 
@@ -6550,6 +6616,9 @@ Larger
 Larger Pointer
 放大指针
 
+Largest: {}
+最大的：{}
+
 Last
 上次
 
@@ -6931,6 +7000,9 @@ Looking after a server needs root. Unlock Olo Passwords, or add a key to it that
 Looking at Bluetooth…
 正在检查蓝牙…
 
+Looking at both hosts
+正在检查两台主机
+
 Looking at its disk…
 正在检查磁盘…
 
@@ -6942,6 +7014,9 @@ Looking at what’s there…
 
 Looking at which processes use it…
 正在查找使用它的进程…
+
+Looking at {} and {}…
+正在检查 {} 和 {}…
 
 Looking at {}…
 正在检查 {}…
@@ -7153,6 +7228,9 @@ Making it again, empty
 Making it…
 正在创建…
 
+Making your sessions again on {}
+正在 {} 上重建您的会话
+
 Manage Host…
 管理主机…
 
@@ -7221,6 +7299,9 @@ Maybe
 
 Measuring the round trip…
 正在测量往返时间…
+
+Measuring {}’s home
+正在测量 {} 的主文件夹
 
 Media errors
 介质错误
@@ -7507,6 +7588,9 @@ Mouse speed
 Move
 移动
 
+Move Account
+迁移账户
+
 Move All
 全部移动
 
@@ -7591,6 +7675,9 @@ Move the tile's edge right
 Move the tile's edge up
 向上移动平铺块边缘
 
+Move to Another Host…
+迁移到其他主机…
+
 Move to Archive
 移至归档
 
@@ -7609,6 +7696,18 @@ Move to the scratchpad
 Move to {}
 移到 {}
 
+Move undone
+迁移已撤销
+
+Move {} to another host
+将 {} 迁移到其他主机
+
+Move {} to {}
+将 {} 迁移到 {}
+
+Moved to {}
+已迁移到 {}
+
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, choose Sign In Again.
 已移到 {}，现在由它的 Token Pool 保管此登录。要在 {} 上也使用该账户，请选取“重新登录”。
 
@@ -7621,11 +7720,17 @@ Moved “{}” to the Archive.
 Move…
 迁移…
 
+Moving Rex over
+正在迁移 Rex
+
 Moving {} to the Trash
 正在将 {} 移到废纸篓
 
 Moving {} to the Trash…
 正在将 {} 移到废纸篓…
+
+Moving {} to {}…
+正在将 {} 迁移到 {}…
 
 Multiplex local & remote SSH/Tailscale workspaces with Ghostty VT, splits, floating layers, and live AI agent monitoring.
 使用 Ghostty VT、分屏、浮动层与实时 AI 智能体监控，复用本地与远程 SSH/Tailscale 工作区。
@@ -7719,6 +7824,15 @@ Needs the typing helper
 
 Needs updating
 需要更新
+
+Needs {} with room to spare · {} free on {}
+需要 {0}（含余量）· {2} 上可用 {1}
+
+Needs {} with room to spare; only {} free on {}.
+需要 {0}（含余量）；{2} 上仅可用 {1}。
+
+Needs {} with room to spare; {} free. Without /var/tmp it fits.
+需要 {}（含余量）；可用 {}。不含 /var/tmp 时足够。
 
 Neither kind of Rex server is in use on {}. Start one of them:
 {} 上未启用任何 Rex 服务器，请启动其中一种：
@@ -8005,6 +8119,9 @@ No Receivers Paired
 No Reminders
 没有提醒
 
+No Rex sessions.
+没有 Rex 会话。
+
 No SSH hosts yet
 尚无 SSH 主机
 
@@ -8133,6 +8250,9 @@ Telegram 上没有名为 {} 的用户。
 
 No open files.
 没有打开的文件。
+
+No other host to move to
+没有其他可迁移到的主机
 
 No phone found yet.
 尚未找到手机。
@@ -8314,6 +8434,9 @@ Not applied.
 Not applied: an administrator's password is needed.
 未应用：需要管理员密码。
 
+Not at their prompts in time, so the move’s message isn’t typed in: {}.
+未及时回到提示符，因此未输入迁移消息：{}。
+
 Not backed up yet
 尚未备份
 
@@ -8359,11 +8482,17 @@ Not connected: only public repositories’ pull requests show.
 Not connected: {}.
 未连接：{}。
 
+Not copied from /var/tmp: {}.
+未从 /var/tmp 复制：{}。
+
 Not enough touches to learn from
 触摸样本不足
 
 Not everything could be put back in the Trash.
 并非所有内容都能放回废纸篓。
+
+Not everything of the move’s was tidied away: {}
+迁移留下的内容未全部清理：{}
 
 Not fixed with the others: it has its own button.
 不会随其他项一并修复，请使用其单独按钮。
@@ -8512,6 +8641,9 @@ Nothing found
 Nothing found by that name or address.
 未找到此名称或地址。
 
+Nothing has changed yet.
+尚未进行任何更改。
+
 Nothing in the history yet.
 暂无历史记录。
 
@@ -8533,6 +8665,9 @@ Nothing new
 Nothing new to learn
 没有新的学习内容
 
+Nothing of yours on {} was deleted.
+{} 上您的任何内容都未被删除。
+
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 本机未向“{}”授予任何权限。如需授权，请前往“偏好设置 ▸ Olo Rex Client”。
 
@@ -8544,6 +8679,12 @@ Nothing on {} is known until it connects.
 
 Nothing on {} is known until it’s connected.
 连接后才能查看 {} 上的情况。
+
+Nothing on {} was stopped. Try Again goes on with the copy.
+{} 上没有任何内容被停止。点击“重试”将继续复制。
+
+Nothing on {} was stopped; it keeps working. Close leaves the part already copied on {}; nothing else there changes.
+{} 上没有任何内容被停止，它会继续工作。点击“关闭”会将已复制的部分留在 {} 上；那里的其他内容不会改变。
 
 Nothing read yet
 尚未读取
@@ -9012,6 +9153,9 @@ On {}
 
 On {} now: {}. Moving a setting makes it Custom {}; Power Modes says what each mode puts it on.
 当前使用{0}：{1}。改动设置后会切换到自定义{2}。各模式的具体配置见“电源模式”。
+
+On {}, everything is stopped; its files are still there.
+{} 上的一切都已停止；其文件仍在原处。
 
 On “{}”: Settings ▸ Bluetooth ▸ tap ⓘ beside this computer, and turn these on. They can take a minute or two to appear there; leaving that page and opening it again shows them sooner. (If this computer is listed twice, look in both.)
 在“{}”上打开“设置 ▸ 蓝牙”，点按此电脑旁的 ⓘ，然后启用以下选项。选项可能需要一两分钟才会出现，退出并重新打开页面会更快。如果此电脑出现了两次，请分别查看。
@@ -10072,6 +10216,9 @@ Put the computer to sleep after:
 Puts what you choose from a backup in place of what's here; the rest stays as it is. What you have now is saved first.
 将备份中的所选项目恢复到当前位置，其他内容会保留。操作前会先保存现有内容。
 
+Putting Olo’s helper on both hosts
+正在两台主机上放置 Olo 辅助程序
+
 Putting it in place
 正在部署
 
@@ -10242,6 +10389,9 @@ Reading this computer’s accounts…
 
 Reading your logins in Passwords…
 正在读取 Passwords 中的登录项…
+
+Reading {}’s sessions
+正在读取 {} 的会话
 
 Reading…
 正在读取…
@@ -10957,6 +11107,9 @@ Running, started again once
 Running, started again {n} times
 other: 运行中，已重启 {n} 次
 
+Runs again:
+重新运行：
+
 Runs on
 运行设备
 
@@ -11518,6 +11671,9 @@ Setting up needs root. Nothing on {} is changed yet.
 Setting up the backups in {}’s Google Drive…
 正在 {} 的 Google Drive 中设置备份…
 
+Setting up your home on {}
+正在 {} 上设置您的主文件夹
+
 Setting up your {} takes your password and two touches of the key:
 设置{}需要输入密码，并触摸密钥两次：
 
@@ -11983,6 +12139,9 @@ Sol 6.1
 Some accounts connected weren’t allowed Google Drive: sign in again there, and allow it.
 部分已连接账户未授权使用 Google Drive。请重新登录这些账户并授权。
 
+Some files couldn’t be labelled for SELinux: {}
+部分文件无法添加 SELinux 标签：{}
+
 Some items are left out…
 部分项目已排除…
 
@@ -12142,8 +12301,14 @@ Starting Up
 Starting over…
 正在重新开始…
 
+Starting the agents on {}
+正在 {} 上启动智能体
+
 Starting the agent…
 正在启动智能体…
+
+Starting {} again and putting {} back
+正在重新启动 {} 并将 {} 恢复原状
 
 Starting…
 正在启动…
@@ -12199,8 +12364,14 @@ Steady snow
 Step 1 is done. Try Again carries on from step 2.
 第 1 步已完成。点击“重试”将从第 2 步继续。
 
+Step {} of 4
+第 {} 步，共 4 步
+
 Step {} of {}
 第 {} 步，共 {} 步
+
+Step {} of {} · {} of {} changed files copied
+第 {} 步，共 {} 步 · 已复制 {} / {} 个更改的文件
 
 Steps 1 to {} are done. Try Again carries on from step {}.
 步骤 1 至 {} 已完成。点击“重试”将从第 {} 步继续。
@@ -12273,6 +12444,9 @@ Stopped: what was restored so far is there.
 
 Stopping after this step…
 将在此步骤后停止…
+
+Stopping everything on {}
+正在停止 {} 上的一切
 
 Stopping the backup
 正在停止备份
@@ -12766,6 +12940,9 @@ The New Build
 The Rex server isn’t connected.
 Rex 服务器未连接。
 
+The SSH keys that sign in to {} will sign in to {} too.
+能登录 {} 的 SSH 密钥也将能登录 {}。
+
 The Theme’s Own
 主题默认值
 
@@ -13096,6 +13273,12 @@ The most powerful (the processor)
 The most powerful ({})
 最强（{}）
 
+The move didn’t finish, and {} is stopped
+迁移未完成，{} 已停止
+
+The move was given up
+迁移已放弃
+
 The network couldn't be asked for receivers.
 无法在网络上查找接收器。
 
@@ -13116,6 +13299,9 @@ The next backup sends again what it can.
 
 The next hours, each its sky and temperature, with the chance of rain or the cloud.
 未来几小时逐时的天气、气温，以及降雨概率或云量。
+
+The old host stopped answering
+原主机已停止响应
 
 The one it started on
 最初所在的位置
@@ -13399,11 +13585,23 @@ There’s no infrared camera.
 These apps may have these items whenever they ask. Take one back and the app is asked again the next time.
 这些应用每次请求时都可以访问列出的项目。撤销授权后，下次请求时会重新询问。
 
+These didn’t start on {}: {}.
+以下项目未在 {} 上启动：{}。
+
+These don’t start on {} (built for another machine?): {}. Set Up This Host’s Account installs them again.
+以下项目无法在 {} 上启动（为其他机器构建？）：{}。“设置此主机的账户”会重新安装它们。
+
 These need Bluetooth to listen for the AirPods: Olo Doctor can turn that on.
 这些功能需要蓝牙监听 AirPods。可用 Olo Doctor 开启。
 
+These still name the old home, left as they are: {}.
+以下项目仍指向原主文件夹，已保持原样：{}。
+
 These take effect at once:
 立即生效：
+
+They’re sent in parallel streams once counted.
+统计完成后会以并行流发送。
 
 ThinkPad
 ThinkPad
@@ -13510,11 +13708,11 @@ This host isn’t reached over SSH.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 此主机未通过 SSH 连接，无法从此处查看或更改其账户设置。
 
-This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
-此主机的 olo-armadad 版本较旧，不接收文件：请更新它（Hosts…，Update…）以粘贴文件。
-
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 此主机只能导出连续范围的操作。请选择相邻的操作，或更新主机上的 Olo 以导出筛选后的部分。
+
+This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
+此主机的 olo-armadad 版本较旧，不接收文件：请更新它（Hosts…，Update…）以粘贴文件。
 
 This is the recommended profile for this touchpad.
 这是此触控板的推荐配置。
@@ -13609,6 +13807,9 @@ Tidying goes on by itself once it’s back, from where it got to.
 Tidying old backups
 正在清理旧备份
 
+Tidying up
+正在清理
+
 Tidying: letting go of old snapshots
 正在清理：删除旧快照
 
@@ -13671,6 +13872,9 @@ Title only
 
 Title:
 标题：
+
+To
+到
 
 To Do
 待处理
@@ -13948,6 +14152,9 @@ Trusting the key…
 Try Again
 重试
 
+Try Again goes on from where it left off. Undo Move starts {} again and puts {} back as it was.
+“重试”会从中断处继续。“撤销迁移”会重新启动 {} 并将 {} 恢复原状。
+
 Try It…
 试一试…
 
@@ -14116,6 +14323,9 @@ Typed to a coding agent once its turn is over and its pane has been quiet that l
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 在智能体的回合结束且窗格安静两分钟后，向窗格中的编程智能体键入这段话，每小时最多一次。可在“智能体”菜单或窗格、标签页的菜单中打开。
 
+Typed, not run:
+已输入，未运行：
+
 Typically
 通常
 
@@ -14164,6 +14374,9 @@ Underline
 Undo
 撤销
 
+Undo Move
+撤销迁移
+
 Undo Transaction {}
 撤销事务 {}
 
@@ -14178,6 +14391,9 @@ Undo window arrangement
 
 Undo {}
 撤销{}
+
+Undoing the move…
+正在撤销迁移…
 
 Undo…
 撤销…
@@ -14259,6 +14475,9 @@ Unsafe shutdowns
 
 Until Turned Off
 直到手动关闭
+
+Until this finishes, {} stays stopped.
+完成之前，{} 将保持停止。
 
 Until:
 截止：
@@ -15271,6 +15490,12 @@ Yesterday
 Yesterday {}
 昨天 {}
 
+You can keep using {} meanwhile.
+在此期间您可以继续使用 {}。
+
+You can keep using {} while your files are copied. Then it stops for good, after a last copy of what changed; its files are kept.
+复制文件期间您可以继续使用 {}。之后在最后一次复制更改后，它将彻底停止；其文件会保留。
+
 You don't have permission to see inside this folder.
 您没有权限查看此文件夹的内容。
 
@@ -15334,6 +15559,12 @@ Your home folder
 Your home folder is backed up every hour, leaving out what can be downloaded or built again. Once it’s set up, you can change any of it.
 每小时备份主文件夹，排除可以重新下载或构建的内容。完成设置后，您可以随时调整。
 
+Your home moves from {} to {}: the paths your agents and tools keep are made the new home’s.
+您的主文件夹将从 {} 移到 {}：智能体和工具保存的路径会改为新主文件夹的路径。
+
+Your home, your agents’ settings, sign-ins and Rex sessions go straight from {} to the host you choose, not through this computer.
+您的主文件夹、智能体设置、登录信息和 Rex 会话会直接从 {} 传到您选择的主机，不经过这台电脑。
+
 Your key agent is asking you about this sign-in.
 密钥代理正在向您确认此次登录。
 
@@ -15351,6 +15582,9 @@ Your other devices on Tailscale can reach these sessions.
 
 Your own files and folders
 您的文件和文件夹
+
+Your own files on {} are back as they were; what was copied stays there.
+{} 上您自己的文件已恢复原状；复制过去的内容留在那里。
 
 Your own:
 自定义：
@@ -15381,6 +15615,9 @@ Your phone’s calls, messages and one-time codes.
 
 Your repositories
 您的仓库
+
+Your services, timers, crontab and the Rex server on {} are running again.
+{} 上您的服务、定时器、crontab 和 Rex 服务器已重新运行。
 
 Your settings as they were are in “{}”.
 您原有的设置保存在“{}”中。
@@ -15543,6 +15780,9 @@ and takes {} more disk space.
 
 and the {n} items in it
 other: 及其中的 {n} 个项目
+
+and {n} more panes
+other: 以及另外 {n} 个窗格
 
 and {} more
 以及另外 {} 项
@@ -16507,6 +16747,9 @@ other: 已更新 {n} 个账户。
 {n} agent screens are running. Click to watch them.
 other: 有 {n} 个智能体屏幕正在运行。点击查看。
 
+{n} agents carried on where they left off.
+other: {n} 个智能体已从中断处继续。
+
 {n} agents need you: an approval, a question or a sign-in
 other: {n} 个代理需要您：审批、提问或登录
 
@@ -16617,6 +16860,9 @@ other: {n} 项已逾期
 
 {n} packs as sent, by their checksums
 other: {n} 个数据包的校验和与发送时一致
+
+{n} panes
+other: {n} 个窗格
 
 {n} pinned
 other: 已固定 {n} 条
@@ -16783,6 +17029,9 @@ other: {n} 个已在那里。
 {} Replace with the version backed up {}, or keep both (the restored one named with its time)?
 {} 用 {} 备份的版本替换，还是两者都保留？两者都保留时，会在恢复的文件名中加上时间。
 
+{} SSH keys for {} now sign in to {} too.
+{1} 的 {0} 个 SSH 密钥现在也能登录 {2}。
+
 {} Settings…
 {}设置…
 
@@ -16884,6 +17133,12 @@ other: {n} 个已在那里。
 
 {} couldn't be found: {}
 找不到 {}：{}
+
+{} couldn’t all be put back: {}
+{} 未能完全恢复：{}
+
+{} couldn’t all be started again: {}
+{} 未能完全重新启动：{}
 
 {} couldn’t be cloned: {}
 无法克隆 {}：{}
@@ -17029,6 +17284,9 @@ other: {n} 个已在那里。
 {} in {}
 {1}，共 {0}
 
+{} in {} files
+{}，共 {} 个文件
+
 {} in {} s
 {}，用时 {} 秒
 
@@ -17095,6 +17353,9 @@ other: {n} 个已在那里。
 {} is signed out of the Token Pool: sign in to it again ({}).
 {} 已从 Token Pool 退出登录：请重新登录（“{}”）。
 
+{} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
+{} 已停止，其文件都还在。“重试”会从原处继续；“回退”会按原样重新启动 {}。
+
 {} is there already.
 {} 已存在。
 
@@ -17128,6 +17389,9 @@ other: {n} 个已在那里。
 {} is working: it gets this after its current turn.
 {} 正在工作：会在本轮之后收到。
 
+{} is {}, {} is {}: programs built for one don’t run on the other.
+{} 是 {}，{} 是 {}：为其中一种构建的程序无法在另一种上运行。
+
 {} isn't paired with.
 尚未与 {} 配对。
 
@@ -17140,14 +17404,14 @@ other: {n} 个已在那里。
 {} isn’t at its prompt yet: this is given to it there.
 {} 尚未到达其提示符：将在那里交给它。
 
-{} isn’t running: start it to paste files into it.
-{} 未在运行：启动它后才能粘贴文件。
-
 {} isn’t given it again after this.
 此后不会再提供给 {}。
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} 未安装在此主机上，而启动 {} 需要它：请在那里安装。
+
+{} isn’t running: start it to paste files into it.
+{} 未在运行：启动它后才能粘贴文件。
 
 {} isn’t running: this waits in its inbox for its next start.
 {} 未在运行：这会在收件箱中等到它下次启动。
@@ -17275,6 +17539,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 {} of {} connections
 连接数：{} / {}
 
+{} of {} files
+{} / {} 个文件
+
 {} of {} free
 可用 {}，共 {}
 
@@ -17376,6 +17643,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {} sent “{}”
 {} 发送了“{}”
+
+{} sessions with {} are back on {}.
+{} 个会话（{}）已回到 {}。
 
 {} shared with this screen
 与此屏幕共享的有 {}
@@ -17587,6 +17857,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 {}, all disks
 {}，所有磁盘
 
+{}, and {} is stopped
+{}，{} 已停止
+
 {}, in place of its code
 {}，代替其验证码
 
@@ -17607,6 +17880,15 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {}, over Tailscale
 {}，通过 Tailscale
+
+{}, resumed
+{}，已恢复
+
+{}, resumed (a guess at which conversation)
+{}，已恢复（对话为推测）
+
+{}, started again
+{}，已重新启动
 
 {}, until {}
 {}，直至 {}

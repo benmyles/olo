@@ -105,6 +105,9 @@ No se puede leer /etc/hosts: {}
 1 session
 1 sesión
 
+1 session with {} is back on {}.
+1 sesión con {} ha vuelto a {}.
+
 1 time
 1 vez
 
@@ -402,6 +405,9 @@ Un dedo en el sensor de huellas puede sustituir a tu contraseña. Dedos registra
 A frame dropped in the last minute
 Se perdió un fotograma en el último minuto
 
+A host isn’t reached
+Un host no está accesible
+
 A host isn’t reached over SSH.
 Un host no se alcanza por SSH.
 
@@ -428,6 +434,9 @@ Falló un espejo ({}): {}
 
 A month
 Un mes
+
+A move needs Olo’s helper on both hosts, built for their machines.
+Un traslado necesita el programa auxiliar de Olo en ambos hosts, compilado para sus máquinas.
 
 A name can't have a slash, start with a dot or a dash, or end in .lock.
 Un nombre no puede tener una barra, empezar por un punto o un guion, ni terminar en .lock.
@@ -464,6 +473,9 @@ Un paso de la rueda desplaza lo mismo en Chrome y en otros programas que en las 
 
 A palm, ignored ({} so far)
 Una palma, ignorada ({} hasta ahora)
+
+A pane
+Un panel
 
 A path: /…, ~/… or a name here
 Una ruta: /…, ~/… o un nombre de aquí
@@ -509,6 +521,9 @@ Falló un script de {} (código {}).
 
 A setting comes before any [repository].
 Un ajuste va antes de cualquier [repositorio].
+
+A shell, in its folder
+Un shell, en su carpeta
 
 A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s page in Hosts says whether it has it.
 Un pequeño programa de Olo, que Olo Rex Client pone en cada host, envía allí lo que escribes, en orden y al instante. La página de cada host, en Hosts, indica si lo tiene.
@@ -581,6 +596,17 @@ Acerca de Olo
 
 About Olo Desktop
 Acerca de Olo Desktop
+
+About a minute left
+Queda alrededor de un minuto
+
+About {n} hours left
+one: Queda alrededor de {n} hora
+other: Quedan alrededor de {n} horas
+
+About {n} minutes left
+one: Queda alrededor de {n} minuto
+other: Quedan alrededor de {n} minutos
 
 About {}
 Acerca de {}
@@ -759,6 +785,9 @@ Añadir comida mañana a mediodía
 Add one in Olo Rex Client or in Preferences ▸ Olo Rex Client.
 Añade uno en Olo Rex Client o en Preferencias ▸ Olo Rex Client.
 
+Add the host you want to move to and connect to it, then come back.
+Añade el host al que quieres mudarte y conéctate a él; luego vuelve.
+
 Add the one-time code this page shows to your login {}?
 ¿Añadir el código de un solo uso que muestra esta página a tu inicio de sesión {}?
 
@@ -829,6 +858,9 @@ other: Al cabo de {n} minutos
 After {n} seconds
 one: Al cabo de {n} segundo
 other: Al cabo de {n} segundos
+
+Afterwards, {} is stopped; its files stay where they are.
+Después, {} se detiene; sus archivos se quedan donde están.
 
 Again
 Repetir
@@ -1048,6 +1080,18 @@ A lo largo de la parte superior de la ventana
 
 Already saved as “{}”.
 Ya guardada como «{}».
+
+Also copy your folder in /var/tmp ({})
+Copiar también tu carpeta de /var/tmp ({})
+
+Also copy your folders in /var/tmp (you have none)
+Copiar también tus carpetas de /var/tmp (no tienes ninguna)
+
+Also copy your {} folders in /var/tmp ({})
+Copiar también tus {} carpetas de /var/tmp ({})
+
+Also copy ~/.cache (rebuilt as it’s used)
+Copiar también ~/.cache (se rehace al usarse)
 
 Also for subagents watched by a minder
 También para subagentes supervisados por un minder
@@ -1986,6 +2030,15 @@ Aumenta la potencia cuando hace falta y la reduce entre tareas.
 Boosted {} dB (suggested)
 Subido {} dB (sugerido)
 
+Both hosts must be connected in Olo Rex Client to move an account.
+Para mover una cuenta, ambos hosts deben estar conectados en Olo Rex Client.
+
+Both hosts must be in Olo Rex Client to go back.
+Para volver atrás, ambos hosts deben estar en Olo Rex Client.
+
+Both hosts must be in Olo Rex Client to move an account.
+Para mover una cuenta, ambos hosts deben estar en Olo Rex Client.
+
 Bottom Half
 Mitad inferior
 
@@ -2234,6 +2287,9 @@ No puede volver a como estaba: {} y {} más.
 
 Can’t come back as it was: {}.
 No puede volver a como estaba: {}.
+
+Can’t move {} to {}
+No se puede mover {} a {}
 
 Can’t reach {}
 No se puede alcanzar {}
@@ -3146,6 +3202,12 @@ Copiando sesiones…
 Copying the items in {} from 1Password. If 1Password asks whether to allow Passwords, choose Allow (and unlock it if it is locked).
 Copiando los elementos de {} desde 1Password. Si 1Password pregunta si permitir a Passwords, elige Permitir (y desbloquéalo si está bloqueado).
 
+Copying what changed since the first copy
+Copiando lo que cambió desde la primera copia
+
+Copying your files to {}…
+Copiando tus archivos a {}…
+
 Copying…
 Copiando…
 
@@ -3388,6 +3450,9 @@ Contar cuentas desactivadas o con la sesión cerrada
 
 Countdown
 Cuenta atrás
+
+Counting the files to copy
+Contando los archivos que hay que copiar
 
 Counting what there is to back up: {}, {} so far.
 Contando lo que hay que copiar: {}, {} hasta ahora.
@@ -5641,6 +5706,9 @@ Carpeta personal
 Home Page
 Página de inicio
 
+Home folder
+Carpeta personal
+
 Host
 Host
 
@@ -6582,6 +6650,9 @@ Más grande
 Larger Pointer
 Puntero más grande
 
+Largest: {}
+Lo más grande: {}
+
 Last
 Último
 
@@ -6963,6 +7034,9 @@ Gestionar un servidor requiere root. Desbloquea Olo Passwords o añádele una cl
 Looking at Bluetooth…
 Mirando Bluetooth…
 
+Looking at both hosts
+Revisando ambos hosts
+
 Looking at its disk…
 Mirando su disco…
 
@@ -6974,6 +7048,9 @@ Mirando lo que hay…
 
 Looking at which processes use it…
 Mirando qué procesos lo usan…
+
+Looking at {} and {}…
+Revisando {} y {}…
 
 Looking at {}…
 Consultando {}…
@@ -7185,6 +7262,9 @@ Creándola de nuevo, vacía
 Making it…
 Creándolo…
 
+Making your sessions again on {}
+Rehaciendo tus sesiones en {}
+
 Manage Host…
 Gestionar host…
 
@@ -7253,6 +7333,9 @@ Quizá
 
 Measuring the round trip…
 Midiendo el tiempo de ida y vuelta…
+
+Measuring {}’s home
+Midiendo la carpeta personal de {}
 
 Media errors
 Errores del medio
@@ -7539,6 +7622,9 @@ Velocidad del ratón
 Move
 Mover
 
+Move Account
+Mover cuenta
+
 Move All
 Mover todas
 
@@ -7623,6 +7709,9 @@ Mover el borde de la casilla a la derecha
 Move the tile's edge up
 Mover el borde de la casilla hacia arriba
 
+Move to Another Host…
+Mover a otro host…
+
 Move to Archive
 Mover al archivo
 
@@ -7641,6 +7730,18 @@ Mover al bloc de notas
 Move to {}
 Mover a {}
 
+Move undone
+Traslado deshecho
+
+Move {} to another host
+Mover {} a otro host
+
+Move {} to {}
+Mover {} a {}
+
+Moved to {}
+Movido a {}
+
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, choose Sign In Again.
 Movida a {}, cuyo Token Pool guarda ahora este inicio de sesión. Para usar la cuenta también en {}, elige Volver a entrar.
 
@@ -7653,11 +7754,17 @@ Se movió «{}» al Archivo.
 Move…
 Mover…
 
+Moving Rex over
+Trasladando Rex
+
 Moving {} to the Trash
 Moviendo {} a la papelera
 
 Moving {} to the Trash…
 Moviendo {} a la papelera…
+
+Moving {} to {}…
+Moviendo {} a {}…
 
 Multiplex local & remote SSH/Tailscale workspaces with Ghostty VT, splits, floating layers, and live AI agent monitoring.
 Multiplexa espacios de trabajo locales y remotos por SSH/Tailscale con Ghostty VT, divisiones, capas flotantes y seguimiento en directo de agentes de IA.
@@ -7751,6 +7858,15 @@ Necesita el asistente de escritura
 
 Needs updating
 Necesita actualizarse
+
+Needs {} with room to spare · {} free on {}
+Necesita {} con margen · {} libres en {}
+
+Needs {} with room to spare; only {} free on {}.
+Necesita {} con margen; solo hay {} libres en {}.
+
+Needs {} with room to spare; {} free. Without /var/tmp it fits.
+Necesita {} con margen; hay {} libres. Sin /var/tmp, cabe.
 
 Neither kind of Rex server is in use on {}. Start one of them:
 No se está usando ningún tipo de servidor Rex en {}. Inicia uno de ellos:
@@ -8037,6 +8153,9 @@ Ningún receptor enlazado
 No Reminders
 Sin recordatorios
 
+No Rex sessions.
+No hay sesiones de Rex.
+
 No SSH hosts yet
 Aún no hay hosts SSH
 
@@ -8165,6 +8284,9 @@ Nadie en Telegram se llama {}.
 
 No open files.
 Ningún archivo abierto.
+
+No other host to move to
+No hay otro host al que mover
 
 No phone found yet.
 Aún no se ha encontrado ningún teléfono.
@@ -8346,6 +8468,9 @@ No se aplicó.
 Not applied: an administrator's password is needed.
 No se aplicó: se necesita la contraseña de un administrador.
 
+Not at their prompts in time, so the move’s message isn’t typed in: {}.
+No estaban en su prompt a tiempo, así que no se escribe el mensaje del traslado: {}.
+
 Not backed up yet
 Aún sin copia
 
@@ -8391,11 +8516,17 @@ Sin conectar: solo se muestran las pull requests de repositorios públicos.
 Not connected: {}.
 No conectado: {}.
 
+Not copied from /var/tmp: {}.
+No copiado de /var/tmp: {}.
+
 Not enough touches to learn from
 No hay suficientes toques para aprender
 
 Not everything could be put back in the Trash.
 No todo se pudo devolver a la papelera.
+
+Not everything of the move’s was tidied away: {}
+No se recogió todo lo del traslado: {}
 
 Not fixed with the others: it has its own button.
 No se corrige con los demás: tiene su propio botón.
@@ -8544,6 +8675,9 @@ No se encontró nada
 Nothing found by that name or address.
 No se encontró nada con ese nombre o dirección.
 
+Nothing has changed yet.
+Todavía no ha cambiado nada.
+
 Nothing in the history yet.
 Aún no hay nada en el historial.
 
@@ -8565,6 +8699,9 @@ Nada nuevo
 Nothing new to learn
 Nada nuevo que aprender
 
+Nothing of yours on {} was deleted.
+No se borró nada tuyo en {}.
+
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 Nada de este ordenador está concedido a «{}». Para concederle algo, ve a Preferencias ▸ Olo Rex Client.
 
@@ -8576,6 +8713,12 @@ No se sabe nada de {} hasta que se conecte.
 
 Nothing on {} is known until it’s connected.
 No se sabe nada de {} hasta que esté conectado.
+
+Nothing on {} was stopped. Try Again goes on with the copy.
+No se detuvo nada en {}. Reintentar sigue con la copia.
+
+Nothing on {} was stopped; it keeps working. Close leaves the part already copied on {}; nothing else there changes.
+No se detuvo nada en {}; sigue funcionando. Cerrar deja en {} la parte ya copiada; nada más cambia allí.
 
 Nothing read yet
 Aún no se ha leído nada
@@ -9044,6 +9187,9 @@ En {}
 
 On {} now: {}. Moving a setting makes it Custom {}; Power Modes says what each mode puts it on.
 Ahora en {}: {}. Mover un ajuste lo pone en Personalizado {}; Modos de energía dice en qué lo pone cada modo.
+
+On {}, everything is stopped; its files are still there.
+En {}, todo está detenido; sus archivos siguen allí.
 
 On “{}”: Settings ▸ Bluetooth ▸ tap ⓘ beside this computer, and turn these on. They can take a minute or two to appear there; leaving that page and opening it again shows them sooner. (If this computer is listed twice, look in both.)
 En «{}»: Ajustes ▸ Bluetooth ▸ toca ⓘ junto a este ordenador y activa estos. Pueden tardar un minuto o dos en aparecer; salir de esa página y volver a abrirla los muestra antes. (Si este ordenador aparece dos veces, mira en las dos).
@@ -10106,6 +10252,9 @@ Dormir el ordenador al cabo de:
 Puts what you choose from a backup in place of what's here; the rest stays as it is. What you have now is saved first.
 Pone lo que elijas de una copia en lugar de lo que hay aquí; el resto se queda como está. Lo que tienes ahora se guarda antes.
 
+Putting Olo’s helper on both hosts
+Poniendo el programa auxiliar de Olo en ambos hosts
+
 Putting it in place
 Colocándola en su sitio
 
@@ -10276,6 +10425,9 @@ Leyendo las cuentas de este ordenador…
 
 Reading your logins in Passwords…
 Leyendo tus inicios de sesión en Passwords…
+
+Reading {}’s sessions
+Leyendo las sesiones de {}
 
 Reading…
 Leyendo…
@@ -10992,6 +11144,9 @@ Running, started again {n} times
 one: En marcha, reiniciado {n} vez
 other: En marcha, reiniciado {n} veces
 
+Runs again:
+Se vuelve a ejecutar:
+
 Runs on
 Se ejecuta en
 
@@ -11554,6 +11709,9 @@ Configurar requiere root. Aún no se ha cambiado nada en {}.
 Setting up the backups in {}’s Google Drive…
 Configurando las copias en el Google Drive de {}…
 
+Setting up your home on {}
+Preparando tu carpeta personal en {}
+
 Setting up your {} takes your password and two touches of the key:
 Configurar tu {} requiere tu contraseña y dos toques de la llave:
 
@@ -12019,6 +12177,9 @@ Sol 6.1
 Some accounts connected weren’t allowed Google Drive: sign in again there, and allow it.
 A algunas cuentas conectadas no se les permitió Google Drive: vuelve a iniciar sesión allí y permítelo.
 
+Some files couldn’t be labelled for SELinux: {}
+Algunos archivos no se pudieron etiquetar para SELinux: {}
+
 Some items are left out…
 Faltan algunos elementos…
 
@@ -12180,8 +12341,14 @@ Al iniciar
 Starting over…
 Empezando de nuevo…
 
+Starting the agents on {}
+Iniciando los agentes en {}
+
 Starting the agent…
 Iniciando el agente…
+
+Starting {} again and putting {} back
+Reiniciando {} y dejando {} como estaba
 
 Starting…
 Iniciando…
@@ -12237,8 +12404,14 @@ Nevada constante
 Step 1 is done. Try Again carries on from step 2.
 El paso 1 está hecho. Reintentar sigue desde el paso 2.
 
+Step {} of 4
+Paso {} de 4
+
 Step {} of {}
 Paso {} de {}
+
+Step {} of {} · {} of {} changed files copied
+Paso {} de {} · {} de {} archivos cambiados copiados
 
 Steps 1 to {} are done. Try Again carries on from step {}.
 Los pasos 1 a {} están hechos. Reintentar sigue desde el paso {}.
@@ -12311,6 +12484,9 @@ Detenido: lo restaurado hasta ahora está ahí.
 
 Stopping after this step…
 Deteniéndose tras este paso…
+
+Stopping everything on {}
+Deteniendo todo en {}
 
 Stopping the backup
 Deteniendo la copia
@@ -12804,6 +12980,9 @@ La compilación nueva
 The Rex server isn’t connected.
 El servidor Rex no está conectado.
 
+The SSH keys that sign in to {} will sign in to {} too.
+Las claves SSH que inician sesión en {} también la iniciarán en {}.
+
 The Theme’s Own
 El del tema
 
@@ -13134,6 +13313,12 @@ La más potente (el procesador)
 The most powerful ({})
 La más potente ({})
 
+The move didn’t finish, and {} is stopped
+El traslado no terminó y {} está detenido
+
+The move was given up
+Se abandonó el traslado
+
 The network couldn't be asked for receivers.
 No se pudo preguntar a la red por receptores.
 
@@ -13154,6 +13339,9 @@ La próxima copia vuelve a enviar lo que pueda.
 
 The next hours, each its sky and temperature, with the chance of rain or the cloud.
 Las próximas horas, cada una con su cielo y temperatura, con la probabilidad de lluvia o la nubosidad.
+
+The old host stopped answering
+El host anterior dejó de responder
 
 The one it started on
 En la que empezó
@@ -13437,11 +13625,23 @@ No hay cámara de infrarrojos.
 These apps may have these items whenever they ask. Take one back and the app is asked again the next time.
 Estas apps pueden tener estos elementos siempre que los pidan. Retira una y se le volverá a preguntar la próxima vez.
 
+These didn’t start on {}: {}.
+Estos no se iniciaron en {}: {}.
+
+These don’t start on {} (built for another machine?): {}. Set Up This Host’s Account installs them again.
+Estos no se inician en {} (¿compilados para otra máquina?): {}. Configurar la cuenta de este host los vuelve a instalar.
+
 These need Bluetooth to listen for the AirPods: Olo Doctor can turn that on.
 Necesitan Bluetooth para escuchar a los AirPods: Olo Doctor puede activarlo.
 
+These still name the old home, left as they are: {}.
+Estos aún nombran la carpeta personal anterior; se dejan como están: {}.
+
 These take effect at once:
 Se aplica al momento:
+
+They’re sent in parallel streams once counted.
+Una vez contados, se envían en flujos paralelos.
 
 ThinkPad
 ThinkPad
@@ -13548,11 +13748,11 @@ A este host no se accede por SSH.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 A este host no se accede por SSH: desde aquí no se puede consultar el estado de su cuenta ni cambiarla.
 
-This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
-El olo-armadad de este host es más antiguo y no acepta archivos: actualízalo (Hosts…, Update…) para pegar archivos.
-
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 Este host solo puede exportar un rango continuo de acciones. Selecciona acciones contiguas o actualiza Olo en el host para exportar un subconjunto filtrado.
+
+This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
+El olo-armadad de este host es más antiguo y no acepta archivos: actualízalo (Hosts…, Update…) para pegar archivos.
 
 This is the recommended profile for this touchpad.
 Este es el perfil recomendado para este touchpad.
@@ -13647,6 +13847,9 @@ La limpieza sigue sola en cuanto vuelva, desde donde se quedó.
 Tidying old backups
 Ordenando copias antiguas
 
+Tidying up
+Recogiendo
+
 Tidying: letting go of old snapshots
 Ordenando: soltando instantáneas antiguas
 
@@ -13709,6 +13912,9 @@ Solo el título
 
 Title:
 Título:
+
+To
+Para
 
 To Do
 Por hacer
@@ -13986,6 +14192,9 @@ Confiando en la clave…
 Try Again
 Reintentar
 
+Try Again goes on from where it left off. Undo Move starts {} again and puts {} back as it was.
+Reintentar sigue desde donde se quedó. Deshacer traslado reinicia {} y deja {} como estaba.
+
 Try It…
 Probarlo…
 
@@ -14154,6 +14363,9 @@ Se escribe a un agente de programación cuando su turno ha terminado y su panel 
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 Se escribe al agente de programación de un panel cuando termina su turno y el panel lleva dos minutos en calma, como mucho una vez por hora. Se activa en el menú Agentes o en el menú de un panel o de una pestaña.
 
+Typed, not run:
+Escrito, sin ejecutar:
+
 Typically
 Lo habitual
 
@@ -14202,6 +14414,9 @@ Subrayado
 Undo
 Deshacer
 
+Undo Move
+Deshacer traslado
+
 Undo Transaction {}
 Deshacer la transacción {}
 
@@ -14216,6 +14431,9 @@ Deshacer la disposición de ventanas
 
 Undo {}
 Deshacer {}
+
+Undoing the move…
+Deshaciendo el traslado…
 
 Undo…
 Deshacer…
@@ -14297,6 +14515,9 @@ Apagados inseguros
 
 Until Turned Off
 Hasta que se desactive
+
+Until this finishes, {} stays stopped.
+Hasta que esto termine, {} sigue detenido.
 
 Until:
 Hasta:
@@ -15309,6 +15530,12 @@ Ayer
 Yesterday {}
 Ayer {}
 
+You can keep using {} meanwhile.
+Mientras tanto, puedes seguir usando {}.
+
+You can keep using {} while your files are copied. Then it stops for good, after a last copy of what changed; its files are kept.
+Puedes seguir usando {} mientras se copian tus archivos. Después se detiene para siempre, tras una última copia de lo que cambió; sus archivos se conservan.
+
 You don't have permission to see inside this folder.
 No tienes permiso para ver dentro de esta carpeta.
 
@@ -15372,6 +15599,12 @@ Tu carpeta personal
 Your home folder is backed up every hour, leaving out what can be downloaded or built again. Once it’s set up, you can change any of it.
 Se copia tu carpeta personal cada hora, sin lo que se puede volver a descargar o compilar. Una vez configurado, puedes cambiar lo que quieras.
 
+Your home moves from {} to {}: the paths your agents and tools keep are made the new home’s.
+Tu carpeta personal pasa de {} a {}: las rutas que guardan tus agentes y herramientas pasan a ser las de la nueva.
+
+Your home, your agents’ settings, sign-ins and Rex sessions go straight from {} to the host you choose, not through this computer.
+Tu carpeta personal, los ajustes de tus agentes, los inicios de sesión y las sesiones de Rex van directamente de {} al host que elijas, sin pasar por este ordenador.
+
 Your key agent is asking you about this sign-in.
 Tu agente de claves te pregunta por este inicio de sesión.
 
@@ -15389,6 +15622,9 @@ Tus otros dispositivos en Tailscale pueden acceder a estas sesiones.
 
 Your own files and folders
 Tus propios archivos y carpetas
+
+Your own files on {} are back as they were; what was copied stays there.
+Tus propios archivos en {} vuelven a estar como estaban; lo que se copió se queda allí.
 
 Your own:
 Tuyo:
@@ -15419,6 +15655,9 @@ Las llamadas, los mensajes y los códigos de un solo uso de tu teléfono.
 
 Your repositories
 Tus repositorios
+
+Your services, timers, crontab and the Rex server on {} are running again.
+Tus servicios, temporizadores, crontab y el servidor de Rex en {} vuelven a funcionar.
 
 Your settings as they were are in “{}”.
 Tus ajustes tal como estaban están en «{}».
@@ -15584,6 +15823,10 @@ y ocupa {} más de espacio en disco.
 and the {n} items in it
 one: y su elemento
 other: y sus {n} elementos
+
+and {n} more panes
+one: y {n} panel más
+other: y {n} paneles más
 
 and {} more
 y {} más
@@ -16574,6 +16817,10 @@ other: {n} cuentas actualizadas.
 one: Hay una pantalla de agente en marcha. Haz clic para verla.
 other: Hay {n} pantallas de agentes en marcha. Haz clic para verlas.
 
+{n} agents carried on where they left off.
+one: {n} agente siguió donde lo había dejado.
+other: {n} agentes siguieron donde lo habían dejado.
+
 {n} agents need you: an approval, a question or a sign-in
 one: {n} agente te necesita: una aprobación, una pregunta o un inicio de sesión
 other: {n} agentes te necesitan: una aprobación, una pregunta o un inicio de sesión
@@ -16721,6 +16968,10 @@ other: {n} vencidas
 {n} packs as sent, by their checksums
 one: {n} paquete tal como se envió, por sus sumas de verificación
 other: {n} paquetes tal como se enviaron, por sus sumas de verificación
+
+{n} panes
+one: {n} panel
+other: {n} paneles
 
 {n} pinned
 one: {n} fijada
@@ -16914,6 +17165,9 @@ Preferencias de {}…
 {} Replace with the version backed up {}, or keep both (the restored one named with its time)?
 {} ¿Sustituirlo por la versión copiada {} o conservar ambas (la restaurada con su hora en el nombre)?
 
+{} SSH keys for {} now sign in to {} too.
+{} claves SSH de {} ahora también inician sesión en {}.
+
 {} Settings…
 Ajustes de {}…
 
@@ -17015,6 +17269,12 @@ Se quedaron en la papelera: {} y {} más.
 
 {} couldn't be found: {}
 No se encontró {}: {}
+
+{} couldn’t all be put back: {}
+{} no se pudo restaurar del todo: {}
+
+{} couldn’t all be started again: {}
+{} no se pudo reiniciar del todo: {}
 
 {} couldn’t be cloned: {}
 No se pudo clonar {}: {}
@@ -17160,6 +17420,9 @@ hace {} horas
 {} in {}
 {} en {}
 
+{} in {} files
+{} en {} archivos
+
 {} in {} s
 {} en {} s
 
@@ -17226,6 +17489,9 @@ Instalando {} ({}, {} %). Olo pasa a ella cuando termine: tus ventanas siguen ab
 {} is signed out of the Token Pool: sign in to it again ({}).
 La sesión de {} en el Token Pool se cerró: vuelve a iniciarla («{}»).
 
+{} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
+{} está detenido y todos sus archivos siguen allí. Reintentar sigue desde donde estaba; Volver reinicia {} como estaba.
+
 {} is there already.
 {} ya existe.
 
@@ -17259,6 +17525,9 @@ La sesión de {} en el Token Pool se cerró: vuelve a iniciarla («{}»).
 {} is working: it gets this after its current turn.
 {} está trabajando: lo recibirá tras su turno actual.
 
+{} is {}, {} is {}: programs built for one don’t run on the other.
+{} es {} y {} es {}: los programas compilados para uno no funcionan en el otro.
+
 {} isn't paired with.
 {} no está enlazado.
 
@@ -17271,14 +17540,14 @@ La sesión de {} en el Token Pool se cerró: vuelve a iniciarla («{}»).
 {} isn’t at its prompt yet: this is given to it there.
 {} aún no está en su prompt: esto se le da allí.
 
-{} isn’t running: start it to paste files into it.
-{} no se está ejecutando: inícialo para pegar archivos.
-
 {} isn’t given it again after this.
 A {} no se le volverá a dar.
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} no está instalado en este host y es necesario para iniciar {}: instálalo allí.
+
+{} isn’t running: start it to paste files into it.
+{} no se está ejecutando: inícialo para pegar archivos.
 
 {} isn’t running: this waits in its inbox for its next start.
 {} no está en marcha: esto espera en su bandeja de entrada hasta que se inicie.
@@ -17406,6 +17675,9 @@ hace {} minutos
 {} of {} connections
 {} de {} conexiones
 
+{} of {} files
+{} de {} archivos
+
 {} of {} free
 {} de {} libres
 
@@ -17507,6 +17779,9 @@ hace {} s
 
 {} sent “{}”
 {} envió «{}»
+
+{} sessions with {} are back on {}.
+{} sesiones con {} han vuelto a {}.
 
 {} shared with this screen
 {} compartido con esta pantalla
@@ -17718,6 +17993,9 @@ cuota de {}
 {}, all disks
 {}, todos los discos
 
+{}, and {} is stopped
+{}, y {} está detenido
+
 {}, in place of its code
 {}, en lugar de su código
 
@@ -17738,6 +18016,15 @@ cuota de {}
 
 {}, over Tailscale
 {}, por Tailscale
+
+{}, resumed
+{}, reanudado
+
+{}, resumed (a guess at which conversation)
+{}, reanudado (la conversación es una suposición)
+
+{}, started again
+{}, reiniciado
 
 {}, until {}
 {}, hasta el {}

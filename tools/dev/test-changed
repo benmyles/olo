@@ -72,7 +72,8 @@ for rel in changed:
     if not path.is_file():
         skipped.append(rel)
         continue
-    package = package_of(path)
+    # (The catalogs are olo-kit-base's data, which its words tests read.)
+    package = "olo-kit-base" if rel.startswith("data/words/") else package_of(path)
     if package is None:
         skipped.append(rel)
         continue

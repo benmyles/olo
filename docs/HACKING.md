@@ -16736,7 +16736,10 @@ if the code holds it as a literal outside its tests and comments: what
 this computer shows the lints (its displays, its graphics card, its
 disks, its Wi-Fi card) is data, and once came into the list that way
 (removed 2026-11-19), as did the lint fixtures' made-up names. It never
-takes a word out. The list was
+takes a word out, so a word a lint saw in a draft stays after the code's
+words change: 68 of the account move's were never in a commit's code
+(taken out 2026-12-08). Before translating a word, see that the code
+still says it. The list was
 first made from the unit lint alone (1,161 words): every app's menus
 and windows but Preferences' and DiskBackup's were missing, so German,
 Spanish and French left them in English. Sentences made with `format!`
@@ -16851,8 +16854,10 @@ merge LANG PAIRS…` puts translations in (written as "English |||
 translation"; it refuses unless every word is there and each keeps its
 English's parts, and sets French's spaces). A catalog's entries are by
 that list's English. Tests run in English. Tested: `words`' `a_catalog_read`, `a_sentence_filled`,
-`counting`, `the_catalogs` (every translation keeps its English's
-parts), `words_in_a_language_and_back`; Preferences ▸ Power looked at
+`counting`, `the_catalogs` (every catalog has every word of en.txt,
+and every translation keeps its English's parts: a word added to
+en.txt is translated in the same commit; `tools/dev/test-changed`
+runs it when a catalog changes), `words_in_a_language_and_back`; Preferences ▸ Power looked at
 in German with a few words (`OLO_LANGUAGE=de`): tabs, radio buttons,
 menus and buttons in German, the layout following their widths.
 

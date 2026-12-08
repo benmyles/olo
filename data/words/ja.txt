@@ -103,6 +103,9 @@ SSH鍵 1個
 1 session
 1セッション
 
+1 session with {} is back on {}.
+1個のセッション（{}）が{}に戻りました。
+
 1 time
 1 回
 
@@ -400,6 +403,9 @@ A finger on the fingerprint sensor can stand for your password. Fingers enrolled
 A frame dropped in the last minute
 直近1分にフレーム落ちあり
 
+A host isn’t reached
+ホストに接続できません
+
 A host isn’t reached over SSH.
 ホストにSSHで接続できません。
 
@@ -426,6 +432,9 @@ A mirror failed ({}): {}
 
 A month
 1か月
+
+A move needs Olo’s helper on both hosts, built for their machines.
+移動には、両方のホストにそのマシン向けにビルドされたOloのヘルパーが必要です。
 
 A name can't have a slash, start with a dot or a dash, or end in .lock.
 名前にスラッシュは使えません。先頭のピリオドやハイフン、末尾の.lockも使えません。
@@ -462,6 +471,9 @@ A notch scrolls as far in Chrome and other programs as in Olo’s apps.
 
 A palm, ignored ({} so far)
 手のひらとして無視（これまでに{}）
+
+A pane
+ペイン
 
 A path: /…, ~/… or a name here
 パス（/…、~/…、またはこの場所の名前）
@@ -507,6 +519,9 @@ A script of {} failed (code {}).
 
 A setting comes before any [repository].
 最初の[repository]より前に設定があります。
+
+A shell, in its folder
+シェル（元のフォルダー）
 
 A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s page in Hosts says whether it has it.
 Olo Rex ClientがOloの小さなプログラムを各ホストに置き、入力をその場で順番どおりに送ります。「ホスト」の各ホストのページに、そのホストにあるかどうかが表示されます。
@@ -579,6 +594,15 @@ Oloについて
 
 About Olo Desktop
 Olo Desktopについて
+
+About a minute left
+残り約1分
+
+About {n} hours left
+other: 残り約{n}時間
+
+About {n} minutes left
+other: 残り約{n}分
 
 About {}
 {}について
@@ -757,6 +781,9 @@ Add lunch tomorrow at noon
 Add one in Olo Rex Client or in Preferences ▸ Olo Rex Client.
 Olo Rex Clientまたは環境設定 ▸ Olo Rex Clientで追加してください。
 
+Add the host you want to move to and connect to it, then come back.
+移動先のホストを追加して接続してから、ここに戻ってください。
+
 Add the one-time code this page shows to your login {}?
 このページのワンタイムコードをログイン項目「{}」に追加しますか？
 
@@ -825,6 +852,9 @@ other: {n}分後
 
 After {n} seconds
 other: {n}秒後
+
+Afterwards, {} is stopped; its files stay where they are.
+その後、{}は停止します。ファイルはそのまま残ります。
 
 Again
 再入力
@@ -1044,6 +1074,18 @@ Along the top of the window
 
 Already saved as “{}”.
 「{}」として保存済みです。
+
+Also copy your folder in /var/tmp ({})
+/var/tmpのフォルダーもコピー（{}）
+
+Also copy your folders in /var/tmp (you have none)
+/var/tmpのフォルダーもコピー（フォルダーはありません）
+
+Also copy your {} folders in /var/tmp ({})
+/var/tmpの{}個のフォルダーもコピー（{}）
+
+Also copy ~/.cache (rebuilt as it’s used)
+~/.cacheもコピー（使ううちに作り直されます）
 
 Also for subagents watched by a minder
 マインダーが見守るサブエージェントにも通知する
@@ -1975,6 +2017,15 @@ Boost when work arrives and ease back between tasks.
 Boosted {} dB (suggested)
 {} dB増幅（推奨）
 
+Both hosts must be connected in Olo Rex Client to move an account.
+アカウントを移動するには、両方のホストがOlo Rex Clientで接続されている必要があります。
+
+Both hosts must be in Olo Rex Client to go back.
+元に戻すには、両方のホストがOlo Rex Clientにある必要があります。
+
+Both hosts must be in Olo Rex Client to move an account.
+アカウントを移動するには、両方のホストがOlo Rex Clientにある必要があります。
+
 Bottom Half
 下半分
 
@@ -2223,6 +2274,9 @@ Can’t come back as it was: {} and {} more.
 
 Can’t come back as it was: {}.
 {}を元に戻せませんでした。
+
+Can’t move {} to {}
+{}を{}に移動できません
 
 Can’t reach {}
 {}に接続できません
@@ -3127,6 +3181,12 @@ Copying sessions…
 Copying the items in {} from 1Password. If 1Password asks whether to allow Passwords, choose Allow (and unlock it if it is locked).
 1Passwordの{}にある項目をコピーしています。1PasswordがPasswordsの許可を求めたら「許可」を選んでください。必要ならロックを解除します。
 
+Copying what changed since the first copy
+最初のコピー以降の変更をコピー中
+
+Copying your files to {}…
+ファイルを{}にコピー中…
+
 Copying…
 コピー中…
 
@@ -3369,6 +3429,9 @@ Count accounts turned off or signed out
 
 Countdown
 カウントダウン
+
+Counting the files to copy
+コピーするファイルを数えています
 
 Counting what there is to back up: {}, {} so far.
 バックアップ対象を集計中：{}、ここまでで{}。
@@ -5614,6 +5677,9 @@ Home
 Home Page
 ホームページ
 
+Home folder
+ホームフォルダー
+
 Host
 ホスト
 
@@ -6550,6 +6616,9 @@ Larger
 Larger Pointer
 ポインターを拡大
 
+Largest: {}
+大きいもの：{}
+
 Last
 最後
 
@@ -6931,6 +7000,9 @@ Looking after a server needs root. Unlock Olo Passwords, or add a key to it that
 Looking at Bluetooth…
 Bluetoothを確認中…
 
+Looking at both hosts
+両方のホストを確認中
+
 Looking at its disk…
 ディスクを確認中…
 
@@ -6942,6 +7014,9 @@ Looking at what’s there…
 
 Looking at which processes use it…
 使用中のプロセスを確認中…
+
+Looking at {} and {}…
+{}と{}を確認中…
 
 Looking at {}…
 {}を確認中…
@@ -7153,6 +7228,9 @@ Making it again, empty
 Making it…
 作成中…
 
+Making your sessions again on {}
+{}でセッションを作り直しています
+
 Manage Host…
 ホストを管理…
 
@@ -7221,6 +7299,9 @@ Maybe
 
 Measuring the round trip…
 往復時間を測定中…
+
+Measuring {}’s home
+{}のホームを計測中
 
 Media errors
 メディアエラー
@@ -7507,6 +7588,9 @@ Mouse speed
 Move
 移動
 
+Move Account
+アカウントを移動
+
 Move All
 すべて移動
 
@@ -7591,6 +7675,9 @@ Move the tile's edge right
 Move the tile's edge up
 タイルの端を上へ移動
 
+Move to Another Host…
+別のホストに移動…
+
 Move to Archive
 アーカイブに移動
 
@@ -7609,6 +7696,18 @@ Move to the scratchpad
 Move to {}
 {}に移動
 
+Move undone
+移動を元に戻しました
+
+Move {} to another host
+{}を別のホストに移動
+
+Move {} to {}
+{}を{}に移動
+
+Moved to {}
+{}に移動しました
+
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, choose Sign In Again.
 {0}に移動しました。このサインインは現在そのToken Poolが保持しています。{1}でもこのアカウントを使うには、「再サインイン」を選んでください。
 
@@ -7621,11 +7720,17 @@ Moved “{}” to the Archive.
 Move…
 移動…
 
+Moving Rex over
+Rexを移動中
+
 Moving {} to the Trash
 {}をゴミ箱に移動中
 
 Moving {} to the Trash…
 {}をゴミ箱に移動中…
+
+Moving {} to {}…
+{}を{}に移動中…
 
 Multiplex local & remote SSH/Tailscale workspaces with Ghostty VT, splits, floating layers, and live AI agent monitoring.
 Ghostty VT、画面分割、フローティングレイヤー、AIエージェントのリアルタイム監視を備えた、ローカルおよびリモートSSH/Tailscaleワークスペースのマルチプレクサー。
@@ -7719,6 +7824,15 @@ Needs the typing helper
 
 Needs updating
 アップデートが必要
+
+Needs {} with room to spare · {} free on {}
+余裕を含めて{0}必要 · {2}の空き{1}
+
+Needs {} with room to spare; only {} free on {}.
+余裕を含めて{0}必要ですが、{2}の空きは{1}しかありません。
+
+Needs {} with room to spare; {} free. Without /var/tmp it fits.
+余裕を含めて{}必要で、空きは{}です。/var/tmpを除けば収まります。
 
 Neither kind of Rex server is in use on {}. Start one of them:
 {}ではどちらのRexサーバーも動いていません。いずれかを起動してください：
@@ -8005,6 +8119,9 @@ No Receivers Paired
 No Reminders
 リマインダーなし
 
+No Rex sessions.
+Rexのセッションはありません。
+
 No SSH hosts yet
 SSHホストはまだありません
 
@@ -8133,6 +8250,9 @@ Telegramに「{}」というユーザーはいません。
 
 No open files.
 開いているファイルはありません。
+
+No other host to move to
+移動先のホストがありません
 
 No phone found yet.
 電話はまだ見つかっていません。
@@ -8314,6 +8434,9 @@ Not applied.
 Not applied: an administrator's password is needed.
 適用には管理者のパスワードが必要です。
 
+Not at their prompts in time, so the move’s message isn’t typed in: {}.
+時間内にプロンプトに戻らなかったため、移動のメッセージは入力されません：{}。
+
 Not backed up yet
 まだバックアップされていません
 
@@ -8359,11 +8482,17 @@ Not connected: only public repositories’ pull requests show.
 Not connected: {}.
 未接続：{}。
 
+Not copied from /var/tmp: {}.
+/var/tmpからコピーしなかったもの：{}。
+
 Not enough touches to learn from
 学習に必要なタッチ数が足りません
 
 Not everything could be put back in the Trash.
 すべてをゴミ箱に戻すことはできませんでした。
+
+Not everything of the move’s was tidied away: {}
+移動の後片付けが一部終わりませんでした：{}
 
 Not fixed with the others: it has its own button.
 ほかとは一括設定されません。専用のボタンから設定します。
@@ -8512,6 +8641,9 @@ Nothing found
 Nothing found by that name or address.
 その名前や住所に一致する場所がありません。
 
+Nothing has changed yet.
+まだ何も変更されていません。
+
 Nothing in the history yet.
 履歴はまだありません。
 
@@ -8533,6 +8665,9 @@ Nothing new
 Nothing new to learn
 新しく学習する内容はありません
 
+Nothing of yours on {} was deleted.
+{}のあなたのものは何も削除されていません。
+
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 「{}」にはこのコンピューターへの権限が付与されていません。許可するには「環境設定 ▸ Olo Rex Client」を開いてください。
 
@@ -8544,6 +8679,12 @@ Nothing on {} is known until it connects.
 
 Nothing on {} is known until it’s connected.
 接続するまで{}の状態は分かりません。
+
+Nothing on {} was stopped. Try Again goes on with the copy.
+{}では何も停止していません。「再試行」でコピーを続けます。
+
+Nothing on {} was stopped; it keeps working. Close leaves the part already copied on {}; nothing else there changes.
+{}では何も停止しておらず、そのまま動いています。「閉じる」を選ぶと、コピー済みの部分は{}に残り、ほかは何も変わりません。
 
 Nothing read yet
 まだ読み込んでいません
@@ -9012,6 +9153,9 @@ On {}
 
 On {} now: {}. Moving a setting makes it Custom {}; Power Modes says what each mode puts it on.
 現在のモードは{}：{}。設定を変えるとカスタム{}になります。モード別の設定は「電源モード」で確認できます。
+
+On {}, everything is stopped; its files are still there.
+{}ではすべて停止しています。ファイルはそのまま残っています。
 
 On “{}”: Settings ▸ Bluetooth ▸ tap ⓘ beside this computer, and turn these on. They can take a minute or two to appear there; leaving that page and opening it again shows them sooner. (If this computer is listed twice, look in both.)
 「{}」で「設定」▸「Bluetooth」を開き、このコンピューターの横のⓘをタップして有効にしてください。表示まで1～2分かかる場合があります。ページを開き直すと早く表示されます。同じコンピューターが2件ある場合は両方を確認してください。
@@ -10072,6 +10216,9 @@ Put the computer to sleep after:
 Puts what you choose from a backup in place of what's here; the rest stays as it is. What you have now is saved first.
 選んだ項目だけをバックアップの内容に置き換えます。現在の内容は先に保存します。
 
+Putting Olo’s helper on both hosts
+両方のホストにOloのヘルパーを配置中
+
 Putting it in place
 配置中
 
@@ -10242,6 +10389,9 @@ Reading this computer’s accounts…
 
 Reading your logins in Passwords…
 Passwordsのログイン情報を読み込み中…
+
+Reading {}’s sessions
+{}のセッションを読み取り中
 
 Reading…
 読み込み中…
@@ -10957,6 +11107,9 @@ Running, started again once
 Running, started again {n} times
 other: 実行中（{n}回再起動）
 
+Runs again:
+再実行：
+
 Runs on
 実行先
 
@@ -11518,6 +11671,9 @@ Setting up needs root. Nothing on {} is changed yet.
 Setting up the backups in {}’s Google Drive…
 {}のGoogle Driveにバックアップを設定中…
 
+Setting up your home on {}
+{}にホームを準備中
+
 Setting up your {} takes your password and two touches of the key:
 {}の設定には、パスワードの入力とキーへの2回のタッチが必要です：
 
@@ -11983,6 +12139,9 @@ Sol 6.1
 Some accounts connected weren’t allowed Google Drive: sign in again there, and allow it.
 接続済みの一部のアカウントでGoogle Driveが許可されていません。対象のアカウントで再サインインし、アクセスを許可してください。
 
+Some files couldn’t be labelled for SELinux: {}
+一部のファイルにSELinuxのラベルを付けられませんでした：{}
+
 Some items are left out…
 一部の項目を除外しています…
 
@@ -12142,8 +12301,14 @@ Starting Up
 Starting over…
 やり直しています…
 
+Starting the agents on {}
+{}でエージェントを起動中
+
 Starting the agent…
 エージェントを起動中…
+
+Starting {} again and putting {} back
+{}を再起動し、{}を元に戻しています
 
 Starting…
 起動中…
@@ -12199,8 +12364,14 @@ Steady snow
 Step 1 is done. Try Again carries on from step 2.
 ステップ1は完了しています。「再試行」でステップ2から続行します。
 
+Step {} of 4
+手順 {} / 4
+
 Step {} of {}
 手順 {} / {}
+
+Step {} of {} · {} of {} changed files copied
+手順 {} / {} · 変更されたファイル {} / {} をコピー済み
 
 Steps 1 to {} are done. Try Again carries on from step {}.
 ステップ1〜{}は完了しています。「再試行」でステップ{}から続行します。
@@ -12273,6 +12444,9 @@ Stopped: what was restored so far is there.
 
 Stopping after this step…
 この手順の後に停止します…
+
+Stopping everything on {}
+{}のすべてを停止中
 
 Stopping the backup
 バックアップを停止中
@@ -12766,6 +12940,9 @@ The New Build
 The Rex server isn’t connected.
 Rexサーバーに接続していません。
 
+The SSH keys that sign in to {} will sign in to {} too.
+{}にサインインするSSH鍵で、{}にもサインインできるようになります。
+
 The Theme’s Own
 テーマの標準
 
@@ -13096,6 +13273,12 @@ The most powerful (the processor)
 The most powerful ({})
 最も高性能（{}）
 
+The move didn’t finish, and {} is stopped
+移動は完了せず、{}は停止しています
+
+The move was given up
+移動を中止しました
+
 The network couldn't be asked for receivers.
 ネットワーク上の受信機を検索できませんでした。
 
@@ -13116,6 +13299,9 @@ The next backup sends again what it can.
 
 The next hours, each its sky and temperature, with the chance of rain or the cloud.
 今後数時間の空模様と気温、降水確率または雲量。
+
+The old host stopped answering
+移動元のホストが応答しなくなりました
 
 The one it started on
 起動時のもの
@@ -13399,11 +13585,23 @@ There’s no infrared camera.
 These apps may have these items whenever they ask. Take one back and the app is asked again the next time.
 これらのアプリは一覧の項目にいつでもアクセスできます。許可を取り消すと、次回の要求時に再び確認します。
 
+These didn’t start on {}: {}.
+{}で起動しなかったもの：{}。
+
+These don’t start on {} (built for another machine?): {}. Set Up This Host’s Account installs them again.
+{}で起動しないもの（別のマシン向けのビルド？）：{}。「このホストのアカウントを設定」で入れ直せます。
+
 These need Bluetooth to listen for the AirPods: Olo Doctor can turn that on.
 これらの機能にはBluetoothでAirPodsを検出する設定が必要です。Olo Doctorで有効にできます。
 
+These still name the old home, left as they are: {}.
+古いホームを指したままのもの（そのままにしています）：{}。
+
 These take effect at once:
 すぐに反映:
+
+They’re sent in parallel streams once counted.
+数え終わると、並列のストリームで送信します。
 
 ThinkPad
 ThinkPad
@@ -13510,11 +13708,11 @@ This host isn’t reached over SSH.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 このホストにはSSHで接続していないため、ここからアカウントの状態確認や変更はできません。
 
-This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
-このホストの olo-armadad は古く、ファイルを受け付けません。ファイルを貼り付けるには更新してください（Hosts…、Update…）。
-
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 このホストは連続した範囲のアクションしか書き出せません。隣り合うアクションを選択するか、絞り込んだ一部を書き出すにはホストの Olo をアップデートしてください。
+
+This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
+このホストの olo-armadad は古く、ファイルを受け付けません。ファイルを貼り付けるには更新してください（Hosts…、Update…）。
 
 This is the recommended profile for this touchpad.
 このタッチパッドに推奨されるプロファイルです。
@@ -13609,6 +13807,9 @@ Tidying goes on by itself once it’s back, from where it got to.
 Tidying old backups
 古いバックアップを整理中
 
+Tidying up
+後片付け中
+
 Tidying: letting go of old snapshots
 整理中：古いスナップショットを削除しています
 
@@ -13671,6 +13872,9 @@ Title only
 
 Title:
 タイトル:
+
+To
+宛先
 
 To Do
 未着手
@@ -13948,6 +14152,9 @@ Trusting the key…
 Try Again
 再試行
 
+Try Again goes on from where it left off. Undo Move starts {} again and puts {} back as it was.
+「再試行」で止まったところから続けます。「移動を元に戻す」で{}を再起動し、{}を元の状態に戻します。
+
 Try It…
 試す…
 
@@ -14116,6 +14323,9 @@ Typed to a coding agent once its turn is over and its pane has been quiet that l
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 エージェントのターンが終わり、ペインが2分間静かになったときに、ペインのコーディングエージェントに入力されます（最大で1時間に1回）。「エージェント」メニュー、またはペインやタブのメニューでオンにします。
 
+Typed, not run:
+入力済み、未実行：
+
 Typically
 通常
 
@@ -14164,6 +14374,9 @@ Underline
 Undo
 元に戻す
 
+Undo Move
+移動を元に戻す
+
 Undo Transaction {}
 トランザクション{}を取り消す
 
@@ -14178,6 +14391,9 @@ Undo window arrangement
 
 Undo {}
 {}を元に戻す
+
+Undoing the move…
+移動を元に戻しています…
 
 Undo…
 元に戻す…
@@ -14259,6 +14475,9 @@ Unsafe shutdowns
 
 Until Turned Off
 オフにするまで
+
+Until this finishes, {} stays stopped.
+これが終わるまで、{}は停止したままです。
 
 Until:
 終了:
@@ -15271,6 +15490,12 @@ Yesterday
 Yesterday {}
 昨日 {}
 
+You can keep using {} meanwhile.
+その間も{}は使い続けられます。
+
+You can keep using {} while your files are copied. Then it stops for good, after a last copy of what changed; its files are kept.
+ファイルのコピー中も{}は使い続けられます。その後、変更分を最後にコピーしてから完全に停止します。ファイルは残ります。
+
 You don't have permission to see inside this folder.
 このフォルダーの中身を見る権限がありません。
 
@@ -15334,6 +15559,12 @@ Your home folder
 Your home folder is backed up every hour, leaving out what can be downloaded or built again. Once it’s set up, you can change any of it.
 ホームフォルダーを1時間ごとにバックアップします。再ダウンロードや再ビルドができるものは除きます。設定は後から変更できます。
 
+Your home moves from {} to {}: the paths your agents and tools keep are made the new home’s.
+ホームは{}から{}に移ります。エージェントやツールが保持するパスは新しいホームのものに書き換えられます。
+
+Your home, your agents’ settings, sign-ins and Rex sessions go straight from {} to the host you choose, not through this computer.
+ホーム、エージェントの設定、サインイン、Rexのセッションは、このコンピューターを経由せず{}から選んだホストへ直接送られます。
+
 Your key agent is asking you about this sign-in.
 鍵エージェントがこのサインインの確認を求めています。
 
@@ -15351,6 +15582,9 @@ Tailscale上の他のデバイスからこれらのセッションに接続で�
 
 Your own files and folders
 自分のファイルとフォルダー
+
+Your own files on {} are back as they were; what was copied stays there.
+{}にあったあなたのファイルは元に戻りました。コピーされたものはそこに残ります。
 
 Your own:
 カスタム:
@@ -15381,6 +15615,9 @@ Your phone’s calls, messages and one-time codes.
 
 Your repositories
 リポジトリ
+
+Your services, timers, crontab and the Rex server on {} are running again.
+{}のサービス、タイマー、crontab、Rexサーバーが再び動いています。
 
 Your settings as they were are in “{}”.
 以前の設定は「{}」に保存しました。
@@ -15543,6 +15780,9 @@ and takes {} more disk space.
 
 and the {n} items in it
 other: および中の{n}件
+
+and {n} more panes
+other: ほか{n}個のペイン
 
 and {} more
 ほか{}件
@@ -16507,6 +16747,9 @@ other: {n}個のアカウントを更新しました。
 {n} agent screens are running. Click to watch them.
 other: エージェント画面が{n}個動作中です。クリックすると様子を見られます。
 
+{n} agents carried on where they left off.
+other: {n}個のエージェントが中断したところから再開しました。
+
 {n} agents need you: an approval, a question or a sign-in
 other: {n}個のエージェントがあなたを待っています：承認、質問、またはサインイン
 
@@ -16617,6 +16860,9 @@ other: 期限超過 {n} 件
 
 {n} packs as sent, by their checksums
 other: {n}個のパックが送信時のチェックサムと一致
+
+{n} panes
+other: {n}個のペイン
 
 {n} pinned
 other: 固定{n}件
@@ -16783,6 +17029,9 @@ other: {n}個はすでにありました。
 {} Replace with the version backed up {}, or keep both (the restored one named with its time)?
 {} {}にバックアップした版に置き換えますか？ 両方残す場合、復元する方の名前に時刻を付けます。
 
+{} SSH keys for {} now sign in to {} too.
+{1}用のSSH鍵{0}個で{2}にもサインインできるようになりました。
+
 {} Settings…
 {}の設定…
 
@@ -16884,6 +17133,12 @@ other: {n}個はすでにありました。
 
 {} couldn't be found: {}
 {}が見つかりません：{}
+
+{} couldn’t all be put back: {}
+{}を完全には元に戻せませんでした：{}
+
+{} couldn’t all be started again: {}
+{}を完全には再起動できませんでした：{}
 
 {} couldn’t be cloned: {}
 {}をクローンできませんでした：{}
@@ -17029,6 +17284,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} in {}
 {1}、合計{0}
 
+{} in {} files
+{}（{}個のファイル）
+
 {} in {} s
 {}（所要時間{}秒）
 
@@ -17095,6 +17353,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} is signed out of the Token Pool: sign in to it again ({}).
 {}はToken Poolからサインアウトしています：もう一度サインインしてください（「{}」）。
 
+{} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
+{}は停止していますが、ファイルはすべて残っています。「再試行」で続きから進め、「戻す」で{}を元の状態で再起動します。
+
 {} is there already.
 {}はすでにあります。
 
@@ -17128,6 +17389,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} is working: it gets this after its current turn.
 {} は作業中です。現在のターンの後に受け取ります。
 
+{} is {}, {} is {}: programs built for one don’t run on the other.
+{}は{}、{}は{}です。一方向けのプログラムはもう一方では動きません。
+
 {} isn't paired with.
 {}とはペアリングされていません。
 
@@ -17140,14 +17404,14 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} isn’t at its prompt yet: this is given to it there.
 {}はまだプロンプトにいません。そこでこれが渡されます。
 
-{} isn’t running: start it to paste files into it.
-{} は実行されていません。ファイルを貼り付けるには起動してください。
-
 {} isn’t given it again after this.
 今後{}には渡されません。
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} はこのホストにインストールされていません。{} の起動に必要です：そのホストにインストールしてください。
+
+{} isn’t running: start it to paste files into it.
+{} は実行されていません。ファイルを貼り付けるには起動してください。
 
 {} isn’t running: this waits in its inbox for its next start.
 {} は動いていません。次に起動するまで受信箱で待ちます。
@@ -17275,6 +17539,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} of {} connections
 接続 {} / {}
 
+{} of {} files
+{} / {} ファイル
+
 {} of {} free
 空き {} / {}
 
@@ -17376,6 +17643,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} sent “{}”
 {} が「{}」を送りました
+
+{} sessions with {} are back on {}.
+{}個のセッション（{}）が{}に戻りました。
 
 {} shared with this screen
 この画面と{}件共有中
@@ -17587,6 +17857,9 @@ RAMの{}%
 {}, all disks
 {}、すべてのディスク
 
+{}, and {} is stopped
+{}。{}は停止しています
+
 {}, in place of its code
 {}（コードの代わりに表示）
 
@@ -17607,6 +17880,15 @@ SSH経由で{}
 
 {}, over Tailscale
 Tailscale経由で{}
+
+{}, resumed
+{}、再開
+
+{}, resumed (a guess at which conversation)
+{}、再開（会話は推測）
+
+{}, started again
+{}、再起動
 
 {}, until {}
 {}、{}まで

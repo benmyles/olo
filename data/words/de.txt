@@ -105,6 +105,9 @@ other: +{n} weitere
 1 session
 1 Sitzung
 
+1 session with {} is back on {}.
+1 Sitzung ({}) ist wieder auf {}.
+
 1 time
 1-mal
 
@@ -402,6 +405,9 @@ Ein Finger auf dem Fingerabdrucksensor kann Ihr Passwort ersetzen. Für {} gespe
 A frame dropped in the last minute
 Ein Frame fiel in der letzten Minute aus
 
+A host isn’t reached
+Ein Host ist nicht erreichbar
+
 A host isn’t reached over SSH.
 Ein Host wird nicht über SSH erreicht.
 
@@ -428,6 +434,9 @@ Ein Spiegelserver ist fehlgeschlagen ({}): {}
 
 A month
 Ein Monat
+
+A move needs Olo’s helper on both hosts, built for their machines.
+Ein Umzug braucht das Hilfsprogramm von Olo auf beiden Hosts, gebaut für deren Rechner.
 
 A name can't have a slash, start with a dot or a dash, or end in .lock.
 Ein Name darf keinen Schrägstrich enthalten, nicht mit einem Punkt oder Bindestrich beginnen und nicht auf .lock enden.
@@ -464,6 +473,9 @@ Eine Raste scrollt in Chrome und anderen Programmen so weit wie in Olos Apps.
 
 A palm, ignored ({} so far)
 Eine Handfläche, ignoriert ({} bisher)
+
+A pane
+Ein Bereich
 
 A path: /…, ~/… or a name here
 Ein Pfad: /…, ~/… oder ein Name hier
@@ -509,6 +521,9 @@ Ein Skript von {} ist fehlgeschlagen (Code {}).
 
 A setting comes before any [repository].
 Eine Einstellung steht vor jedem [Repository].
+
+A shell, in its folder
+Eine Shell in ihrem Ordner
 
 A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s page in Hosts says whether it has it.
 Ein kleines Programm von Olo, das Olo Rex Client auf jeden Host bringt, sendet dort, was Sie tippen, in der richtigen Reihenfolge und sofort. Die Seite des Hosts unter „Hosts“ zeigt, ob er es hat.
@@ -581,6 +596,17 @@ About Olo
 
 About Olo Desktop
 Über Olo Desktop
+
+About a minute left
+Noch etwa eine Minute
+
+About {n} hours left
+one: Noch etwa {n} Stunde
+other: Noch etwa {n} Stunden
+
+About {n} minutes left
+one: Noch etwa {n} Minute
+other: Noch etwa {n} Minuten
 
 About {}
 Über {}
@@ -759,6 +785,9 @@ Morgen um 12 Uhr Mittagessen eintragen
 Add one in Olo Rex Client or in Preferences ▸ Olo Rex Client.
 Fügen Sie einen in Olo Rex Client oder unter Einstellungen ▸ Olo Rex Client hinzu.
 
+Add the host you want to move to and connect to it, then come back.
+Fügen Sie den Host hinzu, auf den Sie umziehen möchten, verbinden Sie sich damit und kommen Sie dann zurück.
+
 Add the one-time code this page shows to your login {}?
 Den Einmalcode, den diese Seite zeigt, zu Ihrer Anmeldung {} hinzufügen?
 
@@ -829,6 +858,9 @@ other: Nach {n} Minuten
 After {n} seconds
 one: Nach {n} Sekunde
 other: Nach {n} Sekunden
+
+Afterwards, {} is stopped; its files stay where they are.
+Danach ist {} gestoppt; seine Dateien bleiben, wo sie sind.
 
 Again
 Wiederholen
@@ -1048,6 +1080,18 @@ Oben am Fenster entlang
 
 Already saved as “{}”.
 Bereits gespeichert als „{}“.
+
+Also copy your folder in /var/tmp ({})
+Auch Ihren Ordner in /var/tmp kopieren ({})
+
+Also copy your folders in /var/tmp (you have none)
+Auch Ihre Ordner in /var/tmp kopieren (Sie haben keine)
+
+Also copy your {} folders in /var/tmp ({})
+Auch Ihre {} Ordner in /var/tmp kopieren ({})
+
+Also copy ~/.cache (rebuilt as it’s used)
+Auch ~/.cache kopieren (wird bei Bedarf neu aufgebaut)
 
 Also for subagents watched by a minder
 Auch für Unteragenten mit Minder
@@ -1986,6 +2030,15 @@ Steigert die Leistung bei Bedarf und senkt sie zwischen Aufgaben.
 Boosted {} dB (suggested)
 Um {} dB angehoben (empfohlen)
 
+Both hosts must be connected in Olo Rex Client to move an account.
+Um ein Konto zu verschieben, müssen beide Hosts in Olo Rex Client verbunden sein.
+
+Both hosts must be in Olo Rex Client to go back.
+Um zurückzugehen, müssen beide Hosts in Olo Rex Client sein.
+
+Both hosts must be in Olo Rex Client to move an account.
+Um ein Konto zu verschieben, müssen beide Hosts in Olo Rex Client sein.
+
 Bottom Half
 Untere Hälfte
 
@@ -2234,6 +2287,9 @@ Kann nicht wie zuvor wiederhergestellt werden: {} und {} weitere.
 
 Can’t come back as it was: {}.
 Kann nicht wie zuvor wiederhergestellt werden: {}.
+
+Can’t move {} to {}
+{} kann nicht nach {} verschoben werden
 
 Can’t reach {}
 {} ist nicht erreichbar
@@ -3146,6 +3202,12 @@ Sitzungen werden kopiert …
 Copying the items in {} from 1Password. If 1Password asks whether to allow Passwords, choose Allow (and unlock it if it is locked).
 Die Einträge in {} werden aus 1Password kopiert. Falls 1Password fragt, ob Passwords zugreifen darf, wählen Sie „Erlauben“ (und entsperren Sie es, falls es gesperrt ist).
 
+Copying what changed since the first copy
+Was sich seit der ersten Kopie geändert hat, wird kopiert
+
+Copying your files to {}…
+Ihre Dateien werden nach {} kopiert …
+
 Copying…
 Wird kopiert …
 
@@ -3388,6 +3450,9 @@ Ausgeschaltete oder abgemeldete Konten mitzählen
 
 Countdown
 Countdown
+
+Counting the files to copy
+Die zu kopierenden Dateien werden gezählt
 
 Counting what there is to back up: {}, {} so far.
 Zu sichernde Daten werden gezählt: {}, bisher {}.
@@ -5641,6 +5706,9 @@ Benutzerordner
 Home Page
 Startseite
 
+Home folder
+Benutzerordner
+
 Host
 Host
 
@@ -6582,6 +6650,9 @@ Größer
 Larger Pointer
 Größerer Zeiger
 
+Largest: {}
+Am größten: {}
+
 Last
 Zuletzt
 
@@ -6963,6 +7034,9 @@ Die Serververwaltung erfordert root. Entsperren Sie Olo Passwords oder fügen Si
 Looking at Bluetooth…
 Bluetooth wird geprüft …
 
+Looking at both hosts
+Beide Hosts werden geprüft
+
 Looking at its disk…
 Sein Datenträger wird angesehen …
 
@@ -6974,6 +7048,9 @@ Es wird nachgesehen, was da ist …
 
 Looking at which processes use it…
 Es wird nachgesehen, welche Prozesse es nutzen …
+
+Looking at {} and {}…
+{} und {} werden geprüft …
 
 Looking at {}…
 {} wird geprüft …
@@ -7185,6 +7262,9 @@ Wird leer neu angelegt
 Making it…
 Wird angelegt …
 
+Making your sessions again on {}
+Ihre Sitzungen werden auf {} neu angelegt
+
 Manage Host…
 Host verwalten …
 
@@ -7253,6 +7333,9 @@ Vielleicht
 
 Measuring the round trip…
 Die Antwortzeit wird gemessen …
+
+Measuring {}’s home
+Der Benutzerordner von {} wird gemessen
 
 Media errors
 Medienfehler
@@ -7539,6 +7622,9 @@ Mausgeschwindigkeit
 Move
 Verschieben
 
+Move Account
+Konto verschieben
+
 Move All
 Alle bewegen
 
@@ -7623,6 +7709,9 @@ Kachelrand nach rechts
 Move the tile's edge up
 Kachelrand nach oben
 
+Move to Another Host…
+Auf anderen Host verschieben …
+
 Move to Archive
 Ins Archiv bewegen
 
@@ -7641,6 +7730,18 @@ In die Ablage legen
 Move to {}
 Nach {} verschieben
 
+Move undone
+Umzug widerrufen
+
+Move {} to another host
+{} auf einen anderen Host verschieben
+
+Move {} to {}
+{} nach {} verschieben
+
+Moved to {}
+Nach {} verschoben
+
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, choose Sign In Again.
 Nach {} verschoben, dessen Token Pool diese Anmeldung jetzt hält. Um das Konto auch auf {} zu nutzen, wähle „Erneut anmelden“.
 
@@ -7653,11 +7754,17 @@ Moved “{}” to the Archive.
 Move…
 Umziehen …
 
+Moving Rex over
+Rex zieht mit um
+
 Moving {} to the Trash
 {} wird in den Papierkorb gelegt
 
 Moving {} to the Trash…
 {} wird in den Papierkorb gelegt …
+
+Moving {} to {}…
+{} wird nach {} verschoben …
 
 Multiplex local & remote SSH/Tailscale workspaces with Ghostty VT, splits, floating layers, and live AI agent monitoring.
 Lokale und entfernte SSH-/Tailscale-Arbeitsbereiche mit Ghostty VT, Teilungen, schwebenden Ebenen und Live-Überwachung von KI-Agenten.
@@ -7751,6 +7858,15 @@ Benötigt die Tipphilfe
 
 Needs updating
 Aktualisierung nötig
+
+Needs {} with room to spare · {} free on {}
+Braucht {} mit Reserve · {} frei auf {}
+
+Needs {} with room to spare; only {} free on {}.
+Braucht {} mit Reserve; nur {} frei auf {}.
+
+Needs {} with room to spare; {} free. Without /var/tmp it fits.
+Braucht {} mit Reserve; {} frei. Ohne /var/tmp passt es.
 
 Neither kind of Rex server is in use on {}. Start one of them:
 Auf {} läuft derzeit keine Art von Rex-Server. Starten Sie eine davon:
@@ -8037,6 +8153,9 @@ Keine Empfänger gekoppelt
 No Reminders
 Keine Erinnerungen
 
+No Rex sessions.
+Keine Rex-Sitzungen.
+
 No SSH hosts yet
 Noch keine SSH-Hosts
 
@@ -8165,6 +8284,9 @@ Niemand bei Telegram heißt {}.
 
 No open files.
 Keine offenen Dateien.
+
+No other host to move to
+Kein anderer Host, auf den verschoben werden kann
 
 No phone found yet.
 Noch kein Telefon gefunden.
@@ -8346,6 +8468,9 @@ Nicht angewendet.
 Not applied: an administrator's password is needed.
 Nicht angewendet: Das Passwort eines Administrators wird benötigt.
 
+Not at their prompts in time, so the move’s message isn’t typed in: {}.
+Nicht rechtzeitig an ihrer Eingabeaufforderung, daher wird die Nachricht zum Umzug nicht eingegeben: {}.
+
 Not backed up yet
 Noch nicht gesichert
 
@@ -8391,11 +8516,17 @@ Nicht verbunden: Nur Pull Requests öffentlicher Repositorys werden gezeigt.
 Not connected: {}.
 Nicht verbunden: {}.
 
+Not copied from /var/tmp: {}.
+Nicht aus /var/tmp kopiert: {}.
+
 Not enough touches to learn from
 Nicht genug Berührungen zum Lernen
 
 Not everything could be put back in the Trash.
 Nicht alles konnte in den Papierkorb zurückgelegt werden.
+
+Not everything of the move’s was tidied away: {}
+Nicht alles vom Umzug wurde aufgeräumt: {}
 
 Not fixed with the others: it has its own button.
 Wird nicht mit den anderen behoben: Hat eine eigene Schaltfläche.
@@ -8544,6 +8675,9 @@ Nichts gefunden
 Nothing found by that name or address.
 Nichts unter diesem Namen oder dieser Adresse gefunden.
 
+Nothing has changed yet.
+Noch hat sich nichts geändert.
+
 Nothing in the history yet.
 Noch nichts im Verlauf.
 
@@ -8565,6 +8699,9 @@ Nichts Neues
 Nothing new to learn
 Nichts Neues zu lernen
 
+Nothing of yours on {} was deleted.
+Nichts von Ihnen auf {} wurde gelöscht.
+
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 Für „{}“ ist auf diesem Computer nichts freigegeben. Freigaben finden Sie unter Einstellungen ▸ Olo Rex Client.
 
@@ -8576,6 +8713,12 @@ Nothing on {} is known until it connects.
 
 Nothing on {} is known until it’s connected.
 Über {} ist nichts bekannt, bis es verbunden ist.
+
+Nothing on {} was stopped. Try Again goes on with the copy.
+Auf {} wurde nichts gestoppt. „Erneut versuchen“ setzt das Kopieren fort.
+
+Nothing on {} was stopped; it keeps working. Close leaves the part already copied on {}; nothing else there changes.
+Auf {} wurde nichts gestoppt; es arbeitet weiter. „Schließen“ lässt den schon kopierten Teil auf {}; sonst ändert sich dort nichts.
 
 Nothing read yet
 Noch nichts gelesen
@@ -9044,6 +9187,9 @@ Auf {}
 
 On {} now: {}. Moving a setting makes it Custom {}; Power Modes says what each mode puts it on.
 Jetzt auf {}: {}. Eine Einstellung zu ändern macht sie Eigene {}; „Energiemodi“ sagt, worauf jeder Modus sie setzt.
+
+On {}, everything is stopped; its files are still there.
+Auf {} ist alles gestoppt; seine Dateien sind noch da.
 
 On “{}”: Settings ▸ Bluetooth ▸ tap ⓘ beside this computer, and turn these on. They can take a minute or two to appear there; leaving that page and opening it again shows them sooner. (If this computer is listed twice, look in both.)
 Auf „{}“: Einstellungen ▸ Bluetooth ▸ tippen Sie auf ⓘ neben diesem Computer und schalten Sie diese ein. Es kann ein, zwei Minuten dauern, bis sie dort erscheinen; die Seite zu verlassen und neu zu öffnen zeigt sie früher. (Steht dieser Computer zweimal da, sehen Sie in beiden nach.)
@@ -10106,6 +10252,9 @@ Ruhezustand nach:
 Puts what you choose from a backup in place of what's here; the rest stays as it is. What you have now is saved first.
 Setzt, was Sie aus einem Backup wählen, an die Stelle dessen, was hier ist; der Rest bleibt, wie er ist. Was Sie jetzt haben, wird zuerst gesichert.
 
+Putting Olo’s helper on both hosts
+Das Hilfsprogramm von Olo kommt auf beide Hosts
+
 Putting it in place
 Einrichten
 
@@ -10276,6 +10425,9 @@ Konten dieses Computers werden gelesen …
 
 Reading your logins in Passwords…
 Ihre Anmeldungen in Passwords werden gelesen …
+
+Reading {}’s sessions
+Die Sitzungen von {} werden gelesen
 
 Reading…
 Wird gelesen …
@@ -10992,6 +11144,9 @@ Running, started again {n} times
 one: Läuft, einmal neu gestartet
 other: Läuft, {n}-mal neu gestartet
 
+Runs again:
+Läuft wieder:
+
 Runs on
 Läuft auf
 
@@ -11554,6 +11709,9 @@ Das Einrichten erfordert root. Auf {} wurde noch nichts geändert.
 Setting up the backups in {}’s Google Drive…
 Die Sicherungen im Google Drive von {} werden eingerichtet …
 
+Setting up your home on {}
+Ihr Benutzerordner wird auf {} eingerichtet
+
 Setting up your {} takes your password and two touches of the key:
 Das Einrichten Ihres {} braucht Ihr Passwort und zwei Berührungen des Schlüssels:
 
@@ -12019,6 +12177,9 @@ Sol 6.1
 Some accounts connected weren’t allowed Google Drive: sign in again there, and allow it.
 Einigen verbundenen Konten wurde Google Drive nicht erlaubt: Melden Sie sich dort erneut an und erlauben Sie es.
 
+Some files couldn’t be labelled for SELinux: {}
+Einige Dateien konnten nicht für SELinux gekennzeichnet werden: {}
+
 Some items are left out…
 Einige Einträge fehlen …
 
@@ -12180,8 +12341,14 @@ Beim Start
 Starting over…
 Fängt neu an …
 
+Starting the agents on {}
+Die Agenten auf {} werden gestartet
+
 Starting the agent…
 Der Agent wird gestartet …
+
+Starting {} again and putting {} back
+{} wird neu gestartet und {} wiederhergestellt
 
 Starting…
 Wird gestartet …
@@ -12237,8 +12404,14 @@ Anhaltender Schneefall
 Step 1 is done. Try Again carries on from step 2.
 Schritt 1 ist erledigt. „Erneut versuchen“ macht ab Schritt 2 weiter.
 
+Step {} of 4
+Schritt {} von 4
+
 Step {} of {}
 Schritt {} von {}
+
+Step {} of {} · {} of {} changed files copied
+Schritt {} von {} · {} von {} geänderten Dateien kopiert
 
 Steps 1 to {} are done. Try Again carries on from step {}.
 Schritte 1 bis {} sind erledigt. „Erneut versuchen“ macht ab Schritt {} weiter.
@@ -12311,6 +12484,9 @@ Angehalten: Was bisher wiederhergestellt wurde, ist da.
 
 Stopping after this step…
 Stoppt nach diesem Schritt …
+
+Stopping everything on {}
+Alles auf {} wird gestoppt
 
 Stopping the backup
 Sicherung wird angehalten
@@ -12804,6 +12980,9 @@ Der neue Build
 The Rex server isn’t connected.
 Der Rex-Server ist nicht verbunden.
 
+The SSH keys that sign in to {} will sign in to {} too.
+Die SSH-Schlüssel, die sich an {} anmelden, melden sich dann auch an {} an.
+
 The Theme’s Own
 Wie im Thema
 
@@ -13134,6 +13313,12 @@ Die leistungsstärkste (der Prozessor)
 The most powerful ({})
 Die leistungsstärkste ({})
 
+The move didn’t finish, and {} is stopped
+Der Umzug wurde nicht abgeschlossen, und {} ist gestoppt
+
+The move was given up
+Der Umzug wurde abgebrochen
+
 The network couldn't be asked for receivers.
 Das Netzwerk konnte nicht nach Empfängern gefragt werden.
 
@@ -13154,6 +13339,9 @@ Die nächste Sicherung sendet erneut, was sie kann.
 
 The next hours, each its sky and temperature, with the chance of rain or the cloud.
 Die nächsten Stunden, jede mit Himmel und Temperatur, dazu Regenwahrscheinlichkeit oder Bewölkung.
+
+The old host stopped answering
+Der alte Host antwortet nicht mehr
 
 The one it started on
 Der, auf dem es gestartet ist
@@ -13437,11 +13625,23 @@ Es gibt keine Infrarotkamera.
 These apps may have these items whenever they ask. Take one back and the app is asked again the next time.
 Diese Apps dürfen diese Einträge haben, wann immer sie fragen. Nehmen Sie eine zurück, wird die App beim nächsten Mal wieder gefragt.
 
+These didn’t start on {}: {}.
+Diese sind auf {} nicht gestartet: {}.
+
+These don’t start on {} (built for another machine?): {}. Set Up This Host’s Account installs them again.
+Diese starten auf {} nicht (für einen anderen Rechner gebaut?): {}. „Konto dieses Hosts einrichten“ installiert sie neu.
+
 These need Bluetooth to listen for the AirPods: Olo Doctor can turn that on.
 Diese brauchen Bluetooth, um auf die AirPods zu hören: Olo Doctor kann das einschalten.
 
+These still name the old home, left as they are: {}.
+Diese nennen noch den alten Benutzerordner und bleiben, wie sie sind: {}.
+
 These take effect at once:
 Wirkt sofort:
+
+They’re sent in parallel streams once counted.
+Nach dem Zählen werden sie in parallelen Strömen gesendet.
 
 ThinkPad
 ThinkPad
@@ -13548,11 +13748,11 @@ Dieser Host ist nicht über SSH erreichbar.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 Dieser Host ist nicht über SSH erreichbar: Sein Konto kann von hier aus weder abgefragt noch geändert werden.
 
-This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
-Das olo-armadad dieses Hosts ist älter und nimmt keine Dateien an: Aktualisieren Sie es (Hosts…, Update…), um Dateien einzufügen.
-
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 Dieser Host kann nur einen zusammenhängenden Bereich von Aktionen exportieren. Wählen Sie benachbarte Aktionen aus, oder aktualisieren Sie Olo auf dem Host, um eine gefilterte Auswahl zu exportieren.
+
+This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
+Das olo-armadad dieses Hosts ist älter und nimmt keine Dateien an: Aktualisieren Sie es (Hosts…, Update…), um Dateien einzufügen.
 
 This is the recommended profile for this touchpad.
 Dies ist das empfohlene Profil für dieses Touchpad.
@@ -13647,6 +13847,9 @@ Das Aufräumen geht von selbst weiter, sobald es wieder da ist, dort, wo es war.
 Tidying old backups
 Räumt Sicherungen auf
 
+Tidying up
+Aufräumen
+
 Tidying: letting go of old snapshots
 Aufräumen: alte Schnappschüsse werden freigegeben
 
@@ -13709,6 +13912,9 @@ Nur Titel
 
 Title:
 Titel:
+
+To
+An
 
 To Do
 Offen
@@ -13986,6 +14192,9 @@ Dem Schlüssel wird vertraut …
 Try Again
 Erneut versuchen
 
+Try Again goes on from where it left off. Undo Move starts {} again and puts {} back as it was.
+„Erneut versuchen“ macht dort weiter, wo es aufgehört hat. „Verschieben widerrufen“ startet {} neu und stellt {} wieder her, wie es war.
+
 Try It…
 Ausprobieren …
 
@@ -14154,6 +14363,9 @@ Wird einem Coding-Agenten eingegeben, sobald sein Zug beendet ist und sein Berei
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 Wird dem Coding-Agenten in einem Bereich getippt, sobald sein Zug vorbei ist und der Bereich zwei Minuten still war, höchstens einmal pro Stunde. Eingeschaltet im Menü „Agenten“ oder im Menü eines Bereichs oder Tabs.
 
+Typed, not run:
+Eingegeben, nicht ausgeführt:
+
 Typically
 Üblich
 
@@ -14202,6 +14414,9 @@ Unterstrichen
 Undo
 Widerrufen
 
+Undo Move
+Verschieben widerrufen
+
 Undo Transaction {}
 Transaktion {} widerrufen
 
@@ -14216,6 +14431,9 @@ Fensteranordnung widerrufen
 
 Undo {}
 {} widerrufen
+
+Undoing the move…
+Der Umzug wird widerrufen …
 
 Undo…
 Widerrufen …
@@ -14297,6 +14515,9 @@ Unsichere Abschaltungen
 
 Until Turned Off
 Bis zum Ausschalten
+
+Until this finishes, {} stays stopped.
+Bis dies abgeschlossen ist, bleibt {} gestoppt.
 
 Until:
 Bis:
@@ -15309,6 +15530,12 @@ Gestern
 Yesterday {}
 Gestern {}
 
+You can keep using {} meanwhile.
+Sie können {} währenddessen weiter benutzen.
+
+You can keep using {} while your files are copied. Then it stops for good, after a last copy of what changed; its files are kept.
+Sie können {} weiter benutzen, während Ihre Dateien kopiert werden. Danach wird es endgültig gestoppt, nach einer letzten Kopie dessen, was sich geändert hat; seine Dateien bleiben erhalten.
+
 You don't have permission to see inside this folder.
 Sie dürfen nicht in diesen Ordner sehen.
 
@@ -15372,6 +15599,12 @@ Ihr Benutzerordner
 Your home folder is backed up every hour, leaving out what can be downloaded or built again. Once it’s set up, you can change any of it.
 Ihr Benutzerordner wird stündlich gesichert, ohne das, was sich erneut laden oder erstellen lässt. Sobald es eingerichtet ist, können Sie davon ändern, was Sie wollen.
 
+Your home moves from {} to {}: the paths your agents and tools keep are made the new home’s.
+Ihr Benutzerordner zieht von {} nach {} um: Die Pfade, die Ihre Agenten und Werkzeuge speichern, zeigen dann auf den neuen.
+
+Your home, your agents’ settings, sign-ins and Rex sessions go straight from {} to the host you choose, not through this computer.
+Ihr Benutzerordner, die Einstellungen Ihrer Agenten, Anmeldungen und Rex-Sitzungen gehen direkt von {} zum gewählten Host, nicht über diesen Computer.
+
 Your key agent is asking you about this sign-in.
 Ihr Schlüsselagent fragt Sie zu dieser Anmeldung.
 
@@ -15389,6 +15622,9 @@ Ihre anderen Geräte in Tailscale können diese Sitzungen erreichen.
 
 Your own files and folders
 Ihre eigenen Dateien und Ordner
+
+Your own files on {} are back as they were; what was copied stays there.
+Ihre eigenen Dateien auf {} sind wieder wie vorher; was kopiert wurde, bleibt dort.
 
 Your own:
 Eigene:
@@ -15419,6 +15655,9 @@ Anrufe, Nachrichten und Einmalcodes Ihres Telefons.
 
 Your repositories
 Ihre Repositorys
+
+Your services, timers, crontab and the Rex server on {} are running again.
+Ihre Dienste, Timer, Crontab und der Rex-Server auf {} laufen wieder.
 
 Your settings as they were are in “{}”.
 Ihre bisherigen Einstellungen sind in „{}“.
@@ -15584,6 +15823,10 @@ und belegt {} mehr Speicherplatz.
 and the {n} items in it
 one: und sein Eintrag
 other: und seine {n} Einträge
+
+and {n} more panes
+one: und {n} weiterer Bereich
+other: und {n} weitere Bereiche
 
 and {} more
 und {} weitere
@@ -16574,6 +16817,10 @@ other: {n} Konten aktualisiert.
 one: Ein Agenten-Bildschirm läuft. Klicken, um ihn anzusehen.
 other: {n} Agenten-Bildschirme laufen. Klicken, um sie anzusehen.
 
+{n} agents carried on where they left off.
+one: {n} Agent hat dort weitergemacht, wo er aufgehört hatte.
+other: {n} Agenten haben dort weitergemacht, wo sie aufgehört hatten.
+
 {n} agents need you: an approval, a question or a sign-in
 one: {n} Agent braucht Sie: eine Freigabe, eine Frage oder eine Anmeldung
 other: {n} Agenten brauchen Sie: eine Freigabe, eine Frage oder eine Anmeldung
@@ -16721,6 +16968,10 @@ other: {n} überfällig
 {n} packs as sent, by their checksums
 one: {n} Paket wie gesendet, anhand seiner Prüfsummen
 other: {n} Pakete wie gesendet, anhand ihrer Prüfsummen
+
+{n} panes
+one: {n} Bereich
+other: {n} Bereiche
 
 {n} pinned
 one: {n} angeheftet
@@ -16914,6 +17165,9 @@ Einstellungen für {} …
 {} Replace with the version backed up {}, or keep both (the restored one named with its time)?
 {} Durch die {} gesicherte Version ersetzen oder beide behalten (die wiederhergestellte mit ihrer Zeit benannt)?
 
+{} SSH keys for {} now sign in to {} too.
+{} SSH-Schlüssel für {} melden sich jetzt auch an {} an.
+
 {} Settings…
 Einstellungen für {} …
 
@@ -17015,6 +17269,12 @@ höchstens {} cd/m², {} über den ganzen Bildschirm
 
 {} couldn't be found: {}
 {} wurde nicht gefunden: {}
+
+{} couldn’t all be put back: {}
+{} konnte nicht ganz wiederhergestellt werden: {}
+
+{} couldn’t all be started again: {}
+{} konnte nicht ganz neu gestartet werden: {}
 
 {} couldn’t be cloned: {}
 {} konnte nicht geklont werden: {}
@@ -17160,6 +17420,9 @@ vor {} Stunden
 {} in {}
 {} in {}
 
+{} in {} files
+{} in {} Dateien
+
 {} in {} s
 {} in {} s
 
@@ -17226,6 +17489,9 @@ vor {} Stunden
 {} is signed out of the Token Pool: sign in to it again ({}).
 {} ist vom Token Pool abgemeldet: Melden Sie es erneut an („{}“).
 
+{} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
+{} ist gestoppt, seine Dateien sind alle noch da. „Erneut versuchen“ macht dort weiter, wo es war; „Zurück“ startet {} wieder, wie es war.
+
 {} is there already.
 {} gibt es bereits.
 
@@ -17259,6 +17525,9 @@ vor {} Stunden
 {} is working: it gets this after its current turn.
 {} arbeitet gerade: Es erhält dies nach seinem aktuellen Zug.
 
+{} is {}, {} is {}: programs built for one don’t run on the other.
+{} ist {}, {} ist {}: Programme für das eine laufen nicht auf dem anderen.
+
 {} isn't paired with.
 {} ist nicht gekoppelt.
 
@@ -17271,14 +17540,14 @@ vor {} Stunden
 {} isn’t at its prompt yet: this is given to it there.
 {} ist noch nicht an seiner Eingabeaufforderung: Dies wird ihm dort gegeben.
 
-{} isn’t running: start it to paste files into it.
-{} läuft nicht: Starten Sie es, um Dateien einzufügen.
-
 {} isn’t given it again after this.
 {} bekommt sie danach nicht mehr.
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} ist auf diesem Host nicht installiert, wird aber für {} zum Starten gebraucht: Installieren Sie es dort.
+
+{} isn’t running: start it to paste files into it.
+{} läuft nicht: Starten Sie es, um Dateien einzufügen.
 
 {} isn’t running: this waits in its inbox for its next start.
 {} läuft nicht: Dies wartet in seinem Eingang auf den nächsten Start.
@@ -17406,6 +17675,9 @@ vor {} Minuten
 {} of {} connections
 {} von {} Verbindungen
 
+{} of {} files
+{} von {} Dateien
+
 {} of {} free
 {} von {} frei
 
@@ -17507,6 +17779,9 @@ vor {} s
 
 {} sent “{}”
 {} hat „{}“ gesendet
+
+{} sessions with {} are back on {}.
+{} Sitzungen ({}) sind wieder auf {}.
 
 {} shared with this screen
 {} mit diesem Bildschirm geteilt
@@ -17718,6 +17993,9 @@ Kontingent von {}
 {}, all disks
 {}, alle Laufwerke
 
+{}, and {} is stopped
+{}, und {} ist gestoppt
+
 {}, in place of its code
 {}, statt seines Codes
 
@@ -17738,6 +18016,15 @@ Kontingent von {}
 
 {}, over Tailscale
 {}, über Tailscale
+
+{}, resumed
+{}, fortgesetzt
+
+{}, resumed (a guess at which conversation)
+{}, fortgesetzt (in einer vermuteten Unterhaltung)
+
+{}, started again
+{}, neu gestartet
 
 {}, until {}
 {}, bis {}

@@ -103,6 +103,9 @@ SSH 키 1개
 1 session
 세션 1개
 
+1 session with {} is back on {}.
+세션 1개({})가 {}에 돌아왔습니다.
+
 1 time
 1회
 
@@ -400,6 +403,9 @@ A finger on the fingerprint sensor can stand for your password. Fingers enrolled
 A frame dropped in the last minute
 지난 1분간 프레임 1개 누락
 
+A host isn’t reached
+호스트에 연결할 수 없음
+
 A host isn’t reached over SSH.
 호스트에 SSH로 연결할 수 없습니다.
 
@@ -426,6 +432,9 @@ A mirror failed ({}): {}
 
 A month
 한 달
+
+A move needs Olo’s helper on both hosts, built for their machines.
+이동하려면 두 호스트 모두에 해당 머신용으로 빌드된 Olo 도우미가 있어야 합니다.
 
 A name can't have a slash, start with a dot or a dash, or end in .lock.
 이름에는 슬래시를 쓸 수 없고 점이나 대시로 시작하거나 .lock으로 끝날 수 없습니다.
@@ -462,6 +471,9 @@ A notch scrolls as far in Chrome and other programs as in Olo’s apps.
 
 A palm, ignored ({} so far)
 무시한 손바닥 (지금까지 {}회)
+
+A pane
+패널
 
 A path: /…, ~/… or a name here
 경로: /…, ~/… 또는 현재 위치의 이름
@@ -507,6 +519,9 @@ A script of {} failed (code {}).
 
 A setting comes before any [repository].
 [repository] 구역 앞에 설정이 있습니다.
+
+A shell, in its folder
+셸(원래 폴더에서)
 
 A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s page in Hosts says whether it has it.
 Olo Rex Client가 각 호스트에 설치하는 Olo의 작은 프로그램이 입력한 내용을 순서대로 즉시 보냅니다. ‘호스트’의 각 호스트 페이지에서 설치 여부를 확인할 수 있습니다.
@@ -579,6 +594,15 @@ Olo 정보
 
 About Olo Desktop
 Olo Desktop 정보
+
+About a minute left
+약 1분 남음
+
+About {n} hours left
+other: 약 {n}시간 남음
+
+About {n} minutes left
+other: 약 {n}분 남음
 
 About {}
 {} 정보
@@ -757,6 +781,9 @@ Add lunch tomorrow at noon
 Add one in Olo Rex Client or in Preferences ▸ Olo Rex Client.
 Olo Rex Client 또는 환경설정 ▸ Olo Rex Client에서 추가하세요.
 
+Add the host you want to move to and connect to it, then come back.
+이동할 호스트를 추가하고 연결한 다음 다시 오세요.
+
 Add the one-time code this page shows to your login {}?
 이 페이지의 일회용 코드를 로그인 항목 {}에 추가할까요?
 
@@ -825,6 +852,9 @@ other: {n}분 후
 
 After {n} seconds
 other: {n}초 후
+
+Afterwards, {} is stopped; its files stay where they are.
+그 후 {}은(는) 중지되며, 파일은 그대로 남습니다.
 
 Again
 다시
@@ -1044,6 +1074,18 @@ Along the top of the window
 
 Already saved as “{}”.
 이미 ‘{}’(으)로 저장되어 있습니다.
+
+Also copy your folder in /var/tmp ({})
+/var/tmp의 폴더도 복사({})
+
+Also copy your folders in /var/tmp (you have none)
+/var/tmp의 폴더도 복사(폴더 없음)
+
+Also copy your {} folders in /var/tmp ({})
+/var/tmp의 폴더 {}개도 복사({})
+
+Also copy ~/.cache (rebuilt as it’s used)
+~/.cache도 복사(사용하면서 다시 만들어짐)
 
 Also for subagents watched by a minder
 마인더가 지켜보는 하위 에이전트도 포함
@@ -1975,6 +2017,15 @@ Boost when work arrives and ease back between tasks.
 Boosted {} dB (suggested)
 {}dB 증폭 (권장)
 
+Both hosts must be connected in Olo Rex Client to move an account.
+계정을 이동하려면 두 호스트 모두 Olo Rex Client에서 연결되어 있어야 합니다.
+
+Both hosts must be in Olo Rex Client to go back.
+되돌리려면 두 호스트 모두 Olo Rex Client에 있어야 합니다.
+
+Both hosts must be in Olo Rex Client to move an account.
+계정을 이동하려면 두 호스트 모두 Olo Rex Client에 있어야 합니다.
+
 Bottom Half
 아래 절반
 
@@ -2223,6 +2274,9 @@ Can’t come back as it was: {} and {} more.
 
 Can’t come back as it was: {}.
 이전 상태로 복원할 수 없습니다: {}.
+
+Can’t move {} to {}
+{}을(를) {}(으)로 이동할 수 없음
 
 Can’t reach {}
 {}에 연결할 수 없음
@@ -3127,6 +3181,12 @@ Copying sessions…
 Copying the items in {} from 1Password. If 1Password asks whether to allow Passwords, choose Allow (and unlock it if it is locked).
 1Password에서 {}의 항목을 복사하고 있습니다. Passwords를 허용할지 물으면 ‘허용’을 선택하세요. 잠겨 있으면 먼저 잠금을 해제하세요.
 
+Copying what changed since the first copy
+첫 복사 이후 바뀐 내용 복사 중
+
+Copying your files to {}…
+파일을 {}(으)로 복사 중…
+
 Copying…
 복사 중…
 
@@ -3369,6 +3429,9 @@ Count accounts turned off or signed out
 
 Countdown
 카운트다운
+
+Counting the files to copy
+복사할 파일 세는 중
 
 Counting what there is to back up: {}, {} so far.
 백업 대상 확인 중: 현재 {}, {}.
@@ -5614,6 +5677,9 @@ Home
 Home Page
 홈페이지
 
+Home folder
+홈 폴더
+
 Host
 호스트
 
@@ -6550,6 +6616,9 @@ Larger
 Larger Pointer
 포인터 확대
 
+Largest: {}
+가장 큰 항목: {}
+
 Last
 마지막
 
@@ -6931,6 +7000,9 @@ Looking after a server needs root. Unlock Olo Passwords, or add a key to it that
 Looking at Bluetooth…
 Bluetooth 확인 중…
 
+Looking at both hosts
+두 호스트 확인 중
+
 Looking at its disk…
 디스크 확인 중…
 
@@ -6942,6 +7014,9 @@ Looking at what’s there…
 
 Looking at which processes use it…
 사용 중인 프로세스 확인 중…
+
+Looking at {} and {}…
+{} 및 {} 확인 중…
 
 Looking at {}…
 {} 확인 중…
@@ -7153,6 +7228,9 @@ Making it again, empty
 Making it…
 만드는 중…
 
+Making your sessions again on {}
+{}에서 세션 다시 만드는 중
+
 Manage Host…
 호스트 관리…
 
@@ -7221,6 +7299,9 @@ Maybe
 
 Measuring the round trip…
 왕복 시간 측정 중…
+
+Measuring {}’s home
+{}의 홈 크기 측정 중
 
 Media errors
 미디어 오류
@@ -7507,6 +7588,9 @@ Mouse speed
 Move
 이동
 
+Move Account
+계정 이동
+
 Move All
 모두 이동
 
@@ -7591,6 +7675,9 @@ Move the tile's edge right
 Move the tile's edge up
 타일 가장자리를 위로
 
+Move to Another Host…
+다른 호스트로 이동…
+
 Move to Archive
 보관함으로 이동
 
@@ -7609,6 +7696,18 @@ Move to the scratchpad
 Move to {}
 {} 위치로 이동
 
+Move undone
+이동 취소됨
+
+Move {} to another host
+{}을(를) 다른 호스트로 이동
+
+Move {} to {}
+{}을(를) {}(으)로 이동
+
+Moved to {}
+{}(으)로 이동함
+
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, choose Sign In Again.
 {0}(으)로 옮겨졌으며, 이제 그 Token Pool이 이 로그인을 보관합니다. {1}에서도 이 계정을 쓰려면 ‘다시 로그인’을 선택하세요.
 
@@ -7621,11 +7720,17 @@ Moved “{}” to the Archive.
 Move…
 이동…
 
+Moving Rex over
+Rex 이동 중
+
 Moving {} to the Trash
 {} 휴지통으로 이동 중
 
 Moving {} to the Trash…
 {} 휴지통으로 이동 중…
+
+Moving {} to {}…
+{}을(를) {}(으)로 이동 중…
 
 Multiplex local & remote SSH/Tailscale workspaces with Ghostty VT, splits, floating layers, and live AI agent monitoring.
 Ghostty VT, 화면 분할, 플로팅 레이어, 실시간 AI 에이전트 모니터링으로 로컬 및 원격 SSH/Tailscale 작업 공간을 통합 관리합니다.
@@ -7719,6 +7824,15 @@ Needs the typing helper
 
 Needs updating
 업데이트 필요
+
+Needs {} with room to spare · {} free on {}
+여유 공간 포함 {0} 필요 · {2}에 {1} 남음
+
+Needs {} with room to spare; only {} free on {}.
+여유 공간 포함 {0}이(가) 필요하지만 {2}에는 {1}만 남아 있습니다.
+
+Needs {} with room to spare; {} free. Without /var/tmp it fits.
+여유 공간 포함 {}이(가) 필요하고 {} 남아 있습니다. /var/tmp를 빼면 들어갑니다.
 
 Neither kind of Rex server is in use on {}. Start one of them:
 {}에서 실행 중인 Rex 서버가 없습니다. 하나를 선택해 시작하세요:
@@ -8005,6 +8119,9 @@ No Receivers Paired
 No Reminders
 리마인더 없음
 
+No Rex sessions.
+Rex 세션이 없습니다.
+
 No SSH hosts yet
 SSH 호스트가 아직 없습니다
 
@@ -8133,6 +8250,9 @@ Telegram에 {} 이름을 쓰는 사용자가 없습니다.
 
 No open files.
 열린 파일이 없습니다.
+
+No other host to move to
+이동할 다른 호스트 없음
 
 No phone found yet.
 아직 휴대전화를 찾지 못했습니다.
@@ -8314,6 +8434,9 @@ Not applied.
 Not applied: an administrator's password is needed.
 적용하지 않았습니다. 관리자 암호가 필요합니다.
 
+Not at their prompts in time, so the move’s message isn’t typed in: {}.
+제때 프롬프트로 돌아오지 않아 이동 메시지를 입력하지 않았습니다: {}.
+
 Not backed up yet
 아직 백업 안 됨
 
@@ -8359,11 +8482,17 @@ Not connected: only public repositories’ pull requests show.
 Not connected: {}.
 연결되지 않음: {}.
 
+Not copied from /var/tmp: {}.
+/var/tmp에서 복사하지 않은 항목: {}.
+
 Not enough touches to learn from
 학습에 필요한 터치가 부족합니다
 
 Not everything could be put back in the Trash.
 모든 항목을 휴지통에 되돌리지는 못했습니다.
+
+Not everything of the move’s was tidied away: {}
+이동 뒷정리를 모두 마치지 못했습니다: {}
 
 Not fixed with the others: it has its own button.
 다른 항목과 함께 설정되지 않으며 자체 버튼으로 관리합니다.
@@ -8512,6 +8641,9 @@ Nothing found
 Nothing found by that name or address.
 해당 이름이나 주소를 찾지 못했습니다.
 
+Nothing has changed yet.
+아직 아무것도 바뀌지 않았습니다.
+
 Nothing in the history yet.
 아직 기록이 없습니다.
 
@@ -8533,6 +8665,9 @@ Nothing new
 Nothing new to learn
 새로 학습할 내용 없음
 
+Nothing of yours on {} was deleted.
+{}에 있는 내 항목은 아무것도 삭제되지 않았습니다.
+
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 ‘{}’에 허용된 이 컴퓨터의 권한이 없습니다. 권한을 부여하려면 환경설정 ▸ Olo Rex Client에서 설정하세요.
 
@@ -8544,6 +8679,12 @@ Nothing on {} is known until it connects.
 
 Nothing on {} is known until it’s connected.
 연결되기 전까지는 {}의 상태를 알 수 없습니다.
+
+Nothing on {} was stopped. Try Again goes on with the copy.
+{}에서는 아무것도 중지되지 않았습니다. 다시 시도하면 복사를 이어서 진행합니다.
+
+Nothing on {} was stopped; it keeps working. Close leaves the part already copied on {}; nothing else there changes.
+{}에서는 아무것도 중지되지 않았고 계속 작동합니다. 닫으면 이미 복사된 부분이 {}에 남고, 그 밖에는 아무것도 바뀌지 않습니다.
 
 Nothing read yet
 아직 읽은 내용 없음
@@ -9012,6 +9153,9 @@ On {}
 
 On {} now: {}. Moving a setting makes it Custom {}; Power Modes says what each mode puts it on.
 현재 {0}: {1}. 설정을 움직이면 사용자 설정 {2}(으)로 바뀝니다. 각 모드의 설정은 ‘전원 모드’에서 확인하세요.
+
+On {}, everything is stopped; its files are still there.
+{}에서는 모든 것이 중지되었고, 파일은 그대로 있습니다.
 
 On “{}”: Settings ▸ Bluetooth ▸ tap ⓘ beside this computer, and turn these on. They can take a minute or two to appear there; leaving that page and opening it again shows them sooner. (If this computer is listed twice, look in both.)
 ‘{}’에서 설정 ▸ Bluetooth를 열고 이 컴퓨터 옆의 ⓘ를 눌러 다음 항목을 켜세요. 표시되기까지 1~2분 걸릴 수 있으며 페이지를 다시 열면 더 빨리 나타납니다. 컴퓨터가 두 번 나오면 둘 다 확인하세요.
@@ -10072,6 +10216,9 @@ Put the computer to sleep after:
 Puts what you choose from a backup in place of what's here; the rest stays as it is. What you have now is saved first.
 백업에서 선택한 항목으로 현재 항목을 교체하고 나머지는 그대로 둡니다. 현재 상태를 먼저 저장합니다.
 
+Putting Olo’s helper on both hosts
+두 호스트에 Olo 도우미 설치 중
+
 Putting it in place
 설치 적용 중
 
@@ -10242,6 +10389,9 @@ Reading this computer’s accounts…
 
 Reading your logins in Passwords…
 Passwords에서 로그인 정보 읽는 중…
+
+Reading {}’s sessions
+{}의 세션 읽는 중
 
 Reading…
 읽는 중…
@@ -10957,6 +11107,9 @@ Running, started again once
 Running, started again {n} times
 other: 실행 중, {n}회 다시 시작됨
 
+Runs again:
+다시 실행:
+
 Runs on
 실행 장치
 
@@ -11518,6 +11671,9 @@ Setting up needs root. Nothing on {} is changed yet.
 Setting up the backups in {}’s Google Drive…
 {} 계정의 Google Drive에 백업 설정 중…
 
+Setting up your home on {}
+{}에 홈 설정 중
+
 Setting up your {} takes your password and two touches of the key:
 {} 설정에는 암호 입력과 키 터치 두 번이 필요합니다.
 
@@ -11983,6 +12139,9 @@ Sol 6.1
 Some accounts connected weren’t allowed Google Drive: sign in again there, and allow it.
 일부 연결된 계정에 Google Drive 권한이 없습니다. 해당 계정에 다시 로그인해 허용하세요.
 
+Some files couldn’t be labelled for SELinux: {}
+일부 파일에 SELinux 레이블을 붙이지 못했습니다: {}
+
 Some items are left out…
 일부 항목은 제외됩니다…
 
@@ -12142,8 +12301,14 @@ Starting Up
 Starting over…
 처음부터 다시 시작 중…
 
+Starting the agents on {}
+{}에서 에이전트 시작 중
+
 Starting the agent…
 에이전트 시작 중…
+
+Starting {} again and putting {} back
+{}을(를) 다시 시작하고 {}을(를) 되돌리는 중
 
 Starting…
 시작 중…
@@ -12199,8 +12364,14 @@ Steady snow
 Step 1 is done. Try Again carries on from step 2.
 1단계가 완료되었습니다. 다시 시도하면 2단계부터 이어서 진행합니다.
 
+Step {} of 4
+4단계 중 {}단계
+
 Step {} of {}
 {1}단계 중 {0}단계
+
+Step {} of {} · {} of {} changed files copied
+{1}단계 중 {0}단계 · 바뀐 파일 {3}개 중 {2}개 복사됨
 
 Steps 1 to {} are done. Try Again carries on from step {}.
 1~{}단계가 완료되었습니다. 다시 시도하면 {}단계부터 이어서 진행합니다.
@@ -12273,6 +12444,9 @@ Stopped: what was restored so far is there.
 
 Stopping after this step…
 이 단계 후 중지하는 중…
+
+Stopping everything on {}
+{}의 모든 것 중지 중
 
 Stopping the backup
 백업 중지 중
@@ -12766,6 +12940,9 @@ The New Build
 The Rex server isn’t connected.
 Rex 서버가 연결되어 있지 않습니다.
 
+The SSH keys that sign in to {} will sign in to {} too.
+{}에 로그인하는 SSH 키로 {}에도 로그인하게 됩니다.
+
 The Theme’s Own
 테마 기본값
 
@@ -13096,6 +13273,12 @@ The most powerful (the processor)
 The most powerful ({})
 가장 강력한 장치 ({})
 
+The move didn’t finish, and {} is stopped
+이동이 끝나지 않았고 {}은(는) 중지됨
+
+The move was given up
+이동을 중단함
+
 The network couldn't be asked for receivers.
 네트워크에서 수신기를 찾을 수 없습니다.
 
@@ -13116,6 +13299,9 @@ The next backup sends again what it can.
 
 The next hours, each its sky and temperature, with the chance of rain or the cloud.
 시간별 하늘 상태와 기온, 강수 확률 또는 구름량.
+
+The old host stopped answering
+이전 호스트가 응답하지 않음
 
 The one it started on
 처음 시작한 곳
@@ -13399,11 +13585,23 @@ There’s no infrared camera.
 These apps may have these items whenever they ask. Take one back and the app is asked again the next time.
 이 앱들은 요청할 때마다 나열된 항목에 접근할 수 있습니다. 허가를 취소하면 다음 요청 때 다시 묻습니다.
 
+These didn’t start on {}: {}.
+{}에서 시작되지 않은 항목: {}.
+
+These don’t start on {} (built for another machine?): {}. Set Up This Host’s Account installs them again.
+{}에서 시작되지 않는 항목(다른 머신용으로 빌드됨?): {}. 이 호스트 계정 설정을 실행하면 다시 설치합니다.
+
 These need Bluetooth to listen for the AirPods: Olo Doctor can turn that on.
 이 기능에는 Bluetooth의 AirPods 감지가 필요합니다. Olo Doctor에서 켤 수 있습니다.
 
+These still name the old home, left as they are: {}.
+아직 이전 홈을 가리키며 그대로 둔 항목: {}.
+
 These take effect at once:
 즉시 적용:
+
+They’re sent in parallel streams once counted.
+다 세고 나면 병렬 스트림으로 보냅니다.
 
 ThinkPad
 ThinkPad
@@ -13510,11 +13708,11 @@ This host isn’t reached over SSH.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 이 호스트는 SSH로 연결되지 않아 여기서 계정 상태를 확인하거나 변경할 수 없습니다.
 
-This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
-이 호스트의 olo-armadad는 이전 버전이라 파일을 받지 않습니다. 파일을 붙여넣으려면 업데이트하세요(Hosts…, Update…).
-
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 이 호스트는 연속된 범위의 작업만 내보낼 수 있습니다. 인접한 작업을 선택하거나, 필터링된 일부를 내보내려면 호스트의 Olo를 업데이트하세요.
+
+This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
+이 호스트의 olo-armadad는 이전 버전이라 파일을 받지 않습니다. 파일을 붙여넣으려면 업데이트하세요(Hosts…, Update…).
 
 This is the recommended profile for this touchpad.
 이 터치패드에 권장하는 프로필입니다.
@@ -13609,6 +13807,9 @@ Tidying goes on by itself once it’s back, from where it got to.
 Tidying old backups
 오래된 백업 정리 중
 
+Tidying up
+뒷정리 중
+
 Tidying: letting go of old snapshots
 정리 중: 오래된 스냅샷 삭제
 
@@ -13671,6 +13872,9 @@ Title only
 
 Title:
 제목:
+
+To
+대상
 
 To Do
 시작 전
@@ -13948,6 +14152,9 @@ Trusting the key…
 Try Again
 다시 시도
 
+Try Again goes on from where it left off. Undo Move starts {} again and puts {} back as it was.
+다시 시도하면 멈춘 곳부터 이어서 진행합니다. 이동 취소는 {}을(를) 다시 시작하고 {}을(를) 원래대로 되돌립니다.
+
 Try It…
 시험해 보기…
 
@@ -14116,6 +14323,9 @@ Typed to a coding agent once its turn is over and its pane has been quiet that l
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 에이전트의 차례가 끝나고 패널이 2분 동안 조용하면 패널의 코딩 에이전트에 입력됩니다(최대 한 시간에 한 번). 에이전트 메뉴나 패널 또는 탭의 메뉴에서 켭니다.
 
+Typed, not run:
+입력됨, 실행 안 됨:
+
 Typically
 일반적으로
 
@@ -14164,6 +14374,9 @@ Underline
 Undo
 실행 취소
 
+Undo Move
+이동 취소
+
 Undo Transaction {}
 트랜잭션 {} 실행 취소
 
@@ -14178,6 +14391,9 @@ Undo window arrangement
 
 Undo {}
 {} 실행 취소
+
+Undoing the move…
+이동 취소 중…
 
 Undo…
 실행 취소…
@@ -14259,6 +14475,9 @@ Unsafe shutdowns
 
 Until Turned Off
 직접 끌 때까지
+
+Until this finishes, {} stays stopped.
+이 작업이 끝날 때까지 {}은(는) 중지된 상태로 있습니다.
 
 Until:
 종료 시각:
@@ -15271,6 +15490,12 @@ Yesterday
 Yesterday {}
 어제 {}
 
+You can keep using {} meanwhile.
+그동안 {}을(를) 계속 사용할 수 있습니다.
+
+You can keep using {} while your files are copied. Then it stops for good, after a last copy of what changed; its files are kept.
+파일을 복사하는 동안 {}을(를) 계속 사용할 수 있습니다. 그런 다음 바뀐 내용을 마지막으로 복사한 뒤 완전히 중지되며, 파일은 보존됩니다.
+
 You don't have permission to see inside this folder.
 이 폴더의 내용을 볼 권한이 없습니다.
 
@@ -15334,6 +15559,12 @@ Your home folder
 Your home folder is backed up every hour, leaving out what can be downloaded or built again. Once it’s set up, you can change any of it.
 매시간 홈 폴더를 백업합니다. 다시 받거나 빌드할 수 있는 파일은 제외합니다. 설정 후 원하는 대로 변경할 수 있습니다.
 
+Your home moves from {} to {}: the paths your agents and tools keep are made the new home’s.
+홈이 {}에서 {}(으)로 옮겨집니다. 에이전트와 도구가 저장한 경로는 새 홈의 경로로 바뀝니다.
+
+Your home, your agents’ settings, sign-ins and Rex sessions go straight from {} to the host you choose, not through this computer.
+홈, 에이전트 설정, 로그인 정보, Rex 세션은 이 컴퓨터를 거치지 않고 {}에서 선택한 호스트로 바로 갑니다.
+
 Your key agent is asking you about this sign-in.
 키 에이전트가 이 로그인의 허용 여부를 묻고 있습니다.
 
@@ -15351,6 +15582,9 @@ Tailscale에 연결된 다른 기기에서 이 세션에 접속할 수 있습니
 
 Your own files and folders
 내 파일 및 폴더
+
+Your own files on {} are back as they were; what was copied stays there.
+{}에 있던 내 파일은 원래대로 돌아왔고, 복사된 항목은 그곳에 남습니다.
 
 Your own:
 사용자 지정:
@@ -15381,6 +15615,9 @@ Your phone’s calls, messages and one-time codes.
 
 Your repositories
 내 저장소
+
+Your services, timers, crontab and the Rex server on {} are running again.
+{}의 서비스, 타이머, crontab, Rex 서버가 다시 실행 중입니다.
 
 Your settings as they were are in “{}”.
 이전 설정은 ‘{}’에 있습니다.
@@ -15543,6 +15780,9 @@ and takes {} more disk space.
 
 and the {n} items in it
 other: 및 그 안의 항목 {n}개
+
+and {n} more panes
+other: 외 패널 {n}개
 
 and {} more
 외 {}개
@@ -16507,6 +16747,9 @@ other: 계정 {n}개를 업데이트했습니다.
 {n} agent screens are running. Click to watch them.
 other: 에이전트 화면 {n}개가 실행 중입니다. 클릭해서 보세요.
 
+{n} agents carried on where they left off.
+other: 에이전트 {n}개가 멈춘 곳부터 이어서 작업했습니다.
+
 {n} agents need you: an approval, a question or a sign-in
 other: 에이전트 {n}개가 기다리고 있습니다: 승인, 질문 또는 로그인
 
@@ -16617,6 +16860,9 @@ other: 기한 지남 {n}건
 
 {n} packs as sent, by their checksums
 other: 팩 {n}개의 체크섬이 전송 당시와 일치
+
+{n} panes
+other: 패널 {n}개
 
 {n} pinned
 other: {n}개 고정됨
@@ -16783,6 +17029,9 @@ other: {n}개는 이미 있었습니다.
 {} Replace with the version backed up {}, or keep both (the restored one named with its time)?
 {} {}에 백업한 버전으로 교체할까요, 아니면 둘 다 보관할까요? 둘 다 보관하면 복원한 파일 이름에 시각을 붙입니다.
 
+{} SSH keys for {} now sign in to {} too.
+{1}용 SSH 키 {0}개로 이제 {2}에도 로그인합니다.
+
 {} Settings…
 {} 설정…
 
@@ -16884,6 +17133,12 @@ other: {n}개는 이미 있었습니다.
 
 {} couldn't be found: {}
 {} 찾기 실패: {}
+
+{} couldn’t all be put back: {}
+{}을(를) 완전히 되돌리지 못했습니다: {}
+
+{} couldn’t all be started again: {}
+{}을(를) 완전히 다시 시작하지 못했습니다: {}
 
 {} couldn’t be cloned: {}
 {} 복제 실패: {}
@@ -17029,6 +17284,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 {} in {}
 {1}, 총 {0}
 
+{} in {} files
+{1}개 파일, {0}
+
 {} in {} s
 {} ({}초 소요)
 
@@ -17095,6 +17353,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 {} is signed out of the Token Pool: sign in to it again ({}).
 {}이(가) Token Pool에서 로그아웃되었습니다: 다시 로그인하세요(“{}”).
 
+{} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
+{}은(는) 중지되었지만 파일은 모두 그대로 있습니다. 다시 시도하면 이어서 진행하고, 되돌리기를 누르면 {}을(를) 원래대로 다시 시작합니다.
+
 {} is there already.
 {} 항목이 이미 있습니다.
 
@@ -17128,6 +17389,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 {} is working: it gets this after its current turn.
 {}이(가) 작업 중입니다. 지금 차례가 끝난 뒤에 받습니다.
 
+{} is {}, {} is {}: programs built for one don’t run on the other.
+{}은(는) {}, {}은(는) {}입니다. 한쪽용으로 빌드된 프로그램은 다른 쪽에서 실행되지 않습니다.
+
 {} isn't paired with.
 {} 기기가 페어링되어 있지 않습니다.
 
@@ -17140,14 +17404,14 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 {} isn’t at its prompt yet: this is given to it there.
 {}이(가) 아직 프롬프트에 있지 않습니다. 그곳에서 전달됩니다.
 
-{} isn’t running: start it to paste files into it.
-{}이(가) 실행 중이 아닙니다. 파일을 붙여넣으려면 시작하세요.
-
 {} isn’t given it again after this.
 이후 {}에게 다시 전달되지 않습니다.
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {}이(가) 이 호스트에 설치되어 있지 않습니다. {}을(를) 시작하는 데 필요합니다: 그곳에 설치하세요.
+
+{} isn’t running: start it to paste files into it.
+{}이(가) 실행 중이 아닙니다. 파일을 붙여넣으려면 시작하세요.
 
 {} isn’t running: this waits in its inbox for its next start.
 {}이(가) 실행 중이 아닙니다. 다음에 시작할 때까지 받은 알림에서 기다립니다.
@@ -17275,6 +17539,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} of {} connections
 연결 {} / {}
 
+{} of {} files
+파일 {1}개 중 {0}개
+
 {} of {} free
 여유 {} / {}
 
@@ -17376,6 +17643,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} sent “{}”
 {}이(가) “{}”을(를) 보냈습니다
+
+{} sessions with {} are back on {}.
+세션 {}개({})가 {}에 돌아왔습니다.
 
 {} shared with this screen
 이 화면과 {} 공유 중
@@ -17587,6 +17857,9 @@ RAM의 {}%
 {}, all disks
 {}, 모든 디스크
 
+{}, and {} is stopped
+{}, {}은(는) 중지됨
+
 {}, in place of its code
 {}, 코드 대신
 
@@ -17607,6 +17880,15 @@ RAM의 {}%
 
 {}, over Tailscale
 {} (Tailscale)
+
+{}, resumed
+{}, 재개됨
+
+{}, resumed (a guess at which conversation)
+{}, 재개됨(대화는 추정)
+
+{}, started again
+{}, 다시 시작됨
 
 {}, until {}
 {}, {}까지

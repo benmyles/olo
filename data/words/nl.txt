@@ -105,6 +105,9 @@ other: +{n}
 1 session
 1 sessie
 
+1 session with {} is back on {}.
+1 sessie met {} is weer op {}.
+
 1 time
 1 keer
 
@@ -402,6 +405,9 @@ Met een vinger op de sensor kunt u uw wachtwoord vervangen. Geregistreerde vinge
 A frame dropped in the last minute
 In de afgelopen minuut is een frame overgeslagen
 
+A host isn’t reached
+Een host is niet bereikbaar
+
 A host isn’t reached over SSH.
 Een host wordt niet via SSH bereikt.
 
@@ -428,6 +434,9 @@ Een spiegelserver gaf een fout ({}): {}
 
 A month
 Een maand
+
+A move needs Olo’s helper on both hosts, built for their machines.
+Een verhuizing heeft het hulpprogramma van Olo nodig op beide hosts, gebouwd voor hun machines.
 
 A name can't have a slash, start with a dot or a dash, or end in .lock.
 Een naam mag geen schuine streep bevatten, met een punt of streepje beginnen of op .lock eindigen.
@@ -464,6 +473,9 @@ Eén stap van het muiswiel scrolt in Chrome en andere programma’s even ver als
 
 A palm, ignored ({} so far)
 Een handpalm, genegeerd ({} tot nu toe)
+
+A pane
+Een paneel
 
 A path: /…, ~/… or a name here
 Een pad: /…, ~/… of een naam in deze map
@@ -509,6 +521,9 @@ Een script van {} is mislukt (code {}).
 
 A setting comes before any [repository].
 Er staat een instelling vóór de eerste sectie [repository].
+
+A shell, in its folder
+Een shell, in zijn map
 
 A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s page in Hosts says whether it has it.
 Een klein programma van Olo, door Olo Rex Client op elke host gezet, verstuurt daar wat u typt, op volgorde en meteen. De pagina van een host onder Hosts toont of die het heeft.
@@ -581,6 +596,17 @@ Over Olo
 
 About Olo Desktop
 Over Olo Desktop
+
+About a minute left
+Nog ongeveer een minuut
+
+About {n} hours left
+one: Nog ongeveer {n} uur
+other: Nog ongeveer {n} uur
+
+About {n} minutes left
+one: Nog ongeveer {n} minuut
+other: Nog ongeveer {n} minuten
 
 About {}
 Over {}
@@ -759,6 +785,9 @@ Plan morgen om twaalf uur een lunch
 Add one in Olo Rex Client or in Preferences ▸ Olo Rex Client.
 Voeg er een toe in Olo Rex Client of via Voorkeuren ▸ Olo Rex Client.
 
+Add the host you want to move to and connect to it, then come back.
+Voeg de host toe waarnaar u wilt verhuizen en maak er verbinding mee; kom dan terug.
+
 Add the one-time code this page shows to your login {}?
 De eenmalige code op deze pagina toevoegen aan uw login {}?
 
@@ -829,6 +858,9 @@ other: Na {n} minuten
 After {n} seconds
 one: Na {n} seconde
 other: Na {n} seconden
+
+Afterwards, {} is stopped; its files stay where they are.
+Daarna wordt {} gestopt; de bestanden blijven waar ze zijn.
 
 Again
 Nogmaals
@@ -1048,6 +1080,18 @@ Langs de bovenkant van het venster
 
 Already saved as “{}”.
 Al bewaard als ‘{}’.
+
+Also copy your folder in /var/tmp ({})
+Ook uw map in /var/tmp kopiëren ({})
+
+Also copy your folders in /var/tmp (you have none)
+Ook uw mappen in /var/tmp kopiëren (u hebt er geen)
+
+Also copy your {} folders in /var/tmp ({})
+Ook uw {} mappen in /var/tmp kopiëren ({})
+
+Also copy ~/.cache (rebuilt as it’s used)
+Ook ~/.cache kopiëren (wordt bij gebruik opnieuw opgebouwd)
 
 Also for subagents watched by a minder
 Ook voor subagenten onder toezicht van een minder
@@ -1986,6 +2030,15 @@ Versnel zodra er werk is en schakel terug tussen taken.
 Boosted {} dB (suggested)
 {} dB versterkt (aanbevolen)
 
+Both hosts must be connected in Olo Rex Client to move an account.
+Om een account te verplaatsen, moeten beide hosts in Olo Rex Client verbonden zijn.
+
+Both hosts must be in Olo Rex Client to go back.
+Om terug te gaan, moeten beide hosts in Olo Rex Client staan.
+
+Both hosts must be in Olo Rex Client to move an account.
+Om een account te verplaatsen, moeten beide hosts in Olo Rex Client staan.
+
 Bottom Half
 Onderste helft
 
@@ -2234,6 +2287,9 @@ Herstellen mislukt voor {} en nog {} andere.
 
 Can’t come back as it was: {}.
 Herstellen mislukt voor {}.
+
+Can’t move {} to {}
+Kan {} niet naar {} verplaatsen
 
 Can’t reach {}
 Kan {} niet bereiken
@@ -3146,6 +3202,12 @@ Sessies kopiëren…
 Copying the items in {} from 1Password. If 1Password asks whether to allow Passwords, choose Allow (and unlock it if it is locked).
 Onderdelen in {} uit 1Password kopiëren. Vraagt 1Password om toestemming voor Passwords, kies dan Toestaan. Ontgrendel 1Password zo nodig.
 
+Copying what changed since the first copy
+Kopiëren wat er sinds de eerste kopie is veranderd
+
+Copying your files to {}…
+Uw bestanden naar {} kopiëren…
+
 Copying…
 Kopiëren…
 
@@ -3388,6 +3450,9 @@ Uitgeschakelde en afgemelde accounts meetellen
 
 Countdown
 Aftellen
+
+Counting the files to copy
+De te kopiëren bestanden tellen
 
 Counting what there is to back up: {}, {} so far.
 Inventarisatie voor de back-up: {}, {} tot nu toe.
@@ -5641,6 +5706,9 @@ Persoonlijke map
 Home Page
 Startpagina
 
+Home folder
+Persoonlijke map
+
 Host
 Host
 
@@ -6582,6 +6650,9 @@ Groter
 Larger Pointer
 Grotere aanwijzer
 
+Largest: {}
+Grootste: {}
+
 Last
 Laatste
 
@@ -6963,6 +7034,9 @@ Voor serverbeheer is root nodig. Ontgrendel Olo Passwords of voeg een sleutel to
 Looking at Bluetooth…
 Bluetooth controleren…
 
+Looking at both hosts
+Beide hosts bekijken
+
 Looking at its disk…
 Schijf controleren…
 
@@ -6974,6 +7048,9 @@ Inhoud bekijken…
 
 Looking at which processes use it…
 Controleren welke processen dit gebruiken…
+
+Looking at {} and {}…
+{} en {} bekijken…
 
 Looking at {}…
 {} controleren…
@@ -7185,6 +7262,9 @@ Opnieuw leeg aanmaken
 Making it…
 Aanmaken…
 
+Making your sessions again on {}
+Uw sessies opnieuw maken op {}
+
 Manage Host…
 Host beheren…
 
@@ -7253,6 +7333,9 @@ Misschien
 
 Measuring the round trip…
 Retourtijd meten…
+
+Measuring {}’s home
+De persoonlijke map van {} meten
 
 Media errors
 Mediafouten
@@ -7539,6 +7622,9 @@ Muissnelheid
 Move
 Verplaatsen
 
+Move Account
+Account verplaatsen
+
 Move All
 Alle verplaatsen
 
@@ -7623,6 +7709,9 @@ Tegelrand naar rechts
 Move the tile's edge up
 Tegelrand omhoog
 
+Move to Another Host…
+Naar andere host verplaatsen…
+
 Move to Archive
 Naar archief verplaatsen
 
@@ -7641,6 +7730,18 @@ Naar het kladblok verplaatsen
 Move to {}
 Naar {} verplaatsen
 
+Move undone
+Verhuizing ongedaan gemaakt
+
+Move {} to another host
+{} naar een andere host verplaatsen
+
+Move {} to {}
+{} naar {} verplaatsen
+
+Moved to {}
+Verplaatst naar {}
+
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, choose Sign In Again.
 Verplaatst naar {}, waarvan de Token Pool deze aanmelding nu bewaart. Kies Opnieuw aanmelden om het account ook op {} te gebruiken.
 
@@ -7653,11 +7754,17 @@ Moved “{}” to the Archive.
 Move…
 Verplaatsen…
 
+Moving Rex over
+Rex meeverhuizen
+
 Moving {} to the Trash
 {} naar de prullenbak verplaatsen
 
 Moving {} to the Trash…
 {} naar de prullenbak verplaatsen…
+
+Moving {} to {}…
+{} naar {} verplaatsen…
 
 Multiplex local & remote SSH/Tailscale workspaces with Ghostty VT, splits, floating layers, and live AI agent monitoring.
 Beheer lokale en externe SSH/Tailscale-werkruimtes met Ghostty VT, splitsingen, zwevende lagen en live AI-agentbewaking.
@@ -7751,6 +7858,15 @@ Heeft de typhulp nodig
 
 Needs updating
 Moet worden bijgewerkt
+
+Needs {} with room to spare · {} free on {}
+Heeft {} met ruimte over nodig · {} vrij op {}
+
+Needs {} with room to spare; only {} free on {}.
+Heeft {} met ruimte over nodig; slechts {} vrij op {}.
+
+Needs {} with room to spare; {} free. Without /var/tmp it fits.
+Heeft {} met ruimte over nodig; {} vrij. Zonder /var/tmp past het.
 
 Neither kind of Rex server is in use on {}. Start one of them:
 Op {} is nog geen Rex-server actief. Start er een:
@@ -8037,6 +8153,9 @@ Geen gekoppelde ontvangers
 No Reminders
 Geen herinneringen
 
+No Rex sessions.
+Geen Rex-sessies.
+
 No SSH hosts yet
 Nog geen SSH-hosts
 
@@ -8165,6 +8284,9 @@ Niemand op Telegram heet {}.
 
 No open files.
 Geen geopende bestanden.
+
+No other host to move to
+Geen andere host om naartoe te verplaatsen
 
 No phone found yet.
 Nog geen telefoon gevonden.
@@ -8346,6 +8468,9 @@ Niet toegepast.
 Not applied: an administrator's password is needed.
 Niet toegepast: een beheerderswachtwoord is nodig.
 
+Not at their prompts in time, so the move’s message isn’t typed in: {}.
+Niet op tijd bij hun prompt, dus het bericht over de verhuizing wordt niet ingetypt: {}.
+
 Not backed up yet
 Nog geen back-up
 
@@ -8391,11 +8516,17 @@ Niet verbonden. Alleen pull requests van openbare repository’s zijn zichtbaar.
 Not connected: {}.
 Niet verbonden: {}.
 
+Not copied from /var/tmp: {}.
+Niet gekopieerd uit /var/tmp: {}.
+
 Not enough touches to learn from
 Te weinig aanrakingen om van te leren
 
 Not everything could be put back in the Trash.
 Niet alles kon in de prullenbak worden teruggezet.
+
+Not everything of the move’s was tidied away: {}
+Niet alles van de verhuizing is opgeruimd: {}
 
 Not fixed with the others: it has its own button.
 Wordt niet met de rest opgelost: heeft een eigen knop.
@@ -8544,6 +8675,9 @@ Niets gevonden
 Nothing found by that name or address.
 Niets gevonden met die naam of dat adres.
 
+Nothing has changed yet.
+Er is nog niets veranderd.
+
 Nothing in the history yet.
 De geschiedenis is nog leeg.
 
@@ -8565,6 +8699,9 @@ Niets nieuws
 Nothing new to learn
 Niets nieuws om te leren
 
+Nothing of yours on {} was deleted.
+Niets van u op {} is verwijderd.
+
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 ‘{}’ heeft geen rechten op deze computer. Stel rechten in via Voorkeuren ▸ Olo Rex Client.
 
@@ -8576,6 +8713,12 @@ Gegevens over {} zijn pas bekend na het verbinden.
 
 Nothing on {} is known until it’s connected.
 Gegevens over {} zijn pas bekend zodra de verbinding actief is.
+
+Nothing on {} was stopped. Try Again goes on with the copy.
+Op {} is niets gestopt. Opnieuw proberen gaat verder met de kopie.
+
+Nothing on {} was stopped; it keeps working. Close leaves the part already copied on {}; nothing else there changes.
+Op {} is niets gestopt; het blijft werken. Sluiten laat het al gekopieerde deel op {} staan; verder verandert daar niets.
 
 Nothing read yet
 Nog niets gelezen
@@ -9044,6 +9187,9 @@ Op {}
 
 On {} now: {}. Moving a setting makes it Custom {}; Power Modes says what each mode puts it on.
 Nu {}: {}. Als u een waarde wijzigt, wordt de stand Aangepast {} actief. Onder Energiemodi ziet u de waarden per modus.
+
+On {}, everything is stopped; its files are still there.
+Op {} is alles gestopt; de bestanden staan er nog.
 
 On “{}”: Settings ▸ Bluetooth ▸ tap ⓘ beside this computer, and turn these on. They can take a minute or two to appear there; leaving that page and opening it again shows them sooner. (If this computer is listed twice, look in both.)
 Open op ‘{}’ Instellingen ▸ Bluetooth en tik op ⓘ naast deze computer. Schakel daar deze opties in. Het kan een minuut of twee duren voordat ze verschijnen. De pagina opnieuw openen helpt. Staat de computer er twee keer, bekijk dan beide vermeldingen.
@@ -10106,6 +10252,9 @@ Computer in slaapstand zetten na:
 Puts what you choose from a backup in place of what's here; the rest stays as it is. What you have now is saved first.
 Vervangt alleen de gekozen onderdelen door die uit de back-up. De huidige gegevens worden eerst veiliggesteld.
 
+Putting Olo’s helper on both hosts
+Het hulpprogramma van Olo op beide hosts zetten
+
 Putting it in place
 Op zijn plaats zetten
 
@@ -10276,6 +10425,9 @@ Accounts van deze computer lezen…
 
 Reading your logins in Passwords…
 Uw inloggegevens in Passwords lezen…
+
+Reading {}’s sessions
+De sessies van {} lezen
 
 Reading…
 Lezen…
@@ -10992,6 +11144,9 @@ Running, started again {n} times
 one: Actief, {n} keer herstart
 other: Actief, {n} keer herstart
 
+Runs again:
+Wordt opnieuw uitgevoerd:
+
 Runs on
 Draait op
 
@@ -11554,6 +11709,9 @@ Voor het instellen is root nodig. Op {} is nog niets gewijzigd.
 Setting up the backups in {}’s Google Drive…
 Back-ups instellen in de Google Drive van {}…
 
+Setting up your home on {}
+Uw persoonlijke map instellen op {}
+
 Setting up your {} takes your password and two touches of the key:
 Om {} in te stellen hebt u uw wachtwoord nodig en raakt u de sleutel tweemaal aan:
 
@@ -12019,6 +12177,9 @@ Sol 6.1
 Some accounts connected weren’t allowed Google Drive: sign in again there, and allow it.
 Sommige gekoppelde accounts hebben geen toegang tot Google Drive gegeven. Meld u daar opnieuw aan en sta toegang toe.
 
+Some files couldn’t be labelled for SELinux: {}
+Sommige bestanden konden niet voor SELinux worden gelabeld: {}
+
 Some items are left out…
 Sommige onderdelen worden overgeslagen…
 
@@ -12180,8 +12341,14 @@ Opstarten
 Starting over…
 Opnieuw beginnen…
 
+Starting the agents on {}
+De agents op {} starten
+
 Starting the agent…
 Agent starten…
+
+Starting {} again and putting {} back
+{} opnieuw starten en {} terugzetten
 
 Starting…
 Starten…
@@ -12237,8 +12404,14 @@ Aanhoudende sneeuw
 Step 1 is done. Try Again carries on from step 2.
 Stap 1 is voltooid. Opnieuw proberen gaat verder vanaf stap 2.
 
+Step {} of 4
+Stap {} van 4
+
 Step {} of {}
 Stap {} van {}
+
+Step {} of {} · {} of {} changed files copied
+Stap {} van {} · {} van {} gewijzigde bestanden gekopieerd
 
 Steps 1 to {} are done. Try Again carries on from step {}.
 Stappen 1 t/m {} zijn voltooid. Opnieuw proberen gaat verder vanaf stap {}.
@@ -12311,6 +12484,9 @@ Gestopt. Wat al is hersteld, staat op de bestemming.
 
 Stopping after this step…
 Stopt na deze stap…
+
+Stopping everything on {}
+Alles op {} stoppen
 
 Stopping the backup
 Back-up stoppen
@@ -12804,6 +12980,9 @@ De nieuwe build
 The Rex server isn’t connected.
 De Rex-server is niet verbonden.
 
+The SSH keys that sign in to {} will sign in to {} too.
+De SSH-sleutels die zich aanmelden op {} melden zich ook aan op {}.
+
 The Theme’s Own
 Van het thema
 
@@ -13134,6 +13313,12 @@ De krachtigste (de processor)
 The most powerful ({})
 De krachtigste ({})
 
+The move didn’t finish, and {} is stopped
+De verhuizing is niet afgemaakt en {} is gestopt
+
+The move was given up
+De verhuizing is opgegeven
+
 The network couldn't be asked for receivers.
 Zoeken naar ontvangers op het netwerk is mislukt.
 
@@ -13154,6 +13339,9 @@ De volgende back-up verstuurt waar mogelijk de gegevens opnieuw.
 
 The next hours, each its sky and temperature, with the chance of rain or the cloud.
 De komende uren met bewolking, temperatuur en regenkans of wolkendekking.
+
+The old host stopped answering
+De oude host antwoordt niet meer
 
 The one it started on
 Die bij de start
@@ -13437,11 +13625,23 @@ Geen infraroodcamera gevonden.
 These apps may have these items whenever they ask. Take one back and the app is asked again the next time.
 Deze apps krijgen de vermelde onderdelen wanneer ze erom vragen. Trek een toestemming in om bij het volgende verzoek weer een vraag te krijgen.
 
+These didn’t start on {}: {}.
+Deze zijn niet gestart op {}: {}.
+
+These don’t start on {} (built for another machine?): {}. Set Up This Host’s Account installs them again.
+Deze starten niet op {} (gebouwd voor een andere machine?): {}. Account van deze host instellen installeert ze opnieuw.
+
 These need Bluetooth to listen for the AirPods: Olo Doctor can turn that on.
 Voor deze opties moet Bluetooth naar AirPods luisteren. Olo Doctor kan dat inschakelen.
 
+These still name the old home, left as they are: {}.
+Deze noemen nog de oude persoonlijke map en blijven zoals ze zijn: {}.
+
 These take effect at once:
 Werkt meteen:
+
+They’re sent in parallel streams once counted.
+Zodra ze geteld zijn, worden ze in parallelle stromen verstuurd.
 
 ThinkPad
 ThinkPad
@@ -13548,11 +13748,11 @@ Deze host is niet via SSH bereikbaar.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 Deze host is niet via SSH bereikbaar: de accountstatus kan vanaf hier niet worden opgevraagd of gewijzigd.
 
-This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
-De olo-armadad van deze host is ouder en neemt geen bestanden aan: werk hem bij (Hosts…, Update…) om bestanden te plakken.
-
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 Deze host kan alleen een aaneengesloten reeks acties exporteren. Selecteer aangrenzende acties, of werk Olo op de host bij om een gefilterde selectie te exporteren.
+
+This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
+De olo-armadad van deze host is ouder en neemt geen bestanden aan: werk hem bij (Hosts…, Update…) om bestanden te plakken.
 
 This is the recommended profile for this touchpad.
 Dit is het aanbevolen profiel voor dit touchpad.
@@ -13647,6 +13847,9 @@ Het opruimen gaat automatisch verder zodra de bestemming weer beschikbaar is.
 Tidying old backups
 Oude back-ups opruimen
 
+Tidying up
+Opruimen
+
 Tidying: letting go of old snapshots
 Opruimen: oude momentopnamen verwijderen
 
@@ -13709,6 +13912,9 @@ Alleen titel
 
 Title:
 Titel:
+
+To
+Aan
 
 To Do
 Te doen
@@ -13986,6 +14192,9 @@ Sleutel vertrouwen…
 Try Again
 Opnieuw proberen
 
+Try Again goes on from where it left off. Undo Move starts {} again and puts {} back as it was.
+Opnieuw proberen gaat verder waar het stopte. Verhuizing ongedaan maken start {} opnieuw en zet {} terug zoals het was.
+
 Try It…
 Uitproberen…
 
@@ -14154,6 +14363,9 @@ Wordt bij een codeeragent getypt zodra zijn beurt voorbij is en zijn paneel zo l
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 Getypt naar de codeeragent in een paneel zodra zijn beurt voorbij is en het paneel twee minuten stil is geweest, hooguit eens per uur. Aan te zetten in het menu Agents, of het menu van een paneel of tab.
 
+Typed, not run:
+Ingetypt, niet uitgevoerd:
+
 Typically
 Doorgaans
 
@@ -14202,6 +14414,9 @@ Onderstrepen
 Undo
 Ongedaan maken
 
+Undo Move
+Verhuizing ongedaan maken
+
 Undo Transaction {}
 Transactie {} ongedaan maken
 
@@ -14216,6 +14431,9 @@ Vensterindeling ongedaan maken
 
 Undo {}
 {} ongedaan maken
+
+Undoing the move…
+Verhuizing ongedaan maken…
 
 Undo…
 Ongedaan maken…
@@ -14297,6 +14515,9 @@ Onveilige uitschakelingen
 
 Until Turned Off
 Tot uitschakelen
+
+Until this finishes, {} stays stopped.
+Tot dit klaar is, blijft {} gestopt.
 
 Until:
 Tot:
@@ -15309,6 +15530,12 @@ Gisteren
 Yesterday {}
 Gisteren {}
 
+You can keep using {} meanwhile.
+U kunt {} intussen blijven gebruiken.
+
+You can keep using {} while your files are copied. Then it stops for good, after a last copy of what changed; its files are kept.
+U kunt {} blijven gebruiken terwijl uw bestanden worden gekopieerd. Daarna stopt het voorgoed, na een laatste kopie van wat er veranderd is; de bestanden blijven bewaard.
+
 You don't have permission to see inside this folder.
 U hebt geen toestemming om de inhoud van deze map te bekijken.
 
@@ -15372,6 +15599,12 @@ Uw persoonlijke map
 Your home folder is backed up every hour, leaving out what can be downloaded or built again. Once it’s set up, you can change any of it.
 Elk uur wordt een back-up van uw persoonlijke map gemaakt. Bestanden die opnieuw kunnen worden gedownload of gebouwd worden overgeslagen. U kunt alles na het instellen aanpassen.
 
+Your home moves from {} to {}: the paths your agents and tools keep are made the new home’s.
+Uw persoonlijke map verhuist van {} naar {}: de paden die uw agents en tools bewaren, wijzen dan naar de nieuwe.
+
+Your home, your agents’ settings, sign-ins and Rex sessions go straight from {} to the host you choose, not through this computer.
+Uw persoonlijke map, de instellingen van uw agents, aanmeldingen en Rex-sessies gaan rechtstreeks van {} naar de host die u kiest, niet via deze computer.
+
 Your key agent is asking you about this sign-in.
 Uw sleutelagent vraagt om bevestiging voor deze aanmelding.
 
@@ -15389,6 +15622,9 @@ Uw andere apparaten op Tailscale hebben toegang tot deze sessies.
 
 Your own files and folders
 Uw eigen bestanden en mappen
+
+Your own files on {} are back as they were; what was copied stays there.
+Uw eigen bestanden op {} zijn weer zoals ze waren; wat gekopieerd is, blijft daar.
 
 Your own:
 Eigen:
@@ -15419,6 +15655,9 @@ Oproepen, berichten en eenmalige codes van uw telefoon.
 
 Your repositories
 Uw repositories
+
+Your services, timers, crontab and the Rex server on {} are running again.
+Uw diensten, timers, crontab en de Rex-server op {} draaien weer.
 
 Your settings as they were are in “{}”.
 Uw vorige instellingen staan in ‘{}’.
@@ -15584,6 +15823,10 @@ en neemt {} extra schijfruimte in.
 and the {n} items in it
 one: en {n} onderdeel daarin
 other: en de {n} onderdelen daarin
+
+and {n} more panes
+one: en nog {n} paneel
+other: en nog {n} panelen
 
 and {} more
 en nog {}
@@ -16574,6 +16817,10 @@ other: {n} accounts bijgewerkt.
 one: {n} agentscherm actief. Klik om mee te kijken.
 other: {n} agentschermen actief. Klik om mee te kijken.
 
+{n} agents carried on where they left off.
+one: {n} agent ging verder waar hij was gebleven.
+other: {n} agents gingen verder waar ze waren gebleven.
+
 {n} agents need you: an approval, a question or a sign-in
 one: {n} agent heeft u nodig: een goedkeuring, een vraag of een aanmelding
 other: {n} agents hebben u nodig: een goedkeuring, een vraag of een aanmelding
@@ -16721,6 +16968,10 @@ other: {n} te laat
 {n} packs as sent, by their checksums
 one: {n} pakket komt volgens de controlesom overeen met het verzonden pakket
 other: {n} pakketten komen volgens de controlesommen overeen met de verzonden pakketten
+
+{n} panes
+one: {n} paneel
+other: {n} panelen
 
 {n} pinned
 one: {n} vastgemaakt
@@ -16914,6 +17165,9 @@ Voorkeuren voor {}…
 {} Replace with the version backed up {}, or keep both (the restored one named with its time)?
 {} Vervangen door de versie uit de back-up van {} of beide bewaren? De herstelde versie krijgt het tijdstip in de naam.
 
+{} SSH keys for {} now sign in to {} too.
+{} SSH-sleutels voor {} melden zich nu ook aan op {}.
+
 {} Settings…
 Instellingen voor {}…
 
@@ -17015,6 +17269,12 @@ maximaal {} cd/m², {} over het hele scherm
 
 {} couldn't be found: {}
 {} niet gevonden: {}
+
+{} couldn’t all be put back: {}
+{} kon niet helemaal worden teruggezet: {}
+
+{} couldn’t all be started again: {}
+{} kon niet helemaal opnieuw worden gestart: {}
 
 {} couldn’t be cloned: {}
 {} kon niet worden gekloond: {}
@@ -17160,6 +17420,9 @@ standaard {} dpi
 {} in {}
 {} in {}
 
+{} in {} files
+{} in {} bestanden
+
 {} in {} s
 {} in {} s
 
@@ -17226,6 +17489,9 @@ standaard {} dpi
 {} is signed out of the Token Pool: sign in to it again ({}).
 {} is afgemeld bij de Token Pool: meld het opnieuw aan (‘{}’).
 
+{} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
+{} is gestopt, alle bestanden staan er nog. Opnieuw proberen gaat verder waar het was; Teruggaan start {} opnieuw zoals het was.
+
 {} is there already.
 {} staat er al.
 
@@ -17259,6 +17525,9 @@ Het quotum voor {} is bij alle accounts op
 {} is working: it gets this after its current turn.
 {} is bezig: het krijgt dit na zijn huidige beurt.
 
+{} is {}, {} is {}: programs built for one don’t run on the other.
+{} is {}, {} is {}: programma’s voor de een draaien niet op de ander.
+
 {} isn't paired with.
 {} is niet gekoppeld.
 
@@ -17271,14 +17540,14 @@ Het quotum voor {} is bij alle accounts op
 {} isn’t at its prompt yet: this is given to it there.
 {} is nog niet bij zijn prompt: dit wordt het daar gegeven.
 
-{} isn’t running: start it to paste files into it.
-{} draait niet: start hem om er bestanden in te plakken.
-
 {} isn’t given it again after this.
 {} krijgt het hierna niet meer.
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} is niet geïnstalleerd op deze host en is nodig om {} te starten: installeer het daar.
+
+{} isn’t running: start it to paste files into it.
+{} draait niet: start hem om er bestanden in te plakken.
 
 {} isn’t running: this waits in its inbox for its next start.
 {} draait niet: dit wacht in zijn postvak tot de volgende start.
@@ -17406,6 +17675,9 @@ Van elk frame is {} beschikbaar om te tekenen. Een frame begint {} na de vertica
 {} of {} connections
 {} van {} verbindingen
 
+{} of {} files
+{} van {} bestanden
+
 {} of {} free
 {} van {} vrij
 
@@ -17507,6 +17779,9 @@ Profiel {} · niet actief: {}
 
 {} sent “{}”
 {} heeft ‘{}’ gestuurd
+
+{} sessions with {} are back on {}.
+{} sessies met {} zijn weer op {}.
 
 {} shared with this screen
 {} gedeeld met dit scherm
@@ -17718,6 +17993,9 @@ quotum {1} van {0}
 {}, all disks
 {}, alle schijven
 
+{}, and {} is stopped
+{}, en {} is gestopt
+
 {}, in place of its code
 {}, in plaats van de code
 
@@ -17738,6 +18016,15 @@ quotum {1} van {0}
 
 {}, over Tailscale
 {}, via Tailscale
+
+{}, resumed
+{}, hervat
+
+{}, resumed (a guess at which conversation)
+{}, hervat (welk gesprek is gegokt)
+
+{}, started again
+{}, opnieuw gestart
 
 {}, until {}
 {}, tot {}

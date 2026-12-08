@@ -105,6 +105,9 @@ other: +{n} और
 1 session
 1 सत्र
 
+1 session with {} is back on {}.
+{} वाला 1 सत्र फिर से {} पर है।
+
 1 time
 1 बार
 
@@ -402,6 +405,9 @@ A finger on the fingerprint sensor can stand for your password. Fingers enrolled
 A frame dropped in the last minute
 पिछले मिनट में एक फ़्रेम छूटा
 
+A host isn’t reached
+एक होस्ट तक पहुँचा नहीं जा सका
+
 A host isn’t reached over SSH.
 होस्ट तक SSH से पहुँच नहीं है।
 
@@ -428,6 +434,9 @@ A mirror failed ({}): {}
 
 A month
 एक महीना
+
+A move needs Olo’s helper on both hosts, built for their machines.
+ले जाने के लिए दोनों होस्ट पर Olo का सहायक प्रोग्राम चाहिए, जो उनकी मशीनों के लिए बना हो।
 
 A name can't have a slash, start with a dot or a dash, or end in .lock.
 नाम में स्लैश नहीं हो सकता। वह बिंदु या डैश से शुरू नहीं हो सकता और .lock पर खत्म नहीं हो सकता।
@@ -464,6 +473,9 @@ A notch scrolls as far in Chrome and other programs as in Olo’s apps.
 
 A palm, ignored ({} so far)
 हथेली, अनदेखी की गई (अब तक {})
+
+A pane
+एक पैनल
 
 A path: /…, ~/… or a name here
 पथ: /…, ~/… या यहाँ मौजूद कोई नाम
@@ -509,6 +521,9 @@ A script of {} failed (code {}).
 
 A setting comes before any [repository].
 पहले [repository] खंड से पहले एक सेटिंग लिखी है।
+
+A shell, in its folder
+एक शेल, अपने फ़ोल्डर में
 
 A small program of Olo’s, put on each host by Olo Rex Client, sends what you type there in order and at once. A host’s page in Hosts says whether it has it.
 Olo का एक छोटा प्रोग्राम, जिसे Olo Rex Client हर होस्ट पर रखता है, वहाँ आपकी टाइपिंग को क्रम से और तुरंत भेजता है। होस्ट में हर होस्ट का पेज बताता है कि उसमें यह है या नहीं।
@@ -581,6 +596,17 @@ Olo का परिचय
 
 About Olo Desktop
 Olo Desktop का परिचय
+
+About a minute left
+लगभग एक मिनट बाकी
+
+About {n} hours left
+one: लगभग {n} घंटा बाकी
+other: लगभग {n} घंटे बाकी
+
+About {n} minutes left
+one: लगभग {n} मिनट बाकी
+other: लगभग {n} मिनट बाकी
 
 About {}
 {} का परिचय
@@ -759,6 +785,9 @@ Add lunch tomorrow at noon
 Add one in Olo Rex Client or in Preferences ▸ Olo Rex Client.
 Olo Rex Client में या वरीयताएँ ▸ Olo Rex Client में कोई होस्ट जोड़ें।
 
+Add the host you want to move to and connect to it, then come back.
+जिस होस्ट पर जाना है उसे जोड़ें और उससे कनेक्ट करें, फिर यहाँ लौटें।
+
 Add the one-time code this page shows to your login {}?
 इस पेज का एकबारगी कोड अपने लॉगिन {} में जोड़ें?
 
@@ -829,6 +858,9 @@ other: {n} मिनट बाद
 After {n} seconds
 one: {n} सेकंड बाद
 other: {n} सेकंड बाद
+
+Afterwards, {} is stopped; its files stay where they are.
+इसके बाद {} रोक दिया जाता है; उसकी फ़ाइलें जहाँ हैं वहीं रहती हैं।
 
 Again
 दोबारा
@@ -1048,6 +1080,18 @@ Along the top of the window
 
 Already saved as “{}”.
 पहले से “{}” के रूप में सहेजी गई है।
+
+Also copy your folder in /var/tmp ({})
+/var/tmp में आपका फ़ोल्डर भी कॉपी करें ({})
+
+Also copy your folders in /var/tmp (you have none)
+/var/tmp में आपके फ़ोल्डर भी कॉपी करें (आपका कोई नहीं है)
+
+Also copy your {} folders in /var/tmp ({})
+/var/tmp में आपके {} फ़ोल्डर भी कॉपी करें ({})
+
+Also copy ~/.cache (rebuilt as it’s used)
+~/.cache भी कॉपी करें (इस्तेमाल होने पर फिर बन जाता है)
 
 Also for subagents watched by a minder
 माइंडर की निगरानी वाले सब-एजेंटों के लिए भी
@@ -1986,6 +2030,15 @@ Boost when work arrives and ease back between tasks.
 Boosted {} dB (suggested)
 {} dB बढ़ाया गया (सुझाया गया)
 
+Both hosts must be connected in Olo Rex Client to move an account.
+खाता ले जाने के लिए दोनों होस्ट Olo Rex Client में कनेक्ट होने चाहिए।
+
+Both hosts must be in Olo Rex Client to go back.
+वापस जाने के लिए दोनों होस्ट Olo Rex Client में होने चाहिए।
+
+Both hosts must be in Olo Rex Client to move an account.
+खाता ले जाने के लिए दोनों होस्ट Olo Rex Client में होने चाहिए।
+
 Bottom Half
 निचला आधा
 
@@ -2234,6 +2287,9 @@ Can’t come back as it was: {} and {} more.
 
 Can’t come back as it was: {}.
 पहले की तरह बहाल नहीं हो सका: {}।
+
+Can’t move {} to {}
+{} को {} पर नहीं ले जाया जा सकता
 
 Can’t reach {}
 {} तक नहीं पहुँच सकते
@@ -3146,6 +3202,12 @@ Copying sessions…
 Copying the items in {} from 1Password. If 1Password asks whether to allow Passwords, choose Allow (and unlock it if it is locked).
 1Password से {} के आइटम कॉपी किए जा रहे हैं। अगर 1Password पूछे तो Passwords को अनुमति दें। ताला लगा हो तो पहले खोलें।
 
+Copying what changed since the first copy
+पहली कॉपी के बाद जो बदला, वह कॉपी हो रहा है
+
+Copying your files to {}…
+आपकी फ़ाइलें {} पर कॉपी हो रही हैं…
+
 Copying…
 कॉपी हो रहा है…
 
@@ -3388,6 +3450,9 @@ Count accounts turned off or signed out
 
 Countdown
 उलटी गिनती
+
+Counting the files to copy
+कॉपी की जाने वाली फ़ाइलें गिनी जा रही हैं
 
 Counting what there is to back up: {}, {} so far.
 बैकअप के लिए गिनती जारी: अब तक {}, {}।
@@ -5641,6 +5706,9 @@ Home
 Home Page
 होम पेज
 
+Home folder
+होम फ़ोल्डर
+
 Host
 होस्ट
 
@@ -6582,6 +6650,9 @@ Larger
 Larger Pointer
 बड़ा पॉइंटर
 
+Largest: {}
+सबसे बड़े: {}
+
 Last
 पिछली बार
 
@@ -6963,6 +7034,9 @@ Looking after a server needs root. Unlock Olo Passwords, or add a key to it that
 Looking at Bluetooth…
 Bluetooth देख रहे हैं…
 
+Looking at both hosts
+दोनों होस्ट देखे जा रहे हैं
+
 Looking at its disk…
 डिस्क देख रहे हैं…
 
@@ -6974,6 +7048,9 @@ Looking at what’s there…
 
 Looking at which processes use it…
 इसे इस्तेमाल करने वाली प्रक्रियाएँ खोज रहे हैं…
+
+Looking at {} and {}…
+{} और {} देखे जा रहे हैं…
 
 Looking at {}…
 {} की जाँच हो रही है…
@@ -7185,6 +7262,9 @@ Making it again, empty
 Making it…
 बन रहा है…
 
+Making your sessions again on {}
+{} पर आपके सत्र फिर से बनाए जा रहे हैं
+
 Manage Host…
 होस्ट प्रबंधित करें…
 
@@ -7253,6 +7333,9 @@ Maybe
 
 Measuring the round trip…
 आवागमन का समय माप रहे हैं…
+
+Measuring {}’s home
+{} का होम मापा जा रहा है
 
 Media errors
 मीडिया त्रुटियाँ
@@ -7539,6 +7622,9 @@ Mouse speed
 Move
 ले जाएँ
 
+Move Account
+खाता ले जाएँ
+
 Move All
 सभी ले जाएँ
 
@@ -7623,6 +7709,9 @@ Move the tile's edge right
 Move the tile's edge up
 टाइल का किनारा ऊपर ले जाएँ
 
+Move to Another Host…
+किसी दूसरे होस्ट पर ले जाएँ…
+
 Move to Archive
 संग्रह में भेजें
 
@@ -7641,6 +7730,18 @@ Move to the scratchpad
 Move to {}
 {} में ले जाएँ
 
+Move undone
+ले जाना पूर्ववत किया गया
+
+Move {} to another host
+{} को किसी दूसरे होस्ट पर ले जाएँ
+
+Move {} to {}
+{} को {} पर ले जाएँ
+
+Moved to {}
+{} पर ले जाया गया
+
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, choose Sign In Again.
 {0} पर ले जाया गया, जिसका Token Pool अब यह लॉगिन रखता है। खाते को {1} पर भी इस्तेमाल करने के लिए “फिर लॉगिन करें” चुनें।
 
@@ -7653,11 +7754,17 @@ Moved “{}” to the Archive.
 Move…
 स्थानांतरित करें…
 
+Moving Rex over
+Rex को साथ ले जाया जा रहा है
+
 Moving {} to the Trash
 {} रद्दी में जा रहा है
 
 Moving {} to the Trash…
 {} रद्दी में जा रहा है…
+
+Moving {} to {}…
+{} को {} पर ले जाया जा रहा है…
 
 Multiplex local & remote SSH/Tailscale workspaces with Ghostty VT, splits, floating layers, and live AI agent monitoring.
 Ghostty VT, विभाजन, फ़्लोटिंग परत और लाइव AI एजेंट निगरानी के साथ स्थानीय व दूरस्थ SSH/Tailscale कार्यस्थान चलाएँ।
@@ -7751,6 +7858,15 @@ Needs the typing helper
 
 Needs updating
 अपडेट ज़रूरी है
+
+Needs {} with room to spare · {} free on {}
+थोड़ी अतिरिक्त जगह के साथ {0} चाहिए · {2} पर {1} खाली
+
+Needs {} with room to spare; only {} free on {}.
+थोड़ी अतिरिक्त जगह के साथ {0} चाहिए; {2} पर केवल {1} खाली है।
+
+Needs {} with room to spare; {} free. Without /var/tmp it fits.
+थोड़ी अतिरिक्त जगह के साथ {} चाहिए; {} खाली है। /var/tmp के बिना यह समा जाता है।
 
 Neither kind of Rex server is in use on {}. Start one of them:
 {} पर किसी भी प्रकार का Rex सर्वर उपयोग में नहीं है। इनमें से एक शुरू करें:
@@ -8037,6 +8153,9 @@ No Receivers Paired
 No Reminders
 कोई रिमाइंडर नहीं
 
+No Rex sessions.
+कोई Rex सत्र नहीं।
+
 No SSH hosts yet
 अभी कोई SSH होस्ट नहीं
 
@@ -8165,6 +8284,9 @@ Telegram पर {} नाम का कोई व्यक्ति नहीं
 
 No open files.
 कोई फ़ाइल खुली नहीं है।
+
+No other host to move to
+ले जाने के लिए कोई दूसरा होस्ट नहीं
 
 No phone found yet.
 अभी तक कोई फ़ोन नहीं मिला।
@@ -8346,6 +8468,9 @@ Not applied.
 Not applied: an administrator's password is needed.
 लागू नहीं हुआ: प्रशासक का पासवर्ड चाहिए।
 
+Not at their prompts in time, so the move’s message isn’t typed in: {}.
+समय पर अपने प्रॉम्प्ट पर नहीं थे, इसलिए ले जाने का संदेश टाइप नहीं किया गया: {}।
+
 Not backed up yet
 अभी बैकअप नहीं हुआ
 
@@ -8391,11 +8516,17 @@ Not connected: only public repositories’ pull requests show.
 Not connected: {}.
 कनेक्ट नहीं है: {}।
 
+Not copied from /var/tmp: {}.
+/var/tmp से कॉपी नहीं हुआ: {}।
+
 Not enough touches to learn from
 सीखने के लिए पर्याप्त स्पर्श नहीं हैं
 
 Not everything could be put back in the Trash.
 सब कुछ रद्दी में वापस नहीं रखा जा सका।
+
+Not everything of the move’s was tidied away: {}
+ले जाने से बचा सब कुछ साफ़ नहीं हुआ: {}
 
 Not fixed with the others: it has its own button.
 दूसरों के साथ ठीक नहीं होता: इसका अपना बटन है।
@@ -8544,6 +8675,9 @@ Nothing found
 Nothing found by that name or address.
 उस नाम या पते से कुछ नहीं मिला।
 
+Nothing has changed yet.
+अभी कुछ नहीं बदला है।
+
 Nothing in the history yet.
 अभी कोई इतिहास नहीं है।
 
@@ -8565,6 +8699,9 @@ Nothing new
 Nothing new to learn
 सीखने के लिए कुछ नया नहीं
 
+Nothing of yours on {} was deleted.
+{} पर आपका कुछ भी नहीं मिटाया गया।
+
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 इस कंप्यूटर की कोई अनुमति “{}” को नहीं दी गई। अनुमति देने के लिए वरीयताएँ ▸ Olo Rex Client देखें।
 
@@ -8576,6 +8713,12 @@ Nothing on {} is known until it connects.
 
 Nothing on {} is known until it’s connected.
 जुड़ने तक {} की जानकारी उपलब्ध नहीं।
+
+Nothing on {} was stopped. Try Again goes on with the copy.
+{} पर कुछ नहीं रोका गया। “फिर कोशिश करें” कॉपी जारी रखता है।
+
+Nothing on {} was stopped; it keeps working. Close leaves the part already copied on {}; nothing else there changes.
+{} पर कुछ नहीं रोका गया; वह काम करता रहता है। “बंद करें” पहले से कॉपी हुआ हिस्सा {} पर छोड़ देता है; वहाँ और कुछ नहीं बदलता।
 
 Nothing read yet
 अभी कुछ नहीं पढ़ा गया
@@ -9044,6 +9187,9 @@ On {}
 
 On {} now: {}. Moving a setting makes it Custom {}; Power Modes says what each mode puts it on.
 अभी {0}: {1}। किसी सेटिंग को बदलने पर कस्टम {2} लागू होगा। हर मोड की सेटिंग “पावर मोड” में देखें।
+
+On {}, everything is stopped; its files are still there.
+{} पर सब कुछ रुका हुआ है; उसकी फ़ाइलें अब भी वहीं हैं।
 
 On “{}”: Settings ▸ Bluetooth ▸ tap ⓘ beside this computer, and turn these on. They can take a minute or two to appear there; leaving that page and opening it again shows them sooner. (If this computer is listed twice, look in both.)
 “{}” पर सेटिंग ▸ Bluetooth खोलें और इस कंप्यूटर के बगल में ⓘ दबाकर ये विकल्प चालू करें। दिखने में एक-दो मिनट लग सकते हैं। पेज बंद करके फिर खोलने से जल्दी दिखेंगे। कंप्यूटर दो बार दिखे तो दोनों देखें।
@@ -10106,6 +10252,9 @@ Put the computer to sleep after:
 Puts what you choose from a backup in place of what's here; the rest stays as it is. What you have now is saved first.
 बैकअप से चुने आइटम यहाँ मौजूद आइटम की जगह रखे जाएँगे। बाकी जैसा है वैसा रहेगा। पहले मौजूदा सामग्री सहेजी जाएगी।
 
+Putting Olo’s helper on both hosts
+दोनों होस्ट पर Olo का सहायक प्रोग्राम रखा जा रहा है
+
 Putting it in place
 जगह पर रखा जा रहा है
 
@@ -10276,6 +10425,9 @@ Reading this computer’s accounts…
 
 Reading your logins in Passwords…
 Passwords से आपके लॉगिन पढ़ रहे हैं…
+
+Reading {}’s sessions
+{} के सत्र पढ़े जा रहे हैं
 
 Reading…
 पढ़ रहे हैं…
@@ -10992,6 +11144,9 @@ Running, started again {n} times
 one: चल रहा है, {n} बार फिर शुरू हुआ
 other: चल रहा है, {n} बार फिर शुरू हुआ
 
+Runs again:
+फिर से चलेगा:
+
 Runs on
 इस पर चलता है
 
@@ -11554,6 +11709,9 @@ Setting up needs root. Nothing on {} is changed yet.
 Setting up the backups in {}’s Google Drive…
 {} के Google Drive पर बैकअप सेट हो रहा है…
 
+Setting up your home on {}
+{} पर आपका होम सेट अप हो रहा है
+
 Setting up your {} takes your password and two touches of the key:
 अपनी {} सेट करने के लिए पासवर्ड दें और कुंजी को दो बार छुएँ:
 
@@ -12019,6 +12177,9 @@ Sol 6.1
 Some accounts connected weren’t allowed Google Drive: sign in again there, and allow it.
 कुछ जुड़े खातों को Google Drive की अनुमति नहीं मिली। उनमें फिर लॉगिन करके अनुमति दें।
 
+Some files couldn’t be labelled for SELinux: {}
+कुछ फ़ाइलों पर SELinux के लिए लेबल नहीं लग सका: {}
+
 Some items are left out…
 कुछ आइटम छोड़ दिए गए हैं…
 
@@ -12180,8 +12341,14 @@ Starting Up
 Starting over…
 नए सिरे से शुरू कर रहे हैं…
 
+Starting the agents on {}
+{} पर एजेंट शुरू हो रहे हैं
+
 Starting the agent…
 एजेंट शुरू हो रहा है…
+
+Starting {} again and putting {} back
+{} फिर से शुरू हो रहा है और {} पहले जैसा किया जा रहा है
 
 Starting…
 शुरू हो रहा है…
@@ -12237,8 +12404,14 @@ Steady snow
 Step 1 is done. Try Again carries on from step 2.
 चरण 1 पूरा हुआ। “फिर कोशिश करें” चरण 2 से आगे बढ़ेगा।
 
+Step {} of 4
+चरण {} / 4
+
 Step {} of {}
 चरण {} / {}
+
+Step {} of {} · {} of {} changed files copied
+चरण {} / {} · बदली हुई {} / {} फ़ाइलें कॉपी हुईं
 
 Steps 1 to {} are done. Try Again carries on from step {}.
 चरण 1 से {0} पूरे हुए। “फिर कोशिश करें” चरण {1} से आगे बढ़ेगा।
@@ -12311,6 +12484,9 @@ Stopped: what was restored so far is there.
 
 Stopping after this step…
 इस चरण के बाद रुक रहा है…
+
+Stopping everything on {}
+{} पर सब कुछ रोका जा रहा है
 
 Stopping the backup
 बैकअप रोका जा रहा है
@@ -12804,6 +12980,9 @@ The New Build
 The Rex server isn’t connected.
 Rex सर्वर जुड़ा नहीं है।
 
+The SSH keys that sign in to {} will sign in to {} too.
+जो SSH कुंजियाँ {} में लॉगिन करती हैं, वे {} में भी लॉगिन करेंगी।
+
 The Theme’s Own
 थीम का अपना
 
@@ -13134,6 +13313,12 @@ The most powerful (the processor)
 The most powerful ({})
 सबसे शक्तिशाली ({})
 
+The move didn’t finish, and {} is stopped
+ले जाना पूरा नहीं हुआ, और {} रुका हुआ है
+
+The move was given up
+ले जाना छोड़ दिया गया
+
 The network couldn't be asked for receivers.
 नेटवर्क पर रिसीवर नहीं खोज सके।
 
@@ -13154,6 +13339,9 @@ The next backup sends again what it can.
 
 The next hours, each its sky and temperature, with the chance of rain or the cloud.
 अगले घंटों का मौसम, तापमान और बारिश की संभावना या बादलों का आवरण।
+
+The old host stopped answering
+पुराने होस्ट ने जवाब देना बंद कर दिया
 
 The one it started on
 जहाँ शुरू हुआ था
@@ -13437,11 +13625,23 @@ There’s no infrared camera.
 These apps may have these items whenever they ask. Take one back and the app is asked again the next time.
 ये ऐप जब चाहें इन आइटम की पहुँच पा सकते हैं। अनुमति वापस लेने पर अगली बार फिर पूछा जाएगा।
 
+These didn’t start on {}: {}.
+ये {} पर शुरू नहीं हुए: {}।
+
+These don’t start on {} (built for another machine?): {}. Set Up This Host’s Account installs them again.
+ये {} पर शुरू नहीं होते (किसी दूसरी मशीन के लिए बने हैं?): {}। “इस होस्ट का खाता सेट अप करें” इन्हें फिर से इंस्टॉल करता है।
+
 These need Bluetooth to listen for the AirPods: Olo Doctor can turn that on.
 इन सुविधाओं के लिए Bluetooth का AirPods को सुनना ज़रूरी है। Olo Doctor इसे चालू कर सकता है।
 
+These still name the old home, left as they are: {}.
+इनमें अब भी पुराने होम का नाम है, इन्हें जैसा है वैसा छोड़ा गया: {}।
+
 These take effect at once:
 तुरंत लागू होता है:
+
+They’re sent in parallel streams once counted.
+गिनती के बाद इन्हें समानांतर स्ट्रीम में भेजा जाता है।
 
 ThinkPad
 ThinkPad
@@ -13548,11 +13748,11 @@ This host isn’t reached over SSH.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 इस होस्ट तक SSH से पहुँच नहीं है: यहाँ से इसके खाते की स्थिति नहीं पूछी जा सकती और न ही बदली जा सकती है।
 
-This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
-इस होस्ट का olo-armadad पुराना है और फ़ाइलें नहीं लेता: फ़ाइलें चिपकाने के लिए इसे अपडेट करें (Hosts…, Update…)।
-
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 यह होस्ट केवल क्रियाओं की एक लगातार श्रेणी निर्यात कर सकता है। पास-पास की क्रियाएँ चुनें, या फ़िल्टर किया गया हिस्सा निर्यात करने के लिए होस्ट पर Olo अपडेट करें।
+
+This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
+इस होस्ट का olo-armadad पुराना है और फ़ाइलें नहीं लेता: फ़ाइलें चिपकाने के लिए इसे अपडेट करें (Hosts…, Update…)।
 
 This is the recommended profile for this touchpad.
 इस टचपैड के लिए यही प्रोफ़ाइल सुझाई गई है।
@@ -13647,6 +13847,9 @@ Tidying goes on by itself once it’s back, from where it got to.
 Tidying old backups
 पुराने बैकअप साफ़ हो रहे हैं
 
+Tidying up
+सफ़ाई हो रही है
+
 Tidying: letting go of old snapshots
 सफ़ाई जारी: पुराने स्नैपशॉट हट रहे हैं
 
@@ -13709,6 +13912,9 @@ Title only
 
 Title:
 शीर्षक:
+
+To
+प्रति
 
 To Do
 करना है
@@ -13986,6 +14192,9 @@ Trusting the key…
 Try Again
 फिर कोशिश करें
 
+Try Again goes on from where it left off. Undo Move starts {} again and puts {} back as it was.
+“फिर कोशिश करें” वहीं से आगे बढ़ता है जहाँ रुका था। “ले जाना पूर्ववत करें” {} को फिर से शुरू करता है और {} को पहले जैसा कर देता है।
+
 Try It…
 आज़माएँ…
 
@@ -14154,6 +14363,9 @@ Typed to a coding agent once its turn is over and its pane has been quiet that l
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 पैनल के कोडिंग एजेंट को तब टाइप किया जाता है जब उसकी बारी पूरी हो जाए और पैनल दो मिनट शांत रहे, ज़्यादा से ज़्यादा घंटे में एक बार। एजेंट मेनू, या पैनल या टैब के मेनू में चालू करें।
 
+Typed, not run:
+टाइप किया गया, चलाया नहीं गया:
+
 Typically
 आम तौर पर
 
@@ -14202,6 +14414,9 @@ Underline
 Undo
 पूर्ववत करें
 
+Undo Move
+ले जाना पूर्ववत करें
+
 Undo Transaction {}
 लेनदेन {} पूर्ववत करें
 
@@ -14216,6 +14431,9 @@ Undo window arrangement
 
 Undo {}
 {} पूर्ववत करें
+
+Undoing the move…
+ले जाना पूर्ववत हो रहा है…
 
 Undo…
 पूर्ववत करें…
@@ -14297,6 +14515,9 @@ Unsafe shutdowns
 
 Until Turned Off
 बंद करने तक
+
+Until this finishes, {} stays stopped.
+यह पूरा होने तक {} रुका रहेगा।
 
 Until:
 तब तक:
@@ -15309,6 +15530,12 @@ Yesterday
 Yesterday {}
 कल {}
 
+You can keep using {} meanwhile.
+तब तक आप {} का इस्तेमाल करते रह सकते हैं।
+
+You can keep using {} while your files are copied. Then it stops for good, after a last copy of what changed; its files are kept.
+आपकी फ़ाइलें कॉपी होते समय आप {} का इस्तेमाल करते रह सकते हैं। फिर बदले हुए की आख़िरी कॉपी के बाद वह हमेशा के लिए रुक जाता है; उसकी फ़ाइलें रखी जाती हैं।
+
 You don't have permission to see inside this folder.
 आपको इस फ़ोल्डर की सामग्री देखने की अनुमति नहीं है।
 
@@ -15372,6 +15599,12 @@ Your home folder
 Your home folder is backed up every hour, leaving out what can be downloaded or built again. Once it’s set up, you can change any of it.
 हर घंटे आपके होम फ़ोल्डर का बैकअप लिया जाता है। फिर डाउनलोड या बिल्ड की जा सकने वाली फ़ाइलें छोड़ दी जाती हैं। सेटअप के बाद आप सब बदल सकते हैं।
 
+Your home moves from {} to {}: the paths your agents and tools keep are made the new home’s.
+आपका होम {} से {} पर जाता है: आपके एजेंट और टूल जो पाथ रखते हैं, वे नए होम के बना दिए जाते हैं।
+
+Your home, your agents’ settings, sign-ins and Rex sessions go straight from {} to the host you choose, not through this computer.
+आपका होम, आपके एजेंटों की सेटिंग, लॉगिन और Rex सत्र सीधे {} से आपके चुने होस्ट पर जाते हैं, इस कंप्यूटर से होकर नहीं।
+
 Your key agent is asking you about this sign-in.
 आपका कुंजी एजेंट इस लॉगिन की पुष्टि पूछ रहा है।
 
@@ -15389,6 +15622,9 @@ Tailscale पर आपके दूसरे डिवाइस इन सत�
 
 Your own files and folders
 आपकी अपनी फ़ाइलें और फ़ोल्डर
+
+Your own files on {} are back as they were; what was copied stays there.
+{} पर आपकी अपनी फ़ाइलें पहले जैसी हो गई हैं; जो कॉपी हुआ वह वहीं रहता है।
 
 Your own:
 अपना:
@@ -15419,6 +15655,9 @@ Your phone’s calls, messages and one-time codes.
 
 Your repositories
 आपकी रिपॉज़िटरी
+
+Your services, timers, crontab and the Rex server on {} are running again.
+{} पर आपकी सेवाएँ, टाइमर, crontab और Rex सर्वर फिर से चल रहे हैं।
 
 Your settings as they were are in “{}”.
 आपकी पुरानी सेटिंग “{}” में हैं।
@@ -15584,6 +15823,10 @@ and takes {} more disk space.
 and the {n} items in it
 one: और उसके अंदर का {n} आइटम
 other: और उसके अंदर के {n} आइटम
+
+and {n} more panes
+one: और {n} पैनल
+other: और {n} पैनल
 
 and {} more
 और {} अन्य
@@ -16574,6 +16817,10 @@ other: {n} खाते अपडेट हुए।
 one: {n} एजेंट स्क्रीन चल रही है। देखने के लिए क्लिक करें।
 other: {n} एजेंट स्क्रीन चल रही हैं। देखने के लिए क्लिक करें।
 
+{n} agents carried on where they left off.
+one: {n} एजेंट ने वहीं से काम जारी रखा जहाँ रुका था।
+other: {n} एजेंटों ने वहीं से काम जारी रखा जहाँ रुके थे।
+
 {n} agents need you: an approval, a question or a sign-in
 one: {n} एजेंट को आपकी ज़रूरत है: कोई मंज़ूरी, कोई सवाल या साइन इन
 other: {n} एजेंटों को आपकी ज़रूरत है: कोई मंज़ूरी, कोई सवाल या साइन इन
@@ -16721,6 +16968,10 @@ other: {n} कार्यों की समय सीमा बीत गई
 {n} packs as sent, by their checksums
 one: {n} पैक का चेकसम भेजे गए डेटा से मिला
 other: {n} पैक के चेकसम भेजे गए डेटा से मिले
+
+{n} panes
+one: {n} पैनल
+other: {n} पैनल
 
 {n} pinned
 one: {n} पिन की गई
@@ -16914,6 +17165,9 @@ other: {n} पहले से वहाँ थे।
 {} Replace with the version backed up {}, or keep both (the restored one named with its time)?
 {} इसे {} के बैकअप वाले संस्करण से बदलें या दोनों रखें? दोनों रखने पर बहाल प्रति के नाम में समय जुड़ेगा।
 
+{} SSH keys for {} now sign in to {} too.
+{1} की {0} SSH कुंजियाँ अब {2} में भी लॉगिन करती हैं।
+
 {} Settings…
 {} सेटिंग…
 
@@ -17015,6 +17269,12 @@ other: {n} पहले से वहाँ थे।
 
 {} couldn't be found: {}
 {} नहीं मिला: {}
+
+{} couldn’t all be put back: {}
+{} पूरी तरह पहले जैसा नहीं हो सका: {}
+
+{} couldn’t all be started again: {}
+{} पूरी तरह फिर से शुरू नहीं हो सका: {}
 
 {} couldn’t be cloned: {}
 {} क्लोन नहीं हो सका: {}
@@ -17160,6 +17420,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} in {}
 {1} में कुल {0}
 
+{} in {} files
+{1} फ़ाइलों में {0}
+
 {} in {} s
 {1} सेकंड में {0}
 
@@ -17226,6 +17489,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} is signed out of the Token Pool: sign in to it again ({}).
 {} Token Pool से साइन आउट है: इसमें फिर से साइन इन करें (“{}”)।
 
+{} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
+{} रुका हुआ है, उसकी सारी फ़ाइलें अब भी वहीं हैं। “फिर कोशिश करें” वहीं से आगे बढ़ता है जहाँ था; “वापस जाएँ” {} को पहले जैसा फिर से शुरू करता है।
+
 {} is there already.
 {} पहले से मौजूद है।
 
@@ -17259,6 +17525,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} is working: it gets this after its current turn.
 {} काम कर रहा है: उसे यह अपनी मौजूदा बारी के बाद मिलेगा।
 
+{} is {}, {} is {}: programs built for one don’t run on the other.
+{} {} है, {} {} है: एक के लिए बने प्रोग्राम दूसरे पर नहीं चलते।
+
 {} isn't paired with.
 {} से पेयरिंग नहीं है।
 
@@ -17271,14 +17540,14 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} isn’t at its prompt yet: this is given to it there.
 {} अभी अपने प्रॉम्प्ट पर नहीं है: यह उसे वहीं दिया जाएगा।
 
-{} isn’t running: start it to paste files into it.
-{} चल नहीं रहा है: इसमें फ़ाइलें चिपकाने के लिए इसे शुरू करें।
-
 {} isn’t given it again after this.
 इसके बाद यह {} को फिर नहीं दिया जाएगा।
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} इस होस्ट पर इंस्टॉल नहीं है, और {} को शुरू करने के लिए यह ज़रूरी है: इसे वहाँ इंस्टॉल करें।
+
+{} isn’t running: start it to paste files into it.
+{} चल नहीं रहा है: इसमें फ़ाइलें चिपकाने के लिए इसे शुरू करें।
 
 {} isn’t running: this waits in its inbox for its next start.
 {} नहीं चल रहा है: यह उसके अगली बार शुरू होने तक उसके इनबॉक्स में रहेगा।
@@ -17406,6 +17675,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} of {} connections
 कनेक्शन: {} / {}
 
+{} of {} files
+{} / {} फ़ाइलें
+
 {} of {} free
 {1} में से {0} खाली
 
@@ -17507,6 +17779,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} sent “{}”
 {} ने “{}” भेजा
+
+{} sessions with {} are back on {}.
+{1} वाले {0} सत्र फिर से {2} पर हैं।
 
 {} shared with this screen
 इस स्क्रीन से {} साझा
@@ -17718,6 +17993,9 @@ RAM का {}%
 {}, all disks
 {}, सभी डिस्क
 
+{}, and {} is stopped
+{}, और {} रुका हुआ है
+
 {}, in place of its code
 {}, इसके कोड की जगह
 
@@ -17738,6 +18016,15 @@ SSH पर, {}
 
 {}, over Tailscale
 Tailscale पर, {}
+
+{}, resumed
+{}, फिर से जारी
+
+{}, resumed (a guess at which conversation)
+{}, फिर से जारी (कौन-सी बातचीत, यह अनुमान है)
+
+{}, started again
+{}, फिर से शुरू
 
 {}, until {}
 {}, {} तक

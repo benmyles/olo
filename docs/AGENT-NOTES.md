@@ -5885,21 +5885,24 @@ above is of the days before). What met:
   claim measured that way counted the new `crates/xdg/src/file.rs` as −42
   lines instead of +81 (Codex caught it in review). `git add -N PATH` first,
   or count the file itself.
-- A catalog in `data/words` that is behind `en.txt` (the translations are
-  still under way: `words gather --write` found 442 missing words on
-  2026-11-30) makes `words merge LANG` refuse, since it wants every word of
-  `en.txt`. Add one new word by appending its block to each catalog by hand
-  (the reader doesn't care about order; the next merge rewrites it in
-  `en.txt`'s), and check it parses with `jato test -p olo-kit-base words`.
+- `words merge LANG` refuses unless the catalog then has every word of
+  `en.txt`. From 2026-11-25 to 2026-12-08 every catalog lacked 161 (the
+  account move's), so builders appended their blocks by hand; since then
+  each catalog has every word, `the_catalogs` fails when one doesn't, and
+  a new word is put in with `words merge` for each language in the same
+  commit as the code that says it.
 - **A catalog's key is the English byte for byte, no-break spaces too**
   (2026-12-08): en.txt has "Claude\u00a0Code" and "{}\u00a0seconds"
   where a script of yours writes a plain space, and the entry you meant
   to correct isn't found (or a new one is added beside the old). Match
   keys against `en.txt` itself (`cat -A` shows `M-BM-` for one), and have
-  the script refuse when a key it was given isn't there. The 161 words
-  each catalog lacked at HEAD that day were others' work under way, the
-  same in every language: compare with `git show HEAD:data/words/…`
-  before taking a count as yours.
+  the script refuse when a key it was given isn't there.
+- **`words gather --write` keeps a word a lint saw in a draft** (2026-12-08):
+  of the account move's 161, 68 were in no commit's code, only in a build
+  the lints ran before its words were changed. Before translating what
+  `words missing` lists, check the code still says each
+  (`grep -rF '"WORD"' apps crates`), and take out of `en.txt` what it
+  doesn't.
 
 **Codex runs every window's commands in one daemon, and `REX_BLOCK` there is the first window's** (2026-12-01):
 - Every `codex` window on a host is a client of one `codex app-server
