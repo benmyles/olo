@@ -150,9 +150,9 @@ impl HeldDir {
 }
 
 /// The folder of an agent's own an older build gave it as its `~/.ssh`.
-const OLD_SSH: &str = "ssh";
+pub(crate) const OLD_SSH: &str = "ssh";
 /// An agent's rules folder, in its folder of the daemon's ([`ArmadaEngine::rules_folder`]).
-const RULES: &str = "rules";
+pub(crate) const RULES: &str = "rules";
 
 /// The variable naming an agent's screens' own folder, as `olo_xdg::SCREENS_STATE_ENV`
 /// (which every program that finds a screen's state reads), and the one naming the
@@ -259,16 +259,9 @@ impl ArmadaEngine {
         Ok(dir)
     }
 
-    /// Agent `agent_id`'s rules folder removed, with it ([`Self::rules_folder`]).
-    pub(crate) fn forget_rules_folder(&self, agent_id: &str) {
-        if !agent_id.is_empty() && !agent_id.contains(['/', '.']) {
-            let _ = std::fs::remove_dir_all(self.state_dir.join("agents").join(agent_id).join(RULES));
-        }
-    }
-
     /// The `~/.ssh` of its own a build before ARMADA-HOST-15 (2026-12-08) gave each agent
     /// (`STATE/agents/ID/ssh`, the account's copied into it, and what the agent put there),
-    /// left where it is, unused: removed only with its agent ([`Self::forget_old_ssh_folder`]),
+    /// left where it is, unused: removed only with its agent ([`Self::forget_kept`]),
     /// never at a start, for an agent may have made a key there that a person wants. Each
     /// with its agent and the names of the private keys in it, never what is in them.
     pub fn old_ssh_folders(&self) -> Vec<olo_armada_proto::OldSshFolder> {
@@ -316,13 +309,6 @@ impl ArmadaEngine {
             self.ptys.all().into_iter().filter(|s| s.is_alive() && !olo_armada_pty::tree::is_agent_init(s.pid as i32)).map(|s| format!("{}/{}", s.tree_id, s.handle)).collect();
         named.sort();
         named
-    }
-
-    /// Agent `agent_id`'s old `~/.ssh` ([`Self::old_ssh_folders`]), removed as the agent is.
-    pub(crate) fn forget_old_ssh_folder(&self, agent_id: &str) {
-        if !agent_id.is_empty() && !agent_id.contains(['/', '.']) {
-            let _ = std::fs::remove_dir_all(self.state_dir.join("agents").join(agent_id).join(OLD_SSH));
-        }
     }
 
     /// Each agent whose stored manifest still names folders to keep it from or to, as

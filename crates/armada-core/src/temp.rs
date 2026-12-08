@@ -190,15 +190,17 @@ impl AccountTemp {
         let Some(name) = run_name(agent_id) else { return Vec::new() };
         let Ok(root) = open_quietly(&self.root) else { return Vec::new() };
         let Ok(runs) = runs_folder(&root, false) else { return Vec::new() };
-        let at = self.root.join(RUNS_FOLDER);
-        let mut left = Vec::new();
-        if let Err(e) = remove_tree(&runs, &name, dev_of(&runs), &at, 0, &mut left) {
-            tracing::warn!(agent = agent_id, "its temporary folder wasn't removed: {e}");
-            return vec![format!("{} wasn\u{2019}t removed: {e}", at.join(&name).display())];
-        }
-        left.iter()
-            .map(|mount| format!("{} is left, with the folders above it: something is mounted there, which is never unmounted or walked into (unmount it, then remove them)", mount.display()))
-            .collect()
+        remove_in(&runs, &name, &self.root.join(RUNS_FOLDER))
+    }
+
+    /// Agent `agent_id`'s own folder and what it holds ([`usage_in`]), where it is there:
+    /// looked for, never made.
+    pub fn agent_usage(&self, agent_id: &str, until: Instant) -> Option<(PathBuf, TempUsage)> {
+        let name = run_name(agent_id)?;
+        let root = open_quietly(&self.root).ok()?;
+        let runs = runs_folder(&root, false).ok()?;
+        let usage = usage_in(&runs, &name, until)?;
+        Some((self.root.join(RUNS_FOLDER).join(name), usage))
     }
 
     /// How much is in the folder: walked at most once a minute, and one walk at a time (a
@@ -635,6 +637,104 @@ impl Walk {
             _ => {}
         }
     }
+}
+
+/// What `name` in folder `parent` holds on disk ([`usage_in`]), with what each name in it
+/// holds, sorted by name, where it is a folder; the whole the sum of its parts. `parent` is
+/// opened as it is, no link followed at its end.
+pub(crate) fn usage_by_part(parent: &Path, name: &str, until: Instant) -> Option<(TempUsage, Vec<(String, TempUsage)>)> {
+    let folder = open_quietly(parent).ok()?;
+    let st = stat_at(&folder, name)?;
+    let dir = st.st_mode & libc::S_IFMT == libc::S_IFDIR && !mounted(&folder, name, &st, dev_of(&folder));
+    let Some(inner) = dir.then(|| sub(&folder, name, false).ok()).flatten() else {
+        return Some((usage_in(&folder, name, until)?, Vec::new()));
+    };
+    let mut names = inner.names();
+    names.sort();
+    let mut whole = TempUsage::default();
+    let parts = names
+        .into_iter()
+        .filter_map(|part| {
+            let usage = usage_in(&inner, &part, until)?;
+            whole.bytes += usage.bytes;
+            whole.files += usage.files;
+            whole.at_least |= usage.at_least;
+            Some((part, usage))
+        })
+        .collect();
+    Some((whole, parts))
+}
+
+/// What `name` in `folder` holds on disk (a folder's walked as [`AccountTemp::usage`] walks it, never
+/// through a link nor into another mount, till `until`); `None` where it isn't there.
+fn usage_in(folder: &HeldDir, name: &str, until: Instant) -> Option<TempUsage> {
+    let st = stat_at(folder, name)?;
+    let mut usage = TempUsage::default();
+    if st.st_mode & libc::S_IFMT != libc::S_IFDIR {
+        usage.files = 1;
+        usage.bytes = u64::try_from(st.st_blocks).unwrap_or(0) * 512;
+        return Some(usage);
+    }
+    let dev = dev_of(folder);
+    if !mounted(folder, name, &st, dev)
+        && let Ok(inner) = sub(folder, name, false)
+    {
+        // (From one deep: the walk's look for the daemon's own folder is the temporary
+        // folder's alone.)
+        count(&inner, dev, 1, until, &mut usage);
+    }
+    Some(usage)
+}
+
+/// File `name` in folder `parent` removed, only where it is a file there: a folder, a link or
+/// anything else of that name is left, and said, as is a name that is no file's name. What
+/// isn't there is nothing left. `parent` is opened as it is, no link followed at its end.
+pub(crate) fn remove_file_from(parent: &Path, name: &str) -> Option<String> {
+    use std::os::fd::AsRawFd as _;
+    let at = parent.join(name);
+    let folder = match open_quietly(parent) {
+        Ok(folder) => folder,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(e) => return Some(format!("{} wasn\u{2019}t removed: {}", at.display(), said(&e))),
+    };
+    let Ok(c) = HeldDir::name(name) else {
+        return Some(format!("{} is left: not a file\u{2019}s name in {}", at.display(), parent.display()));
+    };
+    let st = stat_at(&folder, name)?;
+    if st.st_mode & libc::S_IFMT != libc::S_IFREG {
+        return Some(format!("{} is left: not a file", at.display()));
+    }
+    // SAFETY: a descriptor we hold, a name of ours.
+    if unsafe { libc::unlinkat(folder.0.as_raw_fd(), c.as_ptr(), 0) } != 0 {
+        let e = std::io::Error::last_os_error();
+        if e.kind() != std::io::ErrorKind::NotFound {
+            return Some(format!("{} wasn\u{2019}t removed: {}", at.display(), said(&e)));
+        }
+    }
+    None
+}
+
+/// `name` in folder `parent` and all within it, gone ([`remove_tree`]: never through a link, a
+/// link there removed as a link; what is mounted within left, with the folders above it):
+/// what is left, in words. `parent` is opened as it is, no link followed at its end.
+pub(crate) fn remove_from(parent: &Path, name: &str) -> Vec<String> {
+    match open_quietly(parent) {
+        Ok(folder) => remove_in(&folder, name, parent),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => vec![format!("{} wasn\u{2019}t removed: {}", parent.join(name).display(), said(&e))],
+    }
+}
+
+/// `name` in `folder` (whose path is `at`) gone, as [`remove_from`] says.
+fn remove_in(folder: &HeldDir, name: &str, at: &Path) -> Vec<String> {
+    let mut left = Vec::new();
+    if let Err(e) = remove_tree(folder, name, dev_of(folder), at, 0, &mut left) {
+        tracing::warn!("{} wasn't removed: {e}", at.join(name).display());
+        return vec![format!("{} wasn\u{2019}t removed: {e}", at.join(name).display())];
+    }
+    left.iter()
+        .map(|mount| format!("{} is left, with the folders above it: something is mounted there, which is never unmounted or walked into (unmount it, then remove them)", mount.display()))
+        .collect()
 }
 
 /// `name` in `folder` (whose path is `at`) and all within it on file system `dev`, gone,

@@ -40,6 +40,8 @@ mod keep_going;
 mod presence;
 #[path = "projects.rs"]
 mod projects;
+#[path = "prune.rs"]
+mod prune;
 #[path = "runs.rs"]
 pub mod runs;
 #[path = "slot_size.rs"]
@@ -2408,45 +2410,6 @@ impl ArmadaEngine {
         status
     }
 
-    /// An agent's record pruned, with the files a person put for it, the `~/.ssh` of its own
-    /// an older build gave it, its rules folder and its temporary folder. (`dispatch`'s, kept
-    /// out of its frame, which is at clippy's limit.)
-    fn prune_agent(&self, caller: &CallerContext, tree_id: &str, handle: &str) -> Result<ResponseData, (String, String)> {
-        self.require_lead_or_operator(Some(tree_id), caller, "agent_prune")?;
-        if self.ptys.get(tree_id, handle).is_some_and(|s| s.is_alive()) {
-            return Err(("still_running".into(), format!("stop `{handle}` before pruning")));
-        }
-        self.endpoints.retire(tree_id, handle);
-        let agent_id = files::agent_id_of(self, tree_id, handle);
-        let is_terminal = self.db.get_agent(tree_id, handle).is_ok_and(|a| a.manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE));
-        self.db.prune_agent(tree_id, handle).map_err(|e| ("db_error".to_owned(), e.to_string()))?;
-        // (The files a person put for it go with it, the `~/.ssh` of its own an older
-        // build gave it, and its temporary folder: all of it but what another file
-        // system mounted there holds, which is said.)
-        let mut left = Vec::new();
-        if let Some(agent_id) = agent_id {
-            files::forget_agent(self, &agent_id);
-            self.forget_old_ssh_folder(&agent_id);
-            self.forget_rules_folder(&agent_id);
-            left = self.temp.forget_agent(&agent_id);
-        }
-        let said = if left.is_empty() { serde_json::Value::Null } else { serde_json::json!({ "left": left }) };
-        let _ = self.db.record_audit(caller.user.as_ref(), "agent_prune", &format!("{tree_id}/{handle}"), said);
-        if !is_terminal {
-            self.person_acted(tree_id, handle, &self.acting(caller)?, None, &format!("removed {handle}"), serde_json::json!({ "did": "removed" }));
-        }
-        if tree_id == olo_armada_proto::project::OLD_TERMINALS {
-            self.settle_old_terminals(false);
-        }
-        if !left.is_empty() {
-            // (A part left undone is said as an error, which every build of `oa` and the
-            // app reads, words and all, and `oa prune` exits non-zero: an answer of a
-            // new kind would be a failure of an older client's own making.)
-            return Err(("pruned_leaving".into(), format!("its record is gone; left: {}", left.join("; "))));
-        }
-        Ok(ResponseData::Ok)
-    }
-
     /// The host's upkeep a person asks for: `~/tmp`'s use and its cleaning, and the folder
     /// limits no longer kept. (Apart from [`Self::dispatch`], whose frame each arm adds to.)
     fn upkeep(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
@@ -3026,6 +2989,7 @@ impl ArmadaEngine {
             }
 
             Request::AgentPrune { tree_id, handle } => self.prune_agent(caller, &tree_id, &handle),
+            Request::AgentPruneWhat { tree_id, handle } => self.prune_what(caller, &tree_id, &handle),
 
             Request::AgentRead { tree_id, handle, lines, raw } => {
                 let tree = self.db.get_tree(&tree_id).ok();

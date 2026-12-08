@@ -1560,6 +1560,27 @@ impl Db {
         Ok(())
     }
 
+    /// Every job agent `handle` of tree `tree_id` asked for, however old (`list_jobs` gives
+    /// the newest 200 of the tree's).
+    pub fn jobs_of(&self, tree_id: &str, handle: &str) -> Result<Vec<JobRecord>, DbError> {
+        let c = self.conn.lock().unwrap();
+        jobs_asked_by(&c, tree_id, handle)
+    }
+
+    /// The jobs agent `handle` of tree `tree_id` asked for that have ended, removed with it
+    /// (`oa prune`): their records, returned (their logs are the caller's to remove). One not
+    /// ended is never.
+    pub fn forget_ended_jobs_of(&self, tree_id: &str, handle: &str) -> Result<Vec<JobRecord>, DbError> {
+        let mut c = self.conn.lock().unwrap();
+        let tx = c.transaction()?;
+        let ended: Vec<JobRecord> = jobs_asked_by(&tx, tree_id, handle)?.into_iter().filter(|j| !matches!(j.status, olo_armada_proto::JobStatus::Queued | olo_armada_proto::JobStatus::Running)).collect();
+        for job in &ended {
+            tx.execute("DELETE FROM jobs WHERE job_id = ?1", params![job.job_id])?;
+        }
+        tx.commit()?;
+        Ok(ended)
+    }
+
     pub fn save_slot(&self, slot: &SlotInfo) -> Result<(), DbError> {
         let c = self.conn.lock().unwrap();
         c.execute(
@@ -1955,6 +1976,17 @@ fn forget_agent(tx: &rusqlite::Transaction<'_>, tree_id: &str, handle: &str) -> 
         tx.execute("UPDATE trees SET manifest_json = ?2, updated_at = ?3 WHERE tree_id = ?1", params![tree_id, serde_json::to_string(&tree)?, now])?;
     }
     Ok(n)
+}
+
+/// The jobs of tree `tree_id` that `handle` asked for ([`JobRecord::requested_by`]).
+fn jobs_asked_by(c: &Connection, tree_id: &str, handle: &str) -> Result<Vec<JobRecord>, DbError> {
+    let mut stmt = c.prepare("SELECT record_json FROM jobs WHERE tree_id = ?1")?;
+    let jobs = stmt
+        .query_map(params![tree_id], |r| r.get::<_, String>(0))?
+        .filter_map(|r| r.ok().and_then(|s| serde_json::from_str::<JobRecord>(&s).ok()))
+        .filter(|j| j.requested_by.as_deref() == Some(handle))
+        .collect();
+    Ok(jobs)
 }
 
 /// Agents a build from before pruned by marking them only: gone for good as a prune is now,

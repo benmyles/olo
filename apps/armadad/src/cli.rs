@@ -115,7 +115,9 @@ AGENTS:
                                                  (the Token Pool turned on by a person alone)
   oa start TREE HANDLE                           Start or verified-resume an agent
   oa stop TREE HANDLE [--tree]                   Stop agent (never auto-prunes)
-  oa prune TREE HANDLE                           Explicitly prune a stopped agent record
+  oa prune TREE HANDLE [--yes]                   Remove a stopped agent and all the host keeps of it, for good:
+                                                 what goes said first, then asked at a terminal; with --json
+                                                 nothing is asked: only --yes prunes
   oa fork TREE HANDLE [--as NEW_HANDLE]          Fork into a new read-only pane
   oa read TREE HANDLE [--lines N] [--raw]        Read screen/last message (redacted by default)
   oa ack-drain TREE HANDLE                       Acknowledge safe point during drain/pause
@@ -372,6 +374,9 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     }
     if crate::pin_cmd::asks_more(&clean) {
         return crate::pin_cmd::set(&clean, json_out);
+    }
+    if clean[0] == "prune" {
+        return crate::prune_cmd::run(&clean[1..], json_out);
     }
     if matches!(clean[0].as_str(), "job" | "slot" | "lock") {
         return crate::job_cmd::run(&clean, json_out);
@@ -1261,7 +1266,6 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
         }
         Some("start") => Ok(Request::AgentStart { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into() }),
         Some("stop") => Ok(Request::AgentStop { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into(), tree_subtree: args.iter().any(|x| x == "--tree") }),
-        Some("prune") => Ok(Request::AgentPrune { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into() }),
         Some("fork") => Ok(Request::AgentFork { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into(), new_handle: flag_val(args, "--as") }),
         Some("read") => Ok(Request::AgentRead {
             tree_id: a(1).ok_or("missing TREE")?.into(),

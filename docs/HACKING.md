@@ -41069,6 +41069,44 @@ in it is a fixture, a demo or a painted stand-in):
   account could make first; the account's screens' runtime fallback
   `/var/tmp/olo-runtime-UID` is used only where it is the account's own,
   else `STATE/runtime`.
+- **A prune removes all the host keeps of an agent, and says what
+  first** (Ben's D4, 2026-12-08; `prune.rs`). `oa prune TREE HANDLE`
+  asks the daemon what goes (`AgentPruneWhat`: who may ask is who may
+  prune, the tree's lead or a person) and prints it: the agent's
+  record, its ended jobs' records and their logs, its folder of the
+  daemon's (`STATE/agents/ID`, whole, each name in it said with what it
+  is and its size: the files put for it, its rules, the `~/.ssh` an
+  older build gave it with how many private keys, its screens' state
+  with their browsers' sign-ins, its jobs' logs, and anything else
+  there) and its temporary folder; then what stays: its working
+  folder, the project's events of it (for its retention), and its
+  harness's own records in the account's home, which nothing of ours
+  touches. At a terminal (its input and its errors both one) a person
+  is then asked, "Remove it all, for good? [y/N]"; `--yes` answers;
+  with no terminal (an agent's shell, a script) it goes on, the list
+  printed first as its record. With `--json` nothing is ever asked: the
+  list alone (`{"list": …, "pruned": null}`, exit 1) without `--yes`,
+  for a person at a terminal would be asked blind and a script would
+  wait. Every string the list prints is plain, one line each
+  (`jobs::plain`, line ends and tabs as spaces): a working folder's path
+  and a job's name are not the daemon's words, and the list ends in a
+  question. A daemon from before the list can't say
+  what goes and removes less: `oa` says so and prunes only with
+  `--yes`. A prune is refused while the agent runs (`still_running`)
+  or a job it asked for runs or waits its turn (`jobs_not_ended`, each
+  named), and nothing is removed. `ArmadaEngine::forget_kept` removes
+  both folders, each opened from the folder above it and walked with no
+  link followed (a link in them goes as a link) nor into a mount (left,
+  and said: `pruned_leaving`). An ended job's log goes with the
+  agent's folder, or, where a build before 8 A kept it in `STATE/jobs`,
+  as a file directly in that folder, unlinked there; a record naming
+  anything else (a folder, a path out by `..`, a link) has it left and
+  said, never removed as a tree. A project's removal is to use it for
+  each of its agents. As the daemon starts, an agent folder whose agent
+  has no record (pruned by a build before, as the daemon was down)
+  loses its pasted files alone, as before: an old `~/.ssh` in it is
+  never removed at a start (`oa status` names it). The sizes are walked
+  for 2 s in all, and past it said as "at least".
 - **A slot's size is any agent's to set** (Ben, 2026-12-08, request 69:
   "make it so that agents can change the slots we're not trying to "lock
   it down" we trust agents for stuff like that"; ARMADA-HOST-18,

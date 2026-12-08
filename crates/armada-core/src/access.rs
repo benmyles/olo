@@ -276,7 +276,8 @@ impl ArmadaEngine {
             }
             Request::AgentStart { tree_id, handle: h } | Request::AgentFork { tree_id, handle: h, .. } | Request::AgentRead { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
             Request::AgentStop { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
-            Request::AgentPrune { tree_id, handle: h } => own(tree_id).and(lead_only("prune an agent")).and(on(h)),
+            // (What a prune would remove: asked by who may prune, and nobody else.)
+            Request::AgentPrune { tree_id, handle: h } | Request::AgentPruneWhat { tree_id, handle: h } => own(tree_id).and(lead_only("prune an agent")).and(on(h)),
             Request::AgentAckDrain { tree_id, handle: h } | Request::AgentSetWaitState { tree_id, handle: h, .. } | Request::AgentSetStatusNote { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
             Request::AgentSetAssist { tree_id, handle: h, full_permissions, account_mcp, .. } => {
                 own(tree_id).and(on(h))?;

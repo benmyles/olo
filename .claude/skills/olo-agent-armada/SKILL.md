@@ -117,7 +117,9 @@ oa assist <TREE_ID> <HANDLE> [--message "Finish the list, then the docs."] [--mo
 oa assist <TREE_ID> <HANDLE> [--keep-going-after MINUTES] [--keep-going-row N] [--auto-approve-after SECONDS] [--kept-prompt no|yes|leave]
 oa start <TREE_ID> <HANDLE>
 oa stop <TREE_ID> <HANDLE> [--tree]                        # Safe stop: never prunes record or session
-oa prune <TREE_ID> <HANDLE>                                # Explicit prune of stopped agent record
+oa prune <TREE_ID> <HANDLE> [--yes]                        # A stopped agent and all the host keeps of it, gone for good: what goes printed first
+                                                           # (asked at a terminal; refused while it or a job of its runs or waits;
+                                                           # with --json nothing is asked: the list alone, and only --yes prunes)
 oa read <TREE_ID> <HANDLE> [--lines 80] [--raw]
 oa verb <TREE_ID> <HANDLE> compact
 oa verb <TREE_ID> <HANDLE> set-effort <low|medium|high|xhigh|max>

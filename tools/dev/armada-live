@@ -1776,6 +1776,49 @@ def own_temp_folder(c):
     return f"{own}: in its 5 variables; {made[0].relative_to(own)} made by its Write tool; all gone with prune"
 
 
+@case("codex")
+def prune_removes_all(c):
+    """`oa prune` (D4) as a script runs it, with no terminal: what goes is printed first (its
+    folder of the daemon's, a part of it by name and size), then the agent and all the host
+    kept of it is gone: that folder whole, its screens' state among it, and its temporary
+    folder. A link put in its folder goes as a link, the folder it named untouched, and its
+    working folder stays. (Walked and removed by the daemon under test: the static one reads
+    and removes through syscalls of its own. A prune is no harness's: Codex on the mock.)"""
+    h = c.start(script={"turns": [{"say": "olo-prune-ok"}]})
+    a = c.run.agent(h)
+    own = c.run.temp / "olo-armada" / a["agent_id"].replace("-", "").lower()[-12:]
+    folder = c.run.state / "agents" / a["agent_id"]
+    work = pathlib.Path(a["cwd"])
+    screens = folder / "xdg-state" / "olo" / "screens" / "site"
+    screens.mkdir(parents=True, exist_ok=True)
+    (screens / "Cookies").write_text("signed in\n")
+    outside = c.dir / "outside"
+    outside.mkdir(parents=True, exist_ok=True)
+    (outside / "theirs").write_text("not the agent's\n")
+    (folder / "a-link").symlink_to(outside)
+    if own.is_dir():
+        (own / "scratch").write_text("x\n")
+    c.run.oa("stop", TREE, h, timeout=30)
+    c.run.until(h, lambda x: not x.get("pid") and x, 30, "its stop")
+    said = c.run.oa("prune", TREE, h)
+    # (Pruned: no record left for the case's end to keep.)
+    c.handles.remove(h)
+    (c.dir / "prune.txt").write_text(said)
+    listed = said.split("Pruned ")[0]
+    wanted = [f"Pruning {TREE}/{h} removes, for good:", f"its folder of the daemon's", str(folder), "its screens' state", "`a-link`", "It leaves:", str(work)]
+    if own.is_dir() or own.exists():
+        wanted.append("its temporary folder")
+    missing = [w for w in wanted if w not in listed]
+    if missing or f"Pruned {TREE}/{h}." not in said:
+        raise Failed(f"`oa prune` said {said.strip()[:600]!r}: not {missing}")
+    left = [str(p) for p in (folder, own) if os.path.lexists(p)]
+    if left:
+        raise Failed(f"after prune: {left} still there")
+    if (outside / "theirs").read_text() != "not the agent's\n" or not work.is_dir():
+        raise Failed(f"the folder its link named or its working folder was touched: {sorted(outside.iterdir())}, {work.is_dir()}")
+    return f"its list printed first ({len(listed.splitlines())} lines), then its folder of the daemon's and its temporary folder gone; its link's folder and its working folder untouched"
+
+
 @case("claude")
 def auto_mode_refused(c):
     """What Claude Code's auto mode refuses is heard of (ARMADA-HOST-15 C). Asked as a person

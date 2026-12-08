@@ -251,6 +251,39 @@ impl DaemonStatus {
     }
 }
 
+/// What a prune of an agent removes, for good, and what it leaves
+/// ([`Request::AgentPruneWhat`]): its words the daemon's, so an older `oa` says what a newer
+/// daemon removes.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PruneList {
+    /// Each part that goes, in the order said.
+    pub goes: Vec<PrunePart>,
+    /// What it leaves, each in words.
+    pub stays: Vec<String>,
+    /// Why a prune now is refused (it runs; a job of its runs or waits), where it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
+}
+
+/// One part of what a prune removes.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PrunePart {
+    /// What it is, in words.
+    pub what: String,
+    /// Its folder or file, where it is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// What it holds on disk, in bytes, where it is a folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<u64>,
+    /// Its walk was cut short: at least as much.
+    #[serde(default)]
+    pub at_least: bool,
+    /// Part of the folder said before it, said under it.
+    #[serde(default)]
+    pub within: bool,
+}
+
 /// The account's temporary folder: how much it holds, and what its cleaning does
 /// ([`Request::TempUsage`], [`Request::TempClean`]).
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -609,10 +642,20 @@ pub enum Request {
         #[serde(default)]
         tree_subtree: bool,
     },
-    /// A stopped agent's record and what is kept for it, gone. Where something mounted in its
-    /// temporary folder is left (never walked into nor unmounted), the error `pruned_leaving`,
+    /// A stopped agent's record and all the host keeps of it, gone: what
+    /// [`Self::AgentPruneWhat`] lists. Refused while it runs or a job of its runs or waits
+    /// (the error `still_running` or `jobs_not_ended`, saying which). Where something mounted
+    /// in its folders is left (never walked into nor unmounted), the error `pruned_leaving`,
     /// "its record is gone; left: …", names each with why.
     AgentPrune {
+        tree_id: String,
+        handle: String,
+    },
+    /// What a prune of the agent ([`Self::AgentPrune`]) would remove, each part with its
+    /// folder and size, and what it leaves; and why a prune now would be refused, where it
+    /// would. Asked by `oa prune` before it prunes; who may ask is who may prune the agent.
+    /// Answered [`ResponseData::PruneWhat`]. (A daemon from before refuses it.)
+    AgentPruneWhat {
         tree_id: String,
         handle: String,
     },
@@ -1456,6 +1499,8 @@ pub enum ResponseData {
     },
     /// The account's temporary folder ([`Request::TempUsage`], [`Request::TempClean`]).
     Temp(TempInfo),
+    /// What a prune of an agent would remove and leave ([`Request::AgentPruneWhat`]).
+    PruneWhat(PruneList),
     WhoAmI {
         agent: Option<AgentView>,
         is_fork: bool,

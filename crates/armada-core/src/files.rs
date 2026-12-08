@@ -161,13 +161,6 @@ pub fn message_files(engine: &ArmadaEngine, agent: &crate::db::StoredAgent, name
     Ok(out)
 }
 
-/// Agent `agent_id`'s folder of pasted files, gone with it (`oa prune`).
-pub fn forget_agent(engine: &ArmadaEngine, agent_id: &str) {
-    if let Some(dir) = agent_files_dir(engine, agent_id) {
-        let _ = std::fs::remove_dir_all(dir);
-    }
-}
-
 /// Serves a connection turned to a file's stream (`said`: its header, after
 /// [`f::FILES_HEADER`]): `principal`'s, on the daemon's own socket where `people`.
 pub fn serve(engine: &ArmadaEngine, said: &str, mut reader: BufReader<UnixStream>, mut out: UnixStream, principal: &Principal, people: bool) {
@@ -769,16 +762,23 @@ fn sweep_agents(engine: &ArmadaEngine) {
     let Ok(agents) = std::fs::read_dir(engine.state_dir.join("agents")) else { return };
     for entry in agents.flatten() {
         let id = entry.file_name().to_string_lossy().into_owned();
-        let Some(dir) = agent_files_dir(engine, &id).filter(|d| d.is_dir()) else { continue };
         match engine.db.agent_tree(&id) {
             Err(e) => {
                 tracing::warn!(error = %e, "the agents' rows couldn't be read: no folder of pasted files was swept");
                 return;
             }
-            // (Pruned as the daemon was down: its folder goes with it.)
-            Ok(None) => forget_agent(engine, &id),
+            // (Pruned as the daemon was down, by a build before D4: its pasted files go
+            // with it. The rest stays: its old `~/.ssh` is named by `oa status` and never
+            // removed at a start (`old_ssh_folders`), for a key made there may be wanted.)
+            Ok(None) => {
+                for left in crate::temp::remove_from(&engine.state_dir.join("agents").join(&id), AGENT_FILES) {
+                    tracing::warn!("a pruned agent's pasted files: {left}");
+                }
+            }
             Ok(Some(tree)) => {
-                if let Ok(folder) = HeldDir::open(&dir) {
+                if let Some(dir) = agent_files_dir(engine, &id).filter(|d| d.is_dir())
+                    && let Ok(folder) = HeldDir::open(&dir)
+                {
                     sweep_folder(&folder, retention_days(engine, &tree), PART_LEFT);
                 }
             }

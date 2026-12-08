@@ -1324,8 +1324,10 @@ pub fn end_words(job: &JobRecord) -> String {
 }
 
 /// `text` as words alone: a terminal's escapes (CSI, OSC, strings, the rest) and control
-/// bytes but tab and line ends taken out, a carriage return a line end.
-fn plain(text: &str) -> String {
+/// bytes but tab and line ends taken out, a carriage return a line end. (A job's end as
+/// told, and every string of `oa prune`'s list: words not the daemon's own, put in front of
+/// a person.)
+pub fn plain(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
