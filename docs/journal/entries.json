@@ -6166,5 +6166,53 @@
   "title": "Agent Armada: each provider fault said on its tab",
   "caption": "The Providers tab says the selected fault in its own words under the programs, naming the control that mends it, or where none is there what to do (Pi not installed: install it there). The heading counts faults by kind, true of each (1 not installed, not 1 needs sign-in). A program no agent runs is no fault, and its row says so plainly. In a short page the sentence's lines are counted before the pool's table is given room.",
   "image": "2026-12-08/025609-agent-armada-each-provider-fault-said-on-its-tab.png"
+ },
+ {
+  "time": "2026-12-08T04:36:26",
+  "title": "Agent Armada: an agent's Advanced window",
+  "caption": "Agent \u25b8 Advanced\u2026: Reminders (given again after each compaction, each under who set it), Keep It Going's words and At Next Start (Model, Use Token Pool), one window an agent, sections down the left. ARMADA-HOST-4 B.",
+  "image": "2026-12-08/043626-agent-armada-an-agent-s-advanced-window.png"
+ },
+ {
+  "time": "2026-12-08T04:36:26",
+  "title": "Agent Armada: an agent's terminal is locked",
+  "caption": "Typing and a paste go to the message bar; a key that types nothing says so in a notice, Escape naming Agent \u25b8 Interrupt (\u2318.). Unlock Terminal\u2026 asks first. ARMADA-HOST-4 B.",
+  "image": "2026-12-08/043626-agent-armada-an-agent-s-terminal-is-locked.png"
+ },
+ {
+  "time": "2026-12-08T04:36:26",
+  "title": "Agent Armada: the status line says the connection's trouble while it lasts",
+  "caption": "A host that doesn\u2019t answer is said in a person\u2019s words (\u201cThis Computer didn\u2019t answer\u201d, or \u201cLost the connection to \u2026\u201d when it\u2019s gone), the transport\u2019s own words in its tip, until a call to the host succeeds again; while the app connects again by itself, the left says \u201cConnecting to \u2026 again\u2026\u201d. Before, the raw error stayed until another tree was shown (Ben\u2019s request 50). ARMADA-HOST-4 B.",
+  "image": "2026-12-08/043626-agent-armada-the-status-line-says-the-connection.png"
+ },
+ {
+  "time": "2026-12-08T06:09:32",
+  "title": "Agent Armada: an unlocked terminal says so beside its name",
+  "caption": "Unlocked, an agent's head says \u201cTerminal Unlocked\u201d with the warning's triangle in amber ink, a state rather than a grey pill that read as a label; Lock Terminal beside Stop takes it back. Unlocked terminals come back as they were after an upgrade in place, never on an agent screen. ARMADA-HOST-4 B.",
+  "image": "2026-12-08/060932-agent-armada-an-unlocked-terminal-says-so-beside.png"
+ },
+ {
+  "time": "2026-12-08T07:37:41",
+  "title": "Agent Armada: Keep It Going is turned on in its own pane",
+  "caption": "Advanced\u2026 \u25b8 Keep It Going begins with the box: the same setting as the head's Keep It Going box and Agent \u25b8 Keep It Going, each following the others. Its words wrap where the window is narrow, and the field's hint is Olo's one default, Rex's own words, wrapped in the field. ARMADA-HOST-4 B.",
+  "image": "2026-12-08/073741-agent-armada-keep-it-going-is-turned-on-in-its-o.png"
+ },
+ {
+  "time": "2026-12-08T08:49:55",
+  "title": "Agent Armada: the Advanced window's sections whole in every language",
+  "caption": "The sections down the left of an agent's Advanced window are as wide as their longest name in the language shown (the kit's sidebar::width), and the window and the width it folds them into a menu at grow with them. In Russian, the longest, a width set for English cut two of the three (\"\u041f\u0440\u043e\u0434\u043e\u043b\u0436\u0430\u0442\u044c \u0440\u0430\u2026\", \"\u041f\u0440\u0438 \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0435\u043c\u2026\").",
+  "image": "2026-12-08/084955-agent-armada-the-advanced-window-s-sections-whol.png"
+ },
+ {
+  "time": "2026-12-08T08:49:55",
+  "title": "Agent Armada: Waiting for the host, said after a second",
+  "caption": "An action the host hasn't answered in a second is said on the status line (\"Waiting for This Computer\u2026\"), until the last is answered. One it never answers is said in a person's words (\"This Computer didn\u2019t answer\"), the transport's in its tip, until the host answers again. Before, nothing showed for 30 seconds, then \"Resource temporarily unavailable (os error 11)\" stayed after the host was back.",
+  "image": "2026-12-08/084955-agent-armada-waiting-for-the-host-said-after-a-s.png"
+ },
+ {
+  "time": "2026-12-08T08:51:40",
+  "title": "Agent Armada: At Next Start says what the next start does with the Token Pool",
+  "caption": "Under Use Token Pool, what the agent's next start does as the host's pool stands: through the pool; to a pool with no account turned on for its harness (its requests fail until it has one); or with its own sign-in, because no pool runs there, Providers has its program sign in on its own, or the pool serves no such program. Use Token Pool's question says the same. It said the pool was used on a host where none ran.",
+  "image": "2026-12-08/085140-agent-armada-at-next-start-says-what-the-next-st.png"
  }
 ]

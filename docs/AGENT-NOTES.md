@@ -4996,6 +4996,85 @@ their host's"):
   directory /var/tmp": its copy of `verify_ancestors_safe`
   (`apps/rex/src/screens_sock.rs`) lacks the `root_unmapped_owner`
   that `rex-link`'s has. Run them outside it.
+- **Never start the installed `olo-armadad` (or any build from before
+  `fcc526d35`) from an agent's session**, as a scratch daemon or
+  otherwise, on a host not yet updated past that commit: started with a
+  new state folder inside the service's cgroup, it sweeps the cgroup and
+  SIGKILLs every process it can see ("ended what the daemon's builds
+  from before started … ended=7"), and in an agent's PID namespace that
+  is the whole sandbox, the agent's own Claude Code with it (builder-2,
+  2026-12-08, killed two seconds after starting a copy of
+  `/usr/local/bin/olo-armadad` for a picture of "an older daemon"). An
+  older daemon for a picture is a build of a commit that has the fix (a
+  worktree at the branch's base: check `git merge-base --is-ancestor
+  fcc526d35 COMMIT` first).
+- **The app's QUIC path can't be tried from inside an Armada agent's
+  sandbox.** The app reaches QUIC only through SSH (`try_bootstrap_quic`
+  runs `olo-armadad quic-bridge` over it), so a live case of QUIC needs
+  an SSH server: a VM or container can't be started there (above), and
+  a scratch `sshd` of one's own taking logins as the account (on
+  127.0.0.2, a `ForceCommand` giving it a scratch home, a relay in front
+  to drop the path) was refused by the auto-mode classifier as an
+  unwanted action (2026-12-08). Per the live-tests rule it isn't worked
+  round: the case waits for a session outside the sandbox
+  (`tools/dev/armada-vm`), or the lead's leave. What fails over the
+  local socket (the scratch daemon stopped with `SIGSTOP`: a call's
+  30 s read timeout ends it) is the nearest that runs there.
+- **`oa slot exec` doesn't wait in a full slot's queue.** Its
+  `SlotAcquire` is answered only when the slot is free (up to its
+  `--timeout`, an hour), but `oa`'s read of the answer gives up first:
+  30 s in the installed `oa`, 130 s in the tree's (`unix_rpc_at`). With
+  the host's `build` slot held 4/4 and two queued, every try ended in
+  "error: Resource temporarily unavailable (os error 11)" after 30 s
+  (builder-2, 2026-12-08). Worse, the daemon goes on waiting for the
+  gone asker and grants it the next place, which nothing releases: two
+  such dead holds of builder-2's filled the slot that morning, and each
+  failed try made one more. Until `oa` and the daemon are mended, build
+  through the lead's `/var/tmp/olo-armada-lead/slot-run [NAME] --
+  CMD…`: it releases its agent's own dead holds (`slot-run --free
+  build`), asks only when a place is free and nobody is queued, and
+  sees whether the command really started. Never build outside the
+  slot meanwhile.
+- **The monitor reads an agent's whole screen, not its foot.**
+  `PtySession::active_bottom_text(rows)` hands the terminal an `enough`
+  that never says yes, so it reads on up to the screen's top whatever
+  `rows` asks (main since 2026-12-05). What looks for a harness's line
+  "near the bottom" in it must count from the end itself (the
+  compaction's line: its last 20 lines with words, `harness.rs`).
+- **Codex 0.174 under a daemon, against `tools/dev/mock-openai`**: the
+  daemon reads it idle at its prompt while its footer still says
+  "Waiting for startup · esc cancel"; a message typed then stays in its
+  field and goes once it's ready. Its `/compact` asks the model its
+  "CONTEXT CHECKPOINT COMPACTION" prompt (the mock answers it as the
+  script's next turn) and draws "• Context compacted · 0s" under its
+  history, blank rows down to its prompt
+  (`crates/agent-screen/tests/fixtures/codex-0.174.0-after-compact.txt`;
+  builder-2's run of it as an agent of a scratch daemon, 2026-12-08:
+  one `compacted` event by the screen, the reminder given once).
+- **Claude Code's automatic compaction, set off on purpose**
+  (2.1.339, `tools/dev/armada-live`'s `auto-compaction`, 2026-12-08):
+  `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` is a percent of the model's whole
+  window, 1M for Haiku on this account, so 22% was never reached. At 1%
+  the footer said "auto-compact next" and it never compacted: what it
+  can't compact (system prompt and tools, ~35k tokens) was past the
+  threshold already ("compaction cannot help"). At 4% (40k), a file of
+  ~19k tokens read set it off mid-turn, and again at the next prompt.
+  Its `SessionStart` hook says `"source": "compact"` for it as for a
+  `/compact`.
+- **An Armada test's tree has no lead when its lead is a plain
+  program** (`access.rs`'s `tree_owner`: the tree's owner is a harness
+  agent, never `--cli command`, so a fixture whose lead is a
+  `CliKind::Command` has none, and what is a lead's (`oa assist`,
+  `require_lead_or_operator`) is refused it as "subagent `lead` is not
+  authorized"). Make the tree with `TreeCreate` naming its owner, and
+  that agent a harness one (`CliKind::Claude`, never started: no
+  `claude` is needed until a start) (2026-12-08).
+- **`jato clippy -p … -- -D warnings` stops on other crates' old
+  lints** (`olo-interface`'s build script, `olo-images`, `olo-rex-term`
+  are not clean under this toolchain), before the packages you asked
+  for are linted. Run it without `-D warnings` and read what it says of
+  your own packages' files (`grep -- '-->' | grep apps/armada`)
+  (2026-12-08).
 - **Test desktops of every account on this host share one folder**
   (`/var/tmp/olo-dev/NAME`): a session name another account has used
   is its folder (shown as `nobody`'s in a sandbox), and `tsession

@@ -690,6 +690,9 @@ Add Place…
 Add RPM Fusion
 RPM Fusion जोड़ें
 
+Add Reminder…
+रिमाइंडर जोड़ें…
+
 Add Repository
 रिपॉज़िटरी जोड़ें
 
@@ -792,6 +795,9 @@ Adjust Size…
 Administrator Commands
 एडमिनिस्ट्रेटर कमांड
 
+Advanced…
+उन्नत…
+
 After BeOS: glossy, bright and friendly.
 BeOS की तरह चमकदार, उजला और सहज।
 
@@ -832,6 +838,9 @@ Cloudflare के गति परीक्षण सर्वर पर दो�
 
 Agenda
 कार्यसूची
+
+Agent
+एजेंट
 
 Agent Screen
 एजेंट स्क्रीन
@@ -1375,6 +1384,9 @@ As in Themes ({})
 As it goes
 काम के साथ-साथ
 
+As its harness names it
+जैसा उसका प्रोग्राम इसे कहता है
+
 As on this computer
 इस कंप्यूटर जैसा ही
 
@@ -1512,6 +1524,9 @@ At 15%
 
 At 20%
 20% पर
+
+At Next Start
+अगली शुरुआत पर
 
 At a time of its own
 अपने चुने समय पर
@@ -1744,6 +1759,9 @@ Backlight
 
 Backs up this computer’s disk when one is due.
 समय होने पर इस कंप्यूटर की डिस्क का बैकअप लेता है।
+
+Backspace
+बैकस्पेस
 
 Backup
 बैकअप
@@ -2234,6 +2252,9 @@ API ID बदलें…
 Change Background…
 पृष्ठभूमि बदलें…
 
+Change Mode
+मोड बदलें
+
 Change Port…
 पोर्ट बदलें…
 
@@ -2242,6 +2263,15 @@ Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 
 Changed both here and in 1Password: 1Password’s version replaces it here, and yours is kept as “{} (conflict)”
 यहाँ और 1Password दोनों में बदलाव हुआ। यहाँ 1Password का संस्करण लगेगा और आपका संस्करण “{} (conflict)” के नाम से रहेगा
+
+Changed by {} {}
+{} द्वारा {} बदला गया
+
+Changed elsewhere: Cancel to see it.
+कहीं और बदला गया: देखने के लिए रद्द करें।
+
+Changed elsewhere: Revert to see it.
+कहीं और बदला गया: देखने के लिए “बदलाव लौटाएँ” चुनें।
 
 Changed here now, and in 1Password at the next sync.
 यहाँ बदलाव हो गया। 1Password में अगले सिंक पर होगा।
@@ -2761,6 +2791,9 @@ Comment
 Comment:
 टिप्पणी:
 
+Compact Context
+संदर्भ संक्षिप्त करें
+
 Compiles
 कम्पाइल की संख्या
 
@@ -2860,8 +2893,14 @@ Connected, {}%
 Connected.
 जुड़ गया।
 
+Connecting again…
+फिर से जुड़ रहा है…
+
 Connecting to Telegram…
 Telegram से जुड़ रहे हैं…
+
+Connecting to {} again…
+{} से फिर से जुड़ रहे हैं…
 
 Connecting to {}…
 {} से जुड़ रहे हैं…
@@ -2913,6 +2952,9 @@ Context switches
 
 Control
 Control
+
+Control+C
+Control+C
 
 Conversation
 बातचीत
@@ -3884,6 +3926,9 @@ Down
 Down (received)
 डाउनलोड (प्राप्त)
 
+Down Arrow
+नीचे तीर
+
 Down its side
 किनारे पर
 
@@ -4136,6 +4181,12 @@ Edit Message
 Edit Name
 नाम बदलें
 
+Edit Reminder
+रिमाइंडर संपादित करें
+
+Edit Reminder…
+रिमाइंडर संपादित करें…
+
 Edit Repository
 रिपॉज़िटरी संपादित करें
 
@@ -4150,6 +4201,9 @@ Editors’ swap and backup files
 
 Edit…
 संपादित करें…
+
+Effort
+प्रयास
 
 Eighth folder
 आठवाँ फ़ोल्डर
@@ -4938,6 +4992,9 @@ Forget…
 Forgot {}: pair with it again to use it.
 {} की पेयरिंग हट गई। इस्तेमाल के लिए फिर पेयर करें।
 
+Fork into New Pane
+नए पेन में फ़ोर्क करें
+
 Form
 फ़ॉर्म
 
@@ -5013,6 +5070,12 @@ Frequencies
 From
 शुरुआत
 
+From its next start, {}’s requests go through {}’s Token Pool and its accounts.
+अगली शुरुआत से, {} के अनुरोध {} के Token Pool और उसके खातों से होकर जाएँगे।
+
+From its next start, {}’s requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
+अगली शुरुआत से {} के अनुरोध {} के Token Pool को जाते हैं, जिसमें कोई {} खाता चालू नहीं है: जब तक कोई चालू न हो, वे विफल होते हैं।
+
 From the network
 नेटवर्क से
 
@@ -5027,6 +5090,9 @@ From {} to {}
 
 From:
 से:
+
+Full Permissions (Skip Prompts)
+पूर्ण अनुमतियाँ (संकेत छोड़ें)
 
 Full Screen
 पूर्ण स्क्रीन
@@ -5106,6 +5172,9 @@ GitHub से संपर्क नहीं हुआ ({})।
 GitHub didn’t take the token: it may have expired or been revoked.
 GitHub ने टोकन स्वीकार नहीं किया। शायद उसकी अवधि समाप्त हो गई या उसे रद्द कर दिया गया है।
 
+Give Now
+अभी दें
+
 Give a Rex host a Token Pool of its own, with the same accounts, so Claude Code and Codex there keep working while this computer is off.
 Rex होस्ट को इन्हीं खातों वाला अपना Token Pool दें, ताकि यह कंप्यूटर बंद रहने पर भी वहाँ Claude Code और Codex काम करते रहें।
 
@@ -5138,6 +5207,12 @@ Give your passwords only to a host\nyou trust as much as this computer.
 
 Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as this computer.
 अपने पासवर्ड, SSH कुंजियाँ और क्लिपबोर्ड\nकेवल उसी होस्ट को दें जिस पर आपको इस कंप्यूटर जितना भरोसा हो।
+
+Given to {} again each time it compacts its context.
+{} जब भी अपना संदर्भ संक्षिप्त करता है, उसे फिर से दिया जाता है।
+
+Given to {} as its own command.
+{} को उसके अपने कमांड के रूप में दिया गया।
 
 Given to {}.
 {} को दे दिया गया।
@@ -5895,6 +5970,9 @@ Intel GPU (VA-API)
 Interface:
 इंटरफ़ेस:
 
+Interrupt
+बाधित करें
+
 Interrupts
 इंटरप्ट
 
@@ -6075,6 +6153,12 @@ Its power limit is the computer's to set, as a laptop's is.
 Its release packages are installed: they add its repositories and keys.
 इसके रिलीज़ पैकेज इंस्टॉल हैं। उन्हीं से इसके सॉफ़्टवेयर स्रोत और कुंजियाँ जुड़ते हैं।
 
+Its requests go through {}’s Token Pool and its accounts.
+इसके अनुरोध {} के Token Pool और उसके खातों से होकर जाते हैं।
+
+Its requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
+इसके अनुरोध {} के Token Pool को जाते हैं, जिसमें कोई {} खाता चालू नहीं है: जब तक कोई चालू न हो, वे विफल होते हैं।
+
 Its secret reference, as Passwords’ Copy Secret Reference gives it. Passwords asks once, while it runs, whether Weather may have it.
 Passwords में “गोपनीय मान का संदर्भ कॉपी करें” से मिला संदर्भ दें। Passwords अपने चालू रहने के दौरान एक बार पूछेगा कि Weather को इसकी अनुमति दें या नहीं।
 
@@ -6197,6 +6281,9 @@ Keep It Going: said {} times in a row, waiting for the agent to work
 Keep It Going: said {} times this session, the most
 काम जारी रखें: इस सत्र में {} बार कहा गया, यही अधिकतम है
 
+Keep It Going’s words
+“काम जारी रखें” के शब्द
+
 Keep Key in Passwords
 कुंजी Passwords में रखें
 
@@ -6259,6 +6346,9 @@ Olo Rex Client के फिर शुरू होने पर रखें
 
 Keep windows' graphics memory out of swap
 विंडो की ग्राफ़िक्स मेमोरी स्वैप से बाहर रखें
+
+Keep {} going when it stops with work left
+{} के काम बाकी रहते रुकने पर उसे जारी रखवाएँ
 
 Keeping it in Passwords…
 Passwords में रख रहे हैं…
@@ -6488,6 +6578,9 @@ Leaving zombies
 Left
 बाएँ
 
+Left Arrow
+बायाँ तीर
+
 Left Half
 बायाँ आधा
 
@@ -6532,6 +6625,9 @@ Let coding agents keep their tab’s title current
 
 Let your other devices reach this computer’s sessions over Tailscale
 अपने दूसरे डिवाइस को Tailscale पर इस कंप्यूटर के सत्रों तक पहुँचने दें
+
+Let {} use the Token Pool?
+{} को Token Pool का उपयोग करने दें?
 
 Lets a build’s many small writes reach the disk together.
 बिल्ड के कई छोटे लेखन कार्य एक साथ डिस्क तक पहुँचाता है।
@@ -6701,6 +6797,9 @@ Lock After
 Lock Screen
 लॉक स्क्रीन
 
+Lock Terminal
+टर्मिनल लॉक करें
+
 Lock after
 इतनी देर बाद लॉक करें
 
@@ -6724,6 +6823,12 @@ Lock when the screen locks
 
 Lock when you walk away:
 दूर जाने पर लॉक करें:
+
+Locked: Agent ▸ Interrupt ({}) stops {}’s turn
+लॉक है: एजेंट ▸ बाधित करें ({}) {} की बारी रोकता है
+
+Locked: write in the message bar below, or Unlock Terminal
+लॉक है: नीचे के संदेश बार में लिखें, या “टर्मिनल अनलॉक करें” चुनें
 
 Log Out
 लॉगआउट करें
@@ -6832,6 +6937,12 @@ Looks like {} × {}
 
 Loss:
 हानि:
+
+Lost the connection to the host
+होस्ट से कनेक्शन टूट गया
+
+Lost the connection to {}
+{} से कनेक्शन टूट गया
 
 Lost, by its count
 डिवाइस के अनुसार खोए
@@ -7165,6 +7276,12 @@ Mode
 
 Model
 मॉडल
+
+Model ID
+मॉडल ID
+
+Model ID:
+मॉडल ID:
 
 Model:
 मॉडल:
@@ -7628,6 +7745,9 @@ New Message
 New Partition Table…
 नई पार्टिशन तालिका…
 
+New Reminder
+नया रिमाइंडर
+
 New Screen
 नई स्क्रीन
 
@@ -7828,6 +7948,9 @@ No Pull Request
 
 No Receivers Paired
 कोई रिसीवर पेयर नहीं है
+
+No Reminders
+कोई रिमाइंडर नहीं
 
 No SSH hosts yet
 अभी कोई SSH होस्ट नहीं
@@ -8518,6 +8641,9 @@ Oldest first
 
 Olo
 Olo
+
+Olo Agent Armada
+Olo Agent Armada
 
 Olo Desktop
 Olo Desktop
@@ -10237,6 +10363,9 @@ Reminder
 Reminder:
 रिमाइंडर:
 
+Reminders
+रिमाइंडर
+
 Reminds you of your events.
 आपके कार्यक्रमों की याद दिलाता है।
 
@@ -10281,6 +10410,9 @@ Remove Place
 
 Remove Pool
 पूल हटाएँ
+
+Remove Reminder
+रिमाइंडर हटाएँ
 
 Remove Repository
 सॉफ़्टवेयर स्रोत हटाएँ
@@ -10330,6 +10462,9 @@ Remove the files pasted into {}?
 Remove the {}? It will no longer unlock anything.
 {} हटाएँ? फिर इससे ताला नहीं खोल सकेंगे।
 
+Remove this reminder?
+यह रिमाइंडर हटाएँ?
+
 Remove {}
 “{}” हटाएँ
 
@@ -10338,6 +10473,9 @@ Remove {} from the Collector
 
 Remove “{}” from Favorites
 पसंदीदा से “{}” हटाएँ
+
+Removed.
+हटाया गया।
 
 Remove…
 हटाएँ…
@@ -10597,6 +10735,9 @@ Resume Recording
 Resuming the backup
 बैकअप फिर शुरू हो रहा है
 
+Return
+रिटर्न
+
 Revert
 बदलाव लौटाएँ
 
@@ -10650,6 +10791,9 @@ Rich Text (RTF)…
 
 Right
 दाएँ
+
+Right Arrow
+दायाँ तीर
 
 Right Half
 दायाँ आधा
@@ -10832,6 +10976,9 @@ Save File
 Save Group
 समूह सहेजें
 
+Save Reminder
+रिमाइंडर सहेजें
+
 Save a login for {} with the one-time code this page shows?
 {} का लॉगिन इस पेज पर दिख रहे एकबारगी कोड के साथ सहेजें?
 
@@ -10870,6 +11017,15 @@ Saved “{}”.
 
 Saved, but it can't be reopened: {}
 सहेज लिया, लेकिन फिर नहीं खोल सके: {}
+
+Saved: given to {} again at its next compaction.
+सहेजा गया: अगली संक्षिप्ति पर {} को फिर से दिया जाएगा।
+
+Saved: {} is nudged with the default words.
+सहेजा गया: {} को डिफ़ॉल्ट शब्दों से प्रेरित किया जाएगा।
+
+Saved: {} is nudged with these words.
+सहेजा गया: {} को इन शब्दों से प्रेरित किया जाएगा।
 
 Saves Olo's settings and what apps keep between runs in one file, to bring back here or to another computer. What goes in:
 Olo की सेटिंग और ऐप के बीच के सत्रों की सहेजी जानकारी एक फ़ाइल में रखता है। इसे यहाँ या दूसरे कंप्यूटर पर बहाल कर सकते हैं। शामिल सामग्री:
@@ -11087,6 +11243,9 @@ Send
 Send Code
 कोड भेजें
 
+Send Key
+कुंजी भेजें
+
 Send Signal
 सिग्नल भेजें
 
@@ -11208,6 +11367,9 @@ Set
 Set Background
 पृष्ठभूमि बनाएँ
 
+Set Model
+मॉडल सेट करें
+
 Set Rex up there if it needs it
 ज़रूरत हो तो वहाँ Rex सेट अप करें
 
@@ -11246,6 +11408,15 @@ Set Up {}
 
 Set Up…
 सेट अप करें…
+
+Set before Olo kept who set them.
+Olo के यह रखने से पहले सेट किया गया कि इन्हें किसने सेट किया।
+
+Set by {} {}
+{} द्वारा {} सेट किया गया
+
+Set by {}, and given under a line saying whose words they are.
+{} द्वारा सेट किया गया, और एक पंक्ति के नीचे दिया जाता है जो बताती है कि ये शब्द किसके हैं।
 
 Set date and time automatically
 तारीख और समय अपने आप तय करें
@@ -11351,6 +11522,9 @@ Shift gradually, starting at From
 
 Shift over
 बदलने की अवधि
+
+Shift+Tab
+Shift+Tab
 
 Shirt touches
 आस्तीन के स्पर्श
@@ -11790,6 +11964,9 @@ Sounds
 Source
 स्रोत
 
+Space
+स्पेस
+
 Space Around Arranged Windows
 व्यवस्थित विंडो के आसपास जगह
 
@@ -11846,6 +12023,9 @@ Standing By: {} Is in Use
 
 Start
 शुरू करें
+
+Start / Resume
+शुरू करें / फिर से शुरू करें
 
 Start Olo over (Rescue stays on), log out, or restart the computer.
 Olo फिर शुरू करें (बचाव मोड चालू रहेगा), लॉगआउट करें या कंप्यूटर रीस्टार्ट करें।
@@ -12233,6 +12413,9 @@ TOML
 TSX
 TSX
 
+Tab
+टैब
+
 Tab 1
 टैब 1
 
@@ -12389,6 +12572,9 @@ Terminal की पृष्ठभूमि सेवा…
 Terminal Preferences…
 Terminal की वरीयताएँ…
 
+Terminal Unlocked
+टर्मिनल अनलॉक है
+
 Terminal shows each tab’s pull request on GitHub and whether its checks pass.
 Terminal हर टैब का GitHub पुल अनुरोध और उसकी जाँच का नतीजा दिखाता है।
 
@@ -12527,8 +12713,17 @@ The Theme’s Own
 The Token Pool couldn’t be put there: {}
 Token Pool वहाँ नहीं रखा जा सका: {}
 
+The Token Pool doesn’t serve {}: {} starts with its own sign-in.
+Token Pool {} को सेवा नहीं देता: {} अपने ही साइन-इन से शुरू होता है।
+
 The Token Pool no longer supports Antigravity
 Token Pool अब Antigravity का समर्थन नहीं करता
+
+The Token Pool on {} is off for {} (Providers): {} starts with its own sign-in.
+{} पर Token Pool {} के लिए बंद है (Providers): {} अपने ही साइन-इन से शुरू होता है।
+
+The Token Pool on {} isn’t running: {} starts with its own sign-in.
+{} पर Token Pool नहीं चल रहा: {} अपने ही साइन-इन से शुरू होता है।
 
 The Token Pool running on this computer is older: upgrade it first.
 इस कंप्यूटर पर चल रहा Token Pool पुराना है: पहले उसे अपग्रेड करें।
@@ -12653,6 +12848,9 @@ The day before, at 9 AM
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 आज की कैश हिट दर, पूल के इस्तेमाल में स्लॉट और पिछले घंटों के बिल्ड व हिट।
 
+The default words, given under “[Keep It Going]”.
+डिफ़ॉल्ट शब्द, “[Keep It Going]” के नीचे दिए जाते हैं।
+
 The device couldn't be disconnected.
 डिवाइस डिस्कनेक्ट नहीं हो सका।
 
@@ -12703,6 +12901,9 @@ The folder is a place under your home there (src/name).
 
 The hand-written ones: not fine-tuned yet
 हाथ से लिखे नियम: अभी अतिरिक्त प्रशिक्षण नहीं हुआ
+
+The host didn’t answer
+होस्ट ने जवाब नहीं दिया
 
 The host didn’t say what it has.
 होस्ट ने नहीं बताया कि उस पर क्या है।
@@ -13841,6 +14042,9 @@ Type:
 TypeScript
 TypeScript
 
+Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did, and Agent ▸ Send Key ▸ Return sends it if it didn’t.
+{} के प्रॉम्प्ट में टाइप किया गया; डेमन यह नहीं देख सका कि वह वहाँ से गया या नहीं: उसका टर्मिनल दिखाता है, और न गया हो तो एजेंट ▸ कुंजी भेजें ▸ रिटर्न उसे भेजता है।
+
 Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did.
 {} के प्रॉम्प्ट में टाइप हुआ; डेमन यह नहीं देख सका कि वह वहाँ से गया या नहीं: उसका टर्मिनल दिखाता है कि गया या नहीं।
 
@@ -13955,6 +14159,15 @@ Unless the app says; kept while the pointer is over it.
 Unlock Olo Passwords, or add a key to it that root on {} accepts.
 Olo Passwords खोलें, या उसमें ऐसी कुंजी जोड़ें जिसे {} पर root स्वीकार करे।
 
+Unlock Terminal
+टर्मिनल अनलॉक करें
+
+Unlock Terminal…
+टर्मिनल अनलॉक करें…
+
+Unlock {}’s terminal?
+{} का टर्मिनल अनलॉक करें?
+
 Unlock…
 अनलॉक करें…
 
@@ -13997,6 +14210,9 @@ Up
 Up (sent)
 अपलोड (भेजा)
 
+Up Arrow
+ऊपर तीर
+
 Up a level
 एक स्तर ऊपर
 
@@ -14014,6 +14230,9 @@ Update
 
 Update Interval
 अपडेट का अंतराल
+
+Update Olo on {} to change these here.
+इन्हें यहाँ बदलने के लिए {} पर Olo अपडेट करें।
 
 Update Olo on “{}” to clear a screen’s history from here.
 यहाँ से किसी स्क्रीन का इतिहास साफ़ करने के लिए “{}” पर Olo अपडेट करें।
@@ -14170,6 +14389,9 @@ Use Suggested
 
 Use This Setting
 यह सेटिंग इस्तेमाल करें
+
+Use Token Pool
+Token Pool का उपयोग करें
 
 Use a Folder Instead…
 इसकी जगह फ़ोल्डर इस्तेमाल करें…
@@ -14420,6 +14642,9 @@ Waiting for power
 Waiting for the host
 होस्ट की प्रतीक्षा
 
+Waiting for the host…
+होस्ट की प्रतीक्षा…
+
 Waiting for the network
 नेटवर्क की प्रतीक्षा
 
@@ -14443,6 +14668,9 @@ Waiting for your key agent to sign in to “{}”. If your keys are in Passwords
 
 Waiting for your key agent…
 आपके कुंजी एजेंट की प्रतीक्षा…
+
+Waiting for {}…
+{} की प्रतीक्षा…
 
 Waiting for “{}” to allow it (its switches for this computer, in its Bluetooth settings).
 “{}” की अनुमति की प्रतीक्षा। उसकी Bluetooth सेटिंग में इस कंप्यूटर के लिए विकल्प देखें।
@@ -14579,6 +14807,12 @@ What windows draw into stays out of swap, so the desktop never waits for it (Olo
 What you change applies when you leave Rescue.
 बचाव मोड से निकलने पर बदलाव लागू होंगे।
 
+What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
+आप जो टाइप करते हैं वह जैसा है वैसा ही {} के इनपुट में जाता है, और टाइप करते समय आया संदेश उसके बीच में आ सकता है। नीचे का संदेश बार इस तरह बाधित नहीं होता: टर्मिनल केवल उसी काम के लिए अनलॉक करें जो बार नहीं कर सकता।
+
+What {} must not forget: given to it again each time it compacts its context, so it stays with it.
+जो {} को नहीं भूलना चाहिए: हर बार अपना संदर्भ संक्षिप्त करने पर उसे फिर से दिया जाता है, ताकि वह उसके पास बना रहे।
+
 What's checked off shows here, the newest first.
 पूरे हुए कार्य यहाँ दिखते हैं। सबसे हाल में पूरा हुआ कार्य पहले दिखता है।
 
@@ -14671,6 +14905,9 @@ When to Back Up
 
 When will the rain stop?
 बारिश कब रुकेगी?
+
+When {} stops with work left, it is sent this after 20 seconds.
+जब {} काम बाकी रहते रुक जाता है, तो 20 सेकंड बाद उसे यह भेजा जाता है।
 
 When:
 समय:
@@ -14929,6 +15166,9 @@ Writing to disk
 
 Written
 लिखा गया
+
+XHigh
+XHigh
 
 XML
 XML
@@ -15394,6 +15634,9 @@ fully charged
 ghp_… or github_pat_…
 ghp_… या github_pat_…
 
+given again {}
+फिर से दिया गया {}
+
 gusts {}
 झोंके {}
 
@@ -15621,6 +15864,9 @@ node_modules, .next, .turbo, .parcel-cache, ~/.npm
 
 none
 कोई नहीं
+
+not given again yet
+अभी फिर से नहीं दिया गया
 
 not in the running kernel
 चल रहे कर्नेल में नहीं
@@ -16691,6 +16937,9 @@ other: {n} पहले से वहाँ थे।
 {} didn’t accept your keys for {}
 {0} ने {1} के लिए आपकी कुंजियाँ स्वीकार नहीं कीं
 
+{} didn’t answer
+{} ने जवाब नहीं दिया
+
 {} didn’t download: {}
 {} डाउनलोड नहीं हुआ: {}
 
@@ -16847,6 +17096,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} is ready. Click to upgrade.
 {} तैयार है। अपग्रेड करने के लिए क्लिक करें।
 
+{} is running: these take effect at its next start.
+{} चल रहा है: ये उसकी अगली शुरुआत पर लागू होंगे।
+
 {} is signed in again; {} still isn’t.
 {} फिर लॉगिन हो गया; {} अब भी नहीं।
 
@@ -16897,6 +17149,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} isn’t running: start it to paste files into it.
 {} चल नहीं रहा है: इसमें फ़ाइलें चिपकाने के लिए इसे शुरू करें।
+
+{} isn’t given it again after this.
+इसके बाद यह {} को फिर नहीं दिया जाएगा।
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} इस होस्ट पर इंस्टॉल नहीं है, और {} को शुरू करने के लिए यह ज़रूरी है: इसे वहाँ इंस्टॉल करें।
@@ -17123,6 +17378,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} said:
 {} ने कहा:
 
+{} sent to {}.
+{} {} को भेजा गया।
+
 {} sent “{}”
 {} ने “{}” भेजा
 
@@ -17140,6 +17398,12 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} starting in about {} minutes
 लगभग {1} मिनट बाद {0} शुरू
+
+{} starts with its own sign-in.
+{} अपने ही साइन-इन से शुरू होता है।
+
+{} starts with these the next time it starts: it isn’t restarted for them.
+{} अगली बार शुरू होने पर इनके साथ शुरू होगा: इनके लिए उसे फिर से शुरू नहीं किया जाता।
 
 {} stayed in the Trash.
 रद्दी में रह गया: {}।
@@ -17272,6 +17536,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} × {}
 {} × {}
+
+{} — Advanced
+{} — उन्नत
 
 {} — Customized
 {} — अनुकूलित
@@ -17604,6 +17871,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 “{}” में पैकेज का पता नहीं दिया है (baseurl, metalink या mirrorlist नहीं है)।
+
+“{}” goes to {} as its own command, as typed.
+“{}” {} को उसके अपने कमांड के रूप में, जैसा टाइप किया वैसा ही जाता है।
 
 “{}” has no sessions.
 “{}” में कोई सत्र नहीं है।

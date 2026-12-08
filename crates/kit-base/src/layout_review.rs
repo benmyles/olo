@@ -284,6 +284,10 @@ pub struct CutText {
     pub rect: Rect,
     pub clip: Rect,
     pub label: String,
+    /// A name its widget cut short with "…" where it must show whole (a tab's, a
+    /// sidebar's section's): a fault wherever it is, in a scroll view too, where text a
+    /// clip cuts is taken for scrolled out of sight. (A sidebar's were never found so.)
+    pub named: bool,
 }
 
 /// What looks wrong in a frame (its `parts`), drawn at `ppp` device
@@ -549,7 +553,7 @@ fn overflow(p: &Parts, ppp: f32, out: &mut Vec<Finding>) {
 /// Text cut off (by what it's in, or the window's edge), or over text.
 fn texts_over(p: &Parts, screen: Rect, out: &mut Vec<Finding>) {
     for t in &p.cut_texts {
-        if scrolled(p, t.clip) {
+        if !t.named && scrolled(p, t.clip) {
             continue;
         }
         let (kind, said) = if !screen.expand(SAME).contains_rect(t.rect) { ("text-outside", "runs past the window") } else { ("text-cut", "is cut off by what it's in") };
@@ -1451,7 +1455,7 @@ mod tests {
         assert_eq!(button("", 20.0, "[other]").said(), "Button (no name)");
 
         let clip = Rect::from_min_max(save.rect.min, pos2(40.0, save.rect.max.y));
-        let parts = Parts { cut_texts: vec![CutText { rect: save.rect, clip, label: name.into() }], ..Parts::default() };
+        let parts = Parts { cut_texts: vec![CutText { rect: save.rect, clip, label: name.into(), named: false }], ..Parts::default() };
         let findings = review(&parts, 400.0, 300.0, 2.0);
         assert!(findings.iter().any(|f| f.kind == "text-cut" && f.text.starts_with("\"सहेजें\" is cut off")), "{findings:?}");
     }

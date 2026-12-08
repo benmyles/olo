@@ -426,6 +426,12 @@ impl ArmadaEngine {
         match event {
             "SessionStart" => {
                 self.hook_began(me, report);
+                // (Its session begun again after a compaction, manual or automatic: Claude
+                // Code's own word that it compacted, once a compaction. Its screen's line
+                // wasn't read in 2.1.339, and its reminders were never given again.)
+                if report.get("source").and_then(Value::as_str) == Some("compact") {
+                    self.compacted(me, "hook");
+                }
                 None
             }
             "PermissionRequest" => {

@@ -126,7 +126,7 @@ pub(crate) fn text(g: &mut Painter, rect: Bounds<Pixels>, baseline: Pixels, text
         // checks tell which by the scroll views).
         if !clip.expand(SAME).contains_rect(r) {
             if r.intersects(clip) {
-                parts.cut_texts.push(CutText { rect: r, clip, label });
+                parts.cut_texts.push(CutText { rect: r, clip, label, named: false });
             }
             return;
         }
@@ -146,7 +146,7 @@ pub(crate) fn cut_name(g: &mut Painter, rect: Bounds<Pixels>, label: &str) {
     with_parts(g, |parts, _| {
         let r = kb(rect);
         let label: String = label.chars().take(28).collect();
-        parts.cut_texts.push(CutText { rect: r, clip: r, label });
+        parts.cut_texts.push(CutText { rect: r, clip: r, label, named: true });
     });
 }
 

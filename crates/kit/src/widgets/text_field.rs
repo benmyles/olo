@@ -234,10 +234,10 @@ impl TextField {
     }
 
     /// How many lines its text takes wrapped to `width` (a multi-line
-    /// field's owner sizes it by this).
+    /// field's owner sizes it by this); empty, its hint's.
     pub fn rows_at(&self, width: Pixels) -> usize {
         if self.text.is_empty() {
-            return 1;
+            return self.hint_rows(width);
         }
         let run = TextRun { len: self.text.len(), font: self.face(), color: Hsla::default(), background_color: None, underline: None, strikethrough: None, size: None };
         olo_interface::thread_text_system()
@@ -775,6 +775,20 @@ impl TextField {
         out
     }
 
+    /// How many lines a multi-line field's hint takes wrapped to `width`:
+    /// it wraps as its text does (one line, a hint longer than the field
+    /// was cut at its edge mid-word: Olo Agent Armada's Keep It Going
+    /// words, 2026-12-08).
+    fn hint_rows(&self, width: Pixels) -> usize {
+        if self.hint.is_empty() {
+            return 1;
+        }
+        let run = TextRun { len: self.hint.len(), font: self.face(), color: Hsla::default(), background_color: None, underline: None, strikethrough: None, size: None };
+        olo_interface::thread_text_system()
+            .shape_text(self.hint.clone(), px(self.font_size), &[run], Some(width), None)
+            .map_or(1, |lines| lines.iter().map(|l| l.wrap_boundaries().len() + 1).sum::<usize>().max(1))
+    }
+
     fn content_height(&self) -> Pixels {
         self.line_height.get() * self.paragraphs.borrow().iter().map(|p| p.wrap_boundaries().len() + 1).sum::<usize>().max(1) as f32
     }
@@ -1119,7 +1133,8 @@ impl TextField {
         let lines: Vec<WrappedLine> = olo_interface::thread_text_system().shape_text(text, px(self.font_size), &[run], Some(width), None).map(|l| l.into_vec()).unwrap_or_default();
         *self.paragraphs.borrow_mut() = lines;
         self.line_height.set(lh);
-        let height = self.content_height();
+        // (Empty, as tall as its hint shows, wrapped.)
+        let height = if self.text.is_empty() && self.marked.is_none() { self.content_height().max(lh * self.hint_rows(width) as f32) } else { self.content_height() };
         if self.reveal.take()
             && let Some(at) = self.position_of(self.to_shown(self.caret()))
         {
@@ -1341,17 +1356,29 @@ impl TextField {
                 // height), so the first letter typed lands where the hint
                 // was: drawn as a label (its capitals centred) it sat a device
                 // pixel higher at 1.5×, and its line stood out of the field.
+                // Wrapped as its text would be (`hint_rows`).
                 let ink = style::disabled_text(&palette);
                 let hint = SharedString::from(hint.to_string());
                 let run = TextRun { len: hint.len(), font: font.clone(), color: ink, background_color: None, underline: None, strikethrough: None, size: None };
-                let line = g.text_system().shape_line(hint.clone(), px(size_px), &[run], None);
-                let _ = line.paint(origin, lh, g);
-                // (Told to the review on the baseline it is drawn on, the device pixel at or
-                // above: told unsnapped, a hint level with the button beside it was "a pixel
-                // apart" from it at 1×.)
-                let h = line.ascent + line.descent;
-                let baseline = style::paragraph_baseline(g, origin.y, f32::from(lh), size_px, font.clone());
-                crate::review::text(g, Bounds { origin: point(origin.x, baseline - line.ascent), size: size(line.width, h) }, baseline, &hint, size_px);
+                let lines: Vec<olo_interface::WrappedLine> = g.text_system().shape_text(hint.clone(), px(size_px), &[run], Some(bounds.size.width), None).map(|l| l.into_vec()).unwrap_or_default();
+                let mut top = origin.y;
+                for line in &lines {
+                    let _ = line.paint(point(origin.x, top), lh, olo_interface::TextAlign::Left, None, g);
+                    // (Told to the review on the baseline its first line is drawn on, the
+                    // device pixel at or above: told unsnapped, a hint level with the button
+                    // beside it was "a pixel apart" from it at 1×.)
+                    let baseline = style::paragraph_baseline(g, top, f32::from(lh), size_px, font.clone());
+                    let whole = line.size(lh);
+                    crate::review::text(
+                        g,
+                        // (Its first row's ascent to its last row's descent: one row is told as before.)
+                        Bounds { origin: point(origin.x, baseline - line.ascent()), size: size(whole.width, whole.height - lh + line.ascent() + line.descent()) },
+                        baseline,
+                        &hint,
+                        size_px,
+                    );
+                    top += whole.height;
+                }
             }
             if focused && selected.is_empty() && caret_on {
                 let line = g.text_system().shape_line(

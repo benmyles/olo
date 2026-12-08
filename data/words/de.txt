@@ -690,6 +690,9 @@ Ort hinzufügen …
 Add RPM Fusion
 RPM Fusion hinzufügen
 
+Add Reminder…
+Erinnerung hinzufügen …
+
 Add Repository
 Repository hinzufügen
 
@@ -792,6 +795,9 @@ Größe anpassen …
 Administrator Commands
 Administratorbefehle
 
+Advanced…
+Erweitert …
+
 After BeOS: glossy, bright and friendly.
 Nach BeOS: glänzend, hell und freundlich.
 
@@ -832,6 +838,9 @@ Gegen die Speedtest-Server von Cloudflare: vier Verbindungen je Richtung, je ach
 
 Agenda
 Agenda
+
+Agent
+Agent
 
 Agent Screen
 Agent-Bildschirm
@@ -1375,6 +1384,9 @@ Wie in Themes ({})
 As it goes
 So schnell es geht
 
+As its harness names it
+Wie sein Programm es nennt
+
 As on this computer
 Wie auf diesem Computer
 
@@ -1512,6 +1524,9 @@ Bei 15 %
 
 At 20%
 Bei 20 %
+
+At Next Start
+Beim nächsten Start
 
 At a time of its own
 Zur gewählten Uhrzeit
@@ -1744,6 +1759,9 @@ Hintergrundbeleuchtung
 
 Backs up this computer’s disk when one is due.
 Sichert das Laufwerk dieses Computers, wenn ein Backup fällig ist.
+
+Backspace
+Rückschritt
 
 Backup
 Backup
@@ -2234,6 +2252,9 @@ API-ID ändern …
 Change Background…
 Hintergrund ändern …
 
+Change Mode
+Modus wechseln
+
 Change Port…
 Port ändern …
 
@@ -2242,6 +2263,15 @@ Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 
 Changed both here and in 1Password: 1Password’s version replaces it here, and yours is kept as “{} (conflict)”
 Hier und in 1Password geändert: Die Version aus 1Password ersetzt sie hier, Ihre bleibt als „{} (Konflikt)“ erhalten
+
+Changed by {} {}
+Geändert von {} {}
+
+Changed elsewhere: Cancel to see it.
+Anderswo geändert: „Abbrechen“ zeigt es.
+
+Changed elsewhere: Revert to see it.
+Anderswo geändert: „Verwerfen“ zeigt es.
 
 Changed here now, and in 1Password at the next sync.
 Hier sofort geändert, in 1Password bei der nächsten Synchronisierung.
@@ -2761,6 +2791,9 @@ Kommentar
 Comment:
 Kommentar:
 
+Compact Context
+Kontext verdichten
+
 Compiles
 Kompilierungen
 
@@ -2860,8 +2893,14 @@ Verbunden, {} %
 Connected.
 Verbunden.
 
+Connecting again…
+Erneut verbinden …
+
 Connecting to Telegram…
 Verbindung zu Telegram …
+
+Connecting to {} again…
+Erneute Verbindung mit {} …
 
 Connecting to {}…
 Verbindung mit {} …
@@ -2913,6 +2952,9 @@ Kontextwechsel
 
 Control
 Strg
+
+Control+C
+Strg+C
 
 Conversation
 Unterhaltung
@@ -3884,6 +3926,9 @@ Nach unten
 Down (received)
 Herunter (empfangen)
 
+Down Arrow
+Pfeil nach unten
+
 Down its side
 Seitlich entlang
 
@@ -4136,6 +4181,12 @@ Nachricht bearbeiten
 Edit Name
 Namen bearbeiten
 
+Edit Reminder
+Erinnerung bearbeiten
+
+Edit Reminder…
+Erinnerung bearbeiten …
+
 Edit Repository
 Repository bearbeiten
 
@@ -4150,6 +4201,9 @@ Swap- und Backupdateien von Editoren
 
 Edit…
 Bearbeiten…
+
+Effort
+Aufwand
 
 Eighth folder
 Achter Ordner
@@ -4938,6 +4992,9 @@ Vergessen …
 Forgot {}: pair with it again to use it.
 {} vergessen: Koppeln Sie es erneut, um es zu nutzen.
 
+Fork into New Pane
+In neuen Bereich abzweigen
+
 Form
 Form
 
@@ -5013,6 +5070,12 @@ Frequenzen
 From
 Von
 
+From its next start, {}’s requests go through {}’s Token Pool and its accounts.
+Ab dem nächsten Start laufen die Anfragen von {} über den Token Pool von {} und dessen Konten.
+
+From its next start, {}’s requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
+Ab dem nächsten Start gehen die Anfragen von {} an den Token Pool von {}, der kein eingeschaltetes {}-Konto hat: Sie schlagen fehl, bis er eines hat.
+
 From the network
 Aus dem Netzwerk
 
@@ -5027,6 +5090,9 @@ Von {} bis {}
 
 From:
 Von:
+
+Full Permissions (Skip Prompts)
+Volle Rechte (Abfragen überspringen)
 
 Full Screen
 Vollbild
@@ -5106,6 +5172,9 @@ GitHub war nicht erreichbar ({}).
 GitHub didn’t take the token: it may have expired or been revoked.
 GitHub hat das Token nicht angenommen: Es ist vielleicht abgelaufen oder widerrufen.
 
+Give Now
+Jetzt geben
+
 Give a Rex host a Token Pool of its own, with the same accounts, so Claude Code and Codex there keep working while this computer is off.
 Geben Sie einem Rex-Host einen eigenen Token Pool mit denselben Konten, damit Claude Code und Codex dort weiterarbeiten, während dieser Computer aus ist.
 
@@ -5138,6 +5207,12 @@ Geben Sie Ihre Passwörter nur einem Host,\ndem Sie genauso vertrauen wie diesem
 
 Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as this computer.
 Geben Sie Ihre Passwörter, SSH-Schlüssel und Zwischenablage\nnur einem Host, dem Sie genauso vertrauen wie diesem Computer.
+
+Given to {} again each time it compacts its context.
+Wird {} jedes Mal erneut gegeben, wenn es seinen Kontext verdichtet.
+
+Given to {} as its own command.
+An {} als eigener Befehl übergeben.
 
 Given to {}.
 An {} übergeben.
@@ -5895,6 +5970,9 @@ Intel GPU (VA-API)
 Interface:
 Schnittstelle:
 
+Interrupt
+Unterbrechen
+
 Interrupts
 Interrupts
 
@@ -6075,6 +6153,12 @@ Ihre Leistungsgrenze legt der Computer fest, wie bei einem Laptop.
 Its release packages are installed: they add its repositories and keys.
 Seine Release-Pakete sind installiert: Sie fügen seine Repositorys und Schlüssel hinzu.
 
+Its requests go through {}’s Token Pool and its accounts.
+Seine Anfragen laufen über den Token Pool von {} und dessen Konten.
+
+Its requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
+Seine Anfragen gehen an den Token Pool von {}, der kein eingeschaltetes {}-Konto hat: Sie schlagen fehl, bis er eines hat.
+
 Its secret reference, as Passwords’ Copy Secret Reference gives it. Passwords asks once, while it runs, whether Weather may have it.
 Seine Geheimnis-Referenz, wie „Geheimnis-Referenz kopieren“ in Passwords sie liefert. Passwords fragt einmal, während es läuft, ob Weather sie haben darf.
 
@@ -6197,6 +6281,9 @@ Weitermachen lassen: {}-mal in Folge gesagt, wartet darauf, dass der Agent arbei
 Keep It Going: said {} times this session, the most
 Weitermachen lassen: {}-mal in dieser Sitzung gesagt, das Maximum
 
+Keep It Going’s words
+Worte von „Weitermachen lassen“
+
 Keep Key in Passwords
 Schlüssel in Passwords aufbewahren
 
@@ -6259,6 +6346,9 @@ Behalten, wenn Olo Rex Client neu startet
 
 Keep windows' graphics memory out of swap
 Grafikspeicher der Fenster nicht auslagern
+
+Keep {} going when it stops with work left
+{} weitermachen lassen, wenn es mit offener Arbeit anhält
 
 Keeping it in Passwords…
 Wird in Passwords abgelegt …
@@ -6488,6 +6578,9 @@ Zombies hinterlassen
 Left
 Links
 
+Left Arrow
+Pfeil nach links
+
 Left Half
 Linke Hälfte
 
@@ -6532,6 +6625,9 @@ Coding-Agenten den Titel ihres Tabs aktuell halten lassen
 
 Let your other devices reach this computer’s sessions over Tailscale
 Anderen Geräten erlauben, die Sitzungen dieses Computers über Tailscale zu erreichen
+
+Let {} use the Token Pool?
+{} den Token Pool verwenden lassen?
 
 Lets a build’s many small writes reach the disk together.
 Fasst die vielen kleinen Schreibvorgänge eines Builds für die Festplatte zusammen.
@@ -6701,6 +6797,9 @@ Sperren nach
 Lock Screen
 Bildschirm sperren
 
+Lock Terminal
+Terminal sperren
+
 Lock after
 Sperren nach
 
@@ -6724,6 +6823,12 @@ Sperren, wenn der Bildschirm sperrt
 
 Lock when you walk away:
 Sperren, wenn Sie weggehen:
+
+Locked: Agent ▸ Interrupt ({}) stops {}’s turn
+Gesperrt: Agent ▸ Unterbrechen ({}) beendet den Zug von {}
+
+Locked: write in the message bar below, or Unlock Terminal
+Gesperrt: Schreiben Sie in die Nachrichtenleiste darunter, oder wählen Sie „Terminal entsperren“
 
 Log Out
 Abmelden
@@ -6832,6 +6937,12 @@ Sieht aus wie {} × {}
 
 Loss:
 Verlust:
+
+Lost the connection to the host
+Verbindung mit dem Host verloren
+
+Lost the connection to {}
+Verbindung mit {} verloren
 
 Lost, by its count
 Verloren, nach eigener Zählung
@@ -7165,6 +7276,12 @@ Modus
 
 Model
 Modell
+
+Model ID
+Modell-ID
+
+Model ID:
+Modell-ID:
 
 Model:
 Modell:
@@ -7628,6 +7745,9 @@ Neue Nachricht
 New Partition Table…
 Neue Partitionstabelle …
 
+New Reminder
+Neue Erinnerung
+
 New Screen
 Neuer Bildschirm
 
@@ -7828,6 +7948,9 @@ Kein Pull Request
 
 No Receivers Paired
 Keine Empfänger gekoppelt
+
+No Reminders
+Keine Erinnerungen
 
 No SSH hosts yet
 Noch keine SSH-Hosts
@@ -8518,6 +8641,9 @@ Oldest first
 
 Olo
 Olo
+
+Olo Agent Armada
+Olo Agent Armada
 
 Olo Desktop
 Olo Desktop
@@ -10237,6 +10363,9 @@ Erinnerung
 Reminder:
 Erinnerung:
 
+Reminders
+Erinnerungen
+
 Reminds you of your events.
 Erinnert Sie an Ihre Termine.
 
@@ -10281,6 +10410,9 @@ Ort entfernen
 
 Remove Pool
 Pool entfernen
+
+Remove Reminder
+Erinnerung entfernen
 
 Remove Repository
 Repository entfernen
@@ -10330,6 +10462,9 @@ Die in {} eingefügten Dateien entfernen?
 Remove the {}? It will no longer unlock anything.
 {} entfernen? Er entsperrt dann nichts mehr.
 
+Remove this reminder?
+Diese Erinnerung entfernen?
+
 Remove {}
 „{}“ entfernen
 
@@ -10338,6 +10473,9 @@ Remove {} from the Collector
 
 Remove “{}” from Favorites
 „{}“ aus den Favoriten entfernen
+
+Removed.
+Entfernt.
 
 Remove…
 Entfernen …
@@ -10597,6 +10735,9 @@ Aufnahme fortsetzen
 Resuming the backup
 Sicherung wird fortgesetzt
 
+Return
+Zeilenschalter
+
 Revert
 Verwerfen
 
@@ -10650,6 +10791,9 @@ Rich Text (RTF) …
 
 Right
 Rechts
+
+Right Arrow
+Pfeil nach rechts
 
 Right Half
 Rechte Hälfte
@@ -10832,6 +10976,9 @@ Datei sichern
 Save Group
 Gruppe sichern
 
+Save Reminder
+Erinnerung sichern
+
 Save a login for {} with the one-time code this page shows?
 Eine Anmeldung für {} mit dem Einmalcode speichern, den diese Seite zeigt?
 
@@ -10870,6 +11017,15 @@ Saved “{}”.
 
 Saved, but it can't be reopened: {}
 Gesichert, kann aber nicht erneut geöffnet werden: {}
+
+Saved: given to {} again at its next compaction.
+Gesichert: wird {} bei der nächsten Verdichtung erneut gegeben.
+
+Saved: {} is nudged with the default words.
+Gesichert: {} wird mit den vorgegebenen Worten angestoßen.
+
+Saved: {} is nudged with these words.
+Gesichert: {} wird mit diesen Worten angestoßen.
 
 Saves Olo's settings and what apps keep between runs in one file, to bring back here or to another computer. What goes in:
 Sichert die Einstellungen von Olo und was Apps zwischen ihren Starts behalten in einer Datei, um es hier oder auf einem anderen Computer zurückzuholen. Was hineinkommt:
@@ -11087,6 +11243,9 @@ Senden
 Send Code
 Code senden
 
+Send Key
+Taste senden
+
 Send Signal
 Signal senden
 
@@ -11208,6 +11367,9 @@ Festlegen
 Set Background
 Als Hintergrund festlegen
 
+Set Model
+Modell setzen
+
 Set Rex up there if it needs it
 Rex dort einrichten, falls nötig
 
@@ -11246,6 +11408,15 @@ Set Up {}
 
 Set Up…
 Einrichten …
+
+Set before Olo kept who set them.
+Gesetzt, bevor Olo festhielt, wer sie setzt.
+
+Set by {} {}
+Gesetzt von {} {}
+
+Set by {}, and given under a line saying whose words they are.
+Gesetzt von {} und gegeben unter einer Zeile, die sagt, wessen Worte es sind.
 
 Set date and time automatically
 Datum und Uhrzeit automatisch einstellen
@@ -11351,6 +11522,9 @@ Allmählich verschieben, beginnend bei „Von“
 
 Shift over
 Übergangsdauer
+
+Shift+Tab
+Umschalt+Tabulator
 
 Shirt touches
 Berührungen durch Kleidung
@@ -11790,6 +11964,9 @@ Töne
 Source
 Quelle
 
+Space
+Leertaste
+
 Space Around Arranged Windows
 Abstand um angeordnete Fenster
 
@@ -11846,6 +12023,9 @@ Bereit: {} ist in Gebrauch
 
 Start
 Starten
+
+Start / Resume
+Starten / Fortsetzen
 
 Start Olo over (Rescue stays on), log out, or restart the computer.
 Olo neu starten (Rescue bleibt an), abmelden oder den Computer neu starten.
@@ -12233,6 +12413,9 @@ TOML
 TSX
 TSX
 
+Tab
+Tabulator
+
 Tab 1
 Tab 1
 
@@ -12389,6 +12572,9 @@ Terminal-Dienst …
 Terminal Preferences…
 Terminal-Einstellungen …
 
+Terminal Unlocked
+Terminal entsperrt
+
 Terminal shows each tab’s pull request on GitHub and whether its checks pass.
 Terminal zeigt den Pull Request jedes Tabs auf GitHub und ob seine Prüfungen bestehen.
 
@@ -12527,8 +12713,17 @@ Wie im Thema
 The Token Pool couldn’t be put there: {}
 Der Token Pool konnte dort nicht abgelegt werden: {}
 
+The Token Pool doesn’t serve {}: {} starts with its own sign-in.
+Der Token Pool bedient {} nicht: {} startet mit seiner eigenen Anmeldung.
+
 The Token Pool no longer supports Antigravity
 Der Token Pool unterstützt Antigravity nicht mehr
+
+The Token Pool on {} is off for {} (Providers): {} starts with its own sign-in.
+Der Token Pool auf {} ist für {} ausgeschaltet (Providers): {} startet mit seiner eigenen Anmeldung.
+
+The Token Pool on {} isn’t running: {} starts with its own sign-in.
+Der Token Pool auf {} läuft nicht: {} startet mit seiner eigenen Anmeldung.
 
 The Token Pool running on this computer is older: upgrade it first.
 Der Token Pool auf diesem Computer ist älter: Aktualisieren Sie ihn zuerst.
@@ -12653,6 +12848,9 @@ Am Vortag um 9 Uhr
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 Die Trefferquote des Tages, die belegten Plätze des Pools und die Builds und Treffer der letzten Stunden.
 
+The default words, given under “[Keep It Going]”.
+Die vorgegebenen Worte, gegeben unter „[Keep It Going]“.
+
 The device couldn't be disconnected.
 Das Gerät ließ sich nicht trennen.
 
@@ -12703,6 +12901,9 @@ Der Ordner ist ein Pfad in Ihrem Benutzerordner dort (src/name).
 
 The hand-written ones: not fine-tuned yet
 Die von Hand geschriebenen: noch nicht feinabgestimmt
+
+The host didn’t answer
+Der Host hat nicht geantwortet
 
 The host didn’t say what it has.
 Der Host hat nicht angegeben, was installiert ist.
@@ -13841,6 +14042,9 @@ Typ:
 TypeScript
 TypeScript
 
+Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did, and Agent ▸ Send Key ▸ Return sends it if it didn’t.
+In die Eingabe von {} getippt; der Daemon konnte nicht sehen, ob es von dort abging: Das Terminal zeigt es, und Agent ▸ Taste senden ▸ Zeilenschalter sendet es, falls nicht.
+
 Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did.
 In die Eingabe von {} getippt; der Daemon konnte nicht sehen, ob sie dort abgeschickt wurde: Sein Terminal zeigt, ob das geschah.
 
@@ -13955,6 +14159,15 @@ Wenn die App nichts sagt; bleibt unter dem Zeiger.
 Unlock Olo Passwords, or add a key to it that root on {} accepts.
 Entsperren Sie Olo Passwords oder fügen Sie dort einen Schlüssel hinzu, den root auf {} akzeptiert.
 
+Unlock Terminal
+Terminal entsperren
+
+Unlock Terminal…
+Terminal entsperren …
+
+Unlock {}’s terminal?
+Das Terminal von {} entsperren?
+
 Unlock…
 Entsperren …
 
@@ -13997,6 +14210,9 @@ Nach oben
 Up (sent)
 Hoch (gesendet)
 
+Up Arrow
+Pfeil nach oben
+
 Up a level
 Eine Ebene nach oben
 
@@ -14014,6 +14230,9 @@ Aktualisieren
 
 Update Interval
 Aktualisierungsintervall
+
+Update Olo on {} to change these here.
+Aktualisieren Sie Olo auf {}, um dies hier zu ändern.
 
 Update Olo on “{}” to clear a screen’s history from here.
 Aktualisieren Sie Olo auf „{}“, um den Verlauf eines Bildschirms von hier aus zu löschen.
@@ -14170,6 +14389,9 @@ Vorschlag verwenden
 
 Use This Setting
 Diese Einstellung verwenden
+
+Use Token Pool
+Token Pool verwenden
 
 Use a Folder Instead…
 Stattdessen einen Ordner verwenden …
@@ -14420,6 +14642,9 @@ Wartet auf Strom
 Waiting for the host
 Wartet auf den Host
 
+Waiting for the host…
+Warten auf den Host …
+
 Waiting for the network
 Wartet auf das Netzwerk
 
@@ -14443,6 +14668,9 @@ Warten auf die Anmeldung Ihres Schlüsselagenten bei „{}“. Falls Ihre Schlü
 
 Waiting for your key agent…
 Warten auf Ihren Schlüsselagenten …
+
+Waiting for {}…
+Warten auf {} …
 
 Waiting for “{}” to allow it (its switches for this computer, in its Bluetooth settings).
 Warten, bis „{}“ es erlaubt (seine Schalter für diesen Computer in seinen Bluetooth-Einstellungen).
@@ -14579,6 +14807,12 @@ Worin Fenster zeichnen, wird nicht ausgelagert, sodass der Schreibtisch nie dara
 What you change applies when you leave Rescue.
 Ihre Änderungen gelten, wenn Sie Rescue verlassen.
 
+What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
+Was Sie tippen, landet so, wie es ist, in der Eingabe von {}, und eine Nachricht, die beim Tippen eintrifft, kann mitten darin landen. Die Nachrichtenleiste darunter kann so nicht gestört werden: Entsperren Sie das Terminal nur für das, was die Leiste nicht kann.
+
+What {} must not forget: given to it again each time it compacts its context, so it stays with it.
+Was {} nicht vergessen darf: wird ihm jedes Mal erneut gegeben, wenn es seinen Kontext verdichtet, damit es ihm bleibt.
+
 What's checked off shows here, the newest first.
 Hier stehen die erledigten Aufgaben, die neuesten zuerst.
 
@@ -14671,6 +14905,9 @@ Wann gesichert wird
 
 When will the rain stop?
 Wann hört der Regen auf?
+
+When {} stops with work left, it is sent this after 20 seconds.
+Wenn {} mit offener Arbeit anhält, wird ihm dies nach 20 Sekunden gesendet.
 
 When:
 Wann:
@@ -14929,6 +15166,9 @@ Auf Festplatte schreiben
 
 Written
 Geschrieben
+
+XHigh
+XHigh
 
 XML
 XML
@@ -15394,6 +15634,9 @@ voll geladen
 ghp_… or github_pat_…
 ghp_… oder github_pat_…
 
+given again {}
+erneut gegeben {}
+
 gusts {}
 Böen {}
 
@@ -15621,6 +15864,9 @@ node_modules, .next, .turbo, .parcel-cache, ~/.npm
 
 none
 keine
+
+not given again yet
+noch nicht erneut gegeben
 
 not in the running kernel
 nicht im laufenden Kernel
@@ -16691,6 +16937,9 @@ vor {} Tagen
 {} didn’t accept your keys for {}
 {} hat Ihre Schlüssel für {} nicht akzeptiert
 
+{} didn’t answer
+{} hat nicht geantwortet
+
 {} didn’t download: {}
 {} wurde nicht heruntergeladen: {}
 
@@ -16847,6 +17096,9 @@ vor {} Stunden
 {} is ready. Click to upgrade.
 {} ist bereit. Klicken, um zu aktualisieren.
 
+{} is running: these take effect at its next start.
+{} läuft: Dies wirkt beim nächsten Start.
+
 {} is signed in again; {} still isn’t.
 {} ist wieder angemeldet; {} noch nicht.
 
@@ -16897,6 +17149,9 @@ vor {} Stunden
 
 {} isn’t running: start it to paste files into it.
 {} läuft nicht: Starten Sie es, um Dateien einzufügen.
+
+{} isn’t given it again after this.
+{} bekommt sie danach nicht mehr.
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} ist auf diesem Host nicht installiert, wird aber für {} zum Starten gebraucht: Installieren Sie es dort.
@@ -17123,6 +17378,9 @@ vor {} s
 {} said:
 {} meldete:
 
+{} sent to {}.
+{} an {} gesendet.
+
 {} sent “{}”
 {} hat „{}“ gesendet
 
@@ -17140,6 +17398,12 @@ vor {} s
 
 {} starting in about {} minutes
 {} beginnt in etwa {} Minuten
+
+{} starts with its own sign-in.
+{} startet mit seiner eigenen Anmeldung.
+
+{} starts with these the next time it starts: it isn’t restarted for them.
+{} startet beim nächsten Start damit: Dafür wird es nicht neu gestartet.
 
 {} stayed in the Trash.
 Im Papierkorb geblieben: {}.
@@ -17272,6 +17536,9 @@ Im Papierkorb geblieben: {}.
 
 {} × {}
 {} × {}
+
+{} — Advanced
+{} – Erweitert
 
 {} — Customized
 {} – angepasst
@@ -17604,6 +17871,9 @@ other: „{}“ und {n} weitere Programme laufen noch in diesem Fenster. Trotzde
 
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 „{}“ sagt nicht, wo seine Pakete sind (kein baseurl, metalink oder mirrorlist).
+
+“{}” goes to {} as its own command, as typed.
+„{}“ geht als eigener Befehl an {}, so wie getippt.
 
 “{}” has no sessions.
 „{}“ hat keine Sitzungen.

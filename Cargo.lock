@@ -7399,6 +7399,7 @@ name = "olo-armada-proto"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "olo-protocol",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

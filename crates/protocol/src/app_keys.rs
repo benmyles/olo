@@ -462,6 +462,8 @@ pub const APP_KEYS: &[AppKey] = &[
     k("armada.copy", Some("olo.armada"), "terminal.copy", "Copy", &["Cmd+C"], &["Ctrl+Shift+C"], &["Alt+C"]),
     k("armada.paste", Some("olo.armada"), "terminal.paste", "Paste", &["Cmd+V"], &["Ctrl+Shift+V"], &["Alt+V"]),
     k("armada.select-all", Some("olo.armada"), "terminal.select_all", "Select All", &["Cmd+A"], &["Ctrl+Shift+A"], &["Alt+A"]),
+    // (Agent ▸ Interrupt: a turn stopped with the terminal locked.)
+    k("armada.interrupt", Some("olo.armada"), "agent.interrupt", "Interrupt", &["Cmd+Period"], &["Ctrl+Shift+Period"], &["Alt+Period"]),
     // (Its terminals' text, as Terminal's and Rex's: Ctrl with Shift under the Windows
     // keys, where Ctrl alone is the program's in the terminal.)
     k("armada.bigger", Some("olo.armada"), "term.bigger", "Bigger text", &["Cmd+Equal"], &["Ctrl+Shift+Equal"], &["Alt+Equal"]),

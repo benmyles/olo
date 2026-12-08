@@ -394,7 +394,58 @@ pub enum Request {
         #[serde(default)]
         pinned_only: bool,
     },
+    /// Its reminder `item_id` no longer kept (as [`Request::ReminderRemove`], for an older
+    /// `oa`).
     InboxUnpin {
+        tree_id: String,
+        handle: String,
+        item_id: String,
+    },
+    /// An agent's own settings that take effect without a restart: Keep It Going's words
+    /// (`Some("")`: the default), and for its next start its model (`Some("")`: the
+    /// harness's default) and the Token Pool. Never restarts a running agent: its view
+    /// says `restart_pending` until it starts again. A person's; an agent's on an agent it
+    /// may act on, never itself, and never turning the Token Pool on.
+    AgentSetAdvanced {
+        tree_id: String,
+        handle: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keep_going_message: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        allow_token_pool: Option<bool>,
+    },
+    /// A reminder for an agent: words kept and given to it again, under the daemon's line
+    /// of who set them, each time it compacts its context. `give_now`: given at once too,
+    /// as a message (what `Send { pin: true }` does). Who set it is the connection's, as a
+    /// message's. Answered [`ResponseData::Reminder`].
+    ReminderAdd {
+        tree_id: String,
+        handle: String,
+        text: String,
+        #[serde(default)]
+        give_now: bool,
+        /// As [`Request::Send`]'s.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<String>,
+    },
+    /// A reminder's words changed; given as they are now at the next compaction.
+    ReminderEdit {
+        tree_id: String,
+        handle: String,
+        item_id: String,
+        text: String,
+    },
+    /// A reminder no longer kept.
+    ReminderRemove {
+        tree_id: String,
+        handle: String,
+        item_id: String,
+    },
+    /// A reminder given again now, under the daemon's line (held while the agent stands
+    /// on a box, and given once that is answered).
+    ReminderGive {
         tree_id: String,
         handle: String,
         item_id: String,
@@ -871,6 +922,11 @@ pub enum ResponseData {
     },
     Receipts(Vec<SendReceipt>),
     Inbox(Vec<InboxItem>),
+    /// A reminder as kept now, and the receipt of its giving where it was given.
+    Reminder {
+        item: InboxItem,
+        given: Option<SendReceipt>,
+    },
     Verb(VerbResult),
     Events {
         cursor: u64,
@@ -966,17 +1022,44 @@ pub enum ServerPush {
     Event(ArmadaEvent),
     AgentUpdated(AgentView),
     PresenceUpdated(Vec<PresenceEntry>),
-    BoardUpdated { tree_id: String, entries: Vec<BoardEntry> },
-    PtyOutput { tree_id: String, handle: String, bytes: Vec<u8> },
-    PtySnapshot { tree_id: String, handle: String, snapshot: Vec<u8> },
-    PtyExited { tree_id: String, handle: String, code: i32 },
+    BoardUpdated {
+        tree_id: String,
+        entries: Vec<BoardEntry>,
+    },
+    PtyOutput {
+        tree_id: String,
+        handle: String,
+        bytes: Vec<u8>,
+    },
+    PtySnapshot {
+        tree_id: String,
+        handle: String,
+        snapshot: Vec<u8>,
+    },
+    PtyExited {
+        tree_id: String,
+        handle: String,
+        code: i32,
+    },
     PoolUpdated(PoolStatus),
     ProvidersUpdated(Vec<ProviderConfigInfo>),
     ScreensUpdated(Vec<RemoteScreenInfo>),
     VaultUpdated(VaultSnapshot),
-    PinsUpdated { tree_id: String, pins: Vec<PinInfo> },
+    PinsUpdated {
+        tree_id: String,
+        pins: Vec<PinInfo>,
+    },
     /// What a tree's agents sent its people, as it is now ([`Request::DeliveryList`]'s
     /// for a person).
-    DeliveriesUpdated { tree_id: String, items: Vec<crate::files::Delivery> },
+    DeliveriesUpdated {
+        tree_id: String,
+        items: Vec<crate::files::Delivery>,
+    },
     Notification(QueuedNotification),
+    /// An agent's reminders changed (added, edited, removed, given): who shows them asks
+    /// again (`InboxList { pinned_only: true }`), as its access lets it.
+    RemindersChanged {
+        tree_id: String,
+        handle: String,
+    },
 }

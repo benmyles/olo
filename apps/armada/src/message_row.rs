@@ -23,6 +23,12 @@
 //! and comes back if the daemon didn't take it (the connection gone, a refusal, a receipt
 //! that says it failed), with what was attached: into the field if that agent's draft is
 //! there, else into its draft, before whatever was written since ([`ArmadaApp::give_back`]).
+//!
+//! **A harness's own command goes as typed.** One line beginning with "/" ("/compact",
+//! "/model sonnet") is given to a harness as its own command, with no line before it (it
+//! is one only as the first thing in its input): the daemon decides it, for a person's
+//! message alone (`olo_armada_proto::is_own_command`). The status line says so as the line
+//! is written, and the receipt after ("Given to builder as its own command.").
 
 use std::collections::HashMap;
 
@@ -158,6 +164,18 @@ impl ArmadaApp {
         }
     }
 
+    /// What the bar says of its field while the field is so: a harness's own command
+    /// ("/compact") is given as typed, with nothing before it. Worked out as the status
+    /// line is drawn, from the field and whom it writes to, so it is there exactly while it
+    /// is true: set as the toast, it stood over the line after the words had changed and
+    /// went with any other words said.
+    pub(crate) fn command_hint(&self, from: MessageFrom, cx: &Cx<Self>) -> Option<String> {
+        let text = self.message_row(from).field.read(cx).text().trim().to_owned();
+        let to = self.message_to(from).filter(|to| to.cli != CliKind::Command && olo_armada_proto::is_own_command(&text))?;
+        let command = text.split_whitespace().next().unwrap_or_default();
+        Some(olo_kit::tr!("“{}” goes to {} as its own command, as typed.", command, to.handle).to_owned())
+    }
+
     /// The agent whose draft the field holds: the one the bar named (its hint) when it was
     /// last drawn, whoever is shown by the time a Send is handled.
     fn draft_owner(&self, from: MessageFrom) -> Option<MessageTo> {
@@ -227,8 +245,12 @@ impl ArmadaApp {
         let hint = hints.iter().find(|hint| fits(hint)).or(hints.last()).cloned().unwrap_or_default();
         let row = self.message_row(from);
         row.field.update(cx, |f, cx| f.set_hint(hint, cx));
+        // (Where the keyboard is now: the field's own `is_focused` is where its body last found
+        // it, and the window's body is built before the field's, so the ring stayed round a bar
+        // a press on the terminal had taken the keyboard from.)
+        let focused = row.field.is_focused(cx);
         let field = row.field.read(cx);
-        let (has_text, focused) = (!field.text().trim().is_empty(), field.is_focused());
+        let has_text = !field.text().trim().is_empty();
         // (As tall as its lines, to a few, then scrolled. One line is a control's height,
         // Send's, its top and bottom on Send's at every scale; each line more adds a line. Its
         // first line stands on Send's baseline: a button centres its capitals, on the device
@@ -266,7 +288,10 @@ impl ArmadaApp {
         let p = theme::palette();
         // (The room above and below the lines is the well's, outside what scrolls: inside
         // it, a line scrolled up left its feet showing above the first line shown.)
-        let well = ScrollView::new(&row.scroll).auto_hide(true).focused(focused).background(p.document_background).margin(above, room - above).child(div().px(px(m::TIGHT)).child(&row.field));
+        // (And the window's body built again when the keyboard comes into the field or leaves
+        // it, so the ring follows it.)
+        let field_box = div().px(px(m::TIGHT)).on_focus_changed(cx.listener(|_: &mut ArmadaApp, _: &bool, cx| cx.invalidate())).child(&row.field);
+        let well = ScrollView::new(&row.scroll).auto_hide(true).focused(focused).background(p.document_background).margin(above, room - above).child(field_box);
         let me = if me.is_empty() { olo_kit::tr!("you").to_owned() } else { me };
         let tip = if to.cli == CliKind::Codex {
             olo_kit::tr!(
@@ -296,6 +321,8 @@ impl ArmadaApp {
                 {
                     self.toast = None;
                 }
+                // (The status line's hint of a harness's own command follows the field:
+                // [`Self::command_hint`].)
                 cx.invalidate();
             }
             MessageMsg::Send(from) => self.send_message(from, cx),
@@ -411,9 +438,10 @@ impl ArmadaApp {
 }
 
 /// A receipt in words: what became of the message, and whether that is a failure.
-fn receipt_said(receipt: &SendReceipt, cli: CliKind) -> (String, bool) {
+pub(crate) fn receipt_said(receipt: &SendReceipt, cli: CliKind) -> (String, bool) {
     let handle = receipt.handle.as_str();
     match &receipt.status {
+        DeliveryStatus::Delivered if receipt.as_command => (olo_kit::tr!("Given to {} as its own command.", handle), false),
         DeliveryStatus::Delivered => (olo_kit::tr!("Given to {}.", handle), false),
         DeliveryStatus::QueuedForTurn => (olo_kit::tr!("{} is working: it gets this after its current turn.", handle), false),
         DeliveryStatus::QueuedForStep if cli == CliKind::Codex => (olo_kit::tr!("{} is working: it gets this after its current turn.", handle), false),
@@ -422,7 +450,10 @@ fn receipt_said(receipt: &SendReceipt, cli: CliKind) -> (String, bool) {
         DeliveryStatus::StoredInInbox => (olo_kit::tr!("{} isn’t running: this waits in its inbox for its next start.", handle), false),
         // (What is known and no more: the daemon typed it in and couldn't see it go, which
         // it says of messages that went too. Not a failure, and no key to press for it.)
-        DeliveryStatus::NotSubmitted { .. } => (olo_kit::tr!("Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did.", handle), false),
+        // (Where it didn't go, Return sends it without unlocking the terminal.)
+        DeliveryStatus::NotSubmitted { .. } => {
+            (olo_kit::tr!("Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did, and Agent ▸ Send Key ▸ Return sends it if it didn’t.", handle), false)
+        }
         DeliveryStatus::TargetMoved { new_location } => (olo_kit::tr!("Given to {}.", new_location), false),
         DeliveryStatus::Failed { reason } => (olo_kit::tr!("The message wasn’t given to {} ({}): what you wrote is back in its draft.", handle, reason), true),
     }
@@ -437,7 +468,7 @@ mod tests {
     /// is no failure and asks for no key; a failure is one.
     #[test]
     fn a_receipt_says_what_is_known() {
-        let receipt = |status| SendReceipt { handle: "c1".into(), status, msg_id: "m".into() };
+        let receipt = |status| SendReceipt { handle: "c1".into(), status, msg_id: "m".into(), as_command: false };
         let (said, failed) = receipt_said(&receipt(DeliveryStatus::NotSubmitted { reason: "text still visible".into() }), CliKind::Claude);
         assert!(!failed && !said.contains("press") && said.contains("its terminal"), "{said}");
         let (said, failed) = receipt_said(&receipt(DeliveryStatus::Failed { reason: "gone".into() }), CliKind::Claude);

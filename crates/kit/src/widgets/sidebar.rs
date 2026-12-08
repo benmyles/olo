@@ -128,6 +128,27 @@ pub fn height(rows: &[Row]) -> f32 {
     top_of(rows, rows.len())
 }
 
+/// How wide a sidebar must be to show each of `rows` whole, in the language shown: its
+/// widest row (icon, words and value with their insets; a heading's capitals) and its
+/// edge. For a sidebar of a few fixed rows whose words are longer in some languages: a
+/// width set for English cut two of the Advanced window's three sections in Russian.
+pub fn width(rows: &[Row]) -> f32 {
+    let (plain, bold) = (style::ui_font(FontWeight::NORMAL), style::ui_font(FontWeight::BOLD));
+    let widest = rows
+        .iter()
+        .map(|row| {
+            if row.heading {
+                f32::from(style::text_width(row.label.to_uppercase(), style::SMALL_SIZE, bold.clone()))
+            } else {
+                let value = row.value.as_ref().map_or(0.0, |v| f32::from(style::text_width(v.clone(), style::PLAIN_SIZE, plain.clone())) + m::SPACING);
+                16.0 + 6.0 + f32::from(style::text_width(row.label.clone(), style::PLAIN_SIZE, plain.clone())) + value
+            }
+        })
+        .fold(0.0, f32::max);
+    // (Its insets either side, and the edge line: a point at most.)
+    (m::WINDOW_INSET + widest + m::WINDOW_INSET + 1.0).ceil()
+}
+
 /// The sidebar's ground: the panel's, a little darker.
 pub fn ground(p: &olo_theme::Palette) -> Hsla {
     style::shade(p, p.panel_background, 1.04)
@@ -160,6 +181,8 @@ pub struct Sidebar {
     on_select_all: Option<AllFn>,
     on_reorder: Option<ReorderFn>,
     bare: bool,
+    /// Its rows name pages (`sections`): one cut short is a fault.
+    sections: bool,
 }
 
 /// What a sidebar keeps with its window, by its id.
@@ -180,13 +203,22 @@ struct SidebarState {
 impl Sidebar {
     /// `chosen` is a row's index (never a heading's).
     pub fn new(id: impl Into<SharedString>, rows: impl Into<Rc<[Row]>>, chosen: usize) -> Sidebar {
-        Sidebar { id: id.into(), rows: rows.into(), chosen, also: Rc::from([]), on_choose: None, on_pick: None, on_menu: None, on_select_all: None, on_reorder: None, bare: false }
+        Sidebar { id: id.into(), rows: rows.into(), chosen, also: Rc::from([]), on_choose: None, on_pick: None, on_menu: None, on_select_all: None, on_reorder: None, bare: false, sections: false }
     }
 
     /// Without its ground and edge: over what's behind it (a list's well:
     /// Passwords' sources).
     pub fn bare(mut self) -> Self {
         self.bare = true;
+        self
+    }
+
+    /// Its rows name sections, each what its page is for (an agent's Advanced window's), as
+    /// a tab view's tabs do: a name cut short with "…", or a heading run past its row, is a
+    /// fault the review finds ("text-cut"), as a tab's is. Size it with [`width`]. (A list
+    /// of things, to-do lists or screens, may be cut: their whole is in a tip.)
+    pub fn sections(mut self) -> Self {
+        self.sections = true;
         self
     }
 
@@ -280,7 +312,7 @@ impl Sidebar {
             top: Cell::new(px(0.0)),
         });
         let focused = state.focus.contains_focused(cx);
-        let Sidebar { id, rows, chosen, also, on_choose, on_pick, on_menu, on_select_all, on_reorder, bare } = self;
+        let Sidebar { id, rows, chosen, also, on_choose, on_pick, on_menu, on_select_all, on_reorder, bare, sections } = self;
         // The chosen row brought into view when it changes.
         if state.revealed.replace(Some(chosen)) != Some(chosen) {
             let top: f32 = top_of(&rows, chosen);
@@ -313,6 +345,9 @@ impl Sidebar {
                         bold,
                         style::secondary_text(&p),
                     );
+                    if sections && t.right() > r.right() - px(m::WINDOW_INSET) + px(0.5) {
+                        crate::review::cut_name(g, t, &row.label);
+                    }
                     g.agent(agent::Node { role: "Heading", name: Some(row.label.clone()), bounds: t, enabled: true, ..Default::default() });
                     return;
                 }
@@ -331,7 +366,10 @@ impl Sidebar {
                 let value_w = row.value.as_ref().map_or(0.0, |v| f32::from(style::text_width(v.clone(), style::PLAIN_SIZE, plain.clone())) + m::SPACING);
                 let left = icon.right() + px(6.0);
                 let room = (r.right() - px(m::WINDOW_INSET + value_w) - left).max(px(0.0));
-                style::label_fit(g, left, r.center().y, style::Align::Left, row.label.clone(), style::PLAIN_SIZE, plain.clone(), text, room);
+                let at = style::label_fit(g, left, r.center().y, style::Align::Left, row.label.clone(), style::PLAIN_SIZE, plain.clone(), text, room);
+                if sections && style::text_width(row.label.clone(), style::PLAIN_SIZE, plain.clone()) > room + px(0.5) {
+                    crate::review::cut_name(g, at, &row.label);
+                }
                 if let Some(v) = &row.value {
                     // (Read, not disabled: a count, a temperature.)
                     let quiet = if selected { text } else { style::secondary_text(&p) };

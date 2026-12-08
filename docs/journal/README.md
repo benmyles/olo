@@ -6,11 +6,59 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-08
 
+### Agent Armada: At Next Start says what the next start does with the Token Pool
+
+*08:51* — Under Use Token Pool, what the agent's next start does as the host's pool stands: through the pool; to a pool with no account turned on for its harness (its requests fail until it has one); or with its own sign-in, because no pool runs there, Providers has its program sign in on its own, or the pool serves no such program. Use Token Pool's question says the same. It said the pool was used on a host where none ran.
+
+![Agent Armada: At Next Start says what the next start does with the Token Pool](2026-12-08/085140-agent-armada-at-next-start-says-what-the-next-st.png)
+
+### Agent Armada: Waiting for the host, said after a second
+
+*08:49* — An action the host hasn't answered in a second is said on the status line ("Waiting for This Computer…"), until the last is answered. One it never answers is said in a person's words ("This Computer didn’t answer"), the transport's in its tip, until the host answers again. Before, nothing showed for 30 seconds, then "Resource temporarily unavailable (os error 11)" stayed after the host was back.
+
+![Agent Armada: Waiting for the host, said after a second](2026-12-08/084955-agent-armada-waiting-for-the-host-said-after-a-s.png)
+
+### Agent Armada: the Advanced window's sections whole in every language
+
+*08:49* — The sections down the left of an agent's Advanced window are as wide as their longest name in the language shown (the kit's sidebar::width), and the window and the width it folds them into a menu at grow with them. In Russian, the longest, a width set for English cut two of the three ("Продолжать ра…", "При следующем…").
+
+![Agent Armada: the Advanced window's sections whole in every language](2026-12-08/084955-agent-armada-the-advanced-window-s-sections-whol.png)
+
+### Agent Armada: Keep It Going is turned on in its own pane
+
+*07:37* — Advanced… ▸ Keep It Going begins with the box: the same setting as the head's Keep It Going box and Agent ▸ Keep It Going, each following the others. Its words wrap where the window is narrow, and the field's hint is Olo's one default, Rex's own words, wrapped in the field. ARMADA-HOST-4 B.
+
+![Agent Armada: Keep It Going is turned on in its own pane](2026-12-08/073741-agent-armada-keep-it-going-is-turned-on-in-its-o.png)
+
+### Agent Armada: an unlocked terminal says so beside its name
+
+*06:09* — Unlocked, an agent's head says “Terminal Unlocked” with the warning's triangle in amber ink, a state rather than a grey pill that read as a label; Lock Terminal beside Stop takes it back. Unlocked terminals come back as they were after an upgrade in place, never on an agent screen. ARMADA-HOST-4 B.
+
+![Agent Armada: an unlocked terminal says so beside its name](2026-12-08/060932-agent-armada-an-unlocked-terminal-says-so-beside.png)
+
 ### Armada: Claude Code's Full Permissions warning is the person's
 
 *04:41* — An agent started with Full Permissions stops at Claude Code's own warning. Armada now names it in the list ("Asks to accept Full Permissions") and raises it as a question that only a person answers, in the agent's terminal: no agent's key or answer reaches it, and nothing answers it by itself. The warning and a folder's trust stay named however short the person's view makes the terminal.
 
 ![Armada: Claude Code's Full Permissions warning is the person's](2026-12-08/044143-armada-claude-code-s-full-permissions-warning-is.png)
+
+### Agent Armada: the status line says the connection's trouble while it lasts
+
+*04:36* — A host that doesn’t answer is said in a person’s words (“This Computer didn’t answer”, or “Lost the connection to …” when it’s gone), the transport’s own words in its tip, until a call to the host succeeds again; while the app connects again by itself, the left says “Connecting to … again…”. Before, the raw error stayed until another tree was shown (Ben’s request 50). ARMADA-HOST-4 B.
+
+![Agent Armada: the status line says the connection's trouble while it lasts](2026-12-08/043626-agent-armada-the-status-line-says-the-connection.png)
+
+### Agent Armada: an agent's terminal is locked
+
+*04:36* — Typing and a paste go to the message bar; a key that types nothing says so in a notice, Escape naming Agent ▸ Interrupt (⌘.). Unlock Terminal… asks first. ARMADA-HOST-4 B.
+
+![Agent Armada: an agent's terminal is locked](2026-12-08/043626-agent-armada-an-agent-s-terminal-is-locked.png)
+
+### Agent Armada: an agent's Advanced window
+
+*04:36* — Agent ▸ Advanced…: Reminders (given again after each compaction, each under who set it), Keep It Going's words and At Next Start (Model, Use Token Pool), one window an agent, sections down the left. ARMADA-HOST-4 B.
+
+![Agent Armada: an agent's Advanced window](2026-12-08/043626-agent-armada-an-agent-s-advanced-window.png)
 
 ### Armada: a repository's trust stays the person's when the app opens
 

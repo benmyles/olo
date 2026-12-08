@@ -1211,6 +1211,16 @@ impl olo_pool_ui::remote::Reach for HostShell {
     }
 }
 
+/// Whether a call that failed (`said`: the transport's words for it) met a host that
+/// didn't answer in time, rather than a connection that went: for the status line's
+/// words, which say which in a person’s ("build-box didn’t answer"), the transport’s
+/// own in its tip. (A local socket's read that waited its 30 s is "Resource temporarily
+/// unavailable (os error 11)"; QUIC's idle end, an SSH command's, a bridge's handshake
+/// each say "timed out" or "didn't answer"; anything else is the connection gone.)
+pub fn unanswered(said: &str) -> bool {
+    ["os error 11", "timed out", "didn't answer", "didn’t answer", "didn’t end in"].iter().any(|w| said.contains(w))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

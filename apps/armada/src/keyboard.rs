@@ -11,6 +11,10 @@
 //! it. (Not "where nothing has it": the window gives the keyboard to its first control as
 //! it opens, so something always had it by the time the app connected, and the terminal
 //! never did.)
+//!
+//! A locked terminal (an agent's, until the person unlocks it: `terminal_view::Lock`)
+//! gives its keyboard to the message bar instead, where what is typed goes in any case
+//! (`TerminalEvent::Redirected`): the same moments, the bar's field.
 
 use super::*;
 
@@ -18,7 +22,7 @@ impl ArmadaApp {
     /// The tab shown takes the keyboard: a tab chosen, by whatever means.
     pub(crate) fn give_tab_keyboard(&mut self, cx: &mut Cx<Self>) {
         match self.tab {
-            MainTab::Agent => self.terminal.update(cx, |t, cx| t.take_keyboard(cx)),
+            MainTab::Agent => self.give_agent_keyboard(cx),
             MainTab::Board => {
                 if let Some(list) = self.board_pane.main_list() {
                     list.focus(cx);
@@ -58,6 +62,16 @@ impl ArmadaApp {
     /// had the next arrow sent to the agent's program).
     pub(crate) fn keyboard_on_connect(&mut self, cx: &mut Cx<Self>) {
         if self.tab == MainTab::Agent && self.current_agent().is_some() && self.edit_field(cx).is_none() {
+            self.give_agent_keyboard(cx);
+        }
+    }
+
+    /// The Agent tab's keyboard to where the person writes: the terminal, or the message
+    /// bar where the terminal is locked.
+    pub(crate) fn give_agent_keyboard(&mut self, cx: &mut Cx<Self>) {
+        if self.terminal.read(cx).is_locked() && self.current_agent().is_some_and(|a| a.cli != CliKind::Command) {
+            self.agent_message.field.focus(cx);
+        } else {
             self.terminal.update(cx, |t, cx| t.take_keyboard(cx));
         }
     }

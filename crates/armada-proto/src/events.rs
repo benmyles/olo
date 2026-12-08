@@ -73,10 +73,20 @@ pub const OPENS_PERSON: &str = "[Message from ";
 pub const OPENS_PEER: &str = "[Peer message from ";
 /// Before a person's words an agent passes on: "[Relayed from person … via agent …]".
 pub const OPENS_RELAYED: &str = "[Relayed from person ";
-/// Before what is given again after a compaction.
+/// Before what an older daemon gave again after a compaction (still quoted in a body: an
+/// agent may have read it from one).
 pub const OPENS_COMPACTION: &str = "[Pinned ruling ";
-/// Before a reminder, given again after a compaction (ARMADA-HOST-4 B).
+/// Before a reminder given again: "[Reminder from ben, given again after compaction]".
 pub const OPENS_REMINDER: &str = "[Reminder from ";
+/// The words Keep It Going nudges with where none are set: Olo's one default, Rex's own
+/// (`olo_protocol::REX_KEEP_GOING_SAYS`, which this crate doesn't link: it would bring
+/// app_server's protocol and its theme into the static daemon; a test holds them equal).
+pub const KEEP_GOING_DEFAULT: &str = "If you have any remaining work please continue, otherwise stand by for further instructions.";
+/// What a daemon from before 2026-12-08 nudges with where none are set: shown as the
+/// words field's hint where the host's is one of those.
+pub const KEEP_GOING_SAID_BEFORE: &str = "Please keep going — continue working through the remaining tasks.";
+/// Before Keep It Going's nudge: "[Keep It Going, in ben's words]", "[Keep It Going]".
+pub const OPENS_KEEP_GOING: &str = "[Keep It Going";
 
 /// How every line the daemon writes before what it gives an agent begins. A line that
 /// begins with one of them (after white space) is the daemon's, wherever it stands, and
@@ -84,7 +94,7 @@ pub const OPENS_REMINDER: &str = "[Reminder from ";
 /// ([`quote_daemon_lines`]). Each place that writes such a line takes its opening from
 /// here. (To come: the line ARMADA-HOST-1 C puts before what a person types in an agent's
 /// terminal, in its words when C is in.)
-pub const DAEMON_LINE_OPENINGS: &[&str] = &[OPENS_PERSON, OPENS_PEER, OPENS_RELAYED, OPENS_COMPACTION, OPENS_REMINDER];
+pub const DAEMON_LINE_OPENINGS: &[&str] = &[OPENS_PERSON, OPENS_PEER, OPENS_RELAYED, OPENS_COMPACTION, OPENS_REMINDER, OPENS_KEEP_GOING];
 
 /// What can end a line in what an agent is given, as a terminal or a reader takes it.
 fn ends_line(c: char) -> bool {
@@ -116,6 +126,28 @@ pub fn quote_daemon_lines(body: &str) -> std::borrow::Cow<'_, str> {
         quoted.push_str(line);
     }
     std::borrow::Cow::Owned(quoted)
+}
+
+/// Whether a person's message is a harness's own command, given as typed with no line
+/// before it: one line that begins with "/" ("/compact", "/model sonnet"). A harness
+/// takes "/" as a command only as the first thing in its input; two lines, or one that
+/// begins otherwise, is a message as ever. (For a person's message to a harness alone:
+/// an agent's "/…" comes under its own line, and a plain program is given words alone.)
+pub fn is_own_command(text: &str) -> bool {
+    let text = text.trim_end_matches(ends_line);
+    text.starts_with('/') && text.len() > 1 && !text.contains(ends_line)
+}
+
+/// Who a message or a reminder is from, as the daemon's lines and the app say it: a
+/// person's handle; an agent's "TREE/HANDLE"; "PERSON via AGENT" for a person's words an
+/// agent passed on. Each value one line, without brackets ([`said_in_line`]).
+pub fn said_by(envelope: &MessageEnvelope) -> String {
+    let said = |value: &str| said_in_line(value, 80).unwrap_or_else(|| "?".to_owned());
+    match envelope {
+        MessageEnvelope::Human { user, .. } => said(&user.handle),
+        MessageEnvelope::Peer { sender_agent, sender_tree, .. } => format!("{}/{}", said(sender_tree), said(sender_agent)),
+        MessageEnvelope::Relayed { original_person, via_agent, .. } => format!("{} via {}", said(original_person), said(via_agent)),
+    }
 }
 
 /// A value as it is said in a daemon's line (who, through whom, from where): one line, no
@@ -151,6 +183,13 @@ pub struct InboxItem {
     pub delivered_at: Option<i64>,
     #[serde(default)]
     pub consumed_at: Option<i64>,
+    /// A reminder's: when it was last given again (at a compaction, or Give Now); none
+    /// from an older daemon, or never given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_given_at: Option<i64>,
+    /// A reminder's: when its words were last changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edited_at: Option<i64>,
 }
 
 /// Per-agent delivery status returned by `oa send` / `oa tell`.
@@ -173,6 +212,10 @@ pub struct SendReceipt {
     pub handle: String,
     pub status: DeliveryStatus,
     pub msg_id: String,
+    /// Given as typed, as the harness's own command, with no line before it: a person's
+    /// one line beginning with "/" ([`is_own_command`]). An older daemon says nothing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub as_command: bool,
 }
 
 /// Discriminator for entries in the durable ordered event log.
@@ -711,4 +754,14 @@ pub struct OpItemOverview {
     pub username: Option<String>,
     #[serde(default)]
     pub url: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    /// Olo has one Keep It Going default (Ben, 2026-12-08): what Armada's daemon nudges an
+    /// agent with where no words are set is Rex's, word for word.
+    #[test]
+    fn keep_going_says_what_rex_says() {
+        assert_eq!(super::KEEP_GOING_DEFAULT, olo_protocol::REX_KEEP_GOING_SAYS);
+    }
 }

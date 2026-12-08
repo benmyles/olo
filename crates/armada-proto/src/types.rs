@@ -141,6 +141,35 @@ pub struct PathAcl {
     pub exact: bool,
 }
 
+/// Who set something of an agent's, as the daemon recorded it from the connection.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "by", rename_all = "snake_case")]
+pub enum SetBy {
+    Person { handle: String },
+    Agent { tree_id: String, handle: String },
+}
+
+impl SetBy {
+    /// As a line says it: "ben", "agent olo/lead".
+    pub fn said(&self) -> String {
+        let said = |v: &str| crate::said_in_line(v, 80).unwrap_or_else(|| "?".to_owned());
+        match self {
+            SetBy::Person { handle } => said(handle),
+            SetBy::Agent { tree_id, handle } => format!("agent {}/{}", said(tree_id), said(handle)),
+        }
+    }
+}
+
+/// What an agent started with, of what is changed for its next start (its model, the Token
+/// Pool): what a view's `restart_pending` compares with.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartedWith {
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub allow_token_pool: bool,
+}
+
 /// Daemon-enforced per-agent capability & security policy.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentPolicy {
@@ -182,6 +211,11 @@ pub struct AgentPolicy {
     /// Optional custom Keep It Going prompt (falls back to default continue nudge).
     #[serde(default)]
     pub keep_going_message: Option<String>,
+    /// Who set `keep_going_message`, as the daemon recorded it from the connection that set
+    /// it (whatever a manifest claims): said in the line before the nudge. None for the
+    /// default words, and for words set before it was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_going_by: Option<SetBy>,
     /// Launch with full unrestricted harness permissions (no approval prompts):
     /// `claude`: `--dangerously-skip-permissions`, `codex`: `--dangerously-bypass-approvals-and-sandbox`,
     /// `agy`: `--dangerously-skip-permissions`, `pi`: `--approve`.
@@ -212,6 +246,7 @@ impl Default for AgentPolicy {
             auto_approve: false,
             keep_going: false,
             keep_going_message: None,
+            keep_going_by: None,
             full_permissions: false,
         }
     }
@@ -511,4 +546,7 @@ pub struct SessionLineage {
     /// conversation that never was (2026-12-07: it was resumed, and failed as a mismatch).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fresh_unconfirmed: bool,
+    /// What its present run started with (none from an older daemon, or never started).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_with: Option<StartedWith>,
 }

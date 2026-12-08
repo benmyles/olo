@@ -688,6 +688,9 @@ Add Place…
 Add RPM Fusion
 RPM Fusion 추가
 
+Add Reminder…
+리마인더 추가…
+
 Add Repository
 저장소 추가
 
@@ -790,6 +793,9 @@ Adjust Size…
 Administrator Commands
 관리자 명령
 
+Advanced…
+고급…
+
 After BeOS: glossy, bright and friendly.
 BeOS처럼 밝고 친근한 유광 디자인입니다.
 
@@ -828,6 +834,9 @@ Cloudflare 속도 측정 서버와 송수신 방향별로 4개 연결을 열어 
 
 Agenda
 일정 목록
+
+Agent
+에이전트
 
 Agent Screen
 에이전트 화면
@@ -1369,6 +1378,9 @@ As in Themes ({})
 As it goes
 진행에 맞춰
 
+As its harness names it
+프로그램에서 부르는 이름 그대로
+
 As on this computer
 이 컴퓨터와 같음
 
@@ -1506,6 +1518,9 @@ At 15%
 
 At 20%
 20%에서
+
+At Next Start
+다음 시작 시
 
 At a time of its own
 직접 지정한 시간에
@@ -1737,6 +1752,9 @@ Backlight
 
 Backs up this computer’s disk when one is due.
 백업할 때가 되면 이 컴퓨터의 디스크를 백업합니다.
+
+Backspace
+백스페이스
 
 Backup
 백업
@@ -2227,6 +2245,9 @@ API ID 변경…
 Change Background…
 배경 바꾸기…
 
+Change Mode
+모드 전환
+
 Change Port…
 포트 변경…
 
@@ -2235,6 +2256,15 @@ Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 
 Changed both here and in 1Password: 1Password’s version replaces it here, and yours is kept as “{} (conflict)”
 여기와 1Password 양쪽에서 변경되었습니다. 이 항목은 1Password 버전으로 바꾸고 여기서 편집한 내용은 ‘{} (충돌)’로 보관합니다
+
+Changed by {} {}
+{}이(가) {} 변경
+
+Changed elsewhere: Cancel to see it.
+다른 곳에서 변경됨: 취소하면 볼 수 있습니다.
+
+Changed elsewhere: Revert to see it.
+다른 곳에서 변경됨: 되돌리기를 누르면 볼 수 있습니다.
 
 Changed here now, and in 1Password at the next sync.
 여기에 변경했습니다. 1Password에는 다음 동기화 때 반영합니다.
@@ -2749,6 +2779,9 @@ Comment
 Comment:
 주석:
 
+Compact Context
+컨텍스트 압축
+
 Compiles
 컴파일 횟수
 
@@ -2848,8 +2881,14 @@ Connected, {}%
 Connected.
 연결되었습니다.
 
+Connecting again…
+다시 연결하는 중…
+
 Connecting to Telegram…
 Telegram에 연결 중…
+
+Connecting to {} again…
+{}에 다시 연결 중…
 
 Connecting to {}…
 {}에 연결 중…
@@ -2898,6 +2937,9 @@ Context switches
 
 Control
 Control
+
+Control+C
+Control+C
 
 Conversation
 대화
@@ -3868,6 +3910,9 @@ Down
 Down (received)
 다운로드 (수신)
 
+Down Arrow
+아래쪽 화살표
+
 Down its side
 측면을 따라
 
@@ -4120,6 +4165,12 @@ Edit Message
 Edit Name
 이름 편집
 
+Edit Reminder
+리마인더 편집
+
+Edit Reminder…
+리마인더 편집…
+
 Edit Repository
 저장소 편집
 
@@ -4134,6 +4185,9 @@ Editors’ swap and backup files
 
 Edit…
 편집…
+
+Effort
+노력 수준
 
 Eighth folder
 여덟 번째 폴더
@@ -4915,6 +4969,9 @@ Forget…
 Forgot {}: pair with it again to use it.
 {} 등록을 해제했습니다. 다시 사용하려면 페어링하세요.
 
+Fork into New Pane
+새 창으로 포크
+
 Form
 폼
 
@@ -4990,6 +5047,12 @@ Frequencies
 From
 시작
 
+From its next start, {}’s requests go through {}’s Token Pool and its accounts.
+다음 시작부터 {}의 요청은 {}의 Token Pool과 그 계정을 거칩니다.
+
+From its next start, {}’s requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
+다음 시작부터 {}의 요청은 {}의 Token Pool로 가지만, 켜진 {} 계정이 없습니다. 계정이 생길 때까지 실패합니다.
+
 From the network
 네트워크에서
 
@@ -5004,6 +5067,9 @@ From {} to {}
 
 From:
 시작:
+
+Full Permissions (Skip Prompts)
+전체 권한(확인 건너뛰기)
 
 Full Screen
 전체 화면
@@ -5083,6 +5149,9 @@ GitHub에 연결할 수 없습니다({}).
 GitHub didn’t take the token: it may have expired or been revoked.
 GitHub가 토큰을 거부했습니다. 만료되었거나 폐기되었을 수 있습니다.
 
+Give Now
+지금 전달
+
 Give a Rex host a Token Pool of its own, with the same accounts, so Claude Code and Codex there keep working while this computer is off.
 Rex 호스트에 같은 계정으로 자체 Token Pool을 두면 이 컴퓨터가 꺼져 있어도 그곳의 Claude Code와 Codex가 계속 작동합니다.
 
@@ -5115,6 +5184,12 @@ Give your passwords only to a host\nyou trust as much as this computer.
 
 Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as this computer.
 이 컴퓨터만큼 신뢰하는 호스트에만\n암호, SSH 키, 클립보드를 허용하세요.
+
+Given to {} again each time it compacts its context.
+{}이(가) 컨텍스트를 압축할 때마다 다시 전달됩니다.
+
+Given to {} as its own command.
+{} 자체 명령으로 전달했습니다.
 
 Given to {}.
 {}에게 전달했습니다.
@@ -5869,6 +5944,9 @@ Intel GPU (VA-API)
 Interface:
 인터페이스:
 
+Interrupt
+중단
+
 Interrupts
 인터럽트
 
@@ -6049,6 +6127,12 @@ Its power limit is the computer's to set, as a laptop's is.
 Its release packages are installed: they add its repositories and keys.
 릴리스 패키지를 설치하면 저장소와 키가 추가됩니다.
 
+Its requests go through {}’s Token Pool and its accounts.
+요청은 {}의 Token Pool과 그 계정을 거칩니다.
+
+Its requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
+요청은 {}의 Token Pool로 가지만, 켜진 {} 계정이 없습니다. 계정이 생길 때까지 실패합니다.
+
 Its secret reference, as Passwords’ Copy Secret Reference gives it. Passwords asks once, while it runs, whether Weather may have it.
 Passwords의 ‘비밀 참조 복사’로 얻은 참조를 입력하세요. Passwords는 실행 중에 한 번 Weather의 접근을 허용할지 묻습니다.
 
@@ -6169,6 +6253,9 @@ Keep It Going: said {} times in a row, waiting for the agent to work
 Keep It Going: said {} times this session, the most
 계속 진행: 이 세션에서 {}회 말함, 최대
 
+Keep It Going’s words
+“계속 진행” 문구
+
 Keep Key in Passwords
 Passwords에 키 보관
 
@@ -6231,6 +6318,9 @@ Olo Rex Client를 다시 시작해도 유지
 
 Keep windows' graphics memory out of swap
 창 그래픽 메모리를 스왑에서 제외
+
+Keep {} going when it stops with work left
+{}이(가) 할 일이 남은 채 멈추면 계속 진행
 
 Keeping it in Passwords…
 Passwords에 보관 중…
@@ -6460,6 +6550,9 @@ Leaving zombies
 Left
 왼쪽
 
+Left Arrow
+왼쪽 화살표
+
 Left Half
 왼쪽 절반
 
@@ -6504,6 +6597,9 @@ Let coding agents keep their tab’s title current
 
 Let your other devices reach this computer’s sessions over Tailscale
 다른 기기가 Tailscale을 통해 이 컴퓨터의 세션에 접속하도록 허용
+
+Let {} use the Token Pool?
+{}이(가) Token Pool을 사용하도록 할까요?
 
 Lets a build’s many small writes reach the disk together.
 빌드의 수많은 작은 쓰기 작업을 묶어서 디스크에 기록합니다.
@@ -6673,6 +6769,9 @@ Lock After
 Lock Screen
 화면 잠그기
 
+Lock Terminal
+터미널 잠그기
+
 Lock after
 잠금 대기 시간
 
@@ -6696,6 +6795,12 @@ Lock when the screen locks
 
 Lock when you walk away:
 자리를 비울 때 잠금:
+
+Locked: Agent ▸ Interrupt ({}) stops {}’s turn
+잠김: 에이전트 ▸ 중단({})으로 {}의 차례를 멈춥니다
+
+Locked: write in the message bar below, or Unlock Terminal
+잠김: 아래 메시지 바에 쓰거나 “터미널 잠금 해제”를 선택하세요
 
 Log Out
 로그아웃
@@ -6804,6 +6909,12 @@ Looks like {} × {}
 
 Loss:
 손실:
+
+Lost the connection to the host
+호스트와의 연결이 끊겼습니다
+
+Lost the connection to {}
+{} 연결이 끊겼습니다
 
 Lost, by its count
 장치가 집계한 손실
@@ -7137,6 +7248,12 @@ Mode
 
 Model
 모델
+
+Model ID
+모델 ID
+
+Model ID:
+모델 ID:
 
 Model:
 모델:
@@ -7600,6 +7717,9 @@ New Message
 New Partition Table…
 새 파티션 테이블…
 
+New Reminder
+새 리마인더
+
 New Screen
 새 화면
 
@@ -7800,6 +7920,9 @@ No Pull Request
 
 No Receivers Paired
 페어링된 수신기 없음
+
+No Reminders
+리마인더 없음
 
 No SSH hosts yet
 SSH 호스트가 아직 없습니다
@@ -8490,6 +8613,9 @@ Oldest first
 
 Olo
 Olo
+
+Olo Agent Armada
+Olo Agent Armada
 
 Olo Desktop
 Olo Desktop
@@ -10207,6 +10333,9 @@ Reminder
 Reminder:
 미리 알림:
 
+Reminders
+리마인더
+
 Reminds you of your events.
 일정을 미리 알려 줍니다.
 
@@ -10251,6 +10380,9 @@ Remove Place
 
 Remove Pool
 풀 제거
+
+Remove Reminder
+리마인더 제거
 
 Remove Repository
 저장소 제거
@@ -10300,6 +10432,9 @@ Remove the files pasted into {}?
 Remove the {}? It will no longer unlock anything.
 {} 등록을 해제할까요? 이후에는 이 수단으로 잠금을 해제할 수 없습니다.
 
+Remove this reminder?
+이 리마인더를 제거할까요?
+
 Remove {}
 ‘{}’ 제거
 
@@ -10308,6 +10443,9 @@ Remove {} from the Collector
 
 Remove “{}” from Favorites
 즐겨찾기에서 ‘{}’ 제거
+
+Removed.
+제거했습니다.
 
 Remove…
 제거…
@@ -10567,6 +10705,9 @@ Resume Recording
 Resuming the backup
 백업 재개 중
 
+Return
+Return
+
 Revert
 되돌리기
 
@@ -10620,6 +10761,9 @@ Rich Text (RTF)…
 
 Right
 오른쪽
+
+Right Arrow
+오른쪽 화살표
 
 Right Half
 오른쪽 절반
@@ -10801,6 +10945,9 @@ Save File
 Save Group
 그룹 저장
 
+Save Reminder
+리마인더 저장
+
 Save a login for {} with the one-time code this page shows?
 이 페이지의 일회용 코드를 포함해 {} 로그인 정보를 저장할까요?
 
@@ -10839,6 +10986,15 @@ Saved “{}”.
 
 Saved, but it can't be reopened: {}
 저장했지만 다시 열 수 없습니다: {}
+
+Saved: given to {} again at its next compaction.
+저장했습니다. 다음 압축 때 {}에게 다시 전달됩니다.
+
+Saved: {} is nudged with the default words.
+저장했습니다. {}에게 기본 문구로 재촉합니다.
+
+Saved: {} is nudged with these words.
+저장했습니다. {}에게 이 문구로 재촉합니다.
 
 Saves Olo's settings and what apps keep between runs in one file, to bring back here or to another computer. What goes in:
 Olo 설정과 앱이 다음 실행을 위해 보관하는 내용을 파일 하나에 저장합니다. 이 컴퓨터나 다른 컴퓨터에 복원할 수 있습니다. 포함 항목:
@@ -11056,6 +11212,9 @@ Send
 Send Code
 코드 보내기
 
+Send Key
+키 보내기
+
 Send Signal
 시그널 보내기
 
@@ -11176,6 +11335,9 @@ Set
 Set Background
 배경 설정
 
+Set Model
+모델 설정
+
 Set Rex up there if it needs it
 필요하면 호스트에 Rex 설정
 
@@ -11214,6 +11376,15 @@ Set Up {}
 
 Set Up…
 설정…
+
+Set before Olo kept who set them.
+Olo가 설정한 사람을 기록하기 전에 설정되었습니다.
+
+Set by {} {}
+{}이(가) {} 설정
+
+Set by {}, and given under a line saying whose words they are.
+{}이(가) 설정했으며, 누구의 말인지 알리는 줄 아래에 전달됩니다.
 
 Set date and time automatically
 날짜 및 시간 자동 설정
@@ -11319,6 +11490,9 @@ Shift gradually, starting at From
 
 Shift over
 전환 시간
+
+Shift+Tab
+Shift+Tab
 
 Shirt touches
 소매 접촉
@@ -11758,6 +11932,9 @@ Sounds
 Source
 출처
 
+Space
+스페이스
+
 Space Around Arranged Windows
 배치한 창 주변 여백
 
@@ -11814,6 +11991,9 @@ Standing By: {} Is in Use
 
 Start
 시작
+
+Start / Resume
+시작 / 재개
 
 Start Olo over (Rescue stays on), log out, or restart the computer.
 Olo를 다시 시작하거나(복구 모드 유지), 로그아웃하거나, 컴퓨터를 재시작하세요.
@@ -12199,6 +12379,9 @@ TOML
 TSX
 TSX
 
+Tab
+Tab
+
 Tab 1
 탭 1
 
@@ -12355,6 +12538,9 @@ Terminal 데몬…
 Terminal Preferences…
 Terminal 환경설정…
 
+Terminal Unlocked
+터미널 잠금 해제됨
+
 Terminal shows each tab’s pull request on GitHub and whether its checks pass.
 Terminal에 각 탭의 GitHub 풀 리퀘스트와 검사 통과 여부가 표시됩니다.
 
@@ -12493,8 +12679,17 @@ The Theme’s Own
 The Token Pool couldn’t be put there: {}
 Token Pool을 그곳에 둘 수 없습니다: {}
 
+The Token Pool doesn’t serve {}: {} starts with its own sign-in.
+Token Pool은 {}을(를) 지원하지 않습니다. {}은(는) 자체 로그인으로 시작합니다.
+
 The Token Pool no longer supports Antigravity
 Token Pool은 더 이상 Antigravity를 지원하지 않습니다
+
+The Token Pool on {} is off for {} (Providers): {} starts with its own sign-in.
+{}의 Token Pool이 {}에 대해 꺼져 있습니다(Providers). {}은(는) 자체 로그인으로 시작합니다.
+
+The Token Pool on {} isn’t running: {} starts with its own sign-in.
+{}의 Token Pool이 실행 중이 아닙니다. {}은(는) 자체 로그인으로 시작합니다.
 
 The Token Pool running on this computer is older: upgrade it first.
 이 컴퓨터에서 실행 중인 Token Pool이 이전 버전입니다. 먼저 업그레이드하세요.
@@ -12619,6 +12814,9 @@ The day before, at 9 AM
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 오늘의 캐시 적중률, 풀의 사용 중인 슬롯, 최근 몇 시간의 빌드와 적중 횟수.
 
+The default words, given under “[Keep It Going]”.
+기본 문구이며 “[Keep It Going]” 아래에 전달됩니다.
+
 The device couldn't be disconnected.
 기기의 연결을 끊을 수 없습니다.
 
@@ -12669,6 +12867,9 @@ The folder is a place under your home there (src/name).
 
 The hand-written ones: not fine-tuned yet
 수작업 규칙: 아직 추가 학습 전
+
+The host didn’t answer
+호스트가 응답하지 않았습니다
 
 The host didn’t say what it has.
 호스트가 설치 상태를 응답하지 않았습니다.
@@ -13807,6 +14008,9 @@ Type:
 TypeScript
 TypeScript
 
+Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did, and Agent ▸ Send Key ▸ Return sends it if it didn’t.
+{}의 입력란에 입력했습니다. 데몬은 거기서 전송됐는지 확인할 수 없습니다. 터미널에서 확인할 수 있으며, 전송되지 않았다면 에이전트 ▸ 키 보내기 ▸ Return으로 보냅니다.
+
 Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did.
 {}의 프롬프트에 입력했습니다. 데몬은 거기서 전송되었는지 확인하지 못했습니다. 전송 여부는 터미널에서 볼 수 있습니다.
 
@@ -13921,6 +14125,15 @@ Unless the app says; kept while the pointer is over it.
 Unlock Olo Passwords, or add a key to it that root on {} accepts.
 Olo Passwords의 잠금을 해제하거나 {}의 root가 허용하는 키를 추가하세요.
 
+Unlock Terminal
+터미널 잠금 해제
+
+Unlock Terminal…
+터미널 잠금 해제…
+
+Unlock {}’s terminal?
+{}의 터미널 잠금을 해제할까요?
+
 Unlock…
 잠금 해제…
 
@@ -13963,6 +14176,9 @@ Up
 Up (sent)
 업로드 (송신)
 
+Up Arrow
+위쪽 화살표
+
 Up a level
 한 단계 위로
 
@@ -13980,6 +14196,9 @@ Update
 
 Update Interval
 갱신 간격
+
+Update Olo on {} to change these here.
+여기서 변경하려면 {}의 Olo를 업데이트하세요.
 
 Update Olo on “{}” to clear a screen’s history from here.
 여기서 화면 기록을 지우려면 “{}”의 Olo를 업데이트하세요.
@@ -14136,6 +14355,9 @@ Use Suggested
 
 Use This Setting
 이 설정 사용
+
+Use Token Pool
+Token Pool 사용
 
 Use a Folder Instead…
 대신 폴더 사용…
@@ -14386,6 +14608,9 @@ Waiting for power
 Waiting for the host
 호스트 기다리는 중
 
+Waiting for the host…
+호스트 기다리는 중…
+
 Waiting for the network
 네트워크 대기 중
 
@@ -14409,6 +14634,9 @@ Waiting for your key agent to sign in to “{}”. If your keys are in Passwords
 
 Waiting for your key agent…
 키 에이전트 대기 중…
+
+Waiting for {}…
+{} 기다리는 중…
 
 Waiting for “{}” to allow it (its switches for this computer, in its Bluetooth settings).
 ‘{}’의 허용 대기 중(Bluetooth 설정에서 이 컴퓨터의 옵션을 켜세요).
@@ -14545,6 +14773,12 @@ What windows draw into stays out of swap, so the desktop never waits for it (Olo
 What you change applies when you leave Rescue.
 변경 사항은 복구 모드에서 나갈 때 적용됩니다.
 
+What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
+입력한 내용은 그대로 {}의 입력란에 들어가며, 입력 중에 도착한 메시지가 그 중간에 끼어들 수 있습니다. 아래 메시지 바는 그렇게 방해받지 않습니다. 바로 할 수 없는 일에만 터미널 잠금을 해제하세요.
+
+What {} must not forget: given to it again each time it compacts its context, so it stays with it.
+{}이(가) 잊으면 안 되는 것: 컨텍스트를 압축할 때마다 다시 전달되어 계속 기억합니다.
+
 What's checked off shows here, the newest first.
 완료한 일이 최근에 완료한 순서로 표시됩니다.
 
@@ -14637,6 +14871,9 @@ When to Back Up
 
 When will the rain stop?
 비가 언제 그칠까요?
+
+When {} stops with work left, it is sent this after 20 seconds.
+{}이(가) 할 일이 남은 채 멈추면 20초 후에 이것이 전송됩니다.
 
 When:
 시각:
@@ -14895,6 +15132,9 @@ Writing to disk
 
 Written
 기록됨
+
+XHigh
+XHigh
 
 XML
 XML
@@ -15355,6 +15595,9 @@ fully charged
 ghp_… or github_pat_…
 ghp_… 또는 github_pat_…
 
+given again {}
+{} 다시 전달
+
 gusts {}
 돌풍 {}
 
@@ -15579,6 +15822,9 @@ node_modules, .next, .turbo, .parcel-cache, ~/.npm
 
 none
 없음
+
+not given again yet
+아직 다시 전달되지 않음
 
 not in the running kernel
 실행 중인 커널에 없음
@@ -16564,6 +16810,9 @@ other: {n}개는 이미 있었습니다.
 {} didn’t accept your keys for {}
 {}의 {} 계정이 내 키를 거부했습니다
 
+{} didn’t answer
+{}에서 응답이 없었습니다
+
 {} didn’t download: {}
 {} 다운로드 실패: {}
 
@@ -16720,6 +16969,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 {} is ready. Click to upgrade.
 {} 준비 완료. 클릭해 업그레이드하세요.
 
+{} is running: these take effect at its next start.
+{}이(가) 실행 중입니다. 다음 시작 시 적용됩니다.
+
 {} is signed in again; {} still isn’t.
 {}은(는) 다시 로그인되었습니다. {}은(는) 아직입니다.
 
@@ -16770,6 +17022,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 
 {} isn’t running: start it to paste files into it.
 {}이(가) 실행 중이 아닙니다. 파일을 붙여넣으려면 시작하세요.
+
+{} isn’t given it again after this.
+이후 {}에게 다시 전달되지 않습니다.
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {}이(가) 이 호스트에 설치되어 있지 않습니다. {}을(를) 시작하는 데 필요합니다: 그곳에 설치하세요.
@@ -16996,6 +17251,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} said:
 {} 응답:
 
+{} sent to {}.
+{}을(를) {}에게 보냈습니다.
+
 {} sent “{}”
 {}이(가) “{}”을(를) 보냈습니다
 
@@ -17013,6 +17271,12 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} starting in about {} minutes
 약 {1}분 뒤 {0} 시작
+
+{} starts with its own sign-in.
+{}은(는) 자체 로그인으로 시작합니다.
+
+{} starts with these the next time it starts: it isn’t restarted for them.
+{}은(는) 다음에 시작할 때 이 설정으로 시작합니다. 이를 위해 다시 시작되지는 않습니다.
 
 {} stayed in the Trash.
 휴지통에 남았습니다: {}.
@@ -17145,6 +17409,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} × {}
 {} × {}
+
+{} — Advanced
+{} — 고급
 
 {} — Customized
 {} — 사용자 지정됨
@@ -17475,6 +17742,9 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 ‘{}’에 패키지 위치가 없습니다(baseurl, metalink, mirrorlist 없음).
+
+“{}” goes to {} as its own command, as typed.
+“{}”은(는) 입력한 그대로 {} 자체 명령으로 전달됩니다.
 
 “{}” has no sessions.
 ‘{}’에 세션이 없습니다.

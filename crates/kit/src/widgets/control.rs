@@ -45,6 +45,8 @@ pub struct Control {
     unfaded: bool,
     /// What it shows at rest, in from its sides (`Control::agent_inset`).
     agent_inset: (f32, f32),
+    /// As big as what holds it, over what else that holds (`Control::fills`).
+    fills: bool,
 }
 
 /// A control `width` by `height`, drawn by `paint`.
@@ -66,6 +68,7 @@ pub fn control(id: impl Into<ElementId>, width: f32, height: f32, paint: impl Fn
         tip: None,
         unfaded: false,
         agent_inset: (0.0, 0.0),
+        fills: false,
     }
 }
 
@@ -153,6 +156,15 @@ impl Control {
     /// `left` and `right` points in from where it takes clicks: a flat
     /// button's words or mark, its face reaching past them
     /// (`InteractiveElement::agent_inset`).
+    /// As big as what holds it, laid over what else that holds, whatever
+    /// its own size: a control drawn beside words the layout sets
+    /// (`CheckBox::wrap`'s, a paragraph that wraps), which takes clicks on
+    /// them as on itself.
+    pub fn fills(mut self) -> Self {
+        self.fills = true;
+        self
+    }
+
     pub fn agent_inset(mut self, left: f32, right: f32) -> Self {
         self.agent_inset = (left, right);
         self
@@ -172,11 +184,10 @@ impl IntoElement for Control {
         // itself: both reviewers, 2026-11-20). One that draws its own
         // look for it (`unfaded`) is told, and isn't faded.
         let as_enabled = !self.enabled && !self.unfaded;
-        let mut element = control_canvas(move |g, bounds, state| paint(g, bounds, if as_enabled { ControlState { enabled: true, hovered: false, pressed: false, focused: false } } else { state }))
-            .id(self.id)
-            .w(self.width)
-            .h(self.height)
-            .flex_shrink_0()
+        let element =
+            control_canvas(move |g, bounds, state| paint(g, bounds, if as_enabled { ControlState { enabled: true, hovered: false, pressed: false, focused: false } } else { state })).id(self.id);
+        let element = if self.fills { element.absolute().inset_0() } else { element.w(self.width).h(self.height).flex_shrink_0() };
+        let mut element = element
             .disabled(!self.enabled)
             // (Come under a still pointer since a click there, it isn't
             // that click's second press: `InteractiveElement::guards_clicks`.)

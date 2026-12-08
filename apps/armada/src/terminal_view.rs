@@ -13,6 +13,19 @@
 //! Text is selected by dragging (a word by two clicks, a line by three), copied with the
 //! Copy key and pasted with Paste; the wheel scrolls the history, or goes to the program
 //! where it asked for the mouse or for arrows.
+//!
+//! **An agent's or a job's terminal is locked** ([`Lock`], ARMADA-HOST-4 B): read,
+//! scrolled, selected and copied as ever, but nothing typed, pasted, pressed or dragged
+//! in it reaches the program. Its input box is the program's own, and a message arriving
+//! as a person types there lands in the middle of what they wrote; the place's own field
+//! (the Agent tab's message bar) can't be disturbed so, and what is typed in a locked
+//! terminal goes there ([`TerminalEvent::Redirected`]). The wheel still reaches a program
+//! that asked for it (Codex and Antigravity draw their own history): as reports, or as
+//! the arrows the view sends for it on an alternate screen. Unlocked after a question
+//! (Cancel the default), it is written in as any terminal is, until locked again. The
+//! lock is the view's, for every place alike: the place gives its words ([`LockSay`]),
+//! puts its button ([`TerminalView::lock_button`]) and menu item where it has them, and
+//! hears what it is told.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -49,6 +62,74 @@ pub type OnColors = Rc<dyn Fn(&TerminalTheme, &mut WindowCx)>;
 /// Files for the terminal's program: dropped on it (their paths), or offered by the
 /// clipboard to a paste (none: the window reads it), which the window puts on the host.
 pub type OnFiles = Rc<dyn Fn(Option<Vec<std::path::PathBuf>>, &mut WindowCx)>;
+
+/// Who may write in a terminal.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Lock {
+    /// Anyone: a person's own terminal (a shell), never locked.
+    Open,
+    /// Nobody here: a read-only fork's pane, whose way out is its owner's (Take Control).
+    Fork,
+    /// The person, once they unlock it: an agent's or a job's.
+    Locked(LockSay),
+    /// Unlocked by the person: written in as an open one is, until locked again.
+    Unlocked(LockSay),
+}
+
+/// What a locked terminal says, in its place's words.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LockSay {
+    /// The window the question is asked over ("Olo Agent Armada").
+    pub title: String,
+    /// The question ("Unlock builder's terminal?") and what unlocking means, under it.
+    pub ask: String,
+    pub means: String,
+    /// The question's button that unlocks ("Unlock Terminal"), beside Cancel, the default.
+    pub unlock: String,
+    /// Said in the terminal when a key is refused ("Locked: write in the message bar below,
+    /// or Unlock Terminal").
+    pub notice: String,
+    /// Said instead for Escape and Ctrl+C, a key that stops a program: the way to do that
+    /// without unlocking, where the place has one ("Locked: Agent ▸ Interrupt (⌘.) stops
+    /// builder's turn").
+    pub interrupt: Option<String>,
+    /// Where refused typing goes.
+    pub redirect: Redirect,
+}
+
+/// Where what is typed in a locked terminal goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Redirect {
+    /// To the place's own field, by [`TerminalEvent::Redirected`].
+    Bar,
+    /// Nowhere: the notice says so.
+    #[allow(dead_code, reason = "a job's terminal's, in the Jobs pane built beside this (ARMADA-HOST-3)")]
+    None,
+}
+
+/// What the view tells the place it is in.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TerminalEvent {
+    /// Text typed or pasted while locked, for the place's own field ([`Redirect::Bar`]).
+    Redirected(String),
+    /// Unlocked (`false`) or locked again (`true`) by the person.
+    LockChanged { locked: bool },
+}
+
+/// What goes to the program, as the lock lets it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sent {
+    /// Keys and pastes.
+    Typed,
+    /// Presses, drags and motion, where it asked for the mouse.
+    Mouse,
+    /// The wheel, where it asked to have it reported (a report, not a key: arrows on an
+    /// alternate screen that asked for none are keys, [`Sent::Typed`]).
+    Wheel,
+}
+
+/// How long the notice of a refused key stays.
+const NOTICE_FOR: Duration = Duration::from_secs(4);
 
 /// The terminal and what is drawn of it: borrowed by a paint, which the renderer needs
 /// the terminal for (its history's place, as it scrolls).
@@ -97,7 +178,9 @@ pub struct TerminalView {
     /// Since when the program has been in the middle of an update of its screen
     /// (synchronized output): the last whole frame is shown meanwhile, for a second at most.
     updating_since: Option<Instant>,
-    read_only_fork: bool,
+    lock: Lock,
+    /// What a refused key says, until its time is up or typing goes elsewhere.
+    notice: Option<(String, olo_kit::TimerId)>,
     on_input: Option<OnInput>,
     on_resize: Option<OnResize>,
     on_colors: Option<OnColors>,
@@ -131,7 +214,8 @@ impl TerminalView {
             laid: None,
             view_grid: None,
             updating_since: None,
-            read_only_fork: false,
+            lock: Lock::Open,
+            notice: None,
             on_input,
             on_resize,
             on_colors: None,
@@ -155,7 +239,7 @@ impl TerminalView {
     /// Whether a paste here takes what the clipboard holds now: its text, or files or a
     /// picture where they are taken.
     fn can_paste(&self) -> bool {
-        !self.read_only_fork && (olo_kit::clipboard::has_text() || (self.on_files.is_some() && crate::transfers::offers_files()))
+        !matches!(self.lock, Lock::Fork) && (olo_kit::clipboard::has_text() || (self.on_files.is_some() && crate::transfers::offers_files()))
     }
 
     /// The person's choices for their terminals (the text's size, which of Olo's themes).
@@ -166,9 +250,123 @@ impl TerminalView {
         }
     }
 
-    pub fn set_read_only_fork(&mut self, read_only: bool, cx: &mut Cx<Self>) {
-        if self.read_only_fork != read_only {
-            self.read_only_fork = read_only;
+    /// Locked from its start, in its place's words (a job's: `Redirect::None`).
+    #[allow(dead_code, reason = "a job's terminal's, in the Jobs pane built beside this (ARMADA-HOST-3)")]
+    pub fn lockable(mut self, say: LockSay) -> Self {
+        self.lock = Lock::Locked(say);
+        self
+    }
+
+    /// Who may write in it now: as the terminal shown changes (an agent's, a person's, a
+    /// fork's), or as kept for it.
+    pub fn set_lock(&mut self, lock: Lock, cx: &mut Cx<Self>) {
+        if self.lock != lock {
+            self.lock = lock;
+            self.clear_notice(cx);
+            cx.invalidate();
+        }
+    }
+
+    pub fn lock(&self) -> &Lock {
+        &self.lock
+    }
+
+    /// Whether it is locked now (a fork's is not: it is another's to write in).
+    pub fn is_locked(&self) -> bool {
+        matches!(self.lock, Lock::Locked(_))
+    }
+
+    /// The button for the place's head that unlocks it (asking first) or locks it again;
+    /// none for a terminal that has no lock. The place gives it its click
+    /// ([`TerminalView::toggle_lock`]).
+    pub fn lock_button(&self) -> Option<olo_kit::widgets::Button> {
+        match &self.lock {
+            Lock::Locked(_) => Some(olo_kit::widgets::Button::new("Unlock Terminal…").small()),
+            Lock::Unlocked(_) => Some(olo_kit::widgets::Button::new("Lock Terminal").small()),
+            Lock::Open | Lock::Fork => None,
+        }
+    }
+
+    /// The menu's item that unlocks it or locks it again (`command`), where it has a lock.
+    pub fn lock_menu_item(&self, menu: olo_kit::Menu, command: &'static str) -> olo_kit::Menu {
+        match &self.lock {
+            Lock::Locked(_) => menu.item("Unlock Terminal…", command),
+            Lock::Unlocked(_) => menu.item("Lock Terminal", command),
+            Lock::Open | Lock::Fork => menu,
+        }
+    }
+
+    /// Locked, asks to unlock it; unlocked, locks it again (which asks nothing).
+    pub fn toggle_lock(&mut self, cx: &mut Cx<Self>) {
+        match self.lock.clone() {
+            Lock::Locked(say) => {
+                // (Cancel last, the default and Escape's: unlocking is the choice to make
+                // on purpose. `open_alert`.)
+                let view = cx.view_ref();
+                let message = format!("{}\n\n{}", say.ask, say.means);
+                let _ = olo_kit::widgets::open_alert(cx, &say.title, "warning", &message, &[say.unlock.as_str(), "Cancel"], move |choice, wcx| {
+                    if *choice == Some(0) {
+                        view.send(wcx, TermMsg::Command("unlocked".into()));
+                    }
+                });
+            }
+            Lock::Unlocked(say) => {
+                self.lock = Lock::Locked(say);
+                cx.emit(TerminalEvent::LockChanged { locked: true });
+                cx.invalidate();
+            }
+            Lock::Open | Lock::Fork => {}
+        }
+    }
+
+    /// Whether `sent` reaches the program, as the lock stands.
+    fn may_send(&self, sent: Sent) -> bool {
+        match self.lock {
+            Lock::Open | Lock::Unlocked(_) => true,
+            Lock::Fork => false,
+            Lock::Locked(_) => sent == Sent::Wheel,
+        }
+    }
+
+    /// Text typed or pasted that the lock refused: to the place's field where it takes it,
+    /// else said.
+    fn refused_text(&mut self, text: String, cx: &mut Cx<Self>) {
+        let Lock::Locked(say) = &self.lock else { return };
+        match say.redirect {
+            Redirect::Bar => {
+                self.clear_notice(cx);
+                cx.emit(TerminalEvent::Redirected(text));
+            }
+            Redirect::None => self.show_notice(say.notice.clone(), cx),
+        }
+    }
+
+    /// A key the lock refused that types nothing (an arrow, Return, Escape): said, with the
+    /// way to stop the program without unlocking for a key that stops one.
+    fn refused_key(&mut self, stops: bool, cx: &mut Cx<Self>) {
+        let Lock::Locked(say) = &self.lock else { return };
+        let said = match (&say.interrupt, stops) {
+            (Some(interrupt), true) => interrupt.clone(),
+            _ => say.notice.clone(),
+        };
+        self.show_notice(said, cx);
+    }
+
+    fn show_notice(&mut self, said: String, cx: &mut Cx<Self>) {
+        if let Some((_, timer)) = self.notice.take() {
+            cx.cancel(timer);
+        }
+        let timer = cx.after_do(NOTICE_FOR, |this: &mut Self, cx| {
+            this.notice = None;
+            cx.invalidate();
+        });
+        self.notice = Some((said, timer));
+        cx.invalidate();
+    }
+
+    fn clear_notice(&mut self, cx: &mut Cx<Self>) {
+        if let Some((_, timer)) = self.notice.take() {
+            cx.cancel(timer);
             cx.invalidate();
         }
     }
@@ -279,7 +477,7 @@ impl TerminalView {
     /// What is typed, to the host: told to the predictions first (a letter that can be
     /// drawn at once is), then sent, with its number.
     fn send_bytes(&mut self, bytes: Vec<u8>, cx: &mut Cx<Self>) {
-        if bytes.is_empty() || self.read_only_fork {
+        if bytes.is_empty() || !self.may_send(Sent::Typed) {
             return;
         }
         // (Typing is at the live end: the view goes back to it.)
@@ -417,7 +615,13 @@ impl TerminalView {
             term_keys::Modes { app_cursor: drawn.term.dec_mode(1), kitty: drawn.term.kitty_keyboard_flags() != 0 }
         };
         if let Some(bytes) = term_keys::bytes(key, modes) {
-            self.send_bytes(bytes, cx);
+            if self.may_send(Sent::Typed) {
+                self.send_bytes(bytes, cx);
+            } else {
+                // (Escape, and Ctrl+C as the program's: what stops a program's turn.)
+                let stops = keys.key == "escape" || (key.ctrl && !command && keys.key == "c");
+                self.refused_key(stops, cx);
+            }
             cx.stop_propagation();
         }
     }
@@ -479,8 +683,8 @@ impl TerminalView {
     }
 
     /// A press, a release or a move of the mouse told to the program, where it asked for
-    /// the mouse: the bytes sent, or false.
-    fn report(&mut self, action: MouseAction, button: Option<VtButton>, mods: &olo_kit::Modifiers, cell: (u16, u16), cx: &mut Cx<Self>) -> bool {
+    /// the mouse (`sent`: the wheel's or the buttons'): the bytes sent, or false.
+    fn report(&mut self, action: MouseAction, button: Option<VtButton>, mods: &olo_kit::Modifiers, cell: (u16, u16), sent: Sent, cx: &mut Cx<Self>) -> bool {
         let bytes = {
             let mut drawn = self.drawn.borrow_mut();
             let Drawn { term, mouse, mouse_held, .. } = &mut *drawn;
@@ -495,7 +699,7 @@ impl TerminalView {
         self.selection_changed();
         match bytes {
             Some(bytes) => {
-                if let Some(cb) = self.on_input.clone().filter(|_| !self.read_only_fork) {
+                if let Some(cb) = self.on_input.clone().filter(|_| self.may_send(sent)) {
                     // (Not typing: nothing of it is predicted, and it has no number.)
                     cb(bytes, 0, cx);
                 }
@@ -509,7 +713,8 @@ impl TerminalView {
     fn mouse_down(&mut self, e: &MouseDownEvent, cx: &mut Cx<Self>) {
         self.focus.focus(cx);
         let Some((col, row)) = self.cell_at(e.position) else { return };
-        if !e.modifiers.shift && self.report(MouseAction::Press, Some(VtButton::Left), &e.modifiers, (col, row), cx) {
+        // (Locked, or a fork's, a press is never the program's: it selects, as with Shift.)
+        if !e.modifiers.shift && self.may_send(Sent::Mouse) && self.report(MouseAction::Press, Some(VtButton::Left), &e.modifiers, (col, row), Sent::Mouse, cx) {
             self.visual.drag_anchor.set(None);
             self.visual.reported_at.set(Some((col, row)));
             return;
@@ -534,13 +739,14 @@ impl TerminalView {
     /// The terminal's own menu, where the secondary button was pressed.
     fn context(&mut self, e: &MouseDownEvent, cx: &mut Cx<Self>) {
         self.focus.focus(cx);
-        let menu = olo_kit::Menu::new("Terminal")
-            .item("Copy", "copy")
-            .enabled(self.has_selection())
-            .item("Paste", "paste")
-            .enabled(self.can_paste())
-            .separator()
-            .item("Select All", "select-all");
+        // (Locked, a paste goes where typing does: the place's field.)
+        let pastes = self.may_send(Sent::Typed) || matches!(&self.lock, Lock::Locked(say) if say.redirect == Redirect::Bar);
+        let menu =
+            olo_kit::Menu::new("Terminal").item("Copy", "copy").enabled(self.has_selection()).item("Paste", "paste").enabled(pastes && self.can_paste()).separator().item("Select All", "select-all");
+        let menu = match self.lock {
+            Lock::Locked(_) | Lock::Unlocked(_) => self.lock_menu_item(menu.separator(), "toggle-lock"),
+            Lock::Open | Lock::Fork => menu,
+        };
         let view = cx.view_ref();
         olo_kit::menu::context_menu(cx, menu, e.position, move |command, wcx| view.send(wcx, TermMsg::Command(command.to_owned())));
         cx.stop_propagation();
@@ -550,7 +756,7 @@ impl TerminalView {
         let Some(cell) = self.cell_at(e.position) else { return };
         let held = self.drawn.borrow().mouse_held;
         if held.is_some() {
-            if self.visual.reported_at.get() != Some(cell) && self.report(MouseAction::Motion, held, &e.modifiers, cell, cx) {
+            if self.visual.reported_at.get() != Some(cell) && self.report(MouseAction::Motion, held, &e.modifiers, cell, Sent::Mouse, cx) {
                 self.visual.reported_at.set(Some(cell));
             }
             return;
@@ -569,7 +775,7 @@ impl TerminalView {
         if held.is_some()
             && let Some(cell) = self.cell_at(e.position)
         {
-            self.report(MouseAction::Release, held, &e.modifiers, cell, cx);
+            self.report(MouseAction::Release, held, &e.modifiers, cell, Sent::Mouse, cx);
         }
         self.visual.drag_anchor.set(None);
     }
@@ -600,11 +806,13 @@ impl TerminalView {
                 let Some(cell) = self.cell_at(e.position) else { return };
                 let button = if lines > 0 { VtButton::Four } else { VtButton::Five };
                 for _ in 0..lines.unsigned_abs() {
-                    self.report(MouseAction::Press, Some(button), &e.modifiers, cell, cx);
+                    self.report(MouseAction::Press, Some(button), &e.modifiers, cell, Sent::Wheel, cx);
                 }
             }
+            // (Keys: recalled history into an input, moved a chooser's mark, in a terminal
+            // that said it was locked.)
             Wheel::Arrows => {
-                if let Some(cb) = self.on_input.clone().filter(|_| !self.read_only_fork) {
+                if let Some(cb) = self.on_input.clone().filter(|_| self.may_send(Sent::Typed)) {
                     cb(mouse::arrows(lines > 0, lines.unsigned_abs(), app_cursor), 0, cx);
                 }
             }
@@ -699,7 +907,11 @@ impl TerminalView {
 
 impl TextInput for TerminalView {
     fn insert_text(&mut self, text: &str, cx: &mut Cx<Self>) {
-        self.send_bytes(text.as_bytes().to_vec(), cx);
+        if self.may_send(Sent::Typed) {
+            self.send_bytes(text.as_bytes().to_vec(), cx);
+        } else {
+            self.refused_text(text.to_owned(), cx);
+        }
     }
 
     fn set_marked_text(&mut self, _text: &str, _cx: &mut Cx<Self>) {}
@@ -724,6 +936,8 @@ impl View for TerminalView {
                     cx.invalidate();
                 }
             }
+            // (Locked, to the place's field as typing goes: dropped, ⌘V did nothing.)
+            TermMsg::Paste(text) if !self.may_send(Sent::Typed) => self.refused_text(text, cx),
             TermMsg::Paste(text) => {
                 let bracketed = self.drawn.borrow().term.bracketed_paste_mode();
                 let bytes = if bracketed {
@@ -738,6 +952,17 @@ impl View for TerminalView {
                 "copy" => self.copy(cx),
                 "paste" => self.paste(cx),
                 "select-all" => self.select_all(cx),
+                "toggle-lock" => self.toggle_lock(cx),
+                // (The question answered Unlock.)
+                "unlocked" => {
+                    if let Lock::Locked(say) = self.lock.clone() {
+                        self.lock = Lock::Unlocked(say);
+                        self.clear_notice(cx);
+                        self.focus.focus(cx);
+                        cx.emit(TerminalEvent::LockChanged { locked: false });
+                        cx.invalidate();
+                    }
+                }
                 _ => {}
             },
             TermMsg::Picture(owner, key, image) => {
@@ -803,10 +1028,153 @@ impl View for TerminalView {
                     g.set_cursor_style(CursorStyle::IBeam, inner);
                     // (In a sunken well, as every list and field of the window is.)
                     style::sunken(g, b, &theme::palette(), focused);
-                    g.agent(agent::Node { role: "Terminal", name: Some("Terminal".into()), bounds: b, focused, enabled: true, clickable: false, ..Default::default() });
+                    if let Some((said, _)) = &this.notice {
+                        paint_notice(g, inner, said);
+                    }
+                    // (Agents read whether it is locked as people see it: its name says so.)
+                    let name = match this.lock {
+                        Lock::Locked(_) => "Terminal (locked)",
+                        _ => "Terminal",
+                    };
+                    g.agent(agent::Node { role: "Terminal", name: Some(name.into()), bounds: b, focused, enabled: true, clickable: false, ..Default::default() });
+                    if let Some((said, _)) = &this.notice {
+                        g.agent(agent::Node { role: "Label", name: Some(said.clone().into()), bounds: inner, enabled: true, ..Default::default() });
+                    }
                 })
                 .on_bounds_changed(laid)
                 .size_full(),
             )
+    }
+}
+
+/// A refused key's notice, as a tip is drawn, in the terminal's top right corner (its last
+/// rows are where a program's input box is).
+fn paint_notice(g: &mut olo_kit::Painter, inner: Bounds<Pixels>, said: &str) {
+    let p = theme::palette();
+    let font = style::ui_font(olo_kit::FontWeight::NORMAL);
+    let pad = olo_kit::metrics::TIGHT + 2.0;
+    let most = (f32::from(inner.size.width) - 2.0 * olo_kit::metrics::TIGHT).max(40.0);
+    // (Measured as `label_fit` measures it, at the painter's scale: measured at none, it was
+    // a few pixels short at 1.5×, and the words were cut. A point more than it needs, as the
+    // box is snapped to device pixels, which took up to one off it, and cut them again.)
+    let run = olo_kit::TextRun { len: said.len(), font: font.clone(), color: olo_kit::Hsla::default(), background_color: None, underline: None, strikethrough: None, size: None };
+    let tw = f32::from(g.text_system().shape_line(said.to_owned().into(), px(style::PLAIN_SIZE), &[run], None).width);
+    let w = ((tw + 2.0 * pad).ceil() + 1.0).min(most);
+    let h = olo_kit::metrics::CONTROL_HEIGHT;
+    let at = olo_kit::point(inner.right() - px(olo_kit::metrics::TIGHT + w), inner.top() + px(olo_kit::metrics::TIGHT));
+    let r = style::snap(g, Bounds { origin: at, size: olo_kit::size(px(w), px(h)) });
+    style::fill_rect(g, r, style::c(p.tooltip_background));
+    style::frame_rect(g, r, style::shade(&p, p.tooltip_background, 1.4));
+    style::label_fit(g, r.left() + px(pad), r.center().y, style::Align::Left, said.to_owned(), style::PLAIN_SIZE, font, style::c(p.tooltip_text), r.size.width - px(2.0 * pad));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use olo_kit::{Child, Keystroke, WindowHandle, WindowOptions};
+    use std::sync::{Mutex, mpsc};
+
+    const WAIT: Duration = Duration::from_secs(10);
+
+    /// A place for the terminal, as the app's Agent tab is: what it redirects is kept.
+    struct Place {
+        term: Child<TerminalView>,
+    }
+
+    impl View for Place {
+        type Message = ();
+        fn body(&mut self, _cx: &mut Cx<Self>) -> Element {
+            div().size_full().child(&self.term)
+        }
+    }
+
+    fn ask<R: Send + 'static>(window: &WindowHandle<Place>, f: impl FnOnce(&mut TerminalView, &mut Cx<TerminalView>) -> R + Send + 'static) -> R {
+        let (tx, rx) = mpsc::channel();
+        window.update(move |place, cx| {
+            let answer = place.term.update(cx, f);
+            cx.after_flush(move |_| {
+                let _ = tx.send(answer);
+            });
+        });
+        rx.recv_timeout(WAIT).expect("the window's looper answers")
+    }
+
+    fn say() -> LockSay {
+        LockSay {
+            title: "Olo Agent Armada".into(),
+            ask: "Unlock builder’s terminal?".into(),
+            means: String::new(),
+            unlock: "Unlock Terminal".into(),
+            notice: "Locked".into(),
+            interrupt: Some("Locked: Agent ▸ Interrupt".into()),
+            redirect: Redirect::Bar,
+        }
+    }
+
+    /// Locked, an agent's terminal gives its program nothing typed, pasted or pressed in
+    /// it (what is typed or pasted goes to the place's own field instead), but still the
+    /// wheel where the program asked to have it reported: a person reads back through a
+    /// harness's own view without unlocking. Never the wheel as arrows on an alternate
+    /// screen that asked for no reports: arrows are keys. Unlocked, typing reaches it
+    /// again, and the wheel's arrows.
+    #[test]
+    fn a_locked_terminal_gives_its_program_the_wheel_alone() {
+        let _lint = olo_kit::lint::Lint::new();
+        let sent: Arc<Mutex<Vec<Vec<u8>>>> = Arc::default();
+        let redirected: Arc<Mutex<Vec<String>>> = Arc::default();
+        let (to_program, to_field) = (sent.clone(), redirected.clone());
+        let window = olo_kit::open_window(WindowOptions::new("Locked", 640.0, 400.0), move |cx| {
+            let on_input: OnInput = Rc::new(move |bytes, _, _| to_program.lock().unwrap().push(bytes));
+            let term = cx.new_view(|_| TerminalView::new(Some(on_input), None).lockable(say()));
+            cx.subscribe(&term, move |_, ev: &TerminalEvent, _| {
+                if let TerminalEvent::Redirected(text) = ev {
+                    to_field.lock().unwrap().push(text.clone());
+                }
+            });
+            Place { term }
+        });
+        let taken = || std::mem::take(&mut *sent.lock().unwrap());
+        // (The program asks for the mouse, its reports in SGR's form.)
+        let at = ask(&window, |t, cx| {
+            t.load_content(b"\x1b[?1000h\x1b[?1006h", cx);
+            t.visual.bounds.get().center()
+        });
+        ask(&window, |_, _| ());
+
+        let key =
+            |name: &str, control: bool| KeyDownEvent { keystroke: Keystroke { key: name.into(), modifiers: olo_kit::Modifiers { control, ..Default::default() }, key_char: None }, is_held: false };
+        let (enter, interrupt) = (key("enter", false), key("c", true));
+        ask(&window, move |t, cx| {
+            t.insert_text("ls -la", cx);
+            t.key_down(&enter, cx);
+            t.key_down(&interrupt, cx);
+            t.message(TermMsg::Paste("rm -rf build".into()), cx);
+            t.mouse_down(&MouseDownEvent { button: MouseButton::Left, position: at, click_count: 1, ..Default::default() }, cx);
+        });
+        assert_eq!(taken(), Vec::<Vec<u8>>::new(), "a key, a paste or a press reached the program while locked");
+        assert_eq!(*redirected.lock().unwrap(), ["ls -la", "rm -rf build"]);
+
+        let wheel = move |lines: f32| ScrollWheelEvent { position: at, delta: olo_kit::ScrollDelta::Lines(olo_kit::point(0.0, lines)), ..Default::default() };
+        ask(&window, move |t, cx| t.wheel(&wheel(-3.0), cx));
+        let reported = taken().concat();
+        assert!(reported.starts_with(b"\x1b[<65;"), "the wheel wasn't reported to the program that asked for it: {:?}", String::from_utf8_lossy(&reported));
+
+        // (A pager's or an editor's alternate screen, the mouse not asked for: the wheel
+        // would be arrows, which are keys.)
+        ask(&window, |t, cx| t.load_content(b"\x1b[?1049h\x1b[?1007h", cx));
+        ask(&window, |_, _| ());
+        ask(&window, move |t, cx| t.wheel(&wheel(3.0), cx));
+        let arrows = String::from_utf8_lossy(&taken().concat()).into_owned();
+        assert!(arrows.is_empty(), "the wheel was arrows, keys, while locked: {arrows:?}");
+
+        ask(&window, |t, cx| {
+            t.set_lock(Lock::Unlocked(say()), cx);
+            t.insert_text("y", cx);
+        });
+        assert_eq!(taken(), [b"y".to_vec()], "unlocked, typing didn't reach it");
+        ask(&window, move |t, cx| t.wheel(&wheel(3.0), cx));
+        let arrows = String::from_utf8_lossy(&taken().concat()).into_owned();
+        assert!(arrows.starts_with('\x1b') && (arrows.ends_with('A') || arrows.ends_with('B')), "unlocked, the wheel gave no arrows: {arrows:?}");
+        window.close();
     }
 }

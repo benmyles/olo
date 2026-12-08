@@ -546,6 +546,17 @@ def escape(name):
     ipc(name, {"type": "synthetic", "events": [{"type": "key", "key": 1, "pressed": True}, {"type": "key", "key": 1, "pressed": False}]})
 
 
+def keys_in_terminal(pid, title):
+    """Whether window `title`'s keyboard is in a terminal (a focused
+    "Terminal" node): a key pressed there is its program's. (Escape after
+    each tab reached an agent's harness in Olo Agent Armada as ^[^[^[.)"""
+    for tree in ask_app(pid, {"tree": True}) or []:
+        nodes = tree.get("nodes", [])
+        if nodes and nodes[0].get("name") == title:
+            return any(n.get("role") == "Terminal" and n.get("focused") for n in nodes)
+    return False
+
+
 def selected_tab(pid, title):
     """The tab shown in window `title`'s first tab view (None: it has
     none)."""
@@ -802,7 +813,8 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
                             chosen(pid, tab)
                         looks.append((tab, drawn(pid, layers, scale, False, server=server)))
                         shot(tab, wait_change=True)
-                        escape(name)
+                        if not keys_in_terminal(pid, title):
+                            escape(name)
                     for tab, found in looks:
                         for window, f in found or []:
                             key = (f["level"], window, tab, f["kind"], f["text"])

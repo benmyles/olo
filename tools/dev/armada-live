@@ -661,15 +661,23 @@ class Case:
             subprocess.run(["git", "init", "-q", str(path.parent)], check=True)
         return path
 
-    def start(self, where="own", auto_approve=False, at_prompt=True, handle=None, full_permissions=False):
+    def start(self, where="own", auto_approve=False, at_prompt=True, handle=None, full_permissions=False, env=None):
         handle = handle or self.name
         cfg = HARNESSES[self.harness]
-        args = ["agent", "add", TREE, handle, "--cli", self.harness, "--cwd", self.folder(where), "--model", cfg["model"], "--start"]
-        if auto_approve:
-            args.append("--auto-approve")
-        if full_permissions:
-            args.append("--full-permissions")
-        self.run.oa(*args, "--", *cfg["flags"])
+        if env:
+            # (Variables of its own for the harness: `oa agent add` takes none, so its
+            # manifest is sent as the app sends one.)
+            if auto_approve or full_permissions:
+                raise Failed("env with auto_approve or full_permissions: not made here")
+            manifest = {"handle": handle, "tree_id": TREE, "cli": self.harness, "cwd": str(self.folder(where)), "model": cfg["model"], "flags": cfg["flags"], "env": env}
+            self.run.rpc("agent_upsert", {"manifest": manifest, "start_now": True}, PERSON)
+        else:
+            args = ["agent", "add", TREE, handle, "--cli", self.harness, "--cwd", self.folder(where), "--model", cfg["model"], "--start"]
+            if auto_approve:
+                args.append("--auto-approve")
+            if full_permissions:
+                args.append("--full-permissions")
+            self.run.oa(*args, "--", *cfg["flags"])
         self.handles.append(handle)
         # (Its session, known from its start: what the harness keeps by its id is its.)
         lineage = self.run.agent(handle).get("lineage") or {}
@@ -987,6 +995,80 @@ def approval_stands(c):
     if len(raised) != 1:
         raise Failed(f"told {len(raised)} times in 150 s: {[e['summary'][:60] for e in raised[:5]]}")
     return f"one approval_needed in 150 s ({len(again)} raised again)"
+
+
+@case("claude")
+def compaction(c):
+    """A real `/compact`: its two reminders, one a person's and one set by `oa`, are given
+    again once, each under "[Reminder from NAME, given again after compaction]"; one
+    `compacted` event, by its hook's word (`SessionStart`, source `compact`), the line on
+    its screen read as the same compaction; and each reminder's row says when it was given
+    again (the lead's run, 2026-12-08: the compaction wasn't seen, nothing was given again)."""
+    h = c.start()
+    c.ask(h, "Reply with exactly this and nothing else: olo-live-ok")
+    c.run.rpc("reminder_add", {"tree_id": TREE, "handle": h, "text": "Remember the word olo-live-r1.", "give_now": False, "place": None}, PERSON)
+    c.run.oa("reminder", "add", TREE, h, "Remember the word olo-live-r2.")
+    before = c.run.cursor()
+    c.run.type(h, "/compact")
+
+    def given(_a):
+        said = [e for e in c.transcript(h) if e.get("type") == "user" and "given again after compaction" in json.dumps(e.get("message"))]
+        return said or None
+
+    said = c.run.until(h, given, TURN * 2, "its reminders given again after the compaction")
+    c.turn_end(h, before)
+    # (A few seconds more, for a second giving or a second event to show if there were one.)
+    time.sleep(8)
+    said = given(None)
+    compacted = [e for e in c.run.events(before, h) if e["kind"] == "compacted"]
+    text = json.dumps([e.get("message") for e in said], ensure_ascii=False)
+    rows = c.run.oa_json("reminder", "list", TREE, h)
+    when = [r.get("last_given_at") for r in rows]
+    if len(said) != 1 or text.count("olo-live-r1") != 1 or text.count("olo-live-r2") != 1:
+        raise Failed(f"given {len(said)} times: {text[:400]}")
+    if f"[Reminder from {PERSON}, given again after compaction]" not in text:
+        raise Failed(f"not under its heading: {text[:400]}")
+    if len(compacted) != 1 or (compacted[0].get("payload") or {}).get("seen_by") != "hook":
+        raise Failed(f"compacted events: {[(e['summary'], e.get('payload')) for e in compacted]}")
+    if len(rows) != 2 or not all(when):
+        raise Failed(f"its rows: {[(r.get('body'), r.get('last_given_at')) for r in rows]}")
+    return f"one compacted event, by its hook; both given once, under their heading; rows given again at {when}"
+
+
+@case("claude")
+def auto_compaction(c):
+    """A compaction Claude Code makes by itself: its reminder is given again once, one
+    `compacted` event by its hook's word (`SessionStart`, source `compact`, as for a
+    `/compact`). It compacts by itself at a prompt once its last answer used more than
+    `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` of its window, unless what it can't compact (its
+    system prompt and tools, ~35k tokens with Haiku) is past that too: at 1% it never did
+    ("compaction cannot help"; two runs, 2026-12-08), and 22% of the account's 1M window
+    wasn't reached. So 4% (40k), and a file of ~19k tokens read to pass it."""
+    folder = c.folder("own")
+    (folder / "notes.txt").write_text("".join(f"olo-live note {n:04d}: nothing in this line is to be done or kept.\n" for n in range(1300)) + "olo-live-end\n")
+    h = c.start(env={"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "4"})
+    c.ask(h, "Read notes.txt whole and reply with exactly its last word and nothing else.")
+    c.run.rpc("reminder_add", {"tree_id": TREE, "handle": h, "text": "Remember the word olo-live-r3.", "give_now": False, "place": None}, PERSON)
+    before = c.run.cursor()
+    c.run.type(h, "Reply with exactly this and nothing else: olo-live-again")
+
+    def given(_a):
+        said = [e for e in c.transcript(h) if e.get("type") == "user" and "given again after compaction" in json.dumps(e.get("message"))]
+        return said or None
+
+    c.run.until(h, given, TURN * 2, "its reminder given again after a compaction of its own")
+    # (Ended at once: each compaction it made is to have given the reminder once, never
+    # twice, and none after it.)
+    c.run.oa("stop", TREE, h)
+    time.sleep(3)
+    said = given(None)
+    compacted = [e for e in c.run.events(before, h) if e["kind"] == "compacted"]
+    text = json.dumps([e.get("message") for e in said], ensure_ascii=False)
+    if not compacted or any((e.get("payload") or {}).get("seen_by") != "hook" for e in compacted):
+        raise Failed(f"compacted events: {[(e['summary'], e.get('payload')) for e in compacted]}")
+    if not 1 <= len(said) <= len(compacted) or text.count("olo-live-r3") != len(said):
+        raise Failed(f"{len(compacted)} compactions, given {len(said)} times: {text[:400]}")
+    return f"{len(compacted)} compaction(s) of its own, each one event by its hook; the reminder given {len(said)} time(s)"
 
 
 @case("claude")

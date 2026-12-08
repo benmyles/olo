@@ -407,7 +407,12 @@ impl PtySession {
         if lines.len() <= max_lines { full } else { lines[lines.len() - max_lines..].join("\n") }
     }
 
-    /// Bottom rows of the active screen for fast state/approval box classification.
+    /// The whole active screen, for the state and approval-box readers, whatever `rows`
+    /// asks: the terminal reads at least `rows` from the foot and then on up until its
+    /// `enough` says yes, and this one never does (since 48528d393). Nothing leans on
+    /// `rows` today: each reader finds its harness's lines in the whole screen (a
+    /// compaction's among its last lines with words, `harness.rs`), 40 rows by default and
+    /// cheap to read whole. Reading only the foot is on the TODO.
     pub fn active_bottom_text(&self, rows: u16) -> String {
         let Ok(t) = self.term.lock() else { return String::new() };
         t.active_bottom_text(rows, |_| false)

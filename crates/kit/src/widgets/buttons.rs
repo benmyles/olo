@@ -1102,6 +1102,8 @@ pub struct CheckBox {
     mixed: bool,
     enabled: bool,
     mark_only: bool,
+    /// Its label wrapped to the width it is given (`CheckBox::wrap`).
+    wrap: bool,
     height: f32,
     tip: Option<SharedString>,
     on_toggle: Option<Rc<dyn Fn(&bool, &mut WindowCx)>>,
@@ -1110,7 +1112,7 @@ pub struct CheckBox {
 impl CheckBox {
     pub fn new(label: impl Into<SharedString>, checked: bool) -> CheckBox {
         let label = crate::words::of(label);
-        CheckBox { id: label.clone(), label, checked, mixed: false, enabled: true, mark_only: false, height: m::MARK_ROW, tip: None, on_toggle: None }
+        CheckBox { id: label.clone(), label, checked, mixed: false, enabled: true, mark_only: false, wrap: false, height: m::MARK_ROW, tip: None, on_toggle: None }
     }
 
     /// A tip saying `text`, once the pointer has rested on it: for a mark
@@ -1144,6 +1146,19 @@ impl CheckBox {
         self
     }
 
+    /// Its label wrapped onto as many lines as the width it is given
+    /// needs, the mark beside the first: for a label that is a sentence,
+    /// or one in a pane a person can make narrow (on one line, Olo Agent
+    /// Armada's "Keep b-copy going when it stops with work left" ran out
+    /// of its pane in Russian). Its words take a click as its mark does;
+    /// on one line it is as tall as [`Self::height`] makes it, its words
+    /// and mark where they stand unwrapped. The keyboard's line is under
+    /// its mark, as a [`Self::mark_only`] one's.
+    pub fn wrap(mut self) -> Self {
+        self.wrap = true;
+        self
+    }
+
     /// A dash, not a check: on for some of what it stands for. A click
     /// turns it on.
     pub fn mixed(mut self, on: bool) -> Self {
@@ -1168,6 +1183,81 @@ impl CheckBox {
     }
 }
 
+/// A check box's mark, its well's left at `left`, beside a label whose
+/// capitals' middle is `caps`, as it stands in `s`: its well's bounds.
+fn check_mark_at(g: &mut Painter, left: Pixels, caps: Pixels, p: &olo_theme::Palette, s: ControlState, checked: bool, mixed: bool) -> Bounds<Pixels> {
+    // Its middle half a point under the label's capitals' middle, between
+    // it and the lowercase letters' (`MARK_DROP`), on the device grid:
+    // centred on the capitals it stood a pixel high against the words
+    // beside it ("the checkbox squares sit about 1px high relative to the
+    // visual middle of the lowercase label text": Gemini 4 Neon,
+    // 2026-11-25).
+    let top = style::snap_coord(g, px((f32::from(caps) + MARK_DROP - m::MARK_SIZE / 2.0).round()));
+    let well = Bounds { origin: point(style::snap_coord(g, left), top), size: size(px(m::MARK_SIZE), px(m::MARK_SIZE)) };
+    mark_well(g, well, p, s.pressed, s.enabled);
+    let ink = if s.enabled { style::c(p.control_mark) } else { style::disabled_text(p) };
+    if mixed {
+        let y = style::snap_coord(g, well.center().y - px(0.75));
+        let h = style::snap_coord(g, px(1.5)).max(style::hairline(g));
+        style::fill_rect(g, Bounds::from_corners(point(well.left() + px(3.5), y), point(well.right() - px(3.5), y + h)), ink);
+    } else if checked {
+        style::check_mark(g, check_in(well), ink);
+    }
+    well
+}
+
+impl CheckBox {
+    /// [`Self::wrap`]'s: its words a paragraph that wraps, and over all of
+    /// it the control, which draws the mark level with their first line
+    /// (where the text system sets it, `style::paragraph_baseline`) and
+    /// takes clicks, the keyboard and agents' reading for the whole.
+    fn wrapped(self) -> Element {
+        let p = theme::palette();
+        let line = style::PLAIN_SIZE * style::LINE_HEIGHT;
+        // (One line as tall as the box unwrapped, its words where they'd be.)
+        let pad = ((self.height - line) / 2.0).max(0.0);
+        let (checked, mixed, enabled) = (self.checked, self.mixed, self.enabled);
+        // (As the control's own label is drawn: faded with it, or, in a dark
+        // look that dims what can't be used itself, the disabled words' grey.)
+        let ink = match (enabled, dims_itself()) {
+            (true, _) => style::c(p.panel_text),
+            (false, true) => style::disabled_text(&p),
+            (false, false) => {
+                let mut ink = style::c(p.panel_text);
+                ink.a *= olo_interface::DISABLED_OPACITY;
+                ink
+            }
+        };
+        let words = super::StringView::new(self.label.clone()).wrap(true).unlabelled().color(ink);
+        let mut c = control(self.id.clone(), m::MARK_SIZE, self.height, move |g, r, s| {
+            let p = theme::palette();
+            let first = style::paragraph_baseline(g, r.top() + px(pad), line, style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL)) - px(style::PLAIN_SIZE * style::CAP_HEIGHT / 2.0);
+            let well = check_mark_at(g, r.left(), first, &p, s, checked, mixed);
+            if s.focused {
+                let under = Bounds { origin: point(well.left(), well.top()), size: size(well.size.width, well.size.height + px(2.0)) };
+                focus_underline(g, under, &p);
+            }
+        })
+        .fills()
+        .look((&self.label, checked, mixed, "wrapped"))
+        .enabled(enabled)
+        .focusable()
+        .agent("CheckBox", self.label.clone(), Some(checked && !mixed));
+        if !enabled && dims_itself() {
+            c = c.unfaded();
+        }
+        if let Some(f) = self.on_toggle {
+            let next = mixed || !checked;
+            c = c.on_click(move |_, cx| f(&next, cx));
+        }
+        let whole = div().relative().w_full().min_w_0().py(px(pad)).pl(px(m::MARK_SIZE + m::MARK_GAP)).child(words).child(c);
+        match self.tip {
+            Some(text) => crate::tip::on(whole, format!("tip-{}", self.id), text),
+            None => whole.into_element(),
+        }
+    }
+}
+
 impl IntoElement for CheckBox {
     fn into_element(self) -> Element {
         // Its id is its label unless given one: check boxes without a
@@ -1181,26 +1271,13 @@ impl IntoElement for CheckBox {
             let tw = f32::from(style::text_width(self.label.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil();
             m::MARK_SIZE + m::MARK_GAP + tw
         };
+        if self.wrap && !mark_only {
+            return self.wrapped();
+        }
         let (label, checked, mixed) = (self.label.clone(), self.checked, self.mixed);
         let mut c = control(self.id.clone(), w, self.height, move |g, r, s| {
             let p = theme::palette();
-            // Its middle half a point under the label's capitals' middle,
-            // between it and the lowercase letters' (`MARK_DROP`), on the
-            // device grid: centred on the capitals it stood a pixel high
-            // against the words beside it ("the checkbox squares sit about
-            // 1px high relative to the visual middle of the lowercase label
-            // text": Gemini 4 Neon, 2026-11-25).
-            let top = style::snap_coord(g, px((f32::from(r.center().y) + MARK_DROP - m::MARK_SIZE / 2.0).round()));
-            let well = Bounds { origin: point(style::snap_coord(g, r.left()), top), size: size(px(m::MARK_SIZE), px(m::MARK_SIZE)) };
-            mark_well(g, well, &p, s.pressed, s.enabled);
-            let ink = if s.enabled { style::c(p.control_mark) } else { style::disabled_text(&p) };
-            if mixed {
-                let y = style::snap_coord(g, well.center().y - px(0.75));
-                let h = style::snap_coord(g, px(1.5)).max(style::hairline(g));
-                style::fill_rect(g, Bounds::from_corners(point(well.left() + px(3.5), y), point(well.right() - px(3.5), y + h)), ink);
-            } else if checked {
-                style::check_mark(g, check_in(well), ink);
-            }
+            let well = check_mark_at(g, r.left(), r.center().y, &p, s, checked, mixed);
             if mark_only {
                 // (The keyboard's line under the mark, clear of its well.)
                 if s.focused {

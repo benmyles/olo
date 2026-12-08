@@ -7,6 +7,7 @@
 //! any Linux Wayland x86_64 desktop or macOS ARM64 (with bundled Noto Sans/Mono
 //! fonts, SVG icons, `libghostty-vt`, and `op` CLI SSH key lookup).
 
+mod advanced;
 mod assets;
 mod attachments;
 mod badges;
@@ -58,7 +59,7 @@ use crate::launch_lead_dialog::LaunchLeadDialog;
 use crate::provider_login_dialog::ProviderLoginDialog;
 use crate::providers::{PoolPane, ProvidersMsg};
 use crate::remote_folder_dialog::RemoteFolderDialog;
-use crate::terminal_view::TerminalView;
+use crate::terminal_view::{Lock, LockSay, Redirect, TerminalEvent, TerminalView};
 use crate::transport::ArmadaConn;
 use crate::vault_import_dialog::VaultImportDialog;
 
@@ -68,6 +69,12 @@ const APP_ID: &str = "olo.armada";
 /// and the tree terminals are in on a host with no tree of a project's.
 use olo_armada_proto::TERMINAL_ROLE;
 const TERMINALS_TREE: &str = "terminals";
+/// How long the status line says what became of something the person did: a success long
+/// enough to see, a failure long enough to read a sentence the host said. Neither for good.
+const SAID_FOR: std::time::Duration = std::time::Duration::from_secs(6);
+const FAILED_FOR: std::time::Duration = std::time::Duration::from_secs(20);
+/// How long an action waits for its host's answer before the status line says it waits.
+const WAIT_SAID_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
 const MIN_WIDTH: f32 = 346.0;
 const MIN_HEIGHT: f32 = 220.0;
 const SIDEBAR_DEFAULT: f32 = 256.0;
@@ -117,6 +124,11 @@ struct SavedWindowState {
     /// What was written in the message bar to each agent and not yet sent.
     #[serde(default)]
     message_drafts: std::collections::HashMap<String, String>,
+    /// The agents whose terminals the person unlocked (by their draft's key): kept through
+    /// an in-place reload, which isn't the person leaving; never across quitting, nor onto
+    /// an agent screen.
+    #[serde(default)]
+    unlocked_terminals: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -184,6 +196,19 @@ enum Msg {
     ToggleAgentAutoApprove(bool),
     ToggleAgentKeepGoing(bool),
     ToggleAgentFullPermissions(bool),
+    /// What the terminal shown told the window (typing it refused, locked, unlocked).
+    Terminal(TerminalEvent),
+    /// Unlock the terminal shown (asking first), or lock it again.
+    ToggleTerminalLock,
+    /// A named key sent to the agent shown through its daemon, with the words of what it
+    /// does there (Agent ▸ Interrupt, Agent ▸ Send Key).
+    SendKey(String, String),
+    /// The agent shown's own window of settings.
+    OpenAdvanced,
+    /// An agent's row's own menu asked for, where.
+    AgentRowContext(olo_kit::Point<olo_kit::Pixels>),
+    /// A command of a menu's (a row's own menu shares the Agent menu's).
+    RunCommand(String),
     OpenVaultImportDialog,
     VaultItemImported(VaultItemSummary),
     RemoveSelectedVaultItem,
@@ -218,6 +243,12 @@ enum Msg {
     /// app connected to the new one, was taken for the new one's).
     StatusLoaded(std::sync::Weak<ArmadaConn>, Option<(DaemonStatus, Vec<TreeSummary>)>),
     ActionResult(Result<String, String>),
+    /// An action of [`ArmadaApp::run_daemon_action`]'s answered (or failed): said as
+    /// [`Msg::ActionResult`] is, and no longer waited on.
+    ActionDone(Result<String, String>),
+    /// A call that met no answer from the host (the transport's words): said on the status
+    /// line in a person's words, the transport's in its tip, until the host answers again.
+    CallTrouble(std::sync::Weak<ArmadaConn>, String),
     Push(Box<ServerPush>),
     /// The colours the terminal shown is drawn in, to tell its host.
     PtyColors {
@@ -291,7 +322,7 @@ struct ConnectedPayload {
     snapshot: FullSnapshot,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct FullSnapshot {
     trees: Vec<TreeSummary>,
     agents: Vec<AgentView>,
@@ -356,9 +387,25 @@ struct ArmadaApp {
     /// Which try at connecting again by itself this is, after the host went quiet; 0: none.
     reconnect_try: u32,
     connection_error: Option<String>,
+    /// What became of the person's own last action (its words, whether it failed), for a
+    /// moment ([`Self::say`]): gone when another replaces it, the tree shown changes, or its
+    /// timer ends (`toast_timer`, running only while there is one).
     toast: Option<(String, bool)>,
     /// Files being put on the host, from a paste or a drop (`transfers.rs`).
     upload: Option<crate::transfers::Upload>,
+    toast_timer: Option<olo_kit::TimerId>,
+    /// What the last call to the host met where it failed ("QUIC read: connection lost"):
+    /// state, said while it is true, gone as soon as a call to the host succeeds again, it
+    /// pushes news, or the app has connected again. (Said as a toast, it stayed after the
+    /// app was back, until another tree was shown.)
+    call_trouble: Option<String>,
+    /// Actions asked of the host and not yet answered; whether one has waited long enough
+    /// ([`WAIT_SAID_AFTER`]) for the status line to say so, and the timer that says it.
+    /// (A press the host didn't answer showed nothing for the thirty seconds its call
+    /// waited: the lead's live run, 2026-12-08.)
+    actions_out: usize,
+    waiting_said: bool,
+    waiting_timer: Option<olo_kit::TimerId>,
     last_updated: String,
 
     status: Option<DaemonStatus>,
@@ -443,6 +490,11 @@ struct ArmadaApp {
 
     /// The message row under the agent's terminal.
     agent_message: message_row::MessageRow,
+    /// The agents whose terminals the person unlocked, by their draft's key (host, tree,
+    /// handle): the one terminal view shows each agent in turn, locked unless it is here.
+    unlocked_terminals: HashSet<String>,
+    /// Each agent's Advanced… window while it is open, by the same key.
+    advanced_windows: HashMap<String, olo_kit::WindowHandle<advanced::AdvancedWindow>>,
 
     board_field: Child<TextField>,
     board_section_idx: usize,
@@ -517,6 +569,7 @@ impl ArmadaApp {
         });
 
         let term_selected = terminal.read(cx).selection_flag();
+        cx.subscribe(&terminal, |this, ev: &TerminalEvent, cx| this.message(Msg::Terminal(ev.clone()), cx));
 
         let agent_message = message_row::MessageRow::new(message_row::MessageFrom::Agent, saved.as_ref().map(|s| s.message_drafts.clone()).unwrap_or_default(), cx);
 
@@ -569,6 +622,11 @@ impl ArmadaApp {
             connection_error: None,
             toast: None,
             upload: None,
+            toast_timer: None,
+            call_trouble: None,
+            actions_out: 0,
+            waiting_said: false,
+            waiting_timer: None,
             last_updated: String::new(),
             status: None,
             profile: None,
@@ -617,6 +675,13 @@ impl ArmadaApp {
             terminal,
             term_selected,
             agent_message,
+            // (Kept through a re-execution of this run on the person's display: an upgrade in
+            // place, app_server or the GPU lost and back. Never onto an agent screen, the app
+            // or a window of it moved there, where an agent has the keyboard: it arrives
+            // locked, and goes home so. Nothing else hands state on: a quit and a launch, a
+            // login's too, start with none.)
+            unlocked_terminals: saved.as_ref().filter(|_| olo_kit::moving::menus_offer()).map(|s| s.unlocked_terminals.iter().cloned().collect()).unwrap_or_default(),
+            advanced_windows: HashMap::new(),
             board_field,
             board_section_idx: 0,
             sheet: InlineSheet::None,
@@ -819,6 +884,7 @@ impl ArmadaApp {
         let _ = save_config(&self.config);
         self.connecting = true;
         self.connection_error = None;
+        self.call_trouble = None;
         let user = self.config.user.clone();
         let active_tree = self.active_tree.clone();
         let hid = host.id.clone();
@@ -859,7 +925,7 @@ impl ArmadaApp {
     /// `folder`, or the tree's own.
     fn open_terminal(&mut self, folder: Option<String>, cx: &mut Cx<Self>) {
         let Some(conn) = self.conn.clone() else {
-            self.toast = Some(("Connect to a host before opening a terminal.".into(), true));
+            self.say("Connect to a host before opening a terminal.".into(), true, cx);
             cx.invalidate();
             return;
         };
@@ -872,11 +938,22 @@ impl ArmadaApp {
         manifest.tags = vec![TERMINAL_ROLE.into()];
         manifest.owner_label = Some(self.config.user.handle.clone());
         let from = Arc::downgrade(&conn);
+        let host = self.host_label();
+        let messenger = cx.messenger();
+        let from_conn = from.clone();
         cx.work(
-            move || match conn.call(Request::AgentUpsert { manifest, start_now: true }) {
-                Ok(ResponseData::Agent(view)) => Ok(Box::new(view)),
-                Ok(_) => Err("The host answered something else than the terminal.".to_owned()),
-                Err(e) => Err(e),
+            move || match conn.call_reply(Request::AgentUpsert { manifest, start_now: true }) {
+                Ok(reply) if reply.ok => match reply.data {
+                    Some(ResponseData::Agent(view)) => Ok(Box::new(view)),
+                    _ => Err("The host answered something else than the terminal.".to_owned()),
+                },
+                Ok(reply) => Err(reply.error.unwrap_or_else(|| "daemon error".into())),
+                // (No answer: in a person's words, and the connection's trouble on the line.)
+                Err(trouble) => {
+                    let said = trouble_said(host.as_deref(), &trouble);
+                    messenger.send(Msg::CallTrouble(from_conn, trouble));
+                    Err(said)
+                }
             },
             move |opened| Msg::TerminalOpened(from, opened),
         );
@@ -908,16 +985,35 @@ impl ArmadaApp {
         );
     }
 
+    /// Says what became of something the person did, in the status line, for a moment: a
+    /// success for `SAID_FOR`, a failure for `FAILED_FOR`, or until another replaces it or
+    /// another tree is shown. One timer, while it is said.
+    fn say(&mut self, text: String, failed: bool, cx: &mut Cx<Self>) {
+        if let Some(timer) = self.toast_timer.take() {
+            cx.cancel(timer);
+        }
+        self.toast = Some((text, failed));
+        self.toast_timer = Some(cx.after_do(if failed { FAILED_FOR } else { SAID_FOR }, |app: &mut Self, cx| {
+            app.toast = None;
+            app.toast_timer = None;
+            cx.invalidate();
+        }));
+        cx.invalidate();
+    }
+
     /// Shows another tree, or the same: what the Fleet listed and drew as passing was
     /// the last tree's (its messages were listed under a tree with none of its agents).
     /// Every change of the tree shown goes through here.
-    fn set_active_tree(&mut self, tree: Option<String>) {
+    fn set_active_tree(&mut self, tree: Option<String>, cx: &mut Cx<Self>) {
         if self.active_tree != tree {
             self.board_pane.fleet.tree_changed();
             // (What was said was of the last tree: "Shared “Sam’s key” with helper" stood
             // under a tree with neither. So was a question open: confirmed, it sent the last
             // tree's share with this one's name.)
             self.toast = None;
+            if let Some(timer) = self.toast_timer.take() {
+                cx.cancel(timer);
+            }
             self.pending_confirm = None;
         }
         self.active_tree = tree;
@@ -952,7 +1048,7 @@ impl ArmadaApp {
             self.status = snap.status;
         }
         self.trees = snap.trees;
-        self.set_active_tree(snap.active_tree);
+        self.set_active_tree(snap.active_tree, cx);
         // (Merged only with what this connection was told, and only by a daemon whose views
         // can be put in order: another host's agent of the same id, restored from the same
         // database, was kept over this one's.)
@@ -963,12 +1059,14 @@ impl ArmadaApp {
         self.slots = snap.slots;
         self.pool = snap.pool;
         self.providers = snap.providers;
+        self.pool_told();
         self.agy_auth = snap.agy_auth;
         self.vault = snap.vault;
         self.vault_changed();
         self.last_updated = current_hhmm();
+        self.close_gone_advanced();
         // (Before another is selected in its place.)
-        self.share_sheet_still_fits();
+        self.share_sheet_still_fits(cx);
         if self.selected_vault_item.as_ref().is_none_or(|id| !self.vault.items.iter().any(|i| &i.item_id == id)) {
             self.selected_vault_item = self.vault.items.first().map(|i| i.item_id.clone());
         }
@@ -1043,46 +1141,208 @@ impl ArmadaApp {
     fn sync_terminal_for_selected(&mut self, cx: &mut Cx<Self>) {
         let Some(agent) = self.current_agent() else {
             self.terminal.update(cx, |t, cx| {
-                t.set_read_only_fork(false, cx);
+                t.set_lock(Lock::Open, cx);
                 // (A notice, not a shell: no cursor under it.)
                 t.load_content(b"No agent selected.\r\n\x1b[?25l", cx);
             });
             return;
         };
-        let is_ro_fork = agent.lineage.read_only_fork;
-        {}
-        self.terminal.update(cx, |t, cx| t.set_read_only_fork(is_ro_fork, cx));
+        let lock = self.terminal_lock(&agent);
+        self.terminal.update(cx, |t, cx| t.set_lock(lock, cx));
         if let Some(conn) = self.conn.clone() {
             let tree_id = agent.tree_id.clone();
             let handle = agent.handle.clone();
             let messenger = cx.messenger();
+            let from_conn = Arc::downgrade(&conn);
             // (The host's terminal is made the size of this view; before the view has been
             // laid out it is left as it is, and the view's first layout says its size.)
             let (cols, rows) = self.terminal.read(cx).grid().unwrap_or((0, 0));
             let live = agent.state.is_live();
             cx.work(
-                move || match conn.call(Request::PtyAttach { tree_id: tree_id.clone(), handle: handle.clone(), cols, rows }) {
-                    Ok(ResponseData::PtyAttached { snapshot, pty_id, .. }) => {
+                move || match conn
+                    .call_reply(Request::PtyAttach { tree_id: tree_id.clone(), handle: handle.clone(), cols, rows })
+                    .map(|reply| if reply.ok { Ok(reply.data.unwrap_or(ResponseData::Ok)) } else { Err(reply.error.unwrap_or_else(|| "daemon error".into())) })
+                {
+                    // (No answer at all: the connection's trouble, on the status line in a
+                    // person's words, never the transport's in red.)
+                    Err(trouble) => {
+                        messenger.send(Msg::CallTrouble(from_conn, trouble));
+                        Ok(String::new())
+                    }
+                    Ok(Ok(ResponseData::PtyAttached { snapshot, pty_id, .. })) => {
                         // (The terminal shown is this one: what is typed in it is for it.)
                         messenger.send(Msg::PtyShown(tree_id.clone(), handle.clone(), pty_id));
                         messenger.send(Msg::Push(Box::new(ServerPush::PtySnapshot { tree_id, handle, snapshot })));
                         Ok(String::new())
                     }
-                    Ok(_) => Ok(String::new()),
+                    Ok(Ok(_)) => Ok(String::new()),
                     // (One that has never run, or whose terminal went with a restart of its
                     // host, has no screen to show: said where its screen would be. It was
                     // the daemon's "agent `big/w1` has no live PTY", in red in the status
                     // line, for choosing a tree whose first agent wasn't running.)
-                    Err(_) if !live => {
+                    Ok(Err(_)) if !live => {
                         let said = format!("{handle} isn't running. Start it to see its terminal.\r\n\x1b[?25l");
                         messenger.send(Msg::Push(Box::new(ServerPush::PtySnapshot { tree_id, handle, snapshot: said.into_bytes() })));
                         Ok(String::new())
                     }
-                    Err(e) => Err(e),
+                    Ok(Err(e)) => Err(e),
                 },
                 Msg::ActionResult,
             );
         }
+    }
+
+    /// An agent's key among the window's (its draft's, its unlocked terminal's, its
+    /// Advanced… window's): the same agent on another host is another agent.
+    pub(crate) fn agent_key(&self, tree_id: &str, handle: &str) -> String {
+        format!("{}\u{1f}{tree_id}\u{1f}{handle}", self.connected_host_id.as_deref().unwrap_or_default())
+    }
+
+    /// Agent ▸ Advanced… for the agent shown: its window, one an agent, brought to the front
+    /// where it is open. (None for a shell, nor a fork's pane: neither has its settings.)
+    fn open_advanced(&mut self, _cx: &mut Cx<Self>) {
+        let (Some(agent), Some(conn)) = (self.current_agent(), self.conn.clone()) else { return };
+        if agent.cli == CliKind::Command || agent.lineage.read_only_fork {
+            return;
+        }
+        let key = self.agent_key(&agent.tree_id, &agent.handle);
+        if olo_kit::raise(self.advanced_windows.get(&key)) {
+            return;
+        }
+        let window = advanced::AdvancedWindow::open(conn, self.active_host_label(), agent, self.pool.clone(), self.providers.clone());
+        self.advanced_windows.insert(key, window);
+    }
+
+    /// Tells every open Advanced… window the host's Token Pool and programs, as read again:
+    /// what its agent's next start does with the pool follows them.
+    fn pool_told(&mut self) {
+        self.advanced_windows.retain(|_, window| window.is_open());
+        for window in self.advanced_windows.values() {
+            let _ = window.messenger().send(advanced::AdvancedMsg::PoolChanged(Box::new((self.pool.clone(), self.providers.clone()))));
+        }
+    }
+
+    /// Tells agent `handle`'s Advanced… window, where it is open, what the daemon said.
+    fn tell_advanced(&mut self, tree_id: &str, handle: &str, message: advanced::AdvancedMsg) {
+        let key = self.agent_key(tree_id, handle);
+        match self.advanced_windows.get(&key) {
+            Some(window) if window.is_open() => {
+                let _ = window.messenger().send(message);
+            }
+            Some(_) => {
+                self.advanced_windows.remove(&key);
+            }
+            None => {}
+        }
+    }
+
+    /// Closes the Advanced… windows of agents that are gone: pruned, or of another host
+    /// than the one the window is on now (each keyed by its host).
+    fn close_gone_advanced(&mut self) {
+        let here: std::collections::HashSet<String> = self.agents.iter().map(|a| self.agent_key(&a.tree_id, &a.handle)).collect();
+        self.advanced_windows.retain(|key, window| {
+            let keep = window.is_open() && here.contains(key);
+            if !keep {
+                window.close();
+            }
+            keep
+        });
+    }
+
+    /// Who may write in `agent`'s terminal here: a person's shell, anyone; a fork's pane,
+    /// its owner alone; an agent's, the person once they unlock it (kept unlocked while
+    /// the window is open, and through a reload).
+    fn terminal_lock(&self, agent: &AgentView) -> Lock {
+        if agent.lineage.read_only_fork {
+            return Lock::Fork;
+        }
+        if agent.cli == CliKind::Command {
+            return Lock::Open;
+        }
+        let handle = agent.handle.as_str();
+        let key = olo_kit_base::keys::Shortcut::command(olo_kit::keys::evdev(".")).label();
+        let say = LockSay {
+            title: olo_kit::tr!("Olo Agent Armada").to_owned(),
+            ask: olo_kit::tr!("Unlock {}’s terminal?", handle).to_owned(),
+            means: olo_kit::tr!(
+                "What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.",
+                handle
+            )
+            .to_owned(),
+            unlock: olo_kit::tr!("Unlock Terminal").to_owned(),
+            notice: olo_kit::tr!("Locked: write in the message bar below, or Unlock Terminal").to_owned(),
+            interrupt: Some(olo_kit::tr!("Locked: Agent ▸ Interrupt ({}) stops {}’s turn", key, handle).to_owned()),
+            redirect: Redirect::Bar,
+        };
+        if self.unlocked_terminals.contains(&self.agent_key(&agent.tree_id, handle)) { Lock::Unlocked(say) } else { Lock::Locked(say) }
+    }
+
+    /// The Agent menu's items for the agent shown, the menu bar's and an agent's row's own.
+    fn agent_menu(&self, cx: &Cx<Self>) -> Menu {
+        let cur = self.current_agent();
+        let has_agent = cur.is_some();
+        let is_ro_fork = cur.as_ref().is_some_and(|a| a.lineage.read_only_fork);
+        let is_shell = cur.as_ref().is_some_and(|a| a.cli == CliKind::Command);
+        let live = cur.as_ref().is_some_and(|a| a.has_pty && a.state.is_live());
+        let effort_sub = Menu::new("Effort")
+            .item("Low", "effort.low")
+            .enabled(has_agent)
+            .item("Medium", "effort.medium")
+            .enabled(has_agent)
+            .item("High", "effort.high")
+            .enabled(has_agent)
+            .item("XHigh", "effort.xhigh")
+            .enabled(has_agent)
+            .item("Max", "effort.max")
+            .enabled(has_agent);
+        // (Keys sent without unlocking, through the daemon: each under the name of what it
+        // does where the harness has one.)
+        let mut send_key = Menu::new("Send Key");
+        for (label, key) in send_keys(cur.as_ref().map(|a| a.cli)) {
+            send_key = send_key.item(label, format!("key:{key}")).enabled(live && !is_ro_fork);
+        }
+        let is_auto_approve = cur.as_ref().is_some_and(|a| a.auto_approve);
+        let is_keep_going = cur.as_ref().is_some_and(|a| a.keep_going);
+        let is_full_perms = cur.as_ref().is_some_and(|a| a.full_permissions);
+        let menu = Menu::new("Agent")
+            .item("Interrupt", "agent.interrupt")
+            .key(".")
+            .enabled(live && !is_ro_fork)
+            .submenu(send_key)
+            .separator()
+            .item("Start / Resume", "agent.start")
+            .enabled(has_agent)
+            .item("Stop", "agent.stop")
+            .enabled(has_agent)
+            .item("Fork into New Pane", "agent.fork")
+            .enabled(has_agent)
+            .separator()
+            .item("Keep It Going", "agent.keep_going")
+            .checked(is_keep_going)
+            .enabled(has_agent && !is_ro_fork)
+            .item("Auto Approve", "agent.auto_approve")
+            .checked(is_auto_approve)
+            .enabled(has_agent && !is_ro_fork)
+            .item("Full Permissions (Skip Prompts)", "agent.full_permissions")
+            .checked(is_full_perms)
+            .enabled(has_agent && !is_ro_fork)
+            .separator()
+            .item("Compact Context", "agent.compact")
+            .enabled(has_agent)
+            .submenu(effort_sub)
+            .separator()
+            // (On for any agent that takes files: what is there is read as it is chosen.
+            // Not while a paste is under way, whose files it would take as they arrive.)
+            .item("Remove Pasted Files…", "agent.remove_pasted")
+            .enabled(has_agent && !is_ro_fork && self.upload.is_none() && self.status.as_ref().is_some_and(|s| s.files))
+            .separator();
+        // (The terminal's lock: the item of the one shown, or a dimmed Unlock where it has
+        // none, a shell's or a fork's.)
+        let menu = match self.terminal.read(cx).lock() {
+            Lock::Locked(_) | Lock::Unlocked(_) => self.terminal.read(cx).lock_menu_item(menu, "agent.toggle_lock"),
+            Lock::Open | Lock::Fork => menu.item("Unlock Terminal…", "agent.toggle_lock").enabled(false),
+        };
+        menu.item("Advanced…", "agent.advanced").enabled(has_agent && !is_shell && !is_ro_fork)
     }
 
     /// What the daemon keeps of the screen selected in the Agent Screens tab (whose it is).
@@ -1106,22 +1366,41 @@ impl ArmadaApp {
     fn run_daemon_action(&mut self, req: Request, ok_msg: impl Into<String>, cx: &mut Cx<Self>) {
         let ok_msg: String = ok_msg.into();
         let Some(conn) = self.conn.clone() else {
-            self.toast = Some(("Not connected to olo-armadad.".into(), true));
+            self.say("Not connected to olo-armadad.".into(), true, cx);
             cx.invalidate();
             return;
         };
         let tree = self.active_tree.clone();
         let messenger = cx.messenger();
         let from = Arc::downgrade(&conn);
+        self.actions_out += 1;
+        if self.waiting_timer.is_none() {
+            self.waiting_timer = Some(cx.after_do(WAIT_SAID_AFTER, |app: &mut Self, cx| {
+                app.waiting_timer = None;
+                app.waiting_said = app.actions_out > 0;
+                cx.invalidate();
+            }));
+        }
         cx.work(
             move || {
-                conn.call(req)?;
+                // (The daemon's refusal is said as it is, in its words; an answer that never
+                // came is the connection's trouble, said on the status line.)
+                let reply = match conn.call_reply(req) {
+                    Ok(reply) => reply,
+                    Err(trouble) => {
+                        messenger.send(Msg::CallTrouble(from, trouble));
+                        return Ok(String::new());
+                    }
+                };
+                if !reply.ok {
+                    return Err(reply.error.unwrap_or_else(|| "daemon error".into()));
+                }
                 if let Ok(snap) = fetch_snapshot(&conn, tree) {
                     messenger.send(Msg::Refreshed(from, Ok(Box::new(snap))));
                 }
                 Ok(ok_msg)
             },
-            Msg::ActionResult,
+            Msg::ActionDone,
         );
     }
 
@@ -1192,48 +1471,7 @@ impl ArmadaApp {
             .item("Adopt Tree from Fork", "tree.adopt")
             .enabled(is_ro_fork);
 
-        let effort_sub = Menu::new("Effort")
-            .item("Low", "effort.low")
-            .enabled(has_agent)
-            .item("Medium", "effort.medium")
-            .enabled(has_agent)
-            .item("High", "effort.high")
-            .enabled(has_agent)
-            .item("XHigh", "effort.xhigh")
-            .enabled(has_agent)
-            .item("Max", "effort.max")
-            .enabled(has_agent);
-
-        let is_auto_approve = cur.as_ref().is_some_and(|a| a.auto_approve);
-        let is_keep_going = cur.as_ref().is_some_and(|a| a.keep_going);
-        let is_full_perms = cur.as_ref().is_some_and(|a| a.full_permissions);
-
-        let agent_menu = Menu::new("Agent")
-            .item("Start / Resume", "agent.start")
-            .enabled(has_agent)
-            .item("Stop", "agent.stop")
-            .enabled(has_agent)
-            .item("Fork into New Pane", "agent.fork")
-            .enabled(has_agent)
-            .separator()
-            .item("Keep It Going", "agent.keep_going")
-            .checked(is_keep_going)
-            .enabled(has_agent && !is_ro_fork)
-            .item("Auto Approve", "agent.auto_approve")
-            .checked(is_auto_approve)
-            .enabled(has_agent && !is_ro_fork)
-            .item("Full Permissions (Skip Prompts)", "agent.full_permissions")
-            .checked(is_full_perms)
-            .enabled(has_agent && !is_ro_fork)
-            .separator()
-            .item("Compact Context", "agent.compact")
-            .enabled(has_agent)
-            .submenu(effort_sub)
-            .separator()
-            // (On for any agent that takes files: what is there is read as it is chosen.
-            // Not while a paste is under way, whose files it would take as they arrive.)
-            .item("Remove Pasted Files…", "agent.remove_pasted")
-            .enabled(has_agent && !is_ro_fork && self.upload.is_none() && self.status.as_ref().is_some_and(|s| s.files));
+        let agent_menu = self.agent_menu(cx);
 
         let mut view_menu = Menu::new("View")
             .item(sidebar_label, "sidebar")
@@ -1438,10 +1676,11 @@ impl ArmadaApp {
         // (A press gives the terminal the keyboard after the list took it, and leaves the
         // row to be selected; one on the row selected already selects nothing new.)
         .on_press(cx.asks(|this: &mut Self, _: &(usize, olo_kit::Point<Pixels>), cx| {
-            this.terminal.update(cx, |t, cx| t.take_keyboard(cx));
+            this.give_agent_keyboard(cx);
             false
         }))
-        .on_open(cx.msg_with(|_: &usize| Msg::AgentRowChosen));
+        .on_open(cx.msg_with(|_: &usize| Msg::AgentRowChosen))
+        .on_context(cx.msg_with(|(_, at): &(usize, olo_kit::Point<Pixels>)| Msg::AgentRowContext(*at)));
 
         if self.is_disconnected() {
             let empty_sidebar = armada_empty_well("agent-armada", "Not Connected", "Set up this host or open Hosts… above to connect.", width < 220.0);
@@ -1509,6 +1748,11 @@ impl ArmadaApp {
         if (avail_w < 540.0 || compact_h) && agent.full_permissions && !agent.lineage.read_only_fork {
             title_left = title_left.child(armada_pill("Full Permissions", false, false));
         }
+        // (Said plainly while it lasts, a state that asks for care: what the person types
+        // there goes to the program. In the pills' grey it read as one more fact.)
+        if matches!(self.terminal.read(cx).lock(), Lock::Unlocked(_)) {
+            title_left = title_left.child(caution_state(olo_kit::tr!("Terminal Unlocked")));
+        }
         if compact_h && avail_w >= 540.0 {
             title_left =
                 title_left.child(div().flex_1().min_w_0().pl(px(4.0)).child(StringView::new(meta.clone()).small(true).beside(style::PLAIN_SIZE).dim(true).cut_words(true).height(m::LABEL_ROW)));
@@ -1518,6 +1762,11 @@ impl ArmadaApp {
         // (In one line, its words on the line of the agent's facts beside it: the card has
         // the room under it.)
         let toggle_btn = if compact_h { toggle_btn.beside(style::PLAIN_SIZE) } else { toggle_btn };
+        // (The terminal's lock beside it where the line has room; Agent ▸ Unlock Terminal…
+        // and the terminal's own menu always.)
+        let lock_btn = if avail_w >= 480.0 { self.terminal.read(cx).lock_button() } else { None }
+            .map(|b| b.on_click(cx.msg(Msg::ToggleTerminalLock)))
+            .map(|b| if compact_h { b.beside(style::PLAIN_SIZE) } else { b });
 
         let line1 = div()
             .flex()
@@ -1528,7 +1777,7 @@ impl ArmadaApp {
             .w_full()
             .h(px(if compact_h { 20.0 } else { 22.0 }))
             .child(title_left)
-            .child(div().flex_shrink_0().child(toggle_btn));
+            .child(div().flex_shrink_0().flex().flex_row().items_center().gap(px(m::TIGHT)).children(lock_btn).child(toggle_btn));
 
         // Fold permission checkboxes away when narrow OR height-constrained; checkboxes stay reachable
         // in the Agent menu (no redundant "Use Agent menu…" hint row taking vertical space).
@@ -1541,6 +1790,7 @@ impl ArmadaApp {
                     .flex_row()
                     .items_center()
                     .gap(px(m::SPACING))
+                    .w_full()
                     .h(px(m::CONTROL_HEIGHT))
                     .child(
                         CheckBox::new("Auto Approve", !agent.full_permissions && agent.auto_approve)
@@ -1561,6 +1811,9 @@ impl ArmadaApp {
                             .tip("Skip all harness approval prompts. Restarts gracefully when idle and resumes.")
                             .on_toggle(cx.msg_with(|v: &bool| Msg::ToggleAgentFullPermissions(*v))),
                     )
+                    // (Its own settings, in a window of their own: Agent ▸ Advanced… too.)
+                    .child(div().flex_1())
+                    .child(Button::new("Advanced…").small().on_click(cx.msg(Msg::OpenAdvanced)))
                     .into_element(),
             )
         };
@@ -1577,7 +1830,9 @@ impl ArmadaApp {
                 .w_full()
                 .child(line1)
                 .child(div().w_full().pl(px(under_name)).child(StringView::new(meta).small(true).dim(true).cut_words(true).height(m::LABEL_ROW)))
-                .children(line3)
+                // (Its boxes under the name too: their words four points from it read as a
+                // slip.)
+                .children(line3.map(|row| div().w_full().pl(px(under_name)).child(row).into_element()))
         };
         let header_card = if compact_h { olo_card_compact("agent-head-card", None, None, header_inner) } else { olo_card("agent-head-card", None, None, header_inner) };
 
@@ -1812,10 +2067,10 @@ impl ArmadaApp {
 
     /// The share's sheet put away where what it shares is gone from the vault, saying so: the
     /// item selected in its place was another's to share, under the same sheet.
-    fn share_sheet_still_fits(&mut self) {
+    fn share_sheet_still_fits(&mut self, cx: &mut Cx<Self>) {
         if self.sheet == InlineSheet::ShareVaultItem && self.item_shared().is_none() {
             self.sheet = InlineSheet::None;
-            self.toast = Some(("The item being shared is no longer in the vault: nothing was shared.".into(), true));
+            self.say("The item being shared is no longer in the vault: nothing was shared.".into(), true, cx);
         }
     }
 
@@ -1967,10 +2222,21 @@ impl ArmadaApp {
         self.fill_asked += 1;
         let asked = self.fill_asked;
         self.fill_out = Some(asked);
+        let host = self.host_label();
+        let messenger = cx.messenger();
+        let from_conn = Arc::downgrade(&conn);
         cx.work(
-            move || match conn.call(Request::ScreenVaultList { screen_id: id.clone() })? {
-                ResponseData::VaultSnapshot(snap) => Ok((id, snap)),
-                _ => Err("the daemon answered something else".to_owned()),
+            move || match conn.call_reply(Request::ScreenVaultList { screen_id: id.clone() }) {
+                Ok(reply) if reply.ok => match reply.data {
+                    Some(ResponseData::VaultSnapshot(snap)) => Ok((id, snap)),
+                    _ => Err("the daemon answered something else".to_owned()),
+                },
+                Ok(reply) => Err(reply.error.unwrap_or_else(|| "daemon error".into())),
+                Err(trouble) => {
+                    let said = trouble_said(host.as_deref(), &trouble);
+                    messenger.send(Msg::CallTrouble(from_conn, trouble));
+                    Err(said)
+                }
             },
             move |got| Msg::ScreenFillItems(asked, got),
         );
@@ -2129,6 +2395,7 @@ impl View for ArmadaApp {
             sidebar_collapsed: self.side_pane.collapsed(),
             board_view: self.board_pane.view.index(),
             message_drafts: self.agent_message.drafts(cx),
+            unlocked_terminals: self.unlocked_terminals.iter().cloned().collect(),
         };
         serde_json::to_string(&saved).ok()
     }
@@ -2208,6 +2475,18 @@ impl View for ArmadaApp {
             "agent.fork" => self.message(Msg::ForkAgent, cx),
             "agent.compact" => self.message(Msg::CompactAgent, cx),
             "agent.remove_pasted" => self.message(Msg::Files(crate::transfers::FilesMsg::RemovePasted), cx),
+            "agent.interrupt" => {
+                // (Escape stops a harness's turn; a plain program's is Control+C.)
+                let key = if self.current_agent().is_some_and(|a| a.cli == CliKind::Command) { "ctrl-c" } else { "esc" };
+                self.message(Msg::SendKey(key.to_owned(), olo_kit::tr!("Interrupt").to_owned()), cx);
+            }
+            sent if sent.starts_with("key:") => {
+                let key = sent.trim_start_matches("key:").to_owned();
+                let said = send_keys(self.current_agent().map(|a| a.cli)).into_iter().find(|(_, k)| *k == key).map_or_else(|| key.clone(), |(label, _)| olo_kit::words::tr(label).to_owned());
+                self.message(Msg::SendKey(key, said), cx);
+            }
+            "agent.toggle_lock" => self.message(Msg::ToggleTerminalLock, cx),
+            "agent.advanced" => self.message(Msg::OpenAdvanced, cx),
             "agent.keep_going" => {
                 let next = !self.current_agent().is_some_and(|a| a.keep_going);
                 self.message(Msg::ToggleAgentKeepGoing(next), cx);
@@ -2317,7 +2596,7 @@ impl View for ArmadaApp {
         // (Its words on the page's own edge where nothing is beside the page: the page's text,
         // an upload's above it, and the status line's start at one place.)
         let status_inset = if matches!(panes, Panes::Rest) { m::SPACING } else { m::WINDOW_INSET };
-        let status_bar = show_status_bar.then(|| self.build_bottom_status_bar(win_w, status_inset));
+        let status_bar = show_status_bar.then(|| self.build_bottom_status_bar(win_w, status_inset, cx));
 
         let mut root = div().relative().flex().flex_col().size_full();
         if self.standalone_csd {
@@ -2369,6 +2648,11 @@ impl ArmadaApp {
     }
 
     fn handle(&mut self, msg: Msg, cx: &mut Cx<Self>) {
+        // (The host telling news is there. Not a terminal's snapshot: the app gives itself
+        // one, "… isn't running", where asking for the terminal failed.)
+        if matches!(&msg, Msg::Push(push) if !matches!(**push, ServerPush::PtySnapshot { .. })) && self.call_trouble.take().is_some() {
+            cx.invalidate();
+        }
         match msg {
             Msg::SelectHost(i) => {
                 if let Some(h) = self.config.hosts.get(i).cloned() {
@@ -2379,7 +2663,7 @@ impl ArmadaApp {
             }
             Msg::SelectTree(i) => {
                 if let Some(t) = self.trees.get(i).cloned() {
-                    self.set_active_tree(Some(t.tree_id));
+                    self.set_active_tree(Some(t.tree_id), cx);
                     self.persist_profile();
                     self.refresh_live(cx);
                 }
@@ -2412,7 +2696,7 @@ impl ArmadaApp {
             Msg::AgentRowChosen => {
                 // (Return or a double click: the row chosen, as a press chose it.)
                 self.handle(Msg::SelectAgentRow, cx);
-                self.terminal.update(cx, |t, cx| t.take_keyboard(cx));
+                self.give_agent_keyboard(cx);
             }
             Msg::PaneMoved => {
                 self.persist_profile();
@@ -2534,12 +2818,12 @@ impl ArmadaApp {
                 if !is_local && let Some(hid) = self.config.active_host_id.clone() {
                     self.connect_host(&hid, cx);
                 }
-                self.toast = Some(("Host deprovisioned and restored cleanly.".into(), false));
+                self.say("Host deprovisioned and restored cleanly.".into(), false, cx);
                 cx.invalidate();
             }
             Msg::OpenProviderLoginDialog(cli) => {
                 let Some(conn) = self.conn.clone() else {
-                    self.toast = Some(("Connect to a host before signing in to a provider.".into(), true));
+                    self.say("Connect to a host before signing in to a provider.".into(), true, cx);
                     cx.invalidate();
                     return;
                 };
@@ -2581,7 +2865,7 @@ impl ArmadaApp {
                     p.direct_email = status.email;
                     p.direct_detail = status.detail;
                 }
-                self.toast = Some((format!("{} host account updated ({email}) — live agents restarting with verified resume.", cli_short(cli)), false));
+                self.say(format!("{} host account updated ({email}) — live agents restarting with verified resume.", cli_short(cli)), false, cx);
                 {
                     self.refresh_live(cx);
                 }
@@ -2597,7 +2881,7 @@ impl ArmadaApp {
             }
             Msg::OpenLaunchLeadDialog => {
                 let Some(conn) = self.conn.clone() else {
-                    self.toast = Some(("Connect to a host before launching a lead agent.".into(), true));
+                    self.say("Connect to a host before launching a lead agent.".into(), true, cx);
                     cx.invalidate();
                     return;
                 };
@@ -2624,9 +2908,9 @@ impl ArmadaApp {
                 let handle = view.handle.clone();
                 let full_s = if view.full_permissions { " (full permissions)" } else { "" };
                 self.selected_agent = Some(handle.clone());
-                self.toast = Some((format!("Launched lead agent {handle}{full_s}."), false));
+                self.say(format!("Launched lead agent {handle}{full_s}."), false, cx);
                 // (Its tree is the one to show: the host's first, or another than was showing.)
-                self.set_active_tree(Some(view.tree_id.clone()));
+                self.set_active_tree(Some(view.tree_id.clone()), cx);
                 self.persist_profile();
                 self.show_launched(*view);
                 self.refresh_live(cx);
@@ -2639,7 +2923,7 @@ impl ArmadaApp {
                 if !self.still_connected_by(&from) || tree_now != tree {
                     // (Outcome first, and true after a reconnect to the same host too: "another
                     // host was shown" was not, there.)
-                    self.toast = Some(("No terminal was opened: the connection or the tree changed while the folder was chosen. Choose it again.".into(), true));
+                    self.say("No terminal was opened: the connection or the tree changed while the folder was chosen. Choose it again.".into(), true, cx);
                     cx.invalidate();
                     return;
                 }
@@ -2648,7 +2932,7 @@ impl ArmadaApp {
             Msg::NewTerminal(folder) => self.open_terminal(folder, cx),
             Msg::ChooseTerminalFolder => {
                 let Some(conn) = self.conn.clone() else {
-                    self.toast = Some(("Connect to a host before opening a terminal.".into(), true));
+                    self.say("Connect to a host before opening a terminal.".into(), true, cx);
                     cx.invalidate();
                     return;
                 };
@@ -2667,7 +2951,7 @@ impl ArmadaApp {
             }
             Msg::TerminalOpened(_, Ok(view)) => {
                 self.selected_agent = Some(view.handle.clone());
-                self.set_active_tree(Some(view.tree_id.clone()));
+                self.set_active_tree(Some(view.tree_id.clone()), cx);
                 self.persist_profile();
                 // (The Screens tab left: its fill sheet, and what it asked, with it.)
                 self.close_fill_sheet();
@@ -2676,7 +2960,7 @@ impl ArmadaApp {
                 self.refresh_live(cx);
             }
             Msg::TerminalOpened(_, Err(e)) => {
-                self.toast = Some((format!("The terminal didn’t open: {e}"), true));
+                self.say(format!("The terminal didn’t open: {e}"), true, cx);
                 cx.invalidate();
             }
             Msg::ToggleAgentAutoApprove(val) => {
@@ -2735,18 +3019,18 @@ impl ArmadaApp {
             }
             Msg::OpenVaultImportDialog => {
                 let Some(conn) = self.conn.clone() else {
-                    self.toast = Some(("Connect to a host before importing vault items.".into(), true));
+                    self.say("Connect to a host before importing vault items.".into(), true, cx);
                     cx.invalidate();
                     return;
                 };
                 // (A vault is a tree's: with none on the host there is nowhere to put an item.)
                 let Some(tree_id) = self.active_tree.clone() else {
-                    self.toast = Some(("A vault belongs to a tree. Launch a lead agent to make this host’s first tree.".into(), true));
+                    self.say("A vault belongs to a tree. Launch a lead agent to make this host’s first tree.".into(), true, cx);
                     cx.invalidate();
                     return;
                 };
                 if !self.has_vault_owner() {
-                    self.toast = Some(("This tree has no lead to use a vault.".into(), true));
+                    self.say("This tree has no lead to use a vault.".into(), true, cx);
                     cx.invalidate();
                     return;
                 }
@@ -2765,7 +3049,7 @@ impl ArmadaApp {
                 if self.active_tree.as_deref() != Some(item.tree_id.as_str()) {
                     return;
                 }
-                self.toast = Some((format!("Imported “{}” into the Lead Vault.", item.title), false));
+                self.say(format!("Imported “{}” into the Lead Vault.", item.title), false, cx);
                 self.selected_vault_item = Some(item.item_id.clone());
                 self.vault.items.retain(|i| i.item_id != item.item_id);
                 self.vault.items.push(item);
@@ -2846,7 +3130,7 @@ impl ArmadaApp {
                     Err(_) if self.fill_again => {}
                     Err(why) => {
                         self.close_fill_sheet();
-                        self.toast = Some((format!("What may be typed into the screen couldn’t be found: {why}"), true));
+                        self.say(format!("What may be typed into the screen couldn’t be found: {why}"), true, cx);
                     }
                 }
                 // (The vault changed again while it was asked: once more, for all of it.)
@@ -2918,6 +3202,7 @@ impl ArmadaApp {
                         self.conn = Some(payload.conn);
                         self.typing_through_conn();
                         self.connection_error = None;
+                        self.call_trouble = None;
                         self.apply_snapshot(payload.snapshot, true, cx);
                         if std::mem::replace(&mut self.connect_gives_keyboard, false) || !self.ever_connected {
                             self.keyboard_on_connect(cx);
@@ -2945,6 +3230,8 @@ impl ArmadaApp {
                         self.connected_host_id = None;
                         self.connected_host = None;
                         self.typing_through_conn();
+                        // (The connection's trouble is said where it is, "Not connected", and why.)
+                        self.call_trouble = None;
                         self.connection_error = Some(e);
                         cx.invalidate();
                     }
@@ -2973,13 +3260,13 @@ impl ArmadaApp {
                 }
             }
             Msg::Typing(TypingTold::Lost) => {
-                self.toast = Some((format!("What you typed didn’t reach {}.", self.active_host_label()), true));
+                self.say(format!("What you typed didn’t reach {}.", self.active_host_label()), true, cx);
                 cx.invalidate();
             }
             // (The terminal shown again as it is now: the one typed in had ended.)
             Msg::Typing(TypingTold::Gone(tree, handle)) => {
                 if self.current_agent().is_some_and(|a| a.tree_id == tree && a.handle == handle) {
-                    self.toast = Some(("The terminal you typed in had ended, so what you typed wasn’t sent to it.".into(), true));
+                    self.say("The terminal you typed in had ended, so what you typed wasn’t sent to it.".into(), true, cx);
                     self.sync_terminal_for_selected(cx);
                     cx.invalidate();
                 }
@@ -3040,6 +3327,7 @@ impl ArmadaApp {
             Msg::StatusLoaded(_, loaded) => {
                 self.status_asking = false;
                 if let Some((status, trees)) = loaded {
+                    self.call_trouble = None;
                     self.status = Some(status);
                     self.trees = trees;
                     cx.invalidate();
@@ -3050,21 +3338,46 @@ impl ArmadaApp {
             }
             Msg::Refreshed(from, _) if !self.still_connected_by(&from) => {}
             Msg::Refreshed(_, res) => match res {
-                Ok(snap) => self.apply_snapshot(*snap, false, cx),
+                Ok(snap) => {
+                    self.call_trouble = None;
+                    self.apply_snapshot(*snap, false, cx);
+                }
+                // (Of the connection, not of anything the person did: said while it is so.)
                 Err(e) => {
-                    self.toast = Some((e, true));
+                    self.call_trouble = Some(e);
                     cx.invalidate();
                 }
             },
+            Msg::ActionDone(res) => {
+                self.actions_out = self.actions_out.saturating_sub(1);
+                if self.actions_out == 0 {
+                    if let Some(timer) = self.waiting_timer.take() {
+                        cx.cancel(timer);
+                    }
+                    self.waiting_said = false;
+                }
+                self.message(Msg::ActionResult(res), cx);
+                cx.invalidate();
+            }
+            // (Of the app's connection now: one let go says nothing of the host shown.)
+            Msg::CallTrouble(from, trouble) => {
+                if self.still_connected_by(&from) {
+                    self.call_trouble = Some(trouble);
+                    cx.invalidate();
+                }
+            }
             Msg::ActionResult(res) => match res {
+                // (The host's answer, said. One with nothing to say may be the app's own, after
+                // a call that failed: it says nothing of the host.)
                 Ok(text) => {
                     if !text.is_empty() {
-                        self.toast = Some((text, false));
+                        self.call_trouble = None;
+                        self.say(text, false, cx);
                     }
                     cx.invalidate();
                 }
                 Err(e) => {
-                    self.toast = Some((e, true));
+                    self.say(e, true, cx);
                     cx.invalidate();
                 }
             },
@@ -3089,6 +3402,7 @@ impl ArmadaApp {
                     }
                 }
                 ServerPush::AgentUpdated(view) => {
+                    self.tell_advanced(&view.tree_id, &view.handle, advanced::AdvancedMsg::Agent(Box::new(view.clone())));
                     // (Older than what is shown of it, it is news already passed: a push
                     // that waited behind a list read after it, or one the daemon sent late,
                     // put a working terminal back to "Starting".)
@@ -3118,7 +3432,7 @@ impl ArmadaApp {
                         && self.selected_agent.as_deref() == Some(view.handle.as_str())
                         && self.active_tree.as_deref() == Some(view.tree_id.as_str())
                     {
-                        self.toast = Some((format!("{} failed as it started (exit {code}).", view.handle), true));
+                        self.say(format!("{} failed as it started (exit {code}).", view.handle), true, cx);
                     }
                     if view.role.as_deref() == Some(TERMINAL_ROLE) && !view.state.is_live() && !failed_at_once {
                         // (By its tree too: every tree's first terminal is "term-1", and one
@@ -3175,10 +3489,12 @@ impl ArmadaApp {
                 }
                 ServerPush::PoolUpdated(pool) => {
                     self.pool = pool;
+                    self.pool_told();
                     cx.invalidate();
                 }
                 ServerPush::ProvidersUpdated(providers) => {
                     self.providers = providers;
+                    self.pool_told();
                     cx.invalidate();
                 }
                 ServerPush::ScreensUpdated(screens) => {
@@ -3190,7 +3506,7 @@ impl ArmadaApp {
                     if self.active_tree.as_deref() == Some(tree.as_str()) {
                         self.vault = vault;
                         self.vault_changed();
-                        self.share_sheet_still_fits();
+                        self.share_sheet_still_fits(cx);
                         cx.invalidate();
                     }
                     // (The fill sheet's list is the daemon's answer for its screen: asked again
@@ -3201,7 +3517,7 @@ impl ArmadaApp {
                     }
                 }
                 ServerPush::Notification(n) => {
-                    self.toast = Some((format!("{}: {}", n.title, n.body), n.urgent));
+                    self.say(format!("{}: {}", n.title, n.body), n.urgent, cx);
                     cx.invalidate();
                 }
                 ServerPush::Event(ev) => self.fleet_event(&ev, cx),
@@ -3211,6 +3527,7 @@ impl ArmadaApp {
                         cx.invalidate();
                     }
                 }
+                ServerPush::RemindersChanged { tree_id, handle } => self.tell_advanced(&tree_id, &handle, advanced::AdvancedMsg::RemindersChanged),
                 ServerPush::PtyExited { .. } => {}
                 // (What the tree's agents sent: ARMADA-HOST-2 B's Activity.)
                 ServerPush::DeliveriesUpdated { .. } => {}
@@ -3269,6 +3586,42 @@ impl ArmadaApp {
                 if let Some(a) = self.current_agent() {
                     self.run_daemon_action(Request::AgentFork { tree_id: a.tree_id, handle: a.handle, new_handle: None }, "Fork created in new read-only pane.", cx);
                 }
+            }
+            Msg::Terminal(TerminalEvent::Redirected(text)) => {
+                // (Typed or pasted in a locked terminal: into the bar, where it can't be cut
+                // into, with the keyboard. Its draft is the agent shown's, as the terminal's.)
+                self.agent_message.field.focus(cx);
+                self.agent_message.field.update(cx, move |f, cx| f.insert(&text, cx));
+            }
+            Msg::Terminal(TerminalEvent::LockChanged { locked }) => {
+                if let Some(agent) = self.current_agent() {
+                    let key = self.agent_key(&agent.tree_id, &agent.handle);
+                    if locked {
+                        self.unlocked_terminals.remove(&key);
+                        self.give_agent_keyboard(cx);
+                    } else {
+                        self.unlocked_terminals.insert(key);
+                    }
+                }
+                cx.invalidate();
+            }
+            Msg::ToggleTerminalLock => self.terminal.update(cx, |t, cx| t.toggle_lock(cx)),
+            Msg::SendKey(key, said) => {
+                if let Some(a) = self.current_agent() {
+                    let done = olo_kit::tr!("{} sent to {}.", said, a.handle).to_owned();
+                    self.run_daemon_action(Request::SendKey { tree_id: a.tree_id, handle: a.handle, key }, done, cx);
+                }
+            }
+            Msg::OpenAdvanced => self.open_advanced(cx),
+            Msg::AgentRowContext(at) => {
+                // (The row pressed is selected by then: its agent is the one shown.)
+                self.handle(Msg::SelectAgentRow, cx);
+                let menu = self.agent_menu(cx);
+                let view = cx.view_ref();
+                olo_kit::menu::context_menu(cx, menu, at, move |command, wcx| view.send(wcx, Msg::RunCommand(command.to_owned())));
+            }
+            Msg::RunCommand(command) => {
+                self.command(&command, cx);
             }
             Msg::CompactAgent => {
                 if let Some(a) = self.current_agent() {
@@ -3386,13 +3739,13 @@ impl ArmadaApp {
                         // (The item the sheet showed, still in the vault: no other in its place,
                         // whatever is selected now.)
                         let Some((tree_id, item_id)) = self.item_shared().is_some().then(|| self.share_item.clone()).flatten() else {
-                            self.toast = Some(("The item chosen is no longer in the vault: nothing was shared.".into(), true));
+                            self.say("The item chosen is no longer in the vault: nothing was shared.".into(), true, cx);
                             cx.invalidate();
                             return;
                         };
                         // (The one chosen, by name, still there: no other in its place.)
                         let Some(grantee) = self.share_grantee.clone().filter(|g| self.subagent_handles().contains(g)) else {
-                            self.toast = Some(("The agent chosen is no longer in the tree: nothing was shared.".into(), true));
+                            self.say("The agent chosen is no longer in the tree: nothing was shared.".into(), true, cx);
                             cx.invalidate();
                             return;
                         };
@@ -3410,7 +3763,7 @@ impl ArmadaApp {
                             Some(key) => match crate::vault_tab::key_fields(key) {
                                 Some(fields) => fields,
                                 None => {
-                                    self.toast = Some(("Which of this item’s fields is its key isn’t known, so it wasn’t shared.".into(), true));
+                                    self.say("Which of this item’s fields is its key isn’t known, so it wasn’t shared.".into(), true, cx);
                                     cx.invalidate();
                                     return;
                                 }
@@ -3419,7 +3772,7 @@ impl ArmadaApp {
                                 let named: Vec<String> = a.split(',').map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()).collect();
                                 // (Commas alone name no field: sent as none, that was every field.)
                                 if named.is_empty() && !a.is_empty() {
-                                    self.toast = Some(("Name the fields to share, apart by commas: nothing was shared.".into(), true));
+                                    self.say("Name the fields to share, apart by commas: nothing was shared.".into(), true, cx);
                                     cx.invalidate();
                                     return;
                                 }
@@ -3457,7 +3810,7 @@ impl ArmadaApp {
                                     cx,
                                 ),
                                 None => {
-                                    self.toast = Some(("What was chosen is no longer shared with the screen’s agent: nothing was typed.".into(), true));
+                                    self.say("What was chosen is no longer shared with the screen’s agent: nothing was typed.".into(), true, cx);
                                     cx.invalidate();
                                 }
                             }
@@ -3618,9 +3971,25 @@ impl ArmadaApp {
         Some(beos_alert_card("inline-confirm-alert", "warning", AMBER_WARN, title, vec![StringView::new(detail).small(true).dim(true).wrap(true).into_element()], actions))
     }
 
-    fn build_bottom_status_bar(&self, win_w: f32, inset: f32) -> Element {
+    /// The host the app is connected to, or connecting to, by the name the person gave
+    /// it: for words about the connection.
+    fn host_label(&self) -> Option<String> {
+        let id = self.connected_host_id.as_deref().or(self.config.active_host_id.as_deref())?;
+        self.config.hosts.iter().find(|h| h.id == id).map(|h| h.label.trim().to_owned()).filter(|l| !l.is_empty())
+    }
+
+    fn build_bottom_status_bar(&self, win_w: f32, inset: f32, cx: &Cx<Self>) -> Element {
         let p = theme::palette();
-        let left_text = if self.is_disconnected() {
+        // (Connecting first: while it connects again the line said the last count and
+        // version, as if all were well, for as long as the tries took.)
+        let left_text = if self.connecting {
+            match (self.host_label(), self.reconnect_try > 0) {
+                (Some(host), true) => olo_kit::tr!("Connecting to {} again…", host).to_owned(),
+                (Some(host), false) => olo_kit::tr!("Connecting to {}…", host).to_owned(),
+                (None, true) => olo_kit::words::tr("Connecting again…").to_owned(),
+                (None, false) => olo_kit::words::tr("Connecting…").to_owned(),
+            }
+        } else if self.is_disconnected() {
             "Not connected".into()
         } else if let Some(st) = &self.status {
             // (The host's account, who the app acts as there, how many agents are live.)
@@ -3630,16 +3999,31 @@ impl ArmadaApp {
             } else {
                 format!("{} · signed in as {me} · {} live · v{}", st.user, st.live_agents, st.version)
             }
-        } else if self.connecting {
-            "Connecting to olo-armadad…".into()
         } else {
             "Local or SSH+QUIC via op://".into()
         };
         let left_color = style::secondary_text(&p);
 
-        let (right_text, right_color) = if let Some((text, is_err)) = &self.toast {
-            let ink = if *is_err { style::c(olo_theme::readable(p.failure, p.panel_background, 4.5)) } else { style::secondary_text(&p) };
-            (text.clone(), ink)
+        let failure_ink = style::c(olo_theme::readable(p.failure, p.panel_background, 4.5));
+        // (The bar's hint while its field holds a harness's own command, on the tab it's
+        // on, under what is said for a moment.)
+        let hint = if self.tab == MainTab::Agent { self.command_hint(message_row::MessageFrom::Agent, cx) } else { None };
+        // (`now`: said for now, the hint, the connection's trouble unless it is being
+        // connected again, which the left says; not who else is here.)
+        let (right_text, right_color, right_tip, now) = if let Some((text, is_err)) = &self.toast {
+            (text.clone(), if *is_err { failure_ink } else { style::secondary_text(&p) }, None, true)
+        } else if let Some(hint) = hint {
+            (hint, style::secondary_text(&p), None, true)
+        } else if self.waiting_said {
+            let waiting = match self.host_label() {
+                Some(host) => olo_kit::tr!("Waiting for {}…", host).to_owned(),
+                None => olo_kit::words::tr("Waiting for the host…").to_owned(),
+            };
+            (waiting, style::secondary_text(&p), None, true)
+        } else if let Some(trouble) = &self.call_trouble {
+            // (In a person's words, the transport's in its tip: the line said "QUIC read:
+            // connection lost", "Resource temporarily unavailable (os error 11)".)
+            (trouble_said(self.host_label().as_deref(), trouble), failure_ink, Some(trouble.clone()), !self.connecting)
         } else {
             let others = self.presence.len().saturating_sub(1);
             let txt = match others {
@@ -3647,7 +4031,19 @@ impl ArmadaApp {
                 1 => "1 other client online".to_owned(),
                 n => format!("{n} other clients online"),
             };
-            (txt, style::secondary_text(&p))
+            (txt, style::secondary_text(&p), None, false)
+        };
+        // (Too narrow for both, a vertical third: what is said now takes the line, and the
+        // count and version come back when it goes. The line said nothing there of a host
+        // that didn't answer.)
+        let narrow = win_w < 480.0;
+        let (left_text, left_color, left_tip) = if narrow && now && !right_text.is_empty() { (right_text.clone(), right_color, right_tip.clone()) } else { (left_text, left_color, None) };
+        let said = |text: String, color, right: bool, tip: Option<String>| {
+            let shown = StringView::new(text).small(true).color(color).cut_words(true).right(right).height(16.0).into_element();
+            match tip {
+                Some(tip) => olo_kit::tip::on(shown, "armada-status-trouble", tip),
+                None => shown,
+            }
         };
 
         let bg = canvas(|g, b| {
@@ -3672,17 +4068,27 @@ impl ArmadaApp {
             .gap(px(m::SPACING))
             .flex_shrink_0()
             .child(bg)
-            .child(div().flex_1().min_w_0().child(StringView::new(left_text).small(true).color(left_color).cut_words(true).height(16.0)));
-        if !right_text.is_empty() && win_w >= 480.0 {
+            .child(div().flex_1().min_w_0().child(said(left_text, left_color, false, left_tip)));
+        if !right_text.is_empty() && !narrow {
             // (As wide as it is, to three fifths of the row, then cut where a word ends, its
             // whole in a tip: a long one, an error the host's shell said, ran off the
             // window's edge, the host's line squeezed to "…" beside it.)
             let room = (win_w - 2.0 * inset - m::SPACING).max(0.0);
             let natural = f32::from(style::text_width(right_text.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))) + 1.0;
-            let shown = StringView::new(right_text).small(true).color(right_color).cut_words(true).right(true).height(16.0);
-            row = row.child(div().flex_shrink_0().w(px(natural.min(room * 0.6))).child(shown));
+            row = row.child(div().flex_shrink_0().w(px(natural.min(room * 0.6))).child(said(right_text, right_color, true, right_tip)));
         }
         row.into_element()
+    }
+}
+
+/// What a call's failure (`words`: the transport's) was, in a person's words, of `host`:
+/// it didn't answer, or the connection to it went ([`transport::unanswered`]).
+pub(crate) fn trouble_said(host: Option<&str>, words: &str) -> String {
+    match (host, transport::unanswered(words)) {
+        (Some(host), true) => olo_kit::tr!("{} didn’t answer", host).to_owned(),
+        (Some(host), false) => olo_kit::tr!("Lost the connection to {}", host).to_owned(),
+        (None, true) => olo_kit::words::tr("The host didn’t answer").to_owned(),
+        (None, false) => olo_kit::words::tr("Lost the connection to the host").to_owned(),
     }
 }
 
@@ -4127,6 +4533,32 @@ fn armada_pill(text: impl Into<SharedString>, _mono: bool, selected: bool) -> El
     .into_element()
 }
 
+/// A state that asks for care, on the line of a name ([`armada_pill`]'s place): the kit's
+/// amber warning triangle and the words in the warning's ink, on the name's baseline. Read
+/// at a glance by the mark and the words both, never by a colour alone; agents read the
+/// words (Terminal Unlocked).
+fn caution_state(text: impl Into<SharedString>) -> Element {
+    // (`warning_mark`'s width, and the gap the kit's inline marks leave before words.)
+    const MARK: f32 = 12.0;
+    const GAP: f32 = 4.0;
+    let text: SharedString = text.into();
+    let w = MARK + GAP + f32::from(style::text_width(text.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil() + 1.0;
+    let painted = text.clone();
+    canvas(move |g, b| {
+        let p = theme::palette();
+        let base = style::baseline_at(g, b.center().y, style::PLAIN_SIZE);
+        olo_kit::widgets::warning_mark(g, b.left(), base);
+        let ink = style::c(olo_theme::readable(p.warning, p.panel_background, 4.5));
+        style::label_on_baseline(g, b.left() + px(MARK + GAP), base, style::Align::Left, painted.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), ink);
+        g.agent(olo_kit::agent::Node { role: "Label", name: Some(painted.clone()), bounds: b, enabled: true, ..Default::default() });
+    })
+    .paint_key(style::key(("armada-caution-state", &text)))
+    .w(px(w))
+    .h(px(m::LABEL_ROW))
+    .flex_shrink_0()
+    .into_element()
+}
+
 /// BeOS alert card construction: neutral lifted panel surface with crisp 1pt accent border
 /// (NO doubled thick left bar!), 32pt BeOS icon, bold title, content column, and right-aligned button row.
 pub(crate) fn beos_alert_card(key_id: &'static str, icon_name: &'static str, accent: Rgba, title: impl Into<SharedString>, body: Vec<Element>, actions: Element) -> Element {
@@ -4281,6 +4713,27 @@ fn format_elapsed_ms(started_at: Option<i64>, finished_at: Option<i64>, now_ms: 
 
 /// Now, by this computer's clock. (By the epoch's: "Updated 06:14" when the person's clock
 /// said otherwise.)
+/// The keys Agent ▸ Send Key sends a harness `cli` without unlocking its terminal (each
+/// the daemon's name for it: `SendKey`), named for what each does there where it has a
+/// name of its own: Claude Code's Shift+Tab changes its mode. (Escape is Interrupt, above
+/// it.)
+fn send_keys(cli: Option<CliKind>) -> Vec<(&'static str, &'static str)> {
+    let change_mode = if cli == Some(CliKind::Claude) { "Change Mode" } else { "Shift+Tab" };
+    vec![
+        ("Return", "enter"),
+        ("Tab", "tab"),
+        (change_mode, "shift-tab"),
+        ("Up Arrow", "up"),
+        ("Down Arrow", "down"),
+        ("Left Arrow", "left"),
+        ("Right Arrow", "right"),
+        ("Space", "space"),
+        ("Backspace", "backspace"),
+        // (Its modifier named whole and joined by "+", as Shift+Tab and Shift+Return are.)
+        ("Control+C", "ctrl-c"),
+    ]
+}
+
 fn current_hhmm() -> String {
     let now = olo_kit::clock::now();
     format!("{:02}:{:02}", now.hour, now.minute)
@@ -4529,7 +4982,7 @@ mod tree_rows {
 
     const WAIT: Duration = Duration::from_secs(10);
 
-    fn ask<R: Send + 'static>(window: &WindowHandle<ArmadaApp>, f: impl FnOnce(&mut ArmadaApp, &mut Cx<ArmadaApp>) -> R + Send + 'static) -> R {
+    fn ask<V: View, R: Send + 'static>(window: &WindowHandle<V>, f: impl FnOnce(&mut V, &mut Cx<V>) -> R + Send + 'static) -> R {
         let (tx, rx) = mpsc::channel();
         window.update(move |app, cx| {
             let answer = f(app, cx);
@@ -4589,5 +5042,422 @@ mod tree_rows {
         assert_eq!(press_as_news_arrives(&window, "b", "a", "b").as_deref(), Some("a"), "a's row pressed as b, shown, moved to where a was drawn");
         assert_eq!(press_as_news_arrives(&window, "a", "c", "c").as_deref(), Some("c"), "c's row pressed as c moved to the top and b to where c was drawn");
         window.close();
+    }
+
+    /// The bar's hint of a harness's own command is there exactly while its field holds
+    /// one for the agent shown, under what is said for a moment: set as the toast, it
+    /// stood naming one agent as another's draft was shown, and went for good with any
+    /// other words said.
+    #[test]
+    fn the_bars_command_hint_follows_its_field() {
+        let _lint = olo_kit::lint::Lint::new();
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| {
+            let mut app = ArmadaApp::with_config(None, config, cx);
+            app.connecting = true;
+            app.agents = vec![agent("a", AgentState::Idle), agent("b", AgentState::Idle)];
+            app.selected_agent = Some("a".into());
+            app
+        });
+        let hint = "“/compact” goes to a as its own command, as typed.";
+        let shows = |words: &str| {
+            ask(&window, |_, _| ());
+            olo_kit::lint::nodes(&window).into_iter().any(|n| n.name.as_deref() == Some(words))
+        };
+        let show = |handle: &'static str| {
+            ask(&window, move |app, cx| {
+                app.selected_agent = Some(handle.into());
+                cx.invalidate();
+            })
+        };
+        ask(&window, |app, cx| {
+            app.agent_message.field.update(cx, |f, cx| f.set_text("/compact", cx));
+            app.message(Msg::Message(message_row::MessageMsg::Typed(message_row::MessageFrom::Agent)), cx);
+        });
+        assert!(shows(hint), "no hint for a harness's own command");
+        show("b");
+        assert!(!shows(hint), "a's hint stood over b's draft");
+        show("a");
+        assert!(shows(hint), "a's draft back, its hint not");
+        ask(&window, |app, cx| app.say("Copied.".into(), false, cx));
+        assert!(shows("Copied.") && !shows(hint), "what was said for a moment is said over the hint");
+        ask(&window, |app, cx| {
+            app.toast = None;
+            cx.invalidate();
+        });
+        assert!(shows(hint), "the hint went for good with other words said");
+        window.close();
+    }
+
+    /// What the status line says of the connection is so while it is: a refresh that
+    /// failed as the network went says why, and the next that succeeds takes it away (it
+    /// stayed, the app back and working, until another tree was shown: Ben, 2026-12-08).
+    /// In a window too narrow for both sides (a vertical third) too, where it said nothing.
+    #[test]
+    fn the_status_line_says_the_connections_trouble_only_while_it_lasts() {
+        let _lint = olo_kit::lint::Lint::new();
+        for width in [1060.0, 420.0] {
+            the_status_line_at(width);
+        }
+    }
+
+    fn the_status_line_at(width: f32) {
+        let host = HostEntry {
+            id: "box".into(),
+            label: "build-box".into(),
+            address: "ben@build-box".into(),
+            ssh_key_op_ref: None,
+            ssh_auth: crate::config::SshAuth::Auto,
+            socket_path: None,
+            admin_address: None,
+            setup_mode: None,
+            ssh_keys: true,
+        };
+        let config = ClientConfig { hosts: vec![host], active_host_id: Some("box".into()), ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", width, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        // (A connection the app has: never called here, its answers are the test's.)
+        let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default() });
+        let from = Arc::downgrade(&conn);
+        let shows = |window: &WindowHandle<ArmadaApp>, words: &str| {
+            ask(window, |_, _| ());
+            olo_kit::lint::nodes(window).into_iter().any(|n| n.name.as_deref() == Some(words))
+        };
+        let (got, failed, quiet) = (from.clone(), from.clone(), from.clone());
+        ask(&window, move |app, cx| {
+            // (The window's own connection to build-box, asked for as it opened, is let go:
+            // its answer, whenever it comes, is of an older asking and dropped. It raced the
+            // test: once build-box stopped resolving at once, it ended first, "Not
+            // connected", and the line said nothing of the refresh.)
+            app.connect_generation += 1;
+            app.connecting = false;
+            app.connection_error = None;
+            app.conn = Some(conn);
+            app.message(Msg::Refreshed(failed, Err("QUIC read: connection lost".into())), cx);
+        });
+        assert!(
+            shows(&window, "Lost the connection to build-box"),
+            "a refresh that failed says why, in a person's words, {width} wide: {:?}",
+            olo_kit::lint::nodes(&window).into_iter().filter_map(|n| n.name).filter(|n| n.contains("build-box") || n.contains("onnect")).collect::<Vec<_>>()
+        );
+        assert!(!shows(&window, "QUIC read: connection lost"), "the transport's words on the line");
+        ask(&window, move |app, cx| app.message(Msg::Refreshed(got, Ok(Box::default())), cx));
+        assert!(!shows(&window, "Lost the connection to build-box"), "the next refresh succeeded: the host is back, and the line says nothing of it");
+        ask(&window, move |app, cx| app.message(Msg::Refreshed(quiet, Err("Resource temporarily unavailable (os error 11)".into())), cx));
+        assert!(shows(&window, "build-box didn’t answer"), "{width} wide");
+
+        // An action the host doesn't answer: the line says it waits after a second, then
+        // what met it, in a person's words, never the transport's in red; gone once the
+        // host answers again. (It said "Resource temporarily unavailable (os error 11)" in
+        // red after thirty silent seconds, and kept it after the host was back.)
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-armada-status-test-{}-{}", std::process::id(), width as u32));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let silent = std::os::unix::net::UnixListener::bind(dir.join("d.sock")).unwrap();
+        let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let quiet_host = Arc::new(ArmadaConn::LocalUnix { sock_path: dir.join("d.sock"), user, next_id: Default::default() });
+        let (back, answered) = (Arc::downgrade(&quiet_host), Arc::downgrade(&quiet_host));
+        ask(&window, move |app, cx| {
+            app.conn = Some(quiet_host);
+            app.message(Msg::Refreshed(back, Ok(Box::default())), cx);
+            app.run_daemon_action(Request::TreeList, "Done.", cx);
+        });
+        assert!(!shows(&window, "build-box didn’t answer"), "{width} wide");
+        let comes = |words: &str| {
+            let until = std::time::Instant::now() + WAIT;
+            while std::time::Instant::now() < until {
+                if shows(&window, words) {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            false
+        };
+        assert!(comes("Waiting for build-box…"), "{width} wide");
+        // (The host goes without answering: its connection is reset.)
+        drop(silent);
+        assert!(comes("Lost the connection to build-box"), "{width} wide");
+        assert!(!shows(&window, "Waiting for build-box…"), "still waiting, after the answer failed");
+        assert!(!olo_kit::lint::nodes(&window).into_iter().filter_map(|n| n.name).any(|n| n.contains("os error") || n.contains("reset by peer")), "the transport's words on the line, {width} wide");
+        ask(&window, move |app, cx| app.message(Msg::Refreshed(answered, Ok(Box::default())), cx));
+        assert!(!shows(&window, "Lost the connection to build-box"), "the host answered again, and the line still says it went");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        // Connecting again: the line says so, not the last count and version.
+        let status: DaemonStatus = serde_json::from_value(serde_json::json!({
+            "version": "0.1.0", "protocol_version": 1, "pid": 1, "user": "olo-agent-armada", "home": "/home/olo-agent-armada",
+            "uptime_secs": 1, "trees": 1, "live_agents": 5, "connected_users": 1
+        }))
+        .unwrap();
+        ask(&window, move |app, cx| {
+            app.status = Some(status);
+            app.connecting = true;
+            app.reconnect_try = 2;
+            cx.invalidate();
+        });
+        assert!(shows(&window, "Connecting to build-box again…"), "{width} wide");
+        assert!(!shows(&window, "olo-agent-armada · 5 live · v0.1.0"), "the last count and version, while connecting again");
+        window.close();
+    }
+
+    /// A host for one agent, `a` of tree `t`, as the daemon answers the requests a window
+    /// sends about its Keep It Going (each line of each connection, in turn): every request
+    /// it is asked, as asked.
+    fn keep_going_host(sock: &std::path::Path) -> mpsc::Receiver<Request> {
+        use std::io::{BufRead, Write};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let listener = std::os::unix::net::UnixListener::bind(sock).unwrap();
+        let (tx, asked) = mpsc::channel();
+        let on = Arc::new(AtomicBool::new(false));
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let (tx, on) = (tx.clone(), on.clone());
+                std::thread::spawn(move || {
+                    let mut out = stream.try_clone().unwrap();
+                    for line in std::io::BufReader::new(stream).lines() {
+                        let Ok(env) = line.map_err(|e| e.to_string()).and_then(|l| serde_json::from_str::<olo_armada_proto::RpcEnvelope>(&l).map_err(|e| e.to_string())) else { return };
+                        if let Request::AgentSetAssist { keep_going: Some(v), .. } = &env.request {
+                            on.store(*v, Ordering::SeqCst);
+                        }
+                        let data = match &env.request {
+                            Request::InboxList { .. } => ResponseData::Inbox(Vec::new()),
+                            Request::AgentSetAssist { .. } | Request::AgentSetAdvanced { .. } => {
+                                let mut view = agent("a", AgentState::Idle);
+                                view.keep_going = on.load(Ordering::SeqCst);
+                                ResponseData::Agent(view)
+                            }
+                            _ => ResponseData::Ok,
+                        };
+                        let _ = tx.send(env.request);
+                        let reply = olo_armada_proto::RpcReply::ok(env.id, data);
+                        if out.write_all(format!("{}\n", serde_json::to_string(&reply).unwrap()).as_bytes()).is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        asked
+    }
+
+    /// A press on `window`'s check box named `name`, on its mark; whether it was checked.
+    fn press_box<V: View>(window: &WindowHandle<V>, name: &str) -> Option<bool> {
+        ask(window, |_, _| ());
+        let nodes = olo_kit::lint::nodes(window);
+        let Some(mark) = nodes.iter().find(|n| n.role == "CheckBox" && n.name.as_deref() == Some(name)) else {
+            panic!("no box “{name}”: {:?}", nodes.iter().filter(|n| n.role == "CheckBox").filter_map(|n| n.name.clone()).collect::<Vec<_>>())
+        };
+        let at = point(px(mark.x + mark.height / 2.0), px(mark.y + mark.height / 2.0));
+        ask(window, move |_, cx| cx.headless_move(at, None, Default::default())).recv_timeout(WAIT).expect("the display thread takes the move");
+        ask(window, move |_, cx| cx.headless_button(at, MouseButton::Left, true)).recv_timeout(WAIT).expect("the display thread takes the press");
+        ask(window, move |_, cx| cx.headless_button(at, MouseButton::Left, false)).recv_timeout(WAIT).expect("the display thread takes the release");
+        mark.checked
+    }
+
+    /// Whether `window`'s check box named `name` comes to read `checked`, in time.
+    fn box_reads<V: View>(window: &WindowHandle<V>, name: &str, checked: bool) -> bool {
+        let until = std::time::Instant::now() + WAIT;
+        while std::time::Instant::now() < until {
+            ask(window, |_, _| ());
+            if olo_kit::lint::nodes(window).iter().any(|n| n.role == "CheckBox" && n.name.as_deref() == Some(name) && n.checked == Some(checked)) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        false
+    }
+
+    /// The Advanced… window of `shown`, on a host (`keep_going_host`'s) whose Token Pool and
+    /// programs are `pool` and `providers`, open once the host has answered what it asks as
+    /// it opens; and the folder the host's socket is in, to remove.
+    fn advanced_of(shown: AgentView, pool: PoolStatus, providers: Vec<ProviderConfigInfo>) -> (WindowHandle<ArmadaApp>, WindowHandle<advanced::AdvancedWindow>, std::path::PathBuf) {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-armada-advanced-test-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock = dir.join("d.sock");
+        let asked = keep_going_host(&sock);
+        // (Its requests are answered whether or not they are read.)
+        std::thread::spawn(move || while asked.recv().is_ok() {});
+        let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() });
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        let advanced = ask(&window, move |app, cx| {
+            app.conn = Some(conn);
+            app.selected_agent = Some(shown.handle.clone());
+            app.agents = vec![shown];
+            app.pool = pool;
+            app.providers = providers;
+            app.open_advanced(cx);
+            cx.invalidate();
+            app.advanced_windows.values().next().cloned().expect("its Advanced window opened")
+        });
+        let until = std::time::Instant::now() + WAIT;
+        while !named_node(&advanced, "Button", "Add Reminder…").is_some_and(|b| b.enabled) {
+            assert!(std::time::Instant::now() < until, "Add Reminder… never enabled");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        (window, advanced, dir)
+    }
+
+    /// `window`'s node of `role` named `name`, as it is drawn now.
+    fn named_node<V: View>(window: &WindowHandle<V>, role: &str, name: &str) -> Option<olo_kit_base::commands::UiNode> {
+        ask(window, |_, _| ());
+        olo_kit::lint::nodes(window).into_iter().find(|n| n.role == role && n.name.as_deref() == Some(name))
+    }
+
+    /// A new reminder's words, typed, enable Save Reminder with nothing else happening: the
+    /// pane was drawn again only for something else, and the button stayed greyed for up to
+    /// six seconds after the words were in, a press then saving nothing (the lead's live
+    /// run, 2026-12-08).
+    #[test]
+    fn a_new_reminders_words_enable_save_reminder_at_once() {
+        let _lint = olo_kit::lint::Lint::new();
+        let (_window, advanced, dir) = advanced_of(agent("a", AgentState::Idle), PoolStatus::default(), Vec::new());
+        ask(&advanced, |w, cx| w.message(advanced::AdvancedMsg::Add, cx));
+        assert!(named_node(&advanced, "Button", "Save Reminder").is_some_and(|b| !b.enabled), "Save Reminder enabled with no words");
+        ask(&advanced, |w, cx| w.editor.update(cx, |f, cx| olo_kit::TextInput::insert_text(f, "Run the gate before each commit.", cx)));
+        assert!(named_node(&advanced, "Button", "Save Reminder").is_some_and(|b| b.enabled), "Save Reminder still greyed with words in");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// What the Advanced window said of a host that didn't answer goes once the host tells
+    /// news: of the agent, its reminders, or the pool. (It stayed in red after the host had
+    /// taken the request and told the agent's new setting, until the window's next request:
+    /// the lead's live run, 2026-12-08.)
+    #[test]
+    fn the_advanced_windows_unanswered_words_go_with_the_hosts_news() {
+        let _lint = olo_kit::lint::Lint::new();
+        let shown = agent("a", AgentState::Idle);
+        let (_window, advanced, dir) = advanced_of(shown.clone(), PoolStatus::default(), Vec::new());
+        let says = |words: &str| {
+            ask(&advanced, |_, _| ());
+            olo_kit::lint::nodes(&advanced).into_iter().filter_map(|n| n.name).any(|n| n == words)
+        };
+        let news: [(&str, advanced::AdvancedMsg); 3] = [
+            ("the agent", advanced::AdvancedMsg::Agent(Box::new(AgentView { keep_going: true, updated_at: shown.updated_at + 1, ..shown.clone() }))),
+            ("the pool", advanced::AdvancedMsg::PoolChanged(Box::new((PoolStatus::default(), Vec::new())))),
+            // (Last: it reads the reminders again, and that answer would clear what the next
+            // round says before it is looked at.)
+            ("its reminders", advanced::AdvancedMsg::RemindersChanged),
+        ];
+        for (what, told) in news {
+            // (As its worker tells it of a request the host never answered.)
+            let unanswered = advanced::Failure::Unanswered("Resource temporarily unavailable (os error 11)".into());
+            ask(&advanced, move |w, cx| w.message(advanced::AdvancedMsg::Answered(advanced::Asked::KeepGoing, Err(unanswered)), cx));
+            assert!(says("this host didn’t answer"), "the unanswered request unsaid, before news of {what}");
+            ask(&advanced, move |w, cx| w.message(told, cx));
+            assert!(!says("this host didn’t answer"), "still said after the host told news of {what}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// At Next Start says what the agent's next start does with Use Token Pool on, as the
+    /// host's pool stands, and follows it: no pool running, its program signing in on its
+    /// own, no account turned on for it, then served. (It said the agent's requests went
+    /// through the pool on a host where none ran: the lead's live run, 2026-12-08.)
+    #[test]
+    fn at_next_start_says_what_the_pool_does_for_the_next_start() {
+        let _lint = olo_kit::lint::Lint::new();
+        use olo_armada_proto::PoolAccountInfo;
+        let mut shown = agent("a", AgentState::Idle);
+        shown.allow_token_pool = true;
+        let claude = |pooled: bool| -> ProviderConfigInfo {
+            serde_json::from_value(
+                serde_json::json!({ "cli": CliKind::Claude, "display_name": "Claude Code", "supports_pool": true, "use_token_pool": pooled, "cli_available": true, "direct_signed_in": true }),
+            )
+            .unwrap()
+        };
+        let account = |enabled: bool| -> PoolAccountInfo {
+            serde_json::from_value(
+                serde_json::json!({ "id": "c1", "provider": "claude", "label": "Work", "enabled": enabled, "priority": 0, "status": "healthy", "requests_hour": 0, "tokens_today": 0 }),
+            )
+            .unwrap()
+        };
+        let pool = |accounts: Vec<PoolAccountInfo>| PoolStatus { running: true, accounts, ..Default::default() };
+        // (Told as the daemon tells a change, newer than what the test's host answers its
+        // questions with: an agent whose box is off.)
+        let mut on = shown.clone();
+        on.updated_at += 1;
+        let (_window, advanced, dir) = advanced_of(shown, PoolStatus::default(), vec![claude(true)]);
+        ask(&advanced, move |w, cx| {
+            w.message(advanced::AdvancedMsg::Agent(Box::new(on)), cx);
+            w.message(advanced::AdvancedMsg::Choose(2), cx);
+        });
+        let says = |words: &str| {
+            ask(&advanced, |_, _| ());
+            olo_kit::lint::nodes(&advanced).into_iter().filter_map(|n| n.name).any(|n| n == words)
+        };
+        assert!(
+            says("The Token Pool on this host isn’t running: a starts with its own sign-in."),
+            "no pool runs: {:?}",
+            olo_kit::lint::nodes(&advanced).into_iter().filter_map(|n| n.name).collect::<Vec<_>>()
+        );
+        for (told, words) in [
+            ((pool(vec![account(true)]), vec![claude(false)]), "The Token Pool on this host is off for Claude Code (Providers): a starts with its own sign-in."),
+            ((pool(vec![account(false)]), vec![claude(true)]), "Its requests go to this host’s Token Pool, which has no Claude account turned on: they fail until it has one."),
+            ((pool(vec![account(true)]), vec![claude(true)]), "Its requests go through this host’s Token Pool and its accounts."),
+        ] {
+            ask(&advanced, move |w, cx| w.message(advanced::AdvancedMsg::PoolChanged(Box::new(told)), cx));
+            assert!(says(words), "{words}: {:?}", olo_kit::lint::nodes(&advanced).into_iter().filter_map(|n| n.name).filter(|n| n.contains("Pool")).collect::<Vec<_>>());
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Keep It Going is one setting, turned on and off in its pane of the Advanced window,
+    /// by the box above the terminal (and Agent ▸ Keep It Going, the same message): each
+    /// sends the daemon the same request, the one that sets it alone (no words riding
+    /// along to wipe the agent's own, no other box's setting), and each follows what the
+    /// daemon then says of the agent.
+    #[test]
+    fn keep_it_going_is_one_setting_in_its_pane_and_above_the_terminal() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-armada-keep-going-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock = dir.join("d.sock");
+        let asked = keep_going_host(&sock);
+        let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() });
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        let advanced = ask(&window, move |app, cx| {
+            app.conn = Some(conn);
+            app.agents = vec![agent("a", AgentState::Idle)];
+            app.selected_agent = Some("a".into());
+            app.open_advanced(cx);
+            cx.invalidate();
+            app.advanced_windows.values().next().cloned().expect("its Advanced window opened")
+        });
+        ask(&advanced, |w, cx| w.message(advanced::AdvancedMsg::Choose(1), cx));
+        let set = |on: bool| serde_json::json!({ "method": "agent_set_assist", "params": { "tree_id": "t", "handle": "a", "auto_approve": null, "keep_going": on, "full_permissions": null, "allow_sudo": null, "keep_going_message": null } });
+        let next_set = || loop {
+            let request = asked.recv_timeout(WAIT).expect("the host is asked to set it");
+            if matches!(request, Request::AgentSetAssist { .. }) {
+                break serde_json::to_value(&request).unwrap();
+            }
+        };
+        let pane = "Keep a going when it stops with work left";
+        let head = "Keep It Going";
+
+        assert_eq!(press_box(&advanced, pane), Some(false), "the pane's box read the agent's setting");
+        assert_eq!(next_set(), set(true), "the pane's box sent another request than the head's");
+        assert!(box_reads(&advanced, pane, true), "the pane's box didn't follow the daemon's answer");
+        // (What the daemon says to every app once it is set.)
+        let mut on = agent("a", AgentState::Idle);
+        (on.keep_going, on.updated_at) = (true, 1);
+        ask(&window, move |app, cx| app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(on))), cx));
+        assert!(box_reads(&window, head, true), "the head's box didn't follow the pane's");
+
+        assert_eq!(press_box(&window, head), Some(true));
+        assert_eq!(next_set(), set(false), "the head's box sent another request");
+        let mut off = agent("a", AgentState::Idle);
+        (off.keep_going, off.updated_at) = (false, 2);
+        ask(&window, move |app, cx| app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(off))), cx));
+        assert!(box_reads(&advanced, pane, false), "the pane's box didn't follow the head's");
+        advanced.close();
+        window.close();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

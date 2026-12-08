@@ -24,7 +24,7 @@ const EFFORTS: [(Effort, &str); 5] = [(Effort::Low, "Low"), (Effort::Medium, "Me
 /// A harness's models to choose from: its own default (whatever the CLI on the host is set
 /// to: the app doesn't claim to know which), the ids it is known to take, and a field for
 /// any other.
-fn model_presets(cli: CliKind) -> &'static [(&'static str, Option<&'static str>)] {
+pub(crate) fn model_presets(cli: CliKind) -> &'static [(&'static str, Option<&'static str>)] {
     match cli {
         CliKind::Claude => &[
             ("The CLI’s default", None),
@@ -90,7 +90,7 @@ impl LaunchLeadDialog {
         let tree_id = cx.new_view(|_| TextField::new().name("Tree ID").hint("A short name for the project, e.g. website").with_text(default_tree));
         let handle = cx.new_view(|_| TextField::new().name("Lead Handle").hint("lead").with_text("lead"));
         let cwd = cx.new_view(|_| TextField::new().name("Working Directory").hint("A folder on the host").with_text(default_cwd));
-        let model = cx.new_view(|_| TextField::new().name("Custom Model").hint("Enter model id…"));
+        let model = cx.new_view(|_| TextField::new().name("Custom Model").hint("As its harness names it"));
 
         for f in [&tree_id, &handle, &cwd, &model] {
             cx.subscribe(f, |this, ev: &TextFieldEvent, cx| match ev {

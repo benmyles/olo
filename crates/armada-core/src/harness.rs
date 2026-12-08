@@ -38,6 +38,12 @@ pub fn build_spawn_argv(manifest: &AgentManifest, resume_id: Option<&str>) -> Ve
     build_spawn_argv_with_fresh(manifest, resume_id, None)
 }
 
+/// The model a launch names: none when its manifest's is blank (one kept from before
+/// blank was taken as none reached the harness as `--model ""`).
+fn given_model(manifest: &AgentManifest) -> Option<&str> {
+    manifest.model.as_deref().map(str::trim).filter(|m| !m.is_empty())
+}
+
 /// Build the launch command argv for an agent manifest, optionally assigning a
 /// daemon-chosen `fresh_session_id` (for Claude `--session-id`) when starting fresh.
 pub fn build_spawn_argv_with_fresh(manifest: &AgentManifest, resume_id: Option<&str>, fresh_session_id: Option<&str>) -> Vec<String> {
@@ -48,8 +54,8 @@ pub fn build_spawn_argv_with_fresh(manifest: &AgentManifest, resume_id: Option<&
             if manifest.policy.full_permissions {
                 argv.push("--dangerously-skip-permissions".into());
             }
-            if let Some(ref m) = manifest.model {
-                argv.extend(["--model".into(), m.clone()]);
+            if let Some(m) = given_model(manifest) {
+                argv.extend(["--model".into(), m.to_owned()]);
             }
             if let Some(eff) = manifest.effort {
                 argv.extend(["--effort".into(), eff.as_str().to_owned()]);
@@ -74,8 +80,8 @@ pub fn build_spawn_argv_with_fresh(manifest: &AgentManifest, resume_id: Option<&
             } else if let Some(ref sb) = manifest.policy.sandbox {
                 argv.extend(["-s".into(), sb.clone()]);
             }
-            if let Some(ref m) = manifest.model {
-                argv.extend(["-m".into(), m.clone()]);
+            if let Some(m) = given_model(manifest) {
+                argv.extend(["-m".into(), m.to_owned()]);
             }
             if let Some(eff) = manifest.effort {
                 argv.extend(["-c".into(), format!("model_reasoning_effort=\"{}\"", eff.as_str())]);
@@ -90,8 +96,8 @@ pub fn build_spawn_argv_with_fresh(manifest: &AgentManifest, resume_id: Option<&
             if let Some(id) = resume_id {
                 argv.extend(["--resume".into(), id.to_owned()]);
             }
-            if let Some(ref m) = manifest.model {
-                argv.extend(["--model".into(), m.clone()]);
+            if let Some(m) = given_model(manifest) {
+                argv.extend(["--model".into(), m.to_owned()]);
             }
             if let Some(eff) = manifest.effort {
                 argv.extend(["--effort".into(), eff.as_str().to_owned()]);
@@ -106,8 +112,8 @@ pub fn build_spawn_argv_with_fresh(manifest: &AgentManifest, resume_id: Option<&
             if let Some(id) = resume_id {
                 argv.extend(["--session-id".into(), id.to_owned()]);
             }
-            if let Some(ref m) = manifest.model {
-                argv.extend(["--model".into(), m.clone()]);
+            if let Some(m) = given_model(manifest) {
+                argv.extend(["--model".into(), m.to_owned()]);
             }
             if let Some(eff) = manifest.effort {
                 argv.extend(["--thinking".into(), eff.as_str().to_owned()]);
@@ -634,18 +640,44 @@ pub fn named_key_bytes(key: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// Among how many of a screen's last lines with words a harness's line that it compacted
+/// is looked for: Claude Code's "∷ Conversation compacted" stands twelve rows up once its
+/// prompt is drawn again, and seventeen once it has answered the next message (the lead's
+/// live run, 2026-12-08). Lines, not rows: Codex 0.174 leaves its history at the top and
+/// blank rows down to its prompt, and its "• Context compacted · 0s" stood 27 rows up, the
+/// ninth line with words (2026-12-08, against `tools/dev/mock-openai`).
+const COMPACTED_LINES: usize = 20;
+
+/// Whether a harness's own line that it compacted stands among `text`'s last
+/// [`COMPACTED_LINES`] lines with words. Strictly its status lines, never prose: Claude
+/// Code's prose begins "●", never one of these marks; Codex's begins "•" as its status
+/// does, so its "Context compacted" counts only ending there or followed by "·" (its
+/// "• Context compacted · 0s"), never an answer that begins with those words. (For a
+/// harness that doesn't report it itself: Claude Code's hook does, `hooks.rs`. Claude
+/// Code 2.1.339 writes "∷ Conversation compacted (ctrl+o to see the summary)", and
+/// "⎿  Compacted (ctrl+o …)" under the `/compact` that asked: neither was read, so its
+/// reminders were never given again, 2026-12-08.)
+fn shows_compaction(text: &str) -> bool {
+    text.lines().rev().filter(|l| !l.trim().is_empty()).take(COMPACTED_LINES).any(|l| {
+        let raw = l.trim();
+        let t = raw.trim_start_matches(['✻', '✓', '•', 'ℹ', '⚡', '∷', ' ']).to_ascii_lowercase();
+        t.starts_with("conversation compacted")
+            || t.strip_prefix("context compacted").is_some_and(|rest| rest.trim_start().is_empty() || rest.trim_start().starts_with('·'))
+            || t.starts_with("auto-compacted")
+            || t.starts_with("compacted conversation")
+            || t.starts_with("[compacted")
+            || (raw.starts_with('⎿') && raw.trim_start_matches(['⎿', ' ']).to_ascii_lowercase().starts_with("compacted (ctrl+o"))
+    })
+}
+
 /// Classify live terminal screen text into a rich typed [`AgentState`], plus whether
 /// a harness compaction status line was just observed on screen.
 pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState) -> (AgentState, bool) {
     let all_lines: Vec<&str> = screen_text.lines().collect();
     let tail_start = all_lines.len().saturating_sub(10);
-    let tail_lines = &all_lines[tail_start..];
 
-    // Compaction detection strictly scoped to harness status lines (never matches prose!).
-    let compacted = tail_lines.iter().any(|l| {
-        let t = l.trim().trim_start_matches(['✻', '✓', '•', 'ℹ', '⚡', ' ']).to_ascii_lowercase();
-        t.starts_with("conversation compacted") || t.starts_with("context compacted") || t.starts_with("auto-compacted") || t.starts_with("compacted conversation") || t.starts_with("[compacted")
-    });
+    // (A harness's own line that it compacted, never prose.)
+    let compacted = shows_compaction(screen_text);
 
     // Error states strictly scoped to harness error/status lines (bottom 10 lines or explicit error prefixes)
     // so builder output or log greps 25 rows up NEVER trip false Quota/Capacity/Auth states!
@@ -811,7 +843,14 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
                 // (Its answers as it shows them; where it shows none that can be read, it
                 // says so, and where to answer: never answers made up for it.)
                 let options = extract_numbered_options(screen_text);
-                let prompt = if options.is_empty() { format!("{} is asking something with no answers to choose from: a person answers in its terminal; an agent reads its screen with `oa read TREE HANDLE` and answers with `oa answer`", agent_kind.name()) } else { tail_summary(screen_text, 8) };
+                let prompt = if options.is_empty() {
+                    format!(
+                        "{} is asking something with no answers to choose from: a person answers in its terminal; an agent reads its screen with `oa read TREE HANDLE` and answers with `oa answer`",
+                        agent_kind.name()
+                    )
+                } else {
+                    tail_summary(screen_text, 8)
+                };
                 (AgentState::WaitingQuestion(QuestionBox { question_id: qid, prompt, options, queued: false, raised_at: now_ms(), dialog: None }), compacted)
             }
             // (A harness starting is at its prompt once its prompt is seen: nothing drawn
@@ -1320,6 +1359,20 @@ mod tests {
         let pi_lin = import_session(CliKind::Pi, &src_home, &dst_home, "pi-sess-42", src_cwd, dst_cwd).unwrap();
         assert_eq!(pi_lin.step_count, 2);
 
+        // A blank model is none: no harness is given `--model ""` (a manifest kept from
+        // before blank was taken as none), and one named is given as named.
+        for cli in [CliKind::Claude, CliKind::Codex, CliKind::Antigravity, CliKind::Pi] {
+            let mut m = AgentManifest::minimal("t1", "lead", cli, dst_cwd);
+            for blank in ["", "  "] {
+                m.model = Some(blank.into());
+                let argv = build_spawn_argv(&m, None);
+                assert!(!argv.iter().any(|a| a == "--model" || a == "-m"), "{cli:?} given a blank model: {argv:?}");
+            }
+            m.model = Some("opus".into());
+            let argv = build_spawn_argv(&m, None);
+            assert!(argv.windows(2).any(|w| (w[0] == "--model" || w[0] == "-m") && w[1] == "opus"), "{cli:?}: {argv:?}");
+        }
+
         // Full-permissions launch flags verified across all 4 harnesses.
         for (cli, expected_flag) in [
             (CliKind::Claude, "--dangerously-skip-permissions"),
@@ -1406,6 +1459,20 @@ mod tests {
         assert_eq!((again.approval_id.as_str(), again.summary.as_str()), (asked.approval_id.as_str(), asked.summary.as_str()));
     }
 
+    /// Codex 0.174's screen once it has compacted (`/compact`: "• Context compacted · 0s",
+    /// its prompt below), as the real Codex drew it against `tools/dev/mock-openai`: read as
+    /// a compaction, at its prompt. Codex has no report of its own to say so.
+    #[test]
+    fn codexs_compacted_screen_is_read_at_its_prompt() {
+        let screen = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../agent-screen/tests/fixtures/codex-0.174.0-after-compact.txt")).unwrap();
+        let (state, compacted) = classify_screen(CliKind::Codex, &screen, &AgentState::Idle);
+        assert!(compacted && matches!(state, AgentState::Idle), "{state:?}, compacted {compacted}");
+        // (Its answers begin "•" as that line does: one beginning with the same words is
+        // prose, and gives the reminders nothing.)
+        let answer = screen.replace("• Context compacted · 0s", "• Context compacted into one summary file, as you asked.");
+        assert!(!classify_screen(CliKind::Codex, &answer, &AgentState::Idle).1, "an answer read as a compaction");
+    }
+
     /// A folder's trust stands as one box while its choices do, when a shorter terminal
     /// (the app's banner for it takes rows) shows only its foot; and a person's answer
     /// finds the mark by its choices there. Read as "a question" without its head, it went
@@ -1423,10 +1490,7 @@ mod tests {
         // (Cut just below its folder, its repository still shown: still the box that named it.)
         let below_folder = lines[5..].join("\n");
         let (less, _) = classify_screen(CliKind::Claude, &below_folder, &first);
-        assert!(
-            matches!(less, AgentState::WaitingApproval(ref b) if b.approval_id == asked.approval_id && b.command.as_deref() == Some("/var/tmp/olo-armada-lead/never-seen-OXx1bS")),
-            "{less:?}"
-        );
+        assert!(matches!(less, AgentState::WaitingApproval(ref b) if b.approval_id == asked.approval_id && b.command.as_deref() == Some("/var/tmp/olo-armada-lead/never-seen-OXx1bS")), "{less:?}");
         assert_eq!(choices_shown(asked, &foot.replace("❯ No, exit", "  No, exit").replace("   Yes, I trust", " ❯ Yes, I trust")), Some(1));
         // (Drawn again in a terminal shorter than it, a frame with its yes's row missing, as
         // Claude Code left one under the app's banner: the same box still. As a nameless
@@ -1471,15 +1535,18 @@ mod tests {
     /// in part is said to be, in the reader's own word, which travels with the box.
     #[test]
     fn a_box_says_what_its_reader_couldnt_name_and_what_it_shows_in_part() {
-        let screen = |command: &str, second: &str| {
-            format!("✶ Running…\n\n Bash command\n\n   {command}\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. {second}\n   3. No\n\n Esc to cancel · Tab to amend\n")
-        };
+        let screen =
+            |command: &str, second: &str| format!("✶ Running…\n\n Bash command\n\n   {command}\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. {second}\n   3. No\n\n Esc to cancel · Tab to amend\n");
         let (state, _) = classify_screen(CliKind::Claude, &screen("cargo test\n   Run the tests", "Open it in the editor first"), &AgentState::Working);
         let AgentState::WaitingApproval(asked) = state else { panic!("not a box: {state:?}") };
         let other = asked.choices.iter().find(|c| c.label.starts_with("Open")).expect("its own choice");
         assert!(other.changes_mode && !other.safe_once && !other.is_reject, "{other:?}");
         assert!(asked.shown_whole, "a call shown whole");
-        let (state, _) = classify_screen(CliKind::Claude, &screen("cargo test -p olo-armada-core -- --nocapture --test-threads 1 && cargo build -p olo-armada-core --rel…", "Yes, and don't ask again for cargo test commands in /home/a"), &AgentState::Working);
+        let (state, _) = classify_screen(
+            CliKind::Claude,
+            &screen("cargo test -p olo-armada-core -- --nocapture --test-threads 1 && cargo build -p olo-armada-core --rel…", "Yes, and don't ask again for cargo test commands in /home/a"),
+            &AgentState::Working,
+        );
         let AgentState::WaitingApproval(asked) = state else { panic!("not a box: {state:?}") };
         assert!(!asked.shown_whole, "a call cut short on the screen");
         let old: ApprovalBox = serde_json::from_value(serde_json::json!({ "approval_id": "a", "summary": "s", "choices": [], "raw_box": "", "raised_at": 0 })).unwrap();

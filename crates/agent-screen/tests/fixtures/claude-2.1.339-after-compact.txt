@@ -1,0 +1,44 @@
+ ▐▛███▛█   Claude Code v2.1.339
+▝▜██████▀  Haiku 5.5 · Claude Max
+▝▜██████▀  Haiku 5.5 · Claude Max
+ ▝▝   ▝▝   /home/someone/work
+
+
+❯ [Keep It Going]
+  If you have any remaining work please continue, otherwise stand by for further instructions.
+
+  Listed 1 directory (ctrl+o to expand)
+
+● I don't have any remaining work. This conversation has no earlier task in it, and the working
+  directory /home/someone/work is empty, so there's nothing to continue.
+
+  I'm standing by. Tell me what you'd like done next.
+
+✻ Cogitated for 3s · done 7:50 AM
+
+❯ [Keep It Going, in ben's words]
+  Go on with what is left, or answer with the one word DONE-KG.
+
+● DONE-KG
+ ▐▛███▛█   Claude Code v2.1.339
+▝▜██████▀  Haiku 5.5 · Claude Max
+ ▝▝   ▝▝   /home/someone/work
+
+
+∷ Conversation compacted (ctrl+o to see the summary)
+  Earlier messages are saved in ~/.claude/projects/-home-someone-work/0000000
+  0-0000-0000-0000-000000000000.jsonl
+
+
+● I can't run /clear myself, since it's a Claude Code built-in. Type /clear in the prompt to reset
+  the conversation.
+
+✻ Cooked for 1s · done 7:53 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+─────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

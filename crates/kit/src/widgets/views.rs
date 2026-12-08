@@ -213,7 +213,13 @@ impl IntoElement for StringView {
                 };
                 // (On the line of what it's beside, cut or not: a cut
                 // status beside a title sat half a point off it.)
+                // (Beside one, at a word too: Olo Agent Armada's facts on its head's one
+                // line read "session ne…".)
                 let r = match beside {
+                    Some(of) if words => {
+                        let centre = style::baseline_at(g, b.center().y, of) - px(size * style::CAP_HEIGHT / 2.0);
+                        style::label_fit_words(g, x, centre, align, text.clone(), size, font.clone(), ink, b.size.width)
+                    }
                     Some(of) => style::label_on_baseline_fit(g, x, style::baseline_at(g, b.center().y, of), align, text.clone(), size, font.clone(), ink, b.size.width),
                     None if words => style::label_fit_words(g, x, b.center().y, align, text.clone(), size, font.clone(), ink, b.size.width),
                     None => style::label_fit(g, x, b.center().y, align, text.clone(), size, font.clone(), ink, b.size.width),

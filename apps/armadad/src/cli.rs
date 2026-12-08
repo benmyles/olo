@@ -52,6 +52,10 @@ AGENTS:
   oa lead launch TREE --cli CLI --cwd DIR [--handle lead] [--model M] [--effort E]
                [--full-permissions] [--auto-approve] [--keep-going] [--allow-sudo]
   oa assist TREE HANDLE [--auto-approve on|off] [--keep-going on|off] [--full-permissions on|off] [--allow-sudo on|off]
+  oa assist TREE HANDLE [--message TEXT] [--model ID|default] [--token-pool on|off]
+                                                 Keep It Going's words (empty: the default) and, at its next
+                                                 start, its model and the Token Pool: never restarts it
+                                                 (the Token Pool turned on by a person alone)
   oa start TREE HANDLE                           Start or verified-resume an agent
   oa stop TREE HANDLE [--tree]                   Stop agent (never auto-prunes)
   oa prune TREE HANDLE                           Explicitly prune a stopped agent record
@@ -67,12 +71,22 @@ INBOX, MESSAGING & APPROVALS:
                                                  Durable event inbox (standing boxes FIRST + explicit ack cursor)
   oa send TREE [--tag TAG | HANDLE...] TEXT [--pin]
                                                  Send to one or tagged group with per-agent receipts
+                                                 (--pin: kept as a reminder too). A person's one line
+                                                 starting with “/” is given as the harness's own command
   oa tell TREE/HANDLE TEXT [--file PATH] [--reply-to SID] [--relayed-from PERSON]
                                                  A message by durable identity, marked as its sender's:
                                                  an agent's own, or a person's it passes on (--relayed-from,
                                                  agents only); from a person's shell, the person's
-  oa inbox TREE HANDLE [--pinned]                List agent durable inbox
-  oa inbox unpin TREE HANDLE ITEM_ID             Unpin an inbox item
+  oa inbox TREE HANDLE [--pinned]                List agent durable inbox (--pinned: its reminders)
+  oa inbox unpin TREE HANDLE ITEM_ID             Remove a reminder (as oa reminder rm)
+  oa reminder list TREE HANDLE                   An agent's reminders: given to it again, under the
+                                                 line of who set each, each time it compacts
+  oa reminder add TREE HANDLE TEXT|--file PATH [--now]
+                                                 Set one (--now: given at once too, as a message)
+  oa reminder edit TREE HANDLE ID TEXT|--file PATH
+                                                 Change its words (yours from then on)
+  oa reminder rm TREE HANDLE ID                  Remove one (a person's, by a person alone)
+  oa reminder give TREE HANDLE ID                Give it again now (once a box it waits on is answered)
   oa approve TREE HANDLE APPROVAL_ID CHOICE [--allow-mode-change] [--reason TEXT]
   oa answer TREE HANDLE QUESTION_ID TEXT         Answer standing or queued question
   oa slow-menu TREE HANDLE --keep-waiting|--switch-faster
@@ -506,6 +520,26 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
         Some("assist") => {
             let tree_id = a(1).ok_or("missing TREE")?.to_owned();
             let handle = a(2).ok_or("missing HANDLE")?.to_owned();
+            // (The settings that take effect without a restart, through the request the app's
+            // Advanced… window uses: `--message` alone with them.)
+            let (model, token_pool) = (flag_val(args, "--model"), flag_val(args, "--token-pool"));
+            let switches = ["--auto-approve", "--keep-going", "--full-permissions", "--allow-sudo"].iter().any(|f| args.iter().any(|x| x == f));
+            if model.is_some() || token_pool.is_some() || (!switches && flag_val(args, "--message").is_some()) {
+                if switches {
+                    return Err("give --model and --token-pool apart from --auto-approve, --keep-going, --full-permissions and --allow-sudo: one `oa assist` each".into());
+                }
+                let allow_token_pool = match token_pool.as_deref() {
+                    None => None,
+                    Some(v) => Some(parse_on_off(v).ok_or("--token-pool takes on or off")?),
+                };
+                return Ok(Request::AgentSetAdvanced {
+                    tree_id,
+                    handle,
+                    keep_going_message: flag_val(args, "--message"),
+                    model: model.map(|m| if m == "default" { String::new() } else { m }),
+                    allow_token_pool,
+                });
+            }
             Ok(Request::AgentSetAssist {
                 tree_id,
                 handle,
@@ -603,13 +637,61 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
             } else {
                 MessageEnvelope::Peer { sender_agent, sender_tree, sender_session_id, msg_id: new_id(), reply_to: flag_val(args, "--reply-to") }
             };
-            Ok(Request::Tell { target_tree: target_tree.to_owned(), target_handle: target_handle.to_owned(), target_session_id: flag_val(args, "--reply-to"), text, envelope, place: Some(OA_PLACE.into()) })
+            Ok(Request::Tell {
+                target_tree: target_tree.to_owned(),
+                target_handle: target_handle.to_owned(),
+                target_session_id: flag_val(args, "--reply-to"),
+                text,
+                envelope,
+                place: Some(OA_PLACE.into()),
+            })
         }
         Some("inbox") => {
             if a(1) == Some("unpin") {
                 Ok(Request::InboxUnpin { tree_id: a(2).ok_or("missing TREE")?.into(), handle: a(3).ok_or("missing HANDLE")?.into(), item_id: a(4).ok_or("missing ITEM_ID")?.into() })
             } else {
                 Ok(Request::InboxList { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into(), pinned_only: args.iter().any(|x| x == "--pinned") })
+            }
+        }
+        Some("reminder") => {
+            let (tree_id, handle) = (a(2).ok_or("missing TREE")?.to_owned(), a(3).ok_or("missing HANDLE")?.to_owned());
+            // (The words from `at` on: one TEXT or `--file PATH`, and `--now` where it's
+            // taken, in any order. "--now" before the words read as no words given.)
+            let words = |at: usize, now_taken: bool| -> Result<(String, bool), String> {
+                let (mut text, mut file, mut now) = (None, None, false);
+                let mut rest = args.iter().skip(at);
+                while let Some(word) = rest.next() {
+                    match word.as_str() {
+                        "--now" if now_taken => now = true,
+                        "--file" => file = Some(rest.next().filter(|p| !p.starts_with("--")).ok_or("--file needs a PATH")?.clone()),
+                        // (Words that begin so are taken for an option: in a file they're words.)
+                        w if w.starts_with("--") => {
+                            return Err(format!("`{w}` isn’t an option here ({}): give words that begin with “--” in a file, with --file PATH", if now_taken { "--file or --now" } else { "--file" }));
+                        }
+                        _ if text.is_some() => return Err("one TEXT: quote words with spaces in them".into()),
+                        _ => text = Some(word.clone()),
+                    }
+                }
+                let text = match (text, file) {
+                    (Some(text), None) => text,
+                    (None, Some(fp)) => std::fs::read_to_string(&fp).map_err(|e| format!("read {fp}: {e}"))?,
+                    (Some(_), Some(_)) => return Err("TEXT or --file, not both".into()),
+                    (None, None) => return Err("missing TEXT or --file".into()),
+                };
+                Ok((text, now))
+            };
+            let item_id = || a(4).map(str::to_owned).ok_or("missing ID");
+            // (Always one: TREE and HANDLE after it were asked for above.)
+            match a(1).unwrap_or_default() {
+                "list" => Ok(Request::InboxList { tree_id, handle, pinned_only: true }),
+                "add" => {
+                    let (text, give_now) = words(4, true)?;
+                    Ok(Request::ReminderAdd { tree_id, handle, text, give_now, place: Some(OA_PLACE.into()) })
+                }
+                "edit" => Ok(Request::ReminderEdit { tree_id, handle, item_id: item_id()?, text: words(5, false)?.0 }),
+                "rm" => Ok(Request::ReminderRemove { tree_id, handle, item_id: item_id()? }),
+                "give" => Ok(Request::ReminderGive { tree_id, handle, item_id: item_id()? }),
+                other => Err(format!("unknown `oa reminder {other}`: list, add, edit, rm or give")),
             }
         }
         Some("approve") => Ok(Request::Approve {
@@ -895,6 +977,16 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
     }
 }
 
+/// How long ago `at_ms` was, as a reminder's line says it.
+fn ago(at_ms: i64) -> String {
+    match now_ms().saturating_sub(at_ms).max(0) / 1000 {
+        s if s < 60 => "just now".to_owned(),
+        s if s < 3600 => format!("{} min ago", s / 60),
+        s if s < 86_400 => format!("{} h ago", s / 3600),
+        s => format!("{} d ago", s / 86_400),
+    }
+}
+
 fn flag_val(args: &[String], flag: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone())
 }
@@ -1003,12 +1095,22 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
         ResponseData::ReadOutput { text, .. } => println!("{text}"),
         ResponseData::Receipts(rs) => {
             for r in rs {
-                println!("{:<18} {:?} ({})", r.handle, r.status, r.msg_id);
+                println!("{:<18} {:?} ({}){}", r.handle, r.status, r.msg_id, if r.as_command { " given as its own command" } else { "" });
             }
         }
         ResponseData::Inbox(items) => {
             for it in items {
-                println!("{} {} {}", if it.pinned { "[PIN]" } else { "     " }, it.id, it.body);
+                println!("{} {} {}", if it.pinned { "[REMINDER]" } else { "          " }, it.id, it.body);
+                if it.pinned {
+                    let given = it.last_given_at.map_or_else(|| "never given again".to_owned(), |at| format!("last given {}", ago(at)));
+                    println!("           set by {} {} · {given}", olo_armada_proto::said_by(&it.envelope), ago(it.edited_at.unwrap_or(it.created_at)));
+                }
+            }
+        }
+        ResponseData::Reminder { item, given } => {
+            println!("reminder {} for {}: {}", item.id, item.agent_handle, item.body.lines().next().unwrap_or(""));
+            if let Some(r) = given {
+                println!("given: {:?}", r.status);
             }
         }
         ResponseData::Verb(v) => println!("supported={} applied={} — {}", v.supported, v.applied, v.message),
@@ -1387,6 +1489,35 @@ fn run_interactive_provider_login(cli: CliKind) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A reminder's words and `--now` are read in either order: "--now" before the words
+    /// was "missing TEXT", and a word it doesn't know, two TEXTs or a TEXT beside `--file`
+    /// are refused, not taken for some of them.
+    #[test]
+    fn a_reminders_words_and_now_come_in_either_order() {
+        let add = |rest: &[&str]| {
+            let args: Vec<String> = ["reminder", "add", "website", "b-1"].iter().chain(rest).map(|s| (*s).to_owned()).collect();
+            parse_request(&args)
+        };
+        for rest in [&["Keep the README current.", "--now"][..], &["--now", "Keep the README current."]] {
+            match add(rest) {
+                Ok(Request::ReminderAdd { text, give_now, .. }) => assert_eq!((text.as_str(), give_now), ("Keep the README current.", true), "{rest:?}"),
+                other => panic!("{rest:?}: {other:?}"),
+            }
+        }
+        match add(&["Keep the README current."]) {
+            Ok(Request::ReminderAdd { give_now, .. }) => assert!(!give_now),
+            other => panic!("{other:?}"),
+        }
+        for rest in [&["--now"][..], &["--nwo", "Keep it."], &["Keep", "it."], &["Keep it.", "--file", "/var/tmp/x"], &["--file"]] {
+            assert!(add(rest).is_err(), "{rest:?} was taken");
+        }
+        // (Words that begin "--" are refused, and the refusal says how they're given.)
+        let said = add(&["--words that begin so"]).expect_err("taken for words or an option");
+        assert!(said.contains("--file PATH"), "{said}");
+        let edit: Vec<String> = ["reminder", "edit", "website", "b-1", "item-1", "--now", "New words."].iter().map(|s| (*s).to_owned()).collect();
+        assert!(parse_request(&edit).is_err(), "an edit took --now, which it can't do");
+    }
 
     /// A share's time or fields that `oa` can't read are refused, not taken for none: "30min"
     /// was a share till revoked, its key signing on after the half hour, and "--fields ,"

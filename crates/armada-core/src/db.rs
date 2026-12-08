@@ -360,6 +360,11 @@ impl Db {
             keep_going: a.manifest.policy.keep_going,
             full_permissions: a.manifest.policy.full_permissions,
             allow_sudo: a.manifest.policy.allow_sudo,
+            keep_going_message: a.manifest.policy.keep_going_message.clone(),
+            keep_going_by: a.manifest.policy.keep_going_by.clone(),
+            allow_token_pool: a.manifest.policy.allow_token_pool,
+            // (Running with other settings for its next start than it started with.)
+            restart_pending: pid.is_some() && a.lineage.started_with.as_ref().is_some_and(|s| s.model != a.manifest.model || s.allow_token_pool != a.manifest.policy.allow_token_pool),
             updated_at: a.updated_at,
         }
     }
@@ -500,6 +505,8 @@ impl Db {
             created_at,
             delivered_at: being_typed.then_some(created_at),
             consumed_at: None,
+            last_given_at: None,
+            edited_at: None,
         };
         let c = self.conn.lock().unwrap();
         c.execute(
@@ -526,31 +533,13 @@ impl Db {
     pub fn list_undelivered_inbox(&self, tree_id: &str, handle: &str) -> Result<Vec<InboxItem>, DbError> {
         let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let mut stmt = c.prepare(
-            "SELECT id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at
+            "SELECT id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, last_given_at, edited_at
              FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 AND delivered_at IS NULL
              ORDER BY created_at ASC",
         )?;
         let rows = stmt
             .query_map(params![tree_id, handle], |r| {
-                let env_s: String = r.get(5)?;
-                let envelope = serde_json::from_str(&env_s).unwrap_or_else(|_| MessageEnvelope::Peer {
-                    sender_agent: "unknown".into(),
-                    sender_tree: tree_id.to_owned(),
-                    sender_session_id: String::new(),
-                    msg_id: String::new(),
-                    reply_to: None,
-                });
-                Ok(InboxItem {
-                    id: r.get(0)?,
-                    tree_id: r.get(1)?,
-                    agent_handle: r.get(2)?,
-                    pinned: r.get::<_, i64>(3)? != 0,
-                    body: r.get(4)?,
-                    envelope,
-                    created_at: r.get(6)?,
-                    delivered_at: r.get(7)?,
-                    consumed_at: r.get(8)?,
-                })
+                inbox_row(r, || MessageEnvelope::Peer { sender_agent: "unknown".into(), sender_tree: tree_id.to_owned(), sender_session_id: String::new(), msg_id: String::new(), reply_to: None })
             })?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
@@ -565,29 +554,14 @@ impl Db {
     pub fn list_inbox(&self, tree_id: &str, handle: &str, pinned_only: bool) -> Result<Vec<InboxItem>, DbError> {
         let c = self.conn.lock().unwrap();
         let sql = if pinned_only {
-            "SELECT id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at
+            "SELECT id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, last_given_at, edited_at
              FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 AND pinned = 1 ORDER BY created_at ASC"
         } else {
-            "SELECT id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at
+            "SELECT id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, last_given_at, edited_at
              FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 ORDER BY pinned DESC, created_at DESC LIMIT 200"
         };
         let mut stmt = c.prepare(sql)?;
-        let rows = stmt
-            .query_map(params![tree_id, handle], |r| {
-                let env_s: String = r.get(5)?;
-                Ok(InboxItem {
-                    id: r.get(0)?,
-                    tree_id: r.get(1)?,
-                    agent_handle: r.get(2)?,
-                    pinned: r.get::<_, i64>(3)? != 0,
-                    body: r.get(4)?,
-                    envelope: serde_json::from_str(&env_s).unwrap_or(MessageEnvelope::Relayed { original_person: "unknown".into(), via_agent: "unknown".into(), via_session_id: String::new() }),
-                    created_at: r.get(6)?,
-                    delivered_at: r.get(7)?,
-                    consumed_at: r.get(8)?,
-                })
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
+        let rows = stmt.query_map(params![tree_id, handle], |r| inbox_row(r, unknown_sender))?.collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
 
@@ -595,6 +569,40 @@ impl Db {
         let c = self.conn.lock().unwrap();
         let n = c.execute("UPDATE inbox SET pinned = 0 WHERE tree_id = ?1 AND agent_handle = ?2 AND id = ?3", params![tree_id, handle, item_id])?;
         Ok(n > 0)
+    }
+
+    /// Agent `handle`'s reminder `item_id` (a kept inbox item), if it has one by that id.
+    pub fn get_reminder(&self, tree_id: &str, handle: &str, item_id: &str) -> Result<Option<InboxItem>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        Ok(c.query_row(
+            "SELECT id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, last_given_at, edited_at
+             FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 AND id = ?3 AND pinned = 1",
+            params![tree_id, handle, item_id],
+            |r| inbox_row(r, unknown_sender),
+        )
+        .optional()?)
+    }
+
+    /// A reminder's words changed, by `envelope`'s sender, whose they are now (whether
+    /// there was one by that id).
+    pub fn edit_reminder(&self, tree_id: &str, handle: &str, item_id: &str, body: &str, envelope: &MessageEnvelope) -> Result<bool, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let env = serde_json::to_string(envelope)?;
+        let n = c.execute(
+            "UPDATE inbox SET body = ?4, envelope_json = ?5, edited_at = ?6 WHERE tree_id = ?1 AND agent_handle = ?2 AND id = ?3 AND pinned = 1",
+            params![tree_id, handle, item_id, body, env, now_ms()],
+        )?;
+        Ok(n > 0)
+    }
+
+    /// Reminders `ids` were given again now.
+    pub fn mark_reminders_given(&self, ids: &[String]) -> Result<(), DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let now = now_ms();
+        for id in ids {
+            c.execute("UPDATE inbox SET last_given_at = ?2 WHERE id = ?1", params![id, now])?;
+        }
+        Ok(())
     }
 
     fn count_pinned_inbox(&self, tree_id: &str, handle: &str) -> Result<usize, DbError> {
@@ -880,6 +888,14 @@ impl Db {
     }
 
     // ---- Audit Log ----
+
+    /// What the audit kept of each `action`, oldest first (as a person reading it has it).
+    #[cfg(test)]
+    pub fn audit_details(&self, action: &str) -> Vec<serde_json::Value> {
+        let c = self.conn.lock().unwrap();
+        let mut st = c.prepare("SELECT detail_json FROM audit_log WHERE action = ?1 ORDER BY rowid").unwrap();
+        st.query_map(params![action], |r| r.get::<_, String>(0)).unwrap().filter_map(|r| serde_json::from_str(&r.ok()?).ok()).collect()
+    }
 
     pub fn record_audit(&self, actor: Option<&UserIdentity>, action: &str, target: &str, detail: serde_json::Value) -> Result<(), DbError> {
         let c = self.conn.lock().unwrap();
@@ -1375,7 +1391,39 @@ fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
         );
         CREATE INDEX IF NOT EXISTS idx_vault_grants_lookup ON vault_grants(tree_id, grantee_handle, item_id);
         ",
-    )
+    )?;
+    // (Columns a table has gained since it was made: added to an older database, its rows
+    // read as none.)
+    for (table, column, kind) in [("inbox", "last_given_at", "INTEGER"), ("inbox", "edited_at", "INTEGER")] {
+        let has: bool = c.prepare(&format!("SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1"))?.exists(params![column])?;
+        if !has {
+            c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// An inbox row as read by every query of it (their columns in [`inbox_row`]'s order);
+/// `unreadable`, its sender where the row's can't be read.
+fn inbox_row(r: &rusqlite::Row<'_>, unreadable: impl FnOnce() -> MessageEnvelope) -> rusqlite::Result<InboxItem> {
+    let env_s: String = r.get(5)?;
+    Ok(InboxItem {
+        id: r.get(0)?,
+        tree_id: r.get(1)?,
+        agent_handle: r.get(2)?,
+        pinned: r.get::<_, i64>(3)? != 0,
+        body: r.get(4)?,
+        envelope: serde_json::from_str(&env_s).unwrap_or_else(|_| unreadable()),
+        created_at: r.get(6)?,
+        delivered_at: r.get(7)?,
+        consumed_at: r.get(8)?,
+        last_given_at: r.get(9)?,
+        edited_at: r.get(10)?,
+    })
+}
+
+fn unknown_sender() -> MessageEnvelope {
+    MessageEnvelope::Relayed { original_person: "unknown".into(), via_agent: "unknown".into(), via_session_id: String::new() }
 }
 
 #[cfg(test)]

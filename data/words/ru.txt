@@ -694,6 +694,9 @@ Add Place…
 Add RPM Fusion
 Добавить RPM Fusion
 
+Add Reminder…
+Добавить напоминание…
+
 Add Repository
 Добавить репозиторий
 
@@ -796,6 +799,9 @@ Adjust Size…
 Administrator Commands
 Команды администратора
 
+Advanced…
+Дополнительно…
+
 After BeOS: glossy, bright and friendly.
 В духе BeOS: блеск, яркие цвета и дружелюбный вид.
 
@@ -840,6 +846,9 @@ Against Cloudflare’s speed test servers: four connections each way, eight seco
 
 Agenda
 Расписание
+
+Agent
+Агент
 
 Agent Screen
 Экран агента
@@ -1387,6 +1396,9 @@ As in Themes ({})
 As it goes
 По ходу работы
 
+As its harness names it
+Как его называет программа
+
 As on this computer
 Как на этом компьютере
 
@@ -1524,6 +1536,9 @@ At 15%
 
 At 20%
 При 20%
+
+At Next Start
+При следующем запуске
 
 At a time of its own
 В указанное время
@@ -1758,6 +1773,9 @@ Backlight
 
 Backs up this computer’s disk when one is due.
 Создаёт резервную копию диска компьютера, когда подходит срок.
+
+Backspace
+Backspace
 
 Backup
 Резервное копирование
@@ -2248,6 +2266,9 @@ Change API ID…
 Change Background…
 Изменить фон…
 
+Change Mode
+Сменить режим
+
 Change Port…
 Изменить порт…
 
@@ -2256,6 +2277,15 @@ Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 
 Changed both here and in 1Password: 1Password’s version replaces it here, and yours is kept as “{} (conflict)”
 Изменено и здесь, и в 1Password. Местная копия будет заменена версией из 1Password, а ваши правки сохранятся как «{} (conflict)»
+
+Changed by {} {}
+Изменил(а) {} {}
+
+Changed elsewhere: Cancel to see it.
+Изменено в другом месте: нажмите «Отменить», чтобы увидеть.
+
+Changed elsewhere: Revert to see it.
+Изменено в другом месте: нажмите «Восстановить», чтобы увидеть.
 
 Changed here now, and in 1Password at the next sync.
 Здесь изменения уже сохранены, в 1Password они появятся при следующей синхронизации.
@@ -2785,6 +2815,9 @@ Comment
 Comment:
 Комментарий:
 
+Compact Context
+Сжать контекст
+
 Compiles
 Компиляции
 
@@ -2884,8 +2917,14 @@ Connected, {}%
 Connected.
 Подключено.
 
+Connecting again…
+Повторное подключение…
+
 Connecting to Telegram…
 Подключение к Telegram…
+
+Connecting to {} again…
+Повторное подключение к {}…
 
 Connecting to {}…
 Подключение к {}…
@@ -2943,6 +2982,9 @@ Context switches
 
 Control
 Control
+
+Control+C
+Control+C
 
 Conversation
 Беседа
@@ -3916,6 +3958,9 @@ Down
 Down (received)
 Входящий трафик
 
+Down Arrow
+Стрелка вниз
+
 Down its side
 Вдоль боковой стороны
 
@@ -4168,6 +4213,12 @@ Edit Message
 Edit Name
 Изменить имя
 
+Edit Reminder
+Изменить напоминание
+
+Edit Reminder…
+Изменить напоминание…
+
 Edit Repository
 Изменить репозиторий
 
@@ -4182,6 +4233,9 @@ Editors’ swap and backup files
 
 Edit…
 Изменить…
+
+Effort
+Усилие
 
 Eighth folder
 Восьмая папка
@@ -4984,6 +5038,9 @@ Forget…
 Forgot {}: pair with it again to use it.
 Сопряжение с {} удалено. Для использования выполните его заново.
 
+Fork into New Pane
+Ответвить в новую панель
+
 Form
 Форма
 
@@ -5059,6 +5116,12 @@ Frequencies
 From
 От
 
+From its next start, {}’s requests go through {}’s Token Pool and its accounts.
+Со следующего запуска запросы {} идут через Token Pool {} и его учётные записи.
+
+From its next start, {}’s requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
+Со следующего запуска запросы {} идут в Token Pool {}, где нет включённой учётной записи {}: они не проходят, пока такая не появится.
+
 From the network
 Из сети
 
@@ -5073,6 +5136,9 @@ From {} to {}
 
 From:
 От:
+
+Full Permissions (Skip Prompts)
+Полные права (без запросов)
 
 Full Screen
 Во весь экран
@@ -5152,6 +5218,9 @@ GitHub couldn’t be reached ({}).
 GitHub didn’t take the token: it may have expired or been revoked.
 GitHub отклонил токен. Возможно, истёк срок действия или токен был отозван.
 
+Give Now
+Дать сейчас
+
 Give a Rex host a Token Pool of its own, with the same accounts, so Claude Code and Codex there keep working while this computer is off.
 Создайте на узле Rex собственный Token Pool с теми же учётными записями, чтобы Claude Code и Codex там продолжали работать, когда этот компьютер выключен.
 
@@ -5184,6 +5253,12 @@ Give your passwords only to a host\nyou trust as much as this computer.
 
 Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as this computer.
 Предоставляйте пароли, ключи SSH и буфер обмена\nтолько узлу, которому доверяете так же, как этому компьютеру.
+
+Given to {} again each time it compacts its context.
+Снова даётся {} каждый раз, когда он сжимает свой контекст.
+
+Given to {} as its own command.
+Передано {} как его собственная команда.
 
 Given to {}.
 Передано {}.
@@ -5947,6 +6022,9 @@ Intel GPU (VA-API)
 Interface:
 Интерфейс:
 
+Interrupt
+Прервать
+
 Interrupts
 Прерывания
 
@@ -6127,6 +6205,12 @@ Its power limit is the computer's to set, as a laptop's is.
 Its release packages are installed: they add its repositories and keys.
 Пакеты выпуска установлены. Они добавляют репозитории и ключи.
 
+Its requests go through {}’s Token Pool and its accounts.
+Его запросы идут через Token Pool {} и его учётные записи.
+
+Its requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
+Его запросы идут в Token Pool {}, где нет включённой учётной записи {}: они не проходят, пока такая не появится.
+
 Its secret reference, as Passwords’ Copy Secret Reference gives it. Passwords asks once, while it runs, whether Weather may have it.
 Укажите ссылку из команды «Скопировать ссылку на секрет» в Passwords. За время работы Passwords один раз спросит, разрешить ли доступ приложению Weather.
 
@@ -6253,6 +6337,9 @@ Keep It Going: said {} times in a row, waiting for the agent to work
 Keep It Going: said {} times this session, the most
 Продолжать работу: сказано {} раз за этот сеанс, это максимум
 
+Keep It Going’s words
+Слова «Продолжать работу»
+
 Keep Key in Passwords
 Сохранить ключ в Passwords
 
@@ -6315,6 +6402,9 @@ Keep when Olo Rex Client restarts
 
 Keep windows' graphics memory out of swap
 Не выгружать видеопамять окон в подкачку
+
+Keep {} going when it stops with work left
+Продолжать работу {}, если он остановится, не закончив её
 
 Keeping it in Passwords…
 Сохранение в Passwords…
@@ -6544,6 +6634,9 @@ Leaving zombies
 Left
 Влево
 
+Left Arrow
+Стрелка влево
+
 Left Half
 Левая половина
 
@@ -6588,6 +6681,9 @@ Let coding agents keep their tab’s title current
 
 Let your other devices reach this computer’s sessions over Tailscale
 Разрешить другим вашим устройствам доступ к сеансам этого компьютера через Tailscale
+
+Let {} use the Token Pool?
+Разрешить {} использовать Token Pool?
 
 Lets a build’s many small writes reach the disk together.
 Позволяет записывать множество мелких операций сборки на диск пакетами.
@@ -6757,6 +6853,9 @@ Lock After
 Lock Screen
 Заблокировать экран
 
+Lock Terminal
+Заблокировать терминал
+
 Lock after
 Задержка блокировки
 
@@ -6780,6 +6879,12 @@ Lock when the screen locks
 
 Lock when you walk away:
 Блокировать после ухода:
+
+Locked: Agent ▸ Interrupt ({}) stops {}’s turn
+Заблокировано: Агент ▸ Прервать ({}) останавливает ход {}
+
+Locked: write in the message bar below, or Unlock Terminal
+Заблокировано: пишите в строке сообщений ниже или выберите «Разблокировать терминал»
 
 Log Out
 Выйти
@@ -6888,6 +6993,12 @@ Looks like {} × {}
 
 Loss:
 Потери:
+
+Lost the connection to the host
+Соединение с хостом потеряно
+
+Lost the connection to {}
+Соединение с {} потеряно
 
 Lost, by its count
 Потеряно по данным устройства
@@ -7221,6 +7332,12 @@ Mode
 
 Model
 Модель
+
+Model ID
+ID модели
+
+Model ID:
+ID модели:
 
 Model:
 Модель:
@@ -7684,6 +7801,9 @@ New Message
 New Partition Table…
 Новая таблица разделов…
 
+New Reminder
+Новое напоминание
+
 New Screen
 Новый экран
 
@@ -7884,6 +8004,9 @@ No Pull Request
 
 No Receivers Paired
 Нет сопряжённых приёмников
+
+No Reminders
+Нет напоминаний
 
 No SSH hosts yet
 Узлов SSH пока нет
@@ -8574,6 +8697,9 @@ Oldest first
 
 Olo
 Olo
+
+Olo Agent Armada
+Olo Agent Armada
 
 Olo Desktop
 Olo Desktop
@@ -10297,6 +10423,9 @@ Reminder
 Reminder:
 Напоминание:
 
+Reminders
+Напоминания
+
 Reminds you of your events.
 Напоминает о ваших событиях.
 
@@ -10341,6 +10470,9 @@ Remove Place
 
 Remove Pool
 Удалить пул
+
+Remove Reminder
+Удалить напоминание
 
 Remove Repository
 Удалить репозиторий
@@ -10390,6 +10522,9 @@ Remove the files pasted into {}?
 Remove the {}? It will no longer unlock anything.
 Удалить {}? После этого такой способ разблокировки больше не будет доступен.
 
+Remove this reminder?
+Удалить это напоминание?
+
 Remove {}
 Убрать «{}»
 
@@ -10398,6 +10533,9 @@ Remove {} from the Collector
 
 Remove “{}” from Favorites
 Убрать «{}» из избранного
+
+Removed.
+Удалено.
 
 Remove…
 Удалить…
@@ -10657,6 +10795,9 @@ Resume Recording
 Resuming the backup
 Возобновление копии
 
+Return
+Return
+
 Revert
 Восстановить
 
@@ -10710,6 +10851,9 @@ Rich Text (RTF)…
 
 Right
 Вправо
+
+Right Arrow
+Стрелка вправо
 
 Right Half
 Правая половина
@@ -10894,6 +11038,9 @@ Save File
 Save Group
 Сохранить группу
 
+Save Reminder
+Сохранить напоминание
+
 Save a login for {} with the one-time code this page shows?
 Сохранить логин для {} с одноразовым кодом с этой страницы?
 
@@ -10932,6 +11079,15 @@ Saved “{}”.
 
 Saved, but it can't be reopened: {}
 Сохранено, но не удаётся открыть снова: {}
+
+Saved: given to {} again at its next compaction.
+Сохранено: будет снова дано {} при следующем сжатии.
+
+Saved: {} is nudged with the default words.
+Сохранено: {} подталкивается словами по умолчанию.
+
+Saved: {} is nudged with these words.
+Сохранено: {} подталкивается этими словами.
 
 Saves Olo's settings and what apps keep between runs in one file, to bring back here or to another computer. What goes in:
 Сохраняет в одном файле настройки Olo и данные, которые приложения хранят между запусками. Их можно восстановить здесь или на другом компьютере. Включено:
@@ -11149,6 +11305,9 @@ Send
 Send Code
 Отправить код
 
+Send Key
+Отправить клавишу
+
 Send Signal
 Послать сигнал
 
@@ -11272,6 +11431,9 @@ Set
 Set Background
 Установить как фон
 
+Set Model
+Задать модель
+
 Set Rex up there if it needs it
 Настроить Rex там при необходимости
 
@@ -11310,6 +11472,15 @@ Set Up {}
 
 Set Up…
 Настроить…
+
+Set before Olo kept who set them.
+Задано до того, как Olo стал запоминать, кто их задал.
+
+Set by {} {}
+Задал(а) {} {}
+
+Set by {}, and given under a line saying whose words they are.
+Задал(а) {}; даётся под строкой, где сказано, чьи это слова.
 
 Set date and time automatically
 Устанавливать дату и время автоматически
@@ -11415,6 +11586,9 @@ Shift gradually, starting at From
 
 Shift over
 Длительность перехода
+
+Shift+Tab
+Shift+Tab
 
 Shirt touches
 Касания рукавом
@@ -11854,6 +12028,9 @@ Sounds
 Source
 Источник
 
+Space
+Пробел
+
 Space Around Arranged Windows
 Отступы при расстановке окон
 
@@ -11910,6 +12087,9 @@ Standing By: {} Is in Use
 
 Start
 Запустить
+
+Start / Resume
+Запустить / Возобновить
 
 Start Olo over (Rescue stays on), log out, or restart the computer.
 Перезапустите Olo (режим восстановления останется включён), выйдите из сеанса или перезапустите компьютер.
@@ -12301,6 +12481,9 @@ TOML
 TSX
 TSX
 
+Tab
+Tab
+
 Tab 1
 Вкладка 1
 
@@ -12457,6 +12640,9 @@ Terminal Daemon…
 Terminal Preferences…
 Настройки Terminal…
 
+Terminal Unlocked
+Терминал разблокирован
+
 Terminal shows each tab’s pull request on GitHub and whether its checks pass.
 Terminal показывает запрос на слияние текущей вкладки на GitHub и состояние его проверок.
 
@@ -12595,8 +12781,17 @@ The Theme’s Own
 The Token Pool couldn’t be put there: {}
 Не удалось разместить там Token Pool: {}
 
+The Token Pool doesn’t serve {}: {} starts with its own sign-in.
+Token Pool не обслуживает {}: {} запускается со своим собственным входом.
+
 The Token Pool no longer supports Antigravity
 Token Pool больше не поддерживает Antigravity
+
+The Token Pool on {} is off for {} (Providers): {} starts with its own sign-in.
+Token Pool на {} выключен для {} (Providers): {} запускается со своим собственным входом.
+
+The Token Pool on {} isn’t running: {} starts with its own sign-in.
+Token Pool на {} не запущен: {} запускается со своим собственным входом.
 
 The Token Pool running on this computer is older: upgrade it first.
 Запущенный на этом компьютере Token Pool устарел: сначала обновите его.
@@ -12721,6 +12916,9 @@ The day before, at 9 AM
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 Доля попаданий за день, занятые слоты пула, сборки и попадания за последние часы.
 
+The default words, given under “[Keep It Going]”.
+Слова по умолчанию, даются под «[Keep It Going]».
+
 The device couldn't be disconnected.
 Не удалось отключить устройство.
 
@@ -12771,6 +12969,9 @@ The folder is a place under your home there (src/name).
 
 The hand-written ones: not fine-tuned yet
 Ручные правила, без дообучения
+
+The host didn’t answer
+Хост не ответил
 
 The host didn’t say what it has.
 Узел не сообщил, что на нём установлено.
@@ -13909,6 +14110,9 @@ Type:
 TypeScript
 TypeScript
 
+Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did, and Agent ▸ Send Key ▸ Return sends it if it didn’t.
+Набрано в поле ввода {}; демон не видит, ушло ли оно оттуда: это видно в терминале, а Агент ▸ Отправить клавишу ▸ Return отправит, если нет.
+
 Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did.
 Введено в приглашение {}; демон не смог увидеть, ушло ли оно оттуда: его терминал показывает, ушло ли.
 
@@ -14023,6 +14227,15 @@ Unless the app says; kept while the pointer is over it.
 Unlock Olo Passwords, or add a key to it that root on {} accepts.
 Разблокируйте Olo Passwords или добавьте туда ключ, который принимает root на {}.
 
+Unlock Terminal
+Разблокировать терминал
+
+Unlock Terminal…
+Разблокировать терминал…
+
+Unlock {}’s terminal?
+Разблокировать терминал {}?
+
 Unlock…
 Разблокировать…
 
@@ -14065,6 +14278,9 @@ Up
 Up (sent)
 Исходящий трафик
 
+Up Arrow
+Стрелка вверх
+
 Up a level
 На уровень выше
 
@@ -14082,6 +14298,9 @@ Update
 
 Update Interval
 Интервал обновления
+
+Update Olo on {} to change these here.
+Обновите Olo на {}, чтобы менять это здесь.
 
 Update Olo on “{}” to clear a screen’s history from here.
 Обновите Olo на «{}», чтобы очищать историю экрана отсюда.
@@ -14238,6 +14457,9 @@ Use Suggested
 
 Use This Setting
 Применить этот вариант
+
+Use Token Pool
+Использовать Token Pool
 
 Use a Folder Instead…
 Использовать папку…
@@ -14488,6 +14710,9 @@ Waiting for power
 Waiting for the host
 Ожидание узла
 
+Waiting for the host…
+Ожидание узла…
+
 Waiting for the network
 Ожидание сети
 
@@ -14511,6 +14736,9 @@ Waiting for your key agent to sign in to “{}”. If your keys are in Passwords
 
 Waiting for your key agent…
 Ожидание агента ключей…
+
+Waiting for {}…
+Ожидание ответа: {}…
 
 Waiting for “{}” to allow it (its switches for this computer, in its Bluetooth settings).
 Ожидание разрешения от «{}». Проверьте переключатели для этого компьютера в настройках Bluetooth устройства.
@@ -14647,6 +14875,12 @@ What windows draw into stays out of swap, so the desktop never waits for it (Olo
 What you change applies when you leave Rescue.
 Изменения применятся при выходе из режима восстановления.
 
+What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
+Набранное попадает в ввод {} как есть, и сообщение, пришедшее во время набора, может оказаться посреди него. Строке сообщений ниже это не мешает: разблокируйте терминал только для того, чего не может строка.
+
+What {} must not forget: given to it again each time it compacts its context, so it stays with it.
+То, что {} не должен забыть: даётся снова при каждом сжатии контекста, чтобы оставалось с ним.
+
 What's checked off shows here, the newest first.
 Здесь показаны выполненные задачи, начиная с последних.
 
@@ -14739,6 +14973,9 @@ When to Back Up
 
 When will the rain stop?
 Когда закончится дождь?
+
+When {} stops with work left, it is sent this after 20 seconds.
+Когда {} останавливается, не закончив работу, через 20 секунд ему отправляется это.
 
 When:
 Когда:
@@ -14997,6 +15234,9 @@ Writing to disk
 
 Written
 Записано
+
+XHigh
+XHigh
 
 XML
 XML
@@ -15472,6 +15712,9 @@ fully charged
 ghp_… or github_pat_…
 ghp_… или github_pat_…
 
+given again {}
+снова дано {}
+
 gusts {}
 порывы до {}
 
@@ -15705,6 +15948,9 @@ node_modules, .next, .turbo, .parcel-cache, ~/.npm
 
 none
 нет
+
+not given again yet
+ещё не давалось снова
 
 not in the running kernel
 нет в работающем ядре
@@ -16945,6 +17191,9 @@ other: {n} уже были там.
 {} didn’t accept your keys for {}
 {} не принял ваши ключи для {}
 
+{} didn’t answer
+Хост {} не ответил
+
 {} didn’t download: {}
 Не удалось скачать {}: {}
 
@@ -17101,6 +17350,9 @@ other: {n} уже были там.
 {} is ready. Click to upgrade.
 Доступно обновление {}. Нажмите для установки.
 
+{} is running: these take effect at its next start.
+{} работает: это вступит в силу при следующем запуске.
+
 {} is signed in again; {} still isn’t.
 {} снова выполнила вход; {} всё ещё нет.
 
@@ -17151,6 +17403,9 @@ other: {n} уже были там.
 
 {} isn’t running: start it to paste files into it.
 {} не запущен: запустите его, чтобы вставлять файлы.
+
+{} isn’t given it again after this.
+После этого {} его больше не получит.
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} не установлен на этом хосте, а без него не запустить {}: установите его там.
@@ -17377,6 +17632,9 @@ other: {n} уже были там.
 {} said:
 {} ответил:
 
+{} sent to {}.
+{} отправлено {}.
+
 {} sent “{}”
 {} отправил «{}»
 
@@ -17394,6 +17652,12 @@ other: {n} уже были там.
 
 {} starting in about {} minutes
 {} начнётся примерно через {} мин
+
+{} starts with its own sign-in.
+{} запускается со своим собственным входом.
+
+{} starts with these the next time it starts: it isn’t restarted for them.
+{} запустится с этим при следующем запуске: ради этого он не перезапускается.
 
 {} stayed in the Trash.
 Осталось в корзине: {}.
@@ -17526,6 +17790,9 @@ other: {n} уже были там.
 
 {} × {}
 {} × {}
+
+{} — Advanced
+{} — Дополнительно
 
 {} — Customized
 {} — настроено
@@ -17862,6 +18129,9 @@ other: В этом окне работают «{}» и ещё {n} програм
 
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 Для «{}» не указан источник пакетов (нет baseurl, metalink или mirrorlist).
+
+“{}” goes to {} as its own command, as typed.
+«{}» уйдёт к {} как его собственная команда, как набрано.
 
 “{}” has no sessions.
 На «{}» нет сеансов.

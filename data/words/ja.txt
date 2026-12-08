@@ -688,6 +688,9 @@ Add Place…
 Add RPM Fusion
 RPM Fusionを追加
 
+Add Reminder…
+リマインダーを追加…
+
 Add Repository
 リポジトリを追加
 
@@ -790,6 +793,9 @@ Adjust Size…
 Administrator Commands
 管理者コマンド
 
+Advanced…
+詳細設定…
+
 After BeOS: glossy, bright and friendly.
 BeOSを手本にした、光沢のある明るく親しみやすいデザイン。
 
@@ -828,6 +834,9 @@ Cloudflareの速度測定サーバーに対して、送受信それぞれ4接続
 
 Agenda
 予定一覧
+
+Agent
+エージェント
 
 Agent Screen
 エージェントスクリーン
@@ -1369,6 +1378,9 @@ As in Themes ({})
 As it goes
 制限なし
 
+As its harness names it
+プログラムでの名前どおりに
+
 As on this computer
 このコンピューターと同じ
 
@@ -1506,6 +1518,9 @@ At 15%
 
 At 20%
 20%になったら
+
+At Next Start
+次回の起動時
 
 At a time of its own
 指定した日時
@@ -1737,6 +1752,9 @@ Backlight
 
 Backs up this computer’s disk when one is due.
 予定の時刻になるとこのコンピューターのディスクをバックアップします。
+
+Backspace
+Backspace
 
 Backup
 バックアップ
@@ -2227,6 +2245,9 @@ API IDを変更…
 Change Background…
 背景を変更…
 
+Change Mode
+モードを切り替える
+
 Change Port…
 ポートを変更…
 
@@ -2235,6 +2256,15 @@ Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 
 Changed both here and in 1Password: 1Password’s version replaces it here, and yours is kept as “{} (conflict)”
 ここでも1Passwordでも変更されています。1Passwordの内容をここに反映し、手元の内容は「{}（競合）」として残します
+
+Changed by {} {}
+{}が{}に変更
+
+Changed elsewhere: Cancel to see it.
+別の場所で変更されました：キャンセルで確認できます。
+
+Changed elsewhere: Revert to see it.
+別の場所で変更されました：「元に戻す」で確認できます。
 
 Changed here now, and in 1Password at the next sync.
 手元の変更を保存しました。次回の同期で1Passwordにも反映します。
@@ -2749,6 +2779,9 @@ Comment
 Comment:
 コメント:
 
+Compact Context
+コンテキストを圧縮
+
 Compiles
 コンパイル回数
 
@@ -2848,8 +2881,14 @@ Connected, {}%
 Connected.
 接続しました。
 
+Connecting again…
+再接続中…
+
 Connecting to Telegram…
 Telegramに接続中…
+
+Connecting to {} again…
+{}に再接続中…
 
 Connecting to {}…
 {}に接続中…
@@ -2898,6 +2937,9 @@ Context switches
 
 Control
 Control
+
+Control+C
+Control+C
 
 Conversation
 会話
@@ -3868,6 +3910,9 @@ Down
 Down (received)
 下り（受信）
 
+Down Arrow
+下矢印
+
 Down its side
 側面に縦置き
 
@@ -4120,6 +4165,12 @@ Edit Message
 Edit Name
 名前を編集
 
+Edit Reminder
+リマインダーを編集
+
+Edit Reminder…
+リマインダーを編集…
+
 Edit Repository
 リポジトリを編集
 
@@ -4134,6 +4185,9 @@ Editors’ swap and backup files
 
 Edit…
 編集…
+
+Effort
+エフォート
 
 Eighth folder
 8番目のフォルダー
@@ -4915,6 +4969,9 @@ Forget…
 Forgot {}: pair with it again to use it.
 {}の登録を解除しました。使うにはもう一度ペアリングしてください。
 
+Fork into New Pane
+新しいペインにフォーク
+
 Form
 フォーム
 
@@ -4990,6 +5047,12 @@ Frequencies
 From
 開始
 
+From its next start, {}’s requests go through {}’s Token Pool and its accounts.
+次回の起動から、{}のリクエストは{}の Token Pool とそのアカウントを経由します。
+
+From its next start, {}’s requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
+次回の起動から、{}のリクエストは{}の Token Pool に送られますが、有効な{}アカウントがありません。アカウントが有効になるまで失敗します。
+
 From the network
 ネットワークから取得
 
@@ -5004,6 +5067,9 @@ From {} to {}
 
 From:
 開始:
+
+Full Permissions (Skip Prompts)
+フル権限（確認をスキップ）
 
 Full Screen
 フルスクリーン
@@ -5083,6 +5149,9 @@ GitHubに接続できませんでした（{}）。
 GitHub didn’t take the token: it may have expired or been revoked.
 GitHubがトークンを拒否しました。有効期限が切れたか、取り消された可能性があります。
 
+Give Now
+今すぐ渡す
+
 Give a Rex host a Token Pool of its own, with the same accounts, so Claude Code and Codex there keep working while this computer is off.
 Rexホストにも同じアカウントを持つ専用のToken Poolを置きます。このコンピューターの電源が切れていても、そのホストのClaude CodeとCodexが動き続けます。
 
@@ -5115,6 +5184,12 @@ Give your passwords only to a host\nyou trust as much as this computer.
 
 Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as this computer.
 パスワード、SSH鍵、クリップボードは、このコンピューターと\n同じくらい信頼できるホストにのみ許可してください。
+
+Given to {} again each time it compacts its context.
+{}がコンテキストを圧縮するたびに、もう一度渡されます。
+
+Given to {} as its own command.
+{}自身のコマンドとして渡しました。
 
 Given to {}.
 {} に渡しました。
@@ -5869,6 +5944,9 @@ Intel GPU（VA-API）
 Interface:
 インターフェース:
 
+Interrupt
+中断
+
 Interrupts
 割り込み
 
@@ -6049,6 +6127,12 @@ Its power limit is the computer's to set, as a laptop's is.
 Its release packages are installed: they add its repositories and keys.
 配布元のリリースパッケージをインストールし、リポジトリと鍵を追加します。
 
+Its requests go through {}’s Token Pool and its accounts.
+リクエストは{}の Token Pool とそのアカウントを経由します。
+
+Its requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
+リクエストは{}の Token Pool に送られますが、有効な{}アカウントがありません。アカウントが有効になるまで失敗します。
+
 Its secret reference, as Passwords’ Copy Secret Reference gives it. Passwords asks once, while it runs, whether Weather may have it.
 Passwordsの「シークレット参照をコピー」で取得した参照を指定します。Weatherに渡してよいか、Passwordsの起動中に一度だけ確認します。
 
@@ -6169,6 +6253,9 @@ Keep It Going: said {} times in a row, waiting for the agent to work
 Keep It Going: said {} times this session, the most
 作業を続けさせる: このセッションで {} 回伝えました（上限）
 
+Keep It Going’s words
+「作業を続けさせる」の文言
+
 Keep Key in Passwords
 鍵をPasswordsに保存
 
@@ -6231,6 +6318,9 @@ Olo Rex Clientの再起動後も保持する
 
 Keep windows' graphics memory out of swap
 ウィンドウの描画用メモリをスワップさせない
+
+Keep {} going when it stops with work left
+{}が作業を残したまま止まったら続けさせる
 
 Keeping it in Passwords…
 Passwordsに保存中…
@@ -6460,6 +6550,9 @@ Leaving zombies
 Left
 左
 
+Left Arrow
+左矢印
+
 Left Half
 左半分
 
@@ -6504,6 +6597,9 @@ Let coding agents keep their tab’s title current
 
 Let your other devices reach this computer’s sessions over Tailscale
 Tailscale経由で他のデバイスからこのコンピューターのセッションに接続できるようにする
+
+Let {} use the Token Pool?
+{}に Token Pool を使わせますか？
 
 Lets a build’s many small writes reach the disk together.
 ビルド時の細かい書き込みをまとめてディスクへ反映します。
@@ -6673,6 +6769,9 @@ Lock After
 Lock Screen
 画面ロック
 
+Lock Terminal
+ターミナルをロック
+
 Lock after
 ロックまでの時間
 
@@ -6696,6 +6795,12 @@ Lock when the screen locks
 
 Lock when you walk away:
 離席時のロック:
+
+Locked: Agent ▸ Interrupt ({}) stops {}’s turn
+ロック中：エージェント ▸ 中断（{}）で{}のターンを止められます
+
+Locked: write in the message bar below, or Unlock Terminal
+ロック中：下のメッセージバーに書くか、「ターミナルのロックを解除」を選んでください
 
 Log Out
 ログアウト
@@ -6804,6 +6909,12 @@ Looks like {} × {}
 
 Loss:
 パケット損失:
+
+Lost the connection to the host
+ホストとの接続が切れました
+
+Lost the connection to {}
+{}との接続が切れました
 
 Lost, by its count
 サーバー側の損失数
@@ -7137,6 +7248,12 @@ Mode
 
 Model
 モデル
+
+Model ID
+モデル ID
+
+Model ID:
+モデル ID:
 
 Model:
 モデル:
@@ -7600,6 +7717,9 @@ New Message
 New Partition Table…
 新しいパーティションテーブル…
 
+New Reminder
+新規リマインダー
+
 New Screen
 新しい画面
 
@@ -7800,6 +7920,9 @@ No Pull Request
 
 No Receivers Paired
 ペアリング済みの受信機はありません
+
+No Reminders
+リマインダーなし
 
 No SSH hosts yet
 SSHホストはまだありません
@@ -8490,6 +8613,9 @@ Oldest first
 
 Olo
 Olo
+
+Olo Agent Armada
+Olo Agent Armada
 
 Olo Desktop
 Olo Desktop
@@ -10207,6 +10333,9 @@ Reminder
 Reminder:
 リマインダー:
 
+Reminders
+リマインダー
+
 Reminds you of your events.
 予定をお知らせします。
 
@@ -10251,6 +10380,9 @@ Remove Place
 
 Remove Pool
 プールを削除
+
+Remove Reminder
+リマインダーを削除
 
 Remove Repository
 リポジトリを削除
@@ -10300,6 +10432,9 @@ Remove the files pasted into {}?
 Remove the {}? It will no longer unlock anything.
 {}を削除しますか？ 以後はロック解除に使えません。
 
+Remove this reminder?
+このリマインダーを削除しますか？
+
 Remove {}
 「{}」を取り除く
 
@@ -10308,6 +10443,9 @@ Remove {} from the Collector
 
 Remove “{}” from Favorites
 「{}」をお気に入りから削除
+
+Removed.
+削除しました。
 
 Remove…
 削除…
@@ -10567,6 +10705,9 @@ Resume Recording
 Resuming the backup
 バックアップを再開中
 
+Return
+Return
+
 Revert
 元に戻す
 
@@ -10620,6 +10761,9 @@ Rich Text (RTF)…
 
 Right
 右
+
+Right Arrow
+右矢印
 
 Right Half
 右半分
@@ -10801,6 +10945,9 @@ Save File
 Save Group
 グループを保存
 
+Save Reminder
+リマインダーを保存
+
 Save a login for {} with the one-time code this page shows?
 {}のログイン項目にこのページのワンタイムコードを保存しますか？
 
@@ -10839,6 +10986,15 @@ Saved “{}”.
 
 Saved, but it can't be reopened: {}
 保存しましたが、開き直せません：{}
+
+Saved: given to {} again at its next compaction.
+保存しました。次回の圧縮時に{}へもう一度渡されます。
+
+Saved: {} is nudged with the default words.
+保存しました。{}には既定の文言で促します。
+
+Saved: {} is nudged with these words.
+保存しました。{}にはこの文言で促します。
 
 Saves Olo's settings and what apps keep between runs in one file, to bring back here or to another computer. What goes in:
 Oloの設定と、アプリが次回の起動用に残すデータを1つのファイルに保存します。このコンピューターでも別のコンピューターでも復元できます。保存する内容：
@@ -11056,6 +11212,9 @@ Send
 Send Code
 コードを送信
 
+Send Key
+キーを送信
+
 Send Signal
 シグナルを送信
 
@@ -11176,6 +11335,9 @@ Set
 Set Background
 背景を設定
 
+Set Model
+モデルを設定
+
 Set Rex up there if it needs it
 必要に応じてリモートにRexを設定する
 
@@ -11214,6 +11376,15 @@ Set Up {}
 
 Set Up…
 設定する…
+
+Set before Olo kept who set them.
+Olo が設定者を記録する前に設定されました。
+
+Set by {} {}
+{}が{}に設定
+
+Set by {}, and given under a line saying whose words they are.
+{}が設定。誰の言葉かを示す行の下に渡されます。
 
 Set date and time automatically
 日付と時刻を自動設定
@@ -11319,6 +11490,9 @@ Shift gradually, starting at From
 
 Shift over
 切り替えにかける時間
+
+Shift+Tab
+Shift+Tab
 
 Shirt touches
 袖の接触
@@ -11758,6 +11932,9 @@ Sounds
 Source
 ソース
 
+Space
+スペース
+
 Space Around Arranged Windows
 整列時のウィンドウの余白
 
@@ -11814,6 +11991,9 @@ Standing By: {} Is in Use
 
 Start
 開始
+
+Start / Resume
+開始／再開
 
 Start Olo over (Rescue stays on), log out, or restart the computer.
 復旧モードのままOloを起動し直すか、ログアウトまたはコンピューターの再起動を選べます。
@@ -12199,6 +12379,9 @@ TOML
 TSX
 TSX
 
+Tab
+Tab
+
 Tab 1
 タブ1
 
@@ -12355,6 +12538,9 @@ Terminalサービス…
 Terminal Preferences…
 Terminalの環境設定…
 
+Terminal Unlocked
+ターミナルのロック解除中
+
 Terminal shows each tab’s pull request on GitHub and whether its checks pass.
 Terminalは各タブに対応するGitHubのプルリクエストとチェック結果を表示します。
 
@@ -12493,8 +12679,17 @@ The Theme’s Own
 The Token Pool couldn’t be put there: {}
 Token Poolをそこに配置できませんでした：{}
 
+The Token Pool doesn’t serve {}: {} starts with its own sign-in.
+Token Pool は{}に対応していません。{}は自身のサインインで起動します。
+
 The Token Pool no longer supports Antigravity
 Token Pool は Antigravity をサポートしなくなりました
+
+The Token Pool on {} is off for {} (Providers): {} starts with its own sign-in.
+{}の Token Pool は{}に対してオフです（Providers）。{}は自身のサインインで起動します。
+
+The Token Pool on {} isn’t running: {} starts with its own sign-in.
+{}の Token Pool は動作していません。{}は自身のサインインで起動します。
 
 The Token Pool running on this computer is older: upgrade it first.
 このコンピューターで動いているToken Poolが古いため、先にアップグレードしてください。
@@ -12619,6 +12814,9 @@ The day before, at 9 AM
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 今日のヒット率、プールの使用中の枠、直近数時間のビルド数とキャッシュヒット数。
 
+The default words, given under “[Keep It Going]”.
+既定の文言で、「[Keep It Going]」の下に渡されます。
+
 The device couldn't be disconnected.
 デバイスを切断できませんでした。
 
@@ -12669,6 +12867,9 @@ The folder is a place under your home there (src/name).
 
 The hand-written ones: not fine-tuned yet
 手書きの初期設定（未調整）
+
+The host didn’t answer
+ホストから応答がありませんでした
 
 The host didn’t say what it has.
 ホストから構成情報が返されませんでした。
@@ -13807,6 +14008,9 @@ Type:
 TypeScript
 TypeScript
 
+Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did, and Agent ▸ Send Key ▸ Return sends it if it didn’t.
+{}の入力欄に入力しました。そこから送られたかはデーモンには確認できません。ターミナルで確認でき、送られていなければ エージェント ▸ キーを送信 ▸ Return で送れます。
+
 Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did.
 {} のプロンプトに入力しました。そこから送られたかはデーモンからは確認できませんでした。送られたかどうかはターミナルで確認できます。
 
@@ -13921,6 +14125,15 @@ Unless the app says; kept while the pointer is over it.
 Unlock Olo Passwords, or add a key to it that root on {} accepts.
 Olo Passwordsのロックを解除するか、{}のrootが受け入れる鍵を追加してください。
 
+Unlock Terminal
+ターミナルのロックを解除
+
+Unlock Terminal…
+ターミナルのロックを解除…
+
+Unlock {}’s terminal?
+{}のターミナルのロックを解除しますか？
+
 Unlock…
 ロック解除…
 
@@ -13963,6 +14176,9 @@ Up
 Up (sent)
 上り（送信）
 
+Up Arrow
+上矢印
+
 Up a level
 1つ上の階層へ
 
@@ -13980,6 +14196,9 @@ Update
 
 Update Interval
 更新間隔
+
+Update Olo on {} to change these here.
+ここで変更するには、{}の Olo を更新してください。
 
 Update Olo on “{}” to clear a screen’s history from here.
 ここから画面の履歴を消去するには、「{}」の Olo をアップデートしてください。
@@ -14136,6 +14355,9 @@ Use Suggested
 
 Use This Setting
 この設定を使う
+
+Use Token Pool
+Token Pool を使う
 
 Use a Folder Instead…
 フォルダーに切り替える…
@@ -14386,6 +14608,9 @@ Waiting for power
 Waiting for the host
 ホストを待機中
 
+Waiting for the host…
+ホストを待機中…
+
 Waiting for the network
 ネットワーク接続待ち
 
@@ -14409,6 +14634,9 @@ Waiting for your key agent to sign in to “{}”. If your keys are in Passwords
 
 Waiting for your key agent…
 鍵エージェントを待機中…
+
+Waiting for {}…
+{}を待機中…
 
 Waiting for “{}” to allow it (its switches for this computer, in its Bluetooth settings).
 「{}」の許可を待っています。端末のBluetooth設定で、このコンピューターへのアクセスを許可してください。
@@ -14545,6 +14773,12 @@ What windows draw into stays out of swap, so the desktop never waits for it (Olo
 What you change applies when you leave Rescue.
 変更は復旧モードの終了時に反映されます。
 
+What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
+入力した内容はそのまま{}の入力欄に入り、入力中に届いたメッセージがその途中に入り込むことがあります。下のメッセージバーはそのように乱されません。ターミナルのロックは、バーではできないことのためだけに解除してください。
+
+What {} must not forget: given to it again each time it compacts its context, so it stays with it.
+{}が忘れてはならないこと：コンテキストを圧縮するたびにもう一度渡され、覚えたままになります。
+
 What's checked off shows here, the newest first.
 完了したタスクが新しい順に表示されます。
 
@@ -14637,6 +14871,9 @@ When to Back Up
 
 When will the rain stop?
 雨はいつやみますか？
+
+When {} stops with work left, it is sent this after 20 seconds.
+{}が作業を残したまま止まると、20秒後にこれが送られます。
 
 When:
 日時:
@@ -14895,6 +15132,9 @@ Writing to disk
 
 Written
 書き込み済み
+
+XHigh
+XHigh
 
 XML
 XML
@@ -15355,6 +15595,9 @@ fully charged
 ghp_… or github_pat_…
 ghp_… または github_pat_…
 
+given again {}
+{}に再送
+
 gusts {}
 最大瞬間風速 {}
 
@@ -15579,6 +15822,9 @@ node_modules, .next, .turbo, .parcel-cache, ~/.npm
 
 none
 なし
+
+not given again yet
+まだ再送されていません
 
 not in the running kernel
 実行中のカーネルになし
@@ -16564,6 +16810,9 @@ other: {n}個はすでにありました。
 {} didn’t accept your keys for {}
 {}は{}用の鍵を受け入れませんでした
 
+{} didn’t answer
+{}から応答がありませんでした
+
 {} didn’t download: {}
 {}をダウンロードできませんでした：{}
 
@@ -16720,6 +16969,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} is ready. Click to upgrade.
 {}が利用できます。クリックして更新してください。
 
+{} is running: these take effect at its next start.
+{}は実行中です。これらは次回の起動時に反映されます。
+
 {} is signed in again; {} still isn’t.
 {}は再びサインインしました。{}はまだです。
 
@@ -16770,6 +17022,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} isn’t running: start it to paste files into it.
 {} は実行されていません。ファイルを貼り付けるには起動してください。
+
+{} isn’t given it again after this.
+今後{}には渡されません。
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} はこのホストにインストールされていません。{} の起動に必要です：そのホストにインストールしてください。
@@ -16996,6 +17251,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} said:
 {}の応答：
 
+{} sent to {}.
+{}を{}に送りました。
+
 {} sent “{}”
 {} が「{}」を送りました
 
@@ -17013,6 +17271,12 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} starting in about {} minutes
 約{1}分後から{0}
+
+{} starts with its own sign-in.
+{}は自身のサインインで起動します。
+
+{} starts with these the next time it starts: it isn’t restarted for them.
+{}は次回の起動時にこれらで起動します。これらのために再起動はされません。
 
 {} stayed in the Trash.
 ゴミ箱に残りました: {}
@@ -17145,6 +17409,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} × {}
 {} × {}
+
+{} — Advanced
+{} — 詳細設定
 
 {} — Customized
 {} — カスタマイズ済み
@@ -17475,6 +17742,9 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 「{}」にパッケージの場所が指定されていません（baseurl、metalink、mirrorlistのいずれもありません）。
+
+“{}” goes to {} as its own command, as typed.
+「{}」は入力どおり、{}自身のコマンドとして送られます。
 
 “{}” has no sessions.
 「{}」にセッションはありません。

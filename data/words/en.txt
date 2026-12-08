@@ -235,6 +235,7 @@ Add Kind
 Add Mark
 Add Place…
 Add RPM Fusion
+Add Reminder…
 Add Repository
 Add Repository…
 Add Row Above
@@ -272,6 +273,7 @@ Add…
 Adjust Size
 Adjust Size…
 Administrator Commands
+Advanced…
 After BeOS: glossy, bright and friendly.
 After BeOS: glossy, bright and friendly. Sky grey by day and ocean blue by night.
 After Mac OS 9: black outlines, lilac greys.
@@ -287,6 +289,7 @@ Again
 Again:
 Against Cloudflare’s speed test servers: four connections each way, eight seconds each.
 Agenda
+Agent
 Agent Screen
 Agent Screen Logs
 Agent Screen “{}” is waiting for a code
@@ -472,6 +475,7 @@ As a list
 As fast as the computer goes: the processors kept quick and the firmware's power limits raised, the fans as needed. The battery runs down sooner.
 As in Themes ({})
 As it goes
+As its harness names it
 As on this computer
 As root, over SSH
 As root, with an SSH key
@@ -518,6 +522,7 @@ Astra 6
 At 10%
 At 15%
 At 20%
+At Next Start
 At a time of its own
 At full speed
 At least
@@ -595,6 +600,7 @@ Backing up {n} folders
 Backing up {}
 Backlight
 Backs up this computer’s disk when one is due.
+Backspace
 Backup
 Backup didn’t finish
 Backup stopped
@@ -762,9 +768,13 @@ Chance
 Chance of rain
 Change API ID…
 Change Background…
+Change Mode
 Change Port…
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 Changed both here and in 1Password: 1Password’s version replaces it here, and yours is kept as “{} (conflict)”
+Changed by {} {}
+Changed elsewhere: Cancel to see it.
+Changed elsewhere: Revert to see it.
 Changed here now, and in 1Password at the next sync.
 Changes its {}.
 Changes to “{}”
@@ -936,6 +946,7 @@ Command or Comment
 Command palette
 Comment
 Comment:
+Compact Context
 Compiles
 Compiling
 Compress
@@ -969,7 +980,9 @@ Connected to “{}”: {}
 Connected {}, but its sign-in wasn’t allowed {}: Sign In Again and allow everything it asks.
 Connected, {}%
 Connected.
+Connecting again…
 Connecting to Telegram…
+Connecting to {} again…
 Connecting to {}…
 Connecting to “{}”…
 Connecting…
@@ -986,6 +999,7 @@ Container images and Flatpak runtimes
 Contents
 Context switches
 Control
+Control+C
 Conversation
 Conversation Awareness
 Conversations
@@ -1317,6 +1331,7 @@ Don’t Trust
 Double-press speed
 Down
 Down (received)
+Down Arrow
 Down its side
 Down the Side
 Download
@@ -1401,11 +1416,14 @@ Edit Account…
 Edit Event…
 Edit Message
 Edit Name
+Edit Reminder
+Edit Reminder…
 Edit Repository
 Edit Video…
 Edit the event
 Editors’ swap and backup files
 Edit…
+Effort
 Eighth folder
 Either AirPod
 Eject
@@ -1667,6 +1685,7 @@ Forget My Model
 Forget Saved Group
 Forget…
 Forgot {}: pair with it again to use it.
+Fork into New Pane
 Form
 Format:
 Formats
@@ -1692,11 +1711,14 @@ French
 French (Canada)
 Frequencies
 From
+From its next start, {}’s requests go through {}’s Token Pool and its accounts.
+From its next start, {}’s requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
 From the network
 From your next login, Passwords can be ssh’s agent here too.
 From {}
 From {} to {}
 From:
+Full Permissions (Skip Prompts)
 Full Screen
 Full access couldn't be asked for. {}
 Full speed
@@ -1723,6 +1745,7 @@ GitHub answered {}
 GitHub answered {}.
 GitHub couldn’t be reached ({}).
 GitHub didn’t take the token: it may have expired or been revoked.
+Give Now
 Give a Rex host a Token Pool of its own, with the same accounts, so Claude Code and Codex there keep working while this computer is off.
 Give a new key
 Give compilers and linkers only spare memory
@@ -1734,6 +1757,8 @@ Give your passwords and SSH keys only to\na host you trust as much as this compu
 Give your passwords and clipboard only to\na host you trust as much as this computer.
 Give your passwords only to a host\nyou trust as much as this computer.
 Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as this computer.
+Given to {} again each time it compacts its context.
+Given to {} as its own command.
 Given to {}.
 Gives Claude Code and Codex there your accounts, this computer on or off.
 Giving the sign-in to {}…
@@ -1986,6 +2011,7 @@ Integrations
 Intel
 Intel GPU (VA-API)
 Interface:
+Interrupt
 Interrupts
 Invalid one-time password secret
 Invert Selection
@@ -2051,6 +2077,8 @@ Its packages’ signatures aren’t checked.
 Its password isn’t in the keyring: remove it and add it again.
 Its power limit is the computer's to set, as a laptop's is.
 Its release packages are installed: they add its repositories and keys.
+Its requests go through {}’s Token Pool and its accounts.
+Its requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
 Its secret reference, as Passwords’ Copy Secret Reference gives it. Passwords asks once, while it runs, whether Weather may have it.
 Its service isn’t running, so Claude Code and Codex on {} can’t reach it.
 Its service starts with your session: log out and in again, or ask Olo Doctor to start it.
@@ -2094,6 +2122,7 @@ Keep It Going says:
 Keep It Going, in a tab’s menu, types this to the coding agent in the tab when it has stopped: after two quiet minutes, at most once an hour. Left empty, it says “Please continue”.
 Keep It Going: said {} times in a row, waiting for the agent to work
 Keep It Going: said {} times this session, the most
+Keep It Going’s words
 Keep Key in Passwords
 Keep Only on This Computer
 Keep Them Off
@@ -2115,6 +2144,7 @@ Keep until tapped
 Keep up to:
 Keep when Olo Rex Client restarts
 Keep windows' graphics memory out of swap
+Keep {} going when it stops with work left
 Keeping it in Passwords…
 Keeping the key in Passwords (unlock it if it asks)…
 Keeping what’s done…
@@ -2192,6 +2222,7 @@ Leave Rescue
 Leave the DNS servers empty to use the network's. DNS servers set for every link (the DNS tab) take the place of these.
 Leaving zombies
 Left
+Left Arrow
 Left Half
 Left Third
 Left Two Thirds
@@ -2207,6 +2238,7 @@ Less noise
 Less space between windows
 Let coding agents keep their tab’s title current
 Let your other devices reach this computer’s sessions over Tailscale
+Let {} use the Token Pool?
 Lets a build’s many small writes reach the disk together.
 Lets agents there use your accounts, even with this computer off.
 Lets coding agents title their Terminal tab.
@@ -2263,6 +2295,7 @@ Lock
 Lock & presence
 Lock After
 Lock Screen
+Lock Terminal
 Lock after
 Lock after idle for:
 Lock the Screen
@@ -2271,6 +2304,8 @@ Lock the screen when the display turns off
 Lock when the displays turn off
 Lock when the screen locks
 Lock when you walk away:
+Locked: Agent ▸ Interrupt ({}) stops {}’s turn
+Locked: write in the message bar below, or Unlock Terminal
 Log Out
 Log Out…
 Login
@@ -2310,6 +2345,8 @@ Looking this computer over…
 Looking…
 Looks like {} × {}
 Loss:
+Lost the connection to the host
+Lost the connection to {}
 Lost, by its count
 Low
 Low Latency
@@ -2424,6 +2461,8 @@ Mirror of {}
 Misses
 Mode
 Model
+Model ID
+Model ID:
 Model:
 Models
 Moderate
@@ -2591,6 +2630,7 @@ New List…
 New Login
 New Message
 New Partition Table…
+New Reminder
 New Screen
 New Screenshot
 New Section
@@ -2658,6 +2698,7 @@ No Keypad
 No Other Windows
 No Pull Request
 No Receivers Paired
+No Reminders
 No Rex sessions.
 No SSH hosts yet
 No Saved Groups
@@ -2899,6 +2940,7 @@ Older Versions…
 Older ones go, and the space only they took is freed, once a day. Delete any yourself under Backups.
 Oldest first
 Olo
+Olo Agent Armada
 Olo Desktop
 Olo Desktop, version {}
 Olo Doctor
@@ -3477,6 +3519,7 @@ Reload Without the Cache
 Remind:
 Reminder
 Reminder:
+Reminders
 Reminds you of your events.
 Reminds you of your to-dos.
 Remote
@@ -3492,6 +3535,7 @@ Remove Host
 Remove Pasted Files…
 Remove Place
 Remove Pool
+Remove Reminder
 Remove Repository
 Remove Repository…
 Remove Tab
@@ -3508,9 +3552,11 @@ Remove the VPN “{}”? Its settings and keys go with it.
 Remove the bridge, skill and typing helper?
 Remove the files pasted into {}?
 Remove the {}? It will no longer unlock anything.
+Remove this reminder?
 Remove {}
 Remove {} from the Collector
 Remove “{}” from Favorites
+Removed.
 Remove…
 Removing
 Removing…
@@ -3597,6 +3643,7 @@ Resume
 Resume Backups
 Resume Recording
 Resuming the backup
+Return
 Revert
 Revert to Saved
 Revert to Saved…
@@ -3615,6 +3662,7 @@ Rex server
 Rex’s own server. It can’t be disconnected or removed.
 Rich Text (RTF)…
 Right
+Right Arrow
 Right Half
 Right Third
 Right Two Thirds
@@ -3677,6 +3725,7 @@ Save As
 Save As…
 Save File
 Save Group
+Save Reminder
 Save a login for {} with the one-time code this page shows?
 Save a passkey for “{}” on {} in Passwords?
 Save a passkey for “{}” on {} in Passwords? It goes with your login “{}”.
@@ -3690,6 +3739,9 @@ Saved the vault “{}”.
 Saved to /etc/hosts.
 Saved “{}”.
 Saved, but it can't be reopened: {}
+Saved: given to {} again at its next compaction.
+Saved: {} is nudged with the default words.
+Saved: {} is nudged with these words.
 Saves Olo's settings and what apps keep between runs in one file, to bring back here or to another computer. What goes in:
 Save…
 Saving Power
@@ -3762,6 +3814,7 @@ Select tool
 Selected {} to {}
 Send
 Send Code
+Send Key
 Send Signal
 Send Signal…
 Send Voice Message
@@ -3804,6 +3857,7 @@ Sessions used in
 Sessions:
 Set
 Set Background
+Set Model
 Set Rex up there if it needs it
 Set Time Zone
 Set Up
@@ -3817,6 +3871,9 @@ Set Up This Host’s Account…
 Set Up by Hand…
 Set Up {}
 Set Up…
+Set before Olo kept who set them.
+Set by {} {}
+Set by {}, and given under a line saying whose words they are.
 Set date and time automatically
 Set for the whole computer by {}{}.
 Set up ({} looks).
@@ -3853,6 +3910,7 @@ Sharing this computer's connection as “{}”.
 Shell
 Shift gradually, starting at From
 Shift over
+Shift+Tab
 Shirt touches
 Short
 Short, in the middle
@@ -4001,6 +4059,7 @@ Sound Settings…
 Sound:
 Sounds
 Source
+Space
 Space Around Arranged Windows
 Space at the edges
 Space between windows
@@ -4020,6 +4079,7 @@ Split to Fit
 Standard
 Standing By: {} Is in Use
 Start
+Start / Resume
 Start Olo over (Rescue stays on), log out, or restart the computer.
 Start Over
 Start Over…
@@ -4156,6 +4216,7 @@ TLS couldn't be set up: {}
 TLS opened in
 TOML
 TSX
+Tab
 Tab 1
 Tab 2
 Tab 3
@@ -4208,6 +4269,7 @@ Temperature ({})
 Terminal
 Terminal Daemon…
 Terminal Preferences…
+Terminal Unlocked
 Terminal shows each tab’s pull request on GitHub and whether its checks pass.
 Terminal's shells here belong to this screen and end with it: open the person's own Terminal for work to keep
 Terra 6.1
@@ -4256,7 +4318,10 @@ The SSH keys that sign in to {} will sign in to {} too.
 The Theme’s Own
 The Token Pool couldn’t be put on {}: put it there from its Hosts window.
 The Token Pool couldn’t be put there: {}
+The Token Pool doesn’t serve {}: {} starts with its own sign-in.
 The Token Pool no longer supports Antigravity
+The Token Pool on {} is off for {} (Providers): {} starts with its own sign-in.
+The Token Pool on {} isn’t running: {} starts with its own sign-in.
 The Token Pool running on this computer is older: upgrade it first.
 The Token Pool there answered more than an answer is.
 The Token Pool there answered something else.
@@ -4299,6 +4364,7 @@ The computer couldn't be restarted: {}
 The copy is whole. What stayed is in “{}”.
 The day before, at 9 AM
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
+The default words, given under “[Keep It Going]”.
 The device couldn't be disconnected.
 The device couldn't be removed.
 The device didn't connect.
@@ -4316,6 +4382,7 @@ The first look is two minutes after it starts.
 The folder can’t be written to.
 The folder is a place under your home there (src/name).
 The hand-written ones: not fine-tuned yet
+The host didn’t answer
 The host didn’t say what it has.
 The hosts
 The icons on the desktop (Tracker).
@@ -4508,8 +4575,8 @@ This event
 This folder was moved or deleted.
 This host isn’t reached over SSH.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
-This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
+This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 This is the recommended profile for this touchpad.
 This isn't an Olo backup.
 This isn't the session at the computer, so the computer isn't restarted.
@@ -4710,6 +4777,7 @@ Type with your palms down
 Type {} on “{}”, then press Return.
 Type:
 TypeScript
+Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did, and Agent ▸ Send Key ▸ Return sends it if it didn’t.
 Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did.
 Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
@@ -4750,6 +4818,9 @@ Unknown Senders
 Unknown caller
 Unless the app says; kept while the pointer is over it.
 Unlock Olo Passwords, or add a key to it that root on {} accepts.
+Unlock Terminal
+Unlock Terminal…
+Unlock {}’s terminal?
 Unlock…
 Unmount
 Unmute
@@ -4765,12 +4836,14 @@ Until:
 Unwritten at most
 Up
 Up (sent)
+Up Arrow
 Up a level
 Up for
 Up to date
 Upcoming
 Update
 Update Interval
+Update Olo on {} to change these here.
 Update Olo on “{}” to clear a screen’s history from here.
 Update Olo on “{}” to delete a screen from here.
 Update Olo on “{}” to stop a screen from here.
@@ -4823,6 +4896,7 @@ Use Passwords for ssh
 Use Saved Password
 Use Suggested
 Use This Setting
+Use Token Pool
 Use a Folder Instead…
 Use a Phone Number
 Use a QR Code
@@ -4906,6 +4980,7 @@ Waiting for host
 Waiting for it…
 Waiting for power
 Waiting for the host
+Waiting for the host…
 Waiting for the network
 Waiting for the phone to allow it
 Waiting for the phone… this page follows it by itself.
@@ -4914,6 +4989,7 @@ Waiting for you to sign in to Google in the browser…
 Waiting for you to sign in…
 Waiting for your key agent to sign in to “{}”. If your keys are in Passwords, it may be locked.
 Waiting for your key agent…
+Waiting for {}…
 Waiting for “{}” to allow it (its switches for this computer, in its Bluetooth settings).
 Waiting now
 Waiting: {}
@@ -4959,6 +5035,8 @@ What should I wear tomorrow?
 What was done stays done. Setting it up again carries on from there.
 What windows draw into stays out of swap, so the desktop never waits for it (Olo’s live patch of Intel’s driver).
 What you change applies when you leave Rescue.
+What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
+What {} must not forget: given to it again each time it compacts its context, so it stays with it.
 What's checked off shows here, the newest first.
 What's due after today, the soonest first, each by its day.
 What's due today, and anything overdue, shows here.
@@ -4990,6 +5068,7 @@ When no large piece is free, Intel’s driver takes smaller ones and windows kee
 When pressed:
 When to Back Up
 When will the rain stop?
+When {} stops with work left, it is sent this after 20 seconds.
 When:
 Where Backups Go
 Where the cores' time goes: the deeper a state, the less power and the slower to wake
@@ -5077,6 +5156,7 @@ Writes
 Writing the backup’s lists…
 Writing to disk
 Written
+XHigh
 XML
 YAML
 Yellow
@@ -5240,6 +5320,7 @@ full size, with a numeric keypad
 full speed
 fully charged
 ghp_… or github_pat_…
+given again {}
 gusts {}
 has notifications
 has notifications ({})
@@ -5315,6 +5396,7 @@ no sessions open
 no wired network: it waits for one
 node_modules, .next, .turbo, .parcel-cache, ~/.npm
 none
+not given again yet
 not in the running kernel
 not limited
 not parts of it: {}; its parts are {}
@@ -5652,6 +5734,7 @@ your own picture
 {} didn't start pairing: {}.
 {} didn’t accept your keys for root
 {} didn’t accept your keys for {}
+{} didn’t answer
 {} didn’t download: {}
 {} didn’t say how its limits stand.
 {} different commands, of {} run
@@ -5709,6 +5792,7 @@ your own picture
 {} is put back as it was before the move.
 {} is ready, made {} ({} to download). Install it? Olo downloads it in the background and switches to it when it's done: your windows stay open.{}
 {} is ready. Click to upgrade.
+{} is running: these take effect at its next start.
 {} is signed in again; {} still isn’t.
 {} is signed out of the Token Pool: sign in to it again ({}).
 {} is stopped, its files all still there.
@@ -5729,8 +5813,9 @@ your own picture
 {} isn't paired with.
 {} isn't shaped.
 {} isn't there (a disk not plugged in?)
-{} isn’t running: start it to paste files into it.
+{} isn’t given it again after this.
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
+{} isn’t running: start it to paste files into it.
 {} isn’t running: this waits in its inbox for its next start.
 {} isn’t signed in, and it’s used by {}: choose Sign In… under the list.
 {} items in it, {} unpacked
@@ -5810,6 +5895,7 @@ your own picture
 {} s
 {} s ago
 {} said:
+{} sent to {}.
 {} sent “{}”
 {} sessions with {} are back on {}.
 {} shared with this screen
@@ -5817,6 +5903,8 @@ your own picture
 {} signs in with the Token Pool, whose {} accounts are all paused: turn one on ({}) or choose Its own sign-in.
 {} since the computer started{}
 {} starting in about {} minutes
+{} starts with its own sign-in.
+{} starts with these the next time it starts: it isn’t restarted for them.
 {} stayed in the Trash.
 {} steps in the last minute (a wheel's notches, a touchpad's moves)
 {} still isn’t set up
@@ -5862,6 +5950,7 @@ your own picture
 {} · {} · call quality while the microphone is used
 {} · {} · music quality
 {} × {}
+{} — Advanced
 {} — Customized
 {} — {} ({}% of this folder){}{}
 {}%  ·  {}
@@ -5984,6 +6073,7 @@ your own picture
 “{}” couldn't be written: {}
 “{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
+“{}” goes to {} as its own command, as typed.
 “{}” has no sessions.
 “{}” has no terminals.
 “{}” has no {}.

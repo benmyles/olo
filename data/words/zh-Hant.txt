@@ -688,6 +688,9 @@ Add Place…
 Add RPM Fusion
 新增 RPM Fusion
 
+Add Reminder…
+新增提醒…
+
 Add Repository
 新增版本庫
 
@@ -790,6 +793,9 @@ Adjust Size…
 Administrator Commands
 管理員指令
 
+Advanced…
+進階…
+
 After BeOS: glossy, bright and friendly.
 沿用 BeOS 明亮親切的光澤質感。
 
@@ -828,6 +834,9 @@ Against Cloudflare’s speed test servers: four connections each way, eight seco
 
 Agenda
 行程清單
+
+Agent
+代理程式
 
 Agent Screen
 代理螢幕
@@ -1369,6 +1378,9 @@ As in Themes ({})
 As it goes
 隨進度調整
 
+As its harness names it
+依其程式的叫法
+
 As on this computer
 與這台電腦相同
 
@@ -1506,6 +1518,9 @@ At 15%
 
 At 20%
 電量降至 20% 時
+
+At Next Start
+下次啟動時
 
 At a time of its own
 於自訂時間
@@ -1737,6 +1752,9 @@ Backlight
 
 Backs up this computer’s disk when one is due.
 在排程到期時備份這台電腦的磁碟。
+
+Backspace
+退格鍵
 
 Backup
 備份
@@ -2227,6 +2245,9 @@ Change API ID…
 Change Background…
 更換桌面背景…
 
+Change Mode
+切換模式
+
 Change Port…
 更改連接埠…
 
@@ -2235,6 +2256,15 @@ Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 
 Changed both here and in 1Password: 1Password’s version replaces it here, and yours is kept as “{} (conflict)”
 這裡和 1Password 中都已修改。將採用 1Password 的版本，並把您的版本保留為「{} (conflict)」
+
+Changed by {} {}
+{} 於{}變更
+
+Changed elsewhere: Cancel to see it.
+已在別處變更：取消即可查看。
+
+Changed elsewhere: Revert to see it.
+已在別處變更：還原即可查看。
 
 Changed here now, and in 1Password at the next sync.
 更改已儲存在本機，下次同步時會更新到 1Password。
@@ -2749,6 +2779,9 @@ Comment
 Comment:
 註解：
 
+Compact Context
+壓縮上下文
+
 Compiles
 編譯次數
 
@@ -2848,8 +2881,14 @@ Connected, {}%
 Connected.
 已連線。
 
+Connecting again…
+正在重新連線…
+
 Connecting to Telegram…
 正在連線 Telegram…
+
+Connecting to {} again…
+正在重新連線到 {}…
 
 Connecting to {}…
 正在連線到 {}…
@@ -2898,6 +2937,9 @@ Context switches
 
 Control
 Control
+
+Control+C
+Control+C
 
 Conversation
 對話
@@ -3868,6 +3910,9 @@ Down
 Down (received)
 下行（接收）
 
+Down Arrow
+下箭頭
+
 Down its side
 沿側邊排列
 
@@ -4120,6 +4165,12 @@ Edit Message
 Edit Name
 編輯名稱
 
+Edit Reminder
+編輯提醒
+
+Edit Reminder…
+編輯提醒…
+
 Edit Repository
 編輯版本庫
 
@@ -4134,6 +4185,9 @@ Editors’ swap and backup files
 
 Edit…
 編輯…
+
+Effort
+推理強度
 
 Eighth folder
 第 8 個資料夾
@@ -4915,6 +4969,9 @@ Forget…
 Forgot {}: pair with it again to use it.
 已忘記 {}。要再次使用，請重新配對。
 
+Fork into New Pane
+分岔到新窗格
+
 Form
 表單
 
@@ -4990,6 +5047,12 @@ Frequencies
 From
 從
 
+From its next start, {}’s requests go through {}’s Token Pool and its accounts.
+從下次啟動起，{} 的請求會經過 {} 的 Token Pool 及其帳號。
+
+From its next start, {}’s requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
+從下次啟動起，{} 的請求會送往 {} 的 Token Pool，但那裡沒有啟用的 {} 帳號：在有一個之前，這些請求都會失敗。
+
 From the network
 來自網路
 
@@ -5004,6 +5067,9 @@ From {} to {}
 
 From:
 從：
+
+Full Permissions (Skip Prompts)
+完整權限（略過確認）
 
 Full Screen
 全螢幕
@@ -5083,6 +5149,9 @@ GitHub couldn’t be reached ({}).
 GitHub didn’t take the token: it may have expired or been revoked.
 GitHub 拒絕了權杖。權杖可能已過期或被復原。
 
+Give Now
+立即提供
+
 Give a Rex host a Token Pool of its own, with the same accounts, so Claude Code and Codex there keep working while this computer is off.
 為 Rex 主機建立包含相同帳號的獨立 Token Pool，讓該主機上的 Claude Code 和 Codex 在這台電腦關機時也能繼續運作。
 
@@ -5115,6 +5184,12 @@ Give your passwords only to a host\nyou trust as much as this computer.
 
 Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as this computer.
 只將您的密碼、SSH 金鑰與剪貼簿權限\n授予與這台電腦同等信任的主機。
+
+Given to {} again each time it compacts its context.
+每當 {} 壓縮上下文時都會再次提供給它。
+
+Given to {} as its own command.
+已作為 {} 自己的命令交給它。
 
 Given to {}.
 已交給 {}。
@@ -5869,6 +5944,9 @@ Intel GPU (VA-API)
 Interface:
 介面：
 
+Interrupt
+中斷
+
 Interrupts
 中斷
 
@@ -6049,6 +6127,12 @@ Its power limit is the computer's to set, as a laptop's is.
 Its release packages are installed: they add its repositories and keys.
 已安裝其發行設定包，相關套件來源和金鑰也已新增。
 
+Its requests go through {}’s Token Pool and its accounts.
+它的請求會經過 {} 的 Token Pool 及其帳號。
+
+Its requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
+它的請求會送往 {} 的 Token Pool，但那裡沒有啟用的 {} 帳號：在有一個之前，這些請求都會失敗。
+
 Its secret reference, as Passwords’ Copy Secret Reference gives it. Passwords asks once, while it runs, whether Weather may have it.
 請在 Passwords 中選擇「複製機密資料參照」。每次開啟 Passwords 時，只會詢問一次是否允許 Weather 使用這項資料。
 
@@ -6169,6 +6253,9 @@ Keep It Going: said {} times in a row, waiting for the agent to work
 Keep It Going: said {} times this session, the most
 繼續工作：本次工作階段已說了 {} 次，已達上限
 
+Keep It Going’s words
+「繼續工作」的文字
+
 Keep Key in Passwords
 將金鑰存入 Passwords
 
@@ -6231,6 +6318,9 @@ Olo Rex Client 重新啟動後保留
 
 Keep windows' graphics memory out of swap
 防止視窗顯示記憶體被換出
+
+Keep {} going when it stops with work left
+{} 在工作未完成時停下後，讓它繼續工作
 
 Keeping it in Passwords…
 正在存入 Passwords…
@@ -6460,6 +6550,9 @@ Leaving zombies
 Left
 左
 
+Left Arrow
+左箭頭
+
 Left Half
 左半部分
 
@@ -6504,6 +6597,9 @@ Let coding agents keep their tab’s title current
 
 Let your other devices reach this computer’s sessions over Tailscale
 讓您的其他裝置透過 Tailscale 連線至這台電腦的工作階段
+
+Let {} use the Token Pool?
+允許 {} 使用 Token Pool？
 
 Lets a build’s many small writes reach the disk together.
 讓建置產生的大量小型寫入集中送至磁碟。
@@ -6673,6 +6769,9 @@ Lock After
 Lock Screen
 鎖定螢幕
 
+Lock Terminal
+鎖定終端機
+
 Lock after
 延遲鎖定
 
@@ -6696,6 +6795,12 @@ Lock when the screen locks
 
 Lock when you walk away:
 離開後鎖定：
+
+Locked: Agent ▸ Interrupt ({}) stops {}’s turn
+已鎖定：代理程式 ▸ 中斷（{}）可停止 {} 的這一輪
+
+Locked: write in the message bar below, or Unlock Terminal
+已鎖定：請在下方訊息列中輸入，或選擇「解鎖終端機」
 
 Log Out
 登出
@@ -6804,6 +6909,12 @@ Looks like {} × {}
 
 Loss:
 封包遺失率：
+
+Lost the connection to the host
+與主機的連線已中斷
+
+Lost the connection to {}
+與 {} 的連線已中斷
 
 Lost, by its count
 裝置報告的遺失數
@@ -7137,6 +7248,12 @@ Mode
 
 Model
 型號
+
+Model ID
+模型 ID
+
+Model ID:
+模型 ID：
 
 Model:
 模型：
@@ -7600,6 +7717,9 @@ New Message
 New Partition Table…
 新增分割表…
 
+New Reminder
+新提醒
+
 New Screen
 新增螢幕
 
@@ -7800,6 +7920,9 @@ No Pull Request
 
 No Receivers Paired
 沒有已配對的接收器
+
+No Reminders
+沒有提醒
 
 No SSH hosts yet
 尚無 SSH 主機
@@ -8490,6 +8613,9 @@ Oldest first
 
 Olo
 Olo
+
+Olo Agent Armada
+Olo Agent Armada
 
 Olo Desktop
 Olo Desktop
@@ -10207,6 +10333,9 @@ Reminder
 Reminder:
 提醒：
 
+Reminders
+提醒
+
 Reminds you of your events.
 提醒您的行程。
 
@@ -10251,6 +10380,9 @@ Remove Place
 
 Remove Pool
 移除 Token Pool
+
+Remove Reminder
+移除提醒
 
 Remove Repository
 移除套件來源
@@ -10300,6 +10432,9 @@ Remove the files pasted into {}?
 Remove the {}? It will no longer unlock anything.
 移除{}嗎？此後將無法再用它解鎖。
 
+Remove this reminder?
+移除此提醒？
+
 Remove {}
 移除「{}」
 
@@ -10308,6 +10443,9 @@ Remove {} from the Collector
 
 Remove “{}” from Favorites
 從喜好項目中移除「{}」
+
+Removed.
+已移除。
 
 Remove…
 移除…
@@ -10567,6 +10705,9 @@ Resume Recording
 Resuming the backup
 正在繼續備份
 
+Return
+Return
+
 Revert
 還原
 
@@ -10620,6 +10761,9 @@ Rich Text (RTF)…
 
 Right
 右
+
+Right Arrow
+右箭頭
 
 Right Half
 右半部分
@@ -10801,6 +10945,9 @@ Save File
 Save Group
 儲存群組
 
+Save Reminder
+儲存提醒
+
 Save a login for {} with the one-time code this page shows?
 為 {} 儲存登入項目，並附上此頁顯示的一次性驗證碼嗎？
 
@@ -10839,6 +10986,15 @@ Saved “{}”.
 
 Saved, but it can't be reopened: {}
 已儲存，但無法重新開啟：{}
+
+Saved: given to {} again at its next compaction.
+已儲存：下次壓縮時會再次提供給 {}。
+
+Saved: {} is nudged with the default words.
+已儲存：將用預設文字提醒 {}。
+
+Saved: {} is nudged with these words.
+已儲存：將用這些文字提醒 {}。
 
 Saves Olo's settings and what apps keep between runs in one file, to bring back here or to another computer. What goes in:
 將 Olo 設定和應用程式在退出後保留的內容儲存到一個檔案，以便在本機或其他電腦恢復。包含以下內容：
@@ -11056,6 +11212,9 @@ Send
 Send Code
 傳送驗證碼
 
+Send Key
+傳送按鍵
+
 Send Signal
 傳送訊號
 
@@ -11176,6 +11335,9 @@ Set
 Set Background
 設定背景
 
+Set Model
+設定模型
+
 Set Rex up there if it needs it
 若有需要，在該主機上設定 Rex
 
@@ -11214,6 +11376,15 @@ Set Up {}
 
 Set Up…
 設定…
+
+Set before Olo kept who set them.
+在 Olo 記錄設定者之前設定。
+
+Set by {} {}
+{} 於{}設定
+
+Set by {}, and given under a line saying whose words they are.
+由 {} 設定，並在一行說明這是誰的話的文字下提供。
 
 Set date and time automatically
 自動設定日期與時間
@@ -11319,6 +11490,9 @@ Shift gradually, starting at From
 
 Shift over
 過渡時間長度
+
+Shift+Tab
+Shift+Tab
 
 Shirt touches
 衣袖接觸
@@ -11758,6 +11932,9 @@ Sounds
 Source
 來源
 
+Space
+空白鍵
+
 Space Around Arranged Windows
 排列視窗周圍的留白
 
@@ -11814,6 +11991,9 @@ Standing By: {} Is in Use
 
 Start
 開始
+
+Start / Resume
+啟動 / 繼續
 
 Start Olo over (Rescue stays on), log out, or restart the computer.
 重新啟動 Olo（保持救援模式）、登出或重新啟動電腦。
@@ -12199,6 +12379,9 @@ TOML
 TSX
 TSX
 
+Tab
+Tab
+
 Tab 1
 分頁 1
 
@@ -12355,6 +12538,9 @@ Terminal 背景服務…
 Terminal Preferences…
 Terminal 偏好設定…
 
+Terminal Unlocked
+終端機已解鎖
+
 Terminal shows each tab’s pull request on GitHub and whether its checks pass.
 Terminal 會顯示各分頁對應的 GitHub 合併請求及其檢查結果。
 
@@ -12493,8 +12679,17 @@ The Theme’s Own
 The Token Pool couldn’t be put there: {}
 無法把 Token Pool 放到那裡：{}
 
+The Token Pool doesn’t serve {}: {} starts with its own sign-in.
+Token Pool 不支援 {}：{} 使用它自己的登入啟動。
+
 The Token Pool no longer supports Antigravity
 Token Pool 不再支援 Antigravity
+
+The Token Pool on {} is off for {} (Providers): {} starts with its own sign-in.
+{} 上的 Token Pool 已對 {} 關閉（Providers）：{} 使用它自己的登入啟動。
+
+The Token Pool on {} isn’t running: {} starts with its own sign-in.
+{} 上的 Token Pool 未執行：{} 使用它自己的登入啟動。
 
 The Token Pool running on this computer is older: upgrade it first.
 這台電腦上執行的 Token Pool 版本較舊：請先升級。
@@ -12619,6 +12814,9 @@ The day before, at 9 AM
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 當天的命中率、池中已用插槽，以及最近幾小時的建置與命中次數。
 
+The default words, given under “[Keep It Going]”.
+預設文字，在「[Keep It Going]」下提供。
+
 The device couldn't be disconnected.
 無法中斷裝置的連線。
 
@@ -12669,6 +12867,9 @@ The folder is a place under your home there (src/name).
 
 The hand-written ones: not fine-tuned yet
 手寫規則：尚未微調
+
+The host didn’t answer
+主機沒有回應
 
 The host didn’t say what it has.
 該主機未回報其已安裝項目。
@@ -13807,6 +14008,9 @@ Type:
 TypeScript
 TypeScript
 
+Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did, and Agent ▸ Send Key ▸ Return sends it if it didn’t.
+已輸入到 {} 的輸入框；守護程序看不到它是否從那裡送出：終端機會顯示，如果沒有送出，代理程式 ▸ 傳送按鍵 ▸ Return 會傳送它。
+
 Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did.
 已輸入到 {} 的提示字元中；常駐程式無法看到它是否從那裡送出：它的終端機會顯示是否已送出。
 
@@ -13921,6 +14125,15 @@ Unless the app says; kept while the pointer is over it.
 Unlock Olo Passwords, or add a key to it that root on {} accepts.
 請解鎖 Olo Passwords，或在其中加入 {} 的 root 所接受的金鑰。
 
+Unlock Terminal
+解鎖終端機
+
+Unlock Terminal…
+解鎖終端機…
+
+Unlock {}’s terminal?
+解鎖 {} 的終端機？
+
 Unlock…
 解鎖…
 
@@ -13963,6 +14176,9 @@ Up
 Up (sent)
 上行（傳送）
 
+Up Arrow
+上箭頭
+
 Up a level
 往上一層
 
@@ -13980,6 +14196,9 @@ Update
 
 Update Interval
 更新間隔
+
+Update Olo on {} to change these here.
+在 {} 上更新 Olo 即可在此變更這些設定。
 
 Update Olo on “{}” to clear a screen’s history from here.
 請更新「{}」上的 Olo，才能從這裡清除螢幕的歷史記錄。
@@ -14136,6 +14355,9 @@ Use Suggested
 
 Use This Setting
 使用此設定
+
+Use Token Pool
+使用 Token Pool
 
 Use a Folder Instead…
 改用資料夾…
@@ -14386,6 +14608,9 @@ Waiting for power
 Waiting for the host
 正在等待主機
 
+Waiting for the host…
+正在等待主機…
+
 Waiting for the network
 正在等待網路連線
 
@@ -14409,6 +14634,9 @@ Waiting for your key agent to sign in to “{}”. If your keys are in Passwords
 
 Waiting for your key agent…
 正在等候金鑰代理程式…
+
+Waiting for {}…
+正在等待 {}…
 
 Waiting for “{}” to allow it (its switches for this computer, in its Bluetooth settings).
 正在等待「{}」授權。請檢查其藍牙設定中此電腦對應的開關。
@@ -14545,6 +14773,12 @@ What windows draw into stays out of swap, so the desktop never waits for it (Olo
 What you change applies when you leave Rescue.
 所做更改在離開救援模式時生效。
 
+What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
+你輸入的內容會原樣進入 {} 的輸入框，輸入時到達的訊息可能會插在中間。下方的訊息列不會這樣被打亂：只有訊息列做不到的事才解鎖終端機。
+
+What {} must not forget: given to it again each time it compacts its context, so it stays with it.
+{} 不能忘記的事：每次壓縮上下文時都會再次提供，讓它一直記得。
+
 What's checked off shows here, the newest first.
 已完成的事項會顯示在這裡，最近完成的排在最前面。
 
@@ -14637,6 +14871,9 @@ When to Back Up
 
 When will the rain stop?
 雨什麼時候停？
+
+When {} stops with work left, it is sent this after 20 seconds.
+當 {} 在工作未完成時停下，20 秒後會向它傳送這段話。
 
 When:
 時間：
@@ -14895,6 +15132,9 @@ Writing to disk
 
 Written
 已寫入
+
+XHigh
+XHigh
 
 XML
 XML
@@ -15355,6 +15595,9 @@ fully charged
 ghp_… or github_pat_…
 ghp_… 或 github_pat_…
 
+given again {}
+於{}再次提供
+
 gusts {}
 陣風 {}
 
@@ -15579,6 +15822,9 @@ node_modules, .next, .turbo, .parcel-cache, ~/.npm
 
 none
 無
+
+not given again yet
+尚未再次提供
 
 not in the running kernel
 不在執行中的核心裡
@@ -16564,6 +16810,9 @@ other: {n} 個已在那裡。
 {} didn’t accept your keys for {}
 {0} 未接受您用於 {1} 的金鑰
 
+{} didn’t answer
+{} 沒有回應
+
 {} didn’t download: {}
 {} 下載失敗：{}
 
@@ -16720,6 +16969,9 @@ other: {n} 個已在那裡。
 {} is ready. Click to upgrade.
 {} 已準備就緒。點按升級。
 
+{} is running: these take effect at its next start.
+{} 正在執行：這些設定將在下次啟動時生效。
+
 {} is signed in again; {} still isn’t.
 {} 已重新登入；{} 仍未登入。
 
@@ -16770,6 +17022,9 @@ other: {n} 個已在那裡。
 
 {} isn’t running: start it to paste files into it.
 {} 未在執行：啟動它後才能貼上檔案。
+
+{} isn’t given it again after this.
+此後不會再提供給 {}。
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} 未安裝在此主機上，而啟動 {} 需要它：請在那裡安裝。
@@ -16996,6 +17251,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {} said:
 {} 回報：
 
+{} sent to {}.
+{} 已傳送給 {}。
+
 {} sent “{}”
 {} 傳送了「{}」
 
@@ -17013,6 +17271,12 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {} starting in about {} minutes
 約 {1} 分鐘後開始{0}
+
+{} starts with its own sign-in.
+{} 使用它自己的登入啟動。
+
+{} starts with these the next time it starts: it isn’t restarted for them.
+{} 下次啟動時會使用這些設定：不會為此重新啟動。
 
 {} stayed in the Trash.
 仍留在垃圾桶中：{}。
@@ -17145,6 +17409,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {} × {}
 {} × {}
+
+{} — Advanced
+{} — 進階
 
 {} — Customized
 {} — 已自訂
@@ -17475,6 +17742,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 「{}」未指明套件位置（缺少 baseurl、metalink 或 mirrorlist）。
+
+“{}” goes to {} as its own command, as typed.
+「{}」將按輸入原樣作為 {} 自己的命令傳送。
 
 “{}” has no sessions.
 「{}」沒有工作階段。

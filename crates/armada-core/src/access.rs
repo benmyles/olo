@@ -253,6 +253,12 @@ impl ArmadaEngine {
         // (Its own prompts are a person's, or its lead's, to answer.)
         let on_other = |h: &str| if h == handle { Err(refuse("an agent can’t answer its own prompts")) } else { on(h) };
         let no_terminal = |t: &str, h: &str| if self.is_persons_terminal(t, h) { Err(refuse(format!("`{h}` is a person’s terminal: no agent types in it"))) } else { Ok(()) };
+        // (A reminder is a standing instruction, given again at every compaction: set by
+        // those who direct the agent, a person, the agent itself or one above it. A peer's,
+        // or one below's set on its lead, was its lead's orders from then on.)
+        let remind = |h: &str| {
+            if self.may_act_on(me, h) { Ok(()) } else { Err(refuse(format!("`{handle}` may set a reminder only on itself or an agent below it: send `{h}` a message instead"))) }
+        };
         match req {
             Request::DaemonStatus | Request::WhoAmI { .. } | Request::SlotList | Request::TreeList | Request::ScreenList => Ok(()),
             // (Of itself alone: it names no agent, and is taken as the asker's.)
@@ -304,15 +310,38 @@ impl ArmadaEngine {
                 Ok(())
             }
 
-            Request::Send { selector, .. } => {
+            Request::AgentSetAdvanced { tree_id, handle: h, allow_token_pool, .. } => {
+                own(tree_id).and(on(h))?;
+                if *h == handle {
+                    return Err(refuse("an agent can’t change its own settings"));
+                }
+                // (Turned off by whoever may change it; on, by a person alone.)
+                if *allow_token_pool == Some(true) {
+                    return Err(refuse("letting an agent use the Token Pool is a person’s to do, not an agent’s: ask them"));
+                }
+                Ok(())
+            }
+
+            Request::Send { selector, pin, .. } => {
                 own(&selector.tree_id)?;
                 for target in self.select_agents(selector)? {
                     no_terminal(&target.manifest.tree_id, &target.manifest.handle)?;
+                    // (Kept as a reminder: a reminder's rule.)
+                    if *pin {
+                        remind(&target.manifest.handle)?;
+                    }
                 }
                 Ok(())
             }
             Request::Tell { target_tree, target_handle, .. } => own(target_tree).and(no_terminal(target_tree, target_handle)),
             Request::InboxList { tree_id, handle: h, .. } | Request::InboxUnpin { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
+            // (A reminder set by those who direct its agent, as `Send { pin }` sets one;
+            // changed or removed by whoever set it, or one above its agent, never a
+            // person's but by a person: the engine's `may_change_reminder`; given again as
+            // `VerbCompact` gives every one.)
+            Request::ReminderAdd { tree_id, handle: h, .. } => own(tree_id).and(no_terminal(tree_id, h)).and(remind(h)),
+            Request::ReminderEdit { tree_id, handle: h, .. } | Request::ReminderRemove { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
+            Request::ReminderGive { tree_id, handle: h, .. } => own(tree_id).and(on(h)).and(no_terminal(tree_id, h)),
             Request::Approve { tree_id, handle: h, .. }
             | Request::AnswerQuestion { tree_id, handle: h, .. }
             | Request::SlowMenuAction { tree_id, handle: h, .. }

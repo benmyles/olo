@@ -690,6 +690,9 @@ Locatie toevoegen…
 Add RPM Fusion
 RPM Fusion toevoegen
 
+Add Reminder…
+Herinnering toevoegen…
+
 Add Repository
 Repository toevoegen
 
@@ -792,6 +795,9 @@ Grootte aanpassen…
 Administrator Commands
 Beheerdersopdrachten
 
+Advanced…
+Geavanceerd…
+
 After BeOS: glossy, bright and friendly.
 Naar BeOS: glanzend, helder en vriendelijk.
 
@@ -832,6 +838,9 @@ Test met de servers van Cloudflare: vier verbindingen per richting, elk acht sec
 
 Agenda
 Agenda
+
+Agent
+Agent
 
 Agent Screen
 Agentscherm
@@ -1375,6 +1384,9 @@ Zoals in Thema’s ({})
 As it goes
 Onbegrensd
 
+As its harness names it
+Zoals zijn programma het noemt
+
 As on this computer
 Zoals op deze computer
 
@@ -1512,6 +1524,9 @@ Bij 15%
 
 At 20%
 Bij 20%
+
+At Next Start
+Bij de volgende start
 
 At a time of its own
 Op een zelfgekozen tijdstip
@@ -1744,6 +1759,9 @@ Achtergrondverlichting
 
 Backs up this computer’s disk when one is due.
 Maakt een back-up van de schijf van deze computer wanneer het tijd is.
+
+Backspace
+Backspace
 
 Backup
 Back-up
@@ -2234,6 +2252,9 @@ API-ID wijzigen…
 Change Background…
 Achtergrond aanpassen…
 
+Change Mode
+Modus wisselen
+
 Change Port…
 Poort wijzigen…
 
@@ -2242,6 +2263,15 @@ Wijzig ze in Voorkeuren ▸ Toetsenbord ▸ Sneltoetsen.
 
 Changed both here and in 1Password: 1Password’s version replaces it here, and yours is kept as “{} (conflict)”
 Zowel hier als in 1Password gewijzigd. De versie van 1Password komt hier te staan en uw eigen versie blijft bewaard als ‘{} (conflict)’
+
+Changed by {} {}
+Gewijzigd door {} {}
+
+Changed elsewhere: Cancel to see it.
+Elders gewijzigd: Annuleren om het te zien.
+
+Changed elsewhere: Revert to see it.
+Elders gewijzigd: Terugdraaien om het te zien.
 
 Changed here now, and in 1Password at the next sync.
 Hier gewijzigd. 1Password wordt bij de volgende synchronisatie bijgewerkt.
@@ -2761,6 +2791,9 @@ Opmerking
 Comment:
 Opmerking:
 
+Compact Context
+Context comprimeren
+
 Compiles
 Compilaties
 
@@ -2860,8 +2893,14 @@ Verbonden, {}%
 Connected.
 Verbonden.
 
+Connecting again…
+Opnieuw verbinden…
+
 Connecting to Telegram…
 Verbinden met Telegram…
+
+Connecting to {} again…
+Opnieuw verbinden met {}…
 
 Connecting to {}…
 Verbinden met {}…
@@ -2913,6 +2952,9 @@ Contextwisselingen
 
 Control
 Besturing
+
+Control+C
+Control+C
 
 Conversation
 Gesprek
@@ -3884,6 +3926,9 @@ Omlaag
 Down (received)
 Download (ontvangen)
 
+Down Arrow
+Pijl omlaag
+
 Down its side
 Langs de zijkant
 
@@ -4136,6 +4181,12 @@ Bericht bewerken
 Edit Name
 Naam bewerken
 
+Edit Reminder
+Herinnering bewerken
+
+Edit Reminder…
+Herinnering bewerken…
+
 Edit Repository
 Repository bewerken
 
@@ -4150,6 +4201,9 @@ Wissel- en back-upbestanden van editors
 
 Edit…
 Bewerken…
+
+Effort
+Inspanning
 
 Eighth folder
 Achtste map
@@ -4938,6 +4992,9 @@ Vergeten…
 Forgot {}: pair with it again to use it.
 {} is vergeten. Koppel het apparaat opnieuw om het te gebruiken.
 
+Fork into New Pane
+Afsplitsen naar nieuw paneel
+
 Form
 Formulier
 
@@ -5013,6 +5070,12 @@ Frequenties
 From
 Van
 
+From its next start, {}’s requests go through {}’s Token Pool and its accounts.
+Vanaf de volgende start lopen de verzoeken van {} via de Token Pool van {} en de accounts daarvan.
+
+From its next start, {}’s requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
+Vanaf de volgende start gaan de verzoeken van {} naar de Token Pool van {}, die geen ingeschakeld {}-account heeft: ze mislukken tot hij er een heeft.
+
 From the network
 Van het netwerk
 
@@ -5027,6 +5090,9 @@ Van {} tot {}
 
 From:
 Van:
+
+Full Permissions (Skip Prompts)
+Volledige rechten (vragen overslaan)
 
 Full Screen
 Volledig scherm
@@ -5106,6 +5172,9 @@ GitHub is niet bereikbaar ({}).
 GitHub didn’t take the token: it may have expired or been revoked.
 GitHub heeft het token geweigerd. Mogelijk is het verlopen of ingetrokken.
 
+Give Now
+Nu geven
+
 Give a Rex host a Token Pool of its own, with the same accounts, so Claude Code and Codex there keep working while this computer is off.
 Geef een Rex-host een eigen Token Pool met dezelfde accounts, zodat Claude Code en Codex daar doorwerken als deze computer uit staat.
 
@@ -5138,6 +5207,12 @@ Geef uw wachtwoorden alleen aan een host\ndie u net zo vertrouwt als deze comput
 
 Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as this computer.
 Geef uw wachtwoorden, SSH-sleutels en klembord\nalleen aan een host die u net zo vertrouwt als deze computer.
+
+Given to {} again each time it compacts its context.
+Wordt {} opnieuw gegeven telkens als het zijn context comprimeert.
+
+Given to {} as its own command.
+Aan {} gegeven als zijn eigen opdracht.
 
 Given to {}.
 Aan {} gegeven.
@@ -5895,6 +5970,9 @@ Intel-GPU (VA-API)
 Interface:
 Interface:
 
+Interrupt
+Onderbreken
+
 Interrupts
 Interrupts
 
@@ -6075,6 +6153,12 @@ De computer bepaalt de vermogenslimiet zelf, zoals bij een laptop.
 Its release packages are installed: they add its repositories and keys.
 De releasepakketten worden geïnstalleerd. Daarmee worden de pakketbronnen en sleutels toegevoegd.
 
+Its requests go through {}’s Token Pool and its accounts.
+Zijn verzoeken lopen via de Token Pool van {} en de accounts daarvan.
+
+Its requests go to {}’s Token Pool, which has no {} account turned on: they fail until it has one.
+Zijn verzoeken gaan naar de Token Pool van {}, die geen ingeschakeld {}-account heeft: ze mislukken tot hij er een heeft.
+
 Its secret reference, as Passwords’ Copy Secret Reference gives it. Passwords asks once, while it runs, whether Weather may have it.
 Gebruik de verwijzing die Passwords geeft bij Geheimverwijzing kopiëren. Passwords vraagt eenmaal per sessie of Weather er toegang toe mag hebben.
 
@@ -6197,6 +6281,9 @@ Door laten gaan: {} keer achter elkaar gezegd, wacht tot de agent werkt
 Keep It Going: said {} times this session, the most
 Door laten gaan: {} keer gezegd in deze sessie, het maximum
 
+Keep It Going’s words
+Woorden van ‘Door laten gaan’
+
 Keep Key in Passwords
 Sleutel in Passwords bewaren
 
@@ -6259,6 +6346,9 @@ Bewaren wanneer Olo Rex Client opnieuw start
 
 Keep windows' graphics memory out of swap
 Vensterbuffers buiten het wisselgeheugen houden
+
+Keep {} going when it stops with work left
+{} door laten gaan als het stopt terwijl er nog werk is
 
 Keeping it in Passwords…
 Bewaren in Passwords…
@@ -6488,6 +6578,9 @@ Laat zombieprocessen achter
 Left
 Links
 
+Left Arrow
+Pijl links
+
 Left Half
 Linkerhelft
 
@@ -6532,6 +6625,9 @@ Programmeeragenten de titel van hun tabblad laten bijwerken
 
 Let your other devices reach this computer’s sessions over Tailscale
 Laat uw andere apparaten via Tailscale toegang krijgen tot de sessies op deze computer
+
+Let {} use the Token Pool?
+{} de Token Pool laten gebruiken?
 
 Lets a build’s many small writes reach the disk together.
 Bundelt veel kleine schrijfbewerkingen van builds richting de schijf.
@@ -6701,6 +6797,9 @@ Vergrendelen na
 Lock Screen
 Vergrendelscherm
 
+Lock Terminal
+Terminal vergrendelen
+
 Lock after
 Vergrendelen na
 
@@ -6724,6 +6823,12 @@ Tegelijk met het scherm vergrendelen
 
 Lock when you walk away:
 Vergrendelen als u wegloopt:
+
+Locked: Agent ▸ Interrupt ({}) stops {}’s turn
+Vergrendeld: Agent ▸ Onderbreken ({}) stopt de beurt van {}
+
+Locked: write in the message bar below, or Unlock Terminal
+Vergrendeld: schrijf in de berichtenbalk hieronder, of kies ‘Terminal ontgrendelen’
 
 Log Out
 Afmelden
@@ -6832,6 +6937,12 @@ Komt overeen met {} × {}
 
 Loss:
 Verlies:
+
+Lost the connection to the host
+Verbinding met de host verbroken
+
+Lost the connection to {}
+Verbinding met {} verbroken
 
 Lost, by its count
 Verloren volgens de server
@@ -7165,6 +7276,12 @@ Modus
 
 Model
 Model
+
+Model ID
+Model-ID
+
+Model ID:
+Model-ID:
 
 Model:
 Model:
@@ -7628,6 +7745,9 @@ Nieuw bericht
 New Partition Table…
 Nieuwe partitietabel…
 
+New Reminder
+Nieuwe herinnering
+
 New Screen
 Nieuw scherm
 
@@ -7828,6 +7948,9 @@ Geen pull request
 
 No Receivers Paired
 Geen gekoppelde ontvangers
+
+No Reminders
+Geen herinneringen
 
 No SSH hosts yet
 Nog geen SSH-hosts
@@ -8518,6 +8641,9 @@ Oudste eerst
 
 Olo
 Olo
+
+Olo Agent Armada
+Olo Agent Armada
 
 Olo Desktop
 Olo Desktop
@@ -10237,6 +10363,9 @@ Herinnering
 Reminder:
 Herinnering:
 
+Reminders
+Herinneringen
+
 Reminds you of your events.
 Herinnert u aan uw afspraken.
 
@@ -10281,6 +10410,9 @@ Locatie verwijderen
 
 Remove Pool
 Pool verwijderen
+
+Remove Reminder
+Herinnering verwijderen
 
 Remove Repository
 Pakketbron verwijderen
@@ -10330,6 +10462,9 @@ De in {} geplakte bestanden verwijderen?
 Remove the {}? It will no longer unlock anything.
 {} verwijderen? U kunt dit daarna niet meer gebruiken om iets te ontgrendelen.
 
+Remove this reminder?
+Deze herinnering verwijderen?
+
 Remove {}
 ‘{}’ verwijderen
 
@@ -10338,6 +10473,9 @@ Remove {} from the Collector
 
 Remove “{}” from Favorites
 ‘{}’ uit favorieten verwijderen
+
+Removed.
+Verwijderd.
 
 Remove…
 Verwijderen…
@@ -10597,6 +10735,9 @@ Opname hervatten
 Resuming the backup
 Back-up hervatten
 
+Return
+Return
+
 Revert
 Terugdraaien
 
@@ -10650,6 +10791,9 @@ Opgemaakte tekst (RTF)…
 
 Right
 Rechts
+
+Right Arrow
+Pijl rechts
 
 Right Half
 Rechterhelft
@@ -10832,6 +10976,9 @@ Bestand opslaan
 Save Group
 Groep opslaan
 
+Save Reminder
+Herinnering bewaren
+
 Save a login for {} with the one-time code this page shows?
 Een login voor {} opslaan met de eenmalige code op deze pagina?
 
@@ -10870,6 +11017,15 @@ Saved “{}”.
 
 Saved, but it can't be reopened: {}
 Opgeslagen, maar opnieuw openen mislukt: {}
+
+Saved: given to {} again at its next compaction.
+Bewaard: wordt {} opnieuw gegeven bij de volgende compressie.
+
+Saved: {} is nudged with the default words.
+Bewaard: {} wordt aangespoord met de standaardwoorden.
+
+Saved: {} is nudged with these words.
+Bewaard: {} wordt aangespoord met deze woorden.
 
 Saves Olo's settings and what apps keep between runs in one file, to bring back here or to another computer. What goes in:
 Slaat de instellingen van Olo en de gegevens die apps tussen sessies bewaren op in één bestand. U kunt ze hier of op een andere computer herstellen. Inhoud:
@@ -11087,6 +11243,9 @@ Verzenden
 Send Code
 Code verzenden
 
+Send Key
+Toets sturen
+
 Send Signal
 Signaal verzenden
 
@@ -11208,6 +11367,9 @@ Instellen
 Set Background
 Bureaubladachtergrond instellen
 
+Set Model
+Model instellen
+
 Set Rex up there if it needs it
 Rex daar instellen indien nodig
 
@@ -11246,6 +11408,15 @@ Set Up {}
 
 Set Up…
 Instellen…
+
+Set before Olo kept who set them.
+Ingesteld voordat Olo bijhield wie ze instelde.
+
+Set by {} {}
+Ingesteld door {} {}
+
+Set by {}, and given under a line saying whose words they are.
+Ingesteld door {}, en gegeven onder een regel die zegt van wie de woorden zijn.
 
 Set date and time automatically
 Datum en tijd automatisch instellen
@@ -11351,6 +11522,9 @@ Geleidelijk veranderen vanaf de begintijd
 
 Shift over
 Overgangsduur
+
+Shift+Tab
+Shift+Tab
 
 Shirt touches
 Aanrakingen met de mouw
@@ -11790,6 +11964,9 @@ Geluiden
 Source
 Bron
 
+Space
+Spatie
+
 Space Around Arranged Windows
 Ruimte rond gerangschikte vensters
 
@@ -11846,6 +12023,9 @@ Stand-by: {} is in gebruik
 
 Start
 Starten
+
+Start / Resume
+Starten / Hervatten
 
 Start Olo over (Rescue stays on), log out, or restart the computer.
 Start Olo opnieuw met behoud van de herstelmodus, meld u af of herstart de computer.
@@ -12233,6 +12413,9 @@ TOML
 TSX
 TSX
 
+Tab
+Tab
+
 Tab 1
 Tabblad 1
 
@@ -12389,6 +12572,9 @@ Terminaldienst…
 Terminal Preferences…
 Terminalvoorkeuren…
 
+Terminal Unlocked
+Terminal ontgrendeld
+
 Terminal shows each tab’s pull request on GitHub and whether its checks pass.
 Terminal toont voor elk tabblad de pull request op GitHub en de uitslag van de controles.
 
@@ -12527,8 +12713,17 @@ Van het thema
 The Token Pool couldn’t be put there: {}
 De Token Pool kon daar niet worden geplaatst: {}
 
+The Token Pool doesn’t serve {}: {} starts with its own sign-in.
+De Token Pool bedient {} niet: {} start met zijn eigen aanmelding.
+
 The Token Pool no longer supports Antigravity
 De Token Pool ondersteunt Antigravity niet meer
+
+The Token Pool on {} is off for {} (Providers): {} starts with its own sign-in.
+De Token Pool op {} staat uit voor {} (Providers): {} start met zijn eigen aanmelding.
+
+The Token Pool on {} isn’t running: {} starts with its own sign-in.
+De Token Pool op {} draait niet: {} start met zijn eigen aanmelding.
 
 The Token Pool running on this computer is older: upgrade it first.
 De Token Pool op deze computer is ouder: upgrade deze eerst.
@@ -12653,6 +12848,9 @@ De dag ervoor om 9.00 uur
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 Het trefferpercentage van vandaag, de bezette plaatsen in de pool en de builds en treffers van de afgelopen uren.
 
+The default words, given under “[Keep It Going]”.
+De standaardwoorden, gegeven onder ‘[Keep It Going]’.
+
 The device couldn't be disconnected.
 De verbinding met het apparaat kon niet worden verbroken.
 
@@ -12703,6 +12901,9 @@ De map is een locatie in uw persoonlijke map daar (src/naam).
 
 The hand-written ones: not fine-tuned yet
 Handgeschreven regels, nog niet bijgetraind
+
+The host didn’t answer
+De host antwoordde niet
 
 The host didn’t say what it has.
 De host heeft niet doorgegeven wat er aanwezig is.
@@ -13841,6 +14042,9 @@ Type:
 TypeScript
 TypeScript
 
+Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did, and Agent ▸ Send Key ▸ Return sends it if it didn’t.
+Getypt in de invoer van {}; de daemon kon niet zien of het daarvandaan verstuurd werd: de terminal laat het zien, en Agent ▸ Toets sturen ▸ Return verstuurt het als dat niet zo is.
+
 Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did.
 In de prompt van {} getypt; de daemon kon niet zien of het daar werd verstuurd: zijn terminal laat zien of dat gebeurde.
 
@@ -13955,6 +14159,15 @@ De app kan afwijken. Onder de aanwijzer blijft de banner staan.
 Unlock Olo Passwords, or add a key to it that root on {} accepts.
 Ontgrendel Olo Passwords of voeg een sleutel toe die root op {} accepteert.
 
+Unlock Terminal
+Terminal ontgrendelen
+
+Unlock Terminal…
+Terminal ontgrendelen…
+
+Unlock {}’s terminal?
+De terminal van {} ontgrendelen?
+
 Unlock…
 Ontgrendelen…
 
@@ -13997,6 +14210,9 @@ Omhoog
 Up (sent)
 Upload (verzonden)
 
+Up Arrow
+Pijl omhoog
+
 Up a level
 Eén niveau omhoog
 
@@ -14014,6 +14230,9 @@ Bijwerken
 
 Update Interval
 Update-interval
+
+Update Olo on {} to change these here.
+Werk Olo bij op {} om dit hier te wijzigen.
 
 Update Olo on “{}” to clear a screen’s history from here.
 Werk Olo bij op ‘{}’ om de geschiedenis van een scherm van hieruit te wissen.
@@ -14170,6 +14389,9 @@ Advies gebruiken
 
 Use This Setting
 Deze instelling gebruiken
+
+Use Token Pool
+Token Pool gebruiken
 
 Use a Folder Instead…
 In plaats daarvan een map gebruiken…
@@ -14420,6 +14642,9 @@ Wachten op netvoeding
 Waiting for the host
 Wacht op de host
 
+Waiting for the host…
+Wacht op de host…
+
 Waiting for the network
 Wachten op het netwerk
 
@@ -14443,6 +14668,9 @@ Wachten tot uw sleutelagent zich aanmeldt bij ‘{}’. Als uw sleutels in Passw
 
 Waiting for your key agent…
 Wachten op uw sleutelagent…
+
+Waiting for {}…
+Wacht op {}…
 
 Waiting for “{}” to allow it (its switches for this computer, in its Bluetooth settings).
 Wachten op toestemming van ‘{}’. Zet de opties voor deze computer aan in de Bluetooth-instellingen van het apparaat.
@@ -14579,6 +14807,12 @@ De buffers waarin vensters tekenen blijven buiten het wisselgeheugen, zodat het 
 What you change applies when you leave Rescue.
 Wijzigingen gaan in zodra u de herstelmodus verlaat.
 
+What you type goes into {}’s own input as it stands, and a message arriving as you type can land in the middle of it. The message bar below can’t be disturbed that way: unlock the terminal only for what the bar can’t do.
+Wat je typt gaat zoals het is naar de invoer van {}, en een bericht dat binnenkomt terwijl je typt kan er middenin terechtkomen. De berichtenbalk hieronder kan zo niet verstoord worden: ontgrendel de terminal alleen voor wat de balk niet kan.
+
+What {} must not forget: given to it again each time it compacts its context, so it stays with it.
+Wat {} niet mag vergeten: wordt opnieuw gegeven telkens als het zijn context comprimeert, zodat het blijft.
+
 What's checked off shows here, the newest first.
 Hier staan de afgeronde taken, de nieuwste eerst.
 
@@ -14671,6 +14905,9 @@ Wanneer back-ups maken
 
 When will the rain stop?
 Wanneer stopt het met regenen?
+
+When {} stops with work left, it is sent this after 20 seconds.
+Als {} stopt terwijl er nog werk is, wordt dit na 20 seconden gestuurd.
 
 When:
 Wanneer:
@@ -14929,6 +15166,9 @@ Naar schijf schrijven
 
 Written
 Geschreven
+
+XHigh
+XHigh
 
 XML
 XML
@@ -15394,6 +15634,9 @@ volledig opgeladen
 ghp_… or github_pat_…
 ghp_… of github_pat_…
 
+given again {}
+opnieuw gegeven {}
+
 gusts {}
 windstoten tot {}
 
@@ -15621,6 +15864,9 @@ node_modules, .next, .turbo, .parcel-cache, ~/.npm
 
 none
 geen
+
+not given again yet
+nog niet opnieuw gegeven
 
 not in the running kernel
 niet in de draaiende kernel
@@ -16691,6 +16937,9 @@ Niet in de prullenbak teruggezet: {}. Kijk in ‘{}’.
 {} didn’t accept your keys for {}
 {} accepteerde uw sleutels voor {} niet
 
+{} didn’t answer
+{} antwoordde niet
+
 {} didn’t download: {}
 {} downloaden mislukt: {}
 
@@ -16847,6 +17096,9 @@ standaard {} dpi
 {} is ready. Click to upgrade.
 {} staat klaar. Klik om bij te werken.
 
+{} is running: these take effect at its next start.
+{} draait: dit gaat in bij de volgende start.
+
 {} is signed in again; {} still isn’t.
 {} is weer aangemeld; {} nog niet.
 
@@ -16897,6 +17149,9 @@ Het quotum voor {} is bij alle accounts op
 
 {} isn’t running: start it to paste files into it.
 {} draait niet: start hem om er bestanden in te plakken.
+
+{} isn’t given it again after this.
+{} krijgt het hierna niet meer.
 
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} is niet geïnstalleerd op deze host en is nodig om {} te starten: installeer het daar.
@@ -17123,6 +17378,9 @@ Profiel {} · niet actief: {}
 {} said:
 {} zei:
 
+{} sent to {}.
+{} naar {} gestuurd.
+
 {} sent “{}”
 {} heeft ‘{}’ gestuurd
 
@@ -17140,6 +17398,12 @@ Profiel {} · niet actief: {}
 
 {} starting in about {} minutes
 {} begint over ongeveer {} minuten
+
+{} starts with its own sign-in.
+{} start met zijn eigen aanmelding.
+
+{} starts with these the next time it starts: it isn’t restarted for them.
+{} start de volgende keer hiermee: het wordt er niet voor herstart.
 
 {} stayed in the Trash.
 In de prullenbak gebleven: {}.
@@ -17272,6 +17536,9 @@ doorgaans {} µs per meting, langste {} µs
 
 {} × {}
 {} × {}
+
+{} — Advanced
+{} — Geavanceerd
 
 {} — Customized
 {} — Aangepast
@@ -17604,6 +17871,9 @@ other: ‘{}’ en nog {n} programma’s zijn actief in dit venster. Toch sluite
 
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 ‘{}’ vermeldt geen locatie voor de pakketten (geen baseurl, metalink of mirrorlist).
+
+“{}” goes to {} as its own command, as typed.
+‘{}’ gaat naar {} als zijn eigen opdracht, zoals getypt.
 
 “{}” has no sessions.
 ‘{}’ heeft geen sessies.

@@ -52,7 +52,7 @@ pub struct Fault {
 pub type Badge = Option<(SharedString, olo_theme::Rgba)>;
 
 /// The kind of account a program needs in the pool, as the pool's accounts name it.
-fn pool_provider(cli: CliKind) -> Option<(&'static str, &'static str)> {
+pub(crate) fn pool_provider(cli: CliKind) -> Option<(&'static str, &'static str)> {
     match cli {
         CliKind::Claude => Some(("claude", "Claude")),
         CliKind::Codex => Some(("codex", "ChatGPT")),

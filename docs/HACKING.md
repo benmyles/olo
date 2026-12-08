@@ -3134,7 +3134,11 @@ it.
   caret at the end). Its hint is drawn as its first row of text is (a shaped line
   in the row's height), so the first letter typed lands where the hint
   was (drawn as a label it sat a device pixel higher at 1.5×, and the
-  review found its line cut by the field's top). ⌘↑ and ⌘↓ are left to
+  review found its line cut by the field's top). A multi-line field's
+  hint wraps as its text would, and while it shows the field is as tall
+  as it (`rows_at` counts it too): on one line a hint longer than the
+  field was cut at its edge mid-word (Agent Armada's Keep It Going
+  words, 2026-12-08). ⌘↑ and ⌘↓ are left to
   the window's menu.
 - **A key that types is typed where the keyboard is, before anything
   above that text sees it** (`olo_interface`'s key dispatch,
@@ -3285,7 +3289,12 @@ it.
   why it is: what isn't enabled hears nothing of the pointer, so its
   tip is its place's; its check a point clear of its well's lines at
   each end, `CHECK_IN`, set further in at its foot where the mitre
-  reaches), `RadioButton`
+  reaches; `wrap`: its label a paragraph wrapped to the width it is
+  given, the mark level with its first line's capitals, for a label
+  that is a sentence or one in a pane a person can narrow: its words
+  take a click as its mark does, one line is as tall as its `height`,
+  and the keyboard's line is under the mark. It is a `Control::fills`,
+  a control laid over the words the layout sets), `RadioButton`
   (`on_select`; its ring a point wider than a check box's well, to look
   the same size, its label where a check box's starts,
   `RadioButton::LABEL_INSET`, so a box's marks' words line up; not
@@ -4847,7 +4856,9 @@ it.
 - `StringView::cut(true).beside(size)`: a line cut to its room sits on
   the baseline of the larger text beside it, as an uncut one does (a
   status after a title: it was half a point off, the layout review's
-  "near-level").
+  "near-level"); with `cut_words(true)` too, it is cut where a word
+  ends, as one not beside anything is (it was cut inside one: Olo Agent
+  Armada's head on one line read "session ne…").
 - `widgets::ColorControl::new(id, rgb)` (BColorControl: grey, red, green
   and blue ramps with markers to click or drag, the lane pressed in
   keeping the drag, and Red/Green/Blue fields following the colour unless
@@ -4912,7 +4923,13 @@ it.
 - `widgets::Sidebar::new(id, rows, chosen).on_choose(f)` (a source
   list filling its box: `sidebar::Row::new(icon,
   label).value(v)` and `Row::heading(label)`, `sidebar::height(rows)`,
-  its `ground` and `edge` colours for what sits on it; ↑ ↓ step over
+  `sidebar::width(rows)` (what shows each row whole in the language
+  shown, for a sidebar of a few fixed rows: a width set for English cut
+  two of the Advanced window's three sections in Russian), `.sections()`
+  where its rows name pages, as tabs do (a name cut short, or a heading
+  run past its row, is then a `text-cut` the review finds; a list of
+  things, to-do lists or screens, may be cut, its whole in a tip), its `ground`
+  and `edge` colours for what sits on it; ↑ ↓ step over
   headings, rows past its height scroll, the chosen one is brought into
   view; `ListItem`s and `Heading`s to agents). `Row::dot(hue)` puts a
   dot of a hue where its icon would be (To-Do's lists; `paint_dot` for
@@ -7661,9 +7678,13 @@ Preferences ▸ Rex's caution, isn't empty space at the foot).
     `style::label_fit` shortens fits what it's in, so the review alone
     can't tell, and a tab strip's document titles may be cut; the
     Network panel's "Service Ord…" in English and "Ordre des se…" in
-    French went by). `widgets::tabs_width` is how wide a tab view must
+    French went by; a sidebar of sections, `Sidebar::sections`, says
+    its cut names the same). Such a name is a fault in a scroll view
+    too (`CutText::named`), where other text a clip cuts is taken for
+    scrolled out of sight: a sidebar's rows scroll, and its cut names
+    went unsaid. `widgets::tabs_width` is how wide a tab view must
     be for its names, in the language shown (the Network panel's window
-    is at least that wide); `label-column` (labelled fields under each
+    is at least that wide), and `sidebar::width` a sidebar; `label-column` (labelled fields under each
     other whose labels line up but whose fields start a column apart:
     a label wider than the form's fixed column pushes only its own
     field, as translations do; give the group one column from its
@@ -7927,7 +7948,9 @@ screen with `--screens`): look at them, as a designer would, since the
 review finds what overlaps or is cut, not what's crowded or gone (Disk
 Usage's rings were a dot in a third, and nothing said so). A tab that
 opens a menu (Telegram's More) has it closed (Escape) before the
-next.
+next, unless the window's keyboard is in a terminal (a focused
+"Terminal" node), where a key is the program's: Olo Agent Armada's
+Agent tab gave an agent's harness ^[^[^[.
 
 ### The layout lint (`olo_kit::lint`, `tools/hooks/ui-lint`)
 
@@ -38727,8 +38750,9 @@ in it is a fixture, a demo or a painted stand-in):
   never the scrolled text's, so a line scrolled out is never seen in it.
   **The daemon's line can't be imitated**: only the daemon begins a line
   with one of `olo_armada_proto::DAEMON_LINE_OPENINGS` ("[Message from
-  ", "[Peer message from ", "[Relayed from person ", a reminder's, a
-  compaction's); a line in any body that opens like one, a person's
+  ", "[Peer message from ", "[Relayed from person ", a reminder's, Keep
+  It Going's, an older daemon's compaction's); a line in any body that
+  opens like one, a person's
   too, arrives quoted ("> [Message from …", `quote_daemon_lines`), and
   every value in the line is cleaned (`said_in_line`: no line end, no
   brackets, bounded). A plain program (`CliKind::Command`: a script, a
@@ -38775,6 +38799,197 @@ in it is a fixture, a demo or a painted stand-in):
   reached with a click, and the tabs with the window's tab keys
   (Ctrl+Tab, Ctrl+Page Up/Down), which the terminal leaves to the window
   (`tools/dev/armada-focus-check`).
+  **The status line says what is so** (Ben's request 50, 2026-12-08:
+  "QUIC read: connection lost" stayed after the app was back). Its
+  left is the host's (who, how many live, the daemon's version, or
+  "Not connected"), and while the app connects, that ("Connecting to
+  build-box again…" as it connects again by itself: the last count and
+  version stood there meanwhile, as if all were well); its right, in
+  this order: what became of the person's own last action
+  (`ArmadaApp::say`: "Imported …", "What you typed didn't reach …"),
+  for 6 s, a failure for 20 s, or until the next replaces it or
+  another tree is shown, with one timer while it shows; else the bar's
+  hint while its field holds a harness's own command (below); else the
+  host waited on: "Waiting for build-box…" once an action
+  (`run_daemon_action`) has waited a second for its answer, gone when
+  the last one is answered; else the connection's trouble
+  (`call_trouble`: a refresh, an action, a terminal's opening or
+  showing, Fill Password…'s list, any call that met no answer), in a
+  person's words ("Lost the connection to build-box", "build-box didn’t
+  answer": `transport::unanswered` tells which) with the transport's
+  own in its tip, said while it is so and gone the moment a call to the
+  host succeeds, it pushes news, or the app connects again: an action's
+  went into the red line as "Resource temporarily unavailable (os error
+  11)" after thirty silent seconds, and stayed after the host was back
+  (the lead's live run, 2026-12-08). A host's refusal is said as it
+  says it; else who else is online. In a window too narrow for both (under 480 points: a
+  vertical third), what the right would say now takes the whole line,
+  and the left comes back when it goes: not who else is online, nor the
+  trouble while the app connects again ("Connecting to … again…" says
+  so).
+  Nothing the person did is said for good, and nothing of the
+  connection is said once it is past
+  (`the_status_line_says_the_connections_trouble_only_while_it_lasts`,
+  at both widths).
+  **An agent's terminal is locked until the person unlocks it**
+  (`terminal_view.rs`'s `Lock`; ARMADA-HOST-4 B): what is typed in it
+  could land in the middle of a message arriving, and the bar can't be
+  disturbed that way. Locked, nothing typed, pasted or pressed reaches
+  the program: typing and a paste go to the bar under it
+  (`TerminalEvent::Redirected`), a key that types nothing says so in a
+  notice over the terminal for four seconds, and Escape and Control+C
+  say the way to stop a turn without unlocking (Agent ▸ Interrupt, ⌘.).
+  The wheel still reaches a program that asked to have it reported, so
+  a person reads back through a harness's own view; never as arrows on
+  an alternate screen that asked for no reports (arrows are keys: they
+  recalled history into a prompt), and a press, a drag or motion never
+  (a press selects, as with Shift). Unlock Terminal… (the head's button, the
+  Agent menu, the row's context menu) asks first, Cancel the default and
+  Unlock not dressed as the safe choice; unlocked, "Terminal Unlocked"
+  says so on the head's line, a state that asks for care (the warning's
+  triangle and its ink, `caution_state`), and Lock Terminal locks it
+  again. Kept unlocked by agent while the window is open, and through a
+  re-execution of the run on the person's display (an upgrade in
+  place, app_server or the GPU lost and back); never across quitting,
+  and never onto an agent screen (the app or a window moved there
+  arrives locked: an agent has the keyboard there). A
+  person's shell is never locked, a fork's pane never written in; a
+  job's terminal (the Jobs pane) is locked from its start
+  (`TerminalView::lockable`, `Redirect::None`: it has no bar, the notice
+  says so). What has no way while locked: typing into the program's own
+  prompt (its autocomplete, a menu it draws to be typed in), a key the
+  Send Key menu doesn't name, a press or a drag in the program's own
+  view, and files dropped on the terminal (it takes no drops: the bar's
+  attachments are ARMADA-HOST-2 B's). **Agent ▸ Interrupt** (⌘., the
+  menu's first item) sends Escape to a harness, Control+C to a plain
+  program; **Agent ▸ Send Key** names the keys an agent's prompt asks
+  for (Return, Tab, Claude Code's Shift+Tab as Change Mode, the arrows,
+  Space, Backspace, Control+C), each sent by the daemon (`SendKey`),
+  and a toast says what was sent. A message typed into the prompt where
+  the daemon couldn't see it go says Send Key ▸ Return sends it.
+  **A person's "/" line is the harness's own command** (Ben,
+  2026-12-08): one line beginning with "/" ("/compact", "/model
+  sonnet") is given as typed, with no line before it, since a harness
+  reads "/" as a command only as the first thing in its input. The
+  daemon decides it (`given_as_command`): a person's message alone,
+  never an agent's (a lead's "/…" comes under its own line, as words,
+  so it can't run its helper's commands as the person), never a plain
+  program's, and never a reminder, given at once or again at a
+  compaction (it is words to keep, under its own line). The status line
+  says so while the bar's field holds one ("“/compact” goes to builder
+  as its own command, as typed.": `command_hint`, worked out from the
+  field as the line is drawn, so it goes with the words, and comes back
+  after something said for a moment), the receipt after
+  (`SendReceipt::as_command`: "Given to builder as its own command."),
+  and the event names who sent it.
+  **An agent's own settings: Agent ▸ Advanced…** (`advanced.rs`; the
+  head's Advanced… button and the row's context menu too; none for a
+  shell or a fork's pane). A dialog of its own, one an agent (asked
+  again, it comes to the front), as tall as its tallest pane so choosing
+  another section moves nothing; its sections listed down the left as
+  Preferences' are, as wide as their longest name in the language shown
+  (`sidebar::width`, 160 points at least; the window and the width the
+  list folds at grow with it), folded into a menu over the pane where
+  it's narrow (under 520 points with English's names); never narrower
+  than 400, or than Add Reminder… needs in the language shown. Close is
+  the footer's default. A call to the host that met no answer is said
+  there in a person's words ("build-box didn’t answer"), the
+  transport's in its tip, until the host answers or tells news of the
+  agent, its reminders or the pool (`host_heard`: it stayed red after
+  the host had taken the request and told the agent's new setting). It keeps nothing of its own but
+  what is being written: the agent comes from the window's pushes
+  (`AdvancedMsg::Agent`), its reminders are read again when the daemon
+  pushes `RemindersChanged`, and words being written that changed
+  elsewhere say so ("Changed elsewhere: Revert to see it."). It closes
+  when its agent goes, or the window goes to another host. An older
+  daemon (one that can't read `AgentSetAdvanced`) is found by a request
+  that changes nothing as it opens, and the window says "Update Olo on
+  HOST to change these here."
+  - **Reminders**: words the daemon gives the agent again each time it
+    compacts its context (`oa reminder`; a reminder is an inbox row
+    kept, `pinned`). All of them in one message, each under the
+    daemon's line of who set it ("[Reminder from ben, given again after
+    compaction]"), its words quoted where a line reads as the daemon's;
+    held while the agent stands on a box, and given once when the box
+    is answered, however often they were asked for meanwhile
+    (`hold_reminders`, `give_due_reminders`). A compaction is seen once,
+    by the harness's own word where it gives one (Claude Code's
+    `SessionStart` hook, `"source": "compact"`, manual or automatic),
+    else by its line on the screen (Claude Code's "∷ Conversation
+    compacted", Codex's "• Context compacted · 0s", only so: its answers
+    begin "•" too, and one beginning with those words is prose), looked for among
+    the screen's last 20 lines with words, not rows: Codex leaves blank
+    rows between its history and its prompt, and its line stood 27 rows
+    up. Where a run's hooks report, the line on its screen is the same
+    compaction and gives nothing again; each raises one `compacted`
+    event, which says how it was seen (`seen_by`: `hook` or `screen`).
+    Neither was read until 2026-12-08 (2.1.339's line was new, and
+    stood above the rows looked at), and nothing was given again.
+    Each row says who set it
+    (or changed it) and when it was last given; Add Reminder…, Edit
+    Reminder… (Return), Remove Reminder (Delete; asked inline, Cancel
+    the default and Remove off meanwhile), Give Now, a context menu with
+    the same. The window is as wide as that footer in the language
+    shown (`reminder_buttons_w`); narrower, its buttons go from the
+    last, each still in the context menu. A reminder is a standing
+    order, so it is set by those who direct the agent: a person, the
+    agent itself, or an agent above it (`access.rs`'s `remind`, for
+    `ReminderAdd` and `Send { pin }`); a peer's or one below's is
+    refused in words that say to send it a message instead. An agent
+    changes or removes (`ReminderEdit`, `ReminderRemove`,
+    `InboxUnpin`) only a reminder it set itself, or one on an agent
+    below it, never a person's and never its lead's on itself
+    (`may_change_reminder`); a person any. An edit makes the words the
+    editor's.
+  - **Keep It Going**: whether the agent is nudged when it stops with
+    work left, and with what words. Its box heads the pane ("Keep b-copy
+    going when it stops with work left"): the one setting the head's
+    box and Agent ▸ Keep It Going turn on and off too, by the same
+    request (`AgentSetAssist { keep_going }`, nothing else in it), so
+    who may turn it on is the same, and each follows the others from
+    the agent the daemon then sends every app. The daemon types the
+    words under a line saying whose they are, as it recorded them from
+    the connection that set them (`AgentPolicy::keep_going_by`,
+    whatever a manifest claims, kept while the words are unchanged):
+    "[Keep It Going, in ben's words]", "[Keep It Going, in the words of
+    agent olo/lead]", and "[Keep It Going]" for the default's
+    (`keep_going_said`). An agent's are never given as a person's. The
+    default is Olo's one, Rex's ("If you have any remaining work please
+    continue, otherwise stand by for further instructions.":
+    `KEEP_GOING_DEFAULT`, the same words as `olo_protocol`'s
+    `REX_KEEP_GOING_SAYS`, which the static daemon doesn't link; a test
+    holds them equal). It is read at each nudge, never stored, so an
+    agent with no words of its own takes the default its daemon has;
+    the field's hint shows it, and a daemon from before it (one without
+    `AgentSetAdvanced`) its own, `KEEP_GOING_SAID_BEFORE`.
+  - **At Next Start**: its model (the launch dialog's presets,
+    `model_presets`, and another typed: one word for `--model`, so
+    never beginning "-", with no space or control character, at most
+    128 characters, refused in words; the daemon's `check_model`, asked
+    wherever a model is set, a tree, a manifest or here, and again as
+    the agent starts; blank is none, the harness's own default, where
+    it is set and as it is launched, so a kept manifest's empty one
+    never reaches the harness as `--model ""`) and the Token Pool. Never
+    restarted for them (`AgentSetAdvanced` never restarts): while it
+    runs with other settings than it started with
+    (`SessionLineage::started_with`), its view says `restart_pending`
+    and the pane says so. Using the Token Pool asks first, Cancel the
+    default; it is a person's to turn on (an agent may turn it off, on
+    an agent below it, never on itself). The box is the agent's own
+    leave, changeable whether the host's pool serves its harness now or
+    not: the daemon starts it through the pool only when both say so,
+    and the words under the box say what its next start does, as the
+    host's pool stands, the main window telling the window the pool
+    and its programs each time it reads them (`pool_standing`): through
+    the pool; to a pool with no account turned on for it ("…: they
+    fail until it has one"); or with its own sign-in, because no pool
+    runs there, Providers has its program sign in on its own, the pool
+    serves no such program (Antigravity, Pi), or the box is off. They
+    said the pool was used on a host where none ran (the lead's live
+    run, 2026-12-08). Use Token Pool's question says the same of the
+    next start. The audit names who changed
+    what, an agent too. `oa assist --message --model --token-pool` is
+    the same request.
 - **Status Board** (`board.rs`, `fleet.rs`): one board in three views.
   List is kit tables (the board; the daemon's jobs and slots). Board is
   four columns of cards, an item dragged to another column

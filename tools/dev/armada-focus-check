@@ -25,6 +25,9 @@ file a shell makes, a row that moves), never by a click in the terminal first:
   a field being typed in keeps the keyboard when the daemon pushes news;
   the Vault tab's Remove Item asked and cancelled: the keyboard is back in
   the items' list (Down moves the selection);
+  an agent's terminal is locked (a Codex agent's): its row pressed, what is
+  typed goes to the message bar under it, and typed after a press in the
+  terminal too, never to the agent;
   the message bar, under the Codex agent's terminal (none under a shell's):
   two lines written in it (Shift+Return) are kept through a push from the
   daemon, while a shell and another tab are shown, and come back with the
@@ -253,8 +256,17 @@ def main():
 
     daemon = subprocess.Popen([os.path.join(BUILD, "olo-armadad"), "daemon"], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=open(os.path.join(SCRATCH, "daemon.log"), "w"), start_new_session=True)
     try:
-        if not wait_for(ENV["OLO_ARMADA_SOCK"], 10.0):
-            sys.exit("the daemon didn't start: " + open(os.path.join(SCRATCH, "daemon.log")).read()[-300:])
+        # (Answering, not only its socket made: an agent added as it was still opening its
+        # database failed the first check. Long, for a computer busy with builds.)
+        answered = wait_for(ENV["OLO_ARMADA_SOCK"], 30.0)
+        end = time.time() + 30.0
+        while answered and oa("status").returncode != 0:
+            if time.time() > end or daemon.poll() is not None:
+                answered = False
+                break
+            time.sleep(0.3)
+        if not answered:
+            sys.exit(f"waited 30 s for the daemon at {ENV['OLO_ARMADA_SOCK']} to answer `oa status`, and it didn't: " + open(os.path.join(SCRATCH, "daemon.log")).read()[-300:])
         shell = "PS1='$ ' exec bash --norc --noprofile -i"
         folders = {}
         for handle in ("one", "two"):
@@ -444,6 +456,20 @@ def main():
             return got is not None
 
         check(press_row("coder"), "coder's row is in the tree")
+        # Its terminal is locked: what is typed goes to the bar, its row pressed, and after
+        # a press in the terminal too.
+        ts("type", N, "to the bar")
+        got = value_of(w, "Message", "to the bar")
+        check(got == "to the bar", f"coder's terminal is locked: what is typed goes to its bar ({got!r})")
+        coder_term = find(w, lambda n: n.get("role") == "Terminal" and n.get("width", 0) > 100, 4.0)
+        if coder_term:
+            click_at(coder_term, coder_term["width"] / 2, coder_term["height"] / 2)
+            time.sleep(0.4)
+            ts("type", N, ", pressed")
+            got = value_of(w, "Message", "to the bar, pressed")
+            check(got == "to the bar, pressed", f"pressed, the locked terminal sends what is typed to the bar ({got!r})")
+        ts("key", N, CTRL, A_KEY)
+        ts("key", N, BACKSPACE)
         field = bar()
         check(field is not None, "an agent whose messages pass through its input box has the bar")
         if field:

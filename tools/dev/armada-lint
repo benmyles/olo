@@ -28,6 +28,11 @@ export OLO_ARMADA_STATE_DIR="$state"
 export OLO_ARMADA_SOCK="$state/armadad.sock"
 ended() {
   "$host/oa" stop website lead --tree >/dev/null 2>&1
+  # (A daemon's jobs outlive it, as they're meant to: the seed's are cancelled, or its
+  # `sleep 600` stayed after every run.)
+  for job in $("$host/oa" job list website 2>/dev/null | awk '$3 == "Running" || $3 == "Queued" {print $1}'); do
+    "$host/oa" job cancel "$job" >/dev/null 2>&1
+  done
   kill "$1" 2>/dev/null
 }
 if [ "${1:-}" = end ]; then

@@ -1,0 +1,40 @@
+
+  >_ OpenAI Codex (v0.174.0)
+     /home/someone/work
+
+
+› Say olo-mock-ok
+
+
+• olo-mock-ok
+
+  Worked for <1s • 8:30 AM
+
+• Context compacted · 0s
+
+  Worked for <1s • 8:30 AM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-5.5 default · /home/someone/work · Say olo-mock-ok
+  ← for agents · ? for shortcuts

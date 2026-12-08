@@ -11,7 +11,10 @@
 //! (`chosen`) is clean, its button as wide whatever it counts; text
 //! measured without a window counts what another font draws; a month to
 //! pick a day from under a pair of arrow buttons and a title with a cut
-//! status on its line is clean.
+//! status on its line is clean; a check box whose label wraps keeps to its
+//! column, and takes a click on its words; a multi-line field's long hint
+//! wraps in it, the field as tall as it; a sidebar of sections as wide as
+//! `sidebar::width` shows each name whole, and one narrower is found cut.
 
 use olo_kit::{
     Child, Cx, Element, ParentElement as _, Styled as _, View, WindowOptions, div,
@@ -361,6 +364,43 @@ fn ui_lint_a_tab_view_cut_short_is_found() {
     let wide = olo_kit::widgets::tabs_width(&["Wi-Fi", "Ordre des services", "Mise en forme du trafic", "Détails"]) + 2.0 * m::WINDOW_INSET;
     let found = lint.window(&WindowOptions::new("Pages", wide.ceil(), 140.0), |_| Pages { chosen: 0 });
     assert!(found.iter().all(|f| f.kind != "text-cut"), "{wide}: {found:#?}");
+}
+
+/// A sidebar of sections (`Sidebar::sections`) `wide` points wide, beside a page: a
+/// heading, long names, rows with a value.
+struct Sections {
+    wide: f32,
+}
+
+fn section_rows() -> Vec<olo_kit::widgets::sidebar::Row> {
+    use olo_kit::widgets::sidebar::Row;
+    vec![Row::heading("Réglages du serveur distant"), Row::new("cpu", "Напоминания").value("12"), Row::new("memory", "При следующем запуске"), Row::new("cpu", "Продолжать работу").value("Вкл.")]
+}
+
+impl View for Sections {
+    type Message = ();
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        let list = olo_kit::widgets::Sidebar::new("sections", section_rows(), 1).sections().build(cx);
+        div().size_full().flex().flex_row().child(div().w(px(self.wide)).h_full().flex_shrink_0().child(list)).child(div().flex_1())
+    }
+}
+
+#[test]
+fn ui_lint_a_sidebars_sections_as_wide_as_their_width_are_whole() {
+    let mut lint = Lint::new();
+    let wide = olo_kit::widgets::sidebar::width(&section_rows());
+    let tall = olo_kit::widgets::sidebar::height(&section_rows()) + 2.0 * m::WINDOW_INSET;
+    let found = lint.window(&WindowOptions::new("Sections", wide + 200.0, tall), move |_| Sections { wide });
+    assert!(found.iter().all(|f| f.kind != "text-cut"), "{wide}: {found:#?}");
+    // Narrower than a row needs, that row is found cut: the heading, a long name, one with
+    // a value. (The Advanced window's sidebar was as wide as English's names, and cut two
+    // of its three in Russian.)
+    for row in section_rows() {
+        let narrower = olo_kit::widgets::sidebar::width(std::slice::from_ref(&row)) - 4.0;
+        let found = lint.window(&WindowOptions::new("Sections", wide + 200.0, tall), move |_| Sections { wide: narrower });
+        assert!(found.iter().any(|f| f.kind == "text-cut" && f.text.contains(row.label.as_ref())), "{} at {narrower}: {found:#?}", row.label);
+    }
 }
 
 /// What a window's looper is sent of the pointer's moves: a box that
@@ -1585,4 +1625,105 @@ fn actions_line_up_by_what_they_show() {
     assert_eq!(close.x, edge, "the ×'s side on the edge");
     assert_eq!(close.width, olo_kit::widgets::GLYPH_BUTTON.0 - glyph_inset(Glyph::Close));
     let _ = TEXT_BUTTON_PAD;
+}
+
+/// A check box whose label is a sentence, in a column too narrow for it on
+/// one line (`CheckBox::wrap`), and one beneath it.
+struct Wrapped {
+    on: bool,
+}
+
+const SENTENCE: &str = "Keep b-copy going when it stops with work left";
+
+impl View for Wrapped {
+    type Message = bool;
+
+    fn message(&mut self, on: bool, cx: &mut Cx<Self>) {
+        self.on = on;
+        cx.invalidate();
+    }
+
+    fn body(&mut self, cx: &mut Cx<Self>) -> Element {
+        div()
+            .size_full()
+            .p(px(m::WINDOW_INSET))
+            .flex()
+            .flex_col()
+            .gap(px(m::SPACING))
+            .child(div().w(px(150.0)).child(CheckBox::new(SENTENCE, self.on).height(m::CONTROL_HEIGHT).wrap().on_toggle(cx.msg_with(|on: &bool| *on))))
+            .child(CheckBox::new("Beneath it", false))
+    }
+}
+
+/// A check box's label too long for its column wraps within it, clean in
+/// every look at every scale (on one line it ran out of its pane: Olo Agent
+/// Armada's Keep It Going box, in Russian), and a click on its words checks
+/// it, as one on its mark does.
+#[test]
+fn ui_lint_a_wrapped_check_box_keeps_to_its_column_and_takes_a_click_on_its_words() {
+    use olo_kit::point;
+    let mut lint = Lint::new();
+    let options = WindowOptions::new("Wrapped", 240.0, 122.0);
+    assert_clean("a wrapped check box", &lint.window(&options, |_| Wrapped { on: false }));
+    let window = olo_kit::open_window(options, |_| Wrapped { on: false });
+    let read = |window: &olo_kit::WindowHandle<Wrapped>| {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let found = olo_kit::lint::nodes(window).into_iter().find(|n| n.role == "CheckBox" && n.name.as_deref() == Some(SENTENCE));
+            if found.is_some() || std::time::Instant::now() > until {
+                break found.expect("the wrapped box is in the window's tree, named by its words");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    };
+    let mark = read(&window);
+    assert!(mark.width <= 150.5, "it ran out of its column: {} wide", mark.width);
+    assert!(mark.height > 1.5 * m::CONTROL_HEIGHT, "its words on one line: {} tall", mark.height);
+    assert_eq!(mark.checked, Some(false));
+    // (Its last line's first word, well clear of its mark.)
+    let at = point(px(mark.x + m::MARK_SIZE + m::MARK_GAP + 6.0), px(mark.y + mark.height - m::CONTROL_HEIGHT / 2.0));
+    window.update(move |_, cx| cx.headless_click(at));
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while read(&window).checked != Some(true) {
+        assert!(std::time::Instant::now() < until, "a click on its words didn't check it");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    window.close();
+}
+
+/// A multi-line field in a narrow well, empty, its hint a sentence.
+struct Hinted {
+    field: Child<TextField>,
+    scroll: olo_kit::ScrollHandle,
+}
+
+const HINT: &str = "If you have any remaining work please continue, otherwise stand by for further instructions.";
+
+impl View for Hinted {
+    type Message = ();
+
+    fn body(&mut self, _: &mut Cx<Self>) -> Element {
+        use olo_kit::widgets::ScrollView;
+        div().size_full().p(px(m::WINDOW_INSET)).child(div().w(px(180.0)).h(px(90.0)).child(ScrollView::new(&self.scroll).auto_hide(true).child(div().px(px(m::TIGHT)).child(&self.field))))
+    }
+}
+
+fn hinted(cx: &mut Cx<Hinted>) -> Hinted {
+    let scroll = olo_kit::ScrollHandle::new();
+    let field = cx.new_view(|_| TextField::new().name("Words").multiline(false).hint(HINT).scrolled_by(&scroll));
+    Hinted { field, scroll }
+}
+
+/// A multi-line field's hint longer than the field is wide wraps as its
+/// text would, the field as tall as it, clean in every look at every scale
+/// (on one line it was cut at the field's edge mid-word: Olo Agent
+/// Armada's Keep It Going words, Rex's default, 2026-12-08).
+#[test]
+fn ui_lint_a_multiline_fields_long_hint_wraps_in_it() {
+    let mut lint = Lint::new();
+    let options = WindowOptions::new("Hinted", 212.0, 122.0);
+    assert_clean("a long hint", &lint.window(&options, hinted));
+    let field = lint.trees(&options, hinted).into_iter().flat_map(|(_, nodes)| nodes).find(|n| n.role == "TextInput").expect("the field");
+    let line = olo_kit::widgets::TextField::line_height_for(1.0, olo_kit::style::PLAIN_SIZE);
+    assert!(field.height >= 3.0 * f32::from(line) - 0.5, "its hint isn't on the lines it takes: {} tall", field.height);
 }

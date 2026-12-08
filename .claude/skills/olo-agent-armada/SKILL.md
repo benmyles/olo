@@ -58,6 +58,11 @@ oa list [--tree <TREE_ID>] [--tag builders] --json
 oa agent add <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi|command> --cwd /path [--model M] [--effort E] [--parent P] [--tag T] [--full-permissions] [--auto-approve] [--keep-going] [--allow-sudo] [--start]
 oa lead launch <TREE_ID> --cli <claude|codex|agy|pi> --cwd /path [--handle lead] [--model M] [--effort E] [--full-permissions] [--auto-approve] [--keep-going] [--allow-sudo]
 oa assist <TREE_ID> <HANDLE> [--auto-approve on|off] [--keep-going on|off] [--full-permissions on|off] [--allow-sudo on|off]
+# Keep It Going's words, and for its next start its model and the Token Pool (the app's
+# Agent ▸ Advanced…): never restarts it; its view says restart_pending while it runs with
+# others. The words "" are the default. The Token Pool is turned on by a person alone; an
+# agent may change these on an agent below it, never on itself.
+oa assist <TREE_ID> <HANDLE> [--message "Finish the list, then the docs."] [--model ID|default] [--token-pool on|off]
 oa start <TREE_ID> <HANDLE>
 oa stop <TREE_ID> <HANDLE> [--tree]                        # Safe stop: never prunes record or session
 oa prune <TREE_ID> <HANDLE>                                # Explicit prune of stopped agent record
@@ -76,8 +81,23 @@ oa session import <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi> --from-home /ho
 # then new events + full last_message. Cursor advances explicitly via --ack <SEQ> (or --auto-ack).
 oa watch <TREE_ID> --role lead --timeout 60 [--ack <SEQ>] [--auto-ack] [--full] --json
 
-# Tagged group sends with structured delivery receipts & optional durable pinning (re-injected after compaction)
+# Tagged group sends with structured delivery receipts (--pin: sent now and kept as a reminder)
 oa send <TREE_ID> --tag builders --pin "Rebase onto main before running suite"
+# Reminders: words given to an agent again each time it compacts its context, all in one
+# message, each under "[Reminder from ben, given again after compaction]" (or the agent's
+# name). Held while it stands on a box, and given once when the box is answered. Set by
+# those who direct the agent: a person, the agent itself, or an agent above it (a peer's or
+# one below's is refused: send it a message instead). An agent changes or removes only one
+# it set itself, or one on an agent below it, never a person's, nor its lead's on itself; a
+# person any. A reminder is never given as the harness's own command, a "/" line too.
+# `give` gives one now; --now and the words in either order; words that begin "--" in a
+# file (--file PATH). (`oa send --pin` and `oa inbox --unpin` still work, under the same
+# rules.)
+oa reminder add <TREE_ID> <HANDLE> ("Never push to main." | --file PATH) [--now]
+oa reminder list <TREE_ID> <HANDLE> [--json]
+oa reminder edit <TREE_ID> <HANDLE> <ID> "Never push to main without READY."
+oa reminder rm <TREE_ID> <HANDLE> <ID>
+oa reminder give <TREE_ID> <HANDLE> <ID>
 oa tell <TREE_ID>/<HANDLE> "Review findings attached" [--file PATH] [--reply-to SID] [--relayed-from PERSON]
 # A message is marked as its sender's by the daemon, whatever is claimed: an agent's as itself
 # ("[Peer message from TREE/HANDLE …]"; --relayed-from PERSON when it passes on a person's
@@ -85,10 +105,19 @@ oa tell <TREE_ID>/<HANDLE> "Review findings attached" [--file PATH] [--reply-to 
 # "[Message from ben, sent from Olo Agent Armada's Agent tab]" (or "… the oa command",
 # "… the Agent Pins tab"). A person claiming --relayed-from is refused.
 # Only the daemon begins a line "[Message from ", "[Peer message from ", "[Relayed from
-# person " (or a reminder's): such a line inside a message arrives quoted ("> [Message …").
-# A plain program (--cli command: a script, a REPL) is given the words alone, no line.
+# person " (or a reminder's, or Keep It Going's): such a line inside a message arrives
+# quoted ("> [Message …"). A plain program (--cli command: a script, a REPL) is given the
+# words alone, no line.
+# A person's one-line message beginning with "/" ("/compact", "/model sonnet") is given to
+# a harness as its own command, as typed, no line before it (the receipt's as_command says
+# so); an agent's "/…" never is: it comes under the agent's line, as words.
+# Keep It Going's nudge comes under a line saying whose words they are, as the daemon
+# recorded them: "[Keep It Going, in ben's words]", "[Keep It Going, in the words of agent
+# olo/lead]", or "[Keep It Going]" for the default words, Rex's: "If you have any remaining
+# work please continue, otherwise stand by for further instructions."
 
-# Send a named key (esc, ctrl-c, enter, tab, shift-tab, up, down, left, right, shift-left) to unblock menus
+# Send a named key (esc, ctrl-c, enter, tab, shift-tab, up, down, left, right, shift-left, space, backspace) to unblock menus
+# (the app's Agent ▸ Send Key and Agent ▸ Interrupt, which is esc to a harness, ctrl-c to a program)
 oa key <TREE_ID> <HANDLE> esc
 
 # Structured approvals: --allow-mode-change is REQUIRED for choices that change permission mode

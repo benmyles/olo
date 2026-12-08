@@ -302,6 +302,18 @@ pub struct AgentView {
     pub full_permissions: bool,
     #[serde(default)]
     pub allow_sudo: bool,
+    /// Keep It Going's words where they aren't the default, and who set them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_going_message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_going_by: Option<crate::SetBy>,
+    /// Whether its next start may use the Token Pool (`AgentPolicy::allow_token_pool`).
+    #[serde(default)]
+    pub allow_token_pool: bool,
+    /// Running, with settings for its next start (its model, the Token Pool) other than
+    /// those it started with: they take effect when it starts again.
+    #[serde(default)]
+    pub restart_pending: bool,
     /// When its agent was saved: from a daemon whose status says `ordered_views`, each save
     /// later than every one before, so the later of two views of one agent is the newer.
     pub updated_at: i64,
