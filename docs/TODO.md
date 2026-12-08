@@ -111,6 +111,14 @@ something nobody here has is in "Blocked", with what it waits for.
     Keep It Going and Full Permissions opens that agent's settings;
     its first section lists its reminders with Add, Edit and Remove;
     `oa` gets the same. Planned apart (`PLAN ARMADA-HOST-4 B`).
+    **Decided by Ben (2026-12-08, "HOST-4B yes put all that in
+    advanced"):** the window also has Keep It Going's nudge, what
+    takes effect at the agent's next start (its model, Allow Host
+    Sudo, Token Pool) and its auto-answered prompts. Held to: access
+    no wider than today; turning on what gives an agent more asks
+    first; no rule answers a folder's trust or a harness's warning
+    about running without permissions; saving never restarts an
+    agent. The deny lists, the sandbox and `max_screens` stay out.
   - [ ] **A badge on a tab says what it counts** ("another bug now
     there is a (1) badge just stuck on the Providers tab and doesn't go
     away when i go to tab and i have no idea what it even is there
@@ -4110,6 +4118,30 @@ something nobody here has is in "Blocked", with what it waits for.
   the bar says what will go with the message before it is sent; the
   selection stays as the bar takes the keyboard. In part B of
   ARMADA-HOST-3, builder-2's.
+- **ARMADA-HOST-9: containers and virtual machines from an agent's
+  session** (Ben, 2026-12-08: "not being able to start a container/VM
+  is a real problem, that needs to be fixed too"; "you can give agents
+  sudo access to do it but ideally we come up with a way moving
+  forward where they can do it without sudo access -- so add that to
+  the armada host setup or something"). An agent cannot start either:
+  every run has `no_new_privs` (the sandbox's Landlock step) and a
+  user namespace that maps the account alone, so rootless podman
+  stops at `newuidmap`; no machine monitor is installed, so `/dev/kvm`
+  (which does reach the sandbox) is of no use; and **Allow Host Sudo
+  does nothing** (tried on a scratch daemon: an agent started with it
+  still has `NoNewPrivs: 1`, and `sudo` refuses). It stops the live
+  cases that need a host set up from nothing (`tools/dev/armada-vm`),
+  the lead's release (`tools/publish-release.sh` builds in
+  containers) and any agent whose work needs one. To build: on a host
+  set up for it (`oa setup-host`, the app's host set-up), an agent
+  starts a machine and a container from inside its own sandbox,
+  seeing and writing nothing more of the host than now, counted by a
+  slot and ended with its agent; Allow Host Sudo made true or taken
+  away; our own tools working from an agent's session; live cases
+  with the real programs. The sandbox and what runs as root at setup:
+  planned first, read with the most care, and Ben decides what is on
+  without being asked for. The item is
+  `/var/tmp/olo-armada-lead/items/ARMADA-HOST-9.md` on that host.
 - **ARMADA-HOST-8: jobs, locks and slots that an agent can rely on,
   said so in the skill, with a Jobs view** (Ben, 2026-12-08: "does the
   jobs/slots/build stuff make sense to you? is it properly explained
