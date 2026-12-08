@@ -20,7 +20,7 @@ something nobody here has is in "Blocked", with what it waits for.
   in `cli.rs` joined rightly). Round 3 is as asked (the old database
   read a step at a time after the daemon listens; first answer 1.4 to
   2.6 s on 1,350,000 events, the whole read about 20 s in the
-  background, 14.8 MB at its peak). Sent back 18:01 with two musts the
+  background, 14.8 MB at its peak). Sent back 17:59 with two musts the
   lead found by reading and should have found earlier
   (`items/FIX-ARMADA-HOST-2-B-R4.md`), one more commit on top:** (1) an
   event is taken into Activity by `activity_of` (its kind and two or
