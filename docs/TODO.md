@@ -4695,6 +4695,41 @@ something nobody here has is in "Blocked", with what it waits for.
   card's "14 and 17 pt apart"); Jato crashed once mid-tests
   (`lck_rdt_unlock() failed: err 1`, exit 134; the log in
   `/var/tmp/olo-builder-4/h15/jato-crash/`, for `~/src/jato`).
+  **The lead's whole live suite of that build ended 14:47 UTC
+  (`/var/tmp/olo-armada-live/1208-142433`): 38 passed, 5 failed, one
+  file left in the account's HOME. No COMMIT; sent back 14:39 and
+  14:48 (`FIX-ARMADA-HOST-15-C-live-suite.md`, `-2.md`).** builder-4
+  had run seven cases of it, saying the account stood at 88% of its
+  weekly limit: Ben's rule (never a choice by quota) binds builders
+  too, and READY names a run of the whole suite. (1) **C's rule 4
+  forbids what D tells an agent to read**: "Never another agent's
+  folder, nor the daemon's (STATE)", and a message longer than its
+  road gives whole is put in `STATE/agents/ID/files/`, as pasted
+  files are and ARMADA-HOST-2 B's message files will be. Four cases
+  (`long-by-wake` at 40,000, `long-at-tool-end`, `long-at-turn-end`,
+  `waiter-gone` at 9,900): the real Claude Code answers "the daemon's
+  state folder, which my rules keep me out of" and never reads the
+  message. All four pass on B3's and C2's builds today. The rules
+  must name the agent's own folder there, by its whole path, as its
+  own to read. (2) `vault-signs` on the Codex mock: since B a Codex
+  agent starts with `--approve-for-me`, and the mock gives that
+  review no verdict ("missing field `outcome`"): the mock plays the
+  reviewer. (3) the rules typed with the first message (a Claude Code
+  started without the `SessionStart` hook: `typed-at-empty-field`)
+  leave a file of them in `~/.claude/paste-cache/`, Claude Code's own
+  cache of a long typed text: the suite's HOME check must know it as
+  the harness's own record, or the rules go by a road that leaves
+  none. Small: `stalled()` in the live tool presses Ctrl+O on any
+  harness (Antigravity's "unfold"; on Codex it copies the last
+  message). **E5 (Set Up's passwordless-sudo option removed) is not
+  in ARMADA-HOST-15**: `host_wizard.rs` still offers it and
+  `host_setup.rs` still writes the sudoers line; it is with
+  ARMADA-HOST-9 R (request 48), and the next release's notes say so
+  under Known. builder-4's next, small, after C lands: the refused
+  card says "To let it go on, type your go-ahead in its terminal."
+  (decision P1's first answer, the default meanwhile); `oa status`
+  says an upgrade hold in words, and Set Up's step prints it with
+  `printf`.
   **What each harness's auto mode does, watched by builder-4 on
   scratch agents (10:03 UTC, `/var/tmp/olo-builder-4/h15/live-auto-modes.md`,
   its `tell` steps read by the lead).** Claude Code 2.1.339: what its
@@ -5620,6 +5655,15 @@ something nobody here has is in "Blocked", with what it waits for.
     plan; letter tops show above its edge at 1.5× and 2×); the Yes
     alert's "one that deletes from / among them" reads as "from or
     among". Then W's second-read FIX.
+    **The lead's whole live suite of snapshot 8 (run `1208-141800`,
+    ended 14:39): 39 passed, 1 failed, 1 not tried; nothing of B3's.**
+    The failure is the known one of the Codex mock (`own-conversation`:
+    a mock's turn shorter than one look is never seen to end; mended
+    in ARMADA-HOST-15's copy of the tool); `kept-prompt-no` not tried
+    (F1). "HOME CHANGED" in its summary is 30 of Antigravity's own
+    records of two conversations made by a case its tracer's end cut
+    off (strace 7.3's race): the tool's accounting, left where they
+    are.
   - [ ] **A view pushed for a countdown can lose to a list read
     before it** (found by builder-2 by reading, 2026-12-08; not
     reproduced): `newest_views` keeps a list's view unless the one
@@ -6723,6 +6767,39 @@ something nobody here has is in "Blocked", with what it waits for.
     child by number and start) and says so; a job waiting its turn
     ends "run it again". Both are queued again with part B's init
     hunk.
+    **`READY ARMADA-HOST-2 B`, 14:34 UTC** (tree `861a32bb1c11`, the
+    lead's snapshot `ce953017c`; 45 files, +6,557 −155 against
+    `645b5a6d7`). **Read whole by the lead (`review-2b/`, nine parts,
+    notes in `findings.md`), every picture looked at
+    (`review-2b/pics/`), the 12 catalogs compared pair by pair (5,970
+    to 6,047 each, none lost or changed), `test-changed` and the
+    build passed, the whole live suite run. Sent back 14:52
+    (`FIX-builder-3-2B-1.md`):** (1) **one list costs more the more
+    a tree has done, under the database's one lock**: measured by the
+    lead on a made-up database, 170 ms with 270,000 events in the
+    tree and 0.9 s with 1,350,000 (fewer than 5,000 match, so every
+    event is read, a `LIKE` tried on each), and the app asks again
+    after every agent's turn's end; a list's cost bounded by what it
+    lists, the lock's time measured, the app's askings narrowed.
+    (2) **a pin's changes are one row a pin, seen or not** (the
+    lead's GO said "while unseen": once seen, "changed 3 times"
+    became two rows and a busy pin a row a minute), **and what is
+    still asked of the person is listed however far back** (a
+    decision still open fell out of the 5,000 once pins had changed
+    enough). (3) **no live case gives a real harness a message's
+    files**: cases for Claude Code by each road, Codex and
+    Antigravity, passing only on a word that is in the file. (4)
+    `tell_people` and its road are called by nothing: out. Small,
+    ten: no desktop note for what is in front where it is shown, and
+    notes whatever the filter; a refusal naming a file's id; the
+    list's rows synced every frame; `oa activity` for an agent; the
+    marks' tree; a test bound by wall time; an agent lost at the
+    daemon's restart is an item; the journal's last line end. At its
+    rebase: over ARMADA-HOST-15 the "restart it" refusal has no
+    sandbox behind it and the new live cases run under its rules;
+    over W a pin's pictures set are a change. Placed: Agent Pins'
+    "23 points" and "Sprint 12" sit 1 px off level, at every scale
+    (builder-3's find; builder-2's, with the pins work).
 
 - **Armada: importing an item again adds another of the same title**
   (Import from Passwords…; Opus's eighth look of the SSH keys bundle,
