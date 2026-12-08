@@ -4483,7 +4483,9 @@ something nobody here has is in "Blocked", with what it waits for.
   (`test-changed 49ed44b84` in a worktree of its own, 11:24 to 11:30):
   76 files, 14 packages, 884 passed; the 44 that failed are Rex's 34
   `screens_sock` tests and `host_setup`'s 10 container tests, as in
-  any agent's session. The whole live suite on that build: running.
+  any agent's session. The whole live suite on that build, the real
+  Claude Code 2.1.339 (run `1208-113347`): 20 passed, none failed or
+  skipped, HOME as found but for its sessions.
   builder-4 ended its turn on "C starts now" without starting; told
   to go on at 11:27.
   - [ ] **The update of a host from a release has never been run**
@@ -5524,6 +5526,40 @@ something nobody here has is in "Blocked", with what it waits for.
     failed, not by the error's kind). The three parked files of
     ARMADA-HOST-2 B are on a branch of their own
     (`armada-host-2b-parked`, `904d0389f`). Built after the trial.
+    **Built and tested by builder-3 (11:31 UTC): clippy clean in its
+    crate, 94 of 94 `olo-armada-core` tests; replayed alone onto
+    `ef09388c1` (11:38, the same patch id), uncommitted.** Antigravity's
+    record naming a rules folder before the agent's own (builder-4's
+    finding for ARMADA-HOST-15 C): the reader already takes every
+    folder named, and the agent's own counts wherever it stands; its
+    fixture now has a real record's shape, and a refusal names every
+    folder the record names. The live suite's HOME check now counts
+    Antigravity's own updater files (four paths, by name) the
+    harness's, and a conversation database of the account's that only
+    the run's own harness processes changed (Antigravity folds another
+    conversation's `-wal` in as it stops) passes, named. **Its first
+    live run of `own-conversation` failed on both harnesses, for the
+    case's own reasons** (strace names threads, the case listed
+    processes; a Return typed into Codex 0.7 s after its start was
+    lost). **One Must back from the lead, 11:39
+    (`FIX-builder-3-17-live-case.md`): the case as mended gave each
+    agent a folder of its own and each Codex a `CODEX_HOME` of its
+    own, which the code from before the mend passes too.** Both agents
+    in one folder, Codex's two in one home (the mock made to serve
+    two), and neither recorded with any conversation that was there
+    before the case; a run in separate folders is not a pass. (The
+    lead's own line above, "in two folders", was wrong: the item says
+    one, and one is what a person has.)
+  - [ ] **A Codex agent is said idle at its start screen, and a Return
+    typed then is lost** (seen by builder-3, 2026-12-08, in
+    `own-conversation`: the daemon said Codex idle 0.7 s after its
+    start; the words typed then stood in its field and its Return did
+    nothing). A lead's or a person's message sent in an agent's first
+    second goes the same road, and after ARMADA-HOST-1 D a message
+    typed and not taken is kept and never typed again, so it would
+    stand in the field until a person pressed Return. With
+    ARMADA-HOST-1 C2 (Codex's first start): when Codex is ready to be
+    typed into, read from its screen, and a case that sends at once.
     Its Pi part joins the item below; the rules a Pi agent is told at
     its start (ARMADA-HOST-15 C) reach it with its first message,
     unseen on a real Pi.
