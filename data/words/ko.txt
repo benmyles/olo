@@ -2830,6 +2830,9 @@ Close All
 Close All from {}
 {}의 항목 모두 닫기
 
+Close File Manager
+파일 관리자 닫기
+
 Close Group
 그룹 닫기
 
@@ -3027,6 +3030,9 @@ Connect automatically when you put them in near this computer
 
 Connect to a host before making a project.
 프로젝트를 만들기 전에 호스트에 연결하세요.
+
+Connect to this host to see its files.
+파일을 보려면 이 호스트에 연결하세요.
 
 Connect when Olo Rex Client starts
 Olo Rex Client 시작 시 연결
@@ -4396,6 +4402,9 @@ Edit Account…
 Edit Event…
 일정 편집…
 
+Edit Location
+위치 편집
+
 Edit Message
 메시지 편집
 
@@ -4909,6 +4918,9 @@ Fifth folder
 File
 파일
 
+File manager: {}, {}
+파일 관리자: {}, {}
+
 File system:
 파일 시스템:
 
@@ -4920,6 +4932,9 @@ Files
 
 Files are being uploaded: wait for them, or stop them, before pasting more.
 파일을 업로드하는 중입니다. 더 붙여넣기 전에 끝날 때까지 기다리거나 중지하세요.
+
+Files on a host aren’t changed from here yet.
+호스트의 파일은 아직 여기에서 변경할 수 없습니다.
 
 Files to send with your message: each is put in the agent’s own folder, and the message tells it where.
 메시지와 함께 보낼 파일: 각 파일은 에이전트 전용 폴더에 놓이고, 메시지가 위치를 알려 줍니다.
@@ -6289,6 +6304,9 @@ It is deleted from the host for everyone who uses it; what you saved on this com
 It isn't a WireGuard configuration: {}.
 WireGuard 설정이 아닙니다: {}.
 
+It isn’t there any more.
+더 이상 없습니다.
+
 It lasts until it's turned off, the link goes away or the computer restarts. Changing it asks for an administrator's password once while this window is open.
 끄거나 연결을 끊거나 컴퓨터를 재시작할 때까지 유지됩니다. 이 창이 열려 있는 동안 변경할 때 관리자 암호를 한 번 묻습니다.
 
@@ -7068,6 +7086,9 @@ Line:
 
 Link
 링크
+
+Link to {}
+{}에 대한 링크
 
 Link-Local Only
 링크 로컬만
@@ -8113,6 +8134,9 @@ New Conversation
 New Event…
 새 일정…
 
+New File Manager
+새 파일 관리자
+
 New Floating Terminal
 새 플로팅 터미널
 
@@ -8670,6 +8694,9 @@ Norwegian
 
 Not Answered
 응답 없음
+
+Not Connected
+연결되지 않음
 
 Not Done
 미완료
@@ -9540,6 +9567,9 @@ Only when connected to Ethernet
 
 Only when the computer is idle
 컴퓨터를 사용하지 않을 때만
+
+Only your home on this host can be shown here.
+여기에는 이 호스트의 홈 폴더만 표시할 수 있습니다.
 
 Onto:
 대상:
@@ -11508,6 +11538,9 @@ Runs again:
 
 Runs on
 실행 장치
+
+Runs set-up again for this host: its daemon is updated in place and its agents keep running.
+이 호스트를 다시 설정합니다. 데몬은 그 자리에서 업데이트되고 에이전트는 계속 실행됩니다.
 
 Russian
 러시아어
@@ -13546,6 +13579,9 @@ The command runs once, in the new clone. Leave it empty for none.
 The computer couldn't be restarted: {}
 컴퓨터를 다시 시작할 수 없습니다: {}
 
+The connection to this host ended.
+이 호스트와의 연결이 끊겼습니다.
+
 The copy is whole. What stayed is in “{}”.
 복사본은 온전합니다. 남은 항목은 ‘{}’에 있습니다.
 
@@ -13620,6 +13656,9 @@ The host didn’t say what it has.
 
 The host reads its history once after an update, to list it here: {}% read.
 호스트는 업데이트 후 한 번 기록을 읽어 여기에 표시합니다: {}% 읽음.
+
+The host said nothing for {} seconds.
+호스트가 {}초 동안 응답하지 않았습니다.
 
 The host’s answer wasn’t understood.
 호스트의 응답을 이해하지 못했습니다.
@@ -14212,6 +14251,9 @@ This holds {}, which doesn’t show: it isn’t offered to copy.
 This holds {}, which don’t show: it isn’t offered to copy.
 표시되지 않는 {}이(가) 들어 있습니다: 복사할 수 없습니다.
 
+This host isn’t connected.
+이 호스트는 연결되어 있지 않습니다.
+
 This host isn’t reached over SSH.
 이 호스트는 SSH로 연결되지 않습니다.
 
@@ -14221,11 +14263,17 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 이 호스트는 연속된 범위의 작업만 내보낼 수 있습니다. 인접한 작업을 선택하거나, 필터링된 일부를 내보내려면 호스트의 Olo를 업데이트하세요.
 
+This host’s Olo Agent Armada is older
+이 호스트의 Olo Agent Armada가 이전 버전입니다
+
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 이 호스트의 Olo Agent Armada는 이전 버전이라 파일만 표시됩니다. 업데이트하려면 {}을(를) 선택하세요.
 
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
 이 호스트의 Olo Agent Armada는 이전 버전입니다. 메시지와 함께 파일을 보내려면 {}(으)로 업데이트하세요.
+
+This host’s Olo Agent Armada is older: update it to see its files.
+이 호스트의 Olo Agent Armada가 이전 버전입니다. 파일을 보려면 업데이트하세요.
 
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 이 호스트의 Olo Agent Armada는 이전 버전입니다. {}(으)로 업데이트하면 여기에서 스킬을 설치할 수 있습니다.
@@ -15100,6 +15148,9 @@ Update hands over to the new one: nothing it’s answering is cut.
 Update installs it, with Rex’s installer.
 업데이트를 누르면 Rex 설치 프로그램으로 설치합니다.
 
+Update it to see its files.
+파일을 보려면 업데이트하세요.
+
 Update the power service in Olo Doctor to use these policies.
 이 정책을 사용하려면 Olo Doctor에서 전원 서비스를 업데이트하세요.
 
@@ -15114,6 +15165,9 @@ Updates
 
 Updates are downloaded and wait for the computer to restart: they’re installed then.
 업데이트를 다운로드한 뒤 컴퓨터를 재시작하면 설치합니다.
+
+Update…
+업데이트…
 
 Updating…
 업데이트 중…
@@ -16308,6 +16362,9 @@ a kernel thread
 
 a minute ago
 1분 전
+
+a program on a host isn’t run from here
+호스트의 프로그램은 여기에서 실행하지 않습니다
 
 a secure connection failed ({})
 보안 연결 실패 ({})
@@ -18130,6 +18187,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 {} isn’t at its prompt yet: this is given to it there.
 {}이(가) 아직 프롬프트에 있지 않습니다. 그곳에서 전달됩니다.
 
+{} isn’t connected
+{}에 연결되어 있지 않음
+
 {} isn’t given it again after this.
 이후 {}에게 다시 전달되지 않습니다.
 
@@ -18990,6 +19050,9 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 
 “{}” is under a passphrase.
 ‘{}’은(는) 암호문으로 보호되어 있습니다.
+
+“{}” is {}: more than this computer has room for ({} free).
+“{}”의 크기는 {}로, 이 컴퓨터의 여유 공간보다 큽니다(여유 공간 {}).
 
 “{}” isn't a domain.
 ‘{}’ 값은 도메인이 아닙니다.

@@ -24,6 +24,10 @@ olo-keychain.workspace = true
 olo-screen-pane.workspace = true
 olo-crash.workspace = true
 olo-armada-proto.workspace = true
+# (A host's home browsed as Tracker browses a folder: Tracker's own view, and the file
+# rules it is built on, whose cancelling the view's asks name.)
+olo-files.workspace = true
+olo-folder-view.workspace = true
 olo-kit.workspace = true
 olo-kit-base.workspace = true
 olo-pqc = { workspace = true, features = ["tls"] }
@@ -50,3 +54,7 @@ tracing.workspace = true
 # draws it in another order than it is copied.)
 unicode-bidi = "0.3"
 zeroize = "1"
+
+[dev-dependencies]
+# (A test reads the keys each key set gives the app's menus: `app_keys`, `shortcuts`.)
+olo-protocol.workspace = true

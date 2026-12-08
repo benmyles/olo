@@ -155,27 +155,33 @@ async fn serve(endpoint: quinn::Endpoint, token: String, identity: UserIdentity,
                         tokio::join!(inward, outward);
                         return;
                     }
-                    // (A file's bytes: its header on the next line, the person in it this
-                    // bridge's, whatever the app said; then the bytes both ways.)
-                    if mode == olo_armada_proto::files::FILES_HEADER {
+                    // (A file's bytes, or a person's file manager over the host's home: its
+                    // header on the next line, the person in it this bridge's, whatever the
+                    // app said; then the bytes both ways.)
+                    use olo_armada_proto::{files, folders};
+                    if mode == files::FILES_HEADER || mode == folders::FOLDERS_HEADER {
+                        let most = if mode == files::FILES_HEADER { files::MAX_FILES_HEADER } else { folders::MAX_ASK };
                         let mut said = String::new();
-                        if !matches!(
-                            tokio::time::timeout(AUTH_WAIT, bounded_line(&mut reader, olo_armada_proto::files::MAX_FILES_HEADER as u64, &mut said)).await,
-                            Ok(Some(()))
-                        ) {
+                        if !matches!(tokio::time::timeout(AUTH_WAIT, bounded_line(&mut reader, most as u64, &mut said)).await, Ok(Some(()))) {
                             let _ = send.finish();
                             return;
                         }
-                        let Ok(mut header) = serde_json::from_str::<olo_armada_proto::files::FileHeader>(said.trim()) else {
+                        let json = if mode == files::FILES_HEADER {
+                            serde_json::from_str::<files::FileHeader>(said.trim()).ok().and_then(|mut h| {
+                                h.user = Some(ident.clone());
+                                serde_json::to_string(&h).ok()
+                            })
+                        } else {
+                            serde_json::from_str::<folders::FolderHeader>(said.trim()).ok().and_then(|mut h| {
+                                h.user = Some(ident.clone());
+                                serde_json::to_string(&h).ok()
+                            })
+                        };
+                        let (Ok(mut daemon), Some(json)) = (tokio::net::UnixStream::connect(&sock).await, json) else {
                             let _ = send.finish();
                             return;
                         };
-                        header.user = Some(ident.clone());
-                        let (Ok(mut daemon), Ok(json)) = (tokio::net::UnixStream::connect(&sock).await, serde_json::to_string(&header)) else {
-                            let _ = send.finish();
-                            return;
-                        };
-                        if daemon.write_all(format!("{} {json}\n", olo_armada_proto::files::FILES_HEADER).as_bytes()).await.is_err() {
+                        if daemon.write_all(format!("{mode} {json}\n").as_bytes()).await.is_err() {
                             let _ = send.finish();
                             return;
                         }

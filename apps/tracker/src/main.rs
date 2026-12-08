@@ -1154,7 +1154,7 @@ fn main() {
     olo_preview::audio::set_identity("Tracker", "olo-tracker");
     // (Tracker holds its folder windows, and reaches `rex://` through Rex.)
     olo_folder_view::set_holder(holder::Tracker);
-    olo_folder_view::remote::set(holder::Rex);
+    olo_folder_view::remote::set(olo_kit_base::tracker::RemoteScheme::Rex, holder::Rex);
     olo_kit::run(APP_ID, move |app| {
         instance::listen(APP_ID, olo_kit::proxy());
         // (What an emptying that never finished left hidden in the Trash —

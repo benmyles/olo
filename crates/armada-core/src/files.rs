@@ -179,6 +179,10 @@ pub fn serve(engine: &ArmadaEngine, said: &str, mut reader: BufReader<UnixStream
         Ok(header) => match (header.ask, principal) {
             (FileAsk::Put { tree_id, handle, name, size, confirms }, Principal::Operator) if people => put(engine, &tree_id, &handle, &name, size, confirms, header.user.as_ref(), &mut reader, &mut out),
             (FileAsk::Get { tree_id, item_id }, Principal::Operator) if people => get(engine, &tree_id, &item_id, &mut out),
+            (FileAsk::HomeGet { path }, _) => match super::access::may_use_home_files(engine, principal, people) {
+                Ok(()) => super::home_files::get(engine, &path, &mut out),
+                Err((code, why)) => Some(FileAnswer::refused(code, why)),
+            },
             (FileAsk::Send { name, size, note, pin }, Principal::Agent { .. }) => Some(send(engine, principal, &name, size, &note, pin.as_deref(), &mut reader, &mut out)),
             // (A picture comes from an agent's own run, its shots; a send names no tree, and a
             // person at the host has none of their own to send for.)

@@ -1,0 +1,211 @@
+//! The window's file managers (ARMADA-HOST-10): each a host's home in Tracker's folder
+//! view, a row of its own in the side list after the tree's agents, shown where an
+//! agent's terminal shows when its row is chosen. Several can be open; each is closed as a
+//! terminal is (its row's menu, Files ▸ Close File Manager). The host's folders stream
+//! (`file_manager`) is opened by the first one's first ask and let go [`FILES_LINGER`]
+//! after the last one closes; on a connection made, each lists again and what it shows is
+//! followed again.
+
+use super::*;
+use std::path::PathBuf;
+
+use crate::file_manager::FileManager;
+use olo_folder_view::{FolderAsk, SavedFolder, ViewMode, folder::FolderMsg};
+
+impl ArmadaApp {
+    /// The file manager shown, if one is.
+    pub(crate) fn shown_file_manager(&self) -> Option<&FileManager> {
+        let id = self.selected_files?;
+        self.file_managers.iter().find(|f| f.id == id)
+    }
+
+    /// A file manager of `host`'s at `path`, added to the side list (not yet shown).
+    pub(crate) fn add_file_manager(&mut self, host: &str, path: PathBuf, kept: Option<SavedFolder>, cx: &mut Cx<Self>) -> u64 {
+        let label = self.config.hosts.iter().find(|h| h.id == host).map_or_else(|| host.to_owned(), |h| h.label.clone());
+        // (Its home's full path once the host has said it: a full path typed is taken
+        // from it.)
+        let home = if self.connected_host_id.as_deref() == Some(host) { self.host_home() } else { String::new() };
+        let view = kept.as_ref().map_or(ViewMode::List, |k| k.view);
+        let to = cx.messenger().map(Msg::FileManager);
+        let fm = FileManager::new(&to, host, &label, &home, path, view, self.hidden_files, kept, cx);
+        let id = fm.id;
+        self.file_managers.push(fm);
+        id
+    }
+
+    /// File manager `id` shown where the agent's terminal is, with the keyboard.
+    pub(crate) fn show_file_manager(&mut self, id: u64, cx: &mut Cx<Self>) {
+        if !self.file_managers.iter().any(|f| f.id == id) {
+            return;
+        }
+        self.selected_files = Some(id);
+        if self.tab != MainTab::Agent {
+            self.handle(Msg::SelectTab(MainTab::Agent.index()), cx);
+        }
+        self.side_pane.show_rest();
+        self.give_agent_keyboard(cx);
+        self.keep_agent_row();
+        cx.invalidate();
+    }
+
+    /// File manager `id` closed: the next one's shown in its place, if one is left of its
+    /// host's; the stream let go a while after the host's last.
+    pub(crate) fn close_file_manager(&mut self, id: u64, cx: &mut Cx<Self>) {
+        let Some(at) = self.file_managers.iter().position(|f| f.id == id) else { return };
+        let gone = self.file_managers.remove(at);
+        crate::file_manager::forget_view(id);
+        if self.selected_files == Some(id) {
+            self.selected_files = None;
+            let next = self.file_managers.iter().filter(|f| f.host == gone.host).nth(at.saturating_sub(1)).or_else(|| self.file_managers.iter().find(|f| f.host == gone.host)).map(|f| f.id);
+            match next {
+                Some(next) => self.show_file_manager(next, cx),
+                None => {
+                    self.sync_terminal_for_selected(cx);
+                    self.give_agent_keyboard(cx);
+                }
+            }
+        }
+        if self.file_managers.iter().any(|f| f.host == gone.host) {
+            self.follow_host(&gone.host);
+        } else {
+            cx.after(FILES_LINGER, Msg::FileManagersGone(gone.host));
+        }
+        cx.invalidate();
+    }
+
+    /// What `host`'s file managers show, followed on its stream.
+    fn follow_host(&self, host: &str) {
+        let watched = self.file_managers.iter().filter(|f| f.host == host).flat_map(|f| olo_folder_view::info_of(f.id).map(|i| i.watched).unwrap_or_default());
+        crate::file_manager::follow(host, crate::file_manager::followed(watched));
+    }
+
+    /// `host` is connected now: its file managers know its home and list again (the
+    /// stream opened by the first, and what they show followed again).
+    pub(crate) fn file_managers_reached(&mut self, host: &str, cx: &mut Cx<Self>) {
+        let home = self.host_home();
+        for fm in self.file_managers.iter().filter(|f| f.host == host) {
+            let home = home.clone();
+            fm.view.update(cx, move |v, _| {
+                if let Some(pane) = &mut v.pane {
+                    pane.within_full = home;
+                }
+            });
+            fm.view.send(cx, FolderMsg::Reload(self.hidden_files));
+        }
+    }
+
+    /// `host`'s connection ended and the app connects again: its file managers keep what
+    /// they show and say it is connecting (listed again once it is: `file_managers_reached`).
+    pub(crate) fn file_managers_reconnecting(&mut self, host: &str, cx: &mut Cx<Self>) {
+        crate::file_manager::reconnecting(host);
+        for fm in self.file_managers.iter().filter(|f| f.host == host) {
+            fm.view.update(cx, |v, cx| {
+                v.remote_state = Some(olo_folder_view::remote::HostState::Reconnecting);
+                cx.invalidate();
+            });
+        }
+    }
+
+    /// The host connected to is no longer: its file managers say so.
+    pub(crate) fn host_let_go(&mut self, cx: &mut Cx<Self>) {
+        let Some(host) = self.connected_host_id.take() else { return };
+        crate::file_manager::disconnected(&host);
+        for fm in self.file_managers.iter().filter(|f| f.host == host) {
+            fm.view.send(cx, FolderMsg::Reload(self.hidden_files));
+        }
+    }
+
+    /// What a file manager's view asked of the app.
+    pub(crate) fn file_manager_asked(&mut self, ask: FolderAsk, cx: &mut Cx<Self>) {
+        match ask {
+            FolderAsk::Told(id) => {
+                let Some(fm) = self.file_managers.iter_mut().find(|f| f.id == id) else { return };
+                fm.told();
+                let host = fm.host.clone();
+                self.follow_host(&host);
+                cx.invalidate();
+            }
+            FolderAsk::Closed(id) => self.close_file_manager(id, cx),
+            // (Several folders opened at once: a file manager each, the last shown.)
+            FolderAsk::Open { path, .. } | FolderAsk::NewWindow(path, _) => {
+                if let Some(host) = olo_kit_base::tracker::RexPath::from_remote_path(&path).filter(|r| r.scheme == olo_kit_base::tracker::RemoteScheme::Armada).map(|r| r.host) {
+                    let id = self.add_file_manager(&host, path, None, cx);
+                    self.show_file_manager(id, cx);
+                }
+            }
+            FolderAsk::GoIn { win, path } => match self.file_managers.iter().find(|f| f.id == win) {
+                Some(fm) => fm.view.send(cx, FolderMsg::GoTo(path)),
+                None => self.file_manager_asked(FolderAsk::Open { path, from: None }, cx),
+            },
+            FolderAsk::Hidden => {
+                self.hidden_files = !self.hidden_files;
+                for fm in &self.file_managers {
+                    fm.view.send(cx, FolderMsg::Reload(self.hidden_files));
+                }
+            }
+            FolderAsk::ReloadAll => {
+                for fm in &self.file_managers {
+                    fm.view.send(cx, FolderMsg::Reload(self.hidden_files));
+                }
+            }
+            // (Go to File or Folder: here, the shown one's location, edited.)
+            FolderAsk::GoTo(_) => {
+                if let Some(fm) = self.shown_file_manager() {
+                    fm.view.update(cx, |v, cx| v.run("edit-location", cx));
+                }
+            }
+            FolderAsk::Said(text) => self.say(text, true, cx),
+            // (What changes files, Quick Look, Get Info and the rest: a file manager here
+            // browses only, and asks none of them.)
+            _ => {}
+        }
+    }
+
+    /// The file manager `id`, where an agent's terminal shows: or why it can't show its
+    /// host's home (the host not connected, or its daemon older than file managers).
+    pub(crate) fn build_file_manager_pane(&mut self, id: u64, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
+        let compact = avail_w < 460.0 || avail_h < 280.0;
+        let Some(fm) = self.file_managers.iter().find(|f| f.id == id) else { return div().into_element() };
+        if self.conn.is_none() || self.connected_host_id.as_deref() != Some(fm.host.as_str()) {
+            return armada_empty_well("folder", "Not Connected", "Connect to this host to see its files.", compact);
+        }
+        if !self.status.as_ref().is_some_and(|s| s.home_files) {
+            let update = Button::new("Update…").default(true).tip("Runs set-up again for this host: its daemon is updated in place and its agents keep running.").on_click(cx.msg(Msg::UpdateHost));
+            return armada_empty_well_with("folder", "This host’s Olo Agent Armada is older", "Update it to see its files.", compact, 340.0, vec![update.into_element()]);
+        }
+        div().size_full().child(&fm.view).into_element()
+    }
+
+    /// A file manager's row in the side list: a folder where an agent's state mark is, in the
+    /// row's secondary ink (the palette's, so each theme has it), its folder's name, and
+    /// where it is in the host's home (or why it shows nothing).
+    pub(crate) fn paint_file_manager_row(&self, fm: &FileManager, cell: &mut Cell, g: &mut Painter) {
+        let p = theme::palette();
+        let b = cell.bounds;
+        let x0 = b.left() + px(m::CELL_INSET);
+        let y1 = b.top() + px(13.0);
+        let ink = if cell.selected { cell.text_color } else { style::secondary_text(&p) };
+        paint_folder_mark(g, point(x0 + px(4.0), y1), ink);
+
+        let text_x = x0 + px(14.0);
+        let right = b.right() - px(m::CELL_INSET);
+        let name = if fm.place == "~" { olo_kit::words::tr("Home").to_owned() } else { fm.place.rsplit('/').next().unwrap_or(&fm.place).to_owned() };
+        style::label_fit(g, text_x, y1, style::Align::Left, name.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), cell.text_color, (right - text_x).max(px(20.0)));
+
+        let reached = self.conn.is_some() && self.connected_host_id.as_deref() == Some(fm.host.as_str());
+        let sub = if reached { fm.place.clone() } else { olo_kit::words::tr("Not connected").to_owned() };
+        let sub_color = if cell.selected { cell.text_color.opacity(0.85) } else { style::secondary_text(&p) };
+        style::label_fit_words(g, text_x, b.top() + px(28.0), style::Align::Left, sub.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), sub_color, (right - text_x).max(px(20.0)));
+        cell.say(olo_kit::tr!("File manager: {}, {}", name, sub));
+    }
+}
+
+/// A folder's silhouette, 9 by 7 points round `center` in `ink`: its tab on its back's
+/// left, as the agents' state marks are drawn where this is.
+fn paint_folder_mark(g: &mut Painter, center: olo_kit::Point<Pixels>, ink: Hsla) {
+    let (l, t) = (center.x - px(4.5), center.y - px(3.5));
+    let back = style::snap(g, Bounds::from_corners(point(l, t + px(1.0)), point(l + px(9.0), t + px(7.0))));
+    let tab = style::snap(g, Bounds::from_corners(point(l, t), point(l + px(4.0), t + px(1.0))));
+    style::fill_rect(g, tab, ink);
+    style::fill_rect(g, back, ink);
+}

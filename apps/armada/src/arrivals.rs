@@ -149,10 +149,11 @@ impl ArmadaApp {
     }
 
     /// Whether what `arrival` is about is in front: its tab of its tree, or the other tab
-    /// that shows it (with its agent selected, where it must be).
+    /// that shows it (with its agent's terminal in front, where it must be: not behind a
+    /// file manager).
     fn looked_at(&self, arrival: &Arrival, cx: &Cx<Self>) -> bool {
         self.in_front(&arrival.host, &arrival.tree_id, arrival.tab, cx)
-            || arrival.also.as_ref().is_some_and(|(tab, agent)| self.in_front(&arrival.host, &arrival.tree_id, *tab, cx) && agent.as_ref().is_none_or(|a| self.selected_agent.as_ref() == Some(a)))
+            || arrival.also.as_ref().is_some_and(|(tab, agent)| self.in_front(&arrival.host, &arrival.tree_id, *tab, cx) && agent.as_deref().is_none_or(|a| self.agent_in_front() == Some(a)))
     }
 
     /// Whether `tab` of `tree_id` on `host` is what the window shows, in front.

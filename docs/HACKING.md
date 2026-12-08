@@ -1235,7 +1235,7 @@ after a burst it says a change).
 | `crates/files` | `olo-files`: the rules about files Olo's file managers share, each kept and tested once, with nothing of a desktop's (no kit, D-Bus or Wayland: the Armada daemon builds it statically): the Trash (`trash`: a reserved place and its `.trashinfo`, where an item came from, putting it back) and the rename that never replaces (`file`), both re-exported by olo-xdg as `olo_xdg::trash` and `olo_xdg::file`; a copy's name (`names`: "notes copy.txt"); a job's counters, what counts as progress and the Stop that wakes a blocked worker (`progress`: `Progress`, `fraction`, `CancelWake`); the copy loop (`copy`: `copy_file_range` in chunks, Stop between them, nothing left at the name when stopped). Every app has it (through olo-xdg), so nothing of a search's is in it: that is `olo-find` and `olo-file-index`. |
 | `crates/find` | `olo-find`: Find's engine, on ripgrep's walker (`ignore`) and searcher (`grep-searcher`): names, contents or both under a folder, streamed in batches, Stop between files, each hit made the caller's own item by a `make` closure (Tracker's Find window, an `Entry`; the Armada daemon's). A crate of its own, never a feature of `olo-files`: the workspace unifies features across every package (`.cargo/config.toml`), so a feature one app turns on is on in every app's build, and every app would build ripgrep's crates. |
 | `crates/file-index` | `olo-file-index`: the files under a home, for finding by name (`keep`: walked once on a thread of its own, at most 400,000, then each folder followed by `olo-watch`, and walked again only when asked past an eighth of the kernel's watches); the palette's, and the Armada daemon's. A crate of its own for the same reason as `olo-find`. |
-| `crates/folder-view` | `olo-folder-view`: a folder's view as Tracker shows one (see "Tracker", "A folder's view"): `FolderWin` (icons, mini icons, list, columns, the Navigator, the count bar), its model, columns, items, Go to, the folder sorts and widths, the watcher of shown folders, and `fs` (an item, `Entry`, and the paths, local and `rex://`). The app that holds views gives it a `Holder` (`set_holder`: what a view asks, `FolderAsk`, and what it shows of the app's: thumbnails, DiskBackup's marks, archive commands, AppImage icons) and a `remote::Remote` for `rex://` paths. A crate beside the kit, not in it: two apps hold it, and a change to it rebuilds those two, not every app. |
+| `crates/folder-view` | `olo-folder-view`: a folder's view as Tracker shows one (see "Tracker", "A folder's view"): `FolderWin` (icons, mini icons, list, columns, the Navigator, the count bar), its model, columns, items, Go to, the folder sorts and widths, the watcher of shown folders, and `fs` (an item, `Entry`, and the paths, local and `rex://`). The app that holds views gives it a `Holder` (`set_holder`: what a view asks, `FolderAsk`, and what it shows of the app's: thumbnails, DiskBackup's marks, archive commands, AppImage icons) and a `remote::Remote` a scheme (`remote::set(scheme, …)`: Tracker's for `rex://`, the Armada app's for `armada://`), and shows it in a pane of another window where it is given an `InPane` (`FolderWin::in_pane`). A crate beside the kit, not in it: two apps hold it, and a change to it rebuilds those two, not every app. |
 | `crates/watch` | `olo-watch`: following files and folders by the kernel's events (inotify; one thread a process, nothing on a timer), re-exported by olo-kit-base as `olo_kit_base::watch` (and so `olo_kit::watch`); a crate of its own so what isn't a kit app (`olo-file-index`, the Armada daemon) follows folders the same way. |
 | `crates/release` | `olo-release`: Olo's releases on GitHub (the newest, with its checksum file and commit's time; their list, `list`, and one by its tag, `install --tag`, for About Olo; downloaded, checked, unpacked, put in place): Setup's install, and the program an installed Olo's session asks for upgrades (`olo-release latest`, `install`). |
 | `crates/mail` | `olo-mail`: mail accounts read for one-time codes (see "Codes sent by mail"): Gmail and Fastmail over IMAP with an app password kept in the login keyring, natively (rustls with the system's certificates; IMAP: LOGIN, SELECT, SEARCH, FETCH, IDLE; MIME: encoded words, multipart, quoted-printable, base64, charsets, HTML made words); `Watch` an account's mail for a while on a thread of its own (the inbox told at once, IDLE; where else mail lands, a rule's folder or the junk, every five seconds); and Mail's engine (see "Mail's engine"): the mail kept on disk (`store`), conversations and places (`book`), keeping it in step and acting on it (`sync`), SMTP (`smtp`), writing messages (`compose`), HTML read as blocks (`rich`); `standin`, stand-in IMAP and SMTP servers for tests and the demo (`demo`). |
@@ -3476,7 +3476,9 @@ it.
   absolutely placed in a padded element needs `.inset_0()`, not
   `.size_full()`: without insets it starts after the padding.
 - `widgets::ToolBar` (`toolbar.rs`): the window's menu commands as
-  icons, along its top or down its side (`vertical`), as Gobe
+  icons, along its top or down its side (`vertical`), or at a list's
+  foot under its well (`at_foot`: no edge of its own, the well's is;
+  the Armada app's side list), as Gobe
   Productive's tool and format bars and Haiku's BToolBar. Built
   `ToolBar::new(id, name, on_command)`, then its tools: `command(cmd,
   icon)`, `toggle(cmd, icon)` (down while its menu item is checked),
@@ -38170,8 +38172,9 @@ skill says it once.
 
 - **Made by a person, from a name and a folder**
   (`Request::ProjectCreate`; `oa project create NAME --folder DIR
-  [--make-folder]`; Project ▸ New Project…, ⌥⌘N, ⌘N being New File
-  Manager's). The name is kept as typed in any script, in NFC, its
+  [--make-folder]`; Project ▸ New Project…, ⌥⌘N, Ctrl+Alt+N on
+  Windows' keys and Alt+Cmd+N on BeOS', New File Manager having ⌘N,
+  Ctrl+Shift+N and Alt+N). The name is kept as typed in any script, in NFC, its
   spaces collapsed, at most 80 letters, never a second of the same name
   without case (`project::checked_name`, `name_key`; `name_taken`, also
   where `oa tree create FILE` brings a name other than the one stored:
@@ -40081,6 +40084,159 @@ the words in `armada-proto`'s `wait.rs`):
   over), nothing is typed and `box_changed` says so. Keys are its only
   road for now (`ApprovalResolved`'s `road: "keys"`, said by `oa`);
   answering by Claude Code's own hook is ARMADA-HOST-5 B.
+
+### A host's files, in the app (ARMADA-HOST-10 stage 2, 2026-12-08)
+
+The Armada app has a file manager of a host's home: Tracker's folder
+view (`olo-folder-view`, "Tracker", "A folder's view") over the
+connected host's account, opened by Armada ▸ New File Manager (⌘N) or
+the third of the tools at the side list's foot (New Terminal, Launch
+Lead Agent…, New File Manager: the menus' own commands, dimmed together
+with no host; a `ToolBar::at_foot`, folded away where the agents' list
+wouldn't keep its three rows beside it and the host's warnings,
+`sidebar_fixed_h`). New File Manager needs a host, never a project: a
+file manager is the host's home, no project's. Each is a row of the
+side list after the agents of whichever project is shown (a folder in
+the row's secondary ink, its folder's name, where it is in the home),
+shown where an agent's terminal is; several can be open,
+each closed as a terminal is (its row's menu, Files ▸ Close File
+Manager). The window keeps them (`SavedWindowState.file_managers`: the
+host, and the folder's `SavedFolder`: its place, view, sort, widths,
+selection; one never drawn, not yet shown or on an older daemon, at
+the folder it opened at), and an upgrade in place brings them back as
+they were, beside the project shown (`tree_id`). A project chosen (the Project:
+picker) or made is what the person asked to see: it is shown in a file
+manager's place, the file manager's row kept, one press away. While one is shown the person is on no agent (`agent_in_front`: the
+Agent tab's agent only where its terminal is what is shown): others
+see them on the tab with no agent, typing nothing, nothing unlocked
+(`place_now`), and a notification about the agent behind it is said,
+not passed over as seen; whatever shows an agent (its row, a note
+pressed, the Fleet, a launch, a terminal opened, a person followed,
+Show Lead) puts the file manager away first (`choose_agent`, the one
+place an agent is shown; the agent kept behind one, where a project's
+list is read again or a terminal ends, shows nothing). Its keys (⌘O, ⌘↑,
+⌘[ and ⌘], ⇧⌘G, ⌘1 to ⌘4, and the Ctrl+Shift and Alt forms of the
+other key sets) are its Files menu's, which the bar holds only while
+it is shown: with a terminal in front the bar has nothing on them, and
+the terminal, which keeps a command-key chord back only for an item of
+the bar, sends them to its program as before. New File Manager (⌘N,
+Ctrl+Shift+N, Alt+N) is the app's always, as New Terminal (⌘T) and New
+Project… (⌥⌘N, Ctrl+Alt+N, Alt+Cmd+N, the sidebar's pattern) are: one
+key a command on each key set, and none the desktop's
+(`app_keys`'s `one_key_presses_one_command_on_each_key_set`).
+Stage 2 browses: list, go in and out, Back and Forward, the four views,
+hidden files, Edit Location (⇧⌘G), and open a file (a copy, below).
+What changes files is stage 3's, Find stage 4's.
+
+**The stream** (`olo_armada_proto::folders`): `FOLDERS {header}` on the
+daemon's socket, `AUTH TOKEN FOLDERS` and the header over QUIC,
+`stdio-bridge --mode folders` over SSH (the bridge puts the person it
+knows in the header); then JSON lines, the daemon's `Hello { home,
+host }` first. Asks: `List { id, dir, hidden }` (`Items` as they are
+read, 2,000 or 256 KiB a line, then `Listed`), `Stat`, `Follow { dirs
+}` (all the folders shown, at most 256, in place of the last), `Cancel`.
+Paths are relative to the account's home (`""` is home;
+`relative_to_home` names a `~/…` or full path so), and nothing outside
+it is listed, looked at or read: the daemon (`engine/home_files.rs`,
+`Home::find`) walks each path part by part from an open home, a link
+inside home followed and shown as what it leads to, one leading out
+(by a full path or `..`) or round in a loop shown as a link
+(`ItemKind::Out`, its target said) and refused when asked for. A line
+is read within its bounds (64 KiB a line, 255 bytes a name, 4,096 a
+path); one past them is answered in words and the stream goes on. A
+person's alone (`access::may_use_home_files`): an agent's socket is refused in
+words (it reads the host's files as itself, with its own tools). At
+most four asks run at once, each on a thread of its own and stopped by
+`Cancel` or the stream's end; the folders followed are watched with
+`olo-watch` (inotify), their changes gathered into one `Changed` a
+burst, and nothing is said while nothing changes; the stream's end
+lets every watch go. Nothing of it runs until a file manager asks: the
+app opens the stream with its first file manager's first ask, and lets
+it go `FILES_LINGER` (20 s) after the host's last one closes.
+`DaemonStatus.home_files` says the daemon has it: an older one's file
+manager says so where its files would be, with Update….
+
+**A file opened** comes on a file's stream of its own (`FileAsk::HomeGet
+{ path }` on `FILES`: `{ok, size}`, the bytes, then `{ok, size,
+sha256}`), so a big one never holds up a listing. The app looks first
+(`Stat`): a link out is refused, and so is a program (a mode with an x
+bit, or a kind of program): a program on a host isn't run from here. It
+is copied under the cache (`armada-open/HOST/`, folders 0700, the file
+0600), by the path the daemon found (each part made safe), written
+beside it and renamed in once its SHA-256 is what the daemon said; a
+copy that would run code when opened (`saving::runs_code`) is removed
+and refused; the copy is opened as a local file is. One that would
+leave its file system less than 512 MB (`ROOM_KEPT`, by `statvfs` of
+the cache's) is refused before a byte is asked for, in words with its
+size and the room there is. The copies are a person's host files on
+their computer, so they are bounded as Rex's cache is (`prune_opened`,
+its `prune_cache_versions` made small: Rex's is its own): at each open,
+a copy not opened for 7 days goes, then the oldest while all of them
+hold more than 512 MB; never the one just opened (however big), nor
+one written in the last minute (another open's); links in the cache
+are neither followed nor removed, and folders left empty go.
+
+**The app** (`apps/armada/src/file_manager.rs`): a link a host
+(`connected`/`reconnecting`/`disconnected`, what is followed kept across a
+reconnection; while the app connects again its file managers keep what
+they show, say "Connecting…" and ask nothing of the connection that
+ended), its stream (`Session`: a writer and a reader thread; each
+ask waits on an eventfd of its own polled with Stop's, so nothing polls,
+and gives up after 90 s of the host's silence), and the folder view's
+`Remote` for `armada://HOST/~/…` (`RemoteScheme::Armada`, set with
+`remote::set(scheme, …)` beside Tracker's `rex://`) and its `Holder`.
+A link out of home is drawn as a broken link is (`Entry::broken`, half
+there and marked, no size, nothing to open) with its Kind "Link to
+/etc" (`Entry::leads_out`): never as what a link's own mode, every x
+bit set, would make it, a program. A view's asks go to the window holding it (each view's id is the
+program's own, `new_view_id`), the hosts' changes to every window.
+`file_manager_pane.rs` has the rows, the pane's states (not connected,
+an older daemon) and what a view asks (open, go in, hidden files, Go
+To, a line said).
+
+**The view in a pane** (`FolderWin::in_pane`, `InPane { within,
+within_full, changes, host }`): no menu bar, title or agent path of its
+own (the app's Files menu is `pane_menu("Files", "files:")`, its
+commands sent on as `files:CMD`); Home goes to `within`; an address
+outside it is refused in words; what would leave the pane (a window,
+Terminal, Get Info, Find, the Desktop, the places) is never offered,
+and what changes files only where `changes` is (stage 3); nothing is
+dragged out of one that changes nothing (`drags_out`: a press on a row
+that moves draws a band, as past the rows), its paths being
+`armada://…`, which nothing it would be dropped on knows; closing it
+asks the app (`FolderAsk::Closed`). A listing whose folder fails
+partway (`readdir`'s null with errno set, cleared before each read) is
+refused in words, never said listed short; the app throws away what
+came of it.
+
+Tests: the stream's scope, links, bounds, pipes and the follow
+(`jato test -p olo-armada-core home_files`; a stream let go leaves no
+inotify watch, read from `/proc/self/fdinfo`), `relative_to_home`
+(`olo-armada-proto`), and in the app a file manager back after a reload
+as it was (a link out said as one), one whose host connects again, a
+file opened (a copy checked by its SHA-256, kept to its owner; a link
+out, a program, a bent copy and one bigger than the room refused), the
+copies' bounds, the three tools as the menus' commands, an older
+daemon, no agent's place with a file manager shown, a notification of
+the agent behind one, a terminal opened in its place, no drag out, its
+keys a terminal's program's while a terminal is in front, and its row
+under each project, a project chosen shown in its place and both kept
+across a reload (`projects_shown`, on a host with projects) (each
+against a made-up host's stream; each test's folder the app's
+`TestDir`, named at random). Live:
+`tools/dev/armada-live run home-follows-agent` (an agent of each
+harness writes a file; the folder followed says it within 2 s of its
+name coming to be, and the file opened holds it), on the static daemon
+too. A harness's own write may be two steps: Claude Code's Write makes
+`hi.txt.tmp.PID.RAND`, writes it, and renames it to `hi.txt` later
+(3.6 s later at load 100, run 1209-000042), and the view shows the
+temporary name till the rename, truthfully. So the case times from the
+name's coming (the file's ctime, which a rename sets), never its
+writing (its mtime), and its PASS and FAIL lines name each change said
+(its offset from the first, the names in it and their sizes). Known limits:
+a name that isn't UTF-8 is listed with its odd bytes replaced and may
+not open; the daemon's words are English, as the rest of its words
+are.
 
 ### Tested for real (`tools/dev/armada-live`, 2026-12-08)
 

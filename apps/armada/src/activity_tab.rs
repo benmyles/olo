@@ -584,7 +584,7 @@ impl ArmadaApp {
     /// Where pressing `item` goes: its file saved or opened; the rest shown where it is.
     fn activity_show(&mut self, item: ActivityItem, cx: &mut Cx<Self>) {
         let show_agent = |this: &mut Self, handle: String, cx: &mut Cx<Self>| {
-            this.selected_agent = Some(handle);
+            this.choose_agent(handle);
             this.keep_agent_row();
             this.sync_terminal_for_selected(cx);
             this.message(Msg::SelectTab(MainTab::Agent.index()), cx);

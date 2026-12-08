@@ -16,6 +16,8 @@ mod badges;
 mod board;
 mod config;
 mod fleet;
+mod file_manager;
+mod file_manager_pane;
 mod host_dialog;
 mod host_setup;
 mod host_wizard;
@@ -129,6 +131,17 @@ impl MainTab {
     }
 }
 
+/// A row of the side list: an agent of the tree (at its depth), or a file manager.
+#[derive(Clone, Debug, PartialEq)]
+enum SideRow {
+    Agent(String, usize),
+    Files(u64),
+}
+
+/// How long a host's folders stream is kept after its last file manager closes: one opened
+/// again at once finds it open.
+const FILES_LINGER: std::time::Duration = std::time::Duration::from_secs(20);
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct SavedWindowState {
     host_id: Option<String>,
@@ -149,6 +162,15 @@ struct SavedWindowState {
     /// an agent screen.
     #[serde(default)]
     unlocked_terminals: Vec<String>,
+    /// The file managers open, in the order opened (none in what an older build saved).
+    #[serde(default)]
+    file_managers: Vec<crate::file_manager::Kept>,
+    /// Which of them was shown, where one was.
+    #[serde(default)]
+    file_manager_shown: Option<usize>,
+    /// Whether the file managers show hidden files.
+    #[serde(default)]
+    hidden_files: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -251,6 +273,13 @@ enum Msg {
     OpenAdvanced,
     /// An agent's row's own menu asked for, where.
     AgentRowContext(olo_kit::Point<olo_kit::Pixels>),
+    /// A file manager's view asked something, or folders followed changed.
+    FileManager(crate::file_manager::Told),
+    /// A while after a host's last file manager closed: its stream let go, if none has
+    /// been opened since.
+    FileManagersGone(String),
+    /// Armada ▸ New File Manager.
+    NewFileManager,
     /// A command of a menu's (a row's own menu shares the Agent menu's).
     RunCommand(String),
     OpenVaultImportDialog,
@@ -520,10 +549,17 @@ struct ArmadaApp {
     /// page (`body`), with the way back to the agents beside it.
     tabs_folded: bool,
     agent_list: ListModel,
-    /// The tree's agents as its rows were last built (each with its depth), the order the
-    /// person sees: the list's rows (what each draws, its selection, a press) are of these,
-    /// never of an order news has made since and not yet drawn.
-    agent_rows: Vec<(String, usize)>,
+    /// The side list's rows as they were last built (the tree's agents, each with its
+    /// depth, then the host's file managers), the order the person sees: the list's rows
+    /// (what each draws, its selection, a press) are of these, never of an order news has
+    /// made since and not yet drawn.
+    side_rows: Vec<SideRow>,
+    /// The file managers open, in the order opened: a host's home each, in a folder view.
+    file_managers: Vec<crate::file_manager::FileManager>,
+    /// The one shown where an agent's terminal shows, when one is chosen in the side list.
+    selected_files: Option<u64>,
+    /// Whether the file managers show hidden files (View ▸ Show Hidden Files of each).
+    hidden_files: bool,
     job_list: ListModel,
     program_list: ListModel,
     pool_account_list: ListModel,
@@ -732,7 +768,10 @@ impl ArmadaApp {
             side_pane,
             tabs_folded: false,
             agent_list: ListModel::new(false),
-            agent_rows: Vec::new(),
+            side_rows: Vec::new(),
+            file_managers: Vec::new(),
+            selected_files: None,
+            hidden_files: saved.as_ref().is_some_and(|s| s.hidden_files),
             job_list: ListModel::new(false),
             program_list: ListModel::new(false),
             pool_account_list: ListModel::new(false),
@@ -792,6 +831,14 @@ impl ArmadaApp {
         if let Some(saved) = &saved {
             app.board_pane.view = crate::board::BoardView::from_index(saved.board_view);
         }
+        // (The file managers as they were: each lists again once its host is connected.)
+        crate::file_manager::start(cx.messenger().map(Msg::FileManager));
+        if let Some(saved) = &saved {
+            for kept in &saved.file_managers {
+                app.add_file_manager(&kept.host, kept.folder.root_path(), Some(kept.folder.clone()), cx);
+            }
+            app.selected_files = saved.file_manager_shown.and_then(|i| app.file_managers.get(i)).map(|f| f.id);
+        }
         if let Some(view) = cli_args.windows(2).find(|w| w[0] == "--board").map(|w| w[1].as_str()) {
             app.board_pane.view = match view {
                 "board" | "columns" => crate::board::BoardView::Board,
@@ -800,7 +847,7 @@ impl ArmadaApp {
             };
         }
         if let Some(arg_agent) = cli_args.windows(2).find(|w| w[0] == "--agent").map(|w| w[1].clone()) {
-            app.selected_agent = Some(arg_agent);
+            app.choose_agent(arg_agent);
         }
         // (Its message bar written in: `--draft TEXT`. For the layout lint, which can't type,
         // to see the bar grown to its lines and scrolled past five.)
@@ -817,6 +864,8 @@ impl ArmadaApp {
                 "hosts" => Some(Msg::OpenManageHosts),
                 "setup" => Some(Msg::OpenSetupWizard(false)),
                 "deprovision" => Some(Msg::OpenDeprovisionWizard),
+                // (A file manager over the host's home, shown: for the layout lint and pictures.)
+                "files" => Some(Msg::NewFileManager),
                 // (The Vault's Add, for the lint and pictures: on the project the host's first
                 // snapshot says, there being none to add to before it.)
                 "vault-add" => {
@@ -905,7 +954,8 @@ impl ArmadaApp {
             MainTab::Screens => PlaceTab::Screens,
             MainTab::Activity => PlaceTab::Activity,
         };
-        let agent = if self.tab == MainTab::Agent { self.selected_agent.clone() } else { None };
+        // (A file manager shown in the agent's place: the tab, no agent, nor typing to one.)
+        let agent = self.agent_in_front().map(str::to_owned);
         let typing = self.typing_now.as_ref().filter(|(_, on, _)| Some(on) == agent.as_ref()).map(|(into, ..)| *into);
         let unlocked = agent.is_some() && matches!(self.terminal.read(cx).lock(), Lock::Unlocked(_));
         Place { tree_id: Some(tree), tab: Some(tab), agent, typing, unlocked }
@@ -926,7 +976,7 @@ impl ArmadaApp {
     /// said as it starts, and as it stops, [`TYPING_QUIET`] after the last key (one timer
     /// while it lasts, never one a key).
     fn typed(&mut self, into: olo_armada_proto::presence::TypingInto, cx: &mut Cx<Self>) {
-        let (Some(_), Some(agent)) = (&self.presence_out, self.selected_agent.clone()) else { return };
+        let (Some(_), Some(agent)) = (&self.presence_out, self.agent_in_front().map(str::to_owned)) else { return };
         self.typing_now = Some((into, agent, std::time::Instant::now()));
         if self.typing_timer.is_none() {
             self.typing_timer = Some(cx.after_do(TYPING_QUIET, |app: &mut Self, cx| app.typing_quiet(cx)));
@@ -957,10 +1007,11 @@ impl ArmadaApp {
 
     /// A notification for this app's person (`notify_users`, on their own channel): said in
     /// the status line, but never one about the agent in front of them (its own banner and
-    /// card say it), and a burst said once, as more of the first ("… (and 19 more)"), never
-    /// one line over another as twenty agents end at once.
+    /// card say it; not one a file manager covers, which says nothing of it), and a burst
+    /// said once, as more of the first ("… (and 19 more)"), never one line over another as
+    /// twenty agents end at once.
     fn notified(&mut self, n: olo_armada_proto::QueuedNotification, cx: &mut Cx<Self>) {
-        let in_front = self.tab == MainTab::Agent && self.active_tree.as_deref() == Some(n.tree_id.as_str()) && n.handle.is_some() && n.handle == self.selected_agent;
+        let in_front = self.active_tree.as_deref() == Some(n.tree_id.as_str()) && n.handle.is_some() && n.handle.as_deref() == self.agent_in_front();
         if in_front {
             return;
         }
@@ -1420,7 +1471,10 @@ impl ArmadaApp {
     /// person pressed next, and the press, on a row "already selected", changed nothing
     /// (the lead's live run, twice in ten: the next message went to the agent still shown).
     fn keep_agent_row(&mut self) {
-        let row = self.selected_agent.as_ref().and_then(|sel| self.agent_rows.iter().position(|(h, _)| h == sel));
+        let row = match self.selected_files {
+            Some(id) => self.side_rows.iter().position(|r| *r == SideRow::Files(id)),
+            None => self.selected_agent.as_ref().and_then(|sel| self.side_rows.iter().position(|r| matches!(r, SideRow::Agent(h, _) if h == sel))),
+        };
         if let Some(row) = row
             && self.agent_list.state().single() != Some(row)
         {
@@ -1490,7 +1544,31 @@ impl ArmadaApp {
         }
     }
 
+    /// The agent whose terminal is in front of the person: the Agent tab's, unless a file
+    /// manager is shown in its place (where the person is on no agent: not for others to
+    /// see as there, typing or unlocked, nor its news passed over as seen).
+    pub(crate) fn agent_in_front(&self) -> Option<&str> {
+        if self.tab != MainTab::Agent || self.selected_files.is_some() {
+            return None;
+        }
+        self.selected_agent.as_deref()
+    }
+
+    /// Agent `handle` shown where the agents' terminals are (its terminal attached): a file
+    /// manager shown in its place is put away (its row kept), for what shows an agent (a
+    /// note pressed, the Fleet, a launch, a person followed, Show Lead) to show it. Every
+    /// agent shown is chosen here; the agent kept behind one (a project's list read again,
+    /// a terminal ended) shows nothing, and is set as it is.
+    pub(crate) fn choose_agent(&mut self, handle: String) {
+        self.selected_files = None;
+        self.selected_agent = Some(handle);
+    }
+
     fn current_agent(&self) -> Option<AgentView> {
+        // (A file manager shown is in the agent's place: no agent's menu acts unseen.)
+        if self.selected_files.is_some() {
+            return None;
+        }
         let sel = self.selected_agent.as_deref()?;
         self.agents.iter().find(|a| a.handle == sel).cloned()
     }
@@ -1788,6 +1866,9 @@ impl ArmadaApp {
             .item("Set Up This Host Again…", "host.update")
             .item("Deprovision Host…", "host.deprovision")
             .separator()
+            .item("New File Manager", "files.new")
+            .key("n")
+            .enabled(self.conn.is_some())
             // (In the project shown: with none, there is nowhere to open one.)
             .item("New Terminal", "terminal.new")
             .key("t")
@@ -1809,8 +1890,15 @@ impl ArmadaApp {
         // the window's fields in front, the field's text, as its own Edit menu has it
         // ([`Self::edit_field`]).
         let on_terminal = self.tab == MainTab::Agent && has_agent;
+        let files_shown = self.tab == MainTab::Agent && self.shown_file_manager().is_some();
         let (copy, paste, select_all) = match self.edit_field(cx).map(|field| field.read(cx)) {
             Some(field) => (!field.selection().is_empty(), olo_kit::clipboard::has_text(), !field.text().is_empty()),
+            // (A file manager shown: its location's field takes Copy and Paste while it is
+            // edited; Select All selects its items.)
+            None if files_shown => {
+                let editing = self.shown_file_manager().is_some_and(|f| f.view.read(cx).editing_location());
+                (editing, editing && olo_kit::clipboard::has_text(), true)
+            }
             // (Paste as the terminal's own menu has it: on for text, files or a picture.)
             None => (on_terminal && self.term_selected.get(), on_terminal && !is_ro_fork && (olo_kit::clipboard::has_text() || crate::transfers::offers_files()), on_terminal),
         };
@@ -1917,18 +2005,30 @@ impl ArmadaApp {
             view_menu = view_menu.separator().submenu(theme_sub);
         }
 
-        vec![armada_menu, edit_menu, tree_menu, agent_menu, view_menu]
+        // (While a file manager is shown, its own menu: what it does, as Tracker's window has
+        // it, and closing it.)
+        let files_menu = self.shown_file_manager().filter(|_| self.tab == MainTab::Agent).map(|fm| fm.view.read(cx).pane_menu("Files", "files:").separator().item("Close File Manager", "files.close"));
+        let mut all = vec![armada_menu, edit_menu];
+        all.extend(files_menu);
+        all.extend([tree_menu, agent_menu, view_menu]);
+        all
     }
 
     // ---- Sidebar -----------------------------------------------------------
 
     /// The agent tree's column, `width` by `height` points (the main row's: the window less
     /// its menu bar and status line), `foot` more under it than over it (the page beside it
-    /// has as much: [`Self::body`]).
-    fn build_sidebar(&mut self, cx: &mut Cx<Self>, width: f32, height: f32, tight_v: bool, foot: f32) -> Element {
+    /// has as much: [`Self::body`]); its tools at its foot are `menus`' commands.
+    fn build_sidebar(&mut self, cx: &mut Cx<Self>, width: f32, height: f32, tight_v: bool, foot: f32, menus: &[Menu]) -> Element {
         let ordered = self.ordered_agents();
-        // (The rows as they are drawn now: the list's selection and presses are of these.)
-        self.agent_rows = ordered.iter().map(|(a, depth)| (a.handle.clone(), *depth)).collect();
+        // (The rows as they are drawn now: the list's selection and presses are of these. The
+        // host's file managers after its agents, in the order opened.)
+        let host = self.config.active_host_id.clone();
+        self.side_rows = ordered
+            .iter()
+            .map(|(a, depth)| SideRow::Agent(a.handle.clone(), *depth))
+            .chain(self.file_managers.iter().filter(|f| host.as_ref() == Some(&f.host)).map(|f| SideRow::Files(f.id)))
+            .collect();
         self.keep_agent_row();
         let host_labels: Vec<SharedString> = self.config.hosts.iter().map(|h| SharedString::from(h.label.clone())).collect();
         let host_idx = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().position(|h| h.id == id)).unwrap_or(0);
@@ -1960,12 +2060,11 @@ impl ArmadaApp {
             None => self.config.user.handle.clone(),
         };
 
-        let edge = if tight_v { 4.0 } else { m::SPACING };
         // (Its rows closer in a short window, as its edges are: a horizontal third at 2×, 226
         // points, with the host's two warnings and the project picker, left the agents' list
         // less than two rows. As the tree picker, shown wherever a host had trees, did on any
         // host with agents.)
-        let gap = if tight_v { m::TIGHT } else { m::STACK };
+        let (edge, gap) = Self::sidebar_spacing(tight_v);
         let mut col = div().flex().flex_col().gap(px(gap)).px(px(m::SPACING)).pt(px(edge)).pb(px(edge + foot)).size_full().child(host_bar);
         // (Who the app acts as on the host is said in the window's status line: a lone
         // name under the host's pop-up was a row of the agents' list, unexplained.)
@@ -2014,6 +2113,8 @@ impl ArmadaApp {
             );
         }
 
+        // (How tall the host's warnings are as set: the tools at the foot fit beside them or not.)
+        let mut warned_h = 0.0;
         // (Where agents' sockets will be lost when the account's last login ends, with the
         // line to run; and agents cut off: said beforehand. `oa status` says the same in
         // English, `DaemonStatus::sockets_said`.)
@@ -2044,17 +2145,7 @@ impl ArmadaApp {
             // sidebar (a horizontal third, a half of a small screen) each is a line cut where
             // a word ends, its whole in a tip and to agents: in full, a third at 1.5× left
             // the list 10 points and at 2× none, HOST-19's pictures.)
-            let mut others = 2.0 * edge + foot + m::CONTROL_HEIGHT + gap + SIDEBAR_LIST_LEAST;
-            if self.daemon_behind {
-                others += m::CONTROL_HEIGHT + gap;
-            }
-            if self.status.as_ref().is_some_and(|s| !s.path_limits_unkept.is_empty()) {
-                others += 2.0 * style::SMALL_SIZE * style::LINE_HEIGHT + gap;
-            }
-            // (The project picker, shown with no project too.)
-            if !self.is_disconnected() && !self.connecting {
-                others += m::CONTROL_HEIGHT + gap;
-            }
+            let others = self.sidebar_fixed_h(tight_v, foot) + SIDEBAR_LIST_LEAST;
             let wide = (width - 2.0 * m::SPACING).max(1.0);
             let font = style::ui_font(FontWeight::NORMAL);
             let wrapped: f32 = said
@@ -2063,6 +2154,7 @@ impl ArmadaApp {
                 .map(|t| (style::text_width_app(t, style::SMALL_SIZE, &font) * 1.1 / wide).ceil() * style::SMALL_SIZE * style::LINE_HEIGHT + gap)
                 .sum();
             let in_full = others + wrapped <= height;
+            warned_h = if in_full { wrapped } else { said.len() as f32 * (m::LABEL_ROW + m::STACK) };
             for said in said {
                 let line = StringView::new(said).small(true).color(warning_ink_on(p.panel_background, &p));
                 col = col.child(if in_full { line.wrap(true) } else { line.cut_words(true).height(m::LABEL_ROW) });
@@ -2103,11 +2195,20 @@ impl ArmadaApp {
         }
 
         let agent_cols = vec![Column::new("Agent", (width - 2.0 * m::SPACING - 18.0).max(120.0))];
-        let row_count = ordered.len();
+        let row_count = self.side_rows.len();
         let list = ColumnListView::new(cx, "agent-tree-list", &self.agent_list, agent_cols, row_count, move |this: &Self, cell: &mut Cell, g: &mut Painter| {
             // (The row as built, as a press on it is taken: never the tree sorted again for
             // each cell, which was the whole tree cloned and sorted once a row.)
-            let Some((handle, depth)) = this.agent_rows.get(cell.row) else { return };
+            let (handle, depth) = match this.side_rows.get(cell.row) {
+                Some(SideRow::Agent(handle, depth)) => (handle, depth),
+                Some(SideRow::Files(id)) => {
+                    if let Some(fm) = this.file_managers.iter().find(|f| f.id == *id) {
+                        this.paint_file_manager_row(fm, cell, g);
+                    }
+                    return;
+                }
+                None => return,
+            };
             let Some(agent) = this.agents.iter().find(|a| &a.handle == handle) else { return };
             let p = theme::palette();
             let indent = (*depth as f32) * 14.0;
@@ -2203,16 +2304,61 @@ impl ArmadaApp {
         .on_open(cx.msg_with(|_: &usize| Msg::AgentRowChosen))
         .on_context(cx.msg_with(|(_, at): &(usize, olo_kit::Point<Pixels>)| Msg::AgentRowContext(*at)));
 
+        // (At the list's foot, as a source list's actions are: what makes a row, each its
+        // menu command; dimmed, never hidden, with no host. Folded away where the agents'
+        // list wouldn't keep its three rows beside them, the host's warnings set first: a
+        // horizontal third at 2× left the list 55 points, HOST-19's test.)
+        let tools_fit = self.sidebar_fixed_h(tight_v, foot) + warned_h + SIDEBAR_LIST_LEAST + m::TOOLBAR_HEIGHT + Self::sidebar_spacing(tight_v).1 <= height;
+        let tools = tools_fit.then(|| {
+            div().w_full().flex_shrink_0().child(
+                olo_kit::widgets::ToolBar::new("side-tools", "Tools", cx.listener(|app: &mut Self, command: &str, cx| {
+                    app.command(command, cx);
+                }))
+                .command("terminal.new", "terminal")
+                .command("lead.launch", "agent-armada")
+                .command("files.new", "folder-open")
+                .at_foot()
+                .length(width - 2.0 * m::SPACING)
+                .menus(menus),
+            )
+        });
         if self.is_disconnected() {
             let empty_sidebar = armada_empty_well("agent-armada", "Not Connected", "Set up this host or open Hosts… above to connect.", width < 220.0);
-            return col.child(empty_sidebar).into_element();
+            return col.child(div().flex_1().min_h_0().w_full().child(empty_sidebar)).children(tools).into_element();
         }
-        col.child(div().flex_1().min_h_0().w_full().child(list)).into_element()
+        col.child(div().flex_1().min_h_0().w_full().child(list)).children(tools).into_element()
+    }
+
+    /// What the sidebar's column takes but its list, the host's warnings and the tools at
+    /// its foot: its edges, the host's bar and what is set under it, each with its gap.
+    fn sidebar_fixed_h(&self, tight_v: bool, foot: f32) -> f32 {
+        let (edge, gap) = Self::sidebar_spacing(tight_v);
+        let mut h = 2.0 * edge + foot + m::CONTROL_HEIGHT + gap;
+        if self.daemon_behind && self.conn.is_some() {
+            h += m::CONTROL_HEIGHT + gap;
+        }
+        if self.conn.is_some() && self.status.as_ref().is_some_and(|s| !s.path_limits_unkept.is_empty()) {
+            h += 2.0 * style::SMALL_SIZE * style::LINE_HEIGHT + gap;
+        }
+        // (The project picker, shown with no project too.)
+        if !self.is_disconnected() && !self.connecting {
+            h += m::CONTROL_HEIGHT + gap;
+        }
+        h
+    }
+
+    /// The sidebar column's edges above and below, and the gap between its rows: closer in
+    /// a short window.
+    fn sidebar_spacing(tight_v: bool) -> (f32, f32) {
+        if tight_v { (4.0, m::TIGHT) } else { (m::SPACING, m::STACK) }
     }
 
     // ---- Tab 0: Agent Workspace -------------------------------------------
 
     fn build_agent_tab(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
+        if let Some(id) = self.shown_file_manager().map(|f| f.id) {
+            return self.build_file_manager_pane(id, cx, avail_w, avail_h);
+        }
         let p = theme::palette();
         let Some(agent) = self.current_agent() else {
             let compact = avail_w < 460.0 || avail_h < 280.0;
@@ -2852,6 +2998,9 @@ impl View for ArmadaApp {
             board_view: self.board_pane.view.index(),
             message_drafts: self.agent_message.drafts(cx),
             unlocked_terminals: self.unlocked_terminals.iter().cloned().collect(),
+            file_managers: self.file_managers.iter().filter_map(crate::file_manager::FileManager::kept).collect(),
+            file_manager_shown: self.selected_files.and_then(|id| self.file_managers.iter().filter(|f| f.kept().is_some()).position(|f| f.id == id)),
+            hidden_files: self.hidden_files,
         };
         serde_json::to_string(&saved).ok()
     }
@@ -2873,6 +3022,30 @@ impl View for ArmadaApp {
             "project.rename" => self.message(Msg::OpenRenameProject, cx),
             "project.folder" => self.message(Msg::ChooseProjectFolder, cx),
             "terminal.new" => self.message(Msg::NewTerminal(None), cx),
+            "files.new" => self.message(Msg::NewFileManager, cx),
+            "files.close" => {
+                if let Some(id) = self.selected_files {
+                    self.close_file_manager(id, cx);
+                }
+            }
+            // (The Files menu's: the shown file manager's own commands, and Edit's while it is
+            // shown, its Navigator's field taking Copy and Paste while its location is edited.)
+            forwarded if forwarded.starts_with("files:") => {
+                let command = forwarded.trim_start_matches("files:").to_owned();
+                if let Some(fm) = self.shown_file_manager() {
+                    fm.view.update(cx, |v, cx| v.run(&command, cx));
+                }
+            }
+            edit @ ("terminal.copy" | "terminal.paste" | "terminal.select_all") if self.edit_field(cx).is_none() && self.tab == MainTab::Agent && self.shown_file_manager().is_some() => {
+                let command = match edit {
+                    "terminal.copy" => "copy",
+                    "terminal.paste" => "paste",
+                    _ => "select-all",
+                };
+                if let Some(fm) = self.shown_file_manager() {
+                    fm.view.update(cx, |v, cx| v.run(command, cx));
+                }
+            }
             "terminal.new_in" => self.message(Msg::ChooseTerminalFolder, cx),
             "terminal.copy" if let Some(field) = self.edit_field(cx) => field.update(cx, |f, _| f.copy_to_clipboard()),
             "terminal.paste" if let Some(field) = self.edit_field(cx) => field.update(cx, |f, cx| f.paste_from_clipboard(cx)),
@@ -2881,7 +3054,14 @@ impl View for ArmadaApp {
             "terminal.copy" => self.terminal.update(cx, |t, cx| t.copy(cx)),
             "terminal.paste" => self.terminal.update(cx, |t, cx| t.paste(cx)),
             "terminal.select_all" => self.terminal.update(cx, |t, cx| t.select_all(cx)),
-            "refresh" => self.refresh_live(cx),
+            "refresh" => {
+                self.refresh_live(cx);
+                if self.tab == MainTab::Agent
+                    && let Some(fm) = self.shown_file_manager()
+                {
+                    fm.view.update(cx, |v, cx| v.run("reload", cx));
+                }
+            }
             "close" | "quit" => cx.close_window(),
             "sidebar" => {
                 self.side_pane.toggle();
@@ -2977,6 +3157,7 @@ impl View for ArmadaApp {
         // (Its keys as a terminal's window gets them: Olo Agent Armada is one of Olo's
         // terminals to the keyboard, `app_keys::OLO_TERMINALS`.)
         let menus = self.menus(cx);
+        let tool_menus = menus.clone();
         let menu_bar = MenuBar::said(cx, menus, Self::menus, olo_kit::menu::on_command, true);
 
         // (Each tab's count, and what it counts in words: `badges`, one rule for all.)
@@ -3055,11 +3236,11 @@ impl View for ArmadaApp {
         let main_h = win_h - olo_kit::menu::BAR_HEIGHT - if show_status_bar { 22.0 } else { 0.0 };
         let main_row: Element = match panes {
             Panes::Both(sw) => {
-                let sidebar = div().w(px(sw)).flex_shrink_0().h_full().child(self.build_sidebar(cx, sw, main_h, tight_v, foot));
+                let sidebar = div().w(px(sw)).flex_shrink_0().h_full().child(self.build_sidebar(cx, sw, main_h, tight_v, foot, &tool_menus));
                 let divider = side_divider_within(&self.side_pane, sw, "Agents Sidebar", cx.msg(Msg::PaneMoved));
                 div().relative().flex_1().min_h_0().w_full().flex().flex_row().child(sidebar).child(right_workspace).child(divider).into_element()
             }
-            Panes::Pane => div().flex_1().min_h_0().w_full().child(self.build_sidebar(cx, win_w, main_h, tight_v, foot)).into_element(),
+            Panes::Pane => div().flex_1().min_h_0().w_full().child(self.build_sidebar(cx, win_w, main_h, tight_v, foot, &tool_menus)).into_element(),
             Panes::Rest => div().flex_1().min_h_0().w_full().flex().flex_row().child(right_workspace).into_element(),
         };
 
@@ -3137,6 +3318,9 @@ impl ArmadaApp {
             Msg::SelectTree(i) => {
                 let chosen = self.shown_projects().nth(i).map(|t| t.tree_id.clone());
                 if let Some(tree_id) = chosen {
+                    // (The project chosen is what the person asked to see: shown in a file
+                    // manager's place, whose row, the host's and no project's, is kept.)
+                    self.selected_files = None;
                     self.set_active_tree(Some(tree_id), cx);
                     self.persist_profile();
                     self.refresh_live(cx);
@@ -3145,9 +3329,11 @@ impl ArmadaApp {
             Msg::SelectAgentRow => {
                 // (The row pressed, of the rows drawn: an order news has made since isn't
                 // what the person saw.)
-                let picked = self.agent_list.state().single().and_then(|idx| self.agent_rows.get(idx)).map(|(h, _)| h.clone());
-                if let Some(handle) = picked {
-                    self.selected_agent = Some(handle);
+                let picked = self.agent_list.state().single().and_then(|idx| self.side_rows.get(idx)).cloned();
+                if let Some(SideRow::Files(id)) = picked {
+                    self.show_file_manager(id, cx);
+                } else if let Some(SideRow::Agent(handle, _)) = picked {
+                    self.choose_agent(handle);
                     self.side_pane.show_rest();
                     self.sync_terminal_for_selected(cx);
                     // (The arrow keys keep the keyboard in the tree; where the window shows
@@ -3190,7 +3376,7 @@ impl ArmadaApp {
                     (Some(PlaceTab::Other), _) | (None, None) => None,
                 };
                 if let Some(agent) = place.agent {
-                    self.selected_agent = Some(agent);
+                    self.choose_agent(agent);
                 }
                 if let Some(tab) = tab.filter(|t| *t != self.tab) {
                     self.handle(Msg::SelectTab(tab.index()), cx);
@@ -3222,7 +3408,7 @@ impl ArmadaApp {
                 cx.invalidate();
             }
             Msg::ShowAgent(handle) => {
-                self.selected_agent = Some(handle);
+                self.choose_agent(handle);
                 self.tab = MainTab::Agent;
                 self.side_pane.show_rest();
                 self.sync_terminal_for_selected(cx);
@@ -3314,7 +3500,7 @@ impl ArmadaApp {
                         self.conn = None;
                         self.close_fill_sheet();
                         self.typing_through_conn();
-                        self.connected_host_id = None;
+                        self.host_let_go(cx);
                     }
                 }
                 cx.invalidate();
@@ -3342,7 +3528,7 @@ impl ArmadaApp {
                     self.conn = None;
                     self.close_fill_sheet();
                     self.typing_through_conn();
-                    self.connected_host_id = None;
+                    self.host_let_go(cx);
                     self.trees.clear();
                     self.agents.clear();
                     self.board.clear();
@@ -3454,7 +3640,7 @@ impl ArmadaApp {
             Msg::LeadLaunched(_, view) => {
                 let handle = view.handle.clone();
                 let full_s = if view.full_permissions { " (full permissions)" } else { "" };
-                self.selected_agent = Some(handle.clone());
+                self.choose_agent(handle.clone());
                 self.say(format!("Launched lead agent {handle}{full_s}."), false, cx);
                 // (Its tree is the one to show: the host's first, or another than was showing.)
                 self.set_active_tree(Some(view.tree_id.clone()), cx);
@@ -3520,6 +3706,7 @@ impl ArmadaApp {
                 if new {
                     self.set_active_tree(Some(tree_id.clone()), cx);
                     self.selected_agent = None;
+                    self.selected_files = None;
                     self.tab = MainTab::Agent;
                 }
                 let chosen = self.active_tree.clone();
@@ -3567,7 +3754,7 @@ impl ArmadaApp {
                 );
             }
             Msg::TerminalOpened(_, Ok(view)) => {
-                self.selected_agent = Some(view.handle.clone());
+                self.choose_agent(view.handle.clone());
                 self.set_active_tree(Some(view.tree_id.clone()), cx);
                 self.persist_profile();
                 // (The Screens tab left: its fill sheet, and what it asked, with it.)
@@ -3801,6 +3988,11 @@ impl ArmadaApp {
                         // sheet, and what it asked still out.)
                         self.pending_confirm = None;
                         self.close_fill_sheet();
+                        // (Its file managers' asks go through it now, and each lists again.)
+                        if let Some(host) = self.connected_host_id.clone() {
+                            crate::file_manager::connected(&host, payload.conn.clone());
+                            self.file_managers_reached(&host, cx);
+                        }
                         self.conn = Some(payload.conn);
                         self.pins_pane.link += 1;
                         self.typing_through_conn();
@@ -3831,7 +4023,7 @@ impl ArmadaApp {
                         self.reconnect_try = 0;
                         self.conn = None;
                         self.close_fill_sheet();
-                        self.connected_host_id = None;
+                        self.host_let_go(cx);
                         self.connected_host = None;
                         self.terminal.update(cx, |t, _| t.set_host_here(false));
                         self.typing_through_conn();
@@ -3922,6 +4114,9 @@ impl ArmadaApp {
                     self.people_changed();
                     cx.invalidate();
                     self.reconnect_try = 1;
+                    if let Some(host) = self.connected_host_id.clone() {
+                        self.file_managers_reconnecting(&host, cx);
+                    }
                     cx.after(std::time::Duration::from_millis(300), Msg::AutoReconnect);
                 }
             }
@@ -4301,14 +4496,36 @@ impl ArmadaApp {
             }
             Msg::OpenAdvanced => self.open_advanced(cx),
             Msg::AgentRowContext(at) => {
-                // (The row pressed is selected by then: its agent is the one shown.)
+                // (The row pressed is selected by then: its agent, or its file manager, is the
+                // one shown.)
                 self.handle(Msg::SelectAgentRow, cx);
-                let menu = self.agent_menu(cx);
+                let menu = if self.selected_files.is_some() { Menu::new("").item("Close File Manager", "files.close") } else { self.agent_menu(cx) };
                 let view = cx.view_ref();
                 olo_kit::menu::context_menu(cx, menu, at, move |command, wcx| view.send(wcx, Msg::RunCommand(command.to_owned())));
             }
             Msg::RunCommand(command) => {
                 self.command(&command, cx);
+            }
+            Msg::FileManager(crate::file_manager::Told::Asked(handed)) => {
+                if let Some(ask) = handed.take() {
+                    self.file_manager_asked(ask, cx);
+                }
+            }
+            Msg::FileManager(crate::file_manager::Told::Changed(changes)) => {
+                for fm in &self.file_managers {
+                    fm.view.send(cx, olo_folder_view::folder::FolderMsg::Changed(changes.clone()));
+                }
+            }
+            Msg::FileManagersGone(host) => {
+                if !self.file_managers.iter().any(|f| f.host == host) {
+                    crate::file_manager::let_go(&host);
+                }
+            }
+            Msg::NewFileManager => {
+                if let Some(host) = self.connected_host_id.clone().or_else(|| self.config.active_host_id.clone()) {
+                    let id = self.add_file_manager(&host, crate::file_manager::home_of(&host), None, cx);
+                    self.show_file_manager(id, cx);
+                }
             }
             Msg::CompactAgent => {
                 if let Some(a) = self.current_agent() {
@@ -6131,7 +6348,8 @@ mod tree_rows {
     /// A host for one agent, `a` of tree `t`, as the daemon answers the requests a window
     /// sends about its Keep It Going (each line of each connection, in turn), and a stop as
     /// a host from before ARMADA-HOST-4 answers it, with its agents: every request it is
-    /// asked, as asked.
+    /// asked, as asked. It lists no agents: a test whose window reads the host again (as it
+    /// does after an action of its own) gives [`agent_host`] the agents to list.
     fn one_agent_host(sock: &std::path::Path) -> mpsc::Receiver<Request> {
         agent_host(sock, Arc::default())
     }
@@ -6586,7 +6804,10 @@ mod tree_rows {
         let _lint = olo_kit::lint::Lint::new();
         let dir = crate::test_dir::TestDir::new("keep-going-test");
         let sock = dir.join("d.sock");
-        let asked = one_agent_host(&sock);
+        // (A host that lists agent a, as the app reads it again after the head's box: one
+        // that listed none had the app close a's Advanced window, now and then before the
+        // test's last look at it.)
+        let asked = agent_host(&sock, Arc::new(std::sync::Mutex::new(Some(vec![agent("a", AgentState::Idle)]))));
         let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
         let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() });
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
@@ -6624,6 +6845,12 @@ mod tree_rows {
         let mut off = agent("a", AgentState::Idle);
         (off.keep_going, off.updated_at) = (false, 2);
         ask(&window, move |app, cx| app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(off))), cx));
+        // (The head's box is an action, after which the app reads the host again: that read
+        // applied first, before the pane's box is read, every time.)
+        let until = std::time::Instant::now() + WAIT;
+        while ask(&window, |app, _| app.actions_out) > 0 && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
         assert!(box_reads(&advanced, pane, false), "the pane's box didn't follow the head's");
         advanced.close();
         window.close();
@@ -6886,6 +7113,463 @@ mod tree_rows {
         assert_eq!(said, ("Agent stopped.".to_owned(), false));
         window.close();
     }
+
+    /// A host's folders stream as its daemon serves one, over a made-up home (`/home/sam`):
+    /// `~` holds `src` (a folder of `olo` and `notes.txt`) and `README.md`.
+    fn folders_host(sock: &std::path::Path) {
+        use olo_armada_proto::folders::{FolderAsk as Ask, FolderItem, FolderSaid as Said, ItemKind};
+        use std::io::{BufRead, Write};
+        let listener = std::os::unix::net::UnixListener::bind(sock).unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                std::thread::spawn(move || {
+                    let mut out = stream.try_clone().unwrap();
+                    let mut lines = std::io::BufReader::new(stream).lines();
+                    // (A folders stream's header, or nothing: this host serves no other.)
+                    if !lines.next().and_then(Result::ok).is_some_and(|l| l.starts_with("FOLDERS ")) {
+                        return;
+                    }
+                    let mut say = |said: Said| out.write_all(format!("{}\n", serde_json::to_string(&said).unwrap()).as_bytes()).is_ok();
+                    if !say(Said::Hello { home: "/home/sam".into(), host: "build-box".into() }) {
+                        return;
+                    }
+                    let item = |name: &str, kind: ItemKind| FolderItem {
+                        name: name.into(),
+                        kind,
+                        size: 12,
+                        modified_ms: Some(1_765_000_000_000),
+                        mode: if kind == ItemKind::Folder { 0o40755 } else { 0o100644 },
+                        ..FolderItem::default()
+                    };
+                    for line in lines.map_while(Result::ok) {
+                        let Ok(ask) = serde_json::from_str::<Ask>(&line) else { return };
+                        let said = match ask {
+                            Ask::List { id, dir, .. } => {
+                                let items = match dir.as_str() {
+                                    "" => vec![
+                                        item("src", ItemKind::Folder),
+                                        item("README.md", ItemKind::File),
+                                        FolderItem { name: "System Settings".into(), kind: ItemKind::Out, size: 4, mode: 0o120777, link: Some("/etc".into()), ..FolderItem::default() },
+                                    ],
+                                    "src" => vec![item("olo", ItemKind::Folder), item("notes.txt", ItemKind::File)],
+                                    "src/olo" => Vec::new(),
+                                    _ => {
+                                        say(Said::Refused { id: Some(id), code: "missing".into(), words: format!("There’s nothing at ~/{dir}") });
+                                        continue;
+                                    }
+                                };
+                                let count = items.len() as u64;
+                                vec![Said::Items { id, items }, Said::Listed { id, dir, free_bytes: Some(1 << 30), count }]
+                            }
+                            Ask::Stat { id, path } => {
+                                let name = path.rsplit('/').next().unwrap_or_default().to_owned();
+                                let kind = if name.contains('.') { ItemKind::File } else { ItemKind::Folder };
+                                vec![Said::Info { id, item: Some(item(&name, kind)), path }]
+                            }
+                            _ => Vec::new(),
+                        };
+                        for said in said {
+                            if !say(said) {
+                                return;
+                            }
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    /// A window, no host connected (none is in its settings: it connects to nothing).
+    fn files_window() -> WindowHandle<ArmadaApp> {
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx))
+    }
+
+    /// `window` connected to host `host` ("build-box"), its daemon at `sock`, as a connection
+    /// made leaves it; a daemon with file managers' streams, or one from before them.
+    fn connect_files(window: &WindowHandle<ArmadaApp>, host: &'static str, sock: std::path::PathBuf, home_files: bool) {
+        let user = UserIdentity { handle: "sam".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock.clone(), user, next_id: Default::default() });
+        let status: DaemonStatus = serde_json::from_value(serde_json::json!({
+            "version": "test", "protocol_version": olo_armada_proto::PROTOCOL_VERSION, "pid": 1, "user": "sam", "home": "/home/sam",
+            "uptime_secs": 1, "trees": 1, "live_agents": 0, "connected_users": 1, "home_files": home_files
+        }))
+        .unwrap();
+        let entry = HostEntry {
+            id: host.into(),
+            label: "build-box".into(),
+            address: "local".into(),
+            ssh_key_op_ref: None,
+            ssh_auth: crate::config::SshAuth::Auto,
+            socket_path: Some(sock.to_string_lossy().into_owned()),
+            admin_address: None,
+            setup_mode: None,
+            ssh_keys: false,
+        };
+        ask(window, move |app, cx| {
+            app.config.hosts = vec![entry];
+            app.config.active_host_id = Some(host.into());
+            app.status = Some(status);
+            app.connected_host_id = Some(host.into());
+            crate::file_manager::connected(host, conn.clone());
+            app.conn = Some(conn);
+            app.file_managers_reached(host, cx);
+            cx.invalidate();
+        });
+    }
+
+    /// Whether something `window` shows comes to be named `name`, in time (where it doesn't,
+    /// what it shows is printed, for the failure to say).
+    fn comes_named(window: &WindowHandle<ArmadaApp>, name: &str) -> bool {
+        comes(window, name, |said| said == name)
+    }
+
+    /// Whether item `name` comes to be listed in the file manager shown (its row says its
+    /// name, then its other columns), in time.
+    fn comes_listed(window: &WindowHandle<ArmadaApp>, name: &str) -> bool {
+        let row = format!("{name}  ");
+        comes(window, name, |said| said == name || said.starts_with(&row))
+    }
+
+    fn comes(window: &WindowHandle<ArmadaApp>, name: &str, is: impl Fn(&str) -> bool) -> bool {
+        let until = std::time::Instant::now() + WAIT;
+        while std::time::Instant::now() < until {
+            ask(window, |_, cx| cx.invalidate());
+            if olo_kit::lint::nodes(window).iter().any(|n| n.name.as_deref().is_some_and(&is)) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let shown: Vec<String> = olo_kit::lint::nodes(window).into_iter().filter_map(|n| n.name.map(|name| format!("{}: {name}", n.role))).collect();
+        eprintln!("“{name}” never shown; the window shows {shown:?}");
+        false
+    }
+
+    fn armada_path(host: &str, path: &str) -> std::path::PathBuf {
+        olo_kit_base::tracker::RexPath::new(host, path).with_scheme(olo_kit_base::tracker::RemoteScheme::Armada).to_path_buf()
+    }
+
+    /// A file manager left in a folder, in another view, an item selected, is the same
+    /// after the window is reloaded (an upgrade in place, a reload): its row, its folder,
+    /// its view and what was selected; none of it was kept before.
+    #[test]
+    fn a_file_manager_comes_back_after_a_reload_as_it_was() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("files-reload-test");
+        let sock = dir.join("d.sock");
+        folders_host(&sock);
+        let host = "files-reload-test";
+        let window = files_window();
+        connect_files(&window, host, sock.clone(), true);
+        ask(&window, |app, cx| app.message(Msg::NewFileManager, cx));
+        assert!(comes_listed(&window, "README.md"), "the host's home was never shown");
+        // (A link out of home: said as one, never as what its own mode makes it, a program.)
+        assert!(comes(&window, "System Settings", |said| said.starts_with("System Settings  ") && said.ends_with("Link to /etc")), "a link out wasn't said as one");
+
+        let (src, notes) = (armada_path(host, "~/src"), armada_path(host, "~/src/notes.txt"));
+        ask(&window, move |app, cx| {
+            let fm = app.shown_file_manager().expect("the new file manager shown");
+            fm.view.update(cx, move |v, cx| v.go_to(src, None, cx));
+        });
+        assert!(comes_listed(&window, "notes.txt"), "~/src was never shown");
+        let picked = notes.clone();
+        ask(&window, move |app, cx| {
+            assert!(app.command("files:view-mini", cx), "the Files menu's command wasn't taken");
+            let fm = app.shown_file_manager().expect("the file manager shown");
+            fm.view.update(cx, move |v, cx| {
+                v.select_paths(&[picked]);
+                cx.invalidate();
+            });
+        });
+        // (What it keeps is what it last said: said as it draws.)
+        let until = std::time::Instant::now() + WAIT;
+        let kept = loop {
+            let wanted = notes.clone();
+            let kept = ask(&window, move |app, cx| {
+                cx.invalidate();
+                app.file_managers.first().and_then(crate::file_manager::FileManager::kept).filter(|k| k.folder.selected_paths() == [wanted.clone()])
+            });
+            match kept {
+                Some(_) => break ask(&window, |app, cx| app.save_state(cx)).expect("the window's state"),
+                None if std::time::Instant::now() < until => std::thread::sleep(Duration::from_millis(20)),
+                None => panic!("the file manager never said where it was"),
+            }
+        };
+        window.close();
+
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let restored: SavedWindowState = serde_json::from_str(&kept).unwrap();
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(Some(restored), config, cx));
+        connect_files(&window, host, sock, true);
+        assert!(comes_named(&window, "File manager: src, ~/src"), "its row didn't come back where it was");
+        assert!(comes_listed(&window, "notes.txt"), "its folder wasn't listed again");
+        let (view, selected) = ask(&window, |app, cx| {
+            let fm = app.shown_file_manager().expect("the file manager shown again");
+            let v = fm.view.read(cx);
+            (v.view, v.selected_paths())
+        });
+        assert_eq!(view, olo_folder_view::ViewMode::MiniIcons, "its view wasn't kept");
+        assert_eq!(selected, [notes], "what was selected wasn't kept");
+        window.close();
+    }
+
+    /// The side list's three tools are the menus' New Terminal, Launch Lead Agent… and New
+    /// File Manager, which an agent reads by their names: dimmed together with no host; with
+    /// one, New File Manager alone till a project is shown (nothing else starts outside
+    /// one), then all three; and New File Manager opens one, shown.
+    #[test]
+    fn the_three_tools_are_the_menus_commands_and_wait_for_a_host() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("files-tools-test");
+        let sock = dir.join("d.sock");
+        folders_host(&sock);
+        let window = files_window();
+        let tools = |window: &WindowHandle<ArmadaApp>| {
+            ask(window, |_, cx| cx.invalidate());
+            let nodes = olo_kit::lint::nodes(window);
+            let bar = nodes.iter().find(|n| n.role == "Toolbar" && n.name.as_deref() == Some("Tools")).cloned().expect("no toolbar named Tools");
+            // (A tool is where its bar is: the bar's node is drawn by its ground, beside them.)
+            let on_bar = |n: &olo_kit_base::commands::UiNode| {
+                let (x, y) = (n.x + n.width / 2.0, n.y + n.height / 2.0);
+                x > bar.x && x < bar.x + bar.width && y > bar.y && y < bar.y + bar.height
+            };
+            ["New Terminal", "Launch Lead Agent", "New File Manager"].map(|name| {
+                let tool = nodes.iter().find(|n| n.role == "Button" && on_bar(n) && n.name.as_deref().is_some_and(|n| n.starts_with(name)));
+                tool.unwrap_or_else(|| panic!("no tool “{name}” in the toolbar")).clone()
+            })
+        };
+        assert!(tools(&window).iter().all(|t| !t.enabled), "a tool can be used with no host");
+        connect_files(&window, "files-tools-test", sock, true);
+        assert_eq!(tools(&window).map(|t| t.enabled), [false, false, true], "with a host and no project, only a file manager can be opened");
+        ask(&window, |app, cx| {
+            app.trees = vec![crate::projects::test_host::project("t", "Site", 0)];
+            app.active_tree = Some("t".into());
+            cx.invalidate();
+        });
+        let [_, _, files] = tools(&window);
+        assert!(tools(&window).iter().all(|t| t.enabled), "a tool stayed dimmed with a host and a project");
+        let at = point(px(files.x + files.width / 2.0), px(files.y + files.height / 2.0));
+        ask(&window, move |_, cx| cx.headless_move(at, None, Default::default())).recv_timeout(WAIT).expect("the display thread takes the move");
+        ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, true)).recv_timeout(WAIT).expect("the display thread takes the press");
+        ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, false)).recv_timeout(WAIT).expect("the display thread takes the release");
+        assert!(comes_listed(&window, "README.md"), "New File Manager's tool showed no file manager");
+        assert!(comes_named(&window, "File manager: Home, ~"), "no row for the file manager");
+        window.close();
+    }
+
+    /// The host's connection ends (its daemon restarted, the network gone) while a file
+    /// manager shows its home: the app connects again, and the file manager keeps what it
+    /// shows and says its host is connecting, never "connected" over a stream that is gone.
+    #[test]
+    fn a_file_manager_says_its_host_is_connecting_again() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("files-again-test");
+        let sock = dir.join("d.sock");
+        folders_host(&sock);
+        let window = files_window();
+        connect_files(&window, "files-again-test", sock, true);
+        ask(&window, |app, cx| app.message(Msg::NewFileManager, cx));
+        assert!(comes_listed(&window, "README.md"), "the host's home was never shown");
+        let state = ask(&window, |app, cx| {
+            let which = app.conn.as_ref().map(|c| Arc::as_ptr(c) as usize).expect("connected");
+            app.message(Msg::PushEnded(which), cx);
+            app.shown_file_manager().expect("the file manager shown").view.read(cx).remote_state.clone()
+        });
+        assert_eq!(state, Some(olo_folder_view::remote::HostState::Reconnecting), "its host wasn't said to be connecting");
+        assert!(comes_listed(&window, "README.md"), "what it showed went while connecting again");
+        window.close();
+    }
+
+    /// A host whose daemon is older than file managers: the file manager says so in its
+    /// place, and how to mend it; New File Manager is still there to use.
+    #[test]
+    fn an_older_daemon_says_so_where_its_files_would_be() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("files-older-test");
+        let sock = dir.join("d.sock");
+        folders_host(&sock);
+        let window = files_window();
+        connect_files(&window, "files-older-test", sock, false);
+        ask(&window, |app, cx| app.message(Msg::NewFileManager, cx));
+        assert!(comes_named(&window, "This host’s Olo Agent Armada is older"), "the older daemon wasn't said");
+        assert!(comes_named(&window, "Update…"), "no way to update it");
+        ask(&window, |_, _| ());
+        let nodes = olo_kit::lint::nodes(&window);
+        assert!(nodes.iter().any(|n| n.role == "Button" && n.enabled && n.name.as_deref().is_some_and(|n| n.starts_with("New File Manager"))), "New File Manager went with the older daemon");
+        window.close();
+    }
+
+    /// Agent `a` of tree `t` in front, then a file manager of the host's home shown in its
+    /// place, in a window connected to a host of folders at `sock`.
+    fn agent_then_files(host: &'static str, sock: std::path::PathBuf, then: impl FnOnce(&mut ArmadaApp, &mut Cx<ArmadaApp>) + Send + 'static) -> WindowHandle<ArmadaApp> {
+        folders_host(&sock);
+        let window = files_window();
+        connect_files(&window, host, sock, true);
+        ask(&window, move |app, cx| {
+            app.active_tree = Some("t".into());
+            app.agents = vec![agent("a", AgentState::Working)];
+            app.choose_agent("a".into());
+            app.sync_terminal_for_selected(cx);
+            then(app, cx);
+            app.message(Msg::NewFileManager, cx);
+        });
+        assert!(comes_listed(&window, "README.md"), "no file manager shown");
+        window
+    }
+
+    /// While a file manager is shown, the person is on no agent for others to see: the
+    /// Agent tab, no agent, no typing and nothing unlocked, though the agent they were on
+    /// was unlocked and typed in. (Others saw this person's mark on the agent last chosen,
+    /// typing, while they looked at files.)
+    #[test]
+    fn a_file_manager_shown_is_no_agents_place_to_others() {
+        use olo_armada_proto::presence::{Place, PlaceTab, TypingInto};
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("files-place-test");
+        let (out, heard) = crate::transport::PresenceOut::heard();
+        let said = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let before = said.clone();
+        let window = agent_then_files("files-place-test", dir.join("d.sock"), move |app, cx| {
+            app.presence_out = Some(out);
+            let a = app.current_agent().expect("a, chosen");
+            let Lock::Locked(say) = app.terminal_lock(&a) else { panic!("an agent's terminal is locked") };
+            app.terminal.update(cx, |t, cx| t.set_lock(Lock::Unlocked(say), cx));
+            app.typed(TypingInto::Terminal, cx);
+            app.say_where(cx);
+            *before.lock().unwrap() = Some(app.place_now(cx));
+        });
+        let on = |agent: Option<&str>, typing: Option<TypingInto>, unlocked: bool| Place { tree_id: Some("t".into()), tab: Some(PlaceTab::Agent), agent: agent.map(str::to_owned), typing, unlocked };
+        assert_eq!(said.lock().unwrap().clone(), Some(on(Some("a"), Some(TypingInto::Terminal), true)), "the agent wasn't in front, typed in, unlocked");
+        ask(&window, |_, _| ());
+        let last = heard.try_iter().last();
+        assert_eq!(last, Some(on(None, None, false)), "a file manager shown was said to be on its agent");
+        window.close();
+    }
+
+    /// A notification about the agent a file manager covers is said: the person isn't
+    /// looking at it. Its terminal in front again, one about it is its own banner's.
+    #[test]
+    fn the_agent_behind_a_file_manager_is_told_of() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("files-notice-test");
+        let window = agent_then_files("files-notice-test", dir.join("d.sock"), |_, _| ());
+        let notice = || olo_armada_proto::QueuedNotification { id: 0, ts: 0, tree_id: "t".into(), handle: Some("a".into()), title: "a needs attention".into(), body: "it exited (code 1)".into(), urgent: true };
+        let toast = || ask(&window, |app, _| app.toast.clone().map(|(text, _)| text));
+        let n = notice();
+        ask(&window, move |app, cx| app.message(Msg::Push(Box::new(ServerPush::Notification(n))), cx));
+        assert_eq!(toast().as_deref(), Some("a needs attention: it exited (code 1)"), "passed over as in front behind a file manager");
+        let n = notice();
+        ask(&window, move |app, cx| {
+            app.toast = None;
+            app.notices = None;
+            app.choose_agent("a".into());
+            app.sync_terminal_for_selected(cx);
+            app.message(Msg::Push(Box::new(ServerPush::Notification(n))), cx);
+        });
+        assert_eq!(toast(), None, "the agent in front was said again");
+        window.close();
+    }
+
+    /// What shows an agent shows it where a file manager was: a terminal opened (⌘T) while
+    /// one is shown is in front, and the file manager's row is kept. (It was chosen behind
+    /// the file manager, which stayed in front.)
+    #[test]
+    fn a_terminal_opened_is_shown_in_a_file_managers_place() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("files-terminal-test");
+        let window = agent_then_files("files-terminal-test", dir.join("d.sock"), |_, _| ());
+        let (front, files, managers) = ask(&window, |app, cx| {
+            let from = Arc::downgrade(app.conn.as_ref().expect("connected"));
+            let mut term = agent("term-1", AgentState::Working);
+            term.role = Some(TERMINAL_ROLE.into());
+            app.message(Msg::TerminalOpened(from, Ok(Box::new(term))), cx);
+            (app.agent_in_front().map(str::to_owned), app.shown_file_manager().is_some(), app.file_managers.len())
+        });
+        assert_eq!((front.as_deref(), files), (Some("term-1"), false), "the terminal opened isn't in front");
+        assert_eq!(managers, 1, "the file manager went");
+        window.close();
+    }
+
+    /// Nothing is dragged out of a file manager (its paths are `armada://…`, which a
+    /// terminal, the message bar, Tracker or the desktop doesn't know): a press on a row that
+    /// moves draws a band, as it does past the rows, and selects what it crosses.
+    #[test]
+    fn nothing_is_dragged_out_of_a_file_manager() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("files-drag-test");
+        let sock = dir.join("d.sock");
+        folders_host(&sock);
+        let window = files_window();
+        connect_files(&window, "files-drag-test", sock, true);
+        ask(&window, |app, cx| app.message(Msg::NewFileManager, cx));
+        assert!(comes_listed(&window, "README.md"), "the host's home was never shown");
+        ask(&window, |_, _| ());
+        let nodes = olo_kit::lint::nodes(&window);
+        let row = |name: &str| nodes.iter().find(|n| n.name.as_deref().is_some_and(|n| n.starts_with(&format!("{name}  ")))).cloned().unwrap_or_else(|| panic!("no row {name}"));
+        let (from, to) = (row("src"), row("README.md"));
+        let (from, to) = (point(px(from.x + 30.0), px(from.y + from.height / 2.0)), point(px(to.x + 30.0), px(to.y + to.height / 2.0)));
+        let id = ask(&window, |app, _| app.shown_file_manager().expect("shown").id);
+        ask(&window, move |_, cx| cx.headless_move(from, None, Default::default())).recv_timeout(WAIT).expect("the display thread takes the move");
+        ask(&window, move |_, cx| cx.headless_button(from, MouseButton::Left, true)).recv_timeout(WAIT).expect("the display thread takes the press");
+        ask(&window, move |_, cx| cx.headless_move(to, Some(MouseButton::Left), Default::default())).recv_timeout(WAIT).expect("the display thread takes the move");
+        let dragging = ask(&window, move |_, _| olo_folder_view::items::from_view(id));
+        ask(&window, move |_, cx| cx.headless_button(to, MouseButton::Left, false)).recv_timeout(WAIT).expect("the display thread takes the release");
+        let selected = ask(&window, |app, cx| app.shown_file_manager().expect("shown").view.read(cx).selected_paths().len());
+        assert!(!dragging, "a drag began out of a file manager");
+        assert_eq!(selected, 2, "a press that moved drew no band");
+        window.close();
+    }
+
+    /// A file manager's keys (⌘1 to ⌘4, ⌘O, ⌘↑, ⌘[ and ⌘], ⇧⌘G, and their forms on Windows' and
+    /// BeOS' keys) are its menus' only while it is shown: with an agent's terminal in front
+    /// the bar holds nothing on them, so the terminal sends them on to its program as
+    /// before (it keeps a command-key chord back only for an item of the bar). One key of
+    /// each set: Icon View's, ⌘1, Ctrl+Shift+1 and Alt+1.
+    #[test]
+    fn a_file_managers_keys_are_a_terminals_program_while_it_is_in_front() {
+        use olo_protocol::shortcuts::{Chord, KeyboardProfile, Platform};
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("files-keys-test");
+        let window = agent_then_files("files-keys-test", dir.join("d.sock"), |_, _| ());
+        // (The bar's commands on `key` with the keys of `platform`, as the app's own entries
+        // give each its keys.)
+        let bound = |platform: Platform, key: &'static str| {
+            let profile = KeyboardProfile::builtin(platform);
+            let key: Chord = key.parse().unwrap();
+            ask(&window, move |app, cx| {
+                fn commands(items: &[olo_kit::menu::MenuItem], out: &mut Vec<String>) {
+                    for item in items {
+                        match item {
+                            olo_kit::menu::MenuItem::Action(a) => out.push(a.command.to_string()),
+                            olo_kit::menu::MenuItem::Submenu(m) => commands(&m.items, out),
+                            olo_kit::menu::MenuItem::Separator => {}
+                        }
+                    }
+                }
+                let mut all = Vec::new();
+                for menu in app.menus(cx) {
+                    commands(&menu.items, &mut all);
+                }
+                all.retain(|command| {
+                    let keys = olo_protocol::app_keys::app_key(APP_ID, command).and_then(|e| olo_protocol::shortcuts::entry(e.id)).map(|e| e.keys(&profile)).unwrap_or_default();
+                    keys.iter().any(|k| k.single() == Some(key))
+                });
+                all
+            })
+        };
+        for (platform, key) in [(Platform::Mac, "Cmd+1"), (Platform::Windows, "Ctrl+Shift+1"), (Platform::Beos, "Alt+1")] {
+            assert_eq!(bound(platform, key), ["files:view-icons"], "{key} isn't Icon View's with a file manager in front");
+        }
+        ask(&window, |app, cx| {
+            app.choose_agent("a".into());
+            app.sync_terminal_for_selected(cx);
+            cx.invalidate();
+        });
+        for (platform, key) in [(Platform::Mac, "Cmd+1"), (Platform::Windows, "Ctrl+Shift+1"), (Platform::Beos, "Alt+1")] {
+            assert_eq!(bound(platform, key), Vec::<String>::new(), "{key} is the bar's with a terminal in front");
+        }
+        window.close();
+    }
 }
 
 /// The window's projects (ARMADA-HOST-12): every agent and terminal is in one, made first.
@@ -7062,6 +7746,67 @@ mod projects_shown {
         window.close();
         let window = window_on(hosts, Some(saved));
         assert!(comes_to(&window, "a", Some("x")), "the project shown isn't kept as the window is restored");
+        window.close();
+    }
+
+    /// What the side list lists (an agent's handle, or "files" for a file manager), whether
+    /// a file manager is shown, and the agent in front.
+    fn rows_and_front(window: &WindowHandle<ArmadaApp>) -> (Vec<String>, bool, Option<String>) {
+        ask(window, |app, _| {
+            let rows = app.side_rows.iter().map(|r| match r {
+                SideRow::Agent(handle, _) => handle.clone(),
+                SideRow::Files(_) => "files".to_owned(),
+            });
+            (rows.collect(), app.shown_file_manager().is_some(), app.agent_in_front().map(str::to_owned))
+        })
+    }
+
+    fn comes_to_rows(window: &WindowHandle<ArmadaApp>, rows: &[&str], files_shown: bool, front: Option<&str>) -> bool {
+        let until = std::time::Instant::now() + WAIT;
+        while std::time::Instant::now() < until {
+            let (seen, shown, at) = rows_and_front(window);
+            if seen == rows && shown == files_shown && at.as_deref() == front {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        false
+    }
+
+    /// A file manager is the host's home, no project's: its row is listed after the agents
+    /// of whichever project is shown. A project chosen is what the person asked to see: shown
+    /// in a file manager's place, its row kept; and the window saved and restored keeps both,
+    /// the project chosen and the file manager shown. (Where ARMADA-HOST-12's projects met
+    /// HOST-10's file managers: an agent shown stayed behind a file manager.)
+    #[test]
+    fn a_file_manager_is_the_hosts_and_a_project_chosen_is_shown_in_its_place() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("files-projects-test");
+        let sock = dir.join("d.sock");
+        let agent = |handle: &str, tree: &str| -> AgentView {
+            serde_json::from_value(serde_json::json!({ "agent_id": handle, "handle": handle, "tree_id": tree, "cli": CliKind::Claude, "cwd": "/var/tmp", "state": AgentState::Idle, "updated_at": 0, "role": "lead" })).unwrap()
+        };
+        let projects = Arc::new(Mutex::new(vec![project("site", "Site", 1), project("docs", "Docs", 1)]));
+        let _host = host_of(&sock, projects, vec![agent("lead", "site"), agent("writer", "docs")], true, None);
+        let hosts = vec![local_host("box", &sock)];
+        let window = window_on(hosts.clone(), None);
+        assert!(comes_to(&window, "box", Some("site")));
+        ask(&window, |app, cx| app.message(Msg::NewFileManager, cx));
+        assert!(comes_to_rows(&window, &["lead", "files"], true, None), "a file manager isn't listed after the project's agents, shown: {:?}", rows_and_front(&window));
+        ask(&window, |app, cx| app.message(Msg::SelectTree(1), cx));
+        assert!(comes_to(&window, "box", Some("docs")));
+        assert!(comes_to_rows(&window, &["writer", "files"], false, Some("writer")), "the project chosen isn't shown in the file manager's place: {:?}", rows_and_front(&window));
+
+        ask(&window, |app, cx| {
+            let id = app.file_managers[0].id;
+            app.show_file_manager(id, cx);
+        });
+        assert!(comes_to_rows(&window, &["writer", "files"], true, None));
+        let saved: SavedWindowState = ask(&window, |app, cx| serde_json::from_str(&app.save_state(cx).unwrap()).unwrap());
+        window.close();
+        let window = window_on(hosts, Some(saved));
+        assert!(comes_to(&window, "box", Some("docs")), "the project chosen isn't kept beside a file manager");
+        assert!(comes_to_rows(&window, &["writer", "files"], true, None), "the file manager shown isn't kept beside the project: {:?}", rows_and_front(&window));
         window.close();
     }
 }

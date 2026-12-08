@@ -130,6 +130,7 @@ Known:
 import argparse
 import atexit
 import datetime
+import hashlib
 import json
 import os
 import pathlib
@@ -4092,6 +4093,148 @@ def files_typed(c):
         raise Failed(f"{out}: the command's result never held the file's word")
     return out
 
+
+
+# --- a person's file manager (ARMADA-HOST-10) ---------------------------------------------
+
+
+class Folders:
+    """A person's folders stream on the run's daemon, as the app's file manager opens one:
+    its home said first, then what is asked, and what changes in the folders followed."""
+
+    def __init__(self, run):
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.settimeout(30)
+        self.sock.connect(str(run.sock))
+        self.sock.sendall(b"FOLDERS {}\n")
+        self.lines = self.sock.makefile("r", encoding="utf-8")
+        hello = self.said()
+        if hello.get("said") != "hello":
+            raise Failed(f"the folders stream began {hello}: not its Hello")
+        self.home = pathlib.Path(hello["home"])
+
+    def said(self, wait=30):
+        self.sock.settimeout(wait)
+        line = self.lines.readline()
+        if not line:
+            raise Failed("the daemon ended the folders stream")
+        return json.loads(line)
+
+    def ask(self, **ask):
+        self.sock.sendall((json.dumps(ask) + "\n").encode())
+
+    def listed(self, id, dir):
+        """Folder `dir`'s items' names, all of them, asked and waited for."""
+        self.ask(ask="list", id=id, dir=dir)
+        names = []
+        while True:
+            said = self.said()
+            if said.get("said") == "items" and said["id"] == id:
+                names += [i["name"] for i in said["items"]]
+            elif said.get("said") == "listed" and said["id"] == id:
+                return names
+            elif said.get("said") == "refused":
+                raise Failed(f"listing ~/{dir} refused: {said['words']}")
+
+    def close(self):
+        self.sock.close()
+
+
+def home_get(run, path):
+    """File `path` (relative to home) read on a file's stream, as the app opens one: its
+    bytes, checked against the SHA-256 the daemon says after them."""
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(30)
+        s.connect(str(run.sock))
+        s.sendall(("FILES " + json.dumps({"ask": {"do": "home_get", "path": path}}) + "\n").encode())
+        got = s.makefile("rb")
+        first = json.loads(got.readline())
+        if not first.get("ok"):
+            raise Failed(f"~/{path} not read: {first}")
+        data = got.read(first["size"])
+        last = json.loads(got.readline())
+    if hashlib.sha256(data).hexdigest() != last.get("sha256"):
+        raise Failed(f"~/{path}'s bytes aren't what the daemon's SHA-256 says ({last})")
+    return data
+
+
+def told_changes(changes):
+    """Each change a followed folder said: its offset from the first, the names in it with
+    their sizes, those gone, and a relist; a late one explains itself."""
+    first = changes[0]["at"] if changes else 0
+    out = []
+    for ch in changes:
+        names = [f"{i['name']} ({i.get('size', 0)} B)" for i in ch.get("items", [])]
+        names += [f"{g} gone" for g in ch.get("gone", [])]
+        if ch.get("relist"):
+            names.append("list again")
+        out.append(f"+{ch['at'] - first:.2f} s: {', '.join(names) or 'nothing named'}")
+    return "; ".join(out)
+
+
+@case("claude", "codex", "agy")
+def home_follows_agent(c):
+    """A person's file manager open on an agent's folder, by the stream the app opens
+    (`FOLDERS`, the daemon's own socket): told to make `notes/hi.txt` saying hi, the agent
+    writes it with its own tool, and the folder followed says the file the moment it is
+    there (within 2 s of its name coming to be), then nothing while nothing changes; the file,
+    opened as the app opens one (`FILES` `home_get`), holds what the agent wrote. Codex here
+    is the mock OpenAI server (out of quota), whose turn runs the shell's `printf`."""
+    script = None
+    if c.harness == "codex":
+        script = {"turns": [{"run": "printf hi > notes/hi.txt", "reason": "Make the note", "then": "Done."}]}
+    h = c.start(auto_approve=True, script=script)
+    folder = pathlib.Path(c.run.agent(h)["cwd"])
+    (folder / "notes").mkdir(exist_ok=True)
+    f = Folders(c.run)
+    try:
+        try:
+            notes = str((folder / "notes").relative_to(f.home))
+        except ValueError:
+            raise CouldNotRun(f"the agent's folder {folder} isn't in the daemon's home {f.home}")
+        if f.listed(1, notes):
+            raise Failed(f"~/{notes} wasn't empty to begin with")
+        f.ask(ask="follow", dirs=[notes])
+        # (Its next ask answered: following has begun.)
+        f.listed(2, notes)
+        before = c.run.cursor()
+        c.run.oa("send", TREE, h, "Use your own file-writing tool to make the file notes/hi.txt in your folder, holding just the two letters hi. Then reply DONE.")
+        changes, until = [], time.monotonic() + TURN * 2
+        while not any(i["name"] == "hi.txt" and i["size"] == 2 for ch in changes for i in ch.get("items", [])):
+            if time.monotonic() > until:
+                raise Failed(f"~/{notes}/hi.txt never said ({changes or 'nothing said'})")
+            try:
+                said = f.said(wait=max(1, until - time.monotonic()))
+            except socket.timeout:
+                continue
+            if said.get("said") == "changed":
+                said["at"] = time.time()
+                changes.append(said)
+        # (Timed from when the name hi.txt came to be: its ctime, which a rename sets. Not
+        # its mtime: Claude Code 2.1.340's Write makes notes/hi.txt.tmp.PID.RAND, writes it
+        # and renames it to hi.txt later, so the mtime is the temporary file's writing. In
+        # run 1209-000042, at load 100, the rename came about 3.6 s after the writing, and
+        # hi.txt was said with the rename, on time: timed by its mtime, it was "3.7 s late".)
+        st = os.stat(folder / "notes/hi.txt")
+        late = changes[-1]["at"] - st.st_ctime
+        if late > 2:
+            raise Failed(f"hi.txt said {late:.1f} s after its name came to be (written {st.st_ctime - st.st_mtime:.1f} s before that); said: {told_changes(changes)}")
+        try:
+            idle_after(c, h, before)
+        except Failed:
+            pass
+        # (At rest: nothing more, for longer than a burst is gathered.)
+        try:
+            more = f.said(wait=3)
+            raise Failed(f"said at rest, after the agent's turn: {more}")
+        except socket.timeout:
+            pass
+        data = home_get(c.run, f"{notes}/hi.txt")
+        if data.strip() != b"hi":
+            raise Failed(f"hi.txt opened holds {data[:40]!r}")
+    finally:
+        f.close()
+    return f"{said_as(c.harness)}: ~/{notes}/hi.txt said {late:.2f} s after its name came to be, in {len(changes)} change{'s' if len(changes) != 1 else ''} ({told_changes(changes)}); nothing at rest; opened, {data.strip()!r}"
 
 @case("claude")
 def agents_files_refused(c):

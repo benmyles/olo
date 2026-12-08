@@ -180,6 +180,11 @@ pub struct DaemonStatus {
     /// (None from a daemon older: the app lists what was sent alone, `DeliveryList`.)
     #[serde(default)]
     pub activity: bool,
+    /// It shows a person the home of its account ([`crate::folders`]: the folders stream,
+    /// and [`crate::files::FileAsk::HomeGet`]). (None from a daemon older: the app's file
+    /// manager says the host is to be updated.)
+    #[serde(default)]
+    pub home_files: bool,
     /// Its `Send` takes a person's files with the words (`files`, put in the agent's own
     /// folder first). An older daemon reads no such field and would give the words alone:
     /// the app attaches nothing to a message for one.

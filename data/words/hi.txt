@@ -2848,6 +2848,9 @@ Close All
 Close All from {}
 {} की सभी विंडो बंद करें
 
+Close File Manager
+फ़ाइल मैनेजर बंद करें
+
 Close Group
 समूह बंद करें
 
@@ -3045,6 +3048,9 @@ Connect automatically when you put them in near this computer
 
 Connect to a host before making a project.
 प्रोजेक्ट बनाने से पहले किसी होस्ट से कनेक्ट करें।
+
+Connect to this host to see its files.
+इसकी फ़ाइलें देखने के लिए इस होस्ट से कनेक्ट करें।
 
 Connect when Olo Rex Client starts
 Olo Rex Client शुरू होने पर जुड़ें
@@ -4419,6 +4425,9 @@ Edit Account…
 Edit Event…
 कार्यक्रम बदलें…
 
+Edit Location
+स्थान संपादित करें
+
 Edit Message
 संदेश बदलें
 
@@ -4939,6 +4948,9 @@ Fifth folder
 File
 फ़ाइल
 
+File manager: {}, {}
+फ़ाइल मैनेजर: {}, {}
+
 File system:
 फ़ाइल सिस्टम:
 
@@ -4950,6 +4962,9 @@ Files
 
 Files are being uploaded: wait for them, or stop them, before pasting more.
 फ़ाइलें अपलोड हो रही हैं: और चिपकाने से पहले उनके पूरा होने की प्रतीक्षा करें, या उन्हें रोकें।
+
+Files on a host aren’t changed from here yet.
+होस्ट की फ़ाइलें अभी यहाँ से नहीं बदली जातीं।
 
 Files to send with your message: each is put in the agent’s own folder, and the message tells it where.
 आपके संदेश के साथ भेजने के लिए फ़ाइलें: हर फ़ाइल एजेंट के अपने फ़ोल्डर में रखी जाती है, और संदेश उसे बताता है कि कहाँ।
@@ -6322,6 +6337,9 @@ It is deleted from the host for everyone who uses it; what you saved on this com
 It isn't a WireGuard configuration: {}.
 यह WireGuard कॉन्फ़िगरेशन नहीं है: {}।
 
+It isn’t there any more.
+यह अब वहाँ नहीं है।
+
 It lasts until it's turned off, the link goes away or the computer restarts. Changing it asks for an administrator's password once while this window is open.
 बंद करने, कनेक्शन टूटने या कंप्यूटर रीस्टार्ट होने तक लागू रहेगा। इस विंडो के खुले रहने तक बदलाव के लिए प्रशासक का पासवर्ड एक बार पूछा जाएगा।
 
@@ -7103,6 +7121,9 @@ Line:
 
 Link
 लिंक
+
+Link to {}
+{} का लिंक
 
 Link-Local Only
 केवल स्थानीय-लिंक
@@ -8148,6 +8169,9 @@ New Conversation
 New Event…
 नया कार्यक्रम…
 
+New File Manager
+नया फ़ाइल मैनेजर
+
 New Floating Terminal
 नया फ़्लोटिंग टर्मिनल
 
@@ -8705,6 +8729,9 @@ Norwegian
 
 Not Answered
 जवाब नहीं मिला
+
+Not Connected
+कनेक्ट नहीं है
 
 Not Done
 अधूरा
@@ -9575,6 +9602,9 @@ Only when connected to Ethernet
 
 Only when the computer is idle
 सिर्फ़ कंप्यूटर खाली होने पर
+
+Only your home on this host can be shown here.
+यहाँ इस होस्ट पर केवल आपका होम फ़ोल्डर दिखाया जा सकता है।
 
 Onto:
 गंतव्य:
@@ -11547,6 +11577,9 @@ Runs again:
 
 Runs on
 इस पर चलता है
+
+Runs set-up again for this host: its daemon is updated in place and its agents keep running.
+इस होस्ट को फिर से सेट अप करता है: इसका डेमन वहीं अपडेट होता है और इसके एजेंट चलते रहते हैं।
 
 Russian
 रूसी
@@ -13590,6 +13623,9 @@ The command runs once, in the new clone. Leave it empty for none.
 The computer couldn't be restarted: {}
 कंप्यूटर रीस्टार्ट नहीं हो सका: {}
 
+The connection to this host ended.
+इस होस्ट से कनेक्शन समाप्त हो गया।
+
 The copy is whole. What stayed is in “{}”.
 प्रति पूरी है। जो रह गया वह “{}” में है।
 
@@ -13664,6 +13700,9 @@ The host didn’t say what it has.
 
 The host reads its history once after an update, to list it here: {}% read.
 होस्ट अपडेट के बाद एक बार अपना इतिहास पढ़ता है, ताकि उसे यहाँ दिखा सके: {}% पढ़ा गया।
+
+The host said nothing for {} seconds.
+होस्ट ने {} सेकंड तक कोई जवाब नहीं दिया।
 
 The host’s answer wasn’t understood.
 होस्ट का जवाब समझ नहीं आया।
@@ -14256,6 +14295,9 @@ This holds {}, which doesn’t show: it isn’t offered to copy.
 This holds {}, which don’t show: it isn’t offered to copy.
 इसमें {} हैं, जो दिखाई नहीं देते: इसे कॉपी करने के लिए नहीं दिया जाता।
 
+This host isn’t connected.
+यह होस्ट कनेक्ट नहीं है।
+
 This host isn’t reached over SSH.
 इस होस्ट तक SSH से पहुँच नहीं है।
 
@@ -14265,11 +14307,17 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 यह होस्ट केवल क्रियाओं की एक लगातार श्रेणी निर्यात कर सकता है। पास-पास की क्रियाएँ चुनें, या फ़िल्टर किया गया हिस्सा निर्यात करने के लिए होस्ट पर Olo अपडेट करें।
 
+This host’s Olo Agent Armada is older
+इस होस्ट का Olo Agent Armada पुराना है
+
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 इस होस्ट का Olo Agent Armada पुराना है: सिर्फ़ फ़ाइलें दिखाई गई हैं। इसे अपडेट करने के लिए {} चुनें।
 
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
 इस होस्ट का Olo Agent Armada पुराना है: संदेश के साथ फ़ाइलें भेजने के लिए इसे {} से अपडेट करें।
+
+This host’s Olo Agent Armada is older: update it to see its files.
+इस होस्ट का Olo Agent Armada पुराना है: इसकी फ़ाइलें देखने के लिए इसे अपडेट करें।
 
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 इस होस्ट का Olo Agent Armada पुराना है: यहाँ से कौशल इंस्टॉल करने के लिए इसे {} से अपडेट करें।
@@ -15144,6 +15192,9 @@ Update hands over to the new one: nothing it’s answering is cut.
 Update installs it, with Rex’s installer.
 “अपडेट” इसे Rex के इंस्टॉलर से इंस्टॉल करता है।
 
+Update it to see its files.
+इसकी फ़ाइलें देखने के लिए इसे अपडेट करें।
+
 Update the power service in Olo Doctor to use these policies.
 इन नीतियों के लिए Olo Doctor में पावर सेवा अपडेट करें।
 
@@ -15158,6 +15209,9 @@ Updates
 
 Updates are downloaded and wait for the computer to restart: they’re installed then.
 अपडेट डाउनलोड होने के बाद कंप्यूटर रीस्टार्ट होने पर इंस्टॉल होंगे।
+
+Update…
+अपडेट करें…
 
 Updating…
 अपडेट हो रहा है…
@@ -16352,6 +16406,9 @@ a kernel thread
 
 a minute ago
 एक मिनट पहले
+
+a program on a host isn’t run from here
+होस्ट का प्रोग्राम यहाँ से नहीं चलाया जाता
 
 a secure connection failed ({})
 सुरक्षित कनेक्शन विफल ({})
@@ -18280,6 +18337,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} isn’t at its prompt yet: this is given to it there.
 {} अभी अपने प्रॉम्प्ट पर नहीं है: यह उसे वहीं दिया जाएगा।
 
+{} isn’t connected
+{} कनेक्ट नहीं है
+
 {} isn’t given it again after this.
 इसके बाद यह {} को फिर नहीं दिया जाएगा।
 
@@ -19142,6 +19202,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 
 “{}” is under a passphrase.
 “{}” पासफ़्रेज़ से सुरक्षित है।
+
+“{}” is {}: more than this computer has room for ({} free).
+“{}” {} की है: इस कंप्यूटर पर इतनी जगह नहीं है ({} खाली)।
 
 “{}” isn't a domain.
 “{}” डोमेन नहीं है।

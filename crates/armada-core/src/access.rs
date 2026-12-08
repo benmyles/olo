@@ -54,6 +54,21 @@ fn a_persons_sandbox(handle: &str, had: Option<&str>) -> Refusal {
     ))
 }
 
+/// Whether `principal` may browse the home of the host's account (the folders stream, a
+/// file of home read: [`olo_armada_proto::folders`]), on the daemon's own socket where
+/// `people`: a person's alone; refused in words for an agent, which reads and writes the
+/// host's files as itself, with its own tools.
+pub(crate) fn may_use_home_files(engine: &ArmadaEngine, principal: &Principal, people: bool) -> Result<(), Refusal> {
+    match principal {
+        Principal::Operator if people => Ok(()),
+        Principal::Agent { agent_id, .. } => {
+            let handle = engine.db.get_agent_by_id(agent_id).map(|a| a.manifest.handle).unwrap_or_else(|_| "this".into());
+            Err(refuse(format!("`{handle}` is an agent, and a host’s files are a person’s to browse here: an agent reads and writes them as itself, with its own tools")))
+        }
+        _ => Err(refuse("a host’s files are a person’s to browse, by the daemon’s own socket")),
+    }
+}
+
 /// Who asks, as the daemon knows it.
 pub enum Who {
     Person,

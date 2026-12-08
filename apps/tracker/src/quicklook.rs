@@ -828,6 +828,7 @@ mod tests {
             kind: if is_dir { Kind::Folder } else { Kind::Text },
             app_icon: None,
             downloading: None,
+            leads_out: None,
             shown: Shown::default(),
         }
     }

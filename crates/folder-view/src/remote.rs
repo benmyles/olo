@@ -1,8 +1,11 @@
 //! The files of a remote host, as the views reach them by `rex://HOST/PATH`
-//! paths: listed, looked at, a folder made, renamed, written, read to a
-//! local copy. A view never speaks to a host itself; the app that holds it
-//! gives it a [`Remote`] ([`set`]: Tracker's speaks to Olo Rex), and
-//! without one a remote path is said to be out of reach.
+//! paths (Olo Rex's hosts) or `armada://HOST/~/PATH` ones (the home of an
+//! Olo Agent Armada host): listed, looked at, a folder made, renamed,
+//! written, read to a local copy. A view never speaks to a host itself; the
+//! app that holds it gives it a [`Remote`] for each scheme it reaches
+//! ([`set`]: Tracker's speaks to Olo Rex, the Armada app's to its hosts'
+//! daemons), and a path of a scheme the app has none for is said to be out
+//! of reach.
 
 use std::{
     path::PathBuf,
@@ -10,7 +13,7 @@ use std::{
 };
 
 use olo_files::progress::CancelWake;
-use olo_kit_base::tracker::RexPath;
+use olo_kit_base::tracker::{RemoteScheme, RexPath};
 
 use crate::fs::Entry;
 
@@ -101,53 +104,64 @@ pub trait Remote: Send + Sync + 'static {
     fn read_to_cache(&self, rex: &RexPath) -> Result<PathBuf, String>;
 }
 
-static REMOTE: OnceLock<Box<dyn Remote>> = OnceLock::new();
+static REX: OnceLock<Box<dyn Remote>> = OnceLock::new();
+static ARMADA: OnceLock<Box<dyn Remote>> = OnceLock::new();
 
-/// The app's way to its remote hosts, given once as it starts.
-pub fn set(remote: impl Remote) {
-    let _ = REMOTE.set(Box::new(remote));
+/// The app's way to the remote hosts of `scheme`, given once as it starts.
+pub fn set(scheme: RemoteScheme, remote: impl Remote) {
+    let _ = match scheme {
+        RemoteScheme::Rex => &REX,
+        RemoteScheme::Armada => &ARMADA,
+    }
+    .set(Box::new(remote));
 }
 
-fn remote() -> Result<&'static dyn Remote, String> {
-    REMOTE.get().map(|r| &**r).ok_or_else(|| "Remote hosts can’t be reached from here.".to_owned())
+fn remote(scheme: RemoteScheme) -> Result<&'static dyn Remote, String> {
+    let (got, why) = match scheme {
+        RemoteScheme::Rex => (&REX, "Remote hosts can’t be reached from here."),
+        RemoteScheme::Armada => (&ARMADA, "A host of Olo Agent Armada’s is shown in Olo Agent Armada."),
+    };
+    got.get().map(|r| &**r).ok_or_else(|| why.to_owned())
 }
 
+/// Olo Rex's hosts (the `rex://` root lists them).
 pub fn hosts() -> Result<Vec<HostInfo>, String> {
-    remote()?.hosts()
+    remote(RemoteScheme::Rex)?.hosts()
 }
 
-pub fn host_state(host: &str) -> HostState {
-    remote().map_or(HostState::Unknown, |r| r.host_state(host))
+/// How the host of `rex` stands.
+pub fn host_state(rex: &RexPath) -> HostState {
+    remote(rex.scheme).map_or(HostState::Unknown, |r| r.host_state(&rex.host))
 }
 
 pub fn list(rex: &RexPath, hidden: bool) -> Result<ListResult, String> {
-    remote()?.list(rex, hidden)
+    remote(rex.scheme)?.list(rex, hidden)
 }
 
 pub fn list_cancellable(rex: &RexPath, hidden: bool, cancel: &AtomicBool, wake: Option<&CancelWake>) -> Result<ListResult, String> {
-    remote()?.list_cancellable(rex, hidden, cancel, wake)
+    remote(rex.scheme)?.list_cancellable(rex, hidden, cancel, wake)
 }
 
 pub fn stat(rex: &RexPath) -> Result<StatResult, String> {
-    remote()?.stat(rex)
+    remote(rex.scheme)?.stat(rex)
 }
 
 pub fn stat_cancellable(rex: &RexPath, cancel: &AtomicBool, wake: Option<&CancelWake>) -> Result<StatResult, String> {
-    remote()?.stat_cancellable(rex, cancel, wake)
+    remote(rex.scheme)?.stat_cancellable(rex, cancel, wake)
 }
 
 pub fn mkdir(rex: &RexPath, unique: bool) -> Result<(RexPath, Option<Entry>), String> {
-    remote()?.mkdir(rex, unique)
+    remote(rex.scheme)?.mkdir(rex, unique)
 }
 
 pub fn rename(from: &RexPath, to: &RexPath, unique: bool) -> Result<RexPath, String> {
-    remote()?.rename(from, to, unique)
+    remote(from.scheme)?.rename(from, to, unique)
 }
 
 pub fn write_file(rex: &RexPath, unique: bool, bytes: &[u8]) -> Result<RexPath, String> {
-    remote()?.write_file(rex, unique, bytes)
+    remote(rex.scheme)?.write_file(rex, unique, bytes)
 }
 
 pub fn read_to_cache(rex: &RexPath) -> Result<PathBuf, String> {
-    remote()?.read_to_cache(rex)
+    remote(rex.scheme)?.read_to_cache(rex)
 }

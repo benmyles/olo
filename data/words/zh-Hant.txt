@@ -2830,6 +2830,9 @@ Close All
 Close All from {}
 關閉 {} 的所有視窗
 
+Close File Manager
+關閉檔案管理器
+
 Close Group
 關閉群組
 
@@ -3027,6 +3030,9 @@ Connect automatically when you put them in near this computer
 
 Connect to a host before making a project.
 請先連線到主機，再建立專案。
+
+Connect to this host to see its files.
+連線到此主機以查看其檔案。
 
 Connect when Olo Rex Client starts
 啟動 Olo Rex Client 時自動連線
@@ -4396,6 +4402,9 @@ Edit Account…
 Edit Event…
 編輯行程…
 
+Edit Location
+編輯位置
+
 Edit Message
 編輯訊息
 
@@ -4909,6 +4918,9 @@ Fifth folder
 File
 檔案
 
+File manager: {}, {}
+檔案管理器：{}，{}
+
 File system:
 檔案系統：
 
@@ -4920,6 +4932,9 @@ Files
 
 Files are being uploaded: wait for them, or stop them, before pasting more.
 正在上傳檔案：請等待完成或停止上傳後再貼上更多。
+
+Files on a host aren’t changed from here yet.
+暫時還不能從這裡更改主機上的檔案。
 
 Files to send with your message: each is put in the agent’s own folder, and the message tells it where.
 隨訊息傳送的檔案：每個檔案都會放進代理程式自己的檔案夾，訊息會告訴它位置。
@@ -6289,6 +6304,9 @@ It is deleted from the host for everyone who uses it; what you saved on this com
 It isn't a WireGuard configuration: {}.
 這不是 WireGuard 設定：{}。
 
+It isn’t there any more.
+它已不在那裡。
+
 It lasts until it's turned off, the link goes away or the computer restarts. Changing it asks for an administrator's password once while this window is open.
 設定在關閉、連線中斷或電腦重新啟動前有效。在此視窗開啟期間，只需輸入一次管理員密碼即可更改。
 
@@ -7068,6 +7086,9 @@ Line:
 
 Link
 連結
+
+Link to {}
+指向 {} 的連結
 
 Link-Local Only
 僅限本機連結
@@ -8113,6 +8134,9 @@ New Conversation
 New Event…
 新增行程…
 
+New File Manager
+新增檔案管理器
+
 New Floating Terminal
 新增浮動終端機
 
@@ -8670,6 +8694,9 @@ Norwegian
 
 Not Answered
 未應答
+
+Not Connected
+未連線
 
 Not Done
 未完成
@@ -9540,6 +9567,9 @@ Only when connected to Ethernet
 
 Only when the computer is idle
 僅在電腦閒置時
+
+Only your home on this host can be shown here.
+這裡只能顯示你在此主機上的個人資料夾。
 
 Onto:
 目標位置：
@@ -11508,6 +11538,9 @@ Runs again:
 
 Runs on
 執行裝置
+
+Runs set-up again for this host: its daemon is updated in place and its agents keep running.
+重新設定此主機：其常駐程式就地更新，其代理程式繼續執行。
 
 Russian
 俄語
@@ -13546,6 +13579,9 @@ The command runs once, in the new clone. Leave it empty for none.
 The computer couldn't be restarted: {}
 無法重新啟動電腦：{}
 
+The connection to this host ended.
+與此主機的連線已結束。
+
 The copy is whole. What stayed is in “{}”.
 副本是完整的。留下的內容在「{}」中。
 
@@ -13620,6 +13656,9 @@ The host didn’t say what it has.
 
 The host reads its history once after an update, to list it here: {}% read.
 主機在更新後會讀取一次其歷史記錄，以便在此列出：已讀取 {}%。
+
+The host said nothing for {} seconds.
+主機已 {} 秒沒有回應。
 
 The host’s answer wasn’t understood.
 無法理解主機的回應。
@@ -14212,6 +14251,9 @@ This holds {}, which doesn’t show: it isn’t offered to copy.
 This holds {}, which don’t show: it isn’t offered to copy.
 其中含有不可見的 {}：不提供複製。
 
+This host isn’t connected.
+此主機未連線。
+
 This host isn’t reached over SSH.
 此主機並非透過 SSH 連線。
 
@@ -14221,11 +14263,17 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 此主機只能匯出連續範圍的操作。請選擇相鄰的操作，或更新主機上的 Olo 以匯出篩選後的部分。
 
+This host’s Olo Agent Armada is older
+此主機的 Olo Agent Armada 版本較舊
+
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 此主機上的 Olo Agent Armada 版本較舊：只顯示檔案。若要更新，請選擇 {}。
 
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
 此主機上的 Olo Agent Armada 版本較舊：若要隨訊息傳送檔案，請用 {} 更新。
+
+This host’s Olo Agent Armada is older: update it to see its files.
+此主機的 Olo Agent Armada 版本較舊：更新它以查看其檔案。
 
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 此主機上的 Olo Agent Armada 版本較舊：請用 {} 更新，即可從這裡安裝技能。
@@ -15100,6 +15148,9 @@ Update hands over to the new one: nothing it’s answering is cut.
 Update installs it, with Rex’s installer.
 更新會透過 Rex 安裝程式進行安裝。
 
+Update it to see its files.
+更新它以查看其檔案。
+
 Update the power service in Olo Doctor to use these policies.
 請在 Olo Doctor 中更新電源服務以使用這些策略。
 
@@ -15114,6 +15165,9 @@ Updates
 
 Updates are downloaded and wait for the computer to restart: they’re installed then.
 更新會先下載，等電腦重新啟動時安裝。
+
+Update…
+更新…
 
 Updating…
 正在更新…
@@ -16308,6 +16362,9 @@ a kernel thread
 
 a minute ago
 一分鐘前
+
+a program on a host isn’t run from here
+主機上的程式不會從這裡執行
 
 a secure connection failed ({})
 安全連線失敗（{}）
@@ -18130,6 +18187,9 @@ other: {n} 個已在那裡。
 {} isn’t at its prompt yet: this is given to it there.
 {} 尚未到達其提示字元：將在那裡交給它。
 
+{} isn’t connected
+{} 未連線
+
 {} isn’t given it again after this.
 此後不會再提供給 {}。
 
@@ -18990,6 +19050,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 
 “{}” is under a passphrase.
 「{}」受通關密語保護。
+
+“{}” is {}: more than this computer has room for ({} free).
+「{}」大小為 {}，超出這台電腦的可用空間（可用 {}）。
 
 “{}” isn't a domain.
 「{}」不是網域名稱。

@@ -2848,6 +2848,9 @@ Alle schließen
 Close All from {}
 Alle von {} schließen
 
+Close File Manager
+Dateimanager schließen
+
 Close Group
 Gruppe schließen
 
@@ -3045,6 +3048,9 @@ Automatisch verbinden, wenn Sie sie hier einsetzen
 
 Connect to a host before making a project.
 Verbinden Sie sich mit einem Host, bevor Sie ein Projekt erstellen.
+
+Connect to this host to see its files.
+Verbinden Sie sich mit diesem Host, um seine Dateien zu sehen.
 
 Connect when Olo Rex Client starts
 Beim Start von Olo Rex Client verbinden
@@ -4419,6 +4425,9 @@ Konto bearbeiten …
 Edit Event…
 Termin bearbeiten …
 
+Edit Location
+Ort bearbeiten
+
 Edit Message
 Nachricht bearbeiten
 
@@ -4939,6 +4948,9 @@ Fünfter Ordner
 File
 Ablage
 
+File manager: {}, {}
+Dateimanager: {}, {}
+
 File system:
 Dateisystem:
 
@@ -4950,6 +4962,9 @@ Dateien
 
 Files are being uploaded: wait for them, or stop them, before pasting more.
 Dateien werden hochgeladen: Warten Sie, bis sie fertig sind, oder halten Sie sie an, bevor Sie mehr einfügen.
+
+Files on a host aren’t changed from here yet.
+Dateien auf einem Host werden von hier aus noch nicht geändert.
 
 Files to send with your message: each is put in the agent’s own folder, and the message tells it where.
 Dateien, die mit Ihrer Nachricht gehen: Jede wird in den eigenen Ordner des Agenten gelegt, und die Nachricht sagt ihm, wo.
@@ -6322,6 +6337,9 @@ Es wird für alle, die den Host nutzen, von ihm gelöscht; was Sie auf diesem Co
 It isn't a WireGuard configuration: {}.
 Das ist keine WireGuard-Konfiguration: {}.
 
+It isn’t there any more.
+Es ist nicht mehr da.
+
 It lasts until it's turned off, the link goes away or the computer restarts. Changing it asks for an administrator's password once while this window is open.
 Es gilt, bis es ausgeschaltet wird, die Verbindung wegfällt oder der Computer neu startet. Beim Ändern wird einmal nach dem Passwort eines Administrators gefragt, solange dieses Fenster offen ist.
 
@@ -7103,6 +7121,9 @@ Linie:
 
 Link
 Link
+
+Link to {}
+Link zu {}
 
 Link-Local Only
 Nur Link-Local
@@ -8148,6 +8169,9 @@ Neue Unterhaltung
 New Event…
 Neuer Termin …
 
+New File Manager
+Neuer Dateimanager
+
 New Floating Terminal
 Neues schwebendes Terminal
 
@@ -8705,6 +8729,9 @@ Norwegisch
 
 Not Answered
 Nicht beantwortet
+
+Not Connected
+Nicht verbunden
 
 Not Done
 Offen
@@ -9575,6 +9602,9 @@ Nur bei Verbindung über Ethernet
 
 Only when the computer is idle
 Nur wenn der Computer im Leerlauf ist
+
+Only your home on this host can be shown here.
+Hier kann nur Ihr Benutzerordner auf diesem Host angezeigt werden.
 
 Onto:
 Auf:
@@ -11547,6 +11577,9 @@ Läuft wieder:
 
 Runs on
 Läuft auf
+
+Runs set-up again for this host: its daemon is updated in place and its agents keep running.
+Richtet diesen Host erneut ein: Sein Daemon wird an Ort und Stelle aktualisiert, und seine Agenten laufen weiter.
 
 Russian
 Russisch
@@ -13590,6 +13623,9 @@ Der Befehl läuft einmal im neuen Klon. Leer lassen für keinen.
 The computer couldn't be restarted: {}
 Der Computer konnte nicht neu gestartet werden: {}
 
+The connection to this host ended.
+Die Verbindung zu diesem Host wurde beendet.
+
 The copy is whole. What stayed is in “{}”.
 Die Kopie ist vollständig. Was zurückblieb, liegt in „{}“.
 
@@ -13664,6 +13700,9 @@ Der Host hat nicht angegeben, was installiert ist.
 
 The host reads its history once after an update, to list it here: {}% read.
 Der Host liest seinen Verlauf einmal nach einem Update, um ihn hier aufzulisten: {} % gelesen.
+
+The host said nothing for {} seconds.
+Der Host hat {} Sekunden lang nicht geantwortet.
 
 The host’s answer wasn’t understood.
 Die Antwort des Hosts wurde nicht verstanden.
@@ -14256,6 +14295,9 @@ Dies enthält {}, das nicht sichtbar ist: es wird nicht zum Kopieren angeboten.
 This holds {}, which don’t show: it isn’t offered to copy.
 Dies enthält {}, die nicht sichtbar sind: es wird nicht zum Kopieren angeboten.
 
+This host isn’t connected.
+Dieser Host ist nicht verbunden.
+
 This host isn’t reached over SSH.
 Dieser Host ist nicht über SSH erreichbar.
 
@@ -14265,11 +14307,17 @@ Dieser Host ist nicht über SSH erreichbar: Sein Konto kann von hier aus weder a
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 Dieser Host kann nur einen zusammenhängenden Bereich von Aktionen exportieren. Wählen Sie benachbarte Aktionen aus, oder aktualisieren Sie Olo auf dem Host, um eine gefilterte Auswahl zu exportieren.
 
+This host’s Olo Agent Armada is older
+Olo Agent Armada auf diesem Host ist älter
+
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 Olo Agent Armada auf diesem Host ist älter: Nur Dateien werden gezeigt. Wählen Sie zum Aktualisieren {}.
 
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
 Olo Agent Armada auf diesem Host ist älter: Um Dateien mit einer Nachricht zu senden, aktualisieren Sie ihn mit {}.
+
+This host’s Olo Agent Armada is older: update it to see its files.
+Olo Agent Armada auf diesem Host ist älter: Aktualisieren Sie es, um seine Dateien zu sehen.
 
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 Olo Agent Armada auf diesem Host ist älter: Aktualisieren Sie ihn mit {}, um Skills von hier aus zu installieren.
@@ -15144,6 +15192,9 @@ Update hands over to the new one: nothing it’s answering is cut.
 Update installs it, with Rex’s installer.
 „Aktualisieren“ installiert es mit dem Rex-Installationsprogramm.
 
+Update it to see its files.
+Aktualisieren Sie es, um seine Dateien zu sehen.
+
 Update the power service in Olo Doctor to use these policies.
 Aktualisieren Sie den Energiedienst in Olo Doctor, um diese Modi zu nutzen.
 
@@ -15158,6 +15209,9 @@ Updates
 
 Updates are downloaded and wait for the computer to restart: they’re installed then.
 Aktualisierungen sind heruntergeladen und warten auf den Neustart des Computers: Dann werden sie installiert.
+
+Update…
+Aktualisieren…
 
 Updating…
 Wird aktualisiert …
@@ -16352,6 +16406,9 @@ ein Kernel-Thread
 
 a minute ago
 vor einer Minute
+
+a program on a host isn’t run from here
+ein Programm auf einem Host wird nicht von hier aus ausgeführt
 
 a secure connection failed ({})
 eine sichere Verbindung ist fehlgeschlagen ({})
@@ -18280,6 +18337,9 @@ vor {} Stunden
 {} isn’t at its prompt yet: this is given to it there.
 {} ist noch nicht an seiner Eingabeaufforderung: Dies wird ihm dort gegeben.
 
+{} isn’t connected
+{} ist nicht verbunden
+
 {} isn’t given it again after this.
 {} bekommt sie danach nicht mehr.
 
@@ -19142,6 +19202,9 @@ other: „{}“ und {n} weitere Programme laufen noch in diesem Fenster. Trotzde
 
 “{}” is under a passphrase.
 „{}“ ist mit einer Passphrase geschützt.
+
+“{}” is {}: more than this computer has room for ({} free).
+„{}“ ist {} groß: mehr, als auf diesem Computer Platz ist ({} frei).
 
 “{}” isn't a domain.
 „{}“ ist nicht als Domäne gültig.

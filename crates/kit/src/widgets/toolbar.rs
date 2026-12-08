@@ -89,6 +89,8 @@ pub struct ToolBar {
     /// The window's menus' commands by name (what each tool is now).
     actions: HashMap<SharedString, Action>,
     vertical: bool,
+    /// Under a list, at its foot: no edge of its own ([`Self::at_foot`]).
+    foot: bool,
     /// How long it can be: its width (its height down a side). The
     /// window's, unless said.
     length: Option<f32>,
@@ -118,6 +120,7 @@ impl ToolBar {
             tools: Vec::new(),
             actions: HashMap::new(),
             vertical: false,
+            foot: false,
             length: None,
             rows: 1,
             on_command: Rc::new(on_command),
@@ -153,6 +156,16 @@ impl ToolBar {
     /// Down the window's side, not along its top.
     pub fn vertical(mut self) -> Self {
         self.vertical = true;
+        self
+    }
+
+    /// At a list's foot, under its well (a source list's actions, as a
+    /// Mac's sidebar has them): no edge of its own. A bar along a
+    /// window's top has one between it and the document; under a list,
+    /// the well's edge is it, and a rule at the bar's foot doubled the
+    /// status line's under it (the Armada app's side list, 2026-12-08).
+    pub fn at_foot(mut self) -> Self {
+        self.foot = true;
         self
     }
 
@@ -362,20 +375,20 @@ impl IntoElement for ToolBar {
     fn into_element(self) -> Element {
         let length = self.length_now();
         let placed = self.place(length);
-        let vertical = self.vertical;
+        let (vertical, foot) = (self.vertical, self.foot);
         let line_name = self.name.clone();
         let ground = canvas(move |g, b| {
             let p = theme::palette();
             style::fill_rect(g, b, style::c(p.panel_background));
             let line = style::shade(&p, p.panel_background, 1.3);
-            if vertical {
-                style::vline_left_of(g, b.right(), b.top(), b.bottom(), line);
-            } else {
-                style::hline_above(g, b.left(), b.right(), b.bottom(), line);
+            match (foot, vertical) {
+                (true, _) => {}
+                (false, true) => style::vline_left_of(g, b.right(), b.top(), b.bottom(), line),
+                (false, false) => style::hline_above(g, b.left(), b.right(), b.bottom(), line),
             }
             g.agent(agent::Node { role: "Toolbar", name: Some(line_name.clone()), bounds: b, enabled: true, ..Default::default() });
         })
-        .paint_key(style::key((&self.name, vertical)))
+        .paint_key(style::key((&self.name, vertical, foot)))
         .absolute()
         .inset_0();
         let more = (!placed.more.is_empty()).then(|| self.more_menu(&placed.more));

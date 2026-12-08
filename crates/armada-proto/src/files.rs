@@ -81,6 +81,13 @@ pub enum FileAsk {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pin: Option<String>,
     },
+    /// A file in the home of the host's account, for a person's file manager
+    /// ([`crate::folders`]): `path` relative to home, as the folders stream names it. The
+    /// first answer says its size; exactly that many bytes follow, then a last answer with
+    /// their SHA-256, or refused where the file changed while it was read (what came is then
+    /// to be thrown away). Only a regular file in home is read: a link out of home, a
+    /// device, a socket or a pipe is refused before a byte is. A person's alone.
+    HomeGet { path: String },
 }
 
 /// What the app says on a put's stream once it has the file's path.

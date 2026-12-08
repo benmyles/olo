@@ -2830,6 +2830,9 @@ Close All
 Close All from {}
 {}のウィンドウをすべて閉じる
 
+Close File Manager
+ファイルマネージャを閉じる
+
 Close Group
 グループを閉じる
 
@@ -3027,6 +3030,9 @@ Connect automatically when you put them in near this computer
 
 Connect to a host before making a project.
 プロジェクトを作成する前にホストに接続してください。
+
+Connect to this host to see its files.
+ファイルを見るには、このホストに接続してください。
 
 Connect when Olo Rex Client starts
 Olo Rex Clientの起動時に接続する
@@ -4396,6 +4402,9 @@ Edit Account…
 Edit Event…
 予定を編集…
 
+Edit Location
+場所を編集
+
 Edit Message
 メッセージを編集
 
@@ -4909,6 +4918,9 @@ Fifth folder
 File
 ファイル
 
+File manager: {}, {}
+ファイルマネージャ: {}、{}
+
 File system:
 ファイルシステム:
 
@@ -4920,6 +4932,9 @@ Files
 
 Files are being uploaded: wait for them, or stop them, before pasting more.
 ファイルをアップロード中です。さらに貼り付ける前に、完了を待つか停止してください。
+
+Files on a host aren’t changed from here yet.
+ホストのファイルはまだここからは変更できません。
 
 Files to send with your message: each is put in the agent’s own folder, and the message tells it where.
 メッセージと一緒に送るファイル：それぞれエージェント専用のフォルダーに置かれ、メッセージがその場所を伝えます。
@@ -6289,6 +6304,9 @@ It is deleted from the host for everyone who uses it; what you saved on this com
 It isn't a WireGuard configuration: {}.
 WireGuardの設定ではありません：{}。
 
+It isn’t there any more.
+もうありません。
+
 It lasts until it's turned off, the link goes away or the computer restarts. Changing it asks for an administrator's password once while this window is open.
 オフにするか、接続が切れるか、再起動するまで有効です。変更にはこのウィンドウを開いている間に一度だけ管理者のパスワードが必要です。
 
@@ -7068,6 +7086,9 @@ Line:
 
 Link
 リンク
+
+Link to {}
+{} へのリンク
 
 Link-Local Only
 リンクローカルのみ
@@ -8113,6 +8134,9 @@ New Conversation
 New Event…
 新規予定…
 
+New File Manager
+新しいファイルマネージャ
+
 New Floating Terminal
 新しいフローティング端末
 
@@ -8670,6 +8694,9 @@ Norwegian
 
 Not Answered
 未回答
+
+Not Connected
+未接続
 
 Not Done
 未完了
@@ -9540,6 +9567,9 @@ Only when connected to Ethernet
 
 Only when the computer is idle
 コンピューターがアイドル状態のときのみ
+
+Only your home on this host can be shown here.
+ここに表示できるのは、このホストのホームフォルダだけです。
 
 Onto:
 適用先:
@@ -11508,6 +11538,9 @@ Runs again:
 
 Runs on
 実行先
+
+Runs set-up again for this host: its daemon is updated in place and its agents keep running.
+このホストを再設定します。デーモンはその場でアップデートされ、エージェントは動き続けます。
 
 Russian
 ロシア語
@@ -13546,6 +13579,9 @@ The command runs once, in the new clone. Leave it empty for none.
 The computer couldn't be restarted: {}
 コンピューターを再起動できませんでした：{}
 
+The connection to this host ended.
+このホストへの接続が終了しました。
+
 The copy is whole. What stayed is in “{}”.
 コピーは完全です。残ったものは「{}」にあります。
 
@@ -13620,6 +13656,9 @@ The host didn’t say what it has.
 
 The host reads its history once after an update, to list it here: {}% read.
 ホストは更新後に一度だけ履歴を読み込み、ここに一覧表示します: {}% 読み込み済み。
+
+The host said nothing for {} seconds.
+ホストから {} 秒間応答がありません。
 
 The host’s answer wasn’t understood.
 ホストの応答を理解できませんでした。
@@ -14212,6 +14251,9 @@ This holds {}, which doesn’t show: it isn’t offered to copy.
 This holds {}, which don’t show: it isn’t offered to copy.
 表示されない {} が含まれています。コピーはできません。
 
+This host isn’t connected.
+このホストは接続されていません。
+
 This host isn’t reached over SSH.
 このホストにはSSHで接続していません。
 
@@ -14221,11 +14263,17 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 このホストは連続した範囲のアクションしか書き出せません。隣り合うアクションを選択するか、絞り込んだ一部を書き出すにはホストの Olo をアップデートしてください。
 
+This host’s Olo Agent Armada is older
+このホストの Olo Agent Armada は古いバージョンです
+
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 このホストの Olo Agent Armada は古いため、ファイルだけを表示しています。更新するには {} を選んでください。
 
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
 このホストの Olo Agent Armada は古いため、メッセージにファイルを添えて送るには {} で更新してください。
+
+This host’s Olo Agent Armada is older: update it to see its files.
+このホストの Olo Agent Armada は古いバージョンです。ファイルを見るにはアップデートしてください。
 
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 このホストの Olo Agent Armada は古いため、{} で更新すると、ここからスキルをインストールできます。
@@ -15100,6 +15148,9 @@ Update hands over to the new one: nothing it’s answering is cut.
 Update installs it, with Rex’s installer.
 「アップデート」を実行すると、Rexのインストーラーでインストールします。
 
+Update it to see its files.
+ファイルを見るにはアップデートしてください。
+
 Update the power service in Olo Doctor to use these policies.
 この制御を使うには、Olo Doctorで電源サービスを更新してください。
 
@@ -15114,6 +15165,9 @@ Updates
 
 Updates are downloaded and wait for the computer to restart: they’re installed then.
 更新のダウンロードが完了しました。コンピューターを再起動するとインストールします。
+
+Update…
+アップデート…
 
 Updating…
 更新中…
@@ -16308,6 +16362,9 @@ a kernel thread
 
 a minute ago
 1 分前
+
+a program on a host isn’t run from here
+ホストのプログラムはここからは実行しません
 
 a secure connection failed ({})
 安全な接続を確立できませんでした（{}）
@@ -18130,6 +18187,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} isn’t at its prompt yet: this is given to it there.
 {}はまだプロンプトにいません。そこでこれが渡されます。
 
+{} isn’t connected
+{} は接続されていません
+
 {} isn’t given it again after this.
 今後{}には渡されません。
 
@@ -18990,6 +19050,9 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 
 “{}” is under a passphrase.
 「{}」はパスフレーズで保護されています。
+
+“{}” is {}: more than this computer has room for ({} free).
+「{}」は {} あり、このコンピュータの空き容量を超えています（空き {}）。
 
 “{}” isn't a domain.
 「{}」はドメイン名ではありません。

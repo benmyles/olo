@@ -12,6 +12,9 @@
 //!   and writes newline-delimited `ServerPush` JSON to stdout until EOF.
 //! - `--mode present`: a person's app's presence channel (a push stream that
 //!   makes them present, `olo_armada_proto::presence`), as this bridge's person.
+//! - `--mode keys`, `--mode files`, `--mode folders`: the app run's keys channel, a file's
+//!   stream, a person's file manager over the host's home; each header's person this
+//!   bridge's, whatever the app said.
 
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -121,26 +124,45 @@ fn relay(mut daemon: std::os::unix::net::UnixStream) -> Result<(), String> {
     Ok(())
 }
 
+/// The header line this program reads first, of at most `most` bytes; none where it
+/// isn't one.
+fn header_line(most: usize) -> Result<Vec<u8>, String> {
+    use std::io::{BufRead as _, Read as _};
+    let mut input = io::stdin().lock();
+    let mut line = Vec::new();
+    input.by_ref().take(most as u64 + 1).read_until(b'\n', &mut line).map_err(|e| e.to_string())?;
+    if line.len() > most || !line.ends_with(b"\n") {
+        return Err("no header".into());
+    }
+    Ok(line)
+}
+
+/// `header` said to the daemon after `word`, then the bytes both ways.
+fn stream_to_daemon(sock_path: &std::path::Path, word: &str, header: &impl serde::Serialize) -> Result<(), String> {
+    let mut daemon = std::os::unix::net::UnixStream::connect(sock_path).map_err(|e| format!("{}: {e}", sock_path.display()))?;
+    let json = serde_json::to_string(header).map_err(|e| e.to_string())?;
+    daemon.write_all(format!("{word} {json}\n").as_bytes()).map_err(|e| e.to_string())?;
+    relay(daemon)
+}
+
 /// A file's bytes (`--mode files`, [`olo_armada_proto::files`]): the header this program
 /// reads first, the person in it the one this bridge was started as, whatever the app
 /// said; then the bytes both ways.
 fn files_channel(sock_path: &std::path::Path, identity: UserIdentity) -> Result<(), String> {
-    use std::io::{BufRead as _, Read as _};
-    let said = {
-        let mut input = io::stdin().lock();
-        let mut line = Vec::new();
-        input.by_ref().take(olo_armada_proto::files::MAX_FILES_HEADER as u64 + 1).read_until(b'\n', &mut line).map_err(|e| e.to_string())?;
-        line
-    };
-    if said.len() > olo_armada_proto::files::MAX_FILES_HEADER || !said.ends_with(b"\n") {
-        return Err("no file's header".into());
-    }
+    let said = header_line(olo_armada_proto::files::MAX_FILES_HEADER).map_err(|_| "no file's header".to_owned())?;
     let mut header: olo_armada_proto::files::FileHeader = serde_json::from_slice(&said).map_err(|e| format!("not a file's header: {e}"))?;
     header.user = Some(identity);
-    let mut daemon = std::os::unix::net::UnixStream::connect(sock_path).map_err(|e| format!("{}: {e}", sock_path.display()))?;
-    let json = serde_json::to_string(&header).map_err(|e| e.to_string())?;
-    daemon.write_all(format!("{} {json}\n", olo_armada_proto::files::FILES_HEADER).as_bytes()).map_err(|e| e.to_string())?;
-    relay(daemon)
+    stream_to_daemon(sock_path, olo_armada_proto::files::FILES_HEADER, &header)
+}
+
+/// A person's file manager over the host's home (`--mode folders`,
+/// [`olo_armada_proto::folders`]): as a file's stream, its header's person this bridge's.
+fn folders_channel(sock_path: &std::path::Path, identity: UserIdentity) -> Result<(), String> {
+    use olo_armada_proto::folders::{FOLDERS_HEADER, FolderHeader, MAX_ASK};
+    let said = header_line(MAX_ASK).map_err(|_| "no folders stream's header".to_owned())?;
+    let mut header: FolderHeader = serde_json::from_slice(&said).map_err(|e| format!("not a folders stream's header: {e}"))?;
+    header.user = Some(identity);
+    stream_to_daemon(sock_path, FOLDERS_HEADER, &header)
 }
 
 /// A person's app's presence channel (`--mode present`, [`olo_armada_proto::presence`]):
@@ -212,6 +234,7 @@ pub fn run_stdio_bridge(sock_path: PathBuf, mode: &str, user_handle: String, use
         "keys" => keys_channel(&sock_path, writer.as_deref().unwrap_or_default()),
         "files" => files_channel(&sock_path, identity),
         "present" => present_channel(&sock_path, identity),
-        other => Err(format!("unknown stdio-bridge mode `{other}` (expected `rpc`, `push`, `present`, `keys` or `files`)")),
+        "folders" => folders_channel(&sock_path, identity),
+        other => Err(format!("unknown stdio-bridge mode `{other}` (expected `rpc`, `push`, `present`, `keys`, `files` or `folders`)")),
     }
 }

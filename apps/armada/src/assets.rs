@@ -29,6 +29,21 @@ static BUNDLED_ICONS: &[(&str, &[u8])] = &[
     ("page-view", include_bytes!("../../../data/icons/svg/page-view.svg")),
     ("notifications", include_bytes!("../../../data/icons/svg/notifications.svg")),
     ("process", include_bytes!("../../../data/icons/svg/process.svg")),
+    // (A file manager's: New File Manager's tool, and each kind of file the folder view
+    // draws; `archive`, `document` and `folder` are above.)
+    ("folder-open", include_bytes!("../../../data/icons/svg/folder-open.svg")),
+    ("text", include_bytes!("../../../data/icons/svg/text.svg")),
+    ("image", include_bytes!("../../../data/icons/svg/image.svg")),
+    ("audio", include_bytes!("../../../data/icons/svg/audio.svg")),
+    ("video", include_bytes!("../../../data/icons/svg/video.svg")),
+    ("pdf", include_bytes!("../../../data/icons/svg/pdf.svg")),
+    ("application", include_bytes!("../../../data/icons/svg/application.svg")),
+    ("executable", include_bytes!("../../../data/icons/svg/executable.svg")),
+    ("word-document", include_bytes!("../../../data/icons/svg/word-document.svg")),
+    ("spreadsheet", include_bytes!("../../../data/icons/svg/spreadsheet.svg")),
+    ("presentation", include_bytes!("../../../data/icons/svg/presentation.svg")),
+    ("font", include_bytes!("../../../data/icons/svg/font.svg")),
+    ("backup", include_bytes!("../../../data/icons/svg/backup.svg")),
 ];
 
 /// Register all embedded fonts and SVG icons for standalone operation.

@@ -34,6 +34,11 @@ pub struct Entry {
     /// `NAME`, with how far along it is when it says how big it will be
     /// (`Some`, `olo_kit_base::files::EXPECTED_SIZE`).
     pub downloading: Option<Option<u64>>,
+    /// A link leading out of what the view may show (an Olo Agent Armada
+    /// host's home, `armada://`), with where it says it leads: drawn as a
+    /// broken link is ([`Entry::broken`] is set: nothing here to measure,
+    /// follow or open), its Kind "Link to /etc".
+    pub leads_out: Option<String>,
     /// Its texts in a list, made when it's first drawn.
     pub shown: Shown,
 }
@@ -77,7 +82,7 @@ impl Entry {
     /// (`folder::row_key` adds what can change about it, its icon and
     /// mark).
     pub fn look(&self) -> u64 {
-        *self.shown.1.get_or_init(|| olo_kit::style::key((&self.path, self.is_link, self.broken, self.size, self.modified, self.kind.name(), self.downloading)))
+        *self.shown.1.get_or_init(|| olo_kit::style::key((&self.path, self.is_link, self.broken, &self.leads_out, self.size, self.modified, self.kind.name(), self.downloading)))
     }
 
     /// Its texts in a list, made the first time they're asked for.
@@ -128,8 +133,12 @@ impl Entry {
     }
 
     /// Its Kind column: "Downloading, 31%" for a download, "Broken Link"
-    /// for a link whose target is gone.
+    /// for a link whose target is gone, "Link to /etc" for one leading out
+    /// of what the view may show.
     pub fn kind_text(&self) -> String {
+        if let Some(to) = &self.leads_out {
+            return olo_kit::tr!("Link to {}", to);
+        }
         if self.broken {
             return olo_kit::tr!("Broken Link").into();
         }
@@ -319,16 +328,17 @@ pub fn cannot_open_text(unopened: &[Unopened]) -> Option<String> {
 }
 
 pub use olo_kit_base::files::{Kind, format_size, format_time, kind_for};
-pub use olo_kit_base::tracker::{REX_SCHEME, RexPath};
+pub use olo_kit_base::tracker::{ARMADA_SCHEME, REX_SCHEME, RemoteScheme, RexPath};
 
-/// Whether `path` addresses a remote Rex host (`rex://HOST/PATH`).
+/// Whether `path` addresses a remote host: a Rex host's (`rex://HOST/PATH`),
+/// or an Olo Agent Armada host's home (`armada://HOST/~/PATH`).
 pub fn is_remote(path: &Path) -> bool {
-    RexPath::is_rex(path)
+    RexPath::is_remote_path(path)
 }
 
-/// Parse `path` as a `RexPath`, if it is one.
+/// Parse `path` as a `RexPath` (of either scheme), if it is one.
 pub fn rex_path(path: &Path) -> Option<RexPath> {
-    RexPath::from_path(path)
+    RexPath::from_remote_path(path)
 }
 
 /// Parent directory of a local or `rex://` path.
@@ -467,6 +477,7 @@ fn entry_checked(path: &Path) -> std::io::Result<Option<Entry>> {
         kind: kind_for(downloading.as_ref().map_or(path, |(done, _)| done.as_path()), is_dir, mode),
         app_icon: if is_dir || broken { None } else { app_icon(path, is_link) },
         downloading: downloading.map(|(_, total)| total),
+        leads_out: None,
         shown: Shown::default(),
     }))
 }
@@ -552,6 +563,7 @@ pub fn list_counting(dir: &Path, hidden: bool, count: &std::sync::atomic::Atomic
                 kind: Kind::Folder,
                 app_icon: Some("network"),
                 downloading: None,
+                leads_out: None,
                 shown: Shown::default(),
             })
             .collect();
@@ -883,8 +895,11 @@ pub fn open(entry: &Entry) {
 /// stack of alerts: review, 2026-11-28), and the rest opened.
 pub fn open_files(entries: &[Entry], from: Option<OpenedFrom>) {
     let (local, remote): (Vec<&Entry>, Vec<&Entry>) = entries.iter().partition(|e| !is_remote(&e.path));
+    // (A link to a folder on a host is listed as the folder it leads to: gone into as one,
+    // not read as a file there.)
+    let folders = from.as_ref().map_or(0, |f| f.folders) + remote.iter().filter(|e| e.is_dir).count();
     for e in remote {
-        open_now(e);
+        open_one(e, from.as_ref(), folders);
     }
     if local.is_empty() {
         return;
@@ -899,17 +914,23 @@ pub fn open_files(entries: &[Entry], from: Option<OpenedFrom>) {
         // one: review, 2026-11-28).
         let folders = from.as_ref().map_or(0, |f| f.folders) + fine.iter().filter(|e| e.is_dir).count();
         for e in &fine {
-            match (&from, e.is_dir) {
-                (_, false) => open_now(e),
-                (Some(f), true) if folders == 1 => crate::ask(crate::FolderAsk::GoIn { win: f.win, path: e.path.clone() }),
-                (Some(f), true) => crate::ask(crate::FolderAsk::Open { path: e.path.clone(), from: Some(f.path.clone()) }),
-                (None, true) => crate::ask(crate::FolderAsk::Open { path: e.path.clone(), from: None }),
-            }
+            open_one(e, from.as_ref(), folders);
         }
         if let Some(why) = cannot_open_text(&unopened) {
             cannot_open(why);
         }
     });
+}
+
+/// Opens `e`, one of `folders` folders opened together from `from`: a file by its app, a
+/// lone folder in the window it was opened from, several each in a window.
+fn open_one(e: &Entry, from: Option<&OpenedFrom>, folders: usize) {
+    match (from, e.is_dir) {
+        (_, false) => open_now(e),
+        (Some(f), true) if folders == 1 => crate::ask(crate::FolderAsk::GoIn { win: f.win, path: e.path.clone() }),
+        (Some(f), true) => crate::ask(crate::FolderAsk::Open { path: e.path.clone(), from: Some(f.path.clone()) }),
+        (None, true) => crate::ask(crate::FolderAsk::Open { path: e.path.clone(), from: None }),
+    }
 }
 
 /// The folder window a selection was opened in (`open_files`): its id
@@ -1116,6 +1137,7 @@ pub(crate) mod tests {
             kind: Kind::Text,
             app_icon: None,
             downloading: None,
+            leads_out: None,
             shown: Shown::default(),
         };
         let fresh = e.clone();

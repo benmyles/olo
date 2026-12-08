@@ -762,7 +762,7 @@ impl ArmadaApp {
                 self.board_pane.fleet.hover = None;
                 match spot {
                     Spot::Agent(handle) => {
-                        self.selected_agent = Some(handle);
+                        self.choose_agent(handle);
                         self.keep_agent_row();
                         self.sync_terminal_for_selected(cx);
                         self.message(Msg::SelectTab(MainTab::Agent.index()), cx);

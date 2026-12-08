@@ -17,11 +17,34 @@ pub const LABEL: &str = "Open in Tracker";
 pub const COMMAND: &str = "open-in-tracker";
 /// URI prefix for a path on a Rex host.
 pub const REX_SCHEME: &str = "rex://";
+/// URI prefix for a path in the home of an Olo Agent Armada host, as its file manager in
+/// the Armada app shows one (`armada://HOST/~/PATH`): reached through that app alone.
+pub const ARMADA_SCHEME: &str = "armada://";
+
+/// Whose a remote path is: Olo Rex's hosts (`rex://`), or Olo Agent Armada's
+/// (`armada://`, a host's home, in the Armada app).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RemoteScheme {
+    #[default]
+    Rex,
+    Armada,
+}
+
+impl RemoteScheme {
+    /// Its URI prefix.
+    pub fn prefix(self) -> &'static str {
+        match self {
+            RemoteScheme::Rex => REX_SCHEME,
+            RemoteScheme::Armada => ARMADA_SCHEME,
+        }
+    }
+}
 /// Reserved host name addressing files on this Olo desktop (`rex://local/…`).
 pub const LOCAL_HOST: &str = "local";
 
 /// A canonical path on a Rex host (`rex://HOST/PATH`), or on this desktop
-/// when `host` is [`LOCAL_HOST`] (`rex://local/PATH`).
+/// when `host` is [`LOCAL_HOST`] (`rex://local/PATH`); or, its `scheme` said so,
+/// in an Olo Agent Armada host's home (`armada://HOST/~/PATH`).
 ///
 /// `host` is the host's label (or id) as Rex knows it; `path` is either `"~"` /
 /// `"~/..."` (resolved against the host account's `$HOME`) or an absolute path
@@ -30,6 +53,8 @@ pub const LOCAL_HOST: &str = "local";
 pub struct RexPath {
     pub host: String,
     pub path: String,
+    /// Rex's (all but the Armada app's file manager's).
+    pub scheme: RemoteScheme,
 }
 
 impl RexPath {
@@ -37,7 +62,16 @@ impl RexPath {
     /// `rex://HOST/~/sub` (keeps `~/sub`), percent-encoded host labels, and
     /// percent-encoded path characters (e.g. `%20` for spaces).
     pub fn parse(raw: &str) -> Option<Self> {
-        let rest = raw.trim().strip_prefix(REX_SCHEME)?;
+        Self::parse_with(raw, RemoteScheme::Rex)
+    }
+
+    /// [`RexPath::parse`] of either scheme: a `rex://` URI, or an `armada://` one.
+    pub fn parse_remote(raw: &str) -> Option<Self> {
+        Self::parse_with(raw, RemoteScheme::Rex).or_else(|| Self::parse_with(raw, RemoteScheme::Armada))
+    }
+
+    fn parse_with(raw: &str, scheme: RemoteScheme) -> Option<Self> {
+        let rest = raw.trim().strip_prefix(scheme.prefix())?;
         if rest.is_empty() {
             return None;
         }
@@ -51,7 +85,7 @@ impl RexPath {
         }
         let decoded_tail = percent_decode(tail);
         let path = normalize_remote_path(&decoded_tail);
-        Some(Self { host, path })
+        Some(Self { host, path, scheme })
     }
 
     /// Construct a `rex://local/…` URI for an absolute local path on this desktop.
@@ -61,7 +95,7 @@ impl RexPath {
 
     /// True if this URI refers to this local desktop (`rex://local/…`).
     pub fn is_local(&self) -> bool {
-        self.host.eq_ignore_ascii_case(LOCAL_HOST)
+        self.scheme == RemoteScheme::Rex && self.host.eq_ignore_ascii_case(LOCAL_HOST)
     }
 
     /// Resolve a `rex://local/…` URI to its local filesystem path on this desktop.
@@ -89,6 +123,22 @@ impl RexPath {
         p.to_str().is_some_and(|s| s.starts_with(REX_SCHEME))
     }
 
+    /// [`RexPath::from_path`] of either scheme ([`RexPath::parse_remote`]).
+    pub fn from_remote_path(p: &Path) -> Option<Self> {
+        p.to_str().and_then(Self::parse_remote)
+    }
+
+    /// True if `p` is a remote URI of either scheme (`rex://`, `armada://`).
+    pub fn is_remote_path(p: &Path) -> bool {
+        p.to_str().is_some_and(|s| s.starts_with(REX_SCHEME) || s.starts_with(ARMADA_SCHEME))
+    }
+
+    /// The same path, of `scheme`.
+    pub fn with_scheme(mut self, scheme: RemoteScheme) -> Self {
+        self.scheme = scheme;
+        self
+    }
+
     /// Construct a `RexPath` from a host label and a path on that host.
     /// Every path keeps its exact characters, absolute, home-relative
     /// (`~/notes `) or relative alike: a folder's name can end in a space
@@ -106,7 +156,7 @@ impl RexPath {
         } else {
             normalize_remote_path(&format!("/~/{raw}"))
         };
-        Self { host: host.into(), path: norm }
+        Self { host: host.into(), path: norm, scheme: RemoteScheme::Rex }
     }
 
     /// Format as canonical `rex://HOST/PATH` (percent-encoding spaces and
@@ -114,7 +164,8 @@ impl RexPath {
     pub fn to_uri(&self) -> String {
         let host = percent_encode_host(&self.host);
         let path = percent_encode_path(&self.path);
-        if path.starts_with('/') { format!("{REX_SCHEME}{host}{path}") } else { format!("{REX_SCHEME}{host}/{path}") }
+        let scheme = self.scheme.prefix();
+        if path.starts_with('/') { format!("{scheme}{host}{path}") } else { format!("{scheme}{host}/{path}") }
     }
 
     /// Store in a `PathBuf` (used throughout Tracker's windows, history and
@@ -131,8 +182,8 @@ impl RexPath {
         }
         let trimmed = self.path.trim_end_matches('/');
         match trimmed.rfind('/') {
-            Some(0) => Some(Self { host: self.host.clone(), path: "/".into() }),
-            Some(i) => Some(Self { host: self.host.clone(), path: trimmed[..i].to_owned() }),
+            Some(0) => Some(Self { host: self.host.clone(), path: "/".into(), scheme: self.scheme }),
+            Some(i) => Some(Self { host: self.host.clone(), path: trimmed[..i].to_owned(), scheme: self.scheme }),
             None => None,
         }
     }
@@ -150,7 +201,7 @@ impl RexPath {
         } else {
             format!("/{}/{child}", self.path.trim_end_matches('/'))
         };
-        Self { host: self.host.clone(), path: normalize_remote_path(&combined) }
+        Self { host: self.host.clone(), path: normalize_remote_path(&combined), scheme: self.scheme }
     }
 
     /// Leaf name (`"/"` at root, `"~"` at home).

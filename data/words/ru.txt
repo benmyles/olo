@@ -2884,6 +2884,9 @@ Close All
 Close All from {}
 Закрыть все из {}
 
+Close File Manager
+Закрыть файловый менеджер
+
 Close Group
 Закрыть группу
 
@@ -3081,6 +3084,9 @@ Connect automatically when you put them in near this computer
 
 Connect to a host before making a project.
 Подключитесь к хосту, прежде чем создавать проект.
+
+Connect to this host to see its files.
+Подключитесь к этому хосту, чтобы увидеть его файлы.
 
 Connect when Olo Rex Client starts
 Подключаться при запуске Olo Rex Client
@@ -4465,6 +4471,9 @@ Edit Account…
 Edit Event…
 Изменить событие…
 
+Edit Location
+Изменить адрес
+
 Edit Message
 Изменить сообщение
 
@@ -4999,6 +5008,9 @@ Fifth folder
 File
 Файл
 
+File manager: {}, {}
+Файловый менеджер: {}, {}
+
 File system:
 Файловая система:
 
@@ -5010,6 +5022,9 @@ Files
 
 Files are being uploaded: wait for them, or stop them, before pasting more.
 Идёт отправка файлов: дождитесь её окончания или остановите её, прежде чем вставлять ещё.
+
+Files on a host aren’t changed from here yet.
+Файлы на хосте пока не изменяются отсюда.
 
 Files to send with your message: each is put in the agent’s own folder, and the message tells it where.
 Файлы для отправки с сообщением: каждый кладётся в собственную папку агента, а сообщение говорит ему, где он.
@@ -6388,6 +6403,9 @@ It is deleted from the host for everyone who uses it; what you saved on this com
 It isn't a WireGuard configuration: {}.
 Это не конфигурация WireGuard: {}.
 
+It isn’t there any more.
+Этого больше нет.
+
 It lasts until it's turned off, the link goes away or the computer restarts. Changing it asks for an administrator's password once while this window is open.
 Действует до отключения, разрыва связи или перезапуска компьютера. Пока окно открыто, для изменения пароль администратора потребуется только один раз.
 
@@ -7173,6 +7191,9 @@ Line:
 
 Link
 Ссылка
+
+Link to {}
+Ссылка на {}
 
 Link-Local Only
 Только для локальной сети
@@ -8218,6 +8239,9 @@ New Conversation
 New Event…
 Создать событие…
 
+New File Manager
+Новый файловый менеджер
+
 New Floating Terminal
 Новый плавающий терминал
 
@@ -8775,6 +8799,9 @@ Norwegian
 
 Not Answered
 Без ответа
+
+Not Connected
+Не подключено
 
 Not Done
 Не выполнено
@@ -9645,6 +9672,9 @@ Only when connected to Ethernet
 
 Only when the computer is idle
 Только во время простоя
+
+Only your home on this host can be shown here.
+Здесь можно показать только вашу домашнюю папку на этом хосте.
 
 Onto:
 Назначение:
@@ -11625,6 +11655,9 @@ Runs again:
 
 Runs on
 Выполняется на
+
+Runs set-up again for this host: its daemon is updated in place and its agents keep running.
+Заново настраивает этот хост: его демон обновляется на месте, а агенты продолжают работать.
 
 Russian
 Русский
@@ -13678,6 +13711,9 @@ The command runs once, in the new clone. Leave it empty for none.
 The computer couldn't be restarted: {}
 Не удалось перезапустить компьютер: {}
 
+The connection to this host ended.
+Соединение с этим хостом прервано.
+
 The copy is whole. What stayed is in “{}”.
 Копия полная. То, что осталось, находится в «{}».
 
@@ -13752,6 +13788,9 @@ The host didn’t say what it has.
 
 The host reads its history once after an update, to list it here: {}% read.
 Хост один раз после обновления читает свою историю, чтобы показать её здесь: прочитано {}%.
+
+The host said nothing for {} seconds.
+Хост не отвечал {} с.
 
 The host’s answer wasn’t understood.
 Ответ хоста не удалось понять.
@@ -14344,6 +14383,9 @@ This holds {}, which doesn’t show: it isn’t offered to copy.
 This holds {}, which don’t show: it isn’t offered to copy.
 Здесь есть {}, которые не видны: копировать не предлагается.
 
+This host isn’t connected.
+Этот хост не подключён.
+
 This host isn’t reached over SSH.
 Этот узел подключён не по SSH.
 
@@ -14353,11 +14395,17 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 Этот хост умеет экспортировать только непрерывный диапазон действий. Выберите соседние действия или обновите Olo на хосте, чтобы экспортировать отфильтрованную часть.
 
+This host’s Olo Agent Armada is older
+Olo Agent Armada на этом хосте устарел
+
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 Olo Agent Armada на этом хосте старее: показаны только файлы. Чтобы обновить его, выберите {}.
 
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
 Olo Agent Armada на этом хосте старее: чтобы отправлять файлы с сообщением, обновите его через {}.
+
+This host’s Olo Agent Armada is older: update it to see its files.
+Olo Agent Armada на этом хосте устарел: обновите его, чтобы увидеть файлы.
 
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 Olo Agent Armada на этом хосте старее: обновите его через {}, чтобы устанавливать навыки отсюда.
@@ -15232,6 +15280,9 @@ Update hands over to the new one: nothing it’s answering is cut.
 Update installs it, with Rex’s installer.
 Обновление установит её через установщик Rex.
 
+Update it to see its files.
+Обновите его, чтобы увидеть файлы.
+
 Update the power service in Olo Doctor to use these policies.
 Для этих политик обновите службу питания через Olo Doctor.
 
@@ -15246,6 +15297,9 @@ Updates
 
 Updates are downloaded and wait for the computer to restart: they’re installed then.
 Обновления загружаются заранее и устанавливаются при перезапуске компьютера.
+
+Update…
+Обновить…
 
 Updating…
 Обновление…
@@ -16440,6 +16494,9 @@ a kernel thread
 
 a minute ago
 минуту назад
+
+a program on a host isn’t run from here
+программа на хосте отсюда не запускается
 
 a secure connection failed ({})
 не удалось установить защищённое соединение ({})
@@ -18580,6 +18637,9 @@ other: {n} уже были там.
 {} isn’t at its prompt yet: this is given to it there.
 {} ещё не у своей подсказки ввода: это будет передано ему там.
 
+{} isn’t connected
+{} не подключён
+
 {} isn’t given it again after this.
 После этого {} его больше не получит.
 
@@ -19446,6 +19506,9 @@ other: В этом окне работают «{}» и ещё {n} програм
 
 “{}” is under a passphrase.
 «{}» защищён парольной фразой.
+
+“{}” is {}: more than this computer has room for ({} free).
+«{}» занимает {}: больше, чем есть места на этом компьютере (свободно {}).
 
 “{}” isn't a domain.
 «{}» — недопустимое доменное имя.

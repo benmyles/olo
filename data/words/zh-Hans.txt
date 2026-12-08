@@ -2830,6 +2830,9 @@ Close All
 Close All from {}
 关闭 {} 的所有窗口
 
+Close File Manager
+关闭文件管理器
+
 Close Group
 关闭组
 
@@ -3027,6 +3030,9 @@ Connect automatically when you put them in near this computer
 
 Connect to a host before making a project.
 请先连接主机，再创建项目。
+
+Connect to this host to see its files.
+连接到此主机以查看其文件。
 
 Connect when Olo Rex Client starts
 Olo Rex Client 启动时自动连接
@@ -4396,6 +4402,9 @@ Edit Account…
 Edit Event…
 编辑日程…
 
+Edit Location
+编辑位置
+
 Edit Message
 编辑消息
 
@@ -4909,6 +4918,9 @@ Fifth folder
 File
 文件
 
+File manager: {}, {}
+文件管理器：{}，{}
+
 File system:
 文件系统：
 
@@ -4920,6 +4932,9 @@ Files
 
 Files are being uploaded: wait for them, or stop them, before pasting more.
 正在上传文件：请等待完成或停止上传后再粘贴更多。
+
+Files on a host aren’t changed from here yet.
+暂时还不能从这里更改主机上的文件。
 
 Files to send with your message: each is put in the agent’s own folder, and the message tells it where.
 随消息发送的文件：每个文件都会放进智能体自己的文件夹，消息会告诉它位置。
@@ -6289,6 +6304,9 @@ It is deleted from the host for everyone who uses it; what you saved on this com
 It isn't a WireGuard configuration: {}.
 这不是 WireGuard 配置：{}。
 
+It isn’t there any more.
+它已不在那里。
+
 It lasts until it's turned off, the link goes away or the computer restarts. Changing it asks for an administrator's password once while this window is open.
 设置在关闭、连接断开或电脑重启前有效。在此窗口打开期间，只需输入一次管理员密码即可更改。
 
@@ -7068,6 +7086,9 @@ Line:
 
 Link
 链接
+
+Link to {}
+指向 {} 的链接
 
 Link-Local Only
 仅本地链路
@@ -8113,6 +8134,9 @@ New Conversation
 New Event…
 新建日程…
 
+New File Manager
+新建文件管理器
+
 New Floating Terminal
 新建浮动终端
 
@@ -8670,6 +8694,9 @@ Norwegian
 
 Not Answered
 未应答
+
+Not Connected
+未连接
 
 Not Done
 未完成
@@ -9540,6 +9567,9 @@ Only when connected to Ethernet
 
 Only when the computer is idle
 仅在电脑空闲时
+
+Only your home on this host can be shown here.
+这里只能显示你在此主机上的主文件夹。
 
 Onto:
 目标位置：
@@ -11508,6 +11538,9 @@ Runs again:
 
 Runs on
 运行设备
+
+Runs set-up again for this host: its daemon is updated in place and its agents keep running.
+重新设置此主机：其守护进程就地更新，其智能体继续运行。
 
 Russian
 俄语
@@ -13546,6 +13579,9 @@ The command runs once, in the new clone. Leave it empty for none.
 The computer couldn't be restarted: {}
 无法重启电脑：{}
 
+The connection to this host ended.
+与此主机的连接已结束。
+
 The copy is whole. What stayed is in “{}”.
 副本是完整的。留下的内容在“{}”中。
 
@@ -13620,6 +13656,9 @@ The host didn’t say what it has.
 
 The host reads its history once after an update, to list it here: {}% read.
 主机在更新后会读取一次其历史记录，以便在此列出：已读取 {}%。
+
+The host said nothing for {} seconds.
+主机已 {} 秒没有响应。
 
 The host’s answer wasn’t understood.
 无法理解主机的应答。
@@ -14212,6 +14251,9 @@ This holds {}, which doesn’t show: it isn’t offered to copy.
 This holds {}, which don’t show: it isn’t offered to copy.
 其中含有不可见的 {}：不提供复制。
 
+This host isn’t connected.
+此主机未连接。
+
 This host isn’t reached over SSH.
 此主机未通过 SSH 连接。
 
@@ -14221,11 +14263,17 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 此主机只能导出连续范围的操作。请选择相邻的操作，或更新主机上的 Olo 以导出筛选后的部分。
 
+This host’s Olo Agent Armada is older
+此主机的 Olo Agent Armada 版本较旧
+
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 此主机上的 Olo Agent Armada 版本较旧：只显示文件。要更新它，请选择 {}。
 
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
 此主机上的 Olo Agent Armada 版本较旧：要随消息发送文件，请用 {} 更新它。
+
+This host’s Olo Agent Armada is older: update it to see its files.
+此主机的 Olo Agent Armada 版本较旧：更新它以查看其文件。
 
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 此主机上的 Olo Agent Armada 版本较旧：请用 {} 更新它，即可从这里安装技能。
@@ -15100,6 +15148,9 @@ Update hands over to the new one: nothing it’s answering is cut.
 Update installs it, with Rex’s installer.
 更新将通过 Rex 安装程序进行安装。
 
+Update it to see its files.
+更新它以查看其文件。
+
 Update the power service in Olo Doctor to use these policies.
 请在 Olo Doctor 中更新电源服务以使用这些策略。
 
@@ -15114,6 +15165,9 @@ Updates
 
 Updates are downloaded and wait for the computer to restart: they’re installed then.
 更新会先下载，等电脑重启时安装。
+
+Update…
+更新…
 
 Updating…
 正在更新…
@@ -16308,6 +16362,9 @@ a kernel thread
 
 a minute ago
 一分钟前
+
+a program on a host isn’t run from here
+主机上的程序不会从这里运行
 
 a secure connection failed ({})
 安全连接失败（{}）
@@ -18130,6 +18187,9 @@ other: {n} 个已在那里。
 {} isn’t at its prompt yet: this is given to it there.
 {} 尚未到达其提示符：将在那里交给它。
 
+{} isn’t connected
+{} 未连接
+
 {} isn’t given it again after this.
 此后不会再提供给 {}。
 
@@ -18990,6 +19050,9 @@ other: “{}”和另外 {n} 个程序仍在此窗口中运行。仍要关闭吗
 
 “{}” is under a passphrase.
 “{}”受口令保护。
+
+“{}” is {}: more than this computer has room for ({} free).
+“{}”大小为 {}，超出了这台电脑的可用空间（可用 {}）。
 
 “{}” isn't a domain.
 “{}”不是域名。

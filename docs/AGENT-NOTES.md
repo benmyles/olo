@@ -1135,6 +1135,42 @@ the same day:
   windows say words is added there, or `words gather` never sees a new
   one of its words.
 
+### The compiler panics writing olo-kit's metadata in a tree moved between commits (2026-12-08)
+
+In a run tree checked out at one commit and then another (the lead's, for
+ARMADA-HOST-10 stage 1's landing), every build stopped in olo-kit with
+"the compiler unexpectedly panicked", at
+`rustc_metadata::rmeta::encoder::encode_metadata` ("no entry found for
+key"; rustc 1.102.0-nightly 5f4effd57 2026-11-13), three times in a row.
+It was the crate's kept incremental state, made for the other commit's
+sources, not the change: removing `target/debug/incremental/olo_kit-*`
+(that crate's only, in that tree's target) ended it, and the build went
+through. Building again was never the fix; the reports are in
+`/var/tmp/olo-armada-lead/ice/`. Meet it again in another crate: remove
+that crate's `incremental/NAME-*` the same way, and say where it was.
+Met again 2026-12-09 in olo-armada-core (builder-7's tree, its dev build
+after a rebase onto ARMADA-HOST-12, with a test build of the same tree
+between): its 19 incremental folders removed, the build went through.
+
+### What a window says of itself, read in a test (2026-12-08)
+
+Found writing the Armada file manager's tests (ARMADA-HOST-10 stage 2),
+each costing a run of the build:
+- A list row's agent name is all of its columns, apart by two spaces
+  ("README.md  12 bytes  Dec 6, 2025, 5:46 AM  Text"), not the item's
+  name: find an item by a name that is it or begins with it and two
+  spaces.
+- A `ToolBar`'s own node ("Toolbar", its name) is drawn by its ground,
+  beside its tools: a tool's `parent` is never the toolbar. Find its
+  tools by where they are (their middles inside its bounds).
+- `jato clippy -p A … -- -D warnings` denies every crate the build
+  compiles, the workspace's others' build scripts too
+  (olo-interface's `single_element_loop`): run it without, and read
+  the warnings of the files you changed.
+- Where a wait for a window's words gives up, print what it does show
+  (`olo_kit::lint::nodes`, role and name): the first such failure here
+  said in one line what two guesses had not.
+
 ### `libc` lacks a syscall's number on one target, and a build that is allowed to fail says so only in a warning (2026-12-01)
 
 The Token Pool app carries `olo-pool-host` built for x86_64 and aarch64

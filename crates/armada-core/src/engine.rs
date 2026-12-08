@@ -28,6 +28,8 @@ pub mod activity;
 pub mod files;
 #[path = "follow.rs"]
 mod follow;
+#[path = "home_files.rs"]
+pub mod home_files;
 #[path = "hooks.rs"]
 pub mod hooks;
 #[path = "deliver.rs"]
@@ -5547,6 +5549,7 @@ impl ArmadaEngine {
             cut_off,
             presence_channel: true,
             pins: olo_armada_proto::PINS_LEVEL,
+            home_files: true,
         }
     }
 

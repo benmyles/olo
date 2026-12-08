@@ -293,6 +293,7 @@ mod tests {
                     presence_channel: false,
                     projects: false,
                     pins: 0,
+                    home_files: false,
                 };
                 let reply = RpcReply::ok(env.id, ResponseData::DaemonStatus(status));
                 // (Told before it is answered: `oa` goes on once it is.)

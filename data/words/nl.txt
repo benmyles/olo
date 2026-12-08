@@ -2848,6 +2848,9 @@ Alles sluiten
 Close All from {}
 Alles van {} sluiten
 
+Close File Manager
+Bestandsbeheer sluiten
+
 Close Group
 Groep sluiten
 
@@ -3045,6 +3048,9 @@ Verbinden bij indoen in de buurt van deze computer
 
 Connect to a host before making a project.
 Maak verbinding met een host voordat u een project maakt.
+
+Connect to this host to see its files.
+Maak verbinding met deze host om de bestanden te zien.
 
 Connect when Olo Rex Client starts
 Verbinden wanneer Olo Rex Client start
@@ -4419,6 +4425,9 @@ Account bewerken…
 Edit Event…
 Afspraak bewerken…
 
+Edit Location
+Locatie bewerken
+
 Edit Message
 Bericht bewerken
 
@@ -4939,6 +4948,9 @@ Vijfde map
 File
 Bestand
 
+File manager: {}, {}
+Bestandsbeheer: {}, {}
+
 File system:
 Bestandssysteem:
 
@@ -4950,6 +4962,9 @@ Bestanden
 
 Files are being uploaded: wait for them, or stop them, before pasting more.
 Er worden bestanden geüpload: wacht tot ze klaar zijn, of stop ze, voordat je meer plakt.
+
+Files on a host aren’t changed from here yet.
+Bestanden op een host worden hier nog niet gewijzigd.
 
 Files to send with your message: each is put in the agent’s own folder, and the message tells it where.
 Bestanden om met uw bericht mee te sturen: elk komt in de eigen map van de agent, en het bericht zegt waar.
@@ -6322,6 +6337,9 @@ Het wordt van de host verwijderd voor iedereen die hem gebruikt; wat u op deze c
 It isn't a WireGuard configuration: {}.
 Dit is geen WireGuard-configuratie: {}.
 
+It isn’t there any more.
+Het is er niet meer.
+
 It lasts until it's turned off, the link goes away or the computer restarts. Changing it asks for an administrator's password once while this window is open.
 Dit geldt totdat u de optie uitzet, de verbinding wegvalt of de computer herstart. Zolang dit venster open is, wordt bij wijzigen één keer om een beheerderswachtwoord gevraagd.
 
@@ -7103,6 +7121,9 @@ Regel:
 
 Link
 Koppeling
+
+Link to {}
+Koppeling naar {}
 
 Link-Local Only
 Alleen link-local
@@ -8148,6 +8169,9 @@ Nieuw gesprek
 New Event…
 Nieuwe afspraak…
 
+New File Manager
+Nieuw bestandsbeheer
+
 New Floating Terminal
 Nieuwe zwevende terminal
 
@@ -8705,6 +8729,9 @@ Noors
 
 Not Answered
 Niet beantwoord
+
+Not Connected
+Niet verbonden
 
 Not Done
 Openstaand
@@ -9575,6 +9602,9 @@ Alleen bij een ethernetverbinding
 
 Only when the computer is idle
 Alleen als de computer inactief is
+
+Only your home on this host can be shown here.
+Hier kan alleen uw thuismap op deze host worden getoond.
 
 Onto:
 Naar:
@@ -11547,6 +11577,9 @@ Wordt opnieuw uitgevoerd:
 
 Runs on
 Draait op
+
+Runs set-up again for this host: its daemon is updated in place and its agents keep running.
+Stelt deze host opnieuw in: de daemon wordt ter plekke bijgewerkt en de agenten blijven draaien.
 
 Russian
 Russisch
@@ -13590,6 +13623,9 @@ De opdracht wordt eenmaal uitgevoerd in de nieuwe kloon. Laat leeg om niets uit 
 The computer couldn't be restarted: {}
 De computer herstarten is mislukt: {}
 
+The connection to this host ended.
+De verbinding met deze host is beëindigd.
+
 The copy is whole. What stayed is in “{}”.
 De kopie is volledig. Wat achterbleef, staat in ‘{}’.
 
@@ -13664,6 +13700,9 @@ De host heeft niet doorgegeven wat er aanwezig is.
 
 The host reads its history once after an update, to list it here: {}% read.
 De host leest zijn geschiedenis één keer na een update, om die hier te tonen: {}% gelezen.
+
+The host said nothing for {} seconds.
+De host zei {} seconden niets.
 
 The host’s answer wasn’t understood.
 Het antwoord van de host werd niet begrepen.
@@ -14256,6 +14295,9 @@ Dit bevat {}, dat niet zichtbaar is: het wordt niet aangeboden om te kopiëren.
 This holds {}, which don’t show: it isn’t offered to copy.
 Dit bevat {}, die niet zichtbaar zijn: het wordt niet aangeboden om te kopiëren.
 
+This host isn’t connected.
+Deze host is niet verbonden.
+
 This host isn’t reached over SSH.
 Deze host is niet via SSH bereikbaar.
 
@@ -14265,11 +14307,17 @@ Deze host is niet via SSH bereikbaar: de accountstatus kan vanaf hier niet worde
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 Deze host kan alleen een aaneengesloten reeks acties exporteren. Selecteer aangrenzende acties, of werk Olo op de host bij om een gefilterde selectie te exporteren.
 
+This host’s Olo Agent Armada is older
+Olo Agent Armada op deze host is ouder
+
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 De Olo Agent Armada van deze host is ouder: alleen bestanden worden getoond. Kies {} om hem bij te werken.
 
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
 De Olo Agent Armada van deze host is ouder: werk hem bij met {} om bestanden met een bericht te sturen.
+
+This host’s Olo Agent Armada is older: update it to see its files.
+Olo Agent Armada op deze host is ouder: werk het bij om de bestanden te zien.
 
 This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 De Olo Agent Armada van deze host is ouder: werk hem bij met {} om hier skills te installeren.
@@ -15144,6 +15192,9 @@ Bijwerken draagt het werk over aan de nieuwe: niets wat hij beantwoordt wordt af
 Update installs it, with Rex’s installer.
 Bijwerken installeert deze met het installatieprogramma van Rex.
 
+Update it to see its files.
+Werk het bij om de bestanden te zien.
+
 Update the power service in Olo Doctor to use these policies.
 Werk de energiedienst bij in Olo Doctor om deze regels te gebruiken.
 
@@ -15158,6 +15209,9 @@ Updates
 
 Updates are downloaded and wait for the computer to restart: they’re installed then.
 De updates zijn gedownload en worden geïnstalleerd zodra u de computer herstart.
+
+Update…
+Bijwerken…
 
 Updating…
 Bijwerken…
@@ -16352,6 +16406,9 @@ een kernelthread
 
 a minute ago
 een minuut geleden
+
+a program on a host isn’t run from here
+een programma op een host wordt niet vanaf hier gestart
 
 a secure connection failed ({})
 beveiligde verbinding mislukt ({})
@@ -18280,6 +18337,9 @@ Het quotum voor {} is bij alle accounts op
 {} isn’t at its prompt yet: this is given to it there.
 {} is nog niet bij zijn prompt: dit wordt het daar gegeven.
 
+{} isn’t connected
+{} is niet verbonden
+
 {} isn’t given it again after this.
 {} krijgt het hierna niet meer.
 
@@ -19142,6 +19202,9 @@ Verbinding met ‘{}’ is verbroken.
 
 “{}” is under a passphrase.
 ‘{}’ is beveiligd met een wachtzin.
+
+“{}” is {}: more than this computer has room for ({} free).
+‘{}’ is {}: meer dan er op deze computer ruimte is ({} vrij).
 
 “{}” isn't a domain.
 ‘{}’ is geen domein.

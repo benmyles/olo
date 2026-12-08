@@ -572,6 +572,7 @@ impl FolderWin {
     }
 
     fn column_move(&mut self, e: &MouseMoveEvent, cx: &mut Cx<Self>) {
+        let drags = self.drags_out();
         let Some(press) = &mut self.cols.press else { return };
         if e.pressed_button.is_none() {
             return;
@@ -579,7 +580,7 @@ impl FolderWin {
         let (k, at) = (press.col, press.at);
         let moved = (e.position - at).magnitude() >= DRAG_SLOP as f64;
         match press.row {
-            Some(row) if moved && !press.dragging => {
+            Some(row) if moved && !press.dragging && drags => {
                 press.dragging = true;
                 let ask = press.button == MouseButton::Right;
                 if !self.column(k).2.selected.contains(&row) {

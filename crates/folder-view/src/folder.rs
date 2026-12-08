@@ -352,8 +352,41 @@ pub enum FolderMsg {
     Close,
 }
 
+/// A view held in a pane of another app's window (the Armada app's file manager over a
+/// host's home), not a window of its own: no menu bar of its own (its window's carries
+/// what it does), its title and path the window's, and kept within one folder.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InPane {
+    /// The folder it is kept within (`armada://HOST/~`): Home goes there, and an address
+    /// elsewhere is said not to be shown here.
+    pub within: PathBuf,
+    /// `within`'s full path on its host (`/home/sam`): a full path typed inside it is taken
+    /// as from it.
+    pub within_full: String,
+    /// Whether its app changes files there yet (a new folder, a name, a drop, the Trash):
+    /// where not, nothing in the view asks it to.
+    pub changes: bool,
+    /// Its host's name as the person knows it, in the navigator's chip (its address has
+    /// the host's id).
+    pub host: String,
+}
+
+/// What a view held in a pane ([`InPane`]) never asks of its app while it changes nothing.
+const PANE_CHANGES: &[&str] = &[
+    "new-folder", "rename", "duplicate", "link", "undo", "redo", "trash", "remote-delete", "restore", "empty-trash", "cut", "copy", "paste", "paste-into", "older-versions",
+];
+
+/// What only a window of its own on this computer does (its own windows, this computer's
+/// places, Tracker's and Rex's own windows): never asked in a pane.
+const PANE_NEVER: &[&str] = &[
+    "new", "new-window", "open-new-window", "group-windows", "terminal", "terminal-selected", "rex", "rex-selected", "go-desktop", "go-root", "go-trash", "favorite-on", "favorite-off",
+    "find", "quick-look", "info", "navigator",
+];
+
 pub struct FolderWin {
     pub path: PathBuf,
+    /// Held in a pane of another app's window, not a window of its own.
+    pub pane: Option<InPane>,
     /// The folders it showed, the one it was opened from first, and which
     /// it shows now (Go ▸ Back and Forward, the mouse's back and forward
     /// buttons: in this window, as Haiku's Tracker navigates in one).
@@ -573,9 +606,100 @@ impl FolderWin {
             path_edit_gen: 0,
             path_resolver,
             told: None,
+            pane: None,
         };
         w.reload(hidden);
         w
+    }
+
+    /// A view held in a pane of another app's window ([`InPane`]), at `path`.
+    pub fn in_pane(id: u64, path: PathBuf, view: ViewMode, hidden: bool, pane: InPane, cx: &mut Cx<Self>) -> Self {
+        let mut w = Self::new(id, path, view, hidden, cx);
+        w.pane = Some(pane);
+        w
+    }
+
+    /// The name the navigator's chip gives the host of `rex`: a pane's host as its window
+    /// names it.
+    fn host_shown(&self, rex: &fs::RexPath) -> String {
+        self.pane.as_ref().map_or_else(|| rex.host.clone(), |p| p.host.clone())
+    }
+
+    /// What a pane offers in its window's menu of it (Olo Agent Armada's Files menu): each
+    /// item's command `prefix` and the view's own, for the window to hand back to
+    /// [`Self::run`]; what it can't do there now dimmed, the view and Show Hidden Files
+    /// checked as they are.
+    pub fn pane_menu(&self, title: &str, prefix: &str) -> Menu {
+        let c = |command: &str| format!("{prefix}{command}");
+        let has_sel = !self.current().1.selected.is_empty();
+        Menu::new(title.to_owned())
+            .item("Open", c("open"))
+            .key("o")
+            .enabled(has_sel)
+            .item("Open Parent", c("parent"))
+            .key("up")
+            .separator()
+            .item("Back", c("back"))
+            .key("[")
+            .enabled(self.can_go(-1))
+            .item("Forward", c("forward"))
+            .key("]")
+            .enabled(self.can_go(1))
+            .item("Edit Location", c("edit-location"))
+            .shift_key("g")
+            .item("Home", c("go-home"))
+            .separator()
+            .item("Icon View", c("view-icons"))
+            .key("1")
+            .checked(self.view == ViewMode::Icons)
+            .item("Mini Icon View", c("view-mini"))
+            .key("2")
+            .checked(self.view == ViewMode::MiniIcons)
+            .item("List View", c("view-list"))
+            .key("3")
+            .checked(self.view == ViewMode::List)
+            .item("Column View", c("view-columns"))
+            .key("4")
+            .checked(self.view == ViewMode::Columns)
+            .separator()
+            .item("Show Hidden Files", c("hidden"))
+            .checked(self.hidden)
+            .item("Refresh", c("reload"))
+    }
+
+    /// Whether its location is being edited (its Navigator's field takes Edit's commands).
+    pub fn editing_location(&self) -> bool {
+        self.path_edit.is_some()
+    }
+
+    /// Whether it may ask its app to change files.
+    pub fn may_change(&self) -> bool {
+        self.pane.as_ref().is_none_or(|p| p.changes)
+    }
+
+    /// Whether its items are dragged out: not from a pane that changes nothing, whose paths
+    /// (`armada://…`) nothing they'd be dropped on knows. A press on a row that moves draws
+    /// a band there, as it does past the rows.
+    pub(crate) fn drags_out(&self) -> bool {
+        self.may_change()
+    }
+
+    /// `target` (an address typed) as a pane keeps it: a full path inside its folder taken
+    /// as from it; none where it is elsewhere.
+    fn within_pane(&self, target: PathBuf) -> Option<PathBuf> {
+        let Some(pane) = &self.pane else { return Some(target) };
+        let target = match (fs::rex_path(&target), fs::rex_path(&pane.within)) {
+            (Some(t), Some(w)) if t.host == w.host && t.scheme == w.scheme && t.path.starts_with('/') => {
+                let full = pane.within_full.trim_end_matches('/');
+                match t.path.strip_prefix(full) {
+                    Some("") => pane.within.clone(),
+                    Some(rest) if rest.starts_with('/') => fs::join_name(&pane.within, rest.trim_start_matches('/')),
+                    _ => return None,
+                }
+            }
+            _ => target,
+        };
+        fs::starts_with_dir(&target, &pane.within).then_some(target)
     }
 
     /// Opened from `from`'s window: Back goes there.
@@ -813,7 +937,7 @@ impl FolderWin {
         }
         let loc = self.location();
         let (remote_host, initial) = match fs::rex_path(&loc) {
-            Some(rex) => (Some(rex.host), rex.path),
+            Some(rex) => (Some(self.host_shown(&rex)), rex.path),
             None => (None, fs::display_path(&loc)),
         };
         let len = initial.len();
@@ -894,6 +1018,10 @@ impl FolderWin {
         let loc = self.location();
         let Some(target) = resolve_address_input(&raw, &base) else {
             self.set_path_edit_error("That isn’t a valid location.".into(), cx);
+            return;
+        };
+        let Some(target) = self.within_pane(target) else {
+            self.set_path_edit_error(olo_kit::tr!("Only your home on this host can be shown here.").to_owned(), cx);
             return;
         };
         if target == loc && self.error.is_none() {
@@ -1316,11 +1444,36 @@ impl FolderWin {
         vec![file, edit, window, go]
     }
 
+    /// What a pane that changes nothing offers on a right click: opening what is selected,
+    /// on an item; how its folder is shown, on its background.
+    fn pane_context_menu(&self, on_item: bool) -> Menu {
+        if on_item {
+            return Menu::new("").item("Open", "open").enabled(!self.current().1.selected.is_empty());
+        }
+        let menu = Menu::new("")
+            .item("Icon View", "view-icons")
+            .checked(self.view == ViewMode::Icons)
+            .item("Mini Icon View", "view-mini")
+            .checked(self.view == ViewMode::MiniIcons)
+            .item("List View", "view-list")
+            .checked(self.view == ViewMode::List)
+            .item("Column View", "view-columns")
+            .checked(self.view == ViewMode::Columns)
+            .separator()
+            .item("Show Hidden Files", "hidden")
+            .checked(self.hidden);
+        menu.separator().item("Refresh", "reload")
+    }
+
     /// Shows a context menu at `at`: the items' if `on_item`, else the
     /// folder's.
     pub fn context_menu(&self, on_item: bool, at: Point<Pixels>, cx: &mut Cx<Self>) {
         let can_paste = crate::can_paste();
-        let menu = if on_item { self.item_menu(can_paste) } else { self.background_menu(can_paste) };
+        let menu = match (&self.pane, on_item) {
+            (Some(pane), _) if !pane.changes => self.pane_context_menu(on_item),
+            (_, true) => self.item_menu(can_paste),
+            (_, false) => self.background_menu(can_paste),
+        };
         let me = cx.view_ref();
         menu::context_menu(cx, menu, at, move |cmd, cx| {
             let cmd = cmd.to_owned();
@@ -1628,13 +1781,14 @@ impl FolderWin {
     }
 
     fn icon_move(&mut self, e: &MouseMoveEvent, cx: &mut Cx<Self>) {
+        let drags = self.drags_out();
         let Some(press) = &mut self.press else { return };
         if e.pressed_button.is_none() {
             return;
         }
         let moved = (e.position - press.at).magnitude() >= DRAG_SLOP as f64;
         match press.item {
-            Some(i) if moved && !press.dragging => {
+            Some(i) if moved && !press.dragging && drags => {
                 press.dragging = true;
                 let ask = press.button == MouseButton::Right;
                 let at = press.at;
@@ -1950,13 +2104,17 @@ impl FolderWin {
         .on_context(cx.listener(|f: &mut FolderWin, (_, at): &(usize, Point<Pixels>), cx| {
             f.end_path_edit(cx);
             f.context_menu(true, *at, cx);
-        }))
-        .on_drag(cx.listener(|f: &mut FolderWin, row: &usize, cx| {
-            let paths: Vec<PathBuf> = f.list_model.state().selected.iter().filter_map(|&i| f.entries.get(i)).map(|e| e.path.clone()).collect();
-            let Some(e) = f.entries.get(*row).cloned() else { return };
-            let d = items::Drag { paths, icon: items::icon_of(&e), size: items::MINI, hotspot: point(px(items::MINI / 2.0), px(items::MINI / 2.0)), ask: false, name: e.name.clone() };
-            items::start(cx, f.id, d, || FolderMsg::DragOver);
         }));
+        let list = if self.drags_out() {
+            list.on_drag(cx.listener(|f: &mut FolderWin, row: &usize, cx| {
+                let paths: Vec<PathBuf> = f.list_model.state().selected.iter().filter_map(|&i| f.entries.get(i)).map(|e| e.path.clone()).collect();
+                let Some(e) = f.entries.get(*row).cloned() else { return };
+                let d = items::Drag { paths, icon: items::icon_of(&e), size: items::MINI, hotspot: point(px(items::MINI / 2.0), px(items::MINI / 2.0)), ask: false, name: e.name.clone() };
+                items::start(cx, f.id, d, || FolderMsg::DragOver);
+            }))
+        } else {
+            list
+        };
         match field {
             Some((row, field)) => list.over_cell(row, 0, field).into_any_element(),
             None => list.into_any_element(),
@@ -2238,10 +2396,11 @@ impl FolderWin {
                     } else {
                         "Connected"
                     };
-                    format!("{} — {} · Click to edit location", rex.host, status).into()
+                    format!("{} — {} · Click to edit location", self.host_shown(rex), status).into()
                 }
                 None => "Click to edit location".into(),
             };
+            let host_shown = remote.as_ref().map(|rex| self.host_shown(rex)).unwrap_or_default();
             olo_kit::tip::on(
                 canvas(move |g, b| {
                     let p = theme::palette();
@@ -2258,7 +2417,7 @@ impl FolderWin {
                     if let Some(rex) = &remote {
                         let max_prefix_w = (f32::from(cavity.size.width) * 0.40).min(HOST_MAX_W);
                         let max_host_w = (max_prefix_w - (HOST_PAD_L + HOST_DOT_D + HOST_DOT_GAP + HOST_PAD_R)).max(24.0);
-                        let host_fit = style::fit_with(&olo_kit::thread_text_system(), SharedString::from(rex.host.clone()), style::SMALL_SIZE, &font, px(max_host_w));
+                        let host_fit = style::fit_with(&olo_kit::thread_text_system(), SharedString::from(host_shown.clone()), style::SMALL_SIZE, &font, px(max_host_w));
                         let host_w = f32::from(style::text_width(host_fit.clone(), style::SMALL_SIZE, font.clone()));
                         let badge_w = (HOST_PAD_L + HOST_DOT_D + HOST_DOT_GAP + host_w + HOST_PAD_R).min(f32::from(cavity.size.width) - 24.0).max(24.0);
                         let div_x = style::snap_coord(g, cavity.left() + px(badge_w));
@@ -2340,18 +2499,21 @@ impl FolderWin {
         } else if let Some(rp) = &rex
             && is_remote_conn
         {
-            (format!("{} isn’t connected", rp.host), "Connect it in Olo Rex Client to browse its files.".to_owned())
+            // (A host of Olo Agent Armada's is connected in its own window, by name.)
+            let how = if rp.scheme == fs::RemoteScheme::Armada { "Connect to this host to see its files." } else { "Connect it in Olo Rex Client to browse its files." };
+            (format!("{} isn’t connected", self.host_shown(rp)), how.to_owned())
         } else if let Some(rp) = &rex {
-            (format!("Couldn’t open folder on {}", rp.host), err.to_owned())
+            (format!("Couldn’t open folder on {}", self.host_shown(rp)), err.to_owned())
         } else {
             ("Couldn’t open folder".to_owned(), err.to_owned())
         };
         let is_remote = rex.is_some();
+        let remote_icon = if rex.as_ref().is_some_and(|rp| rp.scheme == fs::RemoteScheme::Armada) { "agent-armada" } else { "rex" };
 
         let icon = canvas(move |g, b| {
             let p = theme::palette();
             let icon_rect = style::snap_centred(g, b.center(), 32.0, 32.0);
-            olo_kit::icons::paint(g, icon_rect, if is_remote { "rex" } else { "folder" });
+            olo_kit::icons::paint(g, icon_rect, if is_remote { remote_icon } else { "folder" });
             if is_remote_conn {
                 // Unplugged red badge with crisp white × at bottom-right of the 32pt icon.
                 let badge_c = style::snap_centred(g, point(icon_rect.right() - px(4.0), icon_rect.bottom() - px(4.0)), 12.0, 12.0).center();
@@ -2747,6 +2909,17 @@ impl FolderWin {
                 _ => {}
             }
         }
+        // (A pane asks its app only what it does there: Home is its folder.)
+        if let Some(pane) = &self.pane {
+            if PANE_NEVER.contains(&cmd) || cmd.starts_with("go-place:") || cmd.starts_with("compress") || cmd.starts_with("extract") || (!pane.changes && PANE_CHANGES.contains(&cmd)) {
+                return;
+            }
+            if cmd == "go-home" {
+                let home = pane.within.clone();
+                self.go_to(home, None, cx);
+                return;
+            }
+        }
         let (selected, entries, dir) = (self.selected_paths(), self.selected_entries(), self.current_dir());
         let job = |kind: JobKind, sources: Vec<PathBuf>, id: u64| ask(FolderAsk::Job { kind, sources, dest: None, origin: Some(id) });
         if (cmd.starts_with("compress") || cmd.starts_with("extract")) && crate::archives::command(cmd, selected.clone(), dir.clone(), self.id) {
@@ -2994,6 +3167,8 @@ impl FolderWin {
                 }
             }
             "find" => ask(FolderAsk::Find),
+            // (A pane is closed by the window holding it.)
+            "close" if self.pane.is_some() => ask(FolderAsk::Closed(self.id)),
             "close" => cx.close_window(),
             "quit" => ask(FolderAsk::Quit),
             _ => {}
@@ -3292,6 +3467,7 @@ impl View for FolderWin {
                 }
                 return;
             }
+            FolderMsg::Close if self.pane.is_some() => ask(FolderAsk::Closed(self.id)),
             FolderMsg::Close => return cx.close_window(),
         }
         cx.invalidate();
@@ -3335,10 +3511,13 @@ impl View for FolderWin {
     }
 
     fn takes_drops(&self) -> bool {
-        true
+        self.may_change()
     }
 
     fn drop_over(&mut self, offer: Option<&DropOffer>, at: Point<Pixels>, cx: &mut Cx<Self>) -> Option<DropAccept> {
+        if !self.may_change() {
+            return None;
+        }
         let was = self.dropping;
         let accept = match (offer, self.view) {
             (None, _) => {
@@ -3369,8 +3548,11 @@ impl View for FolderWin {
         if !self.path_said || self.shown_loc != loc {
             self.path_said = true;
             self.shown_loc = loc.clone();
-            olo_kit::agent::set_path(cx, Some(loc.clone()));
-            cx.set_window_title(fs::display_name(&loc));
+            // (In a pane the window's title and path are its window's.)
+            if self.pane.is_none() {
+                olo_kit::agent::set_path(cx, Some(loc.clone()));
+                cx.set_window_title(fs::display_name(&loc));
+            }
         }
         if !crate::show_navigator() && self.path_edit.is_some() {
             self.end_path_edit(cx);
@@ -3395,7 +3577,7 @@ impl View for FolderWin {
         }
         self.poll_while_loading(cx);
         self.tell_app();
-        let bar = MenuBar::of(self, cx, |v, cx| v.menus(cx, crate::can_paste(), &crate::places(), &crate::undo_names()));
+        let bar = self.pane.is_none().then(|| MenuBar::of(self, cx, |v, cx| v.menus(cx, crate::can_paste(), &crate::places(), &crate::undo_names())));
         let nav = crate::show_navigator().then(|| self.navigator_bar(cx));
         let body: Element = match (&self.error, self.view) {
             (Some(err), _) => self.error_view(err, cx),
@@ -3415,7 +3597,7 @@ impl View for FolderWin {
             // The mouse's back and forward buttons.
             .on_mouse_down(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|f: &mut FolderWin, _: &MouseDownEvent, cx| f.go(-1, cx)))
             .on_mouse_down(MouseButton::Navigate(NavigationDirection::Forward), cx.listener(|f: &mut FolderWin, _: &MouseDownEvent, cx| f.go(1, cx)))
-            .child(bar)
+            .children(bar)
             .children(nav)
             .child(div().flex_1().min_h_0().relative().flex().flex_col().on_mouse_down(MouseButton::Left, cx.listener(|f: &mut FolderWin, _: &MouseDownEvent, cx| f.end_path_edit(cx))).child(body))
             .child(self.count_bar(cx))
@@ -3525,7 +3707,7 @@ fn resolve_and_verify(job: &PathResolveJob, cancel: &AtomicBool, wake: &CancelWa
         if !st.exists {
             return (AddressOutcome::MissingRemote { host: st.host, resolved: st.resolved }, empty());
         }
-        let canon = fs::RexPath::new(&st.host, &st.resolved);
+        let canon = fs::RexPath::new(&st.host, &st.resolved).with_scheme(rp.scheme);
         let is_dir = st.entry.as_ref().is_some_and(|e| e.is_dir);
         let (dir_rex, select) = if is_dir {
             (canon, None)
@@ -3551,7 +3733,7 @@ fn resolve_and_verify(job: &PathResolveJob, cancel: &AtomicBool, wake: &CancelWa
             return (AddressOutcome::MissingRemote { host: st.host, resolved: st.resolved }, empty());
         }
         let kinds: std::collections::BTreeSet<String> = listed.entries.iter().map(|e| olo_xdg::open::kind_of(&e.name, e.is_dir)).collect();
-        let dir = fs::RexPath::new(&listed.host, &listed.resolved).to_path_buf();
+        let dir = fs::RexPath::new(&listed.host, &listed.resolved).with_scheme(rp.scheme).to_path_buf();
         let sorted_order = crate::sorts::of(&dir);
         crate::model::sort_entries(&mut listed.entries, sorted_order);
         return (
@@ -3695,8 +3877,8 @@ pub(crate) fn resolve_address_input(raw: &str, current: &Path) -> Option<PathBuf
     if inner.is_empty() || (quoted.is_none() && inner.trim().is_empty()) {
         return None;
     }
-    if inner.starts_with(fs::REX_SCHEME) {
-        let rex = fs::RexPath::parse(inner)?;
+    if inner.starts_with(fs::REX_SCHEME) || inner.starts_with(fs::ARMADA_SCHEME) {
+        let rex = fs::RexPath::parse_remote(inner)?;
         return Some(rex.local_path().unwrap_or_else(|| rex.to_path_buf()));
     }
     if inner.starts_with("file://") {
@@ -3704,7 +3886,7 @@ pub(crate) fn resolve_address_input(raw: &str, current: &Path) -> Option<PathBuf
     }
     if let Some(rex) = fs::rex_path(current) {
         if inner == "~" || inner.starts_with("~/") || inner.starts_with('/') {
-            return Some(fs::RexPath::new(&rex.host, inner).to_path_buf());
+            return Some(fs::RexPath::new(&rex.host, inner).with_scheme(rex.scheme).to_path_buf());
         }
         return Some(rex.join(inner).to_path_buf());
     }
@@ -3873,6 +4055,7 @@ mod tests {
             kind: Kind::Archive,
             app_icon: None,
             downloading: Some(Some(total)),
+            leads_out: None,
             shown: Default::default(),
         };
         for (done, total) in [(3_250_000, 10_485_760), (1023, 1023), (999 << 20, 1023 << 20), (5 << 30, 9 << 30)] {

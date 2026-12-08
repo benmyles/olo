@@ -455,8 +455,22 @@ pub const APP_KEYS: &[AppKey] = &[
     // too: Ctrl+Shift under the Windows keys, where Ctrl alone is the
     // program's in the terminal (Ctrl+W a word gone, Ctrl+R its history).
     k("armada.new-terminal", Some("olo.armada"), "terminal.new", "New Terminal", &["Cmd+T"], &["Ctrl+Shift+T"], &["Alt+T"]),
-    // (Project ▸ New Project…, ARMADA-HOST-12: ⌥⌘N, ⌘N being New File Manager's.)
-    k("armada.new-project", Some("olo.armada"), "project.new", "New Project", &["Alt+Cmd+N"], &["Ctrl+Shift+N"], &["Alt+N"]),
+    // (Project ▸ New Project…, ARMADA-HOST-12: ⌥⌘N, ⌘N being New File Manager's; on Windows'
+    // and BeOS' keys Ctrl+Alt+N and Alt+Cmd+N, as the sidebar's are, Ctrl+Shift+N and Alt+N
+    // being New File Manager's there.)
+    k("armada.new-project", Some("olo.armada"), "project.new", "New Project", &["Alt+Cmd+N"], &["Ctrl+Alt+N"], &["Alt+Cmd+N"]),
+    // (A file manager's: New File Manager, and its Files menu while one is shown, Tracker's
+    // keys, with Ctrl+Shift where Windows' Ctrl alone is the terminal's.)
+    k("armada.new-file-manager", Some("olo.armada"), "files.new", "New File Manager", &["Cmd+N"], &["Ctrl+Shift+N"], &["Alt+N"]),
+    k("armada.files-open", Some("olo.armada"), "files:open", "Open", &["Cmd+O"], &["Ctrl+Shift+O"], &["Alt+O"]),
+    k("armada.files-parent", Some("olo.armada"), "files:parent", "Open Parent", &["Cmd+Up"], &["Alt+Up"], &["Alt+Up"]),
+    k("armada.files-back", Some("olo.armada"), "files:back", "Back", &["Cmd+BracketLeft"], &["Alt+Left"], &["Alt+BracketLeft"]),
+    k("armada.files-forward", Some("olo.armada"), "files:forward", "Forward", &["Cmd+BracketRight"], &["Alt+Right"], &["Alt+BracketRight"]),
+    k("armada.files-edit-location", Some("olo.armada"), "files:edit-location", "Edit Location", &["Shift+Cmd+G"], &["Ctrl+Shift+G"], &["Alt+Shift+G"]),
+    k("armada.files-view-icons", Some("olo.armada"), "files:view-icons", "Icon View", &["Cmd+1"], &["Ctrl+Shift+1"], &["Alt+1"]),
+    k("armada.files-view-mini", Some("olo.armada"), "files:view-mini", "Mini Icon View", &["Cmd+2"], &["Ctrl+Shift+2"], &["Alt+2"]),
+    k("armada.files-view-list", Some("olo.armada"), "files:view-list", "List View", &["Cmd+3"], &["Ctrl+Shift+3"], &["Alt+3"]),
+    k("armada.files-view-columns", Some("olo.armada"), "files:view-columns", "Column View", &["Cmd+4"], &["Ctrl+Shift+4"], &["Alt+4"]),
     k("armada.close", Some("olo.armada"), "close", "Close", &["Cmd+W"], &["Ctrl+Shift+W"], &["Alt+W"]),
     k("armada.quit", Some("olo.armada"), "quit", "Quit", &["Cmd+Q"], &["Ctrl+Shift+Q"], &["Alt+Q"]),
     k("armada.refresh", Some("olo.armada"), "refresh", "Refresh", &["Cmd+R"], &["Ctrl+Shift+R"], &["Alt+R"]),
@@ -597,5 +611,34 @@ mod tests {
         found.sort();
         found.dedup();
         assert_eq!(found, ["terminal.find-again and terminal.find-previous", "terminal.undo and terminal.redo"]);
+    }
+
+    /// One key, one command, on each of the three key sets: no two of an
+    /// app's own commands (nor two of every app's) answer one key, and
+    /// none is a key the desktop takes before an app sees it. (Olo Agent
+    /// Armada's New Project and New File Manager were both Ctrl+Shift+N
+    /// and Alt+N when ARMADA-HOST-12 and HOST-10 met.)
+    #[test]
+    fn one_key_presses_one_command_on_each_key_set() {
+        use crate::shortcuts::{Keys, SHORTCUTS};
+        let parsed = |id: &str, chord: &str| chord.parse::<Keys>().unwrap_or_else(|_| panic!("{id}: {chord} isn't a key"));
+        let mut found = Vec::new();
+        for (set, name) in ["Mac", "Windows", "BeOS"].into_iter().enumerate() {
+            let desktop: Vec<(Keys, &str)> = SHORTCUTS.iter().flat_map(|d| d.keys[set].iter().map(move |c| (parsed(d.id, c), d.id))).collect();
+            let mut seen: Vec<(Option<&str>, Keys, &str)> = Vec::new();
+            for e in APP_KEYS {
+                for chord in e.keys[set] {
+                    let keys = parsed(e.id, chord);
+                    if let Some((_, _, other)) = seen.iter().find(|(app, k, id)| *app == e.app && *k == keys && *id != e.id) {
+                        found.push(format!("{name}: {chord} is {other}'s and {}'s", e.id));
+                    }
+                    if let Some((_, desk)) = desktop.iter().find(|(k, _)| *k == keys) {
+                        found.push(format!("{name}: {chord} is the desktop's {desk}, before {}", e.id));
+                    }
+                    seen.push((e.app, keys, e.id));
+                }
+            }
+        }
+        assert!(found.is_empty(), "{found:#?}");
     }
 }

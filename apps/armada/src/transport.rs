@@ -416,6 +416,25 @@ impl ArmadaConn {
         Ok((stream, reader))
     }
 
+    /// A file manager's stream over the host's home (`olo_armada_proto::folders`): this
+    /// app's end of it, where its asks go and the daemon's lines are read. Let go, it ends
+    /// on the host too, and what it followed there with it.
+    pub fn open_folders(&self) -> Result<std::os::unix::net::UnixStream, String> {
+        use olo_armada_proto::folders::{FOLDERS_HEADER, FolderHeader};
+        let user = match self {
+            #[cfg(unix)]
+            Self::LocalUnix { user, .. } => user,
+            Self::RemoteQuic { user, .. } | Self::RemoteSshStdio { user, .. } => user,
+        };
+        let header = serde_json::to_string(&FolderHeader { user: Some(user.clone()) }).map_err(|e| e.to_string())?;
+        match self {
+            #[cfg(unix)]
+            Self::LocalUnix { sock_path, .. } => local_stream(sock_path, format!("{FOLDERS_HEADER} {header}\n")),
+            Self::RemoteQuic { rt, conn, token, .. } => quic_stream(rt, conn, format!("AUTH {token} {FOLDERS_HEADER}\n{header}\n")),
+            Self::RemoteSshStdio { rt, ssh, user, key_fp, .. } => ssh_stream(rt, ssh, stdio_bridge_cmd("folders", user, key_fp.as_deref()), format!("{header}\n").into_bytes()),
+        }
+    }
+
     /// Start streaming [`ServerPush`] messages to `on_push` on a background thread.
     /// What the host tells of as it happens (a terminal's output, an agent's state) is
     /// passed to `on_push`, on a thread of its own, until the host stops telling: its daemon
@@ -521,6 +540,14 @@ impl PresenceOut {
     /// what comes between, the latest. Never waits.
     pub fn say(&self, place: olo_armada_proto::presence::Place) {
         let _ = self.tx.send(place);
+    }
+
+    /// One whose places go to the receiver given with it: what a test reads the app saying
+    /// on its presence channel.
+    #[cfg(test)]
+    pub fn heard() -> (PresenceOut, std::sync::mpsc::Receiver<olo_armada_proto::presence::Place>) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        (PresenceOut { tx }, rx)
     }
 }
 

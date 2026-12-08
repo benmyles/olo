@@ -1246,6 +1246,8 @@ pub fn serve_refused(stream: UnixStream, why: &str) {
             serde_json::to_string(&olo_armada_proto::job_log::JobLogSaid { job: None, refused: Some(why.to_owned()) }).ok()
         } else if trimmed.starts_with(olo_armada_proto::files::FILES_HEADER) {
             serde_json::to_string(&olo_armada_proto::files::FileAnswer::refused("not_yours", why)).ok()
+        } else if trimmed.starts_with(olo_armada_proto::folders::FOLDERS_HEADER) {
+            serde_json::to_string(&olo_armada_proto::folders::FolderSaid::Refused { id: None, code: "not_yours".into(), words: why.into() }).ok()
         } else if trimmed.starts_with(SCREEN_HEADER) {
             Some(format!("ERR {why}"))
         } else {
@@ -1434,6 +1436,11 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
                 let refused = RpcReply::err(0, "forbidden", "a presence channel is a person’s alone: an agent asks who is here with `oa who`");
                 let _ = serde_json::to_string(&refused).map(|json| out.write_all(format!("{json}\n").as_bytes()));
             }
+            return;
+        }
+        // (A person's file manager over the host's home: `home_files`.)
+        if let Some(header) = trimmed.strip_prefix(olo_armada_proto::folders::FOLDERS_HEADER).and_then(|rest| rest.strip_prefix(' ')) {
+            crate::engine::home_files::serve(engine, header, reader, out, &principal, people);
             return;
         }
         if let Some(writer) = trimmed.strip_prefix(olo_armada_proto::keys::KEYS_HEADER).and_then(|rest| rest.strip_prefix(' ')) {

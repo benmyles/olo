@@ -146,11 +146,11 @@ impl FolderWin {
                 match crate::remote::list(&rex, hidden) {
                     Ok(res) => {
                         counter.fetch_add(res.entries.len() as u64, std::sync::atomic::Ordering::Relaxed);
-                        let canonical = fs::RexPath::new(&res.host, &res.resolved).to_path_buf();
+                        let canonical = fs::RexPath::new(&res.host, &res.resolved).with_scheme(rex.scheme).to_path_buf();
                         (Ok(res.entries), res.free_bytes, Some(crate::remote::HostState::Connected), Some(canonical), false)
                     }
                     Err(e) => {
-                        let st = crate::remote::host_state(&rex.host);
+                        let st = crate::remote::host_state(&rex);
                         (Err(e), None, Some(st), None, false)
                     }
                 }
@@ -439,6 +439,10 @@ impl FolderWin {
     /// Start editing the name of `p` in place.
     pub fn edit_name(&mut self, p: &Path, cx: &mut Cx<Self>) {
         self.select_path(p);
+        // (A name is edited only where its app changes files.)
+        if !self.may_change() {
+            return;
+        }
         let link = self.current().0.iter().any(|e| e.path == p && e.is_link);
         let rename = crate::items::Rename::new(p.to_owned(), link, cx);
         // Return takes the name; typing grows the field.
@@ -638,6 +642,7 @@ mod tests {
             kind: if dir { fs::Kind::Folder } else { fs::Kind::Text },
             app_icon: None,
             downloading: None,
+            leads_out: None,
             shown: Default::default(),
         }
     }

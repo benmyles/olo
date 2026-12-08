@@ -343,6 +343,11 @@ secret: what is sent is kept on the host as it is. If `oa file` is an unknown co
 started before this host's Armada had it (a run keeps the `oa` it started with): ask the person to
 restart you (the agent's Stop, then Start, in the app).
 
+**The person may be watching the host's files** in the app (Armada ▸ New File Manager): it shows
+their home as Tracker shows a folder, and what you write appears there as you write it. It is
+theirs alone: your `oa` can't open it (the daemon refuses an agent's socket the stream); read and
+write files as yourself, with your own tools.
+
 ### Activity: what the people of your tree are told
 The app's Activity tab is one list of what concerns the person: files sent, pins added, changed or
 removed, an approval, a question or a decision (an entry under `decisions_for_owner`) asked of

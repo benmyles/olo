@@ -11,6 +11,8 @@ olo-armada-pty.workspace = true
 olo-agent-screen.workspace = true
 olo-ssh-sign.workspace = true
 olo-sync.workspace = true
+# (A person's file manager follows the host's home: olo-watch, as Tracker does.)
+olo-watch.workspace = true
 base64 = "0.22"
 chacha20poly1305 = "0.11"
 getrandom = "0.3"

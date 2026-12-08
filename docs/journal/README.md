@@ -30,6 +30,24 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: Antigravity out of quota says till when](2026-12-08/223539-armada-antigravity-out-of-quota-says-till-when.png)
 
+### Olo Agent Armada: an older daemon says so where its files would be
+
+*22:13* — ARMADA-HOST-10 stage 2. A host whose daemon is older than file managers says so in the file manager's place, with Update…, rather than waiting on an answer that won't come.
+
+![Olo Agent Armada: an older daemon says so where its files would be](2026-12-08/221357-olo-agent-armada-an-older-daemon-says-so-where-i.png)
+
+### Olo Agent Armada: only a host's home is shown
+
+*22:13* — ARMADA-HOST-10 stage 2. An address outside the host's home (/etc, typed) is refused in words under the list, its field outlined in red; what was shown stays.
+
+![Olo Agent Armada: only a host's home is shown](2026-12-08/221356-olo-agent-armada-only-a-host-s-home-is-shown.png)
+
+### Olo Agent Armada: a host's files, in the app
+
+*22:13* — ARMADA-HOST-10 stage 2. Armada ▸ New File Manager (⌘N), or the third tool at the side list's foot, opens Tracker's folder view over the connected host's home, as a row after the tree's agents. A link inside home is followed; one out of it (System Settings, to /etc) is drawn as a broken link is, its Kind "Link to /etc", and never opened.
+
+![Olo Agent Armada: a host's files, in the app](2026-12-08/221356-olo-agent-armada-a-host-s-files-in-the-app.png)
+
 ### Agent Armada: a waiting start shows no CPU
 
 *21:53* — While a Codex agent's start waits for the shared server to let go of its conversation, its head says when it starts and nothing else: '· 0% CPU' stood beside 'starts at', though nothing of it runs yet (the lead's review of C2).

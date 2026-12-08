@@ -180,6 +180,9 @@ def apps(home):
         # (And on an agent of Antigravity's out of quota, its line on its screen and its
         # row saying till when: its stand-in draws it, tools/dev/armada-lint.)
         ("Armada's Out of Quota", ["olo-armada", "--agent", "b-research"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
+        # (And a file manager over the made-up home, shown in the agent's place, its Files
+        # menu with it: only a file manager shown has that menu, and none is open at start.)
+        ("Armada's File Manager", ["olo-armada", "--open", "files"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
         # (And the Vault's Add, on the made-up tree's project.)
         ("Armada's Vault Add", ["olo-armada", "--open", "vault-add"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
         # (And Launch Lead Agent, Claude Code chosen and Codex, whose line of what its auto mode

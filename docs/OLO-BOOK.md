@@ -861,7 +861,11 @@ whose `ask` takes each `FolderAsk` (open this, run this job, undo) on
 your looper and tells the view what happened, and whose other methods
 say what of yours it shows (thumbnails, marks, extra menu items; each
 none by default); and a `remote::Remote` if it is to show a remote
-host's files. Its file rules (the Trash, a copy's name, progress and
+host's files (one a scheme: `rex://`, `armada://`). Set in a pane of
+your own window (`FolderWin::in_pane`, as the Armada app's file manager
+is), it keeps to the folder you give it, has no menu bar of its own
+(your menu takes its `pane_menu`), and changes nothing unless you say
+it may. Its file rules (the Trash, a copy's name, progress and
 Stop) are `olo-files'`, so a job you run says and does what Tracker's
 would.
 
