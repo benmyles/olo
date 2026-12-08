@@ -6161,6 +6161,16 @@ something nobody here has is in "Blocked", with what it waits for.
     68 are built and tested against the stand-in harness, their
     `READY` saying so in its first lines. A press counts only when the
     daemon's event shows a person's envelope.
+    **P1** (14:28 UTC, beside L1 on the pin, whose words now say what
+    was seen): since D a person's message from the app or `oa send`
+    no longer lets a Claude Code agent go on after auto mode refused
+    it; the same words typed in its terminal do (seen twice:
+    builder-4's run at 13:43 and the lead's at 14:26,
+    `refused-then-a-person`). Recommended: delivery stays as it is,
+    and the refused card and the message bar say where to type
+    (builder-4's next, small); or a person's message to a refused
+    agent typed into its terminal for them, as before D. **Seven open
+    now: L1, P1, C1, F1, H1, R1, G1.**
   - **What Claude Code 2.1.339 does while a `PermissionRequest` hook's
     answer is held** (builder-2's six live runs, 2026-12-08, for
     requests 66 to 68): it shows its ordinary box meanwhile and a
