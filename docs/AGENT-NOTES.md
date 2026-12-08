@@ -5122,6 +5122,37 @@ their host's"):
   ~19k tokens read set it off mid-turn, and again at the next prompt.
   Its `SessionStart` hook says `"source": "compact"` for it as for a
   `/compact`.
+- **Codex's `/new` keeps the conversation it left open** (Codex on its
+  mock, `armada-live`'s `new-follows`, 2026-12-08): after `/new` its run
+  holds both rollouts open, the one left and the one begun, so "the one
+  it holds open" is two. The turn after `/new` writes into the new one,
+  so at its end that one is the one written last (what
+  `held_at_turn_end` goes by).
+- **What Claude Code says of the conversation it is in** (2.1.339,
+  `tools/dev/armada-live`'s `claude-reports`, which tees every hook's
+  report with its process chain, 2026-12-08; ARMADA-HOST-20). Seen: a
+  hook runs as `sh -c COMMAND`, which runs a simple command in its own
+  place, so the hook's parent is `claude` itself (its `exe` under
+  `~/.local/share/claude/versions/`, its first argument
+  `~/.local/bin/claude`). The hook's environment has
+  `CLAUDE_CODE_SESSION_ID` (the report's `session_id`), `CLAUDE_PID`,
+  `CLAUDECODE`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_ENTRYPOINT`
+  and `CLAUDE_PROJECT_DIR`. `SessionStart` carries `cwd`,
+  `hook_event_name`, `model`, `scratchpad_dir`, `session_id`, `source`
+  and `transcript_path`. A conversation begun from another says so on
+  its record's first lines: `{"type":"derived-from","sessions":[{"id":…,
+  "via":"clear"}]}` after `/clear`, `"via":"subprocess"` (with
+  `started`) for a nested `claude -p`, the only two on this host. A
+  subagent's turns are kept under `PROJECT/SESSION/subagents/`. By
+  Claude Code's docs, not seen (the run met the account's weekly limit
+  before `/fork`): `source` is `startup`, `resume`, `clear`, `compact`
+  or `fork`, and `fork` covers `--fork-session`, `/fork` (the session
+  stays where it was, the copy goes to the background), `/branch` (it
+  goes into the branch) and a conversation sent to the background
+  alike; a subagent's or teammate's hook carries `agent_id` and
+  `agent_type`. A test's fake `claude` (`exec -a claude /bin/sh`) has a
+  shell for its `exe`: a nested fake must be another program (the
+  daemon test's is perl), or it is taken for the agent's own.
 - **An Armada test's tree has no lead when its lead is a plain
   program** (`access.rs`'s `tree_owner`: the tree's owner is a harness
   agent, never `--cli command`, so a fixture whose lead is a

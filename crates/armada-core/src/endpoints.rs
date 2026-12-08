@@ -899,8 +899,10 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
         let reply = match serde_json::from_str::<RpcEnvelope>(trimmed) {
             Ok(mut env) => {
                 // (The process asking for a slot, known by its pidfd: its place given back
-                // once it has ended, whether it was waiting or holding.)
-                let asker = matches!(env.request, olo_armada_proto::Request::SlotAcquire { .. }).then(|| peer_pidfd(&out)).flatten();
+                // once it has ended, whether it was waiting or holding. And the process a
+                // hook's report came from: whose it is, its harness's own or another
+                // program's in its run, `follow`.)
+                let asker = matches!(env.request, olo_armada_proto::Request::SlotAcquire { .. } | olo_armada_proto::Request::AgentHook { .. }).then(|| peer_pidfd(&out)).flatten();
                 env.caller = CallerContext { principal: principal.clone(), hello_before: hello.held.clone(), wire: Some(wire), asker, ..env.caller };
                 let said = match env.request {
                     olo_armada_proto::Request::Hello { ref user, .. } => Some(user.handle.clone()),

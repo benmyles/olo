@@ -582,6 +582,22 @@ pub enum Request {
         source_cwd: String,
         target_cwd: Option<String>,
     },
+    /// A person's word that `handle`'s conversation is `conversation_id`, the one its next
+    /// start resumes (None: it starts afresh). Refused to an agent, while it runs, and for
+    /// a conversation that isn't of its harness's in its folder, or is another agent's now.
+    /// The one before is kept in its record's history. ARMADA-HOST-20.
+    SessionUse {
+        tree_id: String,
+        handle: String,
+        #[serde(default)]
+        conversation_id: Option<String>,
+    },
+    /// `handle`'s conversations ([`crate::ConversationInfo`]): the one it resumes, those it
+    /// left, and those its harness's record says were begun from either. A person's to ask.
+    SessionList {
+        tree_id: String,
+        handle: String,
+    },
 
     // --- Messaging, Inbox & Approvals ---
     Send {
@@ -1213,6 +1229,8 @@ pub fn wire_of(line: &str) -> u32 {
 #[serde(tag = "kind", content = "data", rename_all = "snake_case")]
 pub enum ResponseData {
     Ok,
+    /// An agent's conversations (`SessionList`).
+    Conversations(Vec<crate::ConversationInfo>),
     /// What the hook that reported is to print for its harness (Auto Approve's allowance
     /// of the one call asked about), or nothing: the harness then does as it would
     /// without hooks.

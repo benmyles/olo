@@ -26,6 +26,8 @@ mod auto_answer;
 pub mod activity;
 #[path = "files.rs"]
 pub mod files;
+#[path = "follow.rs"]
+mod follow;
 #[path = "hooks.rs"]
 pub mod hooks;
 #[path = "deliver.rs"]
@@ -43,8 +45,8 @@ use crate::agy_auth::AgyAuthManager;
 use crate::conversations::{Finding, Held, Owner, Store};
 use crate::db::{Db, StoredAgent};
 use crate::harness::{
-    backup_conversation, classify_screen, compact_command, extract_last_assistant_message, find_slow_menu_choice, import_session, matches_allow_rule, named_key_bytes,
-    parse_context_usage, probe_conversation, set_effort_command, verify_resume_stage1_loaded, verify_resume_stage2_progressed,
+    backup_conversation, classify_screen, compact_command, extract_last_assistant_message, find_slow_menu_choice, matches_allow_rule, named_key_bytes,
+    parse_context_usage, probe_conversation, set_effort_command, verify_resume_stage1_loaded, verify_resume_wrote,
 };
 use crate::jobs::JobRunner;
 use crate::redact::redact_text;
@@ -220,6 +222,22 @@ struct RunMarks {
     /// a brief): its harness was given them no other way as it started (`harness::RulesArg`).
     /// Due again where what carried them is put back untaken.
     rules_due: bool,
+    /// Its start has saved its record (a run taken up: long since). What its hooks say of
+    /// its conversation before then is kept in `early` and taken as it saves
+    /// ([`ArmadaEngine::start_saved`]): a `SessionStart` taken at once was judged against
+    /// the record of the run before.
+    saved: bool,
+    /// Its harness's `SessionStart`s before its start saved its record, each with whose it
+    /// was ([`follow::Own`]), read as it came.
+    early: Vec<(serde_json::Value, follow::Own)>,
+    /// The conversation its start asked its harness for: the one resumed, or the id a fresh
+    /// one was given (None: a run taken up, or none asked).
+    asked: Option<String>,
+    /// Its harness's first `SessionStart` of the run heard.
+    began_seen: bool,
+    /// A resume its harness went on with under a new id, its record not written yet: the
+    /// conversation asked for, proven or not at its turn's end.
+    proof_due: Option<String>,
 }
 
 impl RunMarks {
@@ -246,6 +264,11 @@ impl RunMarks {
             began_read: false,
             turn_record: None,
             rules_due: false,
+            saved: false,
+            early: Vec::new(),
+            asked: None,
+            began_seen: false,
+            proof_due: None,
         }
     }
 
@@ -257,7 +280,7 @@ impl RunMarks {
         let trust_standing = matches!(&stored.state, AgentState::WaitingApproval(b) if b.tool.as_deref() == Some(crate::harness::TRUST_TOOL));
         let at_start = trust_standing || matches!(&stored.state, AgentState::Starting) || matches!(&stored.state, AgentState::WaitingQuestion(q) if q.dialog.is_some());
         let hooked = delivers_natively(&stored.manifest);
-        RunMarks { trust: trust_standing.then_some(TrustKey::Left), prompt_seen: !at_start, hooked, at_rest: hooked && matches!(stored.state, AgentState::Idle), ..RunMarks::new() }
+        RunMarks { trust: trust_standing.then_some(TrustKey::Left), prompt_seen: !at_start, hooked, at_rest: hooked && matches!(stored.state, AgentState::Idle), saved: true, began_seen: true, ..RunMarks::new() }
     }
 }
 
@@ -400,6 +423,9 @@ pub(crate) enum RunWork {
     /// A restart (`spawn_rolling_restart`) or a tree's restore swapping its account: its
     /// run ended and another started.
     Restart,
+    /// A person choosing the conversation it resumes (`oa session use`, `oa session import`):
+    /// no start of it meanwhile.
+    Choose,
 }
 
 impl RunWork {
@@ -408,6 +434,7 @@ impl RunWork {
             RunWork::Start => "its start",
             RunWork::Stop => "another stop",
             RunWork::Restart => "its restart",
+            RunWork::Choose => "a person's choice of its conversation",
         }
     }
 }
@@ -832,6 +859,17 @@ impl ArmadaEngine {
             now.resources = look.resources.clone();
             now.last_message = look.last_message.clone();
             if now.lineage.cli_session_id == read.run {
+                // (Where the look recorded or followed a conversation (Codex's, Antigravity's),
+                // what it left goes with it.)
+                if look.lineage.conversation_id != now.lineage.conversation_id {
+                    now.lineage.left = look.lineage.left.clone();
+                    now.lineage.prior_session_ids = look.lineage.prior_session_ids.clone();
+                    now.lineage.conversation_since_ms = look.lineage.conversation_since_ms;
+                    now.lineage.resume_verified = look.lineage.resume_verified;
+                } else {
+                    // (Proven by a hook while this looked: a look never takes that away.)
+                    now.lineage.resume_verified |= look.lineage.resume_verified;
+                }
                 now.lineage.conversation_id = look.lineage.conversation_id.clone();
                 now.lineage.cli_session_id = look.lineage.cli_session_id.clone();
                 now.lineage.step_count = look.lineage.step_count;
@@ -839,7 +877,6 @@ impl ArmadaEngine {
                 now.lineage.transcript_path = look.lineage.transcript_path.clone().or_else(|| now.lineage.transcript_path.take());
                 // (Only ever seen to have begun here: a hook's word that it did stands.)
                 now.lineage.fresh_unconfirmed &= look.lineage.fresh_unconfirmed;
-                now.lineage.resume_verified = look.lineage.resume_verified;
             }
         });
         match saved {
@@ -1576,15 +1613,31 @@ impl ArmadaEngine {
                                 eng.conversation_unsure(&stored, &why);
                             }
                         }
+                        // (What its start left to prove of its resume, by the first turn's end.)
+                        let s2 = if turn_finished { eng.pending_stage2_verify.lock().unwrap_or_else(|e| e.into_inner()).remove(&key) } else { None };
                         if turn_finished {
+                            // (Codex's and Antigravity's conversation, as its run's own processes
+                            // hold it open now: followed where its harness began another (Codex's
+                            // `/new`), and its resume proven by it. ARMADA-HOST-20.)
+                            if stored.lineage.conversation_id.is_some() && matches!(stored.manifest.cli, CliKind::Codex | CliKind::Antigravity) {
+                                let held = crate::conversations::held_now(stored.manifest.cli, &eng.store_of(&stored.manifest), &stored.manifest.cwd, &proc_snap.descendant_pids);
+                                if let Some(now) = eng.held_at_turn_end(&stored, &held, s2.as_ref().map(|(cid, _)| cid.as_str())) {
+                                    stored.lineage = now.lineage;
+                                }
+                            }
                             if let Some(ref cid) = stored.lineage.conversation_id {
-                                let p = probe_conversation(stored.manifest.cli, &eng.store_of(&stored.manifest), &stored.manifest.cwd, cid);
-                                if p.found {
+                                // (Where its record is, looked at, never read: its record named
+                                // already and there, or found.)
+                                let known = stored.lineage.transcript_path.as_deref().map(PathBuf::from).filter(|p| p.is_file() && stored.manifest.cli != CliKind::Antigravity);
+                                let found = known.or_else(|| probe_conversation(stored.manifest.cli, &eng.store_of(&stored.manifest), &stored.manifest.cwd, cid).transcript_path);
+                                if let Some(found) = found {
                                     // (Its transcript is there: the conversation began.)
                                     stored.lineage.fresh_unconfirmed = false;
-                                    stored.lineage.step_count = p.step_count;
-                                    stored.lineage.transcript_path = p.transcript_path.map(|x| x.to_string_lossy().to_string());
+                                    stored.lineage.transcript_path = Some(found.to_string_lossy().into_owned());
                                 }
+                                // (A turn of it seen to end: counted here, its record never read
+                                // to count it.)
+                                stored.lineage.step_count = stored.lineage.step_count.saturating_add(1);
                             }
                             let tp = stored.lineage.transcript_path.as_deref().map(std::path::Path::new);
                             // (Its last words from its transcript, where they are there by now;
@@ -1616,24 +1669,15 @@ impl ArmadaEngine {
                                 }
                             }
 
-                            // Stage-2 verified resume check after first post-resume turn!
-                            let s2 = eng.pending_stage2_verify.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
-                            if let Some((expected_cid, before_steps)) = s2
-                                && stored.manifest.cli != CliKind::Command
+                            // (A harness that says nothing of the conversation it is in (Pi, Claude
+                            // Code without the daemon's hooks): its resume proven by its record
+                            // written by its first turn, one look at its size. Codex's and
+                            // Antigravity's were proven above, Claude Code's by its own hook.)
+                            if let Some((expected_cid, before_bytes)) = s2
+                                && matches!(stored.manifest.cli, CliKind::Pi | CliKind::Claude)
                             {
-                                match verify_resume_stage2_progressed(
-                                    stored.manifest.cli,
-                                    &eng.store_of(&stored.manifest),
-                                    &stored.manifest.cwd,
-                                    &expected_cid,
-                                    before_steps,
-                                    stored.lineage.conversation_id.as_deref(),
-                                )
-                                {
-                                    Ok(after) => {
-                                        stored.lineage.step_count = after.step_count;
-                                        stored.lineage.resume_verified = true;
-                                    }
+                                match verify_resume_wrote(stored.manifest.cli, &eng.store_of(&stored.manifest), &stored.manifest.cwd, &expected_cid, before_bytes) {
+                                    Ok(_) => stored.lineage.resume_verified = true,
                                     Err(mismatch) => {
                                         stored.lineage.resume_verified = false;
                                         next_state = mismatch;
@@ -1999,7 +2043,7 @@ impl ArmadaEngine {
         // agent's among them, are dropped, so nothing it does is put down to anyone else.
         // What the listener knows of the socket stays: who, and the wire it reads.)
         if !matches!(env.caller.principal, olo_armada_proto::Principal::Operator) {
-            env.caller = CallerContext { principal: std::mem::take(&mut env.caller.principal), wire: env.caller.wire, ..Default::default() };
+            env.caller = CallerContext { principal: std::mem::take(&mut env.caller.principal), wire: env.caller.wire, asker: env.caller.asker.take(), ..Default::default() };
         }
         let mut request = env.request;
         let who = match self.who(&env.caller) {
@@ -2246,6 +2290,13 @@ impl ArmadaEngine {
                             views.push(self.view_of(&self.db.get_agent(&tree_id, &stored.manifest.handle).unwrap_or(stored)));
                             continue;
                         }
+                        // (Its conversation is a person's to choose: passed over, said once.)
+                        Err((code, why)) if code == "conversation_to_choose" => {
+                            let now = self.db.get_agent(&tree_id, &stored.manifest.handle).unwrap_or(stored);
+                            self.passed_over(&now, &why, "started with its tree");
+                            views.push(self.view_of(&now));
+                            continue;
+                        }
                         started => started?,
                     };
                     self.last_provider_start.lock().unwrap().insert(provider, Instant::now());
@@ -2375,6 +2426,11 @@ impl ArmadaEngine {
                         let _ = self.deliver_message(&ag, resume_body, &env, false);
                         views.push(self.told(&ag));
                     } else if ag.state.is_live() && !swapped {
+                        views.push(self.view_of(&ag));
+                    } else if let Some((_, why)) = self.start_asks(&mut ag) {
+                        // (Not ended where its start would be refused: its conversation is a
+                        // person's to choose first.)
+                        self.passed_over(&ag, &why, "restarted");
                         views.push(self.view_of(&ag));
                     } else {
                         let held = self.hold_run(&ag.manifest.tree_id, &ag.manifest.handle, RunWork::Restart);
@@ -2574,19 +2630,10 @@ impl ArmadaEngine {
             }
 
             Request::SessionImport { tree_id, handle, cli, source_home, conversation_id, source_cwd, target_cwd } => {
-                let target_cwd = target_cwd.unwrap_or_else(|| source_cwd.clone());
-                let lin = import_session(cli, &PathBuf::from(source_home), &self.home_dir, &conversation_id, &source_cwd, &target_cwd, &self.reads_dir()).map_err(|e| ("import_failed".into(), e))?;
-                let mut ag = match self.db.get_agent(&tree_id, &handle) {
-                    Ok(a) => a,
-                    Err(_) => self.db.upsert_agent(&AgentManifest::minimal(&tree_id, &handle, cli, &target_cwd)).map_err(dbe)?,
-                };
-                ag.manifest.conversation_id = Some(conversation_id);
-                ag.manifest.cwd = target_cwd;
-                // (Begun elsewhere, its rules unmarked: none of this agent's starts gave it them.)
-                ag.lineage = SessionLineage { begun_with_rules: None, ..lin };
-                self.db.save_agent(&mut ag).map_err(dbe)?;
-                Ok(ResponseData::Agent(self.view_of(&ag)))
+                self.session_import(caller, &tree_id, &handle, cli, &source_home, &conversation_id, &source_cwd, target_cwd)
             }
+            Request::SessionUse { tree_id, handle, conversation_id } => self.session_use(caller, &tree_id, &handle, conversation_id),
+            Request::SessionList { tree_id, handle } => self.session_list(&tree_id, &handle),
 
             // --- Messaging, Inbox & Approvals ---
             Request::Send { selector, text, envelope, pin, place, files } => {
@@ -4110,6 +4157,15 @@ impl ArmadaEngine {
         }
         stored.lineage.fresh_unconfirmed = false;
 
+        // (Its harness said it is in another conversation that couldn't be proven its own, or
+        // its record says one was begun from it by `/clear` the daemon didn't hear: a person
+        // chooses which it resumes, never a guess. ARMADA-HOST-20.)
+        if stored.manifest.cli != CliKind::Command
+            && let Some(asks) = self.start_asks(&mut stored)
+        {
+            return Err(asks);
+        }
+
         // (A Codex conversation whose last run had the account's shared background server, which
         // holds it for up to a minute after that run's screen ended: resumed before then, with
         // a server of its own, it stops at "This conversation is open in another app". Seen,
@@ -4134,18 +4190,22 @@ impl ArmadaEngine {
             self.resume_owned(&mut stored, &store, &cid, caller);
         }
 
-        // Pre-resume safety: if resuming a recorded conversation, back up its files & probe step count.
+        // (Before a resume: its record backed up (`harness::backup_conversation`), and its
+        // size, which its first turn writes past where its harness says nothing else.)
         let resume_id = stored.lineage.conversation_id.clone().or_else(|| stored.manifest.conversation_id.clone());
-        let mut before_steps = stored.lineage.step_count;
+        let mut before_bytes = 0;
+        let mut backup_said = None;
         if let Some(ref cid) = resume_id {
-            let _ = backup_conversation(stored.manifest.cli, &store, &stored.manifest.cwd, cid, &self.state_dir.join("backups"));
+            if let Ok(crate::harness::Backup::TooLarge(bytes)) = backup_conversation(stored.manifest.cli, &store, &stored.manifest.cwd, cid, &self.state_dir.join("backups")) {
+                backup_said = Some(format!("its conversation ({} MB) wasn't backed up: its file system can't clone it, and it is larger than a copy is made of", bytes >> 20));
+            }
             let before = probe_conversation(stored.manifest.cli, &store, &stored.manifest.cwd, cid);
             if before.found {
-                before_steps = before.step_count;
-                stored.lineage.step_count = before.step_count;
+                before_bytes = before.bytes;
                 stored.lineage.transcript_path = before.transcript_path.map(|p| p.to_string_lossy().to_string());
             }
         }
+        stored.lineage.resume_verified = false;
 
         // For fresh Claude sessions, generate a deterministic UUID and pass `--session-id`
         // so the daemon ALWAYS knows the exact conversation UUID from t=0!
@@ -4211,7 +4271,12 @@ impl ArmadaEngine {
         // (Nor what was kept of its last run: its folder's trust, its prompt seen, what auto
         // mode refused it; its roads for messages, and whether its rules go with the first
         // thing typed, as it starts now.)
-        let marks = RunMarks { hooked: stored.manifest.cli == CliKind::Claude && no_hooks.is_none(), rules_due: rules_by_message, ..RunMarks::new() };
+        let marks = RunMarks {
+            hooked: stored.manifest.cli == CliKind::Claude && no_hooks.is_none(),
+            rules_due: rules_by_message,
+            asked: resume_id.clone().or_else(|| fresh_claude_id.clone()),
+            ..RunMarks::new()
+        };
         self.runs.lock().unwrap_or_else(|e| e.into_inner()).insert((tree_id.to_owned(), handle.to_owned()), marks);
         let _ = self.db.change_refused(tree_id, handle, |held| *held = None);
         stored.refused = None;
@@ -4425,11 +4490,15 @@ impl ArmadaEngine {
                 stored.state = AgentState::ResumeMismatch { expected: cid.clone(), actual: why.clone() };
                 stored.lineage.resume_verified = false;
                 self.db.save_agent(&mut stored).map_err(dbe)?;
+                self.start_saved(tree_id, handle);
                 let _ = self.emit(tree_id, Some(&stored.agent_id), Some(handle), EventKind::ResumeMismatch, why, serde_json::json!({ "expected": cid }), None);
                 return Ok(self.view_of(&stored));
             }
-            // Register Stage-2 verification so the monitor proves step_count strictly grows after the first turn!
-            self.pending_stage2_verify.lock().unwrap_or_else(|e| e.into_inner()).insert((tree_id.to_owned(), handle.to_owned()), (cid.clone(), before_steps));
+            // (What proves the resume at its first turn's end, where its harness's own hook
+            // won't: Claude Code's `SessionStart` does, as it comes.)
+            if !(stored.manifest.cli == CliKind::Claude && no_hooks.is_none()) {
+                self.pending_stage2_verify.lock().unwrap_or_else(|e| e.into_inner()).insert((tree_id.to_owned(), handle.to_owned()), (cid.clone(), before_bytes));
+            }
         }
 
         stored.state = AgentState::Starting;
@@ -4442,6 +4511,7 @@ impl ArmadaEngine {
         }
         stored.lineage.headless = false;
         self.db.save_agent(&mut stored).map_err(dbe)?;
+        self.start_saved(tree_id, handle);
         let _ = self.db.record_audit(caller.user.as_ref(), "agent_start", &format!("{tree_id}/{handle}"), serde_json::json!({ "pid": sess.pid }));
         // (Said where its hooks couldn't be given: it is read from its screen alone. And where
         // the connectors' own setting couldn't be put in its settings: they are held off by
@@ -4455,6 +4525,9 @@ impl ArmadaEngine {
         }
         if let Some(found) = account_servers_said {
             started.push_str(&format!("; {found}"));
+        }
+        if let Some(said) = backup_said {
+            started.push_str(&format!("; {said}"));
         }
         for said in [&codex_defaults_said, &folder_settings_said].into_iter().flatten() {
             started.push_str(&format!("; {said}"));
@@ -4966,7 +5039,15 @@ impl ArmadaEngine {
                     std::thread::sleep(Duration::from_millis(1200));
                 }
                 let held = eng.hold_run(&tree_id, &handle, RunWork::Restart);
-                let Ok(ag) = eng.db.get_agent(&tree_id, &handle) else { continue };
+                let Ok(mut ag) = eng.db.get_agent(&tree_id, &handle) else { continue };
+                // (Not ended where its start would be refused: its conversation is a person's
+                // to choose first.)
+                if ag.manifest.cli != CliKind::Command
+                    && let Some((_, why)) = eng.start_asks(&mut ag)
+                {
+                    eng.passed_over(&ag, &why, &format!("restarted ({reason})"));
+                    continue;
+                }
                 // (Stopped meanwhile, by a person or its lead: not started again by this.)
                 if matches!(ag.state, AgentState::Stopped) && !eng.ptys.get(&tree_id, &handle).is_some_and(|s| s.is_alive()) {
                     let _ = eng.emit(&tree_id, None, Some(&handle), EventKind::DaemonNotice, format!("{handle} was stopped before its restart ({reason}): it takes what changed at its next start"), serde_json::json!({ "auto_restart": true, "reason": reason, "skipped": "stopped" }), None);
@@ -5701,7 +5782,7 @@ fn take_conversation(stored: &mut StoredAgent, store: &Store, id: String) {
     let found = probe_conversation(stored.manifest.cli, store, &stored.manifest.cwd, &id);
     stored.lineage.conversation_id = Some(id.clone());
     stored.lineage.cli_session_id = Some(id);
-    stored.lineage.step_count = found.step_count;
+    stored.lineage.step_count = 0;
     stored.lineage.transcript_path = found.transcript_path.map(|p| p.to_string_lossy().to_string());
 }
 

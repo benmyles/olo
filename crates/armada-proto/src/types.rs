@@ -693,9 +693,15 @@ pub struct SessionLineage {
     pub cli_session_id: Option<String>,
     #[serde(default)]
     pub transcript_path: Option<String>,
+    /// The turns the daemon has seen end in `conversation_id` since it was recorded (by
+    /// the watch, at each turn's end): its record is never read to count them.
     #[serde(default)]
     pub step_count: u64,
-    /// True only once two-stage resume verification (load gate + post-turn step growth) passed.
+    /// The harness's own word names the conversation its start asked for (ARMADA-HOST-20):
+    /// Claude Code's `SessionStart` from its own process; the conversation Codex's or
+    /// Antigravity's run holds open at its first turn's end; for a harness that says
+    /// nothing of it (Pi, Claude Code without the daemon's hooks), its record written by
+    /// its first turn. False at every start until then.
     #[serde(default)]
     pub resume_verified: bool,
     /// If this session forked from another, the original session ID.
@@ -738,4 +744,174 @@ pub struct SessionLineage {
     /// carries no such setting, and its rules go with its first message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub begun_with_rules: Option<String>,
+    /// The conversations it was in before `conversation_id`, oldest first, at most
+    /// [`LeftConversation::KEPT`]: each, when it left it and how (a `/clear`, a `/resume` of
+    /// another, a person's choice). Its next start resumes `conversation_id`; a person may
+    /// choose one of these instead (`oa session use`). ARMADA-HOST-20.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<LeftConversation>,
+    /// Its harness said it is in another conversation, and that couldn't be proven its own:
+    /// the record is kept as it was, and a start is refused until a person chooses
+    /// (`oa session use`), never resumed by a guess.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsure: Option<ConversationUnsure>,
+    /// When the record took `conversation_id` (a follow, a person's choice, an import): what
+    /// its harness's record says was begun from it before then was seen, or chosen over.
+    /// None: recorded by an older build, or by a start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_since_ms: Option<i64>,
+}
+
+impl SessionLineage {
+    /// `to` is its conversation now (its transcript `transcript`), the one before kept in
+    /// [`Self::left`] (and in `prior_session_ids`, where replies to it are still found), as
+    /// left by `via` at `at_ms`. Nothing where `to` is the one it is in. What is counted of
+    /// the conversation (its turns) begins again, and whether its resume was proven is
+    /// for the new one to be proven again.
+    pub fn moved_to(&mut self, to: &str, transcript: Option<String>, via: ConversationChange, at_ms: i64) -> bool {
+        if self.conversation_id.as_deref() == Some(to) {
+            return false;
+        }
+        if let Some(from) = self.conversation_id.take() {
+            self.left.retain(|l| l.id != from && l.id != to);
+            self.left.push(LeftConversation { id: from.clone(), via, at_ms });
+            if self.left.len() > LeftConversation::KEPT {
+                self.left.remove(0);
+            }
+            self.prior_session_ids.retain(|p| *p != from && p != to);
+            self.prior_session_ids.push(from);
+            if self.prior_session_ids.len() > LeftConversation::KEPT {
+                self.prior_session_ids.remove(0);
+            }
+        }
+        self.left.retain(|l| l.id != to);
+        self.prior_session_ids.retain(|p| p != to);
+        self.conversation_id = Some(to.to_owned());
+        self.cli_session_id = Some(to.to_owned());
+        self.transcript_path = transcript;
+        self.step_count = 0;
+        self.resume_verified = false;
+        self.fresh_unconfirmed = false;
+        true
+    }
+
+    /// No conversation now: its next start begins afresh, the one it was in kept as
+    /// [`Self::moved_to`] keeps it.
+    pub fn begin_afresh(&mut self, via: ConversationChange, at_ms: i64) {
+        if let Some(from) = self.conversation_id.take() {
+            self.left.retain(|l| l.id != from);
+            self.left.push(LeftConversation { id: from.clone(), via, at_ms });
+            if self.left.len() > LeftConversation::KEPT {
+                self.left.remove(0);
+            }
+            self.prior_session_ids.retain(|p| *p != from);
+            self.prior_session_ids.push(from);
+            if self.prior_session_ids.len() > LeftConversation::KEPT {
+                self.prior_session_ids.remove(0);
+            }
+        }
+        self.cli_session_id = None;
+        self.transcript_path = None;
+        self.step_count = 0;
+        self.resume_verified = false;
+        self.fresh_unconfirmed = false;
+    }
+}
+
+/// A conversation an agent was in and left ([`SessionLineage::left`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeftConversation {
+    pub id: String,
+    /// How it was left: what began the one after it.
+    pub via: ConversationChange,
+    pub at_ms: i64,
+}
+
+impl LeftConversation {
+    /// How many are kept.
+    pub const KEPT: usize = 16;
+}
+
+/// What moved an agent's record from one conversation to another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConversationChange {
+    /// Its harness began anew within the run: Claude Code's `/clear`.
+    Clear,
+    /// Its harness resumed another of its folder's conversations within the run (Claude
+    /// Code's `/resume`), or came back in another than the one its start asked for.
+    Resume,
+    /// Its harness went on in a copy of the conversation under a new id (a fork or branch
+    /// of its own).
+    Fork,
+    /// Its harness began anew, by its own word for it (Codex's `/new`, Antigravity's).
+    New,
+    /// A person chose it (`oa session use`).
+    Person,
+    /// A person imported it (`oa session import`).
+    Import,
+    /// A later daemon's word this one doesn't know.
+    #[serde(other)]
+    Other,
+}
+
+impl ConversationChange {
+    /// In words, as "left by …" says it.
+    pub fn said(self) -> &'static str {
+        match self {
+            ConversationChange::Clear => "/clear",
+            ConversationChange::Resume => "a resume of another",
+            ConversationChange::Fork => "a fork",
+            ConversationChange::New => "a new conversation of its harness's",
+            ConversationChange::Person => "a person's choice",
+            ConversationChange::Import => "an import",
+            ConversationChange::Other => "a change",
+        }
+    }
+}
+
+/// That an agent's harness said it is in another conversation than its record, unproven
+/// ([`SessionLineage::unsure`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConversationUnsure {
+    /// The conversation it named, where it named one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reported: Option<String>,
+    pub at_ms: i64,
+    /// Why it couldn't be taken, in words.
+    pub why: String,
+    /// A tree's start has passed over it, and said so: said once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub passed_over: bool,
+}
+
+/// One of an agent's conversations, as `oa session list` and the app's Advanced… show it:
+/// the one it resumes, those it left, and those begun from either.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConversationInfo {
+    pub id: String,
+    /// The one its next start resumes.
+    #[serde(default)]
+    pub current: bool,
+    /// How it was left, where it was (one of [`SessionLineage::left`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_by: Option<ConversationChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_at_ms: Option<i64>,
+    /// The conversation it was begun from, and how, by its harness's own record (Claude
+    /// Code's `derived-from`: `clear`, `subprocess`, …).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub derived_from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub derived_via: Option<String>,
+    /// The first words a person typed in it, one line, cut short.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_words: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_written_ms: Option<i64>,
+    #[serde(default)]
+    pub bytes: u64,
+    /// Its harness's record of it is there.
+    #[serde(default)]
+    pub there: bool,
 }

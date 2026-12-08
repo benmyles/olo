@@ -368,8 +368,9 @@ impl ArmadaEngine {
 
             // A person's alone: signing in, the pool, profiles and presence, the host's
             // folders, terminals' input, colours and what their programs copied, making trees
-            // and handing them over, importing sessions from anywhere on the host, what
-            // people pasted into agents.
+            // and handing them over, importing sessions from anywhere on the host, choosing the
+            // conversation an agent resumes and reading the first words of each
+            // (ARMADA-HOST-20), what people pasted into agents.
             Request::Hello { .. }
             | Request::PastedList { .. }
             | Request::PastedRemove { .. }
@@ -379,6 +380,8 @@ impl ArmadaEngine {
             | Request::TempClean { .. }
             | Request::TreeAdopt { .. }
             | Request::SessionImport { .. }
+            | Request::SessionUse { .. }
+            | Request::SessionList { .. }
             | Request::ProfileGet { .. }
             | Request::ProfileSave { .. }
             | Request::PresenceUpdate { .. }

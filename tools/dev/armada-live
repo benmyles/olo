@@ -1219,7 +1219,7 @@ class Case:
             a = self.run.agent(h)
             (self.dir / f"{h}.agent.json").write_text(json.dumps(a, indent=2))
             lineage = a.get("lineage") or {}
-            self.run.remember(sessions=[s for s in [lineage.get("conversation_id"), lineage.get("cli_session_id"), *(lineage.get("prior_session_ids") or [])] if s])
+            self.run.remember(sessions=[s for s in [lineage.get("conversation_id"), lineage.get("cli_session_id"), *(lineage.get("prior_session_ids") or []), *(l.get("id") for l in lineage.get("left") or []), (lineage.get("unsure") or {}).get("reported")] if s])
             path = a["lineage"].get("transcript_path")
             if path and os.path.exists(path):
                 # (The harness's record of this conversation: its words, no sign-in. Under its
@@ -2372,9 +2372,13 @@ def resume(c):
     c.at_prompt(h)
     ended = c.ask(h, "What word did I ask you to remember? Reply with only that word.")
     said = (ended.get("last_message") or "").strip().lower()
+    lin = c.run.agent(h)["lineage"]
     if "plum" not in said:
-        raise Failed(f"it said {said!r}; lineage {c.run.agent(h)['lineage']}")
-    return f"it said {said!r}"
+        raise Failed(f"it said {said!r}; lineage {lin}")
+    # (Proven by its harness's own word, its `SessionStart` naming it: ARMADA-HOST-20.)
+    if not lin.get("resume_verified"):
+        raise Failed(f"it said {said!r}, but its resume isn't proven: lineage {lin}")
+    return f"it said {said!r}, its resume proven"
 
 
 @case("claude")
@@ -3642,6 +3646,393 @@ def ctrl_enter(c):
     if said != "olo-live-ok":
         raise Failed(f"pushed kitty flags {flags}; a turn began, and its last message: {said!r}")
     return f"pushed kitty flags {flags}; Ctrl+Enter sent the message, as Enter does: a turn began and ended, olo-live-ok"
+
+
+# --- the conversation it is in (ARMADA-HOST-20) ---------------------------------------------
+
+# (A hook of the case's own, beside the daemon's: each report Claude Code gives it kept whole,
+# with the processes it was run by and the few variables Claude Code tells its children, in
+# one write a line. Its own file in the case's folder; nothing else is read or written.)
+TEE = r"""
+import json, os, sys, time
+raw = sys.stdin.read()
+try:
+    report = json.loads(raw)
+except ValueError:
+    report = {"unparsed": raw[:2000]}
+chain, pid = [], os.getppid()
+for _ in range(6):
+    try:
+        exe = os.readlink(f"/proc/{pid}/exe")
+    except OSError:
+        exe = None
+    try:
+        argv = [a.decode(errors="replace")[:160] for a in open(f"/proc/{pid}/cmdline", "rb").read().split(b"\0")[:4]]
+        comm = open(f"/proc/{pid}/comm").read().strip()
+        up = int(open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[1])
+    except (OSError, ValueError, IndexError):
+        break
+    chain.append({"pid": pid, "exe": exe, "comm": comm, "argv": argv})
+    if up <= 1:
+        break
+    pid = up
+told = ("CLAUDE_CODE_SESSION_ID", "CLAUDE_PID", "CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_PROJECT_DIR", "OLO_ARMADA_SESSION")
+env = {k: os.environ[k] for k in told if k in os.environ}
+line = json.dumps({"at": time.time(), "pid": os.getpid(), "report": report, "chain": chain, "env": env}) + "\n"
+fd = os.open(sys.argv[1], os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+os.write(fd, line.encode())
+os.close(fd)
+"""
+TEED = ["SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "SubagentStop", "PreCompact", "Notification"]
+
+
+def tee_settings(c, name="reports"):
+    """Settings whose hooks keep every report Claude Code gives in `c.dir/NAME.jsonl`, and
+    that file's path."""
+    script = c.dir / "tee.py"
+    script.write_text(TEE)
+    out = c.dir / f"{name}.jsonl"
+    command = f"/usr/bin/python3 -I {script} {out}"
+    hooks = {ev: [{"matcher": "*", "hooks": [{"type": "command", "command": command, "timeout": 10}]}] if ev in ("PreToolUse", "PostToolUse") else [{"hooks": [{"type": "command", "command": command, "timeout": 10}]}] for ev in TEED}
+    return {"hooks": hooks}, out
+
+
+def teed(path):
+    try:
+        return [json.loads(l) for l in open(path) if l.strip()]
+    except OSError:
+        return []
+
+
+def wait_teed(path, test, within, what):
+    """The first report kept in `path` that `test` takes, waited for at most `within` s."""
+    end = time.time() + within
+    while True:
+        got = next((r for r in teed(path) if test(r)), None)
+        if got is not None:
+            return got
+        if time.time() >= end:
+            raise Failed(f"{what}: not within {within} s ({len(teed(path))} reports kept)")
+        time.sleep(0.5)
+
+
+def ask_approving(c, h, text, within=TURN):
+    """`text` typed, every box of the turn answered Yes as a person would, and its end."""
+    before = c.run.cursor()
+    c.run.type(h, text)
+    end = time.time() + within
+    answered = set()
+    while True:
+        done = next((e for e in c.run.events(before, h) if e["kind"] in ("agent_idle", "agent_done")), None)
+        if done:
+            return done
+        a = c.run.agent(h)
+        st = a["state"]
+        c.run.quota_seen(h, a)
+        if kind(a) == "waiting_question":
+            c.signed_in(h)
+        if kind(a) == "waiting_approval" and st.get("tool") != "folder_trust" and st.get("approval_id") not in answered:
+            answered.add(st["approval_id"])
+            c.run.oa("approve", TREE, h, st["approval_id"], c.choice(st, "Yes"))
+        if time.time() >= end:
+            raise Failed(f"the turn's end: not within {within} s (it is {kind(a)}: {summary(a)})")
+        time.sleep(1)
+
+
+def report_said(r):
+    rep = r["report"]
+    return f"{rep.get('hook_event_name')}{'(' + rep['source'] + ')' if rep.get('source') else ''} {str(rep.get('session_id'))[:8]}"
+
+
+@case("claude")
+def claude_reports(c):
+    """What Claude Code reports as its conversation changes under an agent, kept whole by a
+    hook of the case's own beside the daemon's: a turn, a subagent, a nested `claude -p`,
+    `/clear`, `/resume` of the first, `/compact`, and `/fork` and `/rewind` where it has them.
+    Kept in the case's `reports.jsonl` and the screens beside it; what the daemon's record
+    and its follow rest on (HACKING, "The conversation it is in")."""
+    settings, out = tee_settings(c)
+    nested = c.dir / "nested.sh"
+    (c.dir / "nested-settings.json").write_text(json.dumps(settings))
+    nested.write_text(f"#!/bin/sh\nexec claude -p 'Reply with only: ok' --model haiku --setting-sources project,local --strict-mcp-config --settings {c.dir / 'nested-settings.json'}\n")
+    steps = []
+    try:
+        return probe_reports(c, settings, out, nested, steps)
+    finally:
+        # (Every conversation it reported is the run's: what Claude Code keeps by their ids
+        # is judged as its, as the record's.)
+        c.run.remember(sessions={r["report"].get("session_id") for r in teed(out)} - {None})
+        (c.dir / "steps.txt").write_text("\n".join(steps) + "\n")
+
+
+def probe_reports(c, settings, out, nested, steps):
+    h = c.start(flags=[*HARNESSES["claude"]["flags"], "--settings", json.dumps(settings)])
+
+    def shot(name):
+        (c.dir / f"{name}.screen.txt").write_text(c.screen(h))
+
+    def since(n):
+        return [report_said(r) for r in teed(out)[n:]]
+
+    first = wait_teed(out, lambda r: r["report"].get("hook_event_name") == "SessionStart", 30, "its SessionStart")
+    steps.append(f"start: {report_said(first)}")
+    n = len(teed(out))
+    c.ask(h, "Reply with only: plum")
+    steps.append(f"a turn: {since(n)}")
+    n = len(teed(out))
+    ask_approving(c, h, "Use your Task (or Agent) tool once, to start one general-purpose subagent whose whole prompt is: Reply with only: ok. Then reply with only: done")
+    steps.append(f"a subagent: {since(n)}")
+    n = len(teed(out))
+    ask_approving(c, h, f"Use the Bash tool to run exactly this command, and nothing else: sh {nested}. Then reply with only what it printed.")
+    steps.append(f"a nested claude -p: {since(n)}")
+    shot("1-before-clear")
+    n = len(teed(out))
+    c.run.type(h, "/clear")
+    cleared = wait_teed(out, lambda r: r["report"].get("hook_event_name") == "SessionStart" and r["report"].get("source") == "clear", 30, "/clear's SessionStart")
+    time.sleep(2)
+    steps.append(f"/clear: {since(n)}")
+    n = len(teed(out))
+    c.ask(h, "Reply with only: pear")
+    steps.append(f"a turn after /clear: {since(n)}")
+    shot("2-after-clear")
+    n = len(teed(out))
+    c.run.type(h, f"/resume {first['report']['session_id']}")
+    try:
+        wait_teed(out, lambda r: teed(out).index(r) >= n and r["report"].get("hook_event_name") == "SessionStart", 30, "/resume's SessionStart")
+        resumed = True
+    except Failed as why:
+        steps.append(f"/resume ID: {why}")
+        resumed = False
+    time.sleep(2)
+    shot("3-after-resume")
+    steps.append(f"/resume ID: {since(n)}")
+    if not resumed:
+        c.run.type(h, "\x1b", enter=False)
+        time.sleep(2)
+        shot("3-after-resume-escaped")
+    n = len(teed(out))
+    c.ask(h, "Reply with only: fig")
+    steps.append(f"a turn after /resume: {since(n)}")
+    n = len(teed(out))
+    c.run.type(h, "/compact")
+    try:
+        wait_teed(out, lambda r: teed(out).index(r) >= n and r["report"].get("hook_event_name") == "SessionStart", TURN, "/compact's SessionStart")
+    except Failed as why:
+        steps.append(f"/compact: {why}")
+    time.sleep(3)
+    shot("4-after-compact")
+    steps.append(f"/compact: {since(n)}")
+    for command in ("/fork", "/branch", "/rewind"):
+        n = len(teed(out))
+        c.run.type(h, command)
+        time.sleep(6)
+        shot(f"5-{command[1:]}")
+        steps.append(f"{command}: {since(n)}")
+        # (Whatever it opened put away: Escape, as a person would.)
+        c.run.type(h, "\x1b", enter=False)
+        time.sleep(2)
+    return "; ".join(steps)
+
+
+def stopped(c, h):
+    c.run.oa("stop", TREE, h, timeout=30)
+    c.run.until(h, lambda a: a if not a.get("pid") else None, 30, "its stop")
+
+
+def notices(c, h, since, key):
+    """The daemon's notices of `h` since `since` whose payload says `key`."""
+    return [e for e in c.run.events(since, h) if e["kind"] == "daemon_notice" and (e.get("payload") or {}).get(key)]
+
+
+def word_back(c, h, question):
+    ended = c.ask(h, question)
+    return (ended.get("last_message") or "").strip().lower()
+
+
+ASK_WORD = "Which word did I ask you to remember? Reply with only that word, or with none if you were asked to remember none."
+
+
+@case("claude")
+def clear_follows(c):
+    """Its own `/clear` followed (ARMADA-HOST-20, Ben's request 71: the lead came back in the
+    conversation it had cleared, "verified"). Told a word, cleared, told another, stopped
+    and started again: it resumes the conversation it went on in (it knows the second word
+    and not the first), proven by its harness's own word, the one it left kept."""
+    h = c.start()
+    c.ask(h, "Remember the word plum. Reply with only: ok")
+    first = c.run.agent(h)["lineage"]["conversation_id"]
+    before = c.run.cursor()
+    c.run.type(h, "/clear")
+    changed = c.run.until(h, lambda a: next(iter(notices(c, h, before, "conversation_changed")), None), 30, "its /clear followed")
+    now = c.run.agent(h)["lineage"]["conversation_id"]
+    c.run.remember(sessions=[now])
+    if now == first or changed["payload"].get("from") != first or changed["payload"].get("via") != "clear":
+        raise Failed(f"not followed from {first}: its record names {now}; told {changed['summary']}")
+    c.ask(h, "Remember the word pear. Reply with only: ok")
+    stopped(c, h)
+    c.run.oa("start", TREE, h)
+    c.at_prompt(h)
+    said = word_back(c, h, ASK_WORD)
+    lin = c.run.agent(h)["lineage"]
+    if "pear" not in said or "plum" in said:
+        raise Failed(f"it said {said!r} after its restart; its record names {lin.get('conversation_id')}")
+    if lin.get("conversation_id") != now or not lin.get("resume_verified"):
+        raise Failed(f"it said {said!r}, but its record names {lin.get('conversation_id')} (resume proven: {lin.get('resume_verified')})")
+    if first not in [l["id"] for l in lin.get("left") or []]:
+        raise Failed(f"the one it left, {first}, isn't in its history: {lin.get('left')}")
+    return f"followed {first} → {now} by /clear; after its restart it said {said!r}, its resume proven by its harness"
+
+
+@case("claude")
+def branch_asks(c):
+    """What can't be proven is a person's to choose: Claude Code reports `/branch` (into the
+    branch) as it reports `/fork` (the agent staying where it was), `source: fork`. The record
+    stays, marked; its start is refused naming the verb and both ids; a person chooses the
+    branch with `oa session use`, and it resumes there, the word told before it known."""
+    h = c.start()
+    c.ask(h, "Remember the word plum. Reply with only: ok")
+    first = c.run.agent(h)["lineage"]["conversation_id"]
+    before = c.run.cursor()
+    c.run.type(h, "/branch")
+    try:
+        unsure = c.run.until(h, lambda a: a if a["lineage"].get("unsure") else None, 30, "its record marked unsure")
+    except Failed:
+        (c.dir / "branch.screen.txt").write_text(c.screen(h))
+        c.run.type(h, "\x1b", enter=False)
+        changed = notices(c, h, before, "conversation_changed")
+        raise Failed(f"/branch marked nothing (its screen kept in branch.screen.txt; followed meanwhile: {[e['summary'] for e in changed]})")
+    reported = unsure["lineage"]["unsure"].get("reported")
+    c.run.remember(sessions=[reported] if reported else [])
+    if unsure["lineage"].get("conversation_id") != first or not reported:
+        raise Failed(f"its record moved, or nothing was named: {unsure['lineage']}")
+    told = notices(c, h, before, "conversation_to_choose")
+    if len(told) != 1:
+        raise Failed(f"told {len(told)} times: {[e['summary'] for e in told]}")
+    stopped(c, h)
+    # (Its refusal whole: `Run.oa`'s error is cut short, and the second id is past where it
+    # cuts.)
+    r = subprocess.run([str(c.run.bin / "oa"), "start", TREE, h], env=c.run.env(), capture_output=True, text=True, timeout=60)
+    if r.returncode == 0:
+        raise Failed("its start wasn't refused")
+    refused = (r.stderr or r.stdout).strip()
+    for named in (f"oa session use {TREE} {h} {first}", f"oa session use {TREE} {h} {reported}", "--fresh"):
+        if named not in refused:
+            raise Failed(f"its start's refusal doesn't name {named!r}: {refused}")
+    c.run.oa("session", "use", TREE, h, reported)
+    c.run.oa("start", TREE, h)
+    c.at_prompt(h)
+    said = word_back(c, h, ASK_WORD)
+    lin = c.run.agent(h)["lineage"]
+    if "plum" not in said or lin.get("conversation_id") != reported or not lin.get("resume_verified"):
+        raise Failed(f"it said {said!r}; its record names {lin.get('conversation_id')} (resume proven: {lin.get('resume_verified')})")
+    return f"/branch named {reported}, the record kept {first}, its start refused naming both; chosen, it resumed the branch and said {said!r}"
+
+
+@case("claude")
+def nested_claude(c):
+    """A `claude -p` the agent runs itself, its hooks speaking to the daemon on the agent's
+    own socket as the agent's do: never the agent's conversation. Nothing moves, nothing is
+    marked, nothing is said."""
+    tee, out = tee_settings(c, "nested-reports")
+    daemon_hook = {"type": "command", "command": f"'{c.run.bin / 'olo-armadad'}' hook claude", "timeout": 10}
+    for ev in ("SessionStart", "UserPromptSubmit", "Stop"):
+        tee["hooks"][ev][0]["hooks"].append(daemon_hook)
+    (c.dir / "nested-settings.json").write_text(json.dumps(tee))
+    nested = c.dir / "nested.sh"
+    nested.write_text(f"#!/bin/sh\nexec claude -p 'Reply with only: ok' --model haiku --setting-sources project,local --strict-mcp-config --settings {c.dir / 'nested-settings.json'}\n")
+    h = c.start()
+    first = c.run.agent(h)["lineage"]["conversation_id"]
+    before = c.run.cursor()
+    try:
+        ask_approving(c, h, f"Use the Bash tool to run exactly this command, and nothing else: sh {nested}. Then reply with only what it printed.")
+    finally:
+        c.run.remember(sessions={r["report"].get("session_id") for r in teed(out)} - {None})
+    began = [r for r in teed(out) if r["report"].get("hook_event_name") == "SessionStart"]
+    if not began:
+        raise Failed("the nested claude reported no SessionStart: the case didn't test what it says")
+    lin = c.run.agent(h)["lineage"]
+    moved = [e["summary"] for e in notices(c, h, before, "conversation_changed") + notices(c, h, before, "conversation_to_choose")]
+    if lin.get("conversation_id") != first or lin.get("unsure") or moved:
+        raise Failed(f"the nested claude ({began[0]['report'].get('session_id')}) was taken for the agent's: its record names {lin.get('conversation_id')}, unsure {lin.get('unsure')}; told {moved}")
+    return f"a nested claude ({began[0]['report'].get('session_id')}) reported through the agent's socket; its record still names {first}, nothing said"
+
+
+@case("claude")
+def import_same_file(c):
+    """`oa session import` of the conversation onto the file it already is (the lead's own
+    478 MB conversation was read whole and written back over itself, 2026-12-08): the record
+    pointed at it, the file not read, written, moved or changed, and it resumes there."""
+    h = c.start()
+    c.ask(h, "Remember the word plum. Reply with only: ok")
+    lin = c.run.agent(h)["lineage"]
+    stopped(c, h)
+    path = pathlib.Path(lin["transcript_path"])
+    st = path.stat()
+    before = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
+    folder = c.run.agent(h)["cwd"]
+    said = c.run.oa("session", "import", TREE, h, "--cli", "claude", "--from-home", HOME, "--id", lin["conversation_id"], "--cwd", folder)
+    st = path.stat()
+    if (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns) != before:
+        raise Failed(f"its record was changed: {before} → {(st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)}")
+    told = [e["summary"] for e in c.run.events(0, h) if (e.get("payload") or {}).get("same_file")]
+    if not told:
+        raise Failed(f"not said as imported where it already was: {said.strip()[:200]}")
+    c.run.oa("start", TREE, h)
+    c.at_prompt(h)
+    back = word_back(c, h, ASK_WORD)
+    if "plum" not in back:
+        raise Failed(f"it said {back!r} after the import")
+    return f"its record left as it was ({before[2]:,} bytes); {told[0][:100]}; it said {back!r}"
+
+
+CODEX_TURNS = {"turns": [{"work": 3, "say": "ok"}, {"work": 3, "say": "ok"}, {"work": 3, "say": "ok"}]}
+
+
+@case("codex")
+def new_follows(c):
+    """Codex's `/new` begins another conversation under the agent: followed at its turn's
+    end by the one its run holds open (Codex says nothing of it otherwise, its hooks off),
+    the one left kept; started again, it resumes the new one, proven by the same."""
+    h = c.start(script=CODEX_TURNS)
+    c.ask(h, "Remember the word plum. Reply with only: ok")
+    first = c.run.agent(h)["lineage"].get("conversation_id")
+    if not first:
+        raise Failed("its first conversation was never recorded")
+    before = c.run.cursor()
+    c.run.type(h, "/new")
+    time.sleep(3)
+    c.ask(h, "Reply with only: ok")
+    changed = notices(c, h, before, "conversation_changed")
+    lin = c.run.agent(h)["lineage"]
+    if not changed or lin.get("conversation_id") in (None, first):
+        (c.dir / "new.screen.txt").write_text(c.screen(h))
+        raise Failed(f"/new wasn't followed: its record names {lin.get('conversation_id')} (its screen in new.screen.txt)")
+    now = lin["conversation_id"]
+    stopped(c, h)
+    c.run.oa("start", TREE, h)
+    c.at_prompt(h)
+    c.ask(h, "Reply with only: ok")
+    lin = c.run.agent(h)["lineage"]
+    if lin.get("conversation_id") != now or not lin.get("resume_verified"):
+        raise Failed(f"restarted, its record names {lin.get('conversation_id')} (resume proven: {lin.get('resume_verified')}), not {now}")
+    return f"followed {first} → {now} at /new's turn's end; restarted, it resumed {now}, proven by its run's open record"
+
+
+@case("codex", "agy")
+def resume_proven(c):
+    """Stopped and started again, its resume proven by what its run holds open at its first
+    turn's end (Codex's rollout, Antigravity's lock), never by reading its record whole."""
+    h = c.start(script=CODEX_TURNS) if c.harness == "codex" else c.start()
+    c.ask(h, "Remember the word plum. Reply with only: ok")
+    first = c.run.agent(h)["lineage"].get("conversation_id")
+    stopped(c, h)
+    c.run.oa("start", TREE, h)
+    c.at_prompt(h)
+    c.ask(h, "Reply with only: ok")
+    lin = c.run.agent(h)["lineage"]
+    if not first or lin.get("conversation_id") != first or not lin.get("resume_verified"):
+        raise Failed(f"recorded {first}; after its restart {lin.get('conversation_id')}, resume proven: {lin.get('resume_verified')}")
+    return f"resumed {first}, proven by its run's own"
 
 
 # --- the command ------------------------------------------------------------------------

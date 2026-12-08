@@ -37982,8 +37982,9 @@ touching it:
 - **Core engine & 4 first-class harnesses (`crates/armada-core`):**
   SQLite WAL owner-only store (`0700`/`0600`), first-class support for
   **`claude`**, **`codex`**, **`agy`** (Antigravity), and **`pi`** (plus
-  `command`), two-stage verified resume + pre-resume backup, session
-  import, live-lineage fork safety (`FORK (read-only)` write guards
+  `command`), the conversation it is in followed and its resume proven
+  by its harness's own word, with a backup before it ("The conversation
+  it is in", below), session import, live-lineage fork safety (`FORK (read-only)` write guards
   until `oa tree adopt --from-fork`), role-bound `oa watch` cursor with
   standing approval/question boxes first, `--allow-mode-change` guard,
   daemon-owned Job Runner with named exclusive locks + counted resource
@@ -39107,6 +39108,102 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   other id, its own or another's, is "no such message for you" (exit 1),
   so that its being there isn't told either. The session's words name
   it.
+
+### The conversation it is in (ARMADA-HOST-20, 2026-12-08)
+
+Ben's request 71, after the day's outage: the lead had `/clear`ed,
+Claude Code went on in a new conversation under a new id and its hook
+said so, but the daemon took a hook's word only of the conversation
+already recorded; the fleet restarted and the lead came back in the one
+it had left, "verified". Now the record follows its harness where that
+is proven, and asks a person where it isn't (`crates/armada-core/src/follow.rs`).
+
+- **Whose report.** A hook's report is the agent's own harness's where
+  the process that sent it (known by its pidfd, `SO_PEERPIDFD`, on the
+  agent's own socket) reaches the run's harness (`claude`, by its first
+  argument, below the run's init) through at most two shells. Claude
+  Code runs a hook by `sh -c`, which runs a simple command in its own
+  place: the hook's parent is `claude` itself (2.1.339, seen). A
+  `claude` the agent runs itself (a nested one, `claude -p`), a
+  subagent's or teammate's report (it carries `agent_id`), anything
+  else: never its conversation, and nothing is said of it.
+- **What moves the record.** Only a `SessionStart` of its own harness:
+  `clear` (a new id; its record, written at its first turn, says
+  `derived-from` the one before `via: clear`), or `resume` of a
+  conversation whose record is in its folder's project and that no
+  other agent is in now. A turn's hook (`UserPromptSubmit`, `Stop`)
+  naming another conversation moves it only on that conversation's own
+  record: `derived-from` back to the recorded one through `/clear`s
+  alone, each in the project, at most 16 steps (a `SessionStart` missed,
+  or an agent taken up from an earlier build with `/clear`s behind it).
+  A `SessionStart` heard before its start has saved its record is kept
+  and taken as it saves. Each move is said (`conversation_changed`, a
+  `daemon_notice`, with `from`, `to` and `via`), and the one left is
+  kept in the record (`lineage.left`, the last 16, and
+  `prior_session_ids`, by which replies to it still find the agent).
+- **What can't be proven is a person's to choose.** `fork` (Claude Code
+  reports `/fork`, which leaves the agent where it was, and `/branch`,
+  which doesn't, alike), another source, a report whose process couldn't
+  be read, another agent's present conversation: the record stays and is
+  marked (`lineage.unsure`, `[CONVERSATION UNSURE]` in `oa list`), said
+  once a conversation reported (`conversation_to_choose`, to its events
+  and its tree's people). Its start is refused (`conversation_to_choose`),
+  naming the verb with each id: `oa session use TREE HANDLE ID` (its
+  record's, or the one its harness named) or `--fresh`. A start finds the
+  same where Claude Code's records say a conversation was begun from the
+  recorded one by `/clear` since it was recorded. A tree's start passes
+  over it and says so once; a restart doesn't end it.
+- **Its resume proven by its harness's word** (`lineage.resume_verified`,
+  false at every start until then). Claude Code: its own `SessionStart`
+  with `source: resume` naming the recorded id; where it goes on under a
+  new id whose record says it was begun from the one asked for (by any
+  `via`), that is the conversation asked for, followed and proven; begun
+  from nothing of it, the record follows it and a `resume_mismatch` is
+  said, the one asked for kept for `oa session use`. Codex and
+  Antigravity: the conversation their run's own processes hold open at
+  a turn's end (`conversations::held_now`: Codex's rollout,
+  Antigravity's lock), the first turn's proving a resume; one other held
+  is followed (Codex's `/new`), and a mismatch where a resume was asked.
+  Codex keeps the conversation it left open beside the one its `/new`
+  began: of several, its turn went into the one it wrote last, followed
+  where none other was written at that moment; else unsure. (Codex's hooks,
+  ARMADA-HOST-21, will give its `SessionStart` to the same
+  `conversation_reported`.) Pi, and Claude Code without the daemon's
+  hooks: its record written past its size by its first turn. Nothing is
+  read whole to prove it, and nothing reads a record to count its steps:
+  `step_count` is the turns the daemon has seen end in it.
+- **A backup before each resume** (`harness::backup_conversation`): in
+  `STATE/backups/CLI-ID/MS.bak`, cloned where the file system can
+  (`FICLONE`: no data copied), else copied up to 64 MiB, else none, said
+  in the start's notice; the newest two of each conversation are kept.
+  Backups made before this (flat in `backups/`) are left to the host's
+  retention, never removed by it.
+- **A person's verbs** (refused while the agent runs; refused to an
+  agent): `oa session use TREE HANDLE ID|--fresh` (a conversation of its
+  folder's, by its harness's record, no other agent's present one),
+  `oa session list TREE HANDLE` (the one it resumes, those it left, those
+  begun from them, with their first words), and `oa session import`,
+  which never changes a harness's record: from another home it is written
+  whole, its home and folder rewritten, beside where it goes and linked
+  into place (never over a file there, which is refused); onto the file
+  it already is, nothing is read or written, the record pointed at it
+  (the lead's 478 MB conversation was read whole and written back over
+  itself, 2026-12-08), and where its folder would have to be rewritten
+  in it, refused.
+- **What it doesn't stop.** The agent's own shell can send a made-up
+  report through `oa hook claude`: a process of its run reaching its
+  harness through a shell, it is taken as its harness's. It can reach
+  its own record alone: a conversation of its own folder's project,
+  never another agent's present one nor out of its folder, and the
+  event that says its conversation changed is raised all the same, so
+  a person sees it.
+- **Tested.** `apps/armadad/tests/conversation_follows.rs`: a real
+  daemon, a fake `claude` reporting through the real `oa hook claude`
+  on the agent's own socket, and a nested one that isn't the agent's.
+  Live (`tools/dev/armada-live`): `clear-follows`, `branch-asks`,
+  `nested-claude`, `import-same-file` and `resume` with the real Claude
+  Code; `new-follows` (Codex) and `resume-proven` (Codex, Antigravity);
+  `claude-reports` keeps whole what Claude Code reports at each change.
 
 ### Tested for real (`tools/dev/armada-live`, 2026-12-08)
 

@@ -1,0 +1,376 @@
+//! The conversation an agent is in, followed as its harness changes it (ARMADA-HOST-20): a
+//! real daemon on a state of its own, a Claude Code agent whose program is a fake (never the
+//! real one) that says what Claude Code says through the daemon's real hook
+//! (`olo-armadad hook claude`, on the agent's own socket), and Claude Code's records as it
+//! keeps them. Its `/clear` is followed and its restart resumes where it is; a nested
+//! `claude` the agent runs is never its conversation; what can't be proven is a person's to
+//! choose, and its start says how in one step; a resume its harness goes on with under a
+//! new id is the one asked for where its record says so, and a mismatch where not; `/clear`s
+//! the daemon never heard are followed on the records' own word.
+
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use olo_armada_proto::{AgentManifest, AgentView, AuthLevel, CallerContext, CliKind, ConversationChange, Request, ResponseData, RpcEnvelope, RpcReply, UserIdentity};
+use serde_json::{Value, json};
+
+struct Daemon {
+    child: Child,
+    dir: PathBuf,
+    sock: PathBuf,
+    work: PathBuf,
+    project: PathBuf,
+}
+
+impl Drop for Daemon {
+    fn drop(&mut self) {
+        for handle in ["a", "lead"] {
+            let _ = self.ask(Request::AgentStop { tree_id: "t".into(), handle: handle.into(), tree_subtree: false });
+        }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// The fake Claude Code: named `claude` as the real one is (its shell under that name), it
+/// says what it was asked for in `argv.log` and reports its start as Claude Code does, the
+/// id it goes on with being `start-as`'s where the test put one there. Then it runs each
+/// `do/NN.sh` the test puts down, in order, marking each done: `say JSON` reports through
+/// the daemon's hook as Claude Code runs one (`sh -c`, the report on its input).
+const FAKE: &str = r#"#!/bin/sh
+[ -n "$OLO_FAKE_AS" ] || OLO_FAKE_AS=1 exec -a claude /bin/sh "$0" "$@"
+D='@DIR@'
+HOOK="'@EXE@' hook claude"
+say() { printf '%s' "$1" > "$D/say-$$.json"; sh -c "$HOOK" < "$D/say-$$.json" > /dev/null; }
+id=; src=startup
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --resume) src=resume; id=$2; shift ;;
+    --session-id) id=$2; shift ;;
+  esac
+  shift
+done
+echo "$src $id" >> "$D/argv.log"
+if [ -e "$D/start-as" ]; then id=$(cat "$D/start-as"); rm -f "$D/start-as"; fi
+say "{\"hook_event_name\":\"SessionStart\",\"session_id\":\"$id\",\"source\":\"$src\"}"
+mkdir -p "$D/do"
+while [ -d "$D" ]; do
+  for f in "$D"/do/*.sh; do
+    [ -e "$f" ] || continue
+    . "$f"
+    mv "$f" "$f.done"
+  done
+  sleep 0.05
+done
+"#;
+
+impl Daemon {
+    fn start(name: &str) -> Daemon {
+        use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+        let dir = PathBuf::from(format!("/var/tmp/olo-armadad-follows-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let home = dir.join("home");
+        let (state, runtime, bin, work) = (home.join(".local/state/olo-armada"), dir.join("rt"), home.join(".local/bin"), dir.join("work"));
+        for d in [&state, &runtime, &bin, &work, &dir.join("fake/do")] {
+            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(d).unwrap();
+        }
+        let fake = bin.join("claude");
+        std::fs::write(&fake, FAKE.replace("@DIR@", &dir.join("fake").to_string_lossy()).replace("@EXE@", env!("CARGO_BIN_EXE_olo-armadad"))).unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let project = home.join(".claude/projects").join(olo_armada_core::harness::claude_project_key(&work.to_string_lossy()));
+        std::fs::create_dir_all(&project).unwrap();
+        let sock = state.join("armadad.sock");
+        let child = Command::new(env!("CARGO_BIN_EXE_olo-armadad"))
+            .arg("daemon")
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", &home)
+            .env("USER", "olo-test")
+            .env("OLO_ARMADA_STATE_DIR", &state)
+            .env("OLO_ARMADA_SOCK", &sock)
+            .env("XDG_RUNTIME_DIR", &runtime)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut daemon = Daemon { child, dir, sock, work, project };
+        let by = Instant::now() + Duration::from_secs(30);
+        while daemon.ask(Request::DaemonStatus).is_none_or(|r| !r.ok) {
+            assert!(Instant::now() < by, "the daemon never answered");
+            assert!(daemon.child.try_wait().unwrap().is_none(), "the daemon ended");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        // (Agent `a`, Claude Code in `work`, not started: never the Token Pool.)
+        let mut lead = AgentManifest::minimal("t", "lead", CliKind::Command, daemon.work.to_string_lossy());
+        lead.role = Some("lead".into());
+        lead.flags = vec!["/bin/sleep".into(), "600".into()];
+        assert!(daemon.ask(Request::AgentUpsert { manifest: lead, start_now: false }).unwrap().ok);
+        let mut a = AgentManifest::minimal("t", "a", CliKind::Claude, daemon.work.to_string_lossy());
+        a.parent_handle = Some("lead".into());
+        a.policy.allow_token_pool = false;
+        let made = daemon.ask(Request::AgentUpsert { manifest: a, start_now: false }).unwrap();
+        assert!(made.ok, "{:?}", made.error);
+        daemon
+    }
+
+    /// `request` asked as a person, on the people's socket.
+    fn ask(&self, request: Request) -> Option<RpcReply> {
+        let user = UserIdentity { handle: "olo-test".into(), email: String::new(), display_name: "olo-test".into(), auth_level: AuthLevel::LocalPeer { uid: unsafe { libc::getuid() } } };
+        olo_armadad::server::unix_rpc(&self.sock, &RpcEnvelope { id: 1, caller: CallerContext { user: Some(user), ..Default::default() }, request }).ok()
+    }
+
+    fn ok(&self, request: Request) -> RpcReply {
+        let reply = self.ask(request).expect("the daemon answers");
+        assert!(reply.ok, "{:?}: {:?}", reply.error_code, reply.error);
+        reply
+    }
+
+    fn agent(&self) -> AgentView {
+        let Some(ResponseData::Agents(list)) = self.ok(Request::AgentList { tree_id: Some("t".into()), tag: None }).data else { panic!("no agents") };
+        list.into_iter().find(|a| a.handle == "a").expect("agent a")
+    }
+
+    fn until(&self, what: &str, done: impl Fn(&AgentView) -> bool) -> AgentView {
+        let by = Instant::now() + Duration::from_secs(30);
+        loop {
+            let a = self.agent();
+            if done(&a) {
+                return a;
+            }
+            assert!(Instant::now() < by, "never {what}: {:?} {:?}", a.state, a.lineage);
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// The events of tree `t` that are `which`: (summary, payload).
+    fn events_where(&self, which: impl Fn(&olo_armada_proto::ArmadaEvent) -> bool) -> Vec<(String, Value)> {
+        let watch = Request::Watch { tree_id: "t".into(), since: Some(0), role_cursor: None, kinds: Vec::new(), timeout_secs: 0, limit: 1000, ack_seq: None, auto_ack: false };
+        let Some(ResponseData::Events { events, .. }) = self.ok(watch).data else { panic!("no events") };
+        events.into_iter().filter(|e| which(e)).map(|e| (e.summary, e.payload)).collect()
+    }
+
+    /// The events of tree `t` whose payload has `key` true.
+    fn events(&self, key: &str) -> Vec<(String, Value)> {
+        self.events_where(|e| e.payload.get(key).and_then(Value::as_bool) == Some(true))
+    }
+
+    /// Conversation `id` as Claude Code keeps it in the agent's folder's project: begun from
+    /// `from` (its id, how) where it says so.
+    fn record(&self, id: &str, from: Option<(&str, &str)>, words: &str) {
+        let mut text = String::new();
+        if let Some((before, via)) = from {
+            text.push_str(&format!("{}\n", json!({ "type": "derived-from", "sessions": [{ "id": before, "via": via }] })));
+        }
+        text.push_str(&format!("{}\n", json!({ "type": "user", "cwd": self.work, "sessionId": id, "message": { "role": "user", "content": words } })));
+        std::fs::write(self.project.join(format!("{id}.jsonl")), text).unwrap();
+    }
+
+    /// `script` run by the fake harness, as its own (its next `do/` step), waited for.
+    fn harness_does(&self, script: &str) {
+        let at = std::fs::read_dir(self.dir.join("fake/do")).unwrap().count();
+        let step = self.dir.join(format!("fake/do/{at:03}.sh"));
+        let part = self.dir.join(format!("fake/do/{at:03}.part"));
+        std::fs::write(&part, script).unwrap();
+        std::fs::rename(&part, &step).unwrap();
+        let done = step.with_extension("sh.done");
+        let by = Instant::now() + Duration::from_secs(30);
+        while !done.exists() {
+            assert!(Instant::now() < by, "the harness never did {script}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// The fake reports `report` from its own process (its hook, as Claude Code runs one).
+    fn says(&self, report: Value) {
+        self.harness_does(&format!("say '{report}'\n"));
+    }
+
+    /// A `claude` the agent runs inside its run (a nested one: a process of its own, no
+    /// shell between it and its hook) reports `report`.
+    fn nested_says(&self, report: Value) {
+        self.harness_does(&format!("printf '%s' '{report}' > \"$D/nested.json\"\n(exec -a claude /usr/bin/perl -e 'system(\"sh\", \"-c\", $ARGV[0])' \"$HOOK\") < \"$D/nested.json\"\n"));
+    }
+
+    /// Each start's (what it asked for, the id) as the fake was given them.
+    fn starts(&self) -> Vec<String> {
+        std::fs::read_to_string(self.dir.join("fake/argv.log")).unwrap_or_default().lines().map(str::to_owned).collect()
+    }
+
+    /// Starts `a`, and waits till its harness's start has been heard and its record saved.
+    fn start_agent(&self) -> AgentView {
+        let before = self.starts().len();
+        self.ok(Request::AgentStart { tree_id: "t".into(), handle: "a".into() });
+        let by = Instant::now() + Duration::from_secs(30);
+        while self.starts().len() == before {
+            assert!(Instant::now() < by, "its harness never started");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // (Its harness's start reported: a step done after it is after it.)
+        self.harness_does(":\n");
+        self.agent()
+    }
+
+    fn stop_agent(&self) {
+        self.ok(Request::AgentStop { tree_id: "t".into(), handle: "a".into(), tree_subtree: false });
+        self.until("stopped", |a| !a.state.is_live());
+    }
+
+    fn use_conversation(&self, id: Option<&str>) -> AgentView {
+        let Some(ResponseData::Agent(a)) = self.ok(Request::SessionUse { tree_id: "t".into(), handle: "a".into(), conversation_id: id.map(str::to_owned) }).data else { panic!("no agent") };
+        a
+    }
+}
+
+fn session_start(id: &str, source: &str) -> Value {
+    json!({ "hook_event_name": "SessionStart", "session_id": id, "source": source })
+}
+
+fn turn_end(id: &str) -> Value {
+    json!({ "hook_event_name": "Stop", "session_id": id })
+}
+
+fn left(a: &AgentView) -> Vec<(String, ConversationChange)> {
+    a.lineage.left.iter().map(|l| (l.id.clone(), l.via)).collect()
+}
+
+/// Its own `/clear` is followed, and its restart resumes the conversation it went on in
+/// (2026-12-08: the lead came back in the one it had cleared, "verified"); a `claude` it
+/// runs itself changes nothing, and is said nowhere.
+#[test]
+fn a_clear_is_followed_and_its_restart_resumes_where_it_is() {
+    let d = Daemon::start("clear");
+    let a = d.start_agent();
+    let first = a.lineage.conversation_id.clone().expect("a fresh conversation's id");
+    assert_eq!(d.starts(), [format!("startup {first}")]);
+    d.record(&first, None, "plum");
+
+    // (Its `/clear`: a new id, whose record its first turn writes.)
+    d.says(session_start("c1ea0000-0000-4000-8000-000000000001", "clear"));
+    let a = d.until("following its /clear", |a| a.lineage.conversation_id.as_deref() == Some("c1ea0000-0000-4000-8000-000000000001"));
+    assert_eq!(left(&a), [(first.clone(), ConversationChange::Clear)]);
+    assert!(a.lineage.unsure.is_none());
+    let changed = d.events("conversation_changed");
+    assert_eq!(changed.len(), 1, "{changed:?}");
+    assert_eq!((changed[0].1["from"].as_str(), changed[0].1["to"].as_str()), (Some(first.as_str()), Some("c1ea0000-0000-4000-8000-000000000001")));
+
+    // (A nested `claude`, its own conversation begun from the agent's: never the agent's.)
+    d.record("0e57ed00-0000-4000-8000-000000000002", Some(("c1ea0000-0000-4000-8000-000000000001", "subprocess")), "nested");
+    d.nested_says(session_start("0e57ed00-0000-4000-8000-000000000002", "startup"));
+    d.nested_says(turn_end("0e57ed00-0000-4000-8000-000000000002"));
+    d.record("c1ea0000-0000-4000-8000-000000000001", Some((&first, "clear")), "pear");
+    d.says(turn_end("c1ea0000-0000-4000-8000-000000000001"));
+    let a = d.agent();
+    assert_eq!(a.lineage.conversation_id.as_deref(), Some("c1ea0000-0000-4000-8000-000000000001"));
+    assert!(a.lineage.unsure.is_none() && d.events("conversation_to_choose").is_empty(), "a nested claude was taken for the agent's: {:?}", a.lineage.unsure);
+
+    // (Restarted: it resumes the one it is in, its harness's word proving it.)
+    d.stop_agent();
+    d.start_agent();
+    assert_eq!(d.starts().last().map(String::as_str), Some("resume c1ea0000-0000-4000-8000-000000000001"));
+    d.until("its resume proven", |a| a.lineage.resume_verified && a.lineage.conversation_id.as_deref() == Some("c1ea0000-0000-4000-8000-000000000001"));
+}
+
+/// What can't be proven its own (a fork or a branch: Claude Code reports both alike) leaves
+/// the record where it was, marked; its start is refused, naming both and the verb a person
+/// chooses with, and goes on once they have; a tree's start passes over it, said once.
+#[test]
+fn an_unproven_change_is_a_persons_to_choose_in_one_step() {
+    let d = Daemon::start("unsure");
+    d.record("c0ffee00-0000-4000-8000-000000000001", None, "plum");
+    d.use_conversation(Some("c0ffee00-0000-4000-8000-000000000001"));
+    d.start_agent();
+    assert_eq!(d.starts(), ["resume c0ffee00-0000-4000-8000-000000000001"]);
+    d.until("its resume proven", |a| a.lineage.resume_verified);
+
+    d.record("f0f00000-0000-4000-8000-000000000002", Some(("c0ffee00-0000-4000-8000-000000000001", "fork")), "fig");
+    d.says(session_start("f0f00000-0000-4000-8000-000000000002", "fork"));
+    let a = d.until("unsure", |a| a.lineage.unsure.is_some());
+    assert_eq!(a.lineage.conversation_id.as_deref(), Some("c0ffee00-0000-4000-8000-000000000001"));
+    assert_eq!(a.lineage.unsure.as_ref().and_then(|u| u.reported.as_deref()), Some("f0f00000-0000-4000-8000-000000000002"));
+    assert_eq!(d.events("conversation_to_choose").len(), 1);
+    // (Never chosen under a running harness, which goes on writing the one it is in.)
+    let running = d.ask(Request::SessionUse { tree_id: "t".into(), handle: "a".into(), conversation_id: Some("f0f00000-0000-4000-8000-000000000002".into()) }).unwrap();
+    assert_eq!(running.error_code.as_deref(), Some("running"), "{:?}", running.error);
+
+    d.stop_agent();
+    let refused = d.ask(Request::AgentStart { tree_id: "t".into(), handle: "a".into() }).unwrap();
+    assert_eq!(refused.error_code.as_deref(), Some("conversation_to_choose"), "{:?}", refused.error);
+    let why = refused.error.unwrap_or_default();
+    for named in ["oa session use t a c0ffee00-0000-4000-8000-000000000001", "oa session use t a f0f00000-0000-4000-8000-000000000002", "oa session use t a --fresh"] {
+        assert!(why.contains(named), "{named} not in: {why}");
+    }
+    for _ in 0..2 {
+        assert!(d.ask(Request::TreeUp { tree_id: "t".into(), tag: None, stagger_ms: Some(0) }).unwrap().ok);
+    }
+    assert_eq!(d.events("passed_over").len(), 1, "said again at each tree start");
+    assert!(!d.agent().state.is_live());
+    // (Another agent of its folder can't be put in its conversation: two harnesses in one
+    // write over each other.)
+    let mut b = AgentManifest::minimal("t", "b", CliKind::Claude, d.work.to_string_lossy());
+    b.parent_handle = Some("lead".into());
+    b.policy.allow_token_pool = false;
+    d.ok(Request::AgentUpsert { manifest: b, start_now: false });
+    let theirs = d.ask(Request::SessionUse { tree_id: "t".into(), handle: "b".into(), conversation_id: Some("c0ffee00-0000-4000-8000-000000000001".into()) }).unwrap();
+    assert_eq!(theirs.error_code.as_deref(), Some("not_its_conversation"), "{:?}", theirs.error);
+
+    // (A person chooses: the one its harness named.)
+    let a = d.use_conversation(Some("f0f00000-0000-4000-8000-000000000002"));
+    assert!(a.lineage.unsure.is_none());
+    assert_eq!(left(&a), [("c0ffee00-0000-4000-8000-000000000001".to_owned(), ConversationChange::Person)]);
+    d.start_agent();
+    assert_eq!(d.starts().last().map(String::as_str), Some("resume f0f00000-0000-4000-8000-000000000002"));
+}
+
+/// A resume its harness goes on with under a new id is the conversation asked for where
+/// that id's record says it was begun from it (followed and proven), and a mismatch where
+/// not (followed, the one asked for kept). `/clear`s the daemon never heard are followed on
+/// their records' own word, through `/clear` alone: while it runs, at a turn's end; a
+/// stopped agent's start asks.
+#[test]
+fn a_new_id_is_followed_on_its_records_word_alone() {
+    let d = Daemon::start("records");
+    d.record("a5ced000-0000-4000-8000-000000000001", None, "plum");
+    d.use_conversation(Some("a5ced000-0000-4000-8000-000000000001"));
+    d.record("9e0e0000-0000-4000-8000-000000000002", Some(("a5ced000-0000-4000-8000-000000000001", "resume")), "plum again");
+    std::fs::write(d.dir.join("fake/start-as"), "9e0e0000-0000-4000-8000-000000000002").unwrap();
+    d.start_agent();
+    let a = d.until("following its resume", |a| a.lineage.conversation_id.as_deref() == Some("9e0e0000-0000-4000-8000-000000000002"));
+    assert!(a.lineage.resume_verified && !matches!(a.state, olo_armada_proto::AgentState::ResumeMismatch { .. }), "{:?}", a.state);
+
+    // (Not begun from it: a mismatch, said.)
+    d.stop_agent();
+    d.record("bad00000-0000-4000-8000-000000000003", None, "elsewhere");
+    std::fs::write(d.dir.join("fake/start-as"), "bad00000-0000-4000-8000-000000000003").unwrap();
+    d.start_agent();
+    let a = d.until("following the one it went on in", |a| a.lineage.conversation_id.as_deref() == Some("bad00000-0000-4000-8000-000000000003"));
+    assert!(!a.lineage.resume_verified);
+    let mismatch = d.events_where(|e| e.kind == olo_armada_proto::EventKind::ResumeMismatch);
+    assert_eq!(mismatch.len(), 1, "{mismatch:?}");
+    assert_eq!((mismatch[0].1["expected"].as_str(), mismatch[0].1["actual"].as_str()), (Some("9e0e0000-0000-4000-8000-000000000002"), Some("bad00000-0000-4000-8000-000000000003")));
+    assert_eq!(left(&a).last().map(|l| l.0.as_str()), Some("9e0e0000-0000-4000-8000-000000000002"));
+
+    // (Two `/clear`s unheard, met at a turn's end: followed through both.)
+    d.record("c1000000-0000-4000-8000-000000000004", Some(("bad00000-0000-4000-8000-000000000003", "clear")), "one");
+    d.record("c2000000-0000-4000-8000-000000000005", Some(("c1000000-0000-4000-8000-000000000004", "clear")), "two");
+    d.says(turn_end("c2000000-0000-4000-8000-000000000005"));
+    let a = d.until("following the chain", |a| a.lineage.conversation_id.as_deref() == Some("c2000000-0000-4000-8000-000000000005"));
+    let ids: Vec<String> = left(&a).into_iter().rev().take(2).map(|l| l.0).collect();
+    assert_eq!(ids, ["c1000000-0000-4000-8000-000000000004", "bad00000-0000-4000-8000-000000000003"]);
+    // (Begun otherwise than by `/clear`: never followed on a turn's word.)
+    d.record("b2000000-0000-4000-8000-000000000006", Some(("c2000000-0000-4000-8000-000000000005", "branch")), "three");
+    d.says(turn_end("b2000000-0000-4000-8000-000000000006"));
+    let a = d.until("unsure", |a| a.lineage.unsure.is_some());
+    assert_eq!(a.lineage.conversation_id.as_deref(), Some("c2000000-0000-4000-8000-000000000005"));
+
+    // (Stopped with a `/clear` behind it never heard (a build before this one): its start
+    // asks, naming the one begun from it.)
+    d.stop_agent();
+    d.use_conversation(Some("c2000000-0000-4000-8000-000000000005"));
+    d.record("c3000000-0000-4000-8000-000000000007", Some(("c2000000-0000-4000-8000-000000000005", "clear")), "four");
+    let refused = d.ask(Request::AgentStart { tree_id: "t".into(), handle: "a".into() }).unwrap();
+    assert_eq!(refused.error_code.as_deref(), Some("conversation_to_choose"), "{:?}", refused.error);
+    assert!(refused.error.unwrap_or_default().contains("c3000000-0000-4000-8000-000000000007"));
+}

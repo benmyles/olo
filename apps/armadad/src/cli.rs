@@ -107,6 +107,9 @@ AGENTS:
   oa wait-state TREE HANDLE STATE                working | waiting-for-lead | waiting-for-checks | waiting-for-lane:H
   oa status-note TREE HANDLE [TEXT]              Set/clear live sidebar status note
   oa session import TREE HANDLE --cli CLI --from-home DIR --id CONV_ID --cwd DIR [--target-cwd DIR]
+                                                 Bring a conversation in (a person's; the agent stopped; a file there is never replaced)
+  oa session use TREE HANDLE ID|--fresh          The conversation its next start resumes, or none (a person's; the agent stopped)
+  oa session list TREE HANDLE                    Its conversations: the one it resumes, those it left, those begun from them
 
 INBOX, MESSAGING & APPROVALS:
   oa watch TREE [--since SEQ] [--role ROLE] [--ack SEQ] [--auto-ack] [--timeout S] [--full]
@@ -450,6 +453,20 @@ fn show_agent(reply: RpcReply, tree: &str, handle: &str, json_out: bool) -> i32 
             }
         }
     }
+    let lin = &a.lineage;
+    if a.cli != CliKind::Command {
+        match &lin.conversation_id {
+            Some(id) => println!("  conversation: {id}{}", if lin.resume_verified { " (its resume proven by its harness)" } else { "" }),
+            None => println!("  conversation: none yet: it begins afresh at its next start"),
+        }
+        if !lin.left.is_empty() {
+            println!("    {} earlier, the last left by {} ({}): `oa session list {tree} {handle}`", lin.left.len(), lin.left[lin.left.len() - 1].via.said(), ago(lin.left[lin.left.len() - 1].at_ms));
+        }
+        if let Some(u) = &lin.unsure {
+            println!("  conversation unsure ({}): {}", ago(u.at_ms), u.why);
+            println!("    its next start asks: `oa session use {tree} {handle} ID` (its record's or the one named), or `--fresh`");
+        }
+    }
     if let Some(msg) = a.last_message.as_deref().filter(|m| !m.trim().is_empty()) {
         println!("  last said: {}", msg.lines().next().unwrap_or_default());
     }
@@ -478,6 +495,43 @@ fn send_with_files(sock: &Path, env: &RpcEnvelope, put: Vec<String>) -> Result<o
             put.join(", ")
         )),
         ok => ok,
+    }
+}
+
+/// `oa session list`: each conversation on a line (the one it resumes marked `*`), its first
+/// words under it.
+fn print_conversations(list: &[olo_armada_proto::ConversationInfo]) {
+    if list.is_empty() {
+        println!("no conversation recorded: it begins afresh at its next start");
+        return;
+    }
+    for c in list {
+        let what = if c.current {
+            "resumes at its next start".to_owned()
+        } else if let (Some(by), Some(at)) = (c.left_by, c.left_at_ms) {
+            format!("left by {} {}", by.said(), ago(at))
+        } else {
+            "not recorded".to_owned()
+        };
+        let written = match c.last_written_ms {
+            Some(at) if c.there => format!("written {}, {}", ago(at), size_said(c.bytes)),
+            _ => "its record isn't there".to_owned(),
+        };
+        println!("{} {}  {what}  {written}", if c.current { "*" } else { " " }, c.id);
+        if let Some(from) = &c.derived_from {
+            println!("    begun from {from}{}", c.derived_via.as_deref().filter(|v| !v.is_empty()).map(|v| format!(" ({v})")).unwrap_or_default());
+        }
+        if let Some(words) = &c.first_words {
+            println!("    “{words}”");
+        }
+    }
+}
+
+fn size_said(bytes: u64) -> String {
+    match bytes {
+        b if b >= 1 << 20 => format!("{:.1} MB", b as f64 / (1u64 << 20) as f64),
+        b if b >= 1 << 10 => format!("{} KB", b >> 10),
+        b => format!("{b} bytes"),
     }
 }
 
@@ -925,6 +979,15 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
             Ok(Request::AgentSetWaitState { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into(), wait_state })
         }
         Some("status-note") => Ok(Request::AgentSetStatusNote { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into(), note: a(3).map(str::to_owned) }),
+        Some("session") if a(1) == Some("use") => {
+            let fresh = args.iter().any(|x| x == "--fresh");
+            let chosen = a(4).filter(|w| !w.starts_with("--")).map(str::to_owned);
+            if fresh == chosen.is_some() {
+                return Err("give the conversation's ID, or --fresh for none: one of them".into());
+            }
+            Ok(Request::SessionUse { tree_id: a(2).ok_or("missing TREE")?.into(), handle: a(3).ok_or("missing HANDLE")?.into(), conversation_id: chosen })
+        }
+        Some("session") if a(1) == Some("list") => Ok(Request::SessionList { tree_id: a(2).ok_or("missing TREE")?.into(), handle: a(3).ok_or("missing HANDLE")?.into() }),
         Some("session") if a(1) == Some("import") => Ok(Request::SessionImport {
             tree_id: a(2).ok_or("missing TREE")?.into(),
             handle: a(3).ok_or("missing HANDLE")?.into(),
@@ -1571,6 +1634,10 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
                 if let Some(r) = &a.refused {
                     badges.push_str(&format!(" [REFUSED {}]", r.count));
                 }
+                // (Its harness said it is in another conversation, unproven: a start asks.)
+                if a.lineage.unsure.is_some() {
+                    badges.push_str(" [CONVERSATION UNSURE]");
+                }
                 let note = a.status_note.as_deref().unwrap_or("");
                 println!(
                     "{:<18} {:<6} {:<10} eff={:<6} cpu={:4.0}% rss={:4}M ctx={:4.0}% wait={:<18}{}{}",
@@ -1588,6 +1655,7 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
             }
         }
         ResponseData::Agent(a) => println!("{} [{}] state={}", a.handle, a.cli.as_str(), a.state.short_label()),
+        ResponseData::Conversations(list) => print_conversations(list),
         ResponseData::ReadOutput { text, .. } => println!("{text}"),
         ResponseData::Receipts(rs) => {
             for r in rs {

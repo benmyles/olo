@@ -5,7 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use olo_armada_proto::{AgentManifest, AgentState, AllowRule, ApprovalBox, ApprovalChoice, CliKind, Effort, QuestionBox, SessionLineage, UsageStats, new_id, now_ms};
+use olo_armada_proto::{AgentManifest, AgentState, AllowRule, ApprovalBox, ApprovalChoice, CliKind, Effort, QuestionBox, UsageStats, new_id, now_ms};
 use rusqlite::Connection;
 
 use crate::conversations::Store;
@@ -16,7 +16,9 @@ pub struct ConversationProbe {
     pub found: bool,
     pub conversation_id: String,
     pub transcript_path: Option<PathBuf>,
-    pub step_count: u64,
+    /// Its record's size, as the file system says it (one look, nothing read): what grows
+    /// as the harness writes it. (Antigravity: its database and its log together.)
+    pub bytes: u64,
     pub mtime_ms: i64,
 }
 
@@ -822,42 +824,42 @@ pub fn claude_project_key(cwd: &str) -> String {
 }
 
 /// Inspect a harness's real on-disk store for `conversation_id`, where the agent's harness
-/// keeps it (`store`: Codex's in its own `CODEX_HOME` where the agent has one).
+/// keeps it (`store`: Codex's in its own `CODEX_HOME` where the agent has one). Nothing of
+/// the record is read: where it is, its size and when it was written (a conversation of
+/// 485 MB was read whole two or three times at each start and turn's end to count its
+/// lines, 2026-12-08).
 pub fn probe_conversation(cli: CliKind, store: &Store, cwd: &str, conversation_id: &str) -> ConversationProbe {
     let home = store.home.as_path();
     let mut probe = ConversationProbe { conversation_id: conversation_id.to_owned(), ..Default::default() };
+    let take = |probe: &mut ConversationProbe, p: PathBuf| {
+        probe.found = true;
+        probe.mtime_ms = file_mtime_ms(&p);
+        probe.bytes = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+        probe.transcript_path = Some(p);
+    };
     match cli {
         CliKind::Claude => {
-            let proj = claude_project_key(cwd);
-            let p = home.join(".claude/projects").join(proj).join(format!("{conversation_id}.jsonl"));
+            let p = claude_transcript(home, cwd, conversation_id);
             if p.is_file() {
-                probe.found = true;
-                probe.mtime_ms = file_mtime_ms(&p);
-                probe.step_count = count_lines(&p);
-                probe.transcript_path = Some(p);
+                take(&mut probe, p);
             }
         }
         CliKind::Codex => {
             if let Some(p) = find_file_containing(&store.codex_sessions(), conversation_id, "jsonl") {
-                probe.found = true;
-                probe.mtime_ms = file_mtime_ms(&p);
-                probe.step_count = count_lines(&p);
-                probe.transcript_path = Some(p);
+                take(&mut probe, p);
             }
         }
         CliKind::Antigravity => {
             let db_path = store.agy_db(conversation_id);
             let log_path = store.agy_log(conversation_id);
+            let log_bytes = fs::metadata(&log_path).map(|m| m.len()).unwrap_or(0);
             if db_path.is_file() {
-                probe.found = true;
+                let log = log_path.is_file();
+                take(&mut probe, if log { log_path.clone() } else { db_path.clone() });
                 probe.mtime_ms = file_mtime_ms(&db_path).max(file_mtime_ms(&log_path));
-                probe.step_count = if log_path.is_file() { count_lines(&log_path) } else { crate::conversations::agy_steps(&db_path, &store.scratch).unwrap_or(1) };
-                probe.transcript_path = Some(if log_path.is_file() { log_path } else { db_path });
+                probe.bytes = fs::metadata(&db_path).map(|m| m.len()).unwrap_or(0) + log_bytes;
             } else if log_path.is_file() {
-                probe.found = true;
-                probe.mtime_ms = file_mtime_ms(&log_path);
-                probe.step_count = count_lines(&log_path);
-                probe.transcript_path = Some(log_path);
+                take(&mut probe, log_path);
             }
         }
         CliKind::Pi => {
@@ -871,10 +873,7 @@ pub fn probe_conversation(cli: CliKind, store: &Store, cwd: &str, conversation_i
             ];
             for root in candidates.into_iter().flatten() {
                 if let Some(p) = find_file_containing(&root, conversation_id, "jsonl") {
-                    probe.found = true;
-                    probe.mtime_ms = file_mtime_ms(&p);
-                    probe.step_count = count_lines(&p);
-                    probe.transcript_path = Some(p);
+                    take(&mut probe, p);
                     break;
                 }
             }
@@ -882,6 +881,11 @@ pub fn probe_conversation(cli: CliKind, store: &Store, cwd: &str, conversation_i
         CliKind::Command => {}
     }
     probe
+}
+
+/// Where Claude Code keeps conversation `id` of an agent working in `cwd`, under `home`.
+pub fn claude_transcript(home: &Path, cwd: &str, id: &str) -> PathBuf {
+    home.join(".claude/projects").join(claude_project_key(cwd)).join(format!("{id}.jsonl"))
 }
 
 /// Stage 1 of two-stage verified resume: check that the harness actually loaded the
@@ -901,119 +905,175 @@ pub fn verify_resume_stage1_loaded(cli: CliKind, store: &Store, cwd: &str, expec
     Ok(probe)
 }
 
-/// Stage 2 of two-stage verified resume: prove after the first prompt/turn that
-/// (a) the live session still holds `expected_id`, AND (b) its step count strictly grew.
+/// What a resume of `expected_id` is proven by where its harness says nothing of the
+/// conversation it is in (Pi; Claude Code without the daemon's hooks): after its first turn,
+/// that record is there and has grown past `before_bytes` (one look at its size). A
+/// harness with a word of its own is proven by that word alone (ARMADA-HOST-20): Claude
+/// Code's `SessionStart`, the conversation Codex's or Antigravity's run holds open.
 #[allow(clippy::result_large_err)]
-pub fn verify_resume_stage2_progressed(cli: CliKind, store: &Store, cwd: &str, expected_id: &str, before_steps: u64, observed_live_id: Option<&str>) -> Result<ConversationProbe, AgentState> {
-    if let Some(live) = observed_live_id
-        && live != expected_id
-    {
-        return Err(AgentState::ResumeMismatch { expected: expected_id.to_owned(), actual: live.to_owned() });
-    }
+pub fn verify_resume_wrote(cli: CliKind, store: &Store, cwd: &str, expected_id: &str, before_bytes: u64) -> Result<ConversationProbe, AgentState> {
     let after = probe_conversation(cli, store, cwd, expected_id);
     if !after.found {
         return Err(AgentState::ResumeMismatch { expected: expected_id.to_owned(), actual: "missing_after_turn".into() });
     }
-    if after.step_count <= before_steps {
-        return Err(AgentState::ResumeMismatch { expected: format!("{expected_id} (steps > {before_steps})"), actual: format!("unchanged step count ({})", after.step_count) });
+    if after.bytes <= before_bytes {
+        return Err(AgentState::ResumeMismatch { expected: format!("{expected_id} (written past {before_bytes} bytes)"), actual: format!("not written by its first turn ({} bytes)", after.bytes) });
     }
     Ok(after)
 }
 
-/// Backup a harness conversation's on-disk files into `backup_dir` before resuming.
-pub fn backup_conversation(cli: CliKind, store: &Store, cwd: &str, conversation_id: &str, backup_dir: &Path) -> std::io::Result<Option<PathBuf>> {
-    let probe = probe_conversation(cli, store, cwd, conversation_id);
-    let Some(src) = probe.transcript_path else { return Ok(None) };
-    fs::create_dir_all(backup_dir)?;
-    let dst = backup_dir.join(format!("{}-{}-{}.bak", cli.as_str(), conversation_id, now_ms()));
-    fs::copy(&src, &dst)?;
-    Ok(Some(dst))
+/// What became of a conversation's backup as a start resumed it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Backup {
+    /// Nothing to back up: its record isn't there.
+    Nothing,
+    /// A copy that shares its blocks (the file system's clone): made at no cost.
+    Cloned(PathBuf),
+    /// A copy, byte for byte: it was small enough.
+    Copied(PathBuf),
+    /// None made: its file system can't clone it, and it is larger than [`BACKUP_COPY_MAX`].
+    TooLarge(u64),
 }
 
-/// Migrate a conversation from `source_home` (e.g. `/home/sam`) into `target_home`
-/// (e.g. `/home/olo-agent-armada`), rewriting home/project paths cleanly so
-/// two-stage verified resume succeeds in the new home.
-pub fn import_session(cli: CliKind, source_home: &Path, target_home: &Path, conversation_id: &str, source_cwd: &str, target_cwd: &str, scratch: &Path) -> Result<SessionLineage, String> {
-    let src_home_s = source_home.to_string_lossy().to_string();
-    let dst_home_s = target_home.to_string_lossy().to_string();
+/// The largest record copied byte for byte where its file system can't clone it.
+pub const BACKUP_COPY_MAX: u64 = 64 << 20;
 
+/// How many backups of a conversation are kept: the newest.
+pub const BACKUPS_KEPT: usize = 2;
+
+/// Backs up a harness conversation's record into `backup_dir/CLI-ID/` before it is resumed:
+/// a clone where its file system makes one (btrfs, XFS), else a copy up to
+/// [`BACKUP_COPY_MAX`], else none (said). The newest [`BACKUPS_KEPT`] of it are kept there;
+/// what was kept before (`backup_dir`'s own files, from older builds) is left as it is.
+pub fn backup_conversation(cli: CliKind, store: &Store, cwd: &str, conversation_id: &str, backup_dir: &Path) -> std::io::Result<Backup> {
+    let probe = probe_conversation(cli, store, cwd, conversation_id);
+    let Some(src) = probe.transcript_path else { return Ok(Backup::Nothing) };
+    let folder = backup_dir.join(format!("{}-{}", cli.as_str(), conversation_id));
+    fs::create_dir_all(&folder)?;
+    let mut at = now_ms();
+    while folder.join(format!("{at}.bak")).exists() {
+        at += 1;
+    }
+    let dst = folder.join(format!("{at}.bak"));
+    let made = match clone_file(&src, &dst) {
+        Ok(()) => Backup::Cloned(dst),
+        Err(_) => {
+            let _ = fs::remove_file(&dst);
+            let size = fs::metadata(&src)?.len();
+            if size > BACKUP_COPY_MAX {
+                return Ok(Backup::TooLarge(size));
+            }
+            fs::copy(&src, &dst)?;
+            Backup::Copied(dst)
+        }
+    };
+    let mut kept: Vec<PathBuf> = fs::read_dir(&folder)?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "bak")).collect();
+    // (By the time in their names: the newest last.)
+    kept.sort_by_key(|p| p.file_stem().and_then(|n| n.to_str()).and_then(|n| n.parse::<i64>().ok()).unwrap_or(0));
+    for old in kept.iter().take(kept.len().saturating_sub(BACKUPS_KEPT)) {
+        let _ = fs::remove_file(old);
+    }
+    Ok(made)
+}
+
+/// `dst` made as a clone of `src` (`FICLONE`): its blocks shared, nothing copied. Fails
+/// where the file system has no clones, or `src` and `dst` are on two.
+fn clone_file(src: &Path, dst: &Path) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::fs::OpenOptionsExt;
+    // (`_IOW(0x94, 9, int)`.)
+    const FICLONE: libc::c_ulong = 0x4004_9409;
+    let from = crate::conversations::open_quietly(src)?;
+    let to = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(dst)?;
+    // SAFETY: both descriptors are open files of ours for the length of the call.
+    if unsafe { libc::ioctl(to.as_raw_fd(), FICLONE as _, from.as_raw_fd()) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// A conversation imported ([`import_session`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Imported {
+    pub conversation_id: String,
+    /// Its record where the agent's harness finds it.
+    pub transcript_path: PathBuf,
+    /// The record was already where the agent's harness finds it, the same file: nothing
+    /// was read or written, only the agent's record is pointed at it.
+    pub same_file: bool,
+}
+
+/// Brings a conversation of `cli`'s from `source_home` (begun in `source_cwd`) to where an
+/// agent of `target` working in `target_cwd` finds it, its home and folder rewritten in it.
+///
+/// No conversation file of a harness is changed: where the source is already where the
+/// agent finds it (the same file, by its path or its device and inode) nothing is read or
+/// written (a record of 478 MB was read into memory whole and written back over itself,
+/// 2026-12-08), and that is refused where its folder would have to be rewritten. Where it
+/// isn't, its record is written line by line beside where it goes and put there whole, by a
+/// name of its own made only if still free: a record of that id already there, another
+/// file, is refused and left as it is, never replaced.
+pub fn import_session(cli: CliKind, source_home: &Path, target: &Store, conversation_id: &str, source_cwd: &str, target_cwd: &str) -> Result<Imported, String> {
+    let src_home_s = source_home.to_string_lossy().to_string();
+    let dst_home_s = target.home.to_string_lossy().to_string();
+    let rewrite = |line: &str| line.replace(source_cwd, target_cwd).replace(&src_home_s, &dst_home_s);
+    let moved = source_cwd != target_cwd || src_home_s != dst_home_s;
+    let imported = |path: PathBuf, same_file: bool| Imported { conversation_id: conversation_id.to_owned(), transcript_path: path, same_file };
     match cli {
         CliKind::Claude => {
-            let src_file = source_home.join(".claude/projects").join(claude_project_key(source_cwd)).join(format!("{conversation_id}.jsonl"));
+            let src_file = claude_transcript(source_home, source_cwd, conversation_id);
             if !src_file.is_file() {
                 return Err(format!("source Claude transcript not found: {}", src_file.display()));
             }
-            let dst_dir = target_home.join(".claude/projects").join(claude_project_key(target_cwd));
-            fs::create_dir_all(&dst_dir).map_err(|e| e.to_string())?;
-            let dst_file = dst_dir.join(format!("{conversation_id}.jsonl"));
-            let raw = fs::read_to_string(&src_file).map_err(|e| e.to_string())?;
-            let rewritten = raw.replace(source_cwd, target_cwd).replace(&src_home_s, &dst_home_s);
-            fs::write(&dst_file, rewritten).map_err(|e| e.to_string())?;
-            let steps = count_lines(&dst_file);
-            Ok(SessionLineage {
-                conversation_id: Some(conversation_id.to_owned()),
-                cli_session_id: Some(conversation_id.to_owned()),
-                transcript_path: Some(dst_file.to_string_lossy().to_string()),
-                step_count: steps,
-                resume_verified: false,
-                ..Default::default()
-            })
+            let dst_file = claude_transcript(&target.home, target_cwd, conversation_id);
+            if same_file(&src_file, &dst_file) {
+                return if moved { Err(same_file_moved(&src_file)) } else { Ok(imported(dst_file, true)) };
+            }
+            copy_rewritten(&src_file, &dst_file, rewrite)?;
+            Ok(imported(dst_file, false))
         }
         CliKind::Codex => {
-            let src_file = find_file_containing(&source_home.join(".codex/sessions"), conversation_id, "jsonl")
-                .ok_or_else(|| format!("source Codex session `{conversation_id}` not found under {}", source_home.display()))?;
-            let rel = src_file.strip_prefix(source_home.join(".codex/sessions")).map_err(|e| e.to_string())?;
-            let dst_file = target_home.join(".codex/sessions").join(rel);
-            if let Some(p) = dst_file.parent() {
-                fs::create_dir_all(p).map_err(|e| e.to_string())?;
+            let src_root = source_home.join(".codex/sessions");
+            let src_file = find_file_containing(&src_root, conversation_id, "jsonl").ok_or_else(|| format!("source Codex session `{conversation_id}` not found under {}", source_home.display()))?;
+            let rel = src_file.strip_prefix(&src_root).map_err(|e| e.to_string())?;
+            let dst_file = target.codex_sessions().join(rel);
+            if same_file(&src_file, &dst_file) {
+                return if moved { Err(same_file_moved(&src_file)) } else { Ok(imported(dst_file, true)) };
             }
-            let raw = fs::read_to_string(&src_file).map_err(|e| e.to_string())?;
-            let rewritten = raw.replace(source_cwd, target_cwd).replace(&src_home_s, &dst_home_s);
-            fs::write(&dst_file, rewritten).map_err(|e| e.to_string())?;
-            let steps = count_lines(&dst_file);
-            Ok(SessionLineage {
-                conversation_id: Some(conversation_id.to_owned()),
-                cli_session_id: Some(conversation_id.to_owned()),
-                transcript_path: Some(dst_file.to_string_lossy().to_string()),
-                step_count: steps,
-                resume_verified: false,
-                ..Default::default()
-            })
+            copy_rewritten(&src_file, &dst_file, rewrite)?;
+            Ok(imported(dst_file, false))
         }
         CliKind::Antigravity => {
             let src_db = source_home.join(".gemini/antigravity-cli/conversations").join(format!("{conversation_id}.db"));
             if !src_db.is_file() {
                 return Err(format!("source Antigravity DB not found: {}", src_db.display()));
             }
-            let dst_dir = target_home.join(".gemini/antigravity-cli/conversations");
-            fs::create_dir_all(&dst_dir).map_err(|e| e.to_string())?;
-            let dst_db = dst_dir.join(format!("{conversation_id}.db"));
-            // Copy clean SQLite backup snapshot so WAL pages are included cleanly. (Of a copy
-            // of the person's: nothing of theirs is written, `read_agy_db`.)
-            crate::conversations::read_agy_db(&src_db, scratch, |src_conn| {
-                let mut dst_conn = Connection::open(&dst_db)?;
-                rusqlite::backup::Backup::new(src_conn, &mut dst_conn)?.run_to_completion(100, std::time::Duration::from_millis(5), None)
-            })?;
-            // Also copy brain transcript log if present.
-            let src_log = source_home.join(".gemini/antigravity-cli/brain").join(conversation_id).join(".system_generated/logs/transcript.jsonl");
-            let mut steps = crate::conversations::agy_steps(&dst_db, scratch).unwrap_or(1);
-            if src_log.is_file() {
-                let dst_log = target_home.join(".gemini/antigravity-cli/brain").join(conversation_id).join(".system_generated/logs/transcript.jsonl");
-                if let Some(p) = dst_log.parent() {
-                    let _ = fs::create_dir_all(p);
-                }
-                if fs::copy(&src_log, &dst_log).is_ok() {
-                    steps = count_lines(&dst_log);
-                }
+            let dst_db = target.agy_db(conversation_id);
+            if same_file(&src_db, &dst_db) {
+                // (Its database names its folder within it: never rewritten in place.)
+                return if moved { Err(same_file_moved(&src_db)) } else { Ok(imported(dst_db, true)) };
             }
-            Ok(SessionLineage {
-                conversation_id: Some(conversation_id.to_owned()),
-                cli_session_id: Some(conversation_id.to_owned()),
-                transcript_path: Some(dst_db.to_string_lossy().to_string()),
-                step_count: steps,
-                resume_verified: false,
-                ..Default::default()
-            })
+            if dst_db.exists() {
+                return Err(already_there(&dst_db));
+            }
+            let dst_dir = dst_db.parent().ok_or("no folder for its database")?;
+            fs::create_dir_all(dst_dir).map_err(|e| e.to_string())?;
+            let part = beside(&dst_db);
+            // (A clean copy of the database, its WAL's pages in it, from a copy of the
+            // source's: nothing of theirs is written, `read_agy_db`.)
+            let copied = crate::conversations::read_agy_db(&src_db, &target.scratch, |src_conn| {
+                let mut dst_conn = Connection::open(&part)?;
+                rusqlite::backup::Backup::new(src_conn, &mut dst_conn)?.run_to_completion(100, std::time::Duration::from_millis(5), None)
+            });
+            if let Err(why) = copied.and_then(|()| put_in_place(&part, &dst_db)) {
+                let _ = fs::remove_file(&part);
+                return Err(why);
+            }
+            let src_log = source_home.join(".gemini/antigravity-cli/brain").join(conversation_id).join(".system_generated/logs/transcript.jsonl");
+            if src_log.is_file() {
+                let _ = copy_rewritten(&src_log, &target.agy_log(conversation_id), |line: &str| line.to_owned());
+            }
+            Ok(imported(dst_db, false))
         }
         CliKind::Pi => {
             let src_roots = [source_home.join(".pi/agent/sessions"), source_home.join(".pi/sessions")];
@@ -1021,25 +1081,83 @@ pub fn import_session(cli: CliKind, source_home: &Path, target_home: &Path, conv
                 .iter()
                 .find_map(|r| find_file_containing(r, conversation_id, "jsonl"))
                 .ok_or_else(|| format!("source Pi session `{conversation_id}` not found under {}", source_home.display()))?;
-            let dst_dir = target_home.join(".pi/agent/sessions");
-            fs::create_dir_all(&dst_dir).map_err(|e| e.to_string())?;
             let fname = src_file.file_name().ok_or("invalid Pi session filename")?;
-            let dst_file = dst_dir.join(fname);
-            let raw = fs::read_to_string(&src_file).map_err(|e| e.to_string())?;
-            let rewritten = raw.replace(source_cwd, target_cwd).replace(&src_home_s, &dst_home_s);
-            fs::write(&dst_file, rewritten).map_err(|e| e.to_string())?;
-            let steps = count_lines(&dst_file);
-            Ok(SessionLineage {
-                conversation_id: Some(conversation_id.to_owned()),
-                cli_session_id: Some(conversation_id.to_owned()),
-                transcript_path: Some(dst_file.to_string_lossy().to_string()),
-                step_count: steps,
-                resume_verified: false,
-                ..Default::default()
-            })
+            let dst_file = target.home.join(".pi/agent/sessions").join(fname);
+            if same_file(&src_file, &dst_file) {
+                return if moved { Err(same_file_moved(&src_file)) } else { Ok(imported(dst_file, true)) };
+            }
+            copy_rewritten(&src_file, &dst_file, rewrite)?;
+            Ok(imported(dst_file, false))
         }
         CliKind::Command => Err("session import not applicable to plain command".into()),
     }
+}
+
+/// Whether `a` and `b` are one file: the same path, or the same device and inode.
+fn same_file(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    a == b || matches!((fs::metadata(a), fs::metadata(b)), (Ok(x), Ok(y)) if x.dev() == y.dev() && x.ino() == y.ino())
+}
+
+fn same_file_moved(record: &Path) -> String {
+    format!(
+        "{} is already where the agent's harness finds it, and its home or folder would have to be rewritten in it: the harness's own record is never changed. Start the agent in the folder the conversation was begun in, or import it from another home",
+        record.display()
+    )
+}
+
+fn already_there(record: &Path) -> String {
+    format!("{} is there already, another file: it is left as it is, never replaced. Choose it with `oa session use` where it is the one meant", record.display())
+}
+
+/// A name beside `dst` for what is written before it is put in place, made only by this.
+fn beside(dst: &Path) -> PathBuf {
+    let name = dst.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    dst.with_file_name(format!(".{name}.olo-import-{}", new_id()))
+}
+
+/// `part` put at `dst` only where nothing is there (a link made only if `dst` is free), and
+/// its name beside it taken away.
+fn put_in_place(part: &Path, dst: &Path) -> Result<(), String> {
+    let linked = fs::hard_link(part, dst).map_err(|e| if e.kind() == std::io::ErrorKind::AlreadyExists { already_there(dst) } else { e.to_string() });
+    let _ = fs::remove_file(part);
+    linked
+}
+
+/// `src` written to `dst` line by line, each line as `rewrite` makes it (memory for one line
+/// at a time, whatever the record's size), synced, and put in place whole: never over a
+/// file there ([`put_in_place`]).
+fn copy_rewritten(src: &Path, dst: &Path, rewrite: impl Fn(&str) -> String) -> Result<(), String> {
+    use std::io::{BufRead, Write};
+    use std::os::unix::fs::OpenOptionsExt;
+    if dst.exists() {
+        return Err(already_there(dst));
+    }
+    if let Some(dir) = dst.parent() {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let part = beside(dst);
+    let written = (|| -> std::io::Result<()> {
+        let mut from = std::io::BufReader::new(crate::conversations::open_quietly(src)?);
+        let mut to = std::io::BufWriter::new(fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&part)?);
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            if from.read_until(b'\n', &mut line)? == 0 {
+                break;
+            }
+            match std::str::from_utf8(&line) {
+                Ok(text) => to.write_all(rewrite(text).as_bytes())?,
+                Err(_) => to.write_all(&line)?,
+            }
+        }
+        to.into_inner().map_err(|e| e.into_error())?.sync_all()
+    })();
+    if let Err(e) = written {
+        let _ = fs::remove_file(&part);
+        return Err(e.to_string());
+    }
+    put_in_place(&part, dst)
 }
 
 /// Extracted assistant text along with whether the transcript marks the turn
@@ -1974,10 +2092,6 @@ fn tail_summary(text: &str, max_lines: usize) -> String {
     non_empty[start..].join(" | ")
 }
 
-fn count_lines(p: &Path) -> u64 {
-    fs::read_to_string(p).map(|s| s.lines().count() as u64).unwrap_or(0)
-}
-
 fn file_mtime_ms(p: &Path) -> i64 {
     fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
@@ -2076,41 +2190,99 @@ mod tests {
         assert_eq!(matches_allow_rule(&rules, &box_), Some(1));
     }
 
+    /// An import never changes a harness's record: from another home it is written whole,
+    /// its home and folder rewritten, beside where it goes and put there; a record of that
+    /// id already there is left as it is; onto itself, nothing is read or written (the
+    /// lead's 478 MB conversation was read whole and written back over itself, 2026-12-08),
+    /// and where its folder would have to be rewritten in it, refused. A resume of a harness
+    /// that says nothing of its conversation is proven by its record written past its size.
     #[test]
-    fn two_stage_verified_resume_and_claude_session_import() {
+    fn an_import_never_changes_a_harness_record() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
         let base = PathBuf::from("/var/tmp").join(format!("olo-resume-test-{}", new_id()));
         let src_home = base.join("src_home");
         let dst_home = base.join("dst_home");
         let src_cwd = "/home/sam/src/project";
         let dst_cwd = "/home/olo-agent-armada/src/project";
         let conv_id = "conv-abc-999";
-
-        let src_dir = src_home.join(".claude/projects").join(claude_project_key(src_cwd));
-        fs::create_dir_all(&src_dir).unwrap();
-        let src_file = src_dir.join(format!("{conv_id}.jsonl"));
-        fs::write(&src_file, format!("{{\"cwd\":\"{src_cwd}\",\"step\":1}}\n{{\"cwd\":\"{src_cwd}\",\"step\":2}}\n")).unwrap();
-
-        let lin = import_session(CliKind::Claude, &src_home, &dst_home, conv_id, src_cwd, dst_cwd, &base.join("reads")).unwrap();
-        assert_eq!(lin.step_count, 2);
-
-        // Stage 1 passes when conversation exists under target home.
         let dst = Store::of(&dst_home, dst_cwd, &Default::default(), &base.join("reads"));
-        let p1 = verify_resume_stage1_loaded(CliKind::Claude, &dst, dst_cwd, conv_id, "Ready").unwrap();
-        assert_eq!(p1.step_count, 2);
 
-        // Stage 2 MUST FAIL if step count did not increment after turn 1!
-        let err = verify_resume_stage2_progressed(CliKind::Claude, &dst, dst_cwd, conv_id, 2, Some(conv_id));
-        assert!(matches!(err, Err(AgentState::ResumeMismatch { .. })));
+        let src_file = claude_transcript(&src_home, src_cwd, conv_id);
+        fs::create_dir_all(src_file.parent().unwrap()).unwrap();
+        let lines = format!("{{\"cwd\":\"{src_cwd}\",\"step\":1}}\n{{\"cwd\":\"{src_cwd}/sub\",\"home\":\"{}\"}}\n", src_home.display());
+        fs::write(&src_file, &lines).unwrap();
+        let imported = import_session(CliKind::Claude, &src_home, &dst, conv_id, src_cwd, dst_cwd).unwrap();
+        let dst_file = claude_transcript(&dst_home, dst_cwd, conv_id);
+        assert_eq!((imported.transcript_path.as_path(), imported.same_file), (dst_file.as_path(), false));
+        assert_eq!(fs::read_to_string(&dst_file).unwrap(), lines.replace(src_cwd, dst_cwd).replace(&src_home.to_string_lossy().to_string(), &dst_home.to_string_lossy()));
+        assert_eq!(fs::read_to_string(&src_file).unwrap(), lines, "the source was changed");
+        assert_eq!(fs::read_dir(dst_file.parent().unwrap()).unwrap().count(), 1, "something was left beside it");
 
-        // Append step 3 -> Stage 2 now succeeds!
-        let dst_file = dst_home.join(".claude/projects").join(claude_project_key(dst_cwd)).join(format!("{conv_id}.jsonl"));
-        let mut content = fs::read_to_string(&dst_file).unwrap();
-        assert!(content.contains(dst_cwd));
-        content.push_str("{\"step\":3}\n");
-        fs::write(&dst_file, content).unwrap();
-        let p2 = verify_resume_stage2_progressed(CliKind::Claude, &dst, dst_cwd, conv_id, 2, Some(conv_id)).unwrap();
-        assert_eq!(p2.step_count, 3);
+        // (Again: there already, never replaced.)
+        fs::write(&dst_file, "theirs\n").unwrap();
+        assert!(import_session(CliKind::Claude, &src_home, &dst, conv_id, src_cwd, dst_cwd).unwrap_err().contains("never replaced"));
+        assert_eq!(fs::read_to_string(&dst_file).unwrap(), "theirs\n");
 
+        // (Onto itself: made unreadable, it is still pointed at, and left as it was.)
+        let own = Store::of(&src_home, src_cwd, &Default::default(), &base.join("reads"));
+        let before = fs::metadata(&src_file).unwrap();
+        fs::set_permissions(&src_file, fs::Permissions::from_mode(0o000)).unwrap();
+        let same = import_session(CliKind::Claude, &src_home, &own, conv_id, src_cwd, src_cwd);
+        fs::set_permissions(&src_file, fs::Permissions::from_mode(0o600)).unwrap();
+        let same = same.unwrap();
+        assert!(same.same_file && same.transcript_path == src_file);
+        let after = fs::metadata(&src_file).unwrap();
+        assert_eq!((after.dev(), after.ino(), after.len(), after.mtime_nsec()), (before.dev(), before.ino(), before.len(), before.mtime_nsec()));
+        // (Two folders Claude Code keeps under one name: the one file, its folder to be
+        // rewritten in it. Refused, and left as it was.)
+        let collides = "/home/sam/src-project";
+        assert_eq!(claude_project_key(collides), claude_project_key(src_cwd));
+        assert!(import_session(CliKind::Claude, &src_home, &own, conv_id, src_cwd, collides).unwrap_err().contains("never changed"));
+        assert_eq!(fs::read_to_string(&src_file).unwrap(), lines);
+
+        // A harness that says nothing of its conversation: its resume proven by its record
+        // written past its size by its first turn, and not where it wasn't.
+        let size = fs::metadata(&dst_file).unwrap().len();
+        assert!(verify_resume_stage1_loaded(CliKind::Claude, &dst, dst_cwd, conv_id, "Ready").is_ok());
+        assert!(matches!(verify_resume_wrote(CliKind::Claude, &dst, dst_cwd, conv_id, size), Err(AgentState::ResumeMismatch { .. })));
+        fs::write(&dst_file, "theirs\n{\"step\":3}\n").unwrap();
+        assert!(verify_resume_wrote(CliKind::Claude, &dst, dst_cwd, conv_id, size).is_ok());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    /// A backup before each resume keeps the newest two of a conversation, whole, however
+    /// many starts there are (a host's backups grew by a whole conversation a start, 478 MB
+    /// for the lead's); what was kept before, flat beside them, is the host's retention's to
+    /// remove, never this.
+    #[test]
+    fn a_backup_keeps_the_newest_two_of_a_conversation_and_leaves_what_was_there() {
+        let base = PathBuf::from("/var/tmp").join(format!("olo-backup-test-{}", new_id()));
+        let (home, cwd) = (base.join("home"), "/home/sam/src/project");
+        let store = Store::of(&home, cwd, &Default::default(), &base.join("reads"));
+        let record = claude_transcript(&home, cwd, "conv-1");
+        fs::create_dir_all(record.parent().unwrap()).unwrap();
+        let backups = base.join("backups");
+        fs::create_dir_all(&backups).unwrap();
+        let before = backups.join("claude-conv-1-1700000000000.bak");
+        fs::write(&before, "kept before\n").unwrap();
+        for turn in 1..=3 {
+            fs::write(&record, format!("{{\"cwd\":\"{cwd}\",\"turn\":{turn}}}\n")).unwrap();
+            assert!(matches!(backup_conversation(CliKind::Claude, &store, cwd, "conv-1", &backups).unwrap(), Backup::Cloned(_) | Backup::Copied(_)));
+        }
+        let mut kept: Vec<String> = fs::read_dir(backups.join("claude-conv-1")).unwrap().flatten().map(|e| fs::read_to_string(e.path()).unwrap()).collect();
+        kept.sort();
+        assert_eq!(kept, [format!("{{\"cwd\":\"{cwd}\",\"turn\":2}}\n"), format!("{{\"cwd\":\"{cwd}\",\"turn\":3}}\n")]);
+        assert_eq!(fs::read_to_string(&before).unwrap(), "kept before\n");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn pi_is_a_harness_of_its_own() {
+        let base = PathBuf::from("/var/tmp").join(format!("olo-pi-test-{}", new_id()));
+        let src_home = base.join("src_home");
+        let dst_home = base.join("dst_home");
+        let src_cwd = "/home/sam/src/project";
+        let dst_cwd = "/home/olo-agent-armada/src/project";
         // First-class Pi harness: spawn flags, thinking/compact verbs, session import & state detection.
         let mut pi_m = AgentManifest::minimal("t1", "b-pi", CliKind::Pi, dst_cwd);
         pi_m.model = Some("ep/model-x".into());
@@ -2128,8 +2300,9 @@ mod tests {
         let pi_src = src_home.join(".pi/agent/sessions");
         fs::create_dir_all(&pi_src).unwrap();
         fs::write(pi_src.join("2026-12-03_pi-sess-42.jsonl"), format!("{{\"cwd\":\"{src_cwd}\"}}\n{{\"step\":2}}\n")).unwrap();
-        let pi_lin = import_session(CliKind::Pi, &src_home, &dst_home, "pi-sess-42", src_cwd, dst_cwd, &base.join("reads")).unwrap();
-        assert_eq!(pi_lin.step_count, 2);
+        let dst = Store::of(&dst_home, dst_cwd, &Default::default(), &base.join("reads"));
+        let pi = import_session(CliKind::Pi, &src_home, &dst, "pi-sess-42", src_cwd, dst_cwd).unwrap();
+        assert_eq!(fs::read_to_string(pi.transcript_path).unwrap(), format!("{{\"cwd\":\"{dst_cwd}\"}}\n{{\"step\":2}}\n"));
 
         // A blank model is none: no harness is given `--model ""` (a manifest kept from
         // before blank was taken as none), and one named is given as named.

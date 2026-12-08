@@ -34,7 +34,7 @@ The daemon's checks (which socket answers whom, what an agent may ask of it) are
 | **Command** | `command` | Supervised non-agent shell/tool command in a PTY | N/A | N/A |
 
 All 4 harnesses share:
-- **Two-stage verified resume:** `olo-armadad` backs up the harness session before resume, spawns with the recorded session ID, holds the first prompt until the live session ID matches, and verifies post-prompt step-count growth. Any mismatch halts and raises `resume_mismatch` rather than silently prompting a blank session.
+- **The conversation it is in, and its resume proven:** `olo-armadad` backs up the conversation before a resume (the newest two of each kept), starts the harness with the recorded id, and calls the resume proven (`resume_verified`) only on the harness's own word: Claude Code's `SessionStart` from its own process, the conversation Codex's or Antigravity's run holds open at its first turn's end. Where the harness went on elsewhere, `resume_mismatch` is raised. The record follows the agent's own `/clear` and `/resume` (`conversation_changed` events; the ones left kept, `oa session list`); what can't be proven (a `/fork` or `/branch`) marks it `[CONVERSATION UNSURE]`, and its start is refused until a person runs `oa session use TREE HANDLE ID|--fresh`. An agent never chooses its own conversation: `oa session use`, `list` and `import` are a person's.
 - **One init a run:** each run starts under `olo-armadad agent-init`, which ends everything the run started when it is stopped. No privilege drop and no folder limits: a manifest naming `policy.path_acl` is refused (`oa path-limits remove` takes them out of one stored by an older build).
 - **Per-agent Token Pool opt-out** (`allow_token_pool = false`, stripping pool proxy env vars).
 
@@ -102,6 +102,8 @@ oa verb <TREE_ID> <HANDLE> context --json
 oa wait-state <TREE_ID> <HANDLE> <working|waiting-for-lead|waiting-for-checks|waiting-for-lane:NAME>
 oa status-note <TREE_ID> <HANDLE> "short sidebar note"
 oa session import <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi> --from-home /home/sam --id <CONV_ID> --cwd /path [--target-cwd /new/path]
+oa session list <TREE_ID> <HANDLE>                 # a person's: the one it resumes, those it left, those begun from them
+oa session use <TREE_ID> <HANDLE> <CONV_ID|--fresh> # a person's, the agent stopped: what its next start resumes
 ```
 
 ### Durable Event Inbox (`oa watch`), Messaging, Keys & Approvals

@@ -430,17 +430,107 @@ fn sweep_left_reads(scratch: &Path) {
     }
 }
 
-/// How many steps an Antigravity conversation has, by its database (read from a copy).
-pub(crate) fn agy_steps(db: &Path, scratch: &Path) -> Option<u64> {
-    read_agy_db(db, scratch, |c| {
-        for table in ["steps", "messages", "events", "turns"] {
-            if let Ok(n) = c.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get::<_, i64>(0)) {
-                return Ok(n.max(0) as u64);
+/// The first `most` lines of `path`, each a JSON object, each read no further than `cap`
+/// bytes (a longer one is passed over, unread past that): what a record says of itself at
+/// its head, whatever its size.
+pub(crate) fn head_objects(path: &Path, most: usize, cap: usize) -> Vec<serde_json::Value> {
+    use std::io::Read;
+    let Ok(file) = open_quietly(path) else { return Vec::new() };
+    let mut reader = BufReader::new(file);
+    let mut out = Vec::new();
+    for _ in 0..most {
+        let mut line = Vec::new();
+        let read = (&mut reader).take(cap as u64).read_until(b'\n', &mut line);
+        match read {
+            Ok(0) | Err(_) => break,
+            Ok(_) if line.last() != Some(&b'\n') && line.len() >= cap => {
+                // (Too long: the rest of it passed over, in pieces, never kept.)
+                let mut rest = Vec::new();
+                loop {
+                    rest.clear();
+                    match (&mut reader).take(cap as u64).read_until(b'\n', &mut rest) {
+                        Ok(0) | Err(_) => return out,
+                        Ok(_) if rest.last() == Some(&b'\n') => break,
+                        Ok(_) => {}
+                    }
+                }
+            }
+            Ok(_) => {
+                if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&line)
+                    && v.is_object()
+                {
+                    out.push(v);
+                }
             }
         }
-        Ok(1)
+    }
+    out
+}
+
+/// What Claude Code's record of a conversation says it was begun from: its `derived-from`
+/// entry, at its head (`{"type":"derived-from","sessions":[{"id":…,"via":"clear"}]}`, as
+/// 2.1.339 writes it for a `/clear` and a nested `claude`), as (the id, how). None where it
+/// says none, or isn't there.
+pub fn claude_derived_from(transcript: &Path) -> Option<(String, String)> {
+    head_objects(transcript, 8, 64 << 10).into_iter().find(|v| v.get("type").and_then(|t| t.as_str()) == Some("derived-from")).and_then(|v| {
+        let first = v.get("sessions")?.as_array()?.first()?.clone();
+        Some((first.get("id")?.as_str()?.to_owned(), first.get("via").and_then(|w| w.as_str()).unwrap_or_default().to_owned()))
     })
-    .ok()
+}
+
+/// The conversations `pids` hold open of an agent of `cli` in `cwd`, by their ids: Codex's
+/// rollouts under its sessions folder that are a session's own (not a thread under one)
+/// and name its folder; Antigravity's by its conversation's lock. What a run is in now, as
+/// its own processes say it (Codex's `/new` opens another and keeps the one it left open
+/// too: `held_at_turn_end` tells them apart). Nothing for a
+/// harness with a word of its own (Claude Code) or none read (Pi).
+pub fn held_now(cli: CliKind, store: &Store, cwd: &str, pids: &[u32]) -> Vec<String> {
+    let mut ids = Vec::new();
+    for path in held_paths(pids) {
+        let id = match cli {
+            CliKind::Codex if path.starts_with(store.codex_sessions()) && path.extension().is_some_and(|x| x == "jsonl") => {
+                let Some(meta) = json_lines(&path, 1).into_iter().next() else { continue };
+                let Some(id) = meta.pointer("/payload/id").and_then(|i| i.as_str()).map(str::to_owned) else { continue };
+                if meta.pointer("/payload/session_id").and_then(|i| i.as_str()).is_some_and(|session| session != id) {
+                    continue;
+                }
+                if !matches!(names(cli, store, &path), Names::Folders(folders) if folders.iter().any(|f| same_folder(f, Path::new(cwd)))) {
+                    continue;
+                }
+                id
+            }
+            CliKind::Antigravity if path.parent() == Some(store.agy().join("presence").as_path()) && path.extension().is_some_and(|x| x == "lock") => {
+                let Some(id) = path.file_stem().and_then(|n| n.to_str()).map(str::to_owned) else { continue };
+                if owner(cli, store, cwd, &id) != Owner::Its {
+                    continue;
+                }
+                id
+            }
+            _ => continue,
+        };
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids.sort();
+    ids
+}
+
+/// The files `pids` hold open, by the paths `/proc` gives them.
+fn held_paths(pids: &[u32]) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for pid in pids {
+        let Ok(fds) = fs::read_dir(format!("/proc/{pid}/fd")) else { continue };
+        for fd in fds.flatten() {
+            if let Ok(to) = fs::read_link(fd.path())
+                && to.is_absolute()
+                && !out.contains(&to)
+            {
+                out.push(to);
+            }
+        }
+    }
+    out
 }
 
 /// Every `file://` string in a protocol buffer's bytes, at any depth: where Antigravity's
@@ -514,6 +604,35 @@ fn uri_path(uri: &str) -> Option<PathBuf> {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    /// The Codex conversation a run is in is the one its processes hold open: a session's own
+    /// rollout naming its folder. A thread under it (a subagent's), another folder's, and one
+    /// of its folder's not held are not it, so Codex's `/new` is followed to its new
+    /// conversation and never to one of those.
+    #[test]
+    fn a_run_is_in_the_codex_conversation_it_holds_open() {
+        let base = PathBuf::from("/var/tmp").join(format!("olo-held-test-{}", olo_armada_proto::new_id()));
+        let cwd = base.join("work");
+        fs::create_dir_all(&cwd).unwrap();
+        let folder = cwd.to_string_lossy().into_owned();
+        let store = Store::of(&base.join("home"), &folder, &Default::default(), &base.join("reads"));
+        let day = store.codex_sessions().join("2026/12/08");
+        fs::create_dir_all(&day).unwrap();
+        let rollout = |id: &str, session: &str, of: &Path| {
+            let path = day.join(format!("rollout-2026-12-08T18-00-00-{id}.jsonl"));
+            fs::write(&path, format!("{}\n", serde_json::json!({ "type": "session_meta", "payload": { "id": id, "session_id": session, "cwd": of } }))).unwrap();
+            path
+        };
+        let own = rollout("0a0a0a0a-0000-4000-8000-000000000001", "0a0a0a0a-0000-4000-8000-000000000001", &cwd);
+        let thread = rollout("0b0b0b0b-0000-4000-8000-000000000002", "0a0a0a0a-0000-4000-8000-000000000001", &cwd);
+        let other = rollout("0c0c0c0c-0000-4000-8000-000000000003", "0c0c0c0c-0000-4000-8000-000000000003", &base.join("elsewhere"));
+        rollout("0d0d0d0d-0000-4000-8000-000000000004", "0d0d0d0d-0000-4000-8000-000000000004", &cwd);
+        let open: Vec<fs::File> = [&own, &thread, &other].into_iter().map(|p| fs::File::open(p).unwrap()).collect();
+        assert_eq!(held_now(CliKind::Codex, &store, &folder, &[std::process::id()]), ["0a0a0a0a-0000-4000-8000-000000000001"]);
+        drop(open);
+        assert!(held_now(CliKind::Codex, &store, &folder, &[std::process::id()]).is_empty());
+        let _ = fs::remove_dir_all(&base);
+    }
 
     /// A protocol buffer's length-delimited field, as Antigravity's metadata keeps strings
     /// and the messages around them.
