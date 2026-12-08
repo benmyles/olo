@@ -4795,8 +4795,22 @@ something nobody here has is in "Blocked", with what it waits for.
     terminal"), the head's box staying; and Armada's default words
     become Rex's and Terminal's ("If you have any remaining work please
     continue, otherwise stand by for further instructions."), one text
-    for Olo. Not asked and not built: how long it waits and how many
-    times in a row, which Rex has as settings.
+    for Olo.
+  - [ ] **ARMADA-HOST-4 B3: Keep It Going waits two minutes and speaks
+    three times in a row at most, both settings** (Ben, 2026-12-08,
+    06:50 UTC, request 65, when told Rex has both and Armada waits a
+    fixed 20 seconds with no limit: "yes add it to armada too and the
+    default should be 2 minutes up to 3 times"). Per agent, in the
+    Advanced… pane as Preferences ▸ Rex shows them ("Send after:", "In
+    a row, at most:") and `oa assist`; rested is said in the agent's
+    head and as one event for its lead; an agent from before gets the
+    defaults at its host's update (said in the release's notes). With
+    it the small item owed after ARMADA-HOST-1 C: the daemon's own
+    typing of reminders, Give Now and the nudge through C's one
+    function, and `receipt_said`'s words for a kept message. Not
+    built: Rex's third limit (a session's most). builder-2, straight
+    after `COMMIT ARMADA-HOST-4 B`, then ARMADA-HOST-4 C
+    (`/var/tmp/olo-armada-lead/items/ARMADA-HOST-4-B3.md`).
   - [ ] **A builder that ends its turn with nothing owed to it sits
     idle unseen.** builder-3 wrote "I'm starting ARMADA-HOST-16 now"
     and ended its turn at 06:34 UTC; the lead read that as going on;
