@@ -13,6 +13,45 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **ARMADA-HOST-2 B: `READY` round 3 at 17:39 (`5a94c52b8`), `REBASED
+  a7b14854c` at 17:57 (on `85761c161`, tree `b65108e89cec`; four files
+  met main's, each read by the lead across the rebase:
+  `review-2b/r4/inter.diff`, 105 lines, main's context and one `match`
+  in `cli.rs` joined rightly). Round 3 is as asked (the old database
+  read a step at a time after the daemon listens; first answer 1.4 to
+  2.6 s on 1,350,000 events, the whole read about 20 s in the
+  background, 14.8 MB at its peak). Sent back 18:01 with two musts the
+  lead found by reading and should have found earlier
+  (`items/FIX-ARMADA-HOST-2-B-R4.md`), one more commit on top:** (1) an
+  event is taken into Activity by `activity_of` (its kind and two or
+  three fields) but said by `event_item`, which reads the whole payload
+  as today's type and yields nothing where that fails: an older build's
+  approval or question is then counted in `total` and `unseen`, never
+  shown, and can never be marked seen (a badge that never clears): a row
+  whose event is there is always said, from what the event itself keeps
+  where its payload can't be read; (2) the app's refresh pages by the
+  last item's seq while `more` and fewer than were loaded: a page with
+  `more` and no item asks the same again for ever: it ends where a page
+  brings nothing older, bounded, with a test of the loop. The lead's own
+  run (tests, the fill's timing, the live file cases, the pictures) is
+  on the mended head, once. builder-3 goes on with 8 A meanwhile.
+- **ARMADA-HOST-3 W: `READY` at 17:56 (tree `82df6e4e1820` on
+  `4057fd9c7`, uncommitted; 42 files, 4,306 insertions).** The lead read
+  what changed since its snapshot 6 (`review-3w/r7/inter.diff`, 219
+  lines): two named types for clippy, `decode` taking an RGBA picture
+  over instead of copying it and `malloc_trim` after a making (at rest
+  112 MB to 50 MB above the Agent tab with twelve 2560 × 1600 shots,
+  measured by builder-2), the kit's lint test as tall as its table,
+  `armada-lint`'s daemon with a runtime folder of its own, AGENT-NOTES,
+  a journal entry; the two crash reports are out. Nothing found. Looked
+  at so far: the pin in three, two and one columns, a press, the
+  commands not offered to copy, a quarter tile, a picture at actual
+  size. Asked at 17:57 (`GO-ON-builder-2-after-W-ready.md`): rebase onto
+  `main`, line a decision's words up with its buttons' labels (3.5
+  points apart today), answer `REBASED`; then the timed test's FIX
+  before anything else. The lead's run (tests, the build, the tiled
+  lint, the rest of the pictures, the 12 catalogs) is on the rebased
+  tree.
 - **Ten builders since 17:53 UTC, 2026-12-08 (Ben, 17:47: "btw if adding
   more builders can get all this done quicker please add more builders
   as needed (up to 10)").** Six started by the lead as the fourth was
