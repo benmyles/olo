@@ -4301,8 +4301,10 @@ something nobody here has is in "Blocked", with what it waits for.
   `main` as older than A (`Request::AgentStop` writes an audit record
   and pushes the view): stopping an agent raises no event, so a lead
   following its tree by `oa watch` never learns one of its agents was
-  stopped by someone else (ARMADA-HOST-6's list). Not seen live, read only: no-new-privileges no longer set (the
-  lead's own session has it, so every run here inherits it). A is
+  stopped by someone else (ARMADA-HOST-6's list, with a check's
+  scratch daemon the lead found still running four hours after its
+  check). Not seen live, read only: no-new-privileges no longer set
+  (the lead's own session has it, so every run here inherits it). A is
   committed once the seven are in (the lead reads the diff from the
   trees it read), and reaches `main` after the waiting release.
   **Before this host is updated (on Ben's word), check:** that the
