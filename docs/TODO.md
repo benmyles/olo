@@ -4137,6 +4137,11 @@ something nobody here has is in "Blocked", with what it waits for.
     not lead a lead or a builder to it, a lead cannot ration its own
     tree (`oa slot set` is a person's), and nothing shows who holds a
     slot, who waits, or the host's load.
+  - [ ] `oa watch` stops at a hundred events and does not say so; a
+    window whose drawing thread panicked stays on screen with its
+    process running (the kit's or Armada's: find out); the agent's
+    terminal changes height each time a banner comes or goes, so the
+    harness redraws and the text jumps (the first builder, 2026-12-08).
   - [ ] **For Ben to decide:** `Db::purge_retention` (`armada-core`)
     is never called, so a tree's `retention_days` ends nothing;
     turning it on deletes what hosts have kept. And a lead cannot see
