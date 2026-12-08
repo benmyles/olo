@@ -20,6 +20,9 @@ for the changed area -- always focused"). Then:
   --no-fail-fast -p A -p B …`;
 - the live tests of the modules that changed, in one run too, by their
   names: `jato test --no-fail-fast -p A -p B … -- --ignored NAME…`.
+- where the journal changed (docs/journal/, tools/journal.py),
+  `tools/journal.py check`: a join of two items' entries, which git's
+  union merge makes without a conflict, can leave its files wrong.
 
 **One run for all the packages, never one a package** (Ben, 2026-12-01:
 "why are we doing each package one at a time? it should do all in
@@ -54,6 +57,13 @@ if not changed:
     print(f"test-changed: nothing changed since {base}")
     sys.exit(0)
 
+# (The journal, where an entry was added or two items' entries were joined: what git's
+# union join of its files can leave, and every picture there. Its files are in no package.)
+journal_off = False
+if any(p.startswith("docs/journal/") or p == "tools/journal.py" for p in changed):
+    print("== journal: tools/journal.py check", flush=True)
+    journal_off = subprocess.run([sys.executable, str(repo / "tools" / "journal.py"), "check"], cwd=repo).returncode != 0
+
 def package_of(path: Path) -> str | None:
     for parent in [path.parent, *path.parents]:
         manifest = parent / "Cargo.toml"
@@ -84,7 +94,9 @@ for rel in changed:
 
 if not packages:
     print(f"test-changed: {len(changed)} changed, none in a package: {', '.join(skipped[:6])}{'…' if len(skipped) > 6 else ''}")
-    sys.exit(0)
+    if journal_off:
+        print("test-changed: failed: the journal (tools/journal.py check, above)")
+    sys.exit(1 if journal_off else 0)
 
 print(f"test-changed: {len(changed)} changed since {base}, {len(packages)} package(s)")
 for package, files in sorted(packages.items()):
@@ -93,7 +105,7 @@ print(f"  live tests in the changed modules: {len(live)}")
 for package, name, why, rel in live:
     print(f"    {package} {name}  ({why}; {rel})")
 
-failed: list[str] = []
+failed: list[str] = ["the journal (tools/journal.py check, above)"] if journal_off else []
 named = [arg for package in sorted(packages) for arg in ("-p", package)]
 print(f"\n== fast tests: {', '.join(sorted(packages))}", flush=True)
 if subprocess.run(["jato", "test", "--no-fail-fast", *named], cwd=repo).returncode:

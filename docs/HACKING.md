@@ -8206,6 +8206,26 @@ tools/journal.py add mine "Tracker toolbar" --crop 40 30 600 440         # logic
 
 For fixes, journal a before and an after.
 
+Two items' entries join with no conflict: `entries.json` is written one
+entry a line (the comma leading each after the first) and it and
+`README.md` merge by git's own `union` (`.gitattributes`), by
+cherry-pick, rebase, merge or a stash's return alike. After a join run
+`tools/journal.py redo`: it puts `README.md` in order (two new entries
+can come in either order, a day's heading twice) and mends what union
+ran together (an item written in the indented form of before
+2026-12-08, joined to one entry a line). `tools/journal.py check [REV]`
+says what is off and exits 1; `tools/dev/test-changed` runs it for any
+change under `docs/journal/`, and the push's checks
+(`tools/hooks/prepush-checks`) of the pushed commit alone. Union keeps
+both sides' lines where both changed the same one: an entry both changed
+is there twice, and `redo` names it for you to keep one. The lead lands
+a builder's commit as it is, by cherry-pick (it joins); where `check`
+then says README.md is out of order, the lead runs `redo` and commits
+README.md as it wrote it in its own commit beside `docs/TODO.md`,
+amending nobody's. The lead never writes `entries.json`: where `redo`
+would change it (a clash, an old form run together), the item goes back
+to its builder, who runs `redo` at its rebase.
+
 The whole journal as one page to share (every image embedded, 69 MB) is
 built when it is wanted, `tools/journal_html.py [OUT.html] [--last N]`,
 and is not in the repository: kept there, a whole new copy went to Git

@@ -1,6 +1,8 @@
 #!/bin/bash
-# The checks of a commit before it is pushed: when UI code is among what
-# it changes since BASE, the live layout lint of every Olo app that
+# The checks of a commit before it is pushed: when the journal is among
+# what it changes since BASE, tools/journal.py check of the commit itself
+# (what a union join of two items' entries can leave); when UI code is
+# among it, the live layout lint of every Olo app that
 # changed (tools/dev/ui-lint: each app opened in a headless session,
 # every window and tab reviewed at 1, 1.5 and 2×, light and dark), then
 # each of its windows that tiles tiled into every layout (CLAUDE.md,
@@ -34,6 +36,15 @@ passed() {
     mv "$record.new" "$record"
 }
 changed=$(git diff --name-only "$since" "$sha")
+# The journal, where the range changed it: as the pushed commit holds it, the tip alone,
+# never each commit of the range (a builder's commit landed as it is can have README.md in
+# the order a union join left it, and the lead's own commit after it puts that right):
+# what a join of two items' entries can leave, and every picture there (tools/journal.py
+# check, reading the commit's files). A here-string, not a pipe: `grep -q` leaving early
+# would have the list's writer killed, and pipefail read that as no match.
+if grep -qE '^(docs/journal/|tools/journal\.py$)' <<< "$changed"; then
+    /usr/bin/python3 tools/journal.py check "$sha" || { echo "pre-push: the journal is off (above): tools/journal.py redo, then commit" >&2; exit 1; }
+fi
 if ! echo "$changed" | grep -qE '^(apps/|crates/(kit|interface|kit-base|theme|preview)/|vendor/)'; then
     passed
     exit 0

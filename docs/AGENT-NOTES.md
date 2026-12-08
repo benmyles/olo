@@ -3840,8 +3840,9 @@ Learned on the second pass (2026-11-20):
   after. Amend a commit only before its push has started: the push
   sends the commit as it was when it began.
 - **Merge main often** on a branch of your own (olo-coder and the
-  like): fetch and merge `origin/main`; in a journal conflict keep both
-  entries and run `tools/journal.py redo`.
+  like): fetch and merge `origin/main`. The journal joins with no
+  conflict (git's union merge, 2026-12-08): run `tools/journal.py redo`
+  after, and `tools/journal.py check`.
 - **Self-healing, not patches**: design what can fail so it recovers by
   itself (an HTTP MCP server reconnects, stdio never does), never with a
   manual step for Ben.
