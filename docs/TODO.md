@@ -4943,9 +4943,17 @@ something nobody here has is in "Blocked", with what it waits for.
     Permissions: a box still standing after the hook allowed it is
     matched to the hook and answered. Built so: such a box is the
     harness's to keep for a person, and Auto Approve leaves it, in
-    every mode; one event for one standing box. **Decision A1, on
-    Ben's pin:** leave it (recommended, built meanwhile), answer No at
-    once, or answer Yes.
+    every mode; one event for one standing box. **Decision A1,
+    answered** (Ben, 2026-12-08, 08:20 UTC, request 68: "A1- default
+    to answer no, but make it an option in advanced to change to
+    answer yes or leave it to claude"): such a box is answered No as
+    it comes, and the agent has a setting of three values in
+    Advanced… (No, Yes, Leave it to Claude Code), point 12 of
+    ARMADA-HOST-4 B3. The lead's additions: the countdown of request
+    67 covers it and says which answer; Yes is a person's alone to
+    switch on (an agent, a lead included, may set No or Leave); what
+    is never answered (a folder's trust, the Full Permissions
+    warning, a plan, a question, a box no hook reported) stays so.
   - [ ] **Auto Approve waits, and shows its countdown** (Ben,
     2026-12-08, 08:05 UTC, request 67: "also for the auto approve
     there should be a delay with a countdown thing like in rex
