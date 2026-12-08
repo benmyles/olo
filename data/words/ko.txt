@@ -832,6 +832,9 @@ Administrator Commands
 Advanced…
 고급…
 
+After
+변경 후
+
 After BeOS: glossy, bright and friendly.
 BeOS처럼 밝고 친근한 유광 디자인입니다.
 
@@ -1938,6 +1941,9 @@ SSH 에이전트로 사용 (ssh, git)
 
 Because
 이유
+
+Before
+변경 전
 
 Before import {}.{}
 가져오기 전 {}.{}
@@ -3126,6 +3132,9 @@ Coolest
 
 Cooling
 냉각
+
+Copied
+복사됨
 
 Copied from {0}’s terminal: {1} characters
 other: {0}의 터미널에서 복사함: {1}자
@@ -4999,6 +5008,9 @@ Fit Page Width
 Fit Width
 창에 너비 맞춤
 
+Fit in Window
+윈도우에 맞추기
+
 Fix
 수정
 
@@ -5277,6 +5289,9 @@ Full Permissions (Skip Prompts)
 
 Full Screen
 전체 화면
+
+Full Width
+전체 너비
 
 Full access couldn't be asked for. {}
 전체 접근 권한을 요청할 수 없습니다. {}
@@ -6246,6 +6261,12 @@ It plays at a quarter of full volume, whatever yours is set to, and not while th
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 이 컴퓨터의 Rex 서버를 실행하는 앱입니다. 열면 다른 기기에서 이 세션에 접속하도록 허용할 수 있습니다.
+
+It sits across the whole tab now.
+이제 탭 전체 너비에 표시됩니다.
+
+It sits in the columns now.
+이제 열 안에 표시됩니다.
 
 It starts when {} starts.
 {}이(가) 시작될 때 함께 시작됩니다.
@@ -8890,6 +8911,9 @@ Nothing was synced to {}.
 Nothing was written in that time.
 그 기간에는 기록된 내용이 없습니다.
 
+Nothing yet.
+아직 없습니다.
+
 Notification
 알림
 
@@ -10806,6 +10830,9 @@ Remove Host
 
 Remove Pasted Files…
 붙여넣은 파일 제거…
+
+Remove Pin
+핀 제거
 
 Remove Place
 장소 제거
@@ -13975,6 +14002,15 @@ This event
 This folder was moved or deleted.
 이 폴더가 이동되었거나 삭제되었습니다.
 
+This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
+오른쪽에서 왼쪽으로 쓰는 단어가 들어 있어, 여기서는 복사될 순서대로 표시되지 않습니다: 복사할 수 없습니다.
+
+This holds {}, which doesn’t show: it isn’t offered to copy.
+표시되지 않는 {}이(가) 들어 있습니다: 복사할 수 없습니다.
+
+This holds {}, which don’t show: it isn’t offered to copy.
+표시되지 않는 {}이(가) 들어 있습니다: 복사할 수 없습니다.
+
 This host isn’t reached over SSH.
 이 호스트는 SSH로 연결되지 않습니다.
 
@@ -14025,6 +14061,9 @@ This page is from a sign-in that is no longer waited for. Close it, and begin ag
 
 This page shows a one-time code for {}. Add it to which login?
 이 페이지에 {}의 일회용 코드가 표시되어 있습니다. 어느 로그인 항목에 추가할까요?
+
+This picture can’t be shown: {}.
+이 그림을 표시할 수 없습니다: {}.
 
 This screen’s own bus, for the programs on it.
 이 화면의 프로그램이 사용하는 전용 버스입니다.
@@ -14292,6 +14331,9 @@ Token Pool…
 
 Token:
 토큰:
+
+Told {}.
+{}에게 알렸습니다.
 
 Tomorrow
 내일
@@ -14794,11 +14836,17 @@ Update
 Update Interval
 갱신 간격
 
+Update Olo on the host to place pins.
+핀을 배치하려면 호스트의 Olo를 업데이트하세요.
+
 Update Olo on {}
 {}의 Olo를 업데이트하세요
 
 Update Olo on {} to change these here.
 여기서 변경하려면 {}의 Olo를 업데이트하세요.
+
+Update Olo on {} to place pins.
+핀을 배치하려면 {}의 Olo를 업데이트하세요.
 
 Update Olo on “{}” to clear a screen’s history from here.
 여기서 화면 기록을 지우려면 “{}”의 Olo를 업데이트하세요.
@@ -16090,6 +16138,9 @@ and takes {} more disk space.
 and the {n} items in it
 other: 및 그 안의 항목 {n}개
 
+and {n} more
+other: 외 {n}개
+
 and {n} more panes
 other: 외 패널 {n}개
 
@@ -16327,17 +16378,29 @@ other: 패키지 {n}개 설치
 installing
 설치 중
 
+it can’t be read as a PNG or a JPEG
+PNG나 JPEG로 읽을 수 없습니다
+
 it changed as it was read ({} of {})
 읽는 중에 바뀌었습니다({1} 중 {0})
 
 it couldn't be ended: {}
 종료할 수 없음: {}
 
+it couldn’t be drawn at this size
+이 크기로 그릴 수 없었습니다
+
 it didn’t say why
 원인 미상
 
+it ended before all of it came
+모두 도착하기 전에 끝났습니다
+
 it is a socket or a device, which can’t be copied
 소켓 또는 장치여서 복사할 수 없습니다
+
+it is bigger than a pin’s picture can be
+핀의 그림으로 허용되는 크기보다 큽니다
 
 it is on a different volume from the Trash, so it can only be deleted
 휴지통과 다른 볼륨에 있어 삭제만 가능합니다
@@ -16350,6 +16413,9 @@ its accounts are behind
 
 its address can’t be found (is the computer online?)
 주소를 찾을 수 없습니다. 인터넷 연결을 확인하세요
+
+its bytes aren’t the ones its pin names
+바이트가 핀이 가리키는 것과 다릅니다
 
 its clock as the driver has it, up to {} MHz
 드라이버 설정 클럭, 최대 {}MHz
@@ -16813,6 +16879,9 @@ the host couldn’t be reached
 the host ended it
 호스트가 끝냈습니다
 
+the host ended the connection
+호스트가 연결을 끊었습니다
+
 the host ended the upload
 호스트가 업로드를 끝냈습니다
 
@@ -16827,6 +16896,9 @@ the host stopped sending it ({} of {})
 
 the host took nothing for {} seconds
 호스트가 {}초 동안 아무것도 받지 않았습니다
+
+the host’s answer wasn’t understood
+호스트의 응답을 이해할 수 없었습니다
 
 the host’s answer wasn’t understood ({})
 호스트의 응답을 이해할 수 없습니다({})
@@ -17217,6 +17289,9 @@ other: {n}분
 
 {n} minutes ago
 other: {n}분 전
+
+{n} more lines aren’t shown: it isn’t offered to copy.
+other: {n}줄이 더 표시되지 않았습니다: 복사할 수 없습니다.
 
 {n} more waiting
 other: {n}개 더 대기 중
@@ -18753,3 +18828,6 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 
 ⌘ Command (the Super key)
 ⌘ Command (Super 키)
+
+✓ {}: told {}
+✓ {}: {}에게 알렸습니다

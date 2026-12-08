@@ -2356,6 +2356,23 @@ impl<'a> WindowCx<'a> {
         rx
     }
 
+    /// A key pressed and let go over a window with no display, as if the
+    /// person typed it (`keystroke` as [`crate::Keystroke::parse`] reads
+    /// it: "tab", "space", "shift-tab"): through the display thread, as a
+    /// button's is. The receiver hears once both are on the looper's
+    /// queue; never, for words that aren't a keystroke.
+    #[doc(hidden)]
+    pub fn headless_key(&self, keystroke: &str) -> std::sync::mpsc::Receiver<()> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let Ok(keystroke) = crate::Keystroke::parse(keystroke) else { return rx };
+        self.on_display(move |window| {
+            window.headless_input(crate::PlatformInput::KeyDown(crate::KeyDownEvent { keystroke: keystroke.clone(), is_held: false }));
+            window.headless_input(crate::PlatformInput::KeyUp(crate::KeyUpEvent { keystroke }));
+            let _ = tx.send(());
+        });
+        rx
+    }
+
     /// The wheel turned `delta` points (down: positive) with the pointer
     /// at `at`, over a window with no display, as if the person turned
     /// it: through the display thread, which scrolls what's under it

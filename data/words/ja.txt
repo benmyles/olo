@@ -832,6 +832,9 @@ Administrator Commands
 Advanced…
 詳細設定…
 
+After
+変更後
+
 After BeOS: glossy, bright and friendly.
 BeOSを手本にした、光沢のある明るく親しみやすいデザイン。
 
@@ -1938,6 +1941,9 @@ SSHエージェントとして使う（ssh、git）
 
 Because
 理由
+
+Before
+変更前
 
 Before import {}.{}
 インポート前 {}。{}
@@ -3126,6 +3132,9 @@ Coolest
 
 Cooling
 冷却
+
+Copied
+コピーしました
 
 Copied from {0}’s terminal: {1} characters
 other: {0}のターミナルからコピーしました：{1}文字
@@ -4999,6 +5008,9 @@ Fit Page Width
 Fit Width
 幅に合わせる
 
+Fit in Window
+ウインドウに合わせる
+
 Fix
 修正
 
@@ -5277,6 +5289,9 @@ Full Permissions (Skip Prompts)
 
 Full Screen
 フルスクリーン
+
+Full Width
+全幅
 
 Full access couldn't be asked for. {}
 フルアクセスを要求できませんでした。{}
@@ -6246,6 +6261,12 @@ It plays at a quarter of full volume, whatever yours is set to, and not while th
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 このコンピューターのRexサーバーを動かすアプリです。開くと、他のデバイスからこれらのセッションに接続できるようにできます。
+
+It sits across the whole tab now.
+タブの幅いっぱいに表示されるようになりました。
+
+It sits in the columns now.
+列の中に表示されるようになりました。
 
 It starts when {} starts.
 {}の起動時に自動で開始します。
@@ -8890,6 +8911,9 @@ Nothing was synced to {}.
 Nothing was written in that time.
 その期間には何も書き込まれていません。
 
+Nothing yet.
+まだ何もありません。
+
 Notification
 通知
 
@@ -10806,6 +10830,9 @@ Remove Host
 
 Remove Pasted Files…
 貼り付けたファイルを削除…
+
+Remove Pin
+ピンを削除
 
 Remove Place
 場所を削除
@@ -13975,6 +14002,15 @@ This event
 This folder was moved or deleted.
 このフォルダーは移動または削除されました。
 
+This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
+右から左へ書く言葉が含まれており、ここではコピーされる順に表示されません。コピーはできません。
+
+This holds {}, which doesn’t show: it isn’t offered to copy.
+表示されない {} が含まれています。コピーはできません。
+
+This holds {}, which don’t show: it isn’t offered to copy.
+表示されない {} が含まれています。コピーはできません。
+
 This host isn’t reached over SSH.
 このホストにはSSHで接続していません。
 
@@ -14025,6 +14061,9 @@ This page is from a sign-in that is no longer waited for. Close it, and begin ag
 
 This page shows a one-time code for {}. Add it to which login?
 このページには{}のワンタイムコードがあります。どのログイン項目に追加しますか？
+
+This picture can’t be shown: {}.
+この画像は表示できません：{}。
 
 This screen’s own bus, for the programs on it.
 この画面上のプログラム専用のバス。
@@ -14292,6 +14331,9 @@ Token Pool…
 
 Token:
 トークン:
+
+Told {}.
+{}に伝えました。
 
 Tomorrow
 明日
@@ -14794,11 +14836,17 @@ Update
 Update Interval
 更新間隔
 
+Update Olo on the host to place pins.
+ピンを配置するには、ホストの Olo を更新してください。
+
 Update Olo on {}
 {}の Olo を更新してください
 
 Update Olo on {} to change these here.
 ここで変更するには、{}の Olo を更新してください。
+
+Update Olo on {} to place pins.
+ピンを配置するには、{}の Olo を更新してください。
 
 Update Olo on “{}” to clear a screen’s history from here.
 ここから画面の履歴を消去するには、「{}」の Olo をアップデートしてください。
@@ -16090,6 +16138,9 @@ and takes {} more disk space.
 and the {n} items in it
 other: および中の{n}件
 
+and {n} more
+other: ほか{n}件
+
 and {n} more panes
 other: ほか{n}個のペイン
 
@@ -16327,17 +16378,29 @@ other: {n}個のパッケージをインストール
 installing
 インストール中
 
+it can’t be read as a PNG or a JPEG
+PNG としても JPEG としても読み取れません
+
 it changed as it was read ({} of {})
 読み取り中に変更されました（{1} 中 {0}）
 
 it couldn't be ended: {}
 終了できませんでした：{}
 
+it couldn’t be drawn at this size
+このサイズでは描画できませんでした
+
 it didn’t say why
 理由不明
 
+it ended before all of it came
+すべて届く前に終わりました
+
 it is a socket or a device, which can’t be copied
 ソケットまたはデバイスのためコピーできません
+
+it is bigger than a pin’s picture can be
+ピンの画像として許される大きさを超えています
 
 it is on a different volume from the Trash, so it can only be deleted
 ゴミ箱とは別のボリュームにあるため、完全に削除することしかできません
@@ -16350,6 +16413,9 @@ its accounts are behind
 
 its address can’t be found (is the computer online?)
 アドレスを解決できません（ネットワークに接続していますか？）
+
+its bytes aren’t the ones its pin names
+そのバイト列がピンの示すものと一致しません
 
 its clock as the driver has it, up to {} MHz
 ドライバー設定のクロック（最大{} MHz）
@@ -16813,6 +16879,9 @@ the host couldn’t be reached
 the host ended it
 ホストが終了しました
 
+the host ended the connection
+ホストが接続を終了しました
+
 the host ended the upload
 ホストがアップロードを終了しました
 
@@ -16827,6 +16896,9 @@ the host stopped sending it ({} of {})
 
 the host took nothing for {} seconds
 ホストが{}秒間何も受け取りませんでした
+
+the host’s answer wasn’t understood
+ホストの応答を理解できませんでした
 
 the host’s answer wasn’t understood ({})
 ホストの応答を理解できませんでした（{}）
@@ -17217,6 +17289,9 @@ other: {n}分
 
 {n} minutes ago
 other: {n}分前
+
+{n} more lines aren’t shown: it isn’t offered to copy.
+other: あと {n} 行は表示されていません。コピーはできません。
 
 {n} more waiting
 other: ほか{n}件待機中
@@ -18753,3 +18828,6 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 
 ⌘ Command (the Super key)
 ⌘ Command（Superキー）
+
+✓ {}: told {}
+✓ {}：{}に伝えました

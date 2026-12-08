@@ -151,7 +151,7 @@ fn make_fitted(path: &Path, place: (u32, u32)) -> Option<Arc<RenderImage>> {
 }
 
 /// Straight RGBA made premultiplied, in place: what's resampled.
-fn premultiply(rgba: &mut [u8]) {
+pub fn premultiply(rgba: &mut [u8]) {
     for p in rgba.as_chunks_mut::<4>().0 {
         let a = u32::from(p[3]);
         if a < 255 {
@@ -253,8 +253,27 @@ pub fn decode(file: std::fs::File) -> Option<image::DynamicImage> {
 /// pixel, whatever it holds, so a grey one takes four times what it did
 /// decoded): both told by its header, before any of it is decoded.
 pub fn decode_within(r: impl std::io::BufRead + std::io::Seek, most: u64) -> Option<image::DynamicImage> {
+    decoded(image::ImageReader::new(r).with_guessed_format().ok()?, most)
+}
+
+/// The picture `bytes` hold where they are a PNG or a JPEG, and it takes no more than
+/// `most` bytes as it's decoded and as straight RGBA (as [`decode_within`]). Which it is is
+/// read from its first bytes before any decoder is made, and no other format's decoder is
+/// ever given them, whatever the build has (the workspace's `image` has every one Rex and
+/// Screenshot use): for bytes from somewhere else, an agent's pin's.
+pub fn decode_only(bytes: &[u8], most: u64) -> Option<image::DynamicImage> {
+    let format = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        image::ImageFormat::Png
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        image::ImageFormat::Jpeg
+    } else {
+        return None;
+    };
+    decoded(image::ImageReader::with_format(std::io::Cursor::new(bytes), format), most)
+}
+
+fn decoded<R: std::io::BufRead + std::io::Seek>(mut r: image::ImageReader<R>, most: u64) -> Option<image::DynamicImage> {
     use image::ImageDecoder as _;
-    let mut r = image::ImageReader::new(r).with_guessed_format().ok()?;
     let mut limits = image::Limits::default();
     limits.max_alloc = Some(most);
     r.limits(limits);

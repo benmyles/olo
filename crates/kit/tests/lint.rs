@@ -1727,3 +1727,54 @@ fn ui_lint_a_multiline_fields_long_hint_wraps_in_it() {
     let line = olo_kit::widgets::TextField::line_height_for(1.0, olo_kit::style::PLAIN_SIZE);
     assert!(field.height >= 3.0 * f32::from(line) - 0.5, "its hint isn't on the lines it takes: {} tall", field.height);
 }
+
+/// A table of decisions `width` wide: in each row words to read, words that
+/// wrap over lines, and two buttons.
+struct Decisions {
+    width: f32,
+}
+
+const WHY: &str = "The release's suite needs a machine of its own: an agent's session can't run thirty-eight of its tests.";
+
+impl View for Decisions {
+    type Message = ();
+
+    fn body(&mut self, _: &mut Cx<Self>) -> Element {
+        use olo_kit::IntoElement as _;
+        use olo_kit::widgets::{StringView, WrapColumn, WrapTable};
+        let columns = vec![WrapColumn::share("Decision", 2.0), WrapColumn::share("Why", 3.0), WrapColumn::points("", 172.0)];
+        let mut table = WrapTable::new("Decisions", columns, self.width);
+        for (key, what) in [("h1", "Run the suite in a machine"), ("l1", "Pi on an endpoint of its own")] {
+            let buttons = div().flex().flex_row().flex_wrap().gap(px(m::TIGHT)).child(Button::new("Approve")).child(Button::new("Decline"));
+            table = table.row(key, vec![StringView::new(what).wrap(true).bold(true).into_element(), StringView::new(WHY).wrap(true).into_element(), buttons.into_element()]);
+        }
+        div().size_full().p(px(m::WINDOW_INSET)).child(table)
+    }
+}
+
+/// A WrapTable keeps every cell in its column and its row, each row as tall
+/// as its tallest cell, clean in every look at every scale; narrower than its
+/// shared columns need, it folds, each cell under its column's title, and
+/// still nothing leaves it.
+#[test]
+fn ui_lint_a_wrap_table_keeps_its_cells_in_their_columns_and_folds() {
+    let mut lint = Lint::new();
+    for (width, folded) in [(560.0, false), (300.0, true)] {
+        // (As tall as the table: a window of a height guessed for it left 110 points under it.)
+        let options = WindowOptions { fixed: true, ..WindowOptions::new("Decisions", width + 2.0 * m::WINDOW_INSET, 100.0).fits_content() };
+        let what = if folded { "a folded table" } else { "a table" };
+        assert_clean(what, &lint.window(&options, move |_| Decisions { width }));
+        let nodes: Vec<_> = lint.trees(&options, move |_| Decisions { width }).into_iter().flat_map(|(_, nodes)| nodes).collect();
+        let table = nodes.iter().find(|n| n.role == "Table").expect("the table, to agents");
+        let rows: Vec<_> = nodes.iter().filter(|n| n.role == "Row").collect();
+        let titles = nodes.iter().filter(|n| n.role == "ColumnHeader").count();
+        assert_eq!((rows.len(), titles), (2, if folded { 0 } else { 3 }), "{what}");
+        let buttons: Vec<_> = nodes.iter().filter(|n| n.role == "Button").collect();
+        assert_eq!(buttons.len(), 4, "{what}");
+        for b in buttons {
+            let row = rows.iter().find(|r| b.y >= r.y - 0.5 && b.y < r.y + r.height).expect("a button in no row");
+            assert!(b.x >= table.x && b.x + b.width <= table.x + table.width + 0.5, "{what}: a button left the table: {b:?}");
+            assert!(b.y + b.height <= row.y + row.height + 0.5, "{what}: a button ran out of its row: {b:?} in {row:?}");
+        }
+    }
+}

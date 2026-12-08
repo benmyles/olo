@@ -844,6 +844,9 @@ Administrator Commands
 Advanced…
 Дополнительно…
 
+After
+После
+
 After BeOS: glossy, bright and friendly.
 В духе BeOS: блеск, яркие цвета и дружелюбный вид.
 
@@ -1977,6 +1980,9 @@ Be the SSH agent (ssh, git)
 
 Because
 Причина
+
+Before
+До
 
 Before import {}.{}
 До импорта {}.{}
@@ -3189,6 +3195,9 @@ Coolest
 
 Cooling
 Охлаждение
+
+Copied
+Скопировано
 
 Copied from {0}’s terminal: {1} characters
 one: Скопировано из терминала {0}: {1} символ
@@ -5089,6 +5098,9 @@ Fit Page Width
 Fit Width
 По ширине страницы
 
+Fit in Window
+По размеру окна
+
 Fix
 Исправить
 
@@ -5367,6 +5379,9 @@ Full Permissions (Skip Prompts)
 
 Full Screen
 Во весь экран
+
+Full Width
+Во всю ширину
 
 Full access couldn't be asked for. {}
 Не удалось запросить полный доступ. {}
@@ -6345,6 +6360,12 @@ It plays at a quarter of full volume, whatever yours is set to, and not while th
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 Он запускает сервер Rex этого компьютера. Откройте его, чтобы другие ваши устройства могли подключаться к этим сеансам.
+
+It sits across the whole tab now.
+Теперь он занимает всю ширину вкладки.
+
+It sits in the columns now.
+Теперь он в колонках.
 
 It starts when {} starts.
 Запускается при старте {}.
@@ -8995,6 +9016,9 @@ Nothing was synced to {}.
 Nothing was written in that time.
 За это время ничего не записано.
 
+Nothing yet.
+Пока ничего.
+
 Notification
 Уведомление
 
@@ -10917,6 +10941,9 @@ Remove Host
 
 Remove Pasted Files…
 Удалить вставленные файлы…
+
+Remove Pin
+Убрать пин
 
 Remove Place
 Удалить место
@@ -14107,6 +14134,15 @@ This event
 This folder was moved or deleted.
 Эта папка перемещена или удалена.
 
+This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
+Здесь есть слова, которые пишутся справа налево и показаны здесь не в том порядке, в каком были бы скопированы: копировать не предлагается.
+
+This holds {}, which doesn’t show: it isn’t offered to copy.
+Здесь есть {}, который не виден: копировать не предлагается.
+
+This holds {}, which don’t show: it isn’t offered to copy.
+Здесь есть {}, которые не видны: копировать не предлагается.
+
 This host isn’t reached over SSH.
 Этот узел подключён не по SSH.
 
@@ -14157,6 +14193,9 @@ This page is from a sign-in that is no longer waited for. Close it, and begin ag
 
 This page shows a one-time code for {}. Add it to which login?
 На странице показан одноразовый код для {}. К какому логину его добавить?
+
+This picture can’t be shown: {}.
+Это изображение нельзя показать: {}.
 
 This screen’s own bus, for the programs on it.
 Собственная шина этого экрана для запущенных на нём программ.
@@ -14424,6 +14463,9 @@ Token Pool…
 
 Token:
 Токен:
+
+Told {}.
+Передано {}.
 
 Tomorrow
 Завтра
@@ -14926,11 +14968,17 @@ Update
 Update Interval
 Интервал обновления
 
+Update Olo on the host to place pins.
+Обновите Olo на узле, чтобы размещать пины.
+
 Update Olo on {}
 Обновите Olo на {}
 
 Update Olo on {} to change these here.
 Обновите Olo на {}, чтобы менять это здесь.
+
+Update Olo on {} to place pins.
+Обновите Olo на {}, чтобы размещать пины.
 
 Update Olo on “{}” to clear a screen’s history from here.
 Обновите Olo на «{}», чтобы очищать историю экрана отсюда.
@@ -16231,6 +16279,12 @@ few: и ещё {n} записи внутри
 many: и ещё {n} записей внутри
 other: и ещё {n} записи внутри
 
+and {n} more
+one: и ещё {n}
+few: и ещё {n}
+many: и ещё {n}
+other: и ещё {n}
+
 and {n} more panes
 one: и ещё {n} панель
 few: и ещё {n} панели
@@ -16486,17 +16540,29 @@ other: установить {n} пакета
 installing
 установка
 
+it can’t be read as a PNG or a JPEG
+его нельзя прочитать как PNG или JPEG
+
 it changed as it was read ({} of {})
 он изменился во время чтения ({} из {})
 
 it couldn't be ended: {}
 не удалось завершить: {}
 
+it couldn’t be drawn at this size
+его не удалось нарисовать в этом размере
+
 it didn’t say why
 причина не указана
 
+it ended before all of it came
+передача оборвалась, не дойдя до конца
+
 it is a socket or a device, which can’t be copied
 это сокет или устройство, его нельзя скопировать
+
+it is bigger than a pin’s picture can be
+оно больше, чем допускается для изображения пина
 
 it is on a different volume from the Trash, so it can only be deleted
 объект находится на другом томе, поэтому его можно только удалить без корзины
@@ -16509,6 +16575,9 @@ its accounts are behind
 
 its address can’t be found (is the computer online?)
 адрес не найден (проверьте подключение к интернету)
+
+its bytes aren’t the ones its pin names
+его байты не совпадают с указанными в пине
 
 its clock as the driver has it, up to {} MHz
 частота по настройке драйвера, до {} МГц
@@ -16993,6 +17062,9 @@ the host couldn’t be reached
 the host ended it
 хост прервал его
 
+the host ended the connection
+узел закрыл соединение
+
 the host ended the upload
 хост прервал отправку
 
@@ -17007,6 +17079,9 @@ the host stopped sending it ({} of {})
 
 the host took nothing for {} seconds
 хост ничего не принимал {} секунд
+
+the host’s answer wasn’t understood
+ответ узла не удалось понять
 
 the host’s answer wasn’t understood ({})
 ответ хоста не удалось понять ({})
@@ -17553,6 +17628,12 @@ one: {n} минуту назад
 few: {n} минуты назад
 many: {n} минут назад
 other: {n} минуты назад
+
+{n} more lines aren’t shown: it isn’t offered to copy.
+one: Ещё {n} строка не показана: копировать не предлагается.
+few: Ещё {n} строки не показаны: копировать не предлагается.
+many: Ещё {n} строк не показано: копировать не предлагается.
+other: Ещё {n} строки не показано: копировать не предлагается.
 
 {n} more waiting
 one: Ещё в очереди: {n}
@@ -19203,3 +19284,6 @@ StyledEdit не может прочитать изображение «{}».
 
 ⌘ Command (the Super key)
 ⌘ Command (клавиша Super)
+
+✓ {}: told {}
+✓ {}: передано {}

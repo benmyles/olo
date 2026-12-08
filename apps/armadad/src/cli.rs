@@ -195,6 +195,10 @@ DAEMON JOB RUNNER, RESOURCE SLOTS & STATUS BOARD:
 AGENT PINS (small windows of an agent's own making, pinned in the app; the skill has the blocks):
   oa pin set TREE NAME [--title T] [--view JSON|FILE|-] [--data JSON|FILE|-] [--owner H]
                                                  Make a pin or set it again (what isn't given stays)
+       [--wide on|off]                           Across the whole tab, above the columns (a
+                                                 person's choice in the app wins)
+       [--picture KEY=PATH]…                     Its pictures (PNG or JPEG), named KEY in its view:
+                                                 those given become all it has
   oa pin data TREE NAME JSON|FILE|- [--merge]    Set what a pin shows (--merge: only the keys given)
   oa pin list TREE | oa pin rm TREE NAME
 
@@ -320,6 +324,9 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     if clean[0] == "file" && clean.get(1).map(String::as_str) == Some("send") {
         return crate::file_cmd::send(&clean[2..], json_out);
     }
+    if crate::pin_cmd::asks_more(&clean) {
+        return crate::pin_cmd::set(&clean, json_out);
+    }
     if clean[0] == "slot" && clean.get(1).map(String::as_str) == Some("exec") {
         return run_slot_exec(&clean[2..]);
     }
@@ -344,23 +351,7 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
             return 2;
         }
     };
-    let uid = unsafe { libc::getuid() };
-    let handle = std::env::var("USER").unwrap_or_else(|_| format!("uid-{uid}"));
-    let caller = CallerContext {
-        user: Some(UserIdentity { handle: handle.clone(), email: String::new(), display_name: handle, auth_level: AuthLevel::LocalPeer { uid } }),
-        harness_session_id: std::env::var(ENV_SESSION).ok().filter(|s| !s.is_empty()),
-        agent_hint: std::env::var(ENV_AGENT).ok().filter(|s| !s.is_empty()),
-        tree_hint: std::env::var(ENV_TREE).ok().filter(|s| !s.is_empty()),
-        pid: Some(std::process::id()),
-        peer_pid: None,
-        peer_uid: None,
-        verified_from_socket: false,
-        screen_token: std::env::var("OLO_ARMADA_SCREEN_TOKEN").ok().filter(|s| !s.is_empty()),
-        principal: Default::default(),
-        // (The daemon's listener says it, from the envelope.)
-        wire: None,
-        asker: None,
-    };
+    let caller = local_caller();
 
     // (Held by the daemon, as long as it says, and asked again across its update.)
     if let Request::Wait { .. } = req {
@@ -866,7 +857,29 @@ fn run_setup_host_cmd(args: &[String]) -> i32 {
     }
 }
 
-fn parse_request(args: &[String]) -> Result<Request, String> {
+/// Who this `oa` is to the daemon: the account's user, and the agent and tree its
+/// environment names (the daemon judges what it may by its socket, not by these).
+pub(crate) fn local_caller() -> CallerContext {
+    let uid = unsafe { libc::getuid() };
+    let handle = std::env::var("USER").unwrap_or_else(|_| format!("uid-{uid}"));
+    CallerContext {
+        user: Some(UserIdentity { handle: handle.clone(), email: String::new(), display_name: handle, auth_level: AuthLevel::LocalPeer { uid } }),
+        harness_session_id: std::env::var(ENV_SESSION).ok().filter(|s| !s.is_empty()),
+        agent_hint: std::env::var(ENV_AGENT).ok().filter(|s| !s.is_empty()),
+        tree_hint: std::env::var(ENV_TREE).ok().filter(|s| !s.is_empty()),
+        pid: Some(std::process::id()),
+        peer_pid: None,
+        peer_uid: None,
+        verified_from_socket: false,
+        screen_token: std::env::var("OLO_ARMADA_SCREEN_TOKEN").ok().filter(|s| !s.is_empty()),
+        principal: Default::default(),
+        // (The daemon's listener says it, from the envelope.)
+        wire: None,
+        asker: None,
+    }
+}
+
+pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
     let a = |i: usize| args.get(i).map(String::as_str);
     match a(0) {
         Some("status") => Ok(Request::DaemonStatus),
@@ -1379,6 +1392,15 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
                     view: json("view", flag_val(args, "--view"))?,
                     data: json("data", flag_val(args, "--data"))?,
                     owner: flag_val(args, "--owner"),
+                    wide: match flag_val(args, "--wide").as_deref() {
+                        None if args.iter().any(|a| a == "--wide") => return Err("--wide wants on or off after it".into()),
+                        None => None,
+                        Some("on") => Some(true),
+                        Some("off") => Some(false),
+                        Some(other) => return Err(format!("--wide {other}: say on (across the whole tab) or off (in the columns)")),
+                    },
+                    // (Sent first, by `pin_cmd`, which names them here.)
+                    pictures: None,
                 }),
                 Some("data") => Ok(Request::PinData {
                     tree_id: tree_id()?,
@@ -1387,7 +1409,7 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
                     merge: args.iter().any(|x| x == "--merge"),
                 }),
                 Some("rm") => Ok(Request::PinRemove { tree_id: tree_id()?, name: name()? }),
-                _ => Err("usage: oa pin list TREE | set TREE NAME [--title T] [--view JSON|FILE|-] [--data JSON|FILE|-] [--owner H] | data TREE NAME JSON|FILE|- [--merge] | rm TREE NAME".into()),
+                _ => Err("usage: oa pin list TREE | set TREE NAME [--title T] [--view JSON|FILE|-] [--data JSON|FILE|-] [--owner H] [--wide on|off] [--picture KEY=PATH]… | data TREE NAME JSON|FILE|- [--merge] | rm TREE NAME".into()),
             }
         }
         Some("board") => match a(1) {
@@ -1994,14 +2016,7 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
                 }
             }
         }
-        ResponseData::Pins(pins) => {
-            if pins.is_empty() {
-                println!("no pins (make one with: oa pin set TREE NAME --view JSON --data JSON)");
-            }
-            for pin in pins {
-                println!("{:<20} {:<28} owner={}", pin.name, pin.title, pin.owner);
-            }
-        }
+        ResponseData::Pins(pins) => crate::pin_cmd::print(pins),
         ResponseData::Board(entries) => {
             for e in entries {
                 println!("[{:<19}] {} (by {}) [{}]", e.section.label(), e.text, e.updated_by, e.id);

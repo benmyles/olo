@@ -1582,11 +1582,18 @@ pub fn baseline_at(g: &Painter, center_y: Pixels, font_size: f32) -> Pixels {
 /// among an event's facts was a pixel off them at 1.75× (Calendar's
 /// preview, `LinkButton::line`).
 pub fn paragraph_baseline(g: &Painter, top: Pixels, line_height: f32, font_size: f32, font: Font) -> Pixels {
+    paragraph_baseline_with(g.text_system(), g.scale_factor(), top, line_height, font_size, font)
+}
+
+/// [`paragraph_baseline`], where there's no painter: with the window's
+/// text system and scale (what a row's words are dropped by to their
+/// buttons' labels, `Button::words_drop`, as it is laid out; a test that
+/// reads a paragraph's line from where the layout put it).
+pub fn paragraph_baseline_with(text_system: &olo_interface::WindowTextSystem, scale: f32, top: Pixels, line_height: f32, font_size: f32, font: Font) -> Pixels {
     let run = TextRun { len: 1, font, color: Hsla::default(), background_color: None, underline: None, strikethrough: None, size: None };
-    let line = g.text_system().shape_line(SharedString::from("H"), px(font_size), &[run], None);
+    let line = text_system.shape_line(SharedString::from("H"), px(font_size), &[run], None);
     let at = f32::from(top + (px(line_height) + line.ascent - line.descent) / 2.0);
-    let s = g.scale_factor();
-    px(((at * s * 64.0).round() / 64.0).floor() / s)
+    px(((at * scale * 64.0).round() / 64.0).floor() / scale)
 }
 
 /// One line of text on `baseline` (beside a label of another size, on

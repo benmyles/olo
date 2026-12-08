@@ -832,6 +832,9 @@ Administrator Commands
 Advanced…
 進階…
 
+After
+修改後
+
 After BeOS: glossy, bright and friendly.
 沿用 BeOS 明亮親切的光澤質感。
 
@@ -1938,6 +1941,9 @@ Be the SSH agent (ssh, git)
 
 Because
 原因
+
+Before
+修改前
 
 Before import {}.{}
 匯入前 {}。{}
@@ -3126,6 +3132,9 @@ Coolest
 
 Cooling
 散熱
+
+Copied
+已複製
 
 Copied from {0}’s terminal: {1} characters
 other: 已從 {0} 的終端機複製：{1} 個字元
@@ -4999,6 +5008,9 @@ Fit Page Width
 Fit Width
 適合寬度
 
+Fit in Window
+符合視窗
+
 Fix
 修復
 
@@ -5277,6 +5289,9 @@ Full Permissions (Skip Prompts)
 
 Full Screen
 全螢幕
+
+Full Width
+全寬
 
 Full access couldn't be asked for. {}
 無法要求完全存取權限。{}
@@ -6246,6 +6261,12 @@ It plays at a quarter of full volume, whatever yours is set to, and not while th
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 它執行這台電腦的 Rex 伺服器。開啟它即可讓您的其他裝置連線至這些工作階段。
+
+It sits across the whole tab now.
+現在橫跨整個分頁。
+
+It sits in the columns now.
+現在位於各欄中。
 
 It starts when {} starts.
 會在 {} 啟動時自動啟動。
@@ -8890,6 +8911,9 @@ Nothing was synced to {}.
 Nothing was written in that time.
 這段時間內沒有寫入任何內容。
 
+Nothing yet.
+暫無內容。
+
 Notification
 通知
 
@@ -10806,6 +10830,9 @@ Remove Host
 
 Remove Pasted Files…
 移除貼上的檔案…
+
+Remove Pin
+移除固定項
 
 Remove Place
 移除地點
@@ -13975,6 +14002,15 @@ This event
 This folder was moved or deleted.
 此資料夾已被移動或刪除。
 
+This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
+其中含有從右向左書寫的文字，此處顯示的順序與複製的順序不同：不提供複製。
+
+This holds {}, which doesn’t show: it isn’t offered to copy.
+其中含有不可見的 {}：不提供複製。
+
+This holds {}, which don’t show: it isn’t offered to copy.
+其中含有不可見的 {}：不提供複製。
+
 This host isn’t reached over SSH.
 此主機並非透過 SSH 連線。
 
@@ -14025,6 +14061,9 @@ This page is from a sign-in that is no longer waited for. Close it, and begin ag
 
 This page shows a one-time code for {}. Add it to which login?
 此頁顯示了 {} 的一次性驗證碼。要將它新增到哪個登入項目？
+
+This picture can’t be shown: {}.
+無法顯示此圖片：{}。
 
 This screen’s own bus, for the programs on it.
 此螢幕專屬的匯流排，供其上的程式使用。
@@ -14292,6 +14331,9 @@ Token Pool…
 
 Token:
 權杖：
+
+Told {}.
+已告知 {}。
 
 Tomorrow
 明天
@@ -14794,11 +14836,17 @@ Update
 Update Interval
 更新間隔
 
+Update Olo on the host to place pins.
+在主機上更新 Olo 即可放置固定項。
+
 Update Olo on {}
 在 {} 上更新 Olo
 
 Update Olo on {} to change these here.
 在 {} 上更新 Olo 即可在此變更這些設定。
+
+Update Olo on {} to place pins.
+在 {} 上更新 Olo 即可放置固定項。
 
 Update Olo on “{}” to clear a screen’s history from here.
 請更新「{}」上的 Olo，才能從這裡清除螢幕的歷史記錄。
@@ -16090,6 +16138,9 @@ and takes {} more disk space.
 and the {n} items in it
 other: 及其中的 {n} 個項目
 
+and {n} more
+other: 另有 {n} 項
+
 and {n} more panes
 other: 以及另外 {n} 個窗格
 
@@ -16327,17 +16378,29 @@ other: 安裝 {n} 個套件
 installing
 正在安裝
 
+it can’t be read as a PNG or a JPEG
+無法作為 PNG 或 JPEG 讀取
+
 it changed as it was read ({} of {})
 讀取時已變更（{0} / {1}）
 
 it couldn't be ended: {}
 無法結束：{}
 
+it couldn’t be drawn at this size
+無法以此尺寸繪製
+
 it didn’t say why
 未說明原因
 
+it ended before all of it came
+尚未全部收到就中斷了
+
 it is a socket or a device, which can’t be copied
 它是通訊端或裝置，無法複製
+
+it is bigger than a pin’s picture can be
+超出了固定項圖片允許的大小
 
 it is on a different volume from the Trash, so it can only be deleted
 它和垃圾桶位於不同的磁碟區，只能直接刪除
@@ -16350,6 +16413,9 @@ its accounts are behind
 
 its address can’t be found (is the computer online?)
 找不到位址（電腦已聯網嗎？）
+
+its bytes aren’t the ones its pin names
+其位元組與固定項所指定的不一致
 
 its clock as the driver has it, up to {} MHz
 按驅動的頻率設定，最高 {} MHz
@@ -16813,6 +16879,9 @@ the host couldn’t be reached
 the host ended it
 主機將其結束了
 
+the host ended the connection
+主機中斷了連線
+
 the host ended the upload
 主機結束了上傳
 
@@ -16827,6 +16896,9 @@ the host stopped sending it ({} of {})
 
 the host took nothing for {} seconds
 主機 {} 秒內未接收任何內容
+
+the host’s answer wasn’t understood
+無法理解主機的回覆
 
 the host’s answer wasn’t understood ({})
 無法理解主機的回覆（{}）
@@ -17217,6 +17289,9 @@ other: {n} 分鐘
 
 {n} minutes ago
 other: {n} 分鐘前
+
+{n} more lines aren’t shown: it isn’t offered to copy.
+other: 還有 {n} 行未顯示：不提供複製。
 
 {n} more waiting
 other: 另有 {n} 項正在等待
@@ -18753,3 +18828,6 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 
 ⌘ Command (the Super key)
 ⌘ Command（Super 鍵）
+
+✓ {}: told {}
+✓ {}：已告知 {}

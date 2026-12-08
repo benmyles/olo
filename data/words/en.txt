@@ -275,6 +275,7 @@ Adjust Size
 Adjust Size…
 Administrator Commands
 Advanced…
+After
 After BeOS: glossy, bright and friendly.
 After BeOS: glossy, bright and friendly. Sky grey by day and ocean blue by night.
 After Mac OS 9: black outlines, lilac greys.
@@ -644,6 +645,7 @@ Battery Saver
 Battery Saver at {}% · {} resumes on AC
 Be the SSH agent (ssh, git)
 Because
+Before
 Before import {}.{}
 Begin
 Begun by /clear from one of these
@@ -1040,6 +1042,7 @@ Cooler
 Cooler and Quieter
 Coolest
 Cooling
+Copied
 Copied from {0}’s terminal: {1} characters
 Copied the reference to “{}”’s {}.
 Copied the {}.
@@ -1664,6 +1667,7 @@ Fish
 Fit Page
 Fit Page Width
 Fit Width
+Fit in Window
 Fix
 Fix and apply what's checked
 Fix in Olo Doctor…
@@ -1757,6 +1761,7 @@ From {} to {}
 From:
 Full Permissions (Skip Prompts)
 Full Screen
+Full Width
 Full access couldn't be asked for. {}
 Full speed
 GPU
@@ -2080,6 +2085,8 @@ It may be in another conversation than the one recorded, and that couldn’t be 
 It needs at least three palms and three fingers among the touches it learns from. Train again and do each exercise as its film shows.
 It plays at a quarter of full volume, whatever yours is set to, and not while the sound is muted.
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
+It sits across the whole tab now.
+It sits in the columns now.
 It starts when {} starts.
 It stopped before it was done.
 It takes only what nothing else wants, the processor’s time and the disk’s: never in your way, though slower while you work.
@@ -2961,6 +2968,7 @@ Nothing was cleared
 Nothing was removed from {}’s folder: another host is connected now.
 Nothing was synced to {}.
 Nothing was written in that time.
+Nothing yet.
 Notification
 Notification Preferences…
 Notification Settings…
@@ -3600,6 +3608,7 @@ Remove File…
 Remove Graph
 Remove Host
 Remove Pasted Files…
+Remove Pin
 Remove Place
 Remove Pool
 Remove Reminder
@@ -4656,6 +4665,9 @@ This computer’s kernel can’t load another scheduler (sched_ext: Linux 6.12 a
 This display reports no modes.
 This event
 This folder was moved or deleted.
+This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
+This holds {}, which doesn’t show: it isn’t offered to copy.
+This holds {}, which don’t show: it isn’t offered to copy.
 This host isn’t reached over SSH.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
@@ -4673,6 +4685,7 @@ This kernel’s build hasn’t been checked yet: Olo’s module stays out until 
 This keyboard has no backlight.
 This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
 This page shows a one-time code for {}. Add it to which login?
+This picture can’t be shown: {}.
 This screen’s own bus, for the programs on it.
 This step is done
 This touchpad doesn't report pressure, so it is left to libinput.
@@ -4762,6 +4775,7 @@ Token Pool: its accounts came in paused. Turn them on here once the other comput
 Token Pool’s service started again; what it had under way finishes first.
 Token Pool…
 Token:
+Told {}.
 Tomorrow
 Took
 Tool
@@ -4929,8 +4943,10 @@ Up to date
 Upcoming
 Update
 Update Interval
+Update Olo on the host to place pins.
 Update Olo on {}
 Update Olo on {} to change these here.
+Update Olo on {} to place pins.
 Update Olo on “{}” to clear a screen’s history from here.
 Update Olo on “{}” to delete a screen from here.
 Update Olo on “{}” to stop a screen from here.
@@ -5361,6 +5377,7 @@ and frees {}.
 and needs no more disk space.
 and takes {} more disk space.
 and the {n} items in it
+and {n} more
 and {n} more panes
 and {} more
 answered
@@ -5440,14 +5457,19 @@ in {n} minutes
 in {}
 install {n} packages
 installing
+it can’t be read as a PNG or a JPEG
 it changed as it was read ({} of {})
 it couldn't be ended: {}
+it couldn’t be drawn at this size
 it didn’t say why
+it ended before all of it came
 it is a socket or a device, which can’t be copied
+it is bigger than a pin’s picture can be
 it is on a different volume from the Trash, so it can only be deleted
 it took too long
 its accounts are behind
 its address can’t be found (is the computer online?)
+its bytes aren’t the ones its pin names
 its clock as the driver has it, up to {} MHz
 its clock up to {} MHz
 its disk has {}
@@ -5602,11 +5624,13 @@ the desktop stays with its display
 the fans {}{}
 the host couldn’t be reached
 the host ended it
+the host ended the connection
 the host ended the upload
 the host said nothing for {} seconds
 the host sent nothing for {} seconds
 the host stopped sending it ({} of {})
 the host took nothing for {} seconds
+the host’s answer wasn’t understood
 the host’s answer wasn’t understood ({})
 the host’s copy isn’t what was sent (its size or its SHA-256 differs)
 the key in the keyring is damaged
@@ -5737,6 +5761,7 @@ your own picture
 {n} kept
 {n} minutes
 {n} minutes ago
+{n} more lines aren’t shown: it isn’t offered to copy.
 {n} more waiting
 {n} new items in Activity
 {n} new notifications
@@ -6249,3 +6274,4 @@ your own picture
 “{}”, made {}{}. What's checked comes back:
 ↑↓ choose an app.
 ⌘ Command (the Super key)
+✓ {}: told {}

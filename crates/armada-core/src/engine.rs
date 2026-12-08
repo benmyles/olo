@@ -3130,7 +3130,9 @@ impl ArmadaEngine {
             }
 
             // --- Agent Pins (their own method, out of this one's frame) ---
-            req @ (Request::PinList { .. } | Request::PinSet { .. } | Request::PinData { .. } | Request::PinRemove { .. } | Request::PinAction { .. }) => self.pins_request(caller, req),
+            req @ (Request::PinList { .. } | Request::PinSet { .. } | Request::PinPlace { .. } | Request::PinData { .. } | Request::PinRemove { .. } | Request::PinAction { .. }) => {
+                self.pins_request(caller, req)
+            }
 
             // --- Tree Status Board ---
             Request::BoardGet { tree_id } => Ok(ResponseData::Board(self.db.list_board(&tree_id).map_err(dbe)?)),
@@ -3383,7 +3385,7 @@ impl ArmadaEngine {
         match req {
             Request::PinList { tree_id } => Ok(ResponseData::Pins(self.db.list_pins(&tree_id).map_err(dbe)?)),
 
-            Request::PinSet { tree_id, name, title, view, data, owner } => {
+            Request::PinSet { tree_id, name, title, view, data, owner, wide, pictures } => {
                 let name = name.trim().to_owned();
                 if name.is_empty() || name.len() > 64 || !name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')) {
                     return Err(("invalid_request".into(), "a pin's name is letters, digits, '-', '_' and '.', at most 64 of them".into()));
@@ -3408,7 +3410,8 @@ impl ArmadaEngine {
                 let now = now_ms();
                 let existed = self.db.get_pin(&tree_id, &name).map_err(dbe)?;
                 let was = existed.clone();
-                let pin = match existed {
+                let view_given = view.is_some();
+                let mut pin = match existed {
                     Some(mut pin) => {
                         // (An agent sets its own pins; the lead and the person, anyone's.)
                         if let Some(agent) = &asking
@@ -3458,18 +3461,80 @@ impl ArmadaEngine {
                             created_at: now,
                             updated_at: now,
                             data_updated_at: now,
+                            wide: false,
+                            wide_by_person: None,
+                            pictures: Vec::new(),
                         }
                     }
                 };
+                if let Some(wide) = wide {
+                    pin.wide = wide;
+                    pin.updated_at = now;
+                }
+                // (Its pictures: those given, each an item sent for this pin; else those its
+                // new view and its data still name (all, where a view's picture is read from
+                // its data); else, its data alone set, all of them.)
+                let before: Vec<String> = pin.pictures.iter().map(|p| p.item_id.clone()).collect();
+                if let Some(given) = pictures {
+                    if given.len() > olo_armada_proto::PIN_PICTURES_MOST {
+                        return Err(("pictures_full".into(), format!("a pin shows {} pictures at most, and this is {}", olo_armada_proto::PIN_PICTURES_MOST, given.len())));
+                    }
+                    let mut set = Vec::new();
+                    for one in given {
+                        if !olo_armada_proto::pin_picture_key_ok(&one.key) {
+                            return Err(("invalid_request".into(), format!("“{}” can’t name a picture: letters, digits, '-', '_' and '.', at most 64 of them", one.key)));
+                        }
+                        if set.iter().any(|p: &olo_armada_proto::PinPicture| p.key == one.key) {
+                            return Err(("invalid_request".into(), format!("two pictures are named “{}”", one.key)));
+                        }
+                        let Some(item) = files::pin_picture_item(self, &tree_id, &name, &one.item_id) else {
+                            return Err(("no_item".into(), format!("`{}` isn’t a picture sent for pin `{name}` (send it with: oa pin set … --picture {}=PATH)", one.item_id, one.key)));
+                        };
+                        let (width, height) = item.pixels.unwrap_or_default();
+                        set.push(olo_armada_proto::PinPicture { key: one.key, item_id: item.item_id, name: item.name, size: item.size, sha256: item.sha256, width, height });
+                    }
+                    pin.pictures = set;
+                    pin.updated_at = now;
+                } else if view_given && let Some(named) = pin_picture_keys(&pin.view, &pin.data) {
+                    pin.pictures.retain(|p| named.contains(&p.key));
+                }
                 self.db.save_pin(&pin).map_err(dbe)?;
+                let named: Vec<String> = pin.pictures.iter().map(|p| p.item_id.clone()).collect();
+                let gone: Vec<String> = before.into_iter().filter(|id| !named.contains(id)).collect();
+                files::forget_pin_pictures(self, &tree_id, &name, &named, &gone, false);
                 let by = self.actor_of(caller, asking.as_ref());
                 match was {
                     None => self.pin_told(&tree_id, &name, &pin.title, EventKind::PinAdded, &by),
-                    // (A change is what a person sees change: its view, title or data. Its
-                    // owner given to another changes nothing on it.)
-                    Some(was) if was.view != pin.view || was.title != pin.title || was.data != pin.data => self.pin_changed(&tree_id, &name, &pin.title, by),
+                    // (A change is what a person sees change: its view, title, data or
+                    // pictures, each picture by its key and its bytes, in order: sent again,
+                    // the same picture is a new item, and no change. Its owner given to
+                    // another, or where it would sit, changes nothing on it.)
+                    Some(was)
+                        if was.view != pin.view
+                            || was.title != pin.title
+                            || was.data != pin.data
+                            || was.pictures.iter().map(|p| (&p.key, &p.sha256)).ne(pin.pictures.iter().map(|p| (&p.key, &p.sha256))) =>
+                    {
+                        self.pin_changed(&tree_id, &name, &pin.title, by)
+                    }
                     Some(_) => {}
                 }
+                let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
+                self.pins_pushed(&tree_id, &pins);
+                Ok(ResponseData::Pins(pins))
+            }
+
+            Request::PinPlace { tree_id, name, wide } => {
+                // (Where a pin sits is the person's to choose, and theirs wins: an agent
+                // says where it would like it, with `oa pin set --wide`.)
+                if self.resolve_caller_agent(caller)?.is_some() {
+                    return Err(("pin_forbidden".into(), "where a pin sits is a person’s to choose, in the app (an agent asks with: oa pin set … --wide on)".into()));
+                }
+                let Some(mut pin) = self.db.get_pin(&tree_id, &name).map_err(dbe)? else {
+                    return Err(("no_such_pin".into(), format!("tree `{tree_id}` has no pin `{name}`")));
+                };
+                pin.wide_by_person = wide;
+                self.db.save_pin(&pin).map_err(dbe)?;
                 let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
                 self.pins_pushed(&tree_id, &pins);
                 Ok(ResponseData::Pins(pins))
@@ -3517,6 +3582,8 @@ impl ArmadaEngine {
                 if let Some(pin) = &there {
                     self.pin_told(&tree_id, &name, &pin.title, EventKind::PinRemoved, &self.actor_of(caller, asking.as_ref()));
                 }
+                // (Its pictures go with it.)
+                files::forget_pin_pictures(self, &tree_id, &name, &[], &[], true);
                 let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
                 self.pins_pushed(&tree_id, &pins);
                 Ok(ResponseData::Pins(pins))
@@ -5106,6 +5173,7 @@ impl ArmadaEngine {
             lingers: crate::screens::account_lingers(),
             cut_off,
             presence_channel: true,
+            pins: olo_armada_proto::PINS_LEVEL,
         }
     }
 
@@ -5941,6 +6009,34 @@ impl ArmadaEngine {
 /// read whole.
 fn shows_whole(box_: &olo_armada_proto::ApprovalBox) -> bool {
     box_.words_from == "hook" || box_.shown_whole
+}
+
+/// The keys of the pictures a pin's `view` and `data` name: every `picture` of a `picture`
+/// block or of a `pictures` block's items, wherever it is (a `grid`'s cells; items or rows
+/// the view reads from the data, as the data has them). None where one is itself read from
+/// the data (`"picture": "{{now}}"`): which it names, the data says as the pin is drawn, so
+/// every picture is kept.
+fn pin_picture_keys(view: &serde_json::Value, data: &serde_json::Value) -> Option<Vec<String>> {
+    fn walk(at: &serde_json::Value, depth: usize, into: &mut Vec<String>) -> bool {
+        if depth > 24 {
+            return true;
+        }
+        match at {
+            serde_json::Value::Object(map) => {
+                if let Some(serde_json::Value::String(key)) = map.get("picture") {
+                    if key.contains("{{") {
+                        return false;
+                    }
+                    into.push(key.clone());
+                }
+                map.values().all(|value| walk(value, depth + 1, into))
+            }
+            serde_json::Value::Array(list) => list.iter().all(|value| walk(value, depth + 1, into)),
+            _ => true,
+        }
+    }
+    let mut keys = Vec::new();
+    (walk(view, 0, &mut keys) && walk(data, 0, &mut keys)).then_some(keys)
 }
 
 /// Whether a folder-trust dialog asks only what is the agent's own to trust: its own
@@ -7478,6 +7574,8 @@ for i in range(0, len(args), 2):
                 view: Some(view),
                 data: Some(serde_json::json!({ "done": 3, "left": 9 })),
                 owner: None,
+                wide: None,
+                pictures: None,
             },
         }))
         .unwrap();

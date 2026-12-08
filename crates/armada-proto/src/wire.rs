@@ -198,6 +198,11 @@ pub struct DaemonStatus {
     /// daemon from before has none, and its app's push stream is `SUBSCRIBE_PUSH`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub presence_channel: bool,
+    /// What its pins can be ([`PINS_LEVEL`]): 1, wide (`PinPlace`), pictures, `grid` and
+    /// `command`. 0 from a daemon older: the app offers no Full Width, and `oa` asks for
+    /// neither.
+    #[serde(default)]
+    pub pins: u32,
 }
 
 /// The line that turns lingering on for the account that runs it, from a login or from a
@@ -283,6 +288,17 @@ pub struct OldSshFolder {
     /// is in them): an agent may have made one there that a person wants to keep.
     #[serde(default)]
     pub private_keys: Vec<String>,
+}
+
+/// [`DaemonStatus::pins`] of this build.
+pub const PINS_LEVEL: u32 = 1;
+
+/// A pin's picture as `PinSet` gives it: the key its view names it by, and the item sent
+/// for it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PinPictureSet {
+    pub key: String,
+    pub item_id: String,
 }
 
 /// Caller context sent by `oa` or `olo-armada` on every request so the daemon
@@ -933,6 +949,22 @@ pub enum Request {
         data: Option<serde_json::Value>,
         #[serde(default)]
         owner: Option<String>,
+        /// Across the whole tab, as its agent asks (a person's choice wins: `PinPlace`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        wide: Option<bool>,
+        /// Its pictures, become these: each a key and the item sent for it, of this pin
+        /// (`FileAsk::Send` with its `pin`). Not given: those its new view still names stay,
+        /// with no view given every one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pictures: Option<Vec<PinPictureSet>>,
+    },
+    /// Where a pin sits, a person's choice, kept and winning over its agent's: across the
+    /// whole tab (`wide`), in the columns, or (none) as its agent says. A person's alone.
+    PinPlace {
+        tree_id: String,
+        name: String,
+        #[serde(default)]
+        wide: Option<bool>,
     },
     /// A pin's data set: whole, or (`merge`) its top-level keys laid over what is there.
     PinData {

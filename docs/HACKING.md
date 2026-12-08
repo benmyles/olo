@@ -3862,6 +3862,40 @@ it.
   accent (nothing to suggest it can be moved), and its bar and thumb
   fade as a control's do. `crates/kit/examples/controls.rs` shows
   each beside its live one.
+- `widgets::WrapTable::new(name, columns, width)`: a few rows of mixed
+  things a person reads and acts on (an agent's decisions: words over
+  lines, a figure, buttons), each row as tall as its tallest cell, its
+  cells at their tops. Not a list to scroll, sort or choose in (that is
+  `ColumnListView`, whose look it has: the sunken well, the header's
+  titles with their light and dark edges, nothing to drag), with a
+  hairline between rows. A column is `WrapColumn::points(title, w)` or
+  `WrapColumn::share(title, s)` of what those leave (`.end()` sets its
+  title and cells at its right); where a shared one would be under
+  `SHARE_LEAST` (96 points) or the points don't fit, it folds: each
+  row its cells one under another, each under its column's title in
+  small dim words, the whole width. Its columns are whole points
+  (`widths()`): each shared one floored, the last shared one given
+  what is left, so the header's lines fall on whole points at every
+  scale. The app makes each cell for the
+  width it gets (`cell_width(column)`, the folded width too: words wrap
+  to it) and gives a row with `row(name, cells)`. To agents a `Table`,
+  its `ColumnHeader`s and a `Row` each, by name. A button in a cell is
+  held to it with `Button::max_width(w)`: a label longer than its room
+  is cut with "…" and said whole in its tip and to agents (an app's own
+  words are sized to fit instead). Words beside a row of buttons are
+  dropped to their labels' line by `Button::words_drop(text_system,
+  scale, size, font)`: the label's baseline below a button's top
+  (`Button::label_line(scale)`, centred as it is drawn) less the
+  paragraph's (`style::paragraph_baseline`), a whole number of device
+  pixels. The layout rounds every node's place to a device pixel, so a
+  drop of points (3.456 at the plain size) was rounded on its own, and
+  where it went down the words stood a pixel above the labels (at 1×, a
+  row whose top was whole). A test reads where labels were drawn with
+  `review::drawn_lines(cx)`, asked through `WindowHandle::with` (in a
+  view's update the view isn't drawn), and where a paragraph's line is
+  with `style::paragraph_baseline_with(text_system, scale, …)` from its
+  node's top, and holds them equal in device pixels. Armada's pins'
+  `grid` is one.
 - `style::label_fit` (a label cut short with "…" to a width, measured
   as shaped), `style::fit_middle` / `style::fit_middle_with` /
   `style::label_fit_middle` (a label cut in the middle with "…" to keep
@@ -22629,7 +22663,13 @@ picture that isn't there as it comes isn't shown at all. What's shown
 is read from the file opened and looked at as opened, at most 256 MB
 both as decoded and as the straight RGBA made of it, told by its header
 before any of it is decoded (`pictures::open_file`, `decode`), and made
-premultiplied in place, never copied whole again. An icon named by a
+premultiplied in place, never copied whole again. Bytes from
+somewhere else (an agent's pin's picture) are decoded only as a PNG
+or a JPEG, which is read from their first bytes before any decoder
+is made (`pictures::decode_only`): the workspace builds `image` with
+every format Rex and Screenshot use, and a guessed format would hand
+the bytes to any of those decoders. `pictures::premultiply` makes
+straight RGBA premultiplied, as `resampled` and `ImageView` take it. An icon named by a
 file's path (an `app_icon`, a GTK note's file icon) is read the same
 way, on a worker (`pictures::paint_file_icon`), never by the icon
 theme's loader, which reads whatever it's given whole and waits on a
@@ -41179,7 +41219,75 @@ in it is a fixture, a demo or a painted stand-in):
   is a view (blocks) and its data, an agent's own; the app draws each
   block with the kit's controls and sends a press to the pin's owner as
   the person's message. The blocks are in the `olo-agent-armada` skill;
-  one the app doesn't know is said where it would be.
+  one the app doesn't know is said where it would be (a `grid`, not a
+  `table` of another kind, so an older app says that and draws nothing
+  half-right). A pin sits in the columns or across the tab above them
+  (`PinInfo::wide`, its agent's `oa pin set --wide`; `wide_by_person`,
+  the person's Full Width in its menu, `Request::PinPlace`, refused to
+  agents, which wins and is kept). A `grid` is the kit's `WrapTable`:
+  a button in a row says the row's `key` (`values.row`); its row's
+  buttons are off while the daemon is asked, and once it says the
+  agent was told the row says "✓ Approve: told b-x" until the pin is
+  set again (`PinsPane::pressed`, by the pin's stamps: this app's own,
+  gone at its restart, unseen by a second app); a refusal leaves the
+  row as it was and is said. A row pressed again before it is drawn
+  off (two clicks in one frame) is asked once. Every button of a pin
+  has an id of its own (the pin, its grid's place among the pin's
+  grids, the row's key and its place in it; or its place in the pin),
+  so the keyboard reaches each, and two grids with the same row keys
+  are told apart (their pressed marks too); none in a row is a
+  default.
+  Rows read from the data are drawn as they are, never read against
+  the data again (`PinsPane::literal`). A pin's pictures
+  (`PinInfo::pictures`, `pin_pictures.rs`) are items of the pin's
+  (`DeliveryOwner::Pin`: never listed as sent, never swept by the
+  tree's days; one its pin never named goes after ten minutes, every
+  one with the pin). `oa pin set --picture KEY=PATH` decodes each whole
+  as the format its first bytes say, then sends it (`FileAsk::Send`
+  with `pin`); the daemon, which holds the Vault's key, decodes none:
+  it reads a PNG's signature and header (its CRC checked) or a JPEG's
+  markers to its frame header, checks the name's ending and every
+  limit (`PIN_PICTURE_*`; `picture_header`), and refuses in words
+  whatever sent it; only an agent sends them (a person's `oa` at the
+  host is refused, in words that say who does), and they take none of
+  the room of the tree's files sent to people. The app fetches a
+  picture by its item as it is first drawn, on a thread of its own,
+  checks its SHA-256 and keeps those bytes by their hash, not the
+  picture decoded; on a worker it decodes them
+  (`pictures::decode_only`) and makes the picture at each device size
+  a place draws it at, each kept by the hash and that size (one
+  picture in a wide pin's grid and in a column is made once at each),
+  `MAKING_AT_ONCE` (2) made at once, each decoded whole first, so
+  twelve shown at once never hold twelve decoded (a box of its shape
+  stands until then; one that can't be shown is that box saying why,
+  and isn't fetched again until its item changes or the connection is
+  another, counted where the app takes one: only the connection's
+  trouble is tried again as the pins change). Once shown it never
+  goes back to its box: at a size not made yet (a resize, another
+  scale) the size made nearest it stands at its own pixels, cut to
+  its box, until that size has rested `RESIZE_REST` (200 ms, each
+  size by itself), and is made then if a place still draws it: a drag
+  costs one a place. A size no place drew at the last drawing is let
+  go once another of the picture is made. In a wide pin its cells are
+  `PICTURE_CELL` across, not stretched. A click opens it whole
+  (`PictureWindow`, the kit's `ImageView`: Fit in Window, Actual
+  Size), decoded for it on a worker. A `command` block shows its
+  lines (by `\n`; blank lines at its end dropped) whole, a dozen high
+  and scrolled both ways past that, puts exactly those lines on the
+  clipboard, a `\n` between each and none after the last (Copy,
+  "Copied" for two seconds), and runs nothing; one holding what
+  doesn't show as itself (`files::hidden` but a tab: a carriage
+  return, a control, a mark that turns text's direction; and the
+  app's own `unseen`: a line or paragraph separator, the Arabic letter
+  mark, a tag U+E0000–U+E007F) shows each as `<U+202E>`, says so
+  under it, and isn't offered to copy; nor is one holding a script
+  written right to left (the kit has no bidirectional ordering: a
+  line's words are drawn left to right, each in its script's
+  direction, not in the order they are copied), said, nor one of more
+  than 500 lines.
+  `DaemonStatus::pins` says what the daemon's pins can do (1: places,
+  pictures): `oa` asks it before `--wide` or `--picture`, and the menu's
+  Full Width is off below it.
 - **Files both ways** (`olo_armada_proto::files`; the daemon's
   `files.rs`; the app's `transfers.rs`; `oa file`). The bytes go on a
   stream of their own beside the RPC's: a connection to the daemon's
@@ -41606,16 +41714,21 @@ view (`short_label`); a sub-line stands under the name it belongs to.
 demo data. The layout lint's "Armada" is the real app on a real daemon
 of its own, in the lint's made-up home, seeded with a made-up tree (a
 lead waiting for three builders by `oa wait`, builders, a board, jobs,
-slots, a vault, two pins): `armada-lint
-seed` starts and seeds it and says its process id, `armada-lint end PID`
-ends it and its agents, and `armada-lint [ARGS]` does both around the
-app for pictures of your own (`tsession run NAME tools/dev/armada-lint`).
-With `ARMADA_LINT_CUT_OFF` set the seed cuts b-docs off from the daemon
-(its sockets' folder removed four times, in its own daemon's root
-alone): the lint's "Armada's Agent Cut Off" holds its row, the
-sidebar's line and its Activity item. (The sidebar's other warning,
-sockets in a login's folder, no daemon here can make: picture it
-through a proxy that says it.)
+slots, a vault, two pins in the columns and a wide one of decisions):
+`armada-lint seed` starts and seeds it and says its process id,
+`armada-lint end PID` ends it and its agents, and `armada-lint [ARGS]`
+does both around the app for pictures of your own (`tsession run NAME
+tools/dev/armada-lint`). Its daemon has a runtime folder of its own
+(`$HOME/.al-run`, mode 0700): its screens' sockets, and its agents' (in
+`olo-armada` there), are never in the account's `/run/user/UID`, where
+the account's own `olo-screen` lists screens. Every scratch daemon is
+given an `XDG_RUNTIME_DIR` of its own beside its `OLO_ARMADA_STATE_DIR`
+and `OLO_ARMADA_SOCK`. With `ARMADA_LINT_CUT_OFF` set the seed cuts
+b-docs off from the daemon (its sockets' folder removed four times, in
+its own daemon's root alone): the lint's "Armada's Agent Cut Off" holds
+its row, the sidebar's line and its Activity item. (The sidebar's other
+warning, sockets in a login's folder, no daemon here can make: picture
+it through a proxy that says it.)
 The lint steps through tabs, not through the Status Board's three views:
 picture Board and Fleet yourself, in every layout. The seed holds made-up
 people present on that daemon too (`tools/dev/armada-people`: on the

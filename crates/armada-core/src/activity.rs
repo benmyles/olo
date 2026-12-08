@@ -1053,6 +1053,7 @@ mod tests {
             sha256: String::new(),
             note: "the numbers".into(),
             owner: Default::default(),
+            pixels: None,
         };
         eng.db.save_delivery(&kept).unwrap();
         event(&eng, "b-1", EventKind::FileSent, "sent", serde_json::json!({ "item_id": "kept", "name": "report.pdf", "size": 2_100_000 }));
@@ -1092,7 +1093,12 @@ mod tests {
         let Ok(ResponseData::Board(board)) = ask(&eng, &b1, Request::BoardAdd { tree_id: "site".into(), section: BoardSection::DecisionsForOwner, text: "Ship on Friday?".into(), owner: None }) else { panic!("no board") };
         let decision = board.iter().find(|e| e.text == "Ship on Friday?").unwrap().id.clone();
         let ana = person("ana");
-        ask(&eng, &ana, Request::PinSet { tree_id: "site".into(), name: "release".into(), title: Some("Release".into()), view: Some(a_view()), data: None, owner: Some("b-1".into()) }).unwrap();
+        ask(
+            &eng,
+            &ana,
+            Request::PinSet { tree_id: "site".into(), name: "release".into(), title: Some("Release".into()), view: Some(a_view()), data: None, owner: Some("b-1".into()), wide: None, pictures: None },
+        )
+        .unwrap();
         ask(&eng, &ana, Request::PinRemove { tree_id: "site".into(), name: "release".into() }).unwrap();
 
         let ben = person("ben");
@@ -1159,7 +1165,21 @@ mod tests {
         let b1 = agent_caller(&eng, "site", "b-1");
         let pushes = eng.subscribe_push();
         let began = std::time::Instant::now();
-        ask(&eng, &b1, Request::PinSet { tree_id: "site".into(), name: "build".into(), title: Some("Build".into()), view: Some(a_view()), data: Some(serde_json::json!({ "n": 0 })), owner: None }).unwrap();
+        ask(
+            &eng,
+            &b1,
+            Request::PinSet {
+                tree_id: "site".into(),
+                name: "build".into(),
+                title: Some("Build".into()),
+                view: Some(a_view()),
+                data: Some(serde_json::json!({ "n": 0 })),
+                owner: None,
+                wide: None,
+                pictures: None,
+            },
+        )
+        .unwrap();
         for n in 1..=30 {
             ask(&eng, &b1, Request::PinData { tree_id: "site".into(), name: "build".into(), data: serde_json::json!({ "n": n }), merge: false }).unwrap();
             std::thread::sleep(Duration::from_millis(100));
@@ -1251,7 +1271,21 @@ mod tests {
 
     fn pin(eng: &Arc<ArmadaEngine>, name: &str) {
         let b1 = agent_caller(eng, "site", "b-1");
-        ask(eng, &b1, Request::PinSet { tree_id: "site".into(), name: name.into(), title: Some(name.into()), view: Some(a_view()), data: Some(serde_json::json!({ "n": 0 })), owner: None }).unwrap();
+        ask(
+            eng,
+            &b1,
+            Request::PinSet {
+                tree_id: "site".into(),
+                name: name.into(),
+                title: Some(name.into()),
+                view: Some(a_view()),
+                data: Some(serde_json::json!({ "n": 0 })),
+                owner: None,
+                wide: None,
+                pictures: None,
+            },
+        )
+        .unwrap();
     }
 
     /// A pin's changes in a row are one row, seen or not: seen, it says them all; changed

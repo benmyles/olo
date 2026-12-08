@@ -677,11 +677,159 @@ pub struct PinInfo {
     pub updated_at: i64,
     /// When its data was last set.
     pub data_updated_at: i64,
+    /// Across the whole tab, above the columns, as its agent set it (`oa pin set --wide`).
+    /// (An older app flows every pin into the columns.)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wide: bool,
+    /// A person's choice of where it sits (the pin's menu, Full Width), which wins over its
+    /// agent's and is kept until they choose again: none, the agent's stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wide_by_person: Option<bool>,
+    /// Its pictures, by the keys its view names them with: what each is, never its bytes
+    /// (an app fetches those as it shows them, by their item, and keeps them by their
+    /// SHA-256).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<PinPicture>,
+}
+
+impl PinInfo {
+    /// Whether it sits across the whole tab: the person's choice where they made one,
+    /// else its agent's.
+    pub fn is_wide(&self) -> bool {
+        self.wide_by_person.unwrap_or(self.wide)
+    }
+}
+
+/// A picture of a pin's (`picture` and `pictures` blocks name it by `key`), kept on the
+/// host as an item of the pin's ([`crate::files::DeliveryOwner::Pin`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PinPicture {
+    /// What the pin's view calls it ("before", "shot-1"): [`pin_picture_key_ok`].
+    pub key: String,
+    /// The item that holds its bytes (`FileAsk::Get`).
+    pub item_id: String,
+    /// Its file's name, as its agent gave it.
+    pub name: String,
+    pub size: u64,
+    pub sha256: String,
+    /// Its pixels, as its file's header says (the daemon reads that much and no more).
+    pub width: u32,
+    pub height: u32,
 }
 
 /// The most a pin's view and its data may each be, as JSON: a pin is a small window, and
 /// every client of the tree is sent every pin.
 pub const PIN_MAX_BYTES: usize = 256 * 1024;
+
+/// What a pin's pictures may be: PNG or JPEG of at most this many bytes, pixels a side and
+/// pixels in all; so many a pin, and so many bytes for all the pins of a project. Refused
+/// in words when they are set (by `oa`, which decodes each whole, and by the daemon, which
+/// reads each header and decodes none), never at draw time.
+pub const PIN_PICTURE_MAX_BYTES: u64 = 8 << 20;
+pub const PIN_PICTURE_MAX_SIDE: u32 = 8192;
+pub const PIN_PICTURE_MAX_PIXELS: u64 = 40_000_000;
+pub const PIN_PICTURES_MOST: usize = 12;
+pub const PIN_PICTURES_TREE_MAX: u64 = 256 << 20;
+
+/// Whether `key` may name a pin's picture: letters, digits, '-', '_' and '.', 1 to 64 of
+/// them, as a pin's own name.
+pub fn pin_picture_key_ok(key: &str) -> bool {
+    !key.is_empty() && key.len() <= 64 && key.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+/// What a pin's picture file is, read from its first bytes alone, without decoding it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PictureKind {
+    Png,
+    Jpeg,
+}
+
+/// A picture file's kind and its size in pixels as its header says (PNG: its signature
+/// and its `IHDR` chunk, whose checksum is checked; JPEG: its start, then its markers
+/// walked by their lengths to its first frame header), from `head`, its first bytes (64
+/// KiB is plenty for every JPEG seen: what comes before its frame is its tables and its
+/// metadata); and its name's ending agreeing with it. Or why not, in words. Nothing is
+/// decoded: the daemon, which holds the Vault's key, never decodes what an agent gives it.
+pub fn picture_header(name: &str, head: &[u8]) -> Result<(PictureKind, u32, u32), String> {
+    let ending = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    let (kind, width, height) = if head.starts_with(b"\x89PNG\r\n\x1a\n") {
+        // (Its first chunk is its header: 13 bytes, named IHDR, then its CRC-32.)
+        let chunk = head.get(8..33).ok_or("a PNG cut short before its header ends")?;
+        if chunk[0..4] != [0, 0, 0, 13] || &chunk[4..8] != b"IHDR" {
+            return Err("a PNG whose first chunk isn’t its header".into());
+        }
+        let crc = u32::from_be_bytes([chunk[21], chunk[22], chunk[23], chunk[24]]);
+        if crc32(&chunk[4..21]) != crc {
+            return Err("a PNG whose header is damaged (its checksum doesn’t agree)".into());
+        }
+        let w = u32::from_be_bytes([chunk[8], chunk[9], chunk[10], chunk[11]]);
+        let h = u32::from_be_bytes([chunk[12], chunk[13], chunk[14], chunk[15]]);
+        (PictureKind::Png, w, h)
+    } else if head.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        let mut at = 2usize;
+        loop {
+            // (Fill bytes before a marker are 0xFF too.)
+            while head.get(at) == Some(&0xFF) && head.get(at + 1) == Some(&0xFF) {
+                at += 1;
+            }
+            let (Some(&0xFF), Some(&marker)) = (head.get(at), head.get(at + 1)) else {
+                return Err("a JPEG whose frame header wasn’t found where its markers lead".into());
+            };
+            at += 2;
+            match marker {
+                // (Markers with no length of their own.)
+                0x01 | 0xD0..=0xD7 => continue,
+                0xD9 | 0xDA => return Err("a JPEG with no frame header before its picture".into()),
+                _ => {}
+            }
+            let len = usize::from(u16::from_be_bytes([*head.get(at).ok_or("a JPEG cut short")?, *head.get(at + 1).ok_or("a JPEG cut short")?]));
+            if len < 2 {
+                return Err("a JPEG whose markers are damaged".into());
+            }
+            // (A frame header: every SOF but DHT, JPG and DAC, which share its numbers.)
+            if (0xC0..=0xCF).contains(&marker) && !matches!(marker, 0xC4 | 0xC8 | 0xCC) {
+                let frame = head.get(at + 2..at + 7).ok_or("a JPEG cut short in its frame header")?;
+                let h = u32::from(u16::from_be_bytes([frame[1], frame[2]]));
+                let w = u32::from(u16::from_be_bytes([frame[3], frame[4]]));
+                break (PictureKind::Jpeg, w, h);
+            }
+            at += len;
+        }
+    } else {
+        return Err("not a PNG or a JPEG (its first bytes are neither’s)".into());
+    };
+    let agrees = match kind {
+        PictureKind::Png => ending == "png",
+        PictureKind::Jpeg => matches!(ending.as_str(), "jpg" | "jpeg"),
+    };
+    if !agrees {
+        let is = if kind == PictureKind::Png { "a PNG" } else { "a JPEG" };
+        return Err(format!("“{name}” is {is}, which its name doesn’t say: name it .{}", if kind == PictureKind::Png { "png" } else { "jpg" }));
+    }
+    if width == 0 || height == 0 {
+        return Err("a picture of no pixels".into());
+    }
+    if width > PIN_PICTURE_MAX_SIDE || height > PIN_PICTURE_MAX_SIDE {
+        return Err(format!("{width} × {height} pixels: a pin’s picture is {PIN_PICTURE_MAX_SIDE} at most on a side"));
+    }
+    if u64::from(width) * u64::from(height) > PIN_PICTURE_MAX_PIXELS {
+        return Err(format!("{width} × {height} pixels: a pin’s picture is {} megapixels at most", PIN_PICTURE_MAX_PIXELS / 1_000_000));
+    }
+    Ok((kind, width, height))
+}
+
+/// The CRC-32 of `bytes` (PNG's: ISO 3309, reflected, 0xEDB88320), bit by bit: it is
+/// asked of a chunk of 17 bytes.
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for b in bytes {
+        crc ^= u32::from(*b);
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+        }
+    }
+    !crc
+}
 
 /// Status of a daemon-owned background job (survives `/fork`, compaction, and agent restarts).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

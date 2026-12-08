@@ -84,6 +84,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Olo Rex Client: a link's tip says the host it goes to](2026-12-08/175804-olo-rex-client-a-link-s-tip-says-the-host-it-goe.png)
 
+### Armada: agents' pins hold tables of decisions with their buttons, and pictures
+
+*17:54* — A pin can be wide, across the Pins tab: a grid of decisions keeps each row's buttons in that row, its columns shared out by the width, folding to one cell under another in a narrow tile. A pin's pictures (twelve at most, PNG or JPEG, sent by its agent with oa pin set --picture) are drawn at the size they are shown, each made once at each size, a before beside its after, and open whole in a window of their own. A command block copies exactly its words, and one that doesn't read as it would run (hidden characters, right-to-left words, too many lines) isn't offered to copy.
+
+![Armada: agents' pins hold tables of decisions with their buttons, and pictures](2026-12-08/175402-armada-agents-pins-hold-tables-of-decisions-with.png)
+
 ### Armada: Activity while the host reads its history
 
 *17:33* — After an update, a host whose database is older reads its history once, in the background, before Activity lists anything from it. Meanwhile the tab says so and how far it has come, from the daemon's ActivityRead pushes, and lists the whole history the moment it ends; no part of it is ever listed as if it were all. Every other tab answers as usual.

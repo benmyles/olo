@@ -24,6 +24,7 @@ mod keys_channel;
 mod launch_lead_dialog;
 mod message_row;
 mod people;
+mod pin_pictures;
 mod pins;
 mod provider_login_dialog;
 mod providers;
@@ -1266,7 +1267,7 @@ impl ArmadaApp {
         self.presence = snap.presence;
         self.people.told(self.presence.clone());
         self.people_changed();
-        self.pins = snap.pins;
+        self.pins_came(snap.pins);
 
         // (The agent shown stays, while it is there; its row is lit where the tree is next
         // drawn, in the order drawn then: `keep_agent_row`.)
@@ -3526,6 +3527,7 @@ impl ArmadaApp {
                         self.pending_confirm = None;
                         self.close_fill_sheet();
                         self.conn = Some(payload.conn);
+                        self.pins_pane.link += 1;
                         self.typing_through_conn();
                         self.connection_error = None;
                         self.call_trouble = None;
@@ -3884,7 +3886,7 @@ impl ArmadaApp {
                 }
                 ServerPush::PinsUpdated { tree_id, pins } => {
                     if self.active_tree.as_deref() == Some(tree_id.as_str()) {
-                        self.pins = pins;
+                        self.pins_came(pins);
                         cx.invalidate();
                     }
                 }

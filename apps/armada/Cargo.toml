@@ -46,4 +46,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync"
 # (A link's address read as a browser reads it, for whether it is the host's own.)
 url = "2"
 tracing.workspace = true
+# (A pin's command that holds a script written right to left isn't offered to copy: the kit
+# draws it in another order than it is copied.)
+unicode-bidi = "0.3"
 zeroize = "1"

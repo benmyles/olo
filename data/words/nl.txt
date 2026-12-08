@@ -836,6 +836,9 @@ Beheerdersopdrachten
 Advanced…
 Geavanceerd…
 
+After
+Na
+
 After BeOS: glossy, bright and friendly.
 Naar BeOS: glanzend, helder en vriendelijk.
 
@@ -1951,6 +1954,9 @@ Als SSH-agent dienen (ssh, git)
 
 Because
 Reden
+
+Before
+Voor
 
 Before import {}.{}
 Voor de import {}.{}
@@ -3147,6 +3153,9 @@ Koelst
 
 Cooling
 Koeling
+
+Copied
+Gekopieerd
 
 Copied from {0}’s terminal: {1} characters
 one: Gekopieerd uit de terminal van {0}: {1} teken
@@ -5029,6 +5038,9 @@ Aanpassen aan paginabreedte
 Fit Width
 Aanpassen aan breedte
 
+Fit in Window
+Passend in venster
+
 Fix
 Verhelpen
 
@@ -5307,6 +5319,9 @@ Volledige rechten (vragen overslaan)
 
 Full Screen
 Volledig scherm
+
+Full Width
+Volledige breedte
 
 Full access couldn't be asked for. {}
 Volledige toegang aanvragen is mislukt. {}
@@ -6279,6 +6294,12 @@ Speelt op een kwart van het maximale volume, behalve als het geluid is gedempt.
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 Het draait de Rex-server van deze computer. Open het om uw andere apparaten toegang te geven tot deze sessies.
+
+It sits across the whole tab now.
+Hij staat nu over de hele breedte van het tabblad.
+
+It sits in the columns now.
+Hij staat nu in de kolommen.
 
 It starts when {} starts.
 Start automatisch mee met {}.
@@ -8925,6 +8946,9 @@ Er is niets met {} gesynchroniseerd.
 Nothing was written in that time.
 In die periode is niets geschreven.
 
+Nothing yet.
+Nog niets.
+
 Notification
 Melding
 
@@ -10843,6 +10867,9 @@ Host verwijderen
 
 Remove Pasted Files…
 Geplakte bestanden verwijderen…
+
+Remove Pin
+Pin verwijderen
 
 Remove Place
 Locatie verwijderen
@@ -14019,6 +14046,15 @@ Deze afspraak
 This folder was moved or deleted.
 Deze map is verplaatst of verwijderd.
 
+This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
+Dit bevat woorden die van rechts naar links worden geschreven en hier niet worden getoond in de volgorde waarin ze gekopieerd zouden worden: het wordt niet aangeboden om te kopiëren.
+
+This holds {}, which doesn’t show: it isn’t offered to copy.
+Dit bevat {}, dat niet zichtbaar is: het wordt niet aangeboden om te kopiëren.
+
+This holds {}, which don’t show: it isn’t offered to copy.
+Dit bevat {}, die niet zichtbaar zijn: het wordt niet aangeboden om te kopiëren.
+
 This host isn’t reached over SSH.
 Deze host is niet via SSH bereikbaar.
 
@@ -14069,6 +14105,9 @@ Deze pagina hoort bij een aanmelding waarop niet meer wordt gewacht. Sluit haar 
 
 This page shows a one-time code for {}. Add it to which login?
 Deze pagina toont een eenmalige code voor {}. Aan welke login wilt u die toevoegen?
+
+This picture can’t be shown: {}.
+Deze afbeelding kan niet worden getoond: {}.
 
 This screen’s own bus, for the programs on it.
 De eigen bus van dit scherm, voor de programma’s erop.
@@ -14336,6 +14375,9 @@ Token Pool…
 
 Token:
 Token:
+
+Told {}.
+Doorgegeven aan {}.
 
 Tomorrow
 Morgen
@@ -14838,11 +14880,17 @@ Bijwerken
 Update Interval
 Update-interval
 
+Update Olo on the host to place pins.
+Werk Olo bij op de host om pins te plaatsen.
+
 Update Olo on {}
 Werk Olo bij op {}
 
 Update Olo on {} to change these here.
 Werk Olo bij op {} om dit hier te wijzigen.
+
+Update Olo on {} to place pins.
+Werk Olo bij op {} om pins te plaatsen.
 
 Update Olo on “{}” to clear a screen’s history from here.
 Werk Olo bij op ‘{}’ om de geschiedenis van een scherm van hieruit te wissen.
@@ -16137,6 +16185,10 @@ and the {n} items in it
 one: en {n} onderdeel daarin
 other: en de {n} onderdelen daarin
 
+and {n} more
+one: en nog {n}
+other: en nog {n}
+
 and {n} more panes
 one: en nog {n} paneel
 other: en nog {n} panelen
@@ -16380,17 +16432,29 @@ other: {n} pakketten installeren
 installing
 installeren
 
+it can’t be read as a PNG or a JPEG
+het kan niet als PNG of JPEG worden gelezen
+
 it changed as it was read ({} of {})
 het veranderde tijdens het lezen ({} van {})
 
 it couldn't be ended: {}
 beëindigen mislukt: {}
 
+it couldn’t be drawn at this size
+het kon niet op dit formaat worden getekend
+
 it didn’t say why
 geen reden opgegeven
 
+it ended before all of it came
+het stopte voordat alles binnen was
+
 it is a socket or a device, which can’t be copied
 het is een socket of een apparaat en kan niet worden gekopieerd
+
+it is bigger than a pin’s picture can be
+het is groter dan een afbeelding van een pin mag zijn
 
 it is on a different volume from the Trash, so it can only be deleted
 staat op een ander volume dan de prullenbak en kan alleen definitief worden verwijderd
@@ -16403,6 +16467,9 @@ accounts lopen achter
 
 its address can’t be found (is the computer online?)
 adres niet gevonden (is de computer online?)
+
+its bytes aren’t the ones its pin names
+de bytes zijn niet die welke de pin noemt
 
 its clock as the driver has it, up to {} MHz
 klokfrequentie volgens het stuurprogramma, tot {} MHz
@@ -16873,6 +16940,9 @@ de host was niet bereikbaar
 the host ended it
 de host heeft het beëindigd
 
+the host ended the connection
+de host heeft de verbinding verbroken
+
 the host ended the upload
 de host heeft de upload beëindigd
 
@@ -16887,6 +16957,9 @@ de host stopte met het sturen ({} van {})
 
 the host took nothing for {} seconds
 de host nam {} seconden lang niets aan
+
+the host’s answer wasn’t understood
+het antwoord van de host werd niet begrepen
 
 the host’s answer wasn’t understood ({})
 het antwoord van de host werd niet begrepen ({})
@@ -17329,6 +17402,10 @@ other: {n} minuten
 {n} minutes ago
 one: {n} minuut geleden
 other: {n} minuten geleden
+
+{n} more lines aren’t shown: it isn’t offered to copy.
+one: Nog {n} regel wordt niet getoond: het wordt niet aangeboden om te kopiëren.
+other: Nog {n} regels worden niet getoond: het wordt niet aangeboden om te kopiëren.
 
 {n} more waiting
 one: nog {n} in afwachting
@@ -18903,3 +18980,6 @@ Kies een app met ↑↓.
 
 ⌘ Command (the Super key)
 ⌘ Command (de Super-toets)
+
+✓ {}: told {}
+✓ {}: doorgegeven aan {}

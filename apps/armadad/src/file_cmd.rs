@@ -88,15 +88,21 @@ pub fn send_one(sock: &Path, path: &Path, note: &str) -> Result<Delivery, String
         return Err(format!("a file sent is {} at most, and this one is {}", size_said(f::DELIVERY_FILE_MAX), size_said(size)));
     }
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+    sent(sock, FileAsk::Send { name, size, note: note.to_owned(), pin: None }, &mut &file, size)
+}
+
+/// `size` bytes of `bytes` sent as `ask` (a `FileAsk::Send`) on the agent's socket `sock`:
+/// the item the daemon kept, or why not.
+pub fn sent(sock: &Path, ask: FileAsk, bytes: &mut dyn std::io::Read, size: u64) -> Result<Delivery, String> {
     let mut stream = UnixStream::connect(sock).map_err(|e| crate::server::connect_failed(sock, &e))?;
-    let header = serde_json::to_string(&FileHeader { ask: FileAsk::Send { name, size, note: note.to_owned() }, user: None }).map_err(|e| e.to_string())?;
+    let header = serde_json::to_string(&FileHeader { ask, user: None }).map_err(|e| e.to_string())?;
     stream.write_all(format!("{} {header}\n", f::FILES_HEADER).as_bytes()).map_err(|e| e.to_string())?;
     let mut answers = BufReader::new(stream.try_clone().map_err(|e| e.to_string())?);
     let first = answer(&mut answers)?;
     if !first.ok {
         return Err(first.why());
     }
-    let copied = std::io::copy(&mut (&file).take(size), &mut stream).map_err(|e| e.to_string())?;
+    let copied = std::io::copy(&mut bytes.take(size), &mut stream).map_err(|e| e.to_string())?;
     if copied != size {
         return Err(format!("it changed as it was read: {} of {} came", size_said(copied), size_said(size)));
     }

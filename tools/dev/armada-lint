@@ -46,8 +46,14 @@ if [ "${1:-}" = end ]; then
   ended "${2:?armada-lint end PID}"
   exit 0
 fi
-rm -rf "$state"
+# (A runtime folder of its own, never the account's: its screens' sockets are made in the
+# runtime folder it is given, else in the account's `/run/user/UID`, where the account's
+# own `olo-screen` lists them; its agents' in `olo-armada` within it. Every scratch daemon
+# is given one. Short, under HOME: a socket's path has 107 bytes.)
+runtime="$HOME/.al-run"
+rm -rf "$state" "$runtime"
 mkdir -p "$state" "$HOME/src/website/.armada-lint/bin"
+mkdir -m 700 "$runtime"
 # (A stand-in for each harness, first on its daemon's PATH, where a start looks for one:
 # its agents of a harness are never started, and were one started, it is never the real
 # program the caller's PATH has, in a home with no sign-in.)
@@ -56,7 +62,7 @@ for cli in claude codex agy pi; do
   chmod +x "$HOME/src/website/.armada-lint/bin/$cli"
 done
 # (In a session of its own: it outlives this script where only seeding was asked for.)
-PATH="$HOME/src/website/.armada-lint/bin:$PATH" setsid "$host/olo-armadad" daemon >"$state/daemon.log" 2>&1 </dev/null &
+PATH="$HOME/src/website/.armada-lint/bin:$PATH" XDG_RUNTIME_DIR="$runtime" setsid "$host/olo-armadad" daemon >"$state/daemon.log" 2>&1 </dev/null &
 daemon=$!
 if [ "${1:-}" != seed ]; then
   trap 'ended "$daemon"' EXIT
@@ -215,6 +221,11 @@ oa pin set website standup --title "Standup: b-api" --owner b-api \
 oa pin set website burndown --title "Burn Down" --owner lead \
   --view '{"type":"column","children":[{"type":"row","children":[{"type":"stat","label":"Remaining","value":"{{left}}","unit":"points"},{"type":"select","id":"sprint","label":"Sprint","options":"{{sprints}}","value":"{{sprint}}"}]},{"type":"chart","series":[{"name":"Remaining","values":"{{remaining}}"},{"name":"Ideal","values":"{{ideal}}","hue":"gray"}],"labels":"{{days}}","height":150},{"type":"table","columns":[{"title":"Story","key":"story"},{"title":"Points","key":"points","width":56,"align":"right"}],"rows":"{{stories}}","show":3}]}' \
   --data '{"left":23,"sprint":"Sprint 12","sprints":["Sprint 11","Sprint 12"],"days":["Mon","Tue","Wed","Thu","Fri","Mon","Tue","Wed","Thu","Fri"],"remaining":[54,51,47,47,40,34,29,23],"ideal":[54,48,42,36,30,24,18,12,6,0],"stories":[{"story":"Subscriptions: upgrade and downgrade","points":8},{"story":"Checkout page","points":5},{"story":"Docs for the new API","points":5}]}'
+# (A wide pin of decisions, a row each with its buttons: what the lint sees of a grid
+# across the whole tab, folded in a narrow tile.)
+oa pin set website decisions --title "Decisions" --owner lead --wide on \
+  --view '{"type":"grid","columns":[{"title":"Decision","share":2},{"title":"Why it waits on you","share":3},{"title":"","width":200}],"rows":"{{decisions}}"}' \
+  --data '{"decisions":[{"key":"d1","cells":["Stripe or Adyen for EU cards?",{"text":"b-api’s EU card payments wait on it; its Stripe client is half written.","dim":true},[{"type":"button","label":"Stripe","action":"stripe"},{"type":"button","label":"Adyen","action":"adyen"}]]},{"key":"d2","cells":["Load test at 2k rps before the launch",{"text":"The checkout page’s p99 is unknown above 400 rps.","dim":true},[{"type":"button","label":"Approve","action":"approve"},{"type":"button","label":"Decline","action":"decline"}]]}]}'
 # (ARMADA_LINT_CUT_OFF set: b-docs cut off from the daemon, its sockets' folder removed four
 # times within a minute, past the three the daemon makes again: its row, the sidebar's line
 # and Activity's item, for the lint's "Armada's Agent Cut Off". The folder is the one

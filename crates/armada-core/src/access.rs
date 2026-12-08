@@ -376,7 +376,12 @@ impl ArmadaEngine {
             // slots we're not trying to "lock it down" we trust agents for stuff like that".)
             Request::SlotConfigure { .. } => Ok(()),
 
-            Request::PinList { tree_id } | Request::PinSet { tree_id, .. } | Request::PinData { tree_id, .. } | Request::PinRemove { tree_id, .. } | Request::PinAction { tree_id, .. } => own(tree_id),
+            Request::PinList { tree_id }
+            | Request::PinSet { tree_id, .. }
+            | Request::PinPlace { tree_id, .. }
+            | Request::PinData { tree_id, .. }
+            | Request::PinRemove { tree_id, .. }
+            | Request::PinAction { tree_id, .. } => own(tree_id),
             // (Its lead every item; another agent what it sent: `files::request`.)
             Request::DeliveryList { tree_id } | Request::DeliveryRemove { tree_id, .. } => own(tree_id),
             Request::ActivityList { tree_id, .. } | Request::ActivityMark { tree_id, .. } => own(tree_id),

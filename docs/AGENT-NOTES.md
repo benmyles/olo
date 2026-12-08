@@ -1002,6 +1002,25 @@ the same day:
 - A run that spans the install of a new Jato ends "writing LSP frame to
   jato rust-analyzer daemon: Broken pipe" (the daemon was restarted
   under it): run it again.
+- **A check that dies can leave a crate's incremental state that every
+  check after it panics on** (2026-12-08, `olo-video`, which nothing
+  had changed): the first `jato diag` after a rebase ended in "Fatal
+  glibc error: pthread_mutex_lock.c:426 (__pthread_mutex_lock_full):
+  assertion failed: e != ESRCH || !robust", and each check after it in
+  rustc's "panicked at … rmeta/encoder.rs:2631:51: no entry found for
+  key" for that crate, three times in a row. With its newest folder in
+  `target/debug/incremental/` (`olo_video-*`, made by the run that died)
+  moved aside, the next check passed. Move it aside rather than delete
+  it (it is the evidence), and say so. The abort (a `jato test` died of
+  it too, at 17:10) is most likely Jato's, not proven: its cache's
+  libmdbx lock (`~/.cache/jato/index-v3.mdbx-lck`) holds robust
+  priority-inheriting mutexes, whose futex word names the owner by its
+  thread id, and each Claude Code sandbox runs in a PID namespace of its
+  own (its PID 1 is `bwrap`), where another namespace's thread id names
+  no one: the kernel answers ESRCH, and glibc asserts. Each panic also writes `rustc-ice-DATE-PID.txt` at the
+  workspace's root, untracked and not ignored: move those out with the
+  folder, or `git add -A` takes them into the item (it took two into
+  W's tree).
 - "Diagnostics incomplete for FILE: the analyzer returned no findings
   and rustc could not confirm coverage of this source view" beside
   errors in another file of the crate is not a finding: the crate

@@ -1,0 +1,314 @@
+//! `oa pin set … --picture KEY=PATH… --wide on|off`: a pin's pictures and where it sits.
+//! Each picture is opened and decoded whole here, by the agent's own `oa`, as the format its
+//! first bytes say and no other, before anything is sent; the daemon, which holds the
+//! Vault's key, is given the bytes, reads their header and decodes none of them
+//! ([`olo_armada_proto::picture_header`]). Then the pin is set, naming what was sent.
+
+use std::io::Read as _;
+use std::os::unix::fs::OpenOptionsExt as _;
+use std::path::Path;
+
+use olo_armada_proto::files::{FileAsk, size_said};
+use olo_armada_proto::{PIN_PICTURE_MAX_BYTES, PIN_PICTURE_MAX_PIXELS, PIN_PICTURE_MAX_SIDE, PIN_PICTURES_MOST, PictureKind, PinInfo, PinPictureSet, Request, ResponseData, RpcEnvelope, RpcReply};
+
+/// Whether `oa pin set` was asked for pictures or a place: what a daemon older passes over
+/// without a word, so these go by [`set`], which asks it first.
+pub fn asks_more(args: &[String]) -> bool {
+    args.first().is_some_and(|a| a == "pin") && args.get(1).is_some_and(|a| a == "set") && args.iter().any(|a| a == "--picture" || a == "--wide")
+}
+
+/// `oa pin set` with pictures or a place, run: the exit code.
+pub fn set(args: &[String], json: bool) -> i32 {
+    match crate::server::client_socket_path() {
+        Ok(sock) => set_at(&sock, args, json),
+        Err(why) => {
+            eprintln!("error: {why}");
+            2
+        }
+    }
+}
+
+/// [`set`], of the daemon at `sock`.
+fn set_at(sock: &Path, args: &[String], json: bool) -> i32 {
+    let (rest, asked) = match pictures_asked(args) {
+        Ok(taken) => taken,
+        Err(why) => {
+            eprintln!("error: {why}");
+            return 2;
+        }
+    };
+    let mut req = match crate::cli::parse_request(&rest) {
+        Ok(req @ Request::PinSet { .. }) => req,
+        Ok(_) => return 2,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return 2;
+        }
+    };
+    let Request::PinSet { name, pictures, .. } = &mut req else { return 2 };
+    // (Every one read before anything is sent: where one can't be, nothing of the pin changes.)
+    let mut read = Vec::new();
+    for (key, path) in asked {
+        match picture_at(Path::new(&path)) {
+            Ok(picture) => read.push((key, picture)),
+            Err(why) => {
+                eprintln!("error: {path}: {why}");
+                return 1;
+            }
+        }
+    }
+    match call(sock, Request::DaemonStatus).map(|r| r.data) {
+        Ok(Some(ResponseData::DaemonStatus(status))) if status.pins >= 1 => {}
+        Ok(_) => {
+            eprintln!("error: olo-armadad here is older than pins’ pictures and Full Width (`oa status` says its version): update Olo on this host");
+            return 1;
+        }
+        Err(why) => {
+            eprintln!("error: {why}");
+            return 1;
+        }
+    }
+    if !read.is_empty() {
+        let mut set = Vec::new();
+        for (key, picture) in read {
+            let size = picture.bytes.len() as u64;
+            let ask = FileAsk::Send { name: picture.name.clone(), size, note: String::new(), pin: Some(name.clone()) };
+            match crate::file_cmd::sent(sock, ask, &mut picture.bytes.as_slice(), size) {
+                Ok(item) => set.push(PinPictureSet { key, item_id: item.item_id }),
+                Err(why) => {
+                    eprintln!("error: {}: {why}", picture.name);
+                    return 1;
+                }
+            }
+        }
+        *pictures = Some(set);
+    }
+    match call(sock, req) {
+        Ok(reply) if json => {
+            println!("{}", serde_json::to_string_pretty(&reply).unwrap_or_default());
+            i32::from(!reply.ok)
+        }
+        Ok(reply) if !reply.ok => {
+            eprintln!("error ({}): {}", reply.error_code.as_deref().unwrap_or("error"), reply.error.as_deref().unwrap_or("unknown error"));
+            1
+        }
+        Ok(reply) => {
+            if let Some(ResponseData::Pins(pins)) = &reply.data {
+                print(pins);
+            }
+            0
+        }
+        Err(why) => {
+            eprintln!("error: {why}");
+            1
+        }
+    }
+}
+
+/// `oa pin list`'s lines: each pin, where it sits, and its pictures.
+pub fn print(pins: &[PinInfo]) {
+    if pins.is_empty() {
+        println!("no pins (make one with: oa pin set TREE NAME --view JSON --data JSON)");
+    }
+    for pin in pins {
+        let place = match (pin.is_wide(), pin.wide_by_person.is_some()) {
+            (true, false) => "  wide",
+            (true, true) => "  wide (a person’s choice)",
+            (false, true) if pin.wide => "  in the columns (a person’s choice)",
+            (false, _) => "",
+        };
+        println!("{:<20} {:<28} owner={}{place}", pin.name, pin.title, pin.owner);
+        for p in &pin.pictures {
+            println!("    picture {}: {}, {} × {} pixels, {}, SHA-256 {}… (item {})", p.key, p.name, p.width, p.height, size_said(p.size), p.sha256.get(..12).unwrap_or(&p.sha256), p.item_id);
+        }
+    }
+}
+
+/// The words of `args` left, and its `--picture KEY=PATH`s (each KEY and PATH).
+type Asked = (Vec<String>, Vec<(String, String)>);
+
+/// The `--picture KEY=PATH`s of `args`, and the words left.
+fn pictures_asked(args: &[String]) -> Result<Asked, String> {
+    let mut rest = Vec::new();
+    let mut asked: Vec<(String, String)> = Vec::new();
+    let mut words = args.iter();
+    while let Some(word) = words.next() {
+        if word != "--picture" {
+            rest.push(word.clone());
+            continue;
+        }
+        let given = words.next().ok_or("--picture wants KEY=PATH after it")?;
+        let Some((key, path)) = given.split_once('=').filter(|(_, path)| !path.is_empty()) else {
+            return Err(format!("--picture {given}: say KEY=PATH, the key the pin’s view names it by"));
+        };
+        if !olo_armada_proto::pin_picture_key_ok(key) {
+            return Err(format!("“{key}” can’t name a picture: letters, digits, '-', '_' and '.', at most 64 of them"));
+        }
+        if asked.iter().any(|(k, _)| k == key) {
+            return Err(format!("two pictures are named “{key}”"));
+        }
+        asked.push((key.to_owned(), path.to_owned()));
+    }
+    if asked.len() > PIN_PICTURES_MOST {
+        return Err(format!("a pin shows {PIN_PICTURES_MOST} pictures at most, and this is {}", asked.len()));
+    }
+    Ok((rest, asked))
+}
+
+/// A picture read for a pin: its file's name, its bytes, and its pixels.
+pub struct Picture {
+    pub name: String,
+    pub bytes: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// The picture at `path`, read and checked for a pin: a PNG or a JPEG, named so, within the
+/// pins' limits, and decoded whole, as the format its first bytes say (the workspace's
+/// `image` has every format's decoder: none is guessed); or why not, in words.
+pub fn picture_at(path: &Path) -> Result<Picture, String> {
+    // (Opened without waiting, then looked at: a pipe's open waits for a writer, forever.)
+    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path).map_err(|e| e.to_string())?;
+    let meta = file.metadata().map_err(|e| e.to_string())?;
+    if !meta.is_file() {
+        return Err("not a file".into());
+    }
+    let too_big = |size: u64| format!("a pin’s picture is {} at most, and this one is {}", size_said(PIN_PICTURE_MAX_BYTES), size_said(size));
+    if meta.len() > PIN_PICTURE_MAX_BYTES {
+        return Err(too_big(meta.len()));
+    }
+    let mut bytes = Vec::new();
+    (&file).take(PIN_PICTURE_MAX_BYTES + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > PIN_PICTURE_MAX_BYTES {
+        return Err(too_big(bytes.len() as u64));
+    }
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let (kind, width, height) = olo_armada_proto::picture_header(&name, &bytes)?;
+    let (format, is) = match kind {
+        PictureKind::Png => (image::ImageFormat::Png, "PNG"),
+        PictureKind::Jpeg => (image::ImageFormat::Jpeg, "JPEG"),
+    };
+    let mut reader = image::ImageReader::with_format(std::io::Cursor::new(&bytes), format);
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(PIN_PICTURE_MAX_SIDE);
+    limits.max_image_height = Some(PIN_PICTURE_MAX_SIDE);
+    // (Sixteen-bit RGBA, the most a pixel takes decoded.)
+    limits.max_alloc = Some(PIN_PICTURE_MAX_PIXELS * 8);
+    reader.limits(limits);
+    let decoded = reader.decode().map_err(|e| format!("it can’t be read as the {is} its first bytes say it is: {e}"))?;
+    if (decoded.width(), decoded.height()) != (width, height) {
+        return Err(format!("its header says {width} × {height} pixels, and its picture is {} × {}", decoded.width(), decoded.height()));
+    }
+    Ok(Picture { name, bytes, width, height })
+}
+
+/// `req` asked of the daemon at `sock` as this `oa`'s caller.
+fn call(sock: &Path, req: Request) -> Result<RpcReply, String> {
+    crate::server::unix_rpc(sock, &RpcEnvelope { id: 1, caller: crate::cli::local_caller(), request: req })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What `oa` can't show as a pin's picture is refused in words before anything is sent:
+    /// a GIF named .png, a PNG named .jpg, and a PNG cut short after its header (which the
+    /// daemon, reading headers alone, would take); a whole PNG is read, its size said.
+    #[test]
+    fn a_picture_oa_cant_read_is_refused_in_words() {
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-oa-pin-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut png = Vec::new();
+        image::RgbaImage::from_fn(3, 2, |x, y| image::Rgba([x as u8 * 80, y as u8 * 120, 200, 255])).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        let cases: [(&str, &[u8], Option<&str>); 4] = [
+            ("shot.png", &png, None),
+            ("anim.png", b"GIF89a\x03\x00\x02\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04", Some("not a PNG or a JPEG")),
+            ("shot.jpg", &png, Some("name it .png")),
+            ("cut.png", &png[..png.len() - 20], Some("can’t be read as the PNG")),
+        ];
+        for (name, bytes, refused) in cases {
+            let path = dir.join(name);
+            std::fs::write(&path, bytes).unwrap();
+            match (picture_at(&path), refused) {
+                (Ok(p), None) => assert_eq!((p.width, p.height, p.bytes.len()), (3, 2, png.len()), "{name}"),
+                (Err(why), Some(said)) => assert!(why.contains(said), "{name}: {why}"),
+                (got, _) => panic!("{name}: {:?}", got.map(|p| (p.width, p.height))),
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A daemon older than pins' pictures is never sent one: it would keep it among the
+    /// files sent to the people, as an agent's file. `oa` asks its status first and refuses.
+    #[test]
+    fn an_older_daemon_is_sent_no_picture() {
+        use std::io::{BufRead as _, Write as _};
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-oa-pin-older-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let shot = dir.join("shot.png");
+        image::RgbaImage::from_pixel(3, 2, image::Rgba([10, 20, 30, 255])).save_with_format(&shot, image::ImageFormat::Png).unwrap();
+        let sock = dir.join("d.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        let (told, heard) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut line = String::new();
+                if std::io::BufReader::new(&stream).read_line(&mut line).is_err() {
+                    continue;
+                }
+                let Ok(env) = serde_json::from_str::<RpcEnvelope>(&line) else {
+                    let _ = told.send(format!("not understood: {line}"));
+                    continue;
+                };
+                // (As a daemon of before pins' pictures says it: no `pins`.)
+                let status = olo_armada_proto::DaemonStatus {
+                    version: "0.9".into(),
+                    protocol_version: 1,
+                    pid: 1,
+                    user: "u".into(),
+                    home: "/var/tmp".into(),
+                    uptime_secs: 1,
+                    build_sha256: None,
+                    arch: None,
+                    upgrade_hold_until: None,
+                    upgrade_hold_reason: None,
+                    trees: 1,
+                    live_agents: 1,
+                    connected_users: 0,
+                    monitor_heartbeat_ms: 0,
+                    monitor_at_rest: false,
+                    ordered_views: true,
+                    files: true,
+                    path_limits_unkept: Vec::new(),
+                    old_ssh_folders: Vec::new(),
+                    account_secrets: Vec::new(),
+                    old_sandboxes: Vec::new(),
+                    temp_dir: None,
+                    temp_refused: None,
+                    temp_agents_refused: None,
+                    temp_clean_days: None,
+                    activity: false,
+                    message_files: false,
+                    waits_held: None,
+                    sockets_in_logins: 0,
+                    lingers: None,
+                    cut_off: 0,
+                    presence_channel: false,
+                    pins: 0,
+                };
+                let reply = RpcReply::ok(env.id, ResponseData::DaemonStatus(status));
+                // (Told before it is answered: `oa` goes on once it is.)
+                let _ = told.send(format!("answered: {line}"));
+                let _ = (&stream).write_all(format!("{}\n", serde_json::to_string(&reply).unwrap()).as_bytes());
+            }
+        });
+        let args: Vec<String> = ["pin", "set", "t", "shots", "--title", "Shots", "--picture", &format!("s={}", shot.display())].iter().map(|a| a.to_string()).collect();
+        assert_eq!(set_at(&sock, &args, false), 1, "refused");
+        let asked: Vec<String> = heard.try_iter().collect();
+        assert_eq!(asked.len(), 1, "only its status asked: {asked:?}");
+        assert!(asked[0].starts_with("answered: ") && asked[0].contains("daemon_status"), "{asked:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

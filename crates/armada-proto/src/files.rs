@@ -70,11 +70,16 @@ pub enum FileAsk {
     /// The bytes of an item the tree's agents sent.
     Get { tree_id: String, item_id: String },
     /// A file an agent sends to the people of its tree: `size` bytes follow the first answer.
+    /// Where `pin` names one of its pins, a picture for it instead (PNG or JPEG, within
+    /// the pins' limits, `PIN_PICTURE_*`): kept as that pin's, as long as it names it, and
+    /// shown to nobody until `PinSet` names it.
     Send {
         name: String,
         size: u64,
         #[serde(default)]
         note: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pin: Option<String>,
     },
 }
 
@@ -176,6 +181,9 @@ pub struct Delivery {
     /// Sent to the people (every item from before pins could hold one), or a pin's.
     #[serde(default)]
     pub owner: DeliveryOwner,
+    /// A pin's picture: its pixels, as its header says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pixels: Option<(u32, u32)>,
 }
 
 /// A file a person pasted into an agent's own folder, as `oa file pasted` lists it.
@@ -189,8 +197,9 @@ pub struct PastedFile {
 
 /// Whether `c` hides or reorders what is shown: a control character, a mark that turns
 /// text's direction ("report\u{202e}fdp.exe" shows "reportexe.pdf"), or a space of no width
-/// (two names that read the same are the same).
-fn hidden(c: char) -> bool {
+/// (two names that read the same are the same). The app holds a pin's command to it too:
+/// one that holds any isn't offered to copy.
+pub fn hidden(c: char) -> bool {
     // (Not the joiners U+200C and U+200D: they shape Persian and Hindi words and join
     // emoji, as people write them.)
     c.is_control() || matches!(c, '\u{200b}' | '\u{200e}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{feff}')

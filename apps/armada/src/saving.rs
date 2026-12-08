@@ -212,6 +212,7 @@ mod tests {
             sha256,
             note: String::new(),
             owner: Default::default(),
+            pixels: None,
         }
     }
 

@@ -836,6 +836,9 @@ Administratorbefehle
 Advanced…
 Erweitert …
 
+After
+Nachher
+
 After BeOS: glossy, bright and friendly.
 Nach BeOS: glänzend, hell und freundlich.
 
@@ -1951,6 +1954,9 @@ Als SSH-Agent dienen (ssh, git)
 
 Because
 Weil
+
+Before
+Vorher
 
 Before import {}.{}
 Vor dem Import {}.{}
@@ -3147,6 +3153,9 @@ Am kühlsten
 
 Cooling
 Kühlung
+
+Copied
+Kopiert
 
 Copied from {0}’s terminal: {1} characters
 one: Aus dem Terminal von {0} kopiert: {1} Zeichen
@@ -5029,6 +5038,9 @@ Seitenbreite
 Fit Width
 Breite anpassen
 
+Fit in Window
+An Fenster anpassen
+
 Fix
 Beheben
 
@@ -5307,6 +5319,9 @@ Volle Rechte (Abfragen überspringen)
 
 Full Screen
 Vollbild
+
+Full Width
+Volle Breite
 
 Full access couldn't be asked for. {}
 Vollzugriff konnte nicht angefordert werden. {}
@@ -6279,6 +6294,12 @@ Er spielt mit einem Viertel der vollen Lautstärke, egal wie Ihre eingestellt is
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 Es betreibt den Rex-Server dieses Computers. Öffnen Sie es, damit Ihre anderen Geräte diese Sitzungen erreichen können.
+
+It sits across the whole tab now.
+Er steht jetzt über die ganze Breite des Tabs.
+
+It sits in the columns now.
+Er steht jetzt in den Spalten.
 
 It starts when {} starts.
 Es startet, wenn {} startet.
@@ -8925,6 +8946,9 @@ Nichts wurde mit {} synchronisiert.
 Nothing was written in that time.
 In dieser Zeit wurde nichts geschrieben.
 
+Nothing yet.
+Noch nichts.
+
 Notification
 Mitteilung
 
@@ -10843,6 +10867,9 @@ Host entfernen
 
 Remove Pasted Files…
 Eingefügte Dateien entfernen…
+
+Remove Pin
+Pin entfernen
 
 Remove Place
 Ort entfernen
@@ -14019,6 +14046,15 @@ Dieser Termin
 This folder was moved or deleted.
 Dieser Ordner wurde verschoben oder gelöscht.
 
+This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
+Dies enthält Wörter, die von rechts nach links geschrieben werden und hier nicht in der Reihenfolge gezeigt sind, in der sie kopiert würden: es wird nicht zum Kopieren angeboten.
+
+This holds {}, which doesn’t show: it isn’t offered to copy.
+Dies enthält {}, das nicht sichtbar ist: es wird nicht zum Kopieren angeboten.
+
+This holds {}, which don’t show: it isn’t offered to copy.
+Dies enthält {}, die nicht sichtbar sind: es wird nicht zum Kopieren angeboten.
+
 This host isn’t reached over SSH.
 Dieser Host ist nicht über SSH erreichbar.
 
@@ -14069,6 +14105,9 @@ Diese Seite gehört zu einer Anmeldung, auf die nicht mehr gewartet wird. Schlie
 
 This page shows a one-time code for {}. Add it to which login?
 Diese Seite zeigt einen Einmalcode für {}. Zu welcher Anmeldung hinzufügen?
+
+This picture can’t be shown: {}.
+Dieses Bild kann nicht angezeigt werden: {}.
 
 This screen’s own bus, for the programs on it.
 Der eigene Bus dieses Bildschirms für die Programme darauf.
@@ -14336,6 +14375,9 @@ Token Pool …
 
 Token:
 Token:
+
+Told {}.
+{} benachrichtigt.
 
 Tomorrow
 Morgen
@@ -14838,11 +14880,17 @@ Aktualisieren
 Update Interval
 Aktualisierungsintervall
 
+Update Olo on the host to place pins.
+Aktualisieren Sie Olo auf dem Host, um Pins zu platzieren.
+
 Update Olo on {}
 Aktualisieren Sie Olo auf {}
 
 Update Olo on {} to change these here.
 Aktualisieren Sie Olo auf {}, um dies hier zu ändern.
+
+Update Olo on {} to place pins.
+Aktualisieren Sie Olo auf {}, um Pins zu platzieren.
 
 Update Olo on “{}” to clear a screen’s history from here.
 Aktualisieren Sie Olo auf „{}“, um den Verlauf eines Bildschirms von hier aus zu löschen.
@@ -16137,6 +16185,10 @@ and the {n} items in it
 one: und sein Eintrag
 other: und seine {n} Einträge
 
+and {n} more
+one: und {n} weitere
+other: und {n} weitere
+
 and {n} more panes
 one: und {n} weiterer Bereich
 other: und {n} weitere Bereiche
@@ -16380,17 +16432,29 @@ other: {n} Pakete installieren
 installing
 wird installiert
 
+it can’t be read as a PNG or a JPEG
+es lässt sich nicht als PNG oder JPEG lesen
+
 it changed as it was read ({} of {})
 sie hat sich beim Lesen geändert ({} von {})
 
 it couldn't be ended: {}
 er konnte nicht beendet werden: {}
 
+it couldn’t be drawn at this size
+es ließ sich in dieser Größe nicht zeichnen
+
 it didn’t say why
 kein Grund angegeben
 
+it ended before all of it came
+es endete, bevor alles angekommen war
+
 it is a socket or a device, which can’t be copied
 es ist ein Socket oder ein Gerät und kann nicht kopiert werden
+
+it is bigger than a pin’s picture can be
+es ist größer, als ein Bild eines Pins sein darf
 
 it is on a different volume from the Trash, so it can only be deleted
 es liegt auf einem anderen Datenträger als der Papierkorb und kann daher nur gelöscht werden
@@ -16403,6 +16467,9 @@ seine Konten sind nicht aktuell
 
 its address can’t be found (is the computer online?)
 seine Adresse wird nicht gefunden (ist der Computer online?)
+
+its bytes aren’t the ones its pin names
+seine Bytes sind nicht die, die sein Pin nennt
 
 its clock as the driver has it, up to {} MHz
 sein Takt laut Treiber, bis {} MHz
@@ -16873,6 +16940,9 @@ der Host war nicht erreichbar
 the host ended it
 der Host hat es beendet
 
+the host ended the connection
+der Host hat die Verbindung beendet
+
 the host ended the upload
 der Host hat das Hochladen beendet
 
@@ -16887,6 +16957,9 @@ der Host hat aufgehört, sie zu senden ({} von {})
 
 the host took nothing for {} seconds
 der Host hat {} Sekunden lang nichts angenommen
+
+the host’s answer wasn’t understood
+die Antwort des Hosts wurde nicht verstanden
 
 the host’s answer wasn’t understood ({})
 die Antwort des Hosts wurde nicht verstanden ({})
@@ -17329,6 +17402,10 @@ other: {n} Minuten
 {n} minutes ago
 one: vor {n} Minute
 other: vor {n} Minuten
+
+{n} more lines aren’t shown: it isn’t offered to copy.
+one: {n} weitere Zeile wird nicht gezeigt: es wird nicht zum Kopieren angeboten.
+other: {n} weitere Zeilen werden nicht gezeigt: es wird nicht zum Kopieren angeboten.
 
 {n} more waiting
 one: {n} weitere wartet
@@ -18903,3 +18980,6 @@ other: „{}“ und {n} weitere Programme laufen noch in diesem Fenster. Trotzde
 
 ⌘ Command (the Super key)
 ⌘ Befehl (Super-Taste)
+
+✓ {}: told {}
+✓ {}: {} benachrichtigt

@@ -68,6 +68,8 @@ pub struct Button {
     tip: Option<SharedString>,
     /// The size of the text beside it, whose baseline its label stands on (`Button::beside`).
     beside: Option<f32>,
+    /// The widest it may be (`Button::max_width`).
+    max_width: Option<f32>,
     on_click: Option<Handler>,
 }
 
@@ -81,6 +83,27 @@ pub const MENU_MARK_ROOM: f32 = 14.0;
 struct MenuHeld(Rc<std::cell::Cell<bool>>);
 
 impl Button {
+    /// Where a push button's label stands, its baseline, below the button's top, at `scale`:
+    /// for one [`m::CONTROL_HEIGHT`] tall with a label of the plain size, its top on a device
+    /// pixel, as the layout puts every node. Its capitals centred, on the nearest device
+    /// pixel, as it is drawn.
+    pub fn label_line(scale: f32) -> f32 {
+        ((m::CONTROL_HEIGHT / 2.0 + style::PLAIN_SIZE * style::CAP_HEIGHT / 2.0) * scale).round() / scale
+    }
+
+    /// How far below the top of a row of push buttons a paragraph of `size`-point words in
+    /// `font` is set for its first line to stand on their labels' line ([`Button::label_line`];
+    /// the paragraph's, [`style::paragraph_baseline`]), at `scale`: a whole number of device
+    /// pixels, so the layout, which rounds every node's place to a device pixel, keeps it
+    /// exactly whatever the row's top. (Lowered by points, the words' top was rounded on its
+    /// own, and they stood a device pixel above the labels in any row whose top the rounding
+    /// took down: at 1×, a row on a whole pixel, 2026-12-08.) None where the words' line is
+    /// already lower: a grid's row in an Armada pin.
+    pub fn words_drop(text_system: &olo_interface::WindowTextSystem, scale: f32, size: f32, font: olo_interface::Font) -> f32 {
+        let line = f32::from(style::paragraph_baseline_with(text_system, scale, px(0.0), size * style::LINE_HEIGHT, size, font));
+        ((Self::label_line(scale) - line) * scale).round().max(0.0) / scale
+    }
+
     pub fn new(label: impl Into<SharedString>) -> Button {
         let label = crate::words::ellipsis(crate::words::of(label));
         Button {
@@ -96,8 +119,18 @@ impl Button {
             height: None,
             tip: None,
             beside: None,
+            max_width: None,
             on_click: None,
         }
+    }
+
+    /// No wider than `w` points: a label longer than that leaves is cut to fit it, with an
+    /// ellipsis, and said whole in its tip (where it has none of its own) and to agents.
+    /// For a button whose label isn't the app's own words and whose room is fixed (a cell
+    /// of an agent's pin), where a button as wide as its label would run out of it.
+    pub fn max_width(mut self, w: f32) -> Self {
+        self.max_width = Some(w);
+        self
     }
 
     /// Its label on the baseline of the text of `size` points beside it in its row (centred
@@ -218,7 +251,10 @@ impl IntoElement for Button {
         let pad = if self.small { m::CONTROL_PAD * 0.6 } else { m::CONTROL_PAD };
         let tw = f32::from(style::text_width(self.label.clone(), font_size, style::ui_font(FontWeight::NORMAL)));
         let mark = if self.menu { MENU_MARK_ROOM } else { 0.0 };
-        let w = (((tw + 2.0 * pad + mark).max(self.min_width)) / 2.0).ceil() * 2.0;
+        let natural = (((tw + 2.0 * pad + mark).max(self.min_width)) / 2.0).ceil() * 2.0;
+        // (Held to its room on the two-point grid, its label cut where it then doesn't fit.)
+        let w = self.max_width.map_or(natural, |most| natural.min(((most / 2.0).floor() * 2.0).max(2.0 * pad + 12.0)));
+        let cut = w < natural && !self.menu;
         let h = self.height.unwrap_or(if self.small { SMALL_BUTTON_HEIGHT } else { m::CONTROL_HEIGHT });
         let (label, default, pushed, working, menu, beside) = (self.label.clone(), self.default, self.pushed, self.working, self.menu, self.beside);
         let mut c = control(self.id.clone(), w, h, move |g, r, s| {
@@ -239,13 +275,15 @@ impl IntoElement for Button {
                     // (One that opens a menu is held down while the menu it
                     // opened is open: `menu::menu_button_clicked`.)
                     let held = menu && g.node_state::<MenuHeld>().0.get();
-                    paint_button(g, r, ControlState { pressed: s.pressed || held, ..s }, &label, default, pushed, font_size, menu);
+                    // (Cut, its label is fitted to the room inside its insets.)
+                    let room = cut.then(|| r.size.width - px(2.0 * pad));
+                    paint_button(g, r, ControlState { pressed: s.pressed || held, ..s }, &label, default, pushed, font_size, menu, room);
                 }
             }
         })
         // (How far, to a thousandth: drawn again as it moves, not for
         // each tick of a job's count.)
-        .look((&self.label, default, pushed, self.small, menu, working.map(|d| d.map(|f| (f.clamp(0.0, 1.0) * 1000.0).round() as u32)), beside.map(f32::to_bits)))
+        .look((&self.label, default, pushed, self.small, menu, working.map(|d| d.map(|f| (f.clamp(0.0, 1.0) * 1000.0).round() as u32)), beside.map(f32::to_bits), cut))
         .enabled(self.enabled)
         .focusable();
         // (Its meter says it can't be pressed now: not faded too. Dimmed in
@@ -270,7 +308,9 @@ impl IntoElement for Button {
                 f(event, cx)
             });
         }
-        let element = match self.tip {
+        // (Cut, it is said whole where the pointer rests.)
+        let tip = self.tip.or_else(|| cut.then(|| self.label.clone()));
+        let element = match tip {
             Some(text) if self.enabled => c.tip(text).into_element(),
             // (What isn't enabled hears nothing of the pointer: its tip
             // is its place's, around it, as a check box's.)
@@ -321,7 +361,7 @@ impl IntoElement for ArrowButton {
     fn into_element(self) -> Element {
         let back = self.back;
         let mut c = control(self.id.clone(), m::CONTROL_HEIGHT, m::CONTROL_HEIGHT, move |g, r, s| {
-            paint_button(g, r, s, "", false, false, style::PLAIN_SIZE, false);
+            paint_button(g, r, s, "", false, false, style::PLAIN_SIZE, false, None);
             let p = theme::palette();
             let off = if s.pressed { style::hairline(g) } else { px(0.0) };
             let at = Bounds { origin: point(r.left() + off, r.top() + off), size: r.size };
@@ -438,7 +478,7 @@ impl IntoElement for GlyphButton {
             let p = theme::palette();
             let over = s.enabled && (s.hovered || s.pressed);
             if over {
-                paint_button(g, r, s, "", false, false, style::DETAIL_SIZE, false);
+                paint_button(g, r, s, "", false, false, style::DETAIL_SIZE, false, None);
             }
             let ink = match (s.enabled, over) {
                 (false, _) => style::disabled_text(&p),
@@ -647,7 +687,7 @@ impl IntoElement for TextButton {
                     style::bevel(g, r, style::shade(&p, p.panel_background, 1.3), style::c(p.shine));
                 }
             } else if s.enabled && s.hovered {
-                paint_button(g, r, s, "", false, false, style::PLAIN_SIZE, false);
+                paint_button(g, r, s, "", false, false, style::PLAIN_SIZE, false, None);
             }
             // (Held, a deeper tint: darker by day; by night brighter, the
             // blue a darker shade was hard to read in the dark well.)
@@ -832,7 +872,7 @@ fn dims_itself() -> bool {
 /// button while the pointer is on it, as a [`GlyphButton`] is (Rex's
 /// put-away floating pane). Never a flat tint of its own for that.
 pub fn button_face(g: &mut Painter, r: Bounds<Pixels>, s: ControlState) {
-    paint_button(g, r, s, "", false, false, style::DETAIL_SIZE, false);
+    paint_button(g, r, s, "", false, false, style::DETAIL_SIZE, false, None);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -849,7 +889,10 @@ fn small_lift(g: &Painter, middle: Pixels, font_size: f32) -> Pixels {
     px((s + off).floor().max(0.0) / s)
 }
 
-fn paint_button(g: &mut Painter, r: Bounds<Pixels>, s: ControlState, label: &str, default: bool, pushed: bool, font_size: f32, menu: bool) {
+/// A button's face and its label (`room`: cut with "…" to that width, where it is held to
+/// less than its label needs, `Button::max_width`).
+#[allow(clippy::too_many_arguments)]
+fn paint_button(g: &mut Painter, r: Bounds<Pixels>, s: ControlState, label: &str, default: bool, pushed: bool, font_size: f32, menu: bool, room: Option<Pixels>) {
     let p = theme::palette();
     let bg = p.panel_background;
     // (Dimmed in a dark look: its face, groove and bevel as faded as a
@@ -939,7 +982,10 @@ fn paint_button(g: &mut Painter, r: Bounds<Pixels>, s: ControlState, label: &str
     // label centred: a point at 1× and 2×; at 1.25× a whole point, put
     // on the pixels there, went a hair past it.)
     let lift = if font_size < style::PLAIN_SIZE { small_lift(g, c.y, font_size) } else { px(0.0) };
-    let text = style::label(g, label_x + off, c.y - lift + off, style::Align::Center, label.to_string(), font_size, style::ui_font(weight), color);
+    let text = match room {
+        Some(room) if !menu => style::label_fit(g, label_x + off, c.y - lift + off, style::Align::Center, label.to_string(), font_size, style::ui_font(weight), color, room),
+        _ => style::label(g, label_x + off, c.y - lift + off, style::Align::Center, label.to_string(), font_size, style::ui_font(weight), color),
+    };
     if menu {
         let ax = style::snap_coord(g, unit_left + px(tw + GAP + MARK / 2.0)) + off;
         let ay = px(f32::from(c.y - lift).round()) + off;

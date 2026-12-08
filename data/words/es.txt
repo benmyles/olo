@@ -836,6 +836,9 @@ Comandos de administrador
 Advanced…
 Avanzado…
 
+After
+Después
+
 After BeOS: glossy, bright and friendly.
 Inspirado en BeOS: brillante, luminoso y amable.
 
@@ -1951,6 +1954,9 @@ Ser el agente SSH (ssh, git)
 
 Because
 Porque
+
+Before
+Antes
 
 Before import {}.{}
 Antes de importar {}.{}
@@ -3147,6 +3153,9 @@ Lo más fresco
 
 Cooling
 Refrigeración
+
+Copied
+Copiado
 
 Copied from {0}’s terminal: {1} characters
 one: Copiado del terminal de {0}: {1} carácter
@@ -5029,6 +5038,9 @@ Ancho de página
 Fit Width
 Ajustar al ancho
 
+Fit in Window
+Ajustar a la ventana
+
 Fix
 Arreglar
 
@@ -5307,6 +5319,9 @@ Permisos completos (omitir preguntas)
 
 Full Screen
 Pantalla completa
+
+Full Width
+Ancho completo
 
 Full access couldn't be asked for. {}
 No se pudo pedir acceso completo. {}
@@ -6279,6 +6294,12 @@ Suena a un cuarto del volumen máximo, tengas el tuyo como lo tengas, y no mient
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 Ejecuta el servidor Rex de este ordenador. Ábrelo para que tus otros dispositivos accedan a estas sesiones.
+
+It sits across the whole tab now.
+Ahora ocupa todo el ancho de la pestaña.
+
+It sits in the columns now.
+Ahora está en las columnas.
 
 It starts when {} starts.
 Arranca cuando arranca {}.
@@ -8925,6 +8946,9 @@ No se sincronizó nada con {}.
 Nothing was written in that time.
 No se escribió nada en ese tiempo.
 
+Nothing yet.
+Nada todavía.
+
 Notification
 Notificación
 
@@ -10843,6 +10867,9 @@ Quitar host
 
 Remove Pasted Files…
 Quitar archivos pegados…
+
+Remove Pin
+Quitar pin
 
 Remove Place
 Quitar lugar
@@ -14019,6 +14046,15 @@ Este evento
 This folder was moved or deleted.
 Esta carpeta se movió o se eliminó.
 
+This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
+Contiene palabras escritas de derecha a izquierda, que aquí no se muestran en el orden en que se copiarían: no se ofrece para copiar.
+
+This holds {}, which doesn’t show: it isn’t offered to copy.
+Contiene {}, que no se ve: no se ofrece para copiar.
+
+This holds {}, which don’t show: it isn’t offered to copy.
+Contiene {}, que no se ven: no se ofrece para copiar.
+
 This host isn’t reached over SSH.
 A este host no se accede por SSH.
 
@@ -14069,6 +14105,9 @@ Esta página es de un inicio de sesión que ya no se espera. Ciérrala y empieza
 
 This page shows a one-time code for {}. Add it to which login?
 Esta página muestra un código de un solo uso para {}. ¿A qué inicio de sesión añadirlo?
+
+This picture can’t be shown: {}.
+Esta imagen no se puede mostrar: {}.
 
 This screen’s own bus, for the programs on it.
 El bus propio de esta pantalla, para los programas en ella.
@@ -14336,6 +14375,9 @@ Token Pool…
 
 Token:
 Token:
+
+Told {}.
+Se avisó a {}.
 
 Tomorrow
 Mañana
@@ -14838,11 +14880,17 @@ Actualizar
 Update Interval
 Intervalo de actualización
 
+Update Olo on the host to place pins.
+Actualiza Olo en el host para colocar pins.
+
 Update Olo on {}
 Actualiza Olo en {}
 
 Update Olo on {} to change these here.
 Actualiza Olo en {} para cambiar esto aquí.
+
+Update Olo on {} to place pins.
+Actualiza Olo en {} para colocar pins.
 
 Update Olo on “{}” to clear a screen’s history from here.
 Actualiza Olo en «{}» para borrar el historial de una pantalla desde aquí.
@@ -16137,6 +16185,10 @@ and the {n} items in it
 one: y su elemento
 other: y sus {n} elementos
 
+and {n} more
+one: y {n} más
+other: y {n} más
+
 and {n} more panes
 one: y {n} panel más
 other: y {n} paneles más
@@ -16380,17 +16432,29 @@ other: instalar {n} paquetes
 installing
 instalando
 
+it can’t be read as a PNG or a JPEG
+no se puede leer como PNG ni como JPEG
+
 it changed as it was read ({} of {})
 cambió mientras se leía ({} de {})
 
 it couldn't be ended: {}
 no se pudo terminar: {}
 
+it couldn’t be drawn at this size
+no se pudo dibujar a este tamaño
+
 it didn’t say why
 no dijo por qué
 
+it ended before all of it came
+terminó antes de que llegara entera
+
 it is a socket or a device, which can’t be copied
 es un socket o un dispositivo, que no se puede copiar
+
+it is bigger than a pin’s picture can be
+es más grande de lo que puede ser la imagen de un pin
 
 it is on a different volume from the Trash, so it can only be deleted
 está en un volumen distinto del de la papelera, así que solo se puede eliminar
@@ -16403,6 +16467,9 @@ sus cuentas están desactualizadas
 
 its address can’t be found (is the computer online?)
 no se encuentra su dirección (¿está conectado el ordenador?)
+
+its bytes aren’t the ones its pin names
+sus bytes no son los que indica su pin
 
 its clock as the driver has it, up to {} MHz
 su frecuencia según el driver, hasta {} MHz
@@ -16873,6 +16940,9 @@ no se pudo contactar con el host
 the host ended it
 el host lo terminó
 
+the host ended the connection
+el host cerró la conexión
+
 the host ended the upload
 el host terminó la subida
 
@@ -16887,6 +16957,9 @@ el host dejó de enviarlo ({} de {})
 
 the host took nothing for {} seconds
 el host no aceptó nada durante {} segundos
+
+the host’s answer wasn’t understood
+no se entendió la respuesta del host
 
 the host’s answer wasn’t understood ({})
 no se entendió la respuesta del host ({})
@@ -17329,6 +17402,10 @@ other: {n} minutos
 {n} minutes ago
 one: hace {n} minuto
 other: hace {n} minutos
+
+{n} more lines aren’t shown: it isn’t offered to copy.
+one: {n} línea más no se muestra: no se ofrece para copiar.
+other: {n} líneas más no se muestran: no se ofrece para copiar.
 
 {n} more waiting
 one: {n} más esperando
@@ -18903,3 +18980,6 @@ Se copió «{}» en «{}», pero de donde vino, «{}», no se pudo quitar todo: 
 
 ⌘ Command (the Super key)
 ⌘ Comando (la tecla Super)
+
+✓ {}: told {}
+✓ {}: se avisó a {}

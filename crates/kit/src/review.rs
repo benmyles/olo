@@ -225,6 +225,19 @@ pub fn band(g: &mut Painter, b: Bounds<Pixels>) {
     with_parts(g, |parts, _| parts.bands.push(kb(b)));
 }
 
+/// The lines of words the window draws itself (labels, a button's, a field's: what `style`
+/// draws, not a paragraph the layout sets), each's first words (28 characters at most), its
+/// baseline in points where it shows, and its size: for a test that holds words level with
+/// others, which the agent tree can't say (its nodes are boxes). Asked on the window's looper
+/// (`WindowHandle::with`), not in a view's update: the view an update holds isn't drawn.
+pub fn drawn_lines(cx: &mut WindowCx) -> Vec<(String, f32, f32)> {
+    let before = cx.set_paint_ext(Some(Box::new(Parts::default())));
+    cx.refresh();
+    cx.flush_now();
+    let parts = cx.set_paint_ext(before).and_then(|p| p.downcast::<Parts>().ok()).map(|p| *p).unwrap_or_default();
+    parts.texts.into_iter().map(|t| (t.label, t.baseline, t.size)).collect()
+}
+
 /// Reviews a window, on its looper: everything is drawn once more,
 /// recorded, and checked. How far its content ran out of its boxes and
 /// the empty space at its bottom come too (the lint's fit check).

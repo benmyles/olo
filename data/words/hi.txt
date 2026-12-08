@@ -836,6 +836,9 @@ Administrator Commands
 Advanced…
 उन्नत…
 
+After
+बाद में
+
 After BeOS: glossy, bright and friendly.
 BeOS की तरह चमकदार, उजला और सहज।
 
@@ -1951,6 +1954,9 @@ SSH एजेंट बनें (ssh, git)
 
 Because
 कारण
+
+Before
+पहले
 
 Before import {}.{}
 आयात से पहले {}।{}
@@ -3147,6 +3153,9 @@ Coolest
 
 Cooling
 ठंडक
+
+Copied
+कॉपी किया गया
 
 Copied from {0}’s terminal: {1} characters
 one: {0} के टर्मिनल से कॉपी किया गया: {1} वर्ण
@@ -5029,6 +5038,9 @@ Fit Page Width
 Fit Width
 चौड़ाई के अनुरूप
 
+Fit in Window
+विंडो में फ़िट करें
+
 Fix
 ठीक करें
 
@@ -5307,6 +5319,9 @@ Full Permissions (Skip Prompts)
 
 Full Screen
 पूर्ण स्क्रीन
+
+Full Width
+पूरी चौड़ाई
 
 Full access couldn't be asked for. {}
 पूरी पहुँच नहीं माँग सके। {}
@@ -6279,6 +6294,12 @@ It plays at a quarter of full volume, whatever yours is set to, and not while th
 
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
 यह इस कंप्यूटर का Rex सर्वर चलाता है। अपने दूसरे डिवाइस को इन सत्रों तक पहुँचने देने के लिए इसे खोलें।
+
+It sits across the whole tab now.
+अब यह पूरे टैब की चौड़ाई में है।
+
+It sits in the columns now.
+अब यह कॉलमों में है।
 
 It starts when {} starts.
 यह {} के शुरू होने पर चलता है।
@@ -8925,6 +8946,9 @@ Nothing was synced to {}.
 Nothing was written in that time.
 उस अवधि में कुछ नहीं लिखा गया।
 
+Nothing yet.
+अभी कुछ नहीं।
+
 Notification
 सूचना
 
@@ -10843,6 +10867,9 @@ Remove Host
 
 Remove Pasted Files…
 चिपकाई गई फ़ाइलें हटाएँ…
+
+Remove Pin
+पिन हटाएँ
 
 Remove Place
 स्थान हटाएँ
@@ -14019,6 +14046,15 @@ This event
 This folder was moved or deleted.
 यह फ़ोल्डर हटा दिया गया है या कहीं और चला गया है।
 
+This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
+इसमें दाएँ से बाएँ लिखे शब्द हैं, जो यहाँ उस क्रम में नहीं दिखाए जाते जिसमें वे कॉपी होंगे: इसे कॉपी करने के लिए नहीं दिया जाता।
+
+This holds {}, which doesn’t show: it isn’t offered to copy.
+इसमें {} है, जो दिखाई नहीं देता: इसे कॉपी करने के लिए नहीं दिया जाता।
+
+This holds {}, which don’t show: it isn’t offered to copy.
+इसमें {} हैं, जो दिखाई नहीं देते: इसे कॉपी करने के लिए नहीं दिया जाता।
+
 This host isn’t reached over SSH.
 इस होस्ट तक SSH से पहुँच नहीं है।
 
@@ -14069,6 +14105,9 @@ This page is from a sign-in that is no longer waited for. Close it, and begin ag
 
 This page shows a one-time code for {}. Add it to which login?
 इस पेज पर {} का एकबारगी कोड है। किस लॉगिन में जोड़ें?
+
+This picture can’t be shown: {}.
+यह चित्र दिखाया नहीं जा सकता: {}।
 
 This screen’s own bus, for the programs on it.
 इस स्क्रीन की अपनी बस, इस पर चल रहे प्रोग्राम के लिए।
@@ -14336,6 +14375,9 @@ Token Pool…
 
 Token:
 टोकन:
+
+Told {}.
+{} को बताया गया।
 
 Tomorrow
 कल
@@ -14838,11 +14880,17 @@ Update
 Update Interval
 अपडेट का अंतराल
 
+Update Olo on the host to place pins.
+पिन रखने के लिए होस्ट पर Olo अपडेट करें।
+
 Update Olo on {}
 {} पर Olo अपडेट करें
 
 Update Olo on {} to change these here.
 इन्हें यहाँ बदलने के लिए {} पर Olo अपडेट करें।
+
+Update Olo on {} to place pins.
+पिन रखने के लिए {} पर Olo अपडेट करें।
 
 Update Olo on “{}” to clear a screen’s history from here.
 यहाँ से किसी स्क्रीन का इतिहास साफ़ करने के लिए “{}” पर Olo अपडेट करें।
@@ -16137,6 +16185,10 @@ and the {n} items in it
 one: और उसके अंदर का {n} आइटम
 other: और उसके अंदर के {n} आइटम
 
+and {n} more
+one: और {n}
+other: और {n}
+
 and {n} more panes
 one: और {n} पैनल
 other: और {n} पैनल
@@ -16380,17 +16432,29 @@ other: {n} पैकेज इंस्टॉल करें
 installing
 इंस्टॉल हो रहा है
 
+it can’t be read as a PNG or a JPEG
+इसे PNG या JPEG के रूप में पढ़ा नहीं जा सकता
+
 it changed as it was read ({} of {})
 पढ़ते समय यह बदल गई ({} में से {})
 
 it couldn't be ended: {}
 इसे समाप्त नहीं कर सके: {}
 
+it couldn’t be drawn at this size
+इसे इस आकार में बनाया नहीं जा सका
+
 it didn’t say why
 कारण नहीं बताया गया
 
+it ended before all of it came
+यह पूरा आने से पहले ही रुक गया
+
 it is a socket or a device, which can’t be copied
 यह सॉकेट या डिवाइस है, जिसकी प्रतिलिपि नहीं बनाई जा सकती
+
+it is bigger than a pin’s picture can be
+यह किसी पिन के चित्र की सीमा से बड़ा है
 
 it is on a different volume from the Trash, so it can only be deleted
 यह रद्दी से अलग वॉल्यूम पर है, इसलिए इसे केवल मिटाया जा सकता है
@@ -16403,6 +16467,9 @@ its accounts are behind
 
 its address can’t be found (is the computer online?)
 पता नहीं मिला (क्या कंप्यूटर ऑनलाइन है?)
+
+its bytes aren’t the ones its pin names
+इसके बाइट वे नहीं हैं जो इसका पिन बताता है
 
 its clock as the driver has it, up to {} MHz
 ड्राइवर की तय क्लॉक गति, अधिकतम {} MHz
@@ -16873,6 +16940,9 @@ the host couldn’t be reached
 the host ended it
 होस्ट ने इसे बंद कर दिया
 
+the host ended the connection
+होस्ट ने कनेक्शन बंद कर दिया
+
 the host ended the upload
 होस्ट ने अपलोड समाप्त कर दिया
 
@@ -16887,6 +16957,9 @@ the host stopped sending it ({} of {})
 
 the host took nothing for {} seconds
 होस्ट ने {} सेकंड तक कुछ नहीं लिया
+
+the host’s answer wasn’t understood
+होस्ट का उत्तर समझा नहीं जा सका
 
 the host’s answer wasn’t understood ({})
 होस्ट का उत्तर समझ नहीं आया ({})
@@ -17329,6 +17402,10 @@ other: {n} मिनट
 {n} minutes ago
 one: {n} मिनट पहले
 other: {n} मिनट पहले
+
+{n} more lines aren’t shown: it isn’t offered to copy.
+one: {n} और पंक्ति नहीं दिखाई गई: इसे कॉपी करने के लिए नहीं दिया जाता।
+other: {n} और पंक्तियाँ नहीं दिखाई गईं: इसे कॉपी करने के लिए नहीं दिया जाता।
 
 {n} more waiting
 one: {n} और प्रतीक्षा में
@@ -18903,3 +18980,6 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 
 ⌘ Command (the Super key)
 ⌘ Command (Super कुंजी)
+
+✓ {}: told {}
+✓ {}: {} को बताया गया

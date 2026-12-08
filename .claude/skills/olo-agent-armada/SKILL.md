@@ -340,11 +340,25 @@ itself (a list for `items`, numbers for a chart); among other words, its text.
 ```bash
 oa pin set <TREE_ID> standup --title "Standup: b-api" --view view.json --data data.json   # JSON, a file, or - (stdin)
 oa pin data <TREE_ID> standup '{"done":15,"doing":2}' --merge    # only these keys; without --merge: all of the data
-oa pin list <TREE_ID>
-oa pin rm <TREE_ID> standup
+oa pin set <TREE_ID> decisions --wide on      # across the whole tab, above the columns (off: in them)
+oa pin set <TREE_ID> shots --view view.json --picture before=b.png --picture after=a.png   # its pictures
+oa pin list <TREE_ID>                         # where each sits, and each picture's size and hash's first 12
+oa pin rm <TREE_ID> standup                   # its pictures go with it
 ```
 A pin is its owner's (the agent that set it; `--owner HANDLE` for the lead or the person to set
 one for another). Only its owner, the tree's lead and the person change it.
+
+**Where it sits.** A pin is in the tab's columns, or with `--wide on` across the whole tab above
+them (for what reads in rows: decisions, a grid of pictures). The person can move it (its menu's
+Full Width): their choice wins over yours and stays until they choose again; `oa pin list` says it.
+
+**Pictures** (screenshots, before and after) are the pin's own, sent by an agent where it runs
+(a person's `oa` at the host is refused them): `--picture KEY=PATH` reads each
+file (PNG or JPEG, named so: 8 MB, 8192 pixels a side and 40 megapixels at most; 12 a pin, 256 MB
+for all the project's pins), decodes it whole and refuses in words what can't be shown, then sends
+it; the view names it by `KEY` (or the data does, where the view reads its pictures from it).
+Pictures given replace the pin's set; a new view alone keeps those it or the data still names;
+data alone keeps them all. Send a picture again only when it changed.
 
 | Block (`"type"`) | What it takes |
 | --- | --- |
@@ -353,18 +367,26 @@ one for another). Only its owner, the tree's lead and the person change it.
 | `stat` | `label`, `value`, `unit`: a figure under its label |
 | `progress` | `value`, `max` (100 without it: shown as a percentage), `label` |
 | `list` | `items`: strings, or `{"text", "mark", "detail"}`; `mark` is `done`, `doing`, `blocked`, `failed` or `todo`; `empty`: what to say of none |
-| `table` | `columns`: names, or `{"title", "key", "width", "align": "right"}`; `rows`: lists, or objects read by each column's key; `show`: rows visible (6) |
+| `table` | `columns`: names, or `{"title", "key", "width", "align": "right"}`; `rows`: lists, or objects read by each column's key; `show`: rows visible (6). One line a row, scrolled: for many short rows |
+| `grid` | `columns`: `[{"title", "share"}]` (a share of the width) or `{"title", "width"}` (points), 8 at most; `rows`: `[{"key", "cells"}]`, 50 shown. A cell is words (a string, or `{"text", "bold", "dim", "small", "mono", "tone"}`), a block, or a list of blocks (buttons side by side). Words wrap and each row is as tall as its tallest cell; in a narrow pin each row's cells go one under another. Rows read from the data (`"rows": "{{decisions}}"`) are shown as they are: their words aren't read against the data again. For a few rows a person reads and acts on |
+| `picture` | `picture`: a key of the pin's pictures; `caption`. Fitted to the pin, never enlarged; a click opens it whole |
+| `pictures` | `items`: `[{"picture", "caption", "mark"}]`, 12 at most: a grid in a wide pin, one under another in a narrow one. An item marked `"before"` followed by one marked `"after"` stand side by side |
+| `command` | `command`: a line (or lines, by `\n`) to copy, `label`. Shown whole in a monospaced well, a dozen lines high and scrolled past that, with Copy, which copies exactly the lines shown (blank lines at its end are neither); nothing runs it. One holding what doesn't show (a carriage return, a control, a mark that turns text's direction, a space of no width, a line separator, a tag) shows each as `<U+202E>`, says so, and isn't offered to copy; nor is one holding a script written right to left (the app draws it in another order than it copies), nor one of more than 500 lines |
 | `chart` | `series`: `[{"name", "values", "hue"}]` (lines over places 0, 1, 2…); `labels`: a name a place; `height`, `max` |
 | `divider` | a line |
 | `field` | `id`, `label`, `placeholder`, `value`: one line of text |
 | `checkbox` | `id`, `label`, `value` |
 | `select` | `id`, `label`, `options`, `value` |
-| `button` | `label`, `action`, `default` (true for the one Return presses) |
+| `button` | `label`, `action`, `default` (true for the one Return presses; never in a grid's row, where Return would answer one row for the person: there it is ignored). Held to the width it has: a label longer than that is cut, said whole in its tip |
 
 **What the person presses comes back to you** as a message in your terminal, from them, naming the
 pin and the button's `action` with what its fields hold by their `id`s:
 `Your pin “Standup: b-api” (standup): “note” was pressed. Its fields: {"note":"…","urgent":true}`.
-Answer by doing what was asked and setting the pin's data again.
+A button in a grid's row says that row's `key` too (`{"row":"h1"}`: so in a grid's pin, give no
+field the id `row`, whose words it would hide), and once you are told the row shows it was
+pressed, its buttons off, until you set the pin again. That mark is the person's app's own: a
+second app, or the same one restarted or updated, shows the row unpressed. Answer by doing what
+was asked and setting the pin's data again.
 
 A standup, whole:
 ```json
@@ -390,6 +412,17 @@ A burn-down's chart and table:
   {"type":"chart","series":[{"name":"Remaining","values":"{{remaining}}"},{"name":"Ideal","values":"{{ideal}}","hue":"gray"}],"labels":"{{days}}","height":150},
   {"type":"table","columns":[{"title":"Story","key":"story"},{"title":"Points","key":"points","width":56,"align":"right"}],"rows":"{{stories}}","show":4}]}
 ```
+Decisions for the person, wide, each a row they answer (set it again once one is answered: its row
+goes, or says what was decided):
+```json
+{"type":"grid","columns":[{"title":"Decision","share":2},{"title":"Why it waits on you","share":3},{"title":"","width":200}],
+ "rows":"{{decisions}}"}
+```
+with data `{"decisions":[{"key":"h1","cells":["Run the release's suite in a machine of its own",
+{"text":"An agent's session can't run 38 of its tests.","dim":true},
+[{"type":"button","label":"Approve","action":"approve"},{"type":"button","label":"Decline","action":"decline"}]]}]}`
+and `oa pin set <TREE_ID> decisions --title "Decisions" --wide on --view view.json --data data.json`.
+
 Keep a pin small (what fits a panel, not a report), set its data when what it shows changes and
 not on a timer, and remove it when it is no longer true.
 
