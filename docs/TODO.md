@@ -13,6 +13,99 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **19:45 to 20:07 UTC, 2026-12-08 (newer than the entry below it where
+  they differ).**
+  - **ARMADA-HOST-10 stage 1 is on `main` (`d3aa27e04`, 19:55):
+    Tracker's folder view, its file rules, Find and the file index as
+    crates of their own** (`olo-files`, `olo-find`, `olo-file-index`,
+    `olo-watch`, `olo-folder-view`; nothing a person sees changes).
+    builder-7's `3ec9975f6`, the same patch. The lead's run:
+    test-changed 270 passed, 0 failed, 15 ignored; the app and the
+    static daemon built; the words in 12 catalogs; the lints 0 errors;
+    72 pictures against before, 23 identical and 49 differing only in
+    the free-space figure (the disk changed between the two) and one
+    caret. `crates/kit-base` changed, so the next push lints every app.
+  - **The compiler crashed in that run, and it was not the change**:
+    rustc's `encode_metadata` ("no entry found for key") on `olo-kit`,
+    three times running, in a run tree moved from one commit to another.
+    Removing that crate's `target/debug/incremental/olo_kit-*` ended it.
+    Told to all ten; reports in `/var/tmp/olo-armada-lead/ice/`. Its own
+    cause is not known.
+  - **The checks-only run on `9441da966` ended 19:47 with the two
+    Activity errors and nothing else**: the terminal work has no finding
+    of its own. The push stays held for builder-3's `activity-lint`; its
+    checks failed at 20:05 (tests and the release build) and it is
+    reading why.
+  - **A FAULT IN v2026.12.08.2, found by builder-5 at 19:45 and proven
+    by the lead: its static (musl) daemon never records a Codex or an
+    Antigravity agent's conversation.** Rust's `Metadata::created()` is
+    always `Err` on musl, so ARMADA-HOST-17's `born_since` answered
+    "unknowable" for every rollout: "conversation unsure", and no proven
+    resume after a restart. Claude Code agents are not affected, nor
+    this host (its daemon is from before HOST-17). Every test until
+    today ran the glibc build. **The lead's proof: on a static daemon
+    built from `d3aa27e04`, Codex (mock) `new-follows` and
+    `resume-proven` and Antigravity `resume-proven` all FAIL; on one
+    built from `5ac45f6ec` all three PASS.** Mended by `temp::made_at`
+    (a raw `statx`) in HOST-20's FIX. From here work that reads what
+    libc gives runs its live case on the carried static daemon too (told
+    to all ten, 20:04); builder-5 adds `armada-live run --carried` and a
+    line in the release steps.
+  - **ARMADA-HOST-20 part 1 with its FIX is on `main` (`a03d936cd`,
+    `709775454`, `66aa22cf8`, `982d21449`; 20:03): the conversation an
+    agent is in is followed, and a restart resumes it.** builder-5's
+    `5ac45f6ec`, the same patch (patch-id `d9a159ef…`). The FIX, read
+    whole against the lead's six points: a hook's sender is known where
+    the kernel gives no pidfd (`endpoints::peer_cred`; a caller's
+    `peer_pid`, `peer_uid` and `verified_from_socket` are the listener's
+    word alone, never a request's: closes item 50 of the running list);
+    the nested `claude` is a real program and a missing one fails; an
+    agent, the lead included, is refused `oa session use|list|import`;
+    `claude-reports` is a probe, run only when named; the docs say what
+    run 1208-190541 saw. The lead's run: test-changed 189 passed, 0
+    failed; self-test 19 of 19; Codex (mock) and Antigravity as above on
+    both builds; the real Claude Code through the pool once each,
+    `resume`, `clear-follows`, `branch-asks`, `nested-claude`,
+    `import-same-file`: 5 passed. (The run's `home` line failed as it
+    has before: one `.claude.json.tmp` Claude Code left when stopped
+    mid-save, moved to the run's `home-leftovers`, mode 0600.) The
+    lead's own musl unit test of `made_at` did not build (its command
+    gave no C compiler): the live cases are what was gone by. `MAIN
+    982d21449` to all ten. Owed by HOST-12's rebase: the `whose_asks`
+    test makes its project first.
+  - **Codex with no sandbox, re-ruled at 19:52.** The first builder
+    found Codex 0.174 refuses `approval_policy="untrusted"` ("no longer
+    supported"), which the lead's ruling had named, and built nothing.
+    `GO codex-no-sandbox, second`: the sandbox goes as Ben said; the
+    start is `approvals_reviewer="auto_review"`,
+    `approval_policy="on-request"`, `sandbox_mode="danger-full-access"`,
+    never `--approve-for-me`; the reviewer is then asked very little,
+    which a proof on the mock is to show before anything is built, and
+    the app and docs say so plainly. Told to Ben on the work pin.
+  - **`READY ARMADA-HOST-5 8d82a253e` (builder-9, 19:50), read whole
+    (3,563 lines); `FIX` sent 20:06, six points.** (1) A regression: `oa
+    watch` now sleeps on an eventfd only `emit` signals, and `jobs.rs`
+    and `activity.rs` make events without it, so a job's end or a pin's
+    change is answered at the watch's deadline on a quiet tree. (2) A
+    `--peek` takes a held wait's place when four are held; "the oldest"
+    is the lowest index of a list `swap_remove` reorders. (3)
+    `words_from` says "record" for words read off the screen (every
+    agent with no transcript). (4) `kept_from` reads 200 inbox entries
+    whole for each happening. (5) Where the kernel gives no pidfd a
+    killed `oa wait` stays held, its lead's row saying it waits, up to a
+    day. (6) One cursor an agent whatever the kinds: the skill promises
+    more than that keeps; one line. Then one rebase onto `982d21449`
+    (five conflicts, its own), and its live cases on the static daemon
+    too.
+  - **builder-9's mistake, 19:35:** a broken heredoc ran `oa agent add
+    website lead …` and `oa slot set gpu 1` against the live daemon.
+    Both were refused; the lead checked (one tree, one slot, nothing
+    changed). Its pitfall is in AGENT-NOTES with HOST-5.
+  - **Disk, Ben's 19:36 (request 77).** `/var` at 20:07: 2470 GiB used,
+    1089 free (2620 used at 19:36: 150 GiB freed). The lead's own
+    scratch 79 GiB (two run trees, the pre-push's build tree, the
+    machines for update tests); the builders' folders 1 to 29 GiB each.
+    `CLEANED` lines from five of ten so far.
 - **19:30 to 19:43 UTC, 2026-12-08 (newer than the entry below it where
   they differ).**
   - **The push of Activity was refused at 19:29 (not "in its checks", as
