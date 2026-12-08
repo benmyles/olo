@@ -5181,6 +5181,22 @@ something nobody here has is in "Blocked", with what it waits for.
   with `FOUND ARMADA:`. What his word does not cover stays his:
   anything that widens what an agent may see or do, anything that
   deletes what a host keeps, pushes, releases, the live daemon.
+  - [ ] **An older app offers to "update" a host that runs a newer
+    daemon, and Set Up then puts its older one there** (read by the
+    lead, 2026-12-08, on ARMADA-HOST-15's mend of Set Up; not met
+    live). `host_setup::daemon_is_behind` is "another build than the
+    one this app carries" (`status.build_sha256 != ours`), and
+    `plan_setup`'s `another_build` the same of the file: neither knows
+    which is newer, and every release says its version is 0.1.0. A
+    person with two computers on two releases, or two people on one
+    host, each see "Daemon update ready" after the other's update and
+    each replaces the other's daemon. Wanted: a build says when it was
+    made (the release's tag, or its commit's time) in `oa status` and
+    in what the app carries; the app offers Update only where its own
+    is the newer, and says "This host runs a newer Olo Agent Armada
+    than this app: update the app" where it is the older; Set Up
+    refuses to put an older daemon over a newer one unless a person
+    asks for exactly that.
   - [ ] `oa board` has no "done" (`oa board move TREE ID done` is
     refused; the lead removed the line): `oa board done`, a short
     "Done today", and the sections by the words the app shows.
