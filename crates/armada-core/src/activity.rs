@@ -718,11 +718,21 @@ fn is_below(agents: &HashMap<String, AgentNow>, handle: &str, ancestor: &str) ->
     false
 }
 
-/// Row `r` said, from its events, as what it is about stands now.
+/// Row `r` said, from its events, as what it is about stands now. None only where its event
+/// is gone (removed between the list's two reads): a row the list counts is always said, so
+/// it can always be seen and marked.
 fn item_of(r: &Row, events: &HashMap<u64, ArmadaEvent>, now: &Now) -> Option<ActivityItem> {
-    let item = match &r.of {
+    let ev = events.get(&r.seq)?;
+    let item = said_now(r, ev, events, now).unwrap_or_else(|| as_it_stood(ev, r));
+    Some(ActivityItem { seen: r.seen, archived: r.archived, ..item })
+}
+
+/// Row `r`, of event `ev`, said as what it is about stands now; None where `ev`'s payload
+/// can't be read as today's types read it (a waiting agent's reads none).
+fn said_now(r: &Row, ev: &ArmadaEvent, events: &HashMap<u64, ArmadaEvent>, now: &Now) -> Option<ActivityItem> {
+    let read = ev.payload.is_object();
+    Some(match &r.of {
         Of::Waiting => {
-            let ev = events.get(&r.seq)?;
             let handle = ev.handle.clone()?;
             let said = now.agents.get(&handle).and_then(|a| a.last_message.as_deref()).map(|m| crate::engine::hooks::one_line(m, 160)).filter(|m| !m.is_empty());
             let line = match said {
@@ -731,9 +741,8 @@ fn item_of(r: &Row, events: &HashMap<u64, ArmadaEvent>, now: &Now) -> Option<Act
             };
             ActivityItem { line, target: ActivityTarget::Agent { handle: handle.clone() }, by: Some(handle), ..base(ev, ActivityKind::Agent) }
         }
-        Of::Run { count, since, pending_ms, alone, last } => {
+        Of::Run { count, since, pending_ms, alone, last } if read => {
             let (count, since, pending_ms) = (*count, *since, *pending_ms);
-            let ev = events.get(&r.seq)?;
             let name = text(ev, "name");
             let state = if now.pins.contains(&name) { ActivityState::Open } else { ActivityState::Removed };
             let since_ms = pending_ms.or_else(|| events.get(&since).and_then(|s| s.payload.get("first_ms").and_then(|v| v.as_i64()).filter(|f| *f > 0).or(Some(s.ts)))).unwrap_or(ev.ts);
@@ -741,9 +750,38 @@ fn item_of(r: &Row, events: &HashMap<u64, ArmadaEvent>, now: &Now) -> Option<Act
             let last = last.clone().unwrap_or_else(|| actor(ev));
             ActivityItem { line: changed_line(alone.as_deref(), &last, &text(ev, "title"), count), target: ActivityTarget::Pin { name }, state, count, since_ms, ..base(ev, ActivityKind::Pin) }
         }
-        Of::Event => event_item(events.get(&r.seq)?, now)?,
+        Of::Event if read => event_item(ev, now)?,
+        Of::Run { .. } | Of::Event => return None,
+    })
+}
+
+/// Row `r`, of event `ev` whose payload today's types can't read (an older build's, which
+/// they have since gained fields over; or none at all), said as the event itself keeps it:
+/// its summary, agent, time and kind, as it stood, offering only its agent.
+fn as_it_stood(ev: &ArmadaEvent, r: &Row) -> ActivityItem {
+    let item = base(ev, r.kind);
+    let target = match item.by.clone() {
+        Some(handle) => ActivityTarget::Agent { handle },
+        None => ActivityTarget::Unknown,
     };
-    Some(ActivityItem { seen: r.seen, archived: r.archived, ..item })
+    let count = match r.of {
+        Of::Run { count, .. } => count.clamp(1, u64::from(u32::MAX)) as u32,
+        _ => 1,
+    };
+    let line = if ev.summary.trim().is_empty() {
+        let who = actor(ev);
+        match r.kind {
+            ActivityKind::File => format!("{who} sent a file"),
+            ActivityKind::Pin => format!("{who} changed a pin"),
+            ActivityKind::WantsYou => format!("{who} asked something of you"),
+            ActivityKind::Agent => format!("{who} stopped"),
+            ActivityKind::Job => "A job failed".to_owned(),
+            ActivityKind::Unknown => who,
+        }
+    } else {
+        crate::engine::hooks::one_line(&ev.summary, 200)
+    };
+    ActivityItem { line, target, state: ActivityState::AsItStood, count, ..item }
 }
 
 /// What every item of event `ev` starts as.
@@ -1366,6 +1404,36 @@ mod tests {
         assert_eq!(marks(&eng), 1);
         eng.db.with_conn(|c| c.execute("DELETE FROM events WHERE seq = ?1", [seq as i64]).unwrap());
         assert_eq!(marks(&eng), 0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A row the list counts is always said, so it can be seen and marked: an approval as an
+    /// older build wrote it (no `choices`, which today's type needs) and a job's end whose
+    /// payload can't be read at all are each listed once, as their events put them, offering
+    /// their agent alone; marked seen by a person, nothing is left unseen.
+    #[test]
+    fn what_an_older_build_wrote_is_said_and_can_be_marked_seen() {
+        let (eng, dir) = test_engine();
+        site(&eng);
+        let asked = serde_json::json!({ "kind": "waiting_approval", "approval_id": "a-old", "summary": "Run make?", "raw_box": "", "raised_at": 1 });
+        let older = event(&eng, "b-1", EventKind::ApprovalNeeded, "b-1 needs approval: Run make?", asked);
+        let unread = event(&eng, "c-1", EventKind::JobFinished, "job `build` failed (exit 2)", serde_json::json!({ "job_id": "j-1", "status": "failed" }));
+        eng.db.with_conn(|c| c.execute("UPDATE events SET payload_json = '{\"job_id\": \"j-1\", ' WHERE seq = ?1", [unread as i64]).unwrap());
+        let ana = person("ana");
+        let page = list(&eng, &ana, &[], false);
+        let said: Vec<_> = page.items.iter().map(|i| (i.seq, i.kind, i.line.as_str(), i.state, i.target.clone())).collect();
+        let agent = |h: &str| ActivityTarget::Agent { handle: h.into() };
+        assert_eq!(
+            said,
+            vec![
+                (unread, ActivityKind::Job, "job `build` failed (exit 2)", ActivityState::AsItStood, agent("c-1")),
+                (older, ActivityKind::WantsYou, "b-1 needs approval: Run make?", ActivityState::AsItStood, agent("b-1")),
+            ]
+        );
+        assert_eq!((page.total, page.unseen), (2, 2));
+        ask(&eng, &ana, Request::ActivityMark { tree_id: "site".into(), seqs: vec![older, unread], seen: Some(true), archived: None }).unwrap();
+        let page = list(&eng, &ana, &[], false);
+        assert_eq!((page.total, page.items.len(), page.unseen), (2, 2, 0));
         let _ = std::fs::remove_dir_all(dir);
     }
 

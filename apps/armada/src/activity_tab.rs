@@ -344,14 +344,11 @@ impl ArmadaApp {
                         Err(e) => Err(olo_kit_base::words::of_said(&e).to_string()),
                     }
                 };
-                let mut page = ask(older_than, limit, news_after)?;
-                while older_than.is_none() && page.more && (page.items.len() as u32) < loaded {
-                    let Some(last) = page.items.last().map(|i| i.seq) else { break };
-                    let rest = ask(Some(last), (loaded - page.items.len() as u32).min(ACTIVITY_PAGE_MAX), None)?;
-                    page.more = rest.more;
-                    page.items.extend(rest.items);
+                let page = ask(older_than, limit, news_after)?;
+                if older_than.is_some() {
+                    return Ok(page);
                 }
-                Ok(page)
+                filled(page, loaded, |last, n| ask(Some(last), n, None))
             },
             move |page| Msg::Activity(ActivityMsg::Listed(weak, asked_tree, filter, older_than, page)),
         );
@@ -389,14 +386,18 @@ impl ArmadaApp {
             return;
         }
         pane.older = !self.status.as_ref().is_some_and(|s| s.activity);
-        pane.more = page.more;
         pane.total = page.total;
         if older {
-            let have: BTreeSet<u64> = pane.items.iter().map(|i| i.seq).collect();
-            pane.items.extend(page.items.into_iter().filter(|i| !have.contains(&i.seq)));
+            // (A page that brings nothing older ends the paging till the list is asked again:
+            // its end still in view, the same page would be asked for by itself, for ever.)
+            let last = pane.items.last().map_or(u64::MAX, |i| i.seq);
+            let (older, more) = older_part(last, page);
+            pane.more = more;
+            pane.items.extend(older);
             self.activity_sync_rows();
             return;
         }
+        pane.more = page.more;
         pane.unseen = page.unseen;
         let was_listed = std::mem::replace(&mut pane.listed, true);
         pane.newest = pane.newest.max(page.newest);
@@ -1106,6 +1107,32 @@ fn files_alone(files: Vec<Delivery>, filter: Filter) -> ActivityPage {
     ActivityPage { total: items.len() as u32, items, ..ActivityPage::default() }
 }
 
+/// The newest page, `page`, filled from the older pages `ask` gives (`ask(last, n)`: at most
+/// `n` items older than `last`) up to `want` items in all, as a refresh keeps a list
+/// scrolled down as it was. It ends where a page brings nothing older, and asks at most one
+/// page more than `want` takes: a host that gives a few at a time leaves the rest to the
+/// scroll.
+fn filled<E>(mut page: ActivityPage, want: u32, mut ask: impl FnMut(u64, u32) -> Result<ActivityPage, E>) -> Result<ActivityPage, E> {
+    for _ in 0..=want.div_ceil(ACTIVITY_PAGE_MAX) {
+        let had = page.items.len() as u32;
+        let Some(last) = page.items.last().map(|i| i.seq).filter(|_| page.more && had < want) else { break };
+        let (older, more) = older_part(last, ask(last, (want - had).min(ACTIVITY_PAGE_MAX))?);
+        page.more = more;
+        page.items.extend(older);
+    }
+    Ok(page)
+}
+
+/// What a page asked for what is older than `last` adds: its items older than `last`, and
+/// whether there is more to ask for. One that brings none says there is no more, whatever
+/// the host said (where it said more and gave nothing: its rows' events removed between its
+/// two reads): asked again by itself, it would be the same page.
+fn older_part(last: u64, page: ActivityPage) -> (Vec<ActivityItem>, bool) {
+    let older: Vec<ActivityItem> = page.items.into_iter().filter(|i| i.seq < last).collect();
+    let more = page.more && !older.is_empty();
+    (older, more)
+}
+
 /// What a note of several new items says.
 fn many_new(arrivals: &[Arrival]) -> (String, String) {
     let mut from: Vec<&str> = Vec::new();
@@ -1121,4 +1148,54 @@ fn many_new(arrivals: &[Arrival]) -> (String, String) {
         [rest @ .., last] => olo_kit::tr!("From {} and {}", rest.join(", "), last),
     };
     (title, body)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(seq: u64) -> ActivityItem {
+        ActivityItem {
+            seq,
+            seqs: vec![seq],
+            at_ms: 0,
+            since_ms: 0,
+            kind: ActivityKind::Agent,
+            by: None,
+            person: None,
+            line: String::new(),
+            target: ActivityTarget::Unknown,
+            state: ActivityState::Open,
+            count: 1,
+            seen: false,
+            archived: false,
+            file: None,
+        }
+    }
+
+    /// A refresh asks the host no further than it gives: one that answers "more" with
+    /// nothing older (nothing at all, or what the list has already) is asked once and the
+    /// list then says there is no more, so its end in view asks nothing by itself (the
+    /// scroll's page is taken by the same rule); one that gives an item a page is asked a
+    /// page more than the list's length takes, and no more.
+    #[test]
+    fn a_refresh_ends_where_the_host_gives_nothing_older() {
+        let first = ActivityPage { items: vec![item(1000), item(999)], more: true, ..ActivityPage::default() };
+        for answer in [vec![], vec![item(1000), item(999)]] {
+            let mut asked = Vec::new();
+            let page = filled(first.clone(), 600, |last, n| {
+                asked.push((last, n));
+                Ok::<_, ()>(ActivityPage { items: answer.clone(), more: true, ..ActivityPage::default() })
+            })
+            .unwrap();
+            assert_eq!((asked, page.items.len(), page.more), (vec![(999, 500)], 2, false));
+        }
+        let mut asked = 0;
+        let page = filled(first, 600, |last, _| {
+            asked += 1;
+            Ok::<_, ()>(ActivityPage { items: vec![item(last - 1)], more: true, ..ActivityPage::default() })
+        })
+        .unwrap();
+        assert_eq!((asked, page.items.len(), page.more), (3, 5, true));
+    }
 }

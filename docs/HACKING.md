@@ -38650,7 +38650,13 @@ waiting for its person (one item while it waits, from its state now).
   stopped on no failure of its own). Clean exits (0, 130, 143), a
   terminal's end (the event says so: `terminal`), a job that succeeded,
   a state's change and an agent's turn's end are not items: the Status
-  and Agent tabs show those.
+  and Agent tabs show those. A row the list counts is always said
+  (`item_of` is None only where its event is gone): an event whose
+  payload today's types can't read (an older build's, which they have
+  since gained fields over) is said as the event put it, its summary,
+  agent and time, "as it stood" (`ActivityState::AsItStood`), offering
+  its agent alone. Dropped, it was counted and unseen for good: a badge
+  nobody could clear.
 - **What an event is to Activity is written with it** (`events.act`,
   `act_key`: `olo_armada_proto::activity::activity_of`, which the app
   reads too to know which events may change its list): a file (its
@@ -38703,7 +38709,11 @@ waiting for its person (one item while it waits, from its state now).
 - **Pages:** the app asks for 100 items (as many as it has, asked
   again: past a page's most, 500, the rest after it a page at a time, so
   a list scrolled far down stays as it was), the rest as the list is
-  scrolled to its end; and, with
+  scrolled to its end. A page that brings nothing older than the last
+  item had ends the paging till the list is asked again, whatever its
+  `more` says (`filled`, `older_part`): asked again by itself, it would
+  be the same page, as fast as the host answers; and a refresh asks at
+  most a page more than the list's length takes. And, with
   `news_after`, what is new since the event it last heard of, of every
   kind whatever its filter shows (`ActivityPage.news`): its notes.
 - **Marks are a person's** (`activity_marks`: seen, archived; at most

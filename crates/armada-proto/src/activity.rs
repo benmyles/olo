@@ -69,6 +69,10 @@ pub enum ActivityState {
     Removed,
     /// Its agent runs again now (an agent's stop, its quota run out).
     RunningAgain,
+    /// Said as its event put it when it was written (an older build's, whose payload today's
+    /// types can't read): how it stands now isn't known, and it offers nothing that would
+    /// need what couldn't be read (its agent, where it names one).
+    AsItStood,
     #[serde(other)]
     Unknown,
 }
