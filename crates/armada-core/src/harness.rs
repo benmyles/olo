@@ -286,12 +286,15 @@ impl TurnRecord {
                 self.read_to = from + (start + end + 1) as u64;
             }
             // (A whole look within one line: known by its head, the rest passed over.)
-            None if read == bound => {
+            None if read == bound && start == 0 => {
                 self.line_head(&added[start..], history);
                 self.read_to = from + read;
                 self.passing = true;
             }
-            // (A line still being written.)
+            // (A line still being written, or one begun after the end of a line passed over,
+            // which this look's end cut: read whole from its start at the next look. Taken for
+            // a line longer than a look, a turn's start across the look's end was passed over
+            // and lost: the lead's review of C2.)
             None => self.read_to = from + start as u64,
         }
         if history {
@@ -565,7 +568,8 @@ pub struct CodexPermissions {
 /// The account's Codex `config.toml` as a start reads it ([`codex_permissions`]): for the
 /// keys of its permissions alone (`profile`, `approval_policy`,
 /// `sandbox_workspace_write.network_access` and `.writable_roots`,
-/// `shell_environment_policy.ignore_default_excludes`), never written, and nothing else of
+/// `shell_environment_policy.ignore_default_excludes`; and whether `developer_instructions`
+/// is there, [`codex_account_instructs`]), never written, and nothing else of
 /// it kept, logged or put in an event (a provider's key can be in it). A TOML error is never
 /// quoted: it quotes the file's line.
 #[derive(Clone, Debug)]
@@ -847,8 +851,10 @@ pub struct CodexRules {
 ///   its first message.
 ///
 /// Where its own flags set its developer instructions (`own`, [`codex_flags_instruct`]),
-/// which are theirs ([`codex_settings`] gives none for a key its flags set): none passed,
-/// none marked, and its rules with its first message, whatever its conversation.
+/// which are theirs ([`codex_settings`] gives none for a key its flags set), or the account's
+/// settings do ([`codex_account_instructs`]), which a `-c` of the daemon's would replace:
+/// none passed, none marked, and its rules with its first message, whatever its
+/// conversation.
 pub fn codex_rules(rules: &str, resuming: bool, mark: Option<&str>, own: bool) -> CodexRules {
     if own {
         return CodexRules { passed: false, mark: None, by_message: true };
@@ -870,6 +876,18 @@ pub fn codex_flags_instruct(manifest: &AgentManifest) -> bool {
             let setting = f.strip_prefix("--config=").or_else(|| f.strip_prefix("-c")).unwrap_or(f).trim_start();
             setting.strip_prefix("developer_instructions").is_some_and(|rest| rest.trim_start().starts_with('='))
         })
+}
+
+/// Whether the account's Codex settings give its developer instructions: its `config.toml`,
+/// or the profile it runs under (`-p`, else its `profile`), sets `developer_instructions`.
+/// Codex takes a `-c` over its file, so the daemon's would stand in place of the person's
+/// own; the agent's rules go with its first message instead (the lead's review of C2). Only
+/// whether the key is there is read, never its value. Settings that can't be read say
+/// nothing (Codex can't start on them either).
+pub fn codex_account_instructs(manifest: &AgentManifest, account: &CodexAccount) -> bool {
+    let Some(table) = account.table() else { return false };
+    let profile = codex_profile_name(&manifest.flags, Some(table)).and_then(|name| table.get("profiles")?.get(name)?.as_table());
+    profile.into_iter().chain([table]).any(|t| t.contains_key("developer_instructions"))
 }
 
 /// The mark of `rules` passed to Codex: the SHA-256 of their setting exactly as passed.
@@ -3020,6 +3038,22 @@ mod tests {
         add(&codex("task_started", "n3", None));
         record.read_on();
         assert!(record.under_way_now(), "the turn after a long line");
+
+        // (A turn's start across a look's end, just after the end of a line passed over: read
+        // whole at the next look. The lead's model in its review of C2: a look of 4,096, 197
+        // bytes of history, a line ending at 8,339, and `task_started` (here 121 bytes, as
+        // 0.174 writes it) across 8,389, where the third look ends.)
+        let straddled = dir.join("straddled.jsonl");
+        fs::write(&straddled, said_and_done(197 - said_and_done(0).len())).unwrap();
+        let mut record = TurnRecord::of(CliKind::Codex, straddled.clone()).unwrap();
+        record.look_bytes = look;
+        assert_eq!(record.read_on(), 197);
+        let long = said_and_done(8339 - 197 - said_and_done(0).len());
+        let started = codex("task_started", "s1", None);
+        assert!(197 + long.len() == 8339 && 8339 + started.len() > 197 + 2 * look as usize, "the model's bytes");
+        fs::OpenOptions::new().append(true).open(&straddled).unwrap().write_all(format!("{long}{started}").as_bytes()).unwrap();
+        drain(&mut record);
+        assert!(record.under_way_now(), "a turn's start across a look's end, after a line passed over, was lost");
         let _ = fs::remove_dir_all(&dir);
     }
 }

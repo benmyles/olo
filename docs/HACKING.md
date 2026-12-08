@@ -39153,15 +39153,21 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   (`engine::start_after_shared_server`): the agent `starting`, its view
   saying when it runs and why (`AgentView::start_waits`: the row's
   "Waits for Codex until 2:47:10", the head's
-  "· starts at 2:47:10", the terminal pane's words in place of a
-  screen), said once in a notice (`for: codex_shared_server`,
+  "· starts at 2:47:10", with no "% CPU" beside it while nothing of it
+  runs, the terminal pane's words in place of a screen), said once in a notice (`for: codex_shared_server`,
   `waits_ms`). The wait and the start go on on a thread of their own,
   which takes the run's hold when the minute is out. No request is held
   for it: the app gives up on one at 30 s, and a Restart of every
   Codex agent an older daemon started waited the whole minute. Whatever
   holds the run meanwhile (`hold_run`: a Stop, another start, a
-  restart) withdraws it; a start that fails after the wait puts its
-  state back and says why (`start_failed`, `after: codex_shared_server`).
+  restart, a person's choice or import of its conversation) withdraws
+  it, and is handed the state from before the wait
+  (`RunHeld::withdrawn`): another start that waits keeps it, and the
+  hold puts it back as it ends wherever nothing started the agent (a
+  start that failed, at once or after its own wait; a restart passed
+  over; a choice), never the "starting" of the wait it withdrew. A
+  start that fails after the wait says why (`start_failed`, `after:
+  codex_shared_server`).
   A waiting start doesn't outlive its daemon: the next one reconciles
   it as any run without a terminal.
 - **Codex is at its prompt once a sign of its session's being ready
@@ -40581,12 +40587,12 @@ in it is a fixture, a demo or a painted stand-in):
     conversation it resumes. A Codex whose own flags set
     `developer_instructions` keeps them: nothing is passed over them
     (`codex_settings` leaves a key its flags set to them), no mark, and
-    its rules go by the fallback. The account's own
-    `developer_instructions` (in its Codex `config.toml`, or a profile
-    there) are another matter: the daemon's `-c` replaces them for every
-    agent it starts, saying nothing. (C2 reads that file for its own
-    keys; that the rules go by the fallback where it names them comes
-    after C.) Where an agent is given
+    its rules go by the fallback. So do the account's own: where its
+    Codex `config.toml`, or the profile it runs under (`-p`, else its
+    `profile`), sets `developer_instructions`, which a `-c` of the
+    daemon's would replace, nothing is passed and nothing marked
+    (`harness::codex_account_instructs`, which reads whether the key is
+    there, never its value). Where an agent is given
     a Codex home of its own (`CODEX_HOME` among its variables), its
     conversations are found, checked and resumed there: the one way to
     a Codex home is `conversations::Store` (ARMADA-HOST-17).

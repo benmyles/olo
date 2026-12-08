@@ -119,9 +119,10 @@ pub struct ArmadaEngine {
     /// Whether Codex agents are given the daemon's hooks, and their reports taken
     /// ([`CODEX_HOOKS`]): with it off, a Codex report changes nothing.
     pub(crate) codex_hooks: std::sync::atomic::AtomicBool,
-    /// The starts waiting by the clock before their harness is run, each by its ticket
-    /// ([`ArmadaEngine::start_after_shared_server`]): withdrawn by whatever holds the run.
-    start_waits: Mutex<HashMap<(String, String), (u64, olo_armada_proto::StartWait)>>,
+    /// The starts waiting by the clock before their harness is run, each by its ticket and
+    /// with the agent's state from before it waited ([`ArmadaEngine::start_after_shared_server`]):
+    /// withdrawn by whatever holds the run, which is handed that state ([`RunHeld::withdrawn`]).
+    start_waits: Mutex<HashMap<(String, String), StartWaiting>>,
     start_wait_tickets: std::sync::atomic::AtomicU64,
     /// Resumed agents awaiting Stage-2 verification after their first post-resume turn completes.
     pending_stage2_verify: Mutex<HashMap<(String, String), (String, u64)>>,
@@ -479,6 +480,15 @@ struct RunQueue {
     next: u64,
 }
 
+/// A start waiting by the clock ([`ArmadaEngine::start_after_shared_server`]).
+struct StartWaiting {
+    /// Its own: one that replaced it has another.
+    ticket: u64,
+    wait: olo_armada_proto::StartWait,
+    /// The agent's state from before it waited, which it set "Starting".
+    was: AgentState,
+}
+
 /// An agent's run held by one start, stop or restart ([`ArmadaEngine::hold_run`]); the
 /// next in line's when dropped.
 pub(crate) struct RunHeld<'a> {
@@ -486,10 +496,25 @@ pub(crate) struct RunHeld<'a> {
     key: (String, String),
     /// What held it as this one came, where it waited.
     pub waited: Option<RunWork>,
+    /// The agent's state from before a start waiting by the clock that this withdrew, which
+    /// set it "Starting" ([`ArmadaEngine::start_after_shared_server`]): kept by a wait of
+    /// this hold's own, and put back as it ends where nothing has started the agent since.
+    pub withdrawn: Option<AgentState>,
 }
 
 impl Drop for RunHeld<'_> {
     fn drop(&mut self) {
+        // (A wait this withdrew set the agent "Starting". Where nothing it did since started
+        // the agent or made it wait again, its state from before that wait is put back, under
+        // this hold still: a start that failed, a restart passed over, a person's choice or
+        // import of its conversation. Each way out left it "Starting" with nothing running,
+        // which only a Stop cleared: the lead's review of C2 and of its fix.)
+        if let Some(was) = self.withdrawn.take() {
+            let waits_again = self.eng.start_waits.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&self.key);
+            if !waits_again {
+                self.eng.start_undone(&self.key.0, &self.key.1, was);
+            }
+        }
         let mut runs = self.eng.runs_held.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(queue) = runs.get_mut(&self.key) {
             queue.holder = None;
@@ -2073,7 +2098,7 @@ impl ArmadaEngine {
         let pid = live.as_ref().filter(|s| s.is_alive()).map(|s| s.pid);
         let mut view = self.db.to_agent_view(stored, pty_id, pid);
         view.delivers_natively = delivers_natively(&stored.manifest);
-        view.start_waits = self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).get(&(stored.manifest.tree_id.clone(), stored.manifest.handle.clone())).map(|(_, wait)| wait.clone());
+        view.start_waits = self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).get(&(stored.manifest.tree_id.clone(), stored.manifest.handle.clone())).map(|waiting| waiting.wait.clone());
         view.keep_going_rested = self.keep_going_rested(stored);
         view.auto_answer = self.auto_answer_of(stored);
         view.waiting_on = self.waits.waiting_on(&stored.agent_id);
@@ -4219,10 +4244,12 @@ impl ArmadaEngine {
     /// goes to a thread of its own (`spawn_rolling_restart`).
     /// Served in the order they came: a person's Stop and then Start act in that order.
     /// What holds the run withdraws a start of it waiting by the clock (a Stop, another start,
-    /// a restart): that one comes in its place ([`Self::start_after_shared_server`]).
+    /// a restart, a person's choice of its conversation): that one comes in its place
+    /// ([`Self::start_after_shared_server`]), and where nothing starts the agent, the state
+    /// from before that wait is put back as the hold ends ([`RunHeld::withdrawn`]).
     pub(crate) fn hold_run(&self, tree_id: &str, handle: &str, work: RunWork) -> RunHeld<'_> {
-        let held = self.hold_run_queued(tree_id, handle, work);
-        self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).remove(&held.key);
+        let mut held = self.hold_run_queued(tree_id, handle, work);
+        held.withdrawn = self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).remove(&held.key).map(|waiting| waiting.was);
         held
     }
 
@@ -4246,7 +4273,7 @@ impl ArmadaEngine {
             }
         }
         runs.entry(key.clone()).or_default().holder = Some(work);
-        RunHeld { eng: self, key, waited }
+        RunHeld { eng: self, key, waited, withdrawn: None }
     }
 
     fn start_agent_internal(&self, tree_id: &str, handle: &str, caller: &CallerContext) -> Result<AgentView, (String, String)> {
@@ -4288,16 +4315,18 @@ impl ArmadaEngine {
     /// didn't answer, and the agent started by itself 30 s later (the lead's review of C2).
     /// Whatever holds the run meanwhile withdraws it (a Stop; another start, which waits in
     /// its place); a start that fails after the wait is told as one that fails at once is,
-    /// its state put back and an event saying why.
-    fn start_after_shared_server(&self, mut stored: StoredAgent, left: Duration, caller: &CallerContext) -> Result<AgentView, (String, String)> {
+    /// its state put back and an event saying why. Where it replaces another start's wait
+    /// (`before`), the state put back is the one from before that wait, not its "Starting".
+    fn start_after_shared_server(&self, mut stored: StoredAgent, left: Duration, caller: &CallerContext, before: Option<AgentState>) -> Result<AgentView, (String, String)> {
         let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
         let (tree_id, handle) = (stored.manifest.tree_id.clone(), stored.manifest.handle.clone());
         let key = (tree_id.clone(), handle.clone());
         let me = self.self_weak.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let ticket = self.start_wait_tickets.fetch_add(1, Ordering::Relaxed);
         let wait = olo_armada_proto::StartWait { at_ms: now_ms() + left.as_millis() as i64, why: "Codex’s shared background server holds its conversation from its last run".into() };
-        self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone(), (ticket, wait));
         let was = std::mem::replace(&mut stored.state, AgentState::Starting);
+        let was = before.unwrap_or(was);
+        self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone(), StartWaiting { ticket, wait, was: was.clone() });
         self.db.save_agent(&mut stored).map_err(dbe)?;
         let _ = self.emit(
             &tree_id,
@@ -4314,25 +4343,21 @@ impl ArmadaEngine {
         let spawned = std::thread::Builder::new().name("armada-start-after".into()).spawn(move || {
             std::thread::sleep(left + SHARED_SERVER_SLACK);
             let Some(eng) = me.upgrade() else { return };
-            let held = eng.hold_run_queued(&tree_id, &handle, RunWork::Start);
+            let mut held = eng.hold_run_queued(&tree_id, &handle, RunWork::Start);
             // (Still this start's: nothing has held its run since.)
             {
                 let mut waits = eng.start_waits.lock().unwrap_or_else(|e| e.into_inner());
-                if waits.get(&key).is_none_or(|(t, _)| *t != ticket) {
+                if waits.get(&key).is_none_or(|waiting| waiting.ticket != ticket) {
                     return;
                 }
                 waits.remove(&key);
             }
-            if let Err((code, why)) = eng.start_held(&tree_id, &handle, &caller, &held) {
-                if let Ok(mut ag) = eng.db.get_agent(&tree_id, &handle)
-                    && matches!(ag.state, AgentState::Starting)
-                    && !eng.ptys.get(&tree_id, &handle).is_some_and(|s| s.is_alive())
-                {
-                    ag.state = was;
-                    if eng.db.save_agent(&mut ag).is_ok() {
-                        eng.told(&ag);
-                    }
-                }
+            // (Its own wait, taken up as a withdrawn one is: put back as the hold ends, where
+            // the start fails.)
+            held.withdrawn = Some(was);
+            let failed = eng.start_held(&tree_id, &handle, &caller, &held).err();
+            drop(held);
+            if let Some((code, why)) = failed {
                 let _ = eng.emit(
                     &tree_id,
                     None,
@@ -4357,8 +4382,25 @@ impl ArmadaEngine {
         Ok(view)
     }
 
+    /// `tree_id`/`handle`'s state put back to `was` where a start withdrawn or failed left
+    /// it "Starting" with nothing running, and told ([`RunHeld`]'s drop).
+    fn start_undone(&self, tree_id: &str, handle: &str, was: AgentState) {
+        if let Ok(mut ag) = self.db.get_agent(tree_id, handle)
+            && matches!(ag.state, AgentState::Starting)
+            && !self.ptys.get(tree_id, handle).is_some_and(|s| s.is_alive())
+        {
+            ag.state = was;
+            if self.db.save_agent(&mut ag).is_ok() {
+                self.told(&ag);
+            }
+        }
+    }
+
     /// Starts `tree_id`/`handle` with its run held (`held`, [`Self::hold_run`]). One that
-    /// is running is not started again.
+    /// is running is not started again. Where the hold withdrew a start waiting by the
+    /// clock, which set the agent "Starting", a wait of this start's keeps the state from
+    /// before that one ([`RunHeld::withdrawn`]), and the hold puts it back as it ends if
+    /// this fails.
     fn start_held(&self, tree_id: &str, handle: &str, caller: &CallerContext, held: &RunHeld<'_>) -> Result<AgentView, (String, String)> {
         let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
         if let Some(sess) = self.ptys.get(tree_id, handle).filter(|s| s.is_alive()) {
@@ -4403,7 +4445,7 @@ impl ArmadaEngine {
             && !stored.lineage.started_with.as_ref().is_some_and(|with| with.own_server)
             && let Some(left) = self.shared_server_left(&(tree_id.to_owned(), handle.to_owned()))
         {
-            return self.start_after_shared_server(stored, left, caller);
+            return self.start_after_shared_server(stored, left, caller, held.withdrawn.clone());
         }
 
         // (A conversation to resume is the agent's own by its harness's record: one that
@@ -4443,6 +4485,9 @@ impl ArmadaEngine {
         // (Its rules, each harness its own way, with no turn spent on them: `RulesArg`. Where
         // its way can't be used, they go with the first prompt the daemon types in its run.)
         let rules = hooks::agent_rules(&self.state_dir, &stored.agent_id);
+        // (The account's Codex settings, read once a start: whether they give its developer
+        // instructions, below; its permissions and servers, further on.)
+        let mut codex_account = (stored.manifest.cli == CliKind::Codex).then(|| crate::harness::CodexAccount::of(&store.codex));
         let mut rules_by_message = false;
         let mut rules_folder = None;
         let mut codex_rules = false;
@@ -4451,7 +4496,10 @@ impl ArmadaEngine {
                 // (The mark is its conversation's, as one of this agent's starts began it: none
                 // where the conversation resumed is another, one its manifest names.)
                 let mark = stored.lineage.begun_with_rules.as_deref().filter(|_| stored.lineage.conversation_id.is_some() && stored.lineage.conversation_id == resume_id);
-                let chosen = crate::harness::codex_rules(&rules, resume_id.is_some(), mark, crate::harness::codex_flags_instruct(&stored.manifest));
+                // (Developer instructions of a person's own, by its flags or in the account's
+                // settings: theirs stand, and its rules go with its first message.)
+                let own = crate::harness::codex_flags_instruct(&stored.manifest) || codex_account.as_ref().is_some_and(|account| crate::harness::codex_account_instructs(&stored.manifest, account));
+                let chosen = crate::harness::codex_rules(&rules, resume_id.is_some(), mark, own);
                 codex_rules = chosen.passed;
                 stored.lineage.begun_with_rules = chosen.mark;
                 rules_by_message = chosen.by_message;
@@ -4566,8 +4614,7 @@ impl ArmadaEngine {
         // and, its connectors off, its apps, plugins and the account's servers off after its
         // flags, so none of them brings one back. Never the account's file written.)
         if stored.manifest.cli == CliKind::Codex {
-            let codex_home = env.get("CODEX_HOME").map(PathBuf::from).unwrap_or_else(|| self.home_dir.join(".codex"));
-            let account = crate::harness::CodexAccount::of(&codex_home);
+            let account = codex_account.take().unwrap_or_else(|| crate::harness::CodexAccount::of(&store.codex));
             let own_folder = crate::harness::codex_may_trust(std::path::Path::new(&stored.manifest.cwd));
             let permissions = crate::harness::codex_permissions(&stored.manifest, &account);
             // (The account's settings not read: what of them its start would have taken, said.
@@ -9155,8 +9202,8 @@ for i in range(0, len(args), 2):
     /// found in the Codex home the agent is given (`CODEX_HOME`): its resume verified, never
     /// a mismatch. A conversation imported into a marked agent was begun elsewhere: its mark
     /// goes, and it is resumed with no developer instructions. A Codex whose own flags give
-    /// it developer instructions keeps them: nothing passed over them, no mark, its rules
-    /// with its first message.
+    /// it developer instructions, or the account's settings (their file or its profile),
+    /// keeps them: nothing passed over them, no mark, its rules with its first message.
     /// Antigravity: by its rules folder (`--add-dir`), written again at each start whatever
     /// the agent made of it there (a link replaced, never followed), and gone with the agent.
     /// Pi, and a Claude Code with no hooks (`--bare`): with the first prompt the daemon types
@@ -9289,6 +9336,24 @@ for i in range(0, len(args), 2):
         assert_eq!(developer(&argv), None, "a conversation begun otherwise was given developer instructions: {argv:?}");
         assert!(typed("cx", "fourth").contains(opens));
         stop("cx");
+        // The account's settings give it developer instructions, in their file or in the
+        // profile it runs under: a `-c` of the daemon's would stand in their place, so none
+        // is passed, nothing marked, and its rules go with its first message, its
+        // conversation begun now (the lead's review of C2).
+        let account = dir.join("codex-home/config.toml");
+        for (settings, said) in [
+            ("developer_instructions = \"The account's own.\"\n", "file"),
+            ("profile = \"work\"\n[profiles.work]\ndeveloper_instructions = \"The profile's own.\"\n", "profile"),
+        ] {
+            std::fs::write(&account, settings).unwrap();
+            eng.db.update_agent("site", "cx", |a| a.lineage.conversation_id = None).unwrap();
+            let argv = start("cx");
+            assert_eq!(developer(&argv), None, "developer instructions passed over the account's {said}: {argv:?}");
+            assert_eq!(eng.db.get_agent("site", "cx").unwrap().lineage.begun_with_rules, None, "{said}");
+            assert!(typed("cx", "fifth").contains(opens), "its rules weren't given where the account's {said} gives developer instructions");
+            stop("cx");
+        }
+        std::fs::remove_file(&account).unwrap();
 
         // A conversation imported into an agent whose own was begun with its rules: begun
         // elsewhere, resumed with no developer instructions, its rules with its first message.
@@ -11883,7 +11948,45 @@ done"#;
         assert!(!ran(), "started after a Stop withdrew it");
         let after = eng.db.get_agent("site", "cx").unwrap();
         assert_eq!((after.state.clone(), eng.view_of(&after).start_waits), (AgentState::Stopped, None));
-        let _ = std::fs::remove_dir_all(&dir);
+
+        // (A second start while one waits waits in its place, and keeps the state from before
+        // the first wait, never that wait's "Starting": its start failing after its wait (no
+        // Codex on the host now), Stopped is put back. The lead's review of C2.)
+        eng.agy_auth.override_cli(CliKind::Codex, dir.join("no-codex"));
+        let held_now = || eng.runs_ended.lock().unwrap().insert(("site".into(), "cx".into()), Instant::now() - Duration::from_secs(1));
+        held_now();
+        assert!(start().1.start_waits.is_some());
+        let (_, second) = start();
+        assert!(second.state == AgentState::Starting && second.start_waits.is_some(), "the second start didn't wait in the first's place: {second:?}");
+        until("its failed start put back", 10, &|| eng.db.get_agent("site", "cx").is_ok_and(|a| a.state != AgentState::Starting));
+        assert_eq!(eng.db.get_agent("site", "cx").unwrap().state, AgentState::Stopped);
+        // (And one that finds the hold passed, waits for nothing and fails at once: the same.)
+        held_now();
+        assert!(start().1.start_waits.is_some());
+        eng.runs_ended.lock().unwrap().insert(("site".into(), "cx".into()), Instant::now() - Duration::from_secs(10));
+        let at_once = eng.handle(RpcEnvelope { id: 6, caller: CallerContext::operator(), request: Request::AgentStart { tree_id: "site".into(), handle: "cx".into() } });
+        assert_eq!(at_once.error_code.as_deref(), Some("cli_missing"), "{at_once:?}");
+        assert_eq!(eng.db.get_agent("site", "cx").unwrap().state, AgentState::Stopped);
+        // (Whatever else withdraws a wait and starts nothing puts it back too: a restart that
+        // passes over it, its conversation a person's to choose; a person's choice of its
+        // conversation. The lead's review of the fix.)
+        let left = || {
+            let now = eng.db.get_agent("site", "cx").unwrap();
+            (now.state.clone(), eng.view_of(&now).start_waits)
+        };
+        held_now();
+        assert!(start().1.start_waits.is_some());
+        let unsure = olo_armada_proto::ConversationUnsure { reported: None, at_ms: now_ms(), why: "a test's".into(), passed_over: false };
+        eng.db.update_agent("site", "cx", |a| a.lineage.unsure = Some(unsure)).unwrap();
+        eng.spawn_rolling_restart(vec![("site".into(), "cx".into())], "a test".into(), CallerContext::operator());
+        until("a restart that passed over it put nothing back", 10, &|| left().0 != AgentState::Starting);
+        assert_eq!(left(), (AgentState::Stopped, None));
+        eng.db.update_agent("site", "cx", |a| a.lineage.unsure = None).unwrap();
+        held_now();
+        assert!(start().1.start_waits.is_some());
+        let chose = eng.handle(RpcEnvelope { id: 7, caller: CallerContext::operator(), request: Request::SessionUse { tree_id: "site".into(), handle: "cx".into(), conversation_id: None } });
+        assert!(chose.ok, "{:?}", chose.error);
+        assert_eq!(left(), (AgentState::Stopped, None), "a person's choice of its conversation left it starting");
     }
 
     /// Codex's hooks: off until H1, when a report of a Codex agent's run changes nothing and

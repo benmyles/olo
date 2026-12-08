@@ -2070,8 +2070,10 @@ impl ArmadaApp {
         let is_shell = agent.cli == CliKind::Command;
         // (A start waiting for Codex is under way: its Stop withdraws it.)
         let is_running = (agent.has_pty || agent.start_waits.is_some()) && !matches!(agent.state, AgentState::Stopped | AgentState::Done | AgentState::Exited { .. });
-        // (Its CPU while it runs: "0% CPU" beside Start read as a program idling.)
-        let cpu = if is_running { format!(" · {:.0}% CPU", agent.resources.cpu_pct) } else { String::new() };
+        // (Its CPU while it runs: "0% CPU" beside Start read as a program idling. None while
+        // its start waits: nothing of it runs yet, and "0% CPU" stood beside "starts at", the
+        // lead's review of C2.)
+        let cpu = if is_running && agent.start_waits.is_none() { format!(" · {:.0}% CPU", agent.resources.cpu_pct) } else { String::new() };
         let meta = if is_shell {
             format!("{}{cpu}{}", agent.cwd, agent.owner_label.as_deref().map(|o| format!(" · {o}")).unwrap_or_default())
         } else {

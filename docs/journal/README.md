@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-08
 
+### Agent Armada: a waiting start shows no CPU
+
+*21:53* — While a Codex agent's start waits for the shared server to let go of its conversation, its head says when it starts and nothing else: '· 0% CPU' stood beside 'starts at', though nothing of it runs yet (the lead's review of C2).
+
+![Agent Armada: a waiting start shows no CPU](2026-12-08/215352-agent-armada-a-waiting-start-shows-no-cpu.png)
+
 ### Armada: the usage limit's row says its menu needs you first
 
 *21:02* — While Claude Code's menu at its usage limit stands, the agent's row leads with what is wanted of the person: "Its menu needs you: out of quota till Dec 14, 12am (UTC)". At the sidebar's least width the row cuts the reset, never that; the tip has the whole line. The menu gone, the row says "Out of quota till …" as before.
