@@ -4211,6 +4211,14 @@ something nobody here has is in "Blocked", with what it waits for.
     process running (the kit's or Armada's: find out); the agent's
     terminal changes height each time a banner comes or goes, so the
     harness redraws and the text jumps (the first builder, 2026-12-08).
+  - [ ] An agent kept off the Token Pool still goes through it where it
+    is Claude Code (and likely Codex): the pool's client switch wrote
+    its proxy into the harness's own settings, which the harness reads
+    back (the first builder, 2026-12-08; from the code, to be proved
+    by the live tool's guard). A transcript is opened wherever its
+    path leads: a link in the agent's own project folder would have
+    the daemon read another conversation as the agent's (the lead,
+    reading C): open it without following a link.
   - [ ] **For Ben to decide:** `Db::purge_retention` (`armada-core`)
     is never called, so a tree's `retention_days` ends nothing;
     turning it on deletes what hosts have kept. And a lead cannot see
