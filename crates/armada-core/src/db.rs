@@ -753,6 +753,19 @@ impl Db {
         {
             c.execute("INSERT OR IGNORE INTO activity_marks(seq, person, tree_id, seen_at, archived) VALUES(?1, ?2, ?3, ?4, 0)", params![seq as i64, person, tree_id, ts])?;
         }
+        // (A turn's end told again with its words, written by its record after its screen
+        // showed it at rest (`corrects`: the one told before), is that turn's end to a person:
+        // each person's marks on the one before are theirs on it, seen and archived.)
+        if act == Some(act::IDLE)
+            && let (Some(key), Some(before)) = (&act_key, payload.get("corrects").and_then(|v| v.as_u64()))
+        {
+            c.execute(
+                "INSERT OR IGNORE INTO activity_marks(seq, person, tree_id, seen_at, archived)
+                 SELECT ?1, m.person, m.tree_id, m.seen_at, m.archived FROM activity_marks m JOIN events e ON e.seq = m.seq
+                 WHERE m.seq = ?2 AND e.tree_id = ?3 AND e.act = 'idle' AND e.act_key = ?4",
+                params![seq as i64, before as i64, tree_id, key],
+            )?;
+        }
         if let Some(words) = words {
             c.execute("INSERT OR REPLACE INTO turn_words(seq, words) VALUES(?1, ?2)", params![seq as i64, words])?;
         }
@@ -974,6 +987,23 @@ impl Db {
             }
             drop(run);
             seqs.extend(more);
+        }
+        // (A turn's end told again (`corrects`) is that turn's end: a mark put on the one
+        // before, by an app that listed it before the second came, is put on the second too,
+        // and on one that corrects that. The second is its agent's next turn's end, so each
+        // marked is looked past once, by its key's index, in one statement.)
+        {
+            let mut again = tx.prepare_cached(
+                "SELECT c.seq FROM json_each(?1) j JOIN events h ON h.seq = j.value AND h.tree_id = ?2 AND h.act = 'idle'
+                 JOIN events c ON c.seq = (SELECT MIN(n.seq) FROM events n WHERE n.tree_id = h.tree_id AND n.act_key = h.act_key AND n.seq > h.seq AND n.act = 'idle')
+                 WHERE json_extract(c.payload_json, '$.corrects') = h.seq",
+            )?;
+            let mut asked = seqs.clone();
+            while !asked.is_empty() {
+                let found: Vec<u64> = again.query_map(params![serde_json::to_string(&asked)?, tree_id], |r| r.get::<_, i64>(0))?.filter_map(Result::ok).map(|s| s as u64).collect();
+                asked = found.into_iter().filter(|s| !seqs.contains(s)).collect();
+                seqs.extend(&asked);
+            }
         }
         for seq in &seqs {
             marked += tx.execute(

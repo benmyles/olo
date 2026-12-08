@@ -395,20 +395,32 @@ def each_tab(name, pid, title, look):
     accident of how many clicks came first. A tab with another window over
     it isn't clicked (the click is that window's, and the look would be of
     the page still shown, under the tab's name); a window whose own tab
-    has one over it, none of them, as it couldn't be put back."""
+    has one over it, none of them, as it couldn't be put back.
+
+    What it didn't look at, each tab with why ("covered": another window
+    over it; "not reached": clicked twice, and another still shown; "not
+    chosen again": its own tab, after the others), is returned, for the
+    lint to say: a page never looked at must not read as "0 errors"."""
     tabs = window_tabs(name, pid, title)
     first = next((t for t in tabs if t[3]), None)
-    if first is None or covered(name, pid, title, first[1], first[2]):
-        return
-    moved = False
+    if first is None:
+        return []
+    if covered(name, pid, title, first[1], first[2]):
+        return [(tab, "covered") for tab, _, _, shown in tabs if not shown]
+    missed, moved = [], False
     for tab, x, y, shown in tabs:
-        if shown or covered(name, pid, title, x, y):
+        if shown:
             continue
-        if reach(name, pid, title, tab, x, y):
+        if covered(name, pid, title, x, y):
+            missed.append((tab, "covered"))
+        elif reach(name, pid, title, tab, x, y):
             moved = True
             look(tab)
-    if moved:
-        reach(name, pid, title, first[0], first[1], first[2])
+        else:
+            missed.append((tab, "not reached"))
+    if moved and not reach(name, pid, title, first[0], first[1], first[2]):
+        missed.append((first[0], "not chosen again"))
+    return missed
 
 
 # (One for each place builds are: another's results neither taken nor
@@ -853,7 +865,7 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
                 # (Never the app with no daemon, linted under this entry's name: the page
                 # that can't reach one was, and passed, 2026-12-08.)
                 said = [l for l in seeded.stderr.splitlines() if l.strip()][-3:]
-                return 1, 0, [f"{app}{where}: not linted: its daemon wasn't seeded (tools/dev/armada-lint seed, exit {seeded.returncode})"] + [f"    {l[:300]}" for l in said]
+                return 1, 0, [f"{app}{where}: not linted: its daemon wasn't seeded (tools/dev/armada-lint seed, exit {seeded.returncode})"] + [f"    {l[:300]}" for l in said], 0
         sh("run", name, f"HOME={home}", f"PULSE_SERVER=unix:{pulse}", "OLO_NO_FINGERPRINT=1", "OLO_ACTIVITY_HELPER=off", "OLO_DOCTOR_HELPER=off", *[f"{k}={v}" for k, v in env.items()], *argv)
         exe = argv[0]
         pid = None
@@ -889,9 +901,14 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
                 said = []
             lines.append(f"{app}{where}: no window came up ({'running: ' + ', '.join(map(str, alive)) if alive else 'not running'})")
             lines += [f"    {l[:200]}" for l in said]
-            return 1, 0, lines
-        # Each finding once, with the looks it came up in.
+            return 1, 0, lines, 0
+        # Each finding once, with the looks it came up in; and each tab
+        # not looked at, with why and in which looks.
         seen = {}
+        unseen = {}
+        def missed(window, found, at):
+            for tab, why in found:
+                unseen.setdefault((window, tab, why), []).append(at)
         theme_ids = [None]
         if all_themes:
             theme_ids = [item["id"] for item in ipc(name, {"type": "looks"})["themes"]]
@@ -900,7 +917,8 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
                 set_look(name, theme, scale, look)
                 looks = [(None, drawn(pid, layers, scale, theme != "light", server=server))]
                 for w in windows_of(name, pid):
-                    each_tab(name, pid, w["title"], lambda tab: looks.append((tab, drawn(pid, layers, scale, theme != "light", server=server))))
+                    found = each_tab(name, pid, w["title"], lambda tab: looks.append((tab, drawn(pid, layers, scale, theme != "light", server=server))))
+                    missed(w["title"], found, f"{look + ' ' if look else ''}{theme} {scale:g}×")
                 for tab, found in looks:
                     if found is None:
                         raise RuntimeError(f"{look or 'default'} {theme} {scale:g}×: no review returned")
@@ -949,19 +967,24 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
                         shot(tab, wait_change=True)
                         if not keys_in_terminal(pid, title):
                             escape(name)
-                    each_tab(name, pid, w["title"], look)
+                    missed(w["title"], each_tab(name, pid, w["title"], look), layout)
                     for tab, found in looks:
                         for window, f in found or []:
                             key = (f["level"], window, tab, f["kind"], f["text"])
                             seen.setdefault(key, []).append(f"{layout}")
         app_errors = [k for k in seen if k[0].lower() == "error"]
         app_reviews = [k for k in seen if k[0].lower() != "error"]
+        not_looked = len({(window, tab) for window, tab, _ in unseen})
         lines.append(f"{app}{where}: {len(app_errors)} errors" + (f", {len(app_reviews)} to look at" if show_review else "")
+                     + (f", {not_looked} tabs not looked at" if not_looked else "")
                      + (f" (tiled in each layout: {', '.join(tiled_windows) or 'none, as its windows float'})" if tiles and not layers else ""))
         for key in app_errors + (app_reviews if show_review else []):
             level, window, tab, kind, text = key
             lines.append(f"  - {level.lower()} {kind} in {window}{' ▸ ' + tab if tab else ''}: {text} ({', '.join(seen[key])})")
-        return len(app_errors), len(app_reviews), lines
+        why_said = {"covered": "another window over it", "not reached": "clicked twice, another tab still shown", "not chosen again": "its own tab, not chosen again after the others: the next looks were of another"}
+        for (window, tab, why), at in unseen.items():
+            lines.append(f"  - not looked at: {window} ▸ {tab}: {why_said[why]} ({', '.join(at)})")
+        return len(app_errors), len(app_reviews), lines, not_looked
     except Exception as x:
         # (What it left is kept, and said: the session is gone after this.)
         x.add_note(f"what its session left is kept in {keep_failed(name, home)}")
@@ -1192,11 +1215,17 @@ def main():
     # (Never an entry the tree hasn't built: its "clean" could be a program from the PATH,
     # kept from before the lint refused one.)
     fresh = [(s, run) for s, run in jobs_all if cache.get(keys[(s[0], run)], {}).get("sig") == sigs[(s[0], run)] and cache[keys[(s[0], run)]].get("errors") == 0 and not unbuilt(s)]
+    # (Tabs it didn't look at, said again: an entry kept for being clean
+    # was clean only where it looked.)
+    unlooked = 0
     for s, run in fresh:
-        print(f"{s[0]}{where(run)}: 0 errors (unchanged since it was clean)", flush=True)
+        n = cache[keys[(s[0], run)]].get("not_looked", 0)
+        unlooked += n
+        print(f"{s[0]}{where(run)}: 0 errors" + (f", {n} tabs not looked at" if n else "") + " (unchanged since it was clean)", flush=True)
+    not_looked_said = lambda: f", {unlooked} tabs not looked at (each named above)" if unlooked else ""
     todo = [j for j in jobs_all if j not in fresh]
     if not todo:
-        print("ui-lint: 0 errors (every app unchanged since it was clean)")
+        print(f"ui-lint: 0 errors{not_looked_said()} (every app unchanged since it was clean)")
         return 0
     # (What the tree hasn't built: an error each, said at once, nothing started for it.)
     unbuilt_jobs = [(s, run) for s, run in todo if unbuilt(s)]
@@ -1242,8 +1271,9 @@ def main():
                        for slot, (spec, run) in enumerate(todo)}
             for done in concurrent.futures.as_completed(futures):
                 spec, run = futures[done]
+                n = 0
                 try:
-                    e, r, lines = done.result()
+                    e, r, lines, n = done.result()
                 except Exception as x:
                     # (Where in the lint, and what the session left: "the
                     # lint failed: [Errno 2]" told nobody anything.)
@@ -1253,13 +1283,14 @@ def main():
                 with lock:
                     errors += e
                     reviews += r
+                    unlooked += n
                     for line in lines:
                         print(line, flush=True)
-                    save_cache({keys[(spec[0], run)]: {"sig": sigs[(spec[0], run)], "errors": e}})
+                    save_cache({keys[(spec[0], run)]: {"sig": sigs[(spec[0], run)], "errors": e, "not_looked": n}})
     finally:
         if not keep:
             subprocess.run(["rm", "-rf", work])
-    print(f"ui-lint: {errors} errors" + (f", {reviews} to look at" if show_review else ""))
+    print(f"ui-lint: {errors} errors" + (f", {reviews} to look at" if show_review else "") + not_looked_said())
     return 1 if errors else 0
 
 

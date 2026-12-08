@@ -744,6 +744,13 @@ impl ArmadaEngine {
                 files.insert(id.to_owned(), d);
             }
         }
+        // (A turn's end told again (`corrects`) is no news to an app that had heard of the one
+        // it tells again: one turn's end, one note. Its row has the later's words, and the
+        // earlier's marks, `Db::write_event`.)
+        let told_before = |r: &&Row| {
+            matches!(r.of, Of::Waiting) && events.get(&r.seq).and_then(|e| e.payload.get("corrects")?.as_u64()).is_some_and(|c| asked.news_after.is_some_and(|after| c <= after))
+        };
+        let news: Vec<&Row> = news.into_iter().filter(|r| !told_before(r)).collect();
         let cut_off = agents.keys().filter(|h| self.endpoints.get(tree, h).is_some_and(|ep| ep.cut_off().is_some())).cloned().collect();
         // (Who answered what the page's Wants You items asked, where a person did: the newest
         // People event about each, read by its own index.)
@@ -1393,6 +1400,56 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// A turn's end told again with its words (`corrects`: its record wrote them after its
+    /// screen showed it at rest) is that turn's end to a person: its row has the later's
+    /// words and stays as each person marked the earlier, seen or archived; a mark put on the
+    /// earlier once the later has come (by an app that listed the earlier) is on the later
+    /// too; and the later is no news to an app that had heard of the earlier. (Before: the
+    /// later was the agent's newest turn's end, unmarked: what a person had seen was new
+    /// again, and noted again.)
+    #[test]
+    fn a_turns_end_told_again_stays_as_a_person_marked_it() {
+        let (eng, _dir) = test_engine();
+        site(&eng);
+        let mut lead = eng.db.get_agent("site", "lead").unwrap();
+        (lead.state, lead.wait_state) = (AgentState::Idle, WaitState::WaitingForLead);
+        eng.db.save_agent(&mut lead).unwrap();
+        let (ana, ben) = (person("ana"), person("ben"));
+        let mark = |seq: u64, seen: Option<bool>, archived: Option<bool>| ask(&eng, &ben, Request::ActivityMark { tree_id: "site".into(), seqs: vec![seq], seen, archived }).unwrap();
+        let ended = || event(&eng, "lead", EventKind::AgentIdle, "lead -> idle", serde_json::to_value(AgentState::Idle).unwrap());
+        // (Told again as the daemon tells it: the agent's state, and the turn's end it corrects.)
+        let again = |words: &str| {
+            let mut lead = eng.db.get_agent("site", "lead").unwrap();
+            lead.last_message = Some(words.into());
+            eng.db.save_agent(&mut lead).unwrap();
+            event(&eng, "lead", EventKind::AgentIdle, "lead -> idle (final turn text)", eng.correcting(&lead))
+        };
+        let rows = |who: &CallerContext, archived: bool| list(&eng, who, &[ActivityKind::Agent], archived).items.iter().map(|i| (i.seq, i.line.clone(), i.seen, i.archived)).collect::<Vec<_>>();
+        let news = |after: u64| match ask(&eng, &ben, Request::ActivityList { tree_id: "site".into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: Some(after) }) {
+            Ok(ResponseData::Activity(page)) => page.news.iter().map(|i| i.seq).collect::<Vec<_>>(),
+            other => panic!("no page: {other:?}"),
+        };
+
+        let first = ended();
+        mark(first, Some(true), None);
+        let second = again("Done: the site is up.");
+        let line = "lead is waiting for you: Done: the site is up.".to_owned();
+        assert_eq!(rows(&ben, false), vec![(second, line.clone(), true, false)], "seen, told again");
+        assert_eq!(rows(&ana, false), vec![(second, line, false, false)], "another person's marks are theirs");
+        mark(second, None, Some(true));
+        let third = again("Done: the site is up, and its docs.");
+        assert_eq!(rows(&ben, true), vec![(third, "lead is waiting for you: Done: the site is up, and its docs.".into(), true, true)], "archived, told again");
+        assert!(rows(&ben, false).is_empty());
+
+        // (A turn after: told again before an app that listed its end marks it.)
+        let fourth = ended();
+        let fifth = again("Ready for review.");
+        assert_eq!(news(fourth), Vec::<u64>::new(), "an app that heard of its end isn't told it again");
+        assert_eq!(news(fourth - 1), vec![fifth], "one that hadn't is told it once");
+        mark(fourth, Some(true), None);
+        assert_eq!(rows(&ben, false), vec![(fifth, "lead is waiting for you: Ready for review.".into(), true, false)], "its earlier marked after it came");
+    }
+
     /// An agent that isn't the lead lists what it and the agents below it did, never a
     /// sibling's; the lead lists the tree's.
     #[test]
@@ -1536,6 +1593,11 @@ mod tests {
         let (eng, dir) = test_engine();
         site(&eng);
         pin(&eng, "build");
+        // (The writer said to be there, and none started: nothing but the next change can
+        // write what is counted. One started woke for the push held after the first change,
+        // a second on, and under load wrote the counted changes itself after the minute was
+        // turned back below and before the next change: "2 times", where 4.)
+        eng.pin_changes.writer.store(true, std::sync::atomic::Ordering::SeqCst);
         let b1 = agent_caller(&eng, "site", "b-1");
         let change = |n: u64| ask(&eng, &b1, Request::PinData { tree_id: "site".into(), name: "build".into(), data: serde_json::json!({ "n": n }), merge: false }).unwrap();
         for n in 1..=3 {

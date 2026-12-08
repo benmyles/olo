@@ -8041,7 +8041,13 @@ of its own (`--tab`, as "Armada's Activity" is Olo Agent Armada's in a
 vertical third). Before, the last tab clicked stayed in front, and
 which page a folded layout showed was an accident of the clicks before
 it. A tab with another window over it (a dialog over its parent's
-tabs) isn't clicked, as the click would be the dialog's.
+tabs) isn't clicked, as the click would be the dialog's. What it didn't
+look at is said: the entry's line counts the tabs ("0 errors, 6 tabs
+not looked at"), a line under it names each with why (another window
+over it; clicked twice and another still shown; its own tab not chosen
+again after the others) and in which looks, and the run's last line
+adds them up, a clean entry's kept with it: a page never looked at
+doesn't read as "0 errors".
 
 A list's Choose links go over its row where they don't fit beside its
 button (`chosen::bar_within`); Doctor's summary wraps in a narrow
@@ -39155,6 +39161,17 @@ and what each person did (People, ARMADA-HOST-7 part 2: below).
   and how the host knew them (`BoardEntry.updated_by_person`,
   `updated_by_known`: none for an entry not changed since), and its
   card says so: "b-api · Sam · 14:02", with Sam's mark.
+- **A turn's end told again is that turn's end.** Words its record
+  wrote after the screen showed the turn at rest are told again as an
+  `AgentIdle` that `corrects` the first (as `oa wait` says, below). Its
+  row has the later's words and each person's marks of the earlier,
+  seen and archived, copied as it is written (`Db::write_event`); a
+  mark put on the earlier after the later came (an app that listed the
+  earlier) is put on the later too (`mark_activity`: the agent's next
+  turn's end after each marked, one statement); and it is no news to
+  an app that had heard of the earlier (`ActivityPage.news`): one
+  turn's end, one note. Before, the later was the agent's newest turn's
+  end, unmarked: what a person had seen was new again, and noted again.
 - **Who sees what:** a person and the lead, the whole tree; another
   agent, what it and the agents below it did (`is_below`).
 - **A pin's changes, at most one event a minute**
