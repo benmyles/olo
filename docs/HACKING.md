@@ -38186,6 +38186,63 @@ first, and from its screen where it says nothing:
   `fresh_unconfirmed` until its transcript is found or its hooks name
   it; the next start of one still so, with no transcript, starts
   afresh instead of resuming a conversation that never was.
+- **A conversation is an agent's by its run, never by being the newest
+  (ARMADA-HOST-17, `crates/armada-core/src/conversations.rs`).** An
+  account's agents, and its person's own sessions, keep their
+  conversations in the same folders, and the newest there was another's:
+  an Antigravity agent opens the conversation before its own to write as
+  it starts, and was recorded with it (2026-12-08). Claude Code is told
+  its id (`--session-id`). Codex and Antigravity are told nothing, so a
+  look takes theirs only when one alone was made since the run started
+  (its birth, not its last change), its own record names the agent's
+  folder, and a process of the agent's own holds it: Antigravity's
+  conversation lock (`presence/ID.lock`), Codex's rollout, which it
+  writes to the end (in the agent's own `CODEX_HOME` where its manifest
+  gives one). Antigravity's database being open proves nothing: it opens
+  another's. A Codex thread under a session (its `session_id` not its
+  `id`) isn't the run's. It is looked for at every look in the run's
+  first 30 s (Codex and Antigravity make one at its first prompt,
+  mostly the brief given as the run starts) and at
+  each turn's end after, never between: an agent standing unprompted
+  costs nothing, and of Codex's rollouts only the day folders written
+  since the run began are listed. Where that doesn't single one out
+  (none, or several), none is recorded: said once, at the end of the
+  first turn asked of it ("isn't recorded yet: …"), still looked for at
+  each turn's end, and said again when it is found ("is recorded now").
+  Known, never guessed. A run taken up from an earlier daemon keeps its
+  start: read from its process (`/proc/PID/stat`, on the boot's clock,
+  which counts a sleep). Where nothing can be known (no start, a file
+  system that gives no time of making) the notice says which. Pi's
+  sessions aren't read (no host it was tried on has Pi): nothing of a Pi
+  agent's is recorded, said at its first turn's end.
+- **Nothing read of a harness is changed by the reading.** Antigravity's
+  databases are read from copies, with their `-wal`, in the daemon's
+  own `reads` folder (read where they were, a database got a `-wal` and
+  a `-shm` beside it, and an open to write moved the very time a
+  conversation was chosen by); every file is opened without moving its
+  access time (a folder listed has its access time moved, by any
+  reader). The copies are the daemon's alone (`reads` 0700, each copy
+  0600, as Antigravity keeps its own); one a daemon ending mid-read left
+  goes at the next read, once a minute old. A crashed Antigravity's
+  conversation, its pages in its `-wal` alone, is read whole from the
+  copy.
+- **A resume is of the agent's own conversation.** Before a start
+  resumes one, its harness's record is read: one that names other
+  folders, never the agent's own (another agent's, or this one's before
+  its folder was changed), is not resumed and is forgotten, said in the
+  tree's events and the audit (`resume_refused`) with its id, its record
+  and every folder it names; the agent starts afresh. The agent's own
+  folder counts wherever it stands among those named: Antigravity's
+  record of an agent started with `--add-dir` names the added folder
+  first. **A folder changed under an agent ends its
+  resume**: its conversation names the folder it was in. Claude Code's
+  is its folder's by where Claude Code keeps it, under the folder's own
+  project, whatever its lines say: each line's `cwd` follows the shell,
+  and a file begun while the shell stood elsewhere (after `/clear`, or
+  the new file a conversation carried on is given) names that folder
+  first. Found under another project alone, it is that one's. One whose
+  record can't be checked (none here, unreadable, Pi's) is resumed as
+  recorded, and that is said.
 
 ### Messages by the harness's own roads (ARMADA-HOST-1 D, 2026-12-08)
 
@@ -38476,7 +38533,15 @@ isn't done until it has run against the real one:
   moved out of HOME into `RUN/home-leftovers/`: one of the run's own,
   a write in its trace made since its start (`RUN/started`). Older
   copies in the account's HOME are the account's: named in a line,
-  left where they are, never failed.
+  left where they are, never failed. Another conversation a harness
+  opens as it starts (Antigravity opens the account's latest) passes,
+  named, where it is as it was, or where every process the trace has
+  changing it worked in the run's cases' folders: Antigravity folds
+  what an earlier conversation left in its `-wal` into it as it stops. Judged by who changed it, never by its
+  path: one change by a process working anywhere else (the daemon works
+  in `/`), or by one whose folder the trace doesn't say, fails.
+  `tools/dev/armada-live self-test` gives the judge traces made for it
+  and checks all three.
 - **Cheap**: the smallest model, a prompt of a line, a deadline on
   every wait; each case says what it spent, from the harness's record.
 - **Folders**: a case's are in `~/.cache/olo-armada-live/RUN/CASE/work`,
@@ -38487,7 +38552,12 @@ isn't done until it has run against the real one:
   trust is a person's. Never under `/var/tmp`: something of another
   account's, or root's, makes an empty `/var/tmp/.git` and takes it
   away every few seconds (2026-12-08), and a Claude Code starting in
-  that moment asks to trust all of `/var/tmp`. Removed at the end.
+  that moment asks to trust all of `/var/tmp`. Removed at the end. The
+  agents a case starts share its one folder, and its Codexes one home
+  and one mock server, as a person's agents share a repository and
+  `~/.codex`: `own-conversation` is that case (two of each harness,
+  started together; the first asked and working while the second's
+  looks see its new conversation; each must be recorded with its own).
 - **Its tracer's end**: strace's `--seccomp-bpf` kills what it traces
   when strace ends (`PTRACE_O_EXITKILL`), and strace 7.3 ends of a race
   an agent's stop meets about one stop in twenty (AGENT-NOTES, "Whose

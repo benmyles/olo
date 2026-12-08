@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use olo_armada_proto::{AgentManifest, AgentState, AllowRule, ApprovalBox, ApprovalChoice, CliKind, Effort, QuestionBox, SessionLineage, UsageStats, new_id, now_ms};
 use rusqlite::Connection;
 
+use crate::conversations::Store;
+
 /// Snapshot of a harness conversation inspected directly from its on-disk store.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ConversationProbe {
@@ -140,8 +142,10 @@ pub fn claude_project_key(cwd: &str) -> String {
     cwd.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
 }
 
-/// Inspect a harness's real on-disk store for `conversation_id` under `home`.
-pub fn probe_conversation(cli: CliKind, home: &Path, cwd: &str, conversation_id: &str) -> ConversationProbe {
+/// Inspect a harness's real on-disk store for `conversation_id`, where the agent's harness
+/// keeps it (`store`: Codex's in its own `CODEX_HOME` where the agent has one).
+pub fn probe_conversation(cli: CliKind, store: &Store, cwd: &str, conversation_id: &str) -> ConversationProbe {
+    let home = store.home.as_path();
     let mut probe = ConversationProbe { conversation_id: conversation_id.to_owned(), ..Default::default() };
     match cli {
         CliKind::Claude => {
@@ -155,8 +159,7 @@ pub fn probe_conversation(cli: CliKind, home: &Path, cwd: &str, conversation_id:
             }
         }
         CliKind::Codex => {
-            let root = home.join(".codex/sessions");
-            if let Some(p) = find_file_containing(&root, conversation_id, "jsonl") {
+            if let Some(p) = find_file_containing(&store.codex_sessions(), conversation_id, "jsonl") {
                 probe.found = true;
                 probe.mtime_ms = file_mtime_ms(&p);
                 probe.step_count = count_lines(&p);
@@ -164,12 +167,12 @@ pub fn probe_conversation(cli: CliKind, home: &Path, cwd: &str, conversation_id:
             }
         }
         CliKind::Antigravity => {
-            let db_path = home.join(".gemini/antigravity-cli/conversations").join(format!("{conversation_id}.db"));
-            let log_path = home.join(".gemini/antigravity-cli/brain").join(conversation_id).join(".system_generated/logs/transcript.jsonl");
+            let db_path = store.agy_db(conversation_id);
+            let log_path = store.agy_log(conversation_id);
             if db_path.is_file() {
                 probe.found = true;
                 probe.mtime_ms = file_mtime_ms(&db_path).max(file_mtime_ms(&log_path));
-                probe.step_count = if log_path.is_file() { count_lines(&log_path) } else { sqlite_step_count(&db_path).unwrap_or(1) };
+                probe.step_count = if log_path.is_file() { count_lines(&log_path) } else { crate::conversations::agy_steps(&db_path, &store.scratch).unwrap_or(1) };
                 probe.transcript_path = Some(if log_path.is_file() { log_path } else { db_path });
             } else if log_path.is_file() {
                 probe.found = true;
@@ -205,10 +208,11 @@ pub fn probe_conversation(cli: CliKind, home: &Path, cwd: &str, conversation_id:
 /// Stage 1 of two-stage verified resume: check that the harness actually loaded the
 /// recorded conversation (either screen/banner confirms it or the store file exists
 /// and no newer unintended conversation replaced it).
-pub fn verify_resume_stage1_loaded(cli: CliKind, home: &Path, cwd: &str, expected_id: &str, screen_text: &str) -> Result<ConversationProbe, String> {
-    let probe = probe_conversation(cli, home, cwd, expected_id);
+pub fn verify_resume_stage1_loaded(cli: CliKind, store: &Store, cwd: &str, expected_id: &str, screen_text: &str) -> Result<ConversationProbe, String> {
+    let probe = probe_conversation(cli, store, cwd, expected_id);
     if !probe.found && cli != CliKind::Command {
-        return Err(format!("recorded conversation `{expected_id}` not found in {} store under {}", cli.as_str(), home.display()));
+        let under = if cli == CliKind::Codex { &store.codex } else { &store.home };
+        return Err(format!("recorded conversation `{expected_id}` not found in {} store under {}", cli.as_str(), under.display()));
     }
     // Antigravity/Claude startup banners that explicitly signal a brand-new empty conversation.
     let lower = screen_text.to_ascii_lowercase();
@@ -221,13 +225,13 @@ pub fn verify_resume_stage1_loaded(cli: CliKind, home: &Path, cwd: &str, expecte
 /// Stage 2 of two-stage verified resume: prove after the first prompt/turn that
 /// (a) the live session still holds `expected_id`, AND (b) its step count strictly grew.
 #[allow(clippy::result_large_err)]
-pub fn verify_resume_stage2_progressed(cli: CliKind, home: &Path, cwd: &str, expected_id: &str, before_steps: u64, observed_live_id: Option<&str>) -> Result<ConversationProbe, AgentState> {
+pub fn verify_resume_stage2_progressed(cli: CliKind, store: &Store, cwd: &str, expected_id: &str, before_steps: u64, observed_live_id: Option<&str>) -> Result<ConversationProbe, AgentState> {
     if let Some(live) = observed_live_id
         && live != expected_id
     {
         return Err(AgentState::ResumeMismatch { expected: expected_id.to_owned(), actual: live.to_owned() });
     }
-    let after = probe_conversation(cli, home, cwd, expected_id);
+    let after = probe_conversation(cli, store, cwd, expected_id);
     if !after.found {
         return Err(AgentState::ResumeMismatch { expected: expected_id.to_owned(), actual: "missing_after_turn".into() });
     }
@@ -238,8 +242,8 @@ pub fn verify_resume_stage2_progressed(cli: CliKind, home: &Path, cwd: &str, exp
 }
 
 /// Backup a harness conversation's on-disk files into `backup_dir` before resuming.
-pub fn backup_conversation(cli: CliKind, home: &Path, cwd: &str, conversation_id: &str, backup_dir: &Path) -> std::io::Result<Option<PathBuf>> {
-    let probe = probe_conversation(cli, home, cwd, conversation_id);
+pub fn backup_conversation(cli: CliKind, store: &Store, cwd: &str, conversation_id: &str, backup_dir: &Path) -> std::io::Result<Option<PathBuf>> {
+    let probe = probe_conversation(cli, store, cwd, conversation_id);
     let Some(src) = probe.transcript_path else { return Ok(None) };
     fs::create_dir_all(backup_dir)?;
     let dst = backup_dir.join(format!("{}-{}-{}.bak", cli.as_str(), conversation_id, now_ms()));
@@ -250,7 +254,7 @@ pub fn backup_conversation(cli: CliKind, home: &Path, cwd: &str, conversation_id
 /// Migrate a conversation from `source_home` (e.g. `/home/sam`) into `target_home`
 /// (e.g. `/home/olo-agent-armada`), rewriting home/project paths cleanly so
 /// two-stage verified resume succeeds in the new home.
-pub fn import_session(cli: CliKind, source_home: &Path, target_home: &Path, conversation_id: &str, source_cwd: &str, target_cwd: &str) -> Result<SessionLineage, String> {
+pub fn import_session(cli: CliKind, source_home: &Path, target_home: &Path, conversation_id: &str, source_cwd: &str, target_cwd: &str, scratch: &Path) -> Result<SessionLineage, String> {
     let src_home_s = source_home.to_string_lossy().to_string();
     let dst_home_s = target_home.to_string_lossy().to_string();
 
@@ -305,14 +309,15 @@ pub fn import_session(cli: CliKind, source_home: &Path, target_home: &Path, conv
             let dst_dir = target_home.join(".gemini/antigravity-cli/conversations");
             fs::create_dir_all(&dst_dir).map_err(|e| e.to_string())?;
             let dst_db = dst_dir.join(format!("{conversation_id}.db"));
-            // Copy clean SQLite backup snapshot so WAL pages are included cleanly.
-            let src_conn = Connection::open(&src_db).map_err(|e| e.to_string())?;
-            let mut dst_conn = Connection::open(&dst_db).map_err(|e| e.to_string())?;
-            let backup = rusqlite::backup::Backup::new(&src_conn, &mut dst_conn).map_err(|e| e.to_string())?;
-            backup.run_to_completion(100, std::time::Duration::from_millis(5), None).map_err(|e| e.to_string())?;
+            // Copy clean SQLite backup snapshot so WAL pages are included cleanly. (Of a copy
+            // of the person's: nothing of theirs is written, `read_agy_db`.)
+            crate::conversations::read_agy_db(&src_db, scratch, |src_conn| {
+                let mut dst_conn = Connection::open(&dst_db)?;
+                rusqlite::backup::Backup::new(src_conn, &mut dst_conn)?.run_to_completion(100, std::time::Duration::from_millis(5), None)
+            })?;
             // Also copy brain transcript log if present.
             let src_log = source_home.join(".gemini/antigravity-cli/brain").join(conversation_id).join(".system_generated/logs/transcript.jsonl");
-            let mut steps = sqlite_step_count(&dst_db).unwrap_or(1);
+            let mut steps = crate::conversations::agy_steps(&dst_db, scratch).unwrap_or(1);
             if src_log.is_file() {
                 let dst_log = target_home.join(".gemini/antigravity-cli/brain").join(conversation_id).join(".system_generated/logs/transcript.jsonl");
                 if let Some(p) = dst_log.parent() {
@@ -356,77 +361,6 @@ pub fn import_session(cli: CliKind, source_home: &Path, target_home: &Path, conv
         }
         CliKind::Command => Err("session import not applicable to plain command".into()),
     }
-}
-
-/// Discover the newest conversation created on disk by `cli` after `since_ms`
-/// so daemon-started Codex/Antigravity/Pi/Claude sessions automatically record
-/// their real harness conversation ID for future verified resumes.
-pub fn discover_latest_conversation(cli: CliKind, home: &Path, cwd: &str, since_ms: i64) -> Option<ConversationProbe> {
-    let mut best: Option<(i64, PathBuf, String)> = None;
-    let mut consider = |p: PathBuf, id: String| {
-        let mtime = file_mtime_ms(&p);
-        if mtime >= since_ms && best.as_ref().is_none_or(|(bm, _, _)| mtime > *bm) {
-            best = Some((mtime, p, id));
-        }
-    };
-    match cli {
-        CliKind::Claude => {
-            let dir = home.join(".claude/projects").join(claude_project_key(cwd));
-            if let Ok(rd) = fs::read_dir(&dir) {
-                for e in rd.flatten() {
-                    let p = e.path();
-                    if p.extension().and_then(|s| s.to_str()) == Some("jsonl")
-                        && let Some(stem) = p.file_stem().and_then(|s| s.to_str())
-                    {
-                        consider(p.clone(), stem.to_owned());
-                    }
-                }
-            }
-        }
-        CliKind::Codex => {
-            let root = home.join(".codex/sessions");
-            for p in collect_files_with_ext(&root, "jsonl") {
-                if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
-                    // Codex filenames often end in `-<uuid>.jsonl` or equal `<uuid>.jsonl`.
-                    let id = extract_uuid_tail(stem).unwrap_or_else(|| stem.to_owned());
-                    consider(p, id);
-                }
-            }
-        }
-        CliKind::Antigravity => {
-            let dir = home.join(".gemini/antigravity-cli/conversations");
-            if let Ok(rd) = fs::read_dir(&dir) {
-                for e in rd.flatten() {
-                    let p = e.path();
-                    if p.extension().and_then(|s| s.to_str()) == Some("db")
-                        && let Some(stem) = p.file_stem().and_then(|s| s.to_str())
-                    {
-                        consider(p.clone(), stem.to_owned());
-                    }
-                }
-            }
-        }
-        CliKind::Pi => {
-            let candidates = [
-                std::env::var_os("PI_CODING_AGENT_SESSION_DIR").map(PathBuf::from),
-                std::env::var_os("PI_CODING_AGENT_DIR").map(|d| PathBuf::from(d).join("sessions")),
-                Some(home.join(".pi/agent/sessions")),
-                Some(home.join(".pi/sessions")),
-            ];
-            for root in candidates.into_iter().flatten() {
-                for p in collect_files_with_ext(&root, "jsonl") {
-                    if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
-                        let id = extract_uuid_tail(stem).unwrap_or_else(|| stem.to_owned());
-                        consider(p, id);
-                    }
-                }
-            }
-        }
-        CliKind::Command => return None,
-    }
-    let (mtime_ms, p, id) = best?;
-    let step_count = if p.extension().and_then(|s| s.to_str()) == Some("db") { sqlite_step_count(&p).unwrap_or(1) } else { count_lines(&p) };
-    Some(ConversationProbe { found: true, conversation_id: id, transcript_path: Some(p), step_count, mtime_ms })
 }
 
 /// Extracted assistant text along with whether the transcript marks the turn
@@ -1286,21 +1220,11 @@ fn file_mtime_ms(p: &Path) -> i64 {
     fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
-fn sqlite_step_count(db_path: &Path) -> Option<u64> {
-    let conn = Connection::open(db_path).ok()?;
-    for table in ["steps", "messages", "events", "turns"] {
-        if let Ok(n) = conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get::<_, i64>(0)) {
-            return Some(n.max(0) as u64);
-        }
-    }
-    Some(1)
-}
-
-fn find_file_containing(root: &Path, needle: &str, ext: &str) -> Option<PathBuf> {
+pub(crate) fn find_file_containing(root: &Path, needle: &str, ext: &str) -> Option<PathBuf> {
     collect_files_with_ext(root, ext).into_iter().find(|p| p.file_name().and_then(|s| s.to_str()).is_some_and(|n| n.contains(needle)))
 }
 
-fn collect_files_with_ext(root: &Path, ext: &str) -> Vec<PathBuf> {
+pub(crate) fn collect_files_with_ext(root: &Path, ext: &str) -> Vec<PathBuf> {
     let mut out = Vec::new();
     if !root.is_dir() {
         return out;
@@ -1318,18 +1242,6 @@ fn collect_files_with_ext(root: &Path, ext: &str) -> Vec<PathBuf> {
         }
     }
     out
-}
-
-fn extract_uuid_tail(stem: &str) -> Option<String> {
-    // Match trailing 36-char UUID (8-4-4-4-12) if present.
-    if stem.len() >= 36 {
-        let tail = &stem[stem.len() - 36..];
-        let parts: Vec<&str> = tail.split('-').collect();
-        if parts.len() == 5 && [8, 4, 4, 4, 12].iter().zip(parts.iter()).all(|(&len, p)| p.len() == len && p.chars().all(|c| c.is_ascii_hexdigit())) {
-            return Some(tail.to_owned());
-        }
-    }
-    None
 }
 
 #[cfg(test)]
@@ -1378,15 +1290,16 @@ mod tests {
         let src_file = src_dir.join(format!("{conv_id}.jsonl"));
         fs::write(&src_file, format!("{{\"cwd\":\"{src_cwd}\",\"step\":1}}\n{{\"cwd\":\"{src_cwd}\",\"step\":2}}\n")).unwrap();
 
-        let lin = import_session(CliKind::Claude, &src_home, &dst_home, conv_id, src_cwd, dst_cwd).unwrap();
+        let lin = import_session(CliKind::Claude, &src_home, &dst_home, conv_id, src_cwd, dst_cwd, &base.join("reads")).unwrap();
         assert_eq!(lin.step_count, 2);
 
         // Stage 1 passes when conversation exists under target home.
-        let p1 = verify_resume_stage1_loaded(CliKind::Claude, &dst_home, dst_cwd, conv_id, "Ready").unwrap();
+        let dst = Store::of(&dst_home, dst_cwd, &Default::default(), &base.join("reads"));
+        let p1 = verify_resume_stage1_loaded(CliKind::Claude, &dst, dst_cwd, conv_id, "Ready").unwrap();
         assert_eq!(p1.step_count, 2);
 
         // Stage 2 MUST FAIL if step count did not increment after turn 1!
-        let err = verify_resume_stage2_progressed(CliKind::Claude, &dst_home, dst_cwd, conv_id, 2, Some(conv_id));
+        let err = verify_resume_stage2_progressed(CliKind::Claude, &dst, dst_cwd, conv_id, 2, Some(conv_id));
         assert!(matches!(err, Err(AgentState::ResumeMismatch { .. })));
 
         // Append step 3 -> Stage 2 now succeeds!
@@ -1395,7 +1308,7 @@ mod tests {
         assert!(content.contains(dst_cwd));
         content.push_str("{\"step\":3}\n");
         fs::write(&dst_file, content).unwrap();
-        let p2 = verify_resume_stage2_progressed(CliKind::Claude, &dst_home, dst_cwd, conv_id, 2, Some(conv_id)).unwrap();
+        let p2 = verify_resume_stage2_progressed(CliKind::Claude, &dst, dst_cwd, conv_id, 2, Some(conv_id)).unwrap();
         assert_eq!(p2.step_count, 3);
 
         // First-class Pi harness: spawn flags, thinking/compact verbs, session import & state detection.
@@ -1415,7 +1328,7 @@ mod tests {
         let pi_src = src_home.join(".pi/agent/sessions");
         fs::create_dir_all(&pi_src).unwrap();
         fs::write(pi_src.join("2026-12-03_pi-sess-42.jsonl"), format!("{{\"cwd\":\"{src_cwd}\"}}\n{{\"step\":2}}\n")).unwrap();
-        let pi_lin = import_session(CliKind::Pi, &src_home, &dst_home, "pi-sess-42", src_cwd, dst_cwd).unwrap();
+        let pi_lin = import_session(CliKind::Pi, &src_home, &dst_home, "pi-sess-42", src_cwd, dst_cwd, &base.join("reads")).unwrap();
         assert_eq!(pi_lin.step_count, 2);
 
         // A blank model is none: no harness is given `--model ""` (a manifest kept from

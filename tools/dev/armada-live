@@ -14,6 +14,8 @@ they should be tested live with claude/codex/agy".
                                                      (a kept run looked at, an agent added)
   tools/dev/armada-live env RUN                      its environment, for a client of its
                                                      own (the app in a test desktop)
+  tools/dev/armada-live self-test                    its judge of the account's HOME, given
+                                                     traces made for it (no daemon, no harness)
 
   run's options: --bin DIR   olo-armadad and oa already built there (no build)
                  --no-slot   build without the host's `build` slot
@@ -70,6 +72,12 @@ the run's outlives its tracer, so its HOME is judged whole, from every trace.
 A case is a function below with one assertion, about what the agent, a lead or a person
 would see. Each bundle that touches a harness adds its own (docs/HACKING.md, "Tested for
 real").
+
+Known:
+- Antigravity's cases say "0 tokens", which isn't what they spent: its transcript
+  (brain/ID/.system_generated/logs/transcript.jsonl) keeps each turn's counts at the
+  entry's top (`input_tokens`, `cache_read_tokens`, `output_tokens`), and `Case.keep`
+  reads Claude Code's `message.usage` alone.
 """
 
 import argparse
@@ -154,7 +162,11 @@ OWN_STATE = {
     # helper `agentapi`, its prompt history, its summaries and its settings again, each
     # through a temporary file beside it; it refreshes its sign-in's scope in
     # ~/.config/antigravity; and its updater tries whether ~/.local/bin, where it is
-    # installed, can be written, with a file it removes.)
+    # installed, can be written, with a file it removes. When it looks for a new version, its
+    # updater keeps the time it looked and what it found, through a lock and a temporary
+    # file: seen in the lead's run 1208-112124, the day it updated itself to 1.5.26, its own
+    # process opening each. Named by these paths alone: anything else written under
+    # ~/.gemini/antigravity-cli, the daemon's above all, still fails.)
     "agy": [
         r"\.gemini/antigravity-cli/(builtin|cache|implicit|log|crashes)/.+",
         r"\.gemini/antigravity-cli/bin/agentapi",
@@ -162,12 +174,18 @@ OWN_STATE = {
         r"\.gemini/antigravity-cli/(jetbox_summaries_proto\.pb|settings\.json)(\.[0-9a-f-]+\.tmp)?",
         r"\.config/antigravity/\.?credential-user-scope(-\d+)?",
         r"\.local/bin/\.update_test\d+",
+        r"\.gemini/antigravity-cli/last_check\.timestamp",
+        r"\.gemini/antigravity-cli/updater/(update\.lock|update_status\.json|update_status_\d+\.tmp)",
     ],
 }
 # Another session's database a harness opens as it starts, read-write as SQLite opens any,
-# its -shm and -wal made and removed: passes only where the database is as it was before
-# the run (its time older than the run's start), and named. (Antigravity 1.5.26 opens the
-# account's latest conversation at every start, 2026-12-08.)
+# its -shm and -wal made and removed: passes where the database is as it was before the run
+# (its time older than the run's start), and named. (Antigravity 1.5.26 opens the account's
+# latest conversation at every start, 2026-12-08.) Changed, it passes only where every
+# process that changed it worked in the run's cases' folders, as a harness does, never the
+# daemon (in `/`): the conversation a run before left with its pages in its -wal had them
+# folded in by Antigravity's own SQLite as it closed it (run 1208-113115, the -wal and -shm
+# removed by its threads, working in the case's folder), 2026-12-08.
 OPENED_UNCHANGED = {
     "agy": [r"\.gemini/antigravity-cli/conversations/[0-9a-f-]+\.db(-shm|-wal|-journal)?"],
 }
@@ -682,6 +700,22 @@ def judge_home(run, writes):
         except OSError:
             return False
 
+    # (The folder each traced thread worked in, as strace says it, and who changed each
+    # database opened as a harness starts: `OPENED_UNCHANGED`.)
+    worked_in = {}
+    for trace in run.dir.glob("cases*.trace"):
+        for raw in open(trace, errors="replace"):
+            m = re.match(r"(\d+) +\w+\(AT_FDCWD<([^>]*)>", raw)
+            if m:
+                worked_in.setdefault(m.group(1), set()).add(unescape(m.group(2)))
+    changers = {}
+    for pid, _call, path in writes:
+        changers.setdefault(re.sub(r"-(shm|wal|journal)$", "", path), set()).add(pid)
+
+    def harnesses_alone(path):
+        pids = changers.get(re.sub(r"-(shm|wal|journal)$", "", path), set())
+        return bool(pids) and all(worked_in.get(p) and all(any(w == f or w.startswith(f + "/") for f in folders) for w in worked_in[p]) for p in pids)
+
     seen = {"its case's own folder": set(), "a harness's record of a session it ran": set(), "a harness's own state, written at every start": set(), "else": set()}
     for _pid, _call, path in writes:
         rel = os.path.relpath(path, HOME)
@@ -696,6 +730,8 @@ def judge_home(run, writes):
             seen["a harness's own state, written at every start"].add(rel)
         elif any(re.fullmatch(pat, rel) for pats in OPENED_UNCHANGED.values() for pat in pats) and unchanged(path):
             seen["a harness's own state, written at every start"].add(f"{rel} (opened, left as it was)")
+        elif any(re.fullmatch(pat, rel) for pats in OPENED_UNCHANGED.values() for pat in pats) and harnesses_alone(path):
+            seen["a harness's own state, written at every start"].add(f"{rel} (opened, and changed by the run's harnesses alone, in its cases' folders)")
         else:
             seen["else"].add(rel)
     return {k: sorted(v) for k, v in seen.items()}
@@ -715,6 +751,9 @@ class Case:
         self.handles = []
         # (What the case started beside its agents, ended after them: a mock server.)
         self.cleanups = []
+        # (The case's mock server and Codex home, once made: every Codex of the case talks
+        # to the one server from the one home, as a person's Codexes share one `~/.codex`.)
+        self.mocked = None
 
     def folder(self, where):
         """A new empty folder: in no repository ("own"), a repository of its own
@@ -735,9 +774,11 @@ class Case:
         return path
 
     def start(self, where="own", auto_approve=False, at_prompt=True, handle=None, full_permissions=False, parent=None, script=None, env=None, flags=None):
-        """`handle` started in a new folder (`where`), below `parent` where one is named, with
-        variables of its own (`env`). Codex talks to a mock server answering from `script`
-        (tools/dev/mock-openai). `flags` in place of its harness's own, where given."""
+        """`handle` started in the case's folder (`where`), below `parent` where one is named,
+        with variables of its own (`env`). Codex talks to a mock server answering from
+        `script` (tools/dev/mock-openai). The agents a case starts share its folder, and its
+        Codexes one home and one server, as a person's share a repository and `~/.codex`.
+        `flags` in place of its harness's own, where given."""
         handle = handle or self.name
         cfg = dict(HARNESSES[self.harness])
         if flags is not None:
@@ -777,7 +818,14 @@ class Case:
     def mock(self, script, folder):
         """A mock OpenAI server answering from `script`, ended after the case, and the
         environment of a Codex that talks to it and nothing else, `folder` trusted; its
-        home is a folder of the case's (judged as its own)."""
+        home is a folder of the case's (judged as its own). Asked again, for a second Codex
+        of the case: the same server and home, the script's turns taken by their messages
+        in the order they first come."""
+        if self.mocked is not None:
+            made_script, made_folder, env = self.mocked
+            if made_script != script or made_folder != folder:
+                raise Failed("a case's Codexes share one home, one server and one script, trusting one folder: a second is given the same")
+            return env
         (self.dir / "mock-script.json").write_text(json.dumps(script, indent=1))
         server = subprocess.Popen([str(MOCK), "serve", "--script", str(self.dir / "mock-script.json"), "--record", str(self.dir / "mock")], stdout=subprocess.PIPE, stderr=open(self.dir / "mock.log", "w"), text=True)
         self.cleanups.append(lambda: (server.terminate(), server.wait(timeout=10)))
@@ -789,7 +837,9 @@ class Case:
         said = subprocess.run([str(MOCK), "codex-home", str(home), "--port", port, "--trust", str(folder)], capture_output=True, text=True, timeout=30)
         if said.returncode != 0:
             raise Failed(f"mock-openai codex-home: {said.stderr.strip()[:300]}")
-        return dict(line.split("=", 1) for line in said.stdout.splitlines() if "=" in line)
+        env = dict(line.split("=", 1) for line in said.stdout.splitlines() if "=" in line)
+        self.mocked = (script, folder, env)
+        return env
 
     def at_prompt(self, handle, warning=False):
         """`handle` at its prompt. `warning`: a Full Permissions start, whose harness's own
@@ -2062,6 +2112,210 @@ def settings_file(c):
     return f"said at its start; none of the account's: {lines}"
 
 
+# --- whose conversation (ARMADA-HOST-17) --------------------------------------------------
+
+
+def process_tree(root):
+    """`root` and every process under it, as /proc has them now, with their threads: strace
+    names a call by the thread that made it (Antigravity's conversation was made and locked
+    by a thread of its, whose id no process has, 2026-12-08)."""
+    kids = {}
+    for p in pathlib.Path("/proc").iterdir():
+        if p.name.isdigit():
+            try:
+                kids.setdefault(int((p / "stat").read_text().rsplit(")", 1)[1].split()[1]), []).append(int(p.name))
+            except (OSError, IndexError, ValueError):
+                continue
+    out, todo = set(), [root]
+    while todo:
+        pid = todo.pop()
+        out.add(pid)
+        todo += kids.get(pid, [])
+    for pid in list(out):
+        try:
+            out.update(int(t) for t in os.listdir(f"/proc/{pid}/task"))
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def holders(path):
+    """Every process holding `path` open, as /proc has them now."""
+    out = set()
+    for p in pathlib.Path("/proc").iterdir():
+        if not p.name.isdigit():
+            continue
+        try:
+            for fd in os.listdir(p / "fd"):
+                if os.readlink(p / "fd" / fd) in (str(path), os.path.realpath(path)):
+                    out.add(int(p.name))
+                    break
+        except OSError:
+            continue
+    return out
+
+
+def made_by(run, path):
+    """The process (or thread) that made `path`, by the run's traces: the first that opened it to write.
+    (strace names a file by its path with links followed.)"""
+    want = os.path.realpath(path)
+    for trace in sorted(run.dir.glob("cases*.trace"), key=lambda t: t.stat().st_mtime):
+        for pid, call, written in traced_writes(trace):
+            if written in (str(path), want) and call in ("open", "openat", "openat2", "creat"):
+                return int(pid)
+    return None
+
+
+def born(path):
+    """When `path` was made, by its file system's birth time (`stat`'s `%w`), in seconds
+    since the epoch; None where it doesn't say."""
+    import datetime
+
+    try:
+        out = subprocess.run(["stat", "-c", "%w", str(path)], capture_output=True, text=True, timeout=10).stdout.split()
+        whole, _, part = out[1].partition(".")
+        at = datetime.datetime.strptime(f"{out[0]} {whole} {out[2]}", "%Y-%m-%d %H:%M:%S %z").timestamp()
+        return at + float(f"0.{part or 0}")
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return None
+
+
+@case("codex", "agy")
+def own_conversation(c):
+    """Two agents of one tree started within 2 s of each other in one folder, on one home
+    (Antigravity's the account's `~/.gemini`, Codex's one CODEX_HOME, with its one mock
+    server), as a person's two agents in one repository are. The first is asked, and works
+    a while (Codex's for 8 s) while the second stands at its prompt, unasked, its looks in
+    a run's first 30 s seeing the first's conversation, new, in its folder; then the
+    second is asked. Each must be recorded with the conversation its own process made (by
+    the run's trace, the process or thread that made its record is that agent's; and so
+    is every one holding what the daemon took it by: Antigravity's `presence/ID.lock`,
+    Codex's rollout); never with the other's, nor with any conversation there before the
+    case began; started again, each resumes its own. Said of each: when its harness made
+    the conversation, against its start and its first prompt, and whether the daemon had
+    it recorded before that prompt or by its turn's end. (The rule from before 17, the
+    newest conversation of the folder since the spawn, gives the second the first's.)"""
+    # (Each turn long enough that the daemon sees it working: a mock's answer within a
+    # look, 600 ms, was never seen begun or ended, 2026-12-08. The mock takes its turns in
+    # the order the two Codexes' messages first come: the first's, then the second's.)
+    script = {"turns": [{"work": 8, "say": "ok"}, {"work": 3, "say": "ok"}]}
+    if c.harness == "agy":
+        store = HOME / ".gemini/antigravity-cli/conversations"
+        listed = lambda: {p.stem for p in store.glob("*.db")}
+    else:
+        store = c.run.scratch / c.name / "codex-home" / "sessions"
+        listed = lambda: {m.group(1) for p in store.rglob("rollout-*.jsonl") if (m := re.search(r"([0-9a-f]{8}-[0-9a-f-]{27})\.jsonl$", p.name))}
+    there_before = listed()
+    handles, began = [], []
+    for side in ("a", "b"):
+        began.append(time.time())
+        handles.append(c.start(handle=f"{c.name}-{side}", at_prompt=False, script=script if c.harness == "codex" else None))
+    gap = began[1] - began[0]
+    if gap > 2:
+        raise Failed(f"the two were started {gap:.1f} s apart, not within 2 s: the case isn't the case")
+    folders = {c.run.agent(h)["cwd"] for h in handles}
+    if len(folders) != 1:
+        raise Failed(f"the two were started in {sorted(folders)}, not in one folder: the case isn't the case")
+    for h in handles:
+        c.at_prompt(h)
+    if c.harness == "codex":
+        # (As each Codex runs: the environment of every process of its that names a home. The
+        # agent's own pid is its sandbox's, bwrap, with one variable of its own: Codex runs
+        # beneath it, 2026-12-08.)
+        homes = set()
+        for h in handles:
+            named = set()
+            for pid in process_tree(c.run.agent(h)["pid"]):
+                try:
+                    env = pathlib.Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
+                except OSError:
+                    continue
+                named |= {v[len(b"CODEX_HOME="):].decode() for v in env if v.startswith(b"CODEX_HOME=")}
+            if not named:
+                raise Failed(f"no process of {h}'s names a CODEX_HOME: the case isn't the case")
+            homes |= named
+        if homes != {str(store.parent)}:
+            raise Failed(f"the two Codexes run with {sorted(map(str, homes))}, not the one CODEX_HOME {store.parent}: the case isn't the case")
+    # (Sent as a lead's message is, by the daemon, as each harness takes one: typed straight
+    # into a Codex 0.7 s after it started, at its prompt but still starting, its Return was
+    # lost and the message stood in its field, 2026-12-08.)
+    asked, before_prompt = {}, {}
+    for h in handles:
+        before_prompt[h] = (c.run.agent(h).get("lineage") or {}).get("conversation_id")
+        before = c.run.cursor()
+        asked[h] = time.time()
+        c.run.oa("send", TREE, h, "Reply with the single word ok, and nothing else.")
+        c.turn_end(h, before)
+    first, second = handles
+    if before_prompt[second] is not None:
+        raise Failed(f"{second} was recorded with {before_prompt[second]} before it was asked anything ({first}'s is {(c.run.agent(first).get('lineage') or {}).get('conversation_id')}): no conversation of its own was made yet")
+
+    def recorded(h):
+        def look(a):
+            unsure = [e for e in c.run.events(c.since, h) if e["kind"] == "daemon_notice" and (e.get("payload") or {}).get("conversation_unsure")]
+            if unsure:
+                raise Failed(f"{h}: {unsure[0]['summary']}")
+            return (a.get("lineage") or {}).get("conversation_id")
+
+        return c.run.until(h, look, TURN, f"{h}'s conversation recorded")
+
+    ids = {h: recorded(h) for h in handles}
+    if len(set(ids.values())) != 2:
+        raise Failed(f"both were recorded with one conversation: {ids}")
+    old = {h: cid for h, cid in ids.items() if cid in there_before}
+    if old:
+        raise Failed(f"recorded with a conversation there before the case began: {old}")
+    trees = {h: process_tree(c.run.agent(h)["pid"]) for h in handles}
+    proof, made_at = [], {}
+    for h in handles:
+        other = next(o for o in handles if o != h)
+        cid = ids[h]
+        if c.harness == "agy":
+            record = HOME / ".gemini/antigravity-cli/conversations" / f"{cid}.db"
+            held = HOME / ".gemini/antigravity-cli/presence" / f"{cid}.lock"
+        else:
+            record = next(iter(sorted(store.rglob(f"rollout-*{cid}.jsonl"))), None)
+            if record is None:
+                raise Failed(f"{h} was recorded with {cid}, which isn't in the two's CODEX_HOME ({store.parent})")
+            held = record
+        maker = made_by(c.run, record)
+        whose = h if maker in trees[h] else other if maker in trees[other] else "neither agent's" if maker is None or os.path.exists(f"/proc/{maker}") else "no process of either's now: it has ended"
+        if whose != h:
+            raise Failed(f"{h} was recorded with {cid}, whose record {record} was made by pid {maker} ({whose}): not its own process's")
+        holding = holders(held)
+        if not holding or not holding <= trees[h]:
+            raise Failed(f"{h}'s {held.name} is held by {sorted(holding) or 'nothing'}; its own processes are {sorted(trees[h])}")
+        made = made_at[h] = born(record)
+        when = "made at a time its file system doesn't say" if made is None else (
+            f"made {made - began[handles.index(h)]:.1f} s after its start, "
+            f"{abs(asked[h] - made):.1f} s {'before' if made < asked[h] else 'after'} its first prompt"
+        )
+        recorded_when = "recorded before its first prompt" if before_prompt[h] == cid else "recorded by that turn's end"
+        proof.append(f"{h}: {cid}, {when}, {recorded_when}; made by its pid {maker}, {held.name} held by its {sorted(holding)}")
+    if made_at[first] is not None:
+        proof.append(f"{first}'s was there {asked[second] - made_at[first]:.1f} s before {second} was asked, and wasn't taken for it")
+
+    for h in handles:
+        c.run.oa("stop", TREE, h, timeout=30)
+    for h in handles:
+        c.run.oa("start", TREE, h)
+    for h in handles:
+        c.at_prompt(h)
+    for h in handles:
+        other = next(o for o in handles if o != h)
+        args = []
+        for pid in process_tree(c.run.agent(h)["pid"]):
+            try:
+                args += [a.decode(errors="replace") for a in pathlib.Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0") if a]
+            except OSError:
+                continue
+        if ids[h] not in args or ids[other] in args:
+            raise Failed(f"{h}, started again, runs {' '.join(a for a in args if a in (ids[h], ids[other]) or 'resume' in a) or 'no resume'}: not a resume of its own {ids[h]}")
+        if kind(c.run.agent(h)) == "resume_mismatch":
+            raise Failed(f"{h}'s resume of {ids[h]} stood as a mismatch: {summary(c.run.agent(h))}")
+    return f"started {gap:.1f} s apart in one folder{', on one CODEX_HOME' if c.harness == 'codex' else ''}, {len(there_before)} conversations there before; " + "; ".join(proof) + "; started again, each resumed its own"
+
+
 # --- the command ------------------------------------------------------------------------
 
 
@@ -2277,6 +2531,51 @@ def home_changes(since):
     return sorted(out)
 
 
+def self_test():
+    """The judge of HOME, given traces of its own: a database of the account's that a
+    harness opens as it starts, changed by the run's agents' processes alone (working in
+    the run's cases' folders), passes and is named; changed by a process working anywhere
+    else (the daemon works in `/`), or by one whose folder the trace never says, it fails.
+    Nothing under HOME is touched: the paths are the trace's words alone."""
+    import tempfile
+    import types
+
+    scratch = pathlib.Path(tempfile.mkdtemp(prefix="armada-live-self-test-", dir="/var/tmp"))
+    try:
+        case = scratch / "own-conversation-agy" / "work"
+        db = HOME / ".gemini/antigravity-cli/conversations/00000000-0000-4000-8000-5e1f7e570000.db"
+        folded = [  # (Antigravity folding another conversation's -wal in as it stops, run 1208-113115.)
+            f'101 openat(AT_FDCWD<{case}>, "{db}", O_RDWR|O_CLOEXEC) = 28<{db}>',
+            f'101 openat(AT_FDCWD<{case}>, "{db}-wal", O_RDWR|O_CREAT|O_NOFOLLOW|O_CLOEXEC, 0600) = 29<{db}-wal>',
+            f'102 openat(AT_FDCWD<{case}>, "{db}-shm", O_RDWR|O_CREAT|O_NOFOLLOW|O_CLOEXEC, 0600) = 30<{db}-shm>',
+            f'102 unlink("{db}-wal") = 0',
+            f'102 unlink("{db}-shm") = 0',
+        ]
+        trials = [
+            ("changed by the agents' threads alone, in the case's folder", folded, True),
+            ("and once by a process working in /", folded + [f'103 openat(AT_FDCWD</>, "{db}", O_RDWR|O_CLOEXEC) = 9<{db}>'], False),
+            ("and once by a process whose folder the trace never says", folded + [f'104 unlink("{db}-journal") = 0'], False),
+        ]
+        failed = 0
+        for n, (what, lines, passes) in enumerate(trials):
+            run = types.SimpleNamespace(dir=scratch / f"run-{n}", folders=[case], sessions=set(), read_list=lambda name: [])
+            run.dir.mkdir()
+            (run.dir / "began").write_text(f"{time.time()}\n")
+            (run.dir / "cases.trace").write_text("".join(line + "\n" for line in lines))
+            writes, _ = written_under_home(run.dir / "cases.trace")
+            judged = judge_home(run, writes)
+            ok = not judged["else"] if passes else bool(judged["else"]) and all(str(db.relative_to(HOME)) in p for p in judged["else"])
+            named = [p for p in judged["a harness's own state, written at every start"] if db.name in p]
+            if passes and not named:
+                ok = False
+            say(f"{'ok  ' if ok else 'FAIL'} a conversation of the account's {what}: {'passes, named' if passes else 'fails'} ({'else: ' + ', '.join(judged['else']) if judged['else'] else 'named: ' + '; '.join(named)})")
+            failed += not ok
+        say(f"armada-live self-test: {len(trials) - failed} of {len(trials)} as they should be")
+        return 1 if failed else 0
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
 def main():
     ap = argparse.ArgumentParser(prog="armada-live", description="Olo Agent Armada with the real harnesses (see the head of this file).")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -2294,7 +2593,10 @@ def main():
     o.add_argument("args", nargs=argparse.REMAINDER)
     v = sub.add_parser("env")
     v.add_argument("run")
+    sub.add_parser("self-test")
     args = ap.parse_args()
+    if args.cmd == "self-test":
+        return self_test()
     if args.cmd in ("oa", "env"):
         run = Run(args.run)
         if not run.sock.exists():

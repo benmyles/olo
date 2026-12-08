@@ -32,10 +32,11 @@ pub mod sandboxes;
 mod vault_keys;
 
 use crate::agy_auth::AgyAuthManager;
+use crate::conversations::{Finding, Held, Owner, Store};
 use crate::db::{Db, StoredAgent};
 use crate::harness::{
-    backup_conversation, build_spawn_argv_with_fresh, classify_screen, compact_command, discover_latest_conversation, extract_last_assistant_message, find_slow_menu_choice, import_session,
-    matches_allow_rule, named_key_bytes, parse_context_usage, probe_conversation, set_effort_command, verify_resume_stage1_loaded, verify_resume_stage2_progressed,
+    backup_conversation, build_spawn_argv_with_fresh, classify_screen, compact_command, extract_last_assistant_message, find_slow_menu_choice, import_session, matches_allow_rule, named_key_bytes,
+    parse_context_usage, probe_conversation, set_effort_command, verify_resume_stage1_loaded, verify_resume_stage2_progressed,
 };
 use crate::jobs::JobRunner;
 use crate::redact::redact_text;
@@ -87,8 +88,6 @@ pub struct ArmadaEngine {
     runs_freed: olo_sync::Condvar,
     /// Resumed agents awaiting Stage-2 verification after their first post-resume turn completes.
     pending_stage2_verify: Mutex<HashMap<(String, String), (String, u64)>>,
-    /// Spawn timestamps so newly created sessions can discover their on-disk harness conversation ID.
-    spawned_at_ms: Mutex<HashMap<(String, String), i64>>,
     /// Event seq at which each standing box was first opened (so `watch` never spins on already-seen boxes).
     box_opened_seq: Mutex<HashMap<(String, String), u64>>,
     /// Brief prompts queued to deliver once a newly started agent first renders an idle prompt.
@@ -124,7 +123,8 @@ struct RunMarks {
     /// notice of a prompt never seen. It lets nothing be typed: that is asked of each
     /// look's own screen ([`daemon_may_type`]).
     prompt_seen: bool,
-    /// When the run began, or was taken up: for the notice of a prompt never seen.
+    /// When the run began, or was taken up: for the notice of a prompt never seen, and the
+    /// looks for its conversation in its first moments ([`CONVERSATION_LOOKED_FOR_AT_START`]).
     since: Instant,
     /// That notice told.
     unseen_told: bool,
@@ -156,6 +156,15 @@ struct RunMarks {
     /// The first entry kept that no road can give now, said: once a run for each
     /// ([`ArmadaEngine::stuck_head`]).
     stuck_told: Option<String>,
+    /// That none of its conversation is recorded, told ([`ArmadaEngine::conversation_unsure`]).
+    unsure_told: bool,
+    /// When its program began, for its conversation (`conversations::find`): kept from its
+    /// start, or read from its process where the run was taken up from an earlier daemon
+    /// ([`ArmadaEngine::run_began`]), which kept it to itself: after an update, an agent
+    /// without its conversation was never looked for again. None where neither says.
+    began: Option<std::time::SystemTime>,
+    /// Its process asked for it (a run taken up): asked once.
+    began_read: bool,
 }
 
 impl RunMarks {
@@ -177,6 +186,9 @@ impl RunMarks {
             draft_kept: None,
             draft_told: false,
             stuck_told: None,
+            unsure_told: false,
+            began: None,
+            began_read: false,
         }
     }
 
@@ -191,6 +203,12 @@ impl RunMarks {
         RunMarks { trust: trust_standing.then_some(TrustKey::Left), prompt_seen: !at_start, hooked, at_rest: hooked && matches!(stored.state, AgentState::Idle), ..RunMarks::new() }
     }
 }
+
+/// How long after a run's start, or its taking up, its conversation is looked for at every
+/// look (`conversations::find`); after it, only at each turn's end. Codex and Antigravity
+/// make a conversation at its first prompt (0.1 s to 3 s after it, live, 2026-12-08), mostly
+/// the brief given as a run starts; a look between costs an agent standing unprompted nothing.
+const CONVERSATION_LOOKED_FOR_AT_START: Duration = Duration::from_secs(30);
 
 /// How long a harness the shared reader reads may be starting, its prompt not seen, before
 /// that is said, once ([`RunMarks::unseen_told`]).
@@ -500,7 +518,6 @@ impl ArmadaEngine {
             runs_held: Mutex::new(HashMap::new()),
             runs_freed: olo_sync::Condvar::new(),
             pending_stage2_verify: Mutex::new(HashMap::new()),
-            spawned_at_ms: Mutex::new(HashMap::new()),
             box_opened_seq: Mutex::new(HashMap::new()),
             pending_briefs: Mutex::new(HashMap::new()),
             self_weak: Mutex::new(Weak::new()),
@@ -806,16 +823,20 @@ impl ArmadaEngine {
                             continue;
                         }
 
-                        // Discover real on-disk harness conversation ID for daemon-started sessions!
+                        // (The run's conversation, once its run says which: Codex's and
+                        // Antigravity's, told nothing at their start. Never the newest of the
+                        // account's: an Antigravity agent was recorded with the conversation
+                        // before its own, which it had opened as it started, 2026-12-08. See
+                        // `conversations`. Looked for in the run's first moments here, and at
+                        // each turn's end below; never between, where an agent standing
+                        // unprompted would have every look walk its harness's conversations.)
                         if stored.lineage.conversation_id.is_none()
-                            && stored.manifest.cli != CliKind::Command
-                            && let Some(spawn_ms) = eng.spawned_at_ms.lock().unwrap_or_else(|e| e.into_inner()).get(&key).copied()
-                            && let Some(found) = discover_latest_conversation(stored.manifest.cli, &eng.home_dir, &stored.manifest.cwd, spawn_ms.saturating_sub(2000))
+                            && matches!(stored.manifest.cli, CliKind::Codex | CliKind::Antigravity)
+                            && eng.conversation_looked_for_at_start(&stored)
+                            && let Finding::Known(id) = eng.look_for_conversation(&stored, sess.pid, &proc_snap.descendant_pids)
                         {
-                            stored.lineage.conversation_id = Some(found.conversation_id.clone());
-                            stored.lineage.cli_session_id = Some(found.conversation_id);
-                            stored.lineage.step_count = found.step_count;
-                            stored.lineage.transcript_path = found.transcript_path.map(|p| p.to_string_lossy().to_string());
+                            let store = eng.store_of(&stored.manifest);
+                            take_conversation(&mut stored, &store, id);
                             stored = eng.save_look(stored, &mut read);
                         }
 
@@ -840,7 +861,9 @@ impl ArmadaEngine {
                         // seen. What is typed for it (its brief, a kept message), and whether
                         // Keep It Going nudges it, ask its screen as it is then and the record
                         // from before this look: `daemon_may_type`.)
-                        eng.prompt_seen(&stored, || crate::harness::screen_agent(stored.manifest.cli).is_some_and(|agent| olo_agent_screen::at_prompt(agent, &bottom)));
+                        // (Seen before this look: a turn ending now was asked of it, not the
+                        // start's own working before its first prompt.)
+                        let prompt_seen_before = eng.prompt_seen(&stored, || crate::harness::screen_agent(stored.manifest.cli).is_some_and(|agent| olo_agent_screen::at_prompt(agent, &bottom)));
                         let cli = stored.manifest.cli;
                         // (The whole screen as it is when asked, its faint cells apart: asked
                         // only where something is to be typed.)
@@ -1148,9 +1171,35 @@ impl ArmadaEngine {
                         // (Never a person's terminal's: see its exit's.)
                         let turn_finished = !persons_terminal(&stored) && matches!(prev_state, AgentState::Working) && matches!(next_state, AgentState::Idle | AgentState::Done);
                         let mut hold_turn_end = false;
+                        // (Its conversation, at each turn's end until it is recorded: none sure is
+                        // said once, at the end of a turn that was asked of it; found later, that
+                        // is said too.)
+                        if turn_finished && stored.lineage.conversation_id.is_none() && matches!(stored.manifest.cli, CliKind::Codex | CliKind::Antigravity | CliKind::Pi) {
+                            let found = if stored.manifest.cli == CliKind::Pi {
+                                Finding::Unknowable("Pi’s sessions aren’t read on this host".into())
+                            } else {
+                                eng.look_for_conversation(&stored, sess.pid, &proc_snap.descendant_pids)
+                            };
+                            let why = match found {
+                                Finding::Known(id) => {
+                                    let store = eng.store_of(&stored.manifest);
+                                    take_conversation(&mut stored, &store, id);
+                                    eng.conversation_recorded_now(&stored);
+                                    None
+                                }
+                                Finding::NotYet => Some("none made since it started both names its folder and is held by its own processes".to_owned()),
+                                Finding::Several(ids) => Some(format!("{} conversations made since it started name its folder and are held by its own processes ({})", ids.len(), ids.join(", "))),
+                                Finding::Unknowable(why) => Some(why),
+                            };
+                            if let Some(why) = why
+                                && prompt_seen_before
+                            {
+                                eng.conversation_unsure(&stored, &why);
+                            }
+                        }
                         if turn_finished {
                             if let Some(ref cid) = stored.lineage.conversation_id {
-                                let p = probe_conversation(stored.manifest.cli, &eng.home_dir, &stored.manifest.cwd, cid);
+                                let p = probe_conversation(stored.manifest.cli, &eng.store_of(&stored.manifest), &stored.manifest.cwd, cid);
                                 if p.found {
                                     // (Its transcript is there: the conversation began.)
                                     stored.lineage.fresh_unconfirmed = false;
@@ -1188,7 +1237,14 @@ impl ArmadaEngine {
                             if let Some((expected_cid, before_steps)) = s2
                                 && stored.manifest.cli != CliKind::Command
                             {
-                                match verify_resume_stage2_progressed(stored.manifest.cli, &eng.home_dir, &stored.manifest.cwd, &expected_cid, before_steps, stored.lineage.conversation_id.as_deref())
+                                match verify_resume_stage2_progressed(
+                                    stored.manifest.cli,
+                                    &eng.store_of(&stored.manifest),
+                                    &stored.manifest.cwd,
+                                    &expected_cid,
+                                    before_steps,
+                                    stored.lineage.conversation_id.as_deref(),
+                                )
                                 {
                                     Ok(after) => {
                                         stored.lineage.step_count = after.step_count;
@@ -2181,7 +2237,7 @@ impl ArmadaEngine {
 
             Request::SessionImport { tree_id, handle, cli, source_home, conversation_id, source_cwd, target_cwd } => {
                 let target_cwd = target_cwd.unwrap_or_else(|| source_cwd.clone());
-                let lin = import_session(cli, &PathBuf::from(source_home), &self.home_dir, &conversation_id, &source_cwd, &target_cwd).map_err(|e| ("import_failed".into(), e))?;
+                let lin = import_session(cli, &PathBuf::from(source_home), &self.home_dir, &conversation_id, &source_cwd, &target_cwd, &self.reads_dir()).map_err(|e| ("import_failed".into(), e))?;
                 let mut ag = match self.db.get_agent(&tree_id, &handle) {
                     Ok(a) => a,
                     Err(_) => self.db.upsert_agent(&AgentManifest::minimal(&tree_id, &handle, cli, &target_cwd)).map_err(dbe)?,
@@ -3325,9 +3381,10 @@ impl ArmadaEngine {
         // to resume: this start begins afresh, under a new id. One whose transcript is there
         // now did begin, hooks or none, and is resumed. 2026-12-07: it was resumed, and
         // stood as a resume mismatch.)
+        let store = self.store_of(&stored.manifest);
         if stored.lineage.fresh_unconfirmed
             && let Some(cid) = stored.lineage.conversation_id.clone()
-            && !probe_conversation(stored.manifest.cli, &self.home_dir, &stored.manifest.cwd, &cid).found
+            && !probe_conversation(stored.manifest.cli, &store, &stored.manifest.cwd, &cid).found
         {
             stored.lineage.conversation_id = None;
             stored.lineage.cli_session_id = None;
@@ -3336,12 +3393,23 @@ impl ArmadaEngine {
         }
         stored.lineage.fresh_unconfirmed = false;
 
+        // (A conversation to resume is the agent's own by its harness's record: one that
+        // names another folder is another's, or the agent's from before its folder was
+        // changed, and resuming it would go on with that work in this folder. Refused and
+        // forgotten, said. One whose record can't be checked is resumed, and that is said.
+        // ARMADA-HOST-17.)
+        if let Some(cid) = stored.lineage.conversation_id.clone().or_else(|| stored.manifest.conversation_id.clone())
+            && stored.manifest.cli != CliKind::Command
+        {
+            self.resume_owned(&mut stored, &store, &cid, caller);
+        }
+
         // Pre-resume safety: if resuming a recorded conversation, back up its files & probe step count.
         let resume_id = stored.lineage.conversation_id.clone().or_else(|| stored.manifest.conversation_id.clone());
         let mut before_steps = stored.lineage.step_count;
         if let Some(ref cid) = resume_id {
-            let _ = backup_conversation(stored.manifest.cli, &self.home_dir, &stored.manifest.cwd, cid, &self.state_dir.join("backups"));
-            let before = probe_conversation(stored.manifest.cli, &self.home_dir, &stored.manifest.cwd, cid);
+            let _ = backup_conversation(stored.manifest.cli, &store, &stored.manifest.cwd, cid, &self.state_dir.join("backups"));
+            let before = probe_conversation(stored.manifest.cli, &store, &stored.manifest.cwd, cid);
             if before.found {
                 before_steps = before.step_count;
                 stored.lineage.step_count = before.step_count;
@@ -3498,7 +3566,11 @@ impl ArmadaEngine {
             }
         };
         drop(cfg);
-        self.spawned_at_ms.lock().unwrap_or_else(|e| e.into_inner()).insert((tree_id.to_owned(), handle.to_owned()), spawn_ts);
+        // (When its run began, for its conversation to be told from those made before:
+        // `conversations::find`.)
+        if let Some(marks) = self.runs.lock().unwrap_or_else(|e| e.into_inner()).get_mut(&(tree_id.to_owned(), handle.to_owned())) {
+            marks.began = Some(std::time::UNIX_EPOCH + Duration::from_millis(u64::try_from(spawn_ts).unwrap_or(0)));
+        }
         self.run_screens_told(&stored.agent_id);
 
         // Queue declared brief_text / brief_path as the first prompt once the harness reaches Idle!
@@ -3525,7 +3597,7 @@ impl ArmadaEngine {
                 }
                 std::thread::sleep(Duration::from_millis(150));
             }
-            if let Err(why) = verify_resume_stage1_loaded(stored.manifest.cli, &self.home_dir, &stored.manifest.cwd, cid, &screen_text) {
+            if let Err(why) = verify_resume_stage1_loaded(stored.manifest.cli, &store, &stored.manifest.cwd, cid, &screen_text) {
                 stored.state = AgentState::ResumeMismatch { expected: cid.clone(), actual: why.clone() };
                 stored.lineage.resume_verified = false;
                 self.db.save_agent(&mut stored).map_err(dbe)?;
@@ -4469,6 +4541,144 @@ impl ArmadaEngine {
         Ok(())
     }
 
+    /// Where `manifest`'s harness keeps its conversations, and where the daemon reads copies.
+    fn store_of(&self, manifest: &AgentManifest) -> Store {
+        Store::of(&self.home_dir, &manifest.cwd, &manifest.env, &self.reads_dir())
+    }
+
+    /// A folder of the daemon's own for the copies of a harness's files it reads
+    /// ([`crate::conversations::read_agy_db`]): nothing is read where it is kept.
+    fn reads_dir(&self) -> PathBuf {
+        self.state_dir.join("reads")
+    }
+
+    /// When `stored`'s run began: kept from its start, or, for a run taken up from an earlier
+    /// daemon, read once from its process `pid` ([`crate::conversations::process_began`]).
+    fn run_began(&self, stored: &StoredAgent, pid: u32) -> Option<std::time::SystemTime> {
+        let mut runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
+        let marks = runs.entry((stored.manifest.tree_id.clone(), stored.manifest.handle.clone())).or_insert_with(|| RunMarks::taken_up(stored));
+        if marks.began.is_none() && !marks.began_read {
+            marks.began_read = true;
+            marks.began = crate::conversations::process_began(pid);
+        }
+        marks.began
+    }
+
+    /// Whether `stored`'s run is in its first moments, started or taken up, when its
+    /// conversation is looked for at every look ([`CONVERSATION_LOOKED_FOR_AT_START`]).
+    fn conversation_looked_for_at_start(&self, stored: &StoredAgent) -> bool {
+        let mut runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
+        runs.entry((stored.manifest.tree_id.clone(), stored.manifest.handle.clone())).or_insert_with(|| RunMarks::taken_up(stored)).since.elapsed() < CONVERSATION_LOOKED_FOR_AT_START
+    }
+
+    /// `stored`'s run's conversation, its process `pid`, its processes `held`: what
+    /// [`crate::conversations::find`] says, from a little before the run began (a file
+    /// system's clock is coarse), or why nothing can be.
+    fn look_for_conversation(&self, stored: &StoredAgent, pid: u32, held: &[u32]) -> Finding {
+        let Some(began) = self.run_began(stored, pid) else {
+            return Finding::Unknowable("its start isn’t known: it was taken up from an earlier daemon, and its process couldn’t be read".into());
+        };
+        let since = began.checked_sub(Duration::from_millis(250)).unwrap_or(began);
+        crate::conversations::find(stored.manifest.cli, &self.store_of(&stored.manifest), &stored.manifest.cwd, since, &Held::of(held))
+    }
+
+    /// That `stored`'s run's conversation is recorded after all, told where its being
+    /// unrecorded was ([`Self::conversation_unsure`]).
+    fn conversation_recorded_now(&self, stored: &StoredAgent) {
+        let key = (stored.manifest.tree_id.clone(), stored.manifest.handle.clone());
+        if !self.runs.lock().unwrap_or_else(|e| e.into_inner()).get(&key).is_some_and(|marks| marks.unsure_told) {
+            return;
+        }
+        let (handle, cid) = (&stored.manifest.handle, stored.lineage.conversation_id.as_deref().unwrap_or_default());
+        let _ = self.emit(
+            &stored.manifest.tree_id,
+            Some(&stored.agent_id),
+            Some(handle),
+            EventKind::DaemonNotice,
+            format!("{handle}'s conversation {cid} is recorded now: it is resumed at its next start."),
+            serde_json::json!({ "conversation_recorded": true, "conversation_id": cid }),
+            None,
+        );
+    }
+
+    /// That none of `stored`'s run's conversation is recorded, and why, told once a run. It
+    /// is looked for again at each turn's end (and said when it is found); a run that ends
+    /// without it isn't resumed, and starts afresh. Known, never guessed (ARMADA-HOST-17).
+    fn conversation_unsure(&self, stored: &StoredAgent, why: &str) {
+        let key = (stored.manifest.tree_id.clone(), stored.manifest.handle.clone());
+        {
+            let mut runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
+            let marks = runs.entry(key).or_insert_with(RunMarks::new);
+            if marks.unsure_told {
+                return;
+            }
+            marks.unsure_told = true;
+        }
+        let handle = &stored.manifest.handle;
+        // (Pi's aren't read at all: nothing is looked for again.)
+        let then = if stored.manifest.cli == CliKind::Pi {
+            "It won't be resumed; it starts afresh next time."
+        } else {
+            "It is looked for again at the end of each turn; if it isn't found, it starts afresh next time."
+        };
+        let _ = self.emit(
+            &stored.manifest.tree_id,
+            Some(&stored.agent_id),
+            Some(handle),
+            EventKind::DaemonNotice,
+            format!("{handle}'s conversation isn't recorded yet: {why}. {then}"),
+            serde_json::json!({ "conversation_unsure": true, "why": why }),
+            None,
+        );
+    }
+
+    /// The conversation `cid` that `stored` would resume, checked as its own by its harness's
+    /// record ([`crate::conversations::owner`]): one naming other folders, never its own, is
+    /// forgotten, said in its events and the audit with its id, record and the folders it
+    /// names; one that can't be checked is resumed, said.
+    fn resume_owned(&self, stored: &mut StoredAgent, store: &Store, cid: &str, caller: &CallerContext) {
+        let (tree_id, handle, cwd) = (stored.manifest.tree_id.clone(), stored.manifest.handle.clone(), stored.manifest.cwd.clone());
+        match crate::conversations::owner(stored.manifest.cli, store, &cwd, cid) {
+            Owner::Its => {}
+            Owner::Another { record, folders } => {
+                stored.lineage.conversation_id = None;
+                stored.lineage.cli_session_id = None;
+                stored.lineage.transcript_path = None;
+                stored.lineage.step_count = 0;
+                stored.lineage.resume_verified = false;
+                if stored.manifest.conversation_id.as_deref() == Some(cid) {
+                    stored.manifest.conversation_id = None;
+                }
+                let said = serde_json::json!({ "conversation_id": cid, "record": record, "folders": folders, "cwd": cwd });
+                let _ = self.db.record_audit(caller.user.as_ref(), "resume_refused", &format!("{tree_id}/{handle}"), said.clone());
+                let _ = self.emit(
+                    &tree_id,
+                    Some(&stored.agent_id),
+                    Some(&handle),
+                    EventKind::DaemonNotice,
+                    format!(
+                        "{handle}'s recorded conversation {cid} is of {} by its record ({}), not of {cwd}: not resumed, and forgotten. It starts afresh.",
+                        folders.iter().map(|f| f.display().to_string()).collect::<Vec<_>>().join(" and "),
+                        record.display()
+                    ),
+                    said,
+                    None,
+                );
+            }
+            Owner::Unknown { record, why } => {
+                let _ = self.emit(
+                    &tree_id,
+                    Some(&stored.agent_id),
+                    Some(&handle),
+                    EventKind::DaemonNotice,
+                    format!("{handle}'s recorded conversation {cid} couldn't be checked as its own ({why}): resumed as recorded."),
+                    serde_json::json!({ "conversation_id": cid, "record": record, "unchecked": why }),
+                    None,
+                );
+            }
+        }
+    }
+
     /// Whether `key`'s run, a harness the shared reader reads, has been starting a minute
     /// with its prompt unseen, and that hasn't been said yet: said once a run.
     fn prompt_unseen_to_tell(&self, key: &(String, String)) -> bool {
@@ -4484,20 +4694,22 @@ impl ArmadaEngine {
         self.runs.lock().unwrap_or_else(|e| e.into_inner()).entry(key.clone()).or_insert_with(RunMarks::new).trust = Some(to);
     }
 
-    /// Whether `stored`'s harness's own prompt has been seen in this run, `seen_now` asked
-    /// only until it has: a harness the shared reader doesn't read (Pi, a command) is taken
-    /// as at its prompt, as it always was. What is kept of a run is made at its start, or
-    /// here from its record where the run was taken up from an earlier daemon.
+    /// Marks `stored`'s harness's own prompt seen in this run, `seen_now` asked only until
+    /// it has; whether it had been before this look. A harness the shared reader doesn't
+    /// read (Pi, a command) is taken as at its prompt, as it always was. What is kept of a
+    /// run is made at its start, or here from its record where the run was taken up from an
+    /// earlier daemon.
     fn prompt_seen(&self, stored: &StoredAgent, seen_now: impl FnOnce() -> bool) -> bool {
         if crate::harness::screen_agent(stored.manifest.cli).is_none() {
             return true;
         }
         let mut runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
         let marks = runs.entry((stored.manifest.tree_id.clone(), stored.manifest.handle.clone())).or_insert_with(|| RunMarks::taken_up(stored));
+        let before = marks.prompt_seen;
         if !marks.prompt_seen && seen_now() {
             marks.prompt_seen = true;
         }
-        marks.prompt_seen
+        before
     }
 
     /// The dialog that is a person's to answer on `ag`'s terminal: on its screen as it is
@@ -4629,6 +4841,16 @@ fn check_model(model: &str) -> Result<(), (String, String)> {
         return Err(("invalid_model".into(), format!("“{said}” can’t name a model: no “-” at its start, no spaces, at most {MODEL_LEN} characters")));
     }
     Ok(())
+}
+
+/// `id`, found to be `stored`'s run's conversation, recorded as its, with its transcript
+/// where its harness keeps one.
+fn take_conversation(stored: &mut StoredAgent, store: &Store, id: String) {
+    let found = probe_conversation(stored.manifest.cli, store, &stored.manifest.cwd, &id);
+    stored.lineage.conversation_id = Some(id.clone());
+    stored.lineage.cli_session_id = Some(id);
+    stored.lineage.step_count = found.step_count;
+    stored.lineage.transcript_path = found.transcript_path.map(|p| p.to_string_lossy().to_string());
 }
 
 /// A terminal a person opened (see `access`'s `is_persons_terminal`): nothing an agent sends
@@ -6938,6 +7160,138 @@ done"#;
             assert!(made.ok, "{:?}", made.error);
         }
         (eng, dir, folder)
+    }
+
+    /// A conversation to resume is the agent's own by its harness's record: one recorded
+    /// under another folder (another agent's, or this one's before its folder was changed)
+    /// is never resumed, and is forgotten, said in its events with its id, record and
+    /// folder; one recorded under its own folder is resumed. (ARMADA-HOST-17: an Antigravity
+    /// agent was recorded with the conversation before its own, which a resume would have
+    /// gone on with, in this agent's folder.)
+    #[test]
+    fn a_conversation_recorded_under_another_folder_is_never_resumed() {
+        use std::os::unix::fs::PermissionsExt;
+        let (eng, dir) = test_engine();
+        let fake = dir.join("fake-claude");
+        std::fs::write(&fake, "#!/bin/sh\nprintf '%s\\n' \"$@\" > argv.log\nexec sleep 60\n").unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        eng.agy_auth.override_cli(CliKind::Claude, fake);
+        let mut lead = AgentManifest::minimal("site", "lead", CliKind::Codex, dir.to_string_lossy());
+        lead.role = Some("lead".into());
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
+        // (Each conversation as Claude Code keeps it: under its session's folder's project,
+        // each line naming the folder its shell stood in. Begun while it stood elsewhere
+        // (after `/clear`, or a conversation carried on into a new file), its first line names
+        // that folder: below the session's, or beside it.)
+        let recorded = |id: &str, session: &std::path::Path, shell: &std::path::Path| {
+            let project = dir.join("home/.claude/projects").join(crate::harness::claude_project_key(&session.to_string_lossy()));
+            std::fs::create_dir_all(&project).unwrap();
+            std::fs::write(project.join(format!("{id}.jsonl")), format!("{}\n", serde_json::json!({ "type": "user", "cwd": shell }))).unwrap();
+            project.join(format!("{id}.jsonl"))
+        };
+        let (own, beside, moved, theirs) = (dir.join("own"), dir.join("beside"), dir.join("moved"), dir.join("theirs"));
+        recorded("conv-own", &own, &own.join("src"));
+        recorded("conv-beside", &beside, &dir.join("beside-tools"));
+        let record = recorded("conv-theirs", &theirs, &theirs);
+        for (handle, folder, conversation) in [("b-own", &own, "conv-own"), ("b-beside", &beside, "conv-beside"), ("b-moved", &moved, "conv-theirs")] {
+            std::fs::create_dir_all(folder).unwrap();
+            let mut agent = AgentManifest::minimal("site", handle, CliKind::Claude, folder.to_string_lossy());
+            agent.parent_handle = Some("lead".into());
+            agent.policy.allow_token_pool = false;
+            agent.conversation_id = Some(conversation.into());
+            let made = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: agent, start_now: true } });
+            assert!(made.ok, "{:?}", made.error);
+        }
+        let argv = |folder: &std::path::Path| std::fs::read_to_string(folder.join("argv.log")).unwrap_or_default().lines().map(str::to_owned).collect::<Vec<_>>();
+        let until = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < until && [&own, &beside, &moved].iter().any(|f| argv(f).is_empty()) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let resumed = |args: &[String]| args.windows(2).find(|w| w[0] == "--resume").map(|w| w[1].clone());
+        assert_eq!(resumed(&argv(&own)).as_deref(), Some("conv-own"), "its own, begun below its folder: {:?}", argv(&own));
+        assert_eq!(resumed(&argv(&beside)).as_deref(), Some("conv-beside"), "its own, begun beside its folder: {:?}", argv(&beside));
+        assert_eq!(resumed(&argv(&moved)), None, "another folder's: {:?}", argv(&moved));
+        assert!(argv(&moved).iter().any(|a| a == "--session-id"), "{:?}", argv(&moved));
+
+        let stored = eng.db.get_agent("site", "b-moved").unwrap();
+        assert_ne!(stored.lineage.conversation_id.as_deref(), Some("conv-theirs"));
+        assert_eq!(stored.manifest.conversation_id, None);
+        let said: Vec<_> = events_of(&eng, EventKind::DaemonNotice).into_iter().filter(|e| e.payload.get("conversation_id").is_some()).collect();
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(said[0].handle.as_deref(), Some("b-moved"));
+        assert_eq!(said[0].payload["conversation_id"], "conv-theirs");
+        assert_eq!(said[0].payload["folders"], serde_json::json!([theirs]));
+        assert_eq!(said[0].payload["record"], serde_json::json!(record));
+        for handle in ["b-own", "b-beside", "b-moved"] {
+            let _ = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: handle.into(), tree_subtree: false } });
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A run taken up from an earlier daemon (an update in place) still has its conversation
+    /// found, made after the update: its start read from its process. Kept only by the daemon
+    /// that started it, an agent with none yet recorded was never looked for again after an
+    /// update, and all it did that run was lost at its next start.
+    #[test]
+    fn a_run_taken_up_from_an_earlier_daemon_still_has_its_conversation_found() {
+        use std::os::unix::fs::PermissionsExt;
+        let (eng, dir) = test_engine();
+        let folder = dir.join("site");
+        std::fs::create_dir_all(&folder).unwrap();
+        // (Codex as the daemon sees it: once told to go on, it makes its rollout in its own
+        // home, naming its folder, and holds it open.)
+        let fake = dir.join("fake-codex");
+        let script = r#"#!/bin/sh
+: > started
+while [ ! -e go ]; do sleep 0.1; done
+day="$CODEX_HOME/sessions/$(date +%Y/%m/%d)"
+mkdir -p "$day"
+f="$day/rollout-$(date +%Y-%m-%dT%H-%M-%S)-conv-taken-up.jsonl"
+printf '{"type":"session_meta","payload":{"id":"conv-taken-up","cwd":"%s"}}\n' "$PWD" > "$f"
+exec 3>>"$f"
+exec sleep 60
+"#;
+        std::fs::write(&fake, script).unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        eng.agy_auth.override_cli(CliKind::Codex, fake.clone());
+        let mut lead = AgentManifest::minimal("site", "lead", CliKind::Command, dir.to_string_lossy());
+        lead.role = Some("lead".into());
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
+        let mut agent = AgentManifest::minimal("site", "b-1", CliKind::Codex, folder.to_string_lossy());
+        agent.parent_handle = Some("lead".into());
+        agent.policy.allow_token_pool = false;
+        agent.env.insert("CODEX_HOME".into(), dir.join("codex-home").to_string_lossy().into_owned());
+        let made = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: agent, start_now: true } });
+        assert!(made.ok, "{:?}", made.error);
+        let until = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < until && !folder.join("started").exists() {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(folder.join("started").exists(), "it never ran");
+
+        // The hand-over, as an update does it: the terminal passed on, this daemon gone.
+        let mut entries = eng.ptys.prepare_all_handoffs(&dir.join("state"));
+        assert_eq!(entries.len(), 1);
+        for entry in &mut entries {
+            // (As the next build inherits it.)
+            entry.master_fd = unsafe { libc::dup(entry.master_fd) };
+            eng.ptys.remove(&entry.tree_id, &entry.handle);
+        }
+        drop(eng);
+        let next = ArmadaEngine::open_in(dir.join("state"), dir.join("armadad.sock"), dir.join("home"), "olo-agent-armada".into(), dir.join("run")).unwrap();
+        next.agy_auth.override_cli(CliKind::Codex, fake);
+        assert_eq!(unsafe { next.adopt_handoff(&entries) }, 1);
+        next.reconcile_after_adopt();
+
+        std::fs::write(folder.join("go"), "").unwrap();
+        let recorded = || next.db.get_agent("site", "b-1").unwrap().lineage.conversation_id;
+        let until = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < until && recorded().is_none() {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(recorded().as_deref(), Some("conv-taken-up"), "not found after the hand-over");
+        let _ = next.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false } });
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

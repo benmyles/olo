@@ -39,7 +39,9 @@ screens every time, and keeps every request it is sent.
       and keeps.
 
 The script (JSON): {"turns": [TURN, ...]}, one TURN for each message typed to Codex, in
-order. A TURN is one of:
+order. Several Codexes may talk to one server (two on one home do): its script's turns
+are taken by their messages in the order the server is first sent them, whichever Codex
+sent each. A TURN is one of:
 
   {"say": "TEXT"}                            a plain answer, streamed a word at a time
   {"run": "CMD", "reason": "WHY", "then": "TEXT"}

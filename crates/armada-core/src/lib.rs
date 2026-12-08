@@ -6,6 +6,7 @@
 
 pub mod agent_keys;
 pub mod agy_auth;
+pub mod conversations;
 pub mod db;
 pub mod endpoints;
 pub mod engine;

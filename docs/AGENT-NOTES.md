@@ -2913,6 +2913,28 @@ always confirm it. The same for "the newest file written since it
 started": true of a child alone on a quiet computer, and of nothing on
 a host where thirty run.
 
+Armada's daemon took "the newest written since it started" all the
+same, and it failed as said (2026-12-08, the live suite: an Antigravity
+agent recorded with the conversation before its own). Antigravity 1.5
+opens the most recent other conversation's database to write as it
+starts, so that one's `-wal` is written and it is the newest by its
+time. What decides now (ARMADA-HOST-17): a conversation's birth, not its
+last change; its own record naming the agent's folder; and its lock (or
+Codex's rollout) held by a process of that agent's own, proved in the
+live case by which process made the record (the trace) and which holds
+the lock (`/proc`). Read a harness's database from a copy: read where it
+is, a reader makes its `-wal` and `-shm` beside it and moves its time.
+Claude Code's lines are no witness of its folder: each line's `cwd`
+follows the shell (in one lead's transcript 4,631 of 9,219 lines named
+another folder than the session's), so a conversation is its folder's by
+the project folder it is kept under. Codex 0.174 and Antigravity 1.5.26
+make a conversation's file at its first prompt, not as they start (live,
+0.1 s to 3 s after it; Codex's id, in its rollout's name, is of its
+start all the same). A test of access times proves
+nothing on a `noatime` file system (this host's `/var/tmp`), and a folder
+listed has its access time moved by any reader, the test's own listing
+too: compare files' access times only.
+
 ### Two builds are measured from the same place (2026-11-26)
 
 A release build copied to `/var/tmp` (or built into a target folder of
