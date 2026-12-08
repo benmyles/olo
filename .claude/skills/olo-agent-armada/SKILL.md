@@ -2,6 +2,7 @@
 name: olo-agent-armada
 description: Operate and orchestrate persistent multi-agent fleets with Olo Agent Armada (`oa` CLI and `olo-armadad`) across all 4 supported harnesses (`claude`, `codex`, `agy`, and `pi`), plus daemon-owned jobs, counted resource slots, Tree Status Board, remote Host Token Pool management, direct host Antigravity (`agy`) sign-in, remote Host Agent Screens, and a project's Vault (passwords and SSH keys every agent of the project can read and use). Use whenever managing agent trees, verifying resumes, handling `/fork` safely, running daemon jobs, signing in to Antigravity on a host, or driving `olo-armadad` on a host.
 ---
+<!-- Kept up to date by Olo; changes here are replaced. Delete this line to keep your own version. -->
 
 # Olo Agent Armada (`oa` / `olo-armadad`)
 
@@ -39,7 +40,7 @@ The daemon's checks (which socket answers whom, what an agent may ask of it) are
 | **Command** | `command` | Supervised non-agent shell/tool command in a PTY | N/A | N/A |
 
 All 4 harnesses share:
-- **The conversation it is in, and its resume proven:** `olo-armadad` backs up the conversation before a resume (the newest two of each kept), starts the harness with the recorded id, and calls the resume proven (`resume_verified`) only on the harness's own word: Claude Code's `SessionStart` from its own process, the conversation Codex's or Antigravity's run holds open at its first turn's end. Where the harness went on elsewhere, `resume_mismatch` is raised. The record follows the agent's own `/clear` and `/resume` (`conversation_changed` events; the ones left kept, `oa session list`); what can't be proven (a `/fork` or `/branch`) marks it `[CONVERSATION UNSURE]`, and its start is refused until a person runs `oa session use TREE HANDLE ID|--fresh`. An agent never chooses its own conversation: `oa session use`, `list` and `import` are a person's.
+- **The conversation it is in, and its resume proven:** `olo-armadad` backs up the conversation before a resume (the newest two of each kept), starts the harness with the recorded id, and calls the resume proven (`resume_verified`) only on the harness's own word: Claude Code's `SessionStart` from its own process, the conversation Codex's or Antigravity's run holds open at its first turn's end. Where the harness went on elsewhere, `resume_mismatch` is raised. The record follows the agent's own `/clear` and `/resume` (`conversation_changed` events; the ones left kept, `oa session list`); and Claude Code's `/branch` where its harness says both halves of it; what can't be proven (a `/fork`, any other fork) marks it `[CONVERSATION UNSURE]`, and its start is refused until a person runs `oa session use TREE HANDLE ID|--fresh`. An agent never chooses its own conversation: `oa session use`, `list` and `import` are a person's.
 - **One init a run:** each run starts under `olo-armadad agent-init`, which ends everything the run started when it is stopped. No privilege drop and no folder limits: a manifest naming `policy.path_acl` is refused (`oa path-limits remove` takes them out of one stored by an older build).
 - **Per-agent Token Pool opt-out** (`allow_token_pool = false`, stripping pool proxy env vars).
 
@@ -87,6 +88,7 @@ oa tree export <TREE_ID> --toml                            # Export current tree
 oa tree up <TREE_ID> [--tag builders] [--stagger-ms 2000]  # Idempotent; Unknown counts as running
 oa tree pause <TREE_ID> [--tag builders] [--provider claude] [--message "Stand by"]
 oa tree drain <TREE_ID> [--tag builders] [--provider claude] [--message "Wrap up"]
+oa ack-drain <TREE_ID> <HANDLE>                            # at a safe point, once a drain or pause asks it (drain_requested): yours, or one below you
 oa tree restore <TREE_ID> [--swap anthropic=claude-backup-2] [--message "Resume"]
 ```
 
@@ -480,6 +482,14 @@ oa vault import <TREE_ID> "op://Work/Staging Stripe"       # a person's, at the 
 oa provider list --json
 oa provider pool <claude|codex|pi> on|off                  # Toggles Token Pool & auto-restarts live agents with verified resume
 oa provider login <claude|codex|agy>                       # Direct OAuth/device-auth sign-in (auto-restarts & resumes live agents)
+oa provider skills <claude|codex|agy|pi>                   # A person's Install Skills, as the Providers tab's
+
+# Olo's skills (this one, and olo-screens where Agent Screens are set up): the host's daemon puts
+# them where your harness reads them at each start. A copy whose marker line was deleted is the
+# person's own and is left alone. Yourself, now, with no daemon, where you read them:
+oa skill list [--json]                                     # where each harness reads them, and how they stand
+oa skill install [CLI...]                                  # none named: each harness on the host
+oa skill show [olo-agent-armada|olo-screens]
 
 # Remote Host Token Pool Accounts (Claude / Codex / Pi)
 oa pool status --json

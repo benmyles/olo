@@ -275,10 +275,16 @@ A PROJECT'S VAULT (EVERY AGENT OF THE PROJECT READS AND USES WHAT IS IN IT):
                                                  git sign with it through the agent's SSH agent)
   oa vault rm TREE ITEM_ID                       Remove an item: a person, or the agent that added it
 
-PROVIDERS, TOKEN POOL & DIRECT ACCOUNT SIGN-IN:
-  oa provider list                               Show all 4 harnesses (Token Pool on/off & direct sign-in)
+PROVIDERS, SKILLS, TOKEN POOL & DIRECT ACCOUNT SIGN-IN:
+  oa provider list                               Show all 4 harnesses (Token Pool on/off, direct sign-in, Olo's skills)
   oa provider pool <claude|codex|pi> on|off      Toggle Token Pool for a harness (auto-restarts & resumes live agents)
   oa provider login <claude|codex|agy>           Interactive direct sign-in / switch account (auto-restarts & resumes)
+  oa provider skills <claude|codex|agy|pi>       Install Olo's skills where it reads them, as the Providers tab does
+                                                 (a person's; the account's own daemon puts them at each agent's start)
+  oa skill list [--json]                         Olo's skills for each harness here: where it reads them, how they stand
+  oa skill install [CLI...]                      Put them there now, as whoever runs this, no daemon (none named: each
+                                                 harness on the host); an agent's own CLAUDE_CONFIG_DIR/CODEX_HOME too
+  oa skill show [NAME]                           Print one (olo-agent-armada, the default; olo-screens)
   oa agy status | oa agy login                   Shortcuts for Antigravity direct sign-in
 ";
 
@@ -321,6 +327,11 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     }
     if args[0] == "setup-host" {
         return run_setup_host_cmd(&args[1..]);
+    }
+    // (Olo's skills where this account's harnesses read them, as whoever runs it, with no
+    // daemon: `run_skill`.)
+    if args[0] == "skill" {
+        return run_skill(&args[1..]);
     }
     // (A harness's hook, given by the daemon as it started the agent: see `run_hook`.)
     if args[0] == "hook" {
@@ -671,6 +682,125 @@ fn size_said(bytes: u64) -> String {
         b if b >= 1 << 20 => format!("{:.1} MB", b as f64 / (1u64 << 20) as f64),
         b if b >= 1 << 10 => format!("{} KB", b >> 10),
         b => format!("{b} bytes"),
+    }
+}
+
+/// How Olo's skills stand, as `oa` says it.
+fn skills_said(stand: olo_armada_proto::SkillsStand) -> &'static str {
+    use olo_armada_proto::SkillsStand;
+    match stand {
+        SkillsStand::Current => "up to date",
+        SkillsStand::Older => "out of date",
+        SkillsStand::NotInstalled => "not installed",
+        SkillsStand::Own => "your own",
+        SkillsStand::Unknown => "not known",
+    }
+}
+
+/// `oa skill list [--json] | install [CLI...] | show [NAME]`: Olo's skills
+/// ([`olo_armada_core::skills`]) where this account's harnesses read them, by its `HOME`
+/// and, where it has them, its own `CLAUDE_CONFIG_DIR` and `CODEX_HOME` (an agent's, as at
+/// its start). Read and written as whoever runs it, with no daemon: the account's own daemon
+/// puts them at each agent's start, and this is for a host it doesn't run on yet, an agent
+/// that wants them now, or a look.
+fn run_skill(args: &[String]) -> i32 {
+    use olo_armada_core::skills;
+    const HARNESSES: [CliKind; 4] = [CliKind::Claude, CliKind::Codex, CliKind::Antigravity, CliKind::Pi];
+    let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from) else {
+        eprintln!("oa skill: HOME isn't set, so there is no home to read skills in");
+        return 2;
+    };
+    let given = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let carried = skills::carried_for(&home);
+    let on_host = |cli: CliKind| olo_armada_core::agy_auth::find_program(&home, cli).is_some();
+    match args.first().map(String::as_str) {
+        None | Some("list" | "--json") => {
+            let rows: Vec<(CliKind, PathBuf, olo_armada_proto::SkillsStand, bool)> = HARNESSES
+                .iter()
+                .filter_map(|&cli| {
+                    let folder = skills::folder(cli, &home, given("CLAUDE_CONFIG_DIR").as_deref())?;
+                    Some((cli, folder.clone(), skills::stand(&folder, &carried), on_host(cli)))
+                })
+                .collect();
+            if args.iter().any(|a| a == "--json") {
+                let json: Vec<serde_json::Value> = rows.iter().map(|(cli, folder, stand, program)| serde_json::json!({ "cli": cli, "folder": folder, "skills": stand, "program_on_host": program })).collect();
+                println!("{}", serde_json::to_string_pretty(&json).unwrap_or_default());
+            } else {
+                for (cli, folder, stand, program) in rows {
+                    let absent = if program { "" } else { "  (its program isn't on this host)" };
+                    println!("{:<12} {:<14} {}{absent}", cli.display_name(), skills_said(stand), folder.display());
+                }
+            }
+            0
+        }
+        Some("install") => {
+            let mut clis = Vec::new();
+            for a in &args[1..] {
+                match CliKind::parse(a).filter(|c| *c != CliKind::Command) {
+                    Some(cli) => clis.push(cli),
+                    None => {
+                        eprintln!("oa skill install: `{a}` isn't a harness (claude, codex, agy, pi)");
+                        return 2;
+                    }
+                }
+            }
+            if clis.is_empty() {
+                clis = HARNESSES.into_iter().filter(|&cli| on_host(cli)).collect();
+                if clis.is_empty() {
+                    println!("No harness's program is on this host, so nothing was installed. Name one to have its skills all the same: oa skill install claude");
+                    return 0;
+                }
+            }
+            // (Each folder once, with the harnesses that read it: Codex, Antigravity and Pi
+            // share one.)
+            // (A variable that isn't a whole path is read under the harness's own working
+            // folder, which needn't be this one: nothing is put for it, and it is said.)
+            let mut folders: Vec<(PathBuf, Vec<&str>)> = Vec::new();
+            let mut failed = false;
+            for cli in clis {
+                let (theirs, skipped) = skills::folders(cli, &home, given);
+                for var in skipped {
+                    eprintln!("{}: its {var} “{}” isn’t a whole path, so nothing was put where it reads skills", cli.display_name(), given(var).unwrap_or_default().display());
+                    failed = true;
+                }
+                for folder in theirs {
+                    match folders.iter_mut().find(|(f, _)| *f == folder) {
+                        Some((_, who)) => who.push(cli.display_name()),
+                        None => folders.push((folder, vec![cli.display_name()])),
+                    }
+                }
+            }
+            for (folder, who) in folders {
+                let who = who.join(", ");
+                match skills::install(&folder, &carried) {
+                    Ok(written) if !written.is_empty() => println!("{who}: {} put in {}", written.join(" and "), folder.display()),
+                    Ok(_) if skills::stand(&folder, &carried) == olo_armada_proto::SkillsStand::Own => println!("{who}: your own in {}, left alone", folder.display()),
+                    Ok(_) => println!("{who}: up to date in {}", folder.display()),
+                    Err(why) => {
+                        eprintln!("{who}: {why}");
+                        failed = true;
+                    }
+                }
+            }
+            i32::from(failed)
+        }
+        Some("show") => {
+            let name = args.get(1).map_or(skills::ARMADA.name, String::as_str);
+            match [skills::ARMADA, skills::SCREENS].into_iter().find(|s| s.name == name) {
+                Some(skill) => {
+                    print!("{}", skill.text);
+                    0
+                }
+                None => {
+                    eprintln!("oa skill show: Olo has no skill `{name}` (olo-agent-armada, olo-screens)");
+                    2
+                }
+            }
+        }
+        Some(_) => {
+            eprintln!("usage: oa skill list [--json] | install [CLI...] | show [NAME]");
+            2
+        }
     }
 }
 
@@ -1597,7 +1727,11 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                 let cli = a(2).and_then(CliKind::parse).ok_or("missing provider (claude|codex|agy)")?;
                 Ok(Request::ProviderLoginStart { cli })
             }
-            _ => Err("usage: oa provider list|pool <CLI> on|off|login <CLI>".into()),
+            Some("skills") => {
+                let cli = a(2).and_then(CliKind::parse).filter(|c| *c != CliKind::Command).ok_or("missing harness (claude|codex|agy|pi)")?;
+                Ok(Request::ProviderSkillsInstall { cli })
+            }
+            _ => Err("usage: oa provider list|pool <CLI> on|off|login <CLI>|skills <CLI>".into()),
         },
         _ => Err(format!("unknown command `{}` (run `oa --help`)", args[0])),
     }
@@ -2127,7 +2261,8 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
                 } else {
                     "not signed in".into()
                 };
-                println!("{:<12} {:<18} cli={} account={}", p.display_name, mode, if p.cli_available { "ok" } else { "missing" }, acct);
+                let skills = p.skills.map(|s| format!(" skills={}", skills_said(s))).unwrap_or_default();
+                println!("{:<12} {:<18} cli={} account={acct}{skills}", p.display_name, mode, if p.cli_available { "ok" } else { "missing" });
             }
         }
         ResponseData::AgyLoginSession(s) => {

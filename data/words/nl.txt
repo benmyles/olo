@@ -6178,6 +6178,9 @@ Olo’s bridge installeren
 Install Olo’s Skill for Agents
 Olo’s skill voor agents installeren
 
+Install Skills
+Skills installeren
+
 Install When Restarting
 Bij herstart installeren
 
@@ -6495,6 +6498,9 @@ Sessies op deze host mogen:
 
 Its sign-in isn’t in the keyring: sign in again.
 De inloggegevens staan niet in de sleutelbos. Meld u opnieuw aan.
+
+Its skills couldn’t be installed: {}
+De skills konden niet worden geïnstalleerd: {}
 
 Its vault is gone from 1Password
 De kluis is uit 1Password verwijderd
@@ -9297,11 +9303,17 @@ Olo heeft nog geen versies.
 Olo has no typing helper for {}.
 Olo heeft geen typhulp voor {}.
 
+Olo installs its skills for agents at each agent’s start, or now.
+Olo installeert bij elke start van een agent zijn skills voor agents, of nu.
+
 Olo is up to date (looked {}).
 Olo is up-to-date (gecontroleerd: {}).
 
 Olo is up to date.
 Olo is up-to-date.
+
+Olo keeps its skills up to date at each agent’s start. To keep one as your own, delete the “Kept up to date by Olo” line in its SKILL.md.
+Olo houdt zijn skills bij elke start van een agent bijgewerkt. Wil je er een als je eigen houden, verwijder dan de regel “Kept up to date by Olo” in zijn SKILL.md.
 
 Olo keeps {}{}: their sign-ins, keys and Wi-Fi passwords, opened by your login password.
 Olo bewaart {}{}: inloggegevens, sleutels en wifiwachtwoorden. U ontgrendelt ze met uw aanmeldwachtwoord.
@@ -9323,6 +9335,9 @@ Olo draait op deze computer: er hoeft niets op te worden geïnstalleerd.
 
 Olo saying its name
 Olo spreekt zijn naam uit
+
+Olo updates its skills for agents at each agent’s start, or now.
+Olo werkt bij elke start van een agent zijn skills voor agents bij, of nu.
 
 Olo's Choice
 Keuze van Olo
@@ -9776,6 +9791,9 @@ Apps van andere werkbladen ingeklapt tonen
 
 Other…
 Anders…
+
+Out of date
+Verouderd
 
 Out of date on {}
 Verouderd op {}
@@ -12520,6 +12538,12 @@ Grootte:
 Skill for agents
 Skill voor agents
 
+Skills
+Skills
+
+Skills: {}
+Skills: {}
+
 Skip syncing the index to disk
 Synchroniseren van de index naar schijf overslaan
 
@@ -14247,6 +14271,9 @@ De Olo Agent Armada van deze host is ouder: alleen bestanden worden getoond. Kie
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
 De Olo Agent Armada van deze host is ouder: werk hem bij met {} om bestanden met een bericht te sturen.
 
+This host’s Olo Agent Armada is older: update it with {} to install skills from here.
+De Olo Agent Armada van deze host is ouder: werk hem bij met {} om hier skills te installeren.
+
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 De olo-armadad van deze host is ouder en neemt geen bestanden aan: werk hem bij (Hosts…, Update…) om bestanden te plakken.
 
@@ -15095,6 +15122,9 @@ Rex op {} bijwerken naar {}?
 
 Update Selected Only…
 Alleen selectie bijwerken…
+
+Update Skills
+Skills bijwerken
 
 Update These {}…
 Deze {} bijwerken…
@@ -16170,11 +16200,17 @@ Uw notities, bestanden en doorgestuurde berichten
 Your other devices on Tailscale can reach these sessions.
 Uw andere apparaten op Tailscale hebben toegang tot deze sessies.
 
+Your own
+Je eigen
+
 Your own files and folders
 Uw eigen bestanden en mappen
 
 Your own files on {} are back as they were; what was copied stays there.
 Uw eigen bestanden op {} zijn weer zoals ze waren; wat gekopieerd is, blijft daar.
+
+Your own skills are left alone. Delete them to have Olo’s at the next agent’s start.
+Je eigen skills blijven ongemoeid. Verwijder ze om bij de volgende start van een agent die van Olo te krijgen.
 
 Your own:
 Eigen:

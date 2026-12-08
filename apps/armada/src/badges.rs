@@ -214,6 +214,7 @@ mod tests {
             direct_signed_in: signed_in,
             direct_email: None,
             direct_detail: None,
+            skills: None,
         }
     }
 

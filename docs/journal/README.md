@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-08
 
+### Armada: Olo's skills for every agent, in the Providers tab
+
+*23:14* — Every agent a host starts is given Olo Agent Armada's skill (and Agent Screens' where they are set up), put where its harness reads skills at its start by the account's own daemon. The Providers tab gains a Skills column (Up to date, Out of date, Not installed, Your own) and, under the selected program's sign-in, what Olo does with them and Install Skills (Update Skills where older). Here Codex's, in the ~/.agents/skills it shares with Antigravity and Pi, are older than this release's: Olo updates its skills for agents at each agent's start, or now. A SKILL.md whose “Kept up to date by Olo” line was deleted is the person's own and left alone; its tip says the same where the row folds away. (ARMADA-HOST-1 A)
+
+![Armada: Olo's skills for every agent, in the Providers tab](2026-12-08/231454-armada-olo-s-skills-for-every-agent-in-the-provi.png)
+
 ### Armada's Status Board: a card says who put it there
 
 *23:10* — A card's line under its text names the person who moved it last, with their mark (b-api · Kim · 2 min ago). Where the line doesn't fit, the time goes first, then the mark.

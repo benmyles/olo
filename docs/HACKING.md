@@ -39714,6 +39714,82 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   so that its being there isn't told either. The session's words name
   it.
 
+### Olo's skills for every agent on a host (ARMADA-HOST-1 A, 2026-12-08)
+
+Ben: "shouldn't agent armada come with claude/codex/agy skills explaining
+how to use it?" Every agent a host starts has them, as the daemon
+carries them (`crates/armada-core/src/skills.rs`):
+
+- **What.** `olo-agent-armada` (`.claude/skills/olo-agent-armada/
+  SKILL.md`, carried by `include_str!`) and, where Agent Screens are set
+  up on the host, `olo-screens` (`apps/screen/SKILL.md`), which the first
+  sends agents to. Each has Olo's marker line after its front matter.
+- **Where.** Claude Code: `$CLAUDE_CONFIG_DIR/skills`, else
+  `~/.claude/skills`. Codex, Antigravity and Pi: `~/.agents/skills`, one
+  folder the three share, so they stand and change together. The home is
+  the one the agent is started with, the daemon's: the start gives every
+  agent that `HOME`, whatever its manifest says, so a `HOME` there is
+  never the agent's. A `CLAUDE_CONFIG_DIR` or `CODEX_HOME` its manifest
+  gives reaches it as given, and has them there; one that isn't a whole
+  path names a folder under the agent's working folder, not the
+  daemon's, so nothing is put for it and the start's notice says so,
+  once. The tab and `oa skill list` show the account's. A Codex agent
+  given a `CODEX_HOME` of its
+  own (not the account's `~/.codex`) has them in its `skills` as well:
+  Codex 0.174's strings name a `codex-home-skills` root and tell its
+  skill-creator to make "discoverable skills in `$CODEX_HOME/skills`",
+  and they don't say whether its `.agents/skills` root is then the
+  home's, so it gets both. The account's own Codex gets the shared
+  folder alone (`codex debug prompt-input "hi"` lists it), never two
+  copies.
+- **When.** At each agent's start (a harness's, not a command's), before
+  its program runs, where they are missing or older: two small reads
+  where they are current. A failure is said in the tree's events
+  (`DaemonNotice`) and the log, and the start goes on. And at a person's
+  Install Skills (`Request::ProviderSkillsInstall`: a person's alone,
+  audited, the providers told again). `oa skill install [CLI…]` writes
+  them as whoever runs it, with no daemon: an agent may, for itself.
+- **Only the account's own daemon** writes them
+  (`armada_core::account_own_daemon`: its state folder the account's
+  default, compared as real paths, of the home and state the engine was
+  given; the pool's place and the temp folder ask the same function). A
+  test's, a live case's, the lint's or a developer's daemon writes
+  nothing into the home it runs in, and refuses Install Skills in words.
+- **Whose.** Only a missing `SKILL.md`, or one with the marker, is
+  written: under a new name (`create_new`, `O_NOFOLLOW`), renamed over
+  it. One without the marker, a link, a pipe or anything but a file is
+  the person's own and is left alone (the tab says "Your own"); a folder
+  deleted comes back at the next start. There is no switch: a person who
+  wants none of it keeps their own.
+- **Two writers of `olo-screens`.** On an Olo desktop that is also a
+  host, its session writes it too (`crates/session/src/skills.rs`). Each
+  writes only where the text differs from its own: of one release,
+  neither writes; across an upgrade, each writes at most once a start
+  (the session at its own start, the daemon at an agent's), never in a
+  loop. An older session can put an older text back until both are of
+  one release.
+- **The Providers tab** (`apps/armada/src/providers.rs`). A Skills column
+  (Up to date, Out of date, Not installed, Your own; "—" where the
+  program isn't on the host, as its sign-in is; empty where the daemon
+  doesn't say) where the table is 680 points wide, the first column
+  given up, whole, as it narrows. Under the selected program's sign-in,
+  a row of its own: Install Skills (Update Skills where older;
+  "Installing…" while asked), not enabled where they are current or the
+  person's own, the program isn't on the host, or the daemon is older
+  than skills; and beside it, where the box is wide, what Olo does with
+  them, or the way to a daemon that knows them ("This host's Olo Agent
+  Armada is older: update it with Armada ▸ Set Up This Host Again…"),
+  wrapped whole where a language's sentence is longer than the row and
+  its room counted (German's are); narrower, the stand alone ("Skills:
+  Up to date"), as no column says it there and the grey button needs its
+  reason. Where the row would leave the programs' list less than its two
+  rows (a horizontal third), Install Skills folds into the sign-in row
+  beside Sign In…, its words giving way and the table taking the room.
+  Its tip says the stand and the row's sentence in every layout: folded,
+  it is the only place the grey button's reason is said whole. What failed is said on the warning line under it, ended with a
+  stop. `oa provider skills CLI` is the same request; `oa skill
+  list|install|show` the same files, with no daemon.
+
 ### The conversation it is in (ARMADA-HOST-20, 2026-12-08)
 
 Ben's request 71, after the day's outage: the lead had `/clear`ed,

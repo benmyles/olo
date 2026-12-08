@@ -295,7 +295,7 @@ oa pool status --json
 oa screen start qa-desktop --assign qa
 ```
 
-> **Agent Skill:** Coding agents working with Olo Agent Armada can use the included `olo-agent-armada` skill (`.agents/skills/olo-agent-armada/SKILL.md`) for full `oa` CLI workflows across `claude`, `codex`, `agy`, and `pi`, and the rules every agent keeps there being no sandbox (never end a process by its name; keep to its own folder).
+> **Agent Skills:** Every agent a host starts is given Olo Agent Armada's skill (`olo-agent-armada`: the whole of `oa`, and the rules every agent keeps there being no sandbox: never end a process by its name; keep to its own folders), and Agent Screens' (`olo-screens`) where they are set up. The host's daemon puts them where each program reads skills, at each agent's start, where they are missing or older: Claude Code's `~/.claude/skills` (an agent's own `CLAUDE_CONFIG_DIR`'s, where it has one), and the `~/.agents/skills` that Codex, Antigravity and Pi share. The Providers tab says how they stand for each program and has Install Skills; on a host with no daemon, `oa skill install` does the same. Each carries a marker line after its heading (“Kept up to date by Olo”): delete the line and the skill is your own, never written over; delete the skill's folder and it comes back at the next start.
 
 ### Agent Screens: Two Readers, One Desktop
 

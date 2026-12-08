@@ -3017,7 +3017,16 @@ next one replaces under it.
 Claude Code: `~/.claude/skills/NAME/SKILL.md`. Codex and Antigravity:
 `~/.agents/skills/NAME/SKILL.md` (Codex 0.172's prompt lists what is
 there, `codex debug prompt-input "hi"` prints it without a model call;
-Antigravity's program names `.agents/skills`). What an agent sees
+Antigravity's program names `.agents/skills`). Pi too: its
+`docs/skills.md` says "Pi also supports the Agent Skills locations
+`~/.agents/skills/` and `.agents/skills/`" (badlogic/pi-mono `main`, read
+2026-12-08). A Codex given a `CODEX_HOME` of its own reads
+`$CODEX_HOME/skills` as well: 0.174's strings name a `codex-home-skills`
+root beside `user-agent-skills` (`.agents/skills`), and its
+skill-creator makes "discoverable skills in `$CODEX_HOME/skills`, or
+`~/.codex/skills` when `CODEX_HOME` is unset". Whether its
+`.agents/skills` root then follows `HOME` isn't in its strings, so
+Armada's daemon writes both for such an agent. What an agent sees
 before it opens a skill is its front matter's `description`, 1,024
 characters at most: say there what the skill is for in the words an
 agent would be looking for ("message another agent"), not only what it

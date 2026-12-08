@@ -6145,6 +6145,9 @@ Olo 브리지 설치
 Install Olo’s Skill for Agents
 Olo 에이전트 스킬 설치
 
+Install Skills
+스킬 설치
+
 Install When Restarting
 재시작할 때 설치
 
@@ -6462,6 +6465,9 @@ Its sessions may:
 
 Its sign-in isn’t in the keyring: sign in again.
 키 모음에 로그인 정보가 없습니다. 다시 로그인하세요.
+
+Its skills couldn’t be installed: {}
+스킬을 설치할 수 없습니다: {}
 
 Its vault is gone from 1Password
 1Password에서 이 항목의 금고가 사라졌습니다
@@ -9262,11 +9268,17 @@ Olo 릴리스가 아직 없습니다.
 Olo has no typing helper for {}.
 {}용 Olo 입력 도우미가 없습니다.
 
+Olo installs its skills for agents at each agent’s start, or now.
+Olo가 에이전트를 시작할 때마다 에이전트용 스킬을 설치합니다. 지금 설치할 수도 있습니다.
+
 Olo is up to date (looked {}).
 Olo가 최신 상태입니다({} 확인).
 
 Olo is up to date.
 Olo가 최신 상태입니다.
+
+Olo keeps its skills up to date at each agent’s start. To keep one as your own, delete the “Kept up to date by Olo” line in its SKILL.md.
+Olo가 에이전트를 시작할 때마다 스킬을 최신 상태로 유지합니다. 직접 만든 것으로 유지하려면 해당 SKILL.md에서 “Kept up to date by Olo” 줄을 삭제하세요.
 
 Olo keeps {}{}: their sign-ins, keys and Wi-Fi passwords, opened by your login password.
 Olo가 {}{}의 로그인 정보, 키, Wi-Fi 암호를 보관합니다. 로그인 암호로 잠금을 해제합니다.
@@ -9288,6 +9300,9 @@ Olo가 이 컴퓨터에서 실행되므로 설치할 것이 없습니다.
 
 Olo saying its name
 Olo가 자기 이름을 말하는 소리
+
+Olo updates its skills for agents at each agent’s start, or now.
+Olo가 에이전트를 시작할 때마다 에이전트용 스킬을 업데이트합니다. 지금 업데이트할 수도 있습니다.
 
 Olo's Choice
 Olo 권장
@@ -9741,6 +9756,9 @@ Other workspaces’ applications start collapsed
 
 Other…
 기타…
+
+Out of date
+오래됨
 
 Out of date on {}
 {}에서 오래됨
@@ -12478,6 +12496,12 @@ Size:
 Skill for agents
 에이전트 스킬
 
+Skills
+스킬
+
+Skills: {}
+스킬: {}
+
 Skip syncing the index to disk
 인덱스 디스크 동기화 건너뛰기
 
@@ -14203,6 +14227,9 @@ This host’s Olo Agent Armada is older: only files are shown. To update it, cho
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
 이 호스트의 Olo Agent Armada는 이전 버전입니다. 메시지와 함께 파일을 보내려면 {}(으)로 업데이트하세요.
 
+This host’s Olo Agent Armada is older: update it with {} to install skills from here.
+이 호스트의 Olo Agent Armada는 이전 버전입니다. {}(으)로 업데이트하면 여기에서 스킬을 설치할 수 있습니다.
+
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 이 호스트의 olo-armadad는 이전 버전이라 파일을 받지 않습니다. 파일을 붙여넣으려면 업데이트하세요(Hosts…, Update…).
 
@@ -15051,6 +15078,9 @@ Update Rex on {} to {}?
 
 Update Selected Only…
 선택 항목만 업데이트…
+
+Update Skills
+스킬 업데이트
 
 Update These {}…
 이 {}개 업데이트…
@@ -16126,11 +16156,17 @@ Your notes, files and forwarded messages
 Your other devices on Tailscale can reach these sessions.
 Tailscale에 연결된 다른 기기에서 이 세션에 접속할 수 있습니다.
 
+Your own
+직접 만든 것
+
 Your own files and folders
 내 파일 및 폴더
 
 Your own files on {} are back as they were; what was copied stays there.
 {}에 있던 내 파일은 원래대로 돌아왔고, 복사된 항목은 그곳에 남습니다.
+
+Your own skills are left alone. Delete them to have Olo’s at the next agent’s start.
+직접 만든 스킬은 그대로 둡니다. 다음 에이전트 시작 때 Olo의 것을 받으려면 삭제하세요.
 
 Your own:
 사용자 지정:

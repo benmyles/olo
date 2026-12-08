@@ -6244,6 +6244,9 @@ Install Olo’s Bridge
 Install Olo’s Skill for Agents
 Установить навык Olo для агентов
 
+Install Skills
+Установить навыки
+
 Install When Restarting
 Установить при перезапуске
 
@@ -6561,6 +6564,9 @@ Its sessions may:
 
 Its sign-in isn’t in the keyring: sign in again.
 В связке ключей нет данных для входа. Войдите снова.
+
+Its skills couldn’t be installed: {}
+Не удалось установить его навыки: {}
 
 Its vault is gone from 1Password
 Этого сейфа больше нет в 1Password
@@ -9367,11 +9373,17 @@ Olo has no releases yet.
 Olo has no typing helper for {}.
 Для {} нет помощника ввода Olo.
 
+Olo installs its skills for agents at each agent’s start, or now.
+Olo устанавливает свои навыки для агентов при каждом запуске агента — или сейчас.
+
 Olo is up to date (looked {}).
 Установлена актуальная версия Olo (проверено {}).
 
 Olo is up to date.
 Установлена актуальная версия Olo.
+
+Olo keeps its skills up to date at each agent’s start. To keep one as your own, delete the “Kept up to date by Olo” line in its SKILL.md.
+Olo поддерживает свои навыки в актуальном состоянии при каждом запуске агента. Чтобы оставить навык своим, удалите строку «Kept up to date by Olo» в его SKILL.md.
 
 Olo keeps {}{}: their sign-ins, keys and Wi-Fi passwords, opened by your login password.
 Olo хранит {}{}: данные входа, ключи и пароли Wi-Fi. Они открываются вашим паролем для входа.
@@ -9393,6 +9405,9 @@ Olo работает на этом компьютере: устанавлива�
 
 Olo saying its name
 Голос произносит «Olo»
+
+Olo updates its skills for agents at each agent’s start, or now.
+Olo обновляет свои навыки для агентов при каждом запуске агента — или сейчас.
 
 Olo's Choice
 Выбор Olo
@@ -9846,6 +9861,9 @@ Other workspaces’ applications start collapsed
 
 Other…
 Другой…
+
+Out of date
+Устарели
 
 Out of date on {}
 Устарела на {}
@@ -12604,6 +12622,12 @@ Size:
 Skill for agents
 Навык для агентов
 
+Skills
+Навыки
+
+Skills: {}
+Навыки: {}
+
 Skip syncing the index to disk
 Не синхронизировать индекс с диском
 
@@ -14335,6 +14359,9 @@ Olo Agent Armada на этом хосте старее: показаны тол�
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
 Olo Agent Armada на этом хосте старее: чтобы отправлять файлы с сообщением, обновите его через {}.
 
+This host’s Olo Agent Armada is older: update it with {} to install skills from here.
+Olo Agent Armada на этом хосте старее: обновите его через {}, чтобы устанавливать навыки отсюда.
+
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 olo-armadad на этом хосте старее и не принимает файлы: обновите его (Hosts…, Update…), чтобы вставлять файлы.
 
@@ -15183,6 +15210,9 @@ Update Rex on {} to {}?
 
 Update Selected Only…
 Обновить только выбранное…
+
+Update Skills
+Обновить навыки
 
 Update These {}…
 Обновить выбранные ({})…
@@ -16258,11 +16288,17 @@ Your notes, files and forwarded messages
 Your other devices on Tailscale can reach these sessions.
 Другие ваши устройства в Tailscale могут подключаться к этим сеансам.
 
+Your own
+Свои
+
 Your own files and folders
 Ваши файлы и папки
 
 Your own files on {} are back as they were; what was copied stays there.
 Ваши собственные файлы на {} снова такие, как были; скопированное остаётся там.
+
+Your own skills are left alone. Delete them to have Olo’s at the next agent’s start.
+Ваши собственные навыки не трогаются. Удалите их, чтобы при следующем запуске агента получить навыки Olo.
 
 Your own:
 Свой вариант:

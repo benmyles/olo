@@ -6145,6 +6145,9 @@ Install Olo’s Bridge
 Install Olo’s Skill for Agents
 安裝 Olo 代理程式技能
 
+Install Skills
+安裝技能
+
 Install When Restarting
 重新啟動時安裝
 
@@ -6462,6 +6465,9 @@ Its sessions may:
 
 Its sign-in isn’t in the keyring: sign in again.
 鑰匙圈中沒有登入資料，請重新登入。
+
+Its skills couldn’t be installed: {}
+無法安裝其技能：{}
 
 Its vault is gone from 1Password
 它所屬的保險庫已不在 1Password 中
@@ -9262,11 +9268,17 @@ Olo 尚未有發行版本。
 Olo has no typing helper for {}.
 Olo 沒有適用於 {} 的輸入輔助程式。
 
+Olo installs its skills for agents at each agent’s start, or now.
+Olo 會在每個代理程式啟動時安裝其代理程式技能，也可以現在安裝。
+
 Olo is up to date (looked {}).
 Olo 已是最新版本（上次檢查：{}）。
 
 Olo is up to date.
 Olo 已是最新版本。
+
+Olo keeps its skills up to date at each agent’s start. To keep one as your own, delete the “Kept up to date by Olo” line in its SKILL.md.
+Olo 會在每個代理程式啟動時讓其技能保持最新。要將某個技能保留為自己的版本，請刪除其 SKILL.md 中的「Kept up to date by Olo」這一行。
 
 Olo keeps {}{}: their sign-ins, keys and Wi-Fi passwords, opened by your login password.
 Olo 儲存著{}{}的登入憑證、金鑰和 Wi-Fi 密碼，可用登入密碼解鎖。
@@ -9288,6 +9300,9 @@ Olo 就在這台電腦上執行：不需要在這台電腦上安裝任何項目�
 
 Olo saying its name
 Olo 讀出自己的名字
+
+Olo updates its skills for agents at each agent’s start, or now.
+Olo 會在每個代理程式啟動時更新其代理程式技能，也可以現在更新。
 
 Olo's Choice
 Olo 建議
@@ -9741,6 +9756,9 @@ Other workspaces’ applications start collapsed
 
 Other…
 其他…
+
+Out of date
+已過時
 
 Out of date on {}
 在 {} 上已過時
@@ -12478,6 +12496,12 @@ Size:
 Skill for agents
 代理程式技能
 
+Skills
+技能
+
+Skills: {}
+技能：{}
+
 Skip syncing the index to disk
 略過將索引同步到磁碟
 
@@ -14203,6 +14227,9 @@ This host’s Olo Agent Armada is older: only files are shown. To update it, cho
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
 此主機上的 Olo Agent Armada 版本較舊：若要隨訊息傳送檔案，請用 {} 更新。
 
+This host’s Olo Agent Armada is older: update it with {} to install skills from here.
+此主機上的 Olo Agent Armada 版本較舊：請用 {} 更新，即可從這裡安裝技能。
+
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 此主機的 olo-armadad 版本較舊，不接收檔案：請更新它（Hosts…，Update…）以貼上檔案。
 
@@ -15051,6 +15078,9 @@ Update Rex on {} to {}?
 
 Update Selected Only…
 僅更新所選項目…
+
+Update Skills
+更新技能
 
 Update These {}…
 更新這 {} 項…
@@ -16126,11 +16156,17 @@ Your notes, files and forwarded messages
 Your other devices on Tailscale can reach these sessions.
 您在 Tailscale 上的其他裝置可以存取這些工作階段。
 
+Your own
+自己的
+
 Your own files and folders
 您的檔案和資料夾
 
 Your own files on {} are back as they were; what was copied stays there.
 {} 上您自己的檔案已恢復原狀；複製過去的內容留在那裡。
+
+Your own skills are left alone. Delete them to have Olo’s at the next agent’s start.
+你自己的技能會保持不動。刪除它們，下次代理程式啟動時即可取得 Olo 的版本。
 
 Your own:
 自訂：

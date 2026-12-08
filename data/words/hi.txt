@@ -6178,6 +6178,9 @@ Olo का ब्रिज इंस्टॉल करें
 Install Olo’s Skill for Agents
 एजेंट के लिए Olo कौशल इंस्टॉल करें
 
+Install Skills
+कौशल इंस्टॉल करें
+
 Install When Restarting
 रीस्टार्ट पर इंस्टॉल करें
 
@@ -6495,6 +6498,9 @@ Its sessions may:
 
 Its sign-in isn’t in the keyring: sign in again.
 इसकी लॉगिन जानकारी कीरिंग में नहीं है। फिर लॉगिन करें।
+
+Its skills couldn’t be installed: {}
+इसके कौशल इंस्टॉल नहीं हो सके: {}
 
 Its vault is gone from 1Password
 इसकी तिजोरी 1Password से हट गई है
@@ -9297,11 +9303,17 @@ Olo का अभी कोई संस्करण नहीं है।
 Olo has no typing helper for {}.
 {} के लिए Olo का कोई टाइपिंग सहायक नहीं है।
 
+Olo installs its skills for agents at each agent’s start, or now.
+Olo अपने एजेंट कौशल हर एजेंट की शुरुआत पर इंस्टॉल करता है, या अभी।
+
 Olo is up to date (looked {}).
 Olo अप टू डेट है ({} जाँचा गया)।
 
 Olo is up to date.
 Olo अप टू डेट है।
+
+Olo keeps its skills up to date at each agent’s start. To keep one as your own, delete the “Kept up to date by Olo” line in its SKILL.md.
+Olo अपने कौशल हर एजेंट की शुरुआत पर अप टू डेट रखता है। किसी को अपना बनाकर रखने के लिए, उसकी SKILL.md में “Kept up to date by Olo” वाली लाइन हटाएँ।
 
 Olo keeps {}{}: their sign-ins, keys and Wi-Fi passwords, opened by your login password.
 Olo {}{} की लॉगिन जानकारी, कुंजियाँ और Wi-Fi पासवर्ड रखता है। ये आपके लॉगिन पासवर्ड से खुलते हैं।
@@ -9323,6 +9335,9 @@ Olo इसी कंप्यूटर पर चलता है: इस पर
 
 Olo saying its name
 Olo के नाम की आवाज़
+
+Olo updates its skills for agents at each agent’s start, or now.
+Olo अपने एजेंट कौशल हर एजेंट की शुरुआत पर अपडेट करता है, या अभी।
 
 Olo's Choice
 Olo की पसंद
@@ -9776,6 +9791,9 @@ Other workspaces’ applications start collapsed
 
 Other…
 अन्य…
+
+Out of date
+पुराने
 
 Out of date on {}
 {} पर पुराना है
@@ -12520,6 +12538,12 @@ Size:
 Skill for agents
 एजेंट के लिए कौशल
 
+Skills
+कौशल
+
+Skills: {}
+कौशल: {}
+
 Skip syncing the index to disk
 इंडेक्स को डिस्क पर सिंक करना छोड़ें
 
@@ -14247,6 +14271,9 @@ This host’s Olo Agent Armada is older: only files are shown. To update it, cho
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
 इस होस्ट का Olo Agent Armada पुराना है: संदेश के साथ फ़ाइलें भेजने के लिए इसे {} से अपडेट करें।
 
+This host’s Olo Agent Armada is older: update it with {} to install skills from here.
+इस होस्ट का Olo Agent Armada पुराना है: यहाँ से कौशल इंस्टॉल करने के लिए इसे {} से अपडेट करें।
+
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 इस होस्ट का olo-armadad पुराना है और फ़ाइलें नहीं लेता: फ़ाइलें चिपकाने के लिए इसे अपडेट करें (Hosts…, Update…)।
 
@@ -15095,6 +15122,9 @@ Update Rex on {} to {}?
 
 Update Selected Only…
 सिर्फ़ चुने हुए अपडेट करें…
+
+Update Skills
+कौशल अपडेट करें
 
 Update These {}…
 ये {} अपडेट करें…
@@ -16170,11 +16200,17 @@ Your notes, files and forwarded messages
 Your other devices on Tailscale can reach these sessions.
 Tailscale पर आपके दूसरे डिवाइस इन सत्रों तक पहुँच सकते हैं।
 
+Your own
+आपके अपने
+
 Your own files and folders
 आपकी अपनी फ़ाइलें और फ़ोल्डर
 
 Your own files on {} are back as they were; what was copied stays there.
 {} पर आपकी अपनी फ़ाइलें पहले जैसी हो गई हैं; जो कॉपी हुआ वह वहीं रहता है।
+
+Your own skills are left alone. Delete them to have Olo’s at the next agent’s start.
+आपके अपने कौशल जैसे हैं वैसे छोड़े जाते हैं। अगले एजेंट की शुरुआत पर Olo के पाने के लिए इन्हें हटाएँ।
 
 Your own:
 अपना:

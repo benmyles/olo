@@ -2046,6 +2046,7 @@ Install
 Install Now
 Install Olo’s Bridge
 Install Olo’s Skill for Agents
+Install Skills
 Install When Restarting
 Install from:
 Install just
@@ -2152,6 +2153,7 @@ Its service starts with your session: log out and in again, or ask Olo Doctor to
 Its services, accounts and log, managed as root in their own window.
 Its sessions may:
 Its sign-in isn’t in the keyring: sign in again.
+Its skills couldn’t be installed: {}
 Its vault is gone from 1Password
 Its versions can’t be read: {}.
 Its work starts sooner, but it never sleeps: more power, more warmth.
@@ -3085,8 +3087,10 @@ Olo has no Token Pool for that host.
 Olo has no Token Pool for {}.
 Olo has no releases yet.
 Olo has no typing helper for {}.
+Olo installs its skills for agents at each agent’s start, or now.
 Olo is up to date (looked {}).
 Olo is up to date.
+Olo keeps its skills up to date at each agent’s start. To keep one as your own, delete the “Kept up to date by Olo” line in its SKILL.md.
 Olo keeps {}{}: their sign-ins, keys and Wi-Fi passwords, opened by your login password.
 Olo left “{}” and {} more as they are: remove Olo’s part if you don’t want it.
 Olo left “{}” as it is: remove Olo’s part if you don’t want it.
@@ -3094,6 +3098,7 @@ Olo looks for a newer release every hour.
 Olo looks for a newer release two minutes after it starts, then every hour.
 Olo runs on this computer: there is nothing to install on it.
 Olo saying its name
+Olo updates its skills for agents at each agent’s start, or now.
 Olo's Choice
 Olo's boot splash
 Olo's login screen
@@ -3245,6 +3250,7 @@ Other Updates
 Other releases:
 Other workspaces’ applications start collapsed
 Other…
+Out of date
 Out of date on {}
 Out of memory:
 Out of quota till {}
@@ -4157,6 +4163,8 @@ Sixth folder
 Size
 Size:
 Skill for agents
+Skills
+Skills: {}
 Skip syncing the index to disk
 Skip this step
 Sleep
@@ -4732,6 +4740,7 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
+This host’s Olo Agent Armada is older: update it with {} to install skills from here.
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 This is the recommended profile for this touchpad.
 This isn't an Olo backup.
@@ -5015,6 +5024,7 @@ Update Olo on “{}” to take control.
 Update Only This…
 Update Rex on {} to {}?
 Update Selected Only…
+Update Skills
 Update These {}…
 Update asks Rex’s repository for a newer version, and installs it if there is one.
 Update available
@@ -5373,8 +5383,10 @@ Your messages, your contacts and the one-time codes texted to you, on this compu
 Your name and address on commits made there, as on this computer.
 Your notes, files and forwarded messages
 Your other devices on Tailscale can reach these sessions.
+Your own
 Your own files and folders
 Your own files on {} are back as they were; what was copied stays there.
+Your own skills are left alone. Delete them to have Olo’s at the next agent’s start.
 Your own:
 Your palm model couldn't be saved
 Your palm model is ready: saving…

@@ -203,11 +203,23 @@ pub fn sockets_fit(run: &Path, name: &str) -> Result<(), String> {
 /// A program to run and its environment, as a run's supervisor is asked to run it.
 pub type RunInRun = (Vec<String>, Vec<(String, String)>);
 
+/// Where Olo's desktop programs for hosts are, for the account of home `home`:
+/// `OLO_HOST_DESKTOP` (another place, as Olo's helper for hosts reads it), else
+/// `~/.local/share/olo/desktop`.
+fn desktop_prefix(home: &Path) -> PathBuf {
+    std::env::var_os("OLO_HOST_DESKTOP").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".local/share/olo/desktop"))
+}
+
+/// Whether Agent Screens are set up on this host for the account of home `home`
+/// ([`ScreenManager::bin_dir`]'s test, with no manager).
+pub fn set_up(home: &Path) -> bool {
+    desktop_prefix(home).join("bin/olo-screen").is_file()
+}
+
 impl ScreenManager {
     /// The host's screens, kept in runtime folder `runtime` (the account's: [`runtime_dir`]).
     pub fn new(db: Arc<Db>, home_dir: &Path, runtime: PathBuf) -> Self {
-        // (`OLO_HOST_DESKTOP`: another place, as Olo's helper for hosts reads it.)
-        let prefix = std::env::var_os("OLO_HOST_DESKTOP").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| home_dir.join(".local/share/olo/desktop"));
+        let prefix = desktop_prefix(home_dir);
         Self { db, prefix, runtime, listed: Mutex::new(None), types_from_input: Mutex::new(None) }
     }
 

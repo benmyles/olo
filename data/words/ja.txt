@@ -6145,6 +6145,9 @@ Oloブリッジをインストール
 Install Olo’s Skill for Agents
 エージェント用Oloスキルをインストール
 
+Install Skills
+スキルをインストール
+
 Install When Restarting
 再起動時にインストール
 
@@ -6462,6 +6465,9 @@ Its sessions may:
 
 Its sign-in isn’t in the keyring: sign in again.
 ログイン情報がキーリングにありません。再サインインしてください。
+
+Its skills couldn’t be installed: {}
+スキルをインストールできませんでした：{}
 
 Its vault is gone from 1Password
 保管庫は1Passwordから削除されました
@@ -9262,11 +9268,17 @@ Oloのリリースはまだありません。
 Olo has no typing helper for {}.
 {}向けのOlo入力ヘルパーはありません。
 
+Olo installs its skills for agents at each agent’s start, or now.
+Oloはエージェント用のスキルを、エージェントの起動のたびにインストールします。今すぐインストールすることもできます。
+
 Olo is up to date (looked {}).
 Oloは最新です（確認：{}）。
 
 Olo is up to date.
 Oloは最新です。
+
+Olo keeps its skills up to date at each agent’s start. To keep one as your own, delete the “Kept up to date by Olo” line in its SKILL.md.
+Oloはエージェントの起動のたびにスキルを最新に保ちます。自分のものとして残すには、そのSKILL.mdの「Kept up to date by Olo」の行を削除してください。
 
 Olo keeps {}{}: their sign-ins, keys and Wi-Fi passwords, opened by your login password.
 Oloは{}{}のログイン情報、鍵、Wi-Fiパスワードを保存します。ログインパスワードでロックを解除できます。
@@ -9288,6 +9300,9 @@ Oloはこのコンピューターで動作しているため、インストー�
 
 Olo saying its name
 Oloが名前を読み上げる音
+
+Olo updates its skills for agents at each agent’s start, or now.
+Oloはエージェント用のスキルを、エージェントの起動のたびに更新します。今すぐ更新することもできます。
 
 Olo's Choice
 Oloのおすすめ
@@ -9741,6 +9756,9 @@ Other workspaces’ applications start collapsed
 
 Other…
 その他…
+
+Out of date
+古い
 
 Out of date on {}
 {}では古い状態
@@ -12478,6 +12496,12 @@ Size:
 Skill for agents
 エージェント用スキル
 
+Skills
+スキル
+
+Skills: {}
+スキル：{}
+
 Skip syncing the index to disk
 インデックスのディスク同期を省く
 
@@ -14203,6 +14227,9 @@ This host’s Olo Agent Armada is older: only files are shown. To update it, cho
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
 このホストの Olo Agent Armada は古いため、メッセージにファイルを添えて送るには {} で更新してください。
 
+This host’s Olo Agent Armada is older: update it with {} to install skills from here.
+このホストの Olo Agent Armada は古いため、{} で更新すると、ここからスキルをインストールできます。
+
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 このホストの olo-armadad は古く、ファイルを受け付けません。ファイルを貼り付けるには更新してください（Hosts…、Update…）。
 
@@ -15051,6 +15078,9 @@ Update Rex on {} to {}?
 
 Update Selected Only…
 選択した項目だけ更新…
+
+Update Skills
+スキルをアップデート
 
 Update These {}…
 この{}件を更新…
@@ -16126,11 +16156,17 @@ Your notes, files and forwarded messages
 Your other devices on Tailscale can reach these sessions.
 Tailscale上の他のデバイスからこれらのセッションに接続できます。
 
+Your own
+自分のもの
+
 Your own files and folders
 自分のファイルとフォルダー
 
 Your own files on {} are back as they were; what was copied stays there.
 {}にあったあなたのファイルは元に戻りました。コピーされたものはそこに残ります。
+
+Your own skills are left alone. Delete them to have Olo’s at the next agent’s start.
+自分のスキルはそのまま残します。次のエージェントの起動でOloのものにするには、削除してください。
 
 Your own:
 カスタム:

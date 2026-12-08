@@ -101,6 +101,10 @@ pub struct ArmadaEngine {
     pub state_dir: PathBuf,
     pub socket_path: PathBuf,
     pub home_dir: PathBuf,
+    /// Whether this is the account's own daemon ([`crate::account_own_daemon`], of the home
+    /// and state folder it was given): only it writes Olo's skills into the home
+    /// ([`crate::skills`]).
+    skills_written: bool,
     pub user_name: String,
     started_at: Instant,
     monitor_heartbeat_ms: AtomicI64,
@@ -743,6 +747,7 @@ impl ArmadaEngine {
         pool: crate::pool::PoolAt,
     ) -> Result<Arc<Self>, crate::db::DbError> {
         std::fs::create_dir_all(&state_dir)?;
+        let skills_written = crate::account_own_daemon(&home_dir, &state_dir);
         let db = Arc::new(Db::open(state_dir.join("armada.db"))?);
         let push_subs = Arc::new(Mutex::new(Vec::new()));
         let ptys = Arc::new(PtyManager::new());
@@ -769,6 +774,7 @@ impl ArmadaEngine {
             state_dir,
             socket_path,
             home_dir,
+            skills_written,
             user_name,
             started_at: Instant::now(),
             monitor_heartbeat_ms: AtomicI64::new(now_ms()),
@@ -3608,6 +3614,9 @@ impl ArmadaEngine {
                 Ok(ResponseData::Providers(list))
             }
 
+            // (Kept out of `dispatch`, whose frame is at clippy's limit, as the screens' are.)
+            Request::ProviderSkillsInstall { cli } => self.provider_skills_install(caller, cli),
+
             Request::ProviderLoginStart { cli } => {
                 self.require_lead_or_operator(None, caller, "provider_login_start")?;
                 let sess = self.agy_auth.start_login_for(cli).map_err(|e| ("provider_auth_error".into(), e))?;
@@ -4884,6 +4893,10 @@ impl ArmadaEngine {
         let ep = self.endpoints.open(&me, tree_id, handle, &stored.agent_id, true).map_err(|e| ("start_failed".to_owned(), e))?;
         env.insert(ENV_SOCK.into(), ep.daemon_socket().to_string_lossy().into_owned());
         env.insert("SSH_AUTH_SOCK".into(), ep.keys_socket().to_string_lossy().into_owned());
+        // (Olo's skills where its harness will read them, before it starts.)
+        if stored.manifest.cli != CliKind::Command {
+            self.skills_for_start(&stored, &env);
+        }
         // (None of the account's claude.ai connectors unless a person switched them on, its
         // manifest's word for it set aside: see `hooks::claude_flags_with_hooks`.)
         if stored.manifest.cli == CliKind::Claude && !stored.manifest.policy.account_mcp {
@@ -5563,9 +5576,76 @@ impl ArmadaEngine {
                     direct_signed_in: st.signed_in,
                     direct_email: st.email,
                     direct_detail: st.detail,
+                    skills: self.account_skills(cli).map(|(folder, skills)| crate::skills::stand(&folder, &skills)),
                 }
             })
             .collect()
+    }
+
+    /// A person's Install Skills (`Request::ProviderSkillsInstall`): Olo's skills put where
+    /// `cli` reads them in the account's home, by the account's own daemon alone; audited, and
+    /// the providers told again.
+    fn provider_skills_install(&self, caller: &CallerContext, cli: CliKind) -> Result<ResponseData, (String, String)> {
+        self.require_lead_or_operator(None, caller, "provider_skills_install")?;
+        let (folder, skills) = self.account_skills(cli).ok_or_else(|| ("invalid_request".to_owned(), "a command reads no skills".to_owned()))?;
+        if !self.skills_written {
+            return Err((
+                "not_the_accounts".into(),
+                "this daemon keeps a state folder of its own (a test’s, a live case’s or a developer’s), so it writes no skills into the home it runs in: the account’s own daemon does".into(),
+            ));
+        }
+        let written = crate::skills::install(&folder, &skills).map_err(|e| ("skills_error".to_owned(), e))?;
+        let _ = self.db.record_audit(caller.user.as_ref(), "provider_skills_install", cli.as_str(), serde_json::json!({ "folder": folder, "written": written }));
+        let list = self.provider_configs();
+        self.broadcast(ServerPush::ProvidersUpdated(list.clone()));
+        Ok(ResponseData::Providers(list))
+    }
+
+    /// Where `cli` reads Olo's skills in the account's home, and the ones this host carries
+    /// (Agent Screens' where they are set up here): none for a command.
+    fn account_skills(&self, cli: CliKind) -> Option<(PathBuf, Vec<crate::skills::Skill>)> {
+        Some((crate::skills::folder(cli, &self.home_dir, None)?, crate::skills::carried(self.screens.bin_dir().is_some())))
+    }
+
+    /// Olo's skills put where the agent about to start reads them, where missing or older: by
+    /// the account's own daemon alone. Its home is the daemon's (the start gives every agent
+    /// that `HOME`, whatever its manifest says); its `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are
+    /// its manifest's (`env`), which reach it as given. When they are current, two small reads
+    /// a folder. Nothing stops the start: what couldn't be done is said in one notice.
+    fn skills_for_start(&self, stored: &StoredAgent, env: &BTreeMap<String, String>) {
+        if !self.skills_written {
+            return;
+        }
+        let given = |k: &str| env.get(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+        let skills = crate::skills::carried(self.screens.bin_dir().is_some());
+        let handle = &stored.manifest.handle;
+        let (folders, skipped) = crate::skills::folders(stored.manifest.cli, &self.home_dir, given);
+        let mut unsaid: Vec<String> = skipped
+            .iter()
+            .map(|var| format!("its {var} “{}” isn’t a whole path, so it is read under its own working folder, and nothing was put there", env.get(*var).map_or("", String::as_str)))
+            .collect();
+        for folder in folders {
+            if !crate::skills::due(&folder, &skills) {
+                continue;
+            }
+            match crate::skills::install(&folder, &skills) {
+                Ok(written) => tracing::info!("skills {written:?} put in {} for {handle}'s start", folder.display()),
+                Err(why) => unsaid.push(why),
+            }
+        }
+        if !unsaid.is_empty() {
+            let said = unsaid.join("; ");
+            tracing::warn!("{handle}'s skills: {said}");
+            let _ = self.emit(
+                &stored.manifest.tree_id,
+                Some(&stored.agent_id),
+                Some(handle),
+                EventKind::DaemonNotice,
+                format!("{handle} starts without Olo’s skills where its harness reads them: {said}"),
+                serde_json::json!({ "skills_failed": true, "why": unsaid }),
+                None,
+            );
+        }
     }
 
     fn maybe_restart_after_login(&self, sess: &olo_armada_proto::AgyLoginSession, caller: CallerContext) {
@@ -9576,6 +9656,9 @@ for i in range(0, len(args), 2):
         assert_eq!(stop_denied.error_code.as_deref(), Some("forbidden"));
         let pool_denied = eng.handle(RpcEnvelope { id: 3, caller: sub_caller.clone(), request: Request::ProviderSetPoolEnabled { cli: CliKind::Claude, enabled: false } });
         assert_eq!(pool_denied.error_code.as_deref(), Some("forbidden"));
+        // (Nor install the skills of the account's harnesses: a person's Install Skills alone.)
+        let skills_denied = eng.handle(RpcEnvelope { id: 3, caller: sub_caller.clone(), request: Request::ProviderSkillsInstall { cli: CliKind::Codex } });
+        assert_eq!(skills_denied.error_code.as_deref(), Some("forbidden"));
 
         // Subagent attempting to send with MessageEnvelope::Human gets rewritten to Peer by daemon!
         let spoof_human =

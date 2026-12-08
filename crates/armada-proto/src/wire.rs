@@ -1264,6 +1264,11 @@ pub enum Request {
     ProviderLoginStart {
         cli: CliKind,
     },
+    /// Olo's skills put (or brought up to date) where `cli` reads skills in the account's
+    /// home: a person's alone, of the account's own daemon (ARMADA-HOST-1).
+    ProviderSkillsInstall {
+        cli: CliKind,
+    },
     AgyAuthStatus,
     AgyLoginStart,
     AgyLoginPoll {

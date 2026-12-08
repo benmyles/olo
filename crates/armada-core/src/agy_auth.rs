@@ -322,17 +322,23 @@ impl AgyAuthManager {
         if let Some(custom) = self.cli_overrides.lock().unwrap_or_else(|e| e.into_inner()).get(&cli) {
             return custom.is_file().then(|| custom.clone());
         }
-        let bin = cli.as_str();
-        if let Some(path_var) = std::env::var_os("PATH") {
-            for dir in std::env::split_paths(&path_var) {
-                let p = dir.join(bin);
-                if p.is_file() {
-                    return Some(p);
-                }
+        find_program(&self.home_dir, cli)
+    }
+}
+
+/// Harness `cli`'s program on this host for an account of home `home`: on `PATH`, else in the
+/// folders the account installs programs in, else `/usr/local/bin` or `/usr/bin`.
+pub fn find_program(home: &Path, cli: CliKind) -> Option<PathBuf> {
+    let bin = cli.as_str();
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            let p = dir.join(bin);
+            if p.is_file() {
+                return Some(p);
             }
         }
-        account_bin_dirs(&self.home_dir).into_iter().chain([PathBuf::from("/usr/local/bin"), PathBuf::from("/usr/bin")]).map(|dir| dir.join(bin)).find(|p| p.is_file())
     }
+    account_bin_dirs(home).into_iter().chain([PathBuf::from("/usr/local/bin"), PathBuf::from("/usr/bin")]).map(|dir| dir.join(bin)).find(|p| p.is_file())
 }
 
 /// The folders programs install themselves in for one account, under its home.
@@ -637,7 +643,7 @@ const MAX_TOKEN_FILE: u64 = 1024 * 1024;
 /// `path`'s bytes where it is a regular file of at most `max` (not a link, a pipe or a
 /// device): what the provider's program wrote, which it could make anything. (Read whole by
 /// its name, a pipe there held the sign-in past its ten minutes.)
-fn read_regular_bounded(path: &Path, max: u64) -> Option<Vec<u8>> {
+pub(crate) fn read_regular_bounded(path: &Path, max: u64) -> Option<Vec<u8>> {
     use std::io::Read as _;
     let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path).ok()?;
     let meta = file.metadata().ok()?;

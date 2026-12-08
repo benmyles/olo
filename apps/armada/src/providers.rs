@@ -5,7 +5,9 @@
 //!   Antigravity, Pi): whether the program is on the host, what it signs in with (the
 //!   Token Pool, for the two the pool serves, or its own sign-in), as whom, and how that
 //!   stands. The row selected has its controls under the table, the same for every
-//!   program: what it signs in with, and Sign In… for its own.
+//!   program: what it signs in with, and Sign In… for its own; and, a row under them, how
+//!   Olo's skills stand where it reads them, with Install Skills (ARMADA-HOST-1 A: the
+//!   daemon puts them at each agent's start; a Skills column where the table is wide).
 //! - **Token Pool** is the host's own pool (Olo's `olo-pool-host`, the one Olo Rex
 //!   Client puts on its hosts): how it stands, the one button that mends it (Install,
 //!   Update, Start), its accounts as it says them, and Manage Token Pool…, which opens
@@ -23,6 +25,10 @@ use super::*;
 /// The four harnesses, in the order the table shows them.
 pub(crate) const PROGRAMS: [CliKind; 4] = [CliKind::Claude, CliKind::Codex, CliKind::Antigravity, CliKind::Pi];
 
+/// The width of the programs' box from which its table is wide (every column but the
+/// skills', and the reasons beside the controls).
+const WIDE: f32 = 620.0;
+
 /// How the host's pool stands, for the tab: what its program said when asked, and what
 /// is being done to it.
 #[derive(Default)]
@@ -33,6 +39,39 @@ pub(crate) struct PoolPane {
     pub doing: Option<String>,
     /// What the last install said, when it failed.
     pub failed: Option<String>,
+}
+
+/// Olo's skills being put in for a program, or what stopped that: of the host connected to,
+/// made anew at each connection, as the pool's pane is.
+#[derive(Default)]
+pub(crate) struct SkillsPane {
+    /// The host asked, and the program whose Install Skills it is answering.
+    pub doing: Option<(String, CliKind)>,
+    /// The program whose skills couldn't be installed, and why, in words.
+    pub failed: Option<(CliKind, String)>,
+}
+
+/// How a program's skills stand, in its row's Skills column (nothing where its daemon doesn't
+/// say, or says what this build doesn't know).
+fn skills_said(stand: Option<SkillsStand>) -> &'static str {
+    match stand {
+        Some(SkillsStand::Current) => "Up to date",
+        Some(SkillsStand::Older) => "Out of date",
+        Some(SkillsStand::NotInstalled) => "Not installed",
+        Some(SkillsStand::Own) => "Your own",
+        Some(SkillsStand::Unknown) | None => "",
+    }
+}
+
+/// Why Install Skills failed, ended as the tab's other sentences are: a daemon's reason, as
+/// an error's, has no stop of its own. (A daemon older than skills is never asked: it says
+/// no stand, and the button stays off.)
+fn skills_refusal(why: String) -> String {
+    if why.trim_end().ends_with(['.', '…', '!', '?']) {
+        why
+    } else {
+        format!("{}.", why.trim_end())
+    }
 }
 
 /// Whether this computer's pool is the Token Pool app's (an Olo desktop): then a host
@@ -90,6 +129,25 @@ impl ArmadaApp {
                 });
                 cx.invalidate();
             }
+            ProvidersMsg::InstallSkills(cli) => {
+                let (Some(conn), Some(host_id)) = (self.conn.clone(), self.connected_host_id.clone()) else { return };
+                self.skills_pane = SkillsPane { doing: Some((host_id.clone(), cli)), failed: None };
+                cx.work(
+                    move || {
+                        let done = match conn.call_reply(Request::ProviderSkillsInstall { cli }) {
+                            Ok(reply) if reply.ok => Ok(match reply.data {
+                                Some(ResponseData::Providers(list)) => list,
+                                _ => Vec::new(),
+                            }),
+                            Ok(reply) => Err(skills_refusal(reply.error.unwrap_or_else(|| "the daemon didn’t say why".into()))),
+                            Err(trouble) => Err(skills_refusal(trouble)),
+                        };
+                        (host_id, cli, done)
+                    },
+                    |(host_id, cli, done)| Msg::SkillsInstalled(host_id, cli, done),
+                );
+                cx.invalidate();
+            }
             ProvidersMsg::Manage => {
                 if self.pool_is_the_desktops() {
                     // (This computer's own pool has its own app: brought forward.)
@@ -144,6 +202,47 @@ impl ArmadaApp {
         self.pool_pane.stands = None;
         self.probe_pool(cx);
         cx.invalidate();
+    }
+
+    /// Install Skills answered by host `host_id`: its button free again where that host asked
+    /// it; and, where that is the host connected to, the programs as they now stand, or why
+    /// not. (Another's, asked before the host was changed, says nothing of this one's.)
+    pub(crate) fn skills_installed(&mut self, host_id: String, cli: CliKind, done: Result<Vec<ProviderConfigInfo>, String>, cx: &mut Cx<Self>) {
+        if self.skills_pane.doing.as_ref().is_some_and(|(asked, _)| *asked == host_id) {
+            self.skills_pane.doing = None;
+        }
+        if self.connected_host_id.as_deref() == Some(host_id.as_str()) {
+            match done {
+                Ok(list) if !list.is_empty() => self.providers = list,
+                Ok(_) => {}
+                Err(why) => self.skills_pane.failed = Some((cli, why)),
+            }
+        }
+        cx.invalidate();
+    }
+
+    /// What the skills' row says of program `cli`'s, beside its button: what Olo does with
+    /// them, and how a person keeps their own. Nothing where the row above has said why
+    /// nothing can be done (the program isn't on the host).
+    fn skills_hint(&self, cli: CliKind) -> Option<String> {
+        let p = self.program(cli)?;
+        if !p.cli_available {
+            return None;
+        }
+        let said = match p.skills {
+            None => {
+                return Some(olo_kit::tr!(
+                    "This host’s Olo Agent Armada is older: update it with {} to install skills from here.",
+                    olo_kit::words::menu_path(&["Armada", "Set Up This Host Again…"])
+                ));
+            }
+            Some(SkillsStand::NotInstalled) => "Olo installs its skills for agents at each agent’s start, or now.",
+            Some(SkillsStand::Older) => "Olo updates its skills for agents at each agent’s start, or now.",
+            Some(SkillsStand::Current) => "Olo keeps its skills up to date at each agent’s start. To keep one as your own, delete the “Kept up to date by Olo” line in its SKILL.md.",
+            Some(SkillsStand::Own) => "Your own skills are left alone. Delete them to have Olo’s at the next agent’s start.",
+            Some(SkillsStand::Unknown) => return None,
+        };
+        Some(olo_kit::words::tr(said).to_owned())
     }
 
     fn program(&self, cli: CliKind) -> Option<&ProviderConfigInfo> {
@@ -243,13 +342,35 @@ impl ArmadaApp {
         let program_fault = selected.and_then(|cli| fault_said(crate::badges::FaultOf::Program(cli)));
         let account = self.pool_account_list.state().single().and_then(|row| self.pool.accounts.get(row)).map(|a| a.id.clone());
         let account_fault = account.and_then(|id| fault_said(crate::badges::FaultOf::Account(id)));
+        let skills_fault = selected.and_then(|cli| self.skills_pane.failed.as_ref().filter(|(of, _)| *of == cli)).map(|(_, why)| olo_kit::tr!("Its skills couldn’t be installed: {}", why));
         let fault_room = |said: &Option<String>| said.as_deref().map_or(0.0, |said| said_height(said, inner_w));
         // (And the pool's line where it stands over its buttons, a row of its own: a page
         // narrower than they and it, one box under the other. Not counted, the foot ran 7
         // points under the page in a quarter of the screen.)
         let (line, fault, mend) = self.pool_line();
         let line_room = if inner_w < 480.0 { said_height(&line, inner_w) } else { 0.0 };
-        let avail_h = avail_h - fault_room(&program_fault) - fault_room(&account_fault) - line_room;
+        // (And the skills' row under the program's controls: its button, and beside it how
+        // they stand and what Olo does with them, a paragraph where a language's sentence is
+        // longer than the row; where the table can't be wide, the stand alone in its two
+        // words, as no column says it there and the button's grey needs its reason. Counted
+        // at the page's width, as the faults are: a line spare where the boxes go side by side.)
+        let doing = self.skills_pane.doing.as_ref().map(|(_, cli)| *cli);
+        let (stand, on_host) = selected.and_then(|cli| self.program(cli)).map_or((None, false), |c| (c.skills, c.cli_available));
+        let skills_label = if doing.is_some() && doing == selected {
+            "Installing…"
+        } else if stand == Some(SkillsStand::Older) {
+            "Update Skills"
+        } else {
+            "Install Skills"
+        };
+        let skills_said_w = |row_w: f32| row_w - olo_kit::widgets::button_width(skills_label, false) - m::SPACING;
+        let skills_hint = selected.and_then(|cli| self.skills_hint(cli));
+        let skills_short = Some(skills_said(stand)).filter(|said| on_host && !said.is_empty()).map(|said| olo_kit::tr!("Skills: {}", olo_kit::words::tr(said)));
+        let skills_room = match &skills_hint {
+            Some(hint) if inner_w >= WIDE => (said_height(hint, skills_said_w(inner_w)) - m::TIGHT).max(m::CONTROL_HEIGHT) + m::TIGHT,
+            _ => m::CONTROL_HEIGHT + m::TIGHT,
+        };
+        let avail_h = avail_h - fault_room(&program_fault) - fault_room(&skills_fault) - fault_room(&account_fault) - line_room - skills_room;
         // (A tile too short for both tables keeps the programs': the pool has its own window.)
         let short = avail_h < 330.0;
         // (One too short for the two boxes one under the other has them side by side
@@ -266,10 +387,20 @@ impl ArmadaApp {
         let in_box = 4.0 + olo_kit::widgets::SCROLL_BAR;
         let table_w = programs_w - in_box;
         let pool_table_w = pool_w - in_box;
-        let wide = programs_w >= 620.0;
+        let wide = programs_w >= WIDE;
 
         // ---- Agent Programs ----
-        let cols: Vec<Column> = if table_w >= 560.0 {
+        // (Skills, the column given up first, whole, as the table narrows: the row's own line
+        // under the controls says them for the program selected.)
+        let cols: Vec<Column> = if table_w >= 680.0 {
+            vec![
+                Column::new("Program", 140.0),
+                Column::new("Signs In With", 150.0),
+                Column::new("Account", (table_w - 580.0).max(90.0)),
+                Column::new("Skills", 110.0),
+                Column::new("Status", 180.0),
+            ]
+        } else if table_w >= 560.0 {
             vec![Column::new("Program", 140.0), Column::new("Signs In With", 150.0), Column::new("Account", (table_w - 470.0).max(90.0)), Column::new("Status", 180.0)]
         } else if table_w >= 400.0 {
             vec![Column::new("Program", 130.0), Column::new("Signs In With", 130.0), Column::new("Status", (table_w - 260.0).max(120.0))]
@@ -312,6 +443,12 @@ impl ArmadaApp {
                 }
                 1 => cell.text_with(g, with, style::ui_font(FontWeight::NORMAL), cell.text_color),
                 2 => cell.text_with(g, account, style::ui_font(FontWeight::NORMAL), quiet),
+                // (A program not on the host has no skills to speak of, as it signs in with
+                // nothing: its folder's stand is the others' that read it.)
+                3 => match this.program(cli) {
+                    Some(p) if !p.cli_available => cell.text_with(g, "—", style::ui_font(FontWeight::NORMAL), quiet),
+                    p => cell.text_with(g, olo_kit::words::tr(skills_said(p.and_then(|p| p.skills))), style::ui_font(FontWeight::NORMAL), quiet),
+                },
                 _ => {}
             }
         })
@@ -348,6 +485,39 @@ impl ArmadaApp {
         } else {
             controls = controls.child(div().flex_1());
         }
+        // (Install Skills, under them in a row of its own with its words; where that row would
+        // leave the programs' list less than its two rows, folded into this one beside Sign
+        // In…, its words given way as the Skills column has. Its tip says how they stand and
+        // what Olo does with them in every layout: where the row is folded or narrow, the grey
+        // button's reason is said whole nowhere else.)
+        let least_programs = m::CONTROL_HEIGHT + m::TIGHT + olo_kit::widgets::list_height(2, m::LIST_ROW, true) + m::TIGHT + 2.0 + m::CONTROL_HEIGHT;
+        let fold = squat && (!beside || avail_h < least_programs);
+        let can_install = doing.is_none() && on_host && matches!(stand, Some(SkillsStand::NotInstalled | SkillsStand::Older));
+        let install_tip = [skills_short.clone(), skills_hint.clone()].into_iter().flatten().collect::<Vec<_>>().join("\n");
+        let install = Button::new(skills_label).enabled(can_install);
+        let install = match why_not {
+            _ if !install_tip.is_empty() => install.tip(install_tip),
+            Some(why) => install.tip(why),
+            None => install,
+        };
+        let install = match selected {
+            Some(cli) if can_install => install.on_click(cx.msg(Msg::Providers(ProvidersMsg::InstallSkills(cli)))),
+            _ => install,
+        };
+        let skills_row = if fold {
+            controls = controls.child(install);
+            None
+        } else {
+            let row = div().flex().flex_row().items_center().gap(px(m::SPACING)).w_full();
+            let said = match if wide { skills_hint } else { skills_short } {
+                Some(line) if said_height(&line, skills_said_w(programs_w)) > style::SMALL_SIZE * style::LINE_HEIGHT + m::TIGHT + 1.0 => {
+                    div().flex_1().min_w_0().child(StringView::new(line).small(true).dim(true).wrap(true))
+                }
+                Some(line) => div().flex_1().min_w_0().child(StringView::new(line).small(true).beside(style::PLAIN_SIZE).dim(true).cut_words(true).height(m::LABEL_ROW)),
+                None => div().flex_1(),
+            };
+            Some(row.child(said).child(install))
+        };
         let sign_in = Button::new("Sign In…").enabled(can_sign_in);
         controls = controls.child(match selected {
             Some(cli) => sign_in.on_click(cx.msg(Msg::OpenProviderLoginDialog(cli))),
@@ -375,8 +545,11 @@ impl ArmadaApp {
             programs_box.flex_shrink_0().child(div().h(px(olo_kit::widgets::list_height(PROGRAMS.len(), m::LIST_ROW, true))).w_full().flex_shrink_0().child(programs))
         };
         let mut programs_box = programs_box.child(div().w_full().pt(px(2.0)).flex_shrink_0().child(controls));
+        if let Some(skills_row) = skills_row {
+            programs_box = programs_box.child(div().w_full().flex_shrink_0().child(skills_row));
+        }
         let warning_line = |said: String| StringView::new(said).small(true).color(warning_ink_on(p.panel_background, &p)).wrap(true);
-        if let Some(said) = program_fault {
+        for said in [program_fault, skills_fault].into_iter().flatten() {
             programs_box = programs_box.child(div().w_full().flex_shrink_0().child(warning_line(said)));
         }
 
@@ -561,4 +734,6 @@ pub(crate) enum ProvidersMsg {
     Retry,
     /// The pool's own window of the host opened.
     Manage,
+    /// Olo's skills put where this program reads them on the host (Install Skills).
+    InstallSkills(CliKind),
 }

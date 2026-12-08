@@ -50,7 +50,7 @@ use std::sync::Arc;
 
 use olo_armada_proto::{
     AgentState, AgentView, AgyAuthStatus, AuthLevel, BoardEntry, BoardSection, CliKind, DaemonStatus, Effort, JobRecord, JobStatus, MessageEnvelope, PoolStatus, PresenceEntry, ProviderConfigInfo,
-    RemoteScreenInfo, Request, ResponseData, ServerPush, SlotInfo, TargetSelector, TreeSummary, UserIdentity, UserProfile, VaultItemSummary, VaultSnapshot,
+    RemoteScreenInfo, Request, ResponseData, ServerPush, SkillsStand, SlotInfo, TargetSelector, TreeSummary, UserIdentity, UserProfile, VaultItemSummary, VaultSnapshot,
 };
 use olo_kit::{
     Bounds, Child, Cx, Element, FontWeight, Hsla, InteractiveElement as _, IntoElement, Menu, MenuBar, MouseButton, Painter, ParentElement as _, PathBuilder, Pixels, SharedString, Styled as _, View,
@@ -340,6 +340,8 @@ enum Msg {
     Providers(ProvidersMsg),
     PoolStood(String, Result<olo_pool_ui::remote::PoolStands, String>),
     PoolInstalled(String, Result<(), String>),
+    /// Install Skills answered for host and program: the programs as they now stand, or why not.
+    SkillsInstalled(String, CliKind, Result<Vec<ProviderConfigInfo>, String>),
     Screens(crate::screens_tab::ScreensMsg),
     Files(crate::transfers::FilesMsg),
     OpenSheet(InlineSheet),
@@ -526,6 +528,7 @@ struct ArmadaApp {
     program_list: ListModel,
     pool_account_list: ListModel,
     pool_pane: PoolPane,
+    skills_pane: crate::providers::SkillsPane,
     /// The host's real screens, as the Agent Screens tab shows them.
     screens_pane: crate::screens_tab::ScreensPane,
     screen_name_field: Child<TextField>,
@@ -734,6 +737,7 @@ impl ArmadaApp {
             program_list: ListModel::new(false),
             pool_account_list: ListModel::new(false),
             pool_pane: PoolPane::default(),
+            skills_pane: crate::providers::SkillsPane::default(),
             screens_pane: Default::default(),
             screen_name_field,
             board_pane: Default::default(),
@@ -3813,6 +3817,7 @@ impl ArmadaApp {
                             self.show_first_fault(cx);
                         }
                         self.pool_pane = PoolPane::default();
+                        self.skills_pane = crate::providers::SkillsPane::default();
                         self.probe_pool(cx);
                     }
                     // (Connecting again by itself after the host went quiet: a daemon being
@@ -4375,6 +4380,7 @@ impl ArmadaApp {
             Msg::Providers(msg) => self.providers_message(msg, cx),
             Msg::PoolStood(host_id, stood) => self.pool_stood(host_id, stood, cx),
             Msg::PoolInstalled(host_id, done) => self.pool_installed(host_id, done, cx),
+            Msg::SkillsInstalled(host_id, cli, done) => self.skills_installed(host_id, cli, done, cx),
             Msg::Screens(msg) => self.screens_message(msg, cx),
             Msg::Files(msg) => self.files_message(msg, cx),
             Msg::OpenSheet(sheet) => {
@@ -5962,6 +5968,56 @@ mod tree_rows {
             assert!(list >= least_rows * 40.0, "{height} tall: the agents' list is {list} points, less than {least_rows} rows");
             window.close();
         }
+    }
+
+    /// Install Skills is the host's it was asked of: a host changed while it is answered
+    /// leaves no button grey, and one host's failure isn't said under another's program.
+    #[test]
+    fn install_skills_is_the_hosts_it_was_asked_of() {
+        let _lint = olo_kit::lint::Lint::new();
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        // (Each host's Codex told apart by its sign-in; no connection is ever called.)
+        let codex = |of: &str| ProviderConfigInfo {
+            cli: CliKind::Codex,
+            display_name: "Codex".into(),
+            supports_pool: true,
+            use_token_pool: false,
+            cli_available: true,
+            direct_signed_in: true,
+            direct_email: Some(format!("{of}@example.com")),
+            direct_detail: None,
+            skills: Some(olo_armada_proto::SkillsStand::NotInstalled),
+        };
+        let connect = move |app: &mut ArmadaApp, cx: &mut Cx<ArmadaApp>, id: &str| {
+            let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+            let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default() });
+            let host = serde_json::from_value(serde_json::json!({ "id": id, "label": id, "address": "local" })).unwrap();
+            let snapshot = FullSnapshot { providers: vec![codex(id)], ..Default::default() };
+            let payload = ConnectedPayload { host_id: id.into(), host, conn, status: ordered_status(), daemon_behind: false, profile: Default::default(), snapshot };
+            app.message(Msg::Connected(app.connect_generation, Ok(Box::new(payload))), cx);
+        };
+        let seen = ask(&window, move |app, cx| {
+            let email = |app: &ArmadaApp| app.providers.first().and_then(|p| p.direct_email.clone()).unwrap_or_default();
+            // Pressed on a; the host changed to b; a's answer comes.
+            connect(app, cx, "a");
+            app.message(Msg::Providers(crate::providers::ProvidersMsg::InstallSkills(CliKind::Codex)), cx);
+            connect(app, cx, "b");
+            app.message(Msg::SkillsInstalled("a".into(), CliKind::Codex, Ok(vec![codex("a")])), cx);
+            let after_a = (app.skills_pane.doing.clone(), email(app));
+            // Pressed on b, failed there; the host changed to a.
+            app.message(Msg::Providers(crate::providers::ProvidersMsg::InstallSkills(CliKind::Codex)), cx);
+            app.message(Msg::SkillsInstalled("b".into(), CliKind::Codex, Err("no room.".into())), cx);
+            let failed_on_b = app.skills_pane.failed.clone();
+            connect(app, cx, "a");
+            (after_a, failed_on_b, app.skills_pane.failed.clone(), app.skills_pane.doing.clone())
+        });
+        window.close();
+        let ((doing, shown), failed_on_b, failed_on_a, doing_on_a) = seen;
+        assert_eq!(doing, None, "Install Skills stays grey on b for a's answer");
+        assert_eq!(shown, "b@example.com", "a's answer put its programs in b's table");
+        assert_eq!(failed_on_b, Some((CliKind::Codex, "no room.".to_owned())), "b's failure isn't said on b");
+        assert_eq!((failed_on_a, doing_on_a), (None, None), "b's failure (or its press) carried to a");
     }
 
     /// What the status line says of the connection is so while it is: a refresh that

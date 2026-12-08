@@ -6178,6 +6178,9 @@ Instalar ponte do Olo
 Install Olo’s Skill for Agents
 Instalar habilidade do Olo para agentes
 
+Install Skills
+Instalar habilidades
+
 Install When Restarting
 Instalar ao reiniciar
 
@@ -6495,6 +6498,9 @@ As sessões podem:
 
 Its sign-in isn’t in the keyring: sign in again.
 O login não está no chaveiro. Entre novamente.
+
+Its skills couldn’t be installed: {}
+Não foi possível instalar as habilidades: {}
 
 Its vault is gone from 1Password
 O cofre foi removido do 1Password
@@ -9297,11 +9303,17 @@ O Olo ainda não tem versões publicadas.
 Olo has no typing helper for {}.
 O Olo não tem auxiliar de digitação para {}.
 
+Olo installs its skills for agents at each agent’s start, or now.
+O Olo instala suas habilidades para agentes a cada início de um agente, ou agora.
+
 Olo is up to date (looked {}).
 O Olo está atualizado (verificado {}).
 
 Olo is up to date.
 O Olo está atualizado.
+
+Olo keeps its skills up to date at each agent’s start. To keep one as your own, delete the “Kept up to date by Olo” line in its SKILL.md.
+O Olo mantém suas habilidades atualizadas a cada início de um agente. Para manter uma como sua, apague a linha “Kept up to date by Olo” do SKILL.md dela.
 
 Olo keeps {}{}: their sign-ins, keys and Wi-Fi passwords, opened by your login password.
 O Olo guarda {}{}: logins, chaves e senhas de Wi-Fi, desbloqueados com sua senha de sessão.
@@ -9323,6 +9335,9 @@ O Olo roda neste computador: não há nada para instalar nele.
 
 Olo saying its name
 O Olo dizendo seu nome
+
+Olo updates its skills for agents at each agent’s start, or now.
+O Olo atualiza suas habilidades para agentes a cada início de um agente, ou agora.
 
 Olo's Choice
 Escolha do Olo
@@ -9776,6 +9791,9 @@ Iniciar com os apps dos outros espaços recolhidos
 
 Other…
 Outro…
+
+Out of date
+Desatualizadas
 
 Out of date on {}
 Desatualizada em {}
@@ -12520,6 +12538,12 @@ Tamanho:
 Skill for agents
 Habilidade para agentes
 
+Skills
+Habilidades
+
+Skills: {}
+Habilidades: {}
+
 Skip syncing the index to disk
 Ignorar sincronização do índice no disco
 
@@ -14247,6 +14271,9 @@ O Olo Agent Armada deste host é mais antigo: só os arquivos são mostrados. Pa
 This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
 O Olo Agent Armada deste host é mais antigo: para enviar arquivos com uma mensagem, atualize-o com {}.
 
+This host’s Olo Agent Armada is older: update it with {} to install skills from here.
+O Olo Agent Armada deste host é mais antigo: atualize-o com {} para instalar habilidades daqui.
+
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 O olo-armadad deste host é mais antigo e não aceita arquivos: atualize-o (Hosts…, Update…) para colar arquivos.
 
@@ -15095,6 +15122,9 @@ Atualizar o Rex em {} para {}?
 
 Update Selected Only…
 Atualizar só os selecionados…
+
+Update Skills
+Atualizar habilidades
 
 Update These {}…
 Atualizar estes {}…
@@ -16170,11 +16200,17 @@ Suas notas, arquivos e mensagens encaminhadas
 Your other devices on Tailscale can reach these sessions.
 Seus outros dispositivos no Tailscale podem acessar estas sessões.
 
+Your own
+Suas
+
 Your own files and folders
 Seus arquivos e pastas
 
 Your own files on {} are back as they were; what was copied stays there.
 Seus próprios arquivos em {} voltaram a ser como eram; o que foi copiado fica lá.
+
+Your own skills are left alone. Delete them to have Olo’s at the next agent’s start.
+Suas próprias habilidades são deixadas como estão. Apague-as para ter as do Olo no próximo início de um agente.
 
 Your own:
 Personalizado:

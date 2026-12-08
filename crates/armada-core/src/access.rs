@@ -450,7 +450,7 @@ impl ArmadaEngine {
                 Ok(())
             }
 
-            // A person's alone: signing in, the pool, profiles and presence, the host's
+            // A person's alone: signing in, the pool, the skills, profiles and presence, the host's
             // folders, terminals' input, colours and what their programs copied, making trees
             // and handing them over, importing sessions from anywhere on the host, choosing the
             // conversation an agent resumes and reading the first words of each
@@ -485,6 +485,7 @@ impl ArmadaEngine {
             | Request::ProviderList
             | Request::ProviderSetPoolEnabled { .. }
             | Request::ProviderLoginStart { .. }
+            | Request::ProviderSkillsInstall { .. }
             | Request::AgyAuthStatus
             | Request::AgyLoginStart
             | Request::AgyLoginPoll { .. }

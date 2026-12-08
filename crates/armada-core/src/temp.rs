@@ -116,11 +116,11 @@ impl AccountTemp {
     /// [`Self::find`] for the daemon of `home` and `state`: the folder its environment names
     /// ([`TEMP_ROOT_ENV`]); else, for a daemon on a state folder of its own (a test's, the
     /// live suite's, a developer's), a folder in that state; else (the account's own daemon,
-    /// on its default state folder) `~/tmp`. A scratch daemon never makes or cleans anything
-    /// in the account's `~/tmp`.
+    /// on its default state folder, [`crate::account_own_daemon`]: reached through a link
+    /// too) `~/tmp`. A scratch daemon never makes or cleans anything in the account's `~/tmp`.
     pub fn for_daemon(home: &Path, state: &Path) -> AccountTemp {
         let given = std::env::var_os(TEMP_ROOT_ENV).filter(|v| !v.is_empty()).map(PathBuf::from);
-        let scratch = (state != home.join(".local/state/olo-armada")).then(|| state.join("tmp"));
+        let scratch = (!crate::account_own_daemon(home, state)).then(|| state.join("tmp"));
         Self::find(home, state, given.or(scratch).as_deref())
     }
 

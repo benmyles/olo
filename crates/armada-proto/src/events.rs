@@ -1180,6 +1180,29 @@ pub struct ProviderConfigInfo {
     pub direct_email: Option<String>,
     #[serde(default)]
     pub direct_detail: Option<String>,
+    /// How Olo's skills stand where this program reads skills in the account's home
+    /// (ARMADA-HOST-1). None: a daemon older than skills says nothing of them.
+    #[serde(default)]
+    pub skills: Option<SkillsStand>,
+}
+
+/// How Olo's skills (Armada's, and Agent Screens' where they are set up) stand in a
+/// harness's skills folder: Claude Code's, or the one Codex, Antigravity and Pi share.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkillsStand {
+    /// None of them there.
+    NotInstalled,
+    /// One of ours older than this daemon's, or one missing beside the others.
+    Older,
+    /// Ours, all as this daemon carries them.
+    Current,
+    /// Nothing to write, and one is the person's own (its marker line deleted, or a link
+    /// of theirs): left alone.
+    Own,
+    /// What a newer daemon says that this build doesn't know.
+    #[serde(other)]
+    Unknown,
 }
 
 /// One field of an item in a project's Vault.
@@ -1345,5 +1368,18 @@ mod tests {
     #[test]
     fn keep_going_says_what_rex_says() {
         assert_eq!(super::KEEP_GOING_DEFAULT, olo_protocol::REX_KEEP_GOING_SAYS);
+    }
+
+    /// The Providers tab reads a daemon of any age: an older one's programs, which say nothing
+    /// of skills, as their skills not known; a newer one's word for them that this build
+    /// doesn't know, the same, and never the whole list unread for it.
+    #[test]
+    fn a_programs_skills_are_read_from_a_daemon_of_any_age() {
+        use super::{ProviderConfigInfo, SkillsStand};
+        let older = serde_json::json!({ "cli": "claude", "display_name": "Claude Code", "supports_pool": true, "use_token_pool": false, "cli_available": true, "direct_signed_in": false });
+        assert_eq!(serde_json::from_value::<ProviderConfigInfo>(older.clone()).unwrap().skills, None);
+        let mut newer = older;
+        newer["skills"] = serde_json::json!("pinned_by_its_team");
+        assert_eq!(serde_json::from_value::<ProviderConfigInfo>(newer).unwrap().skills, Some(SkillsStand::Unknown));
     }
 }

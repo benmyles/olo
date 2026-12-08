@@ -50,8 +50,7 @@ impl PoolAt {
         if let Some(named) = std::env::var_os(POOL_SOCK_ENV).filter(|v| !v.is_empty()) {
             return PoolAt::Named(PathBuf::from(named));
         }
-        let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.components().collect());
-        if real(state_dir) != real(&home.join(".local/state/olo-armada")) {
+        if !crate::account_own_daemon(home, state_dir) {
             return PoolAt::Nowhere;
         }
         let state = std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home.join(".local/state"));
