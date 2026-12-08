@@ -4719,6 +4719,34 @@ something nobody here has is in "Blocked", with what it waits for.
     out of its box; a press leaves no mark. ARMADA-HOST-3 W, pulled
     forward out of ARMADA-HOST-3 for builder-2 after ARMADA-HOST-4 B
     (`/var/tmp/olo-armada-lead/items/ARMADA-HOST-3-W.md`).
+  - [x] **`/etc/profile.d/00-tmpdir.sh` ended any shell that read it
+    with `set -e` on** (its last line, `[ -n "${ZSH_VERSION:-}" ] &&
+    …`, ends false; found by builder-4, reproduced by the lead five
+    ways). Replaced by Ben as root on 2026-12-08 at 06:16 UTC with the
+    lead's lines (an `if` in its place, and a `TMPDIR` that already
+    points into `~/tmp` left alone, keyed on nothing of Armada's);
+    checked by the lead against the tested copy byte for byte, and run
+    with `set -e` in bash and brush (84 cases before, 0 failed; zsh is
+    not on this host, its branch untried). His file as it was is
+    beside it, `00-tmpdir.sh.before-fix`.
+  - [ ] **A command an agent gives a person can't be copied whole.**
+    Ben pasted the lead's `sudo tee … <<'EOF'` from its pane and the
+    file was unchanged; a script in the account's home, run with
+    sudo, did it. The lead's guess, not proved: Claude Code draws a
+    code block two spaces in, so the closing `EOF` copied from a
+    terminal is indented and never ends the here-document. Wanted: a
+    pin block for a command (monospaced, whole, never wrapped into
+    the copy, with Copy), and until then the lead gives a person one
+    line to run, never a here-document. With ARMADA-HOST-3 W.
+  - [ ] **`oa watch` can't start from the newest.** It pages a hundred
+    events from the oldest; the lead found the newest by doubling and
+    bisecting `--since` to check that a pin's press was a person's.
+    Wanted: `oa watch TREE --last N` and a filter by kind.
+  - [ ] **A pin's maker can't see its pin.** An agent sets a view and
+    never sees how it draws; the lead ran a headless app on a scratch
+    daemon to find a table cut to "Harness u…" and a button out of
+    its box. Wanted: `oa pin lint` (what will be cut, at one, two and
+    three columns), in ARMADA-HOST-3.
   - **Where `main` is** (the lead, 2026-12-08): every builder works on
     a branch of its own (`host-1` in `~/src/olo`, `host-4` in
     `~/src/olo-b2`, `host-2` in `~/src/olo-b3`, `host-11` in
