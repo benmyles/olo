@@ -13,6 +13,47 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **The fleet lost the daemon at 16:38:17 UTC, 2026-12-08: every agent's
+  sockets went with `/run/user/1002`** (found by the lead when its push
+  ended `Permission denied (publickey)` after its checks had passed, 547
+  s; Ben, minutes later: "builder-2 can't contact you"). The account
+  `olo-agent-armada` on this host doesn't linger
+  (`/var/lib/systemd/linger` holds only another account's name), and
+  this host's daemon is from before `70f58fb1e`, which keeps each run's
+  `d.sock` and `k.sock` under the login's runtime folder whoever the
+  account is. When the account's last login ended (the app's own
+  connection is one), logind removed the folder: in the lead's sandbox
+  both of its run's folders are bound to deleted ones
+  (`…/e/1e9d5572344176ca//deleted` in `mountinfo`, emptied in one
+  instant), a new `/run/user/1002` is mounted, and builder-2's record
+  has the same refusal for its own socket. Since then no agent can run
+  `oa`: no message between agents, no build slot (`slot-run` asks the
+  daemon), no pin, board or status note from the lead, no SSH key. **B3
+  is on the lead's `main` (`bc876daa4`, then `a416e84e1`), not on
+  GitHub; no release was started.** The fault and its mend are in
+  AGENT-NOTES since 2026-12-07 ("An Armada fixture made by hand"); what
+  was missing is this host's own linger, in the lead's list of what to
+  check before the host is updated, and not looked at before. **Asked of
+  Ben, 16:44:** `sudo loginctl enable-linger olo-agent-armada`, then
+  each of the five agents stopped and started (new sockets; its
+  conversation resumes). Then: the push again, the release, each builder
+  told where it stands. To make of it: (1) `oa status` and the app say
+  plainly where an account doesn't linger and its daemon keeps sockets
+  in the login's folder, and Set Up's check of a host it didn't make
+  offers the linger step; (2) an agent whose own socket is gone is seen
+  by the daemon (it calls them live) and said on its row; (3) the
+  release's notes for hosts on a daemon older than `70f58fb1e`. With
+  ARMADA-HOST-12 or an item of its own, the lead's to write once the
+  fleet is back. **Also Ben's, 16:40: "just increase the slots to like
+  32"** and "where does that seemingly arbitrary number of 4 slots even
+  come from?": four is the skill's example (`oa slot set build 4`),
+  never derived from this computer (64 processors); `oa slot set` is a
+  person's alone, so the lead gave him the line (`oa slot set build
+  32`); the lead's release script, which held all four places for a
+  quiet machine and so made every builder wait 50 minutes, takes one
+  place from now on, and a timed test that fails under load is run
+  again.
+
 - **ARMADA-HOST-0: a daemon started for a test ends the agents around
   it (Ben, 2026-12-07, of the builder found dead with exit 137: "why
   was it killed? that's a bug that needs to be fixed too").**
