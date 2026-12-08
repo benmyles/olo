@@ -159,6 +159,10 @@ pub struct DaemonStatus {
     /// Why `~/tmp` isn't used, in words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub temp_refused: Option<String>,
+    /// Why agents' own temporary folders can't be made (each agent has the temporary folder
+    /// itself), in words: as the last try found, gone once one is made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temp_agents_refused: Option<String>,
     /// The days after which what is unused in the rest of the temporary folder (not the
     /// agents' own folders, cleaned after 30 whatever this says) is removed, as a person chose
     /// (`oa temp clean --days N`, Set Up); none: kept, as nobody has said; 0: kept, as a
@@ -175,6 +179,9 @@ pub struct TempInfo {
     pub folder: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refused: Option<String>,
+    /// As [`DaemonStatus::temp_agents_refused`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agents_refused: Option<String>,
     pub bytes: u64,
     pub files: u64,
     /// The walk was cut short: at least as much.
@@ -421,6 +428,9 @@ pub enum Request {
         #[serde(default)]
         tree_subtree: bool,
     },
+    /// A stopped agent's record and what is kept for it, gone. Where something mounted in its
+    /// temporary folder is left (never walked into nor unmounted), the error `pruned_leaving`,
+    /// "its record is gone; left: …", names each with why.
     AgentPrune {
         tree_id: String,
         handle: String,

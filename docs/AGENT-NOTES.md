@@ -5256,6 +5256,19 @@ their host's"):
   both (`tools/dev/agents`, `launch_astra_review`), and measure what a
   sandbox may write rather than read its name (`codex sandbox -c
   'sandbox_mode="workspace-write"' -- sh -c 'touch /var/tmp/x'`).
+- **A login shell here puts TMPDIR back to /var/tmp unless it is in
+  `~/tmp`** (`/etc/profile.d/00-tmpdir.sh`, root's, 2026-12-08: all
+  five names, `CLAUDE_CODE_TMPDIR` too). Claude Code's Bash reads the
+  login profile, so an agent of a daemon whose temporary folder isn't
+  in `~/tmp` (a scratch daemon's, `armada-live`'s `RUN/t`; `STATE/tmp`
+  where `~/tmp` was refused) has `/var/tmp` in its commands, though its
+  own process has its folder: `armada-live`'s `own-temp-folder` case
+  wrote `/var/tmp/olo-live-made` that way (2026-12-08). The account's
+  daemon's agents, in `~/tmp/olo-armada/RUN`, keep theirs (`env -i
+  HOME=$HOME TMPDIR=$HOME/tmp/olo-armada/x bash -lc 'echo $TMPDIR'`).
+  A case that must see a file in an agent's folder has Claude Code
+  make it in its scratchpad (`CLAUDE_CODE_TMPDIR/claude-UID/s/…`,
+  written without a box).
 - **A test desktop's pointer is somewhere**: after a click on an alert
   that then closes, the pointer is over the window beneath, which is
   told of it (a pane whose program hears the mouse gets a report). A

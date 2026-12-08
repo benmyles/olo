@@ -38825,7 +38825,9 @@ isn't done until it has run against the real one:
 `tools/dev/armada-live list`, `run [--harness H] [CASE…]`, `end RUN`.
 
 - **Its own daemon**, a dev build of the tree (in the host's `build`
-  slot), its state, socket and runtime folder under
+  slot), its state, socket, runtime folder and temporary folder (`t`,
+  short, so each agent is given a folder of its own in it: one in
+  `state/tmp` left a socket made there too little room) under
   `/var/tmp/olo-armada-live/RUN/`; never the host's daemon or its Token
   Pool (none found, the pool's variables out of its environment,
   Claude Code started with `--setting-sources project,local` so its
@@ -39143,7 +39145,7 @@ in it is a fixture, a demo or a painted stand-in):
   kept no longer: a manifest that names them is refused in words; one
   stored by a build before is named by `oa status` and the app (a line
   under the host's bar) till it is saved without them, or `oa
-  path-limits remove` or the app's Take Out takes them out of every
+  path-limits remove` or the app's Remove Limits takes them out of every
   manifest and kind (`Request::PathLimitsRemove`). An agent's
   `XDG_STATE_HOME` is the daemon's own (a harness's sign-in, locks and
   device id are the account's, as where a person runs it); its screens
@@ -39365,13 +39367,31 @@ in it is a fixture, a demo or a painted stand-in):
   and sign-in (`BASE_ENV_ALLOWLIST`). An agent (its run, its jobs, its
   screens) has a folder of its own in it, `~/tmp/olo-armada/RUN` (the last
   12 hex digits of its id), given by `ArmadaEngine::give_temp` (a manifest
-  that sets or strips one of these keeps its own), and removed with the
-  agent (`oa prune`); a person's terminal has `~/tmp` itself. Nothing is
-  enforced: there is no sandbox, and an agent can write wherever the
-  account can (its rules and the skill tell it to keep to `$TMPDIR`). The
-  daemon makes `~/tmp` (0700) where it isn't there and never changes an
-  existing one's mode; one that is a link, a file or another account's is
-  not used, and the daemon keeps its temporary files in `STATE/tmp`, said
+  that sets or strips one of these keeps its own, and an agent whose
+  folder's path would leave a socket made in it under 40 bytes has
+  `~/tmp` itself), and removed with the agent (`oa prune`). Never into
+  what is mounted in it (an sshfs, a test's FUSE, a folder of the same
+  disk bound in; with no sandbox, on the host's own mount table): a
+  mount is told by the mount, not the device, since a bind mount of the
+  same file system has the same one (`statx`'s mount-root attribute,
+  and every folder opened with `openat2`'s `RESOLVE_NO_XDEV`, which
+  refuses at any mount, through the syscalls, a static build's libc
+  having no wrappers; before Linux 5.6 and 5.8, only a mount of another
+  file system is told; the daemon's own folder, `~/tmp/olo-armada`, is
+  the daemon's wherever a person mounted it, as `~/tmp` is, and what is
+  walked or removed in it keeps to its mount; judged as `~/tmp` is: a
+  link, not a folder or another account's (a new disk's root, root's)
+  holds no agent's folder, each agent has `~/tmp` itself, and why is
+  said by `oa status` and `oa temp` (and their `--json`,
+  `temp_agents_refused`), as the last try found, until one is made).
+  It is never unmounted: prune leaves it with the folders above it and
+  says so as an error every build reads (`pruned_leaving`, "its record
+  is gone; left: …", `oa prune` exiting non-zero; in the audit too). A
+  person's terminal has `~/tmp` itself. Nothing is enforced: there is no
+  sandbox, and an agent can write wherever the account can (its rules
+  and the skill tell it to keep to `$TMPDIR`). The daemon makes `~/tmp`
+  (0700) where it isn't there and never changes an existing one's mode;
+  one that is a link, a file or another account's is not used, and the daemon keeps its temporary files in `STATE/tmp`, said
   by `oa status` with why. A daemon on a state folder of its own (a
   test's, the live suite's, a developer's) uses `STATE/tmp`, and
   `OLO_ARMADA_TEMP_ROOT` names another: a scratch daemon never makes or
@@ -39383,15 +39403,27 @@ in it is a fixture, a demo or a painted stand-in):
   agent's folder after 30 days, always; in the rest of `~/tmp`, which may
   have been a person's before, only after a person chose the days (`oa
   temp clean --days N`, 0 keeping it, kept in the daemon's settings as
-  `temp_clean_days`; Set Up's step "temp-clean" runs it with 30, its line
-  in the plan saying first how many files are there and how old the oldest
-  is, on a new host and on an update, where nobody has chosen yet). The
-  walk never follows a link (a link itself goes), stays on one file
-  system, leaves sockets, pipes and devices, a running agent's folder, and
-  a folder a program holds a `flock` on with all in it; the folders it
-  empties are made again as a run starts. A file's change time counts as
+  `temp_clean_days`; Set Up's step "Remove files unused for 30 days from
+  ~/tmp" runs it with 30, its line in the plan saying first how many
+  files are there and how old the oldest is (one `find` of 10 s at most,
+  "over N" where it was cut), on a new host (the agents' account not made
+  yet: nothing of a person's there) and on an update, where nobody has
+  chosen yet; where the probe can't enter the account's home without
+  sudo, no step, and the Confirm page says so). The
+  walk never follows a link (a link itself goes), never enters a mount
+  (as prune doesn't), leaves sockets, pipes and devices, a running
+  agent's folder, and a folder a program holds a `flock` on with all in
+  it; the folders it empties are made again as a run starts. A file's change time counts as
   use, so a file moved in with old times stays (the test moves its clock
-  on, since a change time can't be set back). `oa temp`
+  on, since a change time can't be set back). A folder is judged by when
+  something was last put in it or taken out (its modification time),
+  never by its access time: on a disk that keeps read times (`relatime`,
+  the default) every listing, a person's `ls` or an agent's `find`, moves
+  it. And no walk moves one: each folder is opened once, `O_NOATIME`
+  (the account's own; another's is opened without it), and listed
+  through that descriptor, never opened again by path (`HeldDir::names`;
+  the test sees it on a `relatime` tmpfs at `/dev/shm`, and says so where
+  there is none, as on this host's `noatime` `/var/tmp`). `oa temp`
   (`Request::TempUsage`, walked at most once a minute and for 2 s) says
   how much it holds and what the last clean removed; `oa status` says the
   folder and how it is cleaned. A plain SSH login's own `TMPDIR` is the
@@ -39415,20 +39447,29 @@ in it is a fixture, a demo or a painted stand-in):
   `approvals_reviewer`, or a manifest sandbox; Antigravity `--mode`):
   those stand. What each does with what it flags differs, as seen here
   (2026-12-08: Claude Code 2.1.339, Codex 0.174.0 and its source,
-  Antigravity 1.5.26). Claude Code's classifier and Codex's review
-  refuse it: the agent stops and asks in words (an `agent_idle` whose
-  last message asks, no box), and a message from a person or its lead
-  naming the action is its permission. Codex keeps its workspace-write
+  Antigravity 1.5.26). Claude Code's classifier refuses it and raises
+  nothing: the agent stops and asks in words (an `agent_idle` whose last
+  message asks; no box, and no hook of the daemon's fires). A person's
+  own message naming the action is its permission; an agent's is not,
+  its lead's included: told by its lead (`oa tell`), or by a person's
+  words relayed (`--relayed-from`, which the daemon marks "NOT direct
+  human approval"), the agent refused in so many words. (A nameless "Try
+  again" was refused once more, then let through.) So a lead whose
+  agent is refused does the thing itself, where it judges it right and
+  its own mode lets it, or asks a person. Codex keeps its workspace-write
   sandbox; its review is a second model at the agent's own provider,
   sent the conversation and the exact command, with read-only tools of
   its own, and what it finds risky is refused, not put to anyone (Codex's
-  own box comes only where the review reaches no verdict at all). The
-  review's verdict, without the command, goes to chatgpt.com as
-  analytics where Codex is signed in with ChatGPT, unless its config has
-  `[analytics] enabled = false`. Antigravity runs edits and the commands
-  it judges safe in a sandbox of its own (the workspace writable, the
-  rest read-only); a command it doesn't clear (one outside that sandbox)
-  waits as an approval for a person or the agent's lead
+  own box comes only where the review reaches no verdict at all). A
+  person's message saying to run it is its permission (the review's
+  policy trusts the conversation's user messages); whether a lead's is
+  has not been seen. The review's verdict, without the command, goes to
+  chatgpt.com as analytics where Codex is signed in with ChatGPT, unless
+  its config has `[analytics] enabled = false`. Antigravity runs edits
+  and the commands it judges safe in a sandbox of its own (the workspace
+  writable, the rest read-only); a command it doesn't clear (one outside
+  that sandbox) waits in its own box, which the daemon raises as an
+  approval for a person or the agent's lead to answer
   (`Request::Approve`). A harness too old for its auto
   mode ends at once naming the option; the daemon says so in words a
   person acts on, as the agent's last message

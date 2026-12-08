@@ -74,11 +74,41 @@ impl HeldDir {
         Ok(unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) })
     }
 
-    /// The names in it.
+    /// The names in it, read through the descriptor held (a copy of it, which shares its
+    /// open file and so how it was opened: `O_NOATIME`, where it was), never by opening it
+    /// again by a path (`/proc/self/fd/N` is one), which would read it as another open file.
     pub(crate) fn names(&self) -> Vec<String> {
         use std::os::fd::AsRawFd as _;
-        // (Listed through its descriptor.)
-        std::fs::read_dir(format!("/proc/self/fd/{}", self.0.as_raw_fd())).map(|entries| entries.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default()
+        // SAFETY: a descriptor we hold; the copy is the stream's, which closes it.
+        let copy = unsafe { libc::fcntl(self.0.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 0) };
+        if copy < 0 {
+            return Vec::new();
+        }
+        // SAFETY: a descriptor of ours, of a folder, given to the stream.
+        let dir = unsafe { libc::fdopendir(copy) };
+        if dir.is_null() {
+            // SAFETY: the copy, which no stream took.
+            unsafe { libc::close(copy) };
+            return Vec::new();
+        }
+        let mut names = Vec::new();
+        // SAFETY: the stream just made, read till its end, then closed once. (The copy shares
+        // its offset with the descriptor held: read from the start each time.)
+        unsafe {
+            libc::rewinddir(dir);
+            loop {
+                let entry = libc::readdir(dir);
+                if entry.is_null() {
+                    break;
+                }
+                let name = std::ffi::CStr::from_ptr((*entry).d_name.as_ptr()).to_bytes();
+                if name != b"." && name != b".." {
+                    names.push(String::from_utf8_lossy(name).into_owned());
+                }
+            }
+            libc::closedir(dir);
+        }
+        names
     }
 }
 
@@ -375,6 +405,7 @@ impl ArmadaEngine {
         olo_armada_proto::wire::TempInfo {
             folder: self.temp_shown(),
             refused: self.temp.refused().map(str::to_owned),
+            agents_refused: self.temp.agents_refused(),
             bytes: usage.bytes,
             files: usage.files,
             at_least: usage.at_least,
@@ -383,9 +414,6 @@ impl ArmadaEngine {
         }
     }
 
-    /// What is old in the temporary folder looked for, on a thread of its own, where it is
-    /// due ([`crate::temp::AccountTemp::clean_due`]: at the daemon's start, then as agents
-    /// end, at most once an hour). Nothing runs at rest.
     /// `oa temp clean --days N`: the days kept, and what is unused that long removed now, for
     /// at most a minute (the rest at the next clean); one already under way, at the start or
     /// as an agent ended, is waited for. (Apart from `dispatch`, whose frame is big enough.)
@@ -405,6 +433,9 @@ impl ArmadaEngine {
         Ok(olo_armada_proto::ResponseData::Temp(self.temp_info(report.map(|r| (olo_armada_proto::now_ms(), r)))))
     }
 
+    /// What is old in the temporary folder looked for, on a thread of its own, where it is
+    /// due ([`crate::temp::AccountTemp::clean_due`]: at the daemon's start, then as agents
+    /// end, at most once an hour). Nothing runs at rest.
     pub fn clean_temp_if_due(&self) {
         if !self.temp.clean_due() {
             return;

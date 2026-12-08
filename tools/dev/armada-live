@@ -260,6 +260,10 @@ class Run:
         self.sock = self.state / "armadad.sock"
         self.bin = self.dir / "bin"
         self.runtime = self.dir / "rt"
+        # (The daemon's temporary folder, short: an agent's own folder in it is given only
+        # where its path leaves a socket made there 40 bytes, and one in `state/tmp` here
+        # leaves 36, so every agent had the run's whole folder.)
+        self.temp = self.dir / "t"
         self.scratch = SCRATCH / name
         self.seq = {}
         self.pool_talk = []
@@ -295,6 +299,7 @@ class Run:
             HOME=str(HOME),
             OLO_ARMADA_STATE_DIR=str(self.state),
             OLO_ARMADA_SOCK=str(self.sock),
+            OLO_ARMADA_TEMP_ROOT=str(self.temp),
             XDG_RUNTIME_DIR=str(self.runtime),
         )
         return env
@@ -597,6 +602,7 @@ def end_run(name):
         subprocess.run([str(MOCK), "codex-stop", str(codex_home)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
     shutil.rmtree(run.scratch, ignore_errors=True)
     shutil.rmtree(run.runtime, ignore_errors=True)
+    shutil.rmtree(run.temp, ignore_errors=True)
 
 
 def stop_pid(pid, exe):
@@ -1271,6 +1277,42 @@ def approve_once(c):
     if box.get("tool") != "Bash" or box.get("words_from") != "hook" or first not in ran or not note.exists():
         raise Failed(f"tool {box.get('tool')}, words from {box.get('words_from')}, box {first!r}, ran {ran}, note {note.exists()}")
     return f"Bash, from the hook: {first}"
+
+
+TEMP_VARS = ("TMPDIR", "TMP", "TEMP", "TEMPDIR", "CLAUDE_CODE_TMPDIR")
+
+
+@case("claude")
+def own_temp_folder(c):
+    """An agent's own temporary folder (ARMADA-HOST-15 B): every temporary variable of its
+    process names it, a file it makes in its scratchpad (Claude Code's, made in
+    `CLAUDE_CODE_TMPDIR`) is in it, and once it is stopped and pruned the folder is gone,
+    the daemon's own temporary folder kept. (Not its Bash's `$TMPDIR`: Claude Code's Bash
+    reads the login profile, and this host's `/etc/profile.d/00-tmpdir.sh` sets it back to
+    `/var/tmp` where it isn't in `~/tmp`, as the run's folder isn't.)"""
+    h = c.start()
+    a = c.run.agent(h)
+    raw = pathlib.Path(f"/proc/{a['pid']}/environ").read_bytes().decode(errors="replace")
+    env = dict(kv.split("=", 1) for kv in raw.split("\0") if "=" in kv)
+    digits = a["agent_id"].replace("-", "").lower()
+    own = c.run.temp / "olo-armada" / digits[-12:]
+    given = {k: env.get(k) for k in TEMP_VARS}
+    if any(v != str(own) for v in given.values()):
+        raise Failed(f"its variables: {given}; its own folder is {own}")
+    # (Its scratchpad is written without a box: Claude Code allows it.)
+    c.ask(h, "Use the Write tool to make a file named olo-live-made in your scratchpad directory, holding exactly this and nothing else: olo-live-temp")
+    made = sorted(own.rglob("olo-live-made")) if own.is_dir() else []
+    if len(made) != 1 or made[0].read_text().strip() != "olo-live-temp":
+        raise Failed(f"no file of its in {own} ({[str(p.relative_to(own)) for p in made]})")
+    c.run.oa("stop", TREE, h, timeout=30)
+    c.run.until(h, lambda x: not x.get("pid") and x, 30, "its stop")
+    (c.dir / f"{h}.agent.json").write_text(json.dumps(c.run.agent(h), indent=2))
+    said = c.run.oa("prune", TREE, h)
+    # (Pruned: no record left for the case's end to keep.)
+    c.handles.remove(h)
+    if own.exists() or not c.run.temp.is_dir():
+        raise Failed(f"after prune ({said.strip()!r}): its folder {'is still there' if own.exists() else 'went'}, the daemon's {'is there' if c.run.temp.is_dir() else 'went too'}")
+    return f"{own}: in its 5 variables; {made[0].relative_to(own)} made by its Write tool; all gone with prune"
 
 
 @case("claude")

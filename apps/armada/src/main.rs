@@ -1648,7 +1648,7 @@ impl ArmadaApp {
                     // in the button's height, as "Daemon update ready" is.)
                     .child(div().flex_1().min_w_0().pt(px((olo_kit::widgets::SMALL_BUTTON_HEIGHT - m::LABEL_ROW) / 2.0)).child(StringView::new(format!("Folder limits no longer kept: {}", named.join(", "))).small(true).wrap(true)))
                     .child(
-                        Button::new("Take Out")
+                        Button::new("Remove Limits")
                             .small()
                             .tip("Olo Agent Armada doesn’t sandbox agents: these folder limits (path_acl) aren’t kept. Takes them out of these manifests and kinds; nothing is restarted.")
                             .on_click(cx.msg(Msg::RemovePathLimits)),

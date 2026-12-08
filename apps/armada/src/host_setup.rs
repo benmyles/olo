@@ -214,8 +214,11 @@ pub enum AccountTempProbe {
     /// Not there: the daemon makes it.
     Missing,
     /// A folder of the account's, holding `files` (not folders), the oldest last changed
-    /// `oldest_days` ago.
-    Folder { files: u64, oldest_days: Option<u64> },
+    /// `oldest_days` ago; `cut_short` where the probe's 10 s ended its count (at least that).
+    Folder { files: u64, oldest_days: Option<u64>, cut_short: bool },
+    /// Its home couldn't be entered by who looked (`who`: the person signed in, without sudo):
+    /// nothing is planned for it, and the plan says so.
+    Unreadable { who: String },
     /// Not usable (a link, a file, another account's), in words: the daemon uses a folder of
     /// its state instead, and says why.
     Refused(String),
@@ -225,7 +228,8 @@ pub enum AccountTempProbe {
 pub const TEMP_DAYS: u32 = 30;
 
 impl AccountTempProbe {
-    /// `KIND\tFILES\tOLDEST_EPOCH` as the probe said it, at `now` (seconds since the epoch).
+    /// `KIND\tFILES\tOLDEST_EPOCH\t[cut]` (or `unreadable\tWHO`) as the probe said it, at
+    /// `now` (seconds since the epoch).
     fn parse(said: &str, now: u64) -> Option<AccountTempProbe> {
         let mut parts = said.split('\t');
         Some(match parts.next()?.trim() {
@@ -233,8 +237,10 @@ impl AccountTempProbe {
             "folder" => {
                 let files = parts.next().and_then(|n| n.trim().parse().ok()).unwrap_or(0);
                 let oldest_days = parts.next().and_then(|t| t.trim().parse::<u64>().ok()).map(|t| now.saturating_sub(t) / 86_400);
-                AccountTempProbe::Folder { files, oldest_days: oldest_days.filter(|_| files > 0) }
+                let cut_short = parts.next().is_some_and(|c| c.trim() == "cut");
+                AccountTempProbe::Folder { files, oldest_days: oldest_days.filter(|_| files > 0), cut_short }
             }
+            "unreadable" => AccountTempProbe::Unreadable { who: parts.next().map(str::trim).filter(|w| !w.is_empty()).unwrap_or("the account signed in").to_owned() },
             "link" => AccountTempProbe::Refused("~/tmp is a link, which isn\u{2019}t followed".into()),
             "file" => AccountTempProbe::Refused("~/tmp isn\u{2019}t a folder".into()),
             "other" => AccountTempProbe::Refused("~/tmp belongs to another account".into()),
@@ -246,23 +252,41 @@ impl AccountTempProbe {
     /// read before anything is written.
     pub fn plan_line(&self) -> String {
         let what = "Every program Olo Agent Armada starts has ~/tmp as its temporary folder (TMPDIR), each agent a folder of its own in it.";
-        let then = format!("From now on, what in ~/tmp is unused for {TEMP_DAYS} days is removed");
+        let then = format!("From now on, files unused for {TEMP_DAYS} days are removed from ~/tmp");
         let change = "(oa temp clean --days N there changes the days; 0 keeps everything.)";
         match self {
             AccountTempProbe::Missing => format!("{what} ~/tmp isn\u{2019}t there yet: the daemon makes it. {then}. {change}"),
-            AccountTempProbe::Folder { files: 0, .. } => format!("{what} ~/tmp is there, and empty. {then}. {change}"),
-            AccountTempProbe::Folder { files, oldest_days } => {
+            AccountTempProbe::Folder { files: 0, cut_short: false, .. } => format!("{what} ~/tmp is there, and empty. {then}. {change}"),
+            AccountTempProbe::Folder { files, oldest_days, cut_short } => {
                 let s = if *files == 1 { "" } else { "s" };
+                let over = if *cut_short { "over " } else { "" };
                 let oldest = match oldest_days {
                     Some(0) => ", the oldest changed today".to_owned(),
                     Some(1) => ", the oldest last changed a day ago".to_owned(),
                     Some(d) => format!(", the oldest last changed {d} days ago"),
                     None => String::new(),
                 };
-                format!("{what} ~/tmp holds {files} file{s} now{oldest}, a person\u{2019}s perhaps. {then}, whoever\u{2019}s it is. {change}")
+                format!("{what} ~/tmp holds {over}{files} file{s} now{oldest}, a person\u{2019}s perhaps. {then}, whoever\u{2019}s they are. {change}")
             }
             AccountTempProbe::Refused(why) => format!("{why}: the daemon keeps its temporary files in its state folder instead, and nothing is removed from ~/tmp."),
+            // (Never planned: said on its own, [`Self::unread_line`].)
+            AccountTempProbe::Unreadable { .. } => String::new(),
         }
+    }
+}
+
+impl AccountTempProbe {
+    /// The plan's line where `~/tmp` couldn't be looked in, so nothing is planned for it: in
+    /// `mode`'s account's home (the agents' own account's, or the one signed in).
+    pub fn unread_line(&self, mode: SetupMode) -> Option<String> {
+        let AccountTempProbe::Unreadable { who } = self else { return None };
+        let whose = match mode {
+            SetupMode::DedicatedUser => format!("the home of the agents\u{2019} account, {DEFAULT_HOST_USER}, without sudo"),
+            SetupMode::LoginUser => "its own home".to_owned(),
+        };
+        Some(format!(
+            "Couldn\u{2019}t look in ~/tmp: {who} can\u{2019}t enter {whose}. Nothing there is removed by age until someone chooses: oa temp clean --days {TEMP_DAYS}, run as that account, starts it."
+        ))
     }
 }
 
@@ -652,12 +676,12 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
     // yet, the plan saying first what is there (a person's files, perhaps), and never where
     // it can't be used. (An update shows the plan too: a host set up before gets it there.)
     if probe.temp_clean_days.is_none()
-        && let Some(temp) = probe.account_temp.as_ref().filter(|t| !matches!(t, AccountTempProbe::Refused(_)))
+        && let Some(temp) = probe.account_temp.as_ref().filter(|t| !matches!(t, AccountTempProbe::Refused(_) | AccountTempProbe::Unreadable { .. }))
     {
         let action = StepAction::CleanTempByAge { target_user, as_dedicated, days: TEMP_DAYS };
         steps.push(SetupStep {
             id: "temp-clean",
-            title: format!("Remove what is unused in ~/tmp for {TEMP_DAYS} days"),
+            title: format!("Remove files unused for {TEMP_DAYS} days from ~/tmp"),
             detail: temp.plan_line(),
             needs_root: as_dedicated,
             preview_cmd: render_step_script(&action, probe.is_local, true),
@@ -1059,16 +1083,18 @@ else
 fi
 echo "ACCOUNT_SECRETS=$SECRETS"
 # (The account's temporary folder, ~/tmp: what is in it, for the plan to say before the
-# daemon removes what is unused there by age. Never followed where it is a link.)
-TEMP_SH='cd "$1" 2>/dev/null || exit 0
+# daemon removes what is unused there by age. Never followed where it is a link. A home not
+# there yet (the agents' account not made) holds nothing of a person's: "missing". One that
+# can't be entered without sudo: "unreadable", and who looked. One pass for the count and the
+# oldest, cut at 10 s, and said so.)
+TEMP_SH='if [ ! -e "$1" ]; then echo missing; exit 0; fi
+if ! cd "$1" 2>/dev/null; then printf "unreadable\t%s\n" "$(id -un)"; exit 0; fi
 if [ -L tmp ]; then echo link
 elif [ ! -e tmp ]; then echo missing
 elif [ ! -d tmp ]; then echo file
 elif [ "$(stat -c %U tmp 2>/dev/null)" != "$2" ]; then echo other
 else
-  n=$(timeout 10 find tmp -xdev -mindepth 1 ! -type d 2>/dev/null | wc -l)
-  old=$(timeout 10 find tmp -xdev -mindepth 1 ! -type d -printf "%T@\n" 2>/dev/null | sort -n | head -n 1 | cut -d. -f1)
-  printf "folder\t%s\t%s\n" "$n" "$old"
+  ( timeout 10 find tmp -xdev -mindepth 1 ! -type d -printf "%T@\n" 2>/dev/null; echo "end $?" ) | awk "/^end /{{ cut = (\$2 == 124); next }} {{ n++; t = int(\$1); if (n == 1 || t < oldest) oldest = t }} END {{ printf \"folder\t%d\t%s\t%s\n\", n, (n ? oldest : \"\"), (cut ? \"cut\" : \"\") }}"
 fi
 exit 0'
 if [ "{mode_tag}" = "dedicated" ]; then
@@ -2788,13 +2814,67 @@ mod tests {
         assert_eq!(steps.len(), 1, "{steps:?}");
         let (id, line, cmd) = &steps[0];
         assert_eq!(*id, "temp-clean");
-        assert!(line.contains("~/tmp holds 3 files now, the oldest last changed 41 days ago") && line.contains("unused for 30 days is removed, whoever\u{2019}s it is"), "{line}");
+        assert!(line.contains("~/tmp holds 3 files now, the oldest last changed 41 days ago") && line.contains("files unused for 30 days are removed from ~/tmp, whoever\u{2019}s they are"), "{line}");
         assert!(cmd.ends_with("temp clean --days 30"), "{cmd}");
         assert!(said("missing", "")[0].1.contains("isn\u{2019}t there yet"));
         assert!(said("folder\t3\tNOW-41D", "30").is_empty(), "days chosen: nothing planned");
         assert!(said("folder\t3\tNOW-41D", "0").is_empty(), "everything kept, as chosen: nothing planned");
         assert!(said("link", "").is_empty(), "a link is never cleaned through");
         assert!(said("", "").is_empty(), "a home that couldn't be read: nothing planned");
+    }
+
+    /// Set Up's look in `~/tmp` as it runs on a host (the probe's own shell, run here on three
+    /// homes): a new host's agents' account, not made yet, holds nothing of a person's, so its
+    /// clean is planned after the daemon's steps (the lead's FIX 3 of ARMADA-HOST-15 B: it was
+    /// planned for no new host, whose `~/tmp` was then never cleaned); a home that can't be
+    /// entered plans nothing and says so; a count cut short says "over".
+    #[test]
+    fn a_new_hosts_tmp_is_cleaned_by_age_and_a_home_not_looked_in_is_said() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let script = probe_script(SetupMode::DedicatedUser, None);
+        let start = script.find("TEMP_SH='").unwrap() + "TEMP_SH='".len();
+        let temp_sh = &script[start..start + script[start..].find("\nexit 0'").unwrap() + "\nexit 0".len()];
+        let me = String::from_utf8(Command::new("id").arg("-un").output().unwrap().stdout).unwrap().trim().to_owned();
+        let looked = |home: &Path| String::from_utf8(Command::new("sh").args(["-c", temp_sh, "sh"]).arg(home).arg(&me).output().unwrap().stdout).unwrap();
+        let base = PathBuf::from("/var/tmp").join(format!("olo-armada-setup-tmp-{}", std::process::id()));
+        std::fs::create_dir_all(base.join("home/tmp/sub")).unwrap();
+        std::fs::write(base.join("home/tmp/a"), b"x").unwrap();
+        std::fs::write(base.join("home/tmp/sub/b"), b"x").unwrap();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        let then = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(now - 41 * 86_400 - 60);
+        std::fs::File::options().write(true).open(base.join("home/tmp/sub/b")).unwrap().set_modified(then).unwrap();
+
+        assert_eq!(looked(&base.join("not-made-yet")).trim(), "missing");
+        let said = looked(&base.join("home"));
+        assert_eq!(AccountTempProbe::parse(said.trim_end_matches('\n'), now), Some(AccountTempProbe::Folder { files: 2, oldest_days: Some(41), cut_short: false }), "{said:?}");
+        // SAFETY: geteuid has no preconditions.
+        if unsafe { libc::geteuid() } != 0 {
+            std::fs::create_dir(base.join("shut")).unwrap();
+            std::fs::set_permissions(base.join("shut"), std::fs::Permissions::from_mode(0o000)).unwrap();
+            let said = looked(&base.join("shut"));
+            std::fs::set_permissions(base.join("shut"), std::fs::Permissions::from_mode(0o700)).unwrap();
+            assert_eq!(said, format!("unreadable\t{me}\n"));
+        } else {
+            eprintln!("run as root, who enters every home: a home that can't be entered isn't seen here");
+        }
+        let _ = std::fs::remove_dir_all(&base);
+
+        let req = sample_req(SetupTarget::Local, SetupMode::DedicatedUser);
+        let planned = |temp: &str| {
+            let mut probe = sample_probe(true);
+            probe.account_temp = AccountTempProbe::parse(temp, now);
+            (plan_setup(&probe, &req).unwrap().into_iter().map(|s| (s.id, s.detail)).collect::<Vec<_>>(), probe)
+        };
+        let (steps, _) = planned("missing");
+        let ids: Vec<&str> = steps.iter().map(|(id, _)| *id).collect();
+        assert_eq!(ids.last(), Some(&"temp-clean"), "{ids:?}");
+        assert!(ids.contains(&"verify-daemon"), "planned after the daemon's steps: {ids:?}");
+        let (steps, probe) = planned(&format!("unreadable\t{me}"));
+        assert!(!steps.iter().any(|(id, _)| *id == "temp-clean"), "a home that can't be looked in: nothing planned");
+        let line = probe.account_temp.as_ref().and_then(|t| t.unread_line(SetupMode::DedicatedUser)).unwrap();
+        assert!(line.starts_with(&format!("Couldn\u{2019}t look in ~/tmp: {me} can\u{2019}t enter the home of the agents\u{2019} account")), "{line}");
+        let (steps, _) = planned("folder\t5000\t\tcut");
+        assert!(steps.iter().any(|(id, line)| *id == "temp-clean" && line.contains("~/tmp holds over 5000 files now")), "{steps:?}");
     }
 
     #[test]

@@ -2406,13 +2406,22 @@ impl ArmadaEngine {
                 let agent_id = files::agent_id_of(self, &tree_id, &handle);
                 self.db.prune_agent(&tree_id, &handle).map_err(dbe)?;
                 // (The files a person put for it go with it, the `~/.ssh` of its own an older
-                // build gave it, and its temporary folder.)
+                // build gave it, and its temporary folder: all of it but what another file
+                // system mounted there holds, which is said.)
+                let mut left = Vec::new();
                 if let Some(agent_id) = agent_id {
                     files::forget_agent(self, &agent_id);
                     self.forget_old_ssh_folder(&agent_id);
-                    self.temp.forget_agent(&agent_id);
+                    left = self.temp.forget_agent(&agent_id);
                 }
-                let _ = self.db.record_audit(caller.user.as_ref(), "agent_prune", &format!("{tree_id}/{handle}"), serde_json::Value::Null);
+                let said = if left.is_empty() { serde_json::Value::Null } else { serde_json::json!({ "left": left }) };
+                let _ = self.db.record_audit(caller.user.as_ref(), "agent_prune", &format!("{tree_id}/{handle}"), said);
+                if !left.is_empty() {
+                    // (A part left undone is said as an error, which every build of `oa` and the
+                    // app reads, words and all, and `oa prune` exits non-zero: an answer of a
+                    // new kind would be a failure of an older client's own making.)
+                    return Err(("pruned_leaving".into(), format!("its record is gone; left: {}", left.join("; "))));
+                }
                 Ok(ResponseData::Ok)
             }
 
@@ -4633,6 +4642,7 @@ impl ArmadaEngine {
             old_sandboxes: Vec::new(),
             temp_dir: Some(self.temp_shown()),
             temp_refused: self.temp.refused().map(str::to_owned),
+            temp_agents_refused: self.temp.agents_refused(),
             temp_clean_days: self.temp_clean_days(),
         }
     }
@@ -6151,6 +6161,32 @@ mod tests {
             let said = serde_json::to_string(&read.data).unwrap();
             assert!(read.ok && !said.contains("sk-kind-secret") && !said.contains("qa's private brief"), "{said}");
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Where agents' own temporary folders can't be made (the daemon's folder a file, a
+    /// link; a disk at it whose root isn't the account's, in `temp`'s namespace test), each
+    /// agent has the account's folder and `oa status` says why, until one is made again: the
+    /// person isn't left believing their folder in use.
+    #[test]
+    fn agents_given_the_accounts_temporary_folder_are_said_in_the_status() {
+        let (eng, dir) = test_engine();
+        let id = "0193b3e0-0000-7000-8000-00000000e0d2";
+        let runs = eng.temp.root().join(crate::temp::RUNS_FOLDER);
+        for (made, why) in [(0, "it isn\u{2019}t a folder"), (1, "it is a link, and no link is followed for it")] {
+            if made == 0 {
+                std::fs::write(&runs, b"not a folder").unwrap();
+            } else {
+                std::os::unix::fs::symlink(dir.join("elsewhere"), &runs).unwrap();
+            }
+            // (What an agent's start asks: its folder, else the account's.)
+            assert_eq!(eng.temp.agent_folder(id), None, "{why}");
+            let said = eng.daemon_status().temp_agents_refused.expect("said in the status");
+            assert_eq!(said, format!("Agents\u{2019} own temporary folders can\u{2019}t be made in {} ({why}): each agent has {} itself", runs.display(), eng.temp.root().display()));
+            std::fs::remove_file(&runs).unwrap();
+        }
+        assert!(eng.temp.agent_folder(id).is_some_and(|own| own.starts_with(&runs)), "its own, once it can be made");
+        assert_eq!(eng.daemon_status().temp_agents_refused, None, "and no longer said");
         let _ = std::fs::remove_dir_all(dir);
     }
 

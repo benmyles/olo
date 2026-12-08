@@ -553,6 +553,10 @@ impl HostSetupWizard {
             // (Said once, where a host is set up: what an agent there can do, and what of the
             // account it can use.)
             .child(StringView::new(probe.no_sandbox_line(self.last_request.as_ref().map_or(SetupMode::DedicatedUser, |r| r.mode))).small(true).wrap(true));
+        // (Where ~/tmp couldn't be looked in, no step cleans it: said, not left out unseen.)
+        if let Some(line) = probe.account_temp.as_ref().and_then(|t| t.unread_line(self.last_request.as_ref().map_or(SetupMode::DedicatedUser, |r| r.mode))) {
+            col = col.child(StringView::new(line).small(true).wrap(true));
+        }
 
         if steps.is_empty() {
             col = col.child(

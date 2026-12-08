@@ -17,6 +17,12 @@ use crate::quic_server::run_quic_bridge;
 use crate::server::{default_socket_path, default_state_dir, run_daemon, unix_rpc};
 use crate::stdio_bridge::run_stdio_bridge;
 
+/// `oa --help`, its days from the rule they are said of ([`olo_armada_core::temp::RUNS_DAYS`]),
+/// so the words can't drift from it.
+fn help() -> String {
+    HELP.replace("{RUNS_DAYS}", &olo_armada_core::temp::RUNS_DAYS.to_string())
+}
+
 const HELP: &str = "\
 oa — Olo Agent Armada CLI (host daemon: olo-armadad)
 
@@ -43,9 +49,9 @@ DAEMON & IDENTITY:
   oa temp                                        The account's temporary folder (~/tmp, every program's
                                                  TMPDIR, an agent's a folder of its own in it): its size
                                                  and what is removed from it, by age
-  oa temp clean --days N                         From now on, remove what is unused for N days from all
+  oa temp clean --days N                         From now on, remove files unused for N days from all
                                                  of ~/tmp (0 keeps it), and clean it now (an agent's own
-                                                 folder is cleaned after 30 days whatever N is)
+                                                 folder is cleaned after {RUNS_DAYS} days whatever N is)
 
 PERSISTENT AGENT TREE:
   oa tree list                                   List project trees
@@ -70,10 +76,12 @@ AGENTS:
                [--account-mcp on|off]            The account's MCP connectors (Slack, Calendar, its servers), from
                                                  its next start: off by default; on is a person's alone
                                                  Without Full Permissions an agent starts in its harness's
-                                                 auto mode. What Claude Code's or Codex's flags is refused:
-                                                 the agent asks in words, and a message naming the action
-                                                 (oa send) is its permission. What Antigravity's flags waits
-                                                 as an approval (oa approve). Pi has none.
+                                                 auto mode. What Claude Code's or Codex's flags is refused,
+                                                 and the agent asks in words. A person's own message naming
+                                                 the action lets it go on; a lead's doesn't (Claude Code;
+                                                 Codex unseen): the lead does it itself, or asks a person.
+                                                 What Antigravity's flags waits as an approval (oa approve).
+                                                 Pi has none.
   oa assist TREE HANDLE [--message TEXT] [--model ID|default] [--token-pool on|off]
              [--keep-going-after MINUTES] [--keep-going-row N]
              [--auto-approve-after SECONDS] [--kept-prompt no|yes|leave]
@@ -177,7 +185,7 @@ PROVIDERS, TOKEN POOL & DIRECT ACCOUNT SIGN-IN:
 
 pub fn run_from_args(args: Vec<String>) -> i32 {
     if args.is_empty() || matches!(args[0].as_str(), "-h" | "--help" | "help") {
-        print!("{HELP}");
+        print!("{}", help());
         return 0;
     }
     if matches!(args[0].as_str(), "-V" | "--version") {
@@ -226,7 +234,7 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     let json_out = args.iter().any(|a| a == "--json");
     let clean: Vec<String> = args.into_iter().filter(|a| a != "--json").collect();
     if clean.is_empty() {
-        print!("{HELP}");
+        print!("{}", help());
         return 0;
     }
 
@@ -1199,11 +1207,12 @@ fn options_of(words: &[String], valued: &[&str], bare: &[&str]) -> Result<std::c
 /// What is removed from the temporary folder `folder` by age, as `days` (a person's choice,
 /// [`olo_armada_proto::wire::DaemonStatus::temp_clean_days`]) says.
 fn temp_cleaning(folder: &str, days: Option<u32>) -> String {
-    let runs = "what is unused for 30 days in an agent's folder is removed";
+    use olo_armada_core::temp::{DEFAULT_DAYS, RUNS_DAYS};
+    let runs = format!("files unused for {RUNS_DAYS} days are removed from an agent's folder");
     match days {
-        Some(d) if d > 0 => format!("{runs}, and from the rest of {folder} what is unused for {d} day{}", if d == 1 { "" } else { "s" }),
-        Some(_) => format!("{runs}; the rest of {folder} is kept, as a person chose (`oa temp clean --days 30` removes what is unused for 30 days)"),
-        None => format!("{runs}; the rest of {folder} is kept until a person chooses: `oa temp clean --days 30` removes what is unused for 30 days from now on"),
+        Some(d) if d > 0 => format!("{runs}, and from the rest of {folder} files unused for {d} day{}", if d == 1 { "" } else { "s" }),
+        Some(_) => format!("{runs}; the rest of {folder} is kept, as a person chose (`oa temp clean --days {DEFAULT_DAYS}` removes files unused for {DEFAULT_DAYS} days)"),
+        None => format!("{runs}; the rest of {folder} is kept until a person chooses: `oa temp clean --days {DEFAULT_DAYS}` removes files unused for {DEFAULT_DAYS} days from now on"),
     }
 }
 
@@ -1276,6 +1285,9 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
                 if let Some(why) = &st.temp_refused {
                     println!("    not ~/tmp: {why}");
                 }
+                if let Some(why) = &st.temp_agents_refused {
+                    println!("    {why}");
+                }
                 println!("    {}", temp_cleaning(folder, st.temp_clean_days));
             }
         }
@@ -1284,6 +1296,9 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
             println!("temporary files: {}, {at_least}{} in {} file{}", t.folder, shown_bytes(t.bytes), t.files, if t.files == 1 { "" } else { "s" });
             if let Some(why) = &t.refused {
                 println!("  not ~/tmp: {why}");
+            }
+            if let Some(why) = &t.agents_refused {
+                println!("  {why}");
             }
             println!("  {}", temp_cleaning(&t.folder, t.clean_days));
             if let Some(r) = &t.removed {

@@ -35,11 +35,14 @@ fn login_shell() -> String {
 /// in auto mode so the lead can approve anything it flags"): Claude Code's classifier
 /// (`--permission-mode auto`), Codex's automatic review of what its own sandbox would stop
 /// (`--approve-for-me`), Antigravity's (`--mode auto`). Pi has none. What each does with what
-/// it flags differs: Claude Code's and Codex's refuse it and the agent asks in words;
-/// Antigravity's waits as an approval (HACKING, "Every agent starts in its harness's auto
-/// mode"). Not where a person chose Full Permissions, nor where the manifest's own flags (or,
-/// Codex's, its sandbox) name a mode: a person's `--permission-mode plan`, Codex's `-a` or
-/// `-s`, stand as they are.
+/// it flags differs, as each was seen to do (HACKING, "Every agent starts in its harness's
+/// auto mode"): Claude Code's refuses it, and the agent stops and asks; a person's own
+/// message naming the action is its permission, an agent's is not, its lead's included.
+/// Codex's refuses it too; a person's message lets it go on, and whether a lead's does is
+/// unseen. Antigravity's waits as an approval, which the daemon raises for a person or the
+/// agent's lead to answer. Not where a person chose Full Permissions, nor where the
+/// manifest's own flags (or, Codex's, its sandbox) name a mode: a person's
+/// `--permission-mode plan`, Codex's `-a` or `-s`, stand as they are.
 pub fn auto_mode(manifest: &AgentManifest) -> Option<&'static [&'static str]> {
     if manifest.policy.full_permissions || names_a_mode(manifest) {
         return None;
