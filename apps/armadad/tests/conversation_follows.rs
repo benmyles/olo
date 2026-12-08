@@ -6,7 +6,8 @@
 //! `claude` the agent runs is never its conversation; what can't be proven is a person's to
 //! choose, and its start says how in one step; a resume its harness goes on with under a
 //! new id is the one asked for where its record says so, and a mismatch where not; `/clear`s
-//! the daemon never heard are followed on the records' own word.
+//! the daemon never heard are followed on the records' own word; Claude Code's `/branch` is
+//! followed where its harness says both halves of it, and every other fork is asked.
 
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -39,7 +40,9 @@ impl Drop for Daemon {
 /// says what it was asked for in `argv.log` and reports its start as Claude Code does, the
 /// id it goes on with being `start-as`'s where the test put one there. Then it runs each
 /// `do/NN.sh` the test puts down, in order, marking each done: `say JSON` reports through
-/// the daemon's hook as Claude Code runs one (`sh -c`, the report on its input).
+/// the daemon's hook as Claude Code runs one (`sh -c`, the report on its input). Ended by a
+/// stop's SIGTERM, it says `SessionEnd` as Claude Code does, what its hook printed kept
+/// whole in `end.out`.
 const FAKE: &str = r#"#!/bin/sh
 [ -n "$OLO_FAKE_AS" ] || OLO_FAKE_AS=1 exec -a claude /bin/sh "$0" "$@"
 D='@DIR@'
@@ -56,6 +59,7 @@ done
 echo "$src $id" >> "$D/argv.log"
 if [ -e "$D/start-as" ]; then id=$(cat "$D/start-as"); rm -f "$D/start-as"; fi
 say "{\"hook_event_name\":\"SessionStart\",\"session_id\":\"$id\",\"source\":\"$src\"}"
+trap 'printf "%s" "{\"hook_event_name\":\"SessionEnd\",\"session_id\":\"$id\",\"reason\":\"other\"}" > "$D/end.json"; sh -c "$HOOK" < "$D/end.json" > "$D/end.part" 2>&1; mv "$D/end.part" "$D/end.out"; exit 0' TERM
 mkdir -p "$D/do"
 while [ -d "$D" ]; do
   for f in "$D"/do/*.sh; do
@@ -173,6 +177,13 @@ impl Daemon {
         std::fs::write(self.project.join(format!("{id}.jsonl")), text).unwrap();
     }
 
+    /// Conversation `id` as Claude Code keeps a `/branch` of `from`: each line carrying
+    /// `forkedFrom` (2.1.339, run 1208-190541).
+    fn branched(&self, id: &str, from: &str, words: &str) {
+        let line = json!({ "type": "user", "cwd": self.work, "sessionId": id, "forkedFrom": { "sessionId": from, "messageUuid": "5e550000-0000-4000-8000-0000000000aa" }, "message": { "role": "user", "content": words } });
+        std::fs::write(self.project.join(format!("{id}.jsonl")), format!("{line}\n")).unwrap();
+    }
+
     /// `script` run by the fake harness, as its own (its next `do/` step), waited for.
     fn harness_does(&self, script: &str) {
         let at = std::fs::read_dir(self.dir.join("fake/do")).unwrap().count();
@@ -256,6 +267,10 @@ fn session_start(id: &str, source: &str) -> Value {
 
 fn turn_end(id: &str) -> Value {
     json!({ "hook_event_name": "Stop", "session_id": id })
+}
+
+fn session_end(id: &str) -> Value {
+    json!({ "hook_event_name": "SessionEnd", "session_id": id, "reason": "resume" })
 }
 
 fn left(a: &AgentView) -> Vec<(String, ConversationChange)> {
@@ -406,4 +421,93 @@ fn a_new_id_is_followed_on_its_records_word_alone() {
     let refused = d.ask(Request::AgentStart { tree_id: "t".into(), handle: "a".into() }).unwrap();
     assert_eq!(refused.error_code.as_deref(), Some("conversation_to_choose"), "{:?}", refused.error);
     assert!(refused.error.unwrap_or_default().contains("c3000000-0000-4000-8000-000000000007"));
+}
+
+/// Claude Code's `/branch` is followed where its harness says both halves (2.1.339, run
+/// 1208-190541: `SessionEnd` of the one it was in, then `SessionStart` `source: fork` under the
+/// branch's id, and the branch's record a copy of the one before), heard in either order, and
+/// its restart resumes the branch. A fork otherwise is asked of a person, never followed: its
+/// start alone (an agent started before the daemon gave the `SessionEnd` hook; Claude Code's
+/// `/fork`), after a nested `claude`'s `SessionEnd`, with a report of its harness's between, a
+/// branch of another, or begun in another program just after its harness's `SessionEnd`
+/// (Claude Code's `/background`). Its harness's `SessionEnd` at a stop, its run ended, changes
+/// nothing and says nothing.
+#[test]
+fn a_branch_is_followed_where_its_harness_says_both_halves() {
+    let d = Daemon::start();
+    let x = "b0000000-0000-4000-8000-000000000001";
+    d.record(x, None, "plum");
+    d.use_conversation(Some(x));
+    d.start_agent();
+    d.until("its resume proven", |a| a.lineage.resume_verified);
+
+    // (As 2.1.339 says it: the one it was in ended, then the branch begun.)
+    let y = "b1000000-0000-4000-8000-000000000002";
+    d.branched(y, x, "plum, branched");
+    d.says(session_end(x));
+    d.says(session_start(y, "fork"));
+    let a = d.until("following its /branch", |a| a.lineage.conversation_id.as_deref() == Some(y));
+    assert_eq!(left(&a).last(), Some(&(x.to_owned(), ConversationChange::Fork)));
+    // (Each half a hook process of its own: heard the other way round, the same.)
+    let z = "b2000000-0000-4000-8000-000000000003";
+    d.branched(z, y, "plum, branched twice");
+    d.says(session_start(z, "fork"));
+    d.says(session_end(y));
+    let a = d.until("following its second /branch", |a| a.lineage.conversation_id.as_deref() == Some(z));
+    assert!(a.lineage.unsure.is_none() && d.events("conversation_to_choose").is_empty(), "a /branch asked: {:?}", a.lineage.unsure);
+    let changed = d.events("conversation_changed");
+    let changed: Vec<(Option<&str>, Option<&str>, Option<&str>)> = changed.iter().map(|(_, p)| (p["from"].as_str(), p["to"].as_str(), p["via"].as_str())).collect();
+    assert_eq!(changed, [(None, Some(x), Some("person")), (Some(x), Some(y), Some("fork")), (Some(y), Some(z), Some("fork"))]);
+
+    // (Stopped: its harness's `SessionEnd` then, of the branch it is in and its run ended,
+    // changes nothing and says nothing.)
+    d.harness_does(&format!("id={z}\n"));
+    let lineage = d.agent().lineage;
+    let said_before = (d.events("conversation_changed").len(), d.events("conversation_to_choose").len());
+    d.stop_agent();
+    let (end, by) = (d.dir.join("fake/end.out"), Instant::now() + Duration::from_secs(30));
+    while !end.exists() {
+        assert!(Instant::now() < by, "its harness's SessionEnd at its stop was never answered");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(std::fs::read_to_string(&end).unwrap(), "", "its SessionEnd at its stop was answered");
+    let after = d.agent().lineage;
+    assert_eq!((after.conversation_id, after.left.len(), after.unsure.is_none()), (lineage.conversation_id, lineage.left.len(), true));
+    assert_eq!((d.events("conversation_changed").len(), d.events("conversation_to_choose").len()), said_before);
+    d.start_agent();
+    assert_eq!(d.starts().last().map(String::as_str), Some(&*format!("resume {z}")));
+    d.until("its resume proven", |a| a.lineage.resume_verified && a.lineage.conversation_id.as_deref() == Some(z));
+
+    // (What can't be proven: each asked, never followed.)
+    let asked = |id: &str, what: &str| {
+        let a = d.until(what, |a| a.lineage.unsure.as_ref().and_then(|u| u.reported.as_deref()) == Some(id));
+        assert_eq!(a.lineage.conversation_id.as_deref(), Some(z), "{what}: followed");
+    };
+    let w = "f1000000-0000-4000-8000-000000000004";
+    d.branched(w, z, "a fork's start alone");
+    d.says(session_start(w, "fork"));
+    asked(w, "a fork's start alone, asked once its other half wasn't heard");
+    let v = "f2000000-0000-4000-8000-000000000005";
+    d.branched(v, z, "after a nested claude's end");
+    d.nested_says(session_end(z));
+    d.says(session_start(v, "fork"));
+    asked(v, "a fork after a nested claude's SessionEnd");
+    let u = "f3000000-0000-4000-8000-000000000006";
+    d.branched(u, z, "a turn between");
+    d.says(session_end(z));
+    d.says(turn_end(z));
+    d.says(session_start(u, "fork"));
+    asked(u, "a fork with a turn's report between");
+    let t = "f4000000-0000-4000-8000-000000000007";
+    d.branched(t, w, "a branch of another");
+    d.says(session_end(z));
+    d.says(session_start(t, "fork"));
+    asked(t, "a branch of another conversation");
+    let s = "f5000000-0000-4000-8000-000000000008";
+    d.branched(s, z, "gone on in the background");
+    d.says(session_end(z));
+    d.nested_says(session_start(s, "fork"));
+    asked(s, "a fork begun in another program just after its harness's SessionEnd");
+    assert_eq!(d.events("conversation_to_choose").len(), 5);
+    assert_eq!(d.events("conversation_changed").len(), 3);
 }

@@ -5181,7 +5181,16 @@ their host's"):
   Code made `~/.claude/plans` (empty) at that `/fork`. By Claude Code's
   docs alone, not seen: `fork` is also `--fork-session` and a
   conversation sent to the background, and a subagent's or teammate's
-  hook carries `agent_id` and `agent_type`. A test's fake `claude`
+  hook carries `agent_id` and `agent_type`. What the installed Claude
+  Code offers, and in what words, can be read without running it, in
+  its program's own strings (`strings -n 8
+  ~/.local/share/claude/versions/VERSION`). 2.1.339's `/background`
+  ("Send this session to the background and free the terminal") hands
+  the conversation to Claude Code's own background service in the
+  account's home ("CLAUDE_CODE_OAUTH_TOKEN wouldn't reach a background
+  session, which would use another sign-in, such as your saved
+  login"): never pressed in a live case (the lead, 2026-12-08). A
+  test's fake `claude`
   (`exec -a claude /bin/sh`) has a shell for its `exe`: a nested fake
   must be another program (the daemon test's is coreutils' `timeout`,
   which every host has), or it is taken for the agent's own.

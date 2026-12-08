@@ -39295,36 +39295,71 @@ is proven, and asks a person where it isn't (`crates/armada-core/src/follow.rs`)
   else: never its conversation, and nothing is said of it.
 - **What moves the record.** Only a `SessionStart` of its own harness:
   `clear` (a new id; its record, written at its first turn, says
-  `derived-from` the one before `via: clear`), or `resume` of a
-  conversation whose record is in its folder's project and that no
-  other agent is in now. A turn's hook (`UserPromptSubmit`, `Stop`)
-  naming another conversation moves it only on that conversation's own
-  record: `derived-from` back to the recorded one through `/clear`s
-  alone, each in the project, at most 16 steps (a `SessionStart` missed,
-  or an agent taken up from an earlier build with `/clear`s behind it).
-  A `SessionStart` heard before its start has saved its record is kept
-  and taken as it saves. Each move is said (`conversation_changed`, a
-  `daemon_notice`, with `from`, `to` and `via`), and the one left is
-  kept in the record (`lineage.left`, the last 16, and
-  `prior_session_ids`, by which replies to it still find the agent).
-- **What can't be proven is a person's to choose.** `fork` (seen with
-  Claude Code 2.1.339, `armada-live`'s run 1208-190541: `/branch` says
-  `SessionEnd` of the conversation it was in, then `SessionStart`
-  `source: fork` under the branch's id, and the agent is in the branch;
-  `/fork` refused to fork that agent, started with launch flags (the
-  daemon's `--settings`, the run's `--setting-sources` and
-  `--strict-mcp-config`; which of them it counts isn't said), and said
-  nothing; by Claude Code's docs alone, `fork` is also `--fork-session`
-  and a conversation sent to the background), another source, a report whose process couldn't
-  be read, another agent's present conversation: the record stays and is
+  `derived-from` the one before `via: clear`), `resume` of a
+  conversation whose record is in its folder's project and that no other
+  agent is in now, or `fork` where it is Claude Code's `/branch` by both
+  halves of its harness's word (below). A turn's hook
+  (`UserPromptSubmit`, `Stop`) naming another conversation moves it only
+  on that conversation's own record: `derived-from` back to the recorded
+  one through `/clear`s alone, each in the project, at most 16 steps (a
+  `SessionStart` missed, or an agent taken up from an earlier build with
+  `/clear`s behind it). A `SessionStart` heard before its start has
+  saved its record is kept and taken as it saves. Each move is said
+  (`conversation_changed`, a `daemon_notice`, with `from`, `to` and
+  `via`), and the one left is kept in the record (`lineage.left`, the
+  last 16, and `prior_session_ids`, by which replies to it still find
+  the agent).
+- **`/branch` is followed.** Claude Code 2.1.339 (`armada-live`'s run
+  1208-190541) says `SessionEnd` of the conversation it was in, then
+  `SessionStart` `source: fork` under the branch's id, both from its one
+  `claude`, 37 ms apart; the branch's record carries `forkedFrom` the
+  one before on each line; and the agent is in the branch. The daemon
+  gives Claude Code a `SessionEnd` hook for it (answered with nothing:
+  it can't block) and follows a fork (`via: fork`, nothing asked) where
+  all three hold: the fork's `SessionStart` is its own harness's; the
+  branch's record is a copy of the conversation recorded; and the same
+  `claude` said `SessionEnd` of that one just before or just after,
+  nothing else of it heard between, within `follow::BRANCH_WITHIN` (2 s:
+  what a loaded host may take to start one hook process after another).
+  The half heard first is held for the other (`RunMarks::branch`) and
+  settles at any other report of its harness's, at the run's end, or
+  after 2 s by a one-shot timer armed only while a fork is held. A stop
+  takes the run out before it ends its harness, so the `SessionEnd`
+  Claude Code says as it ends finds no run, is answered with nothing at
+  once, and changes nothing; with the agent's socket gone, `oa hook`
+  ends at once and says nothing. An agent started before this build was
+  given no `SessionEnd` hook: its `/branch` is asked, as before, and
+  nothing need be restarted for it.
+- **What 2.1.339 offers besides, never run live.** Read from the
+  installed program's own strings, not run (2026-12-08): `/fork` ("Copy
+  this conversation into a new background session and keep working
+  here"), which refused the agent in run 1208-190541 ("started with
+  launch flags"), and `/background` ("Send this session to the
+  background and free the terminal"), which hands the conversation to a
+  fork in Claude Code's own background service and ends the terminal's
+  `claude`. Neither is pressed in a live case: `/background` starts that
+  service in the account's home, outside the run and what a case's stop
+  ends, writes its handoff (`adopt.json`, `daemon.json`) there, and by
+  the program's own words a background session may use the saved sign-in
+  rather than the Token Pool. Its fork's `SessionStart` comes from
+  another process than the one that said `SessionEnd`: asked, never
+  followed (the daemon test has the case).
+- **What can't be proven is a person's to choose.** A `fork` without
+  both halves (its `SessionStart` alone: an agent started before this
+  build, `/fork`, `--fork-session`; after a nested `claude`'s
+  `SessionEnd`; a report of its harness's between; a branch whose record
+  names another; begun in another program just after its harness's
+  `SessionEnd`), another source, a report whose process couldn't be
+  read, another agent's present conversation: the record stays and is
   marked (`lineage.unsure`, `[CONVERSATION UNSURE]` in `oa list`), said
   once a conversation reported (`conversation_to_choose`, to its events
-  and its tree's people). Its start is refused (`conversation_to_choose`),
-  naming the verb with each id: `oa session use TREE HANDLE ID` (its
-  record's, or the one its harness named) or `--fresh`. A start finds the
-  same where Claude Code's records say a conversation was begun from the
-  recorded one by `/clear` since it was recorded. A tree's start passes
-  over it and says so once; a restart doesn't end it.
+  and its tree's people). Its start is refused
+  (`conversation_to_choose`), naming the verb with each id: `oa session
+  use TREE HANDLE ID` (its record's, or the one its harness named) or
+  `--fresh`. A start finds the same where Claude Code's records say a
+  conversation was begun from the recorded one by `/clear` since it was
+  recorded. A tree's start passes over it and says so once; a restart
+  doesn't end it.
 - **Its resume proven by its harness's word** (`lineage.resume_verified`,
   false at every start until then). Claude Code: its own `SessionStart`
   with `source: resume` naming the recorded id; where it goes on under a
@@ -39399,10 +39434,15 @@ is proven, and asks a person where it isn't (`crates/armada-core/src/follow.rs`)
 - **Tested.** `apps/armadad/tests/conversation_follows.rs`: a real
   daemon, a fake `claude` reporting through the real `oa hook claude`
   on the agent's own socket, and a nested one that isn't the agent's.
-  Live (`tools/dev/armada-live`): `clear-follows`, `branch-asks`,
-  `nested-claude`, `import-same-file` and `resume` with the real Claude
-  Code; `new-follows` (Codex) and `resume-proven` (Codex, Antigravity);
-  `claude-reports` keeps whole what Claude Code reports at each change.
+  Live (`tools/dev/armada-live`): `clear-follows` (its last step a
+  person's choice: stopped, the older of its two conversations chosen
+  by `oa session use`, and started, it resumes that one and knows its
+  word), `branch-follows`, `nested-claude`, `import-same-file` and
+  `resume` with the real Claude Code; `new-follows` (Codex) and
+  `resume-proven` (Codex, Antigravity); `claude-reports` keeps whole
+  what Claude Code reports at each change. With `/branch` followed, no
+  case makes the real Claude Code leave its conversation unproven:
+  being asked, and the asking, are the daemon test's.
 
 ### A lead waits with `oa wait` (ARMADA-HOST-5, 2026-12-08)
 

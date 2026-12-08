@@ -223,7 +223,8 @@ pub fn claude_flags_with_hooks(flags: &[String], hook_cmd: &str, account_mcp: bo
 /// answers it gives exactly: every other tool call would run a command for nothing. And
 /// for messages (`deliver`): `PostToolUse` at every tool's end, a shell's test and nothing
 /// more while nothing is kept; the waiting hook, held by the daemon while it is at rest,
-/// begun at its session's start and at each turn's end.
+/// begun at its session's start and at each turn's end. And `SessionEnd`, answered with
+/// nothing (it can't block): one half of a `/branch` (`follow`).
 fn claude_hooks(hook_cmd: &str) -> Value {
     let command = |cmd: &str| json!({ "type": "command", "command": cmd, "timeout": CLAUDE_HOOK_TIMEOUT_SECS });
     let run = |matcher: Option<&str>| {
@@ -255,6 +256,7 @@ fn claude_hooks(hook_cmd: &str) -> Value {
         "PostToolUse": [{ "matcher": "*", "hooks": [command(&super::deliver::post_tool_use_command(hook_cmd))] }],
         "UserPromptSubmit": [run(None)],
         "Stop": [{ "hooks": [command(hook_cmd), wait] }],
+        "SessionEnd": [run(None)],
     })
 }
 
@@ -581,7 +583,15 @@ impl ArmadaEngine {
         let event = report.get("hook_event_name").and_then(Value::as_str).unwrap_or_default();
         self.hooks.lock().unwrap_or_else(|e| e.into_inner()).entry(key.clone()).or_default().last_report = Some(now);
         // (A hook of this run answers: a fixed line may be typed for it again.)
-        self.with_run(&key, |m| m.hook_silent = false);
+        let branch_held = self.with_run(&key, |m| {
+            m.hook_silent = false;
+            m.branch.is_some()
+        });
+        // (A `/branch`'s two halves are heard one after the other: any other report of its
+        // harness's while one is held settles it, `follow`.)
+        if branch_held && event != "SessionEnd" && !(event == "SessionStart" && report.get("source").and_then(Value::as_str) == Some("fork")) {
+            self.branch_between(me, sender);
+        }
         match event {
             // (Codex's, where it is given them (`engine::CODEX_HOOKS`): its conversation by its
             // own run's word; a compaction by its own; and Auto Approve's allow of one call,
@@ -645,6 +655,12 @@ impl ArmadaEngine {
                 self.hook_began(me, report);
                 self.conversation_reported(me, report, sender);
                 self.turn_end_handed(me)
+            }
+            // (A conversation's end: `/clear`, `/resume`, `/branch`, its exit. Nothing by
+            // itself; half a `/branch`, `follow`.)
+            "SessionEnd" => {
+                self.conversation_ended(me, report, sender);
+                None
             }
             // (Auto mode's check refused a call. Nothing is answered, whatever it was: the
             // refusal stands, and the hook's `retry`, which would let the agent try what was

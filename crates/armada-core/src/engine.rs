@@ -252,6 +252,8 @@ struct RunMarks {
     /// A resume its harness went on with under a new id, its record not written yet: the
     /// conversation asked for, proven or not at its turn's end.
     proof_due: Option<String>,
+    /// Half a `/branch` heard, waiting for the other ([`follow::Branch`]).
+    branch: Option<follow::Branch>,
 }
 
 impl RunMarks {
@@ -283,6 +285,7 @@ impl RunMarks {
             asked: None,
             began_seen: false,
             proof_due: None,
+            branch: None,
             taken_up: false,
             turn_end_told: false,
             record_news: false,
@@ -4182,6 +4185,8 @@ impl ArmadaEngine {
     /// That an agent's run ended now, as the daemon saw it ([`Self::runs_ended`]).
     fn run_ended(&self, tree_id: &str, handle: &str) {
         self.runs_ended.lock().unwrap_or_else(|e| e.into_inner()).insert((tree_id.to_owned(), handle.to_owned()), Instant::now());
+        // (Half a `/branch` held: its other half will never come.)
+        self.branch_settled(&(tree_id.to_owned(), handle.to_owned()), None);
     }
 
     /// What is left of the minute Codex's shared background server holds the conversation

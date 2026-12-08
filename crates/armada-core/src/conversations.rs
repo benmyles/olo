@@ -478,6 +478,13 @@ pub fn claude_derived_from(transcript: &Path) -> Option<(String, String)> {
     })
 }
 
+/// The conversation Claude Code's record at `transcript` says it is a copy of (a `/branch`'s
+/// or a `/fork`'s: each of its lines carries `forkedFrom`, 2.1.339, run 1208-190541), read at
+/// its head alone.
+pub fn claude_forked_from(transcript: &Path) -> Option<String> {
+    head_objects(transcript, 8, 64 << 10).into_iter().find_map(|v| v.pointer("/forkedFrom/sessionId").and_then(|s| s.as_str()).map(str::to_owned))
+}
+
 /// The conversations `pids` hold open of an agent of `cli` in `cwd`, by their ids: Codex's
 /// rollouts under its sessions folder that are a session's own (not a thread under one)
 /// and name its folder; Antigravity's by its conversation's lock. What a run is in now, as

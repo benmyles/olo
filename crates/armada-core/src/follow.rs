@@ -13,18 +13,32 @@
 //!   the agent ran, a subagent's (its report carries `agent_id`), anything else: never the
 //!   agent's conversation, and nothing is said of it.
 //! - **What moves it.** Only a `SessionStart` of its own harness: `clear` (Claude Code's
-//!   `/clear`: a new id, its record `derived-from` the one before `via: clear`), or a
-//!   `resume` of a conversation of its folder's that no other agent is in now. A turn's
-//!   hook naming another conversation moves it only on that conversation's own record:
-//!   `derived-from` back to the recorded one through `/clear`s alone (a `SessionStart`
-//!   missed, or an agent taken up from a build before this with `/clear`s behind it).
+//!   `/clear`: a new id, its record `derived-from` the one before `via: clear`), a
+//!   `resume` of a conversation of its folder's that no other agent is in now, or a `fork`
+//!   that is Claude Code's `/branch` by both halves of its harness's word ([`Branch`]). A
+//!   turn's hook naming another conversation moves it only on that conversation's own
+//!   record: `derived-from` back to the recorded one through `/clear`s alone (a
+//!   `SessionStart` missed, or an agent taken up from a build before this with `/clear`s
+//!   behind it).
+//! - **`/branch`.** Claude Code 2.1.339's (`armada-live`'s run 1208-190541) says
+//!   `SessionEnd` of the one it was in, then `SessionStart` `source: fork` under the
+//!   branch's id, both from its one `claude`, 37 ms apart, and the branch's record carries
+//!   `forkedFrom` the one before on each line; the agent is in the branch. Followed
+//!   (`via: fork`, nothing asked) where all three hold: the fork's `SessionStart` is its own
+//!   harness's; the branch's record says it is a copy of the conversation recorded; and the
+//!   same harness said `SessionEnd` of that one just before or just after, nothing else of
+//!   it heard between, within [`BRANCH_WITHIN`]. The half heard first is held for the
+//!   other ([`crate::engine`]'s `RunMarks::branch`), and what is held settles at any other
+//!   report of its harness's, at the run's end, or at [`BRANCH_WITHIN`] by a one-shot timer
+//!   armed only while a fork is held: a fork's start alone is asked of a person.
 //! - **Unsure.** Where its harness says it is in another conversation that can't be proven
-//!   its (a `fork`: Claude Code 2.1.339's `/branch`, seen in `armada-live`'s run
-//!   1208-190541, says `SessionEnd` of the one it was in, then `SessionStart` `source: fork`
-//!   under the branch's id, and the agent is in the branch; its `/fork` there refused to fork
-//!   a session started with launch flags, and said nothing), the record stays, is marked
-//!   unsure, and its next start asks a person which (`oa session use`): never resumed by a
-//!   guess.
+//!   its (a `fork` without both halves: an agent started before the daemon gave Claude Code
+//!   the `SessionEnd` hook, Claude Code's `/fork` (which keeps the agent where it was, and
+//!   which 2.1.339 refused to a session started with launch flags) or `--fork-session`; a
+//!   fork's `SessionStart` from another program just after its harness's `SessionEnd`, as
+//!   Claude Code's `/background` would make in its own background service), the record
+//!   stays, is marked unsure, and its next start asks a person which (`oa session use`):
+//!   never resumed by a guess.
 //! - **History.** The one left is kept in the record (`SessionLineage::left`) and in its
 //!   events (`conversation_changed`), and replies to it still find the agent.
 //!
@@ -35,6 +49,7 @@
 //! (HACKING, "The conversation it is in").
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use olo_armada_proto::{
     AgentManifest, AgentState, Asker, CallerContext, CliKind, ConversationChange, ConversationInfo, ConversationUnsure, EventKind, LeftConversation, ResponseData, ServerPush, now_ms,
@@ -42,7 +57,7 @@ use olo_armada_proto::{
 use serde_json::{Value, json};
 
 use super::{ArmadaEngine, RunWork, process_below};
-use crate::conversations::{Owner, Store, claude_derived_from, head_objects};
+use crate::conversations::{Owner, Store, claude_derived_from, claude_forked_from, head_objects};
 use crate::db::StoredAgent;
 use crate::harness::{claude_project_key, claude_transcript};
 
@@ -65,6 +80,26 @@ const LOOKED_AT: usize = 500;
 /// record made just after its agent's record took the conversation it was begun from said it
 /// was made 1 ms before, 2026-12-08). At worst a start asks once more than it had to.
 const MADE_SLACK_MS: i64 = 2000;
+
+/// How far apart the two halves of a `/branch` may be heard: Claude Code 2.1.339 said them
+/// 37 ms apart (run 1208-190541), each from a hook process of its own, and 2 s is what a
+/// loaded host may take to start one such process after the other. Past it, the half heard
+/// alone is asked of a person: never a wrong follow, at worst a person's choice.
+pub(super) const BRANCH_WITHIN: Duration = Duration::from_secs(2);
+
+/// Why a fork that isn't proven its `/branch` is asked of a person.
+const FORK_UNSAID: &str = "its harness forked or branched the conversation, and which of the two it is in isn't said";
+
+/// Half a `/branch` heard, waiting for the other (`RunMarks::branch`; see the module).
+#[derive(Clone, Debug)]
+pub(super) enum Branch {
+    /// Its harness, `claude` process `harness`, said `SessionEnd` of `left`, the conversation
+    /// recorded.
+    Ended { left: String, harness: i32, at: Instant },
+    /// Its harness said `SessionStart` `source: fork` under `to`, whose record says it is a
+    /// copy of `from`, the conversation recorded.
+    Forked { from: String, to: String, harness: i32, at: Instant },
+}
 
 /// Whose a hook's report is ([`ArmadaEngine::report_is_own`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -224,6 +259,12 @@ fn first_words(cli: CliKind, record: &Path) -> Option<String> {
 }
 
 impl ArmadaEngine {
+    /// The process of `me`'s run that is its harness (its `claude`), where it runs here.
+    fn harness_now(&self, me: &StoredAgent) -> Option<i32> {
+        let sess = self.ptys.get(&me.manifest.tree_id, &me.manifest.handle).filter(|s| s.is_alive())?;
+        process_below(sess.pid, harness_program(me.manifest.cli)?).and_then(|p| i32::try_from(p).ok())
+    }
+
     /// Whether a hook's report came from `me`'s harness itself ([`Own`]): `sender`, the
     /// process that sent it ([`sender_of`]), reaches the run's harness through nothing but
     /// shells.
@@ -335,6 +376,10 @@ impl ArmadaEngine {
             }
             return;
         }
+        if began && source == "fork" {
+            self.forked(me, recorded.as_deref(), said, own);
+            return;
+        }
         match own {
             Own::Not => return,
             Own::Unknown(why) => {
@@ -366,7 +411,6 @@ impl ArmadaEngine {
             // (A `/resume` within the run: of its folder's, its record there.)
             (true, "resume") if transcript.is_file() => self.follow_to(me, recorded.as_deref(), &[said.to_owned()], ConversationChange::Resume, Some(transcript), false),
             (true, "resume") => self.unsure(me, Some(said), "it resumed a conversation whose record isn't in its folder's project"),
-            (true, "fork") => self.unsure(me, Some(said), "its harness forked or branched the conversation, and which of the two it is in isn't said"),
             (true, other) => self.unsure(me, Some(said), &format!("its harness began another conversation ({})", if other.is_empty() { "no reason given" } else { other })),
             // (A turn's, its `SessionStart` not heard: its record's word alone, written by now
             // or at its turn's end.)
@@ -375,6 +419,142 @@ impl ArmadaEngine {
                 Some(chain) => self.follow_to(me, recorded.as_deref(), &chain, ConversationChange::Clear, Some(transcript), false),
                 None => self.unsure(me, Some(said), "its record doesn't lead back to the one recorded through /clear alone"),
             },
+        }
+    }
+
+    /// Its harness's `SessionStart` `source: fork` under `to` (`own`: whose), the record
+    /// naming `from`: Claude Code's `/branch`, followed where its harness said `SessionEnd`
+    /// of `from` just before (or says it just after: held till then) and `to`'s record says
+    /// it is a copy of `from`; anything else asked of a person (see the module).
+    fn forked(&self, me: &StoredAgent, from: Option<&str>, to: &str, own: Own) {
+        let key = key_of(me);
+        match own {
+            Own::Its => {}
+            Own::Unknown(why) => return self.unsure(me, Some(to), &why),
+            // (Another program's: a nested `claude`'s fork is never the agent's, and nothing is
+            // said of it. Just after its own harness said it left the conversation recorded,
+            // though, it is that conversation's fork going on elsewhere, as Claude Code's
+            // `/background` makes one in its own background service: asked, never followed.)
+            Own::Not => {
+                let ended = self.with_run(&key, |m| match m.branch.take() {
+                    Some(Branch::Ended { left, at, .. }) if Some(left.as_str()) == from && at.elapsed() <= BRANCH_WITHIN => true,
+                    other => {
+                        m.branch = other;
+                        false
+                    }
+                });
+                if ended {
+                    self.unsure(me, Some(to), "its harness left the conversation, and a fork of it began in another program (as Claude Code's /background makes one)");
+                }
+                return;
+            }
+        }
+        // (What was held is this fork's other half or nothing now: another fork held, its
+        // other half never heard, is asked, as its timer would.)
+        let now = Instant::now();
+        let ended = match self.with_run(&key, |m| m.branch.take()) {
+            Some(Branch::Ended { left, harness, at }) => Some((left, harness, at)),
+            Some(Branch::Forked { to: before, .. }) => {
+                self.unsure(me, Some(&before), FORK_UNSAID);
+                None
+            }
+            None => None,
+        };
+        if let Some(other) = self.in_it_now(me, to) {
+            return self.unsure(me, Some(to), &format!("it is {other}'s conversation now"));
+        }
+        let (Some(from), Some(harness)) = (from, self.harness_now(me)) else { return self.unsure(me, Some(to), FORK_UNSAID) };
+        // (Its record's word: a copy of the one recorded.)
+        let project = self.home_dir.join(".claude/projects").join(claude_project_key(&me.manifest.cwd));
+        let transcript = project.join(format!("{to}.jsonl"));
+        match claude_forked_from(&transcript) {
+            Some(copied) if copied == from => {}
+            Some(copied) => return self.unsure(me, Some(to), &format!("its harness branched {copied}, not the conversation recorded")),
+            None => return self.unsure(me, Some(to), FORK_UNSAID),
+        }
+        if let Some((left, h, at)) = ended
+            && left == from
+            && h == harness
+            && now.duration_since(at) <= BRANCH_WITHIN
+        {
+            return self.follow_to(me, Some(from), &[to.to_owned()], ConversationChange::Fork, Some(transcript), false);
+        }
+        self.with_run(&key, |m| m.branch = Some(Branch::Forked { from: from.to_owned(), to: to.to_owned(), harness, at: now }));
+        let engine = self.self_weak.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let _ = std::thread::Builder::new().name("armada-branch".into()).spawn(move || {
+            std::thread::sleep(BRANCH_WITHIN);
+            if let Some(eng) = engine.upgrade() {
+                eng.branch_settled(&key, Some(now));
+            }
+        });
+    }
+
+    /// Claude Code's `SessionEnd` of `me`'s run (`/clear`, `/resume`, `/branch`, its exit), from
+    /// `sender`: nothing by itself, and nothing at all where its run has ended (a stop ends the
+    /// run before its harness). Of the conversation recorded and its harness's own: half a
+    /// `/branch`, followed now where the fork's `SessionStart` was heard first, else held.
+    pub(super) fn conversation_ended(&self, me: &StoredAgent, report: &Value, sender: Option<i32>) {
+        let Some(left) = session_of(report) else { return };
+        if report.get("agent_id").is_some_and(|v| !v.is_null()) {
+            return;
+        }
+        let Some(harness) = self.harness_now(me) else { return };
+        let key = key_of(me);
+        let recorded = me.lineage.conversation_id.as_deref() == Some(left);
+        if !recorded && self.with_run(&key, |m| m.branch.is_none()) {
+            return;
+        }
+        if self.report_is_own(me, sender) != Own::Its {
+            return;
+        }
+        let now = Instant::now();
+        let held = self.with_run(&key, |m| m.branch.take());
+        if let Some(Branch::Forked { from, to, harness: h, at }) = &held
+            && recorded
+            && from == left
+            && *h == harness
+            && now.duration_since(*at) <= BRANCH_WITHIN
+        {
+            let transcript = self.home_dir.join(".claude/projects").join(claude_project_key(&me.manifest.cwd)).join(format!("{to}.jsonl"));
+            return self.follow_to(me, Some(from.as_str()), std::slice::from_ref(to), ConversationChange::Fork, Some(transcript), false);
+        }
+        if let Some(Branch::Forked { to, .. }) = held {
+            self.unsure(me, Some(&to), FORK_UNSAID);
+        }
+        if recorded {
+            self.with_run(&key, |m| m.branch = Some(Branch::Ended { left: left.to_owned(), harness, at: now }));
+        }
+    }
+
+    /// A report of `me`'s run that is no half of a `/branch` (from `sender`): where one is
+    /// held and the report is its harness's own, what is held is settled. Nothing is read
+    /// where nothing is held.
+    pub(super) fn branch_between(&self, me: &StoredAgent, sender: Option<i32>) {
+        let key = key_of(me);
+        if self.with_run(&key, |m| m.branch.is_none()) || self.report_is_own(me, sender) != Own::Its {
+            return;
+        }
+        self.branch_settled(&key, None);
+    }
+
+    /// Half a `/branch` held for run `key`, its other half not heard: a fork (the one held
+    /// at `at`, where it is given: its timer's) asked of a person; a `SessionEnd` let go.
+    pub(super) fn branch_settled(&self, key: &(String, String), at: Option<Instant>) {
+        let held = {
+            let mut runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(marks) = runs.get_mut(key) else { return };
+            // (A timer settles only the fork it was armed for.)
+            let settles = match (&marks.branch, at) {
+                (Some(Branch::Forked { at: held_at, .. }), Some(at)) => *held_at == at,
+                (Some(Branch::Ended { .. }), Some(_)) | (None, _) => false,
+                (Some(_), None) => true,
+            };
+            if settles { marks.branch.take() } else { None }
+        };
+        if let Some(Branch::Forked { to, .. }) = held
+            && let Ok(me) = self.db.get_agent(&key.0, &key.1)
+        {
+            self.unsure(&me, Some(&to), FORK_UNSAID);
         }
     }
 
@@ -432,6 +612,7 @@ impl ArmadaEngine {
             ConversationChange::Resume if verified => "its harness went on with the conversation asked for under a new id, its record begun from it".to_owned(),
             ConversationChange::Resume => "its harness resumed another of its folder's conversations".to_owned(),
             ConversationChange::New => "its harness began a new conversation".to_owned(),
+            ConversationChange::Fork => "its harness went on in a branch of it (/branch), its record a copy of the one before".to_owned(),
             other => other.said().to_owned(),
         };
         let _ = self.emit(

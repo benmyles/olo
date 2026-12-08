@@ -3904,8 +3904,12 @@ def probe_reports(c, settings, out, nested, steps):
 
 
 def stopped(c, h):
+    """`h` stopped and its run gone: how long that took, in seconds (a stop's time, which
+    Claude Code's `SessionEnd` hook must not lengthen)."""
+    began = time.monotonic()
     c.run.oa("stop", TREE, h, timeout=30)
     c.run.until(h, lambda a: a if not a.get("pid") else None, 30, "its stop")
+    return time.monotonic() - began
 
 
 def notices(c, h, since, key):
@@ -3926,7 +3930,10 @@ def clear_follows(c):
     """Its own `/clear` followed (ARMADA-HOST-20, Ben's request 71: the lead came back in the
     conversation it had cleared, "verified"). Told a word, cleared, told another, stopped
     and started again: it resumes the conversation it went on in (it knows the second word
-    and not the first), proven by its harness's own word, the one it left kept."""
+    and not the first), proven by its harness's own word, the one it left kept. Then a
+    person's choice (part 2's, made in Advanced… or by `oa session use`): stopped, the
+    older chosen, and started, it resumes the older (it knows the first word and not the
+    second), proven so, and its list shows that one current."""
     h = c.start()
     c.ask(h, "Remember the word plum. Reply with only: ok")
     first = c.run.agent(h)["lineage"]["conversation_id"]
@@ -3938,7 +3945,7 @@ def clear_follows(c):
     if now == first or changed["payload"].get("from") != first or changed["payload"].get("via") != "clear":
         raise Failed(f"not followed from {first}: its record names {now}; told {changed['summary']}")
     c.ask(h, "Remember the word pear. Reply with only: ok")
-    stopped(c, h)
+    took = stopped(c, h)
     c.run.oa("start", TREE, h)
     c.at_prompt(h)
     said = word_back(c, h, ASK_WORD)
@@ -3949,64 +3956,69 @@ def clear_follows(c):
         raise Failed(f"it said {said!r}, but its record names {lin.get('conversation_id')} (resume proven: {lin.get('resume_verified')})")
     if first not in [l["id"] for l in lin.get("left") or []]:
         raise Failed(f"the one it left, {first}, isn't in its history: {lin.get('left')}")
-    return f"followed {first} → {now} by /clear; after its restart it said {said!r}, its resume proven by its harness"
+    # (A person chooses the older while it is stopped: it resumes there, with Claude Code
+    # itself.)
+    took_again = stopped(c, h)
+    c.run.oa("session", "use", TREE, h, first)
+    c.run.oa("start", TREE, h)
+    c.at_prompt(h)
+    chosen_said = word_back(c, h, ASK_WORD)
+    lin = c.run.agent(h)["lineage"]
+    if "plum" not in chosen_said or "pear" in chosen_said:
+        raise Failed(f"{first} chosen, it said {chosen_said!r} at its start; its record names {lin.get('conversation_id')}")
+    if lin.get("conversation_id") != first or not lin.get("resume_verified"):
+        raise Failed(f"{first} chosen, it said {chosen_said!r}, but its record names {lin.get('conversation_id')} (resume proven: {lin.get('resume_verified')})")
+    listed = c.run.oa("session", "list", TREE, h)
+    current = [line.split()[1] for line in listed.splitlines() if line.startswith("* ")]
+    if current != [first]:
+        raise Failed(f"{first} chosen and resumed, its list shows {current or 'none'} current: {listed}")
+    return (
+        f"followed {first} → {now} by /clear; stopped in {took:.2f} s and {took_again:.2f} s; after its restart it said {said!r}, its resume proven by its harness; "
+        f"{first} chosen by a person, it resumed there and said {chosen_said!r}, proven, its list showing it current"
+    )
 
 
 @case("claude")
-def branch_asks(c):
-    """What can't be proven is a person's to choose: Claude Code's `/branch` says
-    `SessionEnd` of the conversation it was in, then `SessionStart` `source: fork` under the
-    branch's id (2.1.339, run 1208-190541), and nothing in it tells it from a fork that leaves
-    the agent where it was. The record stays, marked; its start is refused naming the verb
-    and both ids; a person chooses the branch with `oa session use`, and it resumes there,
-    the word told before it known."""
+def branch_follows(c):
+    """Claude Code's `/branch` followed: its harness says `SessionEnd` of the conversation it
+    was in, then `SessionStart` `source: fork` under the branch's id (2.1.339, run 1208-190541,
+    37 ms apart from one `claude`), and the branch's record is a copy of the one before. Told
+    a word, branched, stopped and started again: it resumes the branch, proven by its
+    harness's own word, and knows the word; the one it left is kept, and nothing is asked of
+    a person. Where Claude Code says either half otherwise, this fails, naming what it
+    marked."""
     h = c.start()
     c.ask(h, "Remember the word plum. Reply with only: ok")
     first = c.run.agent(h)["lineage"]["conversation_id"]
     before = c.run.cursor()
     c.run.type(h, "/branch")
     try:
-        unsure = c.run.until(h, lambda a: a if a["lineage"].get("unsure") else None, 30, "its record marked unsure")
+        changed = c.run.until(h, lambda a: next(iter(notices(c, h, before, "conversation_changed")), None), 30, "its /branch followed")
     except Failed:
         (c.dir / "branch.screen.txt").write_text(c.screen(h))
         c.run.type(h, "\x1b", enter=False)
-        changed = notices(c, h, before, "conversation_changed")
-        raise Failed(f"/branch marked nothing (its screen kept in branch.screen.txt; followed meanwhile: {[e['summary'] for e in changed]})")
-    reported = unsure["lineage"]["unsure"].get("reported")
-    c.run.remember(sessions=[reported] if reported else [])
-    if unsure["lineage"].get("conversation_id") != first or not reported:
-        raise Failed(f"its record moved, or nothing was named: {unsure['lineage']}")
-    told = notices(c, h, before, "conversation_to_choose")
-    if len(told) != 1:
-        raise Failed(f"told {len(told)} times: {[e['summary'] for e in told]}")
-    # (Where a person chooses, part 2: its list names the branch, and Activity asks once.)
-    listed = c.run.oa("session", "list", TREE, h)
-    if not any(reported in line and "unproven" in line for line in listed.splitlines()):
-        raise Failed(f"its conversations don't name {reported} as its harness's, unproven: {listed}")
-    asks = [line for line in c.run.oa("activity", TREE).splitlines() if f"{h}’s conversation may have changed" in line]
-    if len(asks) != 1 or "(answered)" in asks[0]:
-        raise Failed(f"Activity asks {len(asks)} times, or as answered: {asks}")
-    stopped(c, h)
-    # (Its refusal whole: `Run.oa`'s error is cut short, and the second id is past where it
-    # cuts.)
-    r = subprocess.run([str(c.run.bin / "oa"), "start", TREE, h], env=c.run.env(), capture_output=True, text=True, timeout=60)
-    if r.returncode == 0:
-        raise Failed("its start wasn't refused")
-    refused = (r.stderr or r.stdout).strip()
-    for named in (f"oa session use {TREE} {h} {first}", f"oa session use {TREE} {h} {reported}", "--fresh"):
-        if named not in refused:
-            raise Failed(f"its start's refusal doesn't name {named!r}: {refused}")
-    c.run.oa("session", "use", TREE, h, reported)
-    asks = [line for line in c.run.oa("activity", TREE).splitlines() if f"{h}’s conversation may have changed" in line]
-    if len(asks) != 1 or "(answered)" not in asks[0]:
-        raise Failed(f"chosen, Activity's ask isn't answered: {asks}")
+        asked = notices(c, h, before, "conversation_to_choose")
+        unsure = c.run.agent(h)["lineage"].get("unsure")
+        if unsure and unsure.get("reported"):
+            c.run.remember(sessions=[unsure["reported"]])
+        raise Failed(f"/branch wasn't followed (its screen kept in branch.screen.txt; asked of a person: {[e['summary'] for e in asked]})")
+    now = c.run.agent(h)["lineage"]["conversation_id"]
+    c.run.remember(sessions=[now])
+    if now == first or changed["payload"].get("from") != first or changed["payload"].get("via") != "fork":
+        raise Failed(f"not followed from {first} by a fork: its record names {now}; told {changed['summary']}")
+    asked = notices(c, h, before, "conversation_to_choose")
+    if asked:
+        raise Failed(f"followed, and asked of a person too: {[e['summary'] for e in asked]}")
+    took = stopped(c, h)
     c.run.oa("start", TREE, h)
     c.at_prompt(h)
     said = word_back(c, h, ASK_WORD)
     lin = c.run.agent(h)["lineage"]
-    if "plum" not in said or lin.get("conversation_id") != reported or not lin.get("resume_verified"):
+    if "plum" not in said or lin.get("conversation_id") != now or not lin.get("resume_verified"):
         raise Failed(f"it said {said!r}; its record names {lin.get('conversation_id')} (resume proven: {lin.get('resume_verified')})")
-    return f"/branch named {reported}, the record kept {first}, its start refused naming both; chosen, it resumed the branch and said {said!r}"
+    if first not in [l["id"] for l in lin.get("left") or []]:
+        raise Failed(f"the one it left, {first}, isn't in its history: {lin.get('left')}")
+    return f"followed {first} → {now} by /branch, nothing asked; stopped in {took:.2f} s; after its restart it said {said!r}, its resume proven by its harness"
 
 
 @case("claude")
