@@ -59,27 +59,23 @@ something nobody here has is in "Blocked", with what it waits for.
     i change tabs it doesn't auto-focus the terminal in the tab for me
     like i'd expect"): `TerminalView` takes it only on a click;
     `Msg::SelectTab` and `SelectAgentRow` move nothing.
-  - [ ] **The message bar under the agent's terminal: without its
-    "Human / Peer / Relayed" menu, and shown only where messages still
-    pass through the agent's input box** (Ben, 2026-12-07, after "what
-    does the human/peer/relayed send a message to selected agent thing
-    even mean?" and several turns: "if you can make it work without
-    using the input box then leave out adding the message bar on the
-    agent tab. if we can't make it work like that then have the
-    message bar on the agent tab too. and either way, make sure all
-    mechanisms whether from the terminal tui directly or from a message
-    bar make sure they supply the context of who sent it"; his reason
-    for the bar: "when you get messages coming in they mess with what i
-    have partially typed in the tui message area"). The menu chose the
+  - [ ] **The message bar under the agent's terminal is always shown,
+    without its "Human / Peer / Relayed" menu, and says who sent it**
+    (Ben, after "what does the human/peer/relayed send a message to
+    selected agent thing even mean?" and several turns, 2026-12-08:
+    "no i don't like sometimes showing it and sometimes not. let's
+    just always show the send message bar."; why it is wanted: "when
+    you get messages coming in they mess with what i have partially
+    typed in the tui message area", and "make sure all mechanisms
+    whether from the terminal tui directly or from a message bar make
+    sure they supply the context of who sent it"). The menu chose the
     envelope a message carries, a tool of the prototype: it goes, with
-    the "Pin" box (reminders, below). The daemon says for each agent
-    whether messages reach it without its input box
-    (`AgentView.delivers_natively`, set by ARMADA-HOST-1 D); the Agent
-    tab shows the bar where they do not. Where it shows, its text is
-    the app's own (a draft for each agent, several lines), and what is
-    sent from it tells the agent who sent it and from where, in a line
-    the daemon adds. The same bar is always on the Agent Pins tab and
-    the Status Board (ARMADA-HOST-3 B).
+    the "Pin" box (reminders, below). The bar's text is the app's own
+    (a draft for each agent, several lines; what is sent while the
+    agent is busy waits and says so), and what is sent from it tells
+    the agent who sent it and from where, in a line the daemon adds
+    from the connection's own identity. The same bar is on the Agent
+    Pins tab and the Status Board (ARMADA-HOST-3 B).
   - [ ] **"Advanced…" on an agent: its own settings, reminders first**
     ("for configuring reminders that are sent post compaction have
     that be like an "Advanced..." settings link or something in the
