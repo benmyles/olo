@@ -1411,7 +1411,11 @@ something nobody here has is in "Blocked", with what it waits for.
     in a quarter, "“/var/tmp/…” and “Stop” beside it are almost level,
     2 px apart". (The Vault's "an icon sits 44 px high in its 144-px
     band", its shares' empty well stacked under the items, was fixed
-    then: that strip has its words without the icon.)
+    then: that strip has its words without the icon.) Again on
+    2026-12-08 (builder-3's lint of ARMADA-HOST-16), all three still
+    there, and a fourth where a daemon update waits: "“Daemon update
+    ready” and “Update…” beside it are almost level, 1 px apart" (the
+    sidebar's line, under every tab; 1× and 1.5×).
   - [ ] **A view taken out of a window keeps the keyboard** (a
     reviewer's, 2026-12-05, reading Olo Agent Armada's Edit menu): the
     kit detaches a view no longer drawn but leaves the focus in it
@@ -4396,6 +4400,28 @@ something nobody here has is in "Blocked", with what it waits for.
   Debian 13; that needs ARMADA-HOST-15 A, so the Vault is built first;
   an earlier Set Up's sudo shown with Take Back…; the release script's
   tries bounded; the machines' design kept in the repository.
+  **ARMADA-HOST-16 built (commit `f9f24da19` on `host-2`, 08:33 UTC),
+  read and run by the lead, sent back 08:47 UTC**
+  (`/var/tmp/olo-armada-lead/items/FIX-ARMADA-HOST-16.md`). Read:
+  every line of its 33 files, 97 pictures and 31 tile pictures. Run
+  by the lead: the changed packages' fast tests (all pass), and
+  `armada-live run vault-signs` (`1208-084220`: the real Claude Code
+  and Codex on the mock each signed with a Vault key through the
+  daemon's `k.sock`, the signature verified; Antigravity's model
+  didn't answer within 120 s, not a pass). Stands: who lists, reads,
+  adds, removes and signs; an older app refused adding by its wire
+  level; the update counted and said once; every agent's read
+  audited; a private key never given. Sent back: (1) against an older
+  host the new app's empty well, Add, Import, toast and Screens tab
+  still say every agent has what is added, where only its lead does;
+  (2) the rewritten live host test (a child signs, a person's
+  terminal doesn't, nothing signs after removal) needs a container
+  and was run by nobody: run in an `armada-vm` machine before
+  landing; (3) no picture of the Screens tab's changed words or of
+  Fill Password…; smaller: Added By tells an agent from a person, the
+  light menu picture, Antigravity's case judging the command's
+  outcome and saying "could not run" where the model never answered,
+  `vault_client_too_old`'s words for an older `oa`. Lands after 1b.
 - **ARMADA-HOST-14: what the account's login and its user manager run
   that an agent can write** (found 2026-12-08 by builder-4 with part a
   above, and by the lead reading `armada-pty/src/sandbox.rs` after
@@ -5006,6 +5032,19 @@ something nobody here has is in "Blocked", with what it waits for.
     another folder refused in words. builder-3, straight after
     `READY ARMADA-HOST-16`
     (`/var/tmp/olo-armada-lead/items/ARMADA-HOST-17.md`).
+    **Caught live again by the lead, 08:42 UTC**: two scratch daemons
+    each started an Antigravity agent two seconds apart in one HOME
+    (`/var/tmp/olo-armada-live/1208-084220` and `1208-084222`); the
+    lead's daemon recorded the other daemon's agent's conversation as
+    its own agent's. Its trace shows why "held open by the agent's
+    process" can't decide alone: Antigravity itself opens the newest
+    other conversation read-write at its start (and makes its `-wal`
+    and `-shm`), so two are held open; the folder the conversation's
+    own record names tells them apart. The live case to add: two
+    Antigravity agents started within two seconds in two folders,
+    each records its own, judged by the trace. The live suite's HOME
+    verdict took the daemon's word for whose session was whose: to be
+    judged by the trace.
   - [ ] **An alert stays where it opened when its window moves under
     it** (builder-2, picturing ARMADA-HOST-4 B's Unlock alert): it
     opens centred over its parent, and isn't set over it again when
