@@ -376,6 +376,10 @@ def start(name, args):
         exe = [os.environ.get("TSESSION_SESSION_EXE", os.path.join(TARGET, PROFILE, "olo-session")), "--headless", size] + ([] if "--shell" in args else ["--no-shell"])
     else:
         exe = [os.path.join(TARGET, PROFILE, "olo-app-server"), "--headless", size]
+    # (Said at once: given to `env`, a missing one was half a minute's wait for a session
+    # that never came.)
+    if not os.path.isfile(exe[0]):
+        sys.exit(f"tsession: no {os.path.basename(exe[0])} in {os.path.dirname(exe[0])} (built? jato build -p {'olo-session' if session else 'app_server'}{' --release' if PROFILE == 'release' else ''})")
     if home:
         exe = ["env", f"HOME={os.path.abspath(home)}"] + exe
     if os.environ.get("OLO_UPGRADE_FROM"):
@@ -732,6 +736,13 @@ def run(name, cmd):
             if os.path.exists(cand):
                 exe = cand
                 break
+        else:
+            # (TSESSION_TREE_ONLY, which ui-lint sets: the tree's own build or nothing. From
+            # the PATH, the installed desktop's programs were linted, and said "0 errors" of
+            # 96 apps the tree hadn't built, 2026-12-08. By hand, a program the tree doesn't
+            # build, a system tool, runs from the PATH as ever.)
+            if os.environ.get("TSESSION_TREE_ONLY"):
+                sys.exit(f"tsession: {exe} isn't built in {os.path.join(TARGET, PROFILE)}, so it isn't run (TSESSION_TREE_ONLY: never from the PATH)")
     env["PATH"] = os.path.join(TARGET, PROFILE) + ":" + env.get("PATH", "")
     # (Said, where there is no such program: `env` saying so into the
     # session's log while this printed "started" was a round of pictures

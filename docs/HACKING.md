@@ -8133,7 +8133,18 @@ the fake sound server's size, time and inode, and of what runs beside it
 a release carries, and the seed's scripts), the lint's scripts, the
 screen, scales and --review; one entry for each app and way of running
 it, so the hook's runs on several screens don't put out each other's);
-one with errors always is. Each Olo app
+one with errors always is. **Only the tree's own builds are linted**: an
+entry whose program, or what the lint runs beside it (app_server, the
+fake sound server, OS Updates' `dnf-fake`, Armada's daemon and `oa`),
+isn't built in `TARGET/PROFILE` fails at once in words that name it and
+the `jato build -p …` that builds it, counted as an error, with nothing
+started for it, and is never "unchanged since it was clean"; and
+tsession, given `TSESSION_TREE_ONLY` by the lint, runs no program from
+the PATH. (On 2026-12-08 a `--dev` lint of every app, in a tree that had
+built only Armada's packages, ran the installed desktop's programs from
+the PATH and said "0 errors" of all of them.) The pre-push's release
+build is the whole workspace, of which every entry's program is a
+binary. `ui-lint --self-test` holds it. Each Olo app
 with a window opened in a headless session of its own (a MacBook's screen, 3024 × 1964 at 2×, or `--screen`'s:
 run it at the screen you're on too, and at 2560 × 1600, 1280 × 800
 points), a made-up home from `fixture-home`, its own D-Bus,

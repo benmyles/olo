@@ -237,6 +237,8 @@ def sh(*args, check=False):
     for k in ("WAYLAND_DISPLAY", "OLO_SOCKET", "OLO_SESSION", "OLO_SESSION_PID", "OLO_REAL_SESSION"):
         env.pop(k, None)
     env["TSESSION_PROFILE"] = PROFILE
+    # (The tree's own builds alone: never a program from the PATH.)
+    env["TSESSION_TREE_ONLY"] = "1"
     r = subprocess.run(["/usr/bin/python3", TSESSION, *args], capture_output=True, text=True, env=env)
     if check and r.returncode:
         raise RuntimeError(f"tsession {' '.join(args)}: {r.stderr or r.stdout}")
@@ -424,6 +426,49 @@ def stamp(path):
 BESIDE = {"olo-armada": (("olo-armadad", "oa"), ("tools/dev/armada-lint", "tools/dev/armada-people"))}
 
 
+CARRIED = os.path.join(TARGET, "armadad", f"{os.uname().machine}-unknown-linux-musl", f"{os.uname().machine}-unknown-linux-musl", "release")
+
+
+def unbuilt(spec):
+    """The programs the lint runs for entry `spec` that the tree hasn't built in
+    TARGET/PROFILE: the app's, app_server, the fake sound server, and those its looks need
+    (OS Updates' dnf-fake; Armada's daemon and oa, as armada-lint takes them: the static
+    ones a release carries where both are built, else the profile's). None is ever taken
+    from the PATH: the installed desktop's were, and the lint said "0 errors" of 96 apps
+    the tree hadn't built (2026-12-08)."""
+    here = lambda program, at=None: os.path.isfile(os.path.join(at or os.path.join(TARGET, PROFILE), program))
+    wanted = [spec[1][0], "olo-app-server", "olo-fakesound"] + (["dnf-fake"] if "@session-bus" in spec[2].values() else [])
+    missing = [p for p in wanted if not here(p)]
+    beside = BESIDE.get(spec[1][0], ((), ()))[0]
+    if spec[2].get("@armada") and not all(here(p, CARRIED) for p in beside):
+        missing += [p for p in beside if not here(p)]
+    return missing
+
+
+def build_line(programs):
+    """The line that builds `programs` in this lint's profile: each by its package, as the
+    workspace's manifests name them."""
+    import glob
+    import tomllib
+
+    owner = {}
+    members = tomllib.load(open(os.path.join(ROOT, "Cargo.toml"), "rb"))["workspace"]["members"]
+    for manifest in (m for pattern in members for m in glob.glob(os.path.join(ROOT, pattern, "Cargo.toml"))):
+        try:
+            t = tomllib.load(open(manifest, "rb"))
+        except (OSError, ValueError):
+            continue
+        package = t.get("package", {}).get("name")
+        folder = os.path.dirname(manifest)
+        names = [b["name"] for b in t.get("bin", [])] + [os.path.basename(f)[:-3] for f in glob.glob(os.path.join(folder, "src/bin/*.rs"))]
+        if os.path.isfile(os.path.join(folder, "src/main.rs")) and not any(b.get("path") == "src/main.rs" for b in t.get("bin", [])):
+            names.append(package)
+        for n in names:
+            owner.setdefault(n, package)
+    packages = list(dict.fromkeys(owner.get(p, p) for p in programs))
+    return "jato build " + " ".join(f"-p {p}" for p in packages) + (" --release" if PROFILE == "release" else "")
+
+
 def signature(exe, screen, scales, show_review, tiles=False):
     """What an app's lint depends on: its build, app_server's, the fake
     sound server's, what runs beside it (`BESIDE`), the lint's own
@@ -437,9 +482,8 @@ def signature(exe, screen, scales, show_review, tiles=False):
             pass
     for b in (exe, "olo-app-server", "olo-fakesound", *programs):
         h.update(stamp(os.path.join(TARGET, PROFILE, b)).encode())
-    carried = os.path.join(TARGET, "armadad", f"{os.uname().machine}-unknown-linux-musl", f"{os.uname().machine}-unknown-linux-musl", "release")
     for b in programs:
-        h.update(stamp(os.path.join(carried, b)).encode())
+        h.update(stamp(os.path.join(CARRIED, b)).encode())
     h.update(f"{screen}|{scales}|{show_review}|{tiles}|{PROFILE}".encode())
     return h.hexdigest()
 
@@ -976,7 +1020,7 @@ def wait_for_room(what, short=processors_short, sleep=time.sleep):
 
 # Its own options: any other is refused, not taken for none (`--help`
 # ran the whole lint, every app, 2026-11-25).
-OPTIONS = {"--dev", "--review", "--keep", "--no-cache", "--jobs", "--scales", "--screen", "--screens", "--tiles", "--shots", "--all-themes", "--person-screens", "--list"}
+OPTIONS = {"--dev", "--review", "--keep", "--no-cache", "--jobs", "--scales", "--screen", "--screens", "--tiles", "--shots", "--all-themes", "--person-screens", "--list", "--self-test"}
 
 
 def watch(lint, work):
@@ -1009,11 +1053,64 @@ def watch(lint, work):
     shutil.rmtree(work, ignore_errors=True)
 
 
+def self_test():
+    """The lint of what the tree hasn't built, given a target folder of its own with nothing
+    built in it, a home of its own (its cache there) and a PATH holding the app's program,
+    which leaves a mark if it runs: the entry fails in words that name what isn't built and
+    the line to build it, counted, and the lint fails; nothing of the PATH's runs; and a
+    cache saying the entry was clean doesn't answer for it. No session is started."""
+    import tempfile
+
+    scratch = tempfile.mkdtemp(prefix="ui-lint-self-test-", dir="/var/tmp")
+    try:
+        home, target, path = (os.path.join(scratch, d) for d in ("home", "target", "bin"))
+        for d in (home, os.path.join(target, PROFILE), path):
+            os.makedirs(d)
+        name, program = "DeskCalc", next(s[1][0] for s in apps(home) if s[0] == "DeskCalc")
+        mark = os.path.join(scratch, "ran")
+        with open(os.path.join(path, program), "w") as f:
+            f.write(f"#!/bin/sh\ntouch {mark}\nexec sleep 30\n")
+        os.chmod(os.path.join(path, program), 0o755)
+        env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "OLO_SOCKET")}
+        env.update(HOME=home, CARGO_TARGET_DIR=target, PATH=f"{path}:/usr/bin:/bin")
+        lint = lambda: subprocess.run(["/usr/bin/python3", os.path.abspath(__file__), *(["--dev"] if PROFILE == "debug" else []), name], env=env, capture_output=True, text=True, timeout=300)
+        checks = []
+        first = lint()
+        said = f"{name}: not linted: {program}, olo-app-server, olo-fakesound aren’t built in {os.path.join(target, PROFILE)} (jato build -p {program} -p app_server -p olo-fakesound{' --release' if PROFILE == 'release' else ''}), and never run from the PATH"
+        lines = first.stdout.splitlines()
+        checks.append((f"an app the tree hasn't built, with a program of its name on the PATH: {lines}, exit {first.returncode}", first.returncode == 1 and lines == [said, "ui-lint: 1 errors"] and not os.path.exists(mark)))
+        # (A cache from before the refusal, saying the entry was clean, as the lint's run of
+        # the PATH's program kept it: its key and its build's signature, the program missing.)
+        run = ("3024x1964", "1,1.5,2")
+        saved, globals()["TARGET"] = TARGET, target
+        try:
+            clean = {cache_key(name, *run, False, False): {"sig": signature(program, *run, False, False), "errors": 0}}
+        finally:
+            globals()["TARGET"] = saved
+        os.makedirs(os.path.join(home, ".cache/olo-dev"))
+        with open(os.path.join(home, ".cache/olo-dev", f"ui-lint-{hashlib.sha1(target.encode()).hexdigest()[:12]}.json"), "w") as f:
+            json.dump(clean, f)
+        again = lint()
+        checks.append((f"and a cache saying it was clean: {again.stdout.splitlines()}, exit {again.returncode}", again.returncode == 1 and again.stdout.splitlines() == [said, "ui-lint: 1 errors"] and not os.path.exists(mark)))
+        failed = 0
+        for what, ok in checks:
+            print(f"{'ok  ' if ok else 'FAIL'} {what}")
+            failed += not ok
+        print(f"ui-lint self-test: {len(checks) - failed} of {len(checks)} as they should be")
+        return 1 if failed else 0
+    finally:
+        import shutil
+
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
 def main():
     a = sys.argv[1:]
     if a[:1] == ["_watch"]:
         watch(int(a[1]), a[2])
         return 0
+    if "--self-test" in a:
+        return self_test()
     if "--help" in a or "-h" in a:
         print(__doc__)
         return 0
@@ -1084,13 +1181,24 @@ def main():
     jobs_all = [(s, run) for run in runs for s in specs]
     keys = {(s[0], run): cache_key(s[0], run[0], ",".join(f"{x:g}" for x in run[1]), show_review, tiles) for s, run in jobs_all}
     sigs = {(s[0], run): signature(s[1][0], run[0], ",".join(f"{x:g}" for x in run[1]), show_review, tiles) for s, run in jobs_all}
-    fresh = [(s, run) for s, run in jobs_all if cache.get(keys[(s[0], run)], {}).get("sig") == sigs[(s[0], run)] and cache[keys[(s[0], run)]].get("errors") == 0]
+    # (Never an entry the tree hasn't built: its "clean" could be a program from the PATH,
+    # kept from before the lint refused one.)
+    fresh = [(s, run) for s, run in jobs_all if cache.get(keys[(s[0], run)], {}).get("sig") == sigs[(s[0], run)] and cache[keys[(s[0], run)]].get("errors") == 0 and not unbuilt(s)]
     for s, run in fresh:
         print(f"{s[0]}{where(run)}: 0 errors (unchanged since it was clean)", flush=True)
     todo = [j for j in jobs_all if j not in fresh]
     if not todo:
         print("ui-lint: 0 errors (every app unchanged since it was clean)")
         return 0
+    # (What the tree hasn't built: an error each, said at once, nothing started for it.)
+    unbuilt_jobs = [(s, run) for s, run in todo if unbuilt(s)]
+    for s, run in unbuilt_jobs:
+        missing = unbuilt(s)
+        print(f"{s[0]}{where(run)}: not linted: {', '.join(missing)} {'isn’t' if len(missing) == 1 else 'aren’t'} built in {os.path.join(TARGET, PROFILE)} ({build_line(missing)}), and never run from the PATH", flush=True)
+    todo = [j for j in todo if j not in unbuilt_jobs]
+    if not todo:
+        print(f"ui-lint: {len(unbuilt_jobs)} errors")
+        return 1
     # (Made only now: --list and an empty pick leave nothing behind.
     # fixture-home's pictures need the system's Python, which has PIL. Made
     # once; each app's session gets a copy, reflinked.)
@@ -1109,7 +1217,7 @@ def main():
     # Every app at once, `jobs` at a time, each in a session of its own
     # (a MacBook's screen by default: 1512 × 982 points at 2×).
     import concurrent.futures
-    errors, reviews = 0, 0
+    errors, reviews = len(unbuilt_jobs), 0
     lock = threading.Lock()
     # (Pictures from several screens: a folder for each.)
     shots_of = lambda run: shots and (os.path.join(shots, f"{run[0]}@{run[1][0]:g}") if len(runs) > 1 else shots)
