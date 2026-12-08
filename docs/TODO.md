@@ -4228,7 +4228,7 @@ something nobody here has is in "Blocked", with what it waits for.
   files for me on the board too if i ask it to put/share it on the
   agent pins board": `oa pin file`, a `file` block and a `files` kind,
   carried, kept and saved by ARMADA-HOST-2's deliveries and under the
-  Inbox's rules), and a pin that asks the person for a file ("support
+  Activity tab's rules for a file), and a pin that asks the person for a file ("support
   pins that have an attach file functionality on them so e.g. if an
   agent wants something from me, like a screenshot, it can add a
   button for me to attach that": an `attach` block that is the message
@@ -4244,7 +4244,8 @@ something nobody here has is in "Blocked", with what it waits for.
   builder-2, after ARMADA-HOST-4. The item is
   `/var/tmp/olo-armada-lead/items/ARMADA-HOST-3.md` on that host, with
   the pin that broke kept beside it.
-- **ARMADA-HOST-2: files both ways, and an Inbox (Ben, 2026-12-07:
+- **ARMADA-HOST-2: files both ways, and an Activity tab, first planned
+  as an Inbox (Ben, 2026-12-07:
   "also, copy/pasting files from the user's desktop into an agent /
   terminal needs to work. there also needs to be a way for an agent to
   send files to the user. probably should have an Inbox tab in the app
@@ -4264,6 +4265,22 @@ something nobody here has is in "Blocked", with what it waits for.
   the daemon as items of the tree within limits; an Inbox tab, the
   seventh, listing them with Save, Open, Show in Folder and Remove,
   nothing fetched or opened before the person asks.
+  - [ ] **The Inbox is the Activity tab** (Ben, 2026-12-08: "instead of
+    being an "Inbox" let's just make it an "Activity" tab, and then all
+    the things can go in there, like when a pin is added or updated it
+    gets an activity item, or when a file is available for downloading
+    and so on. so just generalizing it a bit more and renaming it";
+    and of the list, on its plan's pin: "make sure the inbox has a way
+    to archive items and download all and multi-select and take actions
+    on stuff as well as select all etc"). One tab for what happened
+    that concerns the person: a file an agent sent or pinned (with
+    Save, as planned), a pin added, changed or asking, an agent that
+    wants the person, an agent that started, stopped or failed. The
+    daemon's record for the tree (one with its events, not a second),
+    a filter by kind, what is unseen marked and counted on the tab,
+    Archive, multi-select and Save All, `oa activity` for agents. The
+    word "Inbox" stays the daemon's for an agent's kept messages only.
+    builder-3 plans it apart (`PLAN ARMADA-HOST-2 B`).
 
 - **Armada: importing an item again adds another of the same title**
   (Import from Passwords…; Opus's eighth look of the SSH keys bundle,
