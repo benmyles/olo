@@ -6342,19 +6342,17 @@ above is of the days before). What met:
   reads refuses it: ssh checks every file its configuration includes
   (Fedora's `/etc/ssh/ssh_config.d/*.conf`, the crypto policy's file),
   "Bad owner or permissions", and exits. Seen with `bwrap --dev-bind / /
-  -- ssh -G example.invalid` here. Armada's sandbox binds account-owned
-  copies over them (`armada-pty`'s `ssh_configs_for_sandbox`); anything
-  else of root's a sandboxed program checks the owner of will need the
-  same.
+  -- ssh -G example.invalid` here. (Armada's sandbox bound account-owned
+  copies over them; there has been no sandbox since ARMADA-HOST-15,
+  2026-12-08.) Anything of root's a program in such a bwrap checks the
+  owner of needs the same.
 - **bwrap's `--args FD` takes options only (2026-12-06).** Arguments
   read from the descriptor are options; a `--` and a command among them
   are not run, and bwrap prints its usage and exits 1 (bubblewrap 0.12
   here: `printf -- '--dev-bind\0/\0/\0--\0/bin/echo\0hi\0' | bwrap
-  --args 0` says only its usage). Armada keeps the options (the
-  workload's environment among them) in the memory file and the command
-  on bwrap's command line (`Launch::tail`); every sandboxed start failed
-  until then, the sign-in test's "exited before completing (exit 1)"
-  among them.
+  --args 0` says only its usage). Keep the options in the descriptor
+  and the command on bwrap's command line (Armada's sandbox, gone since
+  ARMADA-HOST-15, failed every start until it did).
 - **Armada's engine tests make agents' sockets in the runtime folder
   they are given (2026-12-06).** `ArmadaEngine::open` uses the account's
   (`$XDG_RUNTIME_DIR/olo-armada/{e,r}`), which is RAM and the person's:
@@ -6509,8 +6507,9 @@ above is of the days before). What met:
   look for the drawing in `~/.local/share/olo/icons/svg` first.
 - **Armada built from inside Armada: a daemon you start is in the
   service's cgroup (2026-12-07).** Everything an Armada agent runs is
-  in `/system.slice/olo-armadad.service`, the host's daemon's cgroup,
-  in a PID namespace of the sandbox's own. A scratch `olo-armadad`
+  in `/system.slice/olo-armadad.service`, the host's daemon's cgroup
+  (then in a PID namespace of its sandbox's own; since ARMADA-HOST-15,
+  2026-12-08, in the host's, with no sandbox). A scratch `olo-armadad`
   started there (`tools/dev/armada-lint`, a test's) took the cgroup for
   its own at its first start and SIGKILLed all it could see: the whole
   sandbox, the builder that started it with it (the namespace hid the
@@ -6527,18 +6526,10 @@ above is of the days before). What met:
   `tsession stop` signals the PIDs a session recorded: after your
   sandbox was replaced they are another namespace's numbers, and may
   be your own processes now. Remove such a session's folder by hand.
-  And no test that started a sandbox passed there: `armada-pty`'s
-  `find_bwrap` took only a `bwrap` root owns, and in the sandbox's user
-  namespace root's files are uid 65534's ("bubblewrap (bwrap) isn't
-  installed on this host"; 12 of `olo-armada-core`'s and
-  `olo-armadad`'s tests, every one that starts an agent, a job or a
-  sign-in). Where its namespace maps no uid 0 it now also takes a
-  `bwrap` that the overflow uid owns, in a folder of the overflow uid's,
-  neither writable by it (`sandbox::bwrap_to_run`); where root is mapped
-  the rule is root's file, as before. Nested, the sandboxes start whole:
-  user, PID and IPC namespaces, their own `/proc`, Landlock on Landlock
-  (`sandbox-init` starts nothing where it can't), the supervisor's
-  descriptor.
+  With no sandbox, a scratch daemon an agent starts is in the host's
+  PID namespace: never end its processes by name (`pkill olo-armadad`
+  matches the host's daemon and every run's init), only by the PID you
+  started.
 - **The Vault's wire level, and a dialog tested through the lint
   (2026-12-08, ARMADA-HOST-16).** An envelope that says no `"wire"`
   reads as level 0 at the daemon (`wire_of`), and the daemon refuses a
@@ -6877,3 +6868,29 @@ above is of the days before). What met:
   test fake; Ink between frames) can be read between the two: a loop
   that sends a key and waits to see what it did treats a read with no
   dialog in it as "not seen yet", never as "the dialog has gone".
+- **`oa slot exec` before ARMADA-HOST-15 left dead holds (2026-12-08).**
+  Its `oa` stopped reading after 130 s (the installed build here: 30 s,
+  "Resource temporarily unavailable (os error 11)") while the daemon
+  went on waiting for a place for it, gave the place to an `oa` long
+  gone, and nothing gave it back; an `oa` killed while it held a place
+  kept it too. This host's `build` slot filled with them. The daemon
+  now takes each asker's pidfd (`SO_PEERPIDFD`) and frees a hold or a
+  waiter whose asker has ended, and `oa` waits as long as it asked to.
+  Until a host has that build, build through the lead's `slot-run`
+  (`/var/tmp/olo-armada-lead/slot-run build -- CMD…`), which frees your
+  own dead holds and asks only when a place is free.
+- **What an agent on the fleet's old build can't test (2026-12-08).**
+  In its bwrap `/`, `/home` and `/var/tmp` are nobody's (above), so
+  olo-rex's screens socket tests (`screens_sock`, 34 of them) fail with
+  "unsafe ancestor directory /var/tmp": run them outside such a
+  sandbox. Set Up's Confirm page for "This Computer" can be pictured
+  there with the tree's daemon in the place of the host's: Set Up's
+  probe runs `/usr/local/bin/oa status --json`, so start the app in a
+  mount namespace where that is the tree's build and `OLO_ARMADA_SOCK`
+  a scratch daemon's (`unshare -r -m sh -c 'mount --bind
+  target/debug/olo-armadad /usr/local/bin/olo-armadad && exec unshare
+  --user --map-user=UID --map-group=GID APP'`, the second `unshare`
+  giving the account back its own uid); the installed daemon is never
+  run. A secrets line needs stand-ins in the scratch HOME (a
+  `~/.gnupg` folder, a `~/.ssh` file starting with an
+  `-----BEGIN … PRIVATE KEY-----` line and no key).

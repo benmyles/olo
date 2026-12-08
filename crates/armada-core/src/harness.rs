@@ -31,6 +31,55 @@ fn login_shell() -> String {
     named.filter(|shell| std::path::Path::new(shell).is_file() && !shell.ends_with("nologin") && !shell.ends_with("/false")).unwrap_or_else(|| "/bin/sh".into())
 }
 
+/// Each harness's auto mode, which an agent starts in (Ben, 2026-12-08: "every agent ... runs
+/// in auto mode so the lead can approve anything it flags"): Claude Code's classifier
+/// (`--permission-mode auto`), Codex's automatic review of what its own sandbox would stop
+/// (`--approve-for-me`), Antigravity's (`--mode auto`). Pi has none. Not where a person chose
+/// Full Permissions, nor where the manifest's own flags (or, Codex's, its sandbox) name a mode:
+/// a person's `--permission-mode plan`, Codex's `-a` or `-s`, stand as they are.
+pub fn auto_mode(manifest: &AgentManifest) -> Option<&'static [&'static str]> {
+    if manifest.policy.full_permissions || names_a_mode(manifest) {
+        return None;
+    }
+    match manifest.cli {
+        CliKind::Claude => Some(&["--permission-mode", "auto"]),
+        CliKind::Codex => Some(&["--approve-for-me"]),
+        CliKind::Antigravity => Some(&["--mode", "auto"]),
+        CliKind::Pi | CliKind::Command => None,
+    }
+}
+
+/// Whether `manifest`'s own flags (or Codex's sandbox) say how its harness asks, or doesn't.
+fn names_a_mode(manifest: &AgentManifest) -> bool {
+    let named = |names: &[&str]| manifest.flags.iter().any(|f| names.iter().any(|n| f == n || f.strip_prefix(n).is_some_and(|rest| rest.starts_with('='))));
+    match manifest.cli {
+        CliKind::Claude => named(&["--permission-mode", "--dangerously-skip-permissions"]),
+        CliKind::Codex => {
+            manifest.policy.sandbox.is_some()
+                || named(&["-a", "--ask-for-approval", "-s", "--sandbox", "--approve-for-me", "--full-auto", "--dangerously-bypass-approvals-and-sandbox"])
+                // (A setting given with `-c`: `approval_policy`, `sandbox_mode`, `approvals_reviewer`.)
+                || manifest.flags.iter().any(|f| ["approval_policy", "sandbox_mode", "approvals_reviewer"].iter().any(|k| f.trim_start().starts_with(k)))
+        }
+        CliKind::Antigravity => named(&["--mode", "--dangerously-skip-permissions"]),
+        CliKind::Pi | CliKind::Command => false,
+    }
+}
+
+/// What a harness that ended as it started said, where it is too old for the auto mode it
+/// was started in ([`auto_mode`]): in words a person acts on. (Its own words, which only name
+/// an option, are on its screen.)
+pub fn too_old_for_auto(cli: CliKind, screen: &str) -> Option<String> {
+    let (name, flag, refused, update): (&str, &str, &[&str], &str) = match cli {
+        CliKind::Claude => ("Claude Code", "--permission-mode auto", &["argument 'auto' is invalid"], "claude update"),
+        CliKind::Codex => ("Codex", "--approve-for-me", &["unexpected argument '--approve-for-me'"], "codex update, or its installer"),
+        CliKind::Antigravity => ("Antigravity", "--mode auto", &["unknown flag: --mode", "flag provided but not defined: -mode"], "agy update"),
+        CliKind::Pi | CliKind::Command => return None,
+    };
+    refused.iter().any(|r| screen.contains(r)).then(|| {
+        format!("{name} on this host is too old for its auto mode (`{flag}`), which agents start in: update it ({update}), then start the agent again; or start it with Full Permissions.")
+    })
+}
+
 /// Build the launch command argv for an agent manifest.
 ///
 /// Safety rule: NEVER passes `--continue` / "continue last" (which picks another
@@ -590,6 +639,7 @@ pub fn build_spawn_argv_with_fresh(manifest: &AgentManifest, resume_id: Option<&
             if manifest.policy.full_permissions {
                 argv.push("--dangerously-skip-permissions".into());
             }
+            argv.extend(auto_mode(manifest).unwrap_or_default().iter().map(|f| (*f).to_owned()));
             if let Some(m) = given_model(manifest) {
                 argv.extend(["--model".into(), m.to_owned()]);
             }
@@ -618,6 +668,7 @@ pub fn build_spawn_argv_with_fresh(manifest: &AgentManifest, resume_id: Option<&
             if manifest.policy.full_permissions {
                 argv.push("--dangerously-bypass-approvals-and-sandbox".into());
             }
+            argv.extend(auto_mode(manifest).unwrap_or_default().iter().map(|f| (*f).to_owned()));
             if let Some(m) = given_model(manifest) {
                 argv.extend(["-m".into(), m.to_owned()]);
             }
@@ -628,6 +679,7 @@ pub fn build_spawn_argv_with_fresh(manifest: &AgentManifest, resume_id: Option<&
             if manifest.policy.full_permissions {
                 argv.push("--dangerously-skip-permissions".into());
             }
+            argv.extend(auto_mode(manifest).unwrap_or_default().iter().map(|f| (*f).to_owned()));
             if let Some(id) = resume_id {
                 argv.extend(["--resume".into(), id.to_owned()]);
             }
@@ -1831,6 +1883,44 @@ pub(crate) fn collect_files_with_ext(root: &Path, ext: &str) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every agent starts in its harness's auto mode, so that what the harness flags reaches
+    /// its lead (Ben, 2026-12-08), save where a person chose otherwise: Full Permissions, or a
+    /// mode the manifest's own flags (or Codex's sandbox) name, which stands as it is. Pi has
+    /// none. A harness too old for its auto mode fails its start in words a person acts on,
+    /// from what it says (the words below are each program's own, from this host).
+    #[test]
+    fn agents_start_in_auto_mode_unless_a_person_chose_otherwise() {
+        let argv = |cli: CliKind, flags: &[&str], change: fn(&mut AgentManifest)| {
+            let mut m = AgentManifest::minimal("t1", "b-1", cli, "/var/tmp/repo");
+            m.flags = flags.iter().map(|f| (*f).to_owned()).collect();
+            change(&mut m);
+            build_spawn_argv(&m, None).join(" ")
+        };
+        let none: fn(&mut AgentManifest) = |_| {};
+        assert!(argv(CliKind::Claude, &[], none).contains("--permission-mode auto"));
+        assert!(argv(CliKind::Codex, &[], none).contains("--approve-for-me"));
+        assert!(argv(CliKind::Antigravity, &[], none).contains("--mode auto"));
+        assert!(!argv(CliKind::Pi, &[], none).contains("auto"));
+        // (A person's choice stands, and auto mode isn't added beside it.)
+        let claude_plan = argv(CliKind::Claude, &["--permission-mode", "plan"], none);
+        assert!(claude_plan.ends_with("--permission-mode plan") && claude_plan.matches("--permission-mode").count() == 1, "{claude_plan}");
+        assert!(!argv(CliKind::Claude, &["--permission-mode=acceptEdits"], none).contains("auto"));
+        assert!(!argv(CliKind::Codex, &["-a", "on-request"], none).contains("--approve-for-me"));
+        assert!(!argv(CliKind::Codex, &["-c", "approval_policy=\"never\""], none).contains("--approve-for-me"));
+        assert!(!argv(CliKind::Codex, &[], |m| m.policy.sandbox = Some("read-only".into())).contains("--approve-for-me"));
+        assert!(!argv(CliKind::Antigravity, &["--mode", "plan"], none).contains("--mode auto"));
+        for cli in [CliKind::Claude, CliKind::Codex, CliKind::Antigravity] {
+            let full = argv(cli, &[], |m| m.policy.full_permissions = true);
+            assert!(!full.contains("auto") && !full.contains("approve-for-me"), "{full}");
+        }
+        // (What each says, on this host, of an option it doesn't take.)
+        let claude = "error: option '--permission-mode <mode>' argument 'auto' is invalid. Allowed choices are acceptEdits, bypassPermissions, default, plan.";
+        let codex = "error: unexpected argument '--approve-for-me' found\n\n  tip: to pass '--approve-for-me' as a value, use '-- --approve-for-me'";
+        assert!(too_old_for_auto(CliKind::Claude, claude).is_some_and(|said| said.starts_with("Claude Code on this host is too old for its auto mode") && said.contains("claude update")));
+        assert!(too_old_for_auto(CliKind::Codex, codex).is_some_and(|said| said.contains("Full Permissions")));
+        assert_eq!(too_old_for_auto(CliKind::Claude, "error: option '--model <model>' argument 'x' is invalid."), None);
+    }
 
     #[test]
     fn never_uses_continue_and_classifies_typed_states() {

@@ -106,7 +106,7 @@ pub enum SlowResponsePolicy {
 }
 
 /// Deterministic allow rule evaluated by `olo-armadad` in-process so known
-/// safe read-only boxes (e.g. a sandboxed reviewer's status check) never stall.
+/// safe read-only boxes (e.g. a reviewer's status check) never stall.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AllowRule {
     #[serde(default)]
@@ -214,7 +214,9 @@ pub struct AgentPolicy {
     /// Policy for Codex's slow-response menu.
     #[serde(default)]
     pub slow_response: SlowResponsePolicy,
-    /// Optional sandbox preset name (e.g. `"read-only"`, `"workspace-write"`, `"none"`).
+    /// The harness's own sandbox preset, given to it as its flag (Codex's `--sandbox`:
+    /// `"read-only"`, `"workspace-write"`, `"none"`). The harness's, kept as it is: Olo Agent
+    /// Armada has none of its own.
     #[serde(default)]
     pub sandbox: Option<String>,
     /// The account's own MCP connectors and servers (claude.ai's Slack, Calendar and the

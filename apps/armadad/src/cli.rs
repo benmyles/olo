@@ -23,6 +23,13 @@ oa — Olo Agent Armada CLI (host daemon: olo-armadad)
 USAGE:
   oa <COMMAND> [ARGS...] [--json]
 
+AN AGENT'S RULES (there is no sandbox):
+  - You run as the host's account and can do whatever it can.
+  - You share that account with every other agent and with the daemon: leave theirs alone.
+  - Never end a process by its name (pkill, killall): only ones you started, by their PID.
+  - Keep to your own folder: never another agent's, nor the daemon's state.
+  - Your temporary folder is $TMPDIR (your own, in ~/tmp): never /tmp or /var/tmp.
+
 DAEMON & IDENTITY:
   oa status                                      Show daemon status, hold, trees & users
   oa whoami                                      Resolve live agent identity & fork status
@@ -31,6 +38,14 @@ DAEMON & IDENTITY:
   oa daemon unhold                               Clear daemon upgrade hold
   oa daemon setup-host [--user U] [--pubkey K] [--dry-run]
                                                  Provision olo-agent-armada user + systemd + sudoers
+  oa path-limits remove                          Take the folder limits (path_acl) `oa status` names
+                                                 out of every stored manifest and kind (none is kept)
+  oa temp                                        The account's temporary folder (~/tmp, every program's
+                                                 TMPDIR, an agent's a folder of its own in it): its size
+                                                 and what is removed from it, by age
+  oa temp clean --days N                         From now on, remove what is unused for N days from all
+                                                 of ~/tmp (0 keeps it), and clean it now (an agent's own
+                                                 folder is cleaned after 30 days whatever N is)
 
 PERSISTENT AGENT TREE:
   oa tree list                                   List project trees
@@ -67,7 +82,7 @@ AGENTS:
   oa read TREE HANDLE [--lines N] [--raw]        Read screen/last message (redacted by default)
   oa ack-drain TREE HANDLE                       Acknowledge safe point during drain/pause
   oa wait-state TREE HANDLE STATE                working | waiting-for-lead | waiting-for-checks | waiting-for-lane:H
-  oa status-note TREE HANDLE [TEXT]              Set/clear live sidebar status note (works in sandboxes)
+  oa status-note TREE HANDLE [TEXT]              Set/clear live sidebar status note
   oa session import TREE HANDLE --cli CLI --from-home DIR --id CONV_ID --cwd DIR [--target-cwd DIR]
 
 INBOX, MESSAGING & APPROVALS:
@@ -272,6 +287,7 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         hello_before: None,
         // (The daemon's listener says it, from the envelope.)
         wire: None,
+        asker: None,
     };
 
     let env = RpcEnvelope { id: 1, caller, request: req };
@@ -568,6 +584,19 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
     let a = |i: usize| args.get(i).map(String::as_str);
     match a(0) {
         Some("status") => Ok(Request::DaemonStatus),
+        Some("temp") => match a(1) {
+            None => Ok(Request::TempUsage),
+            Some("clean") => {
+                let given = options_of(&args[2..], &["--days"], &[])?;
+                let days = given.get("--days").ok_or("usage: oa temp clean --days N (0 keeps everything)")?;
+                Ok(Request::TempClean { days: days.parse().map_err(|_| format!("--days needs a whole number of days, not `{days}`"))? })
+            }
+            _ => Err("usage: oa temp, or oa temp clean --days N".into()),
+        },
+        Some("path-limits") => match a(1) {
+            Some("remove") => Ok(Request::PathLimitsRemove),
+            _ => Err("usage: oa path-limits remove".into()),
+        },
         Some("whoami") => Ok(Request::WhoAmI { harness_session_id: std::env::var(ENV_SESSION).ok(), pid: Some(std::process::id()), agent_hint: std::env::var(ENV_AGENT).ok() }),
         Some("daemon") => match a(1) {
             Some("status") => Ok(Request::DaemonStatus),
@@ -1130,6 +1159,61 @@ fn flag_val(args: &[String], flag: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone())
 }
 
+/// The options in `words`, every one read: each of `valued` once, its value after it or
+/// after `=` (`--ttl=30m`), and each of `bare`; any other word, an option given twice, or one
+/// with no value (the last word, or another option after it) is an error. (Read as not
+/// given, a vault share's `--ttl` at the end, when there were shares, made one till revoked.)
+fn options_of(words: &[String], valued: &[&str], bare: &[&str]) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let mut out = std::collections::BTreeMap::new();
+    let mut words = words.iter();
+    while let Some(word) = words.next() {
+        let (name, value) = match word.split_once('=') {
+            Some((name, value)) if name.starts_with("--") => (name, Some(value.to_owned())),
+            _ => (word.as_str(), None),
+        };
+        let value = if bare.contains(&name) && value.is_none() {
+            String::new()
+        } else if valued.contains(&name) {
+            match value {
+                Some(value) => value,
+                None => match words.next() {
+                    Some(value) if !value.starts_with("--") => value.clone(),
+                    _ => return Err(format!("{name} needs a value")),
+                },
+            }
+        } else {
+            return Err(format!("`{word}` isn’t one of this command’s options ({})", valued.join(", ")));
+        };
+        if out.insert(name.to_owned(), value).is_some() {
+            return Err(format!("{name} is given twice"));
+        }
+    }
+    Ok(out)
+}
+
+/// What is removed from the temporary folder `folder` by age, as `days` (a person's choice,
+/// [`olo_armada_proto::wire::DaemonStatus::temp_clean_days`]) says.
+fn temp_cleaning(folder: &str, days: Option<u32>) -> String {
+    let runs = "what is unused for 30 days in an agent's folder is removed";
+    match days {
+        Some(d) if d > 0 => format!("{runs}, and from the rest of {folder} what is unused for {d} day{}", if d == 1 { "" } else { "s" }),
+        Some(_) => format!("{runs}; the rest of {folder} is kept, as a person chose (`oa temp clean --days 30` removes what is unused for 30 days)"),
+        None => format!("{runs}; the rest of {folder} is kept until a person chooses: `oa temp clean --days 30` removes what is unused for 30 days from now on"),
+    }
+}
+
+/// `bytes` as a person reads a size.
+fn shown_bytes(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["bytes", "KB", "MB", "GB", "TB"];
+    let mut size = bytes as f64;
+    let mut unit = 0;
+    while size >= 1000.0 && unit < UNITS.len() - 1 {
+        size /= 1000.0;
+        unit += 1;
+    }
+    if unit == 0 { format!("{bytes} bytes") } else { format!("{size:.1} {}", UNITS[unit]) }
+}
+
 fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
     match data {
         ResponseData::Ok => println!("ok"),
@@ -1147,7 +1231,7 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
             }
             if !st.path_limits_unkept.is_empty() {
                 println!(
-                    "  folders to keep from or to (path_acl), no longer kept: Olo Agent Armada doesn't sandbox agents. Named by {} (each until its manifest is saved without them)",
+                    "  folders to keep from or to (path_acl), no longer kept: Olo Agent Armada doesn't sandbox agents. Named by {}. Take them out of all of these with `oa path-limits remove`",
                     st.path_limits_unkept.join(", ")
                 );
             }
@@ -1162,8 +1246,50 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
                     let keys = if old.private_keys.is_empty() { String::new() } else { format!(" (private keys: {}; move any you want to keep)", old.private_keys.join(", ")) };
                     println!("    {}: {}{keys}", old.agent.as_deref().unwrap_or("an agent already pruned"), old.folder);
                 }
+                println!(
+                    "  {} known_hosts {} no longer read, and nothing in {} was copied: ssh and `git push` may stop at a host's key the account's ~/.ssh/known_hosts hasn't seen",
+                    if n == 1 { "Its" } else { "Their" },
+                    if n == 1 { "is" } else { "are" },
+                    if n == 1 { "it" } else { "them" }
+                );
+            }
+            if !st.old_sandboxes.is_empty() {
+                let n = st.old_sandboxes.len();
+                println!(
+                    "  {n} agent{} still in the sandbox an older build started {} in, till {} started again: {}",
+                    if n == 1 { "" } else { "s" },
+                    if n == 1 { "it" } else { "them" },
+                    if n == 1 { "it is" } else { "each is" },
+                    st.old_sandboxes.join(", ")
+                );
+            }
+            if !st.account_secrets.is_empty() {
+                println!("  every agent can use these of the account's, as the account does (there is no sandbox): {}", st.account_secrets.join(", "));
+            }
+            if let Some(folder) = &st.temp_dir {
+                println!("  temporary files: {folder}, the TMPDIR of every program the daemon starts (each agent's a folder of its own in it, {folder}/olo-armada/…)");
+                if let Some(why) = &st.temp_refused {
+                    println!("    not ~/tmp: {why}");
+                }
+                println!("    {}", temp_cleaning(folder, st.temp_clean_days));
             }
         }
+        ResponseData::Temp(t) => {
+            let at_least = if t.at_least { "at least " } else { "" };
+            println!("temporary files: {}, {at_least}{} in {} file{}", t.folder, shown_bytes(t.bytes), t.files, if t.files == 1 { "" } else { "s" });
+            if let Some(why) = &t.refused {
+                println!("  not ~/tmp: {why}");
+            }
+            println!("  {}", temp_cleaning(&t.folder, t.clean_days));
+            if let Some(r) = &t.removed {
+                let ago = now_ms().saturating_sub(r.at_ms) / 60_000;
+                let when = if ago < 1 { "just now".to_owned() } else { format!("{ago} min ago") };
+                let cut = if r.cut_short { " (stopped at its time limit: the rest at the next)" } else { "" };
+                println!("  last cleaned {when}: {} file{} ({}) and {} empty folder{} removed{cut}", r.files, if r.files == 1 { "" } else { "s" }, shown_bytes(r.bytes), r.folders, if r.folders == 1 { "" } else { "s" });
+            }
+        }
+        ResponseData::PathLimitsRemoved { named } if named.is_empty() => println!("no manifest or kind names folders to keep from or to"),
+        ResponseData::PathLimitsRemoved { named } => println!("folders to keep from or to (path_acl) taken out of {}", named.join(", ")),
         ResponseData::WhoAmI { agent, is_fork, read_only } => match agent {
             Some(a) => {
                 println!("{}/{} ({}, state={}{}{})", a.tree_id, a.handle, a.cli.as_str(), a.state.short_label(), if *is_fork { ", FORK" } else { "" }, if *read_only { ", READ-ONLY" } else { "" })
@@ -1521,7 +1647,11 @@ fn run_slot_exec(args: &[String]) -> i32 {
     };
     let holder = format!("{}:{}", std::env::var(ENV_AGENT).unwrap_or_else(|_| "cli".into()), std::process::id());
     let caller = CallerContext { pid: Some(std::process::id()), ..Default::default() };
-    match unix_rpc(&sock, &RpcEnvelope { id: 1, caller: caller.clone(), request: Request::SlotAcquire { name: slot_name.clone(), holder: holder.clone(), timeout_secs } }) {
+    // (Read for as long as the daemon may wait to give it, and a little more: a client that
+    // gave up first was given the slot all the same, by a daemon from before it knew.)
+    let waits = std::time::Duration::from_secs(if timeout_secs == 0 { 3600 } else { timeout_secs.min(86_400) } + 30);
+    let asked = RpcEnvelope { id: 1, caller: caller.clone(), request: Request::SlotAcquire { name: slot_name.clone(), holder: holder.clone(), timeout_secs } };
+    match crate::server::unix_rpc_within(&sock, &asked, olo_armada_proto::WIRE_LEVEL, waits) {
         Ok(r) if r.ok => {}
         Ok(r) => {
             eprintln!("error acquiring slot `{slot_name}`: {}", r.error.unwrap_or_else(|| "denied".into()));
@@ -1576,6 +1706,7 @@ fn run_interactive_provider_login(cli: CliKind) -> i32 {
         hello_before: None,
         // (The daemon's listener says it, from the envelope.)
         wire: None,
+        asker: None,
     };
     let rpc = |id: u64, request: Request| unix_rpc(&sock, &RpcEnvelope { id, caller: caller.clone(), request });
 

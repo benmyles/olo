@@ -1,12 +1,13 @@
 //! Files both ways ([`olo_armada_proto::files`]): a person's files put in an agent's own
 //! folder, and the items agents send the people of their tree.
 //!
-//! An agent's folder (`STATE/agents/ID/files`) is shown to that agent alone, read-only, at
-//! its own path: the daemon writes in it, through the folder's descriptor, each file under
+//! An agent's folder (`STATE/agents/ID/files`) is its own, by its path (with no sandbox,
+//! any process of the account can reach it): the daemon writes in it, through the folder's
+//! descriptor, each file under
 //! a name of its own first and then renamed to a free one, never over one there. The items
-//! agents send are kept in the daemon's own folder (`STATE/deliveries`, which no sandbox
-//! sees), named by their ids, with a row each in the database. The daemon never opens a
-//! path an agent names: an agent's `oa` reads its file in its sandbox and gives the bytes.
+//! agents send are kept in the daemon's own folder (`STATE/deliveries`), named by their ids,
+//! with a row each in the database. The daemon never opens a path an agent names: an
+//! agent's `oa` reads its file, as the agent, and gives the bytes.
 //! Both keep within limits said when they refuse, and go with the tree's `retention_days`.
 
 use std::collections::HashMap;
@@ -133,8 +134,8 @@ fn put(engine: &ArmadaEngine, tree_id: &str, handle: &str, name: &str, size: u64
     if agent.lineage.read_only_fork {
         return Some(FileAnswer::refused("fork_read_only", format!("{handle} is a read-only fork: nothing is pasted into it")));
     }
-    // (Made as each run starts: not there, this run began before the daemon took files, and
-    // its sandbox doesn't show the folder.)
+    // (Made as each run starts: not there, this run began before the daemon took files, in
+    // a sandbox of an older build's that doesn't show the folder.)
     let Some(dir) = agent_files_dir(engine, &agent.agent_id).filter(|d| d.is_dir()) else {
         return Some(FileAnswer::refused(
             "restart_to_paste",

@@ -8,7 +8,7 @@
 //!
 //! Never modifies `ben`'s account, `rex` server, `olo-rex-link`, or `olo-pool-host`.
 
-use std::path::Path;
+use std::path::PathBuf;
 use std::process::Command;
 
 use olo_armada_proto::DEFAULT_HOST_USER;
@@ -143,17 +143,19 @@ pub fn setup_host(user: &str, authorized_pubkeys: &[String], bin_path: &str, all
         run_checked("sudo", &["useradd", "-m", "-s", "/bin/bash", user])?;
     }
 
+    // (What root copies into place is written first in a folder of this account's alone, made
+    // new: by a name known before in `/var/tmp`, another account could make the file first and
+    // change it between its writing and root's copy, and root installed its sudoers or units.)
+    let staging = Staging::new()?;
+
     // 2. Write sudoers drop-in ONLY when explicitly requested via `--allow-sudo`.
     if allow_sudo {
-        let tmp_sudo = Path::new("/var/tmp").join(format!("olo-armada-sudoers-{user}"));
-        std::fs::write(&tmp_sudo, &sudoers).map_err(|e| e.to_string())?;
-        let valid = Command::new("sudo").args(["visudo", "-cf", tmp_sudo.to_str().unwrap()]).status().map_err(|e| e.to_string())?;
+        let tmp_sudo = staging.file("sudoers", sudoers.as_bytes())?;
+        let valid = Command::new("sudo").args(["visudo", "-cf", &tmp_sudo]).status().map_err(|e| e.to_string())?;
         if !valid.success() {
-            let _ = std::fs::remove_file(&tmp_sudo);
             return Err("visudo -cf rejected generated sudoers drop-in".into());
         }
-        run_checked("sudo", &["install", "-m", "0440", tmp_sudo.to_str().unwrap(), &format!("/etc/sudoers.d/{user}")])?;
-        let _ = std::fs::remove_file(&tmp_sudo);
+        run_checked("sudo", &["install", "-m", "0440", &tmp_sudo, &format!("/etc/sudoers.d/{user}")])?;
     }
 
     // 3. Install binary and `oa` symlink. Every directory is named, parents first: `install -d`
@@ -169,26 +171,47 @@ pub fn setup_host(user: &str, authorized_pubkeys: &[String], bin_path: &str, all
         run_checked("sudo", &["install", "-d", "-o", user, "-g", user, "-m", "0700", &ssh_dir])?;
         let existing = Command::new("sudo").args(["cat", &ak_path]).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
         let merged = merge_authorized_keys(&existing, authorized_pubkeys);
-        let tmp_ak = Path::new("/var/tmp").join(format!("olo-armada-ak-{user}"));
-        std::fs::write(&tmp_ak, merged).map_err(|e| e.to_string())?;
-        run_checked("sudo", &["install", "-o", user, "-g", user, "-m", "0600", tmp_ak.to_str().unwrap(), &ak_path])?;
-        let _ = std::fs::remove_file(&tmp_ak);
+        let tmp_ak = staging.file("authorized_keys", merged.as_bytes())?;
+        run_checked("sudo", &["install", "-o", user, "-g", user, "-m", "0600", &tmp_ak, &ak_path])?;
     }
 
     // 5. Systemd units.
-    let tmp_u = Path::new("/var/tmp").join("olo-armadad.service");
-    let tmp_tu = Path::new("/var/tmp").join("olo-armadad@.service");
-    std::fs::write(&tmp_u, &unit).map_err(|e| e.to_string())?;
-    std::fs::write(&tmp_tu, &tpl_unit).map_err(|e| e.to_string())?;
-    run_checked("sudo", &["install", "-m", "0644", tmp_u.to_str().unwrap(), "/etc/systemd/system/olo-armadad.service"])?;
-    run_checked("sudo", &["install", "-m", "0644", tmp_tu.to_str().unwrap(), "/etc/systemd/system/olo-armadad@.service"])?;
-    let _ = std::fs::remove_file(&tmp_u);
-    let _ = std::fs::remove_file(&tmp_tu);
+    let tmp_u = staging.file("olo-armadad.service", unit.as_bytes())?;
+    let tmp_tu = staging.file("olo-armadad@.service", tpl_unit.as_bytes())?;
+    run_checked("sudo", &["install", "-m", "0644", &tmp_u, "/etc/systemd/system/olo-armadad.service"])?;
+    run_checked("sudo", &["install", "-m", "0644", &tmp_tu, "/etc/systemd/system/olo-armadad@.service"])?;
 
     run_checked("sudo", &["systemctl", "daemon-reload"])?;
     run_checked("sudo", &["systemctl", "enable", "--now", "olo-armadad.service"])?;
 
     Ok(format!("Provisioned `{user}` (default={DEFAULT_HOST_USER}) and started olo-armadad.service"))
+}
+
+/// A folder of this account's alone (0700), made new in its temporary folder (never one that
+/// was there, which another account could have made first), for what `sudo install` copies
+/// into place; removed with all in it when dropped.
+struct Staging(PathBuf);
+
+impl Staging {
+    fn new() -> Result<Staging, String> {
+        use std::os::unix::fs::DirBuilderExt as _;
+        let dir = std::env::temp_dir().join(format!("olo-armada-setup-{}", olo_armada_proto::new_id()));
+        std::fs::DirBuilder::new().mode(0o700).create(&dir).map_err(|e| format!("cannot make a folder for what is installed, {}: {e}", dir.display()))?;
+        Ok(Staging(dir))
+    }
+
+    /// `bytes` written as `name` in it: its path.
+    fn file(&self, name: &str, bytes: &[u8]) -> Result<String, String> {
+        let path = self.0.join(name);
+        std::fs::write(&path, bytes).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        path.into_os_string().into_string().map_err(|_| "a staging path that isn't UTF-8".to_owned())
+    }
+}
+
+impl Drop for Staging {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 fn run_checked(prog: &str, args: &[&str]) -> Result<(), String> {

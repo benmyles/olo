@@ -404,10 +404,11 @@ fn host_named(origin: &olo_keychain::SshOrigin) -> String {
 /// (asked through `carrier`, Olo Rex Client or Olo Agent Armada), with what
 /// else allows it (`ways`).
 fn allow_host_message(origin: &olo_keychain::SshOrigin, carrier: &str, ways: Option<String>) -> String {
-    // (A terminal of Olo Agent Armada's asks the desktop of whoever typed in it last, and
-    // no other program there reaches this one: what is allowed is the terminals there the
-    // person types in. The host's name in its quotes, its address after them: the two in
-    // one quoted run broke across lines inside it.)
+    // (A terminal of Olo Agent Armada's asks the desktop of whoever typed in it last: what is
+    // asked for is the terminals there the person types in. Its agents run as the host's
+    // account with no sandbox, so what is allowed is in reach of every program there, the
+    // agents among them, and the words say so. The host's name in its quotes, its address
+    // after them: the two in one quoted run broke across lines inside it.)
     let named = !origin.host.is_empty() && origin.host != origin.address;
     let mut m = match origin.terminal.as_deref() {
         Some(terminal) if named => {
@@ -422,12 +423,16 @@ fn allow_host_message(origin: &olo_keychain::SshOrigin, carrier: &str, ways: Opt
     }
     m.push(' ');
     m.push_str(match origin.terminal {
+        _ if carrier == ARMADA => olo_kit::tr!("Programs on that host, its agents included, can then use your keys until Passwords locks, or for 10 minutes after their last use. The keys themselves stay on this computer."),
         // (Not "they … with them": two pronouns, the terminals' and the keys'.)
         Some(_) => olo_kit::tr!("Those terminals can then use your keys until Passwords locks, or until 10 minutes after their last use. The keys themselves stay on this computer."),
         None => olo_kit::tr!("Programs on that host can then use them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here."),
     });
     m
 }
+
+/// Olo Agent Armada, by the name [`carrier_of`] gives it.
+const ARMADA: &str = "Olo Agent Armada";
 
 /// The question for letting one of Olo's own apps sign in to hosts
 /// with the SSH keys (`app`: its name, "Olo Rex Client", "Token Pool"). They have
@@ -475,7 +480,7 @@ fn carrier_of(theirs: &std::path::Path, ours: &std::path::Path) -> Option<&'stat
     }
     match theirs.file_name()?.to_str()?.trim_end_matches(" (deleted)") {
         "olo-rex" => Some("Olo Rex Client"),
-        "olo-armada" => Some("Olo Agent Armada"),
+        "olo-armada" => Some(ARMADA),
         _ => None,
     }
 }

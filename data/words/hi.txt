@@ -10027,6 +10027,9 @@ Programs Using the {}
 Programs on that host can then use them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 इसके बाद उस होस्ट के प्रोग्राम उनका इस्तेमाल कर सकते हैं—Passwords लॉक होने तक या आखिरी उपयोग के 10 मिनट बाद तक। कुंजियाँ यहीं रहती हैं।
 
+Programs on that host, its agents included, can then use your keys until Passwords locks, or for 10 minutes after their last use. The keys themselves stay on this computer.
+तब उस होस्ट के प्रोग्राम, उसके एजेंट भी, Passwords लॉक होने तक या आख़िरी उपयोग के 10 मिनट बाद तक आपकी कुंजियाँ इस्तेमाल कर सकेंगे। कुंजियाँ इसी कंप्यूटर पर रहती हैं।
+
 Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
 “{}” के प्रोग्राम अपनी अनुमतियों (वरीयताएँ ▸ Olo Rex Client) के अनुसार Olo Rex Client के ज़रिए इस कंप्यूटर का उपयोग कर सकते हैं।
 

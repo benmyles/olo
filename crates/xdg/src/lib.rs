@@ -573,6 +573,31 @@ pub fn state_dir() -> PathBuf {
     std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home().join(".local/state")).join("olo")
 }
 
+/// The variable naming the folder the screens keep their state in (a
+/// browser's profile, a title, a history), in place of
+/// `$XDG_STATE_HOME/olo/screens`: Olo Agent Armada gives each agent's run
+/// and job its own, so two agents' screens of one name are two, while the
+/// rest of `$XDG_STATE_HOME` (a harness's sign-in, its locks) is the
+/// account's.
+pub const SCREENS_STATE_ENV: &str = "OLO_SCREENS_STATE";
+
+/// The `XDG_STATE_HOME` [`SCREENS_STATE_ENV`] was given with (unset: none
+/// was set).
+pub const SCREENS_STATE_FOR_ENV: &str = "OLO_SCREENS_STATE_FOR";
+
+/// Where the screens keep their state: `$OLO_SCREENS_STATE` (an absolute
+/// path) while `XDG_STATE_HOME` is still the one it was given with,
+/// `state_dir()/screens` otherwise. A process given a state folder of its
+/// own (a test's, a test desktop's) keeps its screens in that, as it
+/// always did, never in its agent's. Every program that finds a screen's
+/// state finds it here (and `olo-agent`'s, which doesn't link this crate,
+/// by the same rule).
+pub fn screens_state_dir() -> PathBuf {
+    let given = std::env::var_os(SCREENS_STATE_ENV).map(PathBuf::from).filter(|p| p.is_absolute());
+    let still = std::env::var_os("XDG_STATE_HOME") == std::env::var_os(SCREENS_STATE_FOR_ENV);
+    given.filter(|_| still).unwrap_or_else(|| state_dir().join("screens"))
+}
+
 /// The agent screen this process is on (`OLO_SCREEN`; None: the person's
 /// own session, or a test's).
 pub fn screen() -> Option<String> {
@@ -581,14 +606,14 @@ pub fn screen() -> Option<String> {
 
 /// Where a program keeps what belongs to the session it serves, not to
 /// the person's programs wherever they show: a screen's own folder on an
-/// agent screen (`state_dir()/screens/NAME`), the state directory
+/// agent screen (`screens_state_dir()/NAME`), the state directory
 /// itself otherwise. An agent screen is the person's account and home,
 /// so its services would otherwise write the person's own files: every
 /// screen's notification centre kept its history in the person's, each
 /// saving over the others' (2026-11-18).
 pub fn session_state_dir() -> PathBuf {
     match screen() {
-        Some(name) => state_dir().join("screens").join(name),
+        Some(name) => screens_state_dir().join(name),
         None => state_dir(),
     }
 }

@@ -16,6 +16,7 @@ pub mod keys;
 pub mod pool;
 pub mod redact;
 pub mod screens;
+pub mod temp;
 pub mod vault;
 
 pub use agy_auth::AgyAuthManager;

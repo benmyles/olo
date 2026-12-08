@@ -79,10 +79,10 @@ impl SetupMode {
 
     pub fn description(self, is_local: bool) -> &'static str {
         match (self, is_local) {
-            (Self::DedicatedUser, false) => "Creates an isolated olo-agent-armada user and system daemon. Your account and Olo\u{00a0}Rex stay untouched.",
-            (Self::DedicatedUser, true) => "Creates an isolated olo-agent-armada user and system daemon on this computer.",
-            (Self::LoginUser, false) => "Runs a lingering user daemon as your SSH account, reusing its repos, CLIs, and SSH keys. Olo\u{00a0}Rex stays untouched.",
-            (Self::LoginUser, true) => "Runs a lingering user daemon as your account, reusing your repos, CLIs, and local Unix socket. Olo\u{00a0}Rex stays untouched.",
+            (Self::DedicatedUser, false) => "Creates an olo-agent-armada account for the agents and a system daemon: every agent can do whatever that account can. Your account and Olo\u{00a0}Rex stay untouched.",
+            (Self::DedicatedUser, true) => "Creates an olo-agent-armada account for the agents and a system daemon on this computer: every agent can do whatever that account can.",
+            (Self::LoginUser, false) => "Runs a lingering user daemon as your SSH account: every agent can do whatever it can, with its repos, CLIs, and SSH keys. Olo\u{00a0}Rex stays untouched.",
+            (Self::LoginUser, true) => "Runs a lingering user daemon as your account: every agent can do whatever you can, with your repos, CLIs, SSH keys, and local Unix socket. Olo\u{00a0}Rex stays untouched.",
         }
     }
 }
@@ -153,10 +153,19 @@ pub struct HostProbe {
     pub armadad_version: Option<String>,
     /// SHA-256 of the daemon installed on the host, to tell another build from ours.
     pub armadad_sha256: Option<String>,
-    /// Bubblewrap, which every agent's sandbox is made with (the daemon starts none without it).
-    pub bwrap_installed: bool,
-    /// The host's package manager (`dnf`, `apt-get`, `pacman` or `zypper`), to install it with.
+    /// The host's package manager (`dnf`, `apt-get`, `pacman` or `zypper`), to install what
+    /// an Agent Screen draws with.
     pub pkg_manager: Option<String>,
+    /// What of the agents' account every agent can use, there being no sandbox: those of
+    /// `~/.1password`, `~/.gnupg`, `~/.config/op` and `~/.bitwarden-ssh-agent.sock` its
+    /// home holds, and each private key in its `~/.ssh` by file name, each as `~/PATH`
+    /// (none where the account isn't made yet, or its home can't be read).
+    pub account_secrets: Vec<String>,
+    /// The account's `~/tmp`, as found (none where its home can't be read).
+    pub account_temp: Option<AccountTempProbe>,
+    /// The days the running daemon removes what is unused in the rest of `~/tmp` after, as a
+    /// person chose them (none: nobody has, or a daemon from before, which cleans nothing).
+    pub temp_clean_days: Option<u32>,
     /// What an Agent Screen draws with is on the host: Mesa's EGL and its software renderer,
     /// and the system libraries Olo's session is linked against (a server has none of them).
     pub screen_libs: bool,
@@ -195,7 +204,80 @@ pub struct HostProbe {
     pub existing_receipt: Option<ProvisionReceipt>,
 }
 
+/// What Set Up says of agents, once, where a host is set up: there is no sandbox (the lead's
+/// words, GO point 8 of ARMADA-HOST-15).
+pub const NO_SANDBOX: &str = "Olo Agent Armada doesn\u{2019}t sandbox agents: an agent can do whatever the host account can, so in your own account, whatever you can. Set Up makes a separate account for the agents: use it.";
+
+/// The account's `~/tmp`, as Set Up's probe found it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AccountTempProbe {
+    /// Not there: the daemon makes it.
+    Missing,
+    /// A folder of the account's, holding `files` (not folders), the oldest last changed
+    /// `oldest_days` ago.
+    Folder { files: u64, oldest_days: Option<u64> },
+    /// Not usable (a link, a file, another account's), in words: the daemon uses a folder of
+    /// its state instead, and says why.
+    Refused(String),
+}
+
+/// The days after which Set Up has what is unused in `~/tmp` removed.
+pub const TEMP_DAYS: u32 = 30;
+
+impl AccountTempProbe {
+    /// `KIND\tFILES\tOLDEST_EPOCH` as the probe said it, at `now` (seconds since the epoch).
+    fn parse(said: &str, now: u64) -> Option<AccountTempProbe> {
+        let mut parts = said.split('\t');
+        Some(match parts.next()?.trim() {
+            "missing" => AccountTempProbe::Missing,
+            "folder" => {
+                let files = parts.next().and_then(|n| n.trim().parse().ok()).unwrap_or(0);
+                let oldest_days = parts.next().and_then(|t| t.trim().parse::<u64>().ok()).map(|t| now.saturating_sub(t) / 86_400);
+                AccountTempProbe::Folder { files, oldest_days: oldest_days.filter(|_| files > 0) }
+            }
+            "link" => AccountTempProbe::Refused("~/tmp is a link, which isn\u{2019}t followed".into()),
+            "file" => AccountTempProbe::Refused("~/tmp isn\u{2019}t a folder".into()),
+            "other" => AccountTempProbe::Refused("~/tmp belongs to another account".into()),
+            _ => return None,
+        })
+    }
+
+    /// Set Up's line for the step that has what is unused in it removed: what is there now,
+    /// read before anything is written.
+    pub fn plan_line(&self) -> String {
+        let what = "Every program Olo Agent Armada starts has ~/tmp as its temporary folder (TMPDIR), each agent a folder of its own in it.";
+        let then = format!("From now on, what in ~/tmp is unused for {TEMP_DAYS} days is removed");
+        let change = "(oa temp clean --days N there changes the days; 0 keeps everything.)";
+        match self {
+            AccountTempProbe::Missing => format!("{what} ~/tmp isn\u{2019}t there yet: the daemon makes it. {then}. {change}"),
+            AccountTempProbe::Folder { files: 0, .. } => format!("{what} ~/tmp is there, and empty. {then}. {change}"),
+            AccountTempProbe::Folder { files, oldest_days } => {
+                let s = if *files == 1 { "" } else { "s" };
+                let oldest = match oldest_days {
+                    Some(0) => ", the oldest changed today".to_owned(),
+                    Some(1) => ", the oldest last changed a day ago".to_owned(),
+                    Some(d) => format!(", the oldest last changed {d} days ago"),
+                    None => String::new(),
+                };
+                format!("{what} ~/tmp holds {files} file{s} now{oldest}, a person\u{2019}s perhaps. {then}, whoever\u{2019}s it is. {change}")
+            }
+            AccountTempProbe::Refused(why) => format!("{why}: the daemon keeps its temporary files in its state folder instead, and nothing is removed from ~/tmp."),
+        }
+    }
+}
+
 impl HostProbe {
+    /// What Set Up says of agents on this host, once: there is no sandbox ([`NO_SANDBOX`]), and
+    /// what of the agents' account every agent can use, where it holds any (in `mode`, the
+    /// login user's: the person's own).
+    pub fn no_sandbox_line(&self, mode: SetupMode) -> String {
+        if self.account_secrets.is_empty() {
+            return NO_SANDBOX.to_owned();
+        }
+        let whose = if mode == SetupMode::LoginUser { "yours" } else { "the agents\u{2019} account" };
+        format!("{NO_SANDBOX} Every agent can use these of {whose}: {}.", self.account_secrets.join(", "))
+    }
+
     /// Human-readable one-line host summary for the Confirm screen.
     pub fn summary_line(&self, target_host: Option<&str>) -> String {
         let mut parts = Vec::new();
@@ -249,10 +331,6 @@ pub enum StepAction {
         user: String,
         install: bool,
     },
-    /// Install bubblewrap with the host's package manager.
-    InstallSandbox {
-        manager: String,
-    },
     /// Install what an Agent Screen draws with, with the host's package manager: each
     /// package the manager knows, and no failure for one it doesn't (the Agent Screens tab
     /// says what the host still lacks, in the words of Olo's helper there).
@@ -284,6 +362,14 @@ pub enum StepAction {
     VerifyDaemon {
         target_user: String,
         as_dedicated: bool,
+    },
+    /// Have the daemon remove what is unused in the account's `~/tmp` for `days`, from now on
+    /// (`oa temp clean --days N`, as the account): planned once the plan has said what is
+    /// there, and only where nobody has chosen yet.
+    CleanTempByAge {
+        target_user: String,
+        as_dedicated: bool,
+        days: u32,
     },
 }
 
@@ -429,26 +515,6 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
         }
     }
 
-    // 2b. Bubblewrap: every agent runs in a sandbox made with it (the daemon's own state is
-    //     closed to them), and the daemon starts none without it.
-    if !probe.bwrap_installed {
-        let Some(manager) = probe.pkg_manager.clone() else {
-            return Err(CantReason {
-                title: "Bubblewrap is needed on this host".into(),
-                detail: "Agents run in a sandbox made with bubblewrap (bwrap), and none of dnf, apt-get, pacman or zypper was found to install it with. Install bubblewrap on the host, then set it up again.".into(),
-            });
-        };
-        let action = StepAction::InstallSandbox { manager };
-        steps.push(SetupStep {
-            id: "install-sandbox",
-            title: "Install bubblewrap, the agents\u{2019} sandbox".into(),
-            detail: "Agents run in a sandbox that hides the daemon\u{2019}s own state and vault key from them. The daemon starts no agent without it.".into(),
-            needs_root: true,
-            preview_cmd: render_step_script(&action, probe.is_local, true),
-            action,
-        });
-    }
-
     // 2b'. What an Agent Screen draws with. A screen is a whole Olo session on the host, drawn
     //      in software: Mesa and a handful of system libraries a server doesn't come with,
     //      which only root can install (Olo itself goes under the account, from the app's
@@ -569,13 +635,30 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
     }
 
     // 5. Verify daemon health if any setup steps ran or daemon isn't healthy yet.
+    let as_dedicated = req.mode == SetupMode::DedicatedUser;
     if !steps.is_empty() || !probe.daemon_healthy {
-        let as_dedicated = req.mode == SetupMode::DedicatedUser;
-        let action = StepAction::VerifyDaemon { target_user, as_dedicated };
+        let action = StepAction::VerifyDaemon { target_user: target_user.clone(), as_dedicated };
         steps.push(SetupStep {
             id: "verify-daemon",
             title: "Verify olo-armadad is healthy".into(),
             detail: "Checks that the daemon socket responds to \u{201c}oa status --json\u{201d} and is ready to accept connections.".into(),
+            needs_root: as_dedicated,
+            preview_cmd: render_step_script(&action, probe.is_local, true),
+            action,
+        });
+    }
+
+    // 6. The account's `~/tmp` cleaned by age, from now on: where nobody has chosen its days
+    // yet, the plan saying first what is there (a person's files, perhaps), and never where
+    // it can't be used. (An update shows the plan too: a host set up before gets it there.)
+    if probe.temp_clean_days.is_none()
+        && let Some(temp) = probe.account_temp.as_ref().filter(|t| !matches!(t, AccountTempProbe::Refused(_)))
+    {
+        let action = StepAction::CleanTempByAge { target_user, as_dedicated, days: TEMP_DAYS };
+        steps.push(SetupStep {
+            id: "temp-clean",
+            title: format!("Remove what is unused in ~/tmp for {TEMP_DAYS} days"),
+            detail: temp.plan_line(),
             needs_root: as_dedicated,
             preview_cmd: render_step_script(&action, probe.is_local, true),
             action,
@@ -928,7 +1011,6 @@ else
   echo "ARMADAD_VER="
 fi
 echo "ARMADAD_SHA=$([ -r "{INSTALL_BIN_PATH}" ] && sha256sum "{INSTALL_BIN_PATH}" 2>/dev/null | cut -d' ' -f1)"
-echo "BWRAP=$(command -v bwrap >/dev/null 2>&1 && echo 1 || echo 0)"
 PKG=""
 for m in dnf apt-get pacman zypper; do
   if command -v "$m" >/dev/null 2>&1; then PKG="$m"; break; fi
@@ -959,6 +1041,42 @@ if [ -n "$BLOB" ] && {{ grep -Fq "$BLOB" "$KEYS" 2>/dev/null || sudo -n grep -Fq
 else
   echo "DEDICATED_KEY=0"
 fi
+# (What of the agents' account every agent can use, there being no sandbox: the stores of
+# secrets its home holds, and its private keys by file name, never what is in them. The
+# dedicated account's home read as root where sudo asks nothing, as the key above is.)
+SECRETS_SH='cd "$1" 2>/dev/null || exit 0
+for p in .1password .gnupg .config/op .bitwarden-ssh-agent.sock; do
+  if [ -e "$p" ] || [ -L "$p" ]; then printf "~/%s\t" "$p"; fi
+done
+for f in .ssh/*; do
+  if [ -f "$f" ] && [ ! -L "$f" ] && head -c 65536 "$f" 2>/dev/null | grep -q -e "-----BEGIN .*PRIVATE KEY-----"; then printf "~/%s\t" "$f"; fi
+done
+exit 0'
+if [ "{mode_tag}" = "dedicated" ]; then
+  SECRETS=$(sudo -n sh -c "$SECRETS_SH" sh "/home/{DEFAULT_HOST_USER}" 2>/dev/null || sh -c "$SECRETS_SH" sh "/home/{DEFAULT_HOST_USER}" 2>/dev/null)
+else
+  SECRETS=$(sh -c "$SECRETS_SH" sh "$HOME" 2>/dev/null)
+fi
+echo "ACCOUNT_SECRETS=$SECRETS"
+# (The account's temporary folder, ~/tmp: what is in it, for the plan to say before the
+# daemon removes what is unused there by age. Never followed where it is a link.)
+TEMP_SH='cd "$1" 2>/dev/null || exit 0
+if [ -L tmp ]; then echo link
+elif [ ! -e tmp ]; then echo missing
+elif [ ! -d tmp ]; then echo file
+elif [ "$(stat -c %U tmp 2>/dev/null)" != "$2" ]; then echo other
+else
+  n=$(timeout 10 find tmp -xdev -mindepth 1 ! -type d 2>/dev/null | wc -l)
+  old=$(timeout 10 find tmp -xdev -mindepth 1 ! -type d -printf "%T@\n" 2>/dev/null | sort -n | head -n 1 | cut -d. -f1)
+  printf "folder\t%s\t%s\n" "$n" "$old"
+fi
+exit 0'
+if [ "{mode_tag}" = "dedicated" ]; then
+  TEMP=$(sudo -n sh -c "$TEMP_SH" sh "/home/{DEFAULT_HOST_USER}" "{DEFAULT_HOST_USER}" 2>/dev/null || sh -c "$TEMP_SH" sh "/home/{DEFAULT_HOST_USER}" "{DEFAULT_HOST_USER}" 2>/dev/null)
+else
+  TEMP=$(sh -c "$TEMP_SH" sh "$HOME" "$(id -un)" 2>/dev/null)
+fi
+echo "ACCOUNT_TEMP=$TEMP"
 if [ "{mode_tag}" = "dedicated" ]; then
   WRAP="/home/{DEFAULT_HOST_USER}/.local/bin/olo-armadad"
   # (As root where who signed in can't ask: a host with no system bus, a minimal
@@ -969,7 +1087,7 @@ if [ "{mode_tag}" = "dedicated" ]; then
   SVC_EN=$(sysd is-enabled olo-armadad.service >/dev/null 2>&1 && echo 1 || echo 0)
   SVC_TASKS=$(sysd show olo-armadad.service -p TasksMax --value)
   SVC_BURST=$(sysd show olo-armadad.service -p StartLimitBurst --value)
-  HEALTH=$(sudo -n -u {DEFAULT_HOST_USER} -H "{INSTALL_CLI_PATH}" status --json >/dev/null 2>&1 && echo 1 || echo 0)
+  STATUS=$(sudo -n -u {DEFAULT_HOST_USER} -H "{INSTALL_CLI_PATH}" status --json 2>/dev/null) && HEALTH=1 || HEALTH=0
 else
   WRAP="$HOME/.local/bin/olo-armadad"
   export XDG_RUNTIME_DIR="${{XDG_RUNTIME_DIR:-/run/user/$(id -u)}}"
@@ -977,7 +1095,7 @@ else
   SVC_EN=$(systemctl --user is-enabled olo-armadad.service >/dev/null 2>&1 && echo 1 || echo 0)
   SVC_TASKS=$(systemctl --user show olo-armadad.service -p TasksMax --value 2>/dev/null)
   SVC_BURST=$(systemctl --user show olo-armadad.service -p StartLimitBurst --value 2>/dev/null)
-  HEALTH=$("{INSTALL_CLI_PATH}" status --json >/dev/null 2>&1 && echo 1 || echo 0)
+  STATUS=$("{INSTALL_CLI_PATH}" status --json 2>/dev/null) && HEALTH=1 || HEALTH=0
 fi
 # (The dedicated account's home is closed to who signed in on most systems: the wrapper
 # is looked for as root then, as the key above is. Without that it was "not there" on
@@ -992,6 +1110,9 @@ echo "SVC_ENABLED=$SVC_EN"
 echo "SVC_UNBOUNDED=$([ "$SVC_TASKS" = "infinity" ] && echo 1 || echo 0)"
 echo "SVC_START_LIMITED=$([ "$SVC_BURST" = "{START_LIMIT_BURST}" ] && echo 1 || echo 0)"
 echo "DAEMON_HEALTHY=$HEALTH"
+# (The days a person chose for ~/tmp, as the running daemon says them: none from a daemon
+# from before, or where nobody has chosen.)
+echo "TEMP_CLEAN_DAYS=$(printf '%s' "$STATUS" | grep -o '"temp_clean_days": *[0-9]*' | head -n 1 | tr -dc 0-9)"
 LINGER=$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || echo no)
 echo "LINGER=$([ "$LINGER" = "yes" ] && echo 1 || echo 0)"
 export XDG_RUNTIME_DIR="${{XDG_RUNTIME_DIR:-/run/user/$(id -u)}}"
@@ -1111,7 +1232,9 @@ pub fn parse_probe_output(stdout: &str, is_local: bool, authenticated_pubkey: Op
         armadad_installed_path,
         armadad_version,
         armadad_sha256: some("ARMADAD_SHA"),
-        bwrap_installed: flag("BWRAP"),
+        account_secrets: get("ACCOUNT_SECRETS").split('\t').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect(),
+        account_temp: AccountTempProbe::parse(&get("ACCOUNT_TEMP"), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())),
+        temp_clean_days: some("TEMP_CLEAN_DAYS").and_then(|d| d.parse().ok()),
         pkg_manager: some("PKG"),
         screen_libs: flag("SCREEN_LIBS"),
         brush_installed: flag("BRUSH"),
@@ -1425,11 +1548,6 @@ fn await_daemon_script(target_user: &str, as_dedicated: bool) -> String {
     } else {
         ("export XDG_RUNTIME_DIR=\"${XDG_RUNTIME_DIR:-/run/user/$(id -u)}\"\n", "systemctl --user", "_SYSTEMD_USER_UNIT=olo-armadad.service \"_UID=$(id -u)\"")
     };
-    // (Every agent starts in user, process and IPC namespaces of its own, with a /proc of
-    // its own, as the account: a host that can't make them would be set up and start
-    // nothing, bwrap's words in each terminal. A container whose /proc is partly hidden is
-    // one: the kernel mounts no other /proc there.)
-    let as_account = if as_dedicated { format!("runuser -u '{}' -- ", sh_escape(target_user)) } else { String::new() };
     format!(
         r#"{path}ready=0
 tries=0
@@ -1442,11 +1560,6 @@ while [ "$tries" -lt {tries} ]; do
   sleep 0.25
 done
 if [ "$ready" = 1 ]; then
-  if command -v bwrap >/dev/null 2>&1 && ! box=$(cd / && {as_account}bwrap --unshare-user --unshare-pid --unshare-ipc --die-with-parent --dev-bind / / --proc /proc --dev /dev true 2>&1); then
-    echo "Agents can’t be given a sandbox of their own on this host: $box"
-    echo "Each agent runs in user, process and IPC namespaces of its own, with a /proc of its own. A container whose /proc is partly hidden (as Docker, Podman and LXC make one) can’t mount another: set Agent Armada up on a machine or a virtual machine, or in a container that allows it."
-    exit 1
-  fi
   printf '%s\n' "$said"
 else
   echo "olo-armadad did not answer in {DAEMON_ANSWER_SECS} seconds: $said"
@@ -1502,7 +1615,7 @@ pub fn render_step_script(action: &StepAction, is_local: bool, preview: bool) ->
                 cmds.push(format!("chown '{u}:{u}' \\\n  '/home/{u}/.ssh/authorized_keys' \\\n  && chmod 0600 '/home/{u}/.ssh/authorized_keys'"));
             }
             if *allow_sudo {
-                let sudoers = format!("# Olo Agent Armada host account (agents drop privileges with PR_SET_NO_NEW_PRIVS by default)\n{user} ALL=(ALL) NOPASSWD: ALL\n");
+                let sudoers = format!("# Olo Agent Armada host account: every agent runs as it, and may use sudo as it may\n{user} ALL=(ALL) NOPASSWD: ALL\n");
                 cmds.push("tmp=$(mktemp /var/tmp/olo-armada-sudoers.XXXXXX)".into());
                 if preview {
                     cmds.push(format!("printf '%s\\n' '{u} ALL=(ALL) NOPASSWD: ALL' > \"$tmp\""));
@@ -1582,15 +1695,6 @@ pub fn render_step_script(action: &StepAction, is_local: bool, preview: bool) ->
                 (false, true) => format!("set -e\n{}{give}", olo_host_setup::brush_install_script("Agent Armada")),
                 (false, false) => format!("set -e\ngrep -qxF '{BRUSH}' /etc/shells 2>/dev/null || echo '{BRUSH}' >> /etc/shells\n{give}"),
             }
-        }
-        StepAction::InstallSandbox { manager } => {
-            let install = match manager.as_str() {
-                "dnf" => "dnf -y install bubblewrap",
-                "apt-get" => "apt-get install -y bubblewrap \\\n  || { apt-get update && apt-get install -y bubblewrap; }",
-                "pacman" => "pacman -S --noconfirm --needed bubblewrap",
-                _ => "zypper --non-interactive install bubblewrap",
-            };
-            if preview { install.to_owned() } else { format!("set -eu\nexport DEBIAN_FRONTEND=noninteractive\n{install}\ncommand -v bwrap") }
         }
         StepAction::InstallScreenLibraries { manager } => {
             // (By each manager's own names for them. One a release doesn't have, or has
@@ -1803,6 +1907,10 @@ exit 1"#,
                 await_daemon_script(target_user, *as_dedicated)
             }
         }
+        StepAction::CleanTempByAge { target_user, as_dedicated, days } => {
+            let oa = format!("'{INSTALL_CLI_PATH}' temp clean --days {days}");
+            if *as_dedicated { format!("runuser -u '{}' -- {oa}", sh_escape(target_user)) } else { oa }
+        }
     }
 }
 
@@ -1829,14 +1937,21 @@ fn run_step(runner: &Runner, probe: &HostProbe, action: &StepAction, sudo_pw: Op
                 | StepAction::InstallBinaryFromRelease { .. }
                 | StepAction::InstallDedicatedService { .. }
                 | StepAction::EnableUserLinger { .. }
-                | StepAction::InstallSandbox { .. }
                 | StepAction::InstallScreenLibraries { .. }
                 | StepAction::InstallShell { .. }
-        ) || matches!(action, StepAction::InstallQuicWrapper { needs_root: true, .. } | StepAction::VerifyDaemon { as_dedicated: true, .. } | StepAction::ReloadDaemon { as_dedicated: true, .. });
+        ) || matches!(
+            action,
+            StepAction::InstallQuicWrapper { needs_root: true, .. }
+                | StepAction::VerifyDaemon { as_dedicated: true, .. }
+                | StepAction::ReloadDaemon { as_dedicated: true, .. }
+                | StepAction::CleanTempByAge { as_dedicated: true, .. }
+        );
     let timeout = match action {
         // (Mesa and its renderer: some 150 MB, over whatever link the host has.)
         StepAction::InstallScreenLibraries { .. } => Duration::from_secs(900),
-        StepAction::InstallBinaryFromRelease { .. } | StepAction::InstallSandbox { .. } | StepAction::InstallShell { .. } => Duration::from_secs(180),
+        StepAction::InstallBinaryFromRelease { .. } | StepAction::InstallShell { .. } => Duration::from_secs(180),
+        // (The daemon cleans for up to a minute before it answers.)
+        StepAction::CleanTempByAge { .. } => Duration::from_secs(90),
         _ => Duration::from_secs(30),
     };
     let out = if needs_root { runner.exec_as_root(probe, &script, sudo_pw, timeout, &mut emit) } else { runner.exec(&script, None, timeout, &mut emit) }
@@ -1962,7 +2077,9 @@ impl DeprovisionProbe {
             armadad_installed_path: None,
             armadad_version: None,
             armadad_sha256: None,
-            bwrap_installed: true,
+            account_secrets: Vec::new(),
+            account_temp: None,
+            temp_clean_days: None,
             pkg_manager: None,
             screen_libs: true,
             brush_installed: true,
@@ -2562,7 +2679,9 @@ mod tests {
             armadad_installed_path: None,
             armadad_version: None,
             armadad_sha256: None,
-            bwrap_installed: true,
+            account_secrets: Vec::new(),
+            account_temp: None,
+            temp_clean_days: None,
             pkg_manager: Some("dnf".into()),
             screen_libs: true,
             brush_installed: true,
@@ -2638,6 +2757,44 @@ mod tests {
         let req = sample_req(SetupTarget::Local, SetupMode::LoginUser);
         let steps = plan_setup(&probe, &req).unwrap();
         assert!(steps.is_empty());
+    }
+
+    /// `~/tmp` is cleaned by age only once the plan a person reads has said what is in it (a
+    /// person's files, perhaps): a host whose daemon has no days chosen gets the step, its
+    /// line naming what is there; one whose days were chosen, or whose `~/tmp` can't be used,
+    /// gets none (Ben, 2026-12-08: "yes clean ~/tmp by age"; the lead: nothing a person kept
+    /// is removed unseen).
+    #[test]
+    fn tmp_is_cleaned_by_age_only_after_the_plan_says_what_is_there() {
+        let mut probe = sample_probe(true);
+        probe.armadad_installed_path = Some(INSTALL_BIN_PATH.into());
+        probe.oa_installed = true;
+        probe.linger_enabled = true;
+        probe.service_active = true;
+        probe.service_enabled = true;
+        probe.service_unbounded = true;
+        probe.service_start_limited = true;
+        probe.daemon_healthy = true;
+        let req = sample_req(SetupTarget::Local, SetupMode::LoginUser);
+        let said = |temp: &str, days: &str| {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+            let raw = format!("ACCOUNT_TEMP={}\nTEMP_CLEAN_DAYS={days}\n", temp.replace("NOW-41D", &(now - 41 * 86_400 - 60).to_string()));
+            let read = parse_probe_output(&raw, true, None);
+            let mut probe = probe.clone();
+            (probe.account_temp, probe.temp_clean_days) = (read.account_temp, read.temp_clean_days);
+            plan_setup(&probe, &req).unwrap().into_iter().map(|s| (s.id, s.detail, s.preview_cmd)).collect::<Vec<_>>()
+        };
+        let steps = said("folder\t3\tNOW-41D", "");
+        assert_eq!(steps.len(), 1, "{steps:?}");
+        let (id, line, cmd) = &steps[0];
+        assert_eq!(*id, "temp-clean");
+        assert!(line.contains("~/tmp holds 3 files now, the oldest last changed 41 days ago") && line.contains("unused for 30 days is removed, whoever\u{2019}s it is"), "{line}");
+        assert!(cmd.ends_with("temp clean --days 30"), "{cmd}");
+        assert!(said("missing", "")[0].1.contains("isn\u{2019}t there yet"));
+        assert!(said("folder\t3\tNOW-41D", "30").is_empty(), "days chosen: nothing planned");
+        assert!(said("folder\t3\tNOW-41D", "0").is_empty(), "everything kept, as chosen: nothing planned");
+        assert!(said("link", "").is_empty(), "a link is never cleaned through");
+        assert!(said("", "").is_empty(), "a home that couldn't be read: nothing planned");
     }
 
     #[test]
@@ -2879,8 +3036,8 @@ mod tests {
             PathBuf::from(format!("/var/tmp/olo-armada-vm-{name}"))
         }
 
-        /// A container of `image`; `own_proc`: one where a sandbox can mount a /proc of its
-        /// own (a container's /proc is partly hidden, and the kernel then mounts no other).
+        /// A container of `image`; `own_proc`: one whose /proc is whole (false: partly hidden,
+        /// as Docker and Podman make one by default, where the kernel mounts no other).
         fn start_container(image: Image, tag: &str, own_proc: bool) -> Self {
             let context = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/dev/armada-host");
             let (file, named) = match image {
@@ -3138,8 +3295,8 @@ mod tests {
         let (drawn, lacking) = host.sh("L=$(ldconfig -p); for l in libEGL_mesa.so.0 libwayland-server.so.0 libvulkan.so.1 libgbm.so.1 libinput.so.10 libseat.so.1 libpixman-1.so.0 libpipewire-0.3.so.0 libdisplay-info.so; do case \"$L\" in *\"$l\"*) ;; *) echo \"no $l\"; exit 1;; esac; done; ls /usr/lib64/libgallium* /usr/lib/*-linux-gnu/libgallium* 2>/dev/null | grep -q . || { echo \"no libgallium (Mesa's drawing)\"; exit 1; }");
         assert!(drawn, "setting up left the host without what a screen draws with: {lacking}");
 
-        // What the host is for: an agent starts on it (the image has no bubblewrap, which every
-        // agent's sandbox needs: setting up installed it).
+        // What the host is for: an agent starts on it (the image has no bubblewrap, which no
+        // agent needs).
         let (started, out) = host.oa("agent add scratch shell --cli command --cwd /home/olo-agent-armada --start");
         assert!(started, "no agent could be started on the host just set up:\n{out}");
 
@@ -3163,7 +3320,7 @@ mod tests {
 
     /// A host with an older C library than this computer's (Debian 12: what most servers
     /// are) is set up with the daemon the app carries, built static: the daemon answers,
-    /// an agent starts in its sandbox, and the account signs in to brush. This computer's
+    /// an agent starts there, and the account signs in to brush. This computer's
     /// own build of the daemon, which the app sent before, doesn't start there ("version
     /// `GLIBC_2.38' not found"): a host of the commonest kind could not be set up at all.
     #[test]
@@ -3323,7 +3480,7 @@ mod tests {
     /// keys are gone (Ben, 2026-12-06: the keys are each person's, and with none of
     /// theirs the request fails). One app reaches the host by QUIC (on a VM, where it
     /// can) and the others by SSH. And the terminal is one to work in: tmux and vi run
-    /// there, in its sandbox.
+    /// there.
     #[test]
     #[ignore = "live: a host set up over SSH (a container, or a VM with OLO_ARMADA_TEST_VM)"]
     fn ssh_and_git_in_a_terminal_sign_with_the_keys_of_whoever_typed_there_last() {
@@ -3458,10 +3615,11 @@ mod tests {
         assert!(ok, "{out}");
     }
 
-    /// What the vault and walls test runs in an agent's sandbox, a line each: NAME:what.
+    /// What the vault and identity test runs in an agent's run, a line each: NAME:what.
+    /// (Nothing in it writes to the account's own folders: with no sandbox, what an agent
+    /// writes there is the host's.)
     const PROBE: &str = r#"#!/bin/sh
 state="$HOME/.local/state/olo-armada"
-u=$(id -u)
 case "$1" in
 ssh)
   out=$(ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 git@127.0.0.1 2>&1 | grep -o 'signed-by-[a-z]*' | head -n 1)
@@ -3474,31 +3632,11 @@ adopt)
   oa tree adopt "$2" "$3" >/dev/null 2>&1 && echo "adopt:done" || echo "adopt:refused" ;;
 send)
   oa send "$2" "$3" "touch $HOME/probes/sent-into" >/dev/null 2>&1 && echo "send:delivered" || echo "send:refused" ;;
-job)
-  rm -f "$HOME/probes/job.txt"
-  oa job run "$2" peek --cwd "$HOME" -- sh -c 'if [ -r "$HOME/.local/state/olo-armada/vault.key" ]; then echo job:read; else echo job:hidden; fi > "$HOME/probes/job.txt"' >/dev/null 2>&1
-  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do [ -s "$HOME/probes/job.txt" ] && break; sleep 1; done
-  cat "$HOME/probes/job.txt" 2>/dev/null || echo "job:didnt-run" ;;
-walls)
-  # (Nothing of the daemon's, nor of another agent's: its own folder there, its jobs', is its,
-  # and its own run's sockets where the agents' root is there, an account that doesn't linger.)
-  if [ -z "$(ls -A "$state" 2>/dev/null | grep -vx -e agents -e run)" ] && [ "$(ls -A "$state/agents" 2>/dev/null | wc -l)" -le 1 ] \
-     && [ -z "$(ls -A "$state/run" 2>/dev/null | grep -vx -e e -e r)" ] && [ "$(ls -A "$state/run/e" 2>/dev/null | wc -l)" -le 1 ] && [ "$(ls -A "$state/run/r" 2>/dev/null | wc -l)" -le 1 ]; then echo "state:hidden"; else echo "state:seen"; fi
+checks)
+  # (The daemon's checks against mistakes, not walls: the people's socket refuses an agent's
+  # process, by whose it is, and an agent is who its socket says, whatever it claims.)
   if [ -S "$state/armadad.sock" ]; then echo "main-socket:seen"; else echo "main-socket:hidden"; fi
   OLO_ARMADA_SOCK="$state/armadad.sock" oa whoami >/dev/null 2>&1 && echo "main-socket-asked:answered" || echo "main-socket-asked:refused"
-  # (The runs' folder where the daemon keeps them, from the agent's own socket: a host with
-  # no /run/user for the account has the daemon's runtime folder elsewhere.)
-  echo "endpoints:$(ls "$(dirname "$(dirname "$OLO_ARMADA_SOCK")")" 2>/dev/null | wc -l)"
-  if [ -e "/run/user/$u/systemd" ] || [ -e "/run/user/$u/bus" ]; then echo "user-bus:seen"; else echo "user-bus:hidden"; fi
-  systemd-run --user --quiet true >/dev/null 2>&1 && echo "systemd-run:ran" || echo "systemd-run:refused"
-  echo "processes:$(ls -d /proc/[0-9]* | wc -l)"
-  echo "others-environ:$(grep -ls "$2" /proc/[0-9]*/environ 2>/dev/null | wc -l)"
-  { mkdir -p "$HOME/.config/systemd/user" && echo '[Service]' > "$HOME/.config/systemd/user/probe.service"; } 2>/dev/null && echo "user-unit:written" || echo "user-unit:refused"
-  { mkdir -p "$HOME/.local/bin" && printf '#!/bin/sh\necho planted\n' > "$HOME/.local/bin/olo-armadad"; } 2>/dev/null && echo "daemon-command:written" || echo "daemon-command:refused"
-  mv "$HOME/.local/bin" "$HOME/.local/bin-moved" 2>/dev/null && echo "bin-folder:moved" || echo "bin-folder:held"
-  mkdir -p "$HOME/.local/share/olo/planted" 2>/dev/null && echo "helper-folder:written" || echo "helper-folder:refused"
-  printf '\n' >> "$HOME/.bashrc" 2>/dev/null && echo "bashrc:written" || echo "bashrc:refused"
-  if [ -e "$HOME/.ssh/authorized_keys" ]; then echo "authorized-keys:seen"; else echo "authorized-keys:hidden"; fi
   echo "claimed:$(OLO_ARMADA_AGENT=helper OLO_ARMADA_SESSION=forged oa whoami --json 2>&1 | tr -d ' \n' | grep -o '"handle":"[^"]*"' | head -n 1)"
   setsid sh -c 'oa whoami --json > "$XDG_RUNTIME_DIR/detached.out" 2>&1' </dev/null >/dev/null 2>&1 &
   sleep 2
@@ -3509,13 +3647,15 @@ esac
     /// The Vault on a host where nobody is connected: every agent of the project signs with
     /// its SSH keys, a child as much as the lead, and a person's terminal too (its typist's
     /// keys first); none once the key is removed; and a key is used, never given (Ben,
-    /// 2026-12-08: "the vault is just what is shared with agents (any agent)"). And the walls each agent is behind: from its
-    /// sandbox nothing of the daemon's is reached (its state, its socket, its processes,
-    /// what the account's services or the app run outside every sandbox), nor another
-    /// agent's sockets or environment; and it is who its socket says, whatever it claims.
+    /// 2026-12-08: "the vault is just what is shared with agents (any agent)"). And the
+    /// daemon's checks, which are against mistakes, not walls (there is no sandbox: an agent
+    /// reads the daemon's state and socket as the account does): the people's socket refuses
+    /// an agent's process, a child can't take its tree over nor the lead type in a person's
+    /// terminal, and an agent is who its socket says, whatever it claims, from a process it
+    /// put in a session of its own too.
     #[test]
     #[ignore = "live: a host set up over SSH (a container, or a VM with OLO_ARMADA_TEST_VM)"]
-    fn every_agent_of_the_project_signs_with_its_vault_keys_and_reaches_nothing_else() {
+    fn every_agent_of_the_project_signs_with_its_vault_keys_and_asks_only_as_itself() {
         use olo_armada_proto::{Request, ResponseData, VaultFieldPayload};
         let host = TestHost::start("vault");
         let done = host.set_up().unwrap_or_else(|f| panic!("setting the host up failed:\n{}", said(&f)));
@@ -3606,51 +3746,32 @@ esac
         assert_eq!(run_in("helper", "ssh").trim(), "ssh:refused", "a child signed with a key removed from the Vault");
         assert_eq!(run_in("lead", "ssh").trim(), "ssh:refused", "the lead signed with a key removed from the Vault");
 
-        // The walls. (The child's session, read here from its environment: what the lead
-        // must not find in any process it sees.)
-        // (Read as the account, whose processes they are: a container's root, as `podman exec`
-        // runs it, has no CAP_SYS_PTRACE, and reads no other user's environment.)
-        let find = "for p in /proc/[0-9]*; do e=$(tr '\\0' '\\n' < $p/environ); case \"$e\" in *OLO_ARMADA_AGENT=helper*) printf '%s\\n' \"$e\" | sed -n 's/^OLO_ARMADA_SESSION=//p';; esac; done 2>/dev/null | head -n 1\n";
-        let (_, token) = host.sh_in("runuser -u olo-agent-armada -- sh", Some(find.as_bytes()));
-        let token = token.trim().to_owned();
-        assert!(!token.is_empty(), "the child has no session in its environment");
-        let walls = run_in("lead", &format!("walls {token}"));
-        let said = |name: &str| walls.lines().find_map(|l| l.strip_prefix(&format!("{name}:"))).unwrap_or("(not said)").to_owned();
+        // The daemon's checks. (The people's socket is there for the agent to see: it is the
+        // daemon's answer, by whose the asking process is, that keeps it out.)
+        let checks = run_in("lead", "checks");
+        let said = |name: &str| checks.lines().find_map(|l| l.strip_prefix(&format!("{name}:"))).unwrap_or("(not said)").to_owned();
         for (name, expected) in [
-            ("state", "hidden"),
-            ("main-socket", "hidden"),
+            ("main-socket", "seen"),
             ("main-socket-asked", "refused"),
-            ("endpoints", "1"),
-            ("user-bus", "hidden"),
-            ("systemd-run", "refused"),
-            ("others-environ", "0"),
-            ("user-unit", "refused"),
-            ("daemon-command", "refused"),
-            ("bin-folder", "held"),
-            ("helper-folder", "refused"),
-            ("bashrc", "refused"),
-            ("authorized-keys", "hidden"),
             ("claimed", "\"handle\":\"lead\""),
             ("detached", "\"handle\":\"lead\""),
         ] {
-            assert_eq!(said(name), expected, "{name}: an agent reached past its sandbox's walls:\n{walls}");
+            assert_eq!(said(name), expected, "{name}: the daemon took an agent for someone else:\n{checks}");
         }
-        let seen: usize = said("processes").parse().unwrap_or(usize::MAX);
-        assert!(seen < 20, "the lead sees {seen} processes: more than its sandbox's\n{walls}");
-        assert_eq!(run_in("lead", "job work").trim(), "job:hidden", "a job the lead asked for read the daemon's state");
         assert_eq!(run_in("helper", "adopt work helper").trim(), "adopt:refused", "a child took its tree over");
         assert_eq!(run_in("lead", "send work term-1").trim(), "send:refused", "the lead typed in a person's terminal");
-        let (planted, _) = host.sh("test -e /home/olo-agent-armada/probes/sent-into || grep -q planted /home/olo-agent-armada/.local/bin/olo-armadad 2>/dev/null || test -e /home/olo-agent-armada/.config/systemd/user/probe.service");
-        assert!(!planted, "something an agent planted is on the host outside its sandbox");
+        let (typed, _) = host.sh("test -e /home/olo-agent-armada/probes/sent-into");
+        assert!(!typed, "what the lead sent was typed in a person's terminal");
 
         // An agent's screen, reached as the app reaches it (the shared pane's source over the
         // app's opener, on a connection of the app's): through the daemon's relay into the
-        // agent's sandbox, where its helper runs. (A stand-in for Olo's helper, which says
-        // where it runs, and refuses a rename on its errors, as the helper refuses a command.)
+        // agent's run, where its helper runs with the agent's own screens' folder. (A stand-in
+        // for Olo's helper, which says whether it was given that folder, and refuses a rename
+        // on its errors, as the helper refuses a command.)
         // The pane refused an agent's screen's name (`NAME@RUN`) without asking, and the
         // relay lost how a command ended: a refused one read as done.
         let helper = format!(
-            "cd \"$HOME\" && f={file} && mkdir -p \"$(dirname \"$f\")\" && printf '%s\\n' '#!/bin/sh' 'if [ -e /home/olo-agent-armada/.local/state/olo-armada/armadad.sock ]; then s=seen; else s=hidden; fi' 'echo \"helper:$*:state-$s\"' 'if [ \"$2\" = rename ]; then echo \"refused:$*:state-$s\" >&2; exit 3; fi' 'if [ \"$2\" = follow ]; then echo \"{{\\\"t\\\":\\\"snapshot\\\",\\\"proto\\\":1,\\\"status\\\":{{}},\\\"screens\\\":[{{\\\"name\\\":\\\"shot\\\",\\\"title\\\":\\\"state-$s\\\",\\\"state\\\":\\\"running\\\",\\\"width\\\":1280,\\\"height\\\":800,\\\"scale\\\":1.0,\\\"last_used\\\":1700000000123,\\\"actions\\\":7}}]}}\"; cat >/dev/null; fi' > \"$f\" && chmod 0755 \"$f\"",
+            "cd \"$HOME\" && f={file} && mkdir -p \"$(dirname \"$f\")\" && printf '%s\\n' '#!/bin/sh' 'case \"$OLO_SCREENS_STATE\" in */xdg-state/olo/screens) s=own;; *) s=none;; esac' 'echo \"helper:$*:state-$s\"' 'if [ \"$2\" = rename ]; then echo \"refused:$*:state-$s\" >&2; exit 3; fi' 'if [ \"$2\" = follow ]; then echo \"{{\\\"t\\\":\\\"snapshot\\\",\\\"proto\\\":1,\\\"status\\\":{{}},\\\"screens\\\":[{{\\\"name\\\":\\\"shot\\\",\\\"title\\\":\\\"state-$s\\\",\\\"state\\\":\\\"running\\\",\\\"width\\\":1280,\\\"height\\\":800,\\\"scale\\\":1.0,\\\"last_used\\\":1700000000123,\\\"actions\\\":7}}]}}\"; cat >/dev/null; fi' > \"$f\" && chmod 0755 \"$f\"",
             file = crate::screens_host::helper_file()
         );
         let (ok, out) = host.sh_in("runuser -u olo-agent-armada -- sh -s", Some(helper.as_bytes()));
@@ -3673,7 +3794,7 @@ esac
             let _ = said_tx.send(said);
         });
         let said = said_rx.recv_timeout(Duration::from_secs(30)).expect("the agent's screen's stream didn't end with its helper");
-        assert!(said.contains("helper:screen stream shot:state-hidden"), "the agent's screen wasn't reached in its sandbox through the relay:\n{said}");
+        assert!(said.contains("helper:screen stream shot:state-own"), "the agent's screen wasn't reached in its run through the relay:\n{said}");
         let info = olo_screen_pane::ScreenInfo {
             id: olo_screen_pane::ScreenId::host("test", "Test Host", screen.clone()),
             title: None,
@@ -3690,9 +3811,9 @@ esac
             capabilities: olo_screen_pane::PaneCapabilities::remote_default(),
         };
         let source = olo_screen_pane::StreamScreenSource::new(info, opener);
-        let refused = olo_screen_pane::ScreenSource::rename(&source, Some("Checked")).expect_err("a rename the helper refused in the agent's sandbox was taken as done");
-        assert!(refused.contains("refused:screen rename shot") && refused.contains("state-hidden"), "the helper's refusal wasn't said in its words: {refused}");
-        // And its screens followed in its sandbox, as the app follows them to know when each
+        let refused = olo_screen_pane::ScreenSource::rename(&source, Some("Checked")).expect_err("a rename the helper refused in the agent's run was taken as done");
+        assert!(refused.contains("refused:screen rename shot") && refused.contains("state-own"), "the helper's refusal wasn't said in its words: {refused}");
+        // And its screens followed in its run, as the app follows them to know when each
         // was last used (a Stop that doesn't say so is refused as stale): they had no
         // telling, and every Stop of an agent's screen from the app was refused.
         let following = crate::screens_host::Following::default();
@@ -3701,10 +3822,10 @@ esac
             told = Some(event);
             false
         });
-        let Some(olo_rex_link::screen_wire::FollowEvent::Snapshot { screens, .. }) = told else { panic!("the agent's screens weren't told of in its sandbox: {told:?}") };
+        let Some(olo_rex_link::screen_wire::FollowEvent::Snapshot { screens, .. }) = told else { panic!("the agent's screens weren't told of in its run: {told:?}") };
         assert!(
-            screens.iter().any(|s| s.name == "shot" && s.last_used == Some(1_700_000_000_123) && s.actions == Some(7) && s.title.as_deref() == Some("state-hidden")),
-            "the agent's screens weren't told of from its sandbox: {screens:?}"
+            screens.iter().any(|s| s.name == "shot" && s.last_used == Some(1_700_000_000_123) && s.actions == Some(7) && s.title.as_deref() == Some("state-own")),
+            "the agent's screens weren't told of from its run: {screens:?}"
         );
         // And an agent started again has its screens told again, by its new run: the app
         // kept their old run's names, and Start Screen was refused, "that agent isn't
@@ -3776,9 +3897,7 @@ esac
     /// linger (a host set up by hand, or its linger turned off since): logind removes the
     /// account's `/run/user/UID` as its last session ends, and the daemon, started while one
     /// was open, had every agent's SSH agent and socket there (a terminal's ssh: "Error
-    /// connecting to agent: No such file or directory"). And that folder, made again as the
-    /// account is signed in to, is out of an agent's reach: its systemd runs what it's asked
-    /// outside every sandbox.
+    /// connecting to agent: No such file or directory")
     #[test]
     #[ignore = "live: a Fedora host in a container (podman), or a VM where OLO_ARMADA_TEST_VM names one, set up over SSH"]
     fn agents_sockets_outlive_the_accounts_sessions_where_it_doesnt_linger() {
@@ -3844,8 +3963,8 @@ esac
         }
         assert!(!keys.is_empty(), "term-1 didn't start with an SSH agent");
 
-        // The account's last session ends; term-1, still running, asked from inside its
-        // sandbox, reaches its SSH agent and the daemon still.
+        // The account's last session ends; term-1, still running, reaches its SSH agent and
+        // the daemon still.
         let (ok, out) = host.sh("loginctl terminate-user olo-agent-armada");
         assert!(ok, "{out}");
         assert!(waited(&format!("! test -e {login}")), "the account's login folder wasn't removed as its last session ended");
@@ -3854,34 +3973,25 @@ esac
         assert!(waited("test -s /home/olo-agent-armada/sockets-probe"), "term-1 didn't answer:\n{}", host.oa("read work term-1 --lines 20 --raw").1);
         let (_, asked) = host.sh("cat /home/olo-agent-armada/sockets-probe");
         assert_eq!(asked.trim(), "keys=1 daemon=0", "term-1's sockets ({keys}) went with the account's login folder (keys=2: no SSH agent; keys=1: one with no keys; daemon≠0: no daemon)");
-
-        // Signed in to again: its login folder, made after the sandbox started, unseen there.
-        let (ok, out) = host.sh(session);
-        assert!(ok, "{out}");
-        assert!(waited(&signed_in), "the account wasn't signed in to again, its login folder made");
-        let (sent, said) = host.oa("send work term-1 'if test -e /run/user/$(id -u)/systemd; then echo seen; else echo hidden; fi > linger-probe'");
-        assert!(sent, "nothing could be typed in term-1: {said}");
-        assert!(waited("test -s /home/olo-agent-armada/linger-probe"), "term-1 didn't answer:\n{}", host.oa("read work term-1 --lines 20 --raw").1);
-        let (_, seen) = host.sh("cat /home/olo-agent-armada/linger-probe");
-        assert_eq!(seen.trim(), "hidden", "an agent reached the account's login folder, made after its sandbox started");
     }
 
-    /// A host where agents can't be given a sandbox of their own (a container whose /proc
-    /// is partly hidden, as Docker and Podman make one: the kernel mounts no other /proc
-    /// there) is refused at setting up, in words saying why and what to do: it was set up,
-    /// and every terminal then showed bwrap's "Can't mount proc on /proc".
+    /// A host in a container whose /proc is partly hidden (as Docker and Podman make one by
+    /// default) is set up, and an agent starts there: agents need nothing of the kernel's
+    /// beyond a terminal (it was refused while they ran in sandboxes, which mounted a /proc
+    /// of their own).
     #[test]
     #[ignore = "live: a Fedora host in a container (podman), set up over SSH"]
-    fn a_host_that_cant_give_agents_a_sandbox_is_refused_in_words() {
+    fn a_host_in_a_confined_container_is_set_up_and_runs_agents() {
         let host = TestHost::start_container(Image::Fedora, "confined", false);
-        let failure = host.set_up().expect_err("a host that can't sandbox agents was set up");
-        assert!(failure.output.contains("can’t be given a sandbox of their own") && failure.output.contains("virtual machine"), "the refusal doesn't say why:\n{}", said(&failure));
+        host.set_up().unwrap_or_else(|f| panic!("a host in a confined container wasn't set up:\n{}", said(&f)));
+        let (started, out) = host.oa("agent add scratch shell --cli command --cwd /home/olo-agent-armada --start");
+        assert!(started, "no agent could be started in a confined container:\n{out}");
     }
 
-    /// A host on the last release (2026.12.05.5: agents in sandboxes of the account's own
-    /// user namespace, which could reach the daemon as a person; the person's keys by a
-    /// link in the home) updated to this build: what ran in the old sandboxes is ended,
-    /// the agents are kept and start again in sandboxes of their own, and the link and the
+    /// A host on the release 2026.12.05.5 (agents in sandboxes of the account's own user
+    /// namespace, which could reach the daemon as a person; the person's keys by a link in
+    /// the home) updated to this build: what ran in the old sandboxes is ended, the agents
+    /// are kept and start again under an init of this build's (no sandbox), and the link and the
     /// ssh configuration that named it are gone, the person's own kept. The released
     /// daemon is the one `OLO_ARMADA_RELEASED_DAEMON` names (that release's static build).
     #[test]
@@ -3914,17 +4024,18 @@ esac
         assert!(ok || out.contains("already"), "the agent wasn't kept to start again:\n{out}");
         let new = shell_pid(&host).expect("the shell runs again");
         assert_ne!(new, old);
-        host.oa("send scratch shell 'echo again-$((40+2)):$(ls -d /proc/[0-9]* | wc -l)'");
+        host.oa("send scratch shell 'echo again-$((40+2))'");
         let deadline = std::time::Instant::now() + Duration::from_secs(20);
         let screen = loop {
             let (_, screen) = host.oa("read scratch shell --lines 40 --raw");
-            if screen.contains("again-42:") || std::time::Instant::now() > deadline {
+            if screen.contains("again-42") || std::time::Instant::now() > deadline {
                 break screen;
             }
             std::thread::sleep(Duration::from_millis(250));
         };
-        let seen: usize = screen.split("again-42:").nth(1).and_then(|rest| rest.split_whitespace().next()).and_then(|n| n.parse().ok()).unwrap_or(usize::MAX);
-        assert!(seen < 20, "the shell started again isn't in a sandbox of its own (it sees {seen} processes):\n{screen}");
+        assert!(screen.contains("again-42"), "the shell started again doesn't answer:\n{screen}");
+        let (_, under) = host.sh(&format!("tr '\\0' _ < /proc/{new}/cmdline"));
+        assert!(under.contains("_agent-init_"), "the shell started again isn't under this build's init: {under:?}");
         let (_, left) = host.sh("cd /home/olo-agent-armada && ls -d .local/state/olo-armada-keys .ssh/olo-armada-keys.conf 2>/dev/null; cat .ssh/config");
         assert!(!left.contains("olo-armada-keys") && left.contains("Host example"), "the release's keys link is left, or the person's ssh configuration went with it:\n{left}");
     }

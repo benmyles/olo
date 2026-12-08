@@ -9997,6 +9997,9 @@ Programs Using the {}
 Programs on that host can then use them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 之后该主机上的程序即可使用这些密钥，直到 Passwords 锁定或最后一次使用后 10 分钟。密钥本身仍留在本机。
 
+Programs on that host, its agents included, can then use your keys until Passwords locks, or for 10 minutes after their last use. The keys themselves stay on this computer.
+之后，该主机上的程序（包括其代理）可以使用你的密钥，直到 Passwords 锁定或最后一次使用后 10 分钟。密钥本身留在这台电脑上。
+
 Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
 “{}”上的程序可按权限设置（偏好设置 ▸ Olo Rex Client）通过 Olo Rex Client 使用本机功能。
 

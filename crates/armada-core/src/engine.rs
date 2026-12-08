@@ -63,6 +63,9 @@ pub struct ArmadaEngine {
     pub keys: crate::keys::KeysRegistry,
     /// The room the files under way have taken ([`files`]).
     pub(crate) files: files::Files,
+    /// The account's temporary folder, `~/tmp`: every program the daemon starts has it as its
+    /// `TMPDIR`, an agent a folder of its own in it.
+    pub temp: crate::temp::AccountTemp,
     pub state_dir: PathBuf,
     pub socket_path: PathBuf,
     pub home_dir: PathBuf,
@@ -545,22 +548,41 @@ impl Drop for ArmadaEngine {
 
 impl ArmadaEngine {
     /// The daemon's engine; its agents' root `handed_root` where the build before handed it
-    /// over (as its plan vouches), else found ([`crate::screens::agents_root`]).
-    pub fn open(state_dir: PathBuf, socket_path: PathBuf, home_dir: PathBuf, user_name: String, handed_root: Option<&std::path::Path>) -> Result<Arc<Self>, crate::db::DbError> {
+    /// over (as its plan vouches), else found ([`crate::screens::agents_root`]); its
+    /// temporary folder `temp`, as the daemon found it before anything ran.
+    pub fn open(
+        state_dir: PathBuf,
+        socket_path: PathBuf,
+        home_dir: PathBuf,
+        user_name: String,
+        handed_root: Option<&std::path::Path>,
+        temp: crate::temp::AccountTemp,
+    ) -> Result<Arc<Self>, crate::db::DbError> {
         let agents = crate::screens::agents_root(&state_dir, handed_root);
-        Self::open_with(state_dir, socket_path, home_dir, user_name, crate::screens::runtime_dir(), agents)
+        let runtime = crate::screens::runtime_dir(&state_dir);
+        Self::open_with(state_dir, socket_path, home_dir, user_name, runtime, agents, temp)
     }
 
     /// [`Self::open`], its screens and agents' sockets in runtime folder `runtime` (a test's
     /// own).
     pub fn open_in(state_dir: PathBuf, socket_path: PathBuf, home_dir: PathBuf, user_name: String, runtime: PathBuf) -> Result<Arc<Self>, crate::db::DbError> {
         let agents = runtime.join("olo-armada");
-        Self::open_with(state_dir, socket_path, home_dir, user_name, runtime, agents)
+        // (In the test's own home: never the account's `~/tmp`.)
+        let temp = crate::temp::AccountTemp::find(&home_dir, &state_dir, None);
+        Self::open_with(state_dir, socket_path, home_dir, user_name, runtime, agents, temp)
     }
 
     /// The account's screens in runtime folder `runtime`, its agents' sockets and runtime
     /// folders in `agents` ([`crate::screens::agents_root`]).
-    fn open_with(state_dir: PathBuf, socket_path: PathBuf, home_dir: PathBuf, user_name: String, runtime: PathBuf, agents: PathBuf) -> Result<Arc<Self>, crate::db::DbError> {
+    fn open_with(
+        state_dir: PathBuf,
+        socket_path: PathBuf,
+        home_dir: PathBuf,
+        user_name: String,
+        runtime: PathBuf,
+        agents: PathBuf,
+        temp: crate::temp::AccountTemp,
+    ) -> Result<Arc<Self>, crate::db::DbError> {
         std::fs::create_dir_all(&state_dir)?;
         let db = Arc::new(Db::open(state_dir.join("armada.db"))?);
         let push_subs = Arc::new(Mutex::new(Vec::new()));
@@ -581,6 +603,7 @@ impl ArmadaEngine {
             endpoints,
             keys: crate::keys::KeysRegistry::default(),
             files: files::Files::default(),
+            temp,
             state_dir,
             socket_path,
             home_dir,
@@ -829,9 +852,12 @@ impl ArmadaEngine {
                             }
                             let code = sess.exit_code().unwrap_or(-1);
                             eng.run_ended(&sess.tree_id, &sess.handle);
-                            // (Its sandbox has ended: so have its sockets, its run's alone. A turn's
+                            // (Its run has ended: so have its sockets, its run's alone. A turn's
                             // end held for its words goes with it: its exit is told with them.)
                             eng.endpoints.retire_run(&sess.tree_id, &sess.handle, sess.run);
+                            // (What is old in the temporary folder, looked for as agents end, at
+                            // most once an hour.)
+                            eng.clean_temp_if_due();
                             held_turn_end.remove(&key);
                             if !matches!(stored.state, AgentState::Exited { .. } | AgentState::Stopped | AgentState::Done) {
                                 // (A person's terminal's screen is theirs: its last lines went
@@ -841,6 +867,13 @@ impl ArmadaEngine {
                                     let tp = stored.lineage.transcript_path.as_deref().map(std::path::Path::new);
                                     if let Some(msg) = extract_last_assistant_message(tp, &screen_tail) {
                                         stored.last_message = Some(msg);
+                                    }
+                                    // (A harness too old for the auto mode it was started in ends
+                                    // at once, naming an option: said in words a person acts on.)
+                                    if sess.lived().is_some_and(|ran| ran < Duration::from_secs(10))
+                                        && let Some(said) = crate::harness::too_old_for_auto(stored.manifest.cli, &screen_tail)
+                                    {
+                                        stored.last_message = Some(said);
                                     }
                                 }
                                 stored.state = if stored.manifest.auto_close_on_done && code == 0 { AgentState::Done } else { AgentState::Exited { code } };
@@ -865,8 +898,8 @@ impl ArmadaEngine {
                                 // it. Every terminal ever opened stayed in its tree,
                                 // "exited", with no way in the app to take it out. But one
                                 // whose shell failed as it started is kept, its screen
-                                // saying why: it vanished without a word when its sandbox
-                                // couldn't be made. Its screen gone before it is told, the
+                                // saying why: it vanished without a word when its shell
+                                // couldn't be started. Its screen gone before it is told, the
                                 // apps know which it is: one with none is gone.)
                                 // (How long it ran is the terminal's own, measured as it ended.)
                                 let failed_at_once = code != 0 && sess.lived().is_some_and(|ran| ran < Duration::from_secs(5));
@@ -1775,7 +1808,7 @@ impl ArmadaEngine {
     /// The agent asking, by the socket its request came in on, or none for a person. Asked
     /// again of who it is, as `handle` asked it first: an agent whose run has ended since, or
     /// whose record has gone, is refused here too. (A failed lookup was "none", a person's:
-    /// a job of its ran outside every sandbox, and a vault read had every field.)
+    /// a job of its ran as a person's, and a vault read had every field.)
     fn resolve_caller_agent(&self, caller: &CallerContext) -> Result<Option<StoredAgent>, (String, String)> {
         match self.who(caller)? {
             access::Who::Agent(agent) => Ok(Some(*agent)),
@@ -1901,6 +1934,22 @@ impl ArmadaEngine {
         }
     }
 
+    /// The host's upkeep a person asks for: `~/tmp`'s use and its cleaning, and the folder
+    /// limits no longer kept. (Apart from [`Self::dispatch`], whose frame each arm adds to.)
+    fn upkeep(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
+        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        match req {
+            Request::TempUsage => Ok(ResponseData::Temp(self.temp_info(None))),
+            Request::TempClean { days } => self.temp_clean_asked(caller, days).map_err(dbe),
+            Request::PathLimitsRemove => {
+                let named = self.remove_path_limits().map_err(dbe)?;
+                let _ = self.db.record_audit(caller.user.as_ref(), "path_limits_remove", "daemon", serde_json::json!({ "named": named }));
+                Ok(ResponseData::PathLimitsRemoved { named })
+            }
+            _ => Err(("invalid_request".into(), "not a request of the host's upkeep".into())),
+        }
+    }
+
     fn dispatch(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
         let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
         self.refuse_agent_road(caller, &req)?;
@@ -1964,9 +2013,13 @@ impl ArmadaEngine {
                 if matches!(caller.principal, olo_armada_proto::Principal::Operator) {
                     status.path_limits_unkept = self.path_limits_unkept();
                     status.old_ssh_folders = self.old_ssh_folders();
+                    status.account_secrets = self.account_secrets();
+                    status.old_sandboxes = self.old_sandboxes();
                 }
                 Ok(ResponseData::DaemonStatus(status))
             }
+
+            req @ (Request::TempUsage | Request::TempClean { .. } | Request::PathLimitsRemove) => self.upkeep(caller, req),
 
             Request::DaemonHold { until_epoch_ms, reason } => {
                 self.require_lead_or_operator(None, caller, "daemon_hold")?;
@@ -2238,8 +2291,8 @@ impl ArmadaEngine {
                     tree.owner_role_handle = is_lead.then(|| manifest.handle.clone());
                     self.db.upsert_tree(&tree).map_err(dbe)?;
                 }
-                // (A brief named by a person is read now, as theirs: the daemon never reads a
-                // file for an agent later, outside its sandbox.)
+                // (A brief named by a person is read now, as theirs: the daemon reads no file an
+                // agent names; an agent reads its own.)
                 let person = matches!(caller.principal, olo_armada_proto::Principal::Operator);
                 if person
                     && manifest.brief_text.is_none()
@@ -2352,11 +2405,12 @@ impl ArmadaEngine {
                 self.endpoints.retire(&tree_id, &handle);
                 let agent_id = files::agent_id_of(self, &tree_id, &handle);
                 self.db.prune_agent(&tree_id, &handle).map_err(dbe)?;
-                // (The files a person put for it go with it, and the `~/.ssh` of its own an
-                // older build gave it.)
+                // (The files a person put for it go with it, the `~/.ssh` of its own an older
+                // build gave it, and its temporary folder.)
                 if let Some(agent_id) = agent_id {
                     files::forget_agent(self, &agent_id);
                     self.forget_old_ssh_folder(&agent_id);
+                    self.temp.forget_agent(&agent_id);
                 }
                 let _ = self.db.record_audit(caller.user.as_ref(), "agent_prune", &format!("{tree_id}/{handle}"), serde_json::Value::Null);
                 Ok(ResponseData::Ok)
@@ -2749,7 +2803,7 @@ impl ArmadaEngine {
             Request::SlotList => Ok(ResponseData::Slots(self.jobs.list_slots())),
 
             Request::SlotAcquire { name, holder, timeout_secs } => {
-                self.jobs.acquire_external_slot(&name, &holder, timeout_secs).map_err(|e| ("slot_timeout".into(), e))?;
+                self.jobs.acquire_external_slot(&name, &holder, timeout_secs, caller.asker.as_ref().map(|a| a.0.clone())).map_err(|e| ("slot_timeout".into(), e))?;
                 Ok(ResponseData::SlotHeld { name, holder })
             }
 
@@ -3609,7 +3663,7 @@ impl ArmadaEngine {
     }
 
     /// Agent Screens' requests (`dispatch`'s, kept out of its frame): an agent's screens run
-    /// in its sandbox, the account's outside every one.
+    /// in its run, the account's in none.
     #[inline(never)]
     fn screen_request(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
         let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
@@ -3640,15 +3694,15 @@ impl ArmadaEngine {
                     Some(whose) => {
                         let ep = self.running_agent(&whose, caller)?;
                         let agent = self.db.get_agent_by_id(&ep.agent_id).map_err(dbe)?;
-                        let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), format!("`{}` runs with no sandbox to start a screen in", ep.handle)))?;
-                        let state_home = self.run_state_home(&ep);
-                        let running = self.screens.list_for(sup, &ep.run, &state_home, &ep.handle).iter().filter(|s| s.running).count() as u32;
+                        let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), format!("`{}`’s run has no helper for its screens (an older build started it, or its helper ended): start the agent again", ep.handle)))?;
+                        let screens_state = self.run_screens_state(&ep);
+                        let running = self.screens.list_for(sup, &ep.run, &screens_state, &ep.handle).iter().filter(|s| s.running).count() as u32;
                         if running >= agent.manifest.policy.max_screens {
                             return Err(("max_screens_exceeded".into(), format!("agent `{}` is limited to {} Agent Screen(s)", ep.handle, agent.manifest.policy.max_screens)));
                         }
                         let made = self.screens.create_for(sup, &ep.run, &name, width, height, initial_command).map_err(|e| ("screen_error".into(), e))?;
                         self.screens
-                            .list_for(sup, &ep.run, &state_home, &ep.handle)
+                            .list_for(sup, &ep.run, &screens_state, &ep.handle)
                             .into_iter()
                             .find(|s| s.screen_id.split('@').next() == Some(made.as_str()))
                             .ok_or_else(|| ("screen_error".to_owned(), format!("the screen `{made}` was started and isn’t listed")))?
@@ -3662,7 +3716,7 @@ impl ArmadaEngine {
                 let info = match screen_id.split_once('@') {
                     Some((name, _)) => {
                         let ep = self.screen_endpoint(&screen_id)?;
-                        let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), "the agent’s sandbox has ended".to_owned()))?;
+                        let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), format!("`{}`’s run has no helper for its screens (an older build started it, or its helper ended): start the agent again", ep.handle)))?;
                         self.screens.stop_for(sup, &ep.run, name).map_err(|e| ("screen_error".into(), e))?;
                         self.all_screens().into_iter().find(|s| s.screen_id == screen_id).unwrap_or_default()
                     }
@@ -3672,8 +3726,8 @@ impl ArmadaEngine {
                 Ok(ResponseData::Screen(info))
             }
 
-            // (A screen runs where it was started: an agent's in its sandbox, the account's
-            // outside every one. One of the account's given to an agent would let it out.)
+            // (A screen runs where it was started: an agent's in its run, the account's in none.
+            // One of the account's is no agent's to be given.)
             Request::ScreenAssign { screen_id, agent_handle } => {
                 if agent_handle.is_some() || screen_id.contains('@') {
                     return Err(("screen_error".into(), "A screen is its agent’s from when it starts: start a screen for the agent instead.".into()));
@@ -4052,14 +4106,16 @@ impl ArmadaEngine {
         }
         // (A person's terminal as it starts now: a shell a person opened, still one.)
         let personal = stored.lineage.opened_by_person && stored.manifest.cli == CliKind::Command && stored.manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE);
-        // (An agent's own state folder; a person's shell keeps the account's, as their
-        // other shells do.)
-        if let Some(state) = self.agent_state_home(&stored).filter(|_| !personal) {
-            env.insert("XDG_STATE_HOME".into(), state.to_string_lossy().into_owned());
+        // (An agent's screens' own folder; the rest of its state folder is the account's,
+        // and a person's shell's screens keep theirs where the account's do, as their other
+        // shells' do.)
+        if !personal {
+            self.give_screens_state(&stored, &mut env);
         }
+        self.give_temp(&stored, personal, &mut env);
         // (The folder of files a person puts for it, made as a run starts: one started by a
-        // build from before, in a sandbox that doesn't show the folder, is told from one that
-        // sees it by whether it is there (`files`).)
+        // build from before, whose sandbox didn't show the folder, is told from one that sees
+        // it by whether it is there (`files`).)
         let made = self.agent_dir(&stored.agent_id, files::AGENT_FILES);
         self.make_home_command();
         if let Err(why) = made {
@@ -4115,7 +4171,7 @@ impl ArmadaEngine {
         // Queue declared brief_text / brief_path as the first prompt once the harness reaches Idle!
         if resume_id.is_none() {
             // (A brief named by a file was read when a person named it: the daemon reads no
-            // file for an agent, outside its sandbox.)
+            // file an agent names.)
             let brief_opt = stored.manifest.brief_text.clone();
             if let Some(brief) = brief_opt.filter(|s| !s.trim().is_empty()) {
                 self.pending_briefs.lock().unwrap_or_else(|e| e.into_inner()).insert((tree_id.to_owned(), handle.to_owned()), brief);
@@ -4573,6 +4629,11 @@ impl ArmadaEngine {
             files: true,
             path_limits_unkept: Vec::new(),
             old_ssh_folders: Vec::new(),
+            account_secrets: Vec::new(),
+            old_sandboxes: Vec::new(),
+            temp_dir: Some(self.temp_shown()),
+            temp_refused: self.temp.refused().map(str::to_owned),
+            temp_clean_days: self.temp_clean_days(),
         }
     }
 
@@ -4776,8 +4837,8 @@ impl ArmadaEngine {
         }
     }
 
-    /// Every screen of the host: the account's own (outside every sandbox, nobody's), and
-    /// each running agent's (in its sandbox).
+    /// Every screen of the host: the account's own (in no agent's run, nobody's), and each
+    /// running agent's (in its run).
     fn all_screens(&self) -> Vec<olo_armada_proto::RemoteScreenInfo> {
         let mut out: Vec<_> = self
             .screens
@@ -4790,8 +4851,8 @@ impl ArmadaEngine {
             .collect();
         for ep in self.endpoints.all() {
             if let Some(sup) = &ep.supervisor {
-                let state_home = self.run_state_home(&ep);
-                out.extend(self.screens.list_for(sup, &ep.run, &state_home, &ep.handle).into_iter().map(|mut s| {
+                let screens_state = self.run_screens_state(&ep);
+                out.extend(self.screens.list_for(sup, &ep.run, &screens_state, &ep.handle).into_iter().map(|mut s| {
                     s.tree_id = Some(ep.tree_id.clone());
                     s
                 }));
@@ -4805,20 +4866,20 @@ impl ArmadaEngine {
     /// names in every window, where Start Screen was refused, "that agent isn't running",
     /// of an agent that was. A run's end is told by its folder going, which the screens'
     /// watch sees; a new folder it is given no word of.) Looked for in its own state
-    /// first: telling asks every sandbox, which an agent with no screens needn't cost.
+    /// first: telling asks every run's helper, which an agent with no screens needn't cost.
     fn run_screens_told(&self, agent_id: &str) {
-        let kept = self.agent_dir(agent_id, "xdg-state").ok().and_then(|state| std::fs::read_dir(state.join("olo/screens")).ok()).is_some_and(|mut d| d.next().is_some());
+        let kept = self.agent_dir(agent_id, runs::OWN_SCREENS).ok().and_then(|own| std::fs::read_dir(own).ok()).is_some_and(|mut d| d.next().is_some());
         if kept {
             self.screens_changed();
         }
     }
 
-    /// An agent's screens changed (one started or ended in its sandbox): the people told.
+    /// An agent's screens changed (one started or ended in its run): the people told.
     pub fn screens_changed(&self) {
         self.broadcast(ServerPush::ScreensUpdated(self.all_screens()));
     }
 
-    /// A person's connection given to Olo's helper in an agent's sandbox, for a command on
+    /// A person's connection given to Olo's helper in an agent's run, for a command on
     /// that agent's screens (`asked`: `RUN HELPER-ID ["stream","NAME"]`): answered `OK`,
     /// then the helper's (`once`: how the command ended, one line); or `ERR why`, and closed.
     pub fn screen_relay(&self, asked: &str, mut io: std::os::unix::net::UnixStream, once: bool) {
@@ -4829,7 +4890,7 @@ impl ArmadaEngine {
             let args: Vec<String> = serde_json::from_str(args).map_err(|e| format!("its arguments: {e}"))?;
             let ep = self.endpoints.of_run(run).ok_or("that agent isn’t running")?;
             if ep.supervisor.is_none() {
-                return Err("that agent runs with no sandbox for screens".to_owned());
+                return Err(format!("`{}`’s run has no helper for its screens (an older build started it, or its helper ended): start the agent again", ep.handle));
             }
             let (argv, env) = self.screens.helper_for(&ep.run, &self.home_dir, helper, &args)?;
             Ok((ep, argv, env))
@@ -4841,8 +4902,8 @@ impl ArmadaEngine {
                 return;
             }
         };
-        // (Said first: what the helper writes comes after it. Should the sandbox not start
-        // it after all, the connection just ends.)
+        // (Said first: what the helper writes comes after it. Should the run's helper not
+        // start it after all, the connection just ends.)
         if io.write_all(b"OK\n").is_err() {
             return;
         }
@@ -4876,13 +4937,13 @@ impl ArmadaEngine {
         self.endpoints.get(&tree, &handle).ok_or_else(|| ("not_found".to_owned(), format!("screen `{screen_id}` not found")))
     }
 
-    /// A secret typed into what has the keyboard on a screen (an agent's, in its sandbox);
+    /// A secret typed into what has the keyboard on a screen (an agent's, in its run);
     /// what it was typed into, in words.
     fn paste_into_screen(&self, screen_id: &str, secret: &str) -> Result<String, (String, String)> {
         match screen_id.split_once('@') {
             Some((name, _)) => {
                 let ep = self.screen_endpoint(screen_id)?;
-                let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), "the agent’s sandbox has ended".to_owned()))?;
+                let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), format!("`{}`’s run has no helper for its screens (an older build started it, or its helper ended): start the agent again", ep.handle)))?;
                 self.screens.paste_secret_for(sup, &ep.run, name, secret).map_err(|e| ("screen_error".to_owned(), e))?;
                 Ok(format!("the focused field of {name}"))
             }
@@ -4963,7 +5024,7 @@ fn list_dir(home: &std::path::Path, path: Option<&str>, show_hidden: bool, with_
 /// Whether `handle` can name an agent: one that reads as nothing else. "TREE/HANDLE" names an
 /// agent of another tree (a screen's agent), "NAME@RUN" a screen of a run, "HANDLE:…" a slot
 /// holder of the agent's: a handle holding one of those was read as another agent's (a screen
-/// started for one, its first command run in another's sandbox).
+/// started for one, its first command run in another's run).
 fn check_handle(handle: &str) -> Result<(), (String, String)> {
     if handle.is_empty() || handle.len() > 128 || handle.chars().any(|c| c == '/' || c == '@' || c == ':' || c.is_whitespace() || c.is_control()) {
         return Err(("invalid_handle".into(), format!("`{handle}` can’t name an agent: no “/”, “@”, “:” or spaces in a name")));
@@ -5451,7 +5512,7 @@ mod tests {
     }
 
     /// Once an agent's sockets are handed to the daemon's next build, nothing more is asked
-    /// of its sandbox's supervisor here: an ask begun after its copy was made left its answer
+    /// of its run's supervisor here: an ask begun after its copy was made left its answer
     /// on the channel, for the next build to take as the answer to its own first. The hand-
     /// over undone, the channel is this build's again.
     #[test]
@@ -5685,7 +5746,7 @@ mod tests {
 
     /// A request that comes in on a run of an agent's that has ended is refused: it is
     /// neither the agent's (taken as such while its record was kept) nor, asked again, a
-    /// person's (a failed second lookup was the operator's: a job outside every sandbox).
+    /// person's (a failed second lookup was the operator's: a job as a person's).
     #[test]
     fn a_request_of_a_run_that_has_ended_is_refused() {
         let (eng, dir) = test_engine();
@@ -5706,7 +5767,7 @@ mod tests {
     }
 
     /// A lead's screen is started for an agent of its own tree only: one named with another
-    /// tree ("OTHER/HANDLE") was started in that tree's agent's sandbox.
+    /// tree ("OTHER/HANDLE") was started in that tree's agent's run.
     #[test]
     fn a_lead_starts_screens_only_in_its_own_tree() {
         let (eng, dir) = test_engine();
@@ -5813,9 +5874,9 @@ mod tests {
     }
 
     /// A run handed over by a build that didn't say its run (its entry has no `run`:
-    /// v2026.12.05.5 and before) is its agent's: what it runs is answered on the agent's own socket. (Taken
-    /// for another run of the agent's, every agent was refused on its own after such an
-    /// update, its hooks with it.)
+    /// v2026.12.05.5 and before) is its agent's: what it runs is answered on the agent's own
+    /// socket. (Taken for another run of the agent's, every agent was refused on its own after
+    /// such an update, its hooks with it.)
     #[test]
     fn a_run_handed_over_by_a_build_that_didnt_say_its_run_is_its_agents() {
         let (eng, dir) = test_engine();
@@ -5996,9 +6057,9 @@ mod tests {
     /// Folders to keep an agent from or to (`path_acl`), kept by no build now that there is
     /// no sandbox, are refused in words wherever a manifest names them (a person's, an agent's,
     /// a tree's agents and kinds), never taken as kept. One stored by a build before is named
-    /// to a person by `oa status` till it is saved without them (and to no agent), and a kind
-    /// stored with them gives them to no agent made of it. And an older app's request that
-    /// still names `allow_sudo` is understood.
+    /// to a person by `oa status` till it is saved without them or a person takes them all out
+    /// (and to no agent), and a kind stored with them gives them to no agent made of it. And
+    /// an older app's request that still names `allow_sudo` is understood.
     #[test]
     fn folders_an_agent_is_kept_from_are_refused_and_those_stored_named() {
         let (eng, dir) = test_engine();
@@ -6045,8 +6106,23 @@ mod tests {
         assert!(eng.handle(RpcEnvelope { id: 7, caller: agent_caller(&eng, "website", "lead"), request: Request::AgentUpsert { manifest: child, start_now: false } }).ok);
         assert!(!eng.db.get_agent("website", "b-1").unwrap().manifest.policy.path_acl.names_any(), "a kind stored with folders to keep from gave them");
         old.policy.path_acl = Default::default();
-        assert!(eng.handle(RpcEnvelope { id: 8, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: old, start_now: false } }).ok);
+        assert!(eng.handle(RpcEnvelope { id: 8, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: old.clone(), start_now: false } }).ok);
         assert_eq!(named(CallerContext::operator()), ["website kind shut"]);
+
+        // Or taken out of all of them in one step, a person's: the kind is kept, without
+        // them, and the agent keeps the rest of its manifest (here its tag).
+        old.policy.path_acl = limits.clone();
+        old.tags = vec!["kept".into()];
+        eng.db.upsert_agent(&old).unwrap();
+        let removed = eng.handle(RpcEnvelope { id: 10, caller: agent_caller(&eng, "website", "lead"), request: Request::PathLimitsRemove });
+        assert!(!removed.ok, "an agent took the folder limits out");
+        let removed = eng.handle(RpcEnvelope { id: 11, caller: CallerContext::operator(), request: Request::PathLimitsRemove });
+        assert!(matches!(removed.data, Some(ResponseData::PathLimitsRemoved { ref named }) if named == &["website kind shut", "website/old"]), "{removed:?}");
+        assert!(named(CallerContext::operator()).is_empty(), "named after they were taken out");
+        let tree = eng.db.get_tree("website").unwrap();
+        assert!(tree.templates.iter().any(|t| t.name == "shut" && t.policy.as_ref().is_some_and(|p| !p.path_acl.names_any())), "{:?}", tree.templates);
+        assert_eq!(eng.db.get_agent("website", "old").unwrap().manifest.tags, ["kept"]);
+        assert!(eng.handle(RpcEnvelope { id: 12, caller: CallerContext::operator(), request: Request::TreeCreate { manifest: tree } }).ok, "the tree, exported, isn't taken back");
 
         let older_app = r#"{"id":9,"caller":{},"request":{"method":"agent_set_assist","params":{"tree_id":"website","handle":"old","keep_going":true,"allow_sudo":true}}}"#;
         let asked: RpcEnvelope = serde_json::from_str(older_app).expect("an older app's request wasn't understood");
@@ -6225,13 +6301,13 @@ mod tests {
     }
 
     /// A terminal whose shell fails as it starts stays in its tree, its screen saying why
-    /// (one whose sandbox couldn't be made vanished without a word: a terminal goes when its
-    /// shell ends); one whose shell ends well goes, as before.
+    /// (one whose shell couldn't be started vanished without a word: a terminal goes when
+    /// its shell ends); one whose shell ends well goes, as before.
     #[test]
     fn a_terminal_that_fails_as_it_starts_stays_to_say_why() {
         let (eng, dir) = test_engine();
         std::fs::create_dir_all(dir.join("home")).unwrap();
-        for (handle, script) in [("broken", "echo its sandbox could not be made; exit 1"), ("done", "exit 0")] {
+        for (handle, script) in [("broken", "echo its shell could not be started; exit 1"), ("done", "exit 0")] {
             let mut term = AgentManifest::minimal("terminals", handle, CliKind::Command, dir.join("home").to_str().unwrap());
             term.role = Some(olo_armada_proto::TERMINAL_ROLE.into());
             term.flags = vec!["/bin/sh".into(), "-c".into(), script.into()];
@@ -6250,7 +6326,7 @@ mod tests {
         }
         let read = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentRead { tree_id: "terminals".into(), handle: "broken".into(), lines: 10, raw: true } });
         let Some(ResponseData::ReadOutput { text, .. }) = read.data else { panic!("its screen wasn't read: {:?}", read.error) };
-        assert!(text.contains("its sandbox could not be made"), "its screen doesn't say why:\n{text}");
+        assert!(text.contains("its shell could not be started"), "its screen doesn't say why:\n{text}");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -6681,7 +6757,7 @@ mod tests {
 
     /// A folder of the host's is listed for the operator (its folders by name, hidden ones
     /// only when asked for, `~` the account's home), and never for an agent, which would
-    /// read through the daemon what its sandbox closes.
+    /// list folders through the daemon as a person (it lists its own).
     #[test]
     fn the_hosts_folders_are_listed_for_the_operator_and_not_for_an_agent() {
         let (eng, dir) = test_engine();
@@ -6839,7 +6915,7 @@ mod tests {
             })
             .ok
         );
-        // A screen of the account's (an agent's own starts in its sandbox: the live tests'),
+        // A screen of the account's (an agent's own starts in its run: the live tests'),
         // started by the host's `olo-screen`, under the name its files take.
         let scr_res = eng.handle(RpcEnvelope {
             id: 14,
@@ -8332,10 +8408,14 @@ exec cat"#;
         assert!(started.ok, "{:?}", started.error);
         let id = eng.db.get_agent("site", "b-1").unwrap().lineage.conversation_id.expect("named as it started");
         let transcript = dir.join("home/.claude/projects/-site").join(format!("{id}.jsonl"));
-        // (Its session's start is told where messages come from, and nothing else.)
+        // (Its session's start is told where messages come from, and its rules, there being
+        // no sandbox: one answer.)
         let told = hook(&eng, serde_json::json!({ "hook_event_name": "SessionStart", "session_id": id, "transcript_path": transcript })).expect("its session's start told nothing");
-        let words = serde_json::from_str::<serde_json::Value>(&told).unwrap()["hookSpecificOutput"]["additionalContext"].as_str().unwrap().to_owned();
+        let told: serde_json::Value = serde_json::from_str(&told).unwrap();
+        let words = told["hookSpecificOutput"]["additionalContext"].as_str().unwrap_or_default().to_owned();
+        assert!(told["hookSpecificOutput"]["hookEventName"] == "SessionStart", "{told}");
         assert!(words.starts_with("[Olo Agent Armada] You are the agent site/b-1 of a tree of Olo Agent Armada; your lead is the agent site/lead.") && words.contains("A message from a person, or from your lead, directs your work") && words.contains(deliver::FIXED_LINE), "{words}");
+        assert!(words.contains("no sandbox") && words.contains("pkill"), "{words}");
         let state = || eng.db.get_agent("site", "b-1").unwrap().state;
         let until = |what: &str, test: &dyn Fn(&AgentState) -> bool| {
             let end = Instant::now() + Duration::from_secs(15);

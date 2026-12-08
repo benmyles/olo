@@ -2,13 +2,12 @@
 //! is that agent's (the daemon knows who asks by which socket it came in on, never by
 //! anything in the request), and its SSH agent (`k.sock`). They are in a folder named for
 //! that run of the agent (`ROOT/e/ID`, the root as [`crate::screens::agents_root`] chooses
-//! it), shown read-only in the agent's sandbox (it can connect, not take their place)
-//! beside a writable runtime folder of its own (`ROOT/r/ID`). Nothing else of the root is
-//! in its sandbox, nor the daemon's own socket, which is the people's: whoever reaches that
-//! one is a person.
+//! it), beside a runtime folder of its own (`ROOT/r/ID`, its `XDG_RUNTIME_DIR`). With no
+//! sandbox, any process of the account can reach any of them, and the daemon's own socket,
+//! the people's: each answers only its own ([`Whose`]), a check against mistakes.
 //!
-//! With them, the channel to the sandbox's supervisor ([`Supervisor`]): what the daemon
-//! runs for the agent (its screens) runs there, inside its sandbox.
+//! With them, the channel to the run's supervisor ([`Supervisor`]), a process of the run's
+//! init: what the daemon runs for the agent (its screens) runs there, in its run.
 
 use std::collections::HashMap;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
@@ -64,7 +63,7 @@ pub fn make_private_dir(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The channel to a sandbox's supervisor, the daemon's end: one request at a time.
+/// The channel to a run's supervisor, the daemon's end: one request at a time.
 pub struct Supervisor {
     stream: Mutex<Option<(UnixStream, BufReader<UnixStream>)>>,
     next: AtomicU64,
@@ -74,20 +73,20 @@ pub struct Supervisor {
 }
 
 impl Supervisor {
-    /// The daemon's end of a sandbox's supervisor channel (the other is the sandbox's
+    /// The daemon's end of a run's supervisor channel (the other is the run's init's
     /// [`olo_armada_pty::init::SUPERVISE_FD`]).
     pub fn new(stream: UnixStream) -> Option<Self> {
         let reader = BufReader::new(stream.try_clone().ok()?);
         Some(Self { stream: Mutex::new(Some((stream, reader))), next: AtomicU64::new(1), frozen: AtomicBool::new(false) })
     }
 
-    /// Runs `argv` in the sandbox, with `env` added and `stdin` given; what it answered.
+    /// Runs `argv` in the run, with `env` added and `stdin` given; what it answered.
     pub fn run(&self, argv: &[String], env: &[(String, String)], stdin: Option<&str>, timeout: Duration) -> Result<SuperviseAnswer, String> {
         let ask = SuperviseAsk { id: 0, argv: argv.to_vec(), env: env.to_vec(), stdin: stdin.map(ToOwned::to_owned), timeout_ms: timeout.as_millis() as u64, attach: false, once: false };
         self.ask(ask, None, timeout + Duration::from_secs(5))
     }
 
-    /// Starts `argv` in the sandbox on the connection `io` (its input and output), where
+    /// Starts `argv` in the run on the connection `io` (its input and output), where
     /// it runs till that connection ends; or, `once`, runs it to its end (two minutes at
     /// most) and writes how it went on `io` as one [`SuperviseAnswer`] line.
     pub fn attach(&self, argv: &[String], env: &[(String, String)], io: &impl AsRawFd, once: bool) -> Result<(), String> {
@@ -111,7 +110,7 @@ impl Supervisor {
         if self.frozen.load(Ordering::SeqCst) {
             return Err("the daemon is being updated: ask again in a moment".into());
         }
-        let Some((stream, reader)) = guard.as_mut() else { return Err("the agent's sandbox has ended".into()) };
+        let Some((stream, reader)) = guard.as_mut() else { return Err("the agent's run has ended".into()) };
         ask.id = self.next.fetch_add(1, Ordering::Relaxed);
         let mut line = serde_json::to_vec(&ask).map_err(|e| e.to_string())?;
         line.push(b'\n');
@@ -130,7 +129,7 @@ impl Supervisor {
             _ => {
                 // (Out of step or gone: never used again.)
                 *guard = None;
-                Err("the agent's sandbox didn't answer".into())
+                Err("the helper in the agent's run didn't answer".into())
             }
         }
     }
@@ -211,7 +210,7 @@ pub struct Endpoint {
     next_connection: AtomicU64,
     open: AtomicUsize,
     pub supervisor: Option<Supervisor>,
-    /// The sandbox's end of the supervisor's channel, until the sandbox is started with it.
+    /// The run's end of the supervisor's channel, until the run is started with it.
     supervised: Mutex<Option<Arc<OwnedFd>>>,
     /// A copy of the daemon's end of the supervisor's channel, made from the live channel
     /// as a hand-over is readied and kept till it is made or undone. (A bare number of it
@@ -224,8 +223,8 @@ pub struct Endpoint {
 }
 
 impl Endpoint {
-    /// The sandbox's end of the supervisor's channel, for the sandbox being started (the
-    /// daemon keeps no copy: when the sandbox ends, its end of the channel says so).
+    /// The run's end of the supervisor's channel, for the run being started (the daemon
+    /// keeps no copy: when the run ends, its end of the channel says so).
     pub fn take_supervised(&self) -> Option<Arc<OwnedFd>> {
         self.supervised.lock().unwrap_or_else(|e| e.into_inner()).take()
     }
@@ -276,7 +275,7 @@ impl Endpoint {
     }
 
     /// What the daemon's next build needs to take these sockets up as they are (the agent's
-    /// sandbox has their folder bound in, and only that one): the listening descriptors and
+    /// programs know them by their paths): the listening descriptors and
     /// the supervisor's, kept open across the exec.
     pub fn handoff(&self) -> EndpointHandoff {
         let supervisor_fd = {
@@ -640,6 +639,18 @@ pub fn peer_of_mine(stream: &UnixStream) -> Option<i32> {
     mine.then_some(cred.pid)
 }
 
+/// The process at the other end of `stream`, as it connected (`SO_PEERPIDFD`, Linux 6.5),
+/// as a pidfd: it reads as ready once that process has ended. None where the kernel can't say.
+pub fn peer_pidfd(stream: &UnixStream) -> Option<olo_armada_proto::Asker> {
+    const SO_PEERPIDFD: libc::c_int = 77;
+    let mut fd: libc::c_int = -1;
+    let mut len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+    // SAFETY: SO_PEERPIDFD into an int of ours; the descriptor it makes is ours to close.
+    let r = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, SO_PEERPIDFD, (&raw mut fd).cast(), &mut len) };
+    // SAFETY: a descriptor the kernel just made for us, owned by nothing else.
+    (r == 0 && fd >= 0).then(|| olo_armada_proto::Asker(Arc::new(unsafe { OwnedFd::from_raw_fd(fd) })))
+}
+
 /// Whose a process asking on one of the daemon's sockets is: what the daemon started that
 /// it is below ([`olo_armada_pty::tree::below`]). A run's init is its child subreaper, so
 /// nothing a run starts leaves it, a program that forks twice and calls `setsid` included;
@@ -819,7 +830,7 @@ fn serve(engine: Weak<ArmadaEngine>, ep: Arc<Endpoint>) {
 }
 
 /// What a connection to the daemon's own socket says first to have a command of Olo's
-/// helper run on an agent's screens, in its sandbox, on that connection:
+/// helper run on an agent's screens, in its run, on that connection:
 /// `SCREEN RUN HELPER-ID ["stream","NAME"]`. Answered `OK` (the helper's own bytes follow)
 /// or `ERR why`.
 pub const SCREEN_HEADER: &str = "SCREEN";
@@ -860,7 +871,7 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
             }
             break;
         }
-        // (A person watching an agent's screen: the helper's command run in its sandbox, on
+        // (A person watching an agent's screen: the helper's command run in its run, on
         // this connection. Asked once, with nothing sent after it until it is answered.)
         let once = trimmed.strip_prefix(SCREEN_ONCE_HEADER).and_then(|rest| rest.strip_prefix(' '));
         if let Some(asked) = once.or_else(|| trimmed.strip_prefix(SCREEN_HEADER).and_then(|rest| rest.strip_prefix(' '))) {
@@ -887,7 +898,10 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
         let wire = olo_armada_proto::wire_of(trimmed);
         let reply = match serde_json::from_str::<RpcEnvelope>(trimmed) {
             Ok(mut env) => {
-                env.caller = CallerContext { principal: principal.clone(), hello_before: hello.held.clone(), wire: Some(wire), ..env.caller };
+                // (The process asking for a slot, known by its pidfd: its place given back
+                // once it has ended, whether it was waiting or holding.)
+                let asker = matches!(env.request, olo_armada_proto::Request::SlotAcquire { .. }).then(|| peer_pidfd(&out)).flatten();
+                env.caller = CallerContext { principal: principal.clone(), hello_before: hello.held.clone(), wire: Some(wire), asker, ..env.caller };
                 let said = match env.request {
                     olo_armada_proto::Request::Hello { ref user, .. } => Some(user.handle.clone()),
                     _ => None,

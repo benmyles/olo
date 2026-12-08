@@ -347,6 +347,11 @@ def start(name, args):
     env["DBUS_SESSION_BUS_ADDRESS"] = private_bus(d)
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("OLO_SOCKET", None)
+    # (Nor an agent's own screens' folder, which an agent's runs are given:
+    # a test desktop's screens keep theirs in its own state folder, or its
+    # home's.)
+    env.pop("OLO_SCREENS_STATE", None)
+    env.pop("OLO_SCREENS_STATE_FOR", None)
     # (What ended desktops left, forgotten first: the name this one takes
     # may be one of theirs.)
     tidy(quiet=True)
@@ -701,6 +706,9 @@ def run(name, cmd):
         assigns.append(f"HISTFILE={os.path.join(sdir(name), 'bash_history')}")
     env = dict(os.environ, **{k: v for k, v in e.items() if k not in ("pid", "sockets")}, RUST_LOG=os.environ.get("RUST_LOG", "warn"))
     env.setdefault("RUST_LIB_BACKTRACE", "1")
+    # (The session's own screens' folder, never an agent's: see `start`.)
+    env.pop("OLO_SCREENS_STATE", None)
+    env.pop("OLO_SCREENS_STATE_FOR", None)
     # Headless sessions are silent: point the sound server at a plain file
     # (connecting fails) rather than the user's real speakers.
     mute = os.path.join(sdir(name), "no-sound")

@@ -4,11 +4,12 @@
 //! displayed", "When a new session is started", …) with what it is about as JSON on the
 //! command's input. The daemon gives each Claude Code it starts five, in the one
 //! `--settings` it passes ([`claude_flags_with_hooks`]), never written to the account's
-//! own settings: each runs `olo-armadad hook claude` inside the agent's sandbox, which
+//! own settings: each runs `olo-armadad hook claude` in the agent's run, which
 //! sends the report on the agent's own socket ([`Request::AgentHook`]) and prints what the
 //! daemon answers. So the daemon knows a tool call waiting for leave, with its tool and
 //! its input exactly as they will run (the box on the screen shows a part of them), the
-//! conversation's id the moment it begins, and a turn's end; it tells the agent who typed a
+//! conversation's id the moment it begins, and a turn's end; it tells the agent its rules
+//! as each session starts ([`agent_rules`]: there is no sandbox), and who typed a
 //! prompt in its terminal (Ben, 2026-12-07: "anywhere/anytime a message is sent from the
 //! armada ux by a user it should tell you that context"); and Auto Approve allows the
 //! one call asked about the harness's own way, with no key pressed on a box read off the
@@ -64,6 +65,26 @@ pub const REPORT_FIELDS: &[&str] = &["hook_event_name", "session_id", "transcrip
 /// The most of a prompt `oa hook` sends (`UserPromptSubmit`): enough to know the typed
 /// road's fixed line.
 pub const PROMPT_MAX: usize = 256;
+/// What every agent is told as it starts (Claude Code's `SessionStart`; the skill and `oa`'s
+/// help say the same to every harness): its rules, there being no sandbox. `state`: the
+/// daemon's own folder.
+pub fn agent_rules(state: &std::path::Path) -> String {
+    format!(
+        "Rules for you, an agent Olo Agent Armada runs:\n\
+         - There is no sandbox: you run as the host's account and can do whatever it can.\n\
+         - You share that account with every other agent and with the daemon (olo-armadad): their files, processes and sign-ins are in your reach. Leave them alone.\n\
+         - Never end a process by its name (pkill, killall, kill $(pgrep …)): end only processes you started, by their PID. A name matches other agents' processes and the daemon's.\n\
+         - Keep to your own folder: your working directory and what your task names. Never another agent's folder, nor the daemon's ({}).\n\
+         - Your temporary folder is $TMPDIR, your own in the account's ~/tmp: put temporary files there, never in /tmp (memory) or /var/tmp (every account's). What is unused there for 30 days is removed.",
+        state.display()
+    )
+}
+/// What Claude Code's `SessionStart` is answered with: where its messages come from
+/// ([`super::deliver::session_words`]), then its rules ([`agent_rules`]), as one
+/// `additionalContext`. (Claude Code takes one, and keeps no more than 10,000 characters of it.)
+pub fn session_start_words(manifest: &olo_armada_proto::AgentManifest, state: &std::path::Path) -> String {
+    format!("{}\n\n{}", super::deliver::session_words(manifest), agent_rules(state))
+}
 /// How many of an agent's latest requests are kept to match its boxes with.
 const ASKS_KEPT: usize = 8;
 /// How long a request is kept to match a box with.
@@ -217,8 +238,8 @@ fn claude_hooks(hook_cmd: &str) -> Value {
     })
 }
 
-/// The command line a hook runs: the daemon's own program (which is `oa` too), as the
-/// sandbox sees it, quoted for a shell.
+/// The command line a hook runs: the daemon's own program (which is `oa` too), quoted for a
+/// shell.
 pub fn hook_command(exe: Option<&std::path::Path>, harness: CliKind) -> String {
     let program = exe.map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| "oa".into());
     format!("'{}' hook {}", program.replace('\'', r"'\''"), harness.as_str())
@@ -572,7 +593,10 @@ impl ArmadaEngine {
                     });
                     self.offer_waiter(&key.0, &key.1);
                 }
-                Some(json!({ "hookSpecificOutput": { "hookEventName": "SessionStart", "additionalContext": super::deliver::session_words(&me.manifest) } }).to_string())
+                // (One answer, joined: where its messages come from, then its rules, there
+                // being no sandbox. Both inside Claude Code's 10,000 characters: see
+                // `session_start_words`.)
+                Some(json!({ "hookSpecificOutput": { "hookEventName": "SessionStart", "additionalContext": session_start_words(&me.manifest, &self.state_dir) } }).to_string())
             }
             "PostToolUse" => self.tool_end_handed(me),
             "PermissionRequest" => self.hook_allows(me, &key, now, report),

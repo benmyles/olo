@@ -105,7 +105,7 @@ pub enum WizardMsg {
     ToggleEditIdentity,
     FieldChanged,
     Inspect,
-    InspectResult(u64, Result<(HostProbe, Vec<SetupStep>), SetupFailure>),
+    InspectResult(u64, Result<(Box<HostProbe>, Vec<SetupStep>), SetupFailure>),
     StartSetup,
     Progress(u64, SetupProgress),
     SetupResult(u64, Result<SetupSuccess, SetupFailure>),
@@ -237,7 +237,8 @@ impl HostSetupWizard {
 
         Self {
             host_id: None,
-            ssh_keys: true,
+            // (A host made now: off till the person turns it on in Edit Host.)
+            ssh_keys: crate::config::NEW_HOSTS_SSH_KEYS,
             stage: Stage::Configure,
             turn: 0,
             target_kind,
@@ -353,7 +354,7 @@ impl HostSetupWizard {
 
         let messenger = cx.messenger();
         let _ = std::thread::Builder::new().name("armada-host-inspect".into()).spawn(move || {
-            let res = inspect_host(&req, None);
+            let res = inspect_host(&req, None).map(|(probe, steps)| (Box::new(probe), steps));
             messenger.send(WizardMsg::InspectResult(turn, res));
         });
     }
@@ -467,7 +468,7 @@ impl HostSetupWizard {
                     .child(
                         div()
                             .pl(px(div_x + checkbox_hint_indent()))
-                            .child(StringView::new("Optional. Agents still drop privileges (PR_SET_NO_NEW_PRIVS) unless opted in per agent.").small(true).dim(true).wrap(true)),
+                            .child(StringView::new("Optional. Every agent runs as olo-agent-armada, so every agent could then use sudo without a password.").small(true).dim(true).wrap(true)),
                     );
             }
         } else {
@@ -548,7 +549,10 @@ impl HostSetupWizard {
             .gap(px(m::SPACING))
             .p(px(m::WINDOW_INSET))
             .child(StringView::new(if steps.is_empty() { format!("{label} Is Already Set Up") } else { format!("Set Up {label}") }).bold(true).size(style::PLAIN_SIZE + 2.0).wrap(true))
-            .child(StringView::new(probe.summary_line(Some(&host))).small(true).dim(true).wrap(true));
+            .child(StringView::new(probe.summary_line(Some(&host))).small(true).dim(true).wrap(true))
+            // (Said once, where a host is set up: what an agent there can do, and what of the
+            // account it can use.)
+            .child(StringView::new(probe.no_sandbox_line(self.last_request.as_ref().map_or(SetupMode::DedicatedUser, |r| r.mode))).small(true).wrap(true));
 
         if steps.is_empty() {
             col = col.child(
@@ -978,7 +982,7 @@ impl View for HostSetupWizard {
                     Ok((probe, steps)) => {
                         let needs_pw = probe.needs_sudo_password(&steps);
                         self.confirm_scroll.set_offset(cx, point(px(0.0), px(0.0)));
-                        self.stage = Stage::Confirm { probe: Box::new(probe), steps };
+                        self.stage = Stage::Confirm { probe, steps };
                         if needs_pw {
                             self.sudo_pw.focus(cx);
                         }

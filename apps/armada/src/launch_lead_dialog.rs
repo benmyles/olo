@@ -138,13 +138,20 @@ impl LaunchLeadDialog {
         }
     }
 
-    fn full_perm_flag_desc(cli: CliKind) -> &'static str {
-        match cli {
-            CliKind::Claude => "Launches with --dangerously-skip-permissions.",
-            CliKind::Codex => "Launches with --dangerously-bypass-approvals-and-sandbox.",
-            CliKind::Antigravity => "Launches with --dangerously-skip-permissions.",
-            CliKind::Pi => "Launches with --approve (trusts project tools without prompts).",
-            CliKind::Command => "Runs command directly.",
+    /// What the agent is started with: Full Permissions' flag (`full`), else its harness's auto
+    /// mode (`olo_armada_core`'s `harness::auto_mode`), whose flagged calls wait for a person
+    /// or its lead.
+    fn full_perm_flag_desc(cli: CliKind, full: bool) -> &'static str {
+        match (cli, full) {
+            (CliKind::Claude, true) => "Launches with --dangerously-skip-permissions.",
+            (CliKind::Codex, true) => "Launches with --dangerously-bypass-approvals-and-sandbox.",
+            (CliKind::Antigravity, true) => "Launches with --dangerously-skip-permissions.",
+            (CliKind::Pi, true) => "Launches with --approve (trusts project tools without prompts).",
+            (CliKind::Claude, false) => "Otherwise it starts in auto mode (--permission-mode auto): what Claude Code flags as risky waits for you.",
+            (CliKind::Codex, false) => "Otherwise it starts with --approve-for-me: Codex reviews what its sandbox would stop, and what it flags as risky waits for you.",
+            (CliKind::Antigravity, false) => "Otherwise it starts in auto mode (--mode auto): what Antigravity flags as risky waits for you.",
+            (CliKind::Pi, false) => "Otherwise Pi asks as it always does: it has no auto mode.",
+            (CliKind::Command, _) => "Runs command directly.",
         }
     }
 
@@ -300,9 +307,9 @@ impl View for LaunchLeadDialog {
         }
 
         let flag_note = if self.full_permissions {
-            StringView::new(Self::full_perm_flag_desc(cli)).size(style::SMALL_SIZE).color(style::c(olo_theme::readable(AMBER_WARN, p.panel_background, 4.5))).wrap(true)
+            StringView::new(Self::full_perm_flag_desc(cli, true)).size(style::SMALL_SIZE).color(style::c(olo_theme::readable(AMBER_WARN, p.panel_background, 4.5))).wrap(true)
         } else {
-            StringView::new(Self::full_perm_flag_desc(cli)).size(style::SMALL_SIZE).dim(true).wrap(true)
+            StringView::new(Self::full_perm_flag_desc(cli, false)).size(style::SMALL_SIZE).dim(true).wrap(true)
         };
 
         let perms_box = BBox::new("Permissions & Autonomous Assist")

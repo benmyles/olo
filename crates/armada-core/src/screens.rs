@@ -55,7 +55,11 @@ pub struct ScreenManager {
 /// what it starts would each have to guess: the daemon says it once, to `olo-screen`, so
 /// that a screen it starts for the account is the one the account's own `olo-screen` (over
 /// a person's ssh) lists and follows. (Its agents' sockets are elsewhere: [`agents_root`].)
-pub fn runtime_dir() -> PathBuf {
+///
+/// With neither (a daemon no login ever started), `/var/tmp/olo-runtime-UID` as before, where
+/// it is this account's alone; else, where another account made it first, its state folder's
+/// `runtime` (`state_dir`).
+pub fn runtime_dir(state_dir: &Path) -> PathBuf {
     use std::os::unix::fs::DirBuilderExt as _;
     if let Some(given) = std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()) {
         return PathBuf::from(given);
@@ -70,15 +74,20 @@ pub fn runtime_dir() -> PathBuf {
     if std::fs::symlink_metadata(&own).is_err() {
         let _ = std::fs::DirBuilder::new().mode(0o700).create(&own);
     }
-    own
+    if own_private_dir(&own, uid) {
+        return own;
+    }
+    let state = state_dir.join("runtime");
+    let _ = crate::endpoints::make_private_dir(&state);
+    state
 }
 
 /// The variable a daemon's next build is given its agents' root in ([`agents_root`]).
 pub const AGENTS_ROOT_ENV: &str = "OLO_ARMADA_AGENTS_ROOT";
 
 /// Where every agent's sockets and runtime folder are made (`…/e/RUN`, `…/r/RUN`): a folder
-/// that lasts as long as the daemon, that no other account can make first, and that every
-/// sandbox hides. Where the build before made them (`handed`, which only its hand-over plan
+/// that lasts as long as the daemon and that no other account can make first. Where the
+/// build before made them (`handed`, which only its hand-over plan
 /// vouches for), for a daemon's next build; else in the runtime folder the daemon was given,
 /// where that isn't a login's or within one; else in the account's
 /// login runtime folder where the account lingers (short: a socket's path has 107 bytes, and
@@ -138,7 +147,7 @@ fn listed_screen(s: &serde_json::Value) -> Option<RemoteScreenInfo> {
         pid: s["pid"].as_u64().map(|pid| pid as u32),
         created_at: s["started"].as_i64().map_or(0, |secs| secs.saturating_mul(1000)),
         runtime: None,
-        state_home: None,
+        screens_state: None,
         tree_id: None,
     })
 }
@@ -149,8 +158,8 @@ pub fn screen_name(asked: &str) -> String {
     name.trim_matches('-').to_owned()
 }
 
-/// A program to run and its environment, as the sandbox's init is asked to run it.
-pub type SandboxedRun = (Vec<String>, Vec<(String, String)>);
+/// A program to run and its environment, as a run's supervisor is asked to run it.
+pub type RunInRun = (Vec<String>, Vec<(String, String)>);
 
 impl ScreenManager {
     /// The host's screens, kept in runtime folder `runtime` (the account's: [`runtime_dir`]).
@@ -246,7 +255,7 @@ impl ScreenManager {
         screens
     }
 
-    /// `olo-screen` with `args`, run in an agent's sandbox by its supervisor, its screens
+    /// `olo-screen` with `args`, run in an agent's run by its supervisor, its screens
     /// kept in the agent's runtime folder `run`; given `stdin` on its input.
     fn run_for(&self, sup: &Supervisor, run: &Path, args: &[&str], stdin: Option<&str>) -> Result<String, String> {
         let program = self.program();
@@ -266,9 +275,9 @@ impl ScreenManager {
     }
 
     /// What runs Olo's helper for hosts (`olo-rex-link-ID-ARCH`, as the app put it under
-    /// the account, where no sandbox can change it) in an agent's sandbox, its screens
-    /// kept in the runtime folder `run`: `screen ARGS`, as the agent's own are there.
-    pub fn helper_for(&self, run: &Path, home: &Path, helper: &str, args: &[String]) -> Result<SandboxedRun, String> {
+    /// the account) in an agent's run, its screens kept in the runtime folder `run`:
+    /// `screen ARGS`, as the agent's own are there.
+    pub fn helper_for(&self, run: &Path, home: &Path, helper: &str, args: &[String]) -> Result<RunInRun, String> {
         if helper.is_empty() || helper.contains("..") || !helper.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)) {
             return Err("that isn't Olo's helper".into());
         }
@@ -285,9 +294,9 @@ impl ScreenManager {
         Ok((argv, vec![("XDG_RUNTIME_DIR".to_owned(), run.to_string_lossy().into_owned()), ("PATH".to_owned(), path)]))
     }
 
-    /// The screens of the agent `handle` whose sandbox's supervisor is `sup` and runtime
+    /// The screens of the agent `handle` whose run's supervisor is `sup` and runtime
     /// folder `run`, each named `NAME@RUN` (its name, and the run's folder).
-    pub fn list_for(&self, sup: &Supervisor, run: &Path, state_home: &Path, handle: &str) -> Vec<RemoteScreenInfo> {
+    pub fn list_for(&self, sup: &Supervisor, run: &Path, screens_state: &Path, handle: &str) -> Vec<RemoteScreenInfo> {
         let Some(run_name) = run.file_name().map(|n| n.to_string_lossy().into_owned()) else { return Vec::new() };
         let Ok(out) = self.run_for(sup, run, &["list"], None) else { return Vec::new() };
         let said: Vec<serde_json::Value> = serde_json::from_str(&out).unwrap_or_default();
@@ -297,13 +306,13 @@ impl ScreenManager {
                 info.screen_id = format!("{}@{run_name}", info.screen_id);
                 info.assigned_agent = Some(handle.to_owned());
                 info.runtime = Some(run.to_string_lossy().into_owned());
-                info.state_home = Some(state_home.to_string_lossy().into_owned());
+                info.screens_state = Some(screens_state.to_string_lossy().into_owned());
                 Some(info)
             })
             .collect()
     }
 
-    /// A screen started for an agent, in its sandbox, and a program run on it if one was
+    /// A screen started for an agent, in its run, and a program run on it if one was
     /// asked for. Its name as the agent knows it.
     pub fn create_for(&self, sup: &Supervisor, run: &Path, name: &str, width: u32, height: u32, initial_command: Option<Vec<String>>) -> Result<String, String> {
         let name = screen_name(name);
@@ -324,7 +333,7 @@ impl ScreenManager {
         self.run_for(sup, run, &["stop", name], None).map(|_| ())
     }
 
-    /// [`paste_secret`](Self::paste_secret), on an agent's screen, in its sandbox.
+    /// [`paste_secret`](Self::paste_secret), on an agent's screen, in its run.
     pub fn paste_secret_for(&self, sup: &Supervisor, run: &Path, name: &str, secret_value: &str) -> Result<(), String> {
         if secret_value.is_empty() {
             return Err("empty secret".into());
@@ -340,7 +349,7 @@ impl ScreenManager {
     }
 
     /// A screen of the account's started (or one that was stopped, started again), and a
-    /// program run on it if one was asked for. (An agent's starts in its sandbox:
+    /// program run on it if one was asked for. (An agent's starts in its run:
     /// [`Self::create_for`].)
     pub fn create(&self, name: String, width: u32, height: u32, initial_command: Option<Vec<String>>) -> Result<RemoteScreenInfo, String> {
         let name = screen_name(&name);

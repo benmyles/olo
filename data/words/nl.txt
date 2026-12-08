@@ -10027,6 +10027,9 @@ Programma’s die {} gebruiken
 Programs on that host can then use them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Programma’s op die host kunnen ze dan gebruiken, totdat Passwords vergrendelt of tot 10 minuten na het laatste gebruik. De sleutels zelf blijven hier.
 
+Programs on that host, its agents included, can then use your keys until Passwords locks, or for 10 minutes after their last use. The keys themselves stay on this computer.
+Programma’s op die host, de agents ervan inbegrepen, kunnen je sleutels dan gebruiken totdat Passwords vergrendelt of tot 10 minuten na het laatste gebruik. De sleutels zelf blijven op deze computer.
+
 Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
 Programma’s op ‘{}’ mogen deze computer via Olo Rex Client gebruiken volgens de ingestelde rechten (Voorkeuren ▸ Olo Rex Client).
 

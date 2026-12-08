@@ -741,7 +741,7 @@ fn owner_matches_gen(o: &DirectScreenOwner, g: ScreenGen) -> bool {
 /// inside a local Rex terminal pane (Astra #7–#12, #14, #24).
 fn record_direct_cli_owner(command: &str, rest: &[String], name: &str, expected_gen: Option<ScreenGen>) -> std::io::Result<()> {
     let rt_dir = screens::dir();
-    let state_root = history::dir(name).parent().map(std::path::Path::to_path_buf).unwrap_or_else(|| olo_xdg::state_dir().join("screens"));
+    let state_root = history::dir(name).parent().map(std::path::Path::to_path_buf).unwrap_or_else(olo_xdg::screens_state_dir);
     record_direct_cli_owner_with_env(&rt_dir, &state_root, command, rest, name, expected_gen, DIRECT_OWNER_LOCK_TIMEOUT, |k| std::env::var(k).ok())
 }
 

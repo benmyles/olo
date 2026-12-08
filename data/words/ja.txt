@@ -9997,6 +9997,9 @@ Programs Using the {}
 Programs on that host can then use them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Passwordsがロックされるか、最後の使用から10分経つまで、そのホストのプログラムがこれらの鍵を使えます。鍵自体はこのコンピューターに残ります。
 
+Programs on that host, its agents included, can then use your keys until Passwords locks, or for 10 minutes after their last use. The keys themselves stay on this computer.
+Passwordsがロックされるまで、または最後の使用から10分後まで、そのホストのプログラム（エージェントを含む）があなたの鍵を使えます。鍵自体はこのコンピュータに残ります。
+
 Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
 「{}」上のプログラムは、許可された範囲内でOlo Rex Client経由でこのコンピューターを利用できます（環境設定 ▸ Olo Rex Client）。
 

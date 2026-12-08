@@ -1029,9 +1029,10 @@ pub fn unlink_desktop_runtime_owner_in(rt_dir: &Path, state_root: &Path, name: &
 
 /// Default desktop screens runtime and state directories, matching
 /// `olo_screen_pane::screens::dir()` and `olo_screen_pane::history::root_dir()`
-/// (`$XDG_STATE_HOME/olo/screens`, since `olo_xdg::state_dir()` already ends in `olo`).
+/// (`olo_xdg::screens_state_dir()`: `$XDG_STATE_HOME/olo/screens`, since
+/// `olo_xdg::state_dir()` already ends in `olo`, or an agent's own).
 pub fn desktop_screen_dirs() -> (PathBuf, PathBuf) {
-    (olo_screen_pane::screens::dir(), olo_xdg::state_dir().join("screens"))
+    (olo_screen_pane::screens::dir(), olo_xdg::screens_state_dir())
 }
 
 /// Scan desktop screen owner records from runtime (`NAME.owner.json`) and
@@ -6753,7 +6754,7 @@ mod tests {
     fn round3_f26_f28_f29_f30_f31_f32_f34_ownership_reload_watch_and_demo_isolation() {
         // Finding 28: desktop_screen_dirs points at olo/screens (never olo/olo/screens)!
         let (_rt_def, st_def) = desktop_screen_dirs();
-        assert_eq!(st_def, olo_xdg::state_dir().join("screens"));
+        assert_eq!(st_def, olo_xdg::screens_state_dir());
         assert!(!st_def.to_string_lossy().contains("/olo/olo/screens"));
 
         // Finding 34: demo_screens_paths requires non-empty OLO_REX_SCREENS_DIR and keeps both paths inside it!

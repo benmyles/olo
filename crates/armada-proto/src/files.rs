@@ -16,7 +16,7 @@
 //!   person's alone.
 //! - `send`: a file an agent sends, on its own socket, its bytes after the first answer; the
 //!   last answer is the item kept ([`FileAnswer::item`]). An agent's alone: the agent's own
-//!   `oa` reads the file, in its sandbox, and the daemon never opens a path an agent names.
+//!   `oa` reads the file, as the agent, and the daemon never opens a path an agent names.
 
 use serde::{Deserialize, Serialize};
 

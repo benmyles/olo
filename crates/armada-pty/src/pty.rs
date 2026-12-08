@@ -75,7 +75,9 @@ pub struct HandoffEntry {
     /// Its run (`PtySpawnConfig::run`): 0 from a build that didn't say.
     #[serde(default)]
     pub run: u64,
-    /// A person's terminal (`PtySpawnConfig::personal`): false from a build that didn't say.
+    /// A person's terminal (`PtySpawnConfig::personal`): false from a build that didn't say
+    /// (before v2026.12.07), whose runs the start's sweep ends (`handoff::sweep_legacy`),
+    /// none of them taken up as an agent's that was a person's.
     #[serde(default)]
     pub personal: bool,
     /// When its program started, on the boot's monotonic clock (`CLOCK_MONOTONIC`, which an
@@ -90,7 +92,7 @@ pub struct HandoffEntry {
 /// (Taken for another run, every agent running through an update from such a build would be
 /// refused on its own socket.) Today the start's sweep (`handoff::sweep_legacy`) ends such a
 /// build's agents before any of them asks, for the commit that began saying a run also raised
-/// `SANDBOX_VERSION` to 3: this is what holds if that sweep goes.
+/// the runs' version (`handoff::RUNS_VERSION`) to 3: this is what holds if that sweep goes.
 pub fn same_run(run: u64, spawn: u64) -> bool {
     run == spawn || run == 0
 }
@@ -186,6 +188,13 @@ const BASE_ENV_ALLOWLIST: &[&str] = &[
     "no_proxy",
     "PI_CODING_AGENT_DIR",
     "PI_CODING_AGENT_SESSION_DIR",
+    // (The account's temporary folder, `~/tmp`, which the daemon sets as its own as it
+    // starts: a run's own folder in it is given in its configuration.)
+    "TMPDIR",
+    "TMP",
+    "TEMP",
+    "TEMPDIR",
+    "CLAUDE_CODE_TMPDIR",
 ];
 
 /// The providers' keys the daemon may be given: each harness is given its own provider's

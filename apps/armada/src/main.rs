@@ -185,6 +185,9 @@ enum Msg {
     OpenSetupWizard(bool),
     /// Set-up run again for the host connected to: its daemon updated, what it lacks added.
     UpdateHost,
+    /// The folder limits no build keeps taken out of every stored manifest and kind that
+    /// names them (`Request::PathLimitsRemove`).
+    RemovePathLimits,
     OpenDeprovisionWizard,
     HostsUpdated(Vec<HostEntry>, Option<String>, LocalUserConfig, bool),
     HostSaved(HostEntry, LocalUserConfig),
@@ -1631,6 +1634,27 @@ impl ArmadaApp {
                     .child(Button::new("Update…").small().tip("Runs set-up again for this host: its daemon is updated in place and its agents keep running.").on_click(cx.msg(Msg::UpdateHost))),
             );
         }
+        // (Each agent and kind whose stored manifest still names folders to keep it from or
+        // to, which no build since ARMADA-HOST-15 keeps: named till they are taken out.)
+        if let Some(named) = self.status.as_ref().map(|s| &s.path_limits_unkept).filter(|n| !n.is_empty() && self.conn.is_some()) {
+            col = col.child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_start()
+                    .gap(px(m::TIGHT))
+                    .w_full()
+                    // (Its first line on the button's label: a small line's row centred
+                    // in the button's height, as "Daemon update ready" is.)
+                    .child(div().flex_1().min_w_0().pt(px((olo_kit::widgets::SMALL_BUTTON_HEIGHT - m::LABEL_ROW) / 2.0)).child(StringView::new(format!("Folder limits no longer kept: {}", named.join(", "))).small(true).wrap(true)))
+                    .child(
+                        Button::new("Take Out")
+                            .small()
+                            .tip("Olo Agent Armada doesn’t sandbox agents: these folder limits (path_acl) aren’t kept. Takes them out of these manifests and kinds; nothing is restarted.")
+                            .on_click(cx.msg(Msg::RemovePathLimits)),
+                    ),
+            );
+        }
 
         if !self.trees.is_empty() {
             let tree_labels: Vec<SharedString> = self.trees.iter().map(|t| SharedString::from(format!("{} ({}/{})", t.name, t.live_agents, t.total_agents))).collect();
@@ -2685,6 +2709,7 @@ impl ArmadaApp {
                     }),
                 );
             }
+            Msg::RemovePathLimits => self.run_daemon_action(Request::PathLimitsRemove, "Folder limits taken out.", cx),
             Msg::UpdateHost => {
                 let Some(host) = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).cloned() else { return };
                 let messenger = cx.messenger();

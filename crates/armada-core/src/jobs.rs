@@ -7,6 +7,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::OpenOptions;
+use std::os::fd::{AsRawFd as _, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -23,6 +24,11 @@ struct CoordState {
     locks: HashMap<String, (Option<String>, VecDeque<String>)>,
     /// Counted resource slots (`name -> (capacity, holders, queue)`).
     slots: HashMap<String, (u32, Vec<String>, VecDeque<String>)>,
+    /// The process that asked for each slot an `oa slot exec` waits for or holds (slot,
+    /// holder), as its connection said it (`SO_PEERPIDFD`): one that ended is taken off the
+    /// queue, and what it held given back, as nothing else would (a client that gave up
+    /// waiting, one killed while it held).
+    askers: HashMap<(String, String), Arc<OwnedFd>>,
     /// Cancelled job IDs.
     cancelled: HashSet<String>,
     /// Live process group IDs for running jobs so `cancel()` kills them immediately.
@@ -78,8 +84,11 @@ impl JobRunner {
     }
 
     pub fn list_slots(&self) -> Vec<SlotInfo> {
-        let (lock, _) = &*self.coord;
-        let st = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let (lock, cv) = &*self.coord;
+        let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
+        if free_askers_gone(&mut st, &self.db) {
+            cv.notify_all();
+        }
         let mut out: Vec<SlotInfo> =
             st.slots.iter().map(|(name, (cap, held, q))| SlotInfo { name: name.clone(), capacity: *cap, held_by: held.clone(), queued: q.iter().cloned().collect() }).collect();
         out.sort_by(|a, b| a.name.cmp(&b.name));
@@ -87,13 +96,24 @@ impl JobRunner {
     }
 
     /// Acquire a counted slot for an external caller (`oa slot exec NAME -- CMD`),
-    /// blocking up to `timeout_secs` (0 = wait up to 3600s).
-    pub fn acquire_external_slot(&self, slot_name: &str, holder: &str, timeout_secs: u64) -> Result<(), String> {
+    /// blocking up to `timeout_secs` (0 = wait up to 3600s). `asker`: the process that asked
+    /// (its pidfd), where known: once it has ended it is taken off the queue, or what it held
+    /// is given back.
+    pub fn acquire_external_slot(&self, slot_name: &str, holder: &str, timeout_secs: u64, asker: Option<Arc<OwnedFd>>) -> Result<(), String> {
         let deadline = Instant::now() + Duration::from_secs(if timeout_secs == 0 { 3600 } else { timeout_secs.min(86400) });
         let (mu, cv) = &*self.coord;
         let mut st = mu.lock().unwrap_or_else(|e| e.into_inner());
         st.slots.entry(slot_name.to_owned()).or_insert_with(|| (4, Vec::new(), VecDeque::new())).2.push_back(holder.to_owned());
+        if let Some(asker) = asker {
+            st.askers.insert((slot_name.to_owned(), holder.to_owned()), asker);
+        }
         loop {
+            if free_askers_gone(&mut st, &self.db) {
+                cv.notify_all();
+            }
+            if !st.slots.get(slot_name).is_some_and(|(_, _, q)| q.iter().any(|h| h == holder)) {
+                return Err(format!("the process that asked for slot `{slot_name}` has ended"));
+            }
             let can_take = st.slots.get(slot_name).is_some_and(|(cap, held, q)| (held.len() as u32) < *cap && q.front().map(String::as_str) == Some(holder));
             if can_take {
                 let entry = st.slots.get_mut(slot_name).unwrap();
@@ -108,6 +128,8 @@ impl JobRunner {
                 if let Some((_, _, q)) = st.slots.get_mut(slot_name) {
                     q.retain(|id| id != holder);
                 }
+                st.askers.remove(&(slot_name.to_owned(), holder.to_owned()));
+                cv.notify_all();
                 return Err(format!("timed out waiting for slot `{slot_name}`"));
             };
             let (guard, _) = cv.wait_timeout(st, rem.min(Duration::from_millis(250))).unwrap_or_else(|e| e.into_inner());
@@ -460,7 +482,7 @@ impl JobRunner {
 }
 
 /// A job's log, opened to write as the daemon may: a regular file, never one a link names
-/// nor a pipe. (An agent's logs are in a folder its sandbox may write: a link there named
+/// nor a pipe. (An agent's logs are in a folder it may write: a link there named
 /// as its log had the daemon truncate and write any file of the account's, and a pipe kept
 /// the job's thread waiting for a reader.) `fresh`: emptied, for a job's first attempt.
 fn open_log(path: &Path, fresh: bool) -> std::io::Result<std::fs::File> {
@@ -563,6 +585,7 @@ fn release_slot(coord: &(StdMutex<CoordState>, Condvar), db: &Db, slot_name: &st
     let (mu, cv) = coord;
     let info = {
         let mut st = mu.lock().unwrap_or_else(|e| e.into_inner());
+        st.askers.remove(&(slot_name.to_owned(), job_id.to_owned()));
         if let Some((cap, held, q)) = st.slots.get_mut(slot_name) {
             held.retain(|id| id != job_id);
             Some(SlotInfo { name: slot_name.to_owned(), capacity: *cap, held_by: held.clone(), queued: q.iter().cloned().collect() })
@@ -574,6 +597,32 @@ fn release_slot(coord: &(StdMutex<CoordState>, Condvar), db: &Db, slot_name: &st
         let _ = db.save_slot(&info);
     }
     cv.notify_all();
+}
+
+/// Each slot's askers whose process has ended taken off its queue, and what they held given
+/// back (saved): whether any was. (A pidfd reads as ready once its process has ended.)
+fn free_askers_gone(st: &mut CoordState, db: &Db) -> bool {
+    let gone: Vec<(String, String)> = st
+        .askers
+        .iter()
+        .filter(|(_, fd)| {
+            let mut ready = libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+            // SAFETY: one pollfd of ours, not waited on.
+            let ended = unsafe { libc::poll(&mut ready, 1, 0) };
+            ended > 0
+        })
+        .map(|(key, _)| key.clone())
+        .collect();
+    for (slot_name, holder) in &gone {
+        st.askers.remove(&(slot_name.clone(), holder.clone()));
+        if let Some((cap, held, q)) = st.slots.get_mut(slot_name) {
+            held.retain(|h| h != holder);
+            q.retain(|h| h != holder);
+            let _ = db.save_slot(&SlotInfo { name: slot_name.clone(), capacity: *cap, held_by: held.clone(), queued: q.iter().cloned().collect() });
+        }
+        tracing::info!("slot `{slot_name}`: {holder}'s process has ended; its place given back");
+    }
+    !gone.is_empty()
 }
 
 fn mark_cancelled(coord: &(StdMutex<CoordState>, Condvar), db: &Db, push_tx: &olo_sync::Mutex<Vec<SyncSender<ServerPush>>>, job: &mut JobRecord) {
@@ -659,7 +708,7 @@ mod tests {
 
     /// A job takes none of the daemon's descriptors: while the daemon hands itself to its
     /// next build, every terminal's and socket's is open across exec, and a job started then
-    /// took them all, out of its sandbox.
+    /// took them all.
     #[test]
     fn a_job_takes_none_of_the_daemons_descriptors() {
         use std::os::fd::AsRawFd as _;

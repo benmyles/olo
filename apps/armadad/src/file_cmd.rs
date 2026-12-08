@@ -1,6 +1,6 @@
 //! `oa file send PATH… [--note TEXT]`: files an agent sends to the people of its tree, kept
 //! on the host for them ([`olo_armada_proto::files`]). Each file is opened and read here, by the
-//! agent's own `oa`, in its sandbox: what it can't read is refused here, and the daemon is
+//! agent's own `oa`, as the agent: what it can't read is refused here, and the daemon is
 //! given the bytes, never a path to open.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};

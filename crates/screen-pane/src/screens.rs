@@ -103,7 +103,7 @@ pub(crate) fn xdg_runtime_dir() -> PathBuf {
 
 /// The state folder the screens' histories are under, or this process's own.
 pub(crate) fn state_screens_dir() -> PathBuf {
-    own_folders().map_or_else(|| olo_xdg::state_dir().join("screens"), |root| root.join("state/screens"))
+    own_folders().map_or_else(olo_xdg::screens_state_dir, |root| root.join("state/screens"))
 }
 
 /// A folder of this process's own for the screens and their histories, in

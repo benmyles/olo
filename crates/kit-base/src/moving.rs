@@ -279,7 +279,7 @@ pub fn screen_env(name: &str, wayland_display: &str, olo_socket: &Path, pid: i32
         ("OLO_SESSION".to_owned(), "1".to_owned()),
         ("OLO_SESSION_PID".to_owned(), pid.to_string()),
         ("OLO_SCREEN".to_owned(), name.to_owned()),
-        ("CHROME_CONFIG_HOME".to_owned(), olo_xdg::state_dir().join("screens").join(name).display().to_string()),
+        ("CHROME_CONFIG_HOME".to_owned(), olo_xdg::screens_state_dir().join(name).display().to_string()),
     ];
     if !sound {
         env.push(("PULSE_SERVER".to_owned(), format!("unix:{}", screens_dir().join("no-sound").display())));
@@ -312,7 +312,7 @@ pub fn screens() -> Vec<RunningScreen> {
         })
         .filter_map(|v| {
             let name = v["name"].as_str()?.to_owned();
-            let title = std::fs::read_to_string(olo_xdg::state_dir().join("screens").join(&name).join("title")).ok().map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
+            let title = std::fs::read_to_string(olo_xdg::screens_state_dir().join(&name).join("title")).ok().map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
             Some(RunningScreen {
                 label: title.unwrap_or_else(|| name.clone()),
                 name,

@@ -170,7 +170,7 @@ impl ArmadaEngine {
             if self.may_act_on(me, h) { Ok(()) } else { Err(refuse(format!("`{handle}` may set a reminder only on itself or an agent below it: send `{h}` a message instead"))) }
         };
         match req {
-            Request::DaemonStatus | Request::WhoAmI { .. } | Request::SlotList | Request::TreeList | Request::ScreenList => Ok(()),
+            Request::DaemonStatus | Request::TempUsage | Request::WhoAmI { .. } | Request::SlotList | Request::TreeList | Request::ScreenList => Ok(()),
             // (Of itself alone: it names no agent, and is taken as the asker's.)
             Request::AgentHook { .. } | Request::AgentHookWait { .. } => Ok(()),
             Request::DaemonHold { .. } => lead_only("hold the daemon’s updates"),
@@ -369,6 +369,8 @@ impl ArmadaEngine {
             | Request::PastedRemove { .. }
             | Request::FsList { .. }
             | Request::TreeCreate { .. }
+            | Request::PathLimitsRemove
+            | Request::TempClean { .. }
             | Request::TreeAdopt { .. }
             | Request::SessionImport { .. }
             | Request::SlotConfigure { .. }

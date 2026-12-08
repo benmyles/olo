@@ -1148,10 +1148,13 @@ fn read_line_unix_deadline(stream: &std::os::unix::net::UnixStream, max_bytes: u
     String::from_utf8(raw).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 
-/// Where screens keep persistent state (`$XDG_STATE_HOME/olo/screens`),
-/// matching `olo_xdg::state_dir().join("screens")`.
+/// Where screens keep persistent state (`$XDG_STATE_HOME/olo/screens`, or
+/// an agent's own, `$OLO_SCREENS_STATE`), by `olo_xdg::screens_state_dir`'s
+/// rule, which this crate doesn't link.
 pub(crate) fn screens_state_dir() -> PathBuf {
-    std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home().join(".local/state")).join("olo/screens")
+    let given = std::env::var_os("OLO_SCREENS_STATE").map(PathBuf::from).filter(|p| p.is_absolute());
+    let still = std::env::var_os("XDG_STATE_HOME") == std::env::var_os("OLO_SCREENS_STATE_FOR");
+    given.filter(|_| still).unwrap_or_else(|| std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home().join(".local/state")).join("olo/screens"))
 }
 
 /// Bounded read of a runtime screen descriptor (`NAME.json`, max 64 KiB).

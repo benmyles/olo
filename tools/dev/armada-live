@@ -161,6 +161,9 @@ OWN_STATE = {
         # touched `cc-plugin-diff_builtin-….json`, made by another session of the account's,
         # its words unchanged, 2026-12-08.)
         r"\.claude/plugins/store/[^/]+\.json(\.(lock|tmp)[^/]*)?",
+        # (Its lock on the version it runs, by PID, in the account's XDG_STATE_HOME: since
+        # ARMADA-HOST-15 an agent's is the account's, as a person's is, 2026-12-08.)
+        r"\.local/state/claude/locks/[^/]+\.lock(\.tmp[^/]*)?",
     ],
     # (Antigravity 1.5.26, seen 2026-12-08: at every start it writes its built-in skills, its
     # caches, its log, an empty crash file named by its pid (left where it is stopped), its
@@ -282,12 +285,16 @@ class Run:
                 f.write("".join(f"{s}\n" for s in sorted(new)))
 
     def env(self):
+        # (The account's XDG_STATE_HOME, as a host's daemon has it: an agent's is the daemon's
+        # since ARMADA-HOST-15, and a harness keeps its own there, Claude Code its
+        # `~/.local/state/claude`. One of the run's own had every case's harness keep that in
+        # the run's folder, as no host does. The daemon writes nothing there: the daemon-alone
+        # check says so.)
         env = {k: v for k, v in os.environ.items() if k not in POOL_VARS and not k.startswith(("OLO_ARMADA_", "OLO_POOL"))}
         env.update(
             HOME=str(HOME),
             OLO_ARMADA_STATE_DIR=str(self.state),
             OLO_ARMADA_SOCK=str(self.sock),
-            XDG_STATE_HOME=str(self.dir / "xdg"),
             XDG_RUNTIME_DIR=str(self.runtime),
         )
         return env
@@ -313,7 +320,7 @@ class Run:
         so a write it tries there fails, and the trace says so even where it can't say the
         path: the daemon makes itself non-dumpable as it starts, and strace can't read a
         non-dumpable process's memory, nor its fds."""
-        for d in (self.state, self.dir / "xdg", self.runtime):
+        for d in (self.state, self.runtime):
             d.mkdir(parents=True, exist_ok=True)
         self.runtime.chmod(0o700)
         self.trace_log = self.dir / f"{trace.stem}.daemon.log"
@@ -3133,7 +3140,8 @@ def main():
             raise SystemExit(f"armada-live: run {args.run} has no daemon (`run --keep` keeps one)")
         if args.cmd == "env":
             for k in ("OLO_ARMADA_STATE_DIR", "OLO_ARMADA_SOCK", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"):
-                say(f"{k}={run.env()[k]}")
+                if k in run.env():
+                    say(f"{k}={run.env()[k]}")
             return 0
         return subprocess.run([str(run.bin / "oa"), *args.args], env=run.env()).returncode
     if args.cmd == "list":

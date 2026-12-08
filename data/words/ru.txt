@@ -10087,6 +10087,9 @@ Programs Using the {}
 Programs on that host can then use them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Программы на этом узле смогут пользоваться ими, пока Passwords не заблокируется или в течение 10 минут после последнего использования. Сами ключи остаются здесь.
 
+Programs on that host, its agents included, can then use your keys until Passwords locks, or for 10 minutes after their last use. The keys themselves stay on this computer.
+Тогда программы на этом узле, включая его агентов, смогут использовать ваши ключи, пока Passwords не заблокируется, или в течение 10 минут после последнего использования. Сами ключи остаются на этом компьютере.
+
 Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
 Программы на «{}» могут обращаться к этому компьютеру через Olo Rex Client в пределах выданных разрешений («Настройки ▸ Olo Rex Client»).
 

@@ -30,7 +30,7 @@ fn keys_channel(sock_path: &std::path::Path, writer: &str) -> Result<(), String>
 }
 
 /// `olo-armadad screen-relay [--once] RUN HELPER-ID ARGS...`: a command of Olo's helper on
-/// an agent's screens, run in its sandbox by the daemon, its input and output this one's;
+/// an agent's screens, run in its run by the daemon, its input and output this one's;
 /// `once`, run to its end, ending as it ended (its exit code; what it said on its output
 /// and errors, on this one's), as a command run on the host itself would. The exit code.
 pub fn screen_relay(sock_path: &std::path::Path, run: &str, helper: &str, args: &[String], once: bool) -> Result<i32, String> {
@@ -39,7 +39,7 @@ pub fn screen_relay(sock_path: &std::path::Path, run: &str, helper: &str, args: 
     let args = serde_json::to_string(args).map_err(|e| e.to_string())?;
     let header = if once { SCREEN_ONCE_HEADER } else { SCREEN_HEADER };
     // (Asking and being answered within the time too: the daemon's exchange with the
-    // sandbox is bounded, and a relay waited on its first line with no end.)
+    // run's helper is bounded, and a relay waited on its first line with no end.)
     let _ = daemon.set_write_timeout(Some(std::time::Duration::from_secs(30)));
     let _ = daemon.set_read_timeout(Some(std::time::Duration::from_secs(30)));
     daemon.write_all(format!("{header} {run} {helper} {args}\n").as_bytes()).map_err(|e| e.to_string())?;
@@ -72,18 +72,18 @@ pub fn screen_relay(sock_path: &std::path::Path, run: &str, helper: &str, args: 
     while !said.contains(&b'\n') && said.len() < 32 * 1024 * 1024 {
         let left = deadline.saturating_duration_since(std::time::Instant::now());
         if left.is_zero() || daemon.set_read_timeout(Some(left)).is_err() {
-            return Err("the agent’s sandbox didn’t say in time how the command ended".into());
+            return Err("the agent’s run didn’t say in time how the command ended".into());
         }
         match std::io::Read::read(&mut daemon, &mut buf) {
             Ok(0) => break,
             Ok(n) => said.extend_from_slice(&buf[..n]),
             Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => return Err("the agent’s sandbox didn’t say in time how the command ended".into()),
+            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => return Err("the agent’s run didn’t say in time how the command ended".into()),
             Err(e) => return Err(e.to_string()),
         }
     }
     let line = said.split(|b| *b == b'\n').next().unwrap_or_default();
-    let ended: olo_armada_pty::SuperviseAnswer = serde_json::from_slice(line).map_err(|_| "the agent’s sandbox didn’t say how the command ended".to_owned())?;
+    let ended: olo_armada_pty::SuperviseAnswer = serde_json::from_slice(line).map_err(|_| "the agent’s run didn’t say how the command ended".to_owned())?;
     let _ = io::stdout().lock().write_all(ended.stdout.as_bytes());
     let _ = io::stderr().lock().write_all(ended.stderr.as_bytes());
     // (-1: it couldn't be run, or ran out of time; what it said says which.)

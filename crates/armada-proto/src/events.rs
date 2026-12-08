@@ -745,13 +745,15 @@ pub struct RemoteScreenInfo {
     #[serde(default)]
     pub pid: Option<u32>,
     pub created_at: i64,
-    /// An agent's screen runs in its sandbox, kept in the agent's runtime folder (this) and
-    /// its pictures in a state folder of its own (`XDG_STATE_HOME`, this): what the viewer
-    /// on the host is run with to find it. None: one of the account's own.
+    /// An agent's screen runs in its agent's run, kept in its runtime folder (this), and
+    /// keeps its pictures, profile and history in its screens' folder (`OLO_SCREENS_STATE`,
+    /// `screens_state`): where a program on the host finds it. None: one of the account's
+    /// own. (A daemon of 2026-12-07 said `state_home`, the folder over `olo/screens`, which
+    /// nothing read.)
     #[serde(default)]
     pub runtime: Option<String>,
     #[serde(default)]
-    pub state_home: Option<String>,
+    pub screens_state: Option<String>,
     /// The tree of the agent it is for (its `assigned_agent` is a handle of that tree's):
     /// None for one of the account's own, or from a daemon from before it was said.
     #[serde(default)]

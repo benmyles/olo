@@ -166,7 +166,7 @@ pub mod shared {
 
     /// The folder agent screens keep their things in.
     pub fn screens_dir() -> PathBuf {
-        olo_xdg::state_dir().join("screens")
+        olo_xdg::screens_state_dir()
     }
 
     /// The copy for `screen` (None: every screen's).

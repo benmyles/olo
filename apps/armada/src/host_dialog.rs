@@ -410,7 +410,7 @@ impl ManageHostsDialog {
                         .child(
                             div()
                                 .pl(px(m::MARK_SIZE + m::MARK_GAP))
-                                .child(note("When on, git and ssh on this host can ask Passwords on this computer for your keys while connected, and Passwords asks you first.")),
+                                .child(note("When on, programs on this host, its agents included, can sign in with your keys through the terminals you type in, while you’re connected. Passwords on this computer asks you first; once you allow it, they can use your keys until Passwords locks, or for 10 minutes after their last use. Off for a new host.")),
                         )
                         .child(
                             div()

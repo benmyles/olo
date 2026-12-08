@@ -7,6 +7,20 @@ description: Operate and orchestrate persistent multi-agent fleets with Olo Agen
 
 Olo Agent Armada is the unified persistent agent-tree daemon (`olo-armadad`), CLI (`oa`), and cross-platform multi-user desktop client (`olo-armada`, available on Olo Desktop and standalone on Linux Wayland x86_64). It runs side-by-side with legacy Olo Rex without touching it.
 
+## Rules for an agent Armada runs (there is no sandbox)
+
+Olo Agent Armada doesn't sandbox agents: an agent can do whatever the host account can, so in your own account, whatever you can. Set Up makes a separate account for the agents: use it.
+
+If you are an agent Armada runs:
+
+1. **There is no sandbox.** You run as the host's account and can do whatever it can: its files, its keys in `~/.ssh`, its sign-ins, its `sudo` if it has any.
+2. **You share the account** with every other agent and with the daemon (`olo-armadad`). Their files, processes and sign-ins are in your reach: leave them alone.
+3. **Never end a process by its name** (`pkill`, `killall`, `kill $(pgrep …)`): a name matches other agents' processes and the daemon's, and every run's init is `olo-armadad` too. End only processes you started, by their PID.
+4. **Keep to your own folder:** your working directory and what your task names. Never another agent's folder, nor the daemon's state (`~/.local/state/olo-armada`, or `OLO_ARMADA_STATE_DIR`).
+5. **Your temporary folder is `$TMPDIR`**, a folder of your own in the account's `~/tmp` (`~/tmp/olo-armada/…`; `TMP`, `TEMP`, `TEMPDIR` and `CLAUDE_CODE_TMPDIR` say the same). Put temporary files there, never in `/tmp` (memory on most hosts) or `/var/tmp` (every account's). What is unused there for 30 days is removed; a person's terminal and job have `~/tmp` itself, and `oa temp` says how much it holds and how the rest of it is cleaned.
+
+The daemon's checks (which socket answers whom, what an agent may ask of it) are against mistakes, not walls. Claude Code agents are told these rules as each session starts; `oa --help` says them too.
+
 ## Supported Harnesses (All 4 First-Class)
 
 | Harness | CLI value | Session resume & native flags | Effort / Thinking verb | Compact verb |
@@ -19,8 +33,8 @@ Olo Agent Armada is the unified persistent agent-tree daemon (`olo-armadad`), CL
 
 All 4 harnesses share:
 - **Two-stage verified resume:** `olo-armadad` backs up the harness session before resume, spawns with the recorded session ID, holds the first prompt until the live session ID matches, and verifies post-prompt step-count growth. Any mismatch halts and raises `resume_mismatch` rather than silently prompting a blank session.
-- **Per-agent privilege drop:** Agents run with `PR_SET_NO_NEW_PRIVS=1` by default (even under a dedicated `olo-agent-armada` host user with sudoers for host ops) unless `allow_sudo = true` is explicitly set in the manifest.
-- **Optional Landlock / bwrap path ACLs** (`allowed_write_paths`, `deny_paths`, `closed_paths`) and per-agent Token Pool opt-out (`allow_token_pool = false`, stripping pool proxy env vars).
+- **One init a run:** each run starts under `olo-armadad agent-init`, which ends everything the run started when it is stopped. No privilege drop and no folder limits: a manifest naming `policy.path_acl` is refused (`oa path-limits remove` takes them out of one stored by an older build).
+- **Per-agent Token Pool opt-out** (`allow_token_pool = false`, stripping pool proxy env vars).
 
 ## Quick Command Reference (`oa`)
 
@@ -152,7 +166,7 @@ Jobs run under `olo-armadad` (surviving `/fork`, compaction, and agent restarts)
 ```bash
 oa slot set build 4
 oa slot list --json
-oa slot exec build -- jato test -p billing         # Acquire/hold slot around a foreground command
+oa slot exec build -- jato test -p billing         # Acquire/hold slot around a foreground command (waits up to --timeout S, 3600 by default; its place is given back however its `oa` ends, killed too)
 oa job run <TREE_ID> landing-gate --lock landing-gate --slot build --cwd /repo --retry-on-capacity -- tools/land-batch 4
 oa job wait <JOB_ID> [--timeout 300]                       # Block until job finishes and return its exit code
 oa job list <TREE_ID> --json
@@ -295,8 +309,8 @@ oa agy login                                               # Prints Google OAuth
 # its own drawn in software, with Chrome. The person sets them up once from the app's Agent Screens
 # tab, watches a screen live there and can take it over (your actions are then refused until they
 # hand it back: wait with `olo-screen wait NAME --free`).
-oa screen start qa-chrome [--width 1280 --height 800]      # a screen of your own, in your sandbox (`qa-chrome@RUN`)
-oa screen start qa-chrome --assign qa-agy-01               # one for an agent below you, in its sandbox
+oa screen start qa-chrome [--width 1280 --height 800]      # a screen of your own, in your run (`qa-chrome@RUN`)
+oa screen start qa-chrome --assign qa-agy-01               # one for an agent below you, in its run
 oa screen list --json
 oa screen vault <NAME> --json                              # its agent's project's Vault
 oa screen fill <NAME> <ITEM_ID> [username|password]        # typed into the focused field (nothing of it in your transcript)
@@ -308,13 +322,13 @@ olo-screen tree qa-chrome                                  # what is on it, as t
 olo-screen click qa-chrome --role Button --name "Sign in"
 olo-screen look qa-chrome shot.png                         # a picture, when the tree isn't enough
 ```
-A screen's name is letters, digits, `-` and `_`. **An agent's screens run in its sandbox** and are
-its own from their start (`oa screen start`, or `olo-screen start` there, which is the same); each
+A screen's name is letters, digits, `-` and `_`. **An agent's screens run in its run** (their
+state in its own folder, `OLO_SCREENS_STATE`) and are its own from their start (`oa screen start`, or `olo-screen start` there, which is the same); each
 counts against its `max_screens`. A screen is never given to another agent afterwards (`oa screen
 assign` is refused): start one for it instead.
 > **The Vault is the project's:** every agent of a project reads any item of its Vault, adds to it, and signs with its SSH keys; an agent of another project has none of it. You remove what you added (`oa vault rm`), a person anything. It is not a wall: you run as the host's account, which can read what the Vault keeps. Never put a password on a command line (`--password-stdin`), in a file or in a message: read it where you use it. Each read, add, removal, fill and signature is in the host's audit log.
 > **Agent Screen vault flow:** what is filled into an agent's screen comes from its project's Vault, read again at every fill: an item removed is gone at once. The Vault is sealed on disk.
-> **Who you are:** the daemon knows you by the socket you reach it on (your sandbox's own), never by what a request says (`OLO_ARMADA_AGENT`, a person's name): what you write on the board is put down to you.
+> **Who you are:** the daemon knows you by the socket you reach it on (your run's own, which answers only your run's processes), never by what a request says (`OLO_ARMADA_AGENT`, a person's name): what you write on the board is put down to you.
 > **Secrets typed into a screen:** `oa screen fill` and `oa screen paste-secret` type into the field that has the keyboard on the screen (`olo-screen type NAME --stdin`: on no command line, nothing of it answered or kept in the screen's history): what is typed is not printed, logged or returned. Focus the field first (`olo-screen click`). An agent fills its screens from the vault alone (`oa screen fill`): a `paste-secret` reference is read with the account's own `op`, which reaches whatever the account may, so only a person asks for one.
 > **Safe Antigravity switching:** `oa agy login` and the desktop sign-in dialog run `agy` in a private `0700` staging home without Token Pool proxy env vars, and only replace `$HOME/.gemini/antigravity-cli/antigravity-oauth-token` (`0600`, atomic rename) after Google returns a valid token. Cancelling leaves any existing sign-in untouched.
 

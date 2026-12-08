@@ -10027,6 +10027,9 @@ Programas que usam {}
 Programs on that host can then use them, until Passwords locks or for 10 minutes after their last use. The keys themselves stay here.
 Os programas nesse host poderão usá-las até o Passwords ser bloqueado ou por 10 minutos após o último uso. As chaves permanecem aqui.
 
+Programs on that host, its agents included, can then use your keys until Passwords locks, or for 10 minutes after their last use. The keys themselves stay on this computer.
+Os programas nesse host, incluindo seus agentes, poderão usar suas chaves até que o Passwords seja bloqueado ou por 10 minutos após o último uso. As chaves continuam neste computador.
+
 Programs on “{}” may use this computer through Olo Rex Client, as its permissions say (Preferences ▸ Olo Rex Client).
 Programas em “{}” podem usar este computador pelo Olo Rex Client, conforme as permissões (Preferências ▸ Olo Rex Client).
 

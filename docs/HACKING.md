@@ -884,7 +884,7 @@ message). Each was a fault, not a line to hide:
   every screen's notification centre kept its history in the person's
   file, each saving over the others'. A program that serves a session
   keeps its files in `olo_xdg::session_state_dir()` (a screen's own
-  folder, `state_dir()/screens/NAME`, on a screen), and the kit's saver
+  folder, `screens_state_dir()/NAME`, on a screen), and the kit's saver
   writes through a sibling of the writer's own (`.NAME.saving.PID.N`:
   two programs keeping one file wrote through the same sibling, each
   over the other's bytes; `store::tests::two_writers_of_one_file_never_mix`).
@@ -24241,7 +24241,7 @@ screen's logical pixels. `stop` ends the session, and with it the
 programs on it. `olo-screen --help` lists it all. Each action on a screen
 (`history::ACTIONS`: `start`, `stop`, `run` and every input, find and
 window command; not the reads) goes in its history,
-`$XDG_STATE_HOME/olo/screens/NAME/actions.jsonl`, a JSON object a line
+`olo_xdg::screens_state_dir()/NAME/actions.jsonl`, a JSON object a line
 as each ends: when, how long, its arguments, its answer (what `print_json`
 printed: what it matched, where it clicked, the focus after) and its
 error, kept under 8 MB by dropping the oldest half and outliving the
@@ -24415,6 +24415,15 @@ for a month): `history::limits` asks the person's app_server, else the
 screen's own, and each screen's recorder applies them as it starts
 (`history::prune`: actions and frame segments older than that go, and
 histories left empty; segments past the size, oldest first).
+Where the screens keep all this (a browser's profile and sign-ins, a
+title, the history) is `olo_xdg::screens_state_dir()`, which every
+program asks (and `olo-agent`'s screens, which don't link `olo_xdg`, by
+the same rule): `$XDG_STATE_HOME/olo/screens`, or an Olo Agent Armada
+agent's own folder, `$OLO_SCREENS_STATE`, while `XDG_STATE_HOME` is still
+the one it was given with (`$OLO_SCREENS_STATE_FOR`, unset where none
+was). A process given a state folder of its own, a test's or a test
+desktop's, keeps its screens in that, never in its agent's; `tsession`
+takes both variables out too, for a session with only a home of its own.
 
 Input that plays out over time is paced, a batch per IPC request with
 waits between (`Screen::input_paced`): `drag` presses, moves in steps
@@ -37912,9 +37921,9 @@ touching it:
   types, and `op_cli` (locating `op` across Olo Passwords and 1Password
   on Linux & macOS).
 - **PTY supervisor & isolation (`crates/armada-pty`):** Linux
-  `openpty`/`fork`/`exec`, `PR_SET_NO_NEW_PRIVS=1` enforced on spawned
-  agents by default (opt-out `allow_sudo = true`), Landlock / `bwrap`
-  path ACLs, per-agent Token Pool env stripping, `/proc` CPU%/RSS
+  `openpty`/`fork`/`exec` under an init of the daemon's own a run
+  (`init.rs`: no sandbox, no privilege drop, no path limits; it ends
+  all of a run), per-agent Token Pool env stripping, `/proc` CPU%/RSS
   telemetry, `SIGURG` hot-upgrade FD handoff, strictly ordered FIFO
   input queue, and in-process `olo-rex-vt` `GhosttyTerminal` lossless
   `GHOSTSNP` binary snapshots.
@@ -38941,7 +38950,7 @@ in it is a fixture, a demo or a painted stand-in):
   it lacks and runs them, each shown with its commands; run again it is
   how a host is updated (a daemon that is another build is replaced and
   reloaded in place, its agents kept). It installs the account, the
-  daemon and `oa`, bubblewrap, brush as the account's shell, and **what
+  daemon and `oa`, brush as the account's shell, and **what
   Agent Screens draw with** (Mesa's EGL and software renderers, Wayland's
   libraries, Vulkan's loader and lavapipe: a server has none of them).
   The unit says `TasksMax=infinity` (every agent and every program of
@@ -38980,13 +38989,6 @@ in it is a fixture, a demo or a painted stand-in):
   replaced the agent forwarded to `~/.local/state/olo-armada-keys`,
   which every terminal used whoever typed in it; the daemon removes that
   link and its Include once: `handoff::remove_old_keys_link`.)
-  **ssh reads its configuration in an agent's sandbox**: the sandbox's
-  user namespace has no root, so a file of root's is nobody's in it,
-  and ssh refuses an included configuration file that is nobody's
-  ("Bad owner or permissions on /etc/ssh/ssh_config.d/…": every
-  `git clone` over SSH on a Fedora host). The sandbox gets the account's
-  own copies of the root's files ssh includes, under the daemon's
-  `sandbox/ssh` and bound over them (`sandbox::ssh_configs_for_sandbox`).
   Its unit tests never change the computer they run on: a script under
   test runs with a PATH of its test's fakes alone (`Fakes` in
   `host_setup::tests`), so a command nobody faked fails loudly instead
@@ -39010,11 +39012,9 @@ in it is a fixture, a demo or a painted stand-in):
   It takes one of two roads, chosen as a machine is made and shown by
   `list`: **direct**, a QEMU of this computer's (`OLO_QEMU`, else one
   installed: `sudo dnf install qemu-system-x86-core`), run by the
-  caller and so inside an agent's walls when an agent runs it; or
-  **podman**, QEMU in a rootless container, where none is installed
-  and podman can run (never in an agent's sandbox: its `no_new_privs`
-  takes `newuidmap`'s capability, and its one id leaves nothing to
-  map). The direct road writes what it needs itself: the disk a qcow2
+  caller; or **podman**, QEMU in a rootless container, where none is
+  installed and podman can run (an agent's run can: there is no
+  sandbox, whose `no_new_privs` took `newuidmap`'s capability). The direct road writes what it needs itself: the disk a qcow2
   overlay of `--disk GB` over the image (a header of four clusters,
   nothing more; the guest grows its root into it), the seed a folder
   QEMU shows as a FAT drive labelled `CIDATA` (`vvfat`; the disk is
@@ -39063,82 +39063,125 @@ in it is a fixture, a demo or a painted stand-in):
   share mounted at its path in the guest before it ends, or says which
   isn't and ends as a failed start. Not run as root (the guest's `sam`
   takes the caller's uid). A machine
-  started in another session (an agent's run has a PID namespace of its
-  own) is seen by the lock its QEMU holds on its disk: `list` says
+  started in another session (or, before ARMADA-HOST-15, an agent's
+  sandbox's PID namespace) is seen by the lock its QEMU holds on its disk: `list` says
   "running in another session", and `down` leaves it to that session.
   `OLO_ARMADA_RELEASED_DAEMON` names the last release's static daemon,
   for the test of a host updated from it. Two people at one terminal
   (two `ssh-agent`s as their desktops, one app by QUIC and one by SSH,
   an account `git` on the host saying whose key signed), the vault's
-  keys while nobody is connected, the walls of an agent's sandbox (each
-  probed from inside it) and an agent's screen through the relay are
-  among them.
-- **Each agent in a sandbox of its own, known by its socket** (Ben,
-  2026-12-06; `armada-pty/src/sandbox.rs`, `init.rs`;
-  `armada-core/src/endpoints.rs`, `access.rs`, `sandboxes.rs`). Every
-  agent, job and sign-in runs under bwrap in user, pid and IPC
-  namespaces of its own: the daemon's state, the account's runtime
-  folder (but for the agent's own part of it) and `/tmp` hidden, what
-  the daemon runs protected (`~/.local/bin`, `~/.local/share/olo`, the
-  unit, `authorized_keys`, read-only, the folders above them held), the
-  walls put up after the agent's own policy so that none of it undoes
-  them (the holds too: they had gone first, and a policy that made
-  `~/.local` writable bound it afresh from the host over them, so
-  `~/.local/bin` could be moved away and another put in its place;
-  what a policy says under a held folder is applied again after it).
-  What is protected is made first where it isn't, before every
-  sandbox (`ArmadaEngine::make_protected`): its folders
-  (`~/.config/systemd`, `~/.local/share/olo`, …) and, where the daemon
-  is the one installed, a `~/.local/bin/olo-armadad` that runs it. One
-  that isn't there would be the agent's to make, and what it put there
-  would run outside every sandbox: the app runs that file first when it
-  signs in, `systemd --user` the units in that folder. A host that
-  can't make these namespaces (a container whose `/proc` is partly
-  hidden: the kernel mounts no other `/proc` there) is refused at
-  setting up, in words: the last step tries a sandbox as the account
-  (it was set up, and every terminal showed bwrap's "Can't mount proc
-  on /proc"). bwrap's options (the workload's environment among them) are
-  given on a memory file (`--args 3`), never a command line; **only
-  options**: the command after them stays on bwrap's command line
-  (`Launch::tail`; given in the file, bwrap ran nothing and printed its
-  usage). Inside, this build's `olo-armadad sandbox-init` applies
-  Landlock and stays as the **supervisor**, taking the daemon's asks on
-  descriptor 4 (`SuperviseAsk`: run a program and answer what it said,
-  or with `attach` run it on a connection passed with the ask). Each
-  run of an agent has two sockets of its own
-  (`AGENTS/e/RUN/{d.sock,k.sock}`, under the agents' root below, shown
-  read-only in its sandbox; its runtime folder `…/r/RUN`): a request on
-  `d.sock` is that agent's (`Principal::Agent`, with the run's `spawn`: a socket
-  of an earlier run refuses), and one on the daemon's own socket, which
-  no sandbox can reach, is a person's (`Principal::Operator`). What a
-  request says of who sent it (a person's name, another agent's) is
-  dropped for any but a person (`ArmadaEngine::handle`), and every
-  request of an agent's is allowed or refused by `access.rs` (its own
-  tree; the lead for the tree's own business; its own subtree;
-  everything a person's alone, a person's terminal among it wherever it
-  is in the tree, below an agent too, refused).
-  The agents' root (`screens::agents_root`) is the one the last build
-  handed over (`OLO_ARMADA_AGENTS_ROOT` at the re-exec, private, taken
-  out of the environment as the daemon starts), else under a runtime
-  folder the daemon was given that isn't the account's login folder,
-  else `/run/user/UID/olo-armada` only where the account lingers and
-  that folder is its own and private, else `STATE/run`: logind removes
-  a login folder as the account's last session ends, and an account
-  that didn't linger lost every agent's sockets with the end of a
-  person's connection, its own SSH session. A linger turned on since
-  doesn't move the sockets a build hands over. The account's own
-  screens keep `screens::runtime_dir`. Every sandbox hides `/run/user`
-  whole, whatever the daemon's folder: the account's systemd and D-Bus there run what they're asked
-  outside it, and a login folder made after the sandbox started (the
-  account signed in to) comes in under what is hidden.
-  Run folders no agent of the daemon's has (a daemon that ended without
-  handing them over) are removed at its start
-  (`Endpoints::remove_stale`), which first makes sure no other daemon
-  of the account's listens. An update in place hands the sockets to the
+  keys while nobody is connected, the daemon's checks of who asks (each
+  probed from inside an agent's run), a host in a confined container,
+  and an agent's screen through the relay are among them.
+- **No sandbox: each run under an init of its own, known by its socket**
+  (Ben, 2026-12-08, S1 and S2, ARMADA-HOST-15, which took out the
+  sandboxes of 2026-12-06; `armada-pty/src/init.rs`, `tree.rs`;
+  `armada-core/src/endpoints.rs`, `access.rs`, `runs.rs`). **Olo Agent
+  Armada doesn't sandbox agents: an agent can do whatever the host
+  account can, so in your own account, whatever you can. Set Up makes a
+  separate account for the agents: use it.** Every agent can use the
+  account's own stores of secrets and keys (`~/.1password`, `~/.gnupg`,
+  `~/.config/op`, `~/.bitwarden-ssh-agent.sock`, the private keys in
+  `~/.ssh`): `oa status` and Set Up's Confirm page name those the
+  agents' account holds (`DaemonStatus::account_secrets`,
+  `HostProbe::account_secrets`). The Confirm page says both once, in
+  one paragraph under the host's line (`host_setup::NO_SANDBOX`, then
+  `HostProbe::no_sandbox_line`'s "Every agent can use these of the
+  agents' account", or "of yours" where the Daemon Mode is the login
+  user). `sudo -l -U olo-agent-armada`, run as
+  root, says whether the agents' account has sudo; with it, every agent
+  has root. Every agent, a person's terminal and an agent's job run
+  under `olo-armadad agent-init` (`init.rs`), the daemon's own program,
+  the run's child subreaper (a person's own job and a sign-in don't: a
+  sign-in is started on the asker's thread, which ends long before it,
+  and an init's parent-death signal is bound to the thread that started
+  it; a cancelled sign-in ends its terminal's process group): whatever the run starts and leaves comes back
+  to it, so a stop ends all of it (`tree::kill_descendants`: TERM, a
+  grace, then KILL, again till none is left, through a process whose
+  first thread has ended too). A daemon that can't name its own program
+  starts no run. For an agent (`--supervise FD`) a second process of the
+  init, its **supervisor**, runs what the daemon asks on that descriptor
+  (`SuperviseAsk`: run a program and answer what it said, or with
+  `attach` run it on a connection passed with the ask): the screens'
+  helper runs there, in the agent's run. Each run of an agent has two
+  sockets of its own (`AGENTS/e/RUN/{d.sock,k.sock}`, under the agents'
+  root below; its runtime folder `…/r/RUN`, its `XDG_RUNTIME_DIR`): a
+  request on `d.sock` is that agent's (`Principal::Agent`, with the
+  run's `spawn`: a socket of an earlier run refuses), and one on the
+  daemon's own socket a person's (`Principal::Operator`). Each socket
+  answers only its own processes (`endpoints::Whose`: `SO_PEERCRED`'s
+  pid walked up `/proc` to the daemon's child it is below,
+  `tree::below`): the people's socket refuses a process of an agent's
+  run or job; an agent's sockets refuse any process but its run's and
+  its jobs' (a job's init is the daemon's child, known by the job's
+  record); a process that has gone, or whose chain can't be read, is
+  nobody's and refused everywhere. A terminal handed over by a build
+  before v2026.12.07, which recorded no run, is its agent's by tree and
+  handle (`pty::same_run`). These are checks against mistakes, not
+  walls: an agent can read the daemon's state folder and vault key,
+  `ptrace` another agent's processes, and ask from a process it moved
+  out of its run (`kill -9` a run's init, or `pkill olo-armadad`, which
+  matches the daemon and every init: what the run started goes to pid 1,
+  is found by no later stop, and counts as a person's). A cgroup a run,
+  or another account, would be the wall. Another account is kept out:
+  the state folder and sockets are the account's alone (`0700`), every
+  socket is checked for the uid that connects, and the daemon is not
+  dumpable (its memory and descriptors hold the vault's key). Its socket
+  may be anywhere (the check that it was in a folder every sandbox hid
+  is gone with them). What a request says of who sent it (a person's
+  name, another agent's) is dropped for any but a person
+  (`ArmadaEngine::handle`), and every request of an agent's is allowed
+  or refused by `access.rs` (its own tree; the lead for the tree's own
+  business; its own subtree; everything a person's alone, a person's
+  terminal among it wherever it is in the tree, below an agent too,
+  refused). An agent is told its rules as it starts (Claude Code's
+  `SessionStart` hook, `hooks::agent_rules`; the skill and `oa --help`
+  say them too): there is no sandbox; it shares the account with every
+  other agent and the daemon; it never ends a process by its name
+  (`pkill`, `killall`), only ones it started; it keeps to its own
+  folder. Folders to keep an agent from or to (`policy.path_acl`) are
+  kept no longer: a manifest that names them is refused in words; one
+  stored by a build before is named by `oa status` and the app (a line
+  under the host's bar) till it is saved without them, or `oa
+  path-limits remove` or the app's Take Out takes them out of every
+  manifest and kind (`Request::PathLimitsRemove`). An agent's
+  `XDG_STATE_HOME` is the daemon's own (a harness's sign-in, locks and
+  device id are the account's, as where a person runs it); its screens
+  keep theirs in a folder of its own
+  (`STATE/agents/ID/xdg-state/olo/screens`), given as
+  `OLO_SCREENS_STATE` with the state folder it stands for
+  (`OLO_SCREENS_STATE_FOR`) and read by `olo_xdg::screens_state_dir`,
+  which every program of Olo's that keeps a screen's state uses:
+  honoured only while `XDG_STATE_HOME` is the one it was given with, so
+  a test that sets its own keeps to its own. A manifest that names
+  `XDG_STATE_HOME` keeps its screens under that. `oa status` also names
+  the agents still in a sandbox a build before ARMADA-HOST-15 started
+  them in (taken up as they ran, till each is started again:
+  `DaemonStatus::old_sandboxes`), and the `~/.ssh` of its own that build
+  gave each agent (kept, unused, removed with its agent; its private
+  keys named by file; its `known_hosts` no longer read, so ssh and `git
+  push` may stop at a host key the account's own never learned). The
+  agents' root (`screens::agents_root`) is the one the last build handed
+  over (`OLO_ARMADA_AGENTS_ROOT` at the re-exec, private, taken out of
+  the environment as the daemon starts), else under a runtime folder the
+  daemon was given that isn't the account's login folder, else
+  `/run/user/UID/olo-armada` only where the account lingers and that
+  folder is its own and private, else `STATE/run`: logind removes a
+  login folder as the account's last session ends, and an account that
+  didn't linger lost every agent's sockets with the end of a person's
+  connection, its own SSH session. A linger turned on since doesn't move
+  the sockets a build hands over. The account's own screens keep
+  `screens::runtime_dir`. Run folders no agent of the daemon's has (a
+  daemon that ended without handing them over) are removed at its start
+  (`Endpoints::remove_stale`), which first makes sure no other daemon of
+  the account's listens. An update in place hands the sockets to the
   next build with a plan only it can take (`handoff-v2.json` and a token
   in its environment: `apps/armadad/src/handoff.rs`); a daemon updated
-  from a build before sandboxes ends what that build started, once
-  (`handoff::sweep_legacy`, by `sandbox_version`).
+  from a build before v2026.12.07 ends what that build started, once
+  (`handoff::sweep_legacy`, by `RUNS_VERSION`, kept in the state as
+  `sandbox_version`, its name then): its terminals said neither their
+  run nor whether they were a person's, and its agents had no sockets of
+  their own.
   **The rules the reviews of it left** (Codex Astra 6.2, 2026-12-07):
   an agent's request is refused once its run has ended (`who` needs the
   run's open endpoint, not only a record), and whoever it is is found
@@ -39180,16 +39223,12 @@ in it is a fixture, a demo or a painted stand-in):
   (`check_handle`: no `/`, `@`, `:` or space, which other requests read
   as another tree's agent, a run's screen, a slot's holder). What an
   agent makes gets no more than it has, its kind's template applied
-  first (`access::narrow_to_maker`: three privileges, and of the paths
-  no folder it can't write itself, to write in or to work in, links
-  followed); an agent's upsert makes only, or changes only what it may,
-  so one made meanwhile is refused, not written over. A job writes in
-  its agent's own folder, the one it asks for only its working folder,
-  and Landlock counts truncating as writing (ABI 3). The holds cover
-  the folders above what is hidden as well as what is protected (the
-  daemon's state among them: `~/.local/state` renamed showed it to the
-  next sandbox), and no sandbox is made once the state folder isn't the
-  one the daemon opened (`state_identity`). Every job and terminal,
+  first (`access::narrow_to_maker`: full permissions and the Token Pool
+  only where it has them, and no brief named by path); an agent's
+  upsert makes only, or changes only what it may, so one made meanwhile
+  is refused, not written over. (What this review left of the sandbox,
+  its folder holds and Landlock's, went with it in ARMADA-HOST-15.)
+  Every job and terminal,
   and the screens helper, closes as it starts each descriptor it isn't
   given: while a build hands over, every terminal's and socket's is
   open across exec. Of the providers' keys the daemon has, a harness is
@@ -39207,9 +39246,7 @@ in it is a fixture, a demo or a painted stand-in):
   requests, `MAX_REQUEST_LINE`). A person is taken off the list only by
   the connection whose hello was accepted. The provider sign-in reads
   its token as a regular file of a bounded size and writes the new one
-  by a name of its own. The daemon starts only with its socket in its
-  state folder or the runtime folder, both hidden in every sandbox. In
-  the app, what is typed carries its terminal's id (`PtyWrite::pty_id`):
+  by a name of its own. In the app, what is typed carries its terminal's id (`PtyWrite::pty_id`):
   sent again after a reconnect it is written there or nowhere, and
   `pty_gone` is said, the terminal shown again; a connection that ends
   after another was asked is let go (`connect_generation`), and the keys
@@ -39220,11 +39257,9 @@ in it is a fixture, a demo or a painted stand-in):
   and the daemon types any field of the item but a private key, a
   username as much as a password (each one the sheet offered and not
   marked secret was refused).
-  **And what the third left** (the same day): a sandbox's mounts are
-  made outermost first (the policy's by depth; at one depth read-only,
-  closed, read, write), so a folder hidden stays hidden under one shown
-  above it. Raise `handoff::SANDBOX_VERSION` whenever what a sandbox
-  walls changes: the next build ends the last one's sandboxes
+  **And what the third left** (the same day): raise
+  `handoff::RUNS_VERSION` whenever a run of an older build can't be
+  taken up as it is: the next build ends the last one's runs
   (`sweep_legacy`). A hand-over plan is taken up only with the
   terminals file written, first, beside it (`Plan::terminals_file`:
   its device, inode and change time). Every process the daemon starts,
@@ -39237,33 +39272,21 @@ in it is a fixture, a demo or a painted stand-in):
   (`SpawnedPty::started_ns`, handed over). A fork's lineage is made
   with it (`insert_agent_as`). An item an agent added is known as its by
   the agent's id as well as its name (`vault_items.created_by_agent`:
-  one pruned and made again with the name may not remove it). The account's SSH files are copied into
-  an agent's folder through held descriptors (`sandboxes::HeldDir`:
-  nothing followed; a link left there is replaced, never written
-  through). In the app, what is typed is kept to the host it was typed
+  one pruned and made again with the name may not remove it).
+  In the app, what is typed is kept to the host it was typed
   for (`PtyWrite::host`); the keys channel is opened off the window's
   thread, and opened again, five times at most, when the daemon closes
   it once it was open (`Msg::KeysChannelEnded`); a host saved in the
   setup wizard ends it as Manage Hosts does; the fill sheet keeps the
   item and field it shows (`fill_choice`) and types nothing once they
   aren't in the Vault any more.
-  **And what the fourth left** (2026-12-07): an agent's path policy
-  for an agent it makes is narrowed as the mounts lay it, by the
-  deepest entry's word (`access::entries_at`): no folder hidden from
-  the maker within one it may read or write is given to the child, to
-  read, write or keep read-only. Each of its paths, and its folder, is
-  kept where it really is, and the policy is marked exact
-  (`PathAcl::exact`): its launch refuses one that leads elsewhere now
-  (`sandbox::still_where_found`); a person's edit clears the mark. The
-  folder an agent's manifest names for its child's screens is shown only
-  where it is already, never made by the daemon. The daemon reads what
+  **And what the fourth left** (2026-12-07; its path policies went with
+  the sandbox): the daemon reads what
   its last build handed over (the terminals file, once, from one open
   file: `handoff::take_terminals`), and takes its token and agents' root
   out of the environment, before the engine starts a thread; the root
-  is believed only where the plan is this start's, and is hidden in
-  every sandbox where nothing else hides it. A given runtime folder
-  within the login's isn't used for agents' sockets. The sandbox's
-  init is in its own `/tmp`. A person's terminal is told running, its
+  is believed only where the plan is this start's. A given runtime
+  folder within the login's isn't used for agents' sockets. A person's terminal is told running, its
   resources kept, nothing of its screen read; whether a terminal is a
   person's is its shell's word as well as its record's
   (`is_persons_terminal`) wherever a tree's requests pass it by. A
@@ -39276,8 +39299,7 @@ in it is a fixture, a demo or a painted stand-in):
   set by the listener and never read from a request: let go after the
   answer was made, the answer listed the person replaced, and counted
   them; let go again by the connection's guard, it could take the stamp
-  of another connection that said hello as them in that millisecond). The account's
-  `~/.ssh` is copied from where it leads, a folder at a time. In the
+  of another connection that said hello as them in that millisecond). In the
   app, the fill sheet's menus
   give the ids they showed, and nothing is typed while what was chosen
   is gone; a keys channel that fails before it is ready is tried again
@@ -39332,6 +39354,73 @@ in it is a fixture, a demo or a painted stand-in):
   can be one left from when it lingered, and knows the sign-in by the
   PID it writes as it starts (`systemd-run --expand-environment=no`:
   the service manager turns a command line's `$$` into `$`).
+- **The account's temporary folder is `~/tmp`** (Ben, 2026-12-08, request
+  54; `armada-core/src/temp.rs`). A host's `/tmp` is often memory and its
+  `/var/tmp` every account's, so every program the daemon starts has the
+  account's `~/tmp` as its temporary folder: `TMPDIR`, `TMP`, `TEMP`,
+  `TEMPDIR` and `CLAUDE_CODE_TMPDIR` (Claude Code's own, which doesn't
+  follow `TMPDIR`), set by the daemon as its own as it starts
+  (`AccountTemp::account_env`, before any thread), so a person's job and
+  the account's screens inherit them, and passed through to every terminal
+  and sign-in (`BASE_ENV_ALLOWLIST`). An agent (its run, its jobs, its
+  screens) has a folder of its own in it, `~/tmp/olo-armada/RUN` (the last
+  12 hex digits of its id), given by `ArmadaEngine::give_temp` (a manifest
+  that sets or strips one of these keeps its own), and removed with the
+  agent (`oa prune`); a person's terminal has `~/tmp` itself. Nothing is
+  enforced: there is no sandbox, and an agent can write wherever the
+  account can (its rules and the skill tell it to keep to `$TMPDIR`). The
+  daemon makes `~/tmp` (0700) where it isn't there and never changes an
+  existing one's mode; one that is a link, a file or another account's is
+  not used, and the daemon keeps its temporary files in `STATE/tmp`, said
+  by `oa status` with why. A daemon on a state folder of its own (a
+  test's, the live suite's, a developer's) uses `STATE/tmp`, and
+  `OLO_ARMADA_TEMP_ROOT` names another: a scratch daemon never makes or
+  cleans anything in the account's `~/tmp`. The daemon needs `HOME` and
+  stops, saying so, without it (no fallback to `/tmp`). What is unused
+  (read, written, or a file's status changed) is removed by the daemon's
+  own walk (`AccountTemp::clean`: at its start, then as agents end, at
+  most once an hour, on a thread; nothing at rest, no timer): in an
+  agent's folder after 30 days, always; in the rest of `~/tmp`, which may
+  have been a person's before, only after a person chose the days (`oa
+  temp clean --days N`, 0 keeping it, kept in the daemon's settings as
+  `temp_clean_days`; Set Up's step "temp-clean" runs it with 30, its line
+  in the plan saying first how many files are there and how old the oldest
+  is, on a new host and on an update, where nobody has chosen yet). The
+  walk never follows a link (a link itself goes), stays on one file
+  system, leaves sockets, pipes and devices, a running agent's folder, and
+  a folder a program holds a `flock` on with all in it; the folders it
+  empties are made again as a run starts. A file's change time counts as
+  use, so a file moved in with old times stays (the test moves its clock
+  on, since a change time can't be set back). `oa temp`
+  (`Request::TempUsage`, walked at most once a minute and for 2 s) says
+  how much it holds and what the last clean removed; `oa status` says the
+  folder and how it is cleaned. A plain SSH login's own `TMPDIR` is the
+  host's (Set Up writes nothing in a person's dotfiles). `oa daemon
+  setup-host` writes what root installs in a new private folder
+  (`Staging`), never by a name known before in `/var/tmp`, which another
+  account could make first; the account's screens' runtime fallback
+  `/var/tmp/olo-runtime-UID` is used only where it is the account's own,
+  else `STATE/runtime`.
+- **Every agent starts in its harness's auto mode** (Ben, 2026-12-08:
+  "every agent just has access to all the same stuff that the lead has,
+  and runs in auto mode so the lead can approve anything it flags";
+  `harness::auto_mode`): Claude Code `--permission-mode auto` (its
+  classifier), Codex `--approve-for-me` (its own review of what its
+  workspace-write sandbox would stop: a request to the same provider the
+  agent's own go to), Antigravity `--mode auto`; Pi has none and asks as
+  it always did. Not where a person chose Full Permissions, nor where the
+  manifest's own flags name a mode (Claude Code `--permission-mode`,
+  `--dangerously-skip-permissions`; Codex `-a`, `-s`, `--sandbox`,
+  `--full-auto`, a `-c` of `approval_policy`, `sandbox_mode` or
+  `approvals_reviewer`, or a manifest sandbox; Antigravity `--mode`):
+  those stand. What the harness flags waits as an approval for a person or
+  the agent's lead (`Request::Approve`). A harness too old for its auto
+  mode ends at once naming the option; the daemon says so in words a
+  person acts on, as the agent's last message
+  (`harness::too_old_for_auto`). A lead still can't answer two things,
+  kept a person's: trusting a repository wider than the agent's folder,
+  and Claude Code's Full Permissions warning (each would switch the
+  flagging off).
 - **The daemon a host gets is the one the app carries**
   (`crates/armadad-carried`), built static for x86_64 and arm64 (musl,
   its C compiled by zig, as Olo's helper for hosts is): it runs on any
@@ -39751,8 +39840,8 @@ in it is a fixture, a demo or a painted stand-in):
   SHA-256 taken), and a last line says where they went.
   - *Put* (a person's paste or drop on an agent's terminal): the file
     goes to `agents/ID/files/` under the state
-    folder, which the agent's sandbox shows read-only at the same path
-    (`Sandbox::shown_read_only`); its name is made safe (its last part,
+    folder, the agent's own by its path (with no sandbox, any process of
+    the account's can reach it); its name is made safe (its last part,
     no hidden marks, 255 bytes) and numbered " 2" where taken
     (`renameat2` with `RENAME_NOREPLACE`, through the folder's own fd:
     never a path followed), mode 0600. A run started before the daemon
@@ -39807,7 +39896,7 @@ in it is a fixture, a demo or a painted stand-in):
     room. Pasted files go once older than the tree's `retention_days`
     (the skill tells the agent to copy what it needs longer).
   - *Send* (`oa file send`): the agent's own `oa` opens and reads each
-    file in its sandbox; the daemon never opens a path an agent names.
+    file, as the agent; the daemon never opens a path an agent names.
     It keeps the bytes in `deliveries/ID` and the item in the
     `deliveries` table, tells a `file_sent` event and every app
     (`DeliveriesUpdated`). Limits in `files.rs`'s constants; what the
@@ -39840,16 +39929,24 @@ in it is a fixture, a demo or a painted stand-in):
   follow` for the account's own, and shows a screen with the shared
   `ScreenPane` over a `StreamOpener` of its own (a command of the
   helper's on the host a stream). **An agent's screens run in its
-  sandbox** (`NAME@RUN`): started by the agent, or by the daemon for it
-  (`ScreenCreate` with an agent), through the sandbox's supervisor
-  (below); the daemon lists them with the agent's own `olo-screen list`,
+  run** (`NAME@RUN`): started by the agent, or by the daemon for it
+  (`ScreenCreate` with an agent), through the run's supervisor
+  (below). They keep their state (a browser's profile and sign-ins, a
+  title, a history) in a folder of the agent's own,
+  `STATE/agents/ID/xdg-state/olo/screens`, given to its runs and jobs as
+  `OLO_SCREENS_STATE` (`runs::agent_screens_state`), so two agents'
+  screens of one name are two; the rest of an agent's `XDG_STATE_HOME`
+  is the account's (the daemon's own, unset where it has none), a
+  harness's sign-in and locks among it. A manifest that gives an agent
+  an `XDG_STATE_HOME` of its own keeps its screens under that; a
+  person's terminal's are the account's. The daemon lists them with the agent's own `olo-screen list`,
   watches each run's `olo-screens` folder (inotify, `IN_DONT_FOLLOW`) and
   pushes `ScreensUpdated`, which the app merges into the tab
   (`ScreensTab::screens_listed`). The app views one through
   `olo-armadad screen-relay RUN HELPER ARGS`: it asks the daemon's
   socket `SCREEN RUN HELPER [args]`, the daemon checks it all and
   answers `OK` (or `ERR why`), then hands the connection to the
-  sandbox's supervisor, which runs the helper's `screen ARGS` inside on
+  run's supervisor, which runs the helper's `screen ARGS` there on
   it (`Supervisor::attach`, the descriptor passed with `SCM_RIGHTS`).
   A one-shot command (Stop, Delete, Rename: the pane's `run_command`)
   is relayed `--once` (`SCREEN-ONCE`): the supervisor runs it to its end
@@ -39885,20 +39982,20 @@ in it is a fixture, a demo or a painted stand-in):
   last used and its actions, whether it is controlled and by whom. A
   Stop or Delete says the last use it saw and the helper refuses one
   that is older; with none told, every Stop of an agent's screen was
-  refused as stale. Inside a sandbox root's folders (`/`, `/run`,
-  `/var`) are owned by the overflow uid (the namespace maps only the
-  account's), so the helper and `olo-screen` take that owner as root's
+  refused as stale. In a user namespace that maps only the account (a
+  container's, an older build's sandbox) root's folders (`/`, `/run`,
+  `/var`) are owned by the overflow uid, so the helper and `olo-screen` take that owner as root's
   when checking the folders above their scratch and records, but only
   where root isn't mapped (`root_unmapped_owner`: `/proc/self/uid_map`
   has no line for uid 0) and only on the system's own folders (`/run`,
   `/run/user`, `/var`, `/var/tmp`, `/tmp`, `/home`, `/var/home`): every
   other host user's folder has that owner there too. A folder anyone
   may write is refused all the same.
-  The helper is under `~/.local/share/olo`, which no sandbox can change.
-  A screen is its agent's from its start: one of the account's is never
-  given to an agent (it would run outside every sandbox), and a
-  password is typed with `olo-screen type NAME --stdin`, in the
-  sandbox for an agent's.
+  The helper is under `~/.local/share/olo`, the account's (an agent can
+  change it, as it can anything of the account's). A screen is its
+  agent's from its start: one of the account's is never given to an
+  agent, and a password is typed with `olo-screen type NAME --stdin`,
+  in the agent's run for an agent's.
 - **A tab's badge** (`badges.rs`; Ben, 2026-12-07, of a "(1)" stuck on
   the Providers tab: "i have no idea what it even is there for"). One
   rule for every tab: **an amber count is of faults that stand**: it

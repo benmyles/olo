@@ -2888,7 +2888,7 @@ fn record(screen: &str, from: &str, tab: &Waiting) {
     if screen.is_empty() || screen.contains('/') {
         return;
     }
-    let dir = olo_xdg::state_dir().join("screens").join(screen);
+    let dir = olo_xdg::screens_state_dir().join(screen);
     let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
     let line = serde_json::json!({
         "at": at, "ms": 0, "kind": "code", "args": [tab.host],

@@ -129,14 +129,76 @@ pub struct DaemonStatus {
     pub files: bool,
     /// Agents whose manifest still names folders to keep them from or to (`policy.path_acl`),
     /// which no build since ARMADA-HOST-15 (2026-12-08) keeps, as `TREE/HANDLE`; and kinds of a
-    /// tree's that name them, as `TREE kind NAME`. Each till it is saved without them. (Told
-    /// a person, never an agent.)
+    /// tree's that name them, as `TREE kind NAME`. Each till it is saved without them, or
+    /// they are taken out of all at once ([`Request::PathLimitsRemove`]). (Told a person,
+    /// never an agent.)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path_limits_unkept: Vec<String>,
     /// The `~/.ssh` of its own a build before ARMADA-HOST-15 gave each agent, left where it is,
     /// unused, till its agent is pruned. (Told a person, never an agent.)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub old_ssh_folders: Vec<OldSshFolder>,
+    /// What of the account's every agent can use as the account does, there being no
+    /// sandbox: those of `~/.1password`, `~/.gnupg`, `~/.config/op` and
+    /// `~/.bitwarden-ssh-agent.sock` its home holds, and each private key in `~/.ssh`, by
+    /// its file's name (never what is in it), each as `~/PATH`. (Told a person, never an
+    /// agent.)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub account_secrets: Vec<String>,
+    /// Agents whose run a build before ARMADA-HOST-15 (2026-12-08) started in a sandbox,
+    /// taken up as it was and in it till the agent is started again, as `TREE/HANDLE`.
+    /// (Told a person, never an agent.)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub old_sandboxes: Vec<String>,
+    /// The account's temporary folder, the `TMPDIR` of everything the daemon starts (an
+    /// agent's a folder of its own in it): `~/tmp` (said so); else, a test's or a scratch
+    /// daemon's, or where `~/tmp` couldn't be used, the folder used. (A daemon from before
+    /// says none.)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temp_dir: Option<String>,
+    /// Why `~/tmp` isn't used, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temp_refused: Option<String>,
+    /// The days after which what is unused in the rest of the temporary folder (not the
+    /// agents' own folders, cleaned after 30 whatever this says) is removed, as a person chose
+    /// (`oa temp clean --days N`, Set Up); none: kept, as nobody has said; 0: kept, as a
+    /// person said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temp_clean_days: Option<u32>,
+}
+
+/// The account's temporary folder: how much it holds, and what its cleaning does
+/// ([`Request::TempUsage`], [`Request::TempClean`]).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TempInfo {
+    /// The folder, `~/` for the home.
+    pub folder: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
+    pub bytes: u64,
+    pub files: u64,
+    /// The walk was cut short: at least as much.
+    #[serde(default)]
+    pub at_least: bool,
+    /// As [`DaemonStatus::temp_clean_days`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clean_days: Option<u32>,
+    /// What the clean just asked for removed (a [`Request::TempClean`]'s), or the last one's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removed: Option<TempRemoved>,
+}
+
+/// What a clean of the temporary folder removed.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TempRemoved {
+    /// When it ran, ms since the epoch.
+    pub at_ms: i64,
+    pub files: u64,
+    pub bytes: u64,
+    pub folders: u64,
+    /// It stopped at its deadline, the rest left for the next.
+    #[serde(default)]
+    pub cut_short: bool,
 }
 
 /// An agent's own `~/.ssh` from a build before ARMADA-HOST-15 (2026-12-08), kept where it is.
@@ -197,7 +259,24 @@ pub struct CallerContext {
     /// None for a request that came in by no socket (the daemon's own).
     #[serde(skip)]
     pub wire: Option<u32>,
+    /// The process that sent the request, as its connection said it (`SO_PEERPIDFD`): set
+    /// by the daemon's listener where a request needs it (a slot asked for, given back when
+    /// that process has ended), never read from a request.
+    #[serde(skip)]
+    pub asker: Option<Asker>,
 }
+
+/// A process's pidfd ([`CallerContext::asker`]), shared: one is equal only to itself.
+#[derive(Clone, Debug)]
+pub struct Asker(pub std::sync::Arc<std::os::fd::OwnedFd>);
+
+impl PartialEq for Asker {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for Asker {}
 
 /// Who a request is from ([`CallerContext::principal`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -245,6 +324,20 @@ pub enum Request {
         until_epoch_ms: Option<i64>,
         reason: Option<String>,
     },
+    /// `policy.path_acl` taken out of every stored manifest and tree kind that still names
+    /// it ([`DaemonStatus::path_limits_unkept`]), which no build since ARMADA-HOST-15
+    /// (2026-12-08) keeps: a person's to ask. Nothing running is started again. Answered
+    /// [`ResponseData::PathLimitsRemoved`]. (A daemon from before refuses it.)
+    PathLimitsRemove,
+    /// The account's temporary folder: how much it holds and what its cleaning does.
+    /// Answered [`ResponseData::Temp`]. (A daemon from before refuses it.)
+    TempUsage,
+    /// From now on, what is unused for `days` in the rest of the temporary folder is removed
+    /// (0: kept), and it is cleaned now: a person's to ask. Answered [`ResponseData::Temp`],
+    /// with what went. (A daemon from before refuses it.)
+    TempClean {
+        days: u32,
+    },
     /// Resolve which logical agent owns a live harness session ID (replaces stale env vars).
     WhoAmI {
         harness_session_id: Option<String>,
@@ -253,7 +346,7 @@ pub enum Request {
     },
 
     /// What folder `path` on the host holds (the account's home when none): the operator's,
-    /// never an agent's (a sandboxed agent would read through it what its sandbox hides).
+    /// never an agent's (which lists folders itself, as the agent).
     FsList {
         #[serde(default)]
         path: Option<String>,
@@ -359,8 +452,8 @@ pub enum Request {
         handle: String,
         note: Option<String>,
     },
-    /// What a harness's own hook said, sent by `oa hook HARNESS` from inside an agent's
-    /// sandbox (Claude Code's `SessionStart`, `PermissionRequest`, `PreToolUse` of a
+    /// What a harness's own hook said, sent by `oa hook HARNESS` from an agent's run
+    /// (Claude Code's `SessionStart`, `PermissionRequest`, `PreToolUse` of a
     /// question, `Stop`): the asking agent's word of itself, and of no other. Answered by
     /// [`ResponseData::HookAnswer`].
     AgentHook {
@@ -1001,6 +1094,12 @@ pub enum ResponseData {
         queued_notifications: Vec<QueuedNotification>,
     },
     DaemonStatus(DaemonStatus),
+    /// What [`Request::PathLimitsRemove`] took them out of, as `oa status` named each.
+    PathLimitsRemoved {
+        named: Vec<String>,
+    },
+    /// The account's temporary folder ([`Request::TempUsage`], [`Request::TempClean`]).
+    Temp(TempInfo),
     WhoAmI {
         agent: Option<AgentView>,
         is_fork: bool,

@@ -85,6 +85,16 @@ impl HeldDir {
 /// The folder of an agent's own an older build gave it as its `~/.ssh`.
 const OLD_SSH: &str = "ssh";
 
+/// The variable naming an agent's screens' own folder, as `olo_xdg::SCREENS_STATE_ENV`
+/// (which every program that finds a screen's state reads), and the one naming the
+/// `XDG_STATE_HOME` it holds for (`olo_xdg::SCREENS_STATE_FOR_ENV`).
+pub const SCREENS_STATE_ENV: &str = "OLO_SCREENS_STATE";
+pub const SCREENS_STATE_FOR_ENV: &str = "OLO_SCREENS_STATE_FOR";
+
+/// Where in an agent's folder its screens keep theirs: where its sandbox kept them (under
+/// the folder it showed as the account's state folder), so they keep their sign-ins.
+pub(crate) const OWN_SCREENS: &str = "xdg-state/olo/screens";
+
 /// The files in `folder` (not links, not folders), each with its name as shown (`prefix`
 /// and its name) and its path.
 fn files_in(folder: &Path, prefix: &str) -> Vec<(String, PathBuf)> {
@@ -175,6 +185,29 @@ impl ArmadaEngine {
         found
     }
 
+    /// What of the account's every agent can use as the account does
+    /// ([`olo_armada_proto::DaemonStatus::account_secrets`]): the stores of secrets its home
+    /// holds, and each private key in its `~/.ssh` by name.
+    pub fn account_secrets(&self) -> Vec<String> {
+        let home = &self.home_dir;
+        let mut found: Vec<String> =
+            [".1password", ".gnupg", ".config/op", ".bitwarden-ssh-agent.sock"].into_iter().filter(|p| std::fs::symlink_metadata(home.join(p)).is_ok()).map(|p| format!("~/{p}")).collect();
+        let mut keys: Vec<String> = files_in(&home.join(".ssh"), "").into_iter().filter(|(_, path)| private_key_at(path)).map(|(name, _)| format!("~/.ssh/{name}")).collect();
+        keys.sort();
+        found.extend(keys);
+        found
+    }
+
+    /// Each agent whose run is in a sandbox a build before ARMADA-HOST-15 made (its terminal's
+    /// first process isn't an init of this kind's, [`olo_armada_pty::tree::is_agent_init`]),
+    /// as `TREE/HANDLE`: in it till the agent is started again.
+    pub fn old_sandboxes(&self) -> Vec<String> {
+        let mut named: Vec<String> =
+            self.ptys.all().into_iter().filter(|s| s.is_alive() && !olo_armada_pty::tree::is_agent_init(s.pid as i32)).map(|s| format!("{}/{}", s.tree_id, s.handle)).collect();
+        named.sort();
+        named
+    }
+
     /// Agent `agent_id`'s old `~/.ssh` ([`Self::old_ssh_folders`]), removed as the agent is.
     pub(crate) fn forget_old_ssh_folder(&self, agent_id: &str) {
         if !agent_id.is_empty() && !agent_id.contains(['/', '.']) {
@@ -202,16 +235,60 @@ impl ArmadaEngine {
         named
     }
 
-    /// Agent `agent`'s state folder (`XDG_STATE_HOME`): one of its own, where its screens
-    /// keep theirs (a browser's profile, a screen's title: `olo/screens/NAME`), as they were
-    /// in its sandbox, which bound this folder's at the account's. Two agents' screens of one
-    /// name are two screens. One its manifest names, or takes out, is its own choice: None.
-    pub(crate) fn agent_state_home(&self, agent: &StoredAgent) -> Option<PathBuf> {
-        let named = agent.manifest.env.contains_key("XDG_STATE_HOME") || agent.manifest.env_strip.iter().any(|k| k == "XDG_STATE_HOME");
-        if named {
+    /// `policy.path_acl` taken out of every stored manifest and tree kind that names it
+    /// ([`Self::path_limits_unkept`]), each agent's view told again; what was named. Nothing
+    /// running is started again: none of it was kept.
+    pub fn remove_path_limits(&self) -> Result<Vec<String>, crate::db::DbError> {
+        let mut named = Vec::new();
+        for mut agent in self.db.list_stored_agents(None)?.into_iter().filter(|a| a.manifest.policy.path_acl.names_any()) {
+            agent.manifest.policy.path_acl = Default::default();
+            self.db.save_agent(&mut agent)?;
+            named.push(format!("{}/{}", agent.manifest.tree_id, agent.manifest.handle));
+            self.broadcast(olo_armada_proto::ServerPush::AgentUpdated(self.view_of(&agent)));
+        }
+        for tree in self.db.list_trees()? {
+            // (Its agents as the agents' table has them, cleared above.)
+            let Ok(mut manifest) = self.db.get_tree(&tree.tree_id) else { continue };
+            let mut changed = false;
+            for kind in &mut manifest.templates {
+                if let Some(policy) = kind.policy.as_mut().filter(|p| p.path_acl.names_any()) {
+                    policy.path_acl = Default::default();
+                    named.push(format!("{} kind {}", manifest.tree_id, kind.name));
+                    changed = true;
+                }
+            }
+            if changed {
+                self.db.upsert_tree(&manifest)?;
+            }
+        }
+        named.sort();
+        Ok(named)
+    }
+
+    /// Agent `agent`'s screens' own folder (`OLO_SCREENS_STATE`), where its screens keep
+    /// theirs (a browser's profile and sign-ins, a title, a history: `NAME/…`), so two
+    /// agents' screens of one name are two. The rest of its `XDG_STATE_HOME` is the
+    /// account's, a harness's sign-in among it. None where its manifest gives it a state
+    /// folder of its own (its screens keep theirs in that) or names the screens'.
+    pub(crate) fn agent_screens_state(&self, agent: &StoredAgent) -> Option<PathBuf> {
+        let manifest = &agent.manifest;
+        let stripped = |k: &str| manifest.env_strip.iter().any(|s| s == k);
+        let named = |k: &str| manifest.env.contains_key(k) || stripped(k);
+        if (manifest.env.contains_key("XDG_STATE_HOME") && !stripped("XDG_STATE_HOME")) || named(SCREENS_STATE_ENV) || named(SCREENS_STATE_FOR_ENV) {
             return None;
         }
-        self.agent_dir(&agent.agent_id, "xdg-state").ok()
+        self.agent_dir(&agent.agent_id, OWN_SCREENS).ok()
+    }
+
+    /// Agent `agent`'s screens' own folder in what its run or job is given, `env`, with the
+    /// `XDG_STATE_HOME` it is for: the daemon's own, which it is given too, unless its
+    /// manifest takes that out.
+    pub(crate) fn give_screens_state(&self, agent: &StoredAgent, env: &mut std::collections::BTreeMap<String, String>) {
+        let Some(own) = self.agent_screens_state(agent) else { return };
+        env.insert(SCREENS_STATE_ENV.into(), own.to_string_lossy().into_owned());
+        if let Some(home) = std::env::var("XDG_STATE_HOME").ok().filter(|_| !agent.manifest.env_strip.iter().any(|k| k == "XDG_STATE_HOME")) {
+            env.insert(SCREENS_STATE_FOR_ENV.into(), home);
+        }
     }
 
     /// Whose process `pid` is ([`Whose`]): the run or the agent's job it is below, known by
@@ -247,24 +324,119 @@ impl ArmadaEngine {
         }
     }
 
-    /// The state folder the run whose sockets are `ep` keeps its screens' in, as it was
-    /// started with it: its agent's own ([`Self::agent_state_home`]), the one its manifest
-    /// names, or, for a person's terminal, the account's.
-    pub(crate) fn run_state_home(&self, ep: &Endpoint) -> PathBuf {
-        let account = || std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| self.home_dir.join(".local/state"));
-        if self.ptys.get(&ep.tree_id, &ep.handle).is_some_and(|run| olo_armada_pty::pty::same_run(run.run, ep.spawn) && run.personal) {
-            return account();
-        }
-        let Ok(agent) = self.db.get_agent_by_id(&ep.agent_id) else { return account() };
-        if let Some(own) = self.agent_state_home(&agent) {
+    /// The folder the screens of the run whose sockets are `ep` keep theirs in, as its
+    /// programs find it (`olo_xdg::screens_state_dir`'s rule, over what the run was given):
+    /// its agent's own ([`Self::agent_screens_state`]), else under the state folder its
+    /// manifest or the daemon gives it; a person's terminal's, the account's.
+    pub(crate) fn run_screens_state(&self, ep: &Endpoint) -> PathBuf {
+        let personal = self.ptys.get(&ep.tree_id, &ep.handle).is_some_and(|run| olo_armada_pty::pty::same_run(run.run, ep.spawn) && run.personal);
+        let agent = self.db.get_agent_by_id(&ep.agent_id).ok();
+        if let Some(own) = agent.as_ref().filter(|_| !personal).and_then(|agent| self.agent_screens_state(agent)) {
             return own;
         }
-        let stripped = agent.manifest.env_strip.iter().any(|k| k == "XDG_STATE_HOME");
-        agent.manifest.env.get("XDG_STATE_HOME").filter(|_| !stripped).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(account)
+        // (What the run was given: its manifest's values, the daemon's own state folder.)
+        let given = |k: &str| -> Option<String> {
+            let manifest = agent.as_ref().map(|a| &a.manifest);
+            if manifest.is_some_and(|m| m.env_strip.iter().any(|s| s == k)) {
+                return None;
+            }
+            manifest.and_then(|m| m.env.get(k).cloned()).or_else(|| if k == "XDG_STATE_HOME" { std::env::var(k).ok() } else { None })
+        };
+        let named = given(SCREENS_STATE_ENV).map(PathBuf::from).filter(|p| p.is_absolute()).filter(|_| given("XDG_STATE_HOME") == given(SCREENS_STATE_FOR_ENV));
+        named.unwrap_or_else(|| given("XDG_STATE_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| self.home_dir.join(".local/state")).join("olo/screens"))
+    }
+
+    /// The temporary folder as a person reads it: `~/…` for the home's.
+    pub(crate) fn temp_shown(&self) -> String {
+        let root = self.temp.root();
+        match root.strip_prefix(std::fs::canonicalize(&self.home_dir).unwrap_or_else(|_| self.home_dir.clone())) {
+            Ok(within) => format!("~/{}", within.display()),
+            Err(_) => root.display().to_string(),
+        }
+    }
+
+    /// The days a person chose after which what is unused in the rest of the temporary
+    /// folder goes ([`crate::temp::CLEAN_DAYS_KEY`]); none where nobody has.
+    pub(crate) fn temp_clean_days(&self) -> Option<u32> {
+        self.db.get_meta(crate::temp::CLEAN_DAYS_KEY).ok().flatten().and_then(|d| d.parse().ok())
+    }
+
+    /// The ids of the agents whose runs are running (their temporary folders in use).
+    pub(crate) fn running_agent_ids(&self) -> Vec<String> {
+        let running: std::collections::HashSet<(String, String)> = self.ptys.all().into_iter().filter(|s| s.is_alive()).map(|s| (s.tree_id.clone(), s.handle.clone())).collect();
+        self.db.list_stored_agents(None).unwrap_or_default().into_iter().filter(|a| running.contains(&(a.manifest.tree_id.clone(), a.manifest.handle.clone()))).map(|a| a.agent_id).collect()
+    }
+
+    /// The temporary folder as [`olo_armada_proto::wire::TempInfo`] says it, with what a clean
+    /// just removed (`removed`, at ms since the epoch), else the last one's.
+    pub(crate) fn temp_info(&self, removed: Option<(i64, crate::temp::CleanReport)>) -> olo_armada_proto::wire::TempInfo {
+        let usage = self.temp.usage();
+        let removed = removed.or_else(|| self.temp.last_clean()).map(|(at_ms, r)| olo_armada_proto::wire::TempRemoved { at_ms, files: r.files, bytes: r.bytes, folders: r.folders, cut_short: r.cut_short });
+        olo_armada_proto::wire::TempInfo {
+            folder: self.temp_shown(),
+            refused: self.temp.refused().map(str::to_owned),
+            bytes: usage.bytes,
+            files: usage.files,
+            at_least: usage.at_least,
+            clean_days: self.temp_clean_days(),
+            removed,
+        }
+    }
+
+    /// What is old in the temporary folder looked for, on a thread of its own, where it is
+    /// due ([`crate::temp::AccountTemp::clean_due`]: at the daemon's start, then as agents
+    /// end, at most once an hour). Nothing runs at rest.
+    /// `oa temp clean --days N`: the days kept, and what is unused that long removed now, for
+    /// at most a minute (the rest at the next clean); one already under way, at the start or
+    /// as an agent ended, is waited for. (Apart from `dispatch`, whose frame is big enough.)
+    pub(crate) fn temp_clean_asked(&self, caller: &olo_armada_proto::CallerContext, days: u32) -> Result<olo_armada_proto::ResponseData, crate::db::DbError> {
+        self.db.set_meta(crate::temp::CLEAN_DAYS_KEY, Some(&days.to_string()))?;
+        let _ = self.db.record_audit(caller.user.as_ref(), "temp_clean", "daemon", serde_json::json!({ "days": days }));
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        let report = loop {
+            if let Some(report) = self.temp.clean(Some(days), &self.running_agent_ids(), until) {
+                break Some(report);
+            }
+            if std::time::Instant::now() > until {
+                break None;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        };
+        Ok(olo_armada_proto::ResponseData::Temp(self.temp_info(report.map(|r| (olo_armada_proto::now_ms(), r)))))
+    }
+
+    pub fn clean_temp_if_due(&self) {
+        if !self.temp.clean_due() {
+            return;
+        }
+        let Some(engine) = self.self_weak.lock().unwrap_or_else(|e| e.into_inner()).upgrade() else { return };
+        let _ = std::thread::Builder::new().name("temp-clean".into()).spawn(move || {
+            let days = engine.temp_clean_days();
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(600);
+            if let Some(report) = engine.temp.clean(days, &engine.running_agent_ids(), until)
+                && report.files + report.folders > 0
+            {
+                tracing::info!(files = report.files, bytes = report.bytes, folders = report.folders, "removed what was unused in the temporary folder");
+            }
+        });
+    }
+
+    /// The temporary folder `agent`'s run is given ([`crate::temp`]): its own in `~/tmp`, or
+    /// (`personal`, a person's terminal) `~/tmp` itself. Each of [`crate::temp::TEMP_VARS`]
+    /// its manifest neither sets nor takes out: a person's choice there stands. The one place
+    /// a run's or a job's temporary folder is said (the daemon's own, which a person's job and
+    /// the account's screens inherit, is set as it starts).
+    pub(crate) fn give_temp(&self, agent: &StoredAgent, personal: bool, env: &mut std::collections::BTreeMap<String, String>) {
+        let given = if personal { self.temp.account_env() } else { self.temp.agent_env(&agent.agent_id) };
+        for (k, v) in given {
+            if !agent.manifest.env_strip.contains(&k) {
+                env.entry(k).or_insert(v);
+            }
+        }
     }
 
     /// What an agent's job is run with: its agent's own variables, its programs' folders,
-    /// its home and state folder; none of its sockets.
+    /// its home and state folder, its temporary folder; none of its sockets.
     pub(crate) fn job_env(&self, agent: &StoredAgent) -> std::collections::BTreeMap<String, String> {
         let mut env = agent.manifest.env.clone();
         for k in &agent.manifest.env_strip {
@@ -276,17 +448,20 @@ impl ArmadaEngine {
             dirs.join(":")
         });
         env.insert("HOME".into(), self.home_dir.to_string_lossy().into_owned());
-        if let Some(state) = self.agent_state_home(agent) {
-            env.insert("XDG_STATE_HOME".into(), state.to_string_lossy().into_owned());
+        // (The daemon's own state folder, as its runs have it, and its screens' own.)
+        if let Some(home) = std::env::var("XDG_STATE_HOME").ok().filter(|_| !agent.manifest.env_strip.iter().any(|k| k == "XDG_STATE_HOME")) {
+            env.entry("XDG_STATE_HOME".into()).or_insert(home);
         }
+        self.give_screens_state(agent, &mut env);
+        self.give_temp(agent, false, &mut env);
         env.insert(olo_armada_proto::ENV_TREE.into(), agent.manifest.tree_id.clone());
         env.insert(olo_armada_proto::ENV_AGENT.into(), agent.manifest.handle.clone());
         env.entry("LANG".into()).or_insert_with(|| "C.UTF-8".into());
         env
     }
 
-    /// Screens given to agents by a build from before (which ran outside their sandboxes):
-    /// nobody's now. (The sweep that ends that build's processes has ended them.)
+    /// Screens given to agents by a build before v2026.12.07, which ran them as the
+    /// account's: nobody's now. (The sweep that ends that build's processes has ended them.)
     pub fn forget_legacy_screens(&self) {
         for mut screen in self.db.list_screens().unwrap_or_default() {
             if screen.assigned_agent.take().is_some() {

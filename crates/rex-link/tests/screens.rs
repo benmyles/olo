@@ -1174,6 +1174,59 @@ mod live_and_follow {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The screens of one of Olo Agent Armada's agents keep theirs in the agent's own folder
+    /// (`OLO_SCREENS_STATE`, where the daemon lists them) while `XDG_STATE_HOME` is the one its
+    /// run was given (`OLO_SCREENS_STATE_FOR`); a process given a state folder of its own, a
+    /// test's in an agent's terminal, keeps its screens in that, never in its agent's.
+    #[test]
+    fn an_agents_screens_are_found_in_its_own_folder_and_a_tests_in_the_tests() {
+        use std::os::unix::fs::DirBuilderExt as _;
+        let dir = scratch_dir("agent-state");
+        let (home, rt, agents, tests) = (dir.join("home"), dir.join("run"), dir.join("agent-screens"), dir.join("test-state"));
+        for d in [&home, &rt] {
+            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(d).unwrap();
+        }
+        // (A stopped screen, as one keeps itself: a title, and its actions, by which one is
+        // known to be a screen's.)
+        for (root, title) in [(agents.clone(), "the agent's"), (tests.join("olo/screens"), "the test's")] {
+            std::fs::create_dir_all(root.join("shot")).unwrap();
+            std::fs::write(root.join("shot/title"), format!("{title}\n")).unwrap();
+            std::fs::write(root.join("shot/actions.jsonl"), "").unwrap();
+        }
+        // (The title of screen `shot` in `screen follow`'s first word, run with `state_home`
+        // and the state folder the agent's screens' is said to be for, `given_for`.)
+        let title = |state_home: Option<&Path>, given_for: Option<&Path>| {
+            let mut cmd = Command::new(HELPER);
+            cmd.args(["screen", "follow"]).env_clear().env("HOME", &home).env("PATH", "/usr/bin:/bin").env("XDG_RUNTIME_DIR", &rt).env("OLO_SCREENS_STATE", &agents);
+            if let Some(state_home) = state_home {
+                cmd.env("XDG_STATE_HOME", state_home);
+            }
+            if let Some(given_for) = given_for {
+                cmd.env("OLO_SCREENS_STATE_FOR", given_for);
+            }
+            let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+            let stdin = child.stdin.take().unwrap();
+            let rx = follow_event_channel(child.stdout.take().unwrap());
+            let first = rx.recv_timeout(Duration::from_secs(10)).ok().flatten();
+            drop(stdin);
+            let _ = wait_child_timeout(&mut child, Duration::from_secs(5));
+            match first {
+                Some(FollowEvent::Snapshot { screens, .. }) => screens.into_iter().find(|s| s.name == "shot").and_then(|s| s.title),
+                other => panic!("no snapshot: {other:?}"),
+            }
+        };
+        // (An agent's run as the daemon starts it, where the daemon has no state folder.)
+        let in_its_run = title(None, None);
+        // (A test in that run, which gives what it starts a state folder of its own.)
+        let in_a_test = title(Some(&tests), None);
+        // (A run of a daemon with a state folder of its own, which it gives to the run.)
+        let given_both = title(Some(&tests), Some(&tests));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(in_its_run.as_deref(), Some("the agent's"));
+        assert_eq!(in_a_test.as_deref(), Some("the test's"), "a test's screens were found in its agent's folder");
+        assert_eq!(given_both.as_deref(), Some("the agent's"));
+    }
+
     #[ignore = "live: rex-link, a real server and screens"]
     #[test]
     fn follow_watches_empty_home_folders_appearing_lifecycle_and_debounces_last_used() {

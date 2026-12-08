@@ -57,7 +57,9 @@ pub fn default_state_dir() -> PathBuf {
     {
         return PathBuf::from(d);
     }
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+    // (No HOME: a path nothing is at. The daemon refuses to start without one, saying so,
+    // and a client finds no daemon there.)
+    let home = std::env::var("HOME").ok().filter(|h| h.starts_with('/')).unwrap_or_else(|| "/nonexistent".into());
     PathBuf::from(home).join(".local/state/olo-armada")
 }
 
@@ -94,8 +96,14 @@ pub fn unix_rpc(sock_path: &Path, env: &RpcEnvelope) -> Result<RpcReply, String>
 
 /// [`unix_rpc`] for a reader of wire `level`: a bridge's for its client, as the client said it.
 pub fn unix_rpc_at(sock_path: &Path, env: &RpcEnvelope, level: u32) -> Result<RpcReply, String> {
+    unix_rpc_within(sock_path, env, level, Duration::from_secs(130))
+}
+
+/// [`unix_rpc_at`], its reply waited for as long as `wait` (a slot asked for, which the
+/// daemon may take an hour to give).
+pub fn unix_rpc_within(sock_path: &Path, env: &RpcEnvelope, level: u32, wait: Duration) -> Result<RpcReply, String> {
     let mut stream = UnixStream::connect(sock_path).map_err(|e| format!("cannot connect to `olo-armadad` at {}: {e}", sock_path.display()))?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(130)));
+    let _ = stream.set_read_timeout(Some(wait));
     let line = env.line_at(level).map_err(|e| e.to_string())?;
     stream.write_all(format!("{line}\n").as_bytes()).map_err(|e| e.to_string())?;
     stream.flush().map_err(|e| e.to_string())?;
@@ -117,11 +125,14 @@ fn installed_path(exe: PathBuf) -> PathBuf {
 
 /// Run the persistent `olo-armadad` Unix socket server with `SIGURG` hot-upgrade handoff.
 pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> {
-    let home = PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/home/olo-agent-armada".into()));
+    // (Its home holds its state and the account's temporary folder: a daemon without one
+    // stops, saying so, rather than keep either where another account reaches.)
+    let home = std::env::var_os("HOME").map(PathBuf::from).filter(|h| h.is_absolute()).ok_or_else(|| "HOME isn’t set (or isn’t a path from /): olo-armadad keeps its state and the account’s temporary folder (~/tmp) in the account’s home, so it needs HOME".to_owned())?;
     let user = std::env::var("USER").unwrap_or_else(|_| olo_armada_proto::DEFAULT_HOST_USER.into());
     // (Said with the folder's name: "io error: Permission denied" in a journal names nothing to mend.)
     std::fs::create_dir_all(&state_dir).map_err(|e| format!("cannot create its state folder {}: {e}", state_dir.display()))?;
-    // (Nothing in a sandbox reads this process's memory or its descriptors.)
+    // (No other process of the account's, an agent's among them, reads this process's memory
+    // or its descriptors (`ptrace`, `/proc/PID/mem` and `fd`): the vault's secrets are in it.)
     // SAFETY: a plain prctl of this process.
     unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) };
 
@@ -140,10 +151,20 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     let handed_root = std::env::var_os(olo_armada_core::screens::AGENTS_ROOT_ENV).filter(|v| !v.is_empty()).map(PathBuf::from);
     // SAFETY: at the daemon's start, before any thread reads the environment.
     unsafe { std::env::remove_var(olo_armada_core::screens::AGENTS_ROOT_ENV) };
+    // (The account's temporary folder, `~/tmp` (or the one a test's daemon is given): this
+    // process's own, and so that of everything it starts that doesn't have one of its own.)
+    let temp = olo_armada_core::temp::AccountTemp::for_daemon(&home, &state_dir);
+    for (k, v) in temp.account_env() {
+        // SAFETY: at the daemon's start, before any thread reads the environment.
+        unsafe { std::env::set_var(k, v) };
+    }
+    if let Some(why) = temp.refused() {
+        tracing::warn!(folder = %temp.root().display(), "the account's temporary folder isn't used: {why}");
+    }
     let handoff_path = state_dir.join("handoff.json");
     let (terminals, terminals_file, handed_over) = crate::handoff::take_terminals(&handoff_path);
     let taken = crate::handoff::take(&state_dir, terminals, terminals_file, token);
-    let engine = ArmadaEngine::open(state_dir.clone(), sock_path.clone(), home.clone(), user, handed_root.as_deref().filter(|_| taken.ours))
+    let engine = ArmadaEngine::open(state_dir.clone(), sock_path.clone(), home.clone(), user, handed_root.as_deref().filter(|_| taken.ours), temp)
         .map_err(|e| format!("cannot open its state in {}: {e}", state_dir.display()))?;
     // (Every run starts under this program as its init, which ends all of it with it and is
     // how the daemon knows whose a process is: a daemon that can't name its own program
@@ -151,20 +172,9 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     let exe = std::env::current_exe().map(installed_path).map_err(|e| format!("cannot find its own program, which every agent's run starts under: {e}"))?;
     engine.set_agent_init(exe);
 
-    // (Its socket where every sandbox hides it: in the state folder itself, or the runtime
-    // folder itself, where that is the account's alone. Elsewhere, a sandbox showed it, and
-    // an agent there asked as the account's person: in a folder of the state folder's, an
-    // agent's jobs folder was one, bound into its sandbox.)
-    let parent = sock_path.parent().and_then(|dir| std::fs::canonicalize(dir).ok());
-    let hidden_in = [std::fs::canonicalize(&state_dir).ok(), std::fs::canonicalize(engine.screens.runtime()).ok().filter(|r| olo_armada_core::endpoints::private_dir(r))];
-    if !parent.is_some_and(|at| hidden_in.iter().flatten().any(|root| *root == at)) {
-        return Err(format!(
-            "its socket {} must be in its state folder ({}) or the runtime folder ({}) itself, which every agent's sandbox hides: elsewhere an agent could reach it",
-            sock_path.display(),
-            state_dir.display(),
-            engine.screens.runtime().display()
-        ));
-    }
+    // (Its socket may be anywhere: another account is kept out by its mode and the uid
+    // asked on it, and an agent's process by whose it is (`Whose`). Where it was had to be
+    // a folder every agent's sandbox hid, while there were sandboxes.)
 
     if !taken.terminals.is_empty() {
         // SAFETY: entries came from our previous process right before exec.
@@ -206,6 +216,9 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
         let engine = engine.clone();
         let _ = std::thread::Builder::new().name("files-sweep".into()).spawn(move || olo_armada_core::engine::files::sweep_at_start(&engine));
     }
+    // (What is old in the temporary folder: looked for now, on a thread of its own, and
+    // again as agents end, at most once an hour.)
+    engine.clean_temp_if_due();
 
     if let Some(parent) = sock_path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;

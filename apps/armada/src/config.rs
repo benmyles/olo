@@ -71,13 +71,20 @@ pub struct HostEntry {
     /// Provisioning mode recorded by the setup wizard (`"dedicated"` or `"login_user"`).
     #[serde(default)]
     pub setup_mode: Option<String>,
-    /// `ssh` and `git` in the host's terminals this person types in may ask this desktop
-    /// for their SSH keys while the app is connected to it: Olo Passwords on Olo, asking
-    /// the person first, or the desktop's own SSH agent elsewhere (the keys channel,
-    /// `keys_channel.rs`). On unless the person turns it off; Edit Host turns it off.
+    /// Programs on the host, its agents among them, may ask this desktop for the person's
+    /// SSH keys through the terminals they type in, while the app is connected to it: Olo
+    /// Passwords on Olo, asking the person first, or the desktop's own SSH agent elsewhere
+    /// (the keys channel, `keys_channel.rs`). Off for a host made now
+    /// ([`NEW_HOSTS_SSH_KEYS`]; Ben, 2026-12-08: "Off for new hosts; plain words; hosts you
+    /// have keep their setting"), till the person turns it on in Edit Host; a host stored
+    /// before, which says nothing of it, keeps it on, as it was.
     #[serde(default = "yes")]
     pub ssh_keys: bool,
 }
+
+/// Whether a host made now lets its programs ask for the person's SSH keys
+/// ([`HostEntry::ssh_keys`]): not till the person says so.
+pub const NEW_HOSTS_SSH_KEYS: bool = false;
 
 fn yes() -> bool {
     true
@@ -162,8 +169,12 @@ pub fn config_path() -> PathBuf {
 }
 
 pub fn load_config() -> ClientConfig {
-    let p = config_path();
-    let mut cfg: ClientConfig = std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    load_config_at(&config_path())
+}
+
+/// [`load_config`] of the hosts file `p`.
+fn load_config_at(p: &std::path::Path) -> ClientConfig {
+    let mut cfg: ClientConfig = std::fs::read_to_string(p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
     for h in &mut cfg.hosts {
         if h.is_local() && (h.label == "This Computer (local)" || h.label == "This Host (local)") {
             h.label = "This Computer".into();
@@ -179,7 +190,7 @@ pub fn load_config() -> ClientConfig {
             socket_path: None,
             admin_address: None,
             setup_mode: None,
-            ssh_keys: true,
+            ssh_keys: NEW_HOSTS_SSH_KEYS,
         });
         cfg.active_host_id = Some("local".into());
     }
@@ -214,5 +225,22 @@ mod tests {
         }"#;
         let entry: HostEntry = serde_json::from_str(json).unwrap();
         assert_eq!(entry.effective_ssh_auth(), SshAuth::OpRef { reference: "op://Team/Key/private key".into() });
+    }
+
+    /// A host's "Let this host sign in to other hosts with your SSH keys" is off for one made
+    /// now (This Computer, made where there is no hosts file yet), and a host stored before,
+    /// whose entry says nothing of it, keeps it on as it was (Ben's K1, 2026-12-08).
+    #[test]
+    fn hosts_made_now_have_ssh_keys_off_and_stored_ones_keep_theirs() {
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-armada-config-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let fresh = load_config_at(&dir.join("hosts.json"));
+        assert_eq!(fresh.hosts.iter().map(|h| (h.id.as_str(), h.ssh_keys)).collect::<Vec<_>>(), [("local", false)]);
+        let stored = r#"{"hosts":[{"id":"h1","label":"Prod","address":"olo-agent-armada@prod.example"},{"id":"h2","label":"Lab","address":"lab","ssh_keys":false}]}"#;
+        std::fs::write(dir.join("hosts.json"), stored).unwrap();
+        let kept = load_config_at(&dir.join("hosts.json"));
+        assert_eq!(kept.hosts.iter().map(|h| (h.id.as_str(), h.ssh_keys)).collect::<Vec<_>>(), [("h1", true), ("h2", false)]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
