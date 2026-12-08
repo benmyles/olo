@@ -6489,6 +6489,21 @@ something nobody here has is in "Blocked", with what it waits for.
     (builder-4's next, small); or a person's message to a refused
     agent typed into its terminal for them, as before D. **Seven open
     now: L1, P1, C1, F1, H1, R1, G1.**
+    **L1 answered, 2026-12-08, 17:11:01 UTC, by Ben's press on the pin
+    ("L1=escalate"; the daemon's record of it has a person's envelope,
+    a verified key): "Show It, Lead Acts".** Auto mode stays. What
+    Claude Code's auto mode refuses is shown to the lead and to him at
+    once; the lead does the thing itself or asks him; only his own
+    words, typed in the refused agent's terminal, make that agent do
+    it. This is what ARMADA-HOST-15 C builds (the `PermissionDenied`
+    hook, the refused card, the row's need of someone), so nothing
+    changes in it; nothing is built for `ask-lead` (ordinary mode
+    under a lead) or `delegate` (a lead speaking for him), and no
+    agent's word is ever dressed as a person's. Its last clause is
+    P1's recommended answer too, and P1 stays open on the pin as its
+    own decision (whether a person's message to a refused agent is
+    typed into its terminal for them). **Seven open now: P1, C1, F1,
+    H1, R1, G1, T1.**
   - **What Claude Code 2.1.339 does while a `PermissionRequest` hook's
     answer is held** (builder-2's six live runs, 2026-12-08, for
     requests 66 to 68): it shows its ordinary box meanwhile and a
