@@ -1,16 +1,36 @@
-//! `olo-armadad sandbox-init`: the first program in a sandbox after bubblewrap's own. It
-//! sets Landlock's rules from inside the sandbox, where the paths are the sandbox's own,
-//! then starts the workload. For an agent (`--supervise FD`) it stays, as the workload's
-//! supervisor: what the daemon runs for that agent (its screens: `olo-screen start`, `run`,
-//! `type`, `stop`) it runs here, in the same namespaces and Landlock domain, so a screen the
-//! daemon starts for an agent is held to what the agent itself is.
+//! `olo-armadad agent-init`: the first program of each run the daemon starts (an agent's
+//! terminal, a person's, an agent's job). It is the run's child subreaper
+//! (`PR_SET_CHILD_SUBREAPER`): whatever a process of the run leaves running as it ends (a
+//! program that forks twice, or calls `setsid`: Codex's app-server does) comes back to the
+//! init, so every process of the run stays below it ([`crate::tree`]). That is how a stop
+//! ends all of a run, and how the daemon knows whose a process asking on a socket is.
 //!
-//! Its arguments: `[--supervise FD] [--limit-writes] [--write PATH]... -- PROGRAM ARGS...`.
+//! When the workload ends, whatever of the run is left is sent `SIGTERM`, and `SIGKILL`
+//! [`LEFT_GRACE`] later; asked to end (`SIGTERM`, `SIGHUP`, or the daemon gone: the init's
+//! parent-death signal), every process of the run is sent `SIGTERM` (the workload a
+//! `SIGHUP` too, as a terminal closing would), and `SIGKILL` [`STOP_GRACE`] later. It ends
+//! once nothing of the run is left, with the workload's exit code.
 //!
-//! What it is asked comes a line a request on its channel to the daemon; a request to
-//! attach a program to a connection (a person watching an agent's screen: the helper's
-//! `screen stream`, run here so it sees the screen as the agent does) comes with that
-//! connection passed along it (`SCM_RIGHTS`), as the program's input and output.
+//! What it can't do: outlive being killed itself. An init ended by `SIGKILL` (`kill -9`, or
+//! a script's `pkill olo-armadad`: the daemon and every run's init answer to that name)
+//! leaves what its run started to the subreaper above it, which is no run's (pid 1, or the
+//! session's): no later stop finds it, and the daemon takes it for a person's. A run is no
+//! sandbox; a cgroup of its own each would be where that ends.
+//!
+//! For an agent (`--supervise FD`) a second process of the run, its supervisor, runs what the
+//! daemon runs for that agent (its screens: `olo-screen start`, `run`, `type`, `stop`), so a
+//! screen the daemon starts for an agent is the agent's run's, and ends with it. (A process of
+//! its own: the init waits for every process of the run, and a supervisor's thread in it had
+//! its programs' ends taken from it.) What it is asked comes a line a request on its channel to
+//! the daemon; a request to attach a program to a connection (a person watching an agent's
+//! screen: the helper's `screen stream`, run here so it sees the screen as the agent does)
+//! comes with that connection passed along it (`SCM_RIGHTS`), as the program's input and
+//! output.
+//!
+//! Its arguments: `[--supervise FD] -- PROGRAM ARGS...`. (Taken too: the name `sandbox-init`
+//! and its options `--limit-writes` and `--write PATH`, the limits not kept: what a daemon of a
+//! build from before ARMADA-HOST-15 (2026-12-08) gives the init it starts in its sandbox,
+//! which, while the host is updated in place, can be this build's.)
 
 use std::collections::VecDeque;
 use std::ffi::CString;
@@ -18,13 +38,20 @@ use std::io::{Read as _, Write as _};
 use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::sandbox::landlock_restrict;
+/// The descriptor an agent's init is given its channel to the daemon on.
+pub const SUPERVISE_FD: i32 = 3;
 
-/// A program the daemon asks a supervisor to run in its sandbox.
+/// How long what is left of a run when its workload ends has, after `SIGTERM`, to end.
+pub const LEFT_GRACE: Duration = Duration::from_secs(2);
+/// How long a run asked to end has, after `SIGTERM`, to end (the daemon's own stop gives as
+/// long: [`crate::PtySession::terminate`]).
+pub const STOP_GRACE: Duration = Duration::from_secs(10);
+
+/// A program the daemon asks a supervisor to run in its run.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SuperviseAsk {
     pub id: u64,
@@ -60,12 +87,14 @@ pub struct SuperviseAnswer {
 const MAX_ASK: usize = 1024 * 1024;
 const MAX_SAID: usize = 4 * 1024 * 1024;
 
-/// Runs `sandbox-init` with `args` (after its own name); returns only when it can't go on,
+/// What a terminal's keys send to its foreground: the init (whose process group the workload
+/// may share) and the supervisor take none of them.
+const TERMINALS_SIGNALS: [libc::c_int; 6] = [libc::SIGINT, libc::SIGQUIT, libc::SIGTSTP, libc::SIGTTIN, libc::SIGTTOU, libc::SIGPIPE];
+
+/// Runs `agent-init` with `args` (after its own name); returns only when the run has ended,
 /// with the exit code to end with.
 pub fn main(args: &[String]) -> i32 {
     let mut supervise: Option<i32> = None;
-    let mut limit = false;
-    let mut writable: Vec<String> = Vec::new();
     let mut at = 0;
     while at < args.len() {
         match args[at].as_str() {
@@ -73,19 +102,15 @@ pub fn main(args: &[String]) -> i32 {
                 at += 1;
                 supervise = args.get(at).and_then(|fd| fd.parse().ok());
             }
-            "--limit-writes" => limit = true,
-            "--write" => {
-                at += 1;
-                if let Some(path) = args.get(at) {
-                    writable.push(path.clone());
-                }
-            }
+            // (An older daemon's: see above.)
+            "--limit-writes" => {}
+            "--write" => at += 1,
             "--" => {
                 at += 1;
                 break;
             }
             other => {
-                eprintln!("olo-armada sandbox: unknown option {other}");
+                eprintln!("olo-armada: unknown option {other}");
                 return 126;
             }
         }
@@ -93,65 +118,150 @@ pub fn main(args: &[String]) -> i32 {
     }
     let argv = &args[at.min(args.len())..];
     if argv.is_empty() {
-        eprintln!("olo-armada sandbox: nothing to run");
+        eprintln!("olo-armada: nothing to run");
         return 126;
     }
-    if let Err(why) = landlock_restrict(&writable, limit) {
-        eprintln!("olo-armada sandbox: it could not be made, so nothing was started: {why}");
-        return 126;
+    // (Its channel close-on-exec from here: what the workload, and what the supervisor
+    // starts, run with nothing of the daemon's.)
+    if let Some(fd) = supervise {
+        crate::set_cloexec(fd, true);
     }
-    let Some(fd) = supervise else {
-        return exec(argv);
-    };
-    // (Close-on-exec from here: it was kept open across bwrap's exec for this process to
-    // take it, and every helper the supervisor starts later, and what they start, had it,
-    // able to answer for the supervisor or keep its channel open.)
-    crate::set_cloexec(fd, true);
-
-    // SAFETY: fork with this process single-threaded (nothing has started a thread yet).
-    let child = unsafe { libc::fork() };
-    if child < 0 {
-        eprintln!("olo-armada sandbox: fork: {}", std::io::Error::last_os_error());
-        return 126;
-    }
-    if child == 0 {
-        // SAFETY: the workload's own process: the supervisor's descriptor closed, and every
-        // signal as a program expects it.
-        unsafe {
-            libc::close(fd);
-            for sig in [libc::SIGINT, libc::SIGQUIT, libc::SIGTSTP, libc::SIGTTIN, libc::SIGTTOU, libc::SIGPIPE, libc::SIGHUP, libc::SIGTERM, libc::SIGCHLD] {
-                libc::signal(sig, libc::SIG_DFL);
-            }
-        }
-        std::process::exit(exec(argv));
-    }
-    // (The supervisor: nothing typed at the terminal is for it, and nothing in the sandbox
-    // reads its memory or its descriptor to the daemon.)
-    // SAFETY: plain prctl and signal dispositions of this process.
+    // (The signals it waits for held from the first: one come before it waits is waiting
+    // for it, never its death. Its children have them back as a program expects them.)
+    let waited = signal_set(&[libc::SIGTERM, libc::SIGHUP, libc::SIGCHLD]);
+    // SAFETY: plain prctl and signal calls, in a process with one thread.
     unsafe {
-        libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0);
-        for sig in [libc::SIGINT, libc::SIGQUIT, libc::SIGTSTP, libc::SIGTTIN, libc::SIGTTOU, libc::SIGPIPE] {
+        libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0);
+        libc::sigprocmask(libc::SIG_BLOCK, &waited, std::ptr::null_mut());
+        for sig in TERMINALS_SIGNALS {
             libc::signal(sig, libc::SIG_IGN);
         }
     }
-    // SAFETY: the descriptor the daemon gave this sandbox, owned from here.
-    let channel = unsafe { UnixStream::from_raw_fd(fd) };
-    let _ = std::thread::Builder::new().name("supervise".into()).spawn(move || serve(channel));
+    if let Some(fd) = supervise {
+        // SAFETY: fork with this process single-threaded.
+        let supervisor = unsafe { libc::fork() };
+        if supervisor < 0 {
+            eprintln!("olo-armada: fork: {}", std::io::Error::last_os_error());
+            return 126;
+        }
+        if supervisor == 0 {
+            // (Nothing of the run reads its memory, nor its descriptor to the daemon. The
+            // terminal's signals stay ignored, as they are by what it runs.)
+            // SAFETY: plain prctl and signal mask of this process.
+            unsafe {
+                libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0);
+                libc::sigprocmask(libc::SIG_SETMASK, &signal_set(&[]), std::ptr::null_mut());
+            }
+            // SAFETY: the descriptor the daemon gave this run, owned from here.
+            serve(unsafe { UnixStream::from_raw_fd(fd) });
+            std::process::exit(0);
+        }
+        // SAFETY: the supervisor's alone now.
+        unsafe { libc::close(fd) };
+    }
+    // SAFETY: fork with this process single-threaded.
+    let workload = unsafe { libc::fork() };
+    if workload < 0 {
+        eprintln!("olo-armada: fork: {}", std::io::Error::last_os_error());
+        return 126;
+    }
+    if workload == 0 {
+        // SAFETY: the workload's own process: every signal as a program expects it.
+        unsafe {
+            for sig in TERMINALS_SIGNALS {
+                libc::signal(sig, libc::SIG_DFL);
+            }
+            libc::sigprocmask(libc::SIG_SETMASK, &signal_set(&[]), std::ptr::null_mut());
+        }
+        std::process::exit(exec(argv));
+    }
+    wait_for_run(workload, &waited)
+}
+
+/// A signal set of `signals`.
+fn signal_set(signals: &[libc::c_int]) -> libc::sigset_t {
+    // SAFETY: a zeroed sigset_t, made empty and filled by libc.
+    unsafe {
+        let mut set: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut set);
+        for &sig in signals {
+            libc::sigaddset(&mut set, sig);
+        }
+        set
+    }
+}
+
+/// Waits for every process of the run, `workload` first, ending the rest as the module says;
+/// the workload's exit code.
+fn wait_for_run(workload: libc::pid_t, waited: &libc::sigset_t) -> i32 {
+    let me = std::process::id() as i32;
+    let mut code: Option<i32> = None;
+    // (By when what is left is killed: set as the workload ends, or the run is asked to.)
+    let mut ending: Option<Instant> = None;
+    loop {
+        let left = reap(workload, &mut code);
+        if code.is_some() && !left {
+            break;
+        }
+        if code.is_some() {
+            let by = Instant::now() + LEFT_GRACE;
+            if ending.is_none_or(|was| by < was) {
+                crate::tree::signal_descendants(me, libc::SIGTERM);
+                ending = Some(by);
+            }
+        }
+        if let Some(by) = ending
+            && Instant::now() >= by
+        {
+            // (What forks as it is killed comes back here, and is killed the next time
+            // round; what is killed is waited for, here, till nothing is left. Not for
+            // ever: one the kernel holds (a read of a file system that is gone) is left.)
+            for _ in 0..10 {
+                crate::tree::kill_descendants(me);
+                if !reap(workload, &mut code) {
+                    break;
+                }
+            }
+            break;
+        }
+        let timeout = ending.map(|by| {
+            let left = by.saturating_duration_since(Instant::now());
+            libc::timespec { tv_sec: left.as_secs() as libc::time_t, tv_nsec: left.subsec_nanos() as libc::c_long }
+        });
+        // SAFETY: waits for a signal of the set this thread holds; a timeout of ours, or none.
+        let sig = unsafe { libc::sigtimedwait(waited, std::ptr::null_mut(), timeout.as_ref().map_or(std::ptr::null(), |t| t as *const libc::timespec)) };
+        if (sig == libc::SIGTERM || sig == libc::SIGHUP) && ending.is_none() {
+            // SAFETY: signals to processes of this run.
+            unsafe { libc::kill(workload, libc::SIGHUP) };
+            crate::tree::signal_descendants(me, libc::SIGTERM);
+            ending = Some(Instant::now() + STOP_GRACE);
+        }
+    }
+    code.unwrap_or(128 + libc::SIGTERM)
+}
+
+/// Every process of the run that has ended waited for (`code`: the workload's, once it has);
+/// whether any is left.
+fn reap(workload: libc::pid_t, code: &mut Option<i32>) -> bool {
     loop {
         let mut status = 0;
-        // SAFETY: waits for the workload, a child of this process.
-        let r = unsafe { libc::waitpid(child, &mut status, 0) };
-        if r == child {
-            return if libc::WIFEXITED(status) {
+        // SAFETY: waits for any child of this process, without blocking.
+        let r = unsafe { libc::waitpid(-1, &mut status, libc::WNOHANG) };
+        if r == workload {
+            *code = Some(if libc::WIFEXITED(status) {
                 libc::WEXITSTATUS(status)
             } else if libc::WIFSIGNALED(status) {
                 128 + libc::WTERMSIG(status)
             } else {
                 1
-            };
-        }
-        if r < 0 && std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
-            return 1;
+            });
+        } else if r == 0 {
+            return true;
+        } else if r < 0 {
+            if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            return false;
         }
     }
 }
@@ -159,14 +269,14 @@ pub fn main(args: &[String]) -> i32 {
 /// Replaces this process with `argv` (found on PATH); the exit code to end with if it can't.
 fn exec(argv: &[String]) -> i32 {
     let Ok(c_argv) = argv.iter().map(|a| CString::new(a.as_str())).collect::<Result<Vec<_>, _>>() else {
-        eprintln!("olo-armada sandbox: a NUL in what was to run");
+        eprintln!("olo-armada: a NUL in what was to run");
         return 126;
     };
     let mut ptrs: Vec<*const libc::c_char> = c_argv.iter().map(|a| a.as_ptr()).collect();
     ptrs.push(std::ptr::null());
     // SAFETY: argv NUL-terminated; on success this doesn't return.
     unsafe { libc::execvp(ptrs[0], ptrs.as_ptr()) };
-    eprintln!("olo-armada sandbox: {}: {}", argv[0], std::io::Error::last_os_error());
+    eprintln!("olo-armada: {}: {}", argv[0], std::io::Error::last_os_error());
     127
 }
 

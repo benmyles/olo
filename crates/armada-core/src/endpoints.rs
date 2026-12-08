@@ -75,7 +75,7 @@ pub struct Supervisor {
 
 impl Supervisor {
     /// The daemon's end of a sandbox's supervisor channel (the other is the sandbox's
-    /// [`olo_armada_pty::sandbox::SUPERVISE_FD`]).
+    /// [`olo_armada_pty::init::SUPERVISE_FD`]).
     pub fn new(stream: UnixStream) -> Option<Self> {
         let reader = BufReader::new(stream.try_clone().ok()?);
         Some(Self { stream: Mutex::new(Some((stream, reader))), next: AtomicU64::new(1), frozen: AtomicBool::new(false) })

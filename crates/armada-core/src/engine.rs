@@ -30,8 +30,8 @@ pub mod hooks;
 pub mod deliver;
 #[path = "keep_going.rs"]
 mod keep_going;
-#[path = "sandboxes.rs"]
-pub mod sandboxes;
+#[path = "runs.rs"]
+pub mod runs;
 #[path = "vault_keys.rs"]
 mod vault_keys;
 
@@ -64,8 +64,6 @@ pub struct ArmadaEngine {
     /// The room the files under way have taken ([`files`]).
     pub(crate) files: files::Files,
     pub state_dir: PathBuf,
-    /// The state folder's device and inode as the daemon opened it (see `agent_sandbox`).
-    pub(crate) state_identity: Option<(u64, u64)>,
     pub socket_path: PathBuf,
     pub home_dir: PathBuf,
     pub user_name: String,
@@ -116,8 +114,8 @@ pub struct ArmadaEngine {
     pending_briefs: Mutex<HashMap<(String, String), String>>,
     /// Weak self-handle so &self dispatch arms can spawn non-blocking rolling verified-resume restarts.
     self_weak: Mutex<Weak<Self>>,
-    /// The daemon's own executable, run first in each sandbox (`sandboxes`).
-    sandbox_init: Mutex<Option<PathBuf>>,
+    /// The daemon's own executable, run first in each run as its init (`runs`).
+    agent_init: Mutex<Option<PathBuf>>,
     /// What each running agent's hooks have said this run (`hooks`).
     hooks: Mutex<HashMap<(String, String), hooks::RunHooks>>,
     /// Auto Approve's allowances through a hook, gathered an agent a window (`hooks`).
@@ -583,7 +581,6 @@ impl ArmadaEngine {
             endpoints,
             keys: crate::keys::KeysRegistry::default(),
             files: files::Files::default(),
-            state_identity: std::fs::metadata(&state_dir).ok().map(|m| (std::os::unix::fs::MetadataExt::dev(&m), std::os::unix::fs::MetadataExt::ino(&m))),
             state_dir,
             socket_path,
             home_dir,
@@ -609,7 +606,7 @@ impl ArmadaEngine {
             quiet_boxes: Mutex::new(HashMap::new()),
             pending_briefs: Mutex::new(HashMap::new()),
             self_weak: Mutex::new(Weak::new()),
-            sandbox_init: Mutex::new(None),
+            agent_init: Mutex::new(None),
             hooks: Mutex::new(HashMap::new()),
             auto_allowed: Mutex::new(HashMap::new()),
             typists: Mutex::new(HashMap::new()),
@@ -2701,24 +2698,20 @@ impl ArmadaEngine {
                 // (A person's as "@NAME", which no agent's handle can be: a person's job read
                 // as an agent's of the same name was that agent's to cancel.)
                 let requested_by = caller_ag.as_ref().map(|a| a.manifest.handle.clone()).or_else(|| caller.user.as_ref().map(|u| format!("@{}", u.handle)));
-                // (An agent's job runs in a sandbox like its own, with no sockets: what the
-                // agent could not do itself, its job can't either.)
-                let (sandbox, log_dir) = match caller_ag.as_ref() {
+                // (An agent's job runs as the agent's run does: under the daemon's init, which
+                // ends all of it with it, with its agent's environment and none of its sockets;
+                // its log in the agent's own folder.)
+                let (agents, log_dir) = match caller_ag.as_ref() {
                     Some(ag) => {
-                        let fail = |e: String| ("job_error".to_owned(), e);
-                        let sb = self.agent_sandbox(ag, None).map_err(fail)?;
-                        let env = self.job_env(ag);
-                        // (Written to where the agent itself may write: its own folder, not the
-                        // job's, which it names.)
-                        let launch =
-                            olo_armada_pty::sandboxed(&sb, &ag.manifest.policy.path_acl, &command, &env, std::path::Path::new(&cwd), std::path::Path::new(&ag.manifest.cwd), false).map_err(fail)?;
-                        (Some(launch), Some(self.agent_dir(&ag.agent_id, "jobs").map_err(fail)?))
+                        let init = self.agent_init.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                        let log_dir = self.agent_dir(&ag.agent_id, "jobs").map_err(|e| ("job_error".to_owned(), e))?;
+                        (Some(crate::jobs::AgentsJob { init, env: self.job_env(ag) }), Some(log_dir))
                     }
                     None => (None, None),
                 };
                 let rec = self
                     .jobs
-                    .submit(tree_id, requested_by, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, allow_sudo, sandbox, log_dir)
+                    .submit(tree_id, requested_by, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, allow_sudo, agents, log_dir)
                     .map_err(|e| ("job_error".into(), e))?;
                 Ok(ResponseData::Job(rec))
             }
@@ -2923,7 +2916,7 @@ impl ArmadaEngine {
 
             Request::ProviderLoginStart { cli } => {
                 self.require_lead_or_operator(None, caller, "provider_login_start")?;
-                let sess = self.agy_auth.start_login_for(cli, self.account_sandbox()).map_err(|e| ("provider_auth_error".into(), e))?;
+                let sess = self.agy_auth.start_login_for(cli).map_err(|e| ("provider_auth_error".into(), e))?;
                 let _ = self.db.record_audit(caller.user.as_ref(), "provider_login_start", cli.as_str(), serde_json::json!({ "login_id": sess.login_id }));
                 Ok(ResponseData::AgyLoginSession(sess))
             }
@@ -2932,7 +2925,7 @@ impl ArmadaEngine {
 
             Request::AgyLoginStart => {
                 self.require_lead_or_operator(None, caller, "agy_login_start")?;
-                let sess = self.agy_auth.start_login(self.account_sandbox()).map_err(|e| ("agy_auth_error".into(), e))?;
+                let sess = self.agy_auth.start_login().map_err(|e| ("agy_auth_error".into(), e))?;
                 let _ = self.db.record_audit(caller.user.as_ref(), "agy_login_start", &sess.login_id, serde_json::Value::Null);
                 Ok(ResponseData::AgyLoginSession(sess))
             }
@@ -3644,7 +3637,7 @@ impl ArmadaEngine {
                         let ep = self.running_agent(&whose, caller)?;
                         let agent = self.db.get_agent_by_id(&ep.agent_id).map_err(dbe)?;
                         let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), format!("`{}` runs with no sandbox to start a screen in", ep.handle)))?;
-                        let state_home = self.agent_dir(&ep.agent_id, "xdg-state").map_err(|e| ("screen_error".to_owned(), e))?;
+                        let state_home = self.run_state_home(&ep);
                         let running = self.screens.list_for(sup, &ep.run, &state_home, &ep.handle).iter().filter(|s| s.running).count() as u32;
                         if running >= agent.manifest.policy.max_screens {
                             return Err(("max_screens_exceeded".into(), format!("agent `{}` is limited to {} Agent Screen(s)", ep.handle, agent.manifest.policy.max_screens)));
@@ -3934,7 +3927,7 @@ impl ArmadaEngine {
             .filter(|names| !names.is_empty())
             .map(|names| format!("Antigravity runs the MCP servers the account's ~/.gemini/config/mcp_config.json names, whatever its switch says: {}", names.iter().map(|n| hooks::one_line(n, 40)).collect::<Vec<_>>().join(", ")));
         if stored.manifest.cli == CliKind::Claude {
-            let exe = self.sandbox_init.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            let exe = self.agent_init.lock().unwrap_or_else(|e| e.into_inner()).clone();
             // (Everything after the program: its flags wherever they stand.)
             let (flags, why, setting) = hooks::claude_flags_with_hooks(&argv[1..], &hooks::hook_command(exe.as_deref(), CliKind::Claude), stored.manifest.policy.account_mcp);
             argv.truncate(1);
@@ -3988,10 +3981,10 @@ impl ArmadaEngine {
             }
             dirs.join(":")
         });
-        // (Its own sockets, in its sandbox: the daemon's for it, which is how the daemon
-        // knows it, and its SSH agent.)
+        // (Its own sockets: the daemon's for it, which is how the daemon knows it, and its
+        // SSH agent.)
         let me = self.self_weak.lock().unwrap_or_else(|e| e.into_inner()).upgrade().ok_or_else(|| ("internal".to_owned(), "the daemon is ending".to_owned()))?;
-        let ep = self.endpoints.open(&me, tree_id, handle, &stored.agent_id, true).map_err(|e| ("sandbox_failed".to_owned(), e))?;
+        let ep = self.endpoints.open(&me, tree_id, handle, &stored.agent_id, true).map_err(|e| ("start_failed".to_owned(), e))?;
         env.insert(ENV_SOCK.into(), ep.daemon_socket().to_string_lossy().into_owned());
         env.insert("SSH_AUTH_SOCK".into(), ep.keys_socket().to_string_lossy().into_owned());
         // (None of the account's claude.ai connectors unless a person switched them on, its
@@ -4053,15 +4046,23 @@ impl ArmadaEngine {
         if let Some(ref scr) = stored.manifest.screen_id {
             env.insert("OLO_ARMADA_SCREEN".into(), scr.clone());
         }
-        // (This run's sockets alone, where it fails: another start's since, under its name,
-        // stay that one's.)
-        let sandbox = match self.agent_sandbox(&stored, Some(&ep)) {
-            Ok(sandbox) => sandbox,
-            Err(why) => {
-                self.endpoints.retire_run(tree_id, handle, ep.spawn);
-                return Err(("sandbox_failed".into(), why));
-            }
-        };
+        // (A person's terminal as it starts now: a shell a person opened, still one.)
+        let personal = stored.lineage.opened_by_person && stored.manifest.cli == CliKind::Command && stored.manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE);
+        // (An agent's own state folder; a person's shell keeps the account's, as their
+        // other shells do.)
+        if let Some(state) = self.agent_state_home(&stored).filter(|_| !personal) {
+            env.insert("XDG_STATE_HOME".into(), state.to_string_lossy().into_owned());
+        }
+        // (The folder of files a person puts for it, made as a run starts: one started by a
+        // build from before, in a sandbox that doesn't show the folder, is told from one that
+        // sees it by whether it is there (`files`).)
+        let made = self.agent_dir(&stored.agent_id, files::AGENT_FILES);
+        self.make_home_command();
+        if let Err(why) = made {
+            // (This run's sockets alone: another start's since, under its name, stay that one's.)
+            self.endpoints.retire_run(tree_id, handle, ep.spawn);
+            return Err(("start_failed".into(), why));
+        }
 
         let cfg = PtySpawnConfig {
             argv,
@@ -4081,12 +4082,10 @@ impl ArmadaEngine {
                 .collect(),
             allow_sudo: stored.manifest.policy.allow_sudo,
             allow_token_pool: stored.manifest.policy.allow_token_pool && self.provider_pool_enabled(stored.manifest.cli),
-            path_acl: stored.manifest.policy.path_acl.clone(),
-            sandbox: Some(sandbox),
+            init: self.agent_init.lock().unwrap_or_else(|e| e.into_inner()).clone(),
             supervise: ep.take_supervised(),
             run: ep.spawn,
-            // (A person's terminal as it starts now: a shell a person opened, still one.)
-            personal: stored.lineage.opened_by_person && stored.manifest.cli == CliKind::Command && stored.manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE),
+            personal,
         };
 
         let pty_tx = self.pty_forwarder(handle);
@@ -4785,7 +4784,8 @@ impl ArmadaEngine {
             })
             .collect();
         for ep in self.endpoints.all() {
-            if let (Some(sup), Ok(state_home)) = (&ep.supervisor, self.agent_dir(&ep.agent_id, "xdg-state")) {
+            if let Some(sup) = &ep.supervisor {
+                let state_home = self.run_state_home(&ep);
                 out.extend(self.screens.list_for(sup, &ep.run, &state_home, &ep.handle).into_iter().map(|mut s| {
                     s.tree_id = Some(ep.tree_id.clone());
                     s
@@ -5470,24 +5470,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// No sandbox is made once the daemon's state folder isn't the one it opened: moved, and
-    /// another put where it was, a sandbox hid that one and showed the daemon's where it had
-    /// gone, the vault's key with it.
-    #[test]
-    fn no_sandbox_is_made_once_the_state_folder_is_not_the_daemons() {
-        let (eng, dir) = test_engine();
-        std::fs::create_dir_all(dir.join("home")).unwrap();
-        let cwd = dir.join("home").to_str().unwrap().to_owned();
-        let lead = AgentManifest::minimal("website", "lead", CliKind::Claude, &cwd);
-        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
-        let agent = eng.db.get_agent("website", "lead").unwrap();
-        assert!(eng.agent_sandbox(&agent, None).is_ok());
-        std::fs::rename(dir.join("state"), dir.join("state-moved")).unwrap();
-        std::fs::create_dir_all(dir.join("state")).unwrap();
-        assert!(eng.agent_sandbox(&agent, None).is_err(), "a sandbox was made with another folder where the daemon's state was");
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
     /// A command, a person's terminal among them, is given none of the providers' keys the
     /// daemon has, only what its own manifest says (every one was in its environment, each
     /// person's shell showing the host owner's keys).
@@ -6011,11 +5993,6 @@ mod tests {
         }
         let asked = make("walled", "w-later", &proj, None, vec![format!("{proj}/later")]);
         assert!(asked.ok, "{:?}", asked.error);
-        let given = acl("walled", "w-later");
-        let start = || olo_armada_pty::sandboxed(&Default::default(), &given, &["true".into()], &Default::default(), std::path::Path::new(&proj), std::path::Path::new(&proj), false);
-        assert!(given.exact && !matches!(start(), Err(e) if e.contains("leads elsewhere")), "a path as it was given was refused");
-        std::os::unix::fs::symlink(home.join("proj/secret"), home.join("proj/later")).unwrap();
-        assert!(start().is_err_and(|e| e.contains("leads elsewhere")), "a link put where a child's path was given was followed");
         let _ = std::fs::remove_dir_all(dir);
     }
 

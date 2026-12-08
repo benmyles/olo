@@ -466,7 +466,10 @@ impl PtySession {
         (snap, stats)
     }
 
-    /// Gracefully terminate (SIGTERM, escalating to SIGKILL after `grace`).
+    /// Ends the run, all of it: `SIGTERM` to its init (which ends everything below it:
+    /// [`crate::init`]) and its process group, and after `grace` `SIGKILL` to every process
+    /// still below the init, then to the init itself, last (while it lives, what is orphaned
+    /// as the others are killed comes back to it, and is found).
     pub fn terminate(&self, grace: Duration) {
         if !self.is_alive() {
             return;
@@ -477,6 +480,7 @@ impl PtySession {
             std::thread::sleep(Duration::from_millis(25));
         }
         if self.is_alive() {
+            crate::tree::kill_descendants(self.pid as i32);
             self.pty.signal(libc::SIGKILL);
         }
     }
@@ -571,11 +575,11 @@ impl PtyManager {
 
     /// From now on every process this manager starts is forked by the calling thread, which
     /// serves the other threads' asks in [`PtyManager::serve_spawns`]. For the daemon's main
-    /// thread. The sandbox's "die with parent" (`bwrap --die-with-parent`, the kernel's
-    /// `PR_SET_PDEATHSIG`) goes by the *thread* that forked, not by its process: an agent
-    /// forked by the thread serving one client was killed as that client went away (six of
-    /// eight shells started with `oa start`, 2026-12-04), and one that outlived it (the
-    /// sandbox not yet bound when the client left) only by luck. The main thread lasts as
+    /// thread. A run's init ends it as its parent ends (`PR_SET_PDEATHSIG`), which goes by
+    /// the *thread* that forked, not by its process: an agent forked by the thread serving
+    /// one client was killed as that client went away (six of eight shells started with `oa
+    /// start`, 2026-12-04, when bwrap's `--die-with-parent` did it), and one that outlived it
+    /// only by luck. The main thread lasts as
     /// long as the daemon and is the one that re-executes for an update, so what it forked
     /// is still its own afterwards.
     pub fn fork_on_this_thread(&self) {
@@ -758,7 +762,6 @@ fn read_proc_lineage(pid: u32) -> Option<(u32, u32, u32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use olo_armada_proto::PathAcl;
     use std::collections::BTreeMap;
     use std::path::PathBuf;
 
@@ -774,8 +777,7 @@ mod tests {
             env_strip: Vec::new(),
             allow_sudo: false,
             allow_token_pool: false,
-            path_acl: PathAcl::default(),
-            sandbox: None,
+            init: None,
             supervise: None,
             run: 0,
             personal: false,
@@ -827,8 +829,7 @@ mod tests {
             env_strip: Vec::new(),
             allow_sudo: false,
             allow_token_pool: false,
-            path_acl: PathAcl::default(),
-            sandbox: None,
+            init: None,
             supervise: None,
             run: 0,
             personal: false,
@@ -857,8 +858,7 @@ mod tests {
             env_strip: Vec::new(),
             allow_sudo: false,
             allow_token_pool: false,
-            path_acl: PathAcl::default(),
-            sandbox: None,
+            init: None,
             supervise: None,
             run: 0,
             personal: false,
@@ -904,107 +904,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A process started for one client is still running when that client's thread has
-    /// ended. (The sandbox binds a process to the *thread* that forked it: forked by the
-    /// thread serving `oa start`, six shells of eight were killed as `oa` left.)
-    #[test]
-    fn a_process_started_for_a_client_outlives_the_clients_thread() {
-        // (Only a sandboxed process is bound to what forked it: bwrap's `--die-with-parent`.)
-        if crate::sandbox::find_bwrap().is_none() {
-            eprintln!("not tried: this machine has no bwrap");
-            return;
-        }
-        let dir = test_dir("outlives");
-        let cfg = PtySpawnConfig {
-            argv: vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()],
-            cwd: PathBuf::from("/var/tmp"),
-            cols: 80,
-            rows: 24,
-            env: BTreeMap::new(),
-            env_strip: Vec::new(),
-            allow_sudo: false,
-            allow_token_pool: false,
-            path_acl: PathAcl::default(),
-            sandbox: Some(test_sandbox(&dir)),
-            supervise: None,
-            run: 0,
-            personal: false,
-        };
-
-        // This thread is the daemon's main thread; the client's is one that comes and goes.
-        let mgr = Arc::new(PtyManager::new());
-        mgr.fork_on_this_thread();
-        struct Wake(Arc<PtyManager>);
-        impl Drop for Wake {
-            fn drop(&mut self) {
-                self.0.wake_forker();
-            }
-        }
-        let client = {
-            let mgr = mgr.clone();
-            std::thread::spawn(move || {
-                let _wake = Wake(mgr.clone());
-                let sess = mgr.spawn("t1".into(), "w1".into(), &cfg, None);
-                // (Long enough for the sandbox to have bound itself to whoever forked it.)
-                std::thread::sleep(Duration::from_millis(400));
-                sess
-            })
-        };
-        mgr.serve_spawns();
-        let sess = client.join().unwrap();
-        std::thread::sleep(Duration::from_millis(300));
-        let alive = sess.as_ref().is_ok_and(|s| s.is_alive());
-        if let Ok(sess) = &sess {
-            sess.terminate(Duration::from_millis(300));
-        }
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(alive, "the process ended with the thread that asked for it: {:?}", sess.err().map(|e| e.to_string()));
-    }
-
-    /// ssh reads its configuration in an agent's sandbox: what it includes of root's
-    /// (Fedora's `/etc/ssh/ssh_config.d`) is nobody's in the sandbox's user namespace, and
-    /// ssh refused it ("Bad owner or permissions"), so `git clone` over SSH failed in every
-    /// terminal of a Fedora host. (On a host whose ssh includes nothing of root's, it
-    /// passes either way.)
-    #[test]
-    fn ssh_reads_its_configuration_in_the_sandbox() {
-        let has = |program: &str| std::env::var("PATH").unwrap_or_default().split(':').any(|d| std::path::Path::new(d).join(program).is_file());
-        if crate::sandbox::find_bwrap().is_none() || !has("ssh") {
-            eprintln!("not tried: this machine has no bwrap or no ssh");
-            return;
-        }
-        let dir = test_dir("ssh");
-        let mut sandbox = test_sandbox(&dir);
-        sandbox.home = std::env::var_os("HOME").map(PathBuf::from).unwrap();
-        sandbox.ssh = None;
-        let mgr = PtyManager::new();
-        let cfg = PtySpawnConfig {
-            argv: vec!["/bin/sh".into(), "-c".into(), "said=$(ssh -G example.invalid 2>&1 >/dev/null); echo \"ssh ended $? [$said]\"; sleep 30".into()],
-            cwd: PathBuf::from("/var/tmp"),
-            cols: 200,
-            rows: 30,
-            env: BTreeMap::new(),
-            env_strip: Vec::new(),
-            allow_sudo: false,
-            allow_token_pool: false,
-            path_acl: PathAcl::default(),
-            sandbox: Some(sandbox),
-            supervise: None,
-            run: 0,
-            personal: false,
-        };
-        let sess = mgr.spawn("t1".into(), "w1".into(), &cfg, None).expect("spawn pty");
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
-        let mut text = String::new();
-        while std::time::Instant::now() < deadline && !text.contains("ssh ended") {
-            std::thread::sleep(Duration::from_millis(50));
-            text = sess.plain_text(30);
-        }
-        sess.terminate(Duration::from_millis(300));
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(text.contains("ssh ended 0 []"), "ssh refused its configuration in the sandbox:\n{text}");
-    }
-
     /// A terminal takes none of the daemon's descriptors but its own: with no supervisor,
     /// whatever the daemon had at the supervisor's number, and everything after it, went in
     /// (while the daemon hands itself over, every terminal's and socket's is open across exec).
@@ -1025,8 +924,7 @@ mod tests {
             env_strip: Vec::new(),
             allow_sudo: false,
             allow_token_pool: false,
-            path_acl: PathAcl::default(),
-            sandbox: None,
+            init: None,
             supervise: None,
             run: 0,
             personal: false,
@@ -1043,228 +941,5 @@ mod tests {
         sess.terminate(Duration::from_millis(300));
         assert!(text.contains("listed"), "the terminal didn't start:\n{text}");
         assert!(!text.lines().any(|l| l.trim() == format!("fd:{fd}")), "the terminal had the daemon's descriptor {fd}:\n{text}");
-    }
-
-    /// A folder its maker hid stays hidden where the policy shows a folder above it: shown
-    /// after it, the folder above laid the host's own over what hid it (a child given its
-    /// maker's hidden folder, and its own wider one to read, read what its maker couldn't).
-    #[test]
-    fn a_folder_hidden_stays_hidden_under_one_shown() {
-        if crate::sandbox::find_bwrap().is_none() {
-            eprintln!("not tried: this machine has no bwrap");
-            return;
-        }
-        let dir = test_dir("nested");
-        let sandbox = test_sandbox(&dir);
-        for (sub, file) in [("work/secret", "key"), ("work/open", "note")] {
-            std::fs::create_dir_all(dir.join(sub)).unwrap();
-            std::fs::write(dir.join(sub).join(file), "x").unwrap();
-        }
-        let s = |p: &std::path::Path| p.to_string_lossy().into_owned();
-        let work = dir.join("work");
-        let cfg = PtySpawnConfig {
-            argv: vec!["/bin/sh".into(), "-c".into(), format!("for f in {w}/secret/key {w}/open/note; do [ -e $f ] && echo \"sees ${{f##*/}}\"; done; echo checked; sleep 30", w = s(&work))],
-            cwd: PathBuf::from("/var/tmp"),
-            cols: 200,
-            rows: 20,
-            env: BTreeMap::new(),
-            env_strip: Vec::new(),
-            allow_sudo: false,
-            allow_token_pool: false,
-            path_acl: PathAcl { closed: vec![s(&work.join("secret"))], allow_read: vec![s(&work)], ..PathAcl::default() },
-            sandbox: Some(sandbox),
-            supervise: None,
-            run: 0,
-            personal: false,
-        };
-        let sess = PtyManager::new().spawn("t1".into(), "nested".into(), &cfg, None).expect("spawn pty");
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let mut text = String::new();
-        while Instant::now() < deadline && !text.contains("checked") {
-            std::thread::sleep(Duration::from_millis(50));
-            text = sess.plain_text(20);
-        }
-        sess.terminate(Duration::from_millis(300));
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(text.contains("sees note") && !text.contains("sees key"), "a folder hidden under one shown was seen, or the one shown wasn't:\n{text}");
-    }
-
-    fn test_dir(name: &str) -> PathBuf {
-        let dir = PathBuf::from(format!("/var/tmp/olo-armada-pty-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    /// A sandbox laid out as the daemon lays one out, in `dir`: a home, a runtime folder
-    /// and a state folder of its own.
-    fn test_sandbox(dir: &std::path::Path) -> crate::sandbox::Sandbox {
-        for sub in ["home/.ssh", "home/.local/state/daemon", "home/.local/bin", "run/olo-armada/r/a1", "run/olo-armada/e/a1", "ssh"] {
-            std::fs::create_dir_all(dir.join(sub)).unwrap();
-        }
-        crate::sandbox::Sandbox {
-            home: dir.join("home"),
-            runtime_root: dir.join("run"),
-            state: dir.join("home/.local/state/daemon"),
-            endpoints: Some(dir.join("run/olo-armada/e/a1")),
-            runtime: Some(dir.join("run/olo-armada/r/a1")),
-            ssh: Some(dir.join("ssh")),
-            ssh_copies: Some(dir.join("ssh-copies")),
-            ..Default::default()
-        }
-    }
-
-    /// What every sandbox is walled off from, as an agent in one would try it: the daemon's
-    /// state (its socket, the vault's key) even where the agent's policy binds the folder
-    /// holding it back in (the walls go up last); the account's runtime folder but for the
-    /// agent's own part of it; other processes (its own `/proc`); the host's `/tmp`; and a
-    /// file the daemon protects, which can be neither written nor renamed away with its
-    /// folder; and the account's login runtime folder, though the daemon's is elsewhere.
-    /// (Each of these was open to an agent: the state folder's socket made any agent the
-    /// operator, the runtime folder held every other agent's sockets, and the login one
-    /// the account's systemd, which runs what it's asked outside the sandbox.)
-    #[test]
-    fn a_sandbox_keeps_its_agent_from_the_daemon_and_the_others() {
-        if crate::sandbox::find_bwrap().is_none() {
-            eprintln!("not tried: this machine has no bwrap");
-            return;
-        }
-        let dir = test_dir("walls");
-        let mut sandbox = test_sandbox(&dir);
-        std::fs::write(sandbox.state.join("vault.key"), "secret").unwrap();
-        std::fs::write(sandbox.runtime_root.join("other-agent.sock"), "").unwrap();
-        std::fs::write(sandbox.runtime.as_ref().unwrap().join("mine"), "mine").unwrap();
-        let protected = sandbox.home.join(".local/bin/olo-armadad");
-        std::fs::write(&protected, "#!/bin/sh\n").unwrap();
-        // (What is in this account's own, where it has one: its systemd's folder, its bus.)
-        // SAFETY: `getuid()` has no preconditions.
-        let login = std::fs::read_dir(format!("/run/user/{}", unsafe { libc::getuid() })).ok().and_then(|mut d| d.next()).and_then(Result::ok).map(|e| e.path());
-        // (And links, as hosts have them: `oa`, as setting a host up makes it, and a
-        // `.config` kept in a dotfiles folder, with a folder the daemon protects in it.
-        // bwrap mounts onto no link: no agent started on a host set up.)
-        let oa = sandbox.home.join(".local/bin/oa");
-        std::os::unix::fs::symlink(&protected, &oa).unwrap();
-        std::fs::create_dir_all(sandbox.home.join("dotfiles/config/systemd")).unwrap();
-        std::os::unix::fs::symlink(sandbox.home.join("dotfiles/config"), sandbox.home.join(".config")).unwrap();
-        let units = sandbox.home.join(".config/systemd");
-        sandbox.protected = vec![protected.clone(), oa, units.clone()];
-        let s = |p: &std::path::Path| p.to_string_lossy().into_owned();
-        let script = format!(
-            "for f in {state}/vault.key {root}/other-agent.sock {own}/mine {login}; do [ -e $f ] && echo \"sees $f\"; done; \
-             echo procs=$(ls /proc | grep -c '^[0-9]'); \
-             echo tmpdev=$(stat -c %d /tmp); \
-             echo x >> {prot} 2>/dev/null && echo wrote-protected; \
-             mv {bin} {home}/.local/moved 2>/dev/null && echo moved-protected; \
-             mv {home}/.local/state {home}/.local/state-moved 2>/dev/null && echo moved-state; \
-             touch {units}/user.service 2>/dev/null && echo wrote-units; \
-             echo walls-checked; sleep 30",
-            state = s(&sandbox.state),
-            root = s(&sandbox.runtime_root),
-            own = s(sandbox.runtime.as_ref().unwrap()),
-            login = login.as_deref().map(s).unwrap_or_default(),
-            prot = s(&protected),
-            bin = s(&sandbox.home.join(".local/bin")),
-            home = s(&sandbox.home),
-            units = s(&units),
-        );
-        let cfg = PtySpawnConfig {
-            argv: vec!["/bin/sh".into(), "-c".into(), script],
-            cwd: PathBuf::from("/var/tmp"),
-            cols: 200,
-            rows: 40,
-            env: BTreeMap::new(),
-            env_strip: Vec::new(),
-            allow_sudo: false,
-            allow_token_pool: false,
-            // (A policy that binds back the folder the daemon's state is in, and the whole
-            // host read-only: the host's `/proc` came back with it.)
-            path_acl: PathAcl { read_only: vec!["/".into()], allow_write: vec![s(&sandbox.home.join(".local"))], ..PathAcl::default() },
-            sandbox: Some(sandbox),
-            supervise: None,
-            run: 0,
-            personal: false,
-        };
-        let sess = PtyManager::new().spawn("t1".into(), "walls".into(), &cfg, None).expect("spawn pty");
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let mut text = String::new();
-        while Instant::now() < deadline && !text.contains("walls-checked") {
-            std::thread::sleep(Duration::from_millis(50));
-            text = sess.plain_text(40);
-        }
-        sess.terminate(Duration::from_millis(300));
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(text.contains("walls-checked"), "the sandbox didn't start:\n{text}");
-        let seen: Vec<&str> = text.lines().filter(|l| l.starts_with("sees ")).collect();
-        assert_eq!(seen.len(), 1, "it saw what it shouldn't, or not its own runtime folder: {seen:?}\n{text}");
-        assert!(seen[0].ends_with("/mine"), "{seen:?}");
-        let procs: usize = text.lines().find_map(|l| l.strip_prefix("procs=")).and_then(|n| n.trim().parse().ok()).unwrap_or(999);
-        assert!(procs <= 6, "it sees processes outside its sandbox ({procs}):\n{text}");
-        // (Its `/tmp` a file system of its own, not the host's: told by the device, so the
-        // test leaves nothing in the host's.)
-        let tmp_dev: Option<u64> = text.lines().find_map(|l| l.strip_prefix("tmpdev=")).and_then(|n| n.trim().parse().ok());
-        assert!(tmp_dev.is_some() && tmp_dev != Some(std::os::unix::fs::MetadataExt::dev(&std::fs::metadata("/tmp").unwrap())), "it shares the host's /tmp ({tmp_dev:?}):\n{text}");
-        assert!(!text.contains("wrote-protected") && !text.contains("moved-protected") && !text.contains("wrote-units"), "a protected file was changed:\n{text}");
-        assert!(!text.contains("moved-state"), "the folder above the daemon's state was moved, for the next sandbox to see it where it went:\n{text}");
-    }
-
-    /// The folder of files a person put for an agent, as the agent sees it: read, and never
-    /// written, emptied, renamed or put a link in, from inside (the daemon writes there,
-    /// and nothing of the agent's may stand between it and what it writes), in the state
-    /// folder every sandbox hides, at its own path.
-    #[test]
-    fn a_folder_shown_read_only_is_read_and_never_changed() {
-        if crate::sandbox::find_bwrap().is_none() {
-            eprintln!("not tried: this machine has no bwrap");
-            return;
-        }
-        let dir = test_dir("read-only");
-        let mut sandbox = test_sandbox(&dir);
-        let files = sandbox.state.join("agents/a1/files");
-        std::fs::create_dir_all(&files).unwrap();
-        std::fs::write(files.join("pasted.txt"), "from the person").unwrap();
-        sandbox.shown_read_only = vec![(files.clone(), files.clone())];
-        let f = files.to_string_lossy().into_owned();
-        let script = format!(
-            "echo read=$(cat {f}/pasted.txt); \
-             echo x > {f}/new 2>/dev/null && echo wrote-new; \
-             echo x >> {f}/pasted.txt 2>/dev/null && echo wrote-pasted; \
-             rm -f {f}/pasted.txt 2>/dev/null; [ -e {f}/pasted.txt ] || echo removed; \
-             mv {f}/pasted.txt {f}/moved 2>/dev/null && echo renamed; \
-             ln -s /etc/passwd {f}/link 2>/dev/null && echo linked; \
-             mv {f} {f}-gone 2>/dev/null && echo moved-folder; \
-             echo checked; sleep 30"
-        );
-        let cfg = PtySpawnConfig {
-            argv: vec!["/bin/sh".into(), "-c".into(), script],
-            cwd: PathBuf::from("/var/tmp"),
-            cols: 200,
-            rows: 20,
-            env: BTreeMap::new(),
-            env_strip: Vec::new(),
-            allow_sudo: false,
-            allow_token_pool: false,
-            path_acl: PathAcl::default(),
-            sandbox: Some(sandbox),
-            supervise: None,
-            run: 0,
-            personal: false,
-        };
-        let sess = PtyManager::new().spawn("t1".into(), "read-only".into(), &cfg, None).expect("spawn pty");
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let mut text = String::new();
-        while Instant::now() < deadline && !text.contains("checked") {
-            std::thread::sleep(Duration::from_millis(50));
-            text = sess.plain_text(20);
-        }
-        sess.terminate(Duration::from_millis(300));
-        let after: Vec<String> = std::fs::read_dir(&files).map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
-        let kept = std::fs::read_to_string(files.join("pasted.txt")).unwrap_or_default();
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(text.contains("checked"), "the sandbox didn't start:\n{text}");
-        assert!(text.contains("read=from the person"), "the agent couldn't read what was put for it:\n{text}");
-        for done in ["wrote-new", "wrote-pasted", "removed", "renamed", "linked", "moved-folder"] {
-            assert!(!text.contains(done), "the agent changed its read-only folder ({done}):\n{text}");
-        }
-        assert_eq!((after, kept.as_str()), (vec!["pasted.txt".to_owned()], "from the person"), "the folder changed on the host");
     }
 }

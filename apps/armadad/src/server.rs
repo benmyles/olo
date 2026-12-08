@@ -130,9 +130,11 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     let taken = crate::handoff::take(&state_dir, terminals, terminals_file, token);
     let engine = ArmadaEngine::open(state_dir.clone(), sock_path.clone(), home.clone(), user, handed_root.as_deref().filter(|_| taken.ours))
         .map_err(|e| format!("cannot open its state in {}: {e}", state_dir.display()))?;
-    if let Ok(exe) = std::env::current_exe().map(installed_path) {
-        engine.set_sandbox_init(exe);
-    }
+    // (Every run starts under this program as its init, which ends all of it with it and is
+    // how the daemon knows whose a process is: a daemon that can't name its own program
+    // starts none, saying why, rather than runs nothing ends that count as a person's.)
+    let exe = std::env::current_exe().map(installed_path).map_err(|e| format!("cannot find its own program, which every agent's run starts under: {e}"))?;
+    engine.set_agent_init(exe);
 
     // (Its socket where every sandbox hides it: in the state folder itself, or the runtime
     // folder itself, where that is the account's alone. Elsewhere, a sandbox showed it, and

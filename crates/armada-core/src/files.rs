@@ -23,7 +23,7 @@ use sha2::Digest as _;
 
 use super::ArmadaEngine;
 use super::access::Who;
-use super::sandboxes::HeldDir;
+use super::runs::HeldDir;
 
 /// The name of an agent's own folder of the files a person put for it.
 pub const AGENT_FILES: &str = "files";

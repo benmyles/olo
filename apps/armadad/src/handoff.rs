@@ -332,7 +332,7 @@ pub fn remove_old_keys_link(home: &Path) {
     if !text.contains(OURS) {
         return;
     }
-    let kept = olo_armada_core::engine::sandboxes::without_old_keys_include(&text);
+    let kept = olo_armada_core::engine::runs::without_old_keys_include(&text);
     if kept == text {
         return;
     }

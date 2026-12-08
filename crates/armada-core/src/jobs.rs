@@ -33,6 +33,13 @@ struct CoordState {
     active: HashSet<String>,
 }
 
+/// How an agent's job is run: under the daemon's own program as its init (None: tests', run
+/// as it is), with its agent's environment ([`crate::engine::ArmadaEngine::job_env`]).
+pub struct AgentsJob {
+    pub init: Option<PathBuf>,
+    pub env: std::collections::BTreeMap<String, String>,
+}
+
 /// Daemon-owned job coordinator + executor.
 pub struct JobRunner {
     db: Arc<Db>,
@@ -180,8 +187,8 @@ impl JobRunner {
     /// Enqueue and run a command asynchronously under `olo-armadad`, respecting
     /// optional `lock_name` (exclusive), `slot_name` (counted concurrency),
     /// caller privilege policy (`allow_sudo`), and live log streaming to disk.
-    /// An agent's job runs in a sandbox like its own (`sandbox`: how to start it there),
-    /// its log in the agent's own folder (`log_dir`), which its sandbox shows it.
+    /// An agent's job (`agents`) runs as its run does, under the daemon's init and with its
+    /// agent's environment, its log in the agent's own folder (`log_dir`).
     #[allow(clippy::too_many_arguments)]
     pub fn submit(
         &self,
@@ -195,7 +202,7 @@ impl JobRunner {
         output_path: Option<String>,
         retry_on_capacity: bool,
         allow_sudo: bool,
-        sandbox: Option<olo_armada_pty::Launch>,
+        agents: Option<AgentsJob>,
         log_dir: Option<PathBuf>,
     ) -> Result<JobRecord, String> {
         if command.is_empty() {
@@ -292,30 +299,42 @@ impl JobRunner {
                             break (-1, false);
                         }
                     };
-                    let mut cmd = match &sandbox {
-                        Some(launch) => match launch.command() {
-                            Ok(cmd) => cmd,
-                            Err(e) => {
-                                write_log(&log_path, &format!("the job's sandbox couldn't be made: {e}\n"));
-                                break (-1, false);
-                            }
-                        },
+                    let init = agents.as_ref().and_then(|a| a.init.as_ref());
+                    let mut cmd = match init {
+                        Some(init) => {
+                            let mut cmd = Command::new(init);
+                            cmd.arg("agent-init").arg("--").args(&job.command);
+                            cmd
+                        }
                         None => {
                             let mut cmd = Command::new(&job.command[0]);
-                            cmd.args(&job.command[1..]).current_dir(&job.cwd);
+                            cmd.args(&job.command[1..]);
                             cmd
                         }
                     };
+                    cmd.current_dir(&job.cwd);
+                    if let Some(agents) = &agents {
+                        cmd.env_clear().envs(&agents.env);
+                    }
                     cmd.stdin(Stdio::null()).stdout(Stdio::from(log_file)).stderr(Stdio::from(err_file));
                     // Isolate job in its own process group and enforce PR_SET_NO_NEW_PRIVS unless allow_sudo.
                     // (And nothing of the daemon's but its output: a job started while it handed
-                    // itself over took every terminal and socket it had. A sandbox's arguments,
-                    // at 3, are its launch's to keep.)
-                    let first_closed = if sandbox.is_some() { olo_armada_pty::sandbox::ARGS_FD + 1 } else { 3 };
+                    // itself over took every terminal and socket it had.) An agent's ends, all of
+                    // it, if the daemon does (its init's parent-death signal: the job's thread,
+                    // which waits for it, and ends as the daemon executes its next build).
+                    let under_init = init.is_some();
+                    // SAFETY: getpid has no preconditions.
+                    let parent = unsafe { libc::getpid() };
                     unsafe {
                         cmd.pre_exec(move || {
-                            olo_armada_proto::fds::cloexec_from(first_closed as u32)?;
+                            olo_armada_proto::fds::cloexec_from(3)?;
                             libc::setpgid(0, 0);
+                            if under_init {
+                                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM, 0, 0, 0);
+                                if libc::getppid() != parent {
+                                    return Err(std::io::Error::other("the daemon ended"));
+                                }
+                            }
                             if !allow_sudo {
                                 let _ = libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
                             }
@@ -575,6 +594,9 @@ fn end_group(coord: &Arc<(StdMutex<CoordState>, Condvar)>, job_id: &str, pgid: l
         std::thread::sleep(Duration::from_secs(2));
         let still_running = coord.0.lock().unwrap_or_else(|e| e.into_inner()).running_pgids.get(&jid).copied() == Some(pgid);
         if still_running {
+            // (Everything below it first, an agent's job's init last: while that lives, what
+            // is orphaned as the rest are killed comes back to it, and is found.)
+            olo_armada_pty::tree::kill_descendants(pgid);
             unsafe {
                 if libc::kill(-pgid, libc::SIGKILL) != 0 {
                     let _ = libc::kill(pgid, libc::SIGKILL);

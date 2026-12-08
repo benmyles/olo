@@ -6,10 +6,11 @@
 use std::path::Path;
 
 fn main() {
-    // (The first program in each sandbox the daemon starts: nothing else is set up first,
-    // and it may fork before any thread is started.)
+    // (The first program of each run the daemon starts: nothing else is set up first, and it
+    // forks before any thread is started. `sandbox-init`: its name to a daemon from before
+    // ARMADA-HOST-15 (2026-12-08), while the host is updated in place.)
     let mut first = std::env::args().skip(1);
-    if first.next().as_deref() == Some("sandbox-init") {
+    if matches!(first.next().as_deref(), Some("agent-init" | "sandbox-init")) {
         let rest: Vec<String> = first.collect();
         std::process::exit(olo_armada_pty::init::main(&rest));
     }

@@ -7,10 +7,9 @@ use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::path::{Path, PathBuf};
 
-use olo_armada_proto::PathAcl;
 use serde::{Deserialize, Serialize};
 
-use crate::sandbox::{ARGS_FD, SUPERVISE_FD, Sandbox, enable_no_new_privs, sandboxed};
+use crate::init::SUPERVISE_FD;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PtyError {
@@ -20,10 +19,15 @@ pub enum PtyError {
     EmptyArgv,
     #[error("invalid NUL byte in spawn argument")]
     InvalidString,
-    #[error("sandbox configuration failed closed: {0}")]
-    Sandbox(String),
     #[error("a run of it is going already (pid {0})")]
     Running(u32),
+}
+
+/// Apply `PR_SET_NO_NEW_PRIVS=1` in the current (child) process so `sudo` and
+/// setuid binaries can never elevate privileges.
+pub fn enable_no_new_privs() -> bool {
+    // SAFETY: prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) is async-signal-safe and standard on Linux >= 3.5.
+    unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 }
 }
 
 /// Configuration for spawning one persistent agent PTY.
@@ -39,12 +43,12 @@ pub struct PtySpawnConfig {
     pub allow_sudo: bool,
     /// False strips Token Pool & proxy overrides (e.g. for Antigravity).
     pub allow_token_pool: bool,
-    pub path_acl: PathAcl,
-    /// The sandbox it runs in. None runs it as it is: for tests alone (the daemon starts
-    /// nothing outside one).
-    pub sandbox: Option<Sandbox>,
-    /// The sandbox's end of the socket pair its supervisor talks to the daemon on (an
-    /// agent's), given to the sandbox's init as [`SUPERVISE_FD`].
+    /// The daemon's own program, run first as the run's init (`agent-init`: [`crate::init`]),
+    /// which starts the workload and ends everything of the run with it. None runs the
+    /// workload as it is: a sign-in's, and tests'.
+    pub init: Option<PathBuf>,
+    /// The run's end of the socket pair its supervisor talks to the daemon on (an agent's),
+    /// given to its init as [`SUPERVISE_FD`].
     pub supervise: Option<std::sync::Arc<OwnedFd>>,
     /// The run of its agent's sockets it is started with (the endpoint's `spawn`): what
     /// asks on those sockets is this terminal's only while it is that run's (0: none). Two
@@ -190,7 +194,7 @@ fn env_key_allowed(k: &str) -> bool {
 }
 
 impl SpawnedPty {
-    /// Spawn a process inside a new Linux PTY, in its sandbox.
+    /// Spawn a process inside a new Linux PTY, under its init.
     pub fn spawn(cfg: &PtySpawnConfig) -> Result<Self, PtyError> {
         if cfg.argv.is_empty() {
             return Err(PtyError::EmptyArgv);
@@ -213,18 +217,21 @@ impl SpawnedPty {
             merged_env.insert(k.clone(), v.clone());
         }
 
-        // In its sandbox: bwrap, its arguments (the workload's environment among them) in a
-        // memory file it reads, and an environment of its own with nothing of the
-        // workload's (bwrap itself runs outside every sandbox: nothing an agent's manifest
-        // says, a library to preload least of all, reaches it).
-        let (program, argv, env, args_file) = match &cfg.sandbox {
-            Some(sb) => {
-                let launch = sandboxed(sb, &cfg.path_acl, &cfg.argv, &merged_env, &cfg.cwd, &cfg.cwd, cfg.supervise.is_some()).map_err(PtyError::Sandbox)?;
-                let file = launch.args_file().map_err(PtyError::Io)?;
-                (launch.bwrap.clone(), launch.argv(), launch.env.into_iter().collect::<BTreeMap<_, _>>(), Some(file))
+        // (Under its init, which runs the workload with the environment it is given.)
+        let (program, argv) = match &cfg.init {
+            Some(init) => {
+                let init = init.to_string_lossy().into_owned();
+                let mut argv = vec![init.clone(), "agent-init".into()];
+                if cfg.supervise.is_some() {
+                    argv.extend(["--supervise".into(), SUPERVISE_FD.to_string()]);
+                }
+                argv.push("--".into());
+                argv.extend(cfg.argv.iter().cloned());
+                (init, argv)
             }
-            None => (cfg.argv[0].clone(), cfg.argv.clone(), merged_env, None),
+            None => (cfg.argv[0].clone(), cfg.argv.clone()),
         };
+        let env = merged_env;
         let c_program = CString::new(program).map_err(|_| PtyError::InvalidString)?;
         let c_argv: Vec<CString> = argv.iter().map(|a| CString::new(a.as_str()).map_err(|_| PtyError::InvalidString)).collect::<Result<_, _>>()?;
         let mut c_argv_ptrs: Vec<*const libc::c_char> = c_argv.iter().map(|s| s.as_ptr()).collect();
@@ -243,11 +250,11 @@ impl SpawnedPty {
             }
             Ok(unsafe { OwnedFd::from_raw_fd(dup) })
         };
-        let args_fd = args_file.as_ref().map(|f| high(f.as_raw_fd())).transpose()?;
         let supervise_fd = cfg.supervise.as_ref().map(|f| high(f.as_raw_fd())).transpose()?;
-        let args_raw = args_fd.as_ref().map_or(-1, |f| f.as_raw_fd());
         let supervise_raw = supervise_fd.as_ref().map_or(-1, |f| f.as_raw_fd());
-        let sandboxed = cfg.sandbox.is_some();
+        let under_init = cfg.init.is_some();
+        // SAFETY: getpid has no preconditions.
+        let parent = unsafe { libc::getpid() };
 
         let ws = libc::winsize { ws_row: cfg.rows, ws_col: cfg.cols, ws_xpixel: 0, ws_ypixel: 0 };
         let mut master: RawFd = -1;
@@ -291,29 +298,30 @@ impl SpawnedPty {
                     libc::signal(sig, libc::SIG_DFL);
                 }
                 let _ = libc::chdir(c_cwd.as_ptr());
-                // bwrap's arguments and the supervisor's channel where they are looked for,
-                // and nothing else of the daemon's: every other descriptor closes as it
-                // starts (another agent's terminal, a socket of the daemon's).
-                if args_raw >= 0 {
-                    libc::dup2(args_raw, ARGS_FD);
-                }
+                // The supervisor's channel where it is looked for, and nothing else of the
+                // daemon's: every other descriptor closes as it starts (another agent's
+                // terminal, a socket of the daemon's).
                 if supervise_raw >= 0 {
                     libc::dup2(supervise_raw, SUPERVISE_FD);
                 }
                 // (From the first one not given: with no supervisor, whatever had its number
                 // went in, a terminal of another run's while the daemon was handing over.)
-                let first_closed = if supervise_raw >= 0 {
-                    SUPERVISE_FD + 1
-                } else if args_raw >= 0 {
-                    ARGS_FD + 1
-                } else {
-                    3
-                };
+                let first_closed = if supervise_raw >= 0 { SUPERVISE_FD + 1 } else { 3 };
                 if olo_armada_proto::fds::cloexec_from(first_closed as u32).is_err() {
                     libc::_exit(126);
                 }
+                // (Its init ends the run if the daemon ends: as `SIGTERM` would. Asked of the
+                // forking thread, which is the daemon's main one ([`crate::PtyManager::
+                // fork_on_this_thread`]): the one that executes the next build at an update,
+                // so the run is the next build's, not ended.)
+                if under_init {
+                    libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM, 0, 0, 0);
+                    if libc::getppid() != parent {
+                        libc::_exit(126);
+                    }
+                }
             }
-            if !sandboxed && !allow_sudo {
+            if !allow_sudo {
                 let _ = enable_no_new_privs();
             }
 
@@ -322,9 +330,7 @@ impl SpawnedPty {
                 libc::_exit(127);
             }
         }
-        drop(args_fd);
         drop(supervise_fd);
-        drop(args_file);
         drop(slave);
         Ok(Self { master, pid, started_ns: Some(monotonic_ns()) })
     }

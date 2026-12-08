@@ -23,7 +23,7 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
-use olo_armada_proto::{AgyAuthStatus, AgyLoginSession, AgyLoginState, CliKind, PathAcl, new_id};
+use olo_armada_proto::{AgyAuthStatus, AgyLoginSession, AgyLoginState, CliKind, new_id};
 use olo_armada_pty::{PtySession, PtySpawnConfig};
 use olo_sync::Mutex;
 
@@ -142,15 +142,12 @@ impl AgyAuthManager {
     }
 
     /// Start an interactive Google OAuth sign-in / account-switch session for Antigravity (`agy`).
-    pub fn start_login(self: &Arc<Self>, sandbox: olo_armada_pty::Sandbox) -> Result<AgyLoginSession, String> {
-        self.start_login_for(CliKind::Antigravity, sandbox)
+    pub fn start_login(self: &Arc<Self>) -> Result<AgyLoginSession, String> {
+        self.start_login_for(CliKind::Antigravity)
     }
 
     /// Start an interactive direct sign-in / account-switch session for `agy`, `claude`, or `codex`.
-    /// The sign-in runs in `sandbox` (the daemon's sandbox for what it runs of the
-    /// account's, its staging folder shown in it): the provider's program is one the
-    /// account's agents could have changed.
-    pub fn start_login_for(self: &Arc<Self>, cli: CliKind, mut sandbox: olo_armada_pty::Sandbox) -> Result<AgyLoginSession, String> {
+    pub fn start_login_for(self: &Arc<Self>, cli: CliKind) -> Result<AgyLoginSession, String> {
         if !matches!(cli, CliKind::Antigravity | CliKind::Claude | CliKind::Codex) {
             return Err(format!("{} does not use interactive browser OAuth sign-in.", cli_display_name(cli)));
         }
@@ -207,11 +204,9 @@ impl AgyAuthManager {
             env_strip: STRIP_ENV.iter().map(|s| (*s).to_owned()).collect(),
             allow_sudo: false,
             allow_token_pool: false,
-            path_acl: PathAcl::default(),
-            sandbox: Some({
-                sandbox.shown.push((staging_dir.clone(), staging_dir.clone()));
-                sandbox
-            }),
+            // (Started on the thread of the person who asked, which ends long before the
+            // sign-in does: never bound to it by an init's parent-death signal.)
+            init: None,
             supervise: None,
             run: 0,
             personal: false,
@@ -718,7 +713,7 @@ exit 1
         assert!(before.cli_available);
         assert!(!before.signed_in);
 
-        let started = mgr.start_login(olo_armada_pty::Sandbox::default()).unwrap();
+        let started = mgr.start_login().unwrap();
         assert_eq!(started.state, AgyLoginState::AwaitingCode, "expected AwaitingCode: {started:?}");
         assert_eq!(started.auth_url.as_deref(), Some("https://accounts.google.com/o/oauth2/auth?client_id=test&state=xyz123"));
 
