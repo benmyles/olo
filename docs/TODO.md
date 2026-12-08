@@ -4409,6 +4409,21 @@ something nobody here has is in "Blocked", with what it waits for.
   B `54a049ba1`, FIX-1 `b6bca1813`): compared by the lead with what it
   read (`git range-diff`), the same but for `allow_sudo` taken out of
   ARMADA-HOST-4 B's new code in four places, rightly.
+  **B's FIX read by the lead as it stood at 10:43 UTC, ahead of its
+  READY** (a snapshot of builder-4's tree over `b6bca1813`: 13 files,
+  996 lines of diff, read whole while the release's trial held the
+  build slot). It answers what it takes up as asked: a folder judged
+  by what was put in it, no walk moving a read time (seen on a
+  `relatime` tmpfs, said where there is none), a home that can't be
+  entered said, "over N", Remove Limits, the days from one constant,
+  prune saying what it left, each auto mode as it was seen. Two back
+  (`NOTE-builder-4-fix2-read-ahead.md`): a mount is told by its
+  device alone, so a folder of the same disk bound into `~/tmp` is
+  still walked into and emptied by prune and by the clean (a mount
+  point told by the mount: `statx`'s mount id, or `openat2` refusing
+  to cross one; a bind mount in the test); and what prune left is a
+  new kind of answer an older `oa` or app can't read (said in a way
+  every build reads).
   **What each harness's auto mode does, watched by builder-4 on
   scratch agents (10:03 UTC, `/var/tmp/olo-builder-4/h15/live-auto-modes.md`,
   its `tell` steps read by the lead).** Claude Code 2.1.339: what its
@@ -5091,6 +5106,21 @@ something nobody here has is in "Blocked", with what it waits for.
     ARMADA-HOST-1 D lands before B3** (both rewrite Keep It Going's
     nudge, a message's delivery, `AgentFork` and the watch): builder-2
     builds once, rebased over D.
+    **The app's side read too (10:45 to 10:47 UTC, a second
+    snapshot; the catalogs but English at READY).** Right as built:
+    each menu sends its own setting alone, an older daemon's menus
+    are off and say what it does, the second's tick runs only while
+    something counts, and the head's box is no longer off under Full
+    Permissions (the daemon never ignored the setting there). Back
+    (`FIX-builder-2-b3-app-ahead-of-READY.md`): (1) "Answer Yes" for
+    a kept command is set with nothing asked (an alert first, Cancel
+    the default, as Use Token Pool); (2) "a key typed in its terminal
+    leaves that box to you" is false for a locked terminal, which
+    every agent's is until unlocked: any key over the terminal stops
+    the countdown, locked or not; (3) the countdown shows from the
+    hold, box or none; and two of words (the tip under Full
+    Permissions promises an answer nobody has seen yet, F1; "said
+    once in a row").
   - [ ] **Auto Approve with Full Permissions on, for a lead too**
     (Ben, 2026-12-08, 07:18 UTC, request 66: "also the auto approve
     should work for the lead agent too even with full permissions on
