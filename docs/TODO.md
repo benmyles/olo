@@ -4113,8 +4113,20 @@ something nobody here has is in "Blocked", with what it waits for.
     and a job, each with a worked line, what a person sets up and what
     an agent may.
   - [ ] The app: the tab "Status Board" is "Status"; its views are
-    List | Board | Fleet | Jobs, the jobs, slots and locks in a view
-    of their own with Cancel, Show Log and who holds and who waits.
+    List | Board | Fleet | Jobs, the jobs, slots and locks out of the
+    List view and in a view of their own.
+  - [ ] The Jobs view, as Ben laid it out ("it should be 1/3 left
+    sidebar with the jobs list (with search+filtering+sorting) and 2/3
+    details pane where i see a terminal pane (locked by default but
+    unlockable) with the live output if running or the captured output
+    if not"): the list with search, a filter and a sort; the job
+    chosen with its head (Cancel, Run Again, Copy Log Path) and a
+    terminal pane, the same view and the same lock an agent's terminal
+    has (ARMADA-HOST-4 point 6). So a job runs on a PTY the daemon
+    keeps (today: no stdin, output to a file), its bytes recorded
+    whole and given live; `oa job log` gives the words without the
+    escapes; `--no-tty` for a job that wants the old way; a job that
+    stops to ask is known and shown.
   The item is `/var/tmp/olo-armada-lead/items/ARMADA-HOST-8.md` on
   that host; for builder-3 between the parts of ARMADA-HOST-2.
 - **ARMADA-HOST-7: the people in the app** (Ben, 2026-12-08: "i should
