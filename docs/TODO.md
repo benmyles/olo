@@ -4610,6 +4610,22 @@ something nobody here has is in "Blocked", with what it waits for.
   - [ ] **"Approval sent." after "No, Exit"** on a folder's trust (the
     status line, seen in ARMADA-HOST-1 C's pictures): nothing was
     approved. The answer's own word. With C2's pass.
+  - [ ] **A pin across the full width at the top, and a table whose
+    cells wrap and hold buttons** (Ben, 2026-12-08, requests 59 and 60:
+    "can you add an agent pin for decisions make it a table with
+    code/decision/recommendation/alternatives and buttons i can press
+    to respond so i dont have to type"; "and put that agent pin at the
+    top"; "full width"). The lead made the pin with today's blocks
+    (`decisions`, "Decisions for Ben", first in the tab, a button an
+    answer; pictured by the lead in a headless app) and brings every
+    open decision to Ben through it from now on. What today's app
+    can't do: no pin can be wide or first (one to three columns, in the
+    order the pins were made); a `table`'s cells are one line, cut, and
+    hold no button; a `row` of texts wraps but its cells are equal
+    shares and sit at the bottom; a button longer than the pin runs
+    out of its box; a press leaves no mark. ARMADA-HOST-3 W, pulled
+    forward out of ARMADA-HOST-3 for builder-2 after ARMADA-HOST-4 B
+    (`/var/tmp/olo-armada-lead/items/ARMADA-HOST-3-W.md`).
   - **Pushing and releasing** (Ben, 2026-12-08: "push and release when
     done: yes"): the lead pushes `main` and publishes a release, in
     the background, when a bundle is landed, read and run live. This
