@@ -4134,6 +4134,13 @@ something nobody here has is in "Blocked", with what it waits for.
   on screen; only its own rectangle damaged; measured. builder-2's,
   after ARMADA-HOST-4 C's plan. The item is
   `/var/tmp/olo-armada-lead/items/ARMADA-HOST-13.md`.
+  Its plan's open points answered (11:18): an agent that has said it
+  is drained shows the green dot (the ring turns only while something
+  is going); the agent node always carries the state in words; a box
+  Auto Approve counts down over shows the ring (by the view), amber
+  once stopped or unanswered, the row's words saying Auto Approve is
+  answering, no seconds drawn in the tree. Built alone, after
+  ARMADA-HOST-3 W.
 - **ARMADA-HOST-4 C: a terminal that isn't drawn right until the
   window is resized** (Ben, 2026-12-08, request 56: "there seems to be
   a redraw bug for the armada terminal where sometimes it doesn't
@@ -4448,10 +4455,15 @@ something nobody here has is in "Blocked", with what it waits for.
   default model met Claude Code's limit screen (the account's Fable
   5.2, until 2026-12-14 by its words); tests name their model. No
   agent of the fleet is stopped by it. Told to Ben on the pin.
-  **B's last mend (10:55), still unread:** the daemon's own folder
-  `~/tmp/olo-armada` where a person mounted something on it (the lead's
-  note of 10:54: a walk kept to one mount answered nothing there,
-  silently). **While the slot is taken (asked 11:04):** C's two unseen
+  **B's last mend (10:55), read 11:12 (two files, 143 lines):** the
+  daemon's own folder `~/tmp/olo-armada` where a person mounted
+  something on it is the daemon's still, opened never through a link,
+  each walk in it on its own mount, with a test on a mounted one.
+  Right as built. One small point back: where an agent's own folder
+  can't be made there (a new disk's root is root's; a link; a file),
+  every agent is given `~/tmp` itself and nothing says so: said in
+  `oa status` with why, and the daemon's folder judged as `~/tmp` is
+  (the account's own). **While the slot was taken (asked 11:04):** C's two unseen
   facts, with the harnesses as installed and no build: whether
   Antigravity reads an `AGENTS.md` from a folder added with
   `--add-dir`, what it asks and what its record then names; and
@@ -4778,6 +4790,18 @@ something nobody here has is in "Blocked", with what it waits for.
   (both apply cleanly onto `main`; `host-2` is not moved again before
   `MAIN`). The lead's tests of the rebased tree are queued for the
   slot.
+  **The trial passed whole, 10:29:58 to 11:17:35 (47 min 37 s),
+  publishing nothing; `READY ARMADA-HOST-9 1b` 11:19.** The suite in
+  the machine green in its budget (20 min with its build); the release
+  build 14 min 28 s; 2.4 GB in 22 files; the helper Rex carries
+  answers for agents; unpacked as Setup does (1,870 files, 10.2 s);
+  Fedora 44 and 45, none of 78 programs missing a library; named
+  `v2026.12.08`. The machine's disk peaked at 69 GB and went with the
+  run. The real run, from the lead's checkout after the push: the four
+  places of the build slot held by its caller, the account's own HOME
+  (its `gh` sign-in publishes), the proxies unset, 24 processors, the
+  lead's machine folder and builder-3's unpacked QEMU (read only), a
+  work folder of its own, `OLO_NO_HOST_UPGRADE=1`.
   - [ ] **The tune test fails on a busy machine**
     (`tune::tests::rex_server_limits_scripts_refusals_and_rollback_against_fixtures`:
     54 s alone and idle, 510 s beside 24 busy cores, "Couldn't apply
@@ -5166,6 +5190,28 @@ something nobody here has is in "Blocked", with what it waits for.
     hold, box or none; and two of words (the tip under Full
     Permissions promises an answer nobody has seen yet, F1; "said
     once in a row").
+    **All seven mended, with five finds of builder-2's own, and read
+    again by the lead (11:13 to 11:18 UTC, a third snapshot: 32
+    files; the code's 2,015 lines whole, HACKING, the twelve
+    catalogs).** A request held shows from the hold by its own words,
+    box or none, and Stop names it; a box Auto Approve counts down
+    over is raised for nobody until the count stops or ends with no
+    answer (no `approval_needed`, not among `oa watch`'s standing
+    boxes, no badge); the kept No is typed only with its mark seen on
+    No; the call is judged again as the hold ends; Yes asks first; a
+    fork an agent makes starts with No; a press at 0 s is never made
+    twice. Back (`FIX2-builder-2-b3-ahead-of-READY.md`,
+    `NOTE-builder-2-b3-words.md`): **(1) nothing may keep a box quiet
+    past its countdown** (a countdown that never resolves over a
+    standing box, by any road, now hides the box from everyone: past
+    its time by some seconds it is a person's, said and raised);
+    **(2) the kept No's keys checked at every write** (a person's Esc
+    between Tab and the words sent them to the agent as a message);
+    and smaller: "answered No" said of a box that still stood; one
+    judge of whether a box counts (a kept box was listed as standing
+    for a look after its allow); `oa fork`'s new line beside D's
+    answer in words; Auto Approve named two ways in `es`, `fr` and
+    `nl`, bare in `de`. Not built: once, rebased over D.
   - [ ] **Auto Approve with Full Permissions on, for a lead too**
     (Ben, 2026-12-08, 07:18 UTC, request 66: "also the auto approve
     should work for the lead agent too even with full permissions on
