@@ -4060,6 +4060,26 @@ something nobody here has is in "Blocked", with what it waits for.
   `tools/dev/pair self-test` and `tools/dev/follow` (`--quiet astra-`)
   still know of a reviewer, `/var/tmp/olo-reviews` in the docs, and
   the retired `olo-agents` skill's pages that describe review rounds.
+- **Armada is tested for real, every bundle** (Ben, 2026-12-08: "also
+  make sure that all the work gets tested for real, including all the
+  stuff that integrates with the harnessees they should be tested live
+  with claude/codex/agy"). The night's faults were all in what we
+  believed a harness does (a trust dialog whose first choice is "No,
+  exit", choices a reader invented, "not submitted" said of a message
+  that was). So: a live suite in the tree, `tools/dev/armada-live`, on
+  a scratch daemon built from the tree (never the host's own, never
+  its Token Pool) with the real Claude Code, Codex and Antigravity as
+  agents, signed in in place with nothing copied, the smallest model
+  and prompts of a line; each bundle adds its cases (first start, an
+  approval reported and answered natively, a turn's end whole, a
+  message given without the input box, who typed, `oa wait`, a file
+  in and out, a pin pressed with a file, a reminder after a real
+  compaction); the app used in a `tsession` against real agents, with
+  pictures; the lead runs every case itself before a commit and the
+  whole suite before a release; and on the host's own daemon after a
+  build is put there. The rule is
+  `/var/tmp/olo-armada-lead/items/LIVE-TESTS.md` on that host; the
+  first builder makes the tool with ARMADA-HOST-1 C.
 - **ARMADA-HOST-7: the people in the app** (Ben, 2026-12-08: "i should
   also be able to see any other human users that are logged in to the
   agent armada app. in the left sidebar for any row/item where there
