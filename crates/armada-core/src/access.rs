@@ -289,6 +289,19 @@ impl ArmadaEngine {
                 own(tree_id).and(on(h)).and(no_terminal(tree_id, h))
             }
 
+            // (Whom it may read, as `AgentRead`: below it, or any where it is the lead; never a
+            // person's terminal; never itself, which waits for nothing of its own.)
+            Request::Wait { tree_id, handles, .. } => {
+                own(tree_id)?;
+                for h in handles.iter() {
+                    if *h == handle {
+                        return Err(refuse("an agent can’t wait for itself"));
+                    }
+                    on(h)?;
+                }
+                Ok(())
+            }
+            Request::Last { tree_id, handle: h } => own(tree_id).and(on(h)),
             Request::Watch { tree_id, role_cursor, .. } => {
                 own(tree_id)?;
                 // (A cursor is its own: another's is never moved.)
@@ -454,6 +467,10 @@ impl ArmadaEngine {
             ResponseData::Events { events, .. } => events.iter_mut().for_each(|e| olo_armada_proto::people_as_told(&mut e.payload)),
             ResponseData::Inbox(items) => items.iter_mut().for_each(|i| i.envelope = i.envelope.as_told()),
             ResponseData::InboxEntry(item) | ResponseData::Reminder { item, .. } => item.envelope = item.envelope.as_told(),
+            // (A wait's happenings are typed from an event, never its payload: who ended, its
+            // words, its box or refused call, its state. Nothing of them is a person's; a field
+            // that could hold one is narrowed here.)
+            ResponseData::Waited(_) | ResponseData::Last(_) => {}
             _ => {}
         }
     }

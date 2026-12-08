@@ -15139,6 +15139,15 @@ Waiting for your key agent to sign in to “{}”. If your keys are in Passwords
 Waiting for your key agent…
 鍵エージェントを待機中…
 
+Waiting for {}
+{}を待機中
+
+Waiting for {} and {}
+{}と{}を待機中
+
+Waiting for {} and {} more
+{}ほか{}件を待機中
+
 Waiting for {}…
 {}を待機中…
 

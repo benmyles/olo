@@ -43,7 +43,15 @@ pub struct Db {
     fill_first: std::sync::atomic::AtomicI64,
     fill_next: std::sync::atomic::AtomicI64,
     fill_end: std::sync::atomic::AtomicI64,
+    /// Told of every event appended (its tree and agent) once it is written and the
+    /// database's lock let go: the waits and watches it may be news to are woken by it,
+    /// whatever road made it (an agent's look, a job, a pin's change). ARMADA-HOST-5: a job's
+    /// end and a pin's change, appended where `emit` wasn't, woke no `oa watch`.
+    appended: std::sync::OnceLock<Appended>,
 }
+
+/// What is told of every event appended ([`Db::on_appended`]): its tree and its agent.
+type Appended = Box<dyn Fn(&str, Option<&str>) + Send + Sync>;
 
 /// `daemon_meta`'s keys for an older database's reading for Activity ([`Db::fill_activity_step`]):
 /// a database whose `FILL_NEXT` is there is not yet read whole, never listed as if it were.
@@ -163,7 +171,7 @@ impl Db {
         };
         let (fill_first, fill_next, fill_end) = (meta(FILL_FIRST)?, meta(FILL_NEXT)?, meta(FILL_END)?);
         let at = std::sync::atomic::AtomicI64::new;
-        Ok(Self { path, conn: Mutex::new(conn), last_saved: at(last_saved), fill_first: at(fill_first), fill_next: at(fill_next), fill_end: at(fill_end) })
+        Ok(Self { path, conn: Mutex::new(conn), last_saved: at(last_saved), fill_first: at(fill_first), fill_next: at(fill_next), fill_end: at(fill_end), appended: std::sync::OnceLock::new() })
     }
 
     pub fn path(&self) -> &Path {
@@ -484,11 +492,19 @@ impl Db {
             // (Said while the run they were refused in runs: its end, however it ends, ends
             // them too; a start clears them in the record.)
             refused: a.refused.clone().filter(|r| pid.is_some() && r.count > 0),
+            // (The engine's word: it holds the waits.)
+            waiting_on: Vec::new(),
             updated_at: a.updated_at,
         }
     }
 
     // ---- Durable Event Inbox & Role Cursors ----
+
+    /// `tell` told of every event appended from now on ([`Db::append_event`]), outside the
+    /// database's lock. One is kept: a second is not.
+    pub fn on_appended(&self, tell: impl Fn(&str, Option<&str>) + Send + Sync + 'static) {
+        let _ = self.appended.set(Box::new(tell));
+    }
 
     #[allow(clippy::too_many_arguments)]
     pub fn append_event(
@@ -501,8 +517,44 @@ impl Db {
         payload: serde_json::Value,
         last_message: Option<String>,
     ) -> Result<ArmadaEvent, DbError> {
+        self.append_event_words(tree_id, agent_id, handle, kind, summary.into(), payload, last_message, None)
+    }
+
+    /// [`Db::append_event`], a turn's whole `words` kept with it where its `last_message`
+    /// keeps them cut: written with the event, before anything is told of it (a wait woken by
+    /// it never reads it without them).
+    #[allow(clippy::too_many_arguments)]
+    pub fn append_event_words(
+        &self,
+        tree_id: &str,
+        agent_id: Option<&str>,
+        handle: Option<&str>,
+        kind: EventKind,
+        summary: String,
+        payload: serde_json::Value,
+        last_message: Option<String>,
+        words: Option<&str>,
+    ) -> Result<ArmadaEvent, DbError> {
+        let ev = self.write_event(tree_id, agent_id, handle, kind, summary, payload, last_message, words)?;
+        if let Some(tell) = self.appended.get() {
+            tell(&ev.tree_id, ev.agent_id.as_deref());
+        }
+        Ok(ev)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn write_event(
+        &self,
+        tree_id: &str,
+        agent_id: Option<&str>,
+        handle: Option<&str>,
+        kind: EventKind,
+        summary: String,
+        payload: serde_json::Value,
+        last_message: Option<String>,
+        words: Option<&str>,
+    ) -> Result<ArmadaEvent, DbError> {
         let ts = now_ms();
-        let summary = summary.into();
         let kind_str = serde_json::to_string(&kind)?;
         let payload_json = serde_json::to_string(&payload)?;
         let of = activity_of(kind, handle, &payload);
@@ -537,6 +589,9 @@ impl Db {
             && let Some(person) = payload.get("by_person").and_then(|v| v.as_str()).filter(|p| !p.is_empty())
         {
             c.execute("INSERT OR IGNORE INTO activity_marks(seq, person, tree_id, seen_at, archived) VALUES(?1, ?2, ?3, ?4, 0)", params![seq as i64, person, tree_id, ts])?;
+        }
+        if let Some(words) = words {
+            c.execute("INSERT OR REPLACE INTO turn_words(seq, words) VALUES(?1, ?2)", params![seq as i64, words])?;
         }
         Ok(ArmadaEvent { seq, ts, tree_id: tree_id.to_owned(), agent_id: agent_id.map(str::to_owned), handle: handle.map(str::to_owned), kind, summary, payload, last_message })
     }
@@ -1750,6 +1805,10 @@ fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
         "CREATE INDEX IF NOT EXISTS idx_events_act ON events(tree_id, seq, act, act_key, handle, ts) WHERE act IN {LISTED};
          CREATE INDEX IF NOT EXISTS idx_events_act_key ON events(tree_id, act_key, seq) WHERE act_key IS NOT NULL;"
     ))?;
+    // (What waits keep, after Activity's step (ARMADA-HOST-5 after 2 B). Its index of each
+    // agent's events is made once, at the first start after an update: 1.2 s on 1.35M
+    // events, measured on a database of this host's size; 0.05 ms at a start after.)
+    init_waits(c)?;
     Ok(())
 }
 
@@ -2130,6 +2189,154 @@ fn inbox_row(r: &rusqlite::Row<'_>, unreadable: impl FnOnce() -> MessageEnvelope
 
 fn unknown_sender() -> MessageEnvelope {
     MessageEnvelope::Relayed { original_person: "unknown".into(), via_agent: "unknown".into(), via_session_id: String::new() }
+}
+
+// ---- Waits (`oa wait`, ARMADA-HOST-5) ----
+
+/// What waits keep, made where a database hasn't it yet. A daemon of before opens it as it
+/// is, these unknown to it: its retention's purge of events and its prune of an agent still
+/// take their rows, by the triggers, which are the database's own whatever build runs.
+/// - `turn_words`: a turn's last words whole, by its event, only where its event keeps
+///   only their first 4096 characters.
+/// - `wait_cursors`: by whom (an agent's id, or `@` and a person's handle) and of which
+///   agent, the last of its events given to them.
+/// - An index of each agent's events, which a wait reads.
+fn init_waits(c: &Connection) -> Result<(), rusqlite::Error> {
+    c.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS turn_words (
+            seq INTEGER PRIMARY KEY,
+            words TEXT NOT NULL
+        );
+        CREATE TRIGGER IF NOT EXISTS turn_words_go AFTER DELETE ON events BEGIN
+            DELETE FROM turn_words WHERE seq = OLD.seq;
+        END;
+        CREATE TABLE IF NOT EXISTS wait_cursors (
+            caller TEXT NOT NULL,
+            agent_id TEXT NOT NULL,
+            tree_id TEXT NOT NULL,
+            last_seq INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY (caller, agent_id)
+        );
+        CREATE TRIGGER IF NOT EXISTS wait_cursors_go AFTER DELETE ON agents BEGIN
+            DELETE FROM wait_cursors WHERE agent_id = OLD.agent_id OR caller = OLD.agent_id;
+        END;
+        CREATE INDEX IF NOT EXISTS idx_events_agent_seq ON events(agent_id, seq) WHERE agent_id IS NOT NULL;
+        ",
+    )
+}
+
+/// An event from a row of `seq, ts, tree_id, agent_id, handle, kind, summary, payload_json,
+/// last_message`.
+fn event_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<ArmadaEvent> {
+    let kind_s: String = r.get(5)?;
+    let payload_s: String = r.get(7)?;
+    Ok(ArmadaEvent {
+        seq: r.get::<_, i64>(0)? as u64,
+        ts: r.get(1)?,
+        tree_id: r.get(2)?,
+        agent_id: r.get(3)?,
+        handle: r.get(4)?,
+        kind: serde_json::from_str(&kind_s).unwrap_or(EventKind::Unknown),
+        summary: r.get(6)?,
+        payload: serde_json::from_str(&payload_s).unwrap_or(serde_json::Value::Null),
+        last_message: r.get(8)?,
+    })
+}
+
+const EVENT_COLUMNS: &str = "seq, ts, tree_id, agent_id, handle, kind, summary, payload_json, last_message";
+
+impl Db {
+    /// The whole words kept of these events', by event.
+    pub fn turn_words_of(&self, seqs: &[u64]) -> Result<std::collections::HashMap<u64, String>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare_cached("SELECT words FROM turn_words WHERE seq = ?1")?;
+        let mut out = std::collections::HashMap::new();
+        for seq in seqs {
+            if let Some(words) = stmt.query_row(params![*seq as i64], |r| r.get::<_, String>(0)).optional()? {
+                out.insert(*seq, words);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Agent `agent_id`'s events after `since` of `kinds`, oldest first, `limit` at most.
+    pub fn agent_events_since(&self, agent_id: &str, since: u64, kinds: &[EventKind], limit: usize) -> Result<Vec<ArmadaEvent>, DbError> {
+        self.agent_events(agent_id, since, kinds, limit, false)
+    }
+
+    /// Agent `agent_id`'s latest events of `kinds`, newest first, `limit` at most.
+    pub fn agent_events_latest(&self, agent_id: &str, kinds: &[EventKind], limit: usize) -> Result<Vec<ArmadaEvent>, DbError> {
+        self.agent_events(agent_id, 0, kinds, limit, true)
+    }
+
+    fn agent_events(&self, agent_id: &str, since: u64, kinds: &[EventKind], limit: usize, newest_first: bool) -> Result<Vec<ArmadaEvent>, DbError> {
+        let mut values: Vec<rusqlite::types::Value> = vec![agent_id.to_owned().into(), (since as i64).into()];
+        for kind in kinds {
+            values.push(serde_json::to_string(kind)?.into());
+        }
+        values.push((limit.max(1) as i64).into());
+        let marks: Vec<String> = (0..kinds.len()).map(|i| format!("?{}", i + 3)).collect();
+        let sql = format!(
+            "SELECT {EVENT_COLUMNS} FROM events WHERE agent_id = ?1 AND seq > ?2 AND kind IN ({}) ORDER BY seq {} LIMIT ?{}",
+            marks.join(","),
+            if newest_first { "DESC" } else { "ASC" },
+            kinds.len() + 3
+        );
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare_cached(&sql)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(values), event_of)?.collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    /// The tree's events after `since` of `kinds` (none: all) of agents `handles` (none:
+    /// all, and the tree's own), oldest first, `limit` at most (0: 200; 1000 at most).
+    pub fn list_events_of(&self, tree_id: &str, since: u64, kinds: &[EventKind], handles: &[String], limit: usize) -> Result<Vec<ArmadaEvent>, DbError> {
+        if handles.is_empty() {
+            return self.list_events_since(tree_id, since, kinds, limit);
+        }
+        let mut values: Vec<rusqlite::types::Value> = vec![tree_id.to_owned().into(), (since as i64).into()];
+        let mut sql = format!("SELECT {EVENT_COLUMNS} FROM events WHERE tree_id = ?1 AND seq > ?2");
+        let marks = |values: &mut Vec<rusqlite::types::Value>, said: Vec<String>| {
+            let from = values.len() + 1;
+            let n = said.len();
+            values.extend(said.into_iter().map(rusqlite::types::Value::from));
+            (from..from + n).map(|i| format!("?{i}")).collect::<Vec<_>>().join(",")
+        };
+        let kinds_said = kinds.iter().map(serde_json::to_string).collect::<Result<Vec<_>, _>>()?;
+        if !kinds_said.is_empty() {
+            sql += &format!(" AND kind IN ({})", marks(&mut values, kinds_said));
+        }
+        sql += &format!(" AND handle IN ({})", marks(&mut values, handles.to_vec()));
+        values.push((if limit == 0 { 200 } else { limit.min(1000) } as i64).into());
+        sql += &format!(" ORDER BY seq ASC LIMIT ?{}", values.len());
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare(&sql)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(values), event_of)?.collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    /// The last of agent `agent_id`'s events given to `caller` by its waits, if any.
+    pub fn wait_cursor(&self, caller: &str, agent_id: &str) -> Result<Option<u64>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let seq: Option<i64> = c.query_row("SELECT last_seq FROM wait_cursors WHERE caller = ?1 AND agent_id = ?2", params![caller, agent_id], |r| r.get(0)).optional()?;
+        Ok(seq.map(|s| s as u64))
+    }
+
+    /// `caller` given agent `agent_id`'s events up to `seq`: its cursor moved there, never
+    /// back. `first`: only where it has none yet.
+    pub fn set_wait_cursor(&self, caller: &str, agent_id: &str, tree_id: &str, seq: u64, first: bool) -> Result<(), DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let sql = if first {
+            "INSERT INTO wait_cursors(caller, agent_id, tree_id, last_seq, updated_at) VALUES(?1, ?2, ?3, ?4, ?5) ON CONFLICT(caller, agent_id) DO NOTHING"
+        } else {
+            "INSERT INTO wait_cursors(caller, agent_id, tree_id, last_seq, updated_at) VALUES(?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(caller, agent_id) DO UPDATE SET last_seq = MAX(last_seq, excluded.last_seq), updated_at = excluded.updated_at"
+        };
+        c.execute(sql, params![caller, agent_id, tree_id, seq as i64, now_ms()])?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]

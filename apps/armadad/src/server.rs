@@ -95,8 +95,9 @@ pub fn unix_rpc(sock_path: &Path, env: &RpcEnvelope) -> Result<RpcReply, String>
 }
 
 /// [`unix_rpc`] for a reader of wire `level`: a bridge's for its client, as the client said it.
+/// Its answer waited for as long as the request may take (`oa wait`'s time).
 pub fn unix_rpc_at(sock_path: &Path, env: &RpcEnvelope, level: u32) -> Result<RpcReply, String> {
-    unix_rpc_within(sock_path, env, level, Duration::from_secs(130))
+    unix_rpc_within(sock_path, env, level, env.request.answered_within())
 }
 
 /// [`unix_rpc_at`], its reply waited for as long as `wait` (a slot asked for, which the

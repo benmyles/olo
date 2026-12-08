@@ -15183,6 +15183,15 @@ Aguardando seu agente de chaves entrar em “{}”. Se suas chaves estiverem no 
 Waiting for your key agent…
 Aguardando seu agente de chaves…
 
+Waiting for {}
+Aguardando {}
+
+Waiting for {} and {}
+Aguardando {} e {}
+
+Waiting for {} and {} more
+Aguardando {} e mais {}
+
 Waiting for {}…
 Aguardando {}…
 

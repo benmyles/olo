@@ -15271,6 +15271,15 @@ Waiting for your key agent to sign in to “{}”. If your keys are in Passwords
 Waiting for your key agent…
 Ожидание агента ключей…
 
+Waiting for {}
+Ожидание: {}
+
+Waiting for {} and {}
+Ожидание: {} и {}
+
+Waiting for {} and {} more
+Ожидание: {} и ещё {}
+
 Waiting for {}…
 Ожидание ответа: {}…
 

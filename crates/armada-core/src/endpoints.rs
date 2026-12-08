@@ -913,10 +913,11 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
                 // (The process asking for a slot, known by its pidfd: its place given back
                 // once it has ended, whether it was waiting or holding. And the process a
                 // hook's report came from: whose it is, its harness's own or another
-                // program's in its run, `follow`.)
+                // program's in its run, `follow`. And one waiting, whose wait ends with it,
+                // taking nothing.)
                 // (Its pid and user too, which every kernel says: a hook's sender where the
                 // kernel gives no pidfd, before Linux 6.5.)
-                let asker = matches!(env.request, olo_armada_proto::Request::SlotAcquire { .. } | olo_armada_proto::Request::AgentHook { .. }).then(|| peer_pidfd(&out)).flatten();
+                let asker = matches!(env.request, olo_armada_proto::Request::SlotAcquire { .. } | olo_armada_proto::Request::AgentHook { .. } | olo_armada_proto::Request::Wait { .. }).then(|| peer_pidfd(&out)).flatten();
                 let cred = peer_cred(&out);
                 env.caller = CallerContext {
                     principal: principal.clone(),

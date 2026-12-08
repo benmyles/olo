@@ -1161,7 +1161,7 @@ mod tests {
         let watch = RpcEnvelope {
             id: 9,
             caller: CallerContext::operator(),
-            request: Request::Watch { tree_id: "t".into(), since: Some(0), role_cursor: None, kinds: Vec::new(), timeout_secs: 0, limit: 100, ack_seq: None, auto_ack: false },
+            request: Request::Watch { tree_id: "t".into(), since: Some(0), role_cursor: None, kinds: Vec::new(), timeout_secs: 0, limit: 100, ack_seq: None, auto_ack: false, handles: Vec::new(), full: false },
         };
         let kinds_said = |line: String| {
             let (ours, theirs) = UnixStream::pair().unwrap();

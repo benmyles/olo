@@ -15183,6 +15183,15 @@ Esperando a que tu agente de claves inicie sesión en «{}». Si tus claves est�
 Waiting for your key agent…
 Esperando a tu agente de claves…
 
+Waiting for {}
+Esperando a {}
+
+Waiting for {} and {}
+Esperando a {} y {}
+
+Waiting for {} and {} more
+Esperando a {} y {} más
+
 Waiting for {}…
 Esperando a {}…
 

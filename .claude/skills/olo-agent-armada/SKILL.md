@@ -106,11 +106,79 @@ oa session list <TREE_ID> <HANDLE>                 # a person's: the one it resu
 oa session use <TREE_ID> <HANDLE> <CONV_ID|--fresh> # a person's, the agent stopped: what its next start resumes
 ```
 
+### Waiting for your agents (`oa wait`): the lead's loop
+Never write a script of your own to watch your agents (no polling `oa list`, no `sleep` loops,
+no reading their screens): give them work, then wait with the daemon, which holds the wait
+and answers the moment one of them has news.
+```bash
+oa tell <TREE_ID>/<HANDLE> --file /path/brief.md     # or: oa send <TREE_ID> <HANDLE> --file -  < brief.md
+oa wait <TREE_ID> [HANDLE...] [--for turn,asking,exit|any] [--timeout 10m] [--peek] [--json]
+oa last <TREE_ID> <HANDLE>                           # its latest turn's last words, whole
+```
+- **No HANDLE**: every agent below you (a person: every agent of the tree).
+- **What it gives** (`--for`, all three unless said):
+  - `turn`: a turn ended (`agent_idle`, `agent_done`), with its last words whole, as its
+    harness's record gives them, up to 262,144 characters (`words_from: "record"`). Words
+    read off its screen instead say `words_from: "screen"`: its last lines, 2,048
+    characters at most, maybe not its whole answer (Pi's and a command's always; Claude
+    Code's, Codex's or Antigravity's where its record had none of the turn).
+  - `asking`: a box it stands on, with the tool, its input whole and its choices, and the
+    `oa approve …` / `oa answer …` line that answers it (`approval_needed`,
+    `question_needed`); or a call auto mode's check refused (`auto_mode_refused`, the
+    first of its turn: the tool, the call and why). A refusal has no box: see "What an
+    agent's auto mode does" below.
+  - `exit`: its run ended (`agent_exited`, its code), or it can't go on: signed out, out
+    of quota, its words filtered (`state_changed` into one of those), or not the
+    conversation it resumed (`resume_mismatch`).
+- **Each happening is given to you once**, whichever of your waits takes it, oldest
+  first; what came while you weren't waiting is given at once by the next. Your first wait
+  on an agent gives what stands now (its last turn's end where it is at rest, its box, its
+  end), never older. `--peek` looks, taking nothing. **Wait for everything unless you mean
+  to pass over the rest**: your place in each agent's happenings is one, whatever you ask
+  for, so a happening of a kind you didn't ask (`--for turn` passes over a refusal) that is
+  older than one you were given of that agent is never given later.
+- **Exit codes**: 0 with news, 124 when nothing came in its time (and it says which of
+  them are at rest with nothing owed: does one owe work, or do you owe it an answer?), 1 on
+  an error or when a newer wait of yours took its place (4 are held at most).
+- **Its time**: 600 s unless you say (`--timeout 90`, `10m`, `2h`; a day at most). Keep it
+  under your harness's own limit for a command (Claude Code's Bash tool: 2 min unless
+  given more, 10 min at most), or run it in the background (Claude Code:
+  `run_in_background`) and go on; killed, the wait takes nothing.
+- While you wait, your row in the app says "Waiting for b-1 and 2 more", and `oa list`
+  `[WAITING FOR …]`.
+- Only the agents you may read: those below you (`forbidden` for a peer, your lead or
+  yourself). A read-only fork may `--peek` only.
+
+The loop:
+```bash
+oa tell olo/b-1 --file /var/tmp/me/item.md
+while :; do
+  oa wait olo --timeout 9m --json > /var/tmp/me/news.json; code=$?
+  [ $code = 124 ] && continue        # nothing yet: wait again (or look at who is at rest)
+  # read each happening: a turn's words → review, answer (oa tell); a box → oa approve /
+  # oa answer, or tell a person; an exit → find out why before starting it again
+done
+```
+
+Event kinds (`oa watch --kind K`, repeatable; `oa watch --handle H` for one agent's):
+`agent_started`, `state_changed`, `approval_needed`, `approval_reraised`,
+`approval_resolved`, `question_needed`, `compacted`, `agent_idle`, `agent_done`,
+`agent_exited`, `drain_requested`, `drain_acked`, `fork_detected`, `peer_message`,
+`relayed_message`, `message_consumed`, `job_started`, `job_finished`, `slot_acquired`,
+`slot_released`, `board_updated`, `resume_mismatch`, `escalation`, `held_message_stale`,
+`daemon_notice`, `file_sent`, `message_given`, `keep_going_rested`, `auto_mode_refused`.
+A kind this build doesn't know is refused in words, not passed over.
+
+Every message verb takes its words from a file instead (`--file PATH`, or `--file -` for
+stdin): `oa send`, `oa tell`, `oa answer`, `oa reminder add|edit`. Use it for anything long,
+or words that begin with `--`.
+
 ### Durable Event Inbox (`oa watch`), Messaging, Keys & Approvals
 ```bash
 # Role-bound cursor: prints standing approval/question boxes FIRST, waiting_for_lead list,
 # then new events + full last_message. Cursor advances explicitly via --ack <SEQ> (or --auto-ack).
 oa watch <TREE_ID> --role lead --timeout 60 [--ack <SEQ>] [--auto-ack] [--full] --json
+# (Only some agents' events, or kinds: --handle H, --kind K, each as often as needed.)
 
 # Tagged group sends with structured delivery receipts (--pin: sent now and kept as a reminder)
 oa send <TREE_ID> --tag builders --pin "Rebase onto main before running suite"

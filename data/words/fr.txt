@@ -15183,6 +15183,15 @@ En attente de votre agent de clés pour vous connecter à « {} ». Si vos cl�
 Waiting for your key agent…
 En attente de votre agent de clés…
 
+Waiting for {}
+En attente de {}
+
+Waiting for {} and {}
+En attente de {} et {}
+
+Waiting for {} and {} more
+En attente de {} et {} autres
+
 Waiting for {}…
 En attente de {}…
 

@@ -178,6 +178,9 @@ pub struct DaemonStatus {
     /// the app attaches nothing to a message for one.
     #[serde(default)]
     pub message_files: bool,
+    /// How many waits it holds now (`oa wait`); none from a daemon before them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits_held: Option<u32>,
 }
 
 /// The account's temporary folder: how much it holds, and what its cleaning does
@@ -791,6 +794,37 @@ pub enum Request {
         /// Optional legacy auto-advance mode when caller explicitly opts in.
         #[serde(default)]
         auto_ack: bool,
+        /// Only these agents' events (`oa watch --handle H`), and only their standing boxes:
+        /// none, every agent's. (A daemon from before gives all: `oa` sorts them itself.)
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        handles: Vec<String>,
+        /// A turn's last words whole, where the event keeps only their first 4096
+        /// characters (`oa watch --full`).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        full: bool,
+    },
+
+    /// `oa wait`: held by the daemon till one of `handles` (none: every agent below the
+    /// asker; a person's, every agent of the tree but people's terminals) has news of the
+    /// kinds `waits_for` (none: all), or `timeout_secs` pass (0: `WAIT_DEFAULT_SECS`).
+    /// Each happening is given to its asker once, its cursor kept by the daemon. `peek`:
+    /// answered at once, nothing taken. ([`crate::wait`].)
+    Wait {
+        tree_id: String,
+        #[serde(default)]
+        handles: Vec<String>,
+        #[serde(default, rename = "for")]
+        waits_for: Vec<crate::wait::WaitFor>,
+        #[serde(default)]
+        timeout_secs: u64,
+        #[serde(default)]
+        peek: bool,
+    },
+    /// `oa last`: an agent's latest turn's end, its last words whole, and its state now.
+    /// Nothing is taken.
+    Last {
+        tree_id: String,
+        handle: String,
     },
 
     // --- Daemon Job Runner & Counted Resource Slots ---
@@ -1177,6 +1211,20 @@ pub enum Request {
     },
 }
 
+impl Request {
+    /// How long its answer may take to come, as a client waits for it: a wait's time and a
+    /// margin (a bridge's waited 130 s, and a remote `oa wait` was cut there), else 130 s.
+    pub fn answered_within(&self) -> std::time::Duration {
+        match self {
+            Request::Wait { timeout_secs, peek: false, .. } => {
+                let held = if *timeout_secs == 0 { crate::wait::WAIT_DEFAULT_SECS } else { (*timeout_secs).min(crate::wait::WAIT_MAX_SECS) };
+                std::time::Duration::from_secs(held + 30)
+            }
+            _ => std::time::Duration::from_secs(130),
+        }
+    }
+}
+
 /// Envelope wrapping every RPC call with caller metadata.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RpcEnvelope {
@@ -1338,6 +1386,10 @@ pub enum ResponseData {
     VaultSecret(VaultSecretValue),
     VaultItemDetail(VaultItemDetail),
     DirListing(DirListing),
+    /// What a wait answers ([`Request::Wait`]).
+    Waited(crate::wait::Waited),
+    /// An agent's latest turn's end ([`Request::Last`]).
+    Last(crate::wait::Happening),
 }
 
 /// Top-level RPC reply frame.

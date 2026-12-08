@@ -15183,6 +15183,15 @@ In attesa dell’agente delle chiavi per accedere a “{}”. Se le chiavi sono 
 Waiting for your key agent…
 In attesa dell’agente delle chiavi…
 
+Waiting for {}
+In attesa di {}
+
+Waiting for {} and {}
+In attesa di {} e {}
+
+Waiting for {} and {} more
+In attesa di {} e altri {}
+
 Waiting for {}…
 In attesa di {}…
 

@@ -15183,6 +15183,15 @@ Waiting for your key agent to sign in to “{}”. If your keys are in Passwords
 Waiting for your key agent…
 आपके कुंजी एजेंट की प्रतीक्षा…
 
+Waiting for {}
+{} की प्रतीक्षा में
+
+Waiting for {} and {}
+{} और {} की प्रतीक्षा में
+
+Waiting for {} and {} more
+{} और {} अन्य की प्रतीक्षा में
+
 Waiting for {}…
 {} की प्रतीक्षा…
 

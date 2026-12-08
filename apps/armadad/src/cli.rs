@@ -111,17 +111,38 @@ AGENTS:
   oa session use TREE HANDLE ID|--fresh          The conversation its next start resumes, or none (a person's; the agent stopped)
   oa session list TREE HANDLE                    Its conversations: the one it resumes, those it left, those begun from them
 
+WAITING FOR AGENTS (a lead's loop: oa tell → oa wait → read → answer → oa wait):
+  oa wait TREE [HANDLE...] [--for turn,asking,exit|any] [--timeout S] [--peek]
+                                                 Held by the daemon till one of them has news, then
+                                                 each one's: a turn's end with its last words whole,
+                                                 a box (tool, input, choices) or a call auto mode
+                                                 refused, its end. No HANDLE: the agents below you.
+                                                 Each given you once (what came while nobody waited
+                                                 comes at once); --peek looks, taking nothing.
+                                                 --timeout: 600 s unless said, a day at most. Exits 0
+                                                 with news, 124 with none in its time, 1 on an error.
+                                                 Keep --timeout under your harness's own limit for a
+                                                 command, or run it in the background
+  oa last TREE HANDLE                            Its latest turn's last words whole, and its state now
+
 INBOX, MESSAGING & APPROVALS:
+  Every TEXT below may be given as --file PATH instead, or --file - for what is on stdin:
+  long words, or words that begin with “--”.
   oa watch TREE [--since SEQ] [--role ROLE] [--ack SEQ] [--auto-ack] [--timeout S] [--full]
-                                                 Durable event inbox (standing boxes FIRST + explicit ack cursor)
-  oa send TREE [--tag TAG | HANDLE...] TEXT [--pin]
+         [--handle H]... [--kind K]...           Durable event inbox (standing boxes FIRST + explicit ack cursor).
+                                                 --handle: only those agents'; --kind: only those kinds
+                                                 (agent_idle, agent_done, approval_needed, question_needed,
+                                                 auto_mode_refused, agent_exited, state_changed, peer_message,
+                                                 message_given, …: the skill lists them all); --full: turns'
+                                                 last words whole
+  oa send TREE [--tag TAG | HANDLE...] TEXT|--file PATH [--pin]
                                                  Send to one or tagged group with per-agent receipts
                                                  (--pin: kept as a reminder too). A person's one line
                                                  starting with “/” is given as the harness's own command
   oa send TREE HANDLE [TEXT] --attach PATH…      A person's message with files: each put in the agent's
                                                  own folder first, then named to it (no words: by their
                                                  names). An agent sends files with `oa file send`
-  oa tell TREE/HANDLE TEXT [--file PATH] [--reply-to SID] [--relayed-from PERSON]
+  oa tell TREE/HANDLE TEXT|--file PATH [--reply-to SID] [--relayed-from PERSON]
                                                  A message by durable identity, marked as its sender's:
                                                  an agent's own, or a person's it passes on (--relayed-from,
                                                  agents only); from a person's shell, the person's
@@ -136,7 +157,8 @@ INBOX, MESSAGING & APPROVALS:
   oa reminder rm TREE HANDLE ID                  Remove one (a person's, by a person alone)
   oa reminder give TREE HANDLE ID                Give it again now (once a box it waits on is answered)
   oa approve TREE HANDLE APPROVAL_ID CHOICE [--allow-mode-change] [--reason TEXT]
-  oa answer TREE HANDLE QUESTION_ID TEXT         Answer standing or queued question
+  oa answer TREE HANDLE QUESTION_ID TEXT|--file PATH
+                                                 Answer standing or queued question
   oa slow-menu TREE HANDLE --keep-waiting|--switch-faster
   oa key TREE HANDLE KEY                         Send a named key (enter, esc, shift-left, y, 2, ctrl-c...)
   oa hook claude                                 Run by Claude Code's hooks the daemon gives it (not by hand):
@@ -335,6 +357,10 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         asker: None,
     };
 
+    // (Held by the daemon, as long as it says, and asked again across its update.)
+    if let Request::Wait { .. } = req {
+        return crate::cli_wait::run(&sock, caller, req, json_out);
+    }
     // (A person's message's files, put in the agent's own folder first, as the app puts
     // them: the message names them as the host answered. An agent's are named as given,
     // and the daemon refuses them in its words.)
@@ -358,8 +384,20 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         }
         req => (req, Vec::new()),
     };
+    // (Only these agents' events: sorted here too, for a daemon from before `--handle`.)
+    let watched: Vec<String> = match &req {
+        Request::Watch { handles, .. } => handles.clone(),
+        _ => Vec::new(),
+    };
     let env = RpcEnvelope { id: 1, caller, request: req };
-    match send_with_files(&sock, &env, put) {
+    match send_with_files(&sock, &env, put).map(|mut reply| {
+        if let Some(ResponseData::Events { standing_boxes, waiting_for_lead, events, .. }) = reply.data.as_mut().filter(|_| !watched.is_empty()) {
+            standing_boxes.retain(|a| watched.contains(&a.handle));
+            waiting_for_lead.retain(|a| watched.contains(&a.handle));
+            events.retain(|e| e.handle.as_ref().is_some_and(|h| watched.contains(h)));
+        }
+        reply
+    }) {
         Ok(reply) if reply.ok && clean.len() >= 4 && clean[0] == "agent" && clean[1] == "show" => show_agent(reply, &clean[2], &clean[3], json_out),
         Ok(reply) => {
             if json_out {
@@ -370,7 +408,9 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
                 eprintln!("error ({}): {}", reply.error_code.as_deref().unwrap_or("error"), reply.error.as_deref().unwrap_or("unknown error"));
                 return 1;
             }
-            if let Some(data) = reply.data {
+            if let Some(ResponseData::Last(h)) = &reply.data {
+                crate::cli_wait::print_happening(&clean[1], h);
+            } else if let Some(data) = reply.data {
                 print_human(&data, clean.iter().any(|a| a == "--toml"), clean.iter().any(|a| a == "--full"));
                 // (What a fork answers to what Claude Code keeps for a person: a fork an
                 // agent makes starts with No, a person's keeps its source's. Where the daemon
@@ -381,6 +421,12 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
                     && let Some(kept) = fork.kept_prompt
                 {
                     println!("  {}", kept.fork_said());
+                }
+                // (By which road it was answered: keys, for now, its box read again first.)
+                match clean.first().map(String::as_str) {
+                    Some("approve") => println!("  answered by keys typed into its box, its screen read again first"),
+                    Some("answer") => println!("  answered by keys typed into its question"),
+                    _ => {}
                 }
             }
             0
@@ -1001,16 +1047,23 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
             tree_id: a(1).ok_or("missing TREE")?.into(),
             since: flag_val(args, "--since").and_then(|s| s.parse().ok()),
             role_cursor: flag_val(args, "--role"),
-            kinds: Vec::new(),
+            kinds: crate::cli_wait::kinds_of(&flag_vals(args, "--kind"))?,
             timeout_secs: flag_val(args, "--timeout").and_then(|s| s.parse().ok()).unwrap_or(60),
             limit: flag_val(args, "--limit").and_then(|s| s.parse().ok()).unwrap_or(100),
             ack_seq: flag_val(args, "--ack").and_then(|s| s.parse().ok()),
             auto_ack: args.iter().any(|x| x == "--auto-ack"),
+            handles: flag_vals(args, "--handle"),
+            full: args.iter().any(|x| x == "--full"),
         }),
+        Some("wait") => crate::cli_wait::parse(&args[1..]),
+        Some("last") => Ok(Request::Last { tree_id: a(1).ok_or("usage: oa last TREE HANDLE")?.into(), handle: a(2).ok_or("usage: oa last TREE HANDLE")?.into() }),
+        // (What a lead tried first, for what is `oa watch` and `oa wait`.)
+        Some("events") => Err("a tree's events are `oa watch TREE`; to wait for agents' news, `oa wait TREE [HANDLE...]`".into()),
         Some("send") => {
             let tree_id = a(1).ok_or("missing TREE")?.to_owned();
             let mut tag: Option<String> = None;
             let mut pin = false;
+            let mut file: Option<String> = None;
             let mut positionals: Vec<String> = Vec::new();
             let mut attach: Vec<String> = Vec::new();
             let mut i = 2;
@@ -1024,6 +1077,9 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
                 } else if args[i] == "--pin" {
                     pin = true;
                     i += 1;
+                } else if args[i] == "--file" && i + 1 < args.len() {
+                    file = Some(args[i + 1].clone());
+                    i += 2;
                 } else if args[i] == "--" {
                     positionals.extend(args[i + 1..].iter().cloned());
                     break;
@@ -1038,14 +1094,20 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
                 if tag.is_some() || pin || positionals.is_empty() || positionals.len() > 2 {
                     return Err("usage: oa send TREE HANDLE [TEXT] --attach PATH… (to one agent, never pinned)".into());
                 }
-                let text = positionals.get(1).cloned().unwrap_or_default();
+                let text = match &file {
+                    Some(path) => words_of_file(path)?,
+                    None => positionals.get(1).cloned().unwrap_or_default(),
+                };
                 let uid = unsafe { libc::getuid() };
                 let user_h = std::env::var("USER").unwrap_or_else(|_| "operator".into());
                 let envelope = MessageEnvelope::Human { user: UserIdentity { handle: user_h.clone(), email: String::new(), display_name: user_h, auth_level: AuthLevel::LocalPeer { uid } }, place: None };
                 let selector = TargetSelector { tree_id, handles: vec![positionals[0].clone()], ..Default::default() };
                 return Ok(Request::Send { selector, text, envelope, pin: false, place: Some(OA_PLACE.into()), files: attach });
             }
-            let text = positionals.pop().ok_or("missing TEXT")?;
+            let text = match file {
+                Some(path) => words_of_file(&path)?,
+                None => positionals.pop().ok_or("missing TEXT or --file PATH")?,
+            };
             let handles = if tag.is_some() { Vec::new() } else { positionals };
             let uid = unsafe { libc::getuid() };
             let user_h = std::env::var("USER").unwrap_or_else(|_| "operator".into());
@@ -1056,7 +1118,7 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
         Some("tell") => {
             let target = a(1).ok_or("usage: oa tell TREE/HANDLE TEXT")?;
             let (target_tree, target_handle) = target.split_once('/').ok_or("target must be TREE/HANDLE")?;
-            let text = if let Some(fp) = flag_val(args, "--file") { std::fs::read_to_string(&fp).map_err(|e| format!("read {fp}: {e}"))? } else { a(2).ok_or("missing TEXT or --file")?.to_owned() };
+            let text = if let Some(fp) = flag_val(args, "--file") { words_of_file(&fp)? } else { a(2).filter(|t| !t.starts_with("--")).ok_or("missing TEXT or --file PATH")?.to_owned() };
             let sender_agent = std::env::var(ENV_AGENT).unwrap_or_else(|_| "cli".into());
             let sender_tree = std::env::var(ENV_TREE).unwrap_or_else(|_| target_tree.to_owned());
             let sender_session_id = std::env::var(ENV_SESSION).unwrap_or_default();
@@ -1104,7 +1166,7 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
                 }
                 let text = match (text, file) {
                     (Some(text), None) => text,
-                    (None, Some(fp)) => std::fs::read_to_string(&fp).map_err(|e| format!("read {fp}: {e}"))?,
+                    (None, Some(fp)) => words_of_file(&fp)?,
                     (Some(_), Some(_)) => return Err("TEXT or --file, not both".into()),
                     (None, None) => return Err("missing TEXT or --file".into()),
                 };
@@ -1136,7 +1198,10 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
             tree_id: a(1).ok_or("missing TREE")?.into(),
             handle: a(2).ok_or("missing HANDLE")?.into(),
             question_id: a(3).ok_or("missing QUESTION_ID")?.into(),
-            answer: a(4).ok_or("missing TEXT")?.into(),
+            answer: match flag_val(args, "--file") {
+                Some(fp) => words_of_file(&fp)?,
+                None => a(4).filter(|t| !t.starts_with("--")).ok_or("missing TEXT or --file PATH")?.into(),
+            },
         }),
         Some("slow-menu") => {
             Ok(Request::SlowMenuAction { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into(), keep_waiting: !args.iter().any(|x| x == "--switch-faster") })
@@ -1444,6 +1509,22 @@ fn flag_val(args: &[String], flag: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone())
 }
 
+/// Every value of `flag`, given once or more (`--handle a --handle b`), each also split at
+/// commas (`--handle a,b`).
+fn flag_vals(args: &[String], flag: &str) -> Vec<String> {
+    args.windows(2).filter(|w| w[0] == flag).flat_map(|w| w[1].split(',').map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned).collect::<Vec<_>>()).collect()
+}
+
+/// The words of `--file PATH`: the file's, or what is on stdin for `-`.
+fn words_of_file(path: &str) -> Result<String, String> {
+    if path == "-" {
+        let mut words = String::new();
+        std::io::Read::read_to_string(&mut std::io::stdin(), &mut words).map_err(|e| format!("read stdin: {e}"))?;
+        return Ok(words);
+    }
+    std::fs::read_to_string(path).map_err(|e| format!("read {path}: {e}"))
+}
+
 /// The options in `words`, every one read: each of `valued` once, its value after it or
 /// after `=` (`--ttl=30m`), and each of `bare`; any other word, an option given twice, or one
 /// with no value (the last word, or another option after it) is an error. (Read as not
@@ -1510,6 +1591,9 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
             let monitor = if st.monitor_at_rest { "monitor at rest".to_owned() } else { format!("monitor_hb={hb_age_ms}ms ago") };
             println!("olo-armadad {} (pid {}, user {}, uptime {}s, {monitor})", st.version, st.pid, st.user, st.uptime_secs);
             println!("  trees: {}, live agents: {}, connected users: {}", st.trees, st.live_agents, st.connected_users);
+            if let Some(waits) = st.waits_held {
+                println!("  waits held: {waits} (oa wait)");
+            }
             if let Some(until) = st.upgrade_hold_until
                 && until > now_ms()
             {
@@ -1638,6 +1722,9 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
                 if a.lineage.unsure.is_some() {
                     badges.push_str(" [CONVERSATION UNSURE]");
                 }
+                if !a.waiting_on.is_empty() {
+                    badges.push_str(&format!(" [WAITING FOR {}]", a.waiting_on.join(", ")));
+                }
                 let note = a.status_note.as_deref().unwrap_or("");
                 println!(
                     "{:<18} {:<6} {:<10} eff={:<6} cpu={:4.0}% rss={:4}M ctx={:4.0}% wait={:<18}{}{}",
@@ -1656,6 +1743,8 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
         }
         ResponseData::Agent(a) => println!("{} [{}] state={}", a.handle, a.cli.as_str(), a.state.short_label()),
         ResponseData::Conversations(list) => print_conversations(list),
+        ResponseData::Waited(waited) => crate::cli_wait::print_waited("TREE", waited),
+        ResponseData::Last(h) => crate::cli_wait::print_happening("TREE", h),
         ResponseData::ReadOutput { text, .. } => println!("{text}"),
         ResponseData::Receipts(rs) => {
             for r in rs {

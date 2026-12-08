@@ -4798,6 +4798,15 @@ their host's"):
   written so (`"a\"b"`) reached the file as `"a"b"`, and the test
   that failed was blamed on the parser for a while. Write such text to
   the file with a quoted shell heredoc, or double the backslash.
+- **A heredoc that holds a heredoc ends at the first line of the inner
+  one's word** (`<<'EOF'` around Python whose text has a shell
+  `<<EOF … EOF`): the shell runs the rest as commands. In a fleet
+  agent's shell `oa` and `OLO_ARMADA_SOCK` are the live daemon's, so a
+  script of `oa` lines meant for a scratch daemon reaches it (2026-12-08:
+  two of a lint seed's did; the daemon refused both, one out of the
+  agent's tree and one a person's). Give the outer one a word of its own
+  (`<<'PY'`), and start every command line that could run `oa` with `env
+  -u OLO_ARMADA_SOCK -u OLO_ARMADA_AGENT …`.
 
 - **Boxes in a row are each laid on whole pixels by themselves**: a
   row of 13-point boxes 6 points apart at 1.5× (19.5 and 9 pixels) had
@@ -5193,6 +5202,23 @@ their host's"):
   authorized"). Make the tree with `TreeCreate` naming its owner, and
   that agent a harness one (`CliKind::Claude`, never started: no
   `claude` is needed until a start) (2026-12-08).
+- **A lead under Claude Code waits with `oa wait` in the background**
+  (ARMADA-HOST-5, 2026-12-08). Its Bash tool ends a command at 2 min
+  unless given more (10 min at most), killing `oa`: the wait ends
+  with it, taking nothing, so nothing is lost, but nothing was
+  waited for either. Give `--timeout` under the tool's limit (`oa
+  wait olo --timeout 9m`, with the tool's own `timeout` 600000), or
+  run it with `run_in_background` and take the completion notice. An
+  engine test that asks a wait calls `eng.request_answered(true)`
+  after it, on the same thread, as the connection does: what it gave
+  is taken only then (a thread-local list).
+- **A live case that needs Codex to ask a person starts it with `-a
+  on-request`** (`c.start(…, flags=["-a", "on-request"])`,
+  2026-12-08). As the daemon starts Codex by default
+  (`--approve-for-me`), an escalated command goes to Codex's own
+  reviewer (the mock's log: "Codex's own: auto review, answered
+  allow") and no box comes; a case waiting for one ends "could not be
+  tried: ran it without asking".
 - **`jato clippy -p … -- -D warnings` stops on other crates' old
   lints** (`olo-interface`'s build script, `olo-images`, `olo-rex-term`
   are not clean under this toolchain), before the packages you asked
@@ -6755,7 +6781,9 @@ above is of the days before). What met:
   seq shown) until a page comes back short. "From now" is `--since` any
   number past the end: the cursor it answers is the tree's last event
   (before 2026-12-08 it answered the number given, and a watch from it
-  never saw anything again).
+  never saw anything again). To wait for agents' news, `oa wait` is
+  the tool: it gives what came since your last, oldest first, and
+  says `more` where one answer carried less than happened.
 - **Claude Code's folder-trust dialog has other words at other sizes
   (2.1.339, 2026-12-08).** Where it fits, a folder beneath a repository
   says "This folder is part of the repository at: ROOT. Saying yes

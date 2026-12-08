@@ -151,7 +151,7 @@ impl Daemon {
 
     /// The events of tree `t` that are `which`: (summary, payload).
     fn events_where(&self, which: impl Fn(&olo_armada_proto::ArmadaEvent) -> bool) -> Vec<(String, Value)> {
-        let watch = Request::Watch { tree_id: "t".into(), since: Some(0), role_cursor: None, kinds: Vec::new(), timeout_secs: 0, limit: 1000, ack_seq: None, auto_ack: false };
+        let watch = Request::Watch { tree_id: "t".into(), since: Some(0), role_cursor: None, kinds: Vec::new(), timeout_secs: 0, limit: 1000, ack_seq: None, auto_ack: false, handles: Vec::new(), full: false };
         let Some(ResponseData::Events { events, .. }) = self.ok(watch).data else { panic!("no events") };
         events.into_iter().filter(|e| which(e)).map(|e| (e.summary, e.payload)).collect()
     }

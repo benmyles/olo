@@ -15183,6 +15183,15 @@ Warten auf die Anmeldung Ihres Schlüsselagenten bei „{}“. Falls Ihre Schlü
 Waiting for your key agent…
 Warten auf Ihren Schlüsselagenten …
 
+Waiting for {}
+Wartet auf {}
+
+Waiting for {} and {}
+Wartet auf {} und {}
+
+Waiting for {} and {} more
+Wartet auf {} und {} weitere
+
 Waiting for {}…
 Warten auf {} …
 

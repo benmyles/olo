@@ -12,11 +12,13 @@ pub mod keys;
 pub mod op_cli;
 pub mod state;
 pub mod types;
+pub mod wait;
 pub mod wire;
 
 pub use events::*;
 pub use state::*;
 pub use types::*;
+pub use wait::*;
 pub use wire::*;
 
 /// Current wire protocol revision spoken between `olo-armada`, `oa`, and `olo-armadad`.

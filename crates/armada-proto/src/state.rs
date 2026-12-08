@@ -378,6 +378,10 @@ pub struct AgentView {
     /// or its run ends).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refused: Option<crate::AutoModeRefused>,
+    /// The agents it waits for now, by handle, while a wait of its is held (`oa wait`):
+    /// none where it waits for nothing, and never for a wait answered at once.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waiting_on: Vec<String>,
     /// When its agent was saved: from a daemon whose status says `ordered_views`, each save
     /// later than every one before, so the later of two views of one agent is the newer.
     pub updated_at: i64,

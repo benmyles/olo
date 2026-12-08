@@ -6346,5 +6346,11 @@
   "title": "Olo Agent Armada: a folded page ends a section above the status line",
   "caption": "In a vertical third Olo Agent Armada's tabs fold into a pop-up and no panel is round the page, so a page's footer sat 19 pt over the window's status line (left: the Activity tab's Save, which the layout lint holds to a section under it). The page now keeps a section's room under it there, the agent tree beside it too (right). Both at 2\u00d7, light.",
   "image": "2026-12-08/195910-olo-agent-armada-a-folded-page-ends-a-section-ab.png"
+ },
+ {
+  "time": "2026-12-08T18:53:36",
+  "title": "Armada: an agent's row says whom it waits for",
+  "caption": "A lead waits for its agents with oa wait (ARMADA-HOST-5), held by the daemon: while the wait is held, its row in the Agents list says whom it waits for ('Waiting for p-1 and p-2', 'Waiting for b-r1 and 2 more'), after anything that needs a person, and oa list shows [WAITING FOR \u2026].",
+  "image": "2026-12-08/185336-armada-an-agent-s-row-says-whom-it-waits-for.png"
  }
 ]

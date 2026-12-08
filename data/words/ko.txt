@@ -15139,6 +15139,15 @@ Waiting for your key agent to sign in to “{}”. If your keys are in Passwords
 Waiting for your key agent…
 키 에이전트 대기 중…
 
+Waiting for {}
+{} 기다리는 중
+
+Waiting for {} and {}
+{}, {} 기다리는 중
+
+Waiting for {} and {} more
+{} 외 {}개 기다리는 중
+
 Waiting for {}…
 {} 기다리는 중…
 

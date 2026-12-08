@@ -15183,6 +15183,15 @@ Wachten tot uw sleutelagent zich aanmeldt bij ‘{}’. Als uw sleutels in Passw
 Waiting for your key agent…
 Wachten op uw sleutelagent…
 
+Waiting for {}
+Wacht op {}
+
+Waiting for {} and {}
+Wacht op {} en {}
+
+Waiting for {} and {} more
+Wacht op {} en {} andere
+
 Waiting for {}…
 Wacht op {}…
 

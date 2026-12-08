@@ -745,6 +745,18 @@ fn screen_of(cli: olo_armada_proto::CliKind, sess: &olo_armada_pty::PtySession) 
     }
 }
 
+/// Whether `sess` shows `asked`, a tool call's box of an agent of harness `cli` whose record
+/// is `state`, still, read again now: by its key, where it was read with one; else any tool
+/// call's box. (`approve`'s, before its keys: one answered, or another raised in its place,
+/// since its record was read is never typed into.)
+pub(super) fn box_on_screen(cli: olo_armada_proto::CliKind, sess: &olo_armada_pty::PtySession, state: &olo_armada_proto::AgentState, asked: &olo_armada_proto::ApprovalBox) -> bool {
+    if asked.screen_key.is_empty() {
+        let (again, _) = super::classify_screen(cli, &screen_of(cli, sess), state);
+        return matches!(&again, olo_armada_proto::AgentState::WaitingApproval(b) if b.tool.as_deref() != Some(crate::harness::TRUST_TOOL));
+    }
+    same_box(cli, sess, state, &asked.screen_key)
+}
+
 /// Whether `sess` shows the box `screen_key` still: a tool call's, never a folder's trust
 /// nor a dialog of another kind.
 fn same_box(cli: olo_armada_proto::CliKind, sess: &olo_armada_pty::PtySession, state: &olo_armada_proto::AgentState, screen_key: &str) -> bool {

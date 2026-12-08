@@ -4950,6 +4950,9 @@ fn agent_subline(agent: &AgentView) -> String {
         AgentState::Exited { code } if *code != 0 => format!("Exited ({code})"),
         // (What auto mode refused it this turn, before what it says it is doing.)
         _ if agent.refused.is_some() => agent.refused.as_ref().map(refused_line).unwrap_or_default(),
+        // (A wait of its held by the daemon, `oa wait`: whom it waits for, before what it
+        // said it was doing; never before what needs someone, above.)
+        _ if !agent.waiting_on.is_empty() && agent.state.is_live() => waiting_line(&agent.waiting_on),
         _ => {
             let mut parts: Vec<String> = Vec::new();
             if agent.lineage.read_only_fork {
@@ -4970,6 +4973,16 @@ fn agent_subline(agent: &AgentView) -> String {
             }
             parts.join(" · ")
         }
+    }
+}
+
+/// Whom an agent waits for (`AgentView::waiting_on`, never empty), on its row.
+fn waiting_line(on: &[String]) -> String {
+    match on {
+        [one] => olo_kit::tr!("Waiting for {}", one).to_owned(),
+        [one, two] => olo_kit::tr!("Waiting for {} and {}", one, two).to_owned(),
+        [first, rest @ ..] => olo_kit::tr!("Waiting for {} and {} more", first, rest.len()).to_owned(),
+        [] => String::new(),
     }
 }
 

@@ -39086,9 +39086,15 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   `transcript.jsonl` (`USER_INPUT`; the first `PLANNER_RESPONSE` with no
   `tool_calls` after it, its `content`). A turn under way is `working`
   whatever its screen shows of a prompt under a long answer; one begun
-  and ended between two looks is a turn's end all the same; its last
-  message is the record's, whole. What was there at the first look is
-  history.
+  and ended between two looks is a turn's end all the same, told though
+  its screen read the prompt at both (until 2026-12-08 it wasn't: the
+  state hadn't changed); its last message is the record's, whole. What
+  was there at the first look is history, but for a conversation this
+  daemon's run made and found at a look in its first moments before
+  any turn's end of the run was told (`RunMarks::record_news`): there it
+  is news, its first turn perhaps answered before the conversation was
+  found (Antigravity's first answer within one look, live: told
+  nothing, a lead's `oa wait` waited its whole time).
 - **Codex's hooks road, built and off** (`engine::CODEX_HOOKS`, held in
   the engine's `codex_hooks`, until Ben's H1): off, a report from a
   Codex agent's run (`oa hook codex`, which any of its processes can
@@ -39223,6 +39229,121 @@ is proven, and asks a person where it isn't (`crates/armada-core/src/follow.rs`)
   `nested-claude`, `import-same-file` and `resume` with the real Claude
   Code; `new-follows` (Codex) and `resume-proven` (Codex, Antigravity);
   `claude-reports` keeps whole what Claude Code reports at each change.
+
+### A lead waits with `oa wait` (ARMADA-HOST-5, 2026-12-08)
+
+A lead waited for its agents with a script of its own: `oa watch` in
+a loop (asked again every 120 ms inside the daemon), `oa list` and
+`oa read` of their screens, a turn's words cut at 4096 characters.
+Now the daemon holds the wait (`crates/armada-core/src/waits.rs`;
+the words in `armada-proto`'s `wait.rs`):
+
+- **`oa wait TREE [HANDLE…] [--for turn,asking,exit|any]
+  [--timeout S] [--peek]`** (`Request::Wait`, answered
+  `Waited`). No handle: the agents below its caller (a person: the
+  tree's, but people's terminals). The kinds it gives are one list,
+  `WAITED_KINDS`: a turn's end (`agent_idle`, `agent_done`), something
+  asked (`approval_needed`, `question_needed`, `auto_mode_refused`),
+  an end (`agent_exited`, `resume_mismatch`, `state_changed` into a
+  state it can't go on from: `WaitFor::of`). A kind that joins
+  (ARMADA-HOST-19's agent cut off from the daemon) joins in one line
+  there. `oa` exits 0 with news, 124 with none in its time, 1 for an
+  error or a wait ended early; an older daemon's "unknown variant"
+  is said in words. `oa last TREE HANDLE` (`Request::Last`) gives the
+  latest turn's words whole and its box.
+- **Held, costing nothing at rest.** A wait sleeps on its connection's
+  own thread (`endpoints::serve_rpc` serves each on one) in `poll` on
+  an eventfd of its own and the asker's pidfd (`SO_PEERPIDFD`,
+  stamped for `Wait` as for `SlotAcquire`; where the kernel gives none
+  with a connection, before Linux 6.5, one opened by the listener's
+  peer pid, `pidfd_open`, Linux 5.3: `waits::asker_of`). Every event
+  appended wakes the waits of its tree it may be news to
+  (`Db::on_appended`, told outside the database's lock, so a road
+  that appends where `emit` isn't, a job's end or a pin's change,
+  can't forget: `Waits::wake`, marking the agent dirty) and nothing
+  else does: no timer. A turn's whole words are written in the same
+  append (`append_event_words`), so a wait woken by its end never
+  reads it without them. Its asker killed (a harness's tool timing
+  out), the pidfd wakes it and it ends, taking nothing; on a kernel
+  before 5.3 there is no pidfd to be had, and a killed asker's wait is
+  held till news or its time. At most 4 waits of one caller (a newer
+  ends the oldest begun, "a newer wait of yours took its place") and 256 in all
+  (`too_many_waits`). `oa status` says how many are held. `oa watch`
+  sleeps on the same eventfd now, in place of its 120 ms loop.
+- **Each happening given to a caller once.** A caller's cursor of each
+  agent is kept in `wait_cursors` (caller, agent_id → the last seq
+  given; a row goes with its agent, either side, by trigger). The
+  caller is the agent's id, or a person's handle as their connection
+  says it (`@sam`): two people, two cursors. A first wait on an agent
+  starts before what stands now (its last turn's end where it is at
+  rest after it, its box, its end: `first_cursor`), never older. The
+  cursor moves only once the answer that gave it was written to its
+  connection (`waits_answered`, from `request_answered`, as D's roads
+  are told); while one answer is being written, none of the caller's
+  other waits takes that agent's happenings (`Registry::taking`, a
+  claim, stale after 60 s), and where it wasn't written they come to
+  the next. A `--peek` claims and moves nothing, and isn't held: it
+  never takes a held wait's place (a fifth ends the first begun, by
+  id). One cursor an agent, whatever the kinds (accepted, the lead,
+  2026-12-08): a `--for turn` given b-1's end at 100 passes over its
+  refusal at 90, which a later plain wait never gives; a `--for exit`
+  that gives nothing moves nothing, so a later plain wait gives every
+  turn's end since. A lead waits for everything unless it means to
+  pass over the rest (the skill says so). The registry's lock
+  is a leaf: nothing else is locked while it is held.
+- **A turn's words whole.** An agent's record and its events keep a
+  preview of a turn's last words (`harness::preview`, 4096
+  characters); `Waits::said` keeps the whole beside it, and where the
+  event of a turn's end is made with words cut so, the whole go into
+  `turn_words` (seq → words) with it. Rows exist only where the
+  preview was cut, and go with their event (a trigger on `events`'
+  delete), so the retention purge takes them under any build. The
+  transcript's last words are read from its end
+  (`harness::lines_from_end`, chunks doubling from 1 MiB, 64 MiB at
+  most), never the whole file, up to `WORDS_MAX` (262,144). `oa watch
+  --full` gives them whole too.
+- **Where a turn's words come from.** Claude Code's, Codex's and
+  Antigravity's own records (`words_from: "record"`); Pi's and a
+  command's are read off the screen (`"screen"`, said so by `oa`), as
+  are any harness's where its record had no words of the turn as it
+  was told (no transcript known, or none within its look: the screen's
+  last lines, 2,048 characters at most). Each look says from where it
+  read them (`ExtractedMessage::from_record`, `Waits::said`) and `emit`
+  writes it on the turn's end (its payload's `words_from`, as
+  `corrects` is), so a wait and `oa last` say the same, after a restart
+  too; a turn told by an earlier daemon says nothing.
+  Words written after the screen showed the turn's end are told again
+  as an event that `corrects` the first: a wait that has given the
+  first gives the second, marked so; one that hasn't gives the second
+  alone.
+- **The row.** While a wait sleeps (never for a `--peek`, nor one
+  answered at once), its caller's `AgentView::waiting_on` names whom
+  it waits for: the app's row says "Waiting for b-1", "… and b-2", "…
+  and 2 more" (after anything that needs a person: a box, a refusal),
+  `oa list` `[WAITING FOR …]`. The caller's record is saved as the
+  wait begins and ends, so the push is newer than any view before it.
+- **Access.** A wait and `oa last` are reads of each agent named
+  (`access.rs`: an agent's of those below it, never itself); with no
+  handles, an agent's are those below it by definition. A read-only
+  fork may `--peek` (refused `fork_read_only` otherwise: a wait moves
+  its caller's cursors, and a fork's are its own, its id another than
+  its original's). A happening is typed from its event, never its
+  payload: nothing of it is a person's (`narrow` says so).
+- **Remote.** The QUIC bridge and the stdio bridge ask a wait's
+  answer for as long as it may take (`Request::answered_within`: its
+  timeout and 30 s), not 130 s.
+- **Messages from files.** `oa send`, `oa tell`, `oa answer` and `oa
+  reminder add|edit` take `--file PATH`, and `--file -` for stdin.
+  `oa watch` takes `--handle H` and `--kind K` (each repeatable; an
+  older daemon's answer is sorted by `oa` the same way). A
+  `peer_message` event says whether the message was given, queued,
+  sent or kept, not "delivered" for one only kept.
+- **`oa approve` reads the box again first.** Before any key, the
+  screen is classified again (`auto_answer::box_on_screen`); where the
+  box answered is no longer there (answered in its terminal, drawn
+  over), nothing is typed and `box_changed` says so. Keys are its only
+  road for now (`ApprovalResolved`'s `road: "keys"`, said by `oa`);
+  answering by Claude Code's own hook is ARMADA-HOST-5 B.
 
 ### Tested for real (`tools/dev/armada-live`, 2026-12-08)
 
@@ -41050,7 +41171,8 @@ view (`short_label`); a sub-line stands under the name it belongs to.
 **Linting and picturing it: `tools/dev/armada-lint`.** The app has no
 demo data. The layout lint's "Armada" is the real app on a real daemon
 of its own, in the lint's made-up home, seeded with a made-up tree (a
-lead, builders, a board, jobs, slots, a vault, two pins): `armada-lint
+lead waiting for three builders by `oa wait`, builders, a board, jobs,
+slots, a vault, two pins): `armada-lint
 seed` starts and seeds it and says its process id, `armada-lint end PID`
 ends it and its agents, and `armada-lint [ARGS]` does both around the
 app for pictures of your own (`tsession run NAME tools/dev/armada-lint`).

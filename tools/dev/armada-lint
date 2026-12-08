@@ -113,7 +113,16 @@ printf '# Security review: billing endpoints\n\nTwo findings, both in refunds.\n
 echo review written
 exit 2
 EOF
-oa agent add website lead --cli command --cwd "$cwd" --tag lead --start -- /bin/sh -c "$work"
+# (The lead waits for three of its builders as a lead does, by `oa wait`, its work going on
+# meanwhile: its row says "Waiting for b-api and 2 more" (ARMADA-HOST-5). Asked again
+# whenever a wait ends; a second later where it was refused, as before they are made.)
+cat >"$seed/lead.sh" <<EOF
+( $work ) &
+while :; do
+  "$host/oa" wait website b-api b-web b-docs --timeout 86400 >/dev/null 2>&1 || sleep 1
+done
+EOF
+oa agent add website lead --cli command --cwd "$cwd" --tag lead --start -- /bin/sh "$seed/lead.sh"
 oa agent add website b-api --cli command --cwd "$cwd" --parent lead --tag builder --start -- /bin/sh "$seed/b-api.sh"
 for h in b-web b-docs; do
   oa agent add website $h --cli command --cwd "$cwd" --parent lead --tag builder --start -- /bin/sh "$seed/$h.sh"
@@ -135,6 +144,13 @@ oa board add website blocked_on "Checkout page waits for the billing endpoints" 
 oa board add website decisions_for_owner "Stripe or Adyen for EU cards?" --owner lead
 oa slot set build 2
 oa slot set gpu 1
+# (The lead's wait held before the seed is done: a view drawn before it shows no row waiting.)
+i=0
+until "$host/oa" status 2>/dev/null | grep -q 'waits held: 1 '; do
+  i=$((i + 1))
+  [ $i -ge 100 ] && { echo "armada-lint: the lead's wait was never held" >&2; break; }
+  sleep 0.1
+done
 oa job run website unit-tests --slot build -- /bin/sh -c "sleep 600"
 oa job run website lint --slot build -- /bin/sh -c "echo clean"
 printf 'not-a-real-one' | "$host/oa" vault add website "Staging Stripe" --username qa@example.com --password-stdin --url https://staging.example.com --category login >/dev/null 2>&1

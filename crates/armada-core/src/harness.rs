@@ -141,12 +141,17 @@ pub struct TurnRecord {
     /// It was seen to begin after the first read: one the history ends in may be a run's
     /// before, ended mid-turn.
     begun_seen: bool,
-    /// The last turn ended: its id, and its last message where it said one.
+    /// The last turn ended: its id, and its last message where it said one, whole (up to
+    /// [`olo_armada_proto::WORDS_MAX`]).
     pub ended: Option<(String, Option<String>)>,
     /// The last ended turn whose end was told, by its screen or by this record.
     told: Option<String>,
     /// What one look reads at most ([`RECORD_LOOK_BYTES`]).
     pub(crate) look_bytes: u64,
+    /// What its first read finds is news, not history: a conversation this run made, found
+    /// before any turn's end of the run was told (its first turn may have begun and ended
+    /// before it was found: Antigravity's first answer, within one look, 2026-12-08).
+    pub first_is_news: bool,
 }
 
 /// What one look reads of a harness's record at most, its first look too: a resumed
@@ -162,7 +167,8 @@ impl TurnRecord {
 
     /// Reads on from where the last look ended, at most [`Self::look_bytes`] of it: how
     /// much it read. What was there at the first look is history, of which only its end is
-    /// read (whether its last turn ended), and its last turn's end counts as told. A line
+    /// read (whether its last turn ended), and its last turn's end counts as told, unless
+    /// it is news ([`Self::first_is_news`]). A line
     /// still being written waits for the next look; one longer than a look reads is known
     /// by its head alone, the rest of it passed over. Only lines that name an event read
     /// here are parsed.
@@ -176,6 +182,7 @@ impl TurnRecord {
             return 0;
         }
         let first = self.read_to == 0;
+        let history = first && !self.first_is_news;
         let bound = self.look_bytes.max(1);
         // (History, from its tail: a line cut there is passed over to its end.)
         let from = if first { len.saturating_sub(bound) } else { self.read_to };
@@ -199,20 +206,20 @@ impl TurnRecord {
         match added[start..].iter().rposition(|&b| b == b'\n') {
             Some(end) => {
                 for line in added[start..start + end].split(|&b| b == b'\n') {
-                    self.line(line, first);
+                    self.line(line, history);
                 }
                 self.read_to = from + (start + end + 1) as u64;
             }
             // (A whole look within one line: known by its head, the rest passed over.)
             None if read == bound => {
-                self.line_head(&added[start..], first);
+                self.line_head(&added[start..], history);
                 self.read_to = from + read;
                 self.passing = true;
             }
             // (A line still being written.)
             None => self.read_to = from + start as u64,
         }
-        if first {
+        if history {
             self.told = self.ended.as_ref().map(|(turn, _)| turn.clone());
         }
         read
@@ -244,7 +251,7 @@ impl TurnRecord {
             }
             Some("task_complete") => {
                 self.under_way = None;
-                let said = payload.get("last_agent_message").and_then(|m| m.as_str()).map(str::trim).filter(|m| !m.is_empty()).map(|m| truncate_chars(m, 4096));
+                let said = payload.get("last_agent_message").and_then(|m| m.as_str()).map(str::trim).filter(|m| !m.is_empty()).map(|m| truncate_chars(m, olo_armada_proto::WORDS_MAX));
                 self.ended = Some((turn, said));
             }
             Some("turn_aborted") => self.under_way = None,
@@ -293,7 +300,7 @@ impl TurnRecord {
                     .iter()
                     .find_map(|k| step.get(*k).and_then(|t| t.as_str()).map(str::trim).filter(|t| !t.is_empty()))
                     .filter(|_| !failed)
-                    .map(|t| truncate_chars(t, 4096));
+                    .map(|t| truncate_chars(t, olo_armada_proto::WORDS_MAX));
                 self.ended = self.under_way.take().map(|turn| (turn, said));
             }
             _ => {}
@@ -1160,6 +1167,12 @@ fn copy_rewritten(src: &Path, dst: &Path, rewrite: impl Fn(&str) -> String) -> R
     put_in_place(&part, dst)
 }
 
+/// Where a turn's words were read from: its harness's record of its turns.
+pub const FROM_RECORD: &str = "record";
+/// Where a turn's words were read from: its screen's last lines (a harness whose record
+/// isn't read, or one whose record had no words of the turn when it was told).
+pub const FROM_SCREEN: &str = "screen";
+
 /// Extracted assistant text along with whether the transcript marks the turn
 /// complete (`end_turn` / no pending `tool_use` block) versus a mid-turn
 /// `tool_use` progress message whose final `end_turn` line may flush moments later.
@@ -1167,17 +1180,80 @@ fn copy_rewritten(src: &Path, dst: &Path, rewrite: impl Fn(&str) -> String) -> R
 pub struct ExtractedMessage {
     pub text: String,
     pub is_final_turn: bool,
+    /// Read from its harness's record of its turns; else from the screen's last lines.
+    pub from_record: bool,
 }
 
-/// Extract the last assistant message from a harness JSONL transcript (bounded to 4096 chars),
-/// distinguishing mid-turn `tool_use` progress text from a completed `end_turn` message so the
-/// monitor can re-emit `AgentIdle` if Claude flushes the final `end_turn` text after the screen
-/// already looks idle.
+impl ExtractedMessage {
+    /// Where the words were read from, as a wait says it.
+    pub fn from(&self) -> &'static str {
+        if self.from_record { FROM_RECORD } else { FROM_SCREEN }
+    }
+}
+
+/// How many characters of a turn's last words an agent's record and its events keep, and
+/// every push and list carries: the whole are kept apart, for `oa wait`, `oa last` and
+/// `oa watch --full` (ARMADA-HOST-5).
+pub const PREVIEW_CHARS: usize = 4096;
+
+/// What an agent's record and its events keep of `words`: their first [`PREVIEW_CHARS`],
+/// "…" where they go on.
+pub fn preview(words: &str) -> String {
+    truncate_chars(words, PREVIEW_CHARS)
+}
+
+/// How far back from its end a transcript is read for its last words: further back than
+/// that, they are the screen's. The first reading takes [`WORDS_LOOK_FIRST`] and each after
+/// it twice the one before. (The whole file was read at every turn's end and at every look
+/// while its words were awaited: a resumed conversation's is hundreds of MB.)
+const WORDS_LOOK_MAX: u64 = 64 << 20;
+const WORDS_LOOK_FIRST: u64 = 1 << 20;
+
+/// `path`'s lines from its end, the last first, as far back as `max` bytes, to `take` until
+/// it says it has what it wants. Only whole lines: one cut where the reading stopped is
+/// passed over (the last, unended, is given as it is, as a reading of the whole gave it).
+fn lines_from_end(path: &Path, max: u64, mut take: impl FnMut(&str) -> bool) -> std::io::Result<()> {
+    use std::io::{Read as _, Seek as _};
+    let mut file = crate::conversations::open_quietly(path)?;
+    let len = file.metadata()?.len();
+    let floor = len.saturating_sub(max);
+    let (mut end, mut chunk) = (len, WORDS_LOOK_FIRST);
+    // (The start of a line whose beginning is further back.)
+    let mut carry: Vec<u8> = Vec::new();
+    while end > floor {
+        let start = end.saturating_sub(chunk).max(floor);
+        let mut buf = vec![0; (end - start) as usize];
+        file.seek(std::io::SeekFrom::Start(start))?;
+        file.read_exact(&mut buf)?;
+        buf.extend_from_slice(&carry);
+        let mut upto = buf.len();
+        while let Some(nl) = buf[..upto].iter().rposition(|&b| b == b'\n') {
+            let line = &buf[nl + 1..upto];
+            if !line.is_empty() && take(&String::from_utf8_lossy(line)) {
+                return Ok(());
+            }
+            upto = nl;
+        }
+        buf.truncate(upto);
+        carry = buf;
+        end = start;
+        chunk = chunk.saturating_mul(2);
+    }
+    if floor == 0 && !carry.is_empty() {
+        take(&String::from_utf8_lossy(&carry));
+    }
+    Ok(())
+}
+
+/// Extract the last assistant message from a harness JSONL transcript, whole up to
+/// [`olo_armada_proto::WORDS_MAX`] (its record keeps their [`preview`]), read from its end
+/// ([`WORDS_LOOK_MAX`] at most), distinguishing mid-turn `tool_use` progress text from a
+/// completed `end_turn` message so the monitor can re-emit `AgentIdle` if Claude flushes the
+/// final `end_turn` text after the screen already looks idle.
 pub fn extract_last_assistant_message_detail(transcript_path: Option<&Path>, fallback_screen: &str) -> Option<ExtractedMessage> {
     if let Some(path) = transcript_path
         && path.is_file()
         && path.extension().and_then(|s| s.to_str()) == Some("jsonl")
-        && let Ok(raw) = fs::read_to_string(path)
     {
         // (Something the model was given after its last words, a prompt or a tool's result,
         // means its turn's answer isn't written yet: the words found before it are an earlier
@@ -1185,20 +1261,26 @@ pub fn extract_last_assistant_message_detail(transcript_path: Option<&Path>, fal
         // a tool with no words (a Read) was told with the turn before's last words, and kept
         // them: the live `long-by-wake`, 2026-12-08.)
         let mut given_since = false;
-        for line in raw.lines().rev() {
+        let mut found = None;
+        let _ = lines_from_end(path, WORDS_LOOK_MAX, |line| {
             let t = line.trim();
             if t.is_empty() {
-                continue;
+                return false;
             }
-            let Ok(v) = serde_json::from_str::<serde_json::Value>(t) else { continue };
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(t) else { return false };
             if let Some((text, is_final_turn)) = extract_assistant_text_from_json(&v) {
                 let trimmed = text.trim();
                 if !trimmed.is_empty() {
-                    return Some(ExtractedMessage { text: truncate_chars(trimmed, 4096), is_final_turn: is_final_turn && !given_since });
+                    found = Some(ExtractedMessage { text: truncate_chars(trimmed, olo_armada_proto::WORDS_MAX), is_final_turn: is_final_turn && !given_since, from_record: true });
+                    return true;
                 }
             } else if given_to_model(&v) {
                 given_since = true;
             }
+            false
+        });
+        if found.is_some() {
+            return found;
         }
     }
     // Fallback: take the last non-empty, non-chrome lines from the terminal screen.
@@ -1211,11 +1293,11 @@ pub fn extract_last_assistant_message_detail(transcript_path: Option<&Path>, fal
         return None;
     }
     let start = lines.len().saturating_sub(8);
-    Some(ExtractedMessage { text: truncate_chars(&lines[start..].join("\n"), 2048), is_final_turn: true })
+    Some(ExtractedMessage { text: truncate_chars(&lines[start..].join("\n"), 2048), is_final_turn: true, from_record: false })
 }
 
-/// Extract the last assistant message from a harness JSONL transcript (bounded to 4096 chars),
-/// falling back cleanly to recent non-chrome lines on screen when no transcript is available.
+/// Extract the last assistant message from a harness JSONL transcript (whole, as
+/// [`extract_last_assistant_message_detail`] gives it), falling back cleanly to recent non-chrome lines on screen when no transcript is available.
 pub fn extract_last_assistant_message(transcript_path: Option<&Path>, fallback_screen: &str) -> Option<String> {
     extract_last_assistant_message_detail(transcript_path, fallback_screen).map(|m| m.text)
 }

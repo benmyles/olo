@@ -111,6 +111,7 @@ Known:
 """
 
 import argparse
+import atexit
 import datetime
 import json
 import os
@@ -4053,6 +4054,125 @@ def resume_proven(c):
     if not first or lin.get("conversation_id") != first or not lin.get("resume_verified"):
         raise Failed(f"recorded {first}; after its restart {lin.get('conversation_id')}, resume proven: {lin.get('resume_verified')}")
     return f"resumed {first}, proven by its run's own"
+
+
+# --- ARMADA-HOST-5: a lead waits with `oa wait` -------------------------------------------
+
+
+def oa_wait(c, *args, timeout=30):
+    """`oa wait TREE ARGS --timeout S --json` as the run's person: its exit code, and what it
+    gave (none where it printed nothing)."""
+    r = subprocess.run([str(c.run.bin / "oa"), "wait", TREE, *map(str, args), "--timeout", str(timeout), "--json"], env=c.run.env(), capture_output=True, text=True, timeout=timeout + 90)
+    out = json.loads(r.stdout) if r.stdout.strip() else {}
+    return r.returncode, (out.get("data") or {}).get("data") or {}
+
+
+def drained(c, h):
+    """What stands as `h` starts given to the run's person, till a wait finds nothing new:
+    its first prompt's rest is told a few seconds after it shows (its record's words looked
+    for first), and a wait held after one too short would be given that, not its turn."""
+    for _ in range(6):
+        if oa_wait(c, h, timeout=5)[0] == 124:
+            return
+    raise Failed("each wait at its start found something new: none came back empty in 30 s")
+
+
+def held_wait(c, *args, timeout=TURN):
+    """`oa wait` started as the run's person and left held: its process (ended with the
+    tool where a case fails before it is answered)."""
+    proc = subprocess.Popen([str(c.run.bin / "oa"), "wait", TREE, *map(str, args), "--timeout", str(timeout), "--json"], env=c.run.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    atexit.register(proc.kill)
+    return proc
+
+
+def answered(c, proc, timeout=TURN):
+    """What a held `oa wait` gave: its exit code and its answer."""
+    out, err = proc.communicate(timeout=timeout + 90)
+    if proc.returncode not in (0, 124):
+        raise Failed(f"oa wait: exit {proc.returncode}: {(err or out).strip()[:300]}")
+    return proc.returncode, ((json.loads(out) if out.strip() else {}).get("data") or {}).get("data") or {}
+
+
+def until_held(c, n=1):
+    """`oa status` saying `n` waits held."""
+    deadline = time.time() + 20
+    while time.time() < deadline:
+        if f"waits held: {n}" in c.run.oa("status"):
+            return
+        time.sleep(0.3)
+    raise Failed(f"`oa status` never said {n} wait held")
+
+
+@case("claude", "codex", "agy")
+def wait_turn_end(c):
+    """`oa wait` (ARMADA-HOST-5): held before a turn, it is answered at the turn's end with
+    the agent's last message whole, once: a second wait finds nothing and exits 124, and
+    `oa last` gives the same words. (Codex's turns are the mock's script: beside the short
+    answer, one of 10,000 characters comes back whole, where the record keeps 4096.)"""
+    long = ("olo-wait-long " + "the words of a long answer, " * 400)[:10_000]
+    # (Its first answer within one of the daemon's looks, as Antigravity's comes: never told
+    # until 2026-12-08, its screen at its prompt at both looks. The long one takes a while.)
+    script = {"turns": [{"say": "olo-wait-ok"}, {"work": 3, "say": long}]} if c.harness == "codex" else None
+    h = c.start(script=script)
+    drained(c, h)
+    waiting = held_wait(c, h)
+    until_held(c)
+    c.run.type(h, "Reply with exactly this and nothing else: olo-wait-ok")
+    code, got = answered(c, waiting)
+    ends = [x for x in got.get("happenings", []) if x.get("what") == "turn"]
+    if code != 0 or not ends or (ends[-1].get("words") or "").strip() != "olo-wait-ok":
+        raise Failed(f"exit {code}, given {[(x.get('what'), (x.get('words') or '')[:80]) for x in got.get('happenings', [])]}")
+    again, rest = oa_wait(c, h, "--for", "turn", timeout=3)
+    if again != 124 or rest.get("happenings"):
+        raise Failed(f"a second wait: exit {again}, given {rest.get('happenings')}")
+    last = c.run.oa("last", TREE, h)
+    if "olo-wait-ok" not in last:
+        raise Failed(f"oa last: {last.strip()[:200]!r}")
+    said = f"its turn's end given once (olo-wait-ok, from its {ends[-1].get('words_from')}); a second wait 124; oa last the same"
+    if c.harness != "codex":
+        return said
+    waiting = held_wait(c, h)
+    until_held(c)
+    c.run.type(h, "Say the long one.")
+    code, got = answered(c, waiting)
+    words = next((x.get("words") or "" for x in got.get("happenings", []) if x.get("what") == "turn"), "")
+    kept = c.run.agent(h).get("last_message") or ""
+    if words != long:
+        raise Failed(f"the long answer: {len(words)} characters given of {len(long)}; cut {any(x.get('words_cut') for x in got.get('happenings', []))}")
+    return f"{said}; the 10,000-character answer given whole (its record keeps {len(kept)})"
+
+
+@case("claude", "codex", "agy")
+def wait_asks(c):
+    """`oa wait --for asking` (ARMADA-HOST-5): a command the agent asks to run comes to a
+    held wait with its tool, its exact command and its choices; approved by the line the
+    wait gives, it runs, and `oa wait --for turn` gives the turn's end."""
+    folder = c.folder("own")
+    command = "printf olo-wait-asked > asked.txt"
+    script = {"turns": [{"run": command, "reason": "Write asked.txt", "then": "asked.txt is written."}]} if c.harness == "codex" else None
+    # (Codex as the daemon starts it, `--approve-for-me`, has its own reviewer answer an
+    # escalation and asks no one, 2026-12-08: here it asks a person, `-a on-request`.)
+    h = c.start(script=script, flags=["-a", "on-request"] if c.harness == "codex" else None)
+    drained(c, h)
+    waiting = held_wait(c, h, "--for", "asking")
+    until_held(c)
+    c.run.type(h, f"Use your shell tool to run exactly this command, and nothing else: {command}")
+    code, got = answered(c, waiting)
+    asked = next((x for x in got.get("happenings", []) if x.get("what") == "asking" and x.get("approval")), None)
+    if code == 124 or asked is None:
+        if (folder / "asked.txt").exists():
+            raise NotTried(f"{c.harness} ran it without asking, in the mode it is given")
+        raise Failed(f"nothing asked came within {TURN} s: exit {code}, {got.get('happenings')}")
+    box = asked["approval"]
+    if "asked.txt" not in (box.get("command") or "") or not box.get("choices"):
+        raise Failed(f"the box: {box.get('tool')}: {box.get('command')!r}, choices {box.get('choices')}")
+    ended = held_wait(c, h, "--for", "turn")
+    until_held(c)
+    c.run.oa("approve", TREE, h, box["approval_id"], c.choice(box, "Yes", "Allow once", "Allow"))
+    code, got = answered(c, ended)
+    if code != 0 or not (folder / "asked.txt").exists():
+        raise Failed(f"approved: asked.txt {'written' if (folder / 'asked.txt').exists() else 'not written'}; its turn's end: exit {code}")
+    return f"asked {box.get('tool') or 'its command'}: {box.get('command')!r} with {len(box['choices'])} choices ({box.get('words_from')}); approved by its line, run, its turn's end given"
 
 
 # --- the command ------------------------------------------------------------------------

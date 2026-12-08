@@ -40,12 +40,14 @@ pub mod runs;
 mod slot_size;
 #[path = "vault_keys.rs"]
 mod vault_keys;
+#[path = "waits.rs"]
+mod waits;
 
 use crate::agy_auth::AgyAuthManager;
 use crate::conversations::{Finding, Held, Owner, Store};
 use crate::db::{Db, StoredAgent};
 use crate::harness::{
-    backup_conversation, classify_screen, compact_command, extract_last_assistant_message, find_slow_menu_choice, matches_allow_rule, named_key_bytes,
+    backup_conversation, classify_screen, compact_command, find_slow_menu_choice, matches_allow_rule, named_key_bytes,
     parse_context_usage, probe_conversation, set_effort_command, verify_resume_stage1_loaded, verify_resume_wrote,
 };
 use crate::jobs::JobRunner;
@@ -71,6 +73,8 @@ pub struct ArmadaEngine {
     pub keys: crate::keys::KeysRegistry,
     /// The room the files under way have taken ([`files`]).
     pub(crate) files: files::Files,
+    /// The waits held (`oa wait`), and turns' last words whole ([`waits`]).
+    pub(crate) waits: Arc<waits::Waits>,
     /// The account's temporary folder, `~/tmp`: every program the daemon starts has it as its
     /// `TMPDIR`, an agent a folder of its own in it.
     pub temp: crate::temp::AccountTemp,
@@ -218,6 +222,14 @@ struct RunMarks {
     /// Its harness's record of its turns, read on look by look ([`crate::harness::TurnRecord`]),
     /// by its path: under a lock of its own, read with no lock shared between agents held.
     turn_record: Option<(PathBuf, Arc<Mutex<crate::harness::TurnRecord>>)>,
+    /// Taken up from an earlier daemon ([`RunMarks::taken_up`]), which may have told its turns.
+    taken_up: bool,
+    /// A turn's end of this run told, by its screen or its record.
+    turn_end_told: bool,
+    /// Its conversation found at a look in this run's first moments, in a run this daemon
+    /// began, before any turn's end of it was told: its record's first read is news
+    /// (`TurnRecord::first_is_news`), its first turn's end there never told.
+    record_news: bool,
     /// Its rules go with what the typed road first types in this run ([`ArmadaEngine::type_kept`];
     /// a brief): its harness was given them no other way as it started (`harness::RulesArg`).
     /// Due again where what carried them is put back untaken.
@@ -269,6 +281,9 @@ impl RunMarks {
             asked: None,
             began_seen: false,
             proof_due: None,
+            taken_up: false,
+            turn_end_told: false,
+            record_news: false,
         }
     }
 
@@ -280,7 +295,7 @@ impl RunMarks {
         let trust_standing = matches!(&stored.state, AgentState::WaitingApproval(b) if b.tool.as_deref() == Some(crate::harness::TRUST_TOOL));
         let at_start = trust_standing || matches!(&stored.state, AgentState::Starting) || matches!(&stored.state, AgentState::WaitingQuestion(q) if q.dialog.is_some());
         let hooked = delivers_natively(&stored.manifest);
-        RunMarks { trust: trust_standing.then_some(TrustKey::Left), prompt_seen: !at_start, hooked, at_rest: hooked && matches!(stored.state, AgentState::Idle), saved: true, began_seen: true, ..RunMarks::new() }
+        RunMarks { trust: trust_standing.then_some(TrustKey::Left), prompt_seen: !at_start, hooked, at_rest: hooked && matches!(stored.state, AgentState::Idle), saved: true, began_seen: true, taken_up: true, ..RunMarks::new() }
     }
 }
 
@@ -652,6 +667,7 @@ impl ArmadaEngine {
             endpoints,
             keys: crate::keys::KeysRegistry::default(),
             files: files::Files::default(),
+            waits: Arc::new(waits::Waits::new()),
             temp,
             state_dir,
             socket_path,
@@ -694,6 +710,10 @@ impl ArmadaEngine {
             pin_changes: Arc::default(),
         });
         *engine.self_weak.lock().unwrap_or_else(|e| e.into_inner()) = Arc::downgrade(&engine);
+        // (Every event appended wakes the waits and watches it may be news to, whatever road
+        // made it: a job's end and a pin's change are appended where `emit` isn't.)
+        let waits = Arc::clone(&engine.waits);
+        engine.db.on_appended(move |tree, agent| waits.wake(tree, agent));
         engine.vault_became_shared_once();
         engine.start_pty_monitor_thread();
         Ok(engine)
@@ -990,15 +1010,15 @@ impl ArmadaEngine {
                                 if !persons_terminal(&stored) && !sess.personal {
                                     let screen_tail = sess.active_bottom_text(24);
                                     let tp = stored.lineage.transcript_path.as_deref().map(std::path::Path::new);
-                                    if let Some(msg) = extract_last_assistant_message(tp, &screen_tail) {
-                                        stored.last_message = Some(msg);
+                                    if let Some(detail) = crate::harness::extract_last_assistant_message_detail(tp, &screen_tail) {
+                                        eng.waits.said(&mut stored, detail.from(), detail.text);
                                     }
                                     // (A harness too old for the auto mode it was started in ends
                                     // at once, naming an option: said in words a person acts on.)
                                     if sess.lived().is_some_and(|ran| ran < Duration::from_secs(10))
                                         && let Some(said) = crate::harness::too_old_for_auto(stored.manifest.cli, &screen_tail)
                                     {
-                                        stored.last_message = Some(said);
+                                        eng.waits.said(&mut stored, crate::harness::FROM_SCREEN, said);
                                     }
                                 }
                                 stored.state = if stored.manifest.auto_close_on_done && code == 0 { AgentState::Done } else { AgentState::Exited { code } };
@@ -1085,6 +1105,9 @@ impl ArmadaEngine {
                         {
                             let store = eng.store_of(&stored.manifest);
                             take_conversation(&mut stored, &store, id);
+                            // (Made by its first prompt, which it may have answered before
+                            // this look: what its record holds is this run's, untold.)
+                            eng.with_run(&key, |marks| marks.record_news = !marks.taken_up && !marks.turn_end_told);
                             stored = eng.save_look(stored, &mut read);
                         }
 
@@ -1133,7 +1156,11 @@ impl ArmadaEngine {
                             // C2. A look reads a bounded part of it: `TurnRecord::read_on`.)
                             let record = eng.with_run(&key, |marks| {
                                 if marks.turn_record.as_ref().is_none_or(|(at, _)| *at != path) {
-                                    marks.turn_record = crate::harness::TurnRecord::of(cli, path.clone()).map(|record| (path.clone(), Arc::new(Mutex::new(record))));
+                                    let news = std::mem::take(&mut marks.record_news);
+                                    marks.turn_record = crate::harness::TurnRecord::of(cli, path.clone()).map(|mut record| {
+                                        record.first_is_news = news;
+                                        (path.clone(), Arc::new(Mutex::new(record)))
+                                    });
                                 }
                                 marks.turn_record.as_ref().map(|(_, record)| Arc::clone(record))
                             });
@@ -1586,6 +1613,9 @@ impl ArmadaEngine {
                         // AND run Stage-2 verified resume progression check if pending!
                         // (Never a person's terminal's: see its exit's.)
                         let turn_finished = !persons_terminal(&stored) && (matches!(prev_state, AgentState::Working) || record_turn_end) && matches!(next_state, AgentState::Idle | AgentState::Done);
+                        if turn_finished {
+                            eng.with_run(&key, |marks| marks.turn_end_told = true);
+                        }
                         let mut hold_turn_end = false;
                         // (Its conversation, at each turn's end until it is recorded: none sure is
                         // said once, at the end of a turn that was asked of it; found later, that
@@ -1648,22 +1678,24 @@ impl ArmadaEngine {
                             match crate::harness::extract_last_assistant_message_detail(tp, "") {
                                 // (Codex's, as its record of the turn's end gives it.)
                                 _ if record_said.is_some() => {
-                                    stored.last_message = record_said.clone();
+                                    if let Some(words) = record_said.clone() {
+                                        eng.waits.said(&mut stored, crate::harness::FROM_RECORD, words);
+                                    }
                                     awaiting_final_turn.remove(&key);
                                 }
                                 Some(detail) if detail.is_final_turn => {
-                                    stored.last_message = Some(detail.text);
+                                    eng.waits.said(&mut stored, detail.from(), detail.text);
                                     awaiting_final_turn.remove(&key);
                                 }
                                 _ if tp.is_some() => {
                                     if let Some(detail) = crate::harness::extract_last_assistant_message_detail(tp, &bottom) {
-                                        stored.last_message = Some(detail.text);
+                                        eng.waits.said(&mut stored, detail.from(), detail.text);
                                     }
                                     hold_turn_end = true;
                                 }
                                 _ => {
                                     if let Some(detail) = crate::harness::extract_last_assistant_message_detail(tp, &bottom) {
-                                        stored.last_message = Some(detail.text);
+                                        eng.waits.said(&mut stored, detail.from(), detail.text);
                                     }
                                     awaiting_final_turn.remove(&key);
                                 }
@@ -1717,7 +1749,7 @@ impl ArmadaEngine {
                             if held_turn_end.remove(&key).is_some() {
                                 let tp = stored.lineage.transcript_path.as_deref().map(std::path::Path::new);
                                 if let Some(detail) = crate::harness::extract_last_assistant_message_detail(tp, "").filter(|d| d.is_final_turn) {
-                                    stored.last_message = Some(detail.text);
+                                    eng.waits.said(&mut stored, detail.from(), detail.text);
                                 }
                                 eng.tell_turn_end(&stored);
                             }
@@ -1787,6 +1819,17 @@ impl ArmadaEngine {
                             if next_state != stored.state && !hold_event {
                                 stored.state = next_state.clone();
                             }
+                            // (A turn begun and ended between two looks, its screen at rest at
+                            // both: its end, which its record tells, is told all the same; held
+                            // for its words as one its screen told is. Never told before, 2026-12-08.)
+                            if turn_finished && record_turn_end && !matches!(prev_state, AgentState::Working) {
+                                if hold_turn_end {
+                                    held_turn_end.insert(key.clone(), Instant::now());
+                                } else {
+                                    stored = eng.save_look(stored, &mut read);
+                                    eng.tell_turn_end(&stored);
+                                }
+                            }
                             // (A turn's end held for its words: told once they are in its
                             // transcript, or with the screen's lines once it has waited enough,
                             // a later word in its transcript then told as before.)
@@ -1796,7 +1839,7 @@ impl ArmadaEngine {
                                 if words.is_some() || since.elapsed() >= TURN_WORDS_WAIT {
                                     held_turn_end.remove(&key);
                                     match words {
-                                        Some(detail) => stored.last_message = Some(detail.text),
+                                        Some(detail) => eng.waits.said(&mut stored, detail.from(), detail.text),
                                         None => {
                                             awaiting_final_turn.insert(key.clone(), (Instant::now(), stored.last_message.clone()));
                                         }
@@ -1814,22 +1857,26 @@ impl ArmadaEngine {
                                     awaiting_final_turn.remove(&key);
                                 } else {
                                     let tp = stored.lineage.transcript_path.as_deref().map(std::path::Path::new);
+                                    // (Its record keeps their first 4096 characters, as was told before.)
                                     if let Some(detail) = crate::harness::extract_last_assistant_message_detail(tp, &bottom)
                                         && detail.is_final_turn
-                                        && prev_sent.as_deref() != Some(detail.text.as_str())
+                                        && prev_sent.as_deref() != Some(crate::harness::preview(&detail.text).as_str())
                                     {
-                                        stored.last_message = Some(detail.text.clone());
+                                        eng.waits.said(&mut stored, detail.from(), detail.text);
                                         awaiting_final_turn.remove(&key);
                                         stored = eng.save_look(stored, &mut read);
                                         let kind = if matches!(stored.state, AgentState::Done) { EventKind::AgentDone } else { EventKind::AgentIdle };
+                                        // (Said to correct the turn's end told before: a wait gives it
+                                        // once, `waits`.)
+                                        let payload = eng.correcting(&stored);
                                         let _ = eng.emit(
                                             &stored.manifest.tree_id,
                                             Some(&stored.agent_id),
                                             Some(&stored.manifest.handle),
                                             kind,
                                             format!("{} -> {} (final turn text)", stored.manifest.handle, stored.state.short_label()),
-                                            serde_json::to_value(&stored.state).unwrap_or_default(),
-                                            Some(detail.text),
+                                            payload,
+                                            stored.last_message.clone(),
                                         );
                                     }
                                 }
@@ -1902,7 +1949,20 @@ impl ArmadaEngine {
         payload: serde_json::Value,
         last_message: Option<String>,
     ) -> Result<ArmadaEvent, crate::db::DbError> {
-        let ev = self.db.append_event(tree_id, agent_id, handle, kind, summary, payload, last_message)?;
+        // (A turn's end: its words whole written with it where it keeps them cut, and where
+        // they were read from said on it, as its look said them: `oa wait` and `oa last` say
+        // the same of it, today or after a restart.)
+        let (mut payload, mut whole) = (payload, None);
+        if matches!(kind, EventKind::AgentIdle | EventKind::AgentDone | EventKind::AgentExited)
+            && let (Some(agent), Some(preview)) = (agent_id, last_message.as_deref())
+        {
+            let (words, from) = self.waits.said_of(agent, preview);
+            whole = words;
+            if let (Some(from), Some(fields)) = (from, payload.as_object_mut()) {
+                fields.entry("words_from").or_insert_with(|| from.into());
+            }
+        }
+        let ev = self.db.append_event_words(tree_id, agent_id, handle, kind, summary, payload, last_message, whole.as_deref())?;
         self.broadcast(ServerPush::Event(ev.clone()));
         Ok(ev)
     }
@@ -1939,6 +1999,7 @@ impl ArmadaEngine {
         view.start_waits = self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).get(&(stored.manifest.tree_id.clone(), stored.manifest.handle.clone())).map(|(_, wait)| wait.clone());
         view.keep_going_rested = self.keep_going_rested(stored);
         view.auto_answer = self.auto_answer_of(stored);
+        view.waiting_on = self.waits.waiting_on(&stored.agent_id);
         view
     }
 
@@ -1987,6 +2048,10 @@ impl ArmadaEngine {
                 | Request::InboxGet { .. }
                 | Request::VerbContext { .. }
                 | Request::Watch { .. }
+                // (A wait moves its asker's own cursors: a read-only fork's is refused by the
+                // wait itself, in words, unless it only looks, `waits`.)
+                | Request::Wait { .. }
+                | Request::Last { .. }
                 | Request::JobList { .. }
                 | Request::JobWait { .. }
                 | Request::SlotList
@@ -2734,7 +2799,18 @@ impl ArmadaEngine {
                     Some(&ag.agent_id),
                     Some(&ag.manifest.handle),
                     kind,
-                    format!("message delivered to {}: {}", ag.manifest.handle, preview.lines().next().unwrap_or("")),
+                    // (Given, or kept for it: "delivered" was said of a message only kept.)
+                    format!(
+                        "message {} {}: {}",
+                        match receipt.status {
+                            DeliveryStatus::Delivered => "given to",
+                            DeliveryStatus::QueuedForStep | DeliveryStatus::QueuedForTurn => "queued for",
+                            DeliveryStatus::TargetMoved { .. } => "sent to",
+                            _ => "kept for",
+                        },
+                        ag.manifest.handle,
+                        preview.lines().next().unwrap_or("")
+                    ),
                     serde_json::json!({ "envelope": verified_env, "msg_id": receipt.msg_id, "text": preview }),
                     Some(preview),
                 );
@@ -2890,7 +2966,10 @@ impl ArmadaEngine {
             }
 
             // --- Durable Event Inbox Watch (standing boxes FIRST + explicit ack cursor!) ---
-            Request::Watch { tree_id, since, role_cursor, kinds, timeout_secs, limit, ack_seq, auto_ack } => {
+            Request::Wait { tree_id, handles, waits_for, timeout_secs, peek } => self.wait(caller, tree_id, handles, waits_for, timeout_secs, peek),
+            Request::Last { tree_id, handle } => self.last(caller, &tree_id, &handle),
+
+            Request::Watch { tree_id, since, role_cursor, kinds, timeout_secs, limit, ack_seq, auto_ack, handles, full } => {
                 // Explicit acknowledgement (`oa watch --ack SEQ`) advances the durable role cursor.
                 if let (Some(role), Some(ack)) = (&role_cursor, ack_seq) {
                     let cur = self.db.get_role_cursor(&tree_id, role).map_err(dbe)?;
@@ -2904,8 +2983,11 @@ impl ArmadaEngine {
                     (None, None) => 0,
                 };
                 let deadline = Instant::now() + Duration::from_secs(timeout_secs.min(120));
+                // (Woken by the tree's events, not looking every 120 ms.)
+                let held = self.hold_watch(&tree_id);
                 loop {
-                    let agents = self.db.list_stored_agents(Some(&tree_id)).map_err(dbe)?;
+                    let mut agents = self.db.list_stored_agents(Some(&tree_id)).map_err(dbe)?;
+                    agents.retain(|a| handles.is_empty() || handles.contains(&a.manifest.handle));
                     // Always surface agents standing on an approval/question/queued-q/auth box FIRST!
                     // (Never a box the watch keeps quiet while Auto Approve counts down over it:
                     // the boxes raised, as the watch judged them, until it raises it.)
@@ -2924,7 +3006,10 @@ impl ArmadaEngine {
                         .collect();
                     let waiting_for_lead: Vec<AgentView> =
                         agents.iter().filter(|a| matches!(a.state, AgentState::Idle) && a.wait_state == WaitState::WaitingForLead).map(|a| self.view_of(a)).collect();
-                    let events = self.db.list_events_since(&tree_id, start_seq, &kinds, limit).map_err(dbe)?;
+                    let mut events = self.db.list_events_of(&tree_id, start_seq, &kinds, &handles, limit).map_err(dbe)?;
+                    if full {
+                        self.whole_words_in(&mut events);
+                    }
                     // Only wake early for boxes that are NEW since `start_seq` so polling never busy-spins on an already-seen box!
                     let has_new_box = {
                         let opened = self.box_opened_seq.lock().unwrap_or_else(|e| e.into_inner());
@@ -2949,7 +3034,7 @@ impl ArmadaEngine {
                         }
                         return Ok(ResponseData::Events { cursor: new_cursor, standing_boxes, waiting_for_lead, events });
                     }
-                    std::thread::sleep(Duration::from_millis(120));
+                    held.sleep_until(deadline);
                 }
             }
 
@@ -4643,6 +4728,18 @@ impl ArmadaEngine {
         if choice.changes_mode && !allow_mode_change {
             return Err(("mode_change_requires_flag".into(), format!("choice `{}` changes permission mode; pass `--allow-mode-change` explicitly", choice.label)));
         }
+        // (Its box read again from its screen before any key, and before its countdown is
+        // stopped: one answered, or another raised in its place, since its record was read is
+        // never typed into. Keys are its only road for now: said so, ApprovalResolved's `road`.)
+        if box_.tool.as_deref() != Some(crate::harness::TRUST_TOOL)
+            && let Some(sess) = self.ptys.get(&tree_id, &handle)
+            && !auto_answer::box_on_screen(ag.manifest.cli, &sess, &ag.state, box_)
+        {
+            return Err((
+                "box_changed".into(),
+                format!("`{handle}`’s screen no longer shows the box `{approval_id}`: nothing was typed. See what it shows now (`oa agent show {tree_id} {handle}`, its box's id there) and answer that; a box being drawn again shows in a moment"),
+            ));
+        }
         // (Answered here, Auto Approve's countdown over it, or over a request its hook holds,
         // ends: the hook says nothing, and its allow is never told.)
         self.auto_answer_typed(&(tree_id.clone(), handle.clone()), Some(&approval_id));
@@ -4683,7 +4780,7 @@ impl ArmadaEngine {
             Some(&handle),
             EventKind::ApprovalResolved,
             format!("{handle} approval answered: {choice_label}"),
-            serde_json::json!({ "approval_id": approval_id, "choice": choice_index }),
+            serde_json::json!({ "approval_id": approval_id, "choice": choice_index, "road": "keys" }),
             None,
         );
         Ok(ResponseData::Agent(self.view_of(&ag)))
@@ -4940,6 +5037,7 @@ impl ArmadaEngine {
             temp_clean_days: self.temp_clean_days(),
             activity: true,
             message_files: true,
+            waits_held: Some(self.waits.held() as u32),
         }
     }
 
@@ -6580,6 +6678,16 @@ for i in range(0, len(args), 2):
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// A test's folder, removed as the test ends, whether it passed or panicked (1,435 test
+    /// folders stood in /var/tmp, 2026-12-08: removed only where a test got to its end).
+    pub(super) struct Gone(pub(super) PathBuf);
+
+    impl Drop for Gone {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
     pub(super) fn test_engine() -> (Arc<ArmadaEngine>, PathBuf) {
         let dir = PathBuf::from("/var/tmp").join(format!("olo-engine-test-{}", new_id()));
         // (A runtime folder of its own: its agents' sockets and screens in none of the
@@ -7301,7 +7409,7 @@ for i in range(0, len(args), 2):
         let watched = eng.handle(RpcEnvelope {
             id: 8,
             caller: caller.clone(),
-            request: Request::Watch { tree_id: "proj".into(), since: None, role_cursor: Some("lead".into()), kinds: Vec::new(), timeout_secs: 0, limit: 50, ack_seq: None, auto_ack: false },
+            request: Request::Watch { tree_id: "proj".into(), since: None, role_cursor: Some("lead".into()), kinds: Vec::new(), timeout_secs: 0, limit: 50, ack_seq: None, auto_ack: false, handles: Vec::new(), full: false },
         });
         let Some(ResponseData::Events { cursor, standing_boxes, events, .. }) = watched.data else { panic!("expected events") };
         assert_eq!(standing_boxes.len(), 1);
@@ -7321,6 +7429,8 @@ for i in range(0, len(args), 2):
                     limit: 50,
                     ack_seq: Some(cursor),
                     auto_ack: false,
+                    handles: Vec::new(),
+                    full: false,
                 },
             });
             assert!(acked.ok);
@@ -7848,7 +7958,7 @@ for i in range(0, len(args), 2):
     }
 
     /// A person, as their connection says who they are.
-    fn person(handle: &str) -> CallerContext {
+    pub(super) fn person(handle: &str) -> CallerContext {
         CallerContext {
             user: Some(UserIdentity { handle: handle.into(), email: String::new(), display_name: handle.into(), auth_level: AuthLevel::LocalPeer { uid: 1000 } }),
             ..CallerContext::operator()
@@ -7858,7 +7968,7 @@ for i in range(0, len(args), 2):
     /// A tree with a lead (a harness agent, not started) and `b-1`, a Claude Code whose
     /// program is a fake (`script`, run for `claude`: never the real one on the PATH), in a
     /// folder of its own. Gives that folder.
-    fn with_fake_claude(eng: &Arc<ArmadaEngine>, dir: &std::path::Path, script: &str, policy: olo_armada_proto::AgentPolicy, flags: Vec<String>) -> PathBuf {
+    pub(super) fn with_fake_claude(eng: &Arc<ArmadaEngine>, dir: &std::path::Path, script: &str, policy: olo_armada_proto::AgentPolicy, flags: Vec<String>) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
         let work = dir.join("work");
         std::fs::create_dir_all(&work).unwrap();
@@ -8791,6 +8901,70 @@ exec sleep 60
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A turn begun and ended between two looks, its screen at its prompt at both, is told
+    /// once with its words: its first, answered before the conversation that prompt made was
+    /// found, and a later one. Neither was told, and a lead's `oa wait` for it waited its
+    /// whole time (Antigravity's first answer within one look, live, 2026-12-08).
+    #[test]
+    fn a_turn_within_one_look_is_told_with_its_words() {
+        use std::os::unix::fs::PermissionsExt;
+        let (eng, dir) = test_engine();
+        let _gone = Gone(dir.clone());
+        let folder = dir.join("site");
+        std::fs::create_dir_all(&folder).unwrap();
+        // (Codex at its prompt throughout. Told to go on, it makes its rollout with the whole
+        // of its first turn in it at once, and holds it open.)
+        let screen = concat!(env!("CARGO_MANIFEST_DIR"), "/../agent-screen/tests/fixtures/codex-0.174.0-at-prompt.txt");
+        let fake = dir.join("fake-codex");
+        let script = r#"#!/bin/sh
+printf '%s' "$(cat 'SCREEN')"
+while [ ! -e go ]; do sleep 0.1; done
+day="$CODEX_HOME/sessions/$(date +%Y/%m/%d)"
+mkdir -p "$day"
+f="$day/rollout-$(date +%Y-%m-%dT%H-%M-%S)-conv-quick.jsonl"
+{ printf '{"type":"session_meta","payload":{"id":"conv-quick","cwd":"%s"}}\n' "$PWD"
+  printf '{"type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}\n'
+  printf '{"type":"event_msg","payload":{"type":"task_complete","turn_id":"t1","last_agent_message":"quick answer"}}\n'; } > "$f"
+exec 3>>"$f"
+exec sleep 60
+"#
+        .replace("SCREEN", screen);
+        std::fs::write(&fake, script).unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        eng.agy_auth.override_cli(CliKind::Codex, fake);
+        let mut lead = AgentManifest::minimal("site", "lead", CliKind::Command, dir.to_string_lossy());
+        lead.role = Some("lead".into());
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
+        let mut agent = AgentManifest::minimal("site", "b-1", CliKind::Codex, folder.to_string_lossy());
+        agent.parent_handle = Some("lead".into());
+        agent.policy.allow_token_pool = false;
+        agent.env.insert("CODEX_HOME".into(), dir.join("codex-home").to_string_lossy().into_owned());
+        let made = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: agent, start_now: true } });
+        assert!(made.ok, "{:?}", made.error);
+        until("at its prompt", 20, &|| matches!(eng.db.get_agent("site", "b-1").unwrap().state, AgentState::Idle));
+        let told = || events_of(&eng, EventKind::AgentIdle).into_iter().filter(|e| e.handle.as_deref() == Some("b-1")).filter_map(|e| e.last_message).collect::<Vec<_>>();
+
+        std::fs::write(folder.join("go"), "").unwrap();
+        until("its first turn told", 15, &|| told().iter().any(|w| w == "quick answer"));
+        // (A second, its conversation known.)
+        let rollout = eng.db.get_agent("site", "b-1").unwrap().lineage.transcript_path.expect("its rollout recorded");
+        let turn = |kind: &str, said: Option<&str>| {
+            let mut payload = serde_json::json!({ "type": kind, "turn_id": "t2" });
+            if let Some(said) = said {
+                payload["last_agent_message"] = said.into();
+            }
+            format!("{}\n", serde_json::json!({ "type": "event_msg", "payload": payload }))
+        };
+        let mut file = std::fs::OpenOptions::new().append(true).open(&rollout).unwrap();
+        std::io::Write::write_all(&mut file, format!("{}{}", turn("task_started", None), turn("task_complete", Some("second answer"))).as_bytes()).unwrap();
+        until("its second turn told", 15, &|| told().iter().any(|w| w == "second answer"));
+        // (A moment more, for an end told twice.)
+        std::thread::sleep(Duration::from_secs(2));
+        let ends = told();
+        assert_eq!((ends.iter().filter(|w| *w == "quick answer").count(), ends.iter().filter(|w| *w == "second answer").count()), (1, 1), "{ends:?}");
+        let _ = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false } });
+    }
+
     #[test]
     fn a_folders_trust_gets_a_key_only_once_the_last_ones_effect_is_seen() {
         let (eng, dir, folder) = trust_agents(&["late", "stuck", "stays"]);
@@ -9204,7 +9378,7 @@ exec cat > "$PWD/$OLO_ARMADA_AGENT.keys""#;
             .handle(RpcEnvelope {
                 id: 1,
                 caller: CallerContext::operator(),
-                request: Request::Watch { tree_id: "site".into(), since: Some(since), role_cursor: None, kinds: Vec::new(), timeout_secs: 0, limit: 100, ack_seq: None, auto_ack: false },
+                request: Request::Watch { tree_id: "site".into(), since: Some(since), role_cursor: None, kinds: Vec::new(), timeout_secs: 0, limit: 100, ack_seq: None, auto_ack: false, handles: Vec::new(), full: false },
             })
             .data
         {
@@ -9328,7 +9502,7 @@ exec cat"#;
         cwd
     }
 
-    fn ask(eng: &Arc<ArmadaEngine>, caller: &CallerContext, request: Request) -> RpcReply {
+    pub(super) fn ask(eng: &Arc<ArmadaEngine>, caller: &CallerContext, request: Request) -> RpcReply {
         eng.handle(RpcEnvelope { id: 9, caller: caller.clone(), request })
     }
 
@@ -10135,7 +10309,7 @@ done"#;
         (eng, dir, work)
     }
 
-    fn until(what: &str, secs: u64, done: &dyn Fn() -> bool) {
+    pub(super) fn until(what: &str, secs: u64, done: &dyn Fn() -> bool) {
         let end = Instant::now() + Duration::from_secs(secs);
         while !done() {
             assert!(Instant::now() < end, "{what}: not within {secs} s");
@@ -10949,7 +11123,7 @@ done"#;
             assert!(answer.ok, "{answer:?}");
             serde_json::to_string(&answer.data).unwrap()
         };
-        let watch = || Request::Watch { tree_id: "site".into(), since: None, role_cursor: None, kinds: vec![EventKind::PeerMessage], timeout_secs: 0, limit: 100, ack_seq: None, auto_ack: false };
+        let watch = || Request::Watch { tree_id: "site".into(), since: None, role_cursor: None, kinds: vec![EventKind::PeerMessage], timeout_secs: 0, limit: 100, ack_seq: None, auto_ack: false, handles: Vec::new(), full: false };
         let inbox = || Request::InboxList { tree_id: "site".into(), handle: "b-1".into(), pinned_only: false };
         let ids = eng.db.list_inbox("site", "b-1", false).unwrap().into_iter().map(|i| i.id).collect::<Vec<_>>();
         assert_eq!(ids.len(), 2, "both kept");
@@ -10998,7 +11172,7 @@ done"#;
     /// write, its clearing in it ([`show`]): cleared by one command and drawn by the next,
     /// a screen read between them was blank, and the kept No's read of its mark found its
     /// box gone.
-    const SHOWS: &str = r#"stty raw -echo opost
+    pub(super) const SHOWS: &str = r#"stty raw -echo opost
 ( n=0; while :; do
   while [ ! -f "$PWD/show$n" ]; do sleep 0.05; done
   cat "$PWD/show$n"; n=$((n+1))
@@ -11006,10 +11180,10 @@ done ) &
 exec cat > "$PWD/keys""#;
 
     /// Claude Code's prompt, idle.
-    const CLAUDE_IDLE: &str = "● Done.\r\n\r\n────────────────────────────────────────\r\n❯ \r\n────────────────────────────────────────\r\n  ? for shortcuts\r\n";
+    pub(super) const CLAUDE_IDLE: &str = "● Done.\r\n\r\n────────────────────────────────────────\r\n❯ \r\n────────────────────────────────────────\r\n  ? for shortcuts\r\n";
 
     /// Claude Code's box for a shell command, as 2.1.339 draws it.
-    fn bash_box(command: &str) -> String {
+    pub(super) fn bash_box(command: &str) -> String {
         bash_box_at(command, 1)
     }
 
@@ -11029,7 +11203,7 @@ exec cat > "$PWD/keys""#;
         let watched = ask(
             eng,
             &CallerContext::operator(),
-            Request::Watch { tree_id: "site".into(), since: None, role_cursor: None, kinds: Vec::new(), timeout_secs: 0, limit: 1, ack_seq: None, auto_ack: false },
+            Request::Watch { tree_id: "site".into(), since: None, role_cursor: None, kinds: Vec::new(), timeout_secs: 0, limit: 1, ack_seq: None, auto_ack: false, handles: Vec::new(), full: false },
         );
         match watched.data {
             Some(ResponseData::Events { standing_boxes, .. }) => standing_boxes.len(),
@@ -11043,7 +11217,7 @@ exec cat > "$PWD/keys""#;
     }
 
     /// The stand-in's `n`th screen: whole, as one file appears, the screen cleared first.
-    fn show(work: &std::path::Path, n: usize, text: &str) {
+    pub(super) fn show(work: &std::path::Path, n: usize, text: &str) {
         let part = work.join("show.part");
         std::fs::write(&part, format!("\x1b[2J\x1b[H{text}")).unwrap();
         std::fs::rename(&part, work.join(format!("show{n}"))).unwrap();

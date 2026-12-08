@@ -15139,6 +15139,15 @@ Waiting for your key agent to sign in to “{}”. If your keys are in Passwords
 Waiting for your key agent…
 正在等待密钥代理…
 
+Waiting for {}
+正在等待 {}
+
+Waiting for {} and {}
+正在等待 {} 和 {}
+
+Waiting for {} and {} more
+正在等待 {} 及另外 {} 个
+
 Waiting for {}…
 正在等待 {}…
 

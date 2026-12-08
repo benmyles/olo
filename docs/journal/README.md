@@ -12,6 +12,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Olo Agent Armada: a folded page ends a section above the status line](2026-12-08/195910-olo-agent-armada-a-folded-page-ends-a-section-ab.png)
 
+### Armada: an agent's row says whom it waits for
+
+*18:53* — A lead waits for its agents with oa wait (ARMADA-HOST-5), held by the daemon: while the wait is held, its row in the Agents list says whom it waits for ('Waiting for p-1 and p-2', 'Waiting for b-r1 and 2 more'), after anything that needs a person, and oa list shows [WAITING FOR …].
+
+![Armada: an agent's row says whom it waits for](2026-12-08/185336-armada-an-agent-s-row-says-whom-it-waits-for.png)
+
 ### Armada: a slot's size, any agent's, and the slots table fits it
 
 *18:40* — Any agent may set a slot's size now (Ben, request 69), and every tree is told. The Status Board's slots table measures its figure from the widest it shows: at a fixed 40 pt, "12 of 32" and "0 of 1000" ran into the Slot column.

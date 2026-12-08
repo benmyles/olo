@@ -529,6 +529,8 @@ impl ArmadaEngine {
     /// hook handed over is given (and told), or put back where it was. (A hook past its time
     /// has gone: its words were never read.) Asked by the connection after each answer.
     pub fn request_answered(&self, written: bool) {
+        // (A wait's answer: what it gave taken, or left for the asker's next.)
+        self.waits_answered(written);
         let handing = HANDING.with(|h| std::mem::take(&mut *h.borrow_mut()));
         for Handing { tree, handle, road, items, written: tell } in handing {
             if written {
