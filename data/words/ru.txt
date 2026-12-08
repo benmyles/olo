@@ -12916,8 +12916,8 @@ The day before, at 9 AM
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 Доля попаданий за день, занятые слоты пула, сборки и попадания за последние часы.
 
-The default words, given under “[Keep It Going]”.
-Слова по умолчанию, даются под «[Keep It Going]».
+The default words, under a line that names no one.
+Слова по умолчанию, под строкой, в которой никто не назван.
 
 The device couldn't be disconnected.
 Не удалось отключить устройство.

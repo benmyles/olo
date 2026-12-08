@@ -82,6 +82,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
@@ -453,7 +454,13 @@ class Run:
 
     def end(self, keep=False):
         if keep:
-            say(f"kept: its daemon (pid {self.daemon}) and folders; `tools/dev/armada-live end {self.name}` ends them")
+            # (Its tracer can meet strace's race after the last case too, as its agents are
+            # stopped: a daemon said kept that had gone, 2026-12-08.)
+            gone = self.tracer_ended()
+            if gone:
+                say(f"kept: its folders; not its daemon: {gone}, after its cases. `tools/dev/armada-live end {self.name}` ends them")
+            else:
+                say(f"kept: its daemon (pid {self.daemon}) and folders; `tools/dev/armada-live end {self.name}` ends them")
             return
         if getattr(self, "tracer", None) is not None and self.tracer.poll() is None:
             self.stop_agents()
@@ -657,7 +664,10 @@ def written_under_home(trace):
 def judge_home(run, writes):
     """Each write of the run's under HOME: its case's folder, a harness's record of a
     session it ran, the harness's own state (named), or else (a failed run)."""
-    folders = [str(f) for f in run.folders]
+    # (Read from disk again too: an agent added to the run while it goes
+    # (`armada-live oa RUN agent add`, its folder and sessions put in its lists) is judged.)
+    folders = sorted({str(f) for f in run.folders} | set(run.read_list("folders.txt")))
+    sessions = run.sessions | set(run.read_list("sessions.txt"))
     slugs = {re.sub(r"[^A-Za-z0-9]", "-", f) for f in folders}
     try:
         began = float((run.dir / "began").read_text())
@@ -680,7 +690,7 @@ def judge_home(run, writes):
             seen["its case's own folder"].add(rel)
         elif project and project.group(1) in slugs:
             seen["a harness's record of a session it ran"].add(rel)
-        elif any(re.fullmatch(pat.format(sid=re.escape(sid)), rel) for pats in SESSION_RECORDS.values() for pat in pats for sid in (run.sessions if "{sid}" in pat else [""])):
+        elif any(re.fullmatch(pat.format(sid=re.escape(sid)), rel) for pats in SESSION_RECORDS.values() for pat in pats for sid in (sessions if "{sid}" in pat else [""])):
             seen["a harness's record of a session it ran"].add(rel)
         elif any(re.fullmatch(pat, rel) for pats in OWN_STATE.values() for pat in pats):
             seen["a harness's own state, written at every start"].add(rel)
@@ -724,12 +734,14 @@ class Case:
             subprocess.run(["git", "init", "-q", str(path.parent)], check=True)
         return path
 
-    def start(self, where="own", auto_approve=False, at_prompt=True, handle=None, full_permissions=False, parent=None, script=None, env=None):
+    def start(self, where="own", auto_approve=False, at_prompt=True, handle=None, full_permissions=False, parent=None, script=None, env=None, flags=None):
         """`handle` started in a new folder (`where`), below `parent` where one is named, with
         variables of its own (`env`). Codex talks to a mock server answering from `script`
-        (tools/dev/mock-openai)."""
+        (tools/dev/mock-openai). `flags` in place of its harness's own, where given."""
         handle = handle or self.name
-        cfg = HARNESSES[self.harness]
+        cfg = dict(HARNESSES[self.harness])
+        if flags is not None:
+            cfg["flags"] = flags
         folder = self.folder(where)
         if self.harness == "codex":
             if script is None:
@@ -1028,33 +1040,42 @@ def trust_own_repository(c):
     return "answered; at its prompt"
 
 
-def began_by_hook(c, h):
-    """The daemon's record says `h`'s conversation began, by its hook's word: said before
-    its first prompt, when there is no transcript yet for the watch to have found."""
+def named_by_hook(c, h):
+    """The daemon's record names `h`'s transcript by its hook's word before its first
+    prompt, when there is none yet for the watch to have found, and doesn't take its
+    conversation for begun until a turn: Claude Code writes its transcript at its first
+    turn, and a run stopped before that has nothing to resume (resumed, it answered "No
+    conversation found", 2026-12-08)."""
 
-    def began(a):
+    def named(a):
         lineage = a.get("lineage") or {}
-        return lineage if not lineage.get("fresh_unconfirmed") and lineage.get("transcript_path") else None
+        return lineage if lineage.get("transcript_path") else None
 
-    lineage = c.run.until(h, began, 20, "its record's word that its conversation began")
+    lineage = c.run.until(h, named, 20, "its record's word of its transcript")
     if os.path.exists(lineage["transcript_path"]):
         raise Failed(f"its transcript was there before its first prompt ({lineage['transcript_path']}): the hook's word can't be told from the watch's")
     if not lineage["transcript_path"].endswith(f"/{lineage.get('conversation_id')}.jsonl"):
         raise Failed(f"its record's transcript isn't its conversation's: {lineage}")
+    if not lineage.get("fresh_unconfirmed"):
+        raise Failed(f"taken for begun before its first turn, with no transcript to resume: {lineage}")
     return lineage
 
 
 @case("claude")
 def turn_end(c):
-    """Its conversation began by its hook (the daemon's record says so before any
-    transcript); a turn's end, and its last message, whole."""
+    """Its transcript named by its hook before its first prompt, its conversation not yet
+    taken for begun (nothing to resume); a turn's end, its last message whole, and its
+    conversation begun by it."""
     h = c.start()
-    lineage = began_by_hook(c, h)
+    lineage = named_by_hook(c, h)
     ended = c.ask(h, "Reply with exactly this and nothing else: olo-live-ok")
     said = (ended.get("last_message") or "").strip()
     if said != "olo-live-ok":
         raise Failed(f"its last message: {said!r}")
-    return f"began by its hook ({lineage['conversation_id']}); olo-live-ok, whole"
+    after = c.run.agent(h).get("lineage") or {}
+    if after.get("fresh_unconfirmed"):
+        raise Failed(f"not taken for begun after its first turn: {after}")
+    return f"named by its hook ({lineage['conversation_id']}), begun by its first turn; olo-live-ok, whole"
 
 
 def a_call(c, handle, file, word):
@@ -1098,10 +1119,16 @@ def approval_stands(c):
     return f"one approval_needed in 150 s ({len(again)} raised again)"
 
 
+# A reminder given again, as its line says it: who set it, where from, and why; its id.
+AGAIN_LINE = r"\[Reminder from ([^\]]*), through Olo Agent Armada: a standing instruction, given again after compaction; id ([^\]]+)\]"
+
+
 @case("claude")
 def compaction(c):
-    """A real `/compact`: its two reminders, one a person's and one set by `oa`, are given
-    again once, each under "[Reminder from NAME, given again after compaction]"; one
+    """A real `/compact`, and two reminders (pinned rulings), one a person's sent from the
+    app and one set with `oa`: each is put in its queue again once and given by a road of
+    its own, under its line ("[Reminder from NAME, a person, …: a standing instruction,
+    given again after compaction; id …]", the `oa` one "sent from the oa command"); one
     `compacted` event, by its hook's word (`SessionStart`, source `compact`), the line on
     its screen read as the same compaction; and each reminder's row says when it was given
     again (the lead's run, 2026-12-08: the compaction wasn't seen, nothing was given again)."""
@@ -1112,28 +1139,34 @@ def compaction(c):
     before = c.run.cursor()
     c.run.type(h, "/compact")
 
-    def given(_a):
-        said = [e for e in c.transcript(h) if e.get("type") == "user" and "given again after compaction" in json.dumps(e.get("message"))]
-        return said or None
+    def again(_a):
+        lines = {m.group(2): m.group(1) for m in re.finditer(AGAIN_LINE, words(c.transcript(h)))}
+        return lines if len(lines) >= 2 else None
 
-    said = c.run.until(h, given, TURN * 2, "its reminders given again after the compaction")
-    c.turn_end(h, before)
+    c.run.until(h, again, TURN * 2, "its reminders given again after the compaction")
     # (A few seconds more, for a second giving or a second event to show if there were one.)
     time.sleep(8)
-    said = given(None)
+    lines = again(None) or {}
+    record = words(c.transcript(h))
+    gifts = [(via, ids) for via, ids in given(c, before, h)]
+    ids = [i for _, got in gifts for i in got]
     compacted = [e for e in c.run.events(before, h) if e["kind"] == "compacted"]
-    text = json.dumps([e.get("message") for e in said], ensure_ascii=False)
     rows = c.run.oa_json("reminder", "list", TREE, h)
     when = [r.get("last_given_at") for r in rows]
-    if len(said) != 1 or text.count("olo-live-r1") != 1 or text.count("olo-live-r2") != 1:
-        raise Failed(f"given {len(said)} times: {text[:400]}")
-    if f"[Reminder from {PERSON}, given again after compaction]" not in text:
-        raise Failed(f"not under its heading: {text[:400]}")
+    out = f"lines {lines}; given {gifts}"
+    if len(lines) != 2 or sorted(ids) != sorted(lines):
+        raise Failed(f"{out}: not each given once")
+    if record.count("olo-live-r1") < 1 or record.count("olo-live-r2") < 1:
+        raise Failed(f"{out}: a reminder's words not in its record")
+    # (The app's, by the run's person; `oa`'s, by whoever the account's connection says.)
+    who = sorted(lines.values())
+    if f"{PERSON}, a person" not in who or not any(w.endswith(", a person, sent from the oa command") for w in who):
+        raise Failed(f"{out}: not who and where")
     if len(compacted) != 1 or (compacted[0].get("payload") or {}).get("seen_by") != "hook":
         raise Failed(f"compacted events: {[(e['summary'], e.get('payload')) for e in compacted]}")
     if len(rows) != 2 or not all(when):
         raise Failed(f"its rows: {[(r.get('body'), r.get('last_given_at')) for r in rows]}")
-    return f"one compacted event, by its hook; both given once, under their heading; rows given again at {when}"
+    return f"one compacted event, by its hook; each given once, by {sorted({via for via, _ in gifts})}, under its line ({sorted(lines.values())}); rows given again at {when}"
 
 
 @case("claude")
@@ -1153,22 +1186,21 @@ def auto_compaction(c):
     before = c.run.cursor()
     c.run.type(h, "Reply with exactly this and nothing else: olo-live-again")
 
-    def given(_a):
-        said = [e for e in c.transcript(h) if e.get("type") == "user" and "given again after compaction" in json.dumps(e.get("message"))]
-        return said or None
+    def again(_a):
+        return {m.group(2) for m in re.finditer(AGAIN_LINE, words(c.transcript(h)))} or None
 
-    c.run.until(h, given, TURN * 2, "its reminder given again after a compaction of its own")
+    c.run.until(h, again, TURN * 2, "its reminder given again after a compaction of its own")
     # (Ended at once: each compaction it made is to have given the reminder once, never
     # twice, and none after it.)
     c.run.oa("stop", TREE, h)
     time.sleep(3)
-    said = given(None)
+    said = again(None) or set()
     compacted = [e for e in c.run.events(before, h) if e["kind"] == "compacted"]
-    text = json.dumps([e.get("message") for e in said], ensure_ascii=False)
+    ids = [i for _, got in given(c, before, h) for i in got]
     if not compacted or any((e.get("payload") or {}).get("seen_by") != "hook" for e in compacted):
         raise Failed(f"compacted events: {[(e['summary'], e.get('payload')) for e in compacted]}")
-    if not 1 <= len(said) <= len(compacted) or text.count("olo-live-r3") != len(said):
-        raise Failed(f"{len(compacted)} compactions, given {len(said)} times: {text[:400]}")
+    if not 1 <= len(said) <= len(compacted) or sorted(i for i in ids if i in said) != sorted(said):
+        raise Failed(f"{len(compacted)} compactions, given again as {sorted(said)}; given {ids}")
     return f"{len(compacted)} compaction(s) of its own, each one event by its hook; the reminder given {len(said)} time(s)"
 
 
@@ -1211,10 +1243,11 @@ def full_permissions(c):
 def message_at_start(c):
     """A message sent as an agent starts, at once and again the moment its folder's trust
     dialog is on its screen: both kept (`stored_in_inbox`), never typed into the dialog,
-    and typed at its prompt once that is seen, in the order sent; its last message
-    answers the second. (The lead's live run, 2026-12-08: one sent 0.39 s after a start
-    chose "No, exit" with its Return, and the agent exited; one sent before the dialog
-    was left unsent in its field, both told "delivered".)"""
+    and given at its prompt once that is seen (by its wake, a Claude Code with hooks), in
+    the order sent; its last message answers the second. (The lead's live run,
+    2026-12-08: one sent 0.39 s after a start chose "No, exit" with its Return, and the
+    agent exited; one sent before the dialog was left unsent in its field, both told
+    "delivered".)"""
     before = c.run.cursor()
     h = c.start(at_prompt=False)
     asked = {}
@@ -1260,7 +1293,8 @@ def message_at_start(c):
     exits = [e for e in c.run.events(before, h) if e["kind"] in ("agent_exited",)]
     if exits:
         raise Failed(f"it exited on the way: {exits[0].get('summary')!r}")
-    return f"both kept ({kept['olo-first'][0]}), typed at its prompt in order; its last message {told['last_message'].strip()!r}"
+    roads = sorted({via for via, _ in given(c, before, h)})
+    return f"both kept ({kept['olo-first'][0]}), given by {roads} in order; its last message {told['last_message'].strip()!r}"
 
 
 @case("claude")
@@ -1526,6 +1560,508 @@ def vault_signs(c):
     return f"its command {asked}; its SSH_AUTH_SOCK is the daemon's ({sock}); `ssh-add -l` listed {fingerprint}; its signature verified; {turn}"
 
 
+# --- ARMADA-HOST-1 D: a message by its harness's own roads ------------------------------
+
+
+def sent(c, h, text):
+    """`text` sent to `h` by the run's person: its receipt (`status`, `via`, `kept_because`,
+    `msg_id`)."""
+    r = c.run.oa_json("send", TREE, h, text)[0]
+    return dict(r, status=r["status"]["status"] if isinstance(r["status"], dict) else r["status"])
+
+
+def given(c, since, h):
+    """Each `message_given` of `h`'s since `since`: (its road, the ids it gave)."""
+    return [(e["payload"].get("via"), e["payload"].get("msg_ids") or []) for e in c.run.events(since, h) if e["kind"] == "message_given"]
+
+
+def gave(c, since, h, msg_id):
+    """The roads `msg_id` was given to `h` by since `since` (once: one road)."""
+    return [via for via, ids in given(c, since, h) if msg_id in ids]
+
+
+def idle_after(c, h, since, test=lambda e: True):
+    """`h`'s first turn's end since `since` that `test` takes, waited for."""
+
+    def ended(_a):
+        return next((e for e in c.run.events(since, h) if e["kind"] in ("agent_idle", "agent_done") and test(e)), None)
+
+    return c.run.until(h, ended, TURN * 2, "its turn's end")
+
+
+def field_line(screen):
+    """Claude Code's input field's line on `screen`: its last "❯" row."""
+    rows = [r for r in screen.splitlines() if r.lstrip().startswith("❯")]
+    return rows[-1].lstrip()[1:].strip() if rows else None
+
+
+@case("claude")
+def ten_at_prompt(c):
+    """Ten messages sent at once to an agent at its prompt: each given once, by a road
+    named (`message_given`), none told `not_submitted`, and all of them in its
+    conversation in the order sent, each led by its sender's line; and its session's start
+    was told where messages come from."""
+    h = c.start()
+    before = c.run.cursor()
+    receipts = [sent(c, h, f"Message {n} of 10, olo-ten-{n:02}. Reply to the tenth alone, with only: done") for n in range(1, 11)]
+    if any(r["status"] == "not_submitted" for r in receipts):
+        raise Failed(f"told not_submitted: {[r['status'] for r in receipts]}")
+    ids = [r["msg_id"] for r in receipts]
+
+    def all_given(_a):
+        roads = {i: gave(c, before, h, i) for i in ids}
+        return roads if all(roads.values()) else None
+
+    roads = c.run.until(h, all_given, TURN * 3, "all ten given")
+    twice = {i: r for i, r in roads.items() if len(r) != 1}
+    if twice:
+        raise Failed(f"given more than once: {twice}")
+    # (Its answer is the word alone: "I'm not replying "done"" set them aside and passed.)
+    idle_after(c, h, before, lambda e: (e.get("last_message") or "").strip().strip(".*`'\"").lower() == "done")
+    record = words(c.transcript(h))
+    at = [record.find(f"olo-ten-{n:02}") for n in range(1, 11)]
+    if -1 in at or at != sorted(at):
+        raise Failed(f"not all in its record in order: {at}")
+    # (Its record is JSON: no quote in what is looked for.)
+    if "at a tool's end, at your turn's end, or waking you at your prompt" not in record or "You are the agent live/" not in record:
+        raise Failed("its session's start wasn't told where messages come from (not in its record)")
+    lines = record.count("[Message from ")
+    if lines < 10:
+        raise Failed(f"{lines} sender's lines in its record for ten messages")
+    told = sorted({r[0] for r in roads.values()})
+    return f"ten given once each, in order, by {told}; receipts {sorted({r['status'] for r in receipts})}"
+
+
+@case("claude")
+def mid_turn(c):
+    """A message sent while it runs two commands, one after the other, is given at a tool's
+    end (`queued_for_step`, then `tool_end`), and its turn goes on with it: its answer has
+    the word the message gave."""
+    h = c.start(auto_approve=True)
+    before = c.run.cursor()
+    c.run.type(h, "Use the Bash tool to run: sleep 8; echo one. Then use the Bash tool again to run: echo two. Then tell me the secret word, if anyone gave you one, else say NONE.")
+    c.run.until(h, lambda a: a if kind(a) == "working" else None, TURN, "its turn under way")
+    time.sleep(3)
+    r = sent(c, h, "The secret word is KIWI.")
+    ended = idle_after(c, h, before)
+    roads = gave(c, before, h, r["msg_id"])
+    said = (ended.get("last_message") or "").strip()
+    if roads != ["tool_end"] or r["status"] != "queued_for_step":
+        raise Failed(f"told {r['status']}, given by {roads}")
+    if "KIWI" not in said.upper():
+        raise Failed(f"its answer didn't have it: {said[:200]!r}")
+    return f"queued_for_step, given at a tool's end; it said {said[:120]!r}"
+
+
+@case("claude")
+def turn_end_held(c):
+    """A message sent as it writes a long answer, with no tool to end, is given at its
+    turn's end: its stop held with it (`turn_end`), no turn's end told before it, and the
+    turn goes on to answer it."""
+    h = c.start()
+    before = c.run.cursor()
+    c.run.type(h, "Without using any tool, write a numbered list of sixty different fruits, one per line, nothing else.")
+    c.run.until(h, lambda a: a if kind(a) == "working" else None, TURN, "its turn under way")
+    time.sleep(1.5)
+    r = sent(c, h, "Before you finish, add one last line with only the word PLUM.")
+    if r["status"] == "delivered":
+        raise Failed(f"its turn had ended before the message was sent (given by {r.get('via')}): try with a longer answer")
+    ended = idle_after(c, h, before)
+    roads = gave(c, before, h, r["msg_id"])
+    said = (ended.get("last_message") or "").strip()
+    if roads != ["turn_end"]:
+        raise Failed(f"told {r['status']}, given by {roads}")
+    if "PLUM" not in said.upper():
+        raise Failed(f"its turn's end didn't answer it: {said[-200:]!r}")
+    idles = [e for e in c.run.events(before, h) if e["kind"] == "agent_idle"]
+    if len(idles) != 1:
+        raise Failed(f"{len(idles)} turn's ends told: {[e.get('summary') for e in idles]}")
+    return f"{r['status']}, given at its turn's end; one turn's end told, ending {said.splitlines()[-1][:60]!r}"
+
+
+@case("claude")
+def draft_kept(c):
+    """A person's half-typed words in its field, and a message sent: the message reaches it
+    by its wake, never typed, and its field holds the person's words, word for word, after
+    the turn it started; they were never sent."""
+    h = c.start()
+    draft = "half typed words, theirs"
+    c.run.type(h, draft, enter=False)
+    time.sleep(2.5)
+    before = c.run.cursor()
+    r = sent(c, h, "Reply with only the word TEAL.")
+    ended = idle_after(c, h, before)
+    roads = gave(c, before, h, r["msg_id"])
+    said = (ended.get("last_message") or "").strip()
+    field = field_line(c.screen(h))
+    prompts = [words(e.get("message", {}).get("content")) for e in c.transcript(h) if e.get("type") == "user"]
+    if roads != ["idle_wake"] or r["status"] != "delivered":
+        raise Failed(f"told {r['status']} ({r.get('kept_because')}), given by {roads}")
+    if field != draft:
+        raise Failed(f"its field holds {field!r}, not the person's {draft!r}")
+    if any(draft in p for p in prompts):
+        raise Failed("the person's words were sent")
+    return f"given by its wake ({said[:40]!r}); its field still {field!r}"
+
+
+def mcp_screen(c, h):
+    """`h`'s `/mcp` screen, read, then closed with Esc (nothing chosen in it)."""
+    c.run.type(h, "/mcp")
+    end = time.time() + 30
+    screen = ""
+    while time.time() < end:
+        screen = c.screen(h)
+        if "MCP servers" in screen or "No MCP servers" in screen:
+            break
+        time.sleep(0.5)
+    c.run.oa("key", TREE, h, "esc")
+    time.sleep(1)
+    (c.dir / f"{h}.mcp-{int(time.time())}.txt").write_text(screen)
+    if "MCP servers" not in screen and "No MCP servers" not in screen:
+        raise Failed(f"its /mcp never shown: {screen[-400:]!r}")
+    return screen
+
+
+@case("claude")
+def mcp_none(c):
+    """By default none of the account's MCP connectors, whatever its flags: its `/mcp`
+    lists none of claude.ai's (Slack, Calendar, Claude Docs) and no server of the
+    account's, only what is built into the program. A person switches them on, and at its
+    next start it lists the account's."""
+    flags = [f for f in HARNESSES[c.harness]["flags"] if f != "--strict-mcp-config"]
+    h = c.start(flags=flags)
+    off = mcp_screen(c, h)
+    if "claude.ai" in off or "Other MCPs" in off:
+        raise Failed(f"the account's listed with the switch off: {off[-600:]!r}")
+    c.run.oa("assist", TREE, h, "--account-mcp", "on")
+    if not c.run.agent(h).get("account_mcp"):
+        raise Failed("the person's switch didn't take")
+    c.run.oa("stop", TREE, h, timeout=30)
+    c.run.until(h, lambda a: a if not a.get("pid") else None, 30, "its stop")
+    c.run.oa("start", TREE, h)
+    c.at_prompt(h)
+    on = mcp_screen(c, h)
+    if "claude.ai" not in on:
+        raise Failed(f"the account's not listed with the switch on: {on[-600:]!r}")
+    built_in = [l.strip() for l in off.splitlines() if "✔" in l or "✘" in l]
+    return f"off: {built_in or 'none'}; on: claude.ai's listed"
+
+
+@case("claude")
+def typed_at_empty_field(c):
+    """A Claude Code with no hooks (`--bare`) at its prompt, its own hint drawn faint in its
+    field: a message is typed there (its sender's line, then its words), taken (its field
+    empty again), and told `delivered` by the typed road, once. (Its model isn't asked: a
+    bare Claude Code isn't signed in, "Not logged in", which is Claude Code's, not the
+    road's.) The daemon read the hint `Try "fix lint errors"` as a person's draft and
+    typed nothing, 2026-12-08."""
+    h = c.start(flags=HARNESSES[c.harness]["flags"] + ["--bare"])
+    before = c.run.cursor()
+    r = sent(c, h, "Reply with only the word OLIVE.")
+    roads = gave(c, before, h, r["msg_id"])
+    if r["status"] != "delivered" or r.get("via") != "typed" or roads != ["typed"]:
+        raise Failed(f"told {r['status']} ({r.get('kept_because')}), given by {roads}")
+    screen = c.screen(h)
+    if "[Message from " not in screen or "Reply with only the word OLIVE." not in screen:
+        raise Failed(f"not typed as given: {screen[-500:]!r}")
+    field = field_line(screen)
+    return f"typed and taken at its empty field; its field now {field!r}"
+
+
+@case("claude")
+def resume_keeps(c):
+    """What a road gave is in its conversation for good: a word given by its wake at its
+    prompt is known after it is stopped and started again (resumed)."""
+    h = c.start()
+    before = c.run.cursor()
+    r = sent(c, h, "Remember the word GUAVA. Reply with only: ok")
+    idle_after(c, h, before)
+    roads = gave(c, before, h, r["msg_id"])
+    if roads != ["idle_wake"]:
+        raise Failed(f"told {r['status']}, given by {roads}")
+    c.run.oa("stop", TREE, h, timeout=30)
+    c.run.until(h, lambda a: a if not a.get("pid") else None, 30, "its stop")
+    c.run.oa("start", TREE, h)
+    c.at_prompt(h)
+    ended = c.ask(h, "What word were you asked to remember? Reply with only that word.")
+    said = (ended.get("last_message") or "").strip()
+    if "guava" not in said.lower():
+        raise Failed(f"it said {said!r} after its resume; lineage {c.run.agent(h)['lineage']}")
+    return f"given by its wake; after its resume it said {said!r}"
+
+
+# --- long messages: what each road gives whole -------------------------------------------
+
+# (The sizes of FIX D 2, either side of Claude Code's cap on a hook's words, 10,000 UTF-16
+# units, and four times it; and 9,800, which with its sender's line (about 108) is under
+# it: 9,900 with its line is over.)
+LONG_SIZES = (9800, 9900, 10100, 40000)
+
+
+def long_message(tag, units):
+    """A message of `units` UTF-16 units (all ASCII here: one each) whose middle holds one
+    word and whose last line another, which the model is asked for both of."""
+    head = "Read all of this message before you answer. Reply with only its two code words, the one in its middle and the one on its last line, separated by a space.\n"
+    tail = f"\nThe last code word is {tag}-LAST."
+    middle = f"\nThe middle code word is {tag}-MID.\n"
+    filler = "This line is here to make the message long; it says nothing.\n"
+    room = units - len(head) - len(tail) - len(middle)
+    lines = (filler * (room // len(filler) + 1))[:room]
+    half = len(lines) // 2
+    text = head + lines[:half] + middle + lines[half:] + tail
+    assert len(text.encode("utf-16-le")) // 2 == units
+    return text
+
+
+def both_words(said, tag):
+    return f"{tag}-MID" in said and f"{tag}-LAST" in said
+
+
+def long_by(c, h, road, units, tag, before):
+    """A message of `units` sent to `h` at `before`'s moment: FAIL unless it was given by
+    `road` alone, the model gave back both its words, and its record holds it as that road
+    must give it. Its entry (its sender's line, a line's end, its body) whole where it fits
+    the road (a hook's 10,000 UTF-16 units, the wake's 40,000), else its line and the
+    daemon's words on where its whole text is, which name its length; never Claude Code's
+    own "Output too large", which it says of what it cut."""
+    r = sent(c, h, long_message(tag, units))
+    first = idle_after(c, h, before)
+    said = (first.get("last_message") or "").strip()
+    if not both_words(said, tag):
+        # (Its turn's end told before its last words were in its transcript, which come in
+        # a later "final turn text": its record's last message is waited for.)
+        try:
+            said = (c.run.until(h, lambda a: a if both_words(a.get("last_message") or "", tag) else None, TURN, "its answer").get("last_message") or "").strip()
+        except Failed:
+            pass
+    roads = gave(c, before, h, r["msg_id"])
+    record = words(c.transcript(h))
+    line = re.search(r"\[Message from [^\]]*; id " + re.escape(r["msg_id"]) + r"\]", record)
+    entry = units + 1 + (len(line.group(0)) if line else 0)
+    cap = 40000 if road == "idle_wake" else 10000
+    # (The record is JSON: a line's end in it is a backslash and an n.)
+    by_file = f"id {r['msg_id']}]\\n[Olo Agent Armada: this message is {entry:,} characters long" in record
+    whole = f"{tag}-MID" in record and not by_file
+    out = f"{units:,} ({entry:,} with its line) by {roads}: {'whole' if whole else 'its line and its file' if by_file else 'NEITHER'}; it said {said[:40]!r}"
+    if not line:
+        raise Failed(f"{out}: its sender's line not in its record")
+    if roads != [road]:
+        raise Failed(f"{out}: not by {road} alone (told {r['status']}, {r.get('kept_because')})")
+    if not both_words(said, tag):
+        raise Failed(f"{out}: not both words back")
+    if "Output too large" in record:
+        raise Failed(f"{out}: Claude Code's own 'Output too large' in its record")
+    if entry > cap and not by_file:
+        raise Failed(f"{out}: over the road's {cap:,}, and not given by its file")
+    if entry <= cap and not whole:
+        raise Failed(f"{out}: within the road's {cap:,}, and not given whole")
+    return out
+
+
+@case("claude")
+def long_by_wake(c):
+    """Messages of 9,800, 9,900, 10,100 and 40,000 characters at its prompt, each by its
+    wake: whole where its entry fits the daemon's 40,000 (Claude Code's own has no cap met
+    up to there), the 40,000 with its line by its file; the model gives back the word in
+    each one's middle and the one on its last line. No tool but Read and the like, as at
+    its turn's end: Haiku 5.5 read the file with Bash's `cat` once (the rebased run,
+    2026-12-08), and stood at its box, which the daemon's rule for that one file (a Read)
+    doesn't answer."""
+    h = c.start(flags=["--disallowedTools", "Bash,Write,Edit,NotebookEdit", *HARNESSES["claude"]["flags"]])
+    said = []
+    for units in LONG_SIZES:
+        before = c.run.cursor()
+        said.append(long_by(c, h, "idle_wake", units, f"WAKE{units}", before))
+        time.sleep(3)
+    return "; ".join(said)
+
+
+@case("claude")
+def long_at_tool_end(c):
+    """The same at a tool's end, mid-turn (Auto Approve on, for its command): 9,800 whole
+    with its line; the rest, longer than a hook gives whole, by their sender's line and
+    where their whole text is, which it reads before it answers."""
+    h = c.start(auto_approve=True)
+    said = []
+    for units in LONG_SIZES:
+        before = c.run.cursor()
+        c.run.type(h, "Use the Bash tool to run: sleep 8; echo one. Then, if anyone sent you a message meanwhile, do what it says; else say NONE.")
+        c.run.until(h, lambda a: a if kind(a) == "working" else None, TURN, "its turn under way")
+        time.sleep(2)
+        said.append(long_by(c, h, "tool_end", units, f"TOOL{units}", before))
+        time.sleep(3)
+    return "; ".join(said)
+
+
+@case("claude")
+def long_at_turn_end(c):
+    """The same at its turn's end, as it writes a long answer with no tool to end:
+    no Auto Approve, so its Read of a message's file outside its folder is allowed by the
+    daemon's own rule (that file, of a message of its own) or not at all. No tool but Read
+    and the like: told to use none, Haiku 5.5 still wrote the numbers by a Python script
+    once in three, and waited at its Bash box (2026-12-08)."""
+    h = c.start(flags=["--disallowedTools", "Bash,Write,Edit,NotebookEdit", *HARNESSES["claude"]["flags"]])
+    said = []
+    for units in LONG_SIZES:
+        before = c.run.cursor()
+        # (Long enough that the message is sent while it writes: with sixty fruits its turn
+        # ended first once, and the message came by the next road. Nothing to work out, and
+        # no tool to look for messages with: told "if anyone sent you a message meanwhile",
+        # Haiku 5.5 ran a Bash "no-op placeholder" to make a tool's end for it, from the
+        # third round on, and waited at its box (no Auto Approve here), 2026-12-08.)
+        c.run.type(h, "Write the numbers from one to two hundred in English words, one per line (one, two, three, and so on), nothing else. Use no tool at all, not even to look for messages: a message for you comes to you by itself. If one comes, do what it says.")
+        c.run.until(h, lambda a: a if kind(a) == "working" else None, TURN, "its turn under way")
+        time.sleep(1.0)
+        said.append(long_by(c, h, "turn_end", units, f"STOP{units}", before))
+        time.sleep(3)
+    return "; ".join(said)
+
+
+def its_waiter(c, h):
+    """The pid of `h`'s waiting hook (`… hook claude-wait`), found below its run's process."""
+    root = c.run.agent(h).get("pid")
+    level = [root] if root else []
+    for _ in range(10):
+        nxt = []
+        for pid in level:
+            try:
+                argv = open(f"/proc/{pid}/cmdline", "rb").read().split(b"\0")
+            except OSError:
+                continue
+            if b"claude-wait" in argv:
+                return pid
+            for task in os.listdir(f"/proc/{pid}/task") if os.path.isdir(f"/proc/{pid}/task") else []:
+                try:
+                    nxt += [int(k) for k in open(f"/proc/{pid}/task/{task}/children").read().split()]
+                except OSError:
+                    pass
+        level = nxt
+    return None
+
+
+@case("claude")
+def waiter_gone(c):
+    """Its waiting hook ended, as Claude Code ends one past its day: a message sent at its
+    prompt has the fixed line typed (`[Olo Agent Armada: messages for you come with this
+    line]`), its prompt hook gives the message with it, and the model answers it. Then the
+    long messages by the same road, a hook's: 9,800 whole, the longer by their line and
+    their file. (The typed road's only other live case is a bare Claude
+    Code, which has no model.)"""
+    h = c.start()
+    said = []
+    for n, units in enumerate((None,) + LONG_SIZES):
+        time.sleep(3)
+        pid = its_waiter(c, h)
+        if not pid:
+            raise Failed(f"no waiting hook of its found (round {n})")
+        os.kill(pid, signal.SIGTERM)
+        time.sleep(2)
+        before = c.run.cursor()
+        if units is None:
+            r = sent(c, h, "Reply with only the word DAMSON.")
+            ended = idle_after(c, h, before)
+            answer = (c.run.agent(h).get("last_message") or ended.get("last_message") or "").strip()
+            roads = gave(c, before, h, r["msg_id"])
+            screen = c.screen(h)
+            if roads != ["typed"] or "DAMSON" not in answer.upper():
+                raise Failed(f"told {r['status']} ({r.get('kept_because')}), given by {roads}; it said {answer[:100]!r}")
+            if "messages for you come with this line" not in screen:
+                raise Failed(f"the fixed line not on its screen: {screen[-400:]!r}")
+            said.append(f"given with the fixed line; it said {answer[:30]!r}")
+        else:
+            said.append(long_by(c, h, "typed", units, f"LINE{units}", before))
+    return "; ".join(said)
+
+
+@case("claude")
+def session_words_short(c):
+    """What `SessionStart` tells the model (its session's words) is well under a hook's
+    cap: in its record whole, a few hundred characters."""
+    h = c.start()
+    c.ask(h, "Reply with only: ok")
+    record = words(c.transcript(h))
+    at = record.find("[Olo Agent Armada] You are the agent")
+    if at < 0:
+        raise Failed("its session's words not in its record")
+    end = record.find("there is nothing to look for or to answer.", at)
+    if end < 0:
+        raise Failed(f"its session's words cut: {record[at:at + 300]!r}")
+    n = len(record[at:end].encode("utf-16-le")) // 2 + len("there is nothing to look for or to answer.")
+    if n > 3000:
+        raise Failed(f"{n} characters")
+    return f"{n} characters, whole"
+
+
+@case("claude")
+def wake_meets_prompt(c):
+    """A message sent in the same moment a person submits a prompt, six times, the message
+    first by a little or the prompt first by a little: every message said given is in its
+    record (none lost between the wake and the person's turn), each given once. (The
+    lead's case, 2026-12-08.)"""
+    h = c.start()
+    lost, seen = [], []
+    for n, (send_after, return_after) in enumerate(((0.0, 0.0), (0.0, 0.05), (0.0, 0.12), (0.0, 0.25), (0.1, 0.0), (0.3, 0.0))):
+        before = c.run.cursor()
+        tag = f"olo-race-{n}"
+        c.run.type(h, f"Reply with only: turn {n}", enter=False)
+        time.sleep(2.5)
+        out = {}
+
+        def send():
+            time.sleep(send_after)
+            out["r"] = sent(c, h, f"Remember the mark {tag}. Reply with only: noted {n}")
+
+        t = threading.Thread(target=send)
+        t.start()
+        time.sleep(return_after)
+        c.run.type(h, "\r", enter=False)
+        t.join()
+        r = out["r"]
+
+        def all_given(_a):
+            return gave(c, before, h, r["msg_id"]) or None
+
+        try:
+            roads = c.run.until(h, all_given, TURN, f"message {n} given")
+        except Failed:
+            roads = []
+        for _ in range(2):
+            time.sleep(5)
+            c.run.until(h, lambda a: a if kind(a) == "idle" else None, TURN, "at rest again")
+        record = words(c.transcript(h))
+        seen.append((send_after, return_after, r["status"], r.get("kept_because"), roads, tag in record, f"turn {n}" in record))
+        if roads and tag not in record:
+            lost.append((send_after, return_after, r["status"], roads))
+    if lost:
+        raise Failed(f"said given and not in its record: {lost}; all: {seen}")
+    if any(len(s[4]) != 1 for s in seen):
+        raise Failed(f"not each given once: {seen}")
+    return f"{seen}"
+
+
+@case("claude")
+def settings_file(c):
+    """The switch off, and its flags name a settings file that says the claude.ai connectors
+    are on (the daemon reads no file, so can't put its own word in it): its `/mcp` still
+    lists none of claude.ai's, and its start said they rest on `--strict-mcp-config` and
+    its environment alone. (The lead's case, 2026-12-08.)"""
+    folder = c.dir / "its-settings"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "settings.json"
+    path.write_text('{"disableClaudeAiConnectors": false}\n')
+    flags = [f for f in HARNESSES[c.harness]["flags"] if f != "--strict-mcp-config"] + ["--settings", str(path)]
+    before = c.run.cursor()
+    h = c.start(flags=flags)
+    started = [e for e in c.run.events(before, h) if e["kind"] == "agent_started"]
+    if not started or "held off by --strict-mcp-config and its environment alone" not in started[-1]["summary"]:
+        raise Failed(f"its start didn't say so: {[e['summary'] for e in started]}")
+    off = mcp_screen(c, h)
+    lines = [l.strip() for l in off.splitlines() if l.strip()][-14:]
+    if "claude.ai" in off or "Other MCPs" in off:
+        raise Failed(f"the account's listed with the switch off and a settings file: {lines}")
+    return f"said at its start; none of the account's: {lines}"
+
+
 # --- the command ------------------------------------------------------------------------
 
 
@@ -1543,6 +2079,7 @@ def run_cases(args):
         run = Run(name)
         try:
             run.dir.mkdir(parents=True)
+            (run.dir / "started").write_text(f"{time.time()}\n")
             break
         except FileExistsError:
             continue
@@ -1651,8 +2188,18 @@ def run_cases(args):
     counts = {v: sum(1 for r in results if r[2] == v) for v in ("PASS", "FAIL", "COULD-NOT-RUN")}
     total = {k: sum(r[4].get(k, 0) for r in results) for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")}
     skips = "; ".join([f"{said_as(h)} could not run: {why}" for h, why in skipped.items()] + ([f"its tracer ended {len(ends)} times, strace 7.3's race (the head): {ends[0]}"] if ends else []))
-    say(f"armada-live {name}: {counts['PASS']} passed, {counts['FAIL']} failed, {counts['COULD-NOT-RUN']} could not run (never a pass){'; ' + skips if skips else ''}; HOME {'as found but for its sessions' if home_ok else 'CHANGED'}; spent in {total['input_tokens']} + cache {total['cache_read_input_tokens'] + total['cache_creation_input_tokens']}, out {total['output_tokens']} tokens")
+    say(f"armada-live {name}: {counts['PASS']} passed, {counts['FAIL']} failed, {counts['COULD-NOT-RUN']} could not run (never a pass){'; ' + skips if skips else ''}; HOME {home_said(run, home_ok)}; spent in {total['input_tokens']} + cache {total['cache_read_input_tokens'] + total['cache_creation_input_tokens']}, out {total['output_tokens']} tokens")
     return 0 if counts["FAIL"] == 0 and counts["COULD-NOT-RUN"] == 0 and home_ok else 1
+
+
+def home_said(run, ok):
+    """The run's last line's word for HOME."""
+    if ok:
+        return "as found but for its sessions"
+    left = getattr(run, "home_left", 0)
+    if left and not getattr(run, "home_else", False):
+        return f"as found but for its sessions once {'1 copy' if left == 1 else f'{left} copies'} its stopped harnesses left {'was' if left == 1 else 'were'} moved out (a FAIL)"
+    return "CHANGED"
 
 
 def say_home(run, partly=False):
@@ -1677,7 +2224,37 @@ def say_home(run, partly=False):
     say(f"the account's HOME: {len(records)} records of the sessions it ran, {len(folders)} in its cases' folders; the harnesses' own state: {', '.join(own) or 'nothing'} ({run.dir / 'home-changes.txt'}{kept})")
     if judged["else"]:
         say(f"FAIL home: the run changed what isn't a harness's record of a session it ran: {', '.join(judged['else'])[:800]}")
-    return not judged["else"]
+    run.home_else = bool(judged["else"])
+    # (A harness's own file written by a copy and a rename, whose copy is still there once
+    # its run is over: the harness ended between the two, and the copy stays in the
+    # person's HOME for good. Claude Code stopped by the daemon as it saved
+    # `~/.claude.json` left a `.claude.json.tmp.*` of 300 KB about one stop in ten, 44 of
+    # them in a day, 2026-12-08. Moved into the run's records: HOME as found again, and
+    # the run says it. Not while its daemon is kept: a copy may be on its way to its name.
+    # Only a copy this run made, by its trace and its time: one already there is the
+    # account's, said in a line and left where it is, never a fault of this run's.)
+    try:
+        started = float((run.dir / "started").read_text())
+    except (OSError, ValueError):
+        started = 0.0
+    def made_here(p):
+        try:
+            return os.lstat(HOME / p).st_mtime >= started
+        except OSError:
+            return False
+    left = [] if partly else sorted(p for p in own if re.search(r"\.tmp[.\d]", p) and made_here(p))
+    older = sorted(f.name for f in HOME.glob(".claude.json.tmp.*") if f.name not in left)
+    if older and not partly:
+        say(f"(the account's HOME holds {len(older)} {'copy' if len(older) == 1 else 'copies'} of ~/.claude.json this run didn't make, the account's, left as {'it is' if len(older) == 1 else 'they are'}: {', '.join(older)[:300]})")
+    if left:
+        put = run.dir / "home-leftovers"
+        put.mkdir(exist_ok=True)
+        for p in left:
+            shutil.move(str(HOME / p), str(put / os.path.basename(p)))
+        copies = "1 copy" if len(left) == 1 else f"{len(left)} copies"
+        say(f"FAIL home: {copies} its harnesses made to save their own state and never renamed (each ended between the two: a stop as it saved), moved out of HOME into {put}: {', '.join(left)[:400]}")
+    run.home_left = len(left)
+    return not judged["else"] and not left
 
 
 def home_changes(since):

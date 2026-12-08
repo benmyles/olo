@@ -6232,5 +6232,23 @@
   "title": "Armada: an older host's Vault is its lead's",
   "caption": "Connected to a host that runs an older Armada, the Vault tab says the Vault there is its lead's, and offers to set the host up again to update it.",
   "image": "2026-12-08/075951-armada-an-older-host-s-vault-is-its-lead-s.png"
+ },
+ {
+  "time": "2026-12-08T11:51:53",
+  "title": "Armada: messages reach Claude Code by its own roads",
+  "caption": "A message sent to a Claude Code agent is no longer typed into its terminal: it is handed over at its next tool's end, at its turn's end, or by waking it at its prompt, each under its sender's line. At its turn's end (here) Claude Code shows 'Stop hook says:', the line ('a person, sent from the oa command') and the message, and the agent does what it asks; nothing is typed into its field. ARMADA-HOST-1 D, on HOST-4's app.",
+  "image": "2026-12-08/115153-armada-messages-reach-claude-code-by-its-own-roa.png"
+ },
+ {
+  "time": "2026-12-08T11:51:53",
+  "title": "Armada: Stop says what it did",
+  "caption": "Stop's words in the status line are the daemon's own answer: 'pic-te stopped.' here, and 'b-1 stopped, after its restart finished.' where it waited for a restart under way (one run of an agent at a time). A host from before that answers with its agents instead, and the app then says 'Agent stopped.' A Claude Code agent is sent its own SIGTERM first, so it saves its session before it ends. Item 26.",
+  "image": "2026-12-08/115153-armada-stop-says-what-it-did.png"
+ },
+ {
+  "time": "2026-12-08T11:51:54",
+  "title": "Armada: Keep It Going's default words name no one",
+  "caption": "Under Keep It Going's words, the hint says the default words come under a line that names no one, as they now do (a person's own words come 'in NAME's words'). It quoted '[Keep It Going]', a line no longer given. In all 13 catalogs. ARMADA-HOST-1 D.",
+  "image": "2026-12-08/115154-armada-keep-it-going-s-default-words-name-no-one.png"
  }
 ]

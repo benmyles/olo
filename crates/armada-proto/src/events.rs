@@ -88,13 +88,23 @@ pub const KEEP_GOING_SAID_BEFORE: &str = "Please keep going — continue working
 /// Before Keep It Going's nudge: "[Keep It Going, in ben's words]", "[Keep It Going]".
 pub const OPENS_KEEP_GOING: &str = "[Keep It Going";
 
+/// Before the daemon's own words to a model: its session's words ("[Olo Agent Armada] You
+/// are the agent …"), the fixed line, a long message's file ("[Olo Agent Armada: this
+/// message is …").
+pub const OPENS_ARMADA: &str = "[Olo Agent Armada";
+/// Before what a person typed in an agent's terminal, as its prompt hook tells it: "[Typed
+/// in your terminal by ben, through Olo Agent Armada]".
+pub const OPENS_TYPED: &str = "[Typed in your terminal";
+/// Before what a wake gives a model at its prompt: "[Messages for you, through Olo Agent
+/// Armada]" (Claude Code's `rewakeMessage`).
+pub const OPENS_WAKE: &str = "[Messages for you";
+
 /// How every line the daemon writes before what it gives an agent begins. A line that
 /// begins with one of them (after white space) is the daemon's, wherever it stands, and
 /// nothing else begins a line that way: each line of a body that does is quoted
 /// ([`quote_daemon_lines`]). Each place that writes such a line takes its opening from
-/// here. (To come: the line ARMADA-HOST-1 C puts before what a person types in an agent's
-/// terminal, in its words when C is in.)
-pub const DAEMON_LINE_OPENINGS: &[&str] = &[OPENS_PERSON, OPENS_PEER, OPENS_RELAYED, OPENS_COMPACTION, OPENS_REMINDER, OPENS_KEEP_GOING];
+/// here.
+pub const DAEMON_LINE_OPENINGS: &[&str] = &[OPENS_PERSON, OPENS_PEER, OPENS_RELAYED, OPENS_COMPACTION, OPENS_REMINDER, OPENS_KEEP_GOING, OPENS_ARMADA, OPENS_TYPED, OPENS_WAKE];
 
 /// What can end a line in what an agent is given, as a terminal or a reader takes it.
 fn ends_line(c: char) -> bool {
@@ -170,6 +180,8 @@ pub fn said_in_line(value: &str, most: usize) -> Option<String> {
 }
 
 /// Item stored in an agent's durable inbox; `pinned` items auto-re-inject after compaction.
+/// The inbox is one queue: every road a message can take to its agent takes from its head,
+/// all that is kept, in the order sent (ARMADA-HOST-1 D).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InboxItem {
     pub id: String,
@@ -190,6 +202,140 @@ pub struct InboxItem {
     /// A reminder's: when its words were last changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edited_at: Option<i64>,
+    /// What it is: a message, a reminder, Keep It Going's nudge.
+    #[serde(default)]
+    pub kind: InboxKind,
+    /// The road it was given by, once given ([`DeliveryRoad`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<DeliveryRoad>,
+    /// A reminder given again (`InboxKind::Reminder`): the reminder it is (a kept,
+    /// pinned item's id), whose `last_given_at` is set when it is given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reminder_of: Option<String>,
+    /// A reminder given again: after a compaction (else now, by Give Now).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub after_compaction: bool,
+    /// Keep It Going's nudge (`InboxKind::KeepGoing`): whose words it is in, as recorded
+    /// (`AgentPolicy::keep_going_by`); none for the default's words, or words whose
+    /// sender wasn't recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words_by: Option<crate::SetBy>,
+}
+
+/// What an inbox entry is. Each kind is handed over with its own line first, saying whose
+/// it is and what it is, so a reminder is never its harness's own command (`/clear`): only
+/// a person's message of one line beginning `/` is given as one, typed as it is (the lead's
+/// ruling C on ARMADA-HOST-4 B). Every kind takes its place in the one queue, in the order
+/// put in, and goes by the same roads.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InboxKind {
+    /// A message sent by a person or an agent (`oa send`, `oa tell`, the bar).
+    #[default]
+    Message,
+    /// A reminder: a standing instruction set by those who direct the agent.
+    Reminder,
+    /// Keep It Going's nudge to go on.
+    KeepGoing,
+    /// A kind this build doesn't know, from a newer daemon.
+    #[serde(other)]
+    Unknown,
+}
+
+/// The road a message took to its agent (ARMADA-HOST-1 D): each a harness's own, but
+/// `typed`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeliveryRoad {
+    /// At a tool's end in a turn under way: Claude Code's `PostToolUse` hook's context.
+    ToolEnd,
+    /// At its turn's end, which then goes on with it: Claude Code's `Stop` hook's context.
+    TurnEnd,
+    /// Idle at its prompt, woken with it: Claude Code's waiting hook (`asyncRewake`).
+    IdleWake,
+    /// Typed into its terminal's empty field (Claude Code: a fixed line whose prompt hook
+    /// gives the message as its context; any other harness: the message itself).
+    Typed,
+    /// A road this build doesn't know, from a newer daemon.
+    #[serde(other)]
+    Unknown,
+}
+
+impl DeliveryRoad {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DeliveryRoad::ToolEnd => "tool_end",
+            DeliveryRoad::TurnEnd => "turn_end",
+            DeliveryRoad::IdleWake => "idle_wake",
+            DeliveryRoad::Typed => "typed",
+            DeliveryRoad::Unknown => "unknown",
+        }
+    }
+
+    /// The road in a person's words, after "given,": "at a tool's end", "waking it at its
+    /// prompt" (the receipt `oa send` prints, the `message_given` event's summary).
+    pub fn said(self) -> &'static str {
+        match self {
+            DeliveryRoad::ToolEnd => "at a tool's end",
+            DeliveryRoad::TurnEnd => "at its turn's end",
+            DeliveryRoad::IdleWake => "waking it at its prompt",
+            DeliveryRoad::Typed => "typed at its prompt",
+            DeliveryRoad::Unknown => "by a road this build doesn't know",
+        }
+    }
+}
+
+/// Why a message is kept rather than given now (`stored_in_inbox`): what it waits for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeptBecause {
+    /// Its harness's own prompt isn't on its screen yet (starting, a menu, a frame half
+    /// drawn).
+    NoPrompt,
+    /// A dialog that is a person's to answer stands on its terminal.
+    PersonsDialog,
+    /// A person's words are in its input field: nothing is typed over them.
+    PersonsDraft,
+    /// A person typed in its terminal in the last two seconds.
+    PersonTyping,
+    /// A message typed into its field wasn't taken: its field was cleared, as found.
+    NotTaken,
+    /// Its harness's prompt hook said nothing of the fixed line typed for it: no second
+    /// is typed till a hook of its answers again.
+    HookSilent,
+    /// Messages sent before it are still kept: it waits behind them.
+    BehindKept,
+    /// It isn't running: given when it next starts.
+    NotRunning,
+    /// The first entry kept for it is too long for its harness's hooks to carry, and its
+    /// whole text couldn't be put in its own folder for it to read: it, and what was sent
+    /// after it, wait until it can (a `daemon_notice` says why, once a run).
+    TextNotKept,
+    /// The first entry kept for it is of a kind this build doesn't know (put there by a
+    /// newer daemon): it, and what was sent after it, wait for a daemon that knows it.
+    UnknownKind,
+    /// A reason this build doesn't know, from a newer daemon.
+    #[serde(other)]
+    Unknown,
+}
+
+impl KeptBecause {
+    /// In words, for a sender and a person: "a person's words are in its input field".
+    pub fn said(self) -> &'static str {
+        match self {
+            KeptBecause::NoPrompt => "its harness's prompt isn't on its screen yet",
+            KeptBecause::PersonsDialog => "a dialog that is a person's to answer stands on its terminal",
+            KeptBecause::PersonsDraft => "a person's words are in its input field; nothing is typed over them",
+            KeptBecause::PersonTyping => "a person is typing in its terminal",
+            KeptBecause::NotTaken => "what was typed into its field wasn't taken; its field was left as found",
+            KeptBecause::HookSilent => "its harness's prompt hook didn't answer",
+            KeptBecause::BehindKept => "messages sent before it are still kept",
+            KeptBecause::NotRunning => "it isn't running",
+            KeptBecause::TextNotKept => "the first message kept for it couldn't have its whole text put in its folder; it and those after it wait until it can",
+            KeptBecause::UnknownKind => "the first entry kept for it is of a kind this build doesn't know; it and those after it wait",
+            KeptBecause::Unknown => "kept",
+        }
+    }
 }
 
 /// Per-agent delivery status returned by `oa send` / `oa tell`.
@@ -206,7 +352,12 @@ pub enum DeliveryStatus {
     Failed { reason: String },
 }
 
-/// Structured receipt for one recipient of a single or tagged group send.
+/// Structured receipt for one recipient of a single or tagged group send. What it says
+/// is true when said: `delivered` is given now, by the road `via` names; `queued_for_step`
+/// is kept for the next tool's end or turn's end of a turn under way, by its harness's own
+/// hooks; `stored_in_inbox` is kept, `kept_because` saying why, and given in the order
+/// sent once that has passed (never to be sent again: it will arrive). `not_submitted`
+/// is never said by a daemon of D or later.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SendReceipt {
     pub handle: String,
@@ -216,6 +367,19 @@ pub struct SendReceipt {
     /// one line beginning with "/" ([`is_own_command`]). An older daemon says nothing.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub as_command: bool,
+    /// The road it was given by, where `delivered`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<DeliveryRoad>,
+    /// Why it is kept, where `stored_in_inbox`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_because: Option<KeptBecause>,
+}
+
+impl SendReceipt {
+    /// A receipt of `status`, not a command, with no road and no reason.
+    pub fn new(handle: impl Into<String>, status: DeliveryStatus, msg_id: impl Into<String>) -> Self {
+        SendReceipt { handle: handle.into(), status, msg_id: msg_id.into(), as_command: false, via: None, kept_because: None }
+    }
 }
 
 /// Discriminator for entries in the durable ordered event log.
@@ -249,6 +413,9 @@ pub enum EventKind {
     DaemonNotice,
     /// An agent sent the people of its tree a file (`oa file send`).
     FileSent,
+    /// A kept message given to its agent: by which road, and its first words (one quiet
+    /// line where a person looking at that agent sees its notices; nothing in its terminal).
+    MessageGiven,
     /// A kind this build doesn't know, from a newer daemon: read as this, never raised
     /// (2026-12-07: without it, one new kind made an older app's whole watch fail).
     #[serde(other)]

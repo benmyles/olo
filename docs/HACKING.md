@@ -37939,9 +37939,11 @@ Armada reads an agent's state from what its harness says of itself
 first, and from its screen where it says nothing:
 
 - **Claude Code's hooks, given per start** (`crates/armada-core/src/hooks.rs`).
-  The daemon gives each Claude Code it starts five hooks
+  The daemon gives each Claude Code it starts its hooks
   (`SessionStart`, `PermissionRequest`, `PreToolUse` of
-  `AskUserQuestion`, `UserPromptSubmit`, `Stop`) in the one
+  `AskUserQuestion`, `PostToolUse`, `UserPromptSubmit`, `Stop`, and
+  the waiting hook on `SessionStart` and `Stop`: "Messages by the
+  harness's own roads", below) in the one
   `--settings` it passes (`claude_flags_with_hooks`): the manifest's
   own JSON (Olo's agents pass `{"autoMemoryEnabled":false}`) with
   the hooks added after any of its own, never two flags; where the
@@ -37959,8 +37961,10 @@ first, and from its screen where it says nothing:
 - **A report is the agent's word, of itself alone.** It names no
   agent: the daemon takes it as the asker's (a person sending one is
   refused). What it may change is its own record's conversation
-  (begun) and transcript path, and the daemon's memory of its
-  requests; its words are cleaned to one line and capped
+  (begun: by a turn's hook, or a transcript on disk; never by
+  `SessionStart` alone, which comes before Claude Code writes one, so a
+  run stopped before its first turn starts afresh next time) and
+  transcript path, and the daemon's memory of its requests; its words are cleaned to one line and capped
   (`hooks::one_line`) before anything shows them; a report that
   changes nothing writes nothing and raises nothing.
 - **A box's words, from its hook where they agree.** The watch still
@@ -38106,11 +38110,17 @@ first, and from its screen where it says nothing:
   name, so no rule kept an agent's keys from either (2026-12-08, the
   builder's pictures at 1.5x and 2x).
 - **The daemon types on what it reads, never on what it doesn't.** A
-  message, a start's brief, Keep It Going and a pinned ruling are typed
+  start's brief, and a message, Keep It Going's nudge or a pinned
+  ruling where the typed road carries it (D, below), are typed
   into a harness the shared reader reads only by one rule
   (`daemon_may_type`, `armada-core`'s engine), asked of the screen just
-  read: it shows the harness's own prompt (`at_prompt`; D asks the field
-  empty there instead), no person's dialog stands on it, and the record
+  read: it shows the harness's own prompt with its field empty as it
+  is drawn (`field_empty_drawn`: Claude Code's hint is faint, and some
+  of its hints, `Try "fix lint errors"`, read as a draft by their
+  words; Codex's field ends at its status line or, from 0.174, at the
+  rule under it, `codex_field_ends`: read to the status line, 0.174's
+  empty field held a rule and its model's line, a draft, and nothing
+  was typed into it), no person's dialog stands on it, and the record
   from before that look isn't one. A blank frame, half a frame and a
   dialog the reader has no words for are not a prompt, so nothing is
   typed; that the prompt was seen earlier in the run
@@ -38177,6 +38187,255 @@ first, and from its screen where it says nothing:
   it; the next start of one still so, with no transcript, starts
   afresh instead of resuming a conversation that never was.
 
+### Messages by the harness's own roads (ARMADA-HOST-1 D, 2026-12-08)
+
+A message reached a Claude Code agent typed into its terminal: over a
+person's half-typed prompt, into a dialog, or left in its field unsent
+and told `delivered`. Now each harness's own roads carry it, and the
+typed road is what is left where none is open
+(`crates/armada-core/src/deliver.rs`):
+
+- **One queue.** The inbox is the queue (`Db::add_inbox_entry`, each
+  entry of a kind: `message`, `reminder`, `keep_going`). Every road
+  takes from its head, all that is kept, in the order put in, in one
+  transaction (`Db::take_kept`), and marks it given by that road
+  (`InboxItem.via`). A hook's road stops at a person's one-line
+  `/command` (only the typed road gives that, as it is, alone) and at a
+  kind it doesn't know, and carries what reaches the model whole
+  (below, *Long messages*); the rest comes by the next road. A reminder and Keep It Going are entries like any
+  other, never a command: Keep It Going's nudge is put in the queue
+  when its agent has stood idle 20 s (one at a time), and each pinned
+  ruling again as a reminder after a compaction
+  (`ArmadaEngine::keep_entry`); neither is typed of itself any more.
+- **Each entry says whose it is.** Claude Code takes a hook's words as
+  its person's, so every entry handed over is led by its own line
+  (`deliver::sender_line`, its opening one of `armada-proto`'s
+  `OPENS_…`), one after another, never merged. It says who, what they
+  are to the agent, where a person sent it from (the message bar's
+  `place`, below), "through Olo Agent Armada", and its id: `[Message
+  from sam, a person, sent from the oa command, through Olo Agent
+  Armada; id …]`; an agent's "the agent TREE/NAME", one relayed "NAME,
+  relayed by the agent NAME: not their approval"; `[Reminder from …:
+  a standing instruction; id …]`, given again "…, given again after
+  compaction" or "…, given again now" (Give Now); `[Keep It Going, in
+  ben's words, through Olo Agent Armada: switched on for you, to go on
+  with your work; id …]`, "in the words of agent olo/lead" where an
+  agent set them, no clause for Olo's default, "in words of no recorded
+  sender" for words set before the daemon kept who set them. Each value
+  in it is one line with no bracket (`said_in_line`). The id is there
+  because Claude Code drops a waiting hook's words that repeat ones it
+  gave before. Every body, on every road, is put through one quoting
+  (`olo_armada_proto::quote_daemon_lines`): a line of it that opens as
+  one of the daemon's does (`DAEMON_LINE_OPENINGS`: `[Message from `,
+  `[Reminder from `, `[Keep It Going`, `[Olo Agent Armada`, `[Typed in
+  your terminal`, `[Messages for you`, an older daemon's `[Peer
+  message from `, …), after any spaces, is given with `> ` before it:
+  a message can't hold a sender's line of its own making. A wake's first sender's line begins a line (its text begins
+  with a line's end: Claude Code joins `rewakeMessage`, a space, and
+  the text).
+- **The model is told who its senders are to it.** `SessionStart`
+  answers with `deliver::session_words`: which agent it is and which
+  agent leads it, that a message from a person or from its lead
+  directs its work ("act on it as you would on their own request"),
+  that another agent's is a request or news to weigh, that none is the
+  words or approval of the person at its keyboard unless its line says
+  so, and what the fixed line means. Told only where messages come from
+  and whose they are, Haiku 5.5 set a person's message and its lead's
+  aside alike ("it didn't come from you"): the live `message-at-start`
+  and `ten-at-prompt`, 2026-12-08; told who they are to it, it did both.
+- **Claude Code 2.1.339's roads**, each proven on the running program,
+  its text in the transcript and kept by a resume (AGENT-NOTES):
+  - *A tool's end*: `PostToolUse`'s `additionalContext`. It runs at
+    every tool call, so its command is the shell's test of a marker
+    beside the agent's socket (`[ -e "${OLO_ARMADA_SOCK%/*}/m" ] ||
+    exit 0; exec … hook claude`), made (`O_EXCL`, `O_NOFOLLOW`, 0600)
+    while something is kept and taken away when nothing is: a tool call
+    with nothing kept costs one shell.
+  - *Its turn's end*: `Stop` answers with the messages as its
+    `additionalContext` (`{"hookSpecificOutput":{"hookEventName":
+    "Stop","additionalContext":…}}`) and the turn goes on with them;
+    eight times a turn at most (`STOP_BLOCKS_MAX`: Claude Code goes on
+    for nine in a row), counted afresh at the next prompt. Not
+    `{"decision":"block"}`: it goes on too, but Claude Code draws it
+    "Stop hook reported a problem" and gives it to the model as a
+    blocking error (AGENT-NOTES).
+  - *At rest at its prompt*: the waiting hook, `oa hook claude-wait`
+    (`asyncRewake`, a day's timeout, on `SessionStart` and `Stop`).
+    The daemon holds it on its connection's own thread
+    (`Request::AgentHookWait`, `ArmadaEngine::hook_wait`) until the run
+    is at rest (its session begun, or a stop let go) and something is
+    kept, then answers with it: the waiter writes it to stderr and
+    exits 2, which wakes the model with it. One waits for a run at a
+    time (a newer one ends the older); a prompt (a person's turn
+    begun), and the run's end (`Endpoint::close`), end it with nothing,
+    exit 0, which Claude Code shows nowhere. A daemon that goes while
+    it waits (an update) is asked again on the same socket, every 2 s
+    for 10 min; it ends the moment the Claude Code that ran it has
+    gone. At rest it costs nothing: it waits in `poll` on its socket
+    and a pidfd of its parent, no timer (a kernel before 5.3, with no
+    pidfds, looks for its parent every 30 s).
+- **Long messages.** Claude Code caps a hook's `additionalContext` at
+  10,000 UTF-16 units and puts the rest in a file the model sees only
+  as a path (AGENT-NOTES). A hook's road takes, in order, what fits
+  in 10,000 counted as it counts (`deliver::units`,
+  `HOOK_CONTEXT_MAX`), each entry's line and the blank line between
+  them included; the wake 40,000 (`WAKE_MAX`, none met there); the
+  plain typed road 32 KiB. An entry longer than its road carries by
+  itself has its whole text (its line and its body) written in its
+  agent's own folder, `STATE/agents/ID/files/.olo-message-MSGID.txt`
+  (0600, written whole then renamed in, kept where it is already;
+  `files::write_message`), as the message is kept (`keep_long_text`, on
+  the sender's thread: written by a hook, its `fsync` took 2.4 s under
+  the host's builds, past the hook's 1.5 s, and the message came by the
+  next road), and is handed as its sender's line and "[Olo
+  Agent Armada: this message is N characters long, more than this road
+  gives whole. Its whole text is in PATH: read all of it before acting
+  on any of it.]". Its Read of that one file is allowed by the daemon
+  (`PermissionRequest`, the path exactly that of an entry of its own
+  in the queue), a notice saying so; no other file. It goes with the
+  agent's folder: the agent's prune, or its tree's `retention_days`.
+  Where it can't be written, it and what is behind it wait, and
+  nothing is typed for them: the typed road types its fixed line only
+  where its prompt hook would hand something (`stuck_head`, the same
+  rule asked of the queue's head). Typed for a head no road can carry,
+  the fixed line came again every 2 s, a paid turn each, without end.
+  Its receipt says `text_not_kept` (an entry of a kind this build
+  doesn't know, from a newer daemon: `unknown_kind`), and a
+  `daemon_notice` says once a run which message is kept and why.
+- **Given is when its words were written.** A hook's answer is given
+  only once its connection has written it (`serve_rpc` calls
+  `ArmadaEngine::request_answered`): unwritten (the hook gone past its
+  time), all of it is put back in its place (`Db::put_back`), and
+  where that was a Stop's, its turn ended all the same: its run is at
+  rest and its waiter is offered it then (left held, it waited on the
+  typed road's watch, 6 s, live). Given,
+  it is told once: `message_given` (below). Taken and not yet known
+  given, an entry is marked so on disk (`inbox.handing`): a daemon
+  that ends between the two leaves it marked, and the next puts it
+  back in its place at its start (`Db::put_back_unconfirmed`, from
+  `reconcile_after_adopt`). A hook's answer written in the moment it
+  ended comes a second time, under the same id.
+- **The typed road**, where no road of its harness's is open (Codex,
+  Antigravity and Pi until C2, a Claude Code with `--bare` or a settings
+  file, a Claude Code with hooks standing at its prompt with no waiting
+  hook for 2 s, a person's command). Only into a field empty as it is
+  drawn: Claude Code draws its own hint faint, so the reader is given
+  the screen's rows with faint cells left out as well
+  (`active_bottom_text_unfaint`, `field_empty_drawn`): a person's words
+  are theirs whatever they say. Never within 2 s of a person's key
+  (`PtyInput.typed`), never on a box, never into a dialog. For Claude
+  Code with hooks it types a fixed line (`deliver::FIXED_LINE`), never
+  the message: its `UserPromptSubmit` hook gives the messages with it.
+  Taken is the harness's word (that hook; for the message itself, its
+  field empty again or its turn begun) within 3 s, the field read by its
+  own rows alone, never the history above it, where a harness echoes
+  what it took (main's send read the screen's last four rows, found a
+  short message's echo over an empty prompt, and said it wasn't sent:
+  sent again, it came twice); not taken, Claude
+  Code's field is emptied by its own key (Ctrl-U) only where it holds
+  exactly the one line typed, and what was given is kept again. A fixed
+  line whose hook said nothing is typed no more this run until a hook
+  of its answers again (`RunMarks::hook_silent`): no second prompt with
+  nothing behind it. A message kept behind a person's draft for a
+  minute is said once (`daemon_notice`); nothing is ever typed over it.
+- **A message to several agents** is put in each one's queue and given
+  or typed to each first (`deliver_begin`), and then the typed roads
+  are looked at together, within one 3 s (`deliver_finish`): eight
+  agents take as long as the slowest, where each was waited for in
+  turn on the request's thread.
+- **The receipt says what happened, and by which road** (`SendReceipt`:
+  `via` `tool_end` | `turn_end` | `idle_wake` | `typed`, and
+  `kept_because` while kept: `no_prompt`, `persons_dialog`,
+  `persons_draft`, `person_typing`, `not_taken`, `hook_silent`,
+  `behind_kept`, `not_running`, `text_not_kept`, `unknown_kind`).
+  `delivered` is given now (a waiting hook, or typed and taken);
+  `queued_for_step` kept for its next tool's end or its turn's end;
+  `stored_in_inbox` kept, and why.
+  `not_submitted` is never said of a message.
+- **One quiet line.** A message given is one event, `message_given`
+  (`via`, `msg_ids`, `kinds`, `from`, `first_words`; "b-1 was given a
+  message from sam, a person (and 2 more), at a tool's end: first
+  words"): where a person looking at that agent sees its notices.
+  Nothing is written in its terminal by a hook's road; the typed road
+  leaves what the harness draws of a prompt.
+- **`delivers_natively`** (`AgentView`): whether every moment has a
+  road of its harness's (today a Claude Code given the daemon's hooks).
+- **The account's MCP connectors, off unless a person switches them
+  on** (`AgentPolicy.account_mcp`, `oa agent assist … --account-mcp
+  on|off`). Off, Claude Code is started with `--strict-mcp-config`
+  (and `--mcp-config={"mcpServers":{}}` where its flags name none of
+  their own, kept where they do), `disableClaudeAiConnectors: true` in
+  its settings, and `ENABLE_CLAUDEAI_MCP_SERVERS=false` in its
+  environment (set after the manifest's, so its own flags and
+  environment can't bring them back). Its plugin's built-in tools
+  (easel) are not the account's connectors and stay. Codex 0.174 is
+  given `-c features.apps=false`, `-c features.plugins=false` and one
+  `-c mcp_servers={"NAME"={enabled=false},…}` naming each server of
+  its `config.toml` (read, never written), after its manifest's own
+  flags (`hooks::codex_mcp_off_flags`): `-c mcp_servers={}` merges into
+  the account's table rather than emptying it, and a name in the key
+  (`mcp_servers.NAME.enabled`) is split at every dot, so a dotted name
+  failed the start. Where Claude Code's settings can't be added to (a
+  settings file, `--bare`, two `--settings`, settings that aren't
+  JSON), its start's notice says once that "the account's connectors
+  are held off by --strict-mcp-config and its environment alone".
+  Antigravity 1.5.25 has no switch for one start (its `--settings`
+  refuses every MCP key as unknown) and gets the account's servers
+  whatever the switch says: its view says so (`account_mcp_always`),
+  `oa agent assist … --account-mcp` answers that it changes nothing
+  for it (the rest of what was asked is done), and its start's notice
+  names the servers its `~/.gemini/config/mcp_config.json` names (read,
+  never written). `oa list` marks each agent `[ACCOUNT MCP]` where the
+  switch is on, `[ACCOUNT MCP: ALWAYS]` where its harness has none. On is a person's
+  alone: an agent's `--account-mcp on`, its lead's included, is refused
+  in words, and a manifest an agent sends can't switch it on; off is
+  anyone's above the agent. A running agent takes it at its next start,
+  and a notice says so. A fork keeps its source's switch when a person
+  makes it; an agent's fork of one switched on starts with them off,
+  and `oa fork` answers so ("with the account's MCP connectors off").
+- **A tool's box over a blank look** stands for 2 s
+  (`BOX_KEPT_BLANK`): Claude Code drawing it again showed one blank
+  frame, which was told `agent_idle` and raised the same box again
+  under a new id (item 41). And a look that reads its prompt within 3 s
+  of a stop the daemon held is still its turn going on
+  (`STOP_HELD_FOR`).
+
+### One run of an agent at a time (item 26, 2026-12-08)
+
+A person's Stop came in while a rolling restart was between its stop
+and its start: the Stop found no run and said it stopped, the restart
+started one, and the person's Start then started a second, the first
+lost to the daemon (two `codex resume` runs of one conversation).
+
+- **The run hold** (`ArmadaEngine::hold_run`, `RunHeld`): whatever
+  starts or ends an agent's run holds its hold from looking at the run
+  to having put one in or taken it away, first come first served (a
+  queue of tickets under `runs_held`, `runs_freed` its condvar). Taken
+  on the request's thread by `AgentStart`, `AgentStop`, `TreeStart`,
+  `AgentUpsert` with `start_now`, and `TreeRestore`'s swap; and on the
+  `armada-rolling-restart` thread by a restart, a deferred one too
+  (the monitor hands it over and never takes the hold). It is taken
+  before any other of the engine's locks and none is held while it is
+  waited for.
+- **A Stop that waited says so**, in its answer's words: "`b-1`
+  stopped, after its restart finished" (`VerbResult.message`; the app
+  shows it as its toast, and its own "Agent stopped." where the host
+  gives no words: one from before answers with its agents,
+  `ActionSaid::Daemons { otherwise }`). It drops a deferred restart. A restart that
+  finds its agent stopped meanwhile starts nothing, and says so.
+- **A start of a running agent is refused**, `already_running`: "`b-1`
+  is running (pid N): stop it first to start it again" ("started again
+  by its restart a moment ago" where that is why). A tree's start
+  passes over it; an upsert's `start_now` says "saved, not started".
+  `PtyManager::spawn` refuses too, and ends the new run's whole process
+  group: a live run is never put out of the daemon's knowledge.
+- **A run is ended from the inside first** (`end_run`): Claude Code is
+  sent SIGTERM at its own pid (`harness::ends_itself_on_sigterm`,
+  found below the run by its program's name) and given 10 s to save
+  and exit; only then is the group signalled. A signal to the group
+  ended its sandbox under it mid-save, leaving a copy of
+  `~/.claude.json` about one stop in ten (AGENT-NOTES).
+
 ### Tested for real (`tools/dev/armada-live`, 2026-12-08)
 
 Ben, 2026-12-08: "make sure that all the work gets tested for real,
@@ -38210,7 +38469,14 @@ isn't done until it has run against the real one:
   passes (Claude Code's folder for the case's folder, what it keeps by
   the session's id); its own state written at every start
   (`~/.claude.json`, its sign-in refreshed in place) passes and is
-  named; anything else fails the run (`RUN/home-changes.txt`).
+  named; anything else fails the run (`RUN/home-changes.txt`). A copy
+  a harness made to save its own state and never renamed (it ended
+  between the two: Claude Code stopped as it saved `~/.claude.json`
+  left a `.claude.json.tmp.*` of 300 KB) fails the run too, and is
+  moved out of HOME into `RUN/home-leftovers/`: one of the run's own,
+  a write in its trace made since its start (`RUN/started`). Older
+  copies in the account's HOME are the account's: named in a line,
+  left where they are, never failed.
 - **Cheap**: the smallest model, a prompt of a line, a deadline on
   every wait; each case says what it spent, from the harness's record.
 - **Folders**: a case's are in `~/.cache/olo-armada-live/RUN/CASE/work`,
@@ -38734,10 +39000,12 @@ in it is a fixture, a demo or a painted stand-in):
   The bar has two jobs. **It tells the agent who sent it and from
   where**: the daemon writes the line from the connection's own identity
   and the place the app names (`Request::Send`'s `place`, kept in the
-  `Human` envelope): "[Message from ben, sent from Olo Agent Armada's
-  Agent tab]"; a pin's press says the Agent Pins tab, `oa` "the oa
-  command", an older app's message "Olo Agent Armada", and a tree's
-  pause, drain or resume notice says who asked for it. **It is the place
+  `Human` envelope): "[Message from ben, a person, sent from Olo Agent
+  Armada's Agent tab, through Olo Agent Armada; id …]" (the one line,
+  above); a pin's press says the Agent Pins tab, `oa` "the oa command",
+  an older app's message names no place (the line's "through Olo Agent
+  Armada" says it), and a tree's pause, drain or resume notice says who
+  asked for it. **It is the place
   to write that nothing arriving can disturb** ("when you get messages
   coming in they mess with what i have partially typed in the tui
   message area"): its text is the app's own, never changed or sent by
@@ -38767,8 +39035,9 @@ in it is a fixture, a demo or a painted stand-in):
   never the scrolled text's, so a line scrolled out is never seen in it.
   **The daemon's line can't be imitated**: only the daemon begins a line
   with one of `olo_armada_proto::DAEMON_LINE_OPENINGS` ("[Message from
-  ", "[Peer message from ", "[Relayed from person ", a reminder's, Keep
-  It Going's, an older daemon's compaction's); a line in any body that
+  ", a reminder's, Keep It Going's, the daemon's own words', and an
+  older daemon's: "[Peer message from ", "[Relayed from person ", its
+  compaction's); a line in any body that
   opens like one, a person's
   too, arrives quoted ("> [Message from …", `quote_daemon_lines`), and
   every value in the line is cleaned (`said_in_line`: no line end, no
@@ -38924,12 +39193,18 @@ in it is a fixture, a demo or a painted stand-in):
   HOST to change these here."
   - **Reminders**: words the daemon gives the agent again each time it
     compacts its context (`oa reminder`; a reminder is an inbox row
-    kept, `pinned`). All of them in one message, each under the
-    daemon's line of who set it ("[Reminder from ben, given again after
-    compaction]"), its words quoted where a line reads as the daemon's;
-    held while the agent stands on a box, and given once when the box
-    is answered, however often they were asked for meanwhile
-    (`hold_reminders`, `give_due_reminders`). A compaction is seen once,
+    kept, `pinned`, never handed over of itself unless set with Give
+    Now). Given again, each is an entry of the agent's queue like any
+    message (`keep_reminder_again`: its `reminder_of` and
+    `after_compaction`), taken in its place by the same roads, under its
+    line of who set it ("[Reminder from ben, a person, through Olo Agent
+    Armada: a standing instruction, given again after compaction; id
+    …]"), its words quoted where a line reads as the daemon's. Asked
+    for again before it is given (a second compaction, Give Now twice,
+    a box standing meanwhile), the copy waiting is the one given, once;
+    removed or unpinned, a copy not yet taken goes with it
+    (`unpin_inbox`). Given, its row says when (`last_given_at`, and
+    `RemindersChanged` to the app). A compaction is seen once,
     by the harness's own word where it gives one (Claude Code's
     `SessionStart` hook, `"source": "compact"`, manual or automatic),
     else by its line on the screen (Claude Code's "∷ Conversation
@@ -38964,13 +39239,16 @@ in it is a fixture, a demo or a painted stand-in):
     box and Agent ▸ Keep It Going turn on and off too, by the same
     request (`AgentSetAssist { keep_going }`, nothing else in it), so
     who may turn it on is the same, and each follows the others from
-    the agent the daemon then sends every app. The daemon types the
+    the agent the daemon then sends every app. The daemon gives the
     words under a line saying whose they are, as it recorded them from
     the connection that set them (`AgentPolicy::keep_going_by`,
-    whatever a manifest claims, kept while the words are unchanged):
-    "[Keep It Going, in ben's words]", "[Keep It Going, in the words of
-    agent olo/lead]", and "[Keep It Going]" for the default's
-    (`keep_going_said`). An agent's are never given as a person's. The
+    whatever a manifest claims, kept while the words are unchanged).
+    The nudge is an entry of the agent's queue (`deliver`'s
+    `keep_going`, one at a time, its `words_by`), under the one line:
+    "[Keep It Going, in ben's words, through Olo Agent Armada: …]", "…,
+    in the words of agent olo/lead, …", and no clause for the default's.
+    An agent's are never given as a person's: the entry is that agent's
+    (`Peer`), and only a person's words are a person's. The
     default is Olo's one, Rex's ("If you have any remaining work please
     continue, otherwise stand by for further instructions.":
     `KEEP_GOING_DEFAULT`, the same words as `olo_protocol`'s

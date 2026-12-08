@@ -12848,8 +12848,8 @@ Il giorno prima, alle 9:00
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 Percentuale di riscontri di oggi, posti occupati nel pool e build e riscontri delle ultime ore.
 
-The default words, given under “[Keep It Going]”.
-Le parole predefinite, date sotto «[Keep It Going]».
+The default words, under a line that names no one.
+Le parole predefinite, sotto una riga che non nomina nessuno.
 
 The device couldn't be disconnected.
 Non è stato possibile disconnettere il dispositivo.

@@ -1,0 +1,912 @@
+//! A message reaches its agent by its harness's own roads (ARMADA-HOST-1 D).
+//!
+//! The inbox is one queue ([`Db::take_kept`]): every road takes from its head, all that is
+//! kept, in the order sent, and marks it given as it hands it over. Each entry is handed
+//! over with its sender's line first, one after another ([`handed_over`]): Claude Code
+//! takes a hook's words as the person's, and the line is what says whose they are.
+//!
+//! Claude Code 2.1.339, started with the daemon's hooks, has a road for each moment, none
+//! of which touches its input field, each proven on the running program with its text in
+//! the transcript and kept by a resume (`docs/AGENT-NOTES.md`):
+//!
+//! - **a tool's end**, in a turn under way: its `PostToolUse` hook's `additionalContext`.
+//!   That hook runs at every tool call, so its command is the shell's own test of a marker
+//!   ([`MARKER`]) beside the agent's socket, there only while something is kept for it: a
+//!   tool call with nothing kept costs one shell and nothing more ([`post_tool_use_command`]);
+//! - **its turn's end**: the `Stop` hook answers with the messages as its
+//!   `additionalContext`, and the turn goes on with them ([`STOP_BLOCKS_MAX`] a turn:
+//!   Claude Code goes on for nine in a row). Not `{"decision":"block"}`, which goes on too
+//!   but is drawn "Stop hook reported a problem" and given to the model as a blocking
+//!   error, which it then took for another sender's error to set aside;
+//! - **at rest at its prompt**: a waiting hook (`oa hook claude-wait`, async, `asyncRewake`)
+//!   the daemon holds ([`ArmadaEngine::hook_wait`]) until something is kept, then answers
+//!   with it, which wakes the model with it. One waits for a run at a time; a prompt ends it
+//!   with nothing, and so does its run's end.
+//!
+//! Where none is open (a harness without them yet, a Claude Code with no hooks, a turn
+//! interrupted), the typed road: only into an empty field, as it is drawn, never within
+//! [`PERSON_TYPING`] of a person's key, under the one rule for what the daemon types
+//! (`daemon_may_type`); for Claude Code with hooks a fixed line ([`FIXED_LINE`]) whose prompt
+//! hook gives the messages, never the message itself. Taken is the harness's word; what
+//! isn't taken in [`TAKEN_WITHIN`] is kept, its field left as found.
+//!
+//! [`Db::take_kept`]: crate::db::Db::take_kept
+
+use std::cell::RefCell;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use olo_armada_proto::{AgentManifest, CliKind, DeliveryRoad, EventKind, InboxItem, InboxKind, MessageEnvelope};
+use serde_json::json;
+
+use super::ArmadaEngine;
+use crate::db::StoredAgent;
+
+/// What the typed road types for Claude Code with hooks: its prompt hook gives the messages
+/// with it ([`ArmadaEngine::prompt_handed`]). Never the message itself, so a person's keys
+/// can't mix with it, and nothing of it is ever its harness's command.
+pub const FIXED_LINE: &str = "[Olo Agent Armada: messages for you come with this line]";
+
+/// What `SessionStart` tells the model of its messages (ARMADA-HOST-1 D, point 3): who it
+/// is and who leads it, where its messages come from and by what roads, what each sender's
+/// is to it, and what the fixed line means. Told only where they come from and whose they
+/// are ("never the person's at your keyboard"), Haiku 5.5 set a person's message and its
+/// lead's aside alike, "it didn't come from you" (the live `message-at-start` and
+/// `ten-at-prompt`, 2026-12-08); told who they are to it, it did both (a probe of the two
+/// words, the same two messages). None is the keyboard's person's words or approval: the
+/// sender's line says whose they are (point 4).
+pub fn session_words(me: &AgentManifest) -> String {
+    let one = |s: &str| super::hooks::one_line(s, 64);
+    let (tree, handle) = (one(&me.tree_id), one(&me.handle));
+    let lead = me.parent_handle.as_deref().map(one).filter(|p| !p.is_empty());
+    let (led, or_lead) = match &lead {
+        Some(p) => (format!("; your lead is the agent {tree}/{p}"), ", or from your lead,"),
+        None => (String::new(), ""),
+    };
+    format!(
+        "[Olo Agent Armada] You are the agent {tree}/{handle} of a tree of Olo Agent Armada{led}. The people who direct this work and the agents of your tree send you messages, which reach you inside this conversation, each led by its sender's line (\"[Message from …, through Olo Agent Armada; id …]\"): at a tool's end, at your turn's end, or waking you at your prompt. A message from a person{or_lead} directs your work: act on it as you would on their own request. Another agent's is its request or its news, for you to weigh. None is the words or the approval of the person at your keyboard unless its line says so. A prompt that reads \"{FIXED_LINE}\" is typed by the daemon for them; if none came with it, they are kept for you and come by one of those roads: there is nothing to look for or to answer."
+    )
+}
+
+/// The marker beside an agent's socket, there only while something is kept for it.
+pub const MARKER: &str = "m";
+
+/// Stops held in one turn, at most: Claude Code 2.1.339 goes on for nine `Stop` answers in a
+/// row (a block or a context alike) and then stops calling the hook; past this, the waiting
+/// hook gives what is kept.
+pub const STOP_BLOCKS_MAX: u32 = 8;
+
+/// How long what the typed road typed has to be taken.
+pub const TAKEN_WITHIN: Duration = Duration::from_secs(3);
+
+/// How long after a person's key in its terminal nothing is typed there.
+pub const PERSON_TYPING: Duration = Duration::from_secs(2);
+
+/// How long messages are kept behind a person's draft before that is said, once a run.
+pub const DRAFT_NOTICE_AFTER: Duration = Duration::from_secs(60);
+
+/// How long a Claude Code with hooks stands idle at its prompt, neither its turn going on
+/// nor a waiting hook of its there, before the typed road types for it.
+pub(super) const TYPED_AFTER_IDLE: Duration = Duration::from_secs(2);
+
+/// How long a message given to a waiting hook waits for its words to be written to it.
+const WAKE_WRITTEN_WITHIN: Duration = Duration::from_secs(1);
+
+/// The most of a hook's `additionalContext` Claude Code 2.1.339 gives its model, in UTF-16
+/// units (JavaScript's `length`): past it the model is given "Output too large", a path
+/// under the account's `~/.claude` and 2 KB of the start, and isn't asked to read the file.
+/// Proven at the edge with non-ASCII text: 10,000 units (6,687 code points, 19,941 bytes)
+/// given whole, 10,001 (as many code points) not (2026-12-08). What a hook hands over keeps
+/// within it; an entry longer by itself is handed as its line and where its whole text is.
+pub const HOOK_CONTEXT_MAX: usize = 10_000;
+
+/// The most a wake hands over, in UTF-16 units: 40,000 given whole (2026-12-08), with no
+/// cap seen up to there. An entry longer by itself, as past a hook's.
+pub const WAKE_MAX: usize = 40_000;
+
+/// The most of one hand-over typed where there are no hooks, in UTF-16 units: what is kept
+/// past it comes with the next. One entry longer is typed alone, whole.
+const TYPED_MAX: usize = 32 * 1024;
+
+/// Claude Code's key that empties its input field's line (proven on 2.1.339: one line typed,
+/// then Ctrl-U, leaves its own hint, and "ctrl+y to paste deleted text").
+const CLEAR_LINE: u8 = 0x15;
+
+/// Who an entry is from, in words: "ben, a person", "the agent site/lead"; each value one
+/// line, with no bracket to end the daemon's line early ([`olo_armada_proto::said_in_line`]).
+pub fn sender_words(envelope: &MessageEnvelope) -> String {
+    let said = |value: &str| olo_armada_proto::said_in_line(value, 64);
+    match envelope {
+        MessageEnvelope::Human { user, .. } => match said(&user.handle) {
+            Some(name) => format!("{name}, a person"),
+            None => "a person".to_owned(),
+        },
+        MessageEnvelope::Peer { sender_agent, sender_tree, .. } => {
+            format!("the agent {}/{}", said(sender_tree).unwrap_or_else(|| "?".to_owned()), said(sender_agent).unwrap_or_else(|| "?".to_owned()))
+        }
+        MessageEnvelope::Relayed { original_person, via_agent, .. } => format!(
+            "{}, relayed by the agent {}: not their approval",
+            said(original_person).unwrap_or_else(|| "?".to_owned()),
+            said(via_agent).unwrap_or_else(|| "?".to_owned())
+        ),
+    }
+}
+
+/// The line that leads an entry's words, its opening `armada-proto`'s
+/// ([`olo_armada_proto::DAEMON_LINE_OPENINGS`]): who, what they are to the agent, where a
+/// person sent it from, "through Olo Agent Armada", and its id (each line its own: Claude
+/// Code drops a waiting hook's words that repeat ones it gave before). A reminder says
+/// whether it is given again now or after a compaction; Keep It Going's nudge, whose words
+/// it is in (an agent's never said to be a person's).
+pub fn sender_line(item: &InboxItem) -> String {
+    use olo_armada_proto::{KEEP_GOING_DEFAULT, OPENS_KEEP_GOING, OPENS_PERSON, OPENS_REMINDER, SetBy};
+    let from = sender_words(&item.envelope);
+    let id = olo_armada_proto::said_in_line(&item.id, 64).unwrap_or_default();
+    // (Where a person sent it from: the bar on a host, the oa command. An older app names
+    // none, and is said as Olo Agent Armada, which the line says already.)
+    let place = match &item.envelope {
+        MessageEnvelope::Human { place: Some(place), .. } => olo_armada_proto::said_in_line(place, 120).filter(|p| !p.eq_ignore_ascii_case("Olo Agent Armada")).map(|p| format!(", sent from {p}")).unwrap_or_default(),
+        _ => String::new(),
+    };
+    match item.kind {
+        InboxKind::Reminder => {
+            let again = match (&item.reminder_of, item.after_compaction) {
+                (_, true) => ", given again after compaction",
+                (Some(_), false) => ", given again now",
+                (None, false) => "",
+            };
+            format!("{OPENS_REMINDER}{from}{place}, through Olo Agent Armada: a standing instruction{again}; id {id}]")
+        }
+        InboxKind::KeepGoing => {
+            let whose = match &item.words_by {
+                Some(by @ SetBy::Person { .. }) => format!(", in {}'s words", by.said()),
+                Some(by @ SetBy::Agent { .. }) => format!(", in the words of {}", by.said()),
+                None if item.body == KEEP_GOING_DEFAULT => String::new(),
+                // (Set before the daemon kept who set them: said as nobody's.)
+                None => ", in words of no recorded sender".to_owned(),
+            };
+            format!("{OPENS_KEEP_GOING}{whose}, through Olo Agent Armada: switched on for you, to go on with your work; id {id}]")
+        }
+        InboxKind::Message | InboxKind::Unknown => format!("{OPENS_PERSON}{from}{place}, through Olo Agent Armada; id {id}]"),
+    }
+}
+
+/// One entry as it is handed over: its sender's line, then its words, any line of which
+/// that reads as the daemon's quoted.
+pub fn entry_text(item: &InboxItem) -> String {
+    format!("{}\n{}", sender_line(item), olo_armada_proto::quote_daemon_lines(&item.body))
+}
+
+/// Entries handed over together: each with its own line, one after another, never merged
+/// under one heading.
+pub fn handed_over(items: &[InboxItem]) -> String {
+    items.iter().map(entry_text).collect::<Vec<_>>().join("\n\n")
+}
+
+/// How long `text` is as Claude Code counts it (UTF-16 units: [`HOOK_CONTEXT_MAX`]).
+pub fn units(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+/// What a road that carries `max` hands over of `item`: its whole entry where that fits,
+/// else (with `file`, where its whole text is put) its sender's line and where to read it.
+pub fn handed_entry(item: &InboxItem, max: usize, file: Option<&std::path::Path>) -> String {
+    let whole = entry_text(item);
+    let long = units(&whole);
+    match file {
+        Some(file) if long > max => format!(
+            "{}\n[Olo Agent Armada: this message is {} characters long, more than this road gives whole. Its whole text is in {}: read all of it before acting on any of it.]",
+            sender_line(item),
+            thousands(long),
+            file.display()
+        ),
+        _ => whole,
+    }
+}
+
+/// `n` with a comma between each three figures: "12,274".
+fn thousands(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Whether `item` is given to a harness running `cli` as its own command (`/compact`),
+/// typed as it is with no line before it: a person's message of one line beginning "/"
+/// ([`olo_armada_proto::is_own_command`]), and only that. A reminder never (given now, a
+/// person's "/clear" set with Give Now cleared the conversation), nor Keep It Going, nor an
+/// agent's words; and a plain program is given words alone, told nothing of commands.
+pub fn given_as_command(item: &InboxItem, cli: olo_armada_proto::CliKind) -> bool {
+    item.kind == InboxKind::Message
+        && !item.pinned
+        && cli != olo_armada_proto::CliKind::Command
+        && matches!(item.envelope, MessageEnvelope::Human { .. })
+        && olo_armada_proto::is_own_command(&item.body)
+}
+
+/// Its first words, for a quiet line.
+fn first_words(item: &InboxItem) -> String {
+    super::hooks::one_line(&item.body, 80)
+}
+
+/// What the typed road typed and waits to see taken.
+#[derive(Clone, Debug)]
+pub struct Typed {
+    pub at: Instant,
+    /// What it gave (none for the fixed line: its prompt hook takes them).
+    pub ids: Vec<String>,
+    /// What it typed, as one line where it was one.
+    pub text: String,
+    /// The fixed line ([`FIXED_LINE`]).
+    pub fixed: bool,
+    /// Its prompt hook said the fixed line was taken.
+    pub taken: bool,
+}
+
+/// How a waiting hook is ended.
+pub enum WaitEnd {
+    /// With these words, for these entries; whether they were written to it is said back.
+    Give { text: String, ids: Vec<String>, written: mpsc::SyncSender<bool> },
+    /// With nothing: no longer wanted.
+    Nothing,
+}
+
+/// A run's waiting hook, held ([`ArmadaEngine::hook_wait`]).
+pub struct Waiter {
+    tx: mpsc::SyncSender<WaitEnd>,
+}
+
+impl Waiter {
+    /// Ended with nothing.
+    pub fn end(self) {
+        let _ = self.tx.try_send(WaitEnd::Nothing);
+    }
+}
+
+/// What a hook's answer on this thread hands over, for its connection to say whether it was
+/// written ([`ArmadaEngine::request_answered`]).
+struct Handing {
+    tree: String,
+    handle: String,
+    road: DeliveryRoad,
+    items: Vec<InboxItem>,
+    written: Option<mpsc::SyncSender<bool>>,
+}
+
+thread_local! {
+    static HANDING: RefCell<Vec<Handing>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The entries kept that a road gives at once, in order, as far as it carries (`max`, in
+/// UTF-16 units, counted on what it hands over: [`handed_entry`], `file_of` where each
+/// entry's whole text would be put); the rest wait for the next. Where `file_of` names
+/// none (the typed road), a first entry longer than `max` is given alone, whole. A command
+/// stops it: only the typed road gives one, alone.
+fn hook_may<'a>(total: &'a std::cell::Cell<usize>, max: usize, file_of: impl Fn(&InboxItem) -> Option<std::path::PathBuf> + 'a) -> impl Fn(&InboxItem) -> bool + 'a {
+    move |item: &InboxItem| {
+        if given_as_command(item, olo_armada_proto::CliKind::Claude) || item.kind == InboxKind::Unknown {
+            return false;
+        }
+        let file = file_of(item);
+        let size = units(&handed_entry(item, max, file.as_deref()));
+        let first = total.get() == 0;
+        if total.get() + size > max && !(first && file.is_none()) {
+            return false;
+        }
+        total.set(total.get() + size + 2);
+        true
+    }
+}
+
+/// The `PostToolUse` hook's command: the shell's own test of the marker beside the agent's
+/// socket, and `hook_cmd` only where it is there.
+pub fn post_tool_use_command(hook_cmd: &str) -> String {
+    format!("[ -e \"${{{}%/*}}/{MARKER}\" ] || exit 0; exec {hook_cmd}", olo_armada_proto::ENV_SOCK)
+}
+
+/// The waiting hook's command: the same program's `hook claude-wait`, where `hook_cmd` is
+/// its `hook claude` ([`super::hooks::hook_command`]).
+pub fn wait_command(hook_cmd: &str) -> String {
+    format!("exec {hook_cmd}-wait")
+}
+
+impl ArmadaEngine {
+    /// The marker beside `tree`/`handle`'s socket made or taken away, as its queue holds
+    /// something or nothing. Made without following a link, and taken away as a name.
+    pub(super) fn mark_kept(&self, tree: &str, handle: &str) {
+        let Some(ep) = self.endpoints.get(tree, handle) else { return };
+        let path = ep.dir.join(MARKER);
+        let kept = self.db.list_undelivered_inbox(tree, handle).is_ok_and(|kept| !kept.is_empty());
+        if kept {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            let _ = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).custom_flags(libc::O_NOFOLLOW).open(&path);
+        } else {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+
+    /// The account's own person, as the sender of what the daemon puts in a queue for them.
+    fn own_person(&self) -> MessageEnvelope {
+        use std::os::unix::fs::MetadataExt as _;
+        MessageEnvelope::Human {
+            user: olo_armada_proto::UserIdentity {
+                handle: self.user_name.clone(),
+                email: String::new(),
+                display_name: self.user_name.clone(),
+                auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: std::fs::metadata("/proc/self").map(|m| m.uid()).unwrap_or(0) },
+            },
+            place: None,
+        }
+    }
+
+    /// What the daemon puts in `tree`/`handle`'s queue of its own accord: an entry of
+    /// `kind` like any other, taken in its place by the same roads, from `envelope`, with
+    /// what it is (`of`). Where it can't be kept, none.
+    fn keep_entry(&self, tree: &str, handle: &str, body: &str, envelope: &MessageEnvelope, kind: InboxKind, of: &crate::db::EntryOf) -> Option<InboxItem> {
+        let item = self.db.add_entry_of(tree, handle, body, envelope, false, kind, None, of).ok()?;
+        self.keep_long_text(tree, handle, &item);
+        self.mark_kept(tree, handle);
+        Some(item)
+    }
+
+    /// `reminder` (a kept, pinned item of `tree`/`handle`'s) put in its queue again, from
+    /// whoever set it: "given again after compaction", or "given again now" (Give Now). One
+    /// already waiting there for it (or the reminder itself, set with Give Now and not yet
+    /// given) is the one given: asked twice before it is, it is given once. That entry.
+    pub(super) fn keep_reminder_again(&self, tree: &str, handle: &str, reminder: &InboxItem, after_compaction: bool) -> Option<InboxItem> {
+        let waiting = self.db.list_undelivered_inbox(tree, handle).unwrap_or_default();
+        if let Some(already) = waiting.into_iter().find(|i| i.id == reminder.id || (i.kind == InboxKind::Reminder && i.reminder_of.as_deref() == Some(reminder.id.as_str()))) {
+            return Some(already);
+        }
+        let of = crate::db::EntryOf { reminder_of: Some(reminder.id.clone()), after_compaction, ..Default::default() };
+        self.keep_entry(tree, handle, &reminder.body, &reminder.envelope, InboxKind::Reminder, &of)
+    }
+
+    /// Keep It Going's nudge put in `ag`'s queue, one at a time: its words (the default
+    /// where none are set), from whoever set them (`AgentPolicy::keep_going_by`): a person's
+    /// as theirs, an agent's as that agent's, never a person's. Words from no recorded
+    /// sender, and the default, are the account's own person's to send, and said as nobody's
+    /// (`sender_line`).
+    pub(super) fn keep_going(&self, ag: &StoredAgent) {
+        use olo_armada_proto::SetBy;
+        let (tree, handle) = (ag.manifest.tree_id.as_str(), ag.manifest.handle.as_str());
+        if self.db.list_undelivered_inbox(tree, handle).unwrap_or_default().iter().any(|i| i.kind == InboxKind::KeepGoing) {
+            return;
+        }
+        let policy = &ag.manifest.policy;
+        let words = policy.keep_going_message.as_deref().filter(|w| !w.trim().is_empty());
+        let words_by = words.and(policy.keep_going_by.clone());
+        let envelope = match &words_by {
+            Some(SetBy::Person { handle: person }) => {
+                let mut own = self.own_person();
+                if let MessageEnvelope::Human { user, .. } = &mut own {
+                    user.handle = person.clone();
+                    user.display_name = person.clone();
+                }
+                own
+            }
+            Some(SetBy::Agent { tree_id, handle: agent }) => MessageEnvelope::Peer { sender_agent: agent.clone(), sender_tree: tree_id.clone(), sender_session_id: String::new(), msg_id: String::new(), reply_to: None },
+            None => self.own_person(),
+        };
+        let of = crate::db::EntryOf { words_by, ..Default::default() };
+        let _ = self.keep_entry(tree, handle, words.unwrap_or(olo_armada_proto::KEEP_GOING_DEFAULT), &envelope, InboxKind::KeepGoing, &of);
+    }
+
+    /// `item`'s whole text put in its agent's folder now, where a hook's road can't carry it
+    /// whole ([`take_for`](Self::take_for)), on the thread that keeps it. Written by the
+    /// hook's road instead, its `fsync` was on Claude Code's way to its next step: on this
+    /// host one took 2.4 s under the builds' load, past the hook's 1.5 s, and the message
+    /// came by the next road (2026-12-08). Where it can't be written now, the road tries.
+    pub(super) fn keep_long_text(&self, tree: &str, handle: &str, item: &InboxItem) {
+        if units(&entry_text(item)) <= HOOK_CONTEXT_MAX {
+            return;
+        }
+        let Ok(agent_id) = self.db.get_agent(tree, handle).map(|a| a.agent_id) else { return };
+        if let Err(e) = super::files::write_message(self, &agent_id, &item.id, &entry_text(item)) {
+            tracing::warn!(agent = handle, error = %e, "a long message's text couldn't be put in its agent's folder yet: its road tries again");
+        }
+    }
+
+    /// Why the first entry kept for `stored` can be given by no road now, where it can't: a
+    /// kind this build doesn't know; or, for a run whose hooks carry its messages
+    /// (`hooked`), one too long for them whose whole text can't be put in its agent's folder,
+    /// tried again now. What was sent after it waits with it. Asked before anything is typed
+    /// for it: a fixed line typed where its prompt hook could hand nothing was answered
+    /// "nothing is kept", and typed again 2 s later, a paid turn each time (the lead's review
+    /// of D, 2026-12-08). Said once a run for each, in a `daemon_notice` naming it and why.
+    pub(super) fn stuck_head(&self, stored: &StoredAgent, hooked: bool) -> Option<olo_armada_proto::KeptBecause> {
+        use olo_armada_proto::KeptBecause;
+        let (tree, handle) = (stored.manifest.tree_id.as_str(), stored.manifest.handle.as_str());
+        let head = self.db.list_undelivered_inbox(tree, handle).ok()?.into_iter().next()?;
+        let (why, reason) = if head.kind == InboxKind::Unknown {
+            (KeptBecause::UnknownKind, "it is of a kind this build of the daemon doesn't know".to_owned())
+        } else if hooked && !given_as_command(&head, stored.manifest.cli) && units(&entry_text(&head)) > HOOK_CONTEXT_MAX {
+            match super::files::write_message(self, &stored.agent_id, &head.id, &entry_text(&head)) {
+                Ok(_) => return None,
+                Err(e) => (KeptBecause::TextNotKept, format!("its whole text, too long for its hooks to carry, couldn't be put in its folder: {e}")),
+            }
+        } else {
+            return None;
+        };
+        let key = (tree.to_owned(), handle.to_owned());
+        if self.with_run(&key, |m| m.stuck_told.replace(head.id.clone())).as_deref() != Some(head.id.as_str()) {
+            let kept = self.db.list_undelivered_inbox(tree, handle).map(|k| k.len()).unwrap_or(1);
+            let after = match kept {
+                0 | 1 => String::new(),
+                2 => " and the one sent after it".to_owned(),
+                n => format!(" and the {} sent after it", n - 1),
+            };
+            let _ = self.emit(
+                tree,
+                Some(&stored.agent_id),
+                Some(handle),
+                EventKind::DaemonNotice,
+                format!("{handle}: a message from {} is kept{after}, and nothing is typed for it: {reason}. It is given once a road can carry it. Its first words: {}", sender_words(&head.envelope), first_words(&head)),
+                json!({ "kept_because": why, "msg_id": head.id, "reason": reason, "messages_kept": kept }),
+                None,
+            );
+        }
+        Some(why)
+    }
+
+    /// What `road` gives `tree`/`handle` now, taken from its queue: on a hook's answer, for
+    /// its connection to say whether it was written.
+    fn hand(&self, tree: &str, handle: &str, road: DeliveryRoad) -> Option<String> {
+        let (items, text) = self.take_for(tree, handle, road);
+        self.mark_kept(tree, handle);
+        if items.is_empty() {
+            return None;
+        }
+        HANDING.with(|h| h.borrow_mut().push(Handing { tree: tree.to_owned(), handle: handle.to_owned(), road, items, written: None }));
+        Some(text)
+    }
+
+    /// What a hook's `road` (or a wake) gives `tree`/`handle` now, taken from its queue as
+    /// far as the road carries whole ([`HOOK_CONTEXT_MAX`], [`WAKE_MAX`]), and its words. An
+    /// entry longer than that by itself has its whole text put in its agent's own folder
+    /// first ([`super::files::write_message`]), and is handed as its line and where that is;
+    /// where it can't be put there, it and what is behind it wait.
+    fn take_for(&self, tree: &str, handle: &str, road: DeliveryRoad) -> (Vec<InboxItem>, String) {
+        let max = if road == DeliveryRoad::IdleWake { WAKE_MAX } else { HOOK_CONTEXT_MAX };
+        let Ok(agent_id) = self.db.get_agent(tree, handle).map(|a| a.agent_id) else { return (Vec::new(), String::new()) };
+        let file_of = |item: &InboxItem| super::files::message_path(self, &agent_id, &item.id);
+        let total = std::cell::Cell::new(0);
+        let mut items = self.db.take_kept(tree, handle, road, hook_may(&total, max, file_of)).unwrap_or_default();
+        if let Some(at) = items.iter().position(|item| units(&entry_text(item)) > max && super::files::write_message(self, &agent_id, &item.id, &entry_text(item)).inspect_err(|e| tracing::warn!(agent = handle, error = %e, "a long message's text couldn't be put in its agent's folder: it waits")).is_err()) {
+            let _ = self.db.put_back(&items.drain(at..).map(|i| i.id).collect::<Vec<_>>());
+        }
+        let text = items.iter().map(|item| handed_entry(item, max, file_of(item).as_deref())).collect::<Vec<_>>().join("\n\n");
+        (items, text)
+    }
+
+    /// Whether the answer to this thread's request was written to its connection: what its
+    /// hook handed over is given (and told), or put back where it was. (A hook past its time
+    /// has gone: its words were never read.) Asked by the connection after each answer.
+    pub fn request_answered(&self, written: bool) {
+        let handing = HANDING.with(|h| std::mem::take(&mut *h.borrow_mut()));
+        for Handing { tree, handle, road, items, written: tell } in handing {
+            if written {
+                self.given(&tree, &handle, road, &items);
+            } else {
+                // (Its hook gone before its answer: past its time, `HOOK_DEADLINE`.)
+                tracing::warn!(agent = %handle, road = road.as_str(), entries = items.len(), "a hook's answer wasn't read (its hook had gone): what it gave is kept again");
+                let _ = self.db.put_back(&items.iter().map(|i| i.id.clone()).collect::<Vec<_>>());
+                if road == DeliveryRoad::TurnEnd {
+                    // (Its turn ended all the same: at rest, as a stop that handed nothing
+                    // leaves it, and its waiter given it now. Left held, it waited on the
+                    // typed road's watch: 6 s, live, 2026-12-08.)
+                    self.with_run(&(tree.clone(), handle.clone()), |m| {
+                        m.stop_blocks = 0;
+                        m.blocked_stop_at = None;
+                        m.at_rest = true;
+                    });
+                    self.offer_waiter_then(&tree, &handle, false);
+                }
+                self.mark_kept(&tree, &handle);
+            }
+            if let Some(tell) = tell {
+                let _ = tell.try_send(written);
+            }
+        }
+    }
+
+    /// `items` given to `tree`/`handle` by `road`: one quiet line a person looking at it sees
+    /// where its notices are (who, the first words), nothing in its terminal.
+    pub(super) fn given(&self, tree: &str, handle: &str, road: DeliveryRoad, items: &[InboxItem]) {
+        let Some(first) = items.first() else { return };
+        let _ = self.db.confirm_given(&items.iter().map(|i| i.id.clone()).collect::<Vec<_>>());
+        // (A reminder given, set now or given again: when, on the reminder, which its
+        // Advanced window says.)
+        let reminders: Vec<String> = items.iter().filter(|i| i.kind == InboxKind::Reminder).filter_map(|i| i.reminder_of.clone().or_else(|| i.pinned.then(|| i.id.clone()))).collect();
+        if !reminders.is_empty() && self.db.mark_reminders_given(&reminders).is_ok() {
+            self.broadcast(olo_armada_proto::ServerPush::RemindersChanged { tree_id: tree.to_owned(), handle: handle.to_owned() });
+        }
+        let agent_id = self.db.get_agent(tree, handle).ok().map(|a| a.agent_id);
+        let from = if first.kind == InboxKind::KeepGoing { "Keep It Going".to_owned() } else { sender_words(&first.envelope) };
+        let what = match first.kind {
+            InboxKind::Reminder if first.after_compaction => "a reminder again after compaction",
+            InboxKind::Reminder if first.reminder_of.is_some() => "a reminder again",
+            InboxKind::Reminder => "a reminder",
+            InboxKind::KeepGoing => "Keep It Going's nudge",
+            InboxKind::Message | InboxKind::Unknown => "a message",
+        };
+        let more = if items.len() > 1 { format!(" (and {} more)", items.len() - 1) } else { String::new() };
+        let road_words = road.said();
+        let _ = self.emit(
+            tree,
+            agent_id.as_deref(),
+            Some(handle),
+            EventKind::MessageGiven,
+            format!("{handle} was given {what}{}{more}, {road_words}: {}", if first.kind == InboxKind::KeepGoing { String::new() } else { format!(" from {from}") }, first_words(first)),
+            json!({
+                "via": road.as_str(),
+                "msg_ids": items.iter().map(|i| i.id.clone()).collect::<Vec<_>>(),
+                "kinds": items.iter().map(|i| i.kind).collect::<Vec<_>>(),
+                "from": from,
+                "first_words": first_words(first),
+            }),
+            None,
+        );
+    }
+
+    /// Claude Code's `PostToolUse` hook: what is kept, at this tool's end.
+    pub(super) fn tool_end_handed(&self, me: &StoredAgent) -> Option<String> {
+        let text = self.hand(&me.manifest.tree_id, &me.manifest.handle, DeliveryRoad::ToolEnd)?;
+        Some(json!({ "hookSpecificOutput": { "hookEventName": "PostToolUse", "additionalContext": text } }).to_string())
+    }
+
+    /// Claude Code's `Stop` hook: what is kept, as its `additionalContext`, the turn going on
+    /// with it ([`STOP_BLOCKS_MAX`] a turn); else its run at rest, and its waiting hook offered
+    /// what came meanwhile.
+    pub(super) fn turn_end_handed(&self, me: &StoredAgent) -> Option<String> {
+        let key = (me.manifest.tree_id.clone(), me.manifest.handle.clone());
+        let blocks = self.with_run(&key, |m| m.stop_blocks);
+        if blocks < STOP_BLOCKS_MAX
+            && let Some(text) = self.hand(&key.0, &key.1, DeliveryRoad::TurnEnd)
+        {
+            self.with_run(&key, |m| {
+                m.stop_blocks += 1;
+                m.blocked_stop_at = Some(Instant::now());
+                m.at_rest = false;
+            });
+            return Some(json!({ "hookSpecificOutput": { "hookEventName": "Stop", "additionalContext": text } }).to_string());
+        }
+        self.with_run(&key, |m| {
+            m.stop_blocks = 0;
+            m.at_rest = true;
+        });
+        self.offer_waiter(&key.0, &key.1);
+        None
+    }
+
+    /// Claude Code's `UserPromptSubmit` hook, of its messages: a turn begins (its waiting
+    /// hook ended with nothing, its stops counted afresh); where the prompt is the fixed
+    /// line the typed road typed, what is kept, given with it.
+    pub(super) fn prompt_handed(&self, me: &StoredAgent, prompt: &str) -> Option<String> {
+        let key = (me.manifest.tree_id.clone(), me.manifest.handle.clone());
+        self.with_run(&key, |m| {
+            m.at_rest = false;
+            m.stop_blocks = 0;
+        });
+        if let Some(ep) = self.endpoints.get(&key.0, &key.1)
+            && let Some(waiter) = ep.waiter.lock().unwrap_or_else(|e| e.into_inner()).take()
+        {
+            waiter.end();
+        }
+        if prompt.trim() != FIXED_LINE {
+            return None;
+        }
+        self.with_run(&key, |m| {
+            if let Some(t) = m.typed.as_mut().filter(|t| t.fixed) {
+                t.taken = true;
+            }
+        });
+        Some(self.hand(&key.0, &key.1, DeliveryRoad::Typed).unwrap_or_else(|| {
+            if self.db.list_undelivered_inbox(&key.0, &key.1).is_ok_and(|kept| !kept.is_empty()) {
+                "[Olo Agent Armada: what is kept for you couldn't come with this line; it comes by another road, and there is nothing to look for.]".to_owned()
+            } else {
+                "[Olo Agent Armada: nothing is kept for you now; what this line was typed for came by another road.]".to_owned()
+            }
+        }))
+    }
+
+    /// Claude Code's waiting hook (`oa hook claude-wait`, `Request::AgentHookWait`): held
+    /// until something is kept for its run at rest, then answered with it; or with nothing
+    /// once it is no longer wanted (a newer one, a prompt, its run's end). Its connection's
+    /// thread waits here: no other is used, and nothing runs meanwhile.
+    pub(super) fn hook_wait(&self, me: &StoredAgent, spawn: Option<u64>) -> Option<String> {
+        if me.manifest.cli != CliKind::Claude {
+            return None;
+        }
+        let (tree, handle) = (me.manifest.tree_id.as_str(), me.manifest.handle.as_str());
+        let ep = self.endpoints.get(tree, handle).filter(|ep| spawn.is_none_or(|s| s == ep.spawn) && !ep.is_closed())?;
+        let (tx, rx) = mpsc::sync_channel(1);
+        {
+            let mut slot = ep.waiter.lock().unwrap_or_else(|e| e.into_inner());
+            // (Closed meanwhile: its end has passed, and would miss this one.)
+            if ep.is_closed() {
+                return None;
+            }
+            if let Some(older) = slot.replace(Waiter { tx }) {
+                older.end();
+            }
+        }
+        drop(ep);
+        // (Not waiting for it to be written: this thread writes it, once this returns.)
+        self.offer_waiter_then(tree, handle, false);
+        match rx.recv() {
+            Ok(WaitEnd::Give { text, ids, written }) => {
+                let items = self.db.list_inbox_ids(&ids).unwrap_or_default();
+                HANDING.with(|h| h.borrow_mut().push(Handing { tree: tree.to_owned(), handle: handle.to_owned(), road: DeliveryRoad::IdleWake, items, written: Some(written) }));
+                Some(text)
+            }
+            _ => None,
+        }
+    }
+
+    /// What is kept for `tree`/`handle`, given to its waiting hook where its run is at rest:
+    /// whether it was written to it.
+    pub(super) fn offer_waiter(&self, tree: &str, handle: &str) -> bool {
+        self.offer_waiter_then(tree, handle, true)
+    }
+
+    /// [`Self::offer_waiter`]; `told`: whether to wait for its connection to say it was
+    /// written (else whether it was given to the waiter's thread). Its own thread can't wait
+    /// for itself: a waiter that found messages kept as it came waited out
+    /// [`WAKE_WRITTEN_WITHIN`] before it woke its agent.
+    fn offer_waiter_then(&self, tree: &str, handle: &str, told: bool) -> bool {
+        let key = (tree.to_owned(), handle.to_owned());
+        if !self.with_run(&key, |m| m.at_rest) {
+            return false;
+        }
+        let Some(ep) = self.endpoints.get(tree, handle) else { return false };
+        let waiter = {
+            let mut slot = ep.waiter.lock().unwrap_or_else(|e| e.into_inner());
+            if slot.is_none() {
+                return false;
+            }
+            let (items, text) = self.take_for(tree, handle, DeliveryRoad::IdleWake);
+            if items.is_empty() {
+                return false;
+            }
+            (slot.take(), items, text)
+        };
+        let (Some(waiter), items, text) = waiter else { return false };
+        let ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();
+        let (written, said) = mpsc::sync_channel(1);
+        self.with_run(&key, |m| m.at_rest = false);
+        // (Begun with a line's end: Claude Code 2.1.339 gives the model `rewakeMessage`, a
+        // space and the waiter's words, so its first sender's line stood mid-line, "[Messages
+        // for you, through Olo Agent Armada] [Message from …". So begun, its transcript
+        // holds "[Messages for you, through Olo Agent Armada] \n[Message from probe-lead,
+        // through Olo Agent Armada; id B1]\nReply with only: JOIN-B" (2026-12-08).)
+        if waiter.tx.try_send(WaitEnd::Give { text: format!("\n{text}"), ids: ids.clone(), written }).is_err() {
+            let _ = self.db.put_back(&ids);
+            self.with_run(&key, |m| m.at_rest = true);
+            self.mark_kept(tree, handle);
+            return false;
+        }
+        self.mark_kept(tree, handle);
+        !told || said.recv_timeout(WAKE_WRITTEN_WITHIN).unwrap_or(false)
+    }
+
+    /// `key`'s run's marks, read or changed (made from its record where its run was taken up
+    /// from an earlier daemon).
+    pub(super) fn with_run<T>(&self, key: &(String, String), f: impl FnOnce(&mut super::RunMarks) -> T) -> T {
+        let known = self.runs.lock().unwrap_or_else(|e| e.into_inner()).contains_key(key);
+        let taken_up = if known { None } else { self.db.get_agent(&key.0, &key.1).ok().map(|stored| super::RunMarks::taken_up(&stored)) };
+        let mut runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
+        f(runs.entry(key.clone()).or_insert_with(|| taken_up.unwrap_or_else(super::RunMarks::new)))
+    }
+
+    /// Whether messages are kept for `stored` behind a person's draft in its field (`why`,
+    /// this look's word), said once a run, a minute after the first was kept: nothing is
+    /// typed over a person's words.
+    pub(super) fn kept_behind_draft(&self, stored: &StoredAgent, why: Option<olo_armada_proto::KeptBecause>) {
+        let key = (stored.manifest.tree_id.clone(), stored.manifest.handle.clone());
+        let draft = why == Some(olo_armada_proto::KeptBecause::PersonsDraft);
+        let due = self.with_run(&key, |m| {
+            if !draft {
+                m.draft_kept = None;
+                return false;
+            }
+            let since = *m.draft_kept.get_or_insert_with(Instant::now);
+            let due = !m.draft_told && since.elapsed() >= DRAFT_NOTICE_AFTER;
+            m.draft_told |= due;
+            due
+        });
+        if !due {
+            return;
+        }
+        let kept = self.db.list_undelivered_inbox(&key.0, &key.1).map(|k| k.len()).unwrap_or(0);
+        let (tree, handle) = (&key.0, &key.1);
+        let _ = self.emit(
+            tree,
+            Some(&stored.agent_id),
+            Some(handle),
+            EventKind::DaemonNotice,
+            format!(
+                "{} kept for `{handle}`: a person's words are in its input field, typed once it's empty; nothing is typed over them. Its screen: `oa read {tree} {handle}`",
+                if kept == 1 { "1 message".to_owned() } else { format!("{kept} messages") }
+            ),
+            json!({ "kept_because": olo_armada_proto::KeptBecause::PersonsDraft, "messages_kept": kept }),
+            None,
+        );
+    }
+
+    /// The typed road, for `stored` on `sess`, whose screen was just read (`screen`, and
+    /// `unfaint`: the same rows with what is drawn faint left out): what is kept typed where
+    /// nothing else can carry it, its field empty as drawn, no person's key in
+    /// [`PERSON_TYPING`], and its harness's own prompt on that screen. Why not, where
+    /// something is kept and not typed.
+    pub(super) fn type_kept(&self, stored: &StoredAgent, now: &olo_armada_proto::AgentState, sess: &olo_armada_pty::PtySession, screen: &str, unfaint: &str) -> Option<olo_armada_proto::KeptBecause> {
+        use olo_armada_proto::KeptBecause;
+        let (tree, handle) = (stored.manifest.tree_id.as_str(), stored.manifest.handle.as_str());
+        let key = (tree.to_owned(), handle.to_owned());
+        let kept = self.db.list_undelivered_inbox(tree, handle).unwrap_or_default();
+        let head = kept.first()?;
+        let (hooked, typing, person_at, silent, idle_since) = self.with_run(&key, |m| (m.hooked, m.typed.is_some(), m.person_typed_at, m.hook_silent, m.idle_since));
+        if typing {
+            return None;
+        }
+        let command = given_as_command(head, stored.manifest.cli);
+        // (Its own roads carry it: a turn under way, by its hooks; at rest, its waiting hook.
+        // Typed only once it has stood at its prompt a moment with neither: a turn's end
+        // shows its prompt as its stop is held.)
+        if hooked && !command {
+            if matches!(now, olo_armada_proto::AgentState::Working) || self.offer_waiter(tree, handle) {
+                return None;
+            }
+            if idle_since.is_none_or(|at| at.elapsed() < TYPED_AFTER_IDLE) {
+                return Some(KeptBecause::NoPrompt);
+            }
+        }
+        if now.on_box() || stored.state.on_box() {
+            return Some(if super::PersonsDialog::in_record(&stored.state).is_some() { KeptBecause::PersonsDialog } else { KeptBecause::NoPrompt });
+        }
+        if let Some(_dialog) = super::PersonsDialog::on_screen(stored.manifest.cli, screen) {
+            return Some(KeptBecause::PersonsDialog);
+        }
+        // (Its prompt first, and a person's words in its field, as they are drawn, said as
+        // theirs; then the one rule, of the same screen.)
+        if let Some(agent) = crate::harness::screen_agent(stored.manifest.cli) {
+            if !olo_agent_screen::at_prompt(agent, screen) {
+                return Some(KeptBecause::NoPrompt);
+            }
+            if person_at.is_some_and(|at| at.elapsed() < PERSON_TYPING) {
+                return Some(KeptBecause::PersonTyping);
+            }
+            if !olo_agent_screen::field_empty_drawn(agent, screen, unfaint) {
+                return Some(KeptBecause::PersonsDraft);
+            }
+        }
+        if !super::daemon_may_type(stored.manifest.cli, screen, unfaint, &stored.state) {
+            return Some(KeptBecause::NoPrompt);
+        }
+        // (A harness no reader reads, Pi or a command: a person's key alone says they type.)
+        if person_at.is_some_and(|at| at.elapsed() < PERSON_TYPING) {
+            return Some(KeptBecause::PersonTyping);
+        }
+        if hooked && !command && silent {
+            return Some(KeptBecause::HookSilent);
+        }
+        // (Nothing typed for what no road can give: neither the fixed line, whose prompt hook
+        // would hand nothing, nor what stands behind it.)
+        if !command
+            && stored.manifest.cli != CliKind::Command
+            && let Some(why) = self.stuck_head(stored, hooked)
+        {
+            return Some(why);
+        }
+        let (text, ids, fixed) = if command || stored.manifest.cli == CliKind::Command {
+            // (A person's command, as it is, alone. And a command agent's input, its words
+            // alone, one at a time, as before: a program reading its input, not a model, would
+            // take a sender's line for input too.)
+            let items = self.db.take_kept(tree, handle, DeliveryRoad::Typed, |i| i.id == head.id).unwrap_or_default();
+            let text = if command { head.body.trim() } else { head.body.as_str() };
+            (text.to_owned(), items.into_iter().map(|i| i.id).collect(), false)
+        } else if hooked {
+            (FIXED_LINE.to_owned(), Vec::new(), true)
+        } else {
+            let total = std::cell::Cell::new(0);
+            let items = self.db.take_kept(tree, handle, DeliveryRoad::Typed, hook_may(&total, TYPED_MAX, |_| None)).unwrap_or_default();
+            if items.is_empty() {
+                return None;
+            }
+            (handed_over(&items), items.into_iter().map(|i| i.id).collect(), false)
+        };
+        // (Where no reader can see it taken, Pi's and a command's, given once written, as
+        // before.)
+        let seen = crate::harness::screen_agent(stored.manifest.cli).is_some();
+        if seen {
+            self.with_run(&key, |m| m.typed = Some(Typed { at: Instant::now(), ids: ids.clone(), text: text.clone(), fixed, taken: false }));
+        }
+        if self.submit(sess, &text).is_err() {
+            let _ = self.db.put_back(&ids);
+            self.with_run(&key, |m| m.typed = None);
+            return Some(KeptBecause::NoPrompt);
+        }
+        if !seen {
+            let items = self.db.list_inbox_ids(&ids).unwrap_or_default();
+            self.given(tree, handle, DeliveryRoad::Typed, &items);
+        }
+        self.mark_kept(tree, handle);
+        None
+    }
+
+    /// What the typed road typed, looked at again on `screen`: taken (its prompt hook's
+    /// word, for the fixed line; for the message itself, its field empty again or its agent
+    /// at work), or, not taken in [`TAKEN_WITHIN`], its field cleared where it holds exactly
+    /// the one line typed, and what it gave kept again. A fixed line its prompt hook said
+    /// nothing of is typed no more this run until a hook of its answers again (the model has
+    /// a prompt with nothing behind it, which [`session_words`] told it the meaning of).
+    pub(super) fn look_typed(&self, stored: &StoredAgent, sess: &olo_armada_pty::PtySession, screen: &str, unfaint: &str, working: bool) {
+        let (tree, handle) = (stored.manifest.tree_id.as_str(), stored.manifest.handle.as_str());
+        let key = (tree.to_owned(), handle.to_owned());
+        let Some(typed) = self.with_run(&key, |m| m.typed.clone()) else { return };
+        // (Resolved once, by whichever looks first: the watch, or a sender waiting.)
+        let resolve = |silent: bool| self.with_run(&key, |m| {
+            let mine = m.typed.as_ref().is_some_and(|t| t.at == typed.at);
+            if mine {
+                m.typed = None;
+                m.hook_silent |= silent;
+            }
+            mine
+        });
+        let agent = crate::harness::screen_agent(stored.manifest.cli);
+        let empty = agent.is_some_and(|a| olo_agent_screen::field_empty_drawn(a, screen, unfaint));
+        if typed.taken || (!typed.fixed && (working || empty)) {
+            if resolve(false) && !typed.fixed {
+                let items = self.db.list_inbox_ids(&typed.ids).unwrap_or_default();
+                self.given(tree, handle, DeliveryRoad::Typed, &items);
+            }
+            return;
+        }
+        if typed.at.elapsed() < TAKEN_WITHIN {
+            return;
+        }
+        // (Cleared only where its field holds exactly the one line typed, by Claude Code's own
+        // key for it, proven: what else is there is a person's, or can't be told apart.)
+        let holds_it = agent.and_then(|a| olo_agent_screen::field_text(a, screen)).is_some_and(|t| !typed.text.contains('\n') && words(&t) == words(&typed.text));
+        let cleared = holds_it && stored.manifest.cli == CliKind::Claude;
+        // (The fixed line not taken: none is typed again until a hook of this run answers. Where
+        // it went as a prompt, the model had it alone, which [`session_words`] told it the
+        // meaning of; a second must not follow.)
+        if !resolve(typed.fixed) {
+            return;
+        }
+        if cleared {
+            let _ = sess.write_input(vec![CLEAR_LINE]);
+        }
+        if cleared || typed.fixed {
+            let _ = self.db.put_back(&typed.ids);
+            self.mark_kept(tree, handle);
+        } else {
+            // (Its words stand in its field as typed, and can't be cleared exactly: given, as
+            // they are there for whoever presses Return, and said so; never typed again.)
+            let items = self.db.list_inbox_ids(&typed.ids).unwrap_or_default();
+            let agent_id = Some(stored.agent_id.as_str());
+            let _ = self.emit(
+                tree,
+                agent_id,
+                Some(handle),
+                EventKind::DaemonNotice,
+                format!("{handle}: what was typed into its field wasn't sent by {} in {} s; it is left there as typed, and isn't typed again", stored.manifest.cli.provider_name(), TAKEN_WITHIN.as_secs()),
+                json!({ "msg_ids": typed.ids, "not_taken": true }),
+                None,
+            );
+            self.given(tree, handle, DeliveryRoad::Typed, &items);
+        }
+    }
+}
+
+/// `text`'s words, single-spaced.
+fn words(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}

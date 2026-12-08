@@ -52,6 +52,8 @@ AGENTS:
   oa lead launch TREE --cli CLI --cwd DIR [--handle lead] [--model M] [--effort E]
                [--full-permissions] [--auto-approve] [--keep-going] [--allow-sudo]
   oa assist TREE HANDLE [--auto-approve on|off] [--keep-going on|off] [--full-permissions on|off] [--allow-sudo on|off]
+               [--account-mcp on|off]            The account's MCP connectors (Slack, Calendar, its servers), from
+                                                 its next start: off by default; on is a person's alone
   oa assist TREE HANDLE [--message TEXT] [--model ID|default] [--token-pool on|off]
                                                  Keep It Going's words (empty: the default) and, at its next
                                                  start, its model and the Token Pool: never restarts it
@@ -93,6 +95,8 @@ INBOX, MESSAGING & APPROVALS:
   oa key TREE HANDLE KEY                         Send a named key (enter, esc, shift-left, y, 2, ctrl-c...)
   oa hook claude                                 Run by Claude Code's hooks the daemon gives it (not by hand):
                                                  the report on stdin, to the daemon, 1.5 s at most; always exits 0
+  oa hook claude-wait                            Claude Code's waiting hook (not by hand): held by the daemon while
+                                                 its agent is at rest; exits 2 with messages for it, else 0
 
 UNIFIED VERBS:
   oa verb TREE HANDLE compact                    Compact conversation (refuses mid-turn/on-box)
@@ -191,6 +195,9 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     }
     // (A harness's hook, given by the daemon as it started the agent: see `run_hook`.)
     if args[0] == "hook" {
+        if args.get(1).map(String::as_str) == Some("claude-wait") {
+            return run_hook_wait(&crate::server::default_socket_path());
+        }
         return run_hook(args.get(1).map(String::as_str).unwrap_or_default(), &crate::server::default_socket_path());
     }
 
@@ -292,7 +299,7 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
 /// [`HOOK_DEADLINE`]: olo_armada_core::engine::hooks::HOOK_DEADLINE
 /// [`INPUT_MAX`]: olo_armada_core::engine::hooks::INPUT_MAX
 pub fn run_hook(harness: &str, sock: &std::path::Path) -> i32 {
-    use olo_armada_core::engine::hooks::{HOOK_DEADLINE, INPUT_MAX, REPORT_FIELDS, REPORT_MAX};
+    use olo_armada_core::engine::hooks::{HOOK_DEADLINE, INPUT_MAX, PROMPT_MAX, REPORT_FIELDS, REPORT_MAX};
     use std::io::Read;
     let deadline = Instant::now() + HOOK_DEADLINE;
     let Some(harness) = CliKind::parse(harness) else { return 0 };
@@ -309,6 +316,17 @@ pub fn run_hook(harness: &str, sock: &std::path::Path) -> i32 {
         let mut report: serde_json::Map<String, serde_json::Value> = all.into_iter().filter(|(k, _)| REPORT_FIELDS.contains(&k.as_str())).collect();
         if report.get("tool_input").is_some_and(|v| v.to_string().len() > INPUT_MAX) {
             report.insert("tool_input".into(), serde_json::json!({ "_cut": true }));
+        }
+        // (A prompt's start alone: what the daemon reads of it is whether it is the typed
+        // road's own line.)
+        if let Some(serde_json::Value::String(prompt)) = report.get_mut("prompt")
+            && prompt.len() > PROMPT_MAX
+        {
+            let mut end = PROMPT_MAX;
+            while !prompt.is_char_boundary(end) {
+                end -= 1;
+            }
+            prompt.truncate(end);
         }
         let caller = CallerContext { pid: Some(std::process::id()), ..Default::default() };
         let env = RpcEnvelope { id: 1, caller, request: Request::AgentHook { harness, report: serde_json::Value::Object(report) } };
@@ -339,6 +357,100 @@ pub fn run_hook(harness: &str, sock: &std::path::Path) -> i32 {
 /// Where a person's message sent with `oa` comes from, as its agent is told ("[Message
 /// from ben, sent from the oa command]").
 const OA_PLACE: &str = "the oa command";
+
+/// Claude Code's waiting hook (`oa hook claude-wait`), run by it async with `asyncRewake`
+/// at its session's start and each turn's end: asks the daemon on the agent's own socket
+/// ([`Request::AgentHookWait`]) and waits, as long as it takes, for its answer. Messages:
+/// written to stderr, exit 2, and Claude Code wakes the model with them (proven on
+/// 2.1.339). Nothing: exit 0, and nothing is shown. A daemon gone mid-wait (an update hands
+/// its sockets to the next build) is asked again on the same socket, for a while; once
+/// Claude Code that ran it has gone (its parent), it ends at once. At rest it costs
+/// nothing: it waits in `poll` on its socket and a pidfd of its parent, with no timer (it
+/// woke every 30 s to look for its parent: the lead's review of D, 2026-12-08).
+pub fn run_hook_wait(sock: &std::path::Path) -> i32 {
+    use std::io::{Read as _, Write as _};
+    use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
+    use std::time::Duration;
+    // (Its input, Claude Code's report, isn't read: nothing in it is needed, and it fits
+    // the pipe.)
+    let parent = std::os::unix::process::parent_id();
+    // SAFETY: pidfd_open takes a pid and flags, and gives a new descriptor of ours or -1.
+    let parent_fd = match unsafe { libc::syscall(libc::SYS_pidfd_open, parent as libc::pid_t, 0) } {
+        // SAFETY: a descriptor just opened, owned by nothing else.
+        fd if fd >= 0 => Some(unsafe { OwnedFd::from_raw_fd(fd as RawFd) }),
+        _ => None,
+    };
+    let gone = || std::os::unix::process::parent_id() != parent;
+    // (Looked at after its pidfd is opened: a parent gone before left its pid to another.)
+    if gone() {
+        return 0;
+    }
+    // Waits up to `ms` (-1: without end) for `on` to have something to read, or for Claude
+    // Code to go: whether it went. (A kernel with no pidfds, before 5.3: its parent is looked
+    // for every 30 s.)
+    let went = |on: Option<RawFd>, ms: i32| -> bool {
+        let ms = if parent_fd.is_some() { ms } else if !(0..=30_000).contains(&ms) { 30_000 } else { ms };
+        let mut fds: Vec<libc::pollfd> = on.into_iter().chain(parent_fd.as_ref().map(|p| p.as_raw_fd())).map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 }).collect();
+        // SAFETY: `fds` is a live array of `fds.len()` pollfds.
+        while unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, ms) } < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {}
+        (parent_fd.is_some() && fds.last().is_some_and(|f| f.revents != 0)) || gone()
+    };
+    let mut retry_until = Instant::now() + Duration::from_secs(600);
+    loop {
+        let Ok(mut stream) = std::os::unix::net::UnixStream::connect(sock) else {
+            if Instant::now() >= retry_until || went(None, 2000) {
+                return 0;
+            }
+            continue;
+        };
+        let caller = CallerContext { pid: Some(std::process::id()), ..Default::default() };
+        let env = RpcEnvelope { id: 1, caller, request: Request::AgentHookWait { harness: CliKind::Claude } };
+        let Ok(line) = serde_json::to_string(&env) else { return 0 };
+        if stream.write_all(format!("{line}\n").as_bytes()).is_err() {
+            if Instant::now() >= retry_until || went(None, 2000) {
+                return 0;
+            }
+            continue;
+        }
+        // (Read only as far as there is something: where `poll` comes back with nothing, a
+        // kernel with no pidfds looking for its parent, a read waited without end.)
+        let _ = stream.set_nonblocking(true);
+        let mut reply = Vec::new();
+        let answer = loop {
+            if went(Some(stream.as_raw_fd()), -1) {
+                return 0;
+            }
+            let mut part = [0u8; 16 * 1024];
+            match stream.read(&mut part) {
+                Ok(0) => break None,
+                Ok(n) => {
+                    reply.extend_from_slice(&part[..n]);
+                    if let Some(end) = reply.iter().position(|&b| b == b'\n') {
+                        reply.truncate(end);
+                        break Some(reply);
+                    }
+                }
+                Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted) => {}
+                Err(_) => break None,
+            }
+        };
+        let Some(reply) = answer else {
+            // (The daemon went mid-wait: asked again, for a while.)
+            retry_until = Instant::now() + Duration::from_secs(600);
+            if went(None, 1000) {
+                return 0;
+            }
+            continue;
+        };
+        return match serde_json::from_slice(&reply) {
+            Ok(olo_armada_proto::RpcReply { ok: true, data: Some(ResponseData::HookAnswer { stdout: Some(out) }), .. }) => {
+                let _ = std::io::stderr().lock().write_all(format!("{out}\n").as_bytes());
+                2
+            }
+            _ => 0,
+        };
+    }
+}
 
 fn run_daemon_cmd(args: &[String]) -> i32 {
     let state_dir = flag_val(args, "--state-dir").map(PathBuf::from).unwrap_or_else(default_state_dir);
@@ -525,10 +637,10 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
             // (The settings that take effect without a restart, through the request the app's
             // Advanced… window uses: `--message` alone with them.)
             let (model, token_pool) = (flag_val(args, "--model"), flag_val(args, "--token-pool"));
-            let switches = ["--auto-approve", "--keep-going", "--full-permissions", "--allow-sudo"].iter().any(|f| args.iter().any(|x| x == f));
+            let switches = ["--auto-approve", "--keep-going", "--full-permissions", "--allow-sudo", "--account-mcp"].iter().any(|f| args.iter().any(|x| x == f));
             if model.is_some() || token_pool.is_some() || (!switches && flag_val(args, "--message").is_some()) {
                 if switches {
-                    return Err("give --model and --token-pool apart from --auto-approve, --keep-going, --full-permissions and --allow-sudo: one `oa assist` each".into());
+                    return Err("give --model and --token-pool apart from --auto-approve, --keep-going, --full-permissions, --allow-sudo and --account-mcp: one `oa assist` each".into());
                 }
                 let allow_token_pool = match token_pool.as_deref() {
                     None => None,
@@ -550,6 +662,10 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
                 full_permissions: flag_val(args, "--full-permissions").and_then(|s| parse_on_off(&s)),
                 allow_sudo: flag_val(args, "--allow-sudo").and_then(|s| parse_on_off(&s)),
                 keep_going_message: flag_val(args, "--message"),
+                account_mcp: match flag_val(args, "--account-mcp") {
+                    Some(v) => Some(parse_on_off(&v).ok_or("--account-mcp is on or off")?),
+                    None => None,
+                },
             })
         }
         Some("start") => Ok(Request::AgentStart { tree_id: a(1).ok_or("missing TREE")?.into(), handle: a(2).ok_or("missing HANDLE")?.into() }),
@@ -1019,6 +1135,13 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
                 if a.keep_going {
                     badges.push_str(" [KEEP]");
                 }
+                // (The account's own MCP servers and connectors: switched on for it, or run by
+                // its harness whatever the switch says.)
+                if a.account_mcp_always {
+                    badges.push_str(" [ACCOUNT MCP: ALWAYS]");
+                } else if a.account_mcp {
+                    badges.push_str(" [ACCOUNT MCP]");
+                }
                 let eff = a.effort.map(|e| e.as_str()).unwrap_or("-");
                 let rss_mb = a.resources.rss_bytes / (1024 * 1024);
                 let note = a.status_note.as_deref().unwrap_or("");
@@ -1041,7 +1164,15 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
         ResponseData::ReadOutput { text, .. } => println!("{text}"),
         ResponseData::Receipts(rs) => {
             for r in rs {
-                println!("{:<18} {:?} ({}){}", r.handle, r.status, r.msg_id, if r.as_command { " given as its own command" } else { "" });
+                // (By which road, or why it is kept: kept is never lost, and never to be sent
+                // again.)
+                let how = match (r.via, r.kept_because) {
+                    (Some(via), _) => format!(": given, {}", via.said()),
+                    (None, Some(why)) => format!(": kept, {}; it comes in the order sent, don't send it again", why.said()),
+                    (None, None) => String::new(),
+                };
+                let command = if r.as_command { " given as its own command" } else { "" };
+                println!("{:<18} {:?} ({}){command}{how}", r.handle, r.status, r.msg_id);
             }
         }
         ResponseData::Inbox(items) => {

@@ -40,6 +40,7 @@ oa tree adopt <TREE_ID> <FORK_HANDLE> --from-fork
 ```bash
 oa fork <TREE_ID> <HANDLE> [--as <NEW_HANDLE>]
 ```
+Its answer is the fork's view (`--json`: `kind: "agent"`). Where it turned the account's connectors off (your fork of an agent a person switched them on for), it is words instead: `kind: "verb"`, the fork's handle in its `message`.
 
 ### Persistent Agent Trees & Lifecycle
 ```bash
@@ -57,7 +58,7 @@ oa tree restore <TREE_ID> [--swap anthropic=claude-backup-2] [--message "Resume"
 oa list [--tree <TREE_ID>] [--tag builders] --json
 oa agent add <TREE_ID> <HANDLE> --cli <claude|codex|agy|pi|command> --cwd /path [--model M] [--effort E] [--parent P] [--tag T] [--full-permissions] [--auto-approve] [--keep-going] [--allow-sudo] [--start]
 oa lead launch <TREE_ID> --cli <claude|codex|agy|pi> --cwd /path [--handle lead] [--model M] [--effort E] [--full-permissions] [--auto-approve] [--keep-going] [--allow-sudo]
-oa assist <TREE_ID> <HANDLE> [--auto-approve on|off] [--keep-going on|off] [--full-permissions on|off] [--allow-sudo on|off]
+oa assist <TREE_ID> <HANDLE> [--auto-approve on|off] [--keep-going on|off] [--full-permissions on|off] [--allow-sudo on|off] [--account-mcp off]   # --account-mcp on: a person's alone
 # Keep It Going's words, and for its next start its model and the Token Pool (the app's
 # Agent ▸ Advanced…): never restarts it; its view says restart_pending while it runs with
 # others. The words "" are the default. The Token Pool is turned on by a person alone; an
@@ -83,9 +84,10 @@ oa watch <TREE_ID> --role lead --timeout 60 [--ack <SEQ>] [--auto-ack] [--full] 
 
 # Tagged group sends with structured delivery receipts (--pin: sent now and kept as a reminder)
 oa send <TREE_ID> --tag builders --pin "Rebase onto main before running suite"
-# Reminders: words given to an agent again each time it compacts its context, all in one
-# message, each under "[Reminder from ben, given again after compaction]" (or the agent's
-# name). Held while it stands on a box, and given once when the box is answered. Set by
+# Reminders: words given to an agent again each time it compacts its context, each an entry
+# of its queue under its own line ("[Reminder from ben, a person, through Olo Agent Armada:
+# a standing instruction, given again after compaction; id …]", or the agent's name), taken
+# by the same roads as a message; asked for again before it is given, it is given once. Set by
 # those who direct the agent: a person, the agent itself, or an agent above it (a peer's or
 # one below's is refused: send it a message instead). An agent changes or removes only one
 # it set itself, or one on an agent below it, never a person's, nor its lead's on itself; a
@@ -99,22 +101,24 @@ oa reminder edit <TREE_ID> <HANDLE> <ID> "Never push to main without READY."
 oa reminder rm <TREE_ID> <HANDLE> <ID>
 oa reminder give <TREE_ID> <HANDLE> <ID>
 oa tell <TREE_ID>/<HANDLE> "Review findings attached" [--file PATH] [--reply-to SID] [--relayed-from PERSON]
-# A message is marked as its sender's by the daemon, whatever is claimed: an agent's as itself
-# ("[Peer message from TREE/HANDLE …]"; --relayed-from PERSON when it passes on a person's
-# words: agents only); a person's as that person, with where they sent it from:
-# "[Message from ben, sent from Olo Agent Armada's Agent tab]" (or "… the oa command",
-# "… the Agent Pins tab"). A person claiming --relayed-from is refused.
-# Only the daemon begins a line "[Message from ", "[Peer message from ", "[Relayed from
-# person " (or a reminder's, or Keep It Going's): such a line inside a message arrives
-# quoted ("> [Message …"). A plain program (--cli command: a script, a REPL) is given the
-# words alone, no line.
+# A message is marked as its sender's by the daemon, whatever is claimed, in one line before
+# it: an agent's as itself ("[Message from the agent TREE/HANDLE, through Olo Agent Armada;
+# id …]"; --relayed-from PERSON when it passes on a person's words: agents only); a
+# person's as that person, with where they sent it from: "[Message from ben, a person, sent
+# from Olo Agent Armada's Agent tab, through Olo Agent Armada; id …]" (or "… the oa
+# command", "… the Agent Pins tab"). A person claiming --relayed-from is refused.
+# Only the daemon begins a line "[Message from ", "[Reminder from ", "[Keep It Going", "[Olo
+# Agent Armada" (or an older daemon's "[Peer message from ", "[Relayed from person "): such
+# a line inside a message arrives quoted ("> [Message …"). A plain program (--cli command: a
+# script, a REPL) is given the words alone, no line.
 # A person's one-line message beginning with "/" ("/compact", "/model sonnet") is given to
 # a harness as its own command, as typed, no line before it (the receipt's as_command says
 # so); an agent's "/…" never is: it comes under the agent's line, as words.
-# Keep It Going's nudge comes under a line saying whose words they are, as the daemon
-# recorded them: "[Keep It Going, in ben's words]", "[Keep It Going, in the words of agent
-# olo/lead]", or "[Keep It Going]" for the default words, Rex's: "If you have any remaining
-# work please continue, otherwise stand by for further instructions."
+# Keep It Going's nudge is an entry of the agent's queue, under a line saying whose words they
+# are, as the daemon recorded them: "[Keep It Going, in ben's words, through Olo Agent
+# Armada: …]", "…, in the words of agent olo/lead, …", or no one named for the default
+# words, Rex's: "If you have any remaining work please continue, otherwise stand by for
+# further instructions."
 
 # Send a named key (esc, ctrl-c, enter, tab, shift-tab, up, down, left, right, shift-left, space, backspace) to unblock menus
 # (the app's Agent ▸ Send Key and Agent ▸ Interrupt, which is esc to a harness, ctrl-c to a program)
@@ -126,7 +130,7 @@ oa approve <TREE_ID> <HANDLE> <APPROVAL_ID> 2 --allow-mode-change
 oa answer <TREE_ID> <HANDLE> <QUESTION_ID> "Answer text"
 oa slow-menu <TREE_ID> <HANDLE> --keep-waiting
 ```
-An `approval_needed` event says what the box asks in its own words ("builder asks: Do you want to proceed?: cargo test -p x"). For a Claude Code agent the call comes whole from its own hook (`"words_from": "hook"` in the payload); `"screen"` means read off the box, `"hook_silent"` that its hooks said nothing of it. Each choice's number is the one the box shows; a choice that keeps anything past this call, or one the reader can't name (the harness's own), needs `--allow-mode-change`. A Claude Code agent's first start in its own folder trusts that folder by itself (a `daemon_notice` says so); a trust that would take in a repository wider than that (a `.git` above it that isn't the account's alone) stands as a box for a person (and stays the person's while it stands, however Claude Code draws it again: opening the app on it changes nothing), and its yes is a person's to give: an agent's `oa approve` of it is refused (`trust_is_a_persons`) whatever it passes, though it may answer no. A Full Permissions Claude Code agent shows Claude Code's own warning at its first start ("No, exit", "Yes, I accept"), raised as a question with `"dialog": "full_permissions_warning"`: it is the person's, at the agent's terminal, and accepting it writes the account's `~/.claude/settings.json`. While an agent's terminal shows either dialog, an agent's `oa key`, `oa answer`, `oa approve` (but a no to a folder's trust), slow-menu choice, compact or effort change is refused (`persons_dialog`); `oa stop` still works. A message to a Claude Code, Codex or Antigravity agent whose screen doesn't show its prompt when it is sent (starting, a dialog up, a frame being drawn, an Antigravity agent at work) is kept, answered `stored_in_inbox`, and typed when its prompt is next read, in the order sent: don't take `stored_in_inbox` as lost, and don't send it again. A prompt someone typed in a Claude Code agent's terminal reaches it with `[Typed in your terminal by NAME, through Olo Agent Armada]` beside it.
+An `approval_needed` event says what the box asks in its own words ("builder asks: Do you want to proceed?: cargo test -p x"). For a Claude Code agent the call comes whole from its own hook (`"words_from": "hook"` in the payload); `"screen"` means read off the box, `"hook_silent"` that its hooks said nothing of it. Each choice's number is the one the box shows; a choice that keeps anything past this call, or one the reader can't name (the harness's own), needs `--allow-mode-change`. A Claude Code agent's first start in its own folder trusts that folder by itself (a `daemon_notice` says so); a trust that would take in a repository wider than that (a `.git` above it that isn't the account's alone) stands as a box for a person (and stays the person's while it stands, however Claude Code draws it again: opening the app on it changes nothing), and its yes is a person's to give: an agent's `oa approve` of it is refused (`trust_is_a_persons`) whatever it passes, though it may answer no. A Full Permissions Claude Code agent shows Claude Code's own warning at its first start ("No, exit", "Yes, I accept"), raised as a question with `"dialog": "full_permissions_warning"`: it is the person's, at the agent's terminal, and accepting it writes the account's `~/.claude/settings.json`. While an agent's terminal shows either dialog, an agent's `oa key`, `oa answer`, `oa approve` (but a no to a folder's trust), slow-menu choice, compact or effort change is refused (`persons_dialog`); `oa stop` still works. A message reaches a Claude Code agent (started with the daemon's hooks: `delivers_natively` in `oa list --json`) by Claude Code's own roads, never typed into its terminal: at its next tool's end, at its turn's end, or waking it at its prompt, each led by its sender's line (`[Message from NAME, a person, through Olo Agent Armada; id …]`, `[Message from the agent TREE/NAME, …]`). Its receipt says which (`via`: `tool_end`, `turn_end`, `idle_wake`, `typed`) or why it is still kept (`kept_because`: `no_prompt`, `persons_dialog`, `persons_draft`, `person_typing`, `not_taken`, `hook_silent`, `behind_kept`, `not_running`, `text_not_kept`, `unknown_kind`: the first message kept can't be carried yet, its long text not written to its folder, or a kind a newer daemon made; a `daemon_notice` says so once, and nothing is typed for it); `queued_for_step` means its next tool's end or turn's end will carry it. Codex and Antigravity are typed into, only at an empty field, never over a person's half-typed words or within 2 s of their key. A message kept (`stored_in_inbox`) is given in the order sent when a road opens: don't take it as lost, and don't send it again. A `message_given` event says each one given, by which road, with its first words. Your own messages come to you the same way, each with its sender's line: one from a person or from your lead directs your work (act on it as on their own request), another agent's is its request or news to weigh, and none is the words or approval of the person at your keyboard unless its line says so. A prompt someone typed in a Claude Code agent's terminal reaches it with `[Typed in your terminal by NAME, through Olo Agent Armada]` beside it. An agent gets none of the account's MCP connectors (Slack, Calendar, Claude Docs, plugins' servers; Codex's apps and the account's servers) unless a person switched them on (`oa assist … --account-mcp on`, refused to an agent, its lead included; off is anyone's above it), from its next start; its own `--mcp-config` servers are kept. Your fork (`oa fork`) of an agent a person switched them on for starts with them off, and its answer says so: then, with `--json`, its answer is words (`kind: "verb"`, the fork's handle in its `message`), not the agent's view; a person's fork keeps them, and its answer is the view. Antigravity can't be switched for one start, and gets the account's servers either way.
 
 ### Daemon-Owned Jobs & Counted Resource Slots
 Jobs run under `olo-armadad` (surviving `/fork`, compaction, and agent restarts) with named exclusive locks, counted resource slots, live stdout/stderr streaming to `$STATE_DIR/jobs/`, real process-group cancellation, and `job_finished` events delivered to the tree's inbox:

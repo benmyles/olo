@@ -49,6 +49,9 @@ impl ScrollbarState {
     }
 }
 
+/// A style's faint (dim) flag, `GHOSTTY_STYLE_FLAG_FAINT` (a macro bindgen leaves out).
+const FAINT: ffi::GhosttyStyleFlags = 1 << 2;
+
 /// Formatted screen output kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FormatKind {
@@ -857,6 +860,23 @@ impl GhosttyTerminal {
         self.row_text_locked(ffi::GHOSTTY_POINT_TAG_ACTIVE, row)
     }
 
+    /// The active screen's last `rows` rows, a line each, as [`Self::active_bottom_text`]
+    /// reads them, and again with what is drawn faint (SGR 2) left out as blanks: one
+    /// screen, read under one lock. A program's own hint in its input field is drawn faint (Claude Code's
+    /// `Try "…"` is `ESC[2m … ESC[22m`, 2.1.339), a person's typed words are not: so whether
+    /// a field holds a person's words is told by how they are drawn, never by what they
+    /// say (a person who types the hint's own words has typed something).
+    ///
+    /// Returned with the same rows as read plainly, from the same screen: `(plain,
+    /// unfaint)`, a row of one the row of the other.
+    pub fn active_bottom_text_unfaint(&self, rows: u16) -> (String, String) {
+        let _access = self.lock();
+        let (_, all) = self.size_locked();
+        let rows = all.saturating_sub(rows)..all;
+        let read = |faint_blank: bool| rows.clone().map(|r| self.row_text_drawn_locked(ffi::GHOSTTY_POINT_TAG_ACTIVE, u32::from(r), faint_blank)).collect::<Vec<_>>().join("\n");
+        (read(false), read(true))
+    }
+
     /// The active screen's last rows as text, a line each, from the
     /// fewest `least` rows back as far as `enough` asks, and never past
     /// the screen's top: for what an agent shows at its foot, where a
@@ -928,6 +948,12 @@ impl GhosttyTerminal {
     /// A row's plain text by the point kind `tag` (viewport or active),
     /// trailing blanks trimmed, under the caller's access lock.
     fn row_text_locked(&self, tag: ffi::GhosttyPointTag, row: u32) -> String {
+        self.row_text_drawn_locked(tag, row, false)
+    }
+
+    /// [`Self::row_text_locked`], and, `faint_blank`, what is drawn faint (SGR 2) left out
+    /// as a blank.
+    fn row_text_drawn_locked(&self, tag: ffi::GhosttyPointTag, row: u32, faint_blank: bool) -> String {
         let (cols, rows) = self.size_locked();
         if row >= rows as u32 {
             return String::new();
@@ -942,6 +968,15 @@ impl GhosttyTerminal {
             if unsafe { ffi::ghostty_terminal_grid_ref(self.raw(), pt, &mut gref) } != ffi::GHOSTTY_SUCCESS {
                 out.push(' ');
                 continue;
+            }
+            if faint_blank {
+                let mut style = ffi::GhosttyStyle::default();
+                // SAFETY: The grid reference is current under the caller's access lock; the style is a plain struct written in place.
+                let read = unsafe { ffi::ghostty_grid_ref_style(&gref, &mut style) } == ffi::GHOSTTY_SUCCESS;
+                if read && style.flags & FAINT != 0 {
+                    out.push(' ');
+                    continue;
+                }
             }
             let mut written = 0usize;
             // SAFETY: The grid reference remains current; the destination has the supplied number of uint32_t entries.

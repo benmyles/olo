@@ -721,12 +721,13 @@ pub fn classify(agent: Agent, screen: &str) -> State {
         Agent::Codex => non_empty.iter().rev().take(6).any(|l| codex_status(l)) || codex_at_work(screen),
         _ => {
             !dialog_frag
-                && bottom6.contains("esc to interrupt")
-                && (at_prompt(agent, screen)
-                    || non_empty.iter().rev().take(6).any(|l| {
-                        let t = l.trim_start();
-                        !t.starts_with('❯') && !t.starts_with('>') && t.to_ascii_lowercase().contains("esc to interrupt)")
-                    }))
+                && ((bottom6.contains("esc to interrupt")
+                    && (at_prompt(agent, screen)
+                        || non_empty.iter().rev().take(6).any(|l| {
+                            let t = l.trim_start();
+                            !t.starts_with('❯') && !t.starts_with('>') && t.to_ascii_lowercase().contains("esc to interrupt)")
+                        })))
+                    || (agent == Agent::Claude && claude_spinner_over_field(screen)))
         }
     };
     if at_work {
@@ -771,6 +772,50 @@ fn prompt_line_indices(agent: Agent, lines: &[&str]) -> Vec<usize> {
     out
 }
 
+/// Claude Code's own input field on `lines`: the row of its "❯", or of its older boxed
+/// field's "│ >". The field is the last "❯" line under a rule whose rows run down to the
+/// field's lower rule, with nothing under that rule but its footer: no other rule, no
+/// other "❯". So a transcript that quotes a prompt under a rule higher up is not the field
+/// (the lead's review of C, 2026-12-08: any "❯" under a rule in the rows read was taken
+/// for it), nor a chooser's "❯ No, exit" (no rule under it), nor a field with a menu open
+/// under it that has a "❯" of its own.
+fn claude_field_row(lines: &[&str]) -> Option<usize> {
+    let rule = |l: &str| {
+        let t = l.trim();
+        t.contains("────") && (t.starts_with('─') || t.ends_with('─'))
+    };
+    if let Some(boxed) = lines.iter().rposition(|l| {
+        let t = l.trim_start();
+        t.starts_with("│ >") || t.starts_with("│ ❯")
+    }) {
+        return Some(boxed);
+    }
+    let mark = lines.iter().rposition(|l| l.trim_start().starts_with('❯'))?;
+    let ruled_above = lines[..mark].iter().rev().find(|l| !l.trim().is_empty()).is_some_and(|l| rule(l));
+    let lower = mark + 1 + lines[mark + 1..].iter().position(|l| rule(l))?;
+    let footer_only = lines[lower + 1..].iter().all(|l| !rule(l) && !l.trim_start().starts_with('❯'));
+    (ruled_above && footer_only).then_some(mark)
+}
+
+/// Claude Code at work, by its spinner's row over its field. It says "esc to interrupt"
+/// under its field only while the field is empty: with a person's words in it (Esc would
+/// clear them) its foot is its mode alone, "⏸ manual mode on" (2.1.339, read through a
+/// turn woken under a draft, 2026-12-08: no turn's end was ever told, the turn read idle
+/// from its start). The row then says it: at the screen's left edge, the last above the
+/// field's upper rule, one of its turning figures and a word ending "…" ("· Simmering…
+/// (0s · ↓ 23 tokens · thinking)", "* Determining…"). A finished turn's row is "✻ Brewed
+/// for 3s · done 7:09 AM", and the model's own words are never at the edge after a figure
+/// (its first line after "●", the rest set in).
+fn claude_spinner_over_field(screen: &str) -> bool {
+    let lines: Vec<&str> = screen.lines().collect();
+    let Some(mark) = claude_field_row(&lines) else { return false };
+    let Some(upper) = lines[..mark].iter().rposition(|l| !l.trim().is_empty()) else { return false };
+    let Some(row) = lines[..upper].iter().rev().find(|l| !l.trim().is_empty()) else { return false };
+    let mut chars = row.chars();
+    let turning = chars.next().is_some_and(|c| matches!(c, '✻' | '✽' | '✶' | '✳' | '✢' | '·' | '*')) && chars.next() == Some(' ');
+    turning && chars.as_str().split(' ').next().is_some_and(|word| word.chars().count() > 1 && word.ends_with('…'))
+}
+
 /// `agent`'s own prompt is on `screen`, waiting for a message: what Keep
 /// It Going types into, and nothing else (a chooser takes its words as
 /// keys and its Return as a choice). Claude Code's "❯" in the box under
@@ -789,15 +834,15 @@ pub fn at_prompt(agent: Agent, screen: &str) -> bool {
         return false;
     }
     let lines: Vec<&str> = screen.lines().collect();
-    let rule = |l: &str| {
-        let t = l.trim();
-        t.contains("────") && (t.starts_with('─') || t.ends_with('─'))
-    };
+    if agent == Agent::Claude {
+        return claude_field_row(&lines).is_some();
+    }
     let numbered = |s: &str| s.split_once('.').is_some_and(|(n, rest)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) && rest.starts_with(' '));
     lines.iter().enumerate().any(|(i, l)| {
         let t = l.trim_start();
         match agent {
-            Agent::Claude => (t.starts_with('❯') && lines[..i].iter().rev().find(|l| !l.trim().is_empty()).is_some_and(|l| rule(l))) || t.starts_with("│ >") || t.starts_with("│ ❯"),
+            // (Read by its field's own row, above.)
+            Agent::Claude => false,
             Agent::Codex => t.strip_prefix('›').is_some_and(|rest| !numbered(rest.trim_start())),
             // (Its chat field as [`classify`] finds it, that field's own
             // first line, with nothing under way: one reading of where the
@@ -809,6 +854,16 @@ pub fn at_prompt(agent: Agent, screen: &str) -> bool {
             }
         }
     })
+}
+
+/// Where Codex's chat field ends, read down from its "›" row: its own status line ("…%
+/// left", "? for shortcuts"), or, from 0.174, the rule it draws under the field, with its
+/// model's line ("GPT-5.5 default · …") and then its status line below that. Read as the
+/// status line alone, 0.174's empty field had a rule and a line of words in it: a
+/// draft, so nothing that waits for an empty field typed into it.
+fn codex_field_ends(line: &str) -> bool {
+    let t = line.trim();
+    t.contains("% left") || t.contains("for shortcuts") || (t.contains("────") && (t.starts_with('─') || t.ends_with('─')))
 }
 
 /// `agent`'s own field at its prompt ([`at_prompt`]) with nothing of
@@ -842,7 +897,7 @@ pub fn field_empty(agent: Agent, screen: &str) -> bool {
             });
             typed.is_empty() || mode
         }
-        Agent::Claude => prompt_line_indices(agent, &lines).last().is_some_and(|&i| {
+        Agent::Claude => claude_field_row(&lines).is_some_and(|i| {
             let t = lines[i].trim_start();
             let typed = t.strip_prefix('❯').or_else(|| t.strip_prefix("│ >")).or_else(|| t.strip_prefix("│ ❯")).unwrap_or(t).trim().trim_end_matches('│').trim();
             // (And nothing on the field's rows under it, to its rule: a draft
@@ -856,15 +911,10 @@ pub fn field_empty(agent: Agent, screen: &str) -> bool {
             below && (typed.is_empty() || suggestion)
         }),
         Agent::Codex => prompt_line_indices(agent, &lines).last().is_some_and(|&i| {
-            // (And every row under its mark blank down to Codex's own status
-            // line: a draft begun with line breaks has its words further down;
-            // with no status line in sight, nobody can say: a draft. Rounds 1
-            // and 2.)
-            let status = |l: &str| {
-                let t = l.trim();
-                t.contains("% left") || t.contains("for shortcuts")
-            };
-            let Some(to) = lines[i + 1..].iter().position(|l| status(l)) else { return false };
+            // (And every row under its mark blank down to the field's end: a
+            // draft begun with line breaks has its words further down; with no
+            // end in sight, nobody can say: a draft. Rounds 1 and 2.)
+            let Some(to) = lines[i + 1..].iter().position(|l| codex_field_ends(l)) else { return false };
             if lines[i + 1..i + 1 + to].iter().any(|l| !l.trim().is_empty()) {
                 return false;
             }
@@ -883,6 +933,81 @@ pub fn field_empty(agent: Agent, screen: &str) -> bool {
             typed.is_empty() || HINTS.contains(&typed)
         }),
     }
+}
+
+/// The words in `agent`'s own chat field as `screen` shows them, where its prompt is
+/// there: its rows top to bottom, each without its mark or frame, blank rows at its ends
+/// left out. Its own hints are words here too: [`field_empty`] says whether it is empty.
+pub fn field_text(agent: Agent, screen: &str) -> Option<String> {
+    if !at_prompt(agent, screen) {
+        return None;
+    }
+    let lines: Vec<&str> = screen.lines().collect();
+    let rows: Vec<String> = match agent {
+        Agent::Claude => {
+            let i = claude_field_row(&lines)?;
+            let t = lines[i].trim_start();
+            let first = t.strip_prefix('❯').or_else(|| t.strip_prefix("│ >")).or_else(|| t.strip_prefix("│ ❯")).unwrap_or(t).trim().trim_end_matches('│').trim();
+            let rule = |l: &str| l.contains("────") && (l.starts_with('─') || l.ends_with('─') || l.starts_with('╰') || l.starts_with('╭'));
+            std::iter::once(first.to_owned())
+                .chain(lines[i + 1..].iter().map(|l| l.trim()).take_while(|l| !rule(l)).map(|l| l.trim_matches(|c: char| c == '│' || c.is_whitespace()).to_owned()))
+                .collect()
+        }
+        Agent::Codex => {
+            let &i = prompt_line_indices(agent, &lines).last()?;
+            let first = lines[i].trim_start().strip_prefix('›').unwrap_or_default().trim();
+            std::iter::once(first.to_owned()).chain(lines[i + 1..].iter().take_while(|l| !codex_field_ends(l)).map(|l| l.trim().to_owned())).collect()
+        }
+        Agent::Antigravity => {
+            let (top, bottom, true) = agy_input_box(&lines)? else { return None };
+            lines[top + 1..bottom]
+                .iter()
+                .enumerate()
+                .map(|(n, l)| {
+                    let l = l.trim();
+                    if n == 0 { l.strip_prefix('>').unwrap_or(l).trim().to_owned() } else { l.to_owned() }
+                })
+                .collect()
+        }
+    };
+    let start = rows.iter().position(|r| !r.is_empty()).unwrap_or(rows.len());
+    let end = rows.iter().rposition(|r| !r.is_empty()).map_or(start, |e| e + 1);
+    Some(rows[start..end.max(start)].join("\n"))
+}
+
+/// [`field_empty`], with the field's words read as they are drawn: `unfaint` is the same
+/// rows as `screen` with what is drawn faint left out as blanks (`olo_rex_vt`'s
+/// `active_bottom_text_unfaint`, one screen read once). Claude Code draws its own hint
+/// (`Try "…"`) and its suggestion of a next prompt faint, and a person's words plain
+/// (2.1.339, its bytes recorded: `❯\u{a0}ESC[2mTry … ESC[22m`; "abc" typed is drawn plain).
+/// So its field is empty where nothing plain is in it, whatever the hint says: a person
+/// who types the hint's own words, or the words of a suggestion, has typed something.
+/// Codex and Antigravity as [`field_empty`] reads them (how they draw their hints is
+/// read in C2).
+pub fn field_empty_drawn(agent: Agent, screen: &str, unfaint: &str) -> bool {
+    if agent != Agent::Claude {
+        return field_empty(agent, screen);
+    }
+    if !at_prompt(agent, screen) {
+        return false;
+    }
+    let lines: Vec<&str> = screen.split('\n').collect();
+    let drawn: Vec<&str> = unfaint.split('\n').collect();
+    // (Rows of another screen than `screen`'s: nobody can say.)
+    if lines.len() != drawn.len() {
+        return false;
+    }
+    let Some(i) = claude_field_row(&lines) else { return false };
+    let rest = lines[i].trim_start();
+    let prefix = ["│ >", "│ ❯", "❯"].into_iter().find(|p| rest.starts_with(p)).unwrap_or("");
+    let skip = lines[i].chars().count() - rest.chars().count() + prefix.chars().count();
+    let plain = |l: &str| l.trim_matches(|c: char| c == '│' || c.is_whitespace()).is_empty();
+    let typed: String = drawn[i].chars().skip(skip).collect();
+    // (And the field's rows under it, to its lower rule: a draft begun with Shift+Enter
+    // has its words there.)
+    let rule = |l: &str| l.contains("────") && (l.trim().starts_with('─') || l.trim().ends_with('─') || l.trim().starts_with('╰') || l.trim().starts_with('╭'));
+    let below = lines[i + 1..].iter().zip(&drawn[i + 1..]).take_while(|(l, _)| !rule(l)).all(|(_, d)| plain(d));
+    plain(&typed) && below
 }
 
 /// A question its agent asks that Auto Approve may answer Yes to: one
@@ -5279,6 +5404,79 @@ esc to cancel              accept-edits · Gemini 4 Neon · xhigh · 1 task(s) �
                     assert!(approvable_for(Agent::Claude, &cut).is_none(), "read in part, and Auto Approve's:\n{cut}");
                 }
             }
+        }
+    }
+
+    /// Claude Code at work with a person's words in its field reads at work, and its
+    /// turn's end reads idle, their words kept in it all through: 2.1.339's own screens of
+    /// a turn woken under a draft, whose foot says nothing of work. (Read idle, no turn's
+    /// end was ever told: the live suite's `draft-kept`, 2026-12-08.) A figure and a word
+    /// ending "…" set in from the edge, as the model's own words are, is not its spinner.
+    #[test]
+    fn claude_at_work_under_a_persons_draft_reads_at_work() {
+        let working = include_str!("../tests/fixtures/claude-2.1.339-at-work-under-a-draft.txt");
+        let done = include_str!("../tests/fixtures/claude-2.1.339-done-under-a-draft.txt");
+        assert!(!working.contains("esc to interrupt"));
+        assert_eq!(classify(Agent::Claude, working), State::Working);
+        let turning = working.replace("· Simmering… (0s · ↓ 23 tokens · thinking)", "* Determining…");
+        assert_eq!(classify(Agent::Claude, &turning), State::Working);
+        assert_eq!(classify(Agent::Claude, done), State::Idle);
+        assert_eq!(field_text(Agent::Claude, working).as_deref(), Some("half typed words, theirs"));
+        let said = working.replace("· Simmering… (0s · ↓ 23 tokens · thinking)", "  · Simmering…");
+        assert_eq!(classify(Agent::Claude, &said), State::Idle);
+    }
+
+    /// Claude Code's field is its last mark under a rule, with its lower rule and only its
+    /// footer beneath: a person's draft there is read as theirs, word for word, and the
+    /// prompts its transcript quotes above it are not its field, nor is a frame of it left
+    /// above by an earlier draw (a quoted prompt between two rules) while the real one is
+    /// below. A screen of 2.1.339's after three of D's roads (a tool's end, a held stop, the
+    /// typed line), "half typed words" in its field. (The lead's review of C, 2026-12-08:
+    /// any "❯" under a rule in the rows read was taken for it; what types by itself typed
+    /// into a quoted prompt's place.)
+    #[test]
+    fn claudes_field_is_its_own_last_row_and_a_quoted_prompt_is_never_it() {
+        let screen = include_str!("../tests/fixtures/claude-2.1.339-draft-after-hooked-turns.txt");
+        assert!(at_prompt(Agent::Claude, screen));
+        assert_eq!(field_text(Agent::Claude, screen).as_deref(), Some("half typed words"));
+        assert!(!field_empty(Agent::Claude, screen), "a person's draft read as an empty field");
+        let rule = "─".repeat(80);
+        let lines: Vec<&str> = screen.lines().collect();
+        let field = lines.iter().rposition(|l| l.starts_with('❯')).unwrap();
+        // (An earlier frame of it left above, its own prompt quoted between two rules.)
+        let framed = format!("{rule}\n❯ Say hi.\n{rule}\n{screen}");
+        assert_eq!(field_text(Agent::Claude, &framed).as_deref(), Some("half typed words"));
+        // (Its field below the rows read: no field, whatever is quoted between rules above.)
+        let cut = format!("{rule}\n❯ Say hi.\n{rule}\n{}", lines[..field - 1].join("\n"));
+        assert!(!at_prompt(Agent::Claude, &cut), "a quoted prompt read as its field");
+        assert_eq!(field_text(Agent::Claude, &cut), None);
+        // (The field emptied: its own, empty.)
+        let emptied = screen.replace("❯\u{a0}half typed words", "❯\u{a0}");
+        assert!(field_empty(Agent::Claude, &emptied) && field_text(Agent::Claude, &emptied).as_deref() == Some(""));
+    }
+
+    /// A message Codex or Antigravity took is echoed in its history above its field, and its
+    /// field is empty again; one it didn't take is still in its field. Each is read by its
+    /// field alone. Main's send said "not submitted" when any of the screen's last four rows
+    /// held the message: an echo of a short one over an empty prompt did, and a lead told
+    /// so sent it again (eleven times on 2026-12-08). And Codex 0.174's own screen: its
+    /// empty field, a rule and its model's line under it, read as a draft, so nothing that
+    /// waits for an empty field was ever typed into it.
+    #[test]
+    fn codex_and_antigravity_are_read_by_their_field_never_the_echo_above_it() {
+        let codex = include_str!("../tests/fixtures/codex-0.174.0-after-compact.txt");
+        let field = codex.rfind("› Ask Codex to do anything").expect("its empty field, with its hint");
+        assert!(codex[..field].contains("› Say olo-mock-ok"), "no echo above its field");
+        let held = format!("{}› Say olo-mock-ok{}", &codex[..field], &codex[field + "› Ask Codex to do anything".len()..]);
+        let agy_with = |field: &str| agy(&format!("> Say olo-ok\n  olo-ok\n{AGY_RULE}\n> {field}\n{AGY_RULE}\n? for shortcuts\n"));
+        let agy_taken = agy_with("Accept-edits mode: file edits auto-approved (shift+tab to cycle)");
+        let agy_held = agy_with("Say olo-ok");
+        for (agent, taken, held, words) in [(Agent::Codex, codex.to_owned(), held, "Say olo-mock-ok"), (Agent::Antigravity, agy_taken, agy_held, "Say olo-ok")] {
+            assert!(at_prompt(agent, &taken), "{agent:?}: not at its prompt:\n{taken}");
+            assert!(field_empty(agent, &taken) && field_empty_drawn(agent, &taken, &taken), "{agent:?}: the echo above its empty field read as in it:\n{taken}");
+            assert_ne!(field_text(agent, &taken).as_deref(), Some(words), "{agent:?}");
+            assert!(!field_empty(agent, &held), "{agent:?}: words left in its field read as taken:\n{held}");
+            assert_eq!(field_text(agent, &held).as_deref(), Some(words), "{agent:?}");
         }
     }
 }

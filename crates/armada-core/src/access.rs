@@ -262,7 +262,7 @@ impl ArmadaEngine {
         match req {
             Request::DaemonStatus | Request::WhoAmI { .. } | Request::SlotList | Request::TreeList | Request::ScreenList => Ok(()),
             // (Of itself alone: it names no agent, and is taken as the asker's.)
-            Request::AgentHook { .. } => Ok(()),
+            Request::AgentHook { .. } | Request::AgentHookWait { .. } => Ok(()),
             Request::DaemonHold { .. } => lead_only("hold the daemon’s updates"),
 
             Request::TreeGet { tree_id } | Request::TreeExport { tree_id } => own(tree_id),
@@ -283,26 +283,39 @@ impl ArmadaEngine {
                 if !(parent == handle || (lead && self.db.get_agent(&tree, &parent).is_ok())) && !self.is_below(&tree, &parent, &handle) {
                     return Err(refuse(format!("`{handle}` may make agents only below itself")));
                 }
+                let mut connectors = false;
                 if let Ok(existing) = self.db.get_agent(&tree, &manifest.handle) {
                     on(&existing.manifest.handle)?;
                     if existing.manifest.handle == handle {
                         return Err(refuse("an agent can’t change its own manifest"));
                     }
+                    connectors = existing.manifest.policy.account_mcp;
                 }
                 // (Its kind's whole first, then narrowed: narrowed first, the read-only folder
                 // its maker gave it made its policy no longer the default one, and its kind's
                 // policy, with what that hid, was never applied.)
                 self.with_kind(manifest);
+                // (The account's connectors a person's switch alone: an agent may keep them off
+                // or turn them off, never on.)
+                manifest.policy.account_mcp &= connectors;
                 narrow_to_maker(manifest, me)
             }
             Request::AgentStart { tree_id, handle: h } | Request::AgentFork { tree_id, handle: h, .. } | Request::AgentRead { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
             Request::AgentStop { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
             Request::AgentPrune { tree_id, handle: h } => own(tree_id).and(lead_only("prune an agent")).and(on(h)),
             Request::AgentAckDrain { tree_id, handle: h } | Request::AgentSetWaitState { tree_id, handle: h, .. } | Request::AgentSetStatusNote { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
-            Request::AgentSetAssist { tree_id, handle: h, full_permissions, allow_sudo, .. } => {
+            Request::AgentSetAssist { tree_id, handle: h, full_permissions, allow_sudo, account_mcp, .. } => {
                 own(tree_id).and(on(h))?;
                 if *h == handle {
                     return Err(refuse("an agent can’t change its own assistance"));
+                }
+                // (Switching them on widens what an agent can do as the account, its Slack and
+                // its calendar among it: a person's to choose, never an agent's, its lead's
+                // included. Off is anyone's above it.)
+                if *account_mcp == Some(true) {
+                    return Err(refuse(format!(
+                        "only a person switches on the account’s MCP connectors (Slack, Calendar and the like) for `{h}`: an agent can’t, a lead included. Off is yours to set: `--account-mcp off`"
+                    )));
                 }
                 if full_permissions.is_some_and(|v| v && !me.manifest.policy.full_permissions) || allow_sudo.is_some_and(|v| v && !me.manifest.policy.allow_sudo) {
                     return Err(refuse("an agent can’t give more than it has"));

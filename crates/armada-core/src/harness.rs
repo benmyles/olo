@@ -448,6 +448,12 @@ pub fn extract_last_assistant_message_detail(transcript_path: Option<&Path>, fal
         && path.extension().and_then(|s| s.to_str()) == Some("jsonl")
         && let Ok(raw) = fs::read_to_string(path)
     {
+        // (Something the model was given after its last words, a prompt or a tool's result,
+        // means its turn's answer isn't written yet: the words found before it are an earlier
+        // step's or turn's, never its final ones. A turn whose only step before its answer was
+        // a tool with no words (a Read) was told with the turn before's last words, and kept
+        // them: the live `long-by-wake`, 2026-12-08.)
+        let mut given_since = false;
         for line in raw.lines().rev() {
             let t = line.trim();
             if t.is_empty() {
@@ -457,8 +463,10 @@ pub fn extract_last_assistant_message_detail(transcript_path: Option<&Path>, fal
             if let Some((text, is_final_turn)) = extract_assistant_text_from_json(&v) {
                 let trimmed = text.trim();
                 if !trimmed.is_empty() {
-                    return Some(ExtractedMessage { text: truncate_chars(trimmed, 4096), is_final_turn });
+                    return Some(ExtractedMessage { text: truncate_chars(trimmed, 4096), is_final_turn: is_final_turn && !given_since });
                 }
+            } else if given_to_model(&v) {
+                given_since = true;
             }
         }
     }
@@ -479,6 +487,18 @@ pub fn extract_last_assistant_message_detail(transcript_path: Option<&Path>, fal
 /// falling back cleanly to recent non-chrome lines on screen when no transcript is available.
 pub fn extract_last_assistant_message(transcript_path: Option<&Path>, fallback_screen: &str) -> Option<String> {
     extract_last_assistant_message_detail(transcript_path, fallback_screen).map(|m| m.text)
+}
+
+/// Whether a Claude Code transcript entry is something its model was given to answer: a
+/// prompt, a tool's result. Not its own records written as user entries: a note (`isMeta`),
+/// a compaction's summary, a slash command and its output, which no answer follows.
+fn given_to_model(v: &serde_json::Value) -> bool {
+    let flag = |k: &str| v.get(k).and_then(|m| m.as_bool()) == Some(true);
+    if v.get("type").and_then(|t| t.as_str()) != Some("user") || flag("isMeta") || flag("isCompactSummary") || flag("isVisibleInTranscriptOnly") {
+        return false;
+    }
+    let said = v.get("message").and_then(|m| m.get("content")).and_then(|c| c.as_str()).unwrap_or_default().trim_start();
+    !(said.starts_with("<command-") || said.starts_with("<local-command-"))
 }
 
 fn extract_assistant_text_from_json(v: &serde_json::Value) -> Option<(String, bool)> {
@@ -863,7 +883,9 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
             // of one, as it is drawn again. It stands as it was, its id kept: one blank look
             // told "idle", and the dialog drawn again was raised again with a new id, in the
             // lead's review of C, 2026-12-08.)
-            olo_agent_screen::State::Idle if persons_dialog_stood && !olo_agent_screen::at_prompt(agent_kind, screen_text) => (prev_state.clone(), compacted),
+            // (So is a tool's box or a question, for a moment: the watch lets it go after
+            // `BOX_KEPT_BLANK` of such looks, item 41.)
+            olo_agent_screen::State::Idle if (persons_dialog_stood || prev_state.on_box()) && !olo_agent_screen::at_prompt(agent_kind, screen_text) => (prev_state.clone(), compacted),
             olo_agent_screen::State::Idle => (AgentState::Idle, compacted),
         }
     } else if cli == CliKind::Pi {
@@ -977,6 +999,43 @@ pub fn screen_agent(cli: CliKind) -> Option<olo_agent_screen::Agent> {
         CliKind::Antigravity => Some(olo_agent_screen::Agent::Antigravity),
         CliKind::Pi | CliKind::Command => None,
     }
+}
+
+/// The program a harness's run asks to end itself with a SIGTERM of its own, before the
+/// run is ended, where that is how it ends whole: the file name its process runs as.
+///
+/// Claude Code saves `~/.claude.json` by a copy and a rename, at a turn's end among
+/// others. A run's own end signals its group, where the sandbox's processes stand above
+/// Claude Code: they end at once, and the kernel ends what is below them with SIGKILL, so
+/// Claude Code never ended itself, and about one stop in ten left its copy
+/// (`.claude.json.tmp.*`) in the account's HOME for good. Asked alone, it ended itself
+/// every time, mid-turn and at rest, in 0.5 to 8 s (2026-12-08, 18 stops traced).
+pub fn ends_itself_on_sigterm(cli: CliKind) -> Option<&'static str> {
+    match cli {
+        CliKind::Claude => Some("claude"),
+        CliKind::Codex | CliKind::Antigravity | CliKind::Pi | CliKind::Command => None,
+    }
+}
+
+/// Whether a person's switch for the account's own MCP servers and connectors
+/// (`AgentPolicy::account_mcp`) keeps them from a start of `cli`'s: Claude Code's by its
+/// flags, setting and environment, Codex's by its `-c` flags; a command and Pi run none of
+/// the account's. Antigravity has no switch for one start: it runs the servers its own
+/// configuration names whatever the switch says ([`antigravity_account_servers`]).
+pub fn account_mcp_switch(cli: CliKind) -> bool {
+    !matches!(cli, CliKind::Antigravity)
+}
+
+/// The MCP servers the account's own Antigravity configuration names, by name: read
+/// (`~/.gemini/config/mcp_config.json`, its `mcpServers`), never written. None where it
+/// names none, or can't be read.
+pub fn antigravity_account_servers(home: &std::path::Path) -> Vec<String> {
+    let path = home.join(".gemini/config/mcp_config.json");
+    let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
+    let Ok(serde_json::Value::Object(config)) = serde_json::from_str::<serde_json::Value>(&text) else { return Vec::new() };
+    let mut names: Vec<String> = config.get("mcpServers").and_then(serde_json::Value::as_object).into_iter().flat_map(|servers| servers.keys().cloned()).collect();
+    names.sort();
+    names
 }
 
 /// The bottom rows of `screen` kept with a box, for its events.
@@ -1414,6 +1473,27 @@ mod tests {
         let d2 = extract_last_assistant_message_detail(Some(&transcript), "❯ ").unwrap();
         assert_eq!(d2.text, "READY FRM-fix ff7cda7ab\nAll checks passed.");
         assert!(d2.is_final_turn, "end_turn message must be marked final");
+
+        // The next turn under way, its first step a tool with no words (a Read) and its result
+        // given: the turn before's final words aren't this turn's, as Claude Code 2.1.339
+        // writes them (a prompt, a tool_use alone, its tool_result).
+        let prompt = r#"{"type":"user","message":{"role":"user","content":"Read the file and reply with its two code words."}}"#;
+        let read = r#"{"type":"assistant","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"t2","name":"Read","input":{"file_path":"/x"}}]}}"#;
+        let result = r#"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"WAKE-MID WAKE-LAST"}]}}"#;
+        fs::write(&transcript, format!("{tool_use_line}\n{end_turn_line}\n{prompt}\n{read}\n{result}\n")).unwrap();
+        let d3 = extract_last_assistant_message_detail(Some(&transcript), "❯ ").unwrap();
+        assert!(!d3.is_final_turn, "the turn before's words taken for this turn's: {}", d3.text);
+        // (Its answer written, with Claude Code's own records after it: final.)
+        let answer = r#"{"type":"assistant","message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"WAKE-MID WAKE-LAST"}]}}"#;
+        let after = r#"{"type":"system","subtype":"stop_hook_summary"}"#;
+        fs::write(&transcript, format!("{tool_use_line}\n{end_turn_line}\n{prompt}\n{read}\n{result}\n{answer}\n{after}\n")).unwrap();
+        let d4 = extract_last_assistant_message_detail(Some(&transcript), "❯ ").unwrap();
+        assert!(d4.is_final_turn && d4.text == "WAKE-MID WAKE-LAST", "{d4:?}");
+        // (A slash command's own entries after it are no turn under way: still final.)
+        let command = r#"{"type":"user","message":{"role":"user","content":"<command-name>/cost</command-name>"}}"#;
+        let output = r#"{"type":"user","message":{"role":"user","content":"<local-command-stdout>Total cost: $0.01</local-command-stdout>"}}"#;
+        fs::write(&transcript, format!("{answer}\n{command}\n{output}\n")).unwrap();
+        assert!(extract_last_assistant_message_detail(Some(&transcript), "❯ ").unwrap().is_final_turn, "a slash command taken for a turn under way");
 
         let _ = fs::remove_dir_all(&base);
     }

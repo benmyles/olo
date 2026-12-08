@@ -150,6 +150,20 @@ enum ConfirmAction {
     DeleteScreen { name: String },
 }
 
+/// What a daemon action's toast says when it went: words of the app's own, or the
+/// daemon's answer in words (a stop's: it may have waited behind a restart), the app's own
+/// where it gives none (a host from before, whose stop answers with its agents).
+enum ActionSaid {
+    Ours(String),
+    Daemons { otherwise: String },
+}
+
+impl<T: Into<String>> From<T> for ActionSaid {
+    fn from(text: T) -> Self {
+        ActionSaid::Ours(text.into())
+    }
+}
+
 #[derive(Clone)]
 enum Msg {
     SelectHost(usize),
@@ -1322,8 +1336,8 @@ impl ArmadaApp {
         .detach();
     }
 
-    fn run_daemon_action(&mut self, req: Request, ok_msg: impl Into<String>, cx: &mut Cx<Self>) {
-        let ok_msg: String = ok_msg.into();
+    fn run_daemon_action(&mut self, req: Request, ok_msg: impl Into<ActionSaid>, cx: &mut Cx<Self>) {
+        let ok_msg: ActionSaid = ok_msg.into();
         let Some(conn) = self.conn.clone() else {
             self.say("Not connected to olo-armadad.".into(), true, cx);
             cx.invalidate();
@@ -1354,10 +1368,17 @@ impl ArmadaApp {
                 if !reply.ok {
                     return Err(reply.error.unwrap_or_else(|| "daemon error".into()));
                 }
+                let answer = reply.data.unwrap_or(ResponseData::Ok);
                 if let Ok(snap) = fetch_snapshot(&conn, tree) {
                     messenger.send(Msg::Refreshed(from, Ok(Box::new(snap))));
                 }
-                Ok(ok_msg)
+                Ok(match (ok_msg, answer) {
+                    (ActionSaid::Ours(text), _) => text,
+                    // (A stop that waited behind a restart says so: "b-1 stopped, after its
+                    // restart finished.")
+                    (ActionSaid::Daemons { .. }, ResponseData::Verb(v)) if !v.message.is_empty() => format!("{}.", v.message.replace('`', "")),
+                    (ActionSaid::Daemons { otherwise }, _) => otherwise,
+                })
             },
             Msg::ActionDone,
         );
@@ -2803,6 +2824,7 @@ impl ArmadaApp {
                             full_permissions: None,
                             allow_sudo: None,
                             keep_going_message: None,
+                            account_mcp: None,
                         },
                         if val { "Auto Approve enabled." } else { "Auto Approve disabled." },
                         cx,
@@ -2821,6 +2843,7 @@ impl ArmadaApp {
                             full_permissions: None,
                             allow_sudo: None,
                             keep_going_message: None,
+                            account_mcp: None,
                         },
                         if val { "Keep It Going enabled." } else { "Keep It Going disabled." },
                         cx,
@@ -2839,6 +2862,7 @@ impl ArmadaApp {
                             full_permissions: Some(val),
                             allow_sudo: None,
                             keep_going_message: None,
+                            account_mcp: None,
                         },
                         "Full permissions updated; restarting agent seamlessly with verified resume.",
                         cx,
@@ -3376,12 +3400,12 @@ impl ArmadaApp {
             }
             Msg::StopAgent => {
                 if let Some(a) = self.current_agent() {
-                    self.run_daemon_action(Request::AgentStop { tree_id: a.tree_id, handle: a.handle, tree_subtree: false }, "Agent stopped.", cx);
+                    self.run_daemon_action(Request::AgentStop { tree_id: a.tree_id, handle: a.handle, tree_subtree: false }, ActionSaid::Daemons { otherwise: "Agent stopped.".into() }, cx);
                 }
             }
             Msg::ForkAgent => {
                 if let Some(a) = self.current_agent() {
-                    self.run_daemon_action(Request::AgentFork { tree_id: a.tree_id, handle: a.handle, new_handle: None }, "Fork created in new read-only pane.", cx);
+                    self.run_daemon_action(Request::AgentFork { tree_id: a.tree_id, handle: a.handle, new_handle: None }, ActionSaid::Daemons { otherwise: "Fork created in new read-only pane.".into() }, cx);
                 }
             }
             Msg::Terminal(TerminalEvent::Redirected(text)) => {
@@ -4849,9 +4873,10 @@ mod tree_rows {
     }
 
     /// A host for one agent, `a` of tree `t`, as the daemon answers the requests a window
-    /// sends about its Keep It Going (each line of each connection, in turn): every request
-    /// it is asked, as asked.
-    fn keep_going_host(sock: &std::path::Path) -> mpsc::Receiver<Request> {
+    /// sends about its Keep It Going (each line of each connection, in turn), and a stop as
+    /// a host from before ARMADA-HOST-4 answers it, with its agents: every request it is
+    /// asked, as asked.
+    fn one_agent_host(sock: &std::path::Path) -> mpsc::Receiver<Request> {
         use std::io::{BufRead, Write};
         use std::sync::atomic::{AtomicBool, Ordering};
         let listener = std::os::unix::net::UnixListener::bind(sock).unwrap();
@@ -4874,6 +4899,7 @@ mod tree_rows {
                                 view.keep_going = on.load(Ordering::SeqCst);
                                 ResponseData::Agent(view)
                             }
+                            Request::AgentStop { .. } => ResponseData::Agents(vec![agent("a", AgentState::Stopped)]),
                             _ => ResponseData::Ok,
                         };
                         let _ = tx.send(env.request);
@@ -4915,7 +4941,7 @@ mod tree_rows {
         false
     }
 
-    /// The Advanced… window of `shown`, on a host (`keep_going_host`'s) whose Token Pool and
+    /// The Advanced… window of `shown`, on a host (`one_agent_host`'s) whose Token Pool and
     /// programs are `pool` and `providers`, open once the host has answered what it asks as
     /// it opens; and the folder the host's socket is in, to remove.
     fn advanced_of(shown: AgentView, pool: PoolStatus, providers: Vec<ProviderConfigInfo>) -> (WindowHandle<ArmadaApp>, WindowHandle<advanced::AdvancedWindow>, std::path::PathBuf) {
@@ -4924,7 +4950,7 @@ mod tree_rows {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let sock = dir.join("d.sock");
-        let asked = keep_going_host(&sock);
+        let asked = one_agent_host(&sock);
         // (Its requests are answered whether or not they are read.)
         std::thread::spawn(move || while asked.recv().is_ok() {});
         let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
@@ -5065,7 +5091,7 @@ mod tree_rows {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let sock = dir.join("d.sock");
-        let asked = keep_going_host(&sock);
+        let asked = one_agent_host(&sock);
         let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
         let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() });
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
@@ -5105,6 +5131,41 @@ mod tree_rows {
         ask(&window, move |app, cx| app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(off))), cx));
         assert!(box_reads(&advanced, pane, false), "the pane's box didn't follow the head's");
         advanced.close();
+        window.close();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    /// Stop says the agent stopped: in the host's words where it gives some ("b-1 stopped,
+    /// after its restart finished"), the app's own where it gives none. A host from before
+    /// ARMADA-HOST-4 answers a stop with its agents, and the app said nothing at all (the
+    /// lead's review of item 26, 2026-12-08).
+    #[test]
+    fn stop_says_the_agent_stopped_on_a_host_that_answers_with_its_agents() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-armada-stop-said-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock = dir.join("d.sock");
+        let asked = one_agent_host(&sock);
+        let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() });
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        ask(&window, move |app, cx| {
+            app.conn = Some(conn);
+            app.agents = vec![agent("a", AgentState::Idle)];
+            app.selected_agent = Some("a".into());
+            app.message(Msg::StopAgent, cx);
+        });
+        assert!(matches!(asked.recv_timeout(WAIT), Ok(Request::AgentStop { .. })), "the host was not asked to stop it");
+        let until = std::time::Instant::now() + WAIT;
+        let said = loop {
+            match ask(&window, |app, _| app.toast.clone()) {
+                Some(said) => break said,
+                None if std::time::Instant::now() < until => std::thread::sleep(Duration::from_millis(20)),
+                None => panic!("nothing said of the stop"),
+            }
+        };
+        assert_eq!(said, ("Agent stopped.".to_owned(), false));
         window.close();
         let _ = std::fs::remove_dir_all(&dir);
     }

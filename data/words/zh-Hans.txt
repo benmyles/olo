@@ -12814,8 +12814,8 @@ The day before, at 9 AM
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 当天的命中率、池中已用插槽，以及最近几小时的构建与命中次数。
 
-The default words, given under “[Keep It Going]”.
-默认文字，在“[Keep It Going]”下提供。
+The default words, under a line that names no one.
+默认文字，在不署任何人名字的一行下提供。
 
 The device couldn't be disconnected.
 无法断开设备的连接。

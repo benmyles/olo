@@ -12814,8 +12814,8 @@ The day before, at 9 AM
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 오늘의 캐시 적중률, 풀의 사용 중인 슬롯, 최근 몇 시간의 빌드와 적중 횟수.
 
-The default words, given under “[Keep It Going]”.
-기본 문구이며 “[Keep It Going]” 아래에 전달됩니다.
+The default words, under a line that names no one.
+기본 문구이며 누구의 이름도 밝히지 않는 줄 아래에 전달됩니다.
 
 The device couldn't be disconnected.
 기기의 연결을 끊을 수 없습니다.

@@ -554,7 +554,7 @@ impl AdvancedWindow {
             )),
         ));
         let whose = match (&self.agent.keep_going_message, &self.agent.keep_going_by) {
-            (None, _) => olo_kit::tr!("The default words, given under “[Keep It Going]”.").to_owned(),
+            (None, _) => olo_kit::tr!("The default words, under a line that names no one.").to_owned(),
             (Some(_), Some(by)) => olo_kit::tr!("Set by {}, and given under a line saying whose words they are.", by.said()).to_owned(),
             (Some(_), None) => olo_kit::tr!("Set before Olo kept who set them.").to_owned(),
         };
@@ -877,6 +877,7 @@ impl View for AdvancedWindow {
                     full_permissions: None,
                     allow_sudo: None,
                     keep_going_message: None,
+                    account_mcp: None,
                 };
                 self.ask(Asked::KeepGoing, request, cx);
             }

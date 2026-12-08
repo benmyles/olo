@@ -68,3 +68,89 @@ fn a_hook_ends_in_time_says_nothing_and_lets_the_call_go_on_whatever_the_daemon_
     assert!(took < CLAUDES_LIMIT, "{took:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `oa hook claude-wait`, as Claude Code runs it (async, `asyncRewake`): what the daemon
+/// answers it with is said the way Claude Code wakes the model (on stderr, exit 2); an
+/// answer of nothing says nothing (exit 0). A daemon gone mid-wait (an update hands its
+/// sockets to its next build) is asked again on the same socket, and that one's answer
+/// is the waiter's.
+#[test]
+fn the_waiting_hook_wakes_with_what_it_is_given_and_outlasts_its_daemon_going() {
+    use std::io::BufRead as _;
+    let dir = PathBuf::from("/var/tmp").join(format!("olo-hook-wait-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let sock = dir.join("d.sock");
+    let start = || Command::new(env!("CARGO_BIN_EXE_olo-armadad")).args(["hook", "claude-wait"]).env("OLO_ARMADA_SOCK", &sock).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let asked = |conn: &std::os::unix::net::UnixStream| {
+        let mut line = String::new();
+        std::io::BufReader::new(conn).read_line(&mut line).unwrap();
+        assert!(line.contains("\"agent_hook_wait\""), "{line}");
+    };
+    let answer = |conn: &std::os::unix::net::UnixStream, stdout: Option<&str>| {
+        let reply = serde_json::json!({ "id": 1, "ok": true, "error": null, "error_code": null, "data": { "kind": "hook_answer", "data": { "stdout": stdout } } });
+        (&*conn).write_all(format!("{reply}\n").as_bytes()).unwrap();
+    };
+
+    let listener = UnixListener::bind(&sock).unwrap();
+    let waiter = start();
+    let (gone, _) = listener.accept().unwrap();
+    asked(&gone);
+    // (Its daemon goes, and the next takes its socket.)
+    drop(gone);
+    drop(listener);
+    std::fs::remove_file(&sock).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    let listener = UnixListener::bind(&sock).unwrap();
+    let (conn, _) = listener.accept().unwrap();
+    asked(&conn);
+    let words = "[Message from sam, a person, through Olo Agent Armada; id 1]\nhello";
+    answer(&conn, Some(words));
+    let out = waiter.wait_with_output().unwrap();
+    assert_eq!((out.status.code(), String::from_utf8_lossy(&out.stderr).as_ref(), out.stdout.as_slice()), (Some(2), format!("{words}\n").as_str(), &b""[..]));
+
+    let waiter = start();
+    let (conn, _) = listener.accept().unwrap();
+    asked(&conn);
+    answer(&conn, None);
+    let out = waiter.wait_with_output().unwrap();
+    assert_eq!((out.status.code(), out.stderr.as_slice(), out.stdout.as_slice()), (Some(0), &b""[..], &b""[..]));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The waiting hook ends as soon as Claude Code that ran it has gone, and costs nothing
+/// until then: it waits on its socket and on its parent, with no timer. (It woke every
+/// 30 s to look, and outlived its Claude Code by as long, still holding the daemon's wait:
+/// the lead's review of D, 2026-12-08.)
+#[test]
+fn the_waiting_hook_ends_as_its_claude_code_goes() {
+    let dir = PathBuf::from("/var/tmp").join(format!("olo-hook-wait-gone-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let sock = dir.join("d.sock");
+    let listener = UnixListener::bind(&sock).unwrap();
+    // (Its Claude Code: a shell that starts it, says its pid, and waits to be ended.)
+    let mut claude = Command::new("/bin/sh")
+        .args(["-c", r#""$0" hook claude-wait </dev/null & echo $!; exec sleep 60"#, env!("CARGO_BIN_EXE_olo-armadad")])
+        .env("OLO_ARMADA_SOCK", &sock)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut pid = String::new();
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(claude.stdout.take().unwrap()), &mut pid).unwrap();
+    let waiter = format!("/proc/{}/stat", pid.trim());
+    let (_conn, _) = listener.accept().unwrap();
+    // (At rest, it wakes for nothing.)
+    let switches = || std::fs::read_to_string(format!("/proc/{}/status", pid.trim())).unwrap().lines().find_map(|l| l.strip_prefix("voluntary_ctxt_switches:").map(|n| n.trim().parse::<u64>().unwrap())).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    let before = switches();
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(switches(), before, "it woke at rest");
+    claude.kill().unwrap();
+    let _ = claude.wait();
+    let ended = Instant::now();
+    // (Ended, or a zombie its new parent hasn't reaped yet.)
+    while std::fs::read_to_string(&waiter).is_ok_and(|stat| !stat.rsplit_once(") ").is_some_and(|(_, rest)| rest.starts_with('Z'))) {
+        assert!(ended.elapsed() < Duration::from_secs(5), "it outlived its Claude Code");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -12848,8 +12848,8 @@ The day before, at 9 AM
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 आज की कैश हिट दर, पूल के इस्तेमाल में स्लॉट और पिछले घंटों के बिल्ड व हिट।
 
-The default words, given under “[Keep It Going]”.
-डिफ़ॉल्ट शब्द, “[Keep It Going]” के नीचे दिए जाते हैं।
+The default words, under a line that names no one.
+डिफ़ॉल्ट शब्द, ऐसी पंक्ति के नीचे जो किसी का नाम नहीं लेती।
 
 The device couldn't be disconnected.
 डिवाइस डिस्कनेक्ट नहीं हो सका।

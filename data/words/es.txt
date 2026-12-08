@@ -12848,8 +12848,8 @@ El día anterior a las 9:00
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 La tasa de aciertos del día, las plazas del pool en uso y las compilaciones y aciertos de las últimas horas.
 
-The default words, given under “[Keep It Going]”.
-Las palabras predeterminadas, dadas bajo «[Keep It Going]».
+The default words, under a line that names no one.
+Las palabras predeterminadas, bajo una línea que no nombra a nadie.
 
 The device couldn't be disconnected.
 No se pudo desconectar el dispositivo.

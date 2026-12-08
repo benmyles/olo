@@ -6,6 +6,24 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-08
 
+### Armada: Keep It Going's default words name no one
+
+*11:51* — Under Keep It Going's words, the hint says the default words come under a line that names no one, as they now do (a person's own words come 'in NAME's words'). It quoted '[Keep It Going]', a line no longer given. In all 13 catalogs. ARMADA-HOST-1 D.
+
+![Armada: Keep It Going's default words name no one](2026-12-08/115154-armada-keep-it-going-s-default-words-name-no-one.png)
+
+### Armada: Stop says what it did
+
+*11:51* — Stop's words in the status line are the daemon's own answer: 'pic-te stopped.' here, and 'b-1 stopped, after its restart finished.' where it waited for a restart under way (one run of an agent at a time). A host from before that answers with its agents instead, and the app then says 'Agent stopped.' A Claude Code agent is sent its own SIGTERM first, so it saves its session before it ends. Item 26.
+
+![Armada: Stop says what it did](2026-12-08/115153-armada-stop-says-what-it-did.png)
+
+### Armada: messages reach Claude Code by its own roads
+
+*11:51* — A message sent to a Claude Code agent is no longer typed into its terminal: it is handed over at its next tool's end, at its turn's end, or by waking it at its prompt, each under its sender's line. At its turn's end (here) Claude Code shows 'Stop hook says:', the line ('a person, sent from the oa command') and the message, and the agent does what it asks; nothing is typed into its field. ARMADA-HOST-1 D, on HOST-4's app.
+
+![Armada: messages reach Claude Code by its own roads](2026-12-08/115153-armada-messages-reach-claude-code-by-its-own-roa.png)
+
 ### Agent Armada: At Next Start says what the next start does with the Token Pool
 
 *08:51* — Under Use Token Pool, what the agent's next start does as the host's pool stands: through the pool; to a pool with no account turned on for its harness (its requests fail until it has one); or with its own sign-in, because no pool runs there, Providers has its program sign in on its own, or the pool serves no such program. Use Token Pool's question says the same. It said the pool was used on a host where none ran.

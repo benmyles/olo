@@ -6620,6 +6620,150 @@ above is of the days before). What met:
   test that must leave the account's HOME as found answers "No, exit"
   (writes nothing) and doesn't test a Full Permissions agent at work
   there (`tools/dev/armada-live`'s `full-permissions`).
+- **Claude Code 2.1.339's own roads for words that aren't a prompt
+  (ARMADA-HOST-1 D's probes, 2026-12-08, the real program on a scratch
+  daemon; `/var/tmp/olo-builder/probes/prove-d.py`).** Each of these
+  put its text in the transcript, and a `--resume` kept it:
+  `PostToolUse`'s `additionalContext` (read by the model at that
+  tool's end, mid-turn); `Stop`'s `additionalContext` (the turn goes on
+  with it; its `{"decision":"block"}` does too, given as an error: the
+  note after next); and an async hook with `asyncRewake: true` that exits 2, whose stderr
+  wakes the model at its prompt (`rewakeSummary`, `rewakeMessage` are
+  its keys; exit 0 shows nothing anywhere; `UserPromptSubmit` fires
+  for a wake too). Limits met: after nine stops held in a row Claude
+  Code stops calling the `Stop` hook for that turn; forty wakes in a
+  row went through. A wake whose words repeat an earlier one's was
+  answered as the earlier (give each its own id). Woken over and over
+  by words with no sender, the model said "These notifications aren't
+  from you" and stopped acting on them: say whose they are.
+- **Claude Code draws its input field's hint faint (SGR 2) and a
+  person's words plain (2.1.339).** `Try "how does <filepath> work?"`
+  typed by a person is theirs, and reads the same as the hint as text:
+  tell them apart by how the cells are drawn (`olo_rex_vt`'s
+  `active_bottom_text_unfaint`). Ctrl-U empties a field of one line
+  (it shows "ctrl+y to paste deleted text"); a field of two lines
+  loses one line a press.
+- **A Stop hook's words to the model: `additionalContext`, not a
+  block (Claude Code 2.1.339, 2026-12-08).** Every answer that holds a
+  turn goes on with it, and each is drawn and given differently:
+  `{"decision":"block","reason":R}` (with `suppressOutput` or a
+  `systemMessage` too), and exit 2 with R on stderr, are drawn "⎿ Stop
+  hook reported a problem" with "stop hook problem · ctrl+o to see" in
+  its foot, and reach the model as "Stop hook feedback:" with a
+  `hook_blocking_error` (Haiku called Armada's messages so given "a
+  stop-hook error" and set them aside). `{"hookSpecificOutput":
+  {"hookEventName":"Stop","additionalContext":R}}` is drawn "⎿ Stop
+  hook says: R", its foot clean, and reaches the model as
+  `hook_additional_context`, as a tool's end does; it is kept across a
+  resume (quoted word for word after one). Either way it goes on for
+  nine in a row in one turn, then stops calling the hook. Its own
+  words for that road, on the hooks page under "Stop decision
+  control": "Non-error feedback for Claude. The conversation
+  continues".
+- **Claude Code caps a hook's `additionalContext` at 10,000 UTF-16
+  units (2.1.339, 2026-12-08, `prove-d.py capedge`).** Counted as
+  JavaScript counts a string's length: 10,000 units (6,687 code points
+  of `é` and `😀`, 19,941 bytes) reached the model whole; 10,001 were
+  put in a file of its own and the model given a few lines and the
+  file's path ("Output too large"), which it read only with a Read
+  outside its folder, an approval box where nothing allows it. The
+  same cap holds for every hook that answers with it: `PostToolUse`,
+  `Stop`, `UserPromptSubmit`, `SessionStart`. A wake has none met:
+  40,000 units reached the model whole. Armada counts as it does
+  (`deliver::units`, `HOOK_CONTEXT_MAX`): what doesn't fit waits, in
+  order; a message longer than that by itself is put in its agent's
+  own folder (`files/.olo-message-ID.txt`, 0600) and handed as its
+  sender's line and the daemon's words on where its whole text is,
+  and Read of that one file is allowed by the daemon.
+- **A turn's last words in Claude Code's transcript (2.1.339): only
+  after everything it was given.** A tool's result is written as a
+  `"type":"user"` entry, and a step that is a tool alone (a Read) has no
+  text. Scanning back from the end for the last assistant text found
+  the turn before's final words while this turn's answer was still
+  unwritten, and the turn's end was told with them for good
+  (2026-12-08). A non-meta user entry newer than any assistant text
+  means the answer isn't written yet (`extract_last_assistant_message_detail`).
+  Its records after an answer (`system`, `last-prompt`, `cost-state`)
+  are not user entries; its own notes written as user entries
+  (`isMeta`, `isCompactSummary`, `isVisibleInTranscriptOnly`, a slash
+  command's `<command-…>` and `<local-command-…>`) are given to no
+  answer and don't count (`harness::given_to_model`).
+- **A wake's words are `rewakeMessage`, a space, then the hook's stderr
+  (2.1.339).** A stderr that begins "\n" keeps it: the transcript
+  holds "[Messages for you, through Olo Agent Armada] \n[Message from
+  …]": the first sender's line begins a line of its own only where the
+  hook's text begins with a line's end.
+- **Claude Code's field hint, by its words, can't be told from a
+  draft (2.1.339).** Some hints have a placeholder (`Try "refactor
+  <filepath>"`), some don't (`Try "fix lint errors"`, "Once fixed,
+  resend your message"): judge an empty field by how it is drawn
+  (faint), never by the words (`field_empty_drawn`). A `--bare` Claude
+  Code isn't signed in with the account's login ("Not logged in ·
+  Please run /login", its banner "API Usage Billing"): its model can't
+  be asked here, its field and its typing can.
+- **Claude Code says "esc to interrupt" only over an empty field
+  (2.1.339).** Working with a person's words in its field, its foot is
+  its mode alone ("⏸ manual mode on"): Esc would clear their words. A
+  reader that waits for "esc to interrupt" reads such a turn idle from
+  its start to its end, and tells no turn's end (the live suite's
+  `draft-kept`, 2026-12-08). Its spinner's row says it: at the left
+  edge, the last row over the field's upper rule, a turning figure
+  (`·`, `✢`, `*`, `✶`, `✻`, `✽`) and a word ending "…" ("· Simmering…
+  (0s · ↓ 23 tokens · thinking)"); done, it reads "✻ Brewed for 3s ·
+  done 7:09 AM" (`olo_agent_screen`'s `claude_spinner_over_field`).
+- **A stop of a sandboxed Claude Code left a copy of `~/.claude.json`
+  behind, about one in ten (root-caused 2026-12-08, `prove-d.py
+  stopsave`).** A run is bwrap (the pty's child, the leader of its
+  group) above bwrap's pid 1 (`--unshare-pid --die-with-parent`) above
+  `olo-armada-init` above Claude Code. A signal to the group
+  (`kill(-pid)`: the pty's SIGTERM, or the third Ctrl-C a person or a
+  stop types once Claude Code has given back the terminal's cooked
+  mode) ends the sandbox's own processes at once; pid 1 dies with its
+  parent, and the kernel kills everything in the namespace, Claude
+  Code mid-save, between the copy it writes and its rename
+  (`.claude.json.tmp.PID.N`, about 300 KB, for good). SIGTERM to
+  Claude Code's own pid alone ended it cleanly 18 times of 18: it
+  saves and exits, and its sandbox ends after it. The engine's
+  `end_run` does that first (`harness::ends_itself_on_sigterm`), then
+  the group as before.
+- **Claude Code's `SessionStart` comes before its transcript is
+  written (2.1.339).** It names `transcript_path` at once; the file is
+  written at the first turn. Taken as "begun" (ARMADA-HOST-1 C), a run
+  stopped before its first turn was resumed at its next start, and
+  Claude Code answered "No conversation found" (exit 1,
+  `resume_mismatch`; found by `prove-d.py stopsave`, 2026-12-08). A
+  session is begun by a turn's hook or a transcript on disk
+  (`hook_began`).
+- **Claude Code's MCP servers for one start (2.1.339).**
+  `--strict-mcp-config` with `--mcp-config={"mcpServers":{}}` leaves no
+  server of the account's or a plugin's; the claude.ai connectors
+  (Slack, Calendar, Claude Docs, artifacts) need
+  `ENABLE_CLAUDEAI_MCP_SERVERS=false` in its environment and
+  `disableClaudeAiConnectors: true` in its `--settings`. A plugin
+  that is built into the program (easel) stays: `/mcp` lists it under
+  "Plugin MCPs" whatever is passed. Its own `--mcp-config` servers are
+  kept beside `--strict-mcp-config`.
+- **Codex 0.174's config overrides merge (2026-12-08).** `-c
+  mcp_servers={}` leaves every server of `config.toml` there; one
+  turned off by name stays off (`-c 'mcp_servers={"a.b"={enabled=false}}'`,
+  its command kept). A key path is split at every dot, quotes or not:
+  `-c 'mcp_servers."a.b".enabled=false'` failed to start ("invalid
+  transport in `mcp_servers."a`"). `-c features.apps=false` and `-c
+  features.plugins=false` turn its ChatGPT apps and plugins off;
+  `codex features list` shows what a start's `-c` makes of them
+  (give it a `CODEX_HOME` of your own: it writes there).
+- **Antigravity 1.5.25's `--settings` knows no MCP key.**
+  `allowedMcpServers`, `mcpServers`, `mcpEnabled`, `mcpAllowlist`
+  and `mcp` are refused ("unknown setting"); its servers live in
+  `~/.gemini/config/mcp_config.json` and plugins' folders, which
+  nothing here writes. `agy mcp add` under a `HOME` of your own is how
+  to try one.
+- **`str::lines()` drops a last empty row.** A screen's text joined
+  with `\n` whose bottom row is blank ends in `\n`, and `lines()`
+  counts one row fewer than it holds: rows read again by that count
+  lost the top row, a Claude Code field's upper rule with it (D, a C
+  test's fake drawn from the screen's top). Count rows with
+  `split('\n')`, or read the same rows again whole.
 - **Claude Code drawing a dialog in a terminal shorter than it leaves
   broken frames (2.1.339, 2026-12-08).** Its folder trust and its Full
   Permissions warning are 14 to 20 rows. In fewer, each redraw scrolls
@@ -6658,7 +6802,10 @@ above is of the days before). What met:
   pid:N,sig:0): Input/output error"). An Armada agent's stop (SIGTERM to
   its group, the terminal's SIGHUP, then SIGKILL) meets it about one stop
   in twenty: plain-terminal agents started and stopped under the live
-  suite's strace show it in under a minute. Fixed upstream after 7.3
+  suite's strace show it in under a minute. A kept run (`--keep`) can
+  lose its daemon to it after its last case, as that case's agents are
+  stopped; the suite says so ("kept: its folders; not its daemon"), and
+  another run of one case gives a daemon to look at. Fixed upstream after 7.3
   (strace 3a4f0c7c3969, 2026-11-10, "handle ESRCH from
   PTRACE_GETSIGINFO during termination"), not released yet. A write
   under `~/.claude` by a traced harness may be a touch of its own state

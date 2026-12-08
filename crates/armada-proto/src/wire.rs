@@ -343,6 +343,15 @@ pub enum Request {
         harness: CliKind,
         report: serde_json::Value,
     },
+    /// Claude Code's waiting hook, `oa hook claude-wait` (async, `asyncRewake`, on `Stop`
+    /// and `SessionStart`), from inside an agent's sandbox: held by the daemon, on its own
+    /// connection, until messages are kept for that agent at rest, then answered with them
+    /// ([`ResponseData::HookAnswer`]'s `stdout`, written to stderr with exit 2, which wakes
+    /// the model with them), or with nothing (exit 0) when it is no longer wanted: a turn
+    /// begun, a newer waiter, its run's end. One waits for an agent at a time.
+    AgentHookWait {
+        harness: CliKind,
+    },
     /// Toggle Rex-style Auto Approve, Keep It Going, or Full Permissions on any agent.
     AgentSetAssist {
         tree_id: String,
@@ -357,6 +366,10 @@ pub enum Request {
         allow_sudo: Option<bool>,
         #[serde(default)]
         keep_going_message: Option<String>,
+        /// The account's MCP connectors at its next start ([`crate::types::AgentPolicy::account_mcp`]).
+        /// Left out where unchanged: the request as it was before them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account_mcp: Option<bool>,
     },
     /// Import an existing harness session into an agent manifest and prepare verified resume.
     SessionImport {

@@ -314,6 +314,22 @@ pub struct AgentView {
     /// those it started with: they take effect when it starts again.
     #[serde(default)]
     pub restart_pending: bool,
+    /// Whether messages reach it by its harness's own roads at every moment (a tool's end,
+    /// its turn's end, idle at its prompt), as it was started: none is typed into its
+    /// terminal. Where false, the bar shows and the typed road stands (ARMADA-HOST-1 D).
+    #[serde(default)]
+    pub delivers_natively: bool,
+    /// Whether it was given the account's own MCP connectors (Slack, Calendar, the
+    /// account's servers) at its start: a person's switch alone, off by default
+    /// ([`crate::types::AgentPolicy::account_mcp`]).
+    #[serde(default)]
+    pub account_mcp: bool,
+    /// Whether its harness runs the account's own MCP servers whatever `account_mcp` says,
+    /// no switch of a start's keeping them off (Antigravity: its servers are its own
+    /// configuration's, `~/.gemini/config/mcp_config.json`). Words for it in the app and
+    /// `oa`: "the account's MCP servers: always, its harness has no switch for them".
+    #[serde(default)]
+    pub account_mcp_always: bool,
     /// When its agent was saved: from a daemon whose status says `ordered_views`, each save
     /// later than every one before, so the later of two views of one agent is the newer.
     pub updated_at: i64,

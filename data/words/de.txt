@@ -12848,8 +12848,8 @@ Am Vortag um 9 Uhr
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 Die Trefferquote des Tages, die belegten Plätze des Pools und die Builds und Treffer der letzten Stunden.
 
-The default words, given under “[Keep It Going]”.
-Die vorgegebenen Worte, gegeben unter „[Keep It Going]“.
+The default words, under a line that names no one.
+Die vorgegebenen Worte, unter einer Zeile, die niemanden nennt.
 
 The device couldn't be disconnected.
 Das Gerät ließ sich nicht trennen.

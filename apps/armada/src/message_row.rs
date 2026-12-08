@@ -468,7 +468,7 @@ mod tests {
     /// is no failure and asks for no key; a failure is one.
     #[test]
     fn a_receipt_says_what_is_known() {
-        let receipt = |status| SendReceipt { handle: "c1".into(), status, msg_id: "m".into(), as_command: false };
+        let receipt = |status| SendReceipt::new("c1", status, "m");
         let (said, failed) = receipt_said(&receipt(DeliveryStatus::NotSubmitted { reason: "text still visible".into() }), CliKind::Claude);
         assert!(!failed && !said.contains("press") && said.contains("its terminal"), "{said}");
         let (said, failed) = receipt_said(&receipt(DeliveryStatus::Failed { reason: "gone".into() }), CliKind::Claude);

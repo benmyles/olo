@@ -12848,8 +12848,8 @@ De dag ervoor om 9.00 uur
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 Het trefferpercentage van vandaag, de bezette plaatsen in de pool en de builds en treffers van de afgelopen uren.
 
-The default words, given under “[Keep It Going]”.
-De standaardwoorden, gegeven onder ‘[Keep It Going]’.
+The default words, under a line that names no one.
+De standaardwoorden, onder een regel die niemand noemt.
 
 The device couldn't be disconnected.
 De verbinding met het apparaat kon niet worden verbroken.

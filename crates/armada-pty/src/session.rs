@@ -418,6 +418,16 @@ impl PtySession {
         t.active_bottom_text(rows, |_| false)
     }
 
+    /// The active screen's last `rows` rows, `(plain, unfaint)`: as read, and with what is
+    /// drawn faint left out as blanks, of one screen (`olo_rex_vt`'s
+    /// `active_bottom_text_unfaint`). For whether an input field holds a person's words or
+    /// only its program's own hint, told by how it is drawn
+    /// (`olo_agent_screen::field_empty_drawn`).
+    pub fn active_bottom_text_unfaint(&self, rows: u16) -> (String, String) {
+        let Ok(t) = self.term.lock() else { return (String::new(), String::new()) };
+        t.active_bottom_text_unfaint(rows)
+    }
+
     /// Live terminal input mode flags (kitty keyboard, mouse tracking, bracketed paste).
     pub fn input_modes(&self) -> (u8, bool, bool) {
         let Ok(t) = self.term.lock() else { return (0, false, false) };
@@ -586,7 +596,13 @@ impl PtyManager {
         let _ = self.asks.send(None);
     }
 
+    /// Starts a run of `tree_id`/`handle`. Refused where one of it is running: the
+    /// registry holds one run of each, and one put in over another left that one going,
+    /// unknown to the daemon (2026-12-08).
     pub fn spawn(&self, tree_id: String, handle: String, cfg: &PtySpawnConfig, on_event: Option<mpsc::Sender<PtyEvent>>) -> Result<Arc<PtySession>, PtyError> {
+        if let Some(running) = self.get(&tree_id, &handle).filter(|s| s.is_alive()) {
+            return Err(PtyError::Running(running.pid));
+        }
         let pty = match self.forker.get() {
             Some(forker) if *forker != std::thread::current().id() => {
                 let gone = || PtyError::Io(io::Error::other("the daemon isn't starting processes now"));
@@ -597,7 +613,16 @@ impl PtyManager {
             _ => SpawnedPty::spawn(cfg)?,
         };
         let sess = PtySession::from_spawned(new_id(), cfg.run, cfg.personal, tree_id.clone(), handle.clone(), Arc::new(pty), cfg.cols, cfg.rows, None, on_event)?;
-        self.sessions.lock().unwrap().insert((tree_id, handle), sess.clone());
+        let mut sessions = self.sessions.lock().unwrap();
+        // (One started meanwhile: this one ended whole, its group with it, not kept.)
+        if let Some(running) = sessions.get(&(tree_id.clone(), handle.clone())).filter(|s| s.is_alive()) {
+            let pid = running.pid;
+            drop(sessions);
+            sess.pty.signal(libc::SIGKILL);
+            return Err(PtyError::Running(pid));
+        }
+        sessions.insert((tree_id, handle), sess.clone());
+        drop(sessions);
         self.wake_watchers();
         Ok(sess)
     }

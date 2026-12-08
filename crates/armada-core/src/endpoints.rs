@@ -218,6 +218,9 @@ pub struct Endpoint {
     /// was kept from the start: after a failed exchange closed the channel, the hand-over
     /// gave the next build whatever had come to have that number.)
     handed: Mutex<Option<OwnedFd>>,
+    /// Claude Code's waiting hook of this run, held: one at a time, ended with it
+    /// ([`crate::engine::deliver`]).
+    pub waiter: Mutex<Option<crate::engine::deliver::Waiter>>,
 }
 
 impl Endpoint {
@@ -262,6 +265,9 @@ impl Endpoint {
             let _ = conn.shutdown(std::net::Shutdown::Both);
         }
         drop(connections);
+        if let Some(waiter) = self.waiter.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            waiter.end();
+        }
         if let Some(sup) = &self.supervisor {
             *sup.stream.lock().unwrap_or_else(|e| e.into_inner()) = None;
         }
@@ -549,6 +555,7 @@ impl Endpoints {
             supervisor,
             supervised: Mutex::new(supervised),
             handed: Mutex::new(None),
+            waiter: Mutex::new(None),
         });
         // (One made at once by another start, between this one's retiring and now, is ended
         // too: put out of the map open, its sockets were still served, its run unknown.)
@@ -611,6 +618,7 @@ impl Endpoints {
             supervisor,
             supervised: Mutex::new(None),
             handed: Mutex::new(None),
+            waiter: Mutex::new(None),
         });
         self.map.lock().unwrap_or_else(|e| e.into_inner()).insert((h.tree_id.clone(), h.handle.clone()), ep.clone());
         if ep.supervisor.is_some() {
@@ -775,8 +783,15 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
             }
             Err(e) => RpcReply::err(0, "invalid_json", format!("malformed RPC envelope: {e}")),
         };
-        let Ok(json) = serde_json::to_string(&reply) else { continue };
-        if out.write_all(format!("{json}\n").as_bytes()).is_err() {
+        let Ok(json) = serde_json::to_string(&reply) else {
+            engine.request_answered(false);
+            continue;
+        };
+        let written = out.write_all(format!("{json}\n").as_bytes()).is_ok();
+        // (What a hook's answer handed over is given once it is written, and put back where
+        // it wasn't: a hook past its time has gone, its words never read.)
+        engine.request_answered(written);
+        if !written {
             break;
         }
     }

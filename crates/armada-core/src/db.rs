@@ -9,7 +9,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use olo_armada_proto::{
-    AgentManifest, AgentState, AgentView, ArmadaEvent, BoardEntry, BoardSection, EventKind, InboxItem, JobRecord, MessageEnvelope, QueuedNotification, RemoteScreenInfo, ResourceStats, SessionLineage,
+    AgentManifest, AgentState, AgentView, ArmadaEvent, BoardEntry, BoardSection, DeliveryRoad, EventKind, InboxItem, InboxKind, JobRecord, MessageEnvelope, QueuedNotification, RemoteScreenInfo, ResourceStats, SessionLineage,
     SlotInfo, TreeManifest, TreeSummary, UsageStats, UserIdentity, UserProfile, VaultItemSummary, WaitState, new_id, now_ms,
 };
 use olo_sync::Mutex;
@@ -368,6 +368,10 @@ impl Db {
             allow_token_pool: a.manifest.policy.allow_token_pool,
             // (Running with other settings for its next start than it started with.)
             restart_pending: pid.is_some() && a.lineage.started_with.as_ref().is_some_and(|s| s.model != a.manifest.model || s.allow_token_pool != a.manifest.policy.allow_token_pool),
+            // (The engine's word: it knows how its agents are started.)
+            delivers_natively: false,
+            account_mcp: a.manifest.policy.account_mcp,
+            account_mcp_always: !crate::harness::account_mcp_switch(a.manifest.cli),
             updated_at: a.updated_at,
         }
     }
@@ -491,12 +495,16 @@ impl Db {
 
     // ---- Per-Agent Durable Inbox (with Pinned Items) ----
 
-    /// A message for an agent, kept. `being_typed`: whoever adds it is typing it into the
-    /// agent's terminal now, so it is kept as delivered from the start: one kept as
-    /// waiting is typed by the daemon's watch on its next look, and was, a second time,
-    /// while its sender was still typing it (about one message in four reached its agent
-    /// twice). Put back to waiting if the typing fails ([`Db::mark_inbox_waiting`]).
-    pub fn add_inbox_item(&self, tree_id: &str, handle: &str, body: &str, envelope: &MessageEnvelope, pinned: bool, being_typed: bool) -> Result<InboxItem, DbError> {
+    /// An inbox entry of `kind` for an agent, kept; or, `given`, given now by that road
+    /// (whoever adds it is giving it now).
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_inbox_entry(&self, tree_id: &str, handle: &str, body: &str, envelope: &MessageEnvelope, pinned: bool, kind: InboxKind, given: Option<DeliveryRoad>) -> Result<InboxItem, DbError> {
+        self.add_entry_of(tree_id, handle, body, envelope, pinned, kind, given, &EntryOf::default())
+    }
+
+    /// [`Db::add_inbox_entry`], with what an entry that isn't a plain message is ([`EntryOf`]).
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_entry_of(&self, tree_id: &str, handle: &str, body: &str, envelope: &MessageEnvelope, pinned: bool, kind: InboxKind, given: Option<DeliveryRoad>, of: &EntryOf) -> Result<InboxItem, DbError> {
         let created_at = now_ms();
         let item = InboxItem {
             id: new_id(),
@@ -506,45 +514,118 @@ impl Db {
             body: body.to_owned(),
             envelope: envelope.clone(),
             created_at,
-            delivered_at: being_typed.then_some(created_at),
+            delivered_at: (given.is_some() || of.kept_only).then_some(created_at),
             consumed_at: None,
             last_given_at: None,
             edited_at: None,
+            kind,
+            via: given,
+            reminder_of: of.reminder_of.clone(),
+            after_compaction: of.after_compaction,
+            words_by: of.words_by.clone(),
         };
         let c = self.conn.lock().unwrap();
+        // (Its place in the queue is its row's: entries made in one millisecond keep the
+        // order they were made in, `ORDER BY created_at, rowid`.)
         c.execute(
-            "INSERT INTO inbox(id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at)
-             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL)",
-            params![item.id, item.tree_id, item.agent_handle, if pinned { 1 } else { 0 }, item.body, serde_json::to_string(&item.envelope)?, item.created_at, item.delivered_at],
+            "INSERT INTO inbox(id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, kind, via, reminder_of, after_compaction, words_by)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, ?11, ?12, ?13)",
+            params![
+                item.id,
+                item.tree_id,
+                item.agent_handle,
+                if pinned { 1 } else { 0 },
+                item.body,
+                serde_json::to_string(&item.envelope)?,
+                item.created_at,
+                item.delivered_at,
+                inbox_kind_str(kind),
+                given.map(DeliveryRoad::as_str),
+                item.reminder_of,
+                if item.after_compaction { 1 } else { 0 },
+                item.words_by.as_ref().map(serde_json::to_string).transpose()?
+            ],
         )?;
         Ok(item)
     }
 
-    /// A message that wasn't typed after all waits for its agent again.
-    pub fn mark_inbox_waiting(&self, id: &str) -> Result<(), DbError> {
+    /// What a road takes from the head of `handle`'s queue, marked as given by it in the
+    /// same transaction: every entry kept, in the order sent, as far as `may(entry)` allows
+    /// (an entry the road can't give stops it there: nothing behind it goes first). Two
+    /// roads asking at once take each entry once.
+    pub fn take_kept(&self, tree_id: &str, handle: &str, road: DeliveryRoad, may: impl Fn(&InboxItem) -> bool) -> Result<Vec<InboxItem>, DbError> {
+        let mut c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let tx = c.transaction()?;
+        let kept = {
+            let mut stmt = tx.prepare(&format!("SELECT {INBOX_COLUMNS} FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 AND delivered_at IS NULL ORDER BY created_at ASC, rowid ASC"))?;
+            stmt.query_map(params![tree_id, handle], |r| inbox_row(r, unknown_sender))?.collect::<Result<Vec<_>, _>>()?
+        };
+        let now = now_ms();
+        let mut taken = Vec::new();
+        for mut item in kept {
+            if !may(&item) {
+                break;
+            }
+            tx.execute("UPDATE inbox SET delivered_at = ?1, via = ?2, handing = 1 WHERE id = ?3", params![now, road.as_str(), item.id])?;
+            item.delivered_at = Some(now);
+            item.via = Some(road);
+            taken.push(item);
+        }
+        tx.commit()?;
+        Ok(taken)
+    }
+
+    /// Entries given by a road put back in the queue, where they were (what was handed
+    /// over wasn't taken: a typed line its hook never answered, a waiter ended first).
+    pub fn put_back(&self, ids: &[String]) -> Result<(), DbError> {
         let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        c.execute("UPDATE inbox SET delivered_at = NULL WHERE id = ?1", params![id])?;
+        for id in ids {
+            c.execute("UPDATE inbox SET delivered_at = NULL, via = NULL, handing = 0 WHERE id = ?1", params![id])?;
+        }
         Ok(())
     }
 
-    pub fn mark_inbox_delivered(&self, id: &str) -> Result<(), DbError> {
+    /// Entries a road took known given ([`Self::take_kept`]): no longer put back by a daemon
+    /// that starts after this one ends.
+    pub fn confirm_given(&self, ids: &[String]) -> Result<(), DbError> {
         let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        c.execute("UPDATE inbox SET delivered_at = ?1 WHERE id = ?2", params![now_ms(), id])?;
+        for id in ids {
+            c.execute("UPDATE inbox SET handing = 0 WHERE id = ?1", params![id])?;
+        }
         Ok(())
+    }
+
+    /// What a road had taken and an earlier daemon never knew given (it ended between: a
+    /// hook's answer not yet written, a line typed and not yet seen taken), put back in the
+    /// queue where it was: the agents it was for, each once.
+    pub fn put_back_unconfirmed(&self) -> Result<Vec<(String, String)>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let agents = {
+            let mut stmt = c.prepare("SELECT DISTINCT tree_id, agent_handle FROM inbox WHERE handing = 1")?;
+            stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.collect::<Result<Vec<_>, _>>()?
+        };
+        c.execute("UPDATE inbox SET delivered_at = NULL, via = NULL, handing = 0 WHERE handing = 1", [])?;
+        Ok(agents)
+    }
+
+    /// The entries of these ids, as they are now, in the queue's order.
+    pub fn list_inbox_ids(&self, ids: &[String]) -> Result<Vec<InboxItem>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare(&format!("SELECT {INBOX_COLUMNS} FROM inbox WHERE id = ?1"))?;
+        let mut found = Vec::new();
+        for id in ids {
+            if let Some(item) = stmt.query_row(params![id], |r| inbox_row(r, unknown_sender)).optional()? {
+                found.push(item);
+            }
+        }
+        found.sort_by_key(|i| i.created_at);
+        Ok(found)
     }
 
     pub fn list_undelivered_inbox(&self, tree_id: &str, handle: &str) -> Result<Vec<InboxItem>, DbError> {
         let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        let mut stmt = c.prepare(
-            "SELECT id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, last_given_at, edited_at
-             FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 AND delivered_at IS NULL
-             ORDER BY created_at ASC",
-        )?;
-        let rows = stmt
-            .query_map(params![tree_id, handle], |r| {
-                inbox_row(r, || MessageEnvelope::Peer { sender_agent: "unknown".into(), sender_tree: tree_id.to_owned(), sender_session_id: String::new(), msg_id: String::new(), reply_to: None })
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut stmt = c.prepare(&format!("SELECT {INBOX_COLUMNS} FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 AND delivered_at IS NULL ORDER BY created_at ASC, rowid ASC"))?;
+        let rows = stmt.query_map(params![tree_id, handle], |r| inbox_row(r, unknown_sender))?.collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
 
@@ -557,20 +638,27 @@ impl Db {
     pub fn list_inbox(&self, tree_id: &str, handle: &str, pinned_only: bool) -> Result<Vec<InboxItem>, DbError> {
         let c = self.conn.lock().unwrap();
         let sql = if pinned_only {
-            "SELECT id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, last_given_at, edited_at
-             FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 AND pinned = 1 ORDER BY created_at ASC"
+            format!("SELECT {INBOX_COLUMNS} FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 AND pinned = 1 ORDER BY created_at ASC, rowid ASC")
         } else {
-            "SELECT id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, last_given_at, edited_at
-             FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 ORDER BY pinned DESC, created_at DESC LIMIT 200"
+            format!("SELECT {INBOX_COLUMNS} FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 ORDER BY pinned DESC, created_at DESC, rowid DESC LIMIT 200")
         };
-        let mut stmt = c.prepare(sql)?;
+        let mut stmt = c.prepare(&sql)?;
         let rows = stmt.query_map(params![tree_id, handle], |r| inbox_row(r, unknown_sender))?.collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
 
+    /// A reminder no longer one; and a copy of it waiting in the queue, given again and not
+    /// yet taken by any road, taken back with it (a person's Remove after a compaction gave
+    /// its words still).
     pub fn unpin_inbox(&self, tree_id: &str, handle: &str, item_id: &str) -> Result<bool, DbError> {
         let c = self.conn.lock().unwrap();
         let n = c.execute("UPDATE inbox SET pinned = 0 WHERE tree_id = ?1 AND agent_handle = ?2 AND id = ?3", params![tree_id, handle, item_id])?;
+        if n > 0 {
+            c.execute(
+                "DELETE FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 AND reminder_of = ?3 AND delivered_at IS NULL AND handing = 0",
+                params![tree_id, handle, item_id],
+            )?;
+        }
         Ok(n > 0)
     }
 
@@ -578,8 +666,7 @@ impl Db {
     pub fn get_reminder(&self, tree_id: &str, handle: &str, item_id: &str) -> Result<Option<InboxItem>, DbError> {
         let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         Ok(c.query_row(
-            "SELECT id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, last_given_at, edited_at
-             FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 AND id = ?3 AND pinned = 1",
+            &format!("SELECT {INBOX_COLUMNS} FROM inbox WHERE tree_id = ?1 AND agent_handle = ?2 AND id = ?3 AND pinned = 1"),
             params![tree_id, handle, item_id],
             |r| inbox_row(r, unknown_sender),
         )
@@ -1192,7 +1279,66 @@ fn forget_marked_pruned(c: &mut Connection) -> Result<(), DbError> {
     Ok(())
 }
 
+/// What an entry that isn't a plain message is, as its line says it
+/// (`deliver::sender_line`): the reminder it gives again and why, whose words Keep It
+/// Going's nudge is in; or a reminder set and kept, never handed over of itself.
+#[derive(Clone, Debug, Default)]
+pub struct EntryOf {
+    /// A reminder given again: the reminder (a kept, pinned item's id).
+    pub reminder_of: Option<String>,
+    /// Given again after a compaction (else now, by Give Now).
+    pub after_compaction: bool,
+    /// Keep It Going's: whose words, as recorded.
+    pub words_by: Option<olo_armada_proto::SetBy>,
+    /// Kept and never handed over of itself: a reminder set without Give Now.
+    pub kept_only: bool,
+}
+
+/// The inbox's columns as [`inbox_row`] reads them.
+const INBOX_COLUMNS: &str = "id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, last_given_at, edited_at, kind, via, reminder_of, after_compaction, words_by";
+
+fn inbox_kind_str(kind: InboxKind) -> &'static str {
+    match kind {
+        InboxKind::Message | InboxKind::Unknown => "message",
+        InboxKind::Reminder => "reminder",
+        InboxKind::KeepGoing => "keep_going",
+    }
+}
+
 fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
+    init_tables(c)?;
+    // (Added by ARMADA-HOST-1 D to an inbox an earlier build made: what an entry is, and
+    // the road it was given by.)
+    let has = |column: &str| -> rusqlite::Result<bool> {
+        let mut stmt = c.prepare("SELECT 1 FROM pragma_table_info('inbox') WHERE name = ?1")?;
+        stmt.exists(params![column])
+    };
+    if !has("kind")? {
+        c.execute_batch("ALTER TABLE inbox ADD COLUMN kind TEXT NOT NULL DEFAULT 'message'")?;
+    }
+    if !has("via")? {
+        c.execute_batch("ALTER TABLE inbox ADD COLUMN via TEXT")?;
+    }
+    // (Taken by a road and not yet known given: put back by the next daemon where this one
+    // ended first. See `Db::put_back_unconfirmed`.)
+    if !has("handing")? {
+        c.execute_batch("ALTER TABLE inbox ADD COLUMN handing INTEGER NOT NULL DEFAULT 0")?;
+    }
+    // (What an entry that isn't a plain message is: the reminder it gives again and why,
+    // whose words a nudge is in. See `EntryOf`.)
+    if !has("reminder_of")? {
+        c.execute_batch("ALTER TABLE inbox ADD COLUMN reminder_of TEXT")?;
+    }
+    if !has("after_compaction")? {
+        c.execute_batch("ALTER TABLE inbox ADD COLUMN after_compaction INTEGER NOT NULL DEFAULT 0")?;
+    }
+    if !has("words_by")? {
+        c.execute_batch("ALTER TABLE inbox ADD COLUMN words_by TEXT")?;
+    }
+    Ok(())
+}
+
+fn init_tables(c: &Connection) -> Result<(), rusqlite::Error> {
     c.execute_batch(
         "
         CREATE TABLE IF NOT EXISTS daemon_meta (
@@ -1372,6 +1518,9 @@ fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
 /// `unreadable`, its sender where the row's can't be read.
 fn inbox_row(r: &rusqlite::Row<'_>, unreadable: impl FnOnce() -> MessageEnvelope) -> rusqlite::Result<InboxItem> {
     let env_s: String = r.get(5)?;
+    let kind: String = r.get(11)?;
+    let via: Option<String> = r.get(12)?;
+    let words_by: Option<String> = r.get(15)?;
     Ok(InboxItem {
         id: r.get(0)?,
         tree_id: r.get(1)?,
@@ -1384,6 +1533,11 @@ fn inbox_row(r: &rusqlite::Row<'_>, unreadable: impl FnOnce() -> MessageEnvelope
         consumed_at: r.get(8)?,
         last_given_at: r.get(9)?,
         edited_at: r.get(10)?,
+        kind: serde_json::from_value(serde_json::Value::String(kind)).unwrap_or(InboxKind::Unknown),
+        via: via.and_then(|v| serde_json::from_value(serde_json::Value::String(v)).ok()),
+        reminder_of: r.get(13)?,
+        after_compaction: r.get::<_, i64>(14)? != 0,
+        words_by: words_by.and_then(|w| serde_json::from_str(&w).ok()),
     })
 }
 

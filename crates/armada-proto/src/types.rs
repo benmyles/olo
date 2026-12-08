@@ -202,6 +202,13 @@ pub struct AgentPolicy {
     /// Optional sandbox preset name (e.g. `"read-only"`, `"workspace-write"`, `"none"`).
     #[serde(default)]
     pub sandbox: Option<String>,
+    /// The account's own MCP connectors and servers (claude.ai's Slack, Calendar and the
+    /// like; the account's configured servers) given to this agent at its start. Off by
+    /// default: none (Ben, 2026-12-08, item 36). A person's switch alone to turn on; anyone
+    /// above the agent may turn it off. Its own servers (`--mcp-config` in its flags) are
+    /// its own either way. Takes effect at its next start.
+    #[serde(default)]
+    pub account_mcp: bool,
     /// Rex-style Auto Approve: automatically approves safe-once approval boxes after a brief grace window.
     #[serde(default)]
     pub auto_approve: bool,
@@ -243,6 +250,7 @@ impl Default for AgentPolicy {
             auto_allow: Vec::new(),
             slow_response: SlowResponsePolicy::KeepWaiting,
             sandbox: None,
+            account_mcp: false,
             auto_approve: false,
             keep_going: false,
             keep_going_message: None,

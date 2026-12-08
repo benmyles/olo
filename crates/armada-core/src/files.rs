@@ -27,6 +27,9 @@ use super::sandboxes::HeldDir;
 
 /// The name of an agent's own folder of the files a person put for it.
 pub const AGENT_FILES: &str = "files";
+/// How the file of a message too long for the road it comes by begins its name, in its
+/// agent's folder ([`write_message`]): never listed among a person's files.
+pub const MESSAGE_FILE: &str = ".olo-message-";
 /// The daemon's own folder of the items agents sent, in its state folder.
 const DELIVERIES: &str = "deliveries";
 /// How long a file's stream may say nothing before it is given up.
@@ -391,9 +394,48 @@ fn pasted_folder(engine: &ArmadaEngine, tree_id: &str, handle: &str) -> Result<O
     }
 }
 
-/// The files of a folder of pasted files: what has arrived, not what is arriving.
+/// The files of a folder of pasted files: what has arrived, not what is arriving, nor a
+/// message's whole text the daemon put there for its agent.
 fn pasted_names(folder: &HeldDir) -> Vec<String> {
-    folder.names().into_iter().filter(|n| !n.starts_with(PART) && stat_at(folder, n).is_some_and(|st| st.st_mode & libc::S_IFMT == libc::S_IFREG)).collect()
+    folder.names().into_iter().filter(|n| !n.starts_with(PART) && !n.starts_with(MESSAGE_FILE) && stat_at(folder, n).is_some_and(|st| st.st_mode & libc::S_IFMT == libc::S_IFREG)).collect()
+}
+
+/// The path of message `id`'s whole text in agent `agent_id`'s folder ([`write_message`]),
+/// where the agent reads it (its id plain, else none).
+pub(crate) fn message_path(engine: &ArmadaEngine, agent_id: &str, id: &str) -> Option<PathBuf> {
+    let plain = !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    agent_files_dir(engine, agent_id).filter(|_| plain).map(|dir| dir.join(format!("{MESSAGE_FILE}{id}.txt")))
+}
+
+/// `text`, the whole of message `id`, written in agent `agent_id`'s own folder
+/// (`STATE/agents/ID/files`, which it is shown at that path) for it to read where the road
+/// it comes by can't carry it whole (`deliver`): 0600, the account's, under a name of its
+/// own first and then renamed, never over one there (one written before, for the same
+/// message, is kept). Gone with the folder's other files: the agent's prune, or the tree's
+/// `retention_days`. Its path.
+pub(crate) fn write_message(engine: &ArmadaEngine, agent_id: &str, id: &str, text: &str) -> std::io::Result<PathBuf> {
+    let path = message_path(engine, agent_id, id).ok_or_else(|| std::io::Error::other(format!("`{id}` isn't a message's id")))?;
+    let dir = engine.agent_dir(agent_id, AGENT_FILES).map_err(std::io::Error::other)?;
+    let folder = HeldDir::open(&dir)?;
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned();
+    if stat_at(&folder, &name).is_some() {
+        return Ok(path);
+    }
+    let part = format!("{PART}{}", new_id());
+    let mut file = folder.at(&part, libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL, 0o600).map(std::fs::File::from)?;
+    if let Err(e) = file.write_all(text.as_bytes()).and_then(|()| file.sync_all()) {
+        drop(file);
+        unlink(&folder, &part);
+        return Err(e);
+    }
+    drop(file);
+    match rename_at(&folder, &part, &name, true) {
+        Ok(()) => Ok(path),
+        Err(e) => {
+            unlink(&folder, &part);
+            if e.kind() == std::io::ErrorKind::AlreadyExists { Ok(path) } else { Err(e) }
+        }
+    }
 }
 
 fn pasted_list(engine: &ArmadaEngine, tree_id: &str, folder: Option<&HeldDir>) -> ResponseData {

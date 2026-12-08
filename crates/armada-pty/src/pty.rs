@@ -22,6 +22,8 @@ pub enum PtyError {
     InvalidString,
     #[error("sandbox configuration failed closed: {0}")]
     Sandbox(String),
+    #[error("a run of it is going already (pid {0})")]
+    Running(u32),
 }
 
 /// Configuration for spawning one persistent agent PTY.

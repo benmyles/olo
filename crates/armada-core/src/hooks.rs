@@ -43,8 +43,14 @@ pub const INPUT_MAX: usize = 64 * 1024;
 /// Claude Code's own limit for each of our hooks, in seconds: a bound behind `oa hook`'s
 /// own, never reached.
 const CLAUDE_HOOK_TIMEOUT_SECS: u64 = 5;
+/// Claude Code's limit for the waiting hook, in seconds: a day. (Past it, a run at rest
+/// that long has the typed road until its next turn's end begins another.)
+const WAIT_TIMEOUT_SECS: u64 = 86_400;
 /// The fields of a report the daemon reads (a report sent on has only these).
-pub const REPORT_FIELDS: &[&str] = &["hook_event_name", "session_id", "transcript_path", "source", "tool_name", "tool_input"];
+pub const REPORT_FIELDS: &[&str] = &["hook_event_name", "session_id", "transcript_path", "source", "tool_name", "tool_input", "prompt"];
+/// The most of a prompt `oa hook` sends (`UserPromptSubmit`): enough to know the typed
+/// road's fixed line.
+pub const PROMPT_MAX: usize = 256;
 /// How many of an agent's latest requests are kept to match its boxes with.
 const ASKS_KEPT: usize = 8;
 /// How long a request is kept to match a box with.
@@ -58,9 +64,29 @@ pub const HOOK_GRACE: Duration = Duration::from_secs(2);
 /// (Ben, 2026-11-28: "plans should not be".)
 const NEVER_AUTO: &[&str] = &["AskUserQuestion", "ExitPlanMode", "EnterPlanMode"];
 
+/// Codex's own switches, for one start, that leave it none of the account's MCP servers,
+/// ChatGPT apps or plugins (Codex 0.174, proven: `-c features.apps=false` and
+/// `-c features.plugins=false` turn those off; `-c mcp_servers={}` merges into the
+/// account's table rather than emptying it, so each server named in `codex_home`'s
+/// `config.toml` is turned off by name, in one inline table merged the same way:
+/// `-c mcp_servers={"NAME"={enabled=false},…}`. A name in the key, `mcp_servers.NAME.…`,
+/// is split at every dot, and a dotted name failed the start). The file is read, never
+/// written.
+pub fn codex_mcp_off_flags(codex_home: &std::path::Path) -> Vec<String> {
+    let mut out = vec!["-c".to_owned(), "features.apps=false".to_owned(), "-c".to_owned(), "features.plugins=false".to_owned()];
+    let table = std::fs::read_to_string(codex_home.join("config.toml")).ok().and_then(|text| text.parse::<toml::Table>().ok());
+    let servers = table.as_ref().and_then(|t| t.get("mcp_servers")).and_then(toml::Value::as_table);
+    let off: Vec<String> = servers.into_iter().flat_map(|t| t.keys()).map(|name| format!("{}={{enabled=false}}", toml::Value::String(name.clone()))).collect();
+    if !off.is_empty() {
+        out.extend(["-c".to_owned(), format!("mcp_servers={{{}}}", off.join(","))]);
+    }
+    out
+}
+
 /// `flags` (everything Claude Code is started with after the program: the daemon's own
 /// and its manifest's) with the daemon's hooks given in them, and why not where they can't
-/// be (`None`: given).
+/// be (`None`: given); and whether, the account's connectors off, Claude Code's own setting
+/// for them (`disableClaudeAiConnectors`) is in its settings too.
 ///
 /// Claude Code takes one `--settings`, "Settings file or JSON string to load more
 /// settings from" (its `--help`). Where the manifest passes its own as JSON (Olo's
@@ -68,8 +94,29 @@ const NEVER_AUTO: &[&str] = &["AskUserQuestion", "ExitPlanMode", "EnterPlanMode"
 /// after any hooks of its own, and the one flag passed: never two, whatever Claude Code
 /// would make of two. Where it names a file, the daemon, which reads no file for an
 /// agent, adds nothing: that agent is read from its screen alone, and its start says so.
-pub fn claude_flags_with_hooks(flags: &[String], hook_cmd: &str) -> (Vec<String>, Option<&'static str>) {
+/// The connectors' setting goes into any settings of the agent's that can be read, hooks
+/// or none; where none can (a file, `--bare`, two, one that isn't JSON), they are held off
+/// by `--strict-mcp-config` and the start's environment alone (`ENABLE_CLAUDEAI_MCP_SERVERS`),
+/// and its start says so.
+pub fn claude_flags_with_hooks(flags: &[String], hook_cmd: &str, account_mcp: bool) -> (Vec<String>, Option<&'static str>, bool) {
     let ours = claude_hooks(hook_cmd);
+    let mut out = flags.to_vec();
+    // (None of the account's MCP servers or claude.ai connectors unless a person switched
+    // them on (item 36), whatever its flags say: only those its own `--mcp-config` names,
+    // and Claude Code's built-in plugins. Proven on 2.1.339: `--strict-mcp-config` with an
+    // empty config of the start's own leaves none of the account's; the setting and the
+    // environment (`ENABLE_CLAUDEAI_MCP_SERVERS`, the engine's) are Claude Code's own words
+    // for the connectors, kept besides.)
+    if !account_mcp {
+        if !flags.iter().any(|f| f == "--strict-mcp-config") {
+            out.push("--strict-mcp-config".into());
+        }
+        if !flags.iter().any(|f| f == "--mcp-config" || f.starts_with("--mcp-config=")) {
+            out.push(format!("--mcp-config={}", json!({ "mcpServers": {} })));
+        }
+    }
+    // (Whether the connectors' setting is in, where they are off; nothing to put where on.)
+    let unset = !account_mcp;
     let mut at: Vec<(usize, bool)> = Vec::new();
     for (i, f) in flags.iter().enumerate() {
         if f == "--settings" {
@@ -77,66 +124,99 @@ pub fn claude_flags_with_hooks(flags: &[String], hook_cmd: &str) -> (Vec<String>
         } else if f.starts_with("--settings=") {
             at.push((i, true));
         } else if f == "--bare" {
-            return (flags.to_vec(), Some("its flags have --bare, with which Claude Code runs no hooks"));
+            return (out, Some("its flags have --bare, with which Claude Code runs no hooks"), !unset);
         }
     }
-    let mut out = flags.to_vec();
+    let connectors = |settings: &mut serde_json::Map<String, Value>| {
+        if !account_mcp {
+            settings.insert("disableClaudeAiConnectors".into(), Value::Bool(true));
+        }
+    };
     match at[..] {
         [] => {
+            let mut settings = serde_json::Map::new();
+            settings.insert("hooks".into(), ours);
+            connectors(&mut settings);
             out.push("--settings".into());
-            out.push(json!({ "hooks": ours }).to_string());
-            (out, None)
+            out.push(Value::Object(settings).to_string());
+            (out, None, true)
         }
         [(i, joined)] => {
             let given = if joined { Some(&flags[i]["--settings=".len()..]) } else { flags.get(i + 1).map(String::as_str) };
-            let Some(given) = given else { return (out, Some("its --settings has no value")) };
+            let Some(given) = given else { return (out, Some("its --settings has no value"), !unset) };
             if !given.trim_start().starts_with('{') {
-                return (out, Some("its --settings names a file, which the daemon doesn't read"));
+                return (out, Some("its --settings names a file, which the daemon doesn't read"), !unset);
             }
             let Ok(Value::Object(mut theirs)) = serde_json::from_str::<Value>(given) else {
-                return (out, Some("its --settings isn't JSON that can be read"));
+                return (out, Some("its --settings isn't JSON that can be read"), !unset);
             };
-            if theirs.get("disableAllHooks").is_some_and(|v| v == &Value::Bool(true)) {
-                return (out, Some("its --settings turns every hook off"));
-            }
-            let hooks = theirs.entry("hooks").or_insert_with(|| json!({}));
-            let Value::Object(hooks) = hooks else { return (out, Some("its --settings has hooks Claude Code wouldn't read")) };
-            let Value::Object(ours) = ours else { unreachable!() };
-            for (event, entries) in ours {
-                match hooks.entry(event).or_insert_with(|| json!([])) {
-                    Value::Array(list) => list.extend(entries.as_array().cloned().unwrap_or_default()),
-                    _ => return (flags.to_vec(), Some("its --settings has hooks Claude Code wouldn't read")),
+            connectors(&mut theirs);
+            // (The hooks added to a copy: where they can't be, its settings go with the
+            // connectors' setting alone.)
+            let mut with_hooks = theirs.clone();
+            let why = if with_hooks.get("disableAllHooks").is_some_and(|v| v == &Value::Bool(true)) {
+                Some("its --settings turns every hook off")
+            } else {
+                match with_hooks.entry("hooks").or_insert_with(|| json!({})) {
+                    Value::Object(hooks) => {
+                        let Value::Object(ours) = ours else { unreachable!() };
+                        let mut why = None;
+                        for (event, entries) in ours {
+                            match hooks.entry(event).or_insert_with(|| json!([])) {
+                                Value::Array(list) => list.extend(entries.as_array().cloned().unwrap_or_default()),
+                                _ => why = Some("its --settings has hooks Claude Code wouldn't read"),
+                            }
+                        }
+                        why
+                    }
+                    _ => Some("its --settings has hooks Claude Code wouldn't read"),
                 }
-            }
-            let merged = Value::Object(theirs).to_string();
+            };
+            let merged = Value::Object(if why.is_none() { with_hooks } else { theirs }).to_string();
             if joined {
                 out[i] = format!("--settings={merged}");
             } else {
                 out[i + 1] = merged;
             }
-            (out, None)
+            (out, why, true)
         }
-        _ => (out, Some("its flags pass --settings more than once")),
+        _ => (out, Some("its flags pass --settings more than once"), !unset),
     }
 }
 
 /// The hooks the daemon gives Claude Code, each running `hook_cmd` (a command line, as
 /// Claude Code runs it: by a shell). `PreToolUse` only for a question, whose words and
-/// answers it gives exactly: every other tool call would run a command for nothing.
+/// answers it gives exactly: every other tool call would run a command for nothing. And
+/// for messages (`deliver`): `PostToolUse` at every tool's end, a shell's test and nothing
+/// more while nothing is kept; the waiting hook, held by the daemon while it is at rest,
+/// begun at its session's start and at each turn's end.
 fn claude_hooks(hook_cmd: &str) -> Value {
+    let command = |cmd: &str| json!({ "type": "command", "command": cmd, "timeout": CLAUDE_HOOK_TIMEOUT_SECS });
     let run = |matcher: Option<&str>| {
-        let mut entry = json!({ "hooks": [{ "type": "command", "command": hook_cmd, "timeout": CLAUDE_HOOK_TIMEOUT_SECS }] });
+        let mut entry = json!({ "hooks": [command(hook_cmd)] });
         if let Some(m) = matcher {
             entry["matcher"] = json!(m);
         }
         entry
     };
+    // (Its words to the model, and the one line a person sees in its terminal, as Claude Code
+    // takes them: `rewakeMessage` before the waiting hook's words, `rewakeSummary` in place of
+    // "Stop hook feedback". No time Claude Code would stop it at: proven held over an hour.)
+    let wait = json!({
+        "type": "command",
+        "command": super::deliver::wait_command(hook_cmd),
+        "asyncRewake": true,
+        "timeout": WAIT_TIMEOUT_SECS,
+        "rewakeSummary": "Messages through Olo Agent Armada",
+        "rewakeMessage": "[Messages for you, through Olo Agent Armada]",
+    });
     json!({
-        "SessionStart": [run(None)],
+        "SessionStart": [{ "hooks": [command(hook_cmd), wait.clone()] }],
         "PermissionRequest": [run(None)],
         "PreToolUse": [run(Some("AskUserQuestion"))],
+        "PostToolUse": [{ "matcher": "*", "hooks": [command(&super::deliver::post_tool_use_command(hook_cmd))] }],
         "UserPromptSubmit": [run(None)],
-        "Stop": [run(None)],
+        "Stop": [{ "hooks": [command(hook_cmd), wait] }],
     })
 }
 
@@ -423,7 +503,11 @@ impl ArmadaEngine {
         let now = Instant::now();
         let event = report.get("hook_event_name").and_then(Value::as_str).unwrap_or_default();
         self.hooks.lock().unwrap_or_else(|e| e.into_inner()).entry(key.clone()).or_default().last_report = Some(now);
+        // (A hook of this run answers: a fixed line may be typed for it again.)
+        self.with_run(&key, |m| m.hook_silent = false);
         match event {
+            // (At rest, where it begins afresh or resumed, waiting for its first prompt, and
+            // told where its messages will come from.)
             "SessionStart" => {
                 self.hook_began(me, report);
                 // (Its session begun again after a compaction, manual or automatic: Claude
@@ -432,13 +516,37 @@ impl ArmadaEngine {
                 if report.get("source").and_then(Value::as_str) == Some("compact") {
                     self.compacted(me, "hook");
                 }
-                None
+                if matches!(report.get("source").and_then(Value::as_str), Some("startup" | "resume" | "clear")) {
+                    self.with_run(&key, |m| {
+                        m.at_rest = true;
+                        m.stop_blocks = 0;
+                    });
+                    self.offer_waiter(&key.0, &key.1);
+                }
+                Some(json!({ "hookSpecificOutput": { "hookEventName": "SessionStart", "additionalContext": super::deliver::session_words(&me.manifest) } }).to_string())
             }
+            "PostToolUse" => self.tool_end_handed(me),
             "PermissionRequest" => {
                 let tool = one_line(report.get("tool_name").and_then(Value::as_str).unwrap_or_default(), 80);
                 let input = report.get("tool_input").cloned().unwrap_or(Value::Null);
                 let words = if input.get("_cut").is_some() { None } else { call_words(&tool, &input) };
                 let said = input.get("description").and_then(Value::as_str).filter(|_| tool == "Bash").map(str::to_owned);
+                // (A long message's whole text, which a road handed it as a path to read
+                // (`deliver::handed_entry`): read without a person asked, whatever its policy.
+                // Claude Code 2.1.339 asks for a Read of any file outside its folder, and a
+                // message for it stood behind a box no one was there to answer.)
+                if tool == "Read" && self.its_message_file(me, &input) {
+                    let _ = self.emit(
+                        &me.manifest.tree_id,
+                        Some(&me.agent_id),
+                        Some(&me.manifest.handle),
+                        EventKind::ApprovalResolved,
+                        format!("{} read the whole text of a message for it, in its own folder: allowed by the daemon", me.manifest.handle),
+                        json!({ "by": "its_message", "through": "hook", "tool": "Read" }),
+                        None,
+                    );
+                    return Some(claude_allow());
+                }
                 let verdict = auto_allows(&me.manifest.policy, me.lineage.read_only_fork, &tool, &input);
                 let declined = match &verdict {
                     Err(why) if me.manifest.policy.auto_approve => Some(why.clone()),
@@ -470,15 +578,21 @@ impl ArmadaEngine {
             }
             "Stop" => {
                 self.hook_began(me, report);
-                None
+                self.turn_end_handed(me)
             }
             // (Who typed the prompt being sent, where keys made it: the daemon's word, from
             // the connections the keys came on. A prompt the daemon sent itself is said to be
-            // whose in its own envelope: nobody is named for it.)
+            // whose in its own envelope: nobody is named for it. And where it is the typed
+            // road's fixed line, what is kept, given with it.)
             "UserPromptSubmit" => {
                 let typists = self.typists.lock().unwrap_or_else(|e| e.into_inner()).remove(&key).unwrap_or_default();
-                let line = typed_line(&typists)?;
-                Some(json!({ "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": line } }).to_string())
+                let prompt = report.get("prompt").and_then(Value::as_str).unwrap_or_default();
+                let handed = self.prompt_handed(me, prompt);
+                let said: Vec<String> = typed_line(&typists).into_iter().chain(handed).collect();
+                if said.is_empty() {
+                    return None;
+                }
+                Some(json!({ "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": said.join("\n\n") } }).to_string())
             }
             _ => None,
         }
@@ -493,6 +607,23 @@ impl ArmadaEngine {
             return Err(("forbidden".into(), "a hook speaks for the agent whose run it is in: a person sends none".into()));
         };
         Ok(ResponseData::HookAnswer { stdout: self.agent_hook(&me, harness, report) })
+    }
+
+    /// The answer to Claude Code's waiting hook, `Request::AgentHookWait`, once it is no
+    /// longer held ([`Self::hook_wait`]): its own run's, by the socket it came on.
+    #[inline(never)]
+    pub(super) fn hook_wait_answer(&self, caller: &CallerContext, harness: CliKind) -> Result<ResponseData, (String, String)> {
+        let Some(me) = self.resolve_caller_agent(caller)? else {
+            return Err(("forbidden".into(), "a hook speaks for the agent whose run it is in: a person sends none".into()));
+        };
+        if harness != CliKind::Claude {
+            return Ok(ResponseData::HookAnswer { stdout: None });
+        }
+        let spawn = match &caller.principal {
+            olo_armada_proto::Principal::Agent { spawn, .. } => Some(*spawn),
+            _ => None,
+        };
+        Ok(ResponseData::HookAnswer { stdout: self.hook_wait(&me, spawn) })
     }
 
     /// Who `caller` types as (`Request::SendKey`): an agent's key is the agent's, never a
@@ -533,12 +664,17 @@ impl ArmadaEngine {
             .and_then(Value::as_str)
             .filter(|p| p.len() <= 4096 && std::path::Path::new(p).starts_with(self.home_dir.join(".claude/projects")) && p.ends_with(&format!("/{id}.jsonl")) && !p.contains("/../"));
         let new_path = me.lineage.transcript_path.is_none() && transcript.is_some();
-        if !me.lineage.fresh_unconfirmed && !new_path {
+        // (Begun: a turn's hook, or a transcript on disk. Claude Code's `SessionStart` comes
+        // before it has written one, which it does at its first turn: a run stopped before
+        // that has nothing to resume, and was resumed at its next start, "No conversation
+        // found", 2026-12-08.)
+        let begun = report.get("hook_event_name").and_then(Value::as_str) != Some("SessionStart") || transcript.is_some_and(|p| std::path::Path::new(p).exists());
+        if !(me.lineage.fresh_unconfirmed && begun) && !new_path {
             return;
         }
         let _ = self.db.update_agent(&me.manifest.tree_id, &me.manifest.handle, |now| {
             if now.lineage.conversation_id.as_deref() == Some(id) {
-                now.lineage.fresh_unconfirmed = false;
+                now.lineage.fresh_unconfirmed &= !begun;
                 if now.lineage.transcript_path.is_none() {
                     now.lineage.transcript_path = transcript.map(str::to_owned);
                 }
@@ -549,6 +685,18 @@ impl ArmadaEngine {
     /// Auto Approve allowed one call of `me`'s (`said`, in its own words): told at once
     /// where it is the first in [`ALLOWED_WINDOW`], else gathered and told with the rest
     /// when the window ends ([`Self::tell_allowed`]).
+    /// Whether `input` (a Read's) names exactly the whole text of one of `me`'s messages,
+    /// where the daemon put it ([`super::files::write_message`]): the path as it was handed
+    /// over, of a message that is its, nothing else.
+    fn its_message_file(&self, me: &StoredAgent, input: &Value) -> bool {
+        let Some(path) = input.get("file_path").and_then(Value::as_str) else { return false };
+        let Some(id) = std::path::Path::new(path).file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_prefix(super::files::MESSAGE_FILE)).and_then(|n| n.strip_suffix(".txt")) else {
+            return false;
+        };
+        super::files::message_path(self, &me.agent_id, id).is_some_and(|ours| ours.as_os_str() == path)
+            && self.db.list_inbox_ids(&[id.to_owned()]).is_ok_and(|found| found.iter().any(|m| m.tree_id == me.manifest.tree_id && m.agent_handle == me.manifest.handle))
+    }
+
     fn allowed(&self, me: &StoredAgent, said: String) {
         let key = (me.manifest.tree_id.clone(), me.manifest.handle.clone());
         let first = {
@@ -639,7 +787,7 @@ mod tests {
             flags.iter().enumerate().filter(|(_, f)| f.starts_with("--settings")).map(|(i, f)| serde_json::from_str(f.strip_prefix("--settings=").unwrap_or_else(|| &flags[i + 1])).unwrap()).collect()
         };
         // None of its own: ours alone.
-        let (flags, why) = claude_flags_with_hooks(&["--model".into(), "opus".into()], cmd);
+        let (flags, why, _) = claude_flags_with_hooks(&["--model".into(), "opus".into()], cmd, true);
         assert_eq!(why, None);
         let given = settings(&flags);
         assert_eq!(given.len(), 1);
@@ -647,7 +795,7 @@ mod tests {
         // Its own JSON, as Olo's agents pass it: one flag, both in it, its hooks first.
         let theirs = r#"{"autoMemoryEnabled":false,"hooks":{"Stop":[{"hooks":[{"type":"command","command":"theirs"}]}]}}"#;
         for (flags, joined) in [(vec!["--settings".to_owned(), theirs.to_owned()], false), (vec![format!("--settings={theirs}")], true)] {
-            let (out, why) = claude_flags_with_hooks(&flags, cmd);
+            let (out, why, _) = claude_flags_with_hooks(&flags, cmd, true);
             assert_eq!(why, None);
             assert_eq!(out.len(), flags.len(), "replaced where it stood ({joined})");
             let given = settings(&out);
@@ -665,9 +813,33 @@ mod tests {
             vec![r#"--settings={"disableAllHooks":true}"#.to_owned()],
             vec!["--settings".to_owned(), "{not json".to_owned()],
         ] {
-            let (out, why) = claude_flags_with_hooks(&flags, cmd);
+            let (out, why, _) = claude_flags_with_hooks(&flags, cmd, true);
             assert_eq!(out, flags);
             assert!(why.is_some(), "{flags:?}");
+        }
+        // The account's connectors off: Claude Code's setting for them goes into whatever
+        // settings of the agent's can be read, hooks or none; where none can, the start is
+        // told they rest on `--strict-mcp-config` (always there) and its environment alone.
+        // (It was left out wherever the hooks were: 2026-12-08, the lead's review of D.)
+        for (flags, set, hooked) in [
+            (vec!["--model".to_owned(), "opus".to_owned()], true, true),
+            (vec![format!("--settings={theirs}")], true, true),
+            (vec![r#"--settings={"disableAllHooks":true}"#.to_owned()], true, false),
+            (vec!["--settings".to_owned(), r#"{"hooks":"none"}"#.to_owned()], true, false),
+            (vec!["--settings".to_owned(), "/home/x/s.json".to_owned()], false, false),
+            (vec!["--settings={}".to_owned(), "--settings={}".to_owned()], false, false),
+            (vec!["--bare".to_owned()], false, false),
+            (vec!["--settings".to_owned(), "{not json".to_owned()], false, false),
+            (vec!["--settings".to_owned()], false, false),
+        ] {
+            let (out, why, setting) = claude_flags_with_hooks(&flags, cmd, false);
+            assert_eq!((setting, why.is_none()), (set, hooked), "{flags:?}");
+            assert!(out.iter().any(|f| f == "--strict-mcp-config") && out.iter().any(|f| f.starts_with("--mcp-config=")), "{out:?}");
+            if set {
+                let given = settings(&out);
+                assert!(given.len() == 1 && given[0]["disableClaudeAiConnectors"] == true, "{out:?}");
+                assert_eq!(given[0]["disableAllHooks"] == true, flags[0].contains("disableAllHooks"), "its own setting lost: {out:?}");
+            }
         }
     }
 
