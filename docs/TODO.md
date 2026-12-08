@@ -4085,6 +4085,12 @@ something nobody here has is in "Blocked", with what it waits for.
     prompt-submit hook (`oa hook claude`, ARMADA-HOST-1 C) it tells
     the agent "typed in your terminal by ben, through Olo Agent
     Armada". Codex and Antigravity where they have such a hook (C2).
+  - [ ] Three builders thrashed one machine with the tool for it
+    unused (load 125 on 64 cores, 2026-12-08): the host's `build` slot
+    works for an agent (`oa slot exec build -- …`), but the skill does
+    not lead a lead or a builder to it, a lead cannot ration its own
+    tree (`oa slot set` is a person's), and nothing shows who holds a
+    slot, who waits, or the host's load.
   - [ ] **For Ben to decide:** `Db::purge_retention` (`armada-core`)
     is never called, so a tree's `retention_days` ends nothing;
     turning it on deletes what hosts have kept. And a lead cannot see
