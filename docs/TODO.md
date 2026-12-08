@@ -4653,6 +4653,48 @@ something nobody here has is in "Blocked", with what it waits for.
   names()` already returns every folder a record names, so an
   Antigravity record naming the agent's own rules folder can be its
   second witness (one filter in `find`, one match in `owner`).
+  **C rebased onto `645b5a6d7` (D and ARMADA-HOST-17), read again by
+  the lead in two ranges (`review-15i/c-on-d-1.diff`,
+  `review-15j/c-on-d-2.diff`, 864 lines, whole) and `READY
+  ARMADA-HOST-15 C (on D and 17)` at 14:08 UTC** (tree
+  `769e3b63b6ce`, the lead's snapshot `0f682638b`). The lead's musts
+  at the rebase done: refusals put away where a turn begins
+  (`deliver::given`, `begins_a_turn`), on all four of D's roads; a
+  conversation's owner by the agent's own folder (17's reader);
+  17's `conversations::Store` the one way to a Codex home; the moved
+  arms of `dispatch` compared, identical. **The skill, HACKING and
+  the help now say what `refused-then-a-person` showed on D: typed
+  in its terminal, refused; a person's `oa send` (given by
+  `idle_wake`, a hook's context), refused again; the same words
+  typed in its terminal by a person, done.** So since D a person's
+  message from the app or `oa send` no longer lets a Claude Code
+  agent go on after auto mode refused it; only words typed in its
+  terminal do (one live observation; with decision L1 for Ben).
+  **The lead's run of that tree (14:08 to 14:25,
+  `review-15j/{test,vm,live}.log`):** `test-changed 645b5a6d7` 912
+  passed, 43 failed, all known in an agent's session (Rex's 34
+  `screens_sock`, the 9 host tests that need a container); the
+  build; **in a Fedora 44 machine all 11 host tests passed (the
+  Vault test among them, its stand-ins mended for D) and the update
+  passed from `v2026.12.05.5`, `v2026.12.07` and `v2026.12.08`**;
+  the whole live suite of that build. Every picture looked at (212
+  in `/var/tmp/olo-builder-4/h15/pics/`: the refused card in seven
+  forms, its tiles, the Fleet, the approval card, the update bar):
+  nothing of C's found. **The confined-container host test has
+  passed nowhere** (podman maps no uids on this computer): unproven,
+  with ARMADA-HOST-9 R. Small, for builder-4's next item in Set Up:
+  the switch step shows a hold's reason with JSON's escapes (`\"`),
+  and prints it with `echo`, which dash reads backslashes in
+  (`printf '%s\n'`). Whoever of B3, C2 and C lands second keeps one
+  home for `AgentSetAssist` (all three move it out of `dispatch`).
+  Found by builder-4 outside C: an Antigravity agent's first turn
+  gives its whole screen from the banner as `last_message`
+  (`1208-132942/agy-rules`); a mock's turn shorter than one look is
+  never seen to end (17 met it too); `tsession review` measures a
+  default button by its inner frame, not its ring (the approval
+  card's "14 and 17 pt apart"); Jato crashed once mid-tests
+  (`lck_rdt_unlock() failed: err 1`, exit 134; the log in
+  `/var/tmp/olo-builder-4/h15/jato-crash/`, for `~/src/jato`).
   **What each harness's auto mode does, watched by builder-4 on
   scratch agents (10:03 UTC, `/var/tmp/olo-builder-4/h15/live-auto-modes.md`,
   its `tell` steps read by the lead).** Claude Code 2.1.339: what its
@@ -5542,6 +5584,69 @@ something nobody here has is in "Blocked", with what it waits for.
     `[KEEP RESTED N]` say it while the agent may be working for that
     nudge, and take it back if it does. The count and the event's time
     are right. `kept-prompt-no` waits on F1.
+    **`READY ARMADA-HOST-4 B3`, 14:15 UTC** (tree `13f52378dc01`, the
+    lead's snapshot 8; 44 files, +4,822 −447 against `645b5a6d7`; the
+    118 lines since snapshot 7 read whole). The three tests' causes:
+    one the product's (an Advanced menu sent every choice to an older
+    daemon's agent: nothing is sent where the agent has no
+    `kept_prompt`), the rest the tests' own. FIX 1 to 3 done as asked
+    (`NotTried` beside `CouldNotRun`, a case's own error fails it
+    alone, `self-test` holds all three; `auto-approve` timed from
+    Claude Code's own record, `call_times`; a rest said only once it
+    is told). `dispatch`'s frame: clippy's count only (18 KB real, of
+    a 2 MiB stack). **The lead's run (14:15 to 14:18,
+    `review-b3r/test.log`): 358 passed, 0 failed, 22 ignored; the
+    build; the live suite of that build.** **Every picture looked at
+    (`review-b3/pics8/`). Sent back 14:24
+    (`FIX-builder-2-B3-ready-1415.md`):** (1) **a countdown over
+    Claude Code's own box is lost when the box is drawn again**: in
+    builder-2's own pictures it stands at 1× (54 s), is gone three
+    seconds later at 1.5× and 2× and in every narrow one, and starts
+    again from its whole time back at 1×. `auto_answer_look` keeps a
+    countdown tied to a box only while that box reads as its request;
+    the stand-in's command breaks inside a word when narrower,
+    `match_box` no longer agrees, the held hook is let go with no
+    answer and the box raised; a hold never tied to a box is kept to
+    its end. Wanted: one countdown a request, from its call to its
+    hook's answer, through any redraw; an engine test; a live case
+    with the real Claude Code resized while it counts
+    (`auto-approve-resized`, a command with a word longer than the
+    terminal is wide); what the real box shows for such a command
+    said. (2) at 2× the agent asks and the pane has no card, strip or
+    countdown: what state that is, B3's or `main`'s. (3) the BOX
+    pictures again, each said for what it shows (READY listed them as
+    showing the countdown; eight of ten don't). Should, this round:
+    the countdown's card on the terminal's row grid (builder-2's
+    plan; letter tops show above its edge at 1.5× and 2×); the Yes
+    alert's "one that deletes from / among them" reads as "from or
+    among". Then W's second-read FIX.
+  - [ ] **A view pushed for a countdown can lose to a list read
+    before it** (found by builder-2 by reading, 2026-12-08; not
+    reproduced): `newest_views` keeps a list's view unless the one
+    shown has a later `updated_at`, and a countdown's start, its end
+    and a rest told are pushed as live fields that don't save the
+    agent. A list read before the push and answered after it ties,
+    and the list wins: a box shown as a person's with no countdown
+    and answered Yes at its end, or a countdown at 0 after a Stop,
+    until the agent's next pushed change. A window of milliseconds.
+    Plan: the daemon stamps each view it sends with its own order
+    (one counter, `serde(default)`), compared after `updated_at`; its
+    test (a pushed countdown, then a list read before it) fails
+    today. An item of its own, builder-2's, after B3.
+  - [ ] **The approval strip in a short pane shows "…" for its
+    command with the row empty beside it** (`main`'s; seen in
+    ARMADA-HOST-15 C's horizontal-third pictures and B3's narrow
+    ones, 2026-12-08): the title's cut text takes the row and the
+    call is squeezed to nothing, so a person answers a box whose
+    command they can't see. The refused strip beside it shows its
+    call after its title: the same for an approval's.
+  - [ ] `oa watch --since X` reads an `X` it can't parse as no cursor
+    and answers every event from the tree's first (`cli.rs`,
+    `.parse().ok()`): refuse it in words. It let a slip of the live
+    tool pass (builder-2's NOTE, 2026-12-08).
+  - [ ] "Daemon update ready" and its "Update…" sit 1 px apart at 1×
+    and 1.5× on the main window (`main.rs`, the update row;
+    `tsession review`, builder-2's NOTE).
   - [ ] **Auto Approve with Full Permissions on, for a lead too**
     (Ben, 2026-12-08, 07:18 UTC, request 66: "also the auto approve
     should work for the lead agent too even with full permissions on
@@ -6425,6 +6530,33 @@ something nobody here has is in "Blocked", with what it waits for.
     and **G1** (may Armada write Antigravity's hooks file; rec. no).
     H1's words now say what was seen (the "Hooks need review"
     dialog, a person's yes kept by Codex for the account).
+    **`READY C2`, 14:02 UTC (the first builder; uncommitted on
+    `645b5a6d7`, the lead's snapshot `7c5532c93`, a diff of 2,791
+    lines read whole, 49 pictures looked at). The lead's run
+    (`review-c2r/`): `test-changed` 216 passed, 0 failed; the build;
+    the whole live suite of that build, 40 passed, 0 failed
+    (`1208-140704`; `codex-trusts-own-folder` and
+    `codex-folder-settings-asked` among them, on the mock). Sent
+    back 14:14 with six musts (`FIX-builder-C2-1.md`):** (1) a start
+    that waits out Codex's shared server holds its request up to 60
+    s while the app gives up at 30 (the first Restart of every Codex
+    agent after a host's update): answer at once, wait without the
+    requester; (2) an agent's record is read and parsed under the
+    engine's one `runs` lock, whole at the first look: nothing read
+    under a lock agents share, each look bounded; (3) after "Don’t
+    Trust Folder" Codex shows its Command Center and the agent reads
+    `idle`: where a message's keys would go proven, a fixture, never
+    at its prompt there; (4) `oa hook codex` answers while the hooks'
+    road is off (H1): it takes and answers nothing while off, and a
+    conversation is taken only as its comment says; (5) Codex is
+    ready only where its footer's first part has a digit (the
+    model's name): never by a model's name; (6) Codex's "Approaching
+    rate limits / Switch to …" screen is raised as an ordinary
+    question: a person's dialog of its own (the lead's ruling: no
+    agent, lead, daemon or Auto Approve answers it). Should: an
+    `approval_policy` of another kind passed as it stands or said;
+    the subfolder proof as a live case; the pictures of the final
+    build.
   - [ ] **Every live run with Antigravity leaves a trusted folder in
     the account's `~/.gemini/antigravity-cli/settings.json`**
     (Antigravity's own write after the daemon answers its question
