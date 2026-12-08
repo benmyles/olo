@@ -4022,21 +4022,60 @@ esac
         host.answering("the daemon still does not answer");
     }
 
+    /// The commands a script under test may run: fakes alone, in a folder that is the
+    /// script's whole PATH, so a command nobody faked isn't found and fails where the
+    /// computer's own would act on the computer the test runs on. (With the fakes put
+    /// before the computer's PATH, the remove-the-account script's real `loginctl
+    /// disable-linger` turned off the lingering of the account the tests ran as, at every
+    /// run of them, and that account's agents lost their sockets when its last login
+    /// ended: 2026-12-08.) Each fake writes how it was called to `calls`, in order.
+    struct Fakes(PathBuf);
+
+    impl Fakes {
+        fn new(name: &str, fakes: &[(&str, &str)]) -> Self {
+            let made = Self(PathBuf::from(format!("/var/tmp/olo-armada-test-{name}-{}", std::process::id())));
+            let _ = std::fs::remove_dir_all(&made.0);
+            std::fs::create_dir_all(&made.0).unwrap();
+            for (fake, body) in fakes {
+                made.set(fake, body);
+            }
+            made
+        }
+
+        /// Fake `fake`: once it has written how it was called, `body` (the shell's
+        /// builtins and the other fakes alone).
+        fn set(&self, fake: &str, body: &str) {
+            use std::os::unix::fs::PermissionsExt;
+            let p = self.0.join(fake);
+            std::fs::write(&p, format!("#!/bin/sh\nprintf '%s\\n' \"{fake} $*\" >> '{}'\n{body}\n", self.0.join("calls").display())).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+
+        /// `script` run by `/bin/sh`, its PATH the fakes alone.
+        fn run(&self, script: &str) -> std::process::Output {
+            let out = Command::new("/bin/sh").arg("-c").arg(script).env("PATH", &self.0).output().unwrap();
+            let said = String::from_utf8_lossy(&out.stderr);
+            assert!(!said.contains("not found"), "the script ran a command the test didn't fake: {said}");
+            out
+        }
+
+        fn calls(&self) -> Vec<String> {
+            std::fs::read_to_string(self.0.join("calls")).unwrap_or_default().lines().map(str::to_owned).collect()
+        }
+    }
+
+    impl Drop for Fakes {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
     #[test]
     fn verify_clean_script_fails_when_system_unit_still_active() {
-        use std::os::unix::fs::PermissionsExt;
-
-        let dir = PathBuf::from(format!("/var/tmp/olo-armada-test-verify-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let stub = dir.join("systemctl");
-        // System unit reports active (exit 0), user unit reports inactive (exit 3).
-        std::fs::write(&stub, "#!/bin/sh\nif [ \"$1\" = \"--user\" ]; then exit 3; fi\nexit 0\n").unwrap();
-        std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
-
-        let script = render_deprovision_script(&DeprovisionAction::VerifyClean { expect_user_removed: false, dedicated_user: DEFAULT_HOST_USER.into() }, false);
-        let path_env = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap_or_default());
-        let out = Command::new("/bin/sh").arg("-c").arg(&script).env("PATH", &path_env).output().unwrap();
+        // (The system's unit active, the account's not.)
+        let fakes = Fakes::new("verify", &[("id", "echo 1000"), ("systemctl", "if [ \"$1\" = \"--user\" ]; then exit 3; fi\nexit 0")]);
+        let script = render_deprovision_script(&DeprovisionAction::VerifyClean { expect_user_removed: false, dedicated_user: "olo-test-gone".into() }, false);
+        let out = fakes.run(&script);
         assert!(
             !out.status.success(),
             "VerifyClean MUST fail when system olo-armadad.service is active (stdout={}, stderr={})",
@@ -4044,37 +4083,36 @@ esac
             String::from_utf8_lossy(&out.stderr)
         );
 
-        // Now flip stub so both system & user units are inactive (exit 3) -> succeeds if binary is absent.
-        std::fs::write(&stub, "#!/bin/sh\nexit 3\n").unwrap();
+        // Both inactive -> succeeds if binary is absent.
+        fakes.set("systemctl", "exit 3");
         if !Path::new(INSTALL_BIN_PATH).exists() {
-            let out_clean = Command::new("/bin/sh").arg("-c").arg(&script).env("PATH", &path_env).output().unwrap();
+            let out_clean = fakes.run(&script);
             assert!(out_clean.status.success(), "VerifyClean should pass when inactive & binary absent (stderr={})", String::from_utf8_lossy(&out_clean.stderr));
         }
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn remove_dedicated_user_script_fails_when_userdel_fails() {
-        use std::os::unix::fs::PermissionsExt;
-
-        let dir = PathBuf::from(format!("/var/tmp/olo-armada-test-userdel-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        for (name, body) in [
-            ("id", "#!/bin/sh\necho 999\nexit 0\n"),
-            ("pkill", "#!/bin/sh\nexit 0\n"),
-            ("sleep", "#!/bin/sh\nexit 0\n"),
-            ("userdel", "#!/bin/sh\necho 'userdel: user olo-agent-armada is currently used by process 42' >&2\nexit 8\n"),
-        ] {
-            let p = dir.join(name);
-            std::fs::write(&p, body).unwrap();
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        let script = render_deprovision_script(&DeprovisionAction::RemoveDedicatedUser { user: DEFAULT_HOST_USER.into(), delete_home: true }, false);
-        let path_env = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap_or_default());
-        let out = Command::new("/bin/sh").arg("-c").arg(&script).env("PATH", &path_env).output().unwrap();
+        // (An account that is nobody's: nothing here reaches the computer's own commands,
+        // and a name of no account harms none if something ever does.)
+        let fakes = Fakes::new(
+            "userdel",
+            &[
+                ("loginctl", "exit 0"),
+                ("id", "echo 999"),
+                ("pkill", "exit 0"),
+                ("sleep", "exit 0"),
+                ("userdel", "echo 'userdel: user olo-test-gone is currently used by process 42' >&2\nexit 8"),
+            ],
+        );
+        let script = render_deprovision_script(&DeprovisionAction::RemoveDedicatedUser { user: "olo-test-gone".into(), delete_home: true }, false);
+        let out = fakes.run(&script);
         assert!(!out.status.success(), "RemoveDedicatedUser MUST fail when userdel fails");
-        let _ = std::fs::remove_dir_all(&dir);
+        // (Its lingering turned off before it goes: its own services end with it.)
+        let calls = fakes.calls();
+        let at = |call: &str| calls.iter().position(|c| c == call);
+        let (unlingered, removed) = (at("loginctl disable-linger olo-test-gone"), at("userdel -r olo-test-gone"));
+        assert!(unlingered.is_some() && removed.is_some() && unlingered < removed, "lingering is turned off before the account is removed: {calls:?}");
     }
 
     #[test]

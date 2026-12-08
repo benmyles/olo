@@ -38987,6 +38987,14 @@ in it is a fixture, a demo or a painted stand-in):
   `git clone` over SSH on a Fedora host). The sandbox gets the account's
   own copies of the root's files ssh includes, under the daemon's
   `sandbox/ssh` and bound over them (`sandbox::ssh_configs_for_sandbox`).
+  Its unit tests never change the computer they run on: a script under
+  test runs with a PATH of its test's fakes alone (`Fakes` in
+  `host_setup::tests`), so a command nobody faked fails loudly instead
+  of acting here, and it names a made-up account, never a real one
+  (2026-12-08: with the fakes put before the computer's PATH, the
+  remove-the-account script's real `loginctl disable-linger` turned off
+  the lingering of the account the tests ran as, the fleet's own, at
+  every run of the app's tests).
   Its live tests (`host_setup::tests`, ignored but by name: `jato test
   -p olo-armada -- --ignored --test-threads=3 host_setup::tests::`) run
   against hosts in containers, Fedora
