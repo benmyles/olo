@@ -11,6 +11,13 @@
       service's log words and tests left out). Printed for a look; with
       --write, added to en.txt. Never takes a word out. --no-lints reads
       the lints' last lists (in /var/tmp/olo-words) instead of running them.
+      A word handed to a widget through a helper of the file's own (a
+      closure's or a function's first parameter: `button("Undo Move", …)`)
+      is gathered as the widget's.
+
+  words self-test
+      The gatherer on a tree of its own: a helper's words gathered, an
+      id's not. PASS or FAIL.
 
   words unasked [--no-lint]
       What Olo shows that never went through the words layer, so no
@@ -117,6 +124,55 @@ COUNTING = re.compile(r'\b\w+\([^"]*"(?:[^"\\]|\\.)*",\s*"((?:[^"\\]|\\.)*\{n\}(
 NAMED = re.compile(r'\.name\(\s*"([A-Z](?:[^"\\]|\\.)*)"')
 # Programs without windows: their words are a log's.
 SERVICES = ("apps/chime/", "apps/fans/")
+# A helper a word is handed through to a widget: a closure (`let button =
+# |label: &'static str, what: MoveDo| … Button::new(label)`) or a function
+# (`fn heading(text: &str) -> … { StringView::new(text) … }`) whose first
+# parameter goes to one of CALLS. Its own calls' literals are words too:
+# `button("Undo Move", MoveDo::GoBack)` (Rex's move panel's, missed).
+HELPER = re.compile(r"\blet\s+(\w+)\s*=\s*(?:move\s*)?\|\s*(\w+)\s*(?::[^,|]*)?[,|]|\bfn\s+(\w+)\s*(?:<[^>{]*>)?\(\s*(\w+)\s*:")
+
+
+def body_after(src, at):
+    """The helper's body from `at`: a block to its brace's match, else an
+    expression to the `;` or `,` that ends it at its own depth."""
+    i = at
+    while i < len(src) and src[i] in " \t\n":
+        i += 1
+    depth, j = 0, i
+    while j < len(src):
+        c = src[j]
+        if c == '"':
+            j += 1
+            while j < len(src) and src[j] != '"':
+                j += 2 if src[j] == "\\" else 1
+        elif c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if depth <= 0 and (c == "}" and src[i] == "{" or depth < 0):
+                return src[i:j + 1]
+        elif c == ";" and depth == 0:
+            return src[i:j]
+        j += 1
+    return src[i:]
+
+
+def helpers(src):
+    """The names of `src`'s helpers a word is handed through (HELPER)."""
+    names = set()
+    for m in HELPER.finditer(src):
+        name, param = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+        if m.group(1):
+            close = src.find("|", m.end() - 1 if src[m.end() - 1] == "|" else m.end())
+            start = close + 1
+        else:
+            start = src.find("{", m.end())
+            if start < 0:
+                continue
+        body = body_after(src, start)
+        if re.search(CALLS + r"\(\s*(?:[a-z_&.]+,\s*)?" + re.escape(param) + r"\b", body):
+            names.add(name)
+    return names
 
 
 def in_code():
@@ -136,8 +192,11 @@ def in_code():
         # (Not a comment's example, nor a block only tests and demos take.)
         src = "\n".join(l for l in src.split("\n") if not l.lstrip().startswith("//"))
         src = without_test_blocks(src)
+        # (A helper's calls: `button("Undo Move", …)`.)
+        through = helpers(src)
+        handed = re.compile(r"(?<![\w.:])(?:" + "|".join(sorted(through)) + r')\(\s*"((?:[^"\\]|\\.)+)"') if through else None
         # (An app's own `words::count` without `{n}` is its own helper.)
-        for m in list(LITERAL.finditer(src)) + [m for m in COUNTING.finditer(src) if "{n}" in m.group(1)] + list(ASKED.finditer(src)) + list(DASHBOARD.finditer(src)) + list(NAMED.finditer(src)):
+        for m in list(LITERAL.finditer(src)) + [m for m in COUNTING.finditer(src) if "{n}" in m.group(1)] + list(ASKED.finditer(src)) + list(DASHBOARD.finditer(src)) + list(NAMED.finditer(src)) + (list(handed.finditer(src)) if handed else []):
             s = re.sub(r"\\u\{([0-9a-fA-F]+)\}", lambda m: chr(int(m.group(1), 16)), m.group(1) or m.group(m.lastindex or 1) or "")
             # (Asked for by name, a unit alone is a word, "{} h", and so is
             # punctuation that languages set apart: "{}: {}", French's
@@ -148,6 +207,40 @@ def in_code():
             if m.re is ASKED:
                 asked.add(s)
     return found, asked
+
+
+def self_test():
+    """The gatherer on a tree of its own: a word handed to a widget through a helper (a
+    closure's, a function's) is gathered; one a helper hands to no widget (an id) isn't."""
+    import tempfile
+    global ROOT
+    kept = ROOT
+    with tempfile.TemporaryDirectory(dir="/var/tmp") as d:
+        os.makedirs(os.path.join(d, "apps/x/src"))
+        open(os.path.join(d, "apps/x/src/main.rs"), "w").write(
+            "fn panel() {\n"
+            "    let button = |label: &'static str, what: Do| {\n"
+            "        let on = on.clone();\n"
+            "        Button::new(label).on_click(move |_, cx| on(&what, cx))\n"
+            "    };\n"
+            "    let id = |name: &str| format!(\"x-{name}\");\n"
+            "    row.child(button(\"Undo Move\", Do::Back)).child(button(\"Try Again\", Do::Go)).id(id(\"not shown\"));\n"
+            "    column.child(heading(\"Disk space\"));\n"
+            "}\n"
+            "fn heading(text: &str) -> StringView {\n"
+            "    StringView::new(text).bold(true)\n"
+            "}\n"
+        )
+        ROOT = d
+        try:
+            found, _ = in_code()
+        finally:
+            ROOT = kept
+    want, never = {"Undo Move", "Try Again", "Disk space"}, {"not shown"}
+    missed, wrong = want - found, never & found
+    if missed or wrong:
+        sys.exit(f"words self-test: FAIL: missed {sorted(missed)}, gathered {sorted(wrong)}")
+    print("words self-test: PASS (a closure's and a function's words gathered; an id's not)")
 
 
 def without_test_blocks(src):
@@ -575,6 +668,8 @@ def main():
     cmd = a.pop(0)
     if cmd == "gather":
         gather("--write" in a, "--no-lints" not in a)
+    elif cmd == "self-test":
+        self_test()
     elif cmd == "sweep" and a:
         dry = "--dry" in a
         total = sum(sweep(f, dry) for f in a if f != "--dry")
