@@ -4096,14 +4096,27 @@ something nobody here has is in "Blocked", with what it waits for.
   everything should be in a project"). The picker above the agents
   becomes a labelled list of projects (a tree is a project to a
   person), with New Project… (a name and a folder on the host),
-  Rename, Folder, and Delete (planned; built on Ben's word, it deletes
-  what a host keeps). With no project, New Terminal, Launch Lead
+  Rename, Folder, and Delete (**Ben, 2026-12-08, D6: build it**,
+  asked each time, refused while any of its agents runs; it deletes
+  what a host keeps of the project, never the folder's files). With no project, New Terminal, Launch Lead
   Agent… and New File Manager are disabled with a tip that says why,
   and the empty state's default is New Project…. The app no longer
   makes a `terminals` tree: an empty one is not shown and goes; one
   with terminals is a project like another. builder-4's, after
   ARMADA-HOST-11 and before ARMADA-HOST-10. The item is
   `/var/tmp/olo-armada-lead/items/ARMADA-HOST-12.md`.
+- **Decided by Ben, 2026-12-08, 05:04 UTC ("all as recommended" to
+  the lead's table of eight):** D1 to D6 are recorded at their items
+  (ARMADA-HOST-9 stages 2 and 3, `oa prune`, MCP connectors,
+  ARMADA-HOST-12's Delete). **D7:** the daemon answers Claude Code's
+  own offer "Teach auto mode about your environment?" with "Not now"
+  by itself (it keeps nothing; "Yes" and "Don't show again" change the
+  account's settings and stay a person's, refused to agents); with
+  ARMADA-HOST-1 C2, within the limits in the lead's answer to its plan.
+  **D8:** builders may build `strace` from upstream source under
+  `/var/tmp` for the live tests' tracer (7.3 ends of a race about one
+  stop in twenty; fixed upstream in 3a4f0c7c3969, unreleased); nothing
+  is installed outside `/var/tmp`.
 - **ARMADA-HOST-13: a working agent's mark turns** (Ben, 2026-12-08,
   request 58: "the status icons for the agents in agent tree should
   have a little spinner animation when the agents are working like the
@@ -4261,14 +4274,15 @@ something nobody here has is in "Blocked", with what it waits for.
     `tools/publish-release.sh`'s container steps in such a machine.
     Needs QEMU on this host (`sudo dnf install qemu-system-x86-core`,
     Ben's own shell).
-  - [ ] **Stage 2, on Ben's word**: `oa machine` for every agent, host
-    setup installing what it needs, `oa status` saying what a host
-    can do. His to decide: QEMU as the machines' monitor (one outside
-    program, against "Everything native", as bubblewrap is), and
-    whether host setup's "Let agents start virtual machines" is on
-    unless unticked.
-  - [ ] **Stage 3, on Ben's word**: Allow Host Sudo taken away (it
-    does nothing, and inside a sandbox it cannot).
+  - [ ] **Stage 2, decided by Ben (2026-12-08, 05:04 UTC, "all as
+    recommended" to the lead's table, D1 and D2)**: `oa machine` for
+    every agent, host setup installing what it needs, `oa status`
+    saying what a host can do. QEMU is the machines' monitor (one
+    outside program, as bubblewrap is), installed by host setup, and
+    host setup's "Let agents start virtual machines" is on unless
+    unticked. builder-3's, after stage 1b.
+  - [ ] **Stage 3, decided by Ben (the same answer, D3)**: Allow Host
+    Sudo taken away (it does nothing, and inside a sandbox it cannot).
 - **ARMADA-HOST-8: jobs, locks and slots that an agent can rely on,
   said so in the skill, with a Jobs view** (Ben, 2026-12-08: "does the
   jobs/slots/build stuff make sense to you? is it properly explained
@@ -4458,7 +4472,9 @@ something nobody here has is in "Blocked", with what it waits for.
   - [ ] **Thirteen more, 2026-12-08** (items 29 to 41 of the item
     file, each whole there): `oa prune` leaves the rest of an agent's
     folder under the host's state, unsaid (it deletes what a host
-    keeps: Ben's word before it is built); a Codex or Antigravity
+    keeps: **Ben, 2026-12-08, D4: yes**, `oa prune` removes all a
+    host kept of an agent and says what goes first; with
+    ARMADA-HOST-8 A's purge, builder-3's); a Codex or Antigravity
     agent can be given another run's conversation (the search takes
     any session file under the home; with C2); Rex's 34 `screens_sock`
     tests cannot run in an agent's sandbox (root's folders read as
@@ -4467,8 +4483,9 @@ something nobody here has is in "Blocked", with what it waits for.
     `armada-focus-check` gives up on its daemon after 10 s; every
     sandboxed Claude Code is PID 3 and they write one
     `~/.claude/sessions/3.json` over each other's; the account's MCP
-    connectors start for every agent, unsaid (what an agent gets by
-    default is Ben's word); Auto Approve off does not mean Claude Code
+    connectors start for every agent, unsaid (**Ben, 2026-12-08, D5:
+    none unless switched on for that agent**; the first builder's,
+    planned with ARMADA-HOST-1 D); Auto Approve off does not mean Claude Code
     asks where the account's default mode is auto (with C2); "Claude
     Code's fullscreen renderer has repeatedly failed" on every live
     agent's screen; the daemon's fallbacks for a missing HOME (this
