@@ -4392,6 +4392,19 @@ something nobody here has is in "Blocked", with what it waits for.
     a QUIC connection changes is tried for real and said (how soon it
     is back by itself, what else stays stale). With ARMADA-HOST-4 B
     (builder-2 is in that file).
+  - [ ] **The Status Board shows the selected item whole** (Ben,
+    2026-12-08, request 51: "in the status board when the item's text
+    doesn't fit in the item container i have no way to see the full
+    text and the popover doesn't show it properly either. there needs
+    to be a split pane thing here so that the bottom part is the full
+    view of the selected item"). A card is two lines of its text and
+    a row one; the hover text is the whole on one line. Wanted, in
+    the List and the Board alike: a split, the list above and the
+    selected item below (its text whole, wrapped, selectable, with its
+    section, who and when), the divider dragged and kept; the hover
+    text mended. With ARMADA-HOST-3 B (the item file has it).
+    Meanwhile the lead keeps its own board lines short, the detail in
+    its pin.
   - **Pushing and releasing** (Ben, 2026-12-08: "push and release when
     done: yes"): the lead pushes `main` and publishes a release, in
     the background, when a bundle is landed, read and run live. This
