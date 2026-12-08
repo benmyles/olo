@@ -4278,7 +4278,31 @@ something nobody here has is in "Blocked", with what it waits for.
   `pkill olo-armadad` now reaches the daemon and every run's init);
   every "sandbox" a person or agent can read; how a person takes path
   limits out of a stored manifest; an agent's own `known_hosts` no
-  longer read. The lead's own tests and live run of A: under way.
+  longer read. **The lead's own tests and live run of A, 07:25 UTC:
+  all passed.** `test-changed` on the snapshot of tree 3: 133 passed,
+  0 failed, 11 ignored. Live, on a scratch daemon with the real Claude
+  Code (`/var/tmp/olo-armada-lead/live-15a/record/RESULT.md`): a run's
+  tree under the init; a stop ending a `setsid`'d process that ignores
+  SIGTERM (2.7 s); a workload's own end ending what it left, its exit
+  code kept; the people's socket refusing a run, a `setsid -f` child
+  and a job, each in words that name whose it is; another agent's
+  `d.sock` and `k.sock` refused and its own served; `oa`'s own
+  refusal; Claude Code started, told, an approval approved through the
+  daemon, stopped with a background shell and an orphan left and
+  nothing remaining (3.8 s); a person's terminal with job control in
+  bash and brush; a hand-over under a running Claude Code, which then
+  answered; the daemon killed outright, its runs gone in 4 s. Second
+  read done; second list (`FIX-ARMADA-HOST-15-A-2.md`), one for A: a
+  terminal handed over with run 0 ("a build that didn't say") must
+  still be its agent's by tree and handle, or an update from such a
+  build locks every agent out of its own socket. For B: whether the
+  start's sweep of an older build's agents stays (its reason is gone);
+  `server.rs`'s "every agent's sandbox hides" words. Seen, not yet
+  checked against `main`: stopping an agent raises no event of its
+  own. Not seen live, read only: no-new-privileges no longer set (the
+  lead's own session has it, so every run here inherits it). A is
+  committed once the seven are in (the lead reads the diff from the
+  trees it read), and reaches `main` after the waiting release.
   **Before this host is updated (on Ben's word), check:** that the
   daemon running here hands each terminal's run number over
   (`HandoffEntry.run`, from `70f58fb1e`, in `v2026.12.07`): one that
