@@ -4448,6 +4448,15 @@ something nobody here has is in "Blocked", with what it waits for.
   default model met Claude Code's limit screen (the account's Fable
   5.2, until 2026-12-14 by its words); tests name their model. No
   agent of the fleet is stopped by it. Told to Ben on the pin.
+  **B's last mend (10:55), still unread:** the daemon's own folder
+  `~/tmp/olo-armada` where a person mounted something on it (the lead's
+  note of 10:54: a walk kept to one mount answered nothing there,
+  silently). **While the slot is taken (asked 11:04):** C's two unseen
+  facts, with the harnesses as installed and no build: whether
+  Antigravity reads an `AGENTS.md` from a folder added with
+  `--add-dir`, what it asks and what its record then names; and
+  whether Codex carries `-c developer_instructions` to the mock at a
+  start and at a resume.
   **What each harness's auto mode does, watched by builder-4 on
   scratch agents (10:03 UTC, `/var/tmp/olo-builder-4/h15/live-auto-modes.md`,
   its `tell` steps read by the lead).** Claude Code 2.1.339: what its
@@ -4756,7 +4765,19 @@ something nobody here has is in "Blocked", with what it waits for.
   seven lines of the script and its message). The second dry run, of
   `1a3f782b0` (ARMADA-HOST-16 under it), was queued at 10:21 and
   starts when it has all four places of the build slot. No release is
-  started until it ends.
+  started until it ends. **It began at 10:29:58; its suite passed in
+  the machine at 10:59:44 ("within the 300 s budget, and green"), and
+  its release build began then.** While it ran builder-3 amended 1b
+  once more (`7dbbf141f`, against the commit under trial two files,
+  +17 −9, read by the lead): a passing suite's time and its slowest
+  tests go to the log too (a green suite's own output is deleted with
+  the machine, so this run's time is lost), and the script's words say
+  its caller holds the four places of the build slot, which it never
+  took itself. Those lines are untried by a whole run; the real
+  release is their first. What lands is `8e8620251` + `7dbbf141f`
+  (both apply cleanly onto `main`; `host-2` is not moved again before
+  `MAIN`). The lead's tests of the rebased tree are queued for the
+  slot.
   - [ ] **The tune test fails on a busy machine**
     (`tune::tests::rex_server_limits_scripts_refusals_and_rollback_against_fixtures`:
     54 s alone and idle, 510 s beside 24 busy cores, "Couldn't apply
@@ -5692,6 +5713,33 @@ something nobody here has is in "Blocked", with what it waits for.
     fails as root; the skill saying what an agent's fork answers).
     Waits for the build slot; then the gate, the live suite, the two
     journal pictures, READY.
+    **Its three small mends after 10:48 read (11:02; 3 files, +12
+    −1):** the waiting hook's socket reads only what is there; the
+    0500-folder test passes untried as root, saying so; the skill says
+    a fork that turned the connectors off answers `kind: "verb"`.
+    **`PLAN ARMADA-HOST-1 C2` read and answered ahead (11:10,
+    `ANSWER-PLAN-ARMADA-HOST-1-C2.md`); GO when D is committed.** The
+    plan, from the programs' own documentation (each claim a "prove"
+    before it is leaned on): Codex 0.174 has hooks in Claude Code's
+    shape, run only once a person has allowed them in its `/hooks`;
+    until then its own rollout record, followed by `inotify`, gives
+    working, a turn's end and its last message (which mends the
+    mock's two turn findings); Antigravity takes hooks from files
+    only, so none in C2 unless a route for one run proves out;
+    neither speaks ACP beside its terminal. The lead's points: the
+    search for another run's conversation is ARMADA-HOST-17's, not
+    built twice; nothing passes `--permission-mode default` for Auto
+    Approve's sake (ARMADA-HOST-15 B starts every agent in auto mode),
+    and Codex's approvals are built for the starts that show a box at
+    all; one place builds Codex's `-c` list (15 C adds to it too);
+    Codex's folder trust only for the agent's own folder, and what
+    "trusted" lets in (a project's own `.codex` files) proven first;
+    what Codex hashes when a person allows a hook, proven over an `oa`
+    replaced; Claude Code's limit screen read as out of quota, with a
+    fixture from the real screen; records read as 17 reads them.
+    `--dangerously-bypass-hook-trust` is never passed: whether Armada
+    may switch its own Codex hooks on without a person is Ben's
+    (**decision H1, on his pin, 11:11**; nothing waits on it).
     **Where D meets ARMADA-HOST-15 (told to both builders, 10:25):**
     after D a person's message reaches Claude Code as a hook's
     context, which its session's words say is not the approval of the
