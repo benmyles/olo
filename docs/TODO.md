@@ -13,6 +13,147 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 21:57 to 22:12 UTC, 2026-12-08: the limit menu's four and /branch landed; the every-app lint that linted the installed apps; HOST-21 part 0 read; skills given out
+
+- **The lead's every-app lint for people part 1's kit change was void,
+  and the lead stopped it (21:59).** `tools/dev/ui-lint --dev
+  --no-cache` with no app named, in a run tree where only Armada's
+  packages were built, printed "0 errors" for 97 entries in two minutes
+  (DeskCalc, Terminal, Rex, Mail …). None was built there:
+  `tools/dev/tsession` takes a program from the tree's target, then from
+  the PATH, and this account's PATH holds the installed desktop
+  (`~/.local/share/olo/desktop/bin`). The lint reviewed the installed
+  release's windows. Only "OS Updates" failed (ui-lint starts `dnf-fake`
+  by its path in the tree), and the list coming too fast is what gave it
+  away.
+  - **What stands for people part 1's kit change
+    (`crates/kit/src/person.rs`, new marks only):** Armada's two lints
+    on it, twice (alone, and with the chooser on top). Every app's lints
+    from the tree's own release builds are the pre-push checks', before
+    anything is pushed: not skipped, and nothing is pushed before they
+    pass.
+  - **What the stopped run left, cleared by the lead:** its script went
+    on after the task was stopped and seeded three more scratch daemons;
+    54 processes of the run tree's own and the lint's folder ended
+    (TERM), `/var/tmp/olo-live-lint-1571134` and its kept session
+    removed. Nothing of another's touched.
+  - **lint-own-build (builder-6, ITEM, no PLAN):** ui-lint lints only
+    the tree's own builds: an entry whose program isn't in the tree's
+    target fails in words, counted as an error, never run from the PATH;
+    the pre-push road looked at for the same; proof with a stand-in. Its
+    own commit, with the cache keyed on the daemon's binary, before
+    HOST-13.
+  - **The lead's run script (`runs/item-test.sh`) with `LINT=all` builds
+    five packages and is not to be used for every app until it builds
+    every app:** an every-app lint is the pre-push checks' until then.
+- **LANDED 22:11 on local main, by fast-forward: /branch followed
+  (builder-5's `b219538d5`, as `20e5e6dc0` on the limit menu's four; the
+  same patch-id). Request 71 is done on local main with it** (`/clear`
+  followed, the chooser, `/branch` followed).
+  - Read whole (821 lines; the commit is the working tree read ahead,
+    byte for byte): right. Claude Code's `SessionEnd` hook, answered
+    with nothing; a fork followed only where its own harness said both
+    halves (either order, 2 s, nothing of its own between) and the
+    branch's record says it is a copy of the one recorded; every other
+    fork asked. Checked by the lead beyond the difference: `run_ended`'s
+    four callers hold no lock on the runs (so `branch_settled` there
+    can't lock twice); an old run's `SessionEnd` after a restart isn't
+    its harness's own; `/clear`'s two reports in either order leave
+    nothing a later fork could use.
+  - The lead's run on `20e5e6dc0` (`review-branch/r1`): test-changed 219
+    passed, 0 failed; the build; `clear-follows` (ending with a person's
+    choice of the older conversation, resumed and proven) and
+    `branch-follows` with Claude Code through the pool, PASS on the test
+    build and on the static daemon. No lints: no window changed.
+  - **Found in that run's daemon logs, a FIX after landing (builder-5,
+    its own commit):** every stop of a Claude Code agent now writes a
+    WARN, "refused: this is `live/branch-follows`'s own socket …
+    olo-armadad (PID) is nobody's: gone, of a run that has ended". It is
+    the new hook's process at Claude Code's exit, met by the socket's
+    gate once the run is out. The refusal is right and nothing changes
+    by it, but a WARN at every stop teaches a reader to pass over the
+    gate's refusals. The commit's words ("finds no run and is answered
+    with nothing") aren't what happens: it is refused at the gate.
+  - One stop took 3.60 s on the static daemon (1.05 to 1.17 s in the
+    other five of this run; the builder's six were 1.16 to 1.25 s). The
+    hook's process is refused at once, so the time is Claude Code's own
+    exit as far as the record shows; the trace has no times. Watched,
+    not an item: if it comes again the stop's time gets a bound in the
+    case.
+- **LANDED 22:08 on local main, by fast-forward: the limit menu,
+  words-gather, the lead's FIX, scratch-pool (builder-6; `3cd383815`,
+  `192a32d09`, `ea338bacf`, `092fab439`).** Rebased twice under the
+  day's landings (`602fc4c52` last), each commit the same set of changed
+  lines as the one read but the two lines main's new fields needed. The
+  lead's run on `092fab439` (`review-lm/r2`): test-changed 409 passed, 0
+  failed (6 packages); the build; both lints 0 errors on the seventeen
+  Armada entries; `sockets-made-again` with Claude Code through the pool
+  PASS on the test build and on the static daemon; `armada-live
+  self-test` 20 of 20. `tools/journal.py check` passes on it.
+  - What it is: Claude Code's menu at its usage limit is a person's
+    alone (nothing pressed or typed at it by the daemon, an agent or
+    Auto Approve; the row says its menu needs you); a boxed chooser
+    stays a question; `tools/dev/words` gathers a word handed to a
+    widget through a helper of the file's own; only the account's own
+    daemon asks the account's Token Pool (a test's or a live case's
+    daemon asks none).
+  - Found item `words-found` (about 700 words the apps show that are in
+    no catalog, which the gatherer now finds) stays queued.
+- **ARMADA-HOST-21 part 0 (builder, READY `02ad46a45` on `a8e48166f`):
+  read whole (412 lines; six pictures at 1×, 1.5×, 2×, light and dark;
+  the journal entry): all four right; FIX for two things.** C2's owed
+  four: a turn's start cut by a look's end just after a line passed over
+  is read whole at the next look (it was lost: an agent shown idle while
+  it works); a second start while one waits keeps the state from before
+  the first wait (`RunHeld::withdrawn`, `start_undone`); no "% CPU"
+  beside "starts at"; the account's own Codex `developer_instructions`
+  (its file or its profile) stand, the rules going with the first
+  message (only whether the key is there is read).
+  - The lead walked the turn record's three arms for the history look
+    too: a tail whose last line is still being written is now read as
+    news once whole, which it is. `store.codex` is the home Codex is run
+    with.
+  - FIX 1: `spawn_rolling_restart` withdraws a wait and can then pass
+    the agent over (`start_asks`), leaving "starting" with nothing
+    running: put back there too, or shown unreachable. FIX 2: each of
+    the three tests seen to fail without its fix (the builder had not
+    run the old code).
+  - For HOST-21's main part: whether a trusted folder's
+    `.codex/config.toml` can set `developer_instructions`, which the
+    daemon's `-c` would then replace as it did the account's.
+  - Found by the builder, no item yet: the Activity tab's footer "Save"
+    1 pt off "command" in the tiled lint, once in ten entries of one run
+    and gone at the next (seed-dependent).
+- **ARMADA-HOST-1 part A, skills for every agent and the Providers tab's
+  Skills column and button (Ben's requests 1 and 2), given to builder-5
+  at 22:02; PLAN read; GO 22:07.** The item is five days old and main
+  moved under it: no sandbox road (the daemon writes the skills itself:
+  a temporary name made with `create_new` and `O_NOFOLLOW`, renamed
+  over; only a missing file or one of ours replaced; a person's own left
+  alone; reads bounded); **only the account's own daemon installs**
+  (scratch-pool's test, one shared function), so no test, live case or
+  lint seed writes `~/.claude` or `~/.agents`.
+  - The lead's six conditions: nothing the builder runs writes this
+    account's skills folders (every agent of this fleet reads them); the
+    own-daemon test reads the engine's own home and state folder; an
+    agent's own `CLAUDE_CONFIG_DIR` is where its skill goes;
+    `olo-screens`' two writers bounded and said; a person who wants none
+    of it has a `SKILL.md` of their own (no switch unless the builder
+    says one is needed, then Ben is asked); words, journal, both lints,
+    every layout pictured.
+- **HOST-10 stage 2 (builder-7): rebased onto `a8e48166f` (presence and
+  its folders stream at the same places in four files, both kept); round
+  5 running.**
+- **W (builder-2): rebased onto `092fab439` as `edccc972f` (18 files met
+  on the way; all 13 catalogs hold its 26 words); its round running;
+  REBASED W follows. Its every-app lint is the pre-push checks' (kit:
+  `Button::label_line`, `Button::words_drop`,
+  `style::paragraph_baseline_with`, `review::drawn_lines`), since a run
+  tree builds only Armada.**
+- **MAIN `20e5e6dc0` told to all ten at 22:12**, with the rebase lines
+  for both landings and the lint's fault (name the apps you lint and
+  build them first).
+
 ### 21:39 to 21:57 UTC, 2026-12-08: people part 1 and the conversation chooser on main; the projects work's machine run found two faults of its own and one of the tests'
 
 - **People part 1, ARMADA-HOST-7 (builder-10): ON LOCAL MAIN,
