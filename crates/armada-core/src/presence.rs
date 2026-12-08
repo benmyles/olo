@@ -21,7 +21,7 @@ use olo_sync::Mutex;
 
 use super::{ArmadaEngine, PUSH_QUEUE_CAP};
 
-type Subs = Arc<Mutex<Vec<mpsc::SyncSender<ServerPush>>>>;
+type Subs = crate::engine::PushSubs;
 
 /// The people connected now, by their apps' channels.
 pub(crate) struct People {
@@ -123,7 +123,7 @@ impl People {
             reg.conns.remove(&old);
         }
         let _ = tx.try_send(ServerPush::Present { conn });
-        self.shared.subs.lock().unwrap_or_else(|e| e.into_inner()).push(tx.clone());
+        self.shared.subs.lock().unwrap_or_else(|e| e.into_inner()).push((crate::engine::push_sub_id(), tx.clone()));
         let now = now_ms();
         reg.conns.insert(conn, Conn { user, since_ms: now, via, place: Place::default(), typing_since_ms: None, changed_ms: now, tx });
         push_now(&self.shared, &mut reg);
@@ -196,7 +196,7 @@ fn push_now(shared: &Shared, reg: &mut Registry) {
     let list = entries_of(reg);
     // (With the registry still held: two changes are pushed in the order they were made.)
     let mut subs = shared.subs.lock().unwrap_or_else(|e| e.into_inner());
-    subs.retain(|tx| tx.try_send(ServerPush::PresenceUpdated(list.clone())).is_ok());
+    subs.retain(|(_, tx)| tx.try_send(ServerPush::PresenceUpdated(list.clone())).is_ok());
 }
 
 /// A place changed: pushed now, where none was pushed in the last
@@ -259,18 +259,12 @@ impl ArmadaEngine {
     /// here while it is open, and what it says of its place is kept; pushes are written to
     /// it as to a push stream. Read on this thread: a line past its bound, or the channel
     /// closing, ends it, and the person's place goes at once.
-    pub(crate) fn serve_presence(&self, header: &str, mut reader: BufReader<UnixStream>, mut out: UnixStream) {
+    pub(crate) fn serve_presence(&self, header: &str, mut reader: BufReader<UnixStream>, out: UnixStream) {
         let presenting = serde_json::from_str::<Presenting>(header).unwrap_or_default();
         let Some(user) = who_presents(presenting.user) else {
             // (An app whose person has no name: its pushes as a push stream's, and nobody
             // present. Refused, it was told nothing more and connected again and again.)
-            let rx = self.subscribe_push();
-            while let Ok(push) = rx.recv() {
-                let Ok(json) = serde_json::to_string(&push) else { continue };
-                if out.write_all(format!("{json}\n").as_bytes()).is_err() {
-                    break;
-                }
-            }
+            self.serve_push_stream(out);
             return;
         };
         let Ok(writer) = out.try_clone() else { return };

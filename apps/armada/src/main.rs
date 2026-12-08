@@ -4281,13 +4281,11 @@ impl ArmadaApp {
         } else if self.is_disconnected() {
             "Not connected".into()
         } else if let Some(st) = &self.status {
-            // (The host's account, who the app acts as there, how many agents are live.)
+            // (The person the app is signed in as, as the host names what they do; the host's
+            // account where the app gives no handle. Then how many agents are live.)
             let me = self.config.user.handle.trim();
-            if me.is_empty() || me == st.user {
-                format!("{} · {} live · v{}", st.user, st.live_agents, st.version)
-            } else {
-                format!("{} · signed in as {me} · {} live · v{}", st.user, st.live_agents, st.version)
-            }
+            let who = if me.is_empty() { st.user.as_str() } else { me };
+            format!("{who} · {} live · v{}", st.live_agents, st.version)
         } else {
             "Local or SSH+QUIC via op://".into()
         };
@@ -5891,6 +5889,76 @@ mod tree_rows {
             ask(&window, |_, _| ());
             assert_eq!(also(&olo_kit::lint::nodes(&window)), at_one, "at {scale}×");
         }
+        window.close();
+    }
+
+    /// What a person did is under Activity's Who by their mark and name, the mark's tip
+    /// saying how the host knew them (or that the record doesn't say), an agent's by its
+    /// handle; an answered item says who answered; and the status line names the person the
+    /// app is signed in as, never the host's account.
+    #[test]
+    fn activity_names_a_person_by_their_mark_and_how_the_host_knew_them() {
+        use olo_armada_proto::KnownBy;
+        use olo_armada_proto::activity::{ActivityItem, ActivityKind, ActivityPage, ActivityState, ActivityTarget, PersonNamed};
+        let _lint = olo_kit::lint::Lint::new();
+        let mut config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        config.user.handle = "jo".into();
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| {
+            let mut app = ArmadaApp::with_config(None, config, cx);
+            let user = UserIdentity { handle: "jo".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+            app.conn = Some(Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default() }));
+            app.status = Some(ordered_status());
+            app.active_tree = Some("t".into());
+            app.trees = vec![TreeSummary { tree_id: "t".into(), name: "website".into(), root_cwd: "/var/tmp".into(), owner_role_handle: None, total_agents: 1, live_agents: 1, attention_count: 0 }];
+            app.agents = vec![agent("b-api", AgentState::Working)];
+            app.tab = MainTab::Activity;
+            app.activity.tree_id = Some("t".into());
+            app
+        });
+        let item = |seq: u64, kind, by: Option<&str>, person: Option<&str>, known_by, line: &str| ActivityItem {
+            seq,
+            seqs: vec![seq],
+            at_ms: 0,
+            since_ms: 0,
+            kind,
+            by: by.map(Into::into),
+            person: person.map(Into::into),
+            known_by,
+            answered_by: None,
+            line: line.into(),
+            target: ActivityTarget::Unknown,
+            state: ActivityState::Open,
+            count: 1,
+            seen: true,
+            archived: false,
+            file: None,
+        };
+        let answered = ActivityItem {
+            state: ActivityState::Answered,
+            answered_by: Some(PersonNamed { name: "sam".into(), known_by: Some(KnownBy::OwnKey) }),
+            ..item(3, ActivityKind::WantsYou, Some("b-api"), None, None, "b-api asks you to decide: Ship on Friday?")
+        };
+        let items = vec![
+            item(5, ActivityKind::People, None, Some("sam"), Some(KnownBy::OwnKey), "sam turned Auto Approve on for b-api"),
+            item(4, ActivityKind::Pin, None, Some("ana"), None, "ana pinned “Standup”"),
+            answered,
+            item(2, ActivityKind::Agent, Some("b-api"), None, None, "b-api stopped: it exited with code 1"),
+        ];
+        let page = ActivityPage { total: items.len() as u32, items, marked: true, ..ActivityPage::default() };
+        ask(&window, move |app, cx| {
+            let conn = Arc::downgrade(app.conn.as_ref().unwrap());
+            app.message(Msg::Activity(activity_tab::ActivityMsg::Listed(conn, "t".into(), activity_tab::Filter::All, None, Ok(page))), cx);
+        });
+        ask(&window, |_, _| ());
+        let nodes = olo_kit::lint::nodes(&window);
+        let named = |name: &str| nodes.iter().any(|n| n.name.as_deref() == Some(name));
+        let tips: Vec<&str> = nodes.iter().filter(|n| n.role == "Image").filter_map(|n| n.name.as_deref()).filter(|n| n.contains('\n')).collect();
+        assert!(tips.contains(&"sam\nKnown by their own SSH key"), "sam's mark doesn't say how the host knew them: {tips:?}");
+        assert!(tips.contains(&"ana\nHow the host knew them isn’t kept with this"), "an older record's person said as known: {tips:?}");
+        assert!(!tips.iter().any(|t| t.starts_with("b-api")), "an agent was given a person's mark: {tips:?}");
+        let rows: Vec<&str> = nodes.iter().filter(|n| n.role == "Row").filter_map(|n| n.name.as_deref()).collect();
+        assert!(rows.iter().any(|r| r.contains("Ship on Friday? · answered by sam")), "who answered isn't said: {rows:?}");
+        assert!(named("jo · 1 live · vtest") && !nodes.iter().any(|n| n.name.as_deref().is_some_and(|n| n.starts_with("ben ·"))), "the status line doesn't name the person signed in");
         window.close();
     }
 

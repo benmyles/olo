@@ -204,10 +204,11 @@ AGENT PINS (small windows of an agent's own making, pinned in the app; the skill
   oa pin list TREE | oa pin rm TREE NAME
 
 ACTIVITY (what concerns the people of a tree: files sent, pins, what an agent asks of them,
-an agent stopped or out of quota, a failed job; the app's Activity tab):
-  oa activity TREE [--kind file|pin|wants|agent|job]… [--archived] [--before SEQ] [--limit N]
+an agent stopped or out of quota, a failed job, and what each person did; the app's Activity tab):
+  oa activity TREE [--kind file|pin|wants|agent|job|people]… [--archived] [--before SEQ] [--limit N]
                                                  Newest first (the lead: the tree's; an agent: its own
-        and its agents'); each item's SEQ, when, what, and answered or removed where it is now
+        and its agents'); each item's SEQ, when, what, and answered (by whom) or removed where it
+        is now. What people did is listed, never counted as new; --json says how the host knew each
   oa activity TREE mark SEQ… --seen|--unseen|--archive|--unarchive
                                                  A person's own marks (an agent has none)
 
@@ -1355,8 +1356,9 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                     Some("wants") => Ok(ActivityKind::WantsYou),
                     Some("agent") => Ok(ActivityKind::Agent),
                     Some("job") => Ok(ActivityKind::Job),
-                    Some(other) => Err(format!("no kind `{other}`: file, pin, wants, agent or job")),
-                    None => Err("--kind takes a kind: file, pin, wants, agent or job".to_owned()),
+                    Some("people") => Ok(ActivityKind::People),
+                    Some(other) => Err(format!("no kind `{other}`: file, pin, wants, agent, job or people")),
+                    None => Err("--kind takes a kind: file, pin, wants, agent, job or people".to_owned()),
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             let number = |flag: &str| flag_val(args, flag).map(|v| v.parse::<u64>().map_err(|_| format!("{flag} takes a number"))).transpose();
@@ -1963,7 +1965,7 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
                 return;
             }
             if page.items.is_empty() {
-                println!("nothing here (files sent, pins, what an agent asks of you, an agent stopped and a failed job are listed as they happen)");
+                println!("nothing here (files sent, pins, what an agent asks of you, an agent stopped, a failed job and what people did are listed as they happen)");
             }
             for i in &page.items {
                 let kind = match i.kind {
@@ -1972,13 +1974,16 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
                     ActivityKind::WantsYou => "wants",
                     ActivityKind::Agent => "agent",
                     ActivityKind::Job => "job",
+                    ActivityKind::People => "people",
                     ActivityKind::Unknown => "?",
                 };
-                let now = match i.state {
-                    ActivityState::Answered => "  (answered)",
-                    ActivityState::Removed => "  (removed)",
-                    ActivityState::RunningAgain => "  (running again)",
-                    _ => "",
+                // (Who answered, where a person did; how the host knew them is in --json.)
+                let now = match (i.state, i.answered_by.as_ref()) {
+                    (ActivityState::Answered, Some(by)) => format!("  (answered by {})", by.name),
+                    (ActivityState::Answered, None) => "  (answered)".to_owned(),
+                    (ActivityState::Removed, _) => "  (removed)".to_owned(),
+                    (ActivityState::RunningAgain, _) => "  (running again)".to_owned(),
+                    _ => String::new(),
                 };
                 // (What is new is a person's: an agent has no marks.)
                 let new = if !page.marked || i.seen || i.archived { ' ' } else { '•' };

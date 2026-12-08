@@ -5,8 +5,8 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-use olo_armada_proto::activity::{ACTIVITY_PAGE_MAX, ACTIVITY_REACH, ActivityItem, ActivityKind, ActivityPage, ActivityReading, ActivityState, ActivityTarget, NEWS_MAX, act};
-use olo_armada_proto::{AgentState, ArmadaEvent, CallerContext, EventKind, Request, ResponseData, ServerPush, WaitState, now_ms};
+use olo_armada_proto::activity::{ACTIVITY_PAGE_MAX, ACTIVITY_REACH, ActivityItem, ActivityKind, ActivityPage, ActivityReading, ActivityState, ActivityTarget, NEWS_MAX, PersonNamed, act};
+use olo_armada_proto::{AgentState, ArmadaEvent, AuthLevel, CallerContext, EventKind, KnownBy, PEOPLE_ITEMS_WIRE, Request, ResponseData, ServerPush, WaitState, now_ms};
 use olo_sync::{Condvar, Mutex};
 
 use super::ArmadaEngine;
@@ -81,12 +81,28 @@ struct Mark {
 type Marks = HashMap<String, Mark>;
 
 /// Who did something Activity lists (changed a pin, asked for a decision): an agent (its
-/// handle and id) or a person (their name: what they did comes to them seen).
+/// handle and id) or a person (their name: what they did comes to them seen; and how the
+/// host knew them, kept with it).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Actor {
     pub handle: Option<String>,
     pub agent_id: Option<String>,
     pub person: Option<String>,
+    pub known: Option<KnownBy>,
+}
+
+impl Actor {
+    /// `payload` (an object) with who did it, where a person did: their name and how the
+    /// host knew them (`by_person`, `by_known`). Nothing where an agent did.
+    pub(crate) fn said_in(&self, mut payload: serde_json::Value) -> serde_json::Value {
+        if let (Some(person), Some(map)) = (self.person.as_ref(), payload.as_object_mut()) {
+            map.insert("by_person".into(), person.clone().into());
+            if let Some(known) = self.known.and_then(|k| serde_json::to_value(k).ok()) {
+                map.insert("by_known".into(), known);
+            }
+        }
+        payload
+    }
 }
 
 /// A pin's counted changes, to be written: its tree and name, and what was counted.
@@ -164,15 +180,36 @@ impl PinChanges {
 }
 
 impl ArmadaEngine {
-    /// The person a request of `caller`'s is from, for their marks: the one a bridge
-    /// connecting a person from elsewhere stamped on it (from the key it took them by,
-    /// whatever the app said); on the account's own socket, the account. A name an app on
-    /// that socket gives is never used.
+    /// The person a request of `caller`'s is from, for their marks and as what they do is
+    /// said to be theirs: the one a bridge connecting a person from elsewhere stamped on it
+    /// (from the key it took them by, whatever the app said); on this computer, the handle
+    /// its app gives, else the account (`oa` in a shell, an app with no handle). A person
+    /// known by a key and an app of this computer by the same handle are one person, with
+    /// one set of marks: each record says how the host knew them ([`Self::known_of`]).
+    /// The first time an app of this computer is used by a handle that isn't the account's,
+    /// the account's marks are carried over to it, once ([`crate::db::Db::carry_marks`]).
+    /// Only ever of a person's request: an agent's has no user (`handle` drops it).
     pub(crate) fn person_of(&self, caller: &CallerContext) -> String {
-        match caller.user.as_ref() {
-            Some(u) if !matches!(u.auth_level, olo_armada_proto::AuthLevel::LocalPeer { .. }) && !u.handle.trim().is_empty() => u.handle.trim().to_owned(),
-            _ => self.user_name.clone(),
+        let Some(user) = caller.user.as_ref().filter(|u| !u.handle.trim().is_empty()) else { return self.user_name.clone() };
+        let handle = user.handle.trim();
+        if matches!(user.auth_level, AuthLevel::LocalPeer { .. }) && handle != self.user_name {
+            let mut carried = self.marks_carried.lock().unwrap_or_else(|e| e.into_inner());
+            if !carried.contains(handle) {
+                match self.db.carry_marks(&self.user_name, handle) {
+                    Ok(_) => {
+                        carried.insert(handle.to_owned());
+                    }
+                    Err(e) => tracing::warn!("the account's Activity marks weren't carried over to a person of this computer: {e}"),
+                }
+            }
         }
+        handle.to_owned()
+    }
+
+    /// How the host knew the person a request of `caller`'s is from ([`Self::person_of`]):
+    /// as their connection says; this computer where it says no one.
+    pub(crate) fn known_of(caller: &CallerContext) -> KnownBy {
+        caller.user.as_ref().filter(|u| !u.handle.trim().is_empty()).map_or(KnownBy::ThisComputer, |u| KnownBy::from(&u.auth_level))
     }
 
     /// Who `caller` is, acting: its agent, else its person. (In a frame of its own: an
@@ -186,8 +223,8 @@ impl ArmadaEngine {
     /// Who is acting: `agent` where an agent asks, else `caller`'s person.
     pub(crate) fn actor_of(&self, caller: &CallerContext, agent: Option<&crate::db::StoredAgent>) -> Actor {
         match agent {
-            Some(agent) => Actor { handle: Some(agent.manifest.handle.clone()), agent_id: Some(agent.agent_id.clone()), person: None },
-            None => Actor { person: Some(self.person_of(caller)), ..Actor::default() },
+            Some(agent) => Actor { handle: Some(agent.manifest.handle.clone()), agent_id: Some(agent.agent_id.clone()), person: None, known: None },
+            None => Actor { person: Some(self.person_of(caller)), known: Some(Self::known_of(caller)), ..Actor::default() },
         }
     }
 
@@ -195,7 +232,7 @@ impl ArmadaEngine {
     /// asked of the person, an item of Activity until it leaves that section.
     pub(crate) fn decision_asked(&self, tree: &str, by: &Actor, entry_id: &str, text: &str) {
         let summary = format!("{} asks you to decide: {}", said_by(by), crate::engine::hooks::one_line(text, 200));
-        let payload = serde_json::json!({ "entry_id": entry_id, "text": text, "by_person": by.person });
+        let payload = by.said_in(serde_json::json!({ "entry_id": entry_id, "text": text }));
         let _ = self.emit(tree, by.agent_id.as_deref(), by.handle.as_deref(), EventKind::DecisionAsked, summary, payload, None);
     }
 
@@ -210,7 +247,7 @@ impl ArmadaEngine {
         }
         let did = if kind == EventKind::PinAdded { "pinned" } else { "removed the pin" };
         let summary = format!("{} {did} “{title}”", said_by(by));
-        let payload = serde_json::json!({ "name": name, "title": title, "by_person": by.person });
+        let payload = by.said_in(serde_json::json!({ "name": name, "title": title }));
         let _ = self.emit(tree, by.agent_id.as_deref(), by.handle.as_deref(), kind, summary, payload, None);
     }
 
@@ -359,7 +396,7 @@ impl ArmadaEngine {
         // them as it is written only then.)
         let others = p.alone.is_none();
         let summary = changed_line(if others { None } else { p.alone.as_deref() }, &said_by(&p.by), title, count);
-        let payload = serde_json::json!({ "name": name, "title": title, "count": count, "first_ms": first_ms, "by_person": p.by.person, "by_others_too": others });
+        let payload = p.by.said_in(serde_json::json!({ "name": name, "title": title, "count": count, "first_ms": first_ms, "by_others_too": others }));
         let ev = self.db.append_event(tree, p.by.agent_id.as_deref(), p.by.handle.as_deref(), EventKind::PinChanged, summary, payload, None).ok()?;
         for &(person, seen, archived) in marks.iter().filter(|m| m.1.is_some() || m.2.is_some()) {
             let _ = self.db.mark_activity(tree, person, &[ev.seq], seen, archived);
@@ -455,6 +492,9 @@ struct Row {
     kind: ActivityKind,
     /// The agent it is of (who may see it).
     by: Option<String>,
+    /// What its event is about ([`act`]): an approval's, a question's or a decision's id,
+    /// where it asks one (whoever answered it is said with it).
+    key: Option<String>,
     seen: bool,
     archived: bool,
     of: Of,
@@ -481,9 +521,28 @@ struct Now {
     file_ids: HashSet<String>,
     pins: HashSet<String>,
     decisions: HashSet<String>,
+    /// Who answered each approval, question and decision of the page, where a person did.
+    answers: HashMap<String, (u64, PersonNamed)>,
 }
 
 impl ArmadaEngine {
+    /// What a person did to agent `handle` of `tree` that makes no event of its own
+    /// ([`EventKind::PersonActed`]: stopped, removed, a setting changed, …), `what` its
+    /// payload's own part (`did`, a word, and what goes with it) and `line` what they did,
+    /// said after their name ("turned Auto Approve on for b-api"); `about` what it is about
+    /// where it isn't the agent (a question's id). Written only where `by` is a person: an
+    /// agent's acts are said by their own events, and the daemon's own (Auto Approve's
+    /// answer, Keep It Going's nudge) are no person's.
+    pub(crate) fn person_acted(&self, tree: &str, handle: &str, by: &Actor, about: Option<&str>, line: &str, what: serde_json::Value) {
+        let Some(person) = by.person.as_deref() else { return };
+        let mut payload = by.said_in(serde_json::json!({ "about": about.unwrap_or(handle) }));
+        if let (Some(map), serde_json::Value::Object(what)) = (payload.as_object_mut(), what) {
+            map.extend(what);
+        }
+        let agent_id = self.db.get_agent(tree, handle).ok().map(|a| a.agent_id);
+        let _ = self.emit(tree, agent_id.as_deref(), Some(handle), EventKind::PersonActed, format!("{person} {line}"), payload, None);
+    }
+
     /// An older database's history read for Activity, once after an update, on a thread of
     /// its own, once the daemon answers ([`crate::db::Db::fill_activity_step`]): a step at a
     /// time, the database's lock let go between them, apps told how far it has come at most
@@ -623,16 +682,21 @@ impl ArmadaEngine {
             let since = if person.is_some() { since } else { run.from };
             let by = run.head.handle.clone();
             let last = pending.map(|c| c.last.clone());
-            rows.push(Row { seq: run.head.seq, kind: ActivityKind::Pin, by, seen, archived: run.head.archived, of: Of::Run { count, since, pending_ms, alone, last } });
+            rows.push(Row { seq: run.head.seq, kind: ActivityKind::Pin, by, key: None, seen, archived: run.head.archived, of: Of::Run { count, since, pending_ms, alone, last } });
         }
         // (A top-level agent, whose lead is the person, waiting for them: one item while it
         // does, its newest turn's end.)
         let waiting: Vec<&str> = agents.values().filter(|a| a.parent.is_none() && matches!(a.state, AgentState::Idle) && a.wait_state == WaitState::WaitingForLead).map(|a| a.handle.as_str()).collect();
         for r in self.db.activity_by_keys(tree, marks_of, act::IDLE, &waiting)? {
-            rows.push(Row { seq: r.seq, kind: ActivityKind::Agent, by: r.handle, seen: r.seen, archived: r.archived, of: Of::Waiting });
+            rows.push(Row { seq: r.seq, kind: ActivityKind::Agent, by: r.handle, key: None, seen: r.seen, archived: r.archived, of: Of::Waiting });
         }
         rows.sort_by_key(|r| std::cmp::Reverse(r.seq));
         rows.dedup_by_key(|r| r.seq);
+        // (An app below the wire's level 3 knows no People item: it would list each as one
+        // it can't say, and count it. It is sent none.)
+        if caller.wire.unwrap_or(0) < PEOPLE_ITEMS_WIRE {
+            rows.retain(|r| r.kind != ActivityKind::People);
+        }
         if let Who::Agent(me) = who
             && self.tree_owner(tree).as_deref() != Some(me.manifest.handle.as_str())
         {
@@ -646,10 +710,14 @@ impl ArmadaEngine {
         }
         let newest = rows.first().map_or(0, |r| r.seq);
         let marked = person.is_some();
-        let unseen = rows.iter().filter(|r| marked && !r.seen && !r.archived).count() as u32;
+        // (What people did is listed, not counted, nor told as news: the tab's count and its
+        // notes are what concerns the person, and a person's doings are said to them as they
+        // look.)
+        let counted = |r: &&Row| r.kind != ActivityKind::People;
+        let unseen = rows.iter().filter(counted).filter(|r| marked && !r.seen && !r.archived).count() as u32;
         // (What is new since the app last heard, whatever its filter: its notes.)
         let news: Vec<&Row> = match asked.news_after {
-            Some(after) if marked => rows.iter().take_while(|r| r.seq > after).filter(|r| !r.seen && !r.archived).take(NEWS_MAX).collect(),
+            Some(after) if marked => rows.iter().take_while(|r| r.seq > after).filter(counted).filter(|r| !r.seen && !r.archived).take(NEWS_MAX).collect(),
             _ => Vec::new(),
         };
         let here: Vec<&Row> = rows.iter().filter(|r| r.archived == asked.archived && (asked.kinds.is_empty() || asked.kinds.contains(&r.kind))).collect();
@@ -677,7 +745,21 @@ impl ArmadaEngine {
             }
         }
         let cut_off = agents.keys().filter(|h| self.endpoints.get(tree, h).is_some_and(|ep| ep.cut_off().is_some())).cloned().collect();
-        let now = Now { agents, cut_off, files, file_ids, pins, decisions };
+        // (Who answered what the page's Wants You items asked, where a person did: the newest
+        // People event about each, read by its own index.)
+        let asked_of: Vec<&str> = page.iter().chain(news.iter()).filter(|r| r.kind == ActivityKind::WantsYou).filter_map(|r| r.key.as_deref()).collect();
+        let answered = self.db.activity_by_keys(tree, marks_of, act::PEOPLE, &asked_of)?;
+        let answer_seqs: Vec<u64> = answered.iter().map(|r| r.seq).collect();
+        let answers: HashMap<String, (u64, PersonNamed)> = self
+            .db
+            .events_by_seqs(tree, &answer_seqs)?
+            .into_iter()
+            .filter_map(|ev| {
+                let key = answered.iter().find(|r| r.seq == ev.seq)?.key.clone();
+                Some((key, (ev.seq, person_named(&ev)?)))
+            })
+            .collect();
+        let now = Now { agents, cut_off, files, file_ids, pins, decisions, answers };
         let said = |r: &Row| item_of(r, &events, &now);
         Ok(ActivityPage {
             items: page.into_iter().filter_map(said).collect(),
@@ -705,10 +787,12 @@ fn take(rows: &mut Vec<Row>, keys: &mut HashSet<(String, String)>, r: ActRow) {
         act::WANTS => ActivityKind::WantsYou,
         act::AGENT => ActivityKind::Agent,
         act::JOB => ActivityKind::Job,
+        act::PEOPLE => ActivityKind::People,
         _ => return,
     };
     let by = r.handle.filter(|h| !h.starts_with('@'));
-    rows.push(Row { seq: r.seq, kind, by, seen: r.seen, archived: r.archived, of: Of::Event });
+    let key = (kind == ActivityKind::WantsYou).then_some(r.key);
+    rows.push(Row { seq: r.seq, kind, by, key, seen: r.seen, archived: r.archived, of: Of::Event });
 }
 
 /// Whether `handle` is below `ancestor` in the tree, by the agents' leads.
@@ -800,6 +884,7 @@ fn as_it_stood(ev: &ArmadaEvent, r: &Row, now: &Now) -> ActivityItem {
             ActivityKind::WantsYou => format!("{who} asked something of you"),
             ActivityKind::Agent => format!("{who} stopped"),
             ActivityKind::Job => "A job failed".to_owned(),
+            ActivityKind::People => format!("{} did something", text(ev, "by_person")),
             ActivityKind::Unknown => who,
         }
     } else {
@@ -813,10 +898,13 @@ fn runs_again(standing: Option<&AgentState>) -> bool {
     standing.is_some_and(|s| s.is_live() && !matches!(s, AgentState::QuotaExhausted { .. } | AgentState::Unknown { .. }))
 }
 
-/// What every item of event `ev` starts as.
+/// What every item of event `ev` starts as. A person's doing (People) is theirs, whichever
+/// agent it was done to; the rest are their agent's, else the person's who did it.
 fn base(ev: &ArmadaEvent, kind: ActivityKind) -> ActivityItem {
-    let by = ev.handle.clone().filter(|h| !h.starts_with('@'));
-    let person = if ev.handle.is_none() { ev.payload.get("by_person").and_then(|v| v.as_str()).map(str::to_owned) } else { None };
+    let people = kind == ActivityKind::People;
+    let by = ev.handle.clone().filter(|h| !h.starts_with('@')).filter(|_| !people);
+    let named = (ev.handle.is_none() || people).then(|| person_named(ev)).flatten();
+    let (person, known_by) = named.map_or((None, None), |p| (Some(p.name), p.known_by));
     ActivityItem {
         seq: ev.seq,
         seqs: vec![ev.seq],
@@ -825,6 +913,8 @@ fn base(ev: &ArmadaEvent, kind: ActivityKind) -> ActivityItem {
         kind,
         by,
         person,
+        known_by,
+        answered_by: None,
         line: ev.summary.clone(),
         target: ActivityTarget::Unknown,
         state: ActivityState::Open,
@@ -839,9 +929,57 @@ fn text(ev: &ArmadaEvent, key: &str) -> String {
     ev.payload.get(key).and_then(|v| v.as_str()).unwrap_or_default().to_owned()
 }
 
+/// The person event `ev` says did it, and how the host knew them where it says (none where
+/// an older build wrote it).
+fn person_named(ev: &ArmadaEvent) -> Option<PersonNamed> {
+    let name = ev.payload.get("by_person").and_then(|v| v.as_str()).filter(|p| !p.is_empty())?.to_owned();
+    let known_by = ev.payload.get("by_known").and_then(|k| serde_json::from_value(k.clone()).ok());
+    Some(PersonNamed { name, known_by })
+}
+
+/// What a person did ([`ActivityKind::People`]), in a line beginning with their name;
+/// pressed, it goes to the agent it was done to, while it is there (or the Status Board's
+/// entry).
+fn people_item(ev: &ArmadaEvent, now: &Now) -> ActivityItem {
+    let person = text(ev, "by_person");
+    let handle = ev.handle.clone().unwrap_or_default();
+    let flag = |key: &str| ev.payload.get(key).and_then(|v| v.as_bool()) == Some(true);
+    let said = |key: &str| crate::engine::hooks::one_line(&text(ev, key), 160);
+    let line = match ev.kind {
+        EventKind::PeerMessage if ev.payload.get("pin").is_some() => format!("{person} pressed “{}” on the pin “{}”", said("action"), said("title")),
+        EventKind::PeerMessage if flag("as_command") => format!("{person} gave {handle} its own command: {}", said("text")),
+        EventKind::PeerMessage => match said("text") {
+            t if t.is_empty() => format!("{person} sent {handle} a message"),
+            t => format!("{person} told {handle}: {t}"),
+        },
+        EventKind::AgentStarted => format!("{person} started {handle}"),
+        EventKind::DrainRequested if flag("pause_only") => format!("{person} paused {handle}"),
+        EventKind::DrainRequested => format!("{person} asked {handle} to wind down and save its work"),
+        EventKind::ApprovalResolved => match said("label") {
+            l if l.is_empty() => format!("{person} answered {handle}’s approval"),
+            l => format!("{person} answered {handle}’s approval: {l}"),
+        },
+        EventKind::BoardUpdated => format!("{person} put “{}” under {} on the Status Board", said("text"), said("section")),
+        EventKind::DaemonNotice if ev.payload.get("to").is_some_and(|to| !to.is_null()) => format!("{person} chose the conversation {handle} resumes"),
+        EventKind::DaemonNotice => format!("{person} chose a new conversation for {handle}"),
+        _ => crate::engine::hooks::one_line(&ev.summary, 200),
+    };
+    let target = match ev.kind {
+        EventKind::BoardUpdated => ActivityTarget::Decision { entry_id: text(ev, "entry_id") },
+        EventKind::DaemonNotice if now.agents.contains_key(&handle) => ActivityTarget::Conversation { handle },
+        _ if now.agents.contains_key(&handle) => ActivityTarget::Agent { handle },
+        _ => ActivityTarget::Unknown,
+    };
+    ActivityItem { line, target, ..base(ev, ActivityKind::People) }
+}
+
 /// The item event `ev` makes, as what it is about stands now.
 fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
     let who = actor(ev);
+    // (A person's doing, of whichever kind of event: see `activity_of`.)
+    if matches!(olo_armada_proto::activity::activity_of(ev.kind, ev.handle.as_deref(), &ev.payload), Some((act::PEOPLE, _))) {
+        return Some(people_item(ev, now));
+    }
     match ev.kind {
         EventKind::FileSent => {
             let item_id = text(ev, "item_id");
@@ -875,12 +1013,15 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
                 _ => return None,
             };
             let state = if still { ActivityState::Open } else { ActivityState::Answered };
-            Some(ActivityItem { target, state, ..base(ev, ActivityKind::WantsYou) })
+            let answered_by = answered_by(&target, state, ev.seq, now);
+            Some(ActivityItem { target, state, answered_by, ..base(ev, ActivityKind::WantsYou) })
         }
         EventKind::DecisionAsked => {
             let entry_id = text(ev, "entry_id");
             let state = if now.decisions.contains(&entry_id) { ActivityState::Open } else { ActivityState::Answered };
-            Some(ActivityItem { line: format!("{who} asks you to decide: {}", text(ev, "text")), target: ActivityTarget::Decision { entry_id }, state, ..base(ev, ActivityKind::WantsYou) })
+            let target = ActivityTarget::Decision { entry_id };
+            let answered_by = answered_by(&target, state, ev.seq, now);
+            Some(ActivityItem { line: format!("{who} asks you to decide: {}", text(ev, "text")), target, state, answered_by, ..base(ev, ActivityKind::WantsYou) })
         }
         EventKind::AgentExited | EventKind::StateChanged | EventKind::CutOff => {
             let handle = ev.handle.clone()?;
@@ -921,7 +1062,9 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
             let stands = at_ms.is_some() && now.agents.get(&handle).and_then(|a| a.unsure_at_ms) == at_ms;
             let state = if stands { ActivityState::Open } else { ActivityState::Answered };
             let line = format!("{handle}’s conversation may have changed: choose the one it resumes");
-            Some(ActivityItem { line, target: ActivityTarget::Conversation { handle }, state, ..base(ev, ActivityKind::WantsYou) })
+            let target = ActivityTarget::Conversation { handle };
+            let answered_by = answered_by(&target, state, ev.seq, now);
+            Some(ActivityItem { line, target, state, answered_by, ..base(ev, ActivityKind::WantsYou) })
         }
         EventKind::JobFinished => {
             let job: olo_armada_proto::JobRecord = serde_json::from_value(ev.payload.clone()).ok()?;
@@ -930,6 +1073,19 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
         }
         _ => None,
     }
+}
+
+/// Who answered what an item asked (`target`, at `asked`), where a person did and it is
+/// answered: after it was asked (an agent's conversation is asked of again by one key).
+fn answered_by(target: &ActivityTarget, state: ActivityState, asked: u64, now: &Now) -> Option<PersonNamed> {
+    let key = match target {
+        ActivityTarget::Approval { approval_id, .. } => approval_id.clone(),
+        ActivityTarget::Question { question_id, .. } => question_id.clone(),
+        ActivityTarget::Decision { entry_id } => entry_id.clone(),
+        ActivityTarget::Conversation { handle } => format!("conversation:{handle}"),
+        _ => return None,
+    };
+    now.answers.get(&key).filter(|(seq, _)| state == ActivityState::Answered && *seq > asked).map(|(_, by)| by.clone())
 }
 
 /// Who did what `ev` says: its agent, or the person its payload names.
@@ -963,7 +1119,7 @@ mod tests {
 
     use olo_armada_proto::activity::ActivityReading;
     use olo_armada_proto::files::Delivery;
-    use olo_armada_proto::{AgentManifest, ApprovalBox, AuthLevel, BoardSection, CliKind, JobRecord, JobStatus, RpcEnvelope, UserIdentity};
+    use olo_armada_proto::{AgentManifest, ApprovalBox, AuthLevel, BoardSection, CliKind, JobRecord, JobStatus, MessageEnvelope, QuestionBox, RpcEnvelope, TargetSelector, UserIdentity};
 
     use super::super::tests::{agent_caller, test_engine};
     use super::*;
@@ -1214,8 +1370,9 @@ mod tests {
     }
 
     /// What one person sees or archives is theirs: another, through another key, still has
-    /// it new; an app on the account's own socket naming the first is the account, not
-    /// them; an agent has no marks to put.
+    /// it new; an app on this computer by the first one's handle is them, one person with
+    /// one set of marks (each record says how the host knew them); an agent has no marks to
+    /// put.
     #[test]
     fn marks_are_each_persons_own() {
         let (eng, dir) = test_engine();
@@ -1226,14 +1383,10 @@ mod tests {
         let theirs = list(&eng, &ana, &[], true);
         assert_eq!((theirs.items.len(), theirs.items[0].seen, theirs.items[0].archived, theirs.unseen), (1, true, true, 0));
         assert!(list(&eng, &ana, &[], false).items.is_empty());
-        let local = CallerContext {
-            user: Some(UserIdentity { handle: "ana".into(), email: String::new(), display_name: "ana".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } }),
-            ..CallerContext::operator()
-        };
-        for other in [person("ben"), local] {
-            let page = list(&eng, &other, &[], false);
-            assert_eq!((page.items.len(), page.items[0].seen, page.unseen), (1, false, 1));
-        }
+        let page = list(&eng, &person("ben"), &[], false);
+        assert_eq!((page.items.len(), page.items[0].seen, page.unseen), (1, false, 1));
+        let theirs_here = list(&eng, &local("ana"), &[], true);
+        assert_eq!((theirs_here.items.len(), theirs_here.items[0].seen, theirs_here.unseen), (1, true, 0));
         let refused = ask(&eng, &agent_caller(&eng, "site", "lead"), Request::ActivityMark { tree_id: "site".into(), seqs: vec![seq], seen: Some(true), archived: None });
         assert!(refused.is_err_and(|e| e.contains("persons_marks")));
         let _ = std::fs::remove_dir_all(dir);
@@ -1586,7 +1739,7 @@ mod tests {
         assert_eq!(live, listed);
         eng.db.with_conn(|c| {
             c.execute_batch(
-                "DROP INDEX idx_events_act; DROP INDEX idx_events_act_key;
+                "DROP INDEX idx_events_listed; DROP INDEX idx_events_act_key;
                  ALTER TABLE events DROP COLUMN act; ALTER TABLE events DROP COLUMN act_key; ALTER TABLE events DROP COLUMN act_n; ALTER TABLE events DROP COLUMN act_from;
                  ALTER TABLE events DROP COLUMN act_by; ALTER TABLE events DROP COLUMN act_by_from;
                  DELETE FROM activity_marks;",
@@ -1620,5 +1773,158 @@ mod tests {
         assert_eq!(now[1..], listed[1..]);
         assert_eq!(start().db.activity_filling(), None);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A person on an app that knows Activity's People (wire level 3), as a bridge from
+    /// elsewhere stamps them.
+    fn person_now(handle: &str) -> CallerContext {
+        CallerContext { wire: Some(olo_armada_proto::WIRE_LEVEL), ..person(handle) }
+    }
+
+    /// A person on an app of this computer, by the handle it gives.
+    fn local(handle: &str) -> CallerContext {
+        let user = UserIdentity { handle: handle.into(), email: String::new(), display_name: handle.into(), auth_level: AuthLevel::LocalPeer { uid: 1000 } };
+        CallerContext { user: Some(user), wire: Some(olo_armada_proto::WIRE_LEVEL), ..CallerContext::operator() }
+    }
+
+    fn send(eng: &Arc<ArmadaEngine>, caller: &CallerContext, to: &str, text: &str, envelope: MessageEnvelope) {
+        let selector = TargetSelector { tree_id: "site".into(), handles: vec![to.into()], ..Default::default() };
+        ask(eng, caller, Request::Send { selector, text: text.into(), envelope, pin: false, place: None, files: Vec::new() }).unwrap();
+    }
+
+    /// What a person did is an item of People, theirs whichever agent it was done to, with
+    /// how the host knew them: listed for everyone of the tree, seen by the one who did it,
+    /// never counted as new nor told as news, and sent to no app that doesn't know People
+    /// (it would list each as one it can't say). An agent's own request is the agent's,
+    /// whatever person its envelope names. Who answered what was asked is said with it; a
+    /// Status Board card says a person changed it.
+    #[test]
+    fn what_people_do_is_listed_for_everyone_and_counted_for_no_one() {
+        let (eng, _dir) = test_engine();
+        site(&eng);
+        let (sam, ana) = (person_now("sam"), person_now("ana"));
+        let asked = AgentState::WaitingQuestion(QuestionBox { question_id: "q-1".into(), prompt: "Which region?".into(), options: Vec::new(), queued: false, raised_at: now_ms(), dialog: None });
+        state(&eng, "c-1", asked.clone());
+        event(&eng, "c-1", EventKind::QuestionNeeded, "c-1 asks: Which region?", serde_json::to_value(&asked).unwrap());
+        let b1 = agent_caller(&eng, "site", "b-1");
+        let Ok(ResponseData::Board(board)) = ask(&eng, &b1, Request::BoardAdd { tree_id: "site".into(), section: BoardSection::DecisionsForOwner, text: "Ship on Friday?".into(), owner: None }) else { panic!("no board") };
+        let decision = board.iter().find(|e| e.text == "Ship on Friday?").unwrap().id.clone();
+        let news_from = list(&eng, &ana, &[], false).newest;
+
+        let claims_sam = MessageEnvelope::Human { user: UserIdentity { handle: "sam".into(), email: String::new(), display_name: "sam".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } }, place: None };
+        send(&eng, &sam, "b-1", "Rebase on main first.", claims_sam.clone());
+        ask(&eng, &sam, Request::AgentStop { tree_id: "site".into(), handle: "b-2".into(), tree_subtree: false }).unwrap();
+        let assist = Request::AgentSetAssist { tree_id: "site".into(), handle: "b-1".into(), auto_approve: Some(true), keep_going: None, full_permissions: None, keep_going_message: None, account_mcp: None };
+        ask(&eng, &sam, assist).unwrap();
+        ask(&eng, &sam, Request::ReminderAdd { tree_id: "site".into(), handle: "b-1".into(), text: "Run the tests before you commit.".into(), give_now: false, place: None }).unwrap();
+        ask(&eng, &sam, Request::AnswerQuestion { tree_id: "site".into(), handle: "c-1".into(), question_id: "q-1".into(), answer: "eu-west".into() }).unwrap();
+        ask(&eng, &sam, Request::BoardMove { tree_id: "site".into(), entry_id: decision.clone(), section: BoardSection::Next, owner: None }).unwrap();
+        // (b-1's own message, its envelope naming sam: b-1's, never sam's.)
+        send(&eng, &b1, "c-1", "Done with billing.", claims_sam);
+
+        let page = list(&eng, &ana, &[], false);
+        let people: Vec<(String, Option<String>, Option<KnownBy>, bool)> =
+            page.items.iter().filter(|i| i.kind == ActivityKind::People).map(|i| (i.line.clone(), i.person.clone(), i.known_by, i.seen)).collect();
+        let sams = |line: &str| (line.to_owned(), Some("sam".to_owned()), Some(KnownBy::OwnKey), false);
+        assert_eq!(
+            people,
+            vec![
+                sams("sam put “Ship on Friday?” under Next on the Status Board"),
+                sams("sam answered c-1’s question"),
+                sams("sam added a reminder for b-1: Run the tests before you commit."),
+                sams("sam turned Auto Approve on for b-1"),
+                sams("sam stopped b-2"),
+                sams("sam told b-1: Rebase on main first."),
+            ],
+        );
+        assert!(page.items.iter().all(|i| !i.line.contains("Done with billing")), "an agent's message was listed as a person's: {:?}", page.items);
+        let agents_own = eng.db.list_events_since("site", 0, &[EventKind::PeerMessage], 100).unwrap().into_iter().find(|e| e.summary.contains("Done with billing")).unwrap();
+        assert!(agents_own.payload.get("by_person").is_none() && matches!(serde_json::from_value(agents_own.payload["envelope"].clone()), Ok(MessageEnvelope::Peer { .. })), "{:?}", agents_own.payload);
+        // (Who answered is said with what was asked.)
+        let answered = |page: &ActivityPage| {
+            page.items.iter().filter(|i| i.kind == ActivityKind::WantsYou).map(|i| (i.line.clone(), i.state, i.answered_by.as_ref().map(|a| (a.name.clone(), a.known_by)))).collect::<Vec<_>>()
+        };
+        let by_sam = Some(("sam".to_owned(), Some(KnownBy::OwnKey)));
+        assert_eq!(
+            answered(&page),
+            vec![
+                ("b-1 asks you to decide: Ship on Friday?".to_owned(), ActivityState::Answered, by_sam.clone()),
+                ("c-1 asks: Which region?".to_owned(), ActivityState::Answered, by_sam),
+            ],
+        );
+        // (Not counted, nor news: ana has only what was asked of her, both answered and new.)
+        assert_eq!(page.unseen, 2);
+        let Ok(ResponseData::Activity(news)) = ask(&eng, &ana, Request::ActivityList { tree_id: "site".into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: Some(news_from) }) else { panic!("no page") };
+        assert!(news.news.iter().all(|i| i.kind != ActivityKind::People), "{:?}", news.news);
+        // (Sam's own are no news to sam: seen.)
+        let theirs = list(&eng, &sam, &[ActivityKind::People], false);
+        assert_eq!((theirs.items.len(), theirs.items.iter().all(|i| i.seen)), (6, true));
+        // (An app that doesn't know People is sent none, and counts what it is sent.)
+        let older = list(&eng, &person("ana"), &[], false);
+        assert!(older.items.iter().all(|i| i.kind != ActivityKind::People));
+        assert_eq!((older.total, older.unseen), (2, 2));
+        // (An agent is told who, never how the host knew them.)
+        let to_lead = list(&eng, &CallerContext { wire: Some(olo_armada_proto::WIRE_LEVEL), ..agent_caller(&eng, "site", "lead") }, &[], false);
+        assert!(to_lead.items.iter().any(|i| i.kind == ActivityKind::People && i.person.as_deref() == Some("sam")));
+        assert!(to_lead.items.iter().all(|i| i.known_by.is_none() && i.answered_by.as_ref().is_none_or(|a| a.known_by.is_none())), "{:?}", to_lead.items);
+        // (The board's card: whose, and a person's.)
+        let Ok(ResponseData::Board(board)) = ask(&eng, &ana, Request::BoardGet { tree_id: "site".into() }) else { panic!("no board") };
+        let card = board.iter().find(|e| e.id == decision).unwrap();
+        assert_eq!((card.updated_by.as_str(), card.updated_by_person, card.updated_by_known), ("sam", Some(true), Some(KnownBy::OwnKey)));
+        ask(&eng, &b1, Request::BoardMove { tree_id: "site".into(), entry_id: decision.clone(), section: BoardSection::Doing, owner: None }).unwrap();
+        let Ok(ResponseData::Board(board)) = ask(&eng, &ana, Request::BoardGet { tree_id: "site".into() }) else { panic!("no board") };
+        let card = board.iter().find(|e| e.id == decision).unwrap();
+        assert_eq!((card.updated_by.as_str(), card.updated_by_person, card.updated_by_known), ("b-1", Some(false), None));
+    }
+
+    /// A person's choice of an agent's conversation is theirs, an item of People that leads
+    /// to its Conversation, and it answers what asked it of them only when it came after it:
+    /// the daemon asks of an agent's conversation again and again, under one key.
+    #[test]
+    fn a_conversation_chosen_answers_only_what_was_asked_before_it() {
+        let (eng, _dir) = test_engine();
+        site(&eng);
+        let (sam, ana) = (person_now("sam"), person_now("ana"));
+        let choose = |who: &CallerContext| ask(&eng, who, Request::SessionUse { tree_id: "site".into(), handle: "b-1".into(), conversation_id: None }).unwrap();
+        let asked = |page: &ActivityPage| page.items.iter().filter(|i| i.kind == ActivityKind::WantsYou).map(|i| (i.state, i.answered_by.as_ref().map(|a| a.name.clone()))).collect::<Vec<_>>();
+        choose(&sam);
+        // (Asked after sam chose, and answered since by no one: not sam's answer.)
+        event(&eng, "b-1", EventKind::DaemonNotice, "b-1's conversation may have changed", serde_json::json!({ "conversation_to_choose": true, "at_ms": 1 }));
+        assert_eq!(asked(&list(&eng, &ana, &[], false)), [(ActivityState::Answered, None)]);
+        choose(&ana);
+        let page = list(&eng, &sam, &[], false);
+        assert_eq!(asked(&page), [(ActivityState::Answered, Some("ana".to_owned()))]);
+        let to = ActivityTarget::Conversation { handle: "b-1".into() };
+        let people: Vec<(&str, &ActivityTarget)> = page.items.iter().filter(|i| i.kind == ActivityKind::People).map(|i| (i.line.as_str(), &i.target)).collect();
+        assert_eq!(people, [("ana chose a new conversation for b-1", &to), ("sam chose a new conversation for b-1", &to)]);
+    }
+
+    /// An app of this computer is the person its handle names: what they do is said to be
+    /// theirs, known by this computer (never by a key), and the first time that handle is
+    /// used, the account's marks are carried over to it, once; a handle with marks of its
+    /// own (the same person through SSH) keeps its own. `oa` with no handle is the account.
+    #[test]
+    fn an_app_of_this_computer_is_its_handles_person_with_the_accounts_marks_once() {
+        let (eng, dir) = test_engine();
+        site(&eng);
+        let first = event(&eng, "b-2", EventKind::AgentExited, "exited", serde_json::json!({ "code": 1 }));
+        let second = event(&eng, "c-1", EventKind::AgentExited, "exited", serde_json::json!({ "code": 1 }));
+        let account = CallerContext { wire: Some(olo_armada_proto::WIRE_LEVEL), ..CallerContext::operator() };
+        ask(&eng, &account, Request::ActivityMark { tree_id: "site".into(), seqs: vec![first], seen: Some(true), archived: None }).unwrap();
+        // (Sam came through SSH by their own key first, and saw the second.)
+        ask(&eng, &person_now("sam"), Request::ActivityMark { tree_id: "site".into(), seqs: vec![second], seen: Some(true), archived: None }).unwrap();
+        let seen = |caller: &CallerContext| list(&eng, caller, &[ActivityKind::Agent], false).items.into_iter().map(|i| (i.seq, i.seen)).collect::<Vec<_>>();
+        assert_eq!(seen(&local("jo")), vec![(second, false), (first, true)], "the account's marks weren't carried over to jo");
+        assert_eq!(seen(&local("sam")), vec![(second, true), (first, false)], "sam's own marks were written over");
+        // (Once: what jo and the account mark after is each's own.)
+        ask(&eng, &local("jo"), Request::ActivityMark { tree_id: "site".into(), seqs: vec![first], seen: Some(false), archived: None }).unwrap();
+        ask(&eng, &account, Request::ActivityMark { tree_id: "site".into(), seqs: vec![second], seen: Some(true), archived: None }).unwrap();
+        let again = ArmadaEngine::open_in(dir.join("state"), dir.join("armadad.sock"), dir.join("home"), "olo-agent-armada".into(), dir.join("run")).unwrap();
+        let seen_again = list(&again, &local("jo"), &[ActivityKind::Agent], false).items.into_iter().map(|i| (i.seq, i.seen)).collect::<Vec<_>>();
+        assert_eq!(seen_again, vec![(second, false), (first, false)], "carried over again after a restart");
+        // (What jo does is jo's, known by this computer.)
+        send(&again, &local("jo"), "b-1", "Look at the logs.", MessageEnvelope::Human { user: UserIdentity { handle: "jo".into(), email: String::new(), display_name: "jo".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } }, place: None });
+        let item = list(&again, &local("jo"), &[ActivityKind::People], false).items.remove(0);
+        assert_eq!((item.line.as_str(), item.person.as_deref(), item.known_by, item.seen), ("jo told b-1: Look at the logs.", Some("jo"), Some(KnownBy::ThisComputer), true));
     }
 }

@@ -313,12 +313,15 @@ restart you (the agent's Stop, then Start, in the app).
 The app's Activity tab is one list of what concerns the person: files sent, pins added, changed or
 removed, an approval, a question or a decision (an entry under `decisions_for_owner`) asked of
 them, an agent that stopped on a failure, was lost as the daemon restarted, or ran out of quota, a
-failed job, and a top-level agent waiting for them. Each item says where it stands now (`answered`,
-`removed`, `running again`). What is still asked of them is listed however long ago it was asked.
+failed job, a top-level agent waiting for them, and what each person did (People: a message, a
+start or a stop, a setting turned, an approval answered, a card moved, a conversation chosen). Each item says where it
+stands now (`answered`, "answered by sam", `removed`, `running again`). What is still asked of them
+is listed however long ago it was asked. A person's request is recorded as theirs; yours never is,
+whatever handle your envelope names.
 You read it too (an agent has no marks: nothing in your list is "new"):
 ```bash
 oa activity <TREE_ID>                       # newest first: the lead sees the tree's, you yours and your agents'
-oa activity <TREE_ID> --kind wants --kind job --json   # file, pin, wants, agent, job
+oa activity <TREE_ID> --kind wants --kind job --json   # file, pin, wants, agent, job, people
 oa activity <TREE_ID> --before <SEQ>        # older ones
 ```
 What a person has seen or archived is theirs (`oa activity TREE mark SEQ… --seen|--archive`, a

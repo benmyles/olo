@@ -5842,6 +5842,9 @@ Le volume de ce micro se mesure pendant que vous parlez lors d’un appel, ou av
 How many are due today, and the first of them, the overdue first, each in its list's colour.
 Combien sont à faire aujourd’hui, et les premières d’entre elles, celles en retard d’abord, chacune dans la couleur de sa liste.
 
+How the host knew them isn’t kept with this
+La façon dont l’hôte les a reconnus n’est pas conservée ici
+
 How warm will it get today?
 Quelle chaleur aujourd’hui ?
 
@@ -10004,6 +10007,9 @@ En pause
 
 Paused: {}
 En pause : {}
+
+People
+Personnes
 
 Performance
 Performances
@@ -16198,6 +16204,9 @@ et {} de plus
 
 answered
 répondu
+
+answered by {}
+répondu par {}
 
 app_server's main thread: nice {}{}, {}
 thread principal d’app_server : nice {}{}, {}

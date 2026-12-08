@@ -1392,14 +1392,8 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
             continue;
         }
         if people && trimmed == "SUBSCRIBE_PUSH" {
-            let rx = engine.subscribe_push();
-            while let Ok(push) = rx.recv() {
-                let Ok(json) = serde_json::to_string(&push) else { continue };
-                if out.write_all(format!("{json}\n").as_bytes()).is_err() {
-                    break;
-                }
-            }
-            break;
+            engine.serve_push_stream(out);
+            return;
         }
         // (A person watching an agent's screen: the helper's command run in its run, on
         // this connection. Asked once, with nothing sent after it until it is answered.)

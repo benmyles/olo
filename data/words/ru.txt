@@ -5902,6 +5902,9 @@ How loud this microphone is gets measured as you talk on a call, or with Try It.
 How many are due today, and the first of them, the overdue first, each in its list's colour.
 Сколько задач на сегодня и первые из них, сначала просроченные, каждая цветом своего списка.
 
+How the host knew them isn’t kept with this
+Как хост их опознал, здесь не сохранено
+
 How warm will it get today?
 Как тепло будет сегодня?
 
@@ -10074,6 +10077,9 @@ Paused
 
 Paused: {}
 Приостановлено: {}
+
+People
+Люди
 
 Performance
 Производительность
@@ -16296,6 +16302,9 @@ and {} more
 
 answered
 отвечено
+
+answered by {}
+ответил(а) {}
 
 app_server's main thread: nice {}{}, {}
 главный поток app_server: nice {}{}, {}

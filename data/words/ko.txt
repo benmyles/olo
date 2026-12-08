@@ -5812,6 +5812,9 @@ How loud this microphone is gets measured as you talk on a call, or with Try It.
 How many are due today, and the first of them, the overdue first, each in its list's colour.
 오늘 마감인 할 일의 수와 그중 처음 몇 개를, 기한 지난 것부터, 각각 목록의 색으로 보여 줍니다.
 
+How the host knew them isn’t kept with this
+호스트가 어떻게 확인했는지는 기록되어 있지 않습니다
+
 How warm will it get today?
 오늘 얼마나 따뜻해질까요?
 
@@ -9969,6 +9972,9 @@ Paused
 
 Paused: {}
 일시 정지: {}
+
+People
+사람
 
 Performance
 성능
@@ -16149,6 +16155,9 @@ and {} more
 
 answered
 답변함
+
+answered by {}
+{} 님이 답변함
 
 app_server's main thread: nice {}{}, {}
 app_server 주 스레드: nice {}{}, {}

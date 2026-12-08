@@ -13,6 +13,12 @@ OLO_ARMADA_SOCK names the scratch one (tools/dev/armada-lint gives it).
                                its message bar or its terminal; #TAB: board, pins, vault,
                                token_pool or screens. A handle named twice is one person
                                on two apps.
+  armada-people does WHO METHOD PARAMS
+                               one request (`olo_armada_proto::Request`'s METHOD, its
+                               PARAMS as JSON) made by WHO's app: HANDLE on this
+                               computer's socket, HANDLE~ through the SSH bridge
+                               (`--mode rpc`), so known by a shared key. What a person
+                               does, for Activity's People and a card a person changed.
 
 The bridge is ARMADA_BIN's olo-armadad, else the one on the PATH. Each person's name is
 their handle, capitalized; their address is made up (example.invalid).
@@ -48,7 +54,39 @@ def handle_of(who):
     return who.split("@", 1)[0].split("#", 1)[0].rstrip("~")
 
 
+def does(sock, daemon, who, method, params):
+    """One request made by `who`'s app; 0 where the daemon took it."""
+    handle = handle_of(who)
+    line = json.dumps({"id": 1, "caller": {"user": header(handle)["user"]}, "request": {"method": method, "params": json.loads(params)}, "wire": 3}) + "\n"
+    if who.endswith("~"):
+        if not daemon:
+            print("armada-people: no olo-armadad for the SSH bridge", file=sys.stderr)
+            return 1
+        cmd = [daemon, "stdio-bridge", "--mode", "rpc", "--sock", sock, "--user", handle, "--email", f"{handle}@example.invalid", "--name", handle.capitalize()]
+        env = {k: v for k, v in os.environ.items() if k != "OLO_ARMADA_KEY_FP"}
+        r = subprocess.run(cmd, env=env, input=line, capture_output=True, text=True, timeout=30)
+        said = r.stdout.splitlines()[0] if r.stdout else "{}"
+    else:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(30)
+            s.connect(sock)
+            s.sendall(line.encode())
+            said = s.makefile().readline() or "{}"
+    reply = json.loads(said)
+    if not reply.get("ok"):
+        print(f"armada-people: {handle}'s {method}: {reply.get('error')}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main():
+    if len(sys.argv) == 5 and sys.argv[1] == "does":
+        sock = os.environ.get("OLO_ARMADA_SOCK")
+        if not sock or not os.path.exists(sock):
+            print("armada-people: OLO_ARMADA_SOCK names no daemon's socket", file=sys.stderr)
+            return 1
+        bin_dir = os.environ.get("ARMADA_BIN")
+        return does(sock, os.path.join(bin_dir, "olo-armadad") if bin_dir else shutil.which("olo-armadad"), *sys.argv[2:])
     if len(sys.argv) < 3 or sys.argv[1] in ("-h", "--help"):
         print(__doc__.strip())
         return 0 if len(sys.argv) > 1 else 2

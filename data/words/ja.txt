@@ -5812,6 +5812,9 @@ How loud this microphone is gets measured as you talk on a call, or with Try It.
 How many are due today, and the first of them, the overdue first, each in its list's colour.
 今日が期限のタスクの数と、その最初のいくつか。期限超過を先に、それぞれリストの色で表示します。
 
+How the host knew them isn’t kept with this
+ホストがどのように識別したかは記録されていません
+
 How warm will it get today?
 今日はどのくらい暖かくなりますか？
 
@@ -9969,6 +9972,9 @@ Paused
 
 Paused: {}
 一時停止中：{}
+
+People
+ユーザー
 
 Performance
 パフォーマンス
@@ -16149,6 +16155,9 @@ and {} more
 
 answered
 回答済み
+
+answered by {}
+{} が回答済み
 
 app_server's main thread: nice {}{}, {}
 app_serverのメインスレッド：nice {}{}、{}

@@ -31,6 +31,12 @@ pub enum ActivityKind {
     Agent,
     /// A job that failed.
     Job,
+    /// What a person did (sent an agent words, started, stopped or paused it, changed its
+    /// settings or reminders, answered it, pressed a pin, changed the Status Board): listed
+    /// for every person of the tree, their own come to them seen, and none is counted as
+    /// new (the tab's count is what concerns the person). Sent to a reader of wire level 3
+    /// and up ([`crate::WIRE_LEVEL`]).
+    People,
     /// A kind this build doesn't know, from a newer daemon.
     #[serde(other)]
     Unknown,
@@ -99,6 +105,14 @@ pub struct ActivityItem {
     /// board, from the app or `oa`): the "Who" of a row no agent made.
     #[serde(default)]
     pub person: Option<String>,
+    /// How the host knew that person as they did it; none where the record doesn't say (one
+    /// an older host wrote). Never told to an agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub known_by: Option<crate::KnownBy>,
+    /// Who answered what a Wants You item asked, where a person did (an approval, a question
+    /// or a decision; none where Auto Approve answered, or the record doesn't say).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_by: Option<PersonNamed>,
     /// What happened, in a line.
     pub line: String,
     pub target: ActivityTarget,
@@ -119,6 +133,15 @@ pub struct ActivityItem {
 
 fn one() -> u32 {
     1
+}
+
+/// A person a record names, and how the host knew them as they did what it says.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonNamed {
+    pub name: String,
+    /// Never told to an agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub known_by: Option<crate::KnownBy>,
 }
 
 /// A page of a tree's Activity, newest first.
@@ -188,6 +211,9 @@ pub mod act {
     pub const JOB: &str = "job";
     /// An agent's turn's end: its handle (a top-level agent's is its "waiting for you").
     pub const IDLE: &str = "idle";
+    /// What a person did: what it is about (the agent's handle; the approval's or the
+    /// question's id, the board entry's, where it answered one).
+    pub const PEOPLE: &str = "people";
 }
 
 /// What event `kind` of `handle` with `payload` is to a tree's Activity, and what it is
@@ -235,6 +261,17 @@ pub fn activity_of(kind: crate::EventKind, handle: Option<&str>, payload: &serde
         // not the one a tree's start passing over it said.)
         K::DaemonNotice if payload.get("conversation_to_choose").and_then(|v| v.as_bool()) == Some(true) && payload.get("passed_over").is_none() => {
             Some((act::WANTS, format!("conversation:{}", handle?)))
+        }
+        // (A person's doing, where the daemon wrote it as one: `by_person` is only ever
+        // written of a person's own request, never of an agent's or the daemon's.)
+        K::PersonActed => Some((act::PEOPLE, text("about").or_else(|| handle.map(str::to_owned))?)),
+        K::ApprovalResolved if text("by_person").is_some() => Some((act::PEOPLE, text("approval_id")?)),
+        K::BoardUpdated if text("by_person").is_some() && payload.get("asks_decision").is_none() => Some((act::PEOPLE, text("entry_id")?)),
+        K::AgentStarted if payload.get("terminal").and_then(|v| v.as_bool()) == Some(true) => None,
+        K::PeerMessage | K::AgentStarted | K::DrainRequested if text("by_person").is_some() => Some((act::PEOPLE, handle?.to_owned())),
+        // (A person's choice of an agent's conversation: by the key of what asked them to.)
+        K::DaemonNotice if text("by_person").is_some() && payload.get("conversation_changed").and_then(|v| v.as_bool()) == Some(true) => {
+            Some((act::PEOPLE, format!("conversation:{}", handle?)))
         }
         _ => None,
     }

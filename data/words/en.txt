@@ -1935,6 +1935,7 @@ How cold will it get tonight?
 How fast it runs now
 How loud this microphone is gets measured as you talk on a call, or with Try It.
 How many are due today, and the first of them, the overdue first, each in its list's colour.
+How the host knew them isn’t kept with this
 How warm will it get today?
 How windy will it be today?
 How windy will it be tomorrow?
@@ -3321,6 +3322,7 @@ Pause Backups
 Pause Recording
 Paused
 Paused: {}
+People
 Performance
 Performance Preferences…
 Performance Settings…
@@ -5381,6 +5383,7 @@ and {n} more
 and {n} more panes
 and {} more
 answered
+answered by {}
 app_server's main thread: nice {}{}, {}
 applied
 as in 1Password's sidebar, or its UUID

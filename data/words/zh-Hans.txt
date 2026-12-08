@@ -5812,6 +5812,9 @@ How loud this microphone is gets measured as you talk on a call, or with Try It.
 How many are due today, and the first of them, the overdue first, each in its list's colour.
 今天到期的任务数，以及其中最先的几项，已逾期的在前，各用其列表的颜色。
 
+How the host knew them isn’t kept with this
+主机如何识别其身份未随此记录保存
+
 How warm will it get today?
 今天最高能到几度？
 
@@ -9969,6 +9972,9 @@ Paused
 
 Paused: {}
 已暂停：{}
+
+People
+人员
 
 Performance
 性能
@@ -16149,6 +16155,9 @@ and {} more
 
 answered
 已答复
+
+answered by {}
+{} 已回答
 
 app_server's main thread: nice {}{}, {}
 app_server 主线程：nice {}{}，{}

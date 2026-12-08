@@ -404,9 +404,24 @@ const SCROLL_FRAME: f32 = 16.0;
 /// view's viewport, or in one, or the scroll view with its frame), not
 /// cut off. (Not any clip with a scroll view somewhere in it: a pane's
 /// let a scroll view's content run past it, over the buttons below,
-/// unseen: Touchpad ▸ Mouse.)
+/// unseen: Touchpad ▸ Mouse.) In one is also a row's cell the viewport's
+/// top or bottom edge cuts: a scroll view paints a band round what
+/// shows, so a cell's clip is its own, not the viewport's (Activity's
+/// marks under Who, in a row half scrolled out, 2026-12-08). Such a
+/// clip is within the viewport's width, shorter than it, and crosses
+/// one of its edges, not both. And so is a cell of a row wholly past
+/// the viewport's top or bottom, made in the band: its cell cut by the
+/// viewport comes to nothing at that edge, the wrong way up (its top
+/// below the viewport's bottom, or its bottom above its top; the row
+/// under the last one showing, in a horizontal half, 2026-12-08).
 fn scrolled(p: &Parts, clip: Rect) -> bool {
-    p.scrolls.iter().any(|s| s.expand(1.0).contains_rect(clip) || (clip.expand(1.0).contains_rect(*s) && s.expand(SCROLL_FRAME).contains_rect(clip)))
+    p.scrolls.iter().any(|s| {
+        let across = clip.min.x >= s.min.x - 1.0 && clip.max.x <= s.max.x + 1.0;
+        let cell = across && clip.height() < s.height() && clip.min.y < s.max.y && clip.max.y > s.min.y;
+        let one_edge = clip.min.y >= s.min.y - 1.0 || clip.max.y <= s.max.y + 1.0;
+        let past = across && clip.height() <= 0.0 && ((clip.max.y - s.max.y).abs() <= 1.0 || (clip.min.y - s.min.y).abs() <= 1.0);
+        s.expand(1.0).contains_rect(clip) || (clip.expand(1.0).contains_rect(*s) && s.expand(SCROLL_FRAME).contains_rect(clip)) || (cell && one_edge) || past
+    })
 }
 
 /// The controls that show (scrolled out of sight they're nowhere).
@@ -1633,6 +1648,53 @@ mod tests {
         assert_eq!(found(&p), 0, "a row scrolled to the bar");
         let p = Parts { controls: vec![check, arrow], ..Parts::default() };
         assert_eq!(found(&p), 1, "laid out against it");
+    }
+
+    /// A mark in a list's row half scrolled out of its bottom isn't an
+    /// overflow: its clip is its cell, painted in the band round what
+    /// shows. A button under the list, clipped by the pane round both,
+    /// running out of the pane still is.
+    #[test]
+    fn a_cell_half_scrolled_out_is_no_overflow() {
+        let found = |p: &Parts| review(p, 800.0, 600.0, 1.5).into_iter().filter(|f| f.kind == "overflow").count();
+        let list = Rect::from_min_max(pos2(284.0, 60.0), pos2(1029.0, 586.0));
+        let view = Rect::from_min_max(pos2(285.0, 80.0), pos2(1028.0, 585.0));
+        let mut mark = button("Sam (sam)", 20.0, "[mark]");
+        mark.role = "Image".into();
+        mark.clickable = false;
+        mark.rect = Rect::from_min_max(pos2(794.0, 571.3), pos2(810.0, 587.3));
+        mark.clip = Rect::from_min_max(pos2(786.0, 569.3), pos2(900.0, 589.3));
+        let p = Parts { controls: vec![mark.clone()], containers: vec![list], scrolls: vec![view], ..Parts::default() };
+        assert_eq!(found(&p), 0, "a row half scrolled out");
+        let p = Parts { controls: vec![mark], containers: vec![list], ..Parts::default() };
+        assert_eq!(found(&p), 1, "no scroll view: cut off");
+        // (As wide as the view: what tells it from a cell is its height.)
+        let pane = Rect::from_min_max(pos2(285.0, 56.0), pos2(1028.0, 590.0));
+        let mut under = button("Save", 20.0, "[save]");
+        under.rect = Rect::from_min_max(pos2(290.0, 575.0), pos2(370.0, 597.0));
+        under.clip = pane;
+        let p = Parts { controls: vec![under], containers: vec![pane], scrolls: vec![view], ..Parts::default() };
+        assert_eq!(found(&p), 1, "a button under the list, out of the pane");
+    }
+
+    /// A mark in the row under the last one a list shows, made in the
+    /// band, isn't an overflow either: its cell cut by the viewport comes
+    /// to nothing at the viewport's bottom. (Activity in a horizontal
+    /// half, as the window's tree gave it.)
+    #[test]
+    fn a_cell_wholly_scrolled_out_is_no_overflow() {
+        let found = |p: &Parts| review(p, 1254.0, 357.0, 2.0).into_iter().filter(|f| f.kind == "overflow").count();
+        let column = Rect::from_min_max(pos2(284.0, 60.0), pos2(1226.0, 307.0));
+        let view = Rect::from_min_max(pos2(286.0, 130.0), pos2(1210.0, 271.0));
+        let mut mark = button("Kim (kim)", 20.0, "[mark]");
+        mark.role = "Image".into();
+        mark.clickable = false;
+        mark.rect = Rect::from_min_max(pos2(992.0, 292.0), pos2(1008.0, 308.0));
+        mark.clip = Rect::from_min_max(pos2(986.0, 290.0), pos2(1122.0, 271.0));
+        let p = Parts { controls: vec![mark.clone()], containers: vec![column], scrolls: vec![view], ..Parts::default() };
+        assert_eq!(found(&p), 0, "a row scrolled wholly out under the list");
+        let p = Parts { controls: vec![mark], containers: vec![column], ..Parts::default() };
+        assert_eq!(found(&p), 1, "no scroll view: cut off");
     }
 
     /// Text a few points under a button is crowded; with a rule drawn

@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-08
 
+### Armada's Status Board: a card says who put it there
+
+*23:10* — A card's line under its text names the person who moved it last, with their mark (b-api · Kim · 2 min ago). Where the line doesn't fit, the time goes first, then the mark.
+
+![Armada's Status Board: a card says who put it there](2026-12-08/231041-armada-s-status-board-a-card-says-who-put-it-the.png)
+
+### Armada's Activity: what people did, under People
+
+*23:10* — Activity lists what each person did (a card moved, a reminder added, Auto Approve turned on, an agent's conversation chosen) under a People filter: listed for everyone, the doer's own seen, never counted as news. Who shows the person's mark and name; its tip says how the host knew them.
+
+![Armada's Activity: what people did, under People](2026-12-08/231041-armada-s-activity-what-people-did-under-people.png)
+
 ### Armada: Antigravity out of quota says till when
 
 *22:35* — Antigravity 1.5.26's line at its usage limit ("⚠ Individual quota reached … Resets in 148h…") is read now: its row says "Out of quota till Dec 15, 2:34 AM" in the person's time, Activity has its item, nothing is typed into it but a person's message, and a stop writes no Ctrl-C there. Before, the agent stayed "working" and messages were typed into the line (agy-quota).

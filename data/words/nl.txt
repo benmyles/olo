@@ -5842,6 +5842,9 @@ Het microfoonvolume wordt gemeten terwijl u belt of via Uitproberen.
 How many are due today, and the first of them, the overdue first, each in its list's colour.
 Hoeveel er vandaag af moeten, en de eerste daarvan, eerst wat te laat is, elk in de kleur van zijn lijst.
 
+How the host knew them isn’t kept with this
+Hoe de host hen herkende, is hierbij niet bewaard
+
 How warm will it get today?
 Hoe warm wordt het vandaag?
 
@@ -10004,6 +10007,9 @@ Gepauzeerd
 
 Paused: {}
 Gepauzeerd: {}
+
+People
+Personen
 
 Performance
 Prestaties
@@ -16198,6 +16204,9 @@ en nog {}
 
 answered
 beantwoord
+
+answered by {}
+beantwoord door {}
 
 app_server's main thread: nice {}{}, {}
 hoofdthread van app_server: nice {}{}, {}

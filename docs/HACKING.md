@@ -7723,8 +7723,13 @@ Preferences ▸ Rex's caution, isn't empty space at the foot).
     scroll view cuts is scrolled out of sight, not cut: ScrollView,
     ColumnListView, their bars and a list's header mark themselves,
     `review::scroll_area`; a clip is the scroll view's only when it is
-    the viewport, or the viewport with its frame and bar, not any clip
-    with a scroll view somewhere in it), `overlap` (two controls over each other,
+    the viewport, or the viewport with its frame and bar, or a row's
+    cell the viewport's top or bottom edge cuts (a scroll view paints a
+    band round what shows, so a cell's clip is its own: one within the
+    viewport's width, shorter than it, across one of its edges), or a
+    cell of a row wholly past that edge, made in the band (its cell cut
+    by the viewport comes to nothing at the edge, the wrong way up), not
+    any clip with a scroll view somewhere in it), `overlap` (two controls over each other,
     neither inside the other), `text-outside` and `text-cut` (text past
     the window, or cut off: give it room or `style::fit` it; it says how
     much shows across, and the line's and its clip's tops and bottoms,
@@ -38871,8 +38876,9 @@ people, as one list: a file an agent sent (`FileSent`), a pin added,
 changed or removed (`PinAdded`, `PinChanged`, `PinRemoved`), an approval
 or a question an agent asks, a decision put under the Status Board's
 Decisions for Owner (`DecisionAsked`), an agent that exited on a
-failure or ran out of quota, a failed job, and a top-level agent
-waiting for its person (one item while it waits, from its state now).
+failure or ran out of quota, a failed job, a top-level agent
+waiting for its person (one item while it waits, from its state now),
+and what each person did (People, ARMADA-HOST-7 part 2: below).
 - **A view over the events, not a table of its own.** A fact is written
   once: `oa watch`, a lead's cursor and the list read the one row. What
   an item is now is read when it is listed: an approval or a question
@@ -38932,7 +38938,7 @@ waiting for its person (one item while it waits, from its state now).
   once its database is open.
 - **A list costs what it lists, not what the tree has done.** The newest
   5,000 of its items (`ACTIVITY_REACH`) are read by a partial index that
-  holds nothing else (`idx_events_act`, covering: no event's words), with
+  holds nothing else (`idx_events_listed`, covering: no event's words), with
   the person's marks; each pin's run, each top-level agent's newest
   turn's end, and what is still asked by what it is about
   (`idx_events_act_key`); the tree's agents, pins, decisions and files by
@@ -38959,11 +38965,61 @@ waiting for its person (one item while it waits, from its state now).
   kind whatever its filter shows (`ActivityPage.news`): its notes.
 - **Marks are a person's** (`activity_marks`: seen, archived; at most
   `ACTIVITY_REACH` events a request, refused in words past it), by the
-  person the daemon knows the connection as: the one a bridge stamped
-  from the key it took them by, else, on the account's own socket, the
-  account. A name an app on that socket sends is never used. What a
-  person did themselves comes to them seen. An agent has no marks:
-  `ActivityMark` from one is refused.
+  person the daemon knows the connection as (`person_of`): the one a
+  bridge stamped from the key it took them by; on this computer, the
+  handle its app gives, else the account (`oa` in a shell, an app that
+  gives none). **A person known by a key and a local app with the same
+  handle are one person, with one set of marks.** That is acceptable
+  because every record a person's request makes keeps how the host knew
+  them (`by_known`, `KnownBy`: their own key, a shared key, this
+  computer), and wherever a person is named from a record (Activity's
+  Who, `oa activity --json`, a Status Board card, "answered by") it is
+  there: in the JSON always, in the app in the tip of their mark. A
+  name from this computer is never shown as known by a key. The first
+  time an app of this computer is used by a handle that isn't the
+  account's, the account's marks are carried over to it, once
+  (`Db::carry_marks`, kept in `daemon_meta` as
+  `activity_marks_carried:HANDLE`), where that handle has none of its
+  own; what was recorded before stays as written (a pin or a decision
+  of the account's says the account). Nothing of this changes what is a
+  person's alone for a refusal (a pin's press, a message's files, the
+  sessions and projects stay a person's by the connection, never by a
+  name). What a person did themselves comes to them seen. An agent has
+  no marks: `ActivityMark` from one is refused.
+- **What people did** (`ActivityKind::People`, `act::PEOPLE`): every
+  event a person's request makes carries `by_person` (its
+  `person_of`) and `by_known` (`Actor::said_in`), and those of them
+  Activity lists are People items, keyed by what they are about: a
+  message, a pin pressed, a start (never of their own terminal:
+  `terminal`), a tree paused or drained (`DrainRequested`), an approval
+  answered (`ApprovalResolved`, by its id), a Status Board entry moved
+  or added (`BoardUpdated`, by its id; not one that asks them a
+  decision, `asks_decision`, which is that item), an agent's
+  conversation chosen (`SessionUse`'s `conversation_changed` notice,
+  by `conversation:HANDLE`, the key of the Wants You item that asks
+  it), and what makes no event of its own, written as `PersonActed` (`person_acted`: stopped,
+  removed, resumed, a question answered, by its id, a setting turned,
+  "turned Auto Approve on for b-api", the advanced settings, Auto
+  Approve's countdown stopped, a reminder added, changed, removed or
+  given). Only a person's request makes one: never an agent's on its
+  own socket, whatever handle its envelope names (`handle` drops an
+  agent's user), and never the daemon's own acts (Auto Approve's
+  answer, Keep It Going's nudge, a restart it schedules: `start_held`
+  is given no one). People items are listed for every person of the
+  tree, the doer's own come to them seen, and none is counted (the
+  tab's count, `unseen`) or told as news. A Wants You item that is
+  answered says who answered where a person did (`answered_by`: the
+  newest People event about its id, by `idx_events_act_key`, if it came
+  after the asking: an agent's conversation is asked of again under
+  the one key, and an older choice answers none of it). They are
+  sent only to a reader of wire level 3 and up (`PEOPLE_ITEMS_WIRE`):
+  an older app would list each as one it can't say, with a bell, and
+  count it. An agent is told who, never how the host knew them
+  (`narrow` clears `known_by`, and `by_known` from the events it
+  reads). A Status Board entry keeps whether a person changed it last,
+  and how the host knew them (`BoardEntry.updated_by_person`,
+  `updated_by_known`: none for an entry not changed since), and its
+  card says so: "b-api · Sam · 14:02", with Sam's mark.
 - **Who sees what:** a person and the lead, the whole tree; another
   agent, what it and the agents below it did (`is_below`).
 - **A pin's changes, at most one event a minute**
@@ -39000,15 +39056,27 @@ waiting for its person (one item while it waits, from its state now).
   to every app as often, and `broadcast` lets go of a subscriber whose
   queue is full.
 - New event kinds reach only readers that say a wire level
-  (`read_by_every_build`), and an older daemon answers `ActivityList`
-  as unknown: the app asks only where `DaemonStatus.activity` says so.
+  (`read_by_every_build`; `PersonActed` is read as `Unknown` below it
+  and skipped), and an older daemon answers `ActivityList` as unknown:
+  the app asks only where `DaemonStatus.activity` says so.
+- **Its index is made under a name of its own for each list it covers**
+  (`idx_events_listed` since People): SQLite takes a partial index only
+  for a query whose list is the index's own, so the list of before
+  (`idx_events_act`) is dropped as this build opens the database and the
+  new one made in its place, once (about 1.4 s on 1.35M events, before
+  the daemon listens). An older build that runs on the database again
+  makes its own again; this one drops it again as it starts.
 - **The app's Activity tab** (`apps/armada/src/activity_tab.rs`, the
   seventh): a `ColumnListView`, newest first, of a dot for what is new,
   the kind's icon (`icons::paint_grey`), What, Who (the agent, or the
-  person: `ActivityItem.person`) and When (Who, then When, go as it
-  narrows); a `MenuField` filter (All, Files, Pins, Wants
-  You, Agents & Jobs, Archived); the count right-aligned on the heading
-  ("3 new · 41": unseen, or seen since the tab was shown). Its footer: Save, Save All, Open, Show in Folder
+  person by their mark, `olo_kit::person::mark`, and name, the mark's
+  tip saying how the host knew them: `ActivityItem.person`,
+  `known_by`) and When (Who, then When, go as it narrows); a
+  `MenuField` filter (All, Files, Pins, Wants You, Agents & Jobs,
+  People, Archived); the count right-aligned on the heading ("3 new ·
+  41": unseen, or seen since the tab was shown; what people did is
+  drawn new, never counted). An answered item says "answered by sam"
+  where a person answered. Its footer: Save, Save All, Open, Show in Folder
   (files, saved in Downloads ▸ Olo Agent Armada ▸ HOST, checked
   against size and SHA-256, never runnable: `saving.rs`), Archive, and
   Remove File… (asked once for all), then "Checked HH:MM" (in the
@@ -41076,10 +41144,20 @@ in it is a fixture, a demo or a painted stand-in):
   `focused_agent`), pushed to people's apps as `PresenceUpdated` (an
   arrival or a leaving at once, a move at most each 250 ms, by a short
   thread that ends, so nothing runs at rest), and a channel that closes
-  takes its place with it. A daemon that has channels says so
+  takes its place with it. A push stream ends as its app goes: a channel's
+  as its reading ends, an older app's `SUBSCRIBE_PUSH` and a nameless
+  app's as their socket hangs up, which a thread of each sleeps on;
+  never at the next push's write alone (a child forked meanwhile held a
+  copy of the socket that took the last push, and the stream waited for
+  good). A daemon that has channels says so
   (`DaemonStatus::presence_channel`); an app opens one only there, and an
   older daemon's `SUBSCRIBE_PUSH` otherwise, whose list it shows nobody
-  of. A notification for a person (`notify_users`: an agent needing
+  of. **An app from before channels (v2026.12.08.2 and older) on a
+  daemon that has them is shown to no one** (its hello makes no one
+  present), and lists only the people on apps that have channels, its
+  "N other clients online" one fewer than they are (it takes itself to
+  be among them: every push stream is sent who is here), until it is
+  updated. A notification for a person (`notify_users`: an agent needing
   attention, auto mode's refusal) goes to each app of theirs here once,
   on its own channel, and is queued for them where none is; the app
   says it in its status line, but never one about the agent in front of
@@ -41928,8 +42006,13 @@ lead, typing in its terminal; six on b-api, one through the real SSH
 bridge; three on b-web; one typing in b-copy's message bar), so the
 lint lays out who is here on rows, the tree picker, the head, the
 typing lines and the status line as a person sees them; they go with
-the daemon. `ARMADA_PEOPLE` puts others (its WHOs, "~" through the
-bridge: `"sam@b-api:bar jo~@b-api kim#board"`), and empty, nobody.
+the daemon. Three of them have done something, for Activity's People,
+a person's mark under Who and a card a person changed (`armada-people
+does WHO METHOD PARAMS`, one request as that person's app: jo through
+the bridge turned Auto Approve on for rev-sec, kim put a card under
+Next, sam gave b-api a reminder). `ARMADA_PEOPLE` puts others (its
+WHOs, "~" through the bridge: `"sam@b-api:bar jo~@b-api kim#board"`),
+and empty, nobody, and nothing done.
 
 The macOS client (`.github/workflows/agent-armada-release.yml`) has not
 been built since the app took on the shared screen pane, which is

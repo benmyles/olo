@@ -48,11 +48,13 @@ pub enum Filter {
     Pins,
     WantsYou,
     AgentsAndJobs,
+    /// What people did (the person's own too).
+    People,
     Archived,
 }
 
 impl Filter {
-    const ALL: [Filter; 6] = [Filter::All, Filter::Files, Filter::Pins, Filter::WantsYou, Filter::AgentsAndJobs, Filter::Archived];
+    const ALL: [Filter; 7] = [Filter::All, Filter::Files, Filter::Pins, Filter::WantsYou, Filter::AgentsAndJobs, Filter::People, Filter::Archived];
 
     fn label(self) -> &'static str {
         match self {
@@ -61,6 +63,7 @@ impl Filter {
             Filter::Pins => "Pins",
             Filter::WantsYou => "Wants You",
             Filter::AgentsAndJobs => "Agents & Jobs",
+            Filter::People => "People",
             Filter::Archived => "Archived",
         }
     }
@@ -73,6 +76,7 @@ impl Filter {
             Filter::Pins => vec![ActivityKind::Pin],
             Filter::WantsYou => vec![ActivityKind::WantsYou],
             Filter::AgentsAndJobs => vec![ActivityKind::Agent, ActivityKind::Job],
+            Filter::People => vec![ActivityKind::People],
         }
     }
 }
@@ -96,8 +100,9 @@ pub struct ActivityPane {
     pub list: ListModel,
     /// What is selected, by item (its newest event's seq): the rows move as items come.
     pub selected: BTreeSet<u64>,
-    /// Each name under Who, once (the column is as wide as the longest).
-    pub who_names: BTreeSet<String>,
+    /// Each name under Who, once, and whether it is a person's (drawn after their mark):
+    /// the column is as wide as the longest.
+    pub who_names: BTreeSet<(String, bool)>,
     /// Items unseen when the tab was last shown in front: drawn new until it is left.
     pub fresh: BTreeSet<u64>,
     /// An item to select once it is listed (a note pressed).
@@ -544,7 +549,7 @@ impl ArmadaApp {
 
     /// The list's selection, from the items selected (the rows move as items come and go).
     fn activity_sync_rows(&mut self) {
-        self.activity.who_names = self.activity.items.iter().filter_map(|i| who_of(i).map(str::to_owned)).collect();
+        self.activity.who_names = self.activity.items.iter().filter_map(|i| who_of(i).map(|w| (w.to_owned(), is_persons(i)))).collect();
         let rows: Vec<u64> = self.activity.items.iter().map(|i| i.seq).collect();
         let listed: std::collections::HashSet<u64> = rows.iter().copied().collect();
         self.activity.selected.retain(|seq| listed.contains(seq));
@@ -811,8 +816,9 @@ impl ArmadaApp {
         head = head.child(div().flex_1().min_w_0());
         if self.activity.listed && rows > 0 {
             let total = self.activity.total.max(rows as u32) as u64;
-            // (New as the rows draw it: unseen, or seen since the tab was shown.)
-            let new = self.activity.items.iter().filter(|i| !i.archived && (!i.seen || self.activity.fresh.contains(&i.seq))).count() as u64;
+            // (New as the rows draw it: unseen, or seen since the tab was shown. What people did
+            // is drawn new, never counted: as the tab's count isn't.)
+            let new = self.activity.items.iter().filter(|i| i.kind != ActivityKind::People && !i.archived && (!i.seen || self.activity.fresh.contains(&i.seq))).count() as u64;
             let count = if new > 0 && !archived { olo_kit::tr!("{} new · {}", new, total) } else { total.to_string() };
             head = head.child(StringView::new(count).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW));
         }
@@ -823,8 +829,10 @@ impl ArmadaApp {
         const NEW_W: f32 = 14.0;
         const ICON_W: f32 = 24.0;
         // (Who as wide as its longest name, within reason: an account's name is longer than
-        // an agent's handle. Measured over the names alone, once each.)
-        let longest = self.activity.who_names.iter().map(|n| f32::from(style::text_width(n.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL)))).fold(0.0, f32::max);
+        // an agent's handle; every name after the marks' room where a person is listed.
+        // Measured over the names alone, once each.)
+        let room = if self.activity.who_names.iter().any(|(_, person)| *person) { WHO_MARK_ROOM } else { 0.0 };
+        let longest = self.activity.who_names.iter().map(|(n, _)| f32::from(style::text_width(n.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))) + room).fold(0.0, f32::max);
         let who_w = (longest.ceil() + 2.0 * m::CELL_INSET).clamp(80.0, 150.0);
         const WHEN_W: f32 = 88.0;
         let fixed = NEW_W + ICON_W;
@@ -854,20 +862,59 @@ impl ArmadaApp {
                 }
                 "What" => {
                     let weight = if new { FontWeight::BOLD } else { FontWeight::NORMAL };
-                    let now = match item.state {
-                        ActivityState::Answered => Some(olo_kit::tr!("answered")),
-                        ActivityState::Removed => Some(olo_kit::tr!("removed")),
-                        ActivityState::RunningAgain => Some(olo_kit::tr!("running again")),
+                    let now = match (item.state, item.answered_by.as_ref()) {
+                        (ActivityState::Answered, Some(by)) => Some(olo_kit::tr!("answered by {}", this.people.named(&by.name, by.known_by).name)),
+                        (ActivityState::Answered, None) => Some(olo_kit::tr!("answered").to_owned()),
+                        (ActivityState::Removed, _) => Some(olo_kit::tr!("removed").to_owned()),
+                        (ActivityState::RunningAgain, _) => Some(olo_kit::tr!("running again").to_owned()),
                         _ => None,
                     };
-                    let color = if now.is_some() { quiet } else { cell.text_color };
-                    let line = match now {
-                        Some(now) => format!("{} · {now}", item.line),
-                        None => item.line.clone(),
-                    };
-                    cell.text_with(g, line, style::ui_font(weight), color);
+                    let font = style::ui_font(weight);
+                    match now {
+                        None => cell.text_with(g, item.line.clone(), font, cell.text_color),
+                        // (Short of room, the line is cut and how it stands now is kept whole
+                        // after it: "… · answered by Kim". Too narrow for that, the whole is
+                        // cut at its end.)
+                        Some(now) => {
+                            let tail = format!(" · {now}");
+                            let line = format!("{}{tail}", item.line);
+                            let inset = px(m::CELL_INSET);
+                            let room = cell.bounds.size.width - inset * 2.0;
+                            let tail_w = style::text_width(tail.clone(), style::PLAIN_SIZE, font.clone());
+                            if style::text_width(line.clone(), style::PLAIN_SIZE, font.clone()) <= room || tail_w * 2.0 > room {
+                                cell.text_with(g, line, font, quiet);
+                            } else {
+                                let y = cell.bounds.center().y;
+                                let cut = style::label_fit(g, cell.bounds.left() + inset, y, style::Align::Left, item.line.clone(), style::PLAIN_SIZE, font.clone(), quiet, room - tail_w);
+                                style::label(g, cut.right(), y, style::Align::Left, tail, style::PLAIN_SIZE, font, quiet);
+                                cell.say(line);
+                            }
+                        }
+                    }
                 }
-                "Who" => cell.text_with(g, who_of(item).unwrap_or_default().to_owned(), style::ui_font(FontWeight::NORMAL), quiet),
+                // (A person: their mark, then their name; the tip says how the host knew them.
+                // An agent: its handle.)
+                "Who" => match item.person.as_deref().filter(|_| is_persons(item)) {
+                    Some(handle) => {
+                        let someone = this.people.named(handle, item.known_by);
+                        let ground = if cell.selected { p.list_selected_background } else { p.document_background };
+                        let centre = olo_kit::point(cell.bounds.left() + px(m::CELL_INSET + olo_kit::person::MARK_ROW / 2.0), cell.bounds.center().y);
+                        olo_kit::person::mark(g, centre, olo_kit::person::MARK_ROW, &someone, ground);
+                        let rest = olo_kit::Bounds::from_corners(olo_kit::point(cell.bounds.left() + px(WHO_MARK_ROOM), cell.bounds.top()), cell.bounds.bottom_right());
+                        style::label_fit(g, rest.left() + px(m::CELL_INSET), rest.center().y, style::Align::Left, someone.name.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), quiet, rest.size.width - px(2.0 * m::CELL_INSET));
+                        g.note_cut(someone.tip.clone(), rest);
+                        cell.say(someone.name.clone());
+                    }
+                    // (After the marks' room where the list has a person under Who: the names
+                    // one column.)
+                    None => {
+                        let indent = if this.activity.who_names.iter().any(|(_, person)| *person) { WHO_MARK_ROOM } else { 0.0 };
+                        let whole = cell.bounds;
+                        cell.bounds = olo_kit::Bounds::from_corners(olo_kit::point(whole.left() + px(indent), whole.top()), whole.bottom_right());
+                        cell.text_with(g, who_of(item).unwrap_or_default().to_owned(), style::ui_font(FontWeight::NORMAL), quiet);
+                        cell.bounds = whole;
+                    }
+                },
                 "When" => cell.text_with(g, crate::board::said_when(item.at_ms), style::ui_font(FontWeight::NORMAL), quiet),
                 _ => {}
             }
@@ -1050,14 +1097,25 @@ fn kind_icon(kind: ActivityKind) -> &'static str {
         ActivityKind::WantsYou => "notifications",
         ActivityKind::Agent => "terminal",
         ActivityKind::Job => "process",
+        ActivityKind::People => "people",
         ActivityKind::Unknown => "notifications",
     }
 }
 
-/// Who made an item: its agent, or the person (a pin set, a decision put on the board).
+/// Who made an item: its agent, or the person (a pin set, a decision put on the board, what
+/// they did).
 fn who_of(item: &ActivityItem) -> Option<&str> {
     item.by.as_deref().or(item.person.as_deref())
 }
+
+/// Whether an item is a person's doing, shown under Who by their mark and name.
+fn is_persons(item: &ActivityItem) -> bool {
+    item.by.is_none() && item.person.is_some()
+}
+
+/// The room a person's mark takes under Who, before their name: the mark, inset as the
+/// name is.
+const WHO_MARK_ROOM: f32 = m::CELL_INSET + olo_kit::person::MARK_ROW;
 
 /// A column's title, as given (each title once).
 fn column_title(c: &Column) -> &'static str {
@@ -1102,6 +1160,8 @@ fn files_alone(files: Vec<Delivery>, filter: Filter) -> ActivityPage {
                 kind: ActivityKind::File,
                 by: Some(f.from_handle.clone()),
                 person: None,
+                known_by: None,
+                answered_by: None,
                 line: format!("{} sent {} ({}){note}", f.from_handle, f.name, size_said(f.size)),
                 target: ActivityTarget::File { item_id: f.item_id.clone() },
                 state: ActivityState::Open,
@@ -1171,6 +1231,8 @@ mod tests {
             kind: ActivityKind::Agent,
             by: None,
             person: None,
+            known_by: None,
+            answered_by: None,
             line: String::new(),
             target: ActivityTarget::Unknown,
             state: ActivityState::Open,

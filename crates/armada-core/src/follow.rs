@@ -777,6 +777,8 @@ impl ArmadaEngine {
             None => None,
             Some(id) => Some(self.its_conversation(&stored, &store, id)?),
         };
+        // (A person's alone, as `access` says: who, and how the host knew them.)
+        let by = self.acting(caller)?;
         let from = stored.lineage.conversation_id.clone();
         let at = now_ms();
         let now = self
@@ -818,7 +820,7 @@ impl ArmadaEngine {
             Some(handle),
             EventKind::DaemonNotice,
             said,
-            json!({ "conversation_changed": true, "from": from, "to": chosen, "via": ConversationChange::Person }),
+            by.said_in(json!({ "conversation_changed": true, "from": from, "to": chosen, "via": ConversationChange::Person })),
             None,
         );
         let view = self.view_of(&now);

@@ -58,6 +58,19 @@ use crate::screens::ScreenManager;
 use crate::vault::VaultCrypto;
 
 const PUSH_QUEUE_CAP: usize = 128;
+
+/// Who is told each push: each stream's sender, by a number of its own
+/// ([`push_sub_id`]), so a stream can be taken out the moment its peer goes
+/// ([`ArmadaEngine::unsubscribe_push`]). A sender whose queue is full is let go at a push:
+/// its stream then ends, and its app connects again.
+pub(crate) type PushSubs = Arc<Mutex<Vec<(u64, mpsc::SyncSender<ServerPush>)>>>;
+
+/// A number for a push subscription, the daemon's only one.
+pub(crate) fn push_sub_id() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
 /// The least time between two offers of a terminal's copies ([`ServerPush::PtyCopied`]).
 const OFFER_EVERY: Duration = Duration::from_secs(1);
 
@@ -91,7 +104,7 @@ pub struct ArmadaEngine {
     monitor_heartbeat_ms: AtomicI64,
     /// The watch is asleep: nothing lives for it to watch.
     monitor_at_rest: std::sync::atomic::AtomicBool,
-    push_subs: Arc<Mutex<Vec<mpsc::SyncSender<ServerPush>>>>,
+    push_subs: PushSubs,
     /// Who is here: each person's apps' presence channels (`presence`).
     people: presence::People,
     /// Per-provider last launch timestamp (for per-provider start staggering).
@@ -159,6 +172,9 @@ pub struct ArmadaEngine {
     clock_ahead_ms: AtomicI64,
     /// Pins' changes counted and not yet written ([`activity::PinChanges`]).
     pin_changes: Arc<activity::PinChanges>,
+    /// The handles of this computer's apps whose Activity marks have been looked at since
+    /// the daemon started ([`Self::person_of`]): the account's carried over to each once.
+    marks_carried: Mutex<HashSet<String>>,
     /// Where a test holds the engine's clock ([`Self::hold_clock`]): it moves then only as
     /// the test turns it.
     #[cfg(test)]
@@ -780,6 +796,7 @@ impl ArmadaEngine {
             clock_waits: Mutex::new(HashMap::new()),
             runs: Mutex::new(HashMap::new()),
             pin_changes: Arc::default(),
+            marks_carried: Mutex::new(HashSet::new()),
         });
         *engine.self_weak.lock().unwrap_or_else(|e| e.into_inner()) = Arc::downgrade(&engine);
         // (Every event appended wakes the waits and watches it may be news to, whatever road
@@ -841,7 +858,7 @@ impl ArmadaEngine {
             .spawn(move || {
                 let send = |push: ServerPush| {
                     let mut subs = push_subs.lock().unwrap_or_else(|e| e.into_inner());
-                    subs.retain(|tx| tx.try_send(push.clone()).is_ok());
+                    subs.retain(|(_, tx)| tx.try_send(push.clone()).is_ok());
                 };
                 // Each terminal's (by its pty_id): when it last offered a copy, the newest
                 // offer waiting for its second to pass, and the copy to let go of, when.
@@ -919,14 +936,65 @@ impl ArmadaEngine {
     }
 
     pub fn subscribe_push(&self) -> mpsc::Receiver<ServerPush> {
+        self.push_stream().1
+    }
+
+    /// A push subscription: its number, and what it is told.
+    fn push_stream(&self) -> (u64, mpsc::Receiver<ServerPush>) {
         let (tx, rx) = mpsc::sync_channel(PUSH_QUEUE_CAP);
-        self.push_subs.lock().unwrap_or_else(|e| e.into_inner()).push(tx);
-        rx
+        let id = push_sub_id();
+        self.push_subs.lock().unwrap_or_else(|e| e.into_inner()).push((id, tx));
+        (id, rx)
+    }
+
+    /// Push subscription `id` let go: its stream, told nothing more, ends.
+    pub(crate) fn unsubscribe_push(&self, id: u64) {
+        self.push_subs.lock().unwrap_or_else(|e| e.into_inner()).retain(|(sub, _)| *sub != id);
+    }
+
+    /// A push stream on `out`: every push, a JSON line each, till its peer goes, and then at
+    /// once. (Nothing is read of a push stream, so a peer gone was found only by the next
+    /// push's write; where a child another thread had just forked held a copy of its
+    /// socket, that write was taken, and the stream waited for good for one more push that
+    /// never came, 2026-12-08.) A thread of its own waits, reading nothing, for the socket
+    /// to hang up: its peer gone for good (not one that only stopped writing, as a relay
+    /// does when its input ends), or this end shut as the stream ends. Then the stream's
+    /// subscription goes, which ends it.
+    pub(crate) fn serve_push_stream(&self, mut out: std::os::unix::net::UnixStream) {
+        use std::os::fd::AsRawFd;
+        let (id, rx) = self.push_stream();
+        // (With no thread, its peer is found gone at the next push's write alone.)
+        if let Ok(watched) = out.try_clone() {
+            let subs = self.push_subs.clone();
+            let _ = std::thread::Builder::new().name("armada-push-peer".into()).spawn(move || {
+                // (Asked for nothing: a hang-up, an error and a closed descriptor are told
+                // whatever is asked.)
+                let mut hung = libc::pollfd { fd: watched.as_raw_fd(), events: 0, revents: 0 };
+                loop {
+                    let n = unsafe { libc::poll(&mut hung, 1, -1) };
+                    if n > 0 || (n < 0 && std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted) {
+                        break;
+                    }
+                }
+                drop(watched);
+                subs.lock().unwrap_or_else(|e| e.into_inner()).retain(|(sub, _)| *sub != id);
+            });
+        }
+        while let Ok(push) = rx.recv() {
+            let Ok(json) = serde_json::to_string(&push) else { continue };
+            if std::io::Write::write_all(&mut out, format!("{json}\n").as_bytes()).is_err() {
+                break;
+            }
+        }
+        // (Its watcher woken, where the stream ended first: let go as too slow, or a write
+        // failed.)
+        let _ = out.shutdown(std::net::Shutdown::Both);
+        self.unsubscribe_push(id);
     }
 
     fn broadcast(&self, push: ServerPush) {
         let mut subs = self.push_subs.lock().unwrap_or_else(|e| e.into_inner());
-        subs.retain(|tx| tx.try_send(push.clone()).is_ok());
+        subs.retain(|(_, tx)| tx.try_send(push.clone()).is_ok());
     }
 
     /// Saves what a look of the watch found of an agent (`look`) onto the agent as it is
@@ -2303,6 +2371,7 @@ impl ArmadaEngine {
         }
         self.endpoints.retire(tree_id, handle);
         let agent_id = files::agent_id_of(self, tree_id, handle);
+        let is_terminal = self.db.get_agent(tree_id, handle).is_ok_and(|a| a.manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE));
         self.db.prune_agent(tree_id, handle).map_err(|e| ("db_error".to_owned(), e.to_string()))?;
         // (The files a person put for it go with it, the `~/.ssh` of its own an older
         // build gave it, and its temporary folder: all of it but what another file
@@ -2316,6 +2385,9 @@ impl ArmadaEngine {
         }
         let said = if left.is_empty() { serde_json::Value::Null } else { serde_json::json!({ "left": left }) };
         let _ = self.db.record_audit(caller.user.as_ref(), "agent_prune", &format!("{tree_id}/{handle}"), said);
+        if !is_terminal {
+            self.person_acted(tree_id, handle, &self.acting(caller)?, None, &format!("removed {handle}"), serde_json::json!({ "did": "removed" }));
+        }
         if !left.is_empty() {
             // (A part left undone is said as an error, which every build of `oa` and the
             // app reads, words and all, and `oa prune` exits non-zero: an answer of a
@@ -2505,6 +2577,7 @@ impl ArmadaEngine {
             Request::TreeDrain { selector, pause_only, timeout_secs, message } => {
                 self.require_lead_or_operator(Some(&selector.tree_id), caller, "tree_drain")?;
                 let targets = self.select_agents(&selector)?;
+                let by = self.acting(caller)?;
                 let now = now_ms();
                 let mut views = Vec::new();
                 let default_msg = if pause_only {
@@ -2546,7 +2619,7 @@ impl ArmadaEngine {
                         Some(&ag.manifest.handle),
                         EventKind::DrainRequested,
                         format!("{} requested to reach safe point", ag.manifest.handle),
-                        serde_json::json!({ "pause_only": pause_only, "timeout_secs": timeout_secs }),
+                        by.said_in(serde_json::json!({ "pause_only": pause_only, "timeout_secs": timeout_secs })),
                         None,
                     );
                     views.push(self.told(&ag));
@@ -2557,6 +2630,7 @@ impl ArmadaEngine {
             Request::TreeRestore { selector, swap_account, stagger_ms, message } => {
                 self.require_lead_or_operator(Some(&selector.tree_id), caller, "tree_restore")?;
                 let targets = self.select_agents(&selector)?;
+                let by = self.acting(caller)?;
                 let mut views = Vec::new();
                 let resume_body = message.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or("Resume work.");
                 let env = self.verified_envelope(
@@ -2596,6 +2670,7 @@ impl ArmadaEngine {
                         ag.state = AgentState::Working;
                         self.db.save_agent(&mut ag).map_err(dbe)?;
                         let _ = self.deliver_message(&ag, resume_body, &env, false);
+                        self.person_acted(&ag.manifest.tree_id, &ag.manifest.handle, &by, None, &format!("resumed {}", ag.manifest.handle), serde_json::json!({ "did": "resumed" }));
                         views.push(self.told(&ag));
                     } else if ag.state.is_live() && !swapped {
                         views.push(self.view_of(&ag));
@@ -2610,7 +2685,7 @@ impl ArmadaEngine {
                             self.end_taken_out(&sess, ag.manifest.cli, &ag.state);
                             self.run_ended(&ag.manifest.tree_id, &ag.manifest.handle);
                         }
-                        views.push(self.start_held(&ag.manifest.tree_id, &ag.manifest.handle, caller, &held)?);
+                        views.push(self.start_held(&ag.manifest.tree_id, &ag.manifest.handle, caller, &held, &by)?);
                     }
                 }
                 Ok(ResponseData::Agents(views))
@@ -2696,7 +2771,8 @@ impl ArmadaEngine {
             Request::AgentStop { tree_id, handle, tree_subtree } => {
                 // (Who may stop whom: `access`. An agent may stop itself and those below it.)
                 // Safe stop: NEVER prunes records automatically!
-                let by_agent = self.resolve_caller_agent(caller)?.is_some();
+                let by = self.acting(caller)?;
+                let by_agent = by.handle.is_some();
                 let mut handles = vec![handle.clone()];
                 if tree_subtree {
                     let all = self.db.list_stored_agents(Some(&tree_id)).map_err(dbe)?;
@@ -2734,9 +2810,12 @@ impl ArmadaEngine {
                     if let Ok(mut ag) = self.db.get_agent(&tree_id, &h) {
                         ag.state = AgentState::Stopped;
                         self.db.save_agent(&mut ag).map_err(dbe)?;
-                        // (A terminal stopped is a terminal closed: see the monitor.)
+                        // (A terminal stopped is a terminal closed: see the monitor. A person's
+                        // own, never an item of People; an agent stopped by a person is.)
                         if ag.manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE) {
                             self.db.prune_agent(&tree_id, &h).map_err(dbe)?;
+                        } else {
+                            self.person_acted(&tree_id, &h, &by, None, &format!("stopped {h}"), serde_json::json!({ "did": "stopped" }));
                         }
                         // (Told as it is made, a terminal's and an agent's alike: its terminal
                         // is gone, so the watch never looks at it again, and an agent stopped
@@ -2846,6 +2925,9 @@ impl ArmadaEngine {
                     begun.push(self.deliver_begin(ag, &text, &verified_env, pin, sent_files.clone())?);
                 }
                 let receipts = self.deliver_finish(begun);
+                // (A person's, said to be theirs in Activity's People: never an agent's, which
+                // comes on its own socket, whatever its envelope says.)
+                let by = self.acting(caller)?;
                 for (ag, receipt) in targets.iter().zip(&receipts) {
                     // (Said in the tree's events, as a `tell` is: who watches the tree sees
                     // what passes between its agents, whichever way it was sent.)
@@ -2863,7 +2945,7 @@ impl ArmadaEngine {
                         Some(&ag.manifest.handle),
                         kind,
                         summary,
-                        serde_json::json!({ "envelope": verified_env, "msg_id": receipt.msg_id, "as_command": receipt.as_command }),
+                        by.said_in(serde_json::json!({ "envelope": verified_env, "msg_id": receipt.msg_id, "as_command": receipt.as_command, "text": preview })),
                         None,
                     );
                 }
@@ -2893,6 +2975,7 @@ impl ArmadaEngine {
                     _ => EventKind::PeerMessage,
                 };
                 let preview = if text.chars().count() > 512 { format!("{}…", text.chars().take(511).collect::<String>()) } else { text.clone() };
+                let by = self.acting(caller)?;
                 let _ = self.emit(
                     &ag.manifest.tree_id,
                     Some(&ag.agent_id),
@@ -2910,7 +2993,7 @@ impl ArmadaEngine {
                         ag.manifest.handle,
                         preview.lines().next().unwrap_or("")
                     ),
-                    serde_json::json!({ "envelope": verified_env, "msg_id": receipt.msg_id, "text": preview }),
+                    by.said_in(serde_json::json!({ "envelope": verified_env, "msg_id": receipt.msg_id, "text": preview })),
                     Some(preview),
                 );
                 Ok(ResponseData::Receipts(vec![receipt]))
@@ -2952,6 +3035,9 @@ impl ArmadaEngine {
                 }
                 ag.state = AgentState::Working;
                 self.db.save_agent(&mut ag).map_err(dbe)?;
+                // (Its answer's words are the agent's to read, not Activity's: who answered.)
+                let by = self.acting(caller)?;
+                self.person_acted(&tree_id, &handle, &by, Some(&question_id), &format!("answered {handle}’s question"), serde_json::json!({ "did": "answered" }));
                 Ok(ResponseData::Agent(self.view_of(&ag)))
             }
 
@@ -3200,12 +3286,15 @@ impl ArmadaEngine {
             Request::BoardAdd { tree_id, section, text, owner } => {
                 let actor = self.acting(caller)?;
                 let agent = actor.handle.clone();
-                let by = agent.as_deref().or_else(|| caller.user.as_ref().map(|u| u.handle.as_str())).unwrap_or("system");
-                let entry = self.db.add_board_entry(&tree_id, section, &text, owner.as_deref(), by).map_err(dbe)?;
+                // (A person's as `person_of` names them, and said to be a person's, with how the
+                // host knew them: the card says so.)
+                let by = crate::db::BoardBy { name: agent.as_deref().or(actor.person.as_deref()).unwrap_or("system"), person: actor.person.as_ref().and(actor.known) };
+                let entry = self.db.add_board_entry(&tree_id, section, &text, owner.as_deref(), &by).map_err(dbe)?;
                 let entries = self.db.list_board(&tree_id).map_err(dbe)?;
                 self.broadcast(ServerPush::BoardUpdated { tree_id: tree_id.clone(), entries: entries.clone() });
-                let _ = self.emit(&tree_id, None, agent.as_deref(), EventKind::BoardUpdated, format!("board [{}]: {text}", section.label()), serde_json::Value::Null, None);
-                if section == olo_armada_proto::BoardSection::DecisionsForOwner {
+                let asks = section == olo_armada_proto::BoardSection::DecisionsForOwner;
+                let _ = self.emit(&tree_id, None, agent.as_deref(), EventKind::BoardUpdated, format!("board [{}]: {text}", section.label()), board_said(&actor, &entry.id, section, &text, asks), None);
+                if asks {
                     self.decision_asked(&tree_id, &actor, &entry.id, &text);
                 }
                 Ok(ResponseData::Board(entries))
@@ -3221,16 +3310,17 @@ impl ArmadaEngine {
             Request::BoardMove { tree_id, entry_id, section, owner } => {
                 let actor = self.acting(caller)?;
                 let agent = actor.handle.clone();
-                let by = agent.as_deref().or_else(|| caller.user.as_ref().map(|u| u.handle.as_str())).unwrap_or("system");
+                let by = crate::db::BoardBy { name: agent.as_deref().or(actor.person.as_deref()).unwrap_or("system"), person: actor.person.as_ref().and(actor.known) };
                 let was_asked = self.db.list_board(&tree_id).map_err(dbe)?.iter().any(|e| e.id == entry_id && e.section == olo_armada_proto::BoardSection::DecisionsForOwner);
-                if !self.db.move_board_entry(&tree_id, &entry_id, section, owner.as_ref().map(|o| o.as_deref()), by).map_err(dbe)? {
+                if !self.db.move_board_entry(&tree_id, &entry_id, section, owner.as_ref().map(|o| o.as_deref()), &by).map_err(dbe)? {
                     return Err(("no_such_entry".into(), format!("the board of `{tree_id}` has no entry `{entry_id}`")));
                 }
                 let entries = self.db.list_board(&tree_id).map_err(dbe)?;
                 self.broadcast(ServerPush::BoardUpdated { tree_id: tree_id.clone(), entries: entries.clone() });
                 let text = entries.iter().find(|e| e.id == entry_id).map(|e| e.text.clone()).unwrap_or_default();
-                let _ = self.emit(&tree_id, None, agent.as_deref(), EventKind::BoardUpdated, format!("board [{}]: {text}", section.label()), serde_json::Value::Null, None);
-                if section == olo_armada_proto::BoardSection::DecisionsForOwner && !was_asked {
+                let asks = section == olo_armada_proto::BoardSection::DecisionsForOwner && !was_asked;
+                let _ = self.emit(&tree_id, None, agent.as_deref(), EventKind::BoardUpdated, format!("board [{}]: {text}", section.label()), board_said(&actor, &entry_id, section, &text, asks), None);
+                if asks {
                     self.decision_asked(&tree_id, &actor, &entry_id, &text);
                 }
                 Ok(ResponseData::Board(entries))
@@ -3679,13 +3769,14 @@ impl ArmadaEngine {
                     Some("Olo Agent Armada's Agent Pins tab"),
                 )?;
                 let receipt = self.deliver_message(&owner, &text, &envelope, false)?;
+                let by = self.acting(caller)?;
                 let _ = self.emit(
                     &tree_id,
                     Some(&owner.agent_id),
                     Some(&owner.manifest.handle),
                     EventKind::PeerMessage,
                     format!("pin {name}: {action}"),
-                    serde_json::json!({ "envelope": envelope, "pin": name, "action": action }),
+                    by.said_in(serde_json::json!({ "envelope": envelope, "pin": name, "title": pin.title, "action": action })),
                     None,
                 );
                 Ok(ResponseData::Receipts(vec![receipt]))
@@ -3791,6 +3882,7 @@ impl ArmadaEngine {
             Request::AgentSetAssist { tree_id, handle, auto_approve, keep_going, full_permissions, keep_going_message, account_mcp } => {
                 self.require_lead_or_operator(Some(&tree_id), caller, "agent_set_assist")?;
                 let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
+                let was = ag.manifest.policy.clone();
                 let mut needs_restart = false;
                 if let Some(v) = auto_approve {
                     // (Turned off: no countdown goes on, and a hook held for one is let go with
@@ -3839,6 +3931,24 @@ impl ArmadaEngine {
                         "auto_restart": needs_restart,
                     }),
                 );
+                // (Each switch a person turned, said in Activity's People: "turned Auto Approve
+                // on for b-api".)
+                let actor = self.acting(caller)?;
+                let now = &ag.manifest.policy;
+                for (setting, name, before, after) in [
+                    ("auto_approve", "Auto Approve", was.auto_approve, now.auto_approve),
+                    ("keep_going", "Keep It Going", was.keep_going, now.keep_going),
+                    ("full_permissions", "Full Permissions", was.full_permissions, now.full_permissions),
+                    ("account_mcp", "the account’s MCP servers", was.account_mcp, now.account_mcp),
+                ] {
+                    if before != after {
+                        let line = format!("turned {name} {} for {handle}", if after { "on" } else { "off" });
+                        self.person_acted(&tree_id, &handle, &actor, None, &line, serde_json::json!({ "did": "set", "setting": setting, "on": after }));
+                    }
+                }
+                if was.keep_going_message != now.keep_going_message {
+                    self.person_acted(&tree_id, &handle, &actor, None, &format!("changed Keep It Going’s words for {handle}"), serde_json::json!({ "did": "set", "setting": "keep_going_message" }));
+                }
                 // (A harness with no switch for them: said, as the answer, and nothing it does
                 // changes. The rest of what was asked is done.)
                 let no_switch = (account_mcp.is_some() && !crate::harness::account_mcp_switch(ag.manifest.cli)).then(|| {
@@ -3927,6 +4037,12 @@ impl ArmadaEngine {
                     // (Never restarted for it: its view says `restart_pending` until it starts
                     // again, by the person's own Restart.)
                     self.db.save_agent(&mut ag).map_err(dbe)?;
+                    // (Which, in words, said in Activity's People: "changed b-api’s model and
+                    // Auto Approve’s countdown".)
+                    let named: Vec<&str> = changed.keys().map(|k| advanced_named(k)).collect();
+                    let settings: Vec<&String> = changed.keys().collect();
+                    let actor = self.acting(caller)?;
+                    self.person_acted(&tree_id, &handle, &actor, None, &format!("changed {handle}’s {}", said_and(&named)), serde_json::json!({ "did": "set", "settings": settings }));
                     changed.insert("by".into(), serde_json::json!(by.said()));
                     let _ = self.db.record_audit(caller.user.as_ref(), "agent_set_advanced", &format!("{tree_id}/{handle}"), serde_json::Value::Object(changed));
                     let view = self.view_of(&ag);
@@ -3943,6 +4059,8 @@ impl ArmadaEngine {
                 let ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
                 if self.auto_answer_stop(&(tree_id.clone(), handle.clone()), &approval_id, request) {
                     let _ = self.db.record_audit(caller.user.as_ref(), "auto_answer_hold", &format!("{tree_id}/{handle}"), serde_json::json!({ "approval_id": approval_id, "request": request }));
+                    let actor = self.acting(caller)?;
+                    self.person_acted(&tree_id, &handle, &actor, None, &format!("stopped Auto Approve’s countdown on {handle}"), serde_json::json!({ "did": "held", "approval_id": approval_id }));
                 }
                 let view = self.view_of(&ag);
                 self.broadcast(ServerPush::AgentUpdated(view.clone()));
@@ -4013,6 +4131,9 @@ impl ArmadaEngine {
                 let begun = self.give_entry_now(&ag, &again, behind)?;
                 let given = self.deliver_finish(vec![begun]).remove(0);
                 let item = self.reminder(&tree_id, &handle, &item_id)?;
+                let actor = self.acting(caller)?;
+                let line = format!("gave {handle} its reminder: {}", hooks::one_line(&item.body, 120));
+                self.person_acted(&tree_id, &handle, &actor, None, &line, serde_json::json!({ "did": "reminder_given", "item_id": item.id }));
                 Ok(ResponseData::Reminder { item, given: Some(given) })
             }
 
@@ -4306,9 +4427,11 @@ impl ArmadaEngine {
         RunHeld { eng: self, key, waited, withdrawn: None }
     }
 
+    /// Agent `handle` started at `caller`'s asking: said to be a person's start, where it is.
     fn start_agent_internal(&self, tree_id: &str, handle: &str, caller: &CallerContext) -> Result<AgentView, (String, String)> {
+        let by = self.acting(caller)?;
         let held = self.hold_run(tree_id, handle, RunWork::Start);
-        self.start_held(tree_id, handle, caller, &held)
+        self.start_held(tree_id, handle, caller, &held, &by)
     }
 
     /// Ends `sess`, a run of `cli`'s just taken out of the registry ([`end_run`]), known
@@ -4347,7 +4470,7 @@ impl ArmadaEngine {
     /// its place); a start that fails after the wait is told as one that fails at once is,
     /// its state put back and an event saying why. Where it replaces another start's wait
     /// (`before`), the state put back is the one from before that wait, not its "Starting".
-    fn start_after_shared_server(&self, mut stored: StoredAgent, left: Duration, caller: &CallerContext, before: Option<AgentState>) -> Result<AgentView, (String, String)> {
+    fn start_after_shared_server(&self, mut stored: StoredAgent, left: Duration, caller: &CallerContext, before: Option<AgentState>, by: &activity::Actor) -> Result<AgentView, (String, String)> {
         let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
         let (tree_id, handle) = (stored.manifest.tree_id.clone(), stored.manifest.handle.clone());
         let key = (tree_id.clone(), handle.clone());
@@ -4368,6 +4491,7 @@ impl ArmadaEngine {
             None,
         );
         let caller = caller.clone();
+        let by = by.clone();
         let theirs = key.clone();
         let was_back = was.clone();
         let spawned = std::thread::Builder::new().name("armada-start-after".into()).spawn(move || {
@@ -4385,7 +4509,7 @@ impl ArmadaEngine {
             // (Its own wait, taken up as a withdrawn one is: put back as the hold ends, where
             // the start fails.)
             held.withdrawn = Some(was);
-            let failed = eng.start_held(&tree_id, &handle, &caller, &held).err();
+            let failed = eng.start_held(&tree_id, &handle, &caller, &held, &by).err();
             drop(held);
             if let Some((code, why)) = failed {
                 let _ = eng.emit(
@@ -4430,8 +4554,9 @@ impl ArmadaEngine {
     /// is running is not started again. Where the hold withdrew a start waiting by the
     /// clock, which set the agent "Starting", a wait of this start's keeps the state from
     /// before that one ([`RunHeld::withdrawn`]), and the hold puts it back as it ends if
-    /// this fails.
-    fn start_held(&self, tree_id: &str, handle: &str, caller: &CallerContext, held: &RunHeld<'_>) -> Result<AgentView, (String, String)> {
+    /// this fails. (`by`: who started it, where a person did, said in its event; the
+    /// daemon's own restarts are no one's.)
+    fn start_held(&self, tree_id: &str, handle: &str, caller: &CallerContext, held: &RunHeld<'_>, by: &activity::Actor) -> Result<AgentView, (String, String)> {
         let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
         if let Some(sess) = self.ptys.get(tree_id, handle).filter(|s| s.is_alive()) {
             let just = if held.waited == Some(RunWork::Restart) { ", started again by its restart a moment ago" } else { "" };
@@ -4475,7 +4600,7 @@ impl ArmadaEngine {
             && !stored.lineage.started_with.as_ref().is_some_and(|with| with.own_server)
             && let Some(left) = self.shared_server_left(&(tree_id.to_owned(), handle.to_owned()))
         {
-            return self.start_after_shared_server(stored, left, caller, held.withdrawn.clone());
+            return self.start_after_shared_server(stored, left, caller, held.withdrawn.clone(), by);
         }
 
         // (A conversation to resume is the agent's own by its harness's record: one that
@@ -4853,7 +4978,8 @@ impl ArmadaEngine {
             Some(handle),
             EventKind::AgentStarted,
             started,
-            serde_json::json!({ "pid": sess.pid, "no_hooks": no_hooks, "connectors_by_env": connectors_by_env }),
+            // (A person's terminal is their own: opened by them, never an item of People.)
+            by.said_in(serde_json::json!({ "pid": sess.pid, "no_hooks": no_hooks, "connectors_by_env": connectors_by_env, "terminal": personal })),
             None,
         );
         let view = self.view_of(&stored);
@@ -4996,13 +5122,16 @@ impl ArmadaEngine {
                 "auth_verified": caller.user.as_ref().is_some_and(|u| u.auth_level.is_verified()),
             }),
         );
+        // (Whose answer it was, where a person's: Activity says who answered. An agent's, its
+        // lead's on its box, is its own.)
+        let by = self.acting(caller)?;
         let _ = self.emit(
             &tree_id,
             Some(&ag.agent_id),
             Some(&handle),
             EventKind::ApprovalResolved,
             format!("{handle} approval answered: {choice_label}"),
-            serde_json::json!({ "approval_id": approval_id, "choice": choice_index, "road": "keys" }),
+            by.said_in(serde_json::json!({ "approval_id": approval_id, "choice": choice_index, "road": "keys", "label": choice_label })),
             None,
         );
         Ok(ResponseData::Agent(self.view_of(&ag)))
@@ -5057,6 +5186,16 @@ impl ArmadaEngine {
             &format!("{tree_id}/{handle}"),
             serde_json::json!({ "item_id": item.id, "set_by": olo_armada_proto::said_by(&item.envelope), "by": by }),
         );
+        // (A person's, said in Activity's People with its words: "added a reminder for b-api: …".)
+        if let Ok(actor) = self.acting(caller) {
+            let words = hooks::one_line(&item.body, 120);
+            let line = match action {
+                "reminder_add" => format!("added a reminder for {handle}: {words}"),
+                "reminder_edit" => format!("changed a reminder of {handle}’s: {words}"),
+                _ => format!("removed a reminder of {handle}’s: {words}"),
+            };
+            self.person_acted(tree_id, handle, &actor, None, &line, serde_json::json!({ "did": action, "item_id": item.id }));
+        }
         self.broadcast(ServerPush::RemindersChanged { tree_id: tree_id.to_owned(), handle: handle.to_owned() });
         if let Ok(ag) = self.db.get_agent(tree_id, handle) {
             self.broadcast(ServerPush::AgentUpdated(self.view_of(&ag)));
@@ -5394,7 +5533,7 @@ impl ArmadaEngine {
                     eng.run_ended(&tree_id, &handle);
                 }
                 let has_conv = ag.lineage.conversation_id.is_some() || ag.manifest.conversation_id.is_some();
-                match eng.start_held(&tree_id, &handle, &caller, &held) {
+                match eng.start_held(&tree_id, &handle, &caller, &held, &activity::Actor::default()) {
                     // (Its start waiting for Codex's shared server: said by that start, as it runs.)
                     Ok(view) if view.start_waits.is_some() => {}
                     Ok(_) => {
@@ -5661,6 +5800,40 @@ fn place_said(place: &str) -> Option<String> {
 
 /// Who set `policy`'s Keep It Going words as it is saved now: kept from `before` where the
 /// words are those it had, else `by`; none for the default words.
+/// An advanced setting's name in words, as Activity says a person changed it.
+fn advanced_named(key: &str) -> &'static str {
+    match key {
+        "keep_going_message" => "Keep It Going’s words",
+        "model" => "model",
+        "allow_token_pool" => "use of the Token Pool",
+        "keep_going_after_minutes" => "Keep It Going’s wait",
+        "keep_going_in_a_row" => "Keep It Going’s most in a row",
+        "auto_approve_after_secs" => "Auto Approve’s countdown",
+        "kept_prompt" => "kept prompt",
+        _ => "settings",
+    }
+}
+
+/// Names said as a list: "a", "a and b", "a, b and c".
+fn said_and(names: &[&str]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => (*one).to_owned(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// A Status Board entry's change as its event says it: which, where to and its words, and who
+/// did it where a person did (`asks_decision` where it asks them a decision: Activity lists
+/// that as what it asks, not as their doing too).
+fn board_said(by: &activity::Actor, entry_id: &str, section: olo_armada_proto::BoardSection, text: &str, asks: bool) -> serde_json::Value {
+    let mut said = serde_json::json!({ "entry_id": entry_id, "section": section.label(), "text": text });
+    if asks {
+        said["asks_decision"] = true.into();
+    }
+    by.said_in(said)
+}
+
 fn keep_going_by(policy: &olo_armada_proto::AgentPolicy, before: Option<&olo_armada_proto::AgentPolicy>, by: olo_armada_proto::SetBy) -> Option<olo_armada_proto::SetBy> {
     let words = policy.keep_going_message.as_deref().filter(|w| !w.trim().is_empty())?;
     match before {
@@ -6603,7 +6776,36 @@ for i in range(0, len(args), 2):
         stream: std::os::unix::net::UnixStream,
         reader: std::io::BufReader<std::os::unix::net::UnixStream>,
         conn: u64,
-        served: std::thread::JoinHandle<()>,
+        served: Serving,
+    }
+
+    /// A connection to the person's own socket served on a thread of its own, as the
+    /// daemon serves each; its end waited for with a deadline, failing in words.
+    struct Serving {
+        ended: mpsc::Receiver<()>,
+        thread: std::thread::JoinHandle<()>,
+    }
+
+    impl Serving {
+        fn start(eng: &Arc<ArmadaEngine>, served: std::os::unix::net::UnixStream, principal: olo_armada_proto::Principal, people: bool) -> Serving {
+            let (tell, ended) = mpsc::channel();
+            let eng = eng.clone();
+            let thread = std::thread::spawn(move || {
+                // (Told as it ends, by a panic too: it goes with the thread.)
+                let _tell = tell;
+                crate::endpoints::serve_rpc(&eng, served, principal, people);
+            });
+            Serving { ended, thread }
+        }
+
+        /// Its serving ended, as `what` should have, its peer gone.
+        fn ended(self, what: &str) {
+            let most = Duration::from_secs(10);
+            if let Err(mpsc::RecvTimeoutError::Timeout) = self.ended.recv_timeout(most) {
+                panic!("{what}: still served {most:?} after its peer went");
+            }
+            self.thread.join().unwrap();
+        }
     }
 
     impl Present {
@@ -6611,8 +6813,7 @@ for i in range(0, len(args), 2):
             use std::io::Write as _;
             let (mut stream, served) = std::os::unix::net::UnixStream::pair().unwrap();
             stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-            let eng = eng.clone();
-            let served = std::thread::spawn(move || crate::endpoints::serve_rpc(&eng, served, olo_armada_proto::Principal::Operator, true));
+            let served = Serving::start(eng, served, olo_armada_proto::Principal::Operator, true);
             let header = olo_armada_proto::presence::Presenting { user: Some(user.clone()), via, replaces };
             stream.write_all(format!("PRESENT {}\n", serde_json::to_string(&header).unwrap()).as_bytes()).unwrap();
             let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
@@ -6644,7 +6845,7 @@ for i in range(0, len(args), 2):
         fn close(self) {
             drop(self.reader);
             drop(self.stream);
-            self.served.join().unwrap();
+            self.served.ended("a presence channel, its app closed");
         }
     }
 
@@ -6689,10 +6890,7 @@ for i in range(0, len(args), 2):
         // (An older app: its push stream, and nothing else.)
         let (mut older, older_served) = std::os::unix::net::UnixStream::pair().unwrap();
         older.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        let older_serving = {
-            let eng = eng.clone();
-            std::thread::spawn(move || crate::endpoints::serve_rpc(&eng, older_served, olo_armada_proto::Principal::Operator, true))
-        };
+        let older_serving = Serving::start(&eng, older_served, olo_armada_proto::Principal::Operator, true);
         std::io::Write::write_all(&mut older, b"SUBSCRIBE_PUSH\n").unwrap();
         let mut older_reads = std::io::BufReader::new(older.try_clone().unwrap());
 
@@ -6730,7 +6928,7 @@ for i in range(0, len(args), 2):
 
         // A hello lists nobody it says hello as: each request is a connection of its own.
         let kim = UserIdentity { handle: "kim".into(), email: String::new(), display_name: "Kim".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
-        let hello = eng.handle(RpcEnvelope { id: 2, caller: person("kim"), request: Request::Hello { protocol_version: PROTOCOL_VERSION, client_name: "test".into(), user: kim } });
+        let hello = eng.handle(RpcEnvelope { id: 2, caller: person("kim"), request: Request::Hello { protocol_version: PROTOCOL_VERSION, client_name: "test".into(), user: kim.clone() } });
         let Some(ResponseData::Hello { presence, status, .. }) = hello.data else { panic!("{hello:?}") };
         assert_eq!((presence.iter().map(|p| p.handle.as_str()).collect::<Vec<_>>(), status.connected_users), (vec!["jo", "sam"], 2));
         assert!(status.presence_channel);
@@ -6749,11 +6947,26 @@ for i in range(0, len(args), 2):
         // nothing.)
         let logged = serde_json::to_string(&eng.db.list_events_since("site", 0, &[], 10_000).unwrap()).unwrap();
         assert!(!logged.contains("\"sam\"") && !logged.contains("\"jo\"") && !logged.contains("\"kim\""), "who is here was logged: {logged}");
+        // The older app goes: its stream ends, with no push after to find it gone. And where
+        // a copy of its socket outlives it for a while, as in a child another thread has
+        // just forked, a push is written there, and the stream ends as that copy goes.
+        // (Found only by a push's write, its peer's going was missed where that copy took
+        // the last push: the stream waited for good, 2026-12-08.)
+        let forked = older.try_clone().unwrap();
         drop(older_reads);
         drop(older);
-        // (A push stream ends at its first push after its peer has gone: one more.)
-        Present::open(&eng, &sam, None, None).close();
-        older_serving.join().unwrap();
+        let kims = Present::open(&eng, &kim, None, None);
+        let mut forked_reads = std::io::BufReader::new(forked);
+        loop {
+            match next_push(&mut forked_reads) {
+                Some(ServerPush::PresenceUpdated(l)) if l.iter().any(|p| p.handle == "kim") => break,
+                Some(_) => {}
+                None => panic!("a push stream wrote nothing to the last copy of its app's socket"),
+            }
+        }
+        drop(forked_reads);
+        older_serving.ended("an older app's push stream, the last copy of its socket closed");
+        kims.close();
     }
 
     /// A presence channel is bounded by the daemon, whatever its app does: a line past its
@@ -6832,27 +7045,21 @@ for i in range(0, len(args), 2):
         let principal = agent_caller(&eng, "site", "lead").principal;
         let (mut agent, served) = std::os::unix::net::UnixStream::pair().unwrap();
         agent.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        let serving = {
-            let eng = eng.clone();
-            std::thread::spawn(move || crate::endpoints::serve_rpc(&eng, served, principal, false))
-        };
+        let serving = Serving::start(&eng, served, principal, false);
         let header = serde_json::to_string(&olo_armada_proto::presence::Presenting { user: Some(sam.clone()), via: None, replaces: None }).unwrap();
         std::io::Write::write_all(&mut agent, format!("PRESENT {header}\n").as_bytes()).unwrap();
         let mut refused = String::new();
         std::io::BufRead::read_line(&mut std::io::BufReader::new(agent.try_clone().unwrap()), &mut refused).unwrap();
         let refused: RpcReply = serde_json::from_str(&refused).unwrap();
         assert!(!refused.ok && refused.error.as_deref().is_some_and(|e| e.contains("person’s alone")), "{refused:?}");
-        serving.join().unwrap();
+        serving.ended("an agent's socket, refused");
         assert!(eng.people.entries().iter().all(|p| p.handle != "sam"), "an agent's socket made a person present");
 
         // An app whose person has no name yet: told every push, as a push stream, and
         // nobody present (refused, it heard nothing and connected again and again).
         let (mut nameless, served) = std::os::unix::net::UnixStream::pair().unwrap();
         nameless.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
-        let serving = {
-            let eng = eng.clone();
-            std::thread::spawn(move || crate::endpoints::serve_rpc(&eng, served, olo_armada_proto::Principal::Operator, true))
-        };
+        let serving = Serving::start(&eng, served, olo_armada_proto::Principal::Operator, true);
         let header = serde_json::to_string(&olo_armada_proto::presence::Presenting { user: Some(UserIdentity { handle: String::new(), display_name: String::new(), ..sam.clone() }), via: None, replaces: None }).unwrap();
         std::io::Write::write_all(&mut nameless, format!("PRESENT {header}\n").as_bytes()).unwrap();
         let mut nameless_reads = std::io::BufReader::new(nameless.try_clone().unwrap());
@@ -6868,10 +7075,10 @@ for i in range(0, len(args), 2):
             }
         };
         assert!(heard.iter().chain(&eng.people.entries()).all(|p| !p.handle.is_empty()), "nobody named was listed: {heard:?}");
+        // (Gone: its stream ends, with no push after to find it gone.)
         drop(nameless_reads);
         drop(nameless);
-        Present::open(&eng, &sam, None, None).close();
-        serving.join().unwrap();
+        serving.ended("a nameless app's push stream");
         jos.close();
     }
 

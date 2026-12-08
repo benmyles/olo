@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use olo_armada_proto::presence::{Place, PlaceTab, PresencePlace, PresenceVia, TypingInto};
-use olo_armada_proto::{AuthLevel, PresenceEntry, TreeSummary};
+use olo_armada_proto::{KnownBy, PresenceEntry, TreeSummary};
 use olo_kit::person::Someone;
 
 /// Someone else connected, and what they last turned to.
@@ -119,6 +119,16 @@ impl People {
         &self.marks
     }
 
+    /// A person a record names (Activity's Who, a Status Board card), by their handle, as
+    /// their mark shows them: their name where they are here now, and how the host knew them
+    /// as they did what it says, in the tip.
+    pub fn named(&self, handle: &str, known: Option<KnownBy>) -> Someone {
+        let entry = self.entries.iter().find(|e| e.handle == handle);
+        let name = entry.map(|e| e.display_name.trim()).filter(|n| !n.is_empty() && *n != handle);
+        let who = name.map_or_else(|| handle.to_owned(), |n| format!("{n} ({handle})"));
+        Someone { handle: handle.to_owned().into(), name: name.unwrap_or(handle).to_owned().into(), tip: format!("{who}\n{}", known_said(known)).into() }
+    }
+
     /// Those with `agent`'s terminal in front of them.
     pub fn on_agent(&self, tree: &str, agent: &str) -> &[Someone] {
         self.on_agent.get(tree).and_then(|t| t.get(agent)).map_or(&[], Vec::as_slice)
@@ -154,6 +164,17 @@ pub fn typing_here(typing: &[(Someone, TypingInto)]) -> Option<String> {
     }
 }
 
+/// How the host knew a person, in words, as their tip says it; none where the record doesn't
+/// say (one an older host wrote).
+pub fn known_said(known: Option<KnownBy>) -> &'static str {
+    match known {
+        Some(KnownBy::OwnKey) => olo_kit::tr!("Known by their own SSH key"),
+        Some(KnownBy::SharedKey) => olo_kit::tr!("Known by a shared SSH key: the name is their own word"),
+        Some(KnownBy::ThisComputer) => olo_kit::tr!("This computer’s account: the name is their own word"),
+        Some(KnownBy::Unknown) | None => olo_kit::tr!("How the host knew them isn’t kept with this"),
+    }
+}
+
 /// What a person's tip says: who (their name, and their handle where it is another), how
 /// the host knows them, since when and how they came, and what each app of theirs has in
 /// front of it. No address: the host keeps none to tell.
@@ -161,14 +182,7 @@ fn tip(entry: &PresenceEntry, tree_name: &impl Fn(&str) -> String) -> String {
     let mut lines = Vec::new();
     let name = entry.display_name.trim();
     lines.push(if name.is_empty() || name == entry.handle { entry.handle.clone() } else { format!("{name} ({})", entry.handle) });
-    lines.push(
-        match entry.auth_level {
-            AuthLevel::VerifiedKey { .. } => olo_kit::tr!("Known by their own SSH key"),
-            AuthLevel::ClaimedHandle { .. } => olo_kit::tr!("Known by a shared SSH key: the name is their own word"),
-            AuthLevel::LocalPeer { .. } => olo_kit::tr!("This computer’s account: the name is their own word"),
-        }
-        .to_owned(),
-    );
+    lines.push(known_said(Some(KnownBy::from(&entry.auth_level))).to_owned());
     let mut ways: Vec<&str> = Vec::new();
     for place in &entry.places {
         let way = match place.via {

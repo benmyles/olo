@@ -1324,8 +1324,13 @@ pub struct RpcEnvelope {
 /// ([`RpcReply::for_wire`]). 1: event kinds it doesn't know are read as
 /// [`EventKind::Unknown`]. 2: it knows a project's Vault is every agent's (an app below
 /// it calls it the lead's, so the daemon won't take an item into it from one:
-/// `vault_client_too_old`).
-pub const WIRE_LEVEL: u32 = 2;
+/// `vault_client_too_old`). 3: it knows Activity's People items
+/// ([`crate::activity::ActivityKind::People`]): one below it is sent none (it would list
+/// each as an item it can't say, and count them).
+pub const WIRE_LEVEL: u32 = 3;
+
+/// The least level of the wire Activity's People items are sent to.
+pub const PEOPLE_ITEMS_WIRE: u32 = 3;
 
 /// The least level of the wire a sender adds to or imports into a Vault at: one below it
 /// says the Vault is its lead's, and a person who adds there believes one agent will read

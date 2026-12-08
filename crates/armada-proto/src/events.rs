@@ -16,6 +16,33 @@ pub enum AuthLevel {
     LocalPeer { uid: u32 },
 }
 
+/// How the host knew a person a record names, as the request they made said it ([`AuthLevel`]),
+/// with nothing of what it knew them by (a key's fingerprint, an address, a uid): kept with
+/// what they did, and shown with their name wherever it is named.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KnownBy {
+    /// Their own SSH key, registered on the host.
+    OwnKey,
+    /// An SSH key several share: the name is their own word.
+    SharedKey,
+    /// The host's own computer, its account's: the name is their own word (their app's).
+    ThisComputer,
+    /// A way this build doesn't know, from a newer daemon.
+    #[serde(other)]
+    Unknown,
+}
+
+impl From<&AuthLevel> for KnownBy {
+    fn from(level: &AuthLevel) -> Self {
+        match level {
+            AuthLevel::VerifiedKey { .. } => Self::OwnKey,
+            AuthLevel::ClaimedHandle { .. } => Self::SharedKey,
+            AuthLevel::LocalPeer { .. } => Self::ThisComputer,
+        }
+    }
+}
+
 impl AuthLevel {
     pub fn is_verified(&self) -> bool {
         matches!(self, Self::VerifiedKey { .. } | Self::LocalPeer { .. })
@@ -536,6 +563,15 @@ pub enum EventKind {
     /// The people of a tree told once of every agent of theirs cut off at once (`payload`:
     /// `agents`, their handles).
     AgentsCutOff,
+    /// A person did something to an agent that makes no event of its own: stopped or
+    /// removed it, changed one of its settings (Auto Approve, Keep It Going, Full
+    /// Permissions, its advanced ones, a countdown held), resumed it, answered its question,
+    /// or added, changed, removed or gave one of its reminders. Only a person's request
+    /// makes one, never an agent's or the daemon's own. (`payload`: `did` (what, as a word:
+    /// `stopped`, `removed`, `set`, `resumed`, `answered`, `reminder_added`, …), `about`
+    /// (the agent's handle, or the question's id), `setting` and `on` where a setting was
+    /// changed, `by_person`, `by_known`.) An item of Activity's People.
+    PersonActed,
     /// A kind this build doesn't know, from a newer daemon: read as this, never raised
     /// (2026-12-07: without it, one new kind made an older app's whole watch fail).
     #[serde(other)]
@@ -648,6 +684,13 @@ pub struct BoardEntry {
     pub owner: Option<String>,
     pub updated_by: String,
     pub updated_at: i64,
+    /// Whether `updated_by` is a person (else an agent, or "system"): none where the host
+    /// that wrote it didn't say (an older one's, or an entry not changed since).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_by_person: Option<bool>,
+    /// How the host knew that person, where it is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_by_known: Option<KnownBy>,
 }
 
 /// An Agent Pin: a small window of an agent's own making, pinned in the app's Agent Pins

@@ -52,6 +52,9 @@ pub struct Db {
 
 /// What is told of every event appended ([`Db::on_appended`]): its tree and its agent.
 type Appended = Box<dyn Fn(&str, Option<&str>) + Send + Sync>;
+/// `daemon_meta`'s key, before a handle, that says the account's Activity marks were
+/// carried over to that person of this computer ([`Db::carry_marks`]).
+const MARKS_CARRIED: &str = "activity_marks_carried:";
 
 /// `daemon_meta`'s keys for an older database's reading for Activity ([`Db::fill_activity_step`]):
 /// a database whose `FILL_NEXT` is there is not yet read whole, never listed as if it were.
@@ -183,6 +186,31 @@ impl Db {
     pub fn get_meta(&self, key: &str) -> Result<Option<String>, DbError> {
         let c = self.conn.lock().unwrap();
         Ok(c.query_row("SELECT value FROM daemon_meta WHERE key = ?1", params![key], |r| r.get(0)).optional()?)
+    }
+
+    /// The account's Activity marks (`account`'s) carried over to `handle`, a person of
+    /// this computer, the first time their app is used: once, kept in `daemon_meta`, and
+    /// only where `handle` has none of its own (a person who came through SSH by that name
+    /// has; theirs are kept as they are). Whether any were.
+    pub fn carry_marks(&self, account: &str, handle: &str) -> Result<bool, DbError> {
+        let key = format!("{MARKS_CARRIED}{handle}");
+        let mut c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let tx = c.transaction()?;
+        if tx.query_row("SELECT 1 FROM daemon_meta WHERE key = ?1", params![key], |_| Ok(())).optional()?.is_some() {
+            return Ok(false);
+        }
+        let own = tx.query_row("SELECT 1 FROM activity_marks WHERE person = ?1 LIMIT 1", params![handle], |_| Ok(())).optional()?.is_some();
+        let carried = if own {
+            0
+        } else {
+            tx.execute(
+                "INSERT OR IGNORE INTO activity_marks(seq, person, tree_id, seen_at, archived) SELECT seq, ?2, tree_id, seen_at, archived FROM activity_marks WHERE person = ?1",
+                params![account, handle],
+            )?
+        };
+        tx.execute("INSERT INTO daemon_meta(key, value) VALUES(?1, ?2)", params![key, if own { "own" } else { "carried" }])?;
+        tx.commit()?;
+        Ok(carried > 0)
     }
 
     pub fn set_meta(&self, key: &str, value: Option<&str>) -> Result<(), DbError> {
@@ -1168,10 +1196,11 @@ impl Db {
 
     pub fn list_board(&self, tree_id: &str) -> Result<Vec<BoardEntry>, DbError> {
         let c = self.conn.lock().unwrap();
-        let mut stmt = c.prepare("SELECT id, tree_id, section, text, owner, updated_by, updated_at FROM board WHERE tree_id = ?1 ORDER BY updated_at DESC")?;
+        let mut stmt = c.prepare("SELECT id, tree_id, section, text, owner, updated_by, updated_at, updated_by_person, updated_by_known FROM board WHERE tree_id = ?1 ORDER BY updated_at DESC")?;
         let rows = stmt
             .query_map(params![tree_id], |r| {
                 let sec_s: String = r.get(2)?;
+                let known: Option<String> = r.get(8)?;
                 Ok(BoardEntry {
                     id: r.get(0)?,
                     tree_id: r.get(1)?,
@@ -1180,18 +1209,30 @@ impl Db {
                     owner: r.get(4)?,
                     updated_by: r.get(5)?,
                     updated_at: r.get(6)?,
+                    updated_by_person: r.get::<_, Option<i64>>(7)?.map(|p| p != 0),
+                    updated_by_known: known.and_then(|k| serde_json::from_value(serde_json::Value::String(k)).ok()),
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
 
-    pub fn add_board_entry(&self, tree_id: &str, section: BoardSection, text: &str, owner: Option<&str>, updated_by: &str) -> Result<BoardEntry, DbError> {
-        let entry = BoardEntry { id: new_id(), tree_id: tree_id.to_owned(), section, text: text.to_owned(), owner: owner.map(str::to_owned), updated_by: updated_by.to_owned(), updated_at: now_ms() };
+    pub fn add_board_entry(&self, tree_id: &str, section: BoardSection, text: &str, owner: Option<&str>, by: &BoardBy<'_>) -> Result<BoardEntry, DbError> {
+        let entry = BoardEntry {
+            id: new_id(),
+            tree_id: tree_id.to_owned(),
+            section,
+            text: text.to_owned(),
+            owner: owner.map(str::to_owned),
+            updated_by: by.name.to_owned(),
+            updated_at: now_ms(),
+            updated_by_person: Some(by.person.is_some()),
+            updated_by_known: by.person,
+        };
         let c = self.conn.lock().unwrap();
         c.execute(
-            "INSERT INTO board(id, tree_id, section, text, owner, updated_by, updated_at) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![entry.id, entry.tree_id, entry.section.as_str(), entry.text, entry.owner, entry.updated_by, entry.updated_at],
+            "INSERT INTO board(id, tree_id, section, text, owner, updated_by, updated_at, updated_by_person, updated_by_known) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![entry.id, entry.tree_id, entry.section.as_str(), entry.text, entry.owner, entry.updated_by, entry.updated_at, by.person.is_some(), by.known_said()],
         )?;
         Ok(entry)
     }
@@ -1204,14 +1245,17 @@ impl Db {
     }
 
     /// An entry of `tree_id` put in `section`, and given `owner` where one is said.
-    pub fn move_board_entry(&self, tree_id: &str, entry_id: &str, section: BoardSection, owner: Option<Option<&str>>, updated_by: &str) -> Result<bool, DbError> {
+    pub fn move_board_entry(&self, tree_id: &str, entry_id: &str, section: BoardSection, owner: Option<Option<&str>>, by: &BoardBy<'_>) -> Result<bool, DbError> {
         let c = self.conn.lock().unwrap();
         let n = match owner {
             Some(owner) => c.execute(
-                "UPDATE board SET section = ?1, owner = ?2, updated_by = ?3, updated_at = ?4 WHERE id = ?5 AND tree_id = ?6",
-                params![section.as_str(), owner, updated_by, now_ms(), entry_id, tree_id],
+                "UPDATE board SET section = ?1, owner = ?2, updated_by = ?3, updated_at = ?4, updated_by_person = ?5, updated_by_known = ?6 WHERE id = ?7 AND tree_id = ?8",
+                params![section.as_str(), owner, by.name, now_ms(), by.person.is_some(), by.known_said(), entry_id, tree_id],
             )?,
-            None => c.execute("UPDATE board SET section = ?1, updated_by = ?2, updated_at = ?3 WHERE id = ?4 AND tree_id = ?5", params![section.as_str(), updated_by, now_ms(), entry_id, tree_id])?,
+            None => c.execute(
+                "UPDATE board SET section = ?1, updated_by = ?2, updated_at = ?3, updated_by_person = ?4, updated_by_known = ?5 WHERE id = ?6 AND tree_id = ?7",
+                params![section.as_str(), by.name, now_ms(), by.person.is_some(), by.known_said(), entry_id, tree_id],
+            )?,
         };
         Ok(n > 0)
     }
@@ -1833,12 +1877,23 @@ fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
         // (A database a build of this before `act_by` made: its runs said by no one alone.)
         c.execute_batch("ALTER TABLE events ADD COLUMN act_by TEXT; ALTER TABLE events ADD COLUMN act_by_from INTEGER;")?;
     }
+    // (Who changed a Status Board entry, a person or not, and how the host knew them:
+    // ARMADA-HOST-7 part 2. An entry not changed since is said by no one's word.)
+    if !c.prepare("SELECT 1 FROM pragma_table_info('board') WHERE name = 'updated_by_person'")?.exists([])? {
+        c.execute_batch("ALTER TABLE board ADD COLUMN updated_by_person INTEGER; ALTER TABLE board ADD COLUMN updated_by_known TEXT;")?;
+    }
     // (Made here, before the daemon listens, though each reads every event, the columns
     // all empty or not: about 1.4 s on this host's 1.35M, 1.9 s cold, refused meanwhile as
     // at every start. Made by the reading after it listened, a request that took the lock
     // between them waited for both, 2.9 s, past a hook's 1.5 s.)
+    // (Under a name of its own for each list it covers, ARMADA-HOST-7 part 2's with what
+    // people did: SQLite takes a partial index only for a query whose list is the index's
+    // own, so the list of before, `idx_events_act`, is dropped once, the new one made in its
+    // place. An older build on this database again makes its own again, and this one drops
+    // it again as it starts.)
     c.execute_batch(&format!(
-        "CREATE INDEX IF NOT EXISTS idx_events_act ON events(tree_id, seq, act, act_key, handle, ts) WHERE act IN {LISTED};
+        "DROP INDEX IF EXISTS idx_events_act;
+         CREATE INDEX IF NOT EXISTS idx_events_listed ON events(tree_id, seq, act, act_key, handle, ts) WHERE act IN {LISTED};
          CREATE INDEX IF NOT EXISTS idx_events_act_key ON events(tree_id, act_key, seq) WHERE act_key IS NOT NULL;"
     ))?;
     // (What waits keep, after Activity's step (ARMADA-HOST-5 after 2 B). Its index of each
@@ -1867,11 +1922,17 @@ fn fill_candidates() -> String {
     .into_iter()
     .map(|kind| format!("'{}'", k(kind)))
     .collect();
+    // (And what a person did, where its event says so.)
+    let people: Vec<String> = [EventKind::PersonActed, EventKind::PeerMessage, EventKind::AgentStarted, EventKind::DrainRequested, EventKind::ApprovalResolved, EventKind::BoardUpdated]
+        .into_iter()
+        .map(|kind| format!("'{}'", k(kind)))
+        .collect();
     format!(
-        "SELECT seq, tree_id, handle, kind, payload_json, ts FROM events WHERE seq BETWEEN ?1 AND ?2 AND (kind IN ({}) OR (kind = '{}' AND payload_json LIKE '%quota_exhausted%') OR (kind = '{}' AND payload_json LIKE '%failed%')) ORDER BY seq",
+        "SELECT seq, tree_id, handle, kind, payload_json, ts FROM events WHERE seq BETWEEN ?1 AND ?2 AND (kind IN ({}) OR (kind = '{}' AND payload_json LIKE '%quota_exhausted%') OR (kind = '{}' AND payload_json LIKE '%failed%') OR (kind IN ({}) AND payload_json LIKE '%\"by_person\"%')) ORDER BY seq",
         plain.join(", "),
         k(EventKind::StateChanged),
-        k(EventKind::JobFinished)
+        k(EventKind::JobFinished),
+        people.join(", ")
     )
 }
 
@@ -1948,9 +2009,22 @@ fn fill_runs_after(c: &Connection, end: i64) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// Who changed a Status Board entry: an agent's handle (or "system"), or a person's name,
+/// with how the host knew them.
+pub struct BoardBy<'a> {
+    pub name: &'a str,
+    pub person: Option<olo_armada_proto::KnownBy>,
+}
+
+impl BoardBy<'_> {
+    fn known_said(&self) -> Option<String> {
+        self.person.and_then(|k| serde_json::to_value(k).ok()).and_then(|v| v.as_str().map(str::to_owned))
+    }
+}
+
 /// What a list reaches back through, newest first, as SQL (a pin's changes and a turn's end
-/// apart: a pin's run is read by pin, a turn's end by agent).
-pub const LISTED: &str = "('file', 'pin', 'wants', 'agent', 'job')";
+/// apart: a pin's run is read by pin, a turn's end by agent; a person's doings, ARMADA-HOST-7).
+pub const LISTED: &str = "('file', 'pin', 'wants', 'agent', 'job', 'people')";
 
 /// An event as a tree's Activity first reads it, before its words: where and whose it is,
 /// what it is to Activity and about, and the asking person's marks on it.

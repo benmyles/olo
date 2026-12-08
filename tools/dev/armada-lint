@@ -15,8 +15,10 @@
 # (tools/dev/armada-people), so the lint sees who is here as a person does: one on the
 # lead, typing in its terminal, and on the board too; six on b-api (one through the real
 # SSH bridge); three on b-web; one typing in b-copy's message bar. They go with the
-# daemon. ARMADA_PEOPLE puts others instead (armada-people's WHOs: "sam@b-api:bar
-# jo~@b-api kim#board"); empty, nobody.
+# daemon. Three of them have done something (Activity's People): jo turned Auto Approve
+# on for rev-sec, kim put a card under Next, sam gave b-api a reminder. ARMADA_PEOPLE
+# puts others instead (armada-people's WHOs: "sam@b-api:bar jo~@b-api kim#board");
+# empty, nobody.
 #
 # The daemon keeps its state under $HOME/.armada-lint (the lint's made-up home, or any
 # scratch home: never the person's own daemon, whose socket is elsewhere); its agents are
@@ -266,6 +268,12 @@ if [ -n "$people" ]; then
   # (Split into its WHOs, as given.)
   # shellcheck disable=SC2086
   ARMADA_BIN="$host" setsid "$(dirname "$0")/armada-people" website $people >"$state/people.log" 2>&1 </dev/null &
+  # (And what three of them did, for Activity's People and a card a person changed: jo
+  # through the SSH bridge, so known by a shared key; kim and sam on this computer.)
+  does() { ARMADA_BIN="$host" "$(dirname "$0")/armada-people" does "$@" >>"$state/people.log" 2>&1 || echo "armada-lint: failed: armada-people does $1 $2" >&2; }
+  does 'jo~' agent_set_assist '{"tree_id":"website","handle":"rev-sec","auto_approve":true}'
+  does kim board_add '{"tree_id":"website","section":"next","text":"Tax lines on invoices","owner":"b-api"}'
+  does sam reminder_add '{"tree_id":"website","handle":"b-api","text":"Run the refund tests before each push"}'
 fi
 oa pin set website standup --title "Standup: b-api" --owner b-api \
   --view '{"type":"column","children":[{"type":"row","children":[{"type":"stat","label":"Done","value":"{{done}}"},{"type":"stat","label":"In progress","value":"{{doing}}"},{"type":"stat","label":"Blocked","value":"{{blocked}}"}]},{"type":"progress","label":"Billing endpoints","value":"{{done}}","max":"{{total}}"},{"type":"heading","text":"Today"},{"type":"list","items":"{{today}}"},{"type":"divider"},{"type":"field","id":"note","label":"Note for b-api","placeholder":"Anything it should know…"},{"type":"row","align":"end","children":[{"type":"checkbox","id":"urgent","label":"Urgent"},{"type":"button","label":"Ask for an Update","action":"update"},{"type":"button","label":"Send Note","action":"note","default":true}]}]}' \

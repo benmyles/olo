@@ -5842,6 +5842,9 @@ Wie laut dieses Mikrofon ist, wird gemessen, während Sie telefonieren, oder mit
 How many are due today, and the first of them, the overdue first, each in its list's colour.
 Wie viele heute fällig sind, und die ersten davon, Überfällige zuerst, jede in der Farbe ihrer Liste.
 
+How the host knew them isn’t kept with this
+Wie der Host sie erkannte, ist hierzu nicht gespeichert
+
 How warm will it get today?
 Wie warm wird es heute?
 
@@ -10004,6 +10007,9 @@ Pausiert
 
 Paused: {}
 Pausiert: {}
+
+People
+Personen
 
 Performance
 Leistung
@@ -16198,6 +16204,9 @@ und {} weitere
 
 answered
 beantwortet
+
+answered by {}
+beantwortet von {}
 
 app_server's main thread: nice {}{}, {}
 Hauptthread von app_server: Nice {}{}, {}

@@ -650,11 +650,43 @@ impl ArmadaApp {
                     style::label_fit(g, left, next, style::Align::Left, second, style::PLAIN_SIZE, font.clone(), cell.text_color, width);
                     next += px(16.0);
                 }
-                let under = match &entry.owner {
-                    Some(owner) => format!("{owner} · {}", said_when(entry.updated_at)),
-                    None => said_when(entry.updated_at),
-                };
-                style::label_fit(g, left, next - px(1.0), style::Align::Left, under.clone(), style::SMALL_SIZE, font, quiet, width);
+                // (Whose it is, then who changed it last where a person did, by their mark and
+                // name, and since when: "b-api · ⓢ Sam · 14:02". The mark's tip says how the
+                // host knew them. Short of room, the time goes first, then the mark (the name
+                // said in words): whole parts, never a name cut while the time is shown. Read
+                // whole, however narrow.)
+                let when = said_when(entry.updated_at);
+                let y = next - px(1.0);
+                let someone = entry.updated_by_person.filter(|p| *p).map(|_| this.people.named(&entry.updated_by, entry.updated_by_known));
+                let said = |t: &str| f32::from(style::text_width(t.to_owned(), style::SMALL_SIZE, font.clone()));
+                let parts = |parts: &[&str]| parts.iter().filter(|p| !p.is_empty()).copied().collect::<Vec<&str>>().join(" · ");
+                let owner = entry.owner.as_deref().unwrap_or_default();
+                let name = someone.as_ref().map(|s| s.name.to_string()).unwrap_or_default();
+                let under = parts(&[owner, &name, &when]);
+                let mark = olo_kit::person::MARK_ROW;
+                let whose = (!owner.is_empty()).then(|| format!("{owner} ·"));
+                let beside = someone.as_ref().and_then(|_| {
+                    let room = f32::from(width) - whose.as_deref().map_or(0.0, |w| said(w) + m::TIGHT) - mark - m::TIGHT;
+                    let full = parts(&[&name, &when]);
+                    if said(&full) <= room { Some(full) } else { (said(&name) <= room).then(|| name.clone()) }
+                });
+                match (&someone, beside) {
+                    (Some(someone), Some(beside)) => {
+                        let mut x = left;
+                        if let Some(whose) = whose {
+                            x = style::label(g, x, y, style::Align::Left, whose, style::SMALL_SIZE, font.clone(), quiet).right() + px(m::TIGHT);
+                        }
+                        let ground = if cell.selected { p.list_selected_background } else { p.document_background };
+                        olo_kit::person::mark(g, point(x + px(mark / 2.0), y), mark, someone, ground);
+                        let at = x + px(mark + m::TIGHT);
+                        style::label_fit(g, at, y, style::Align::Left, beside, style::SMALL_SIZE, font, quiet, (left + width - at).max(px(0.0)));
+                    }
+                    _ => {
+                        let short = parts(&[owner, &name]);
+                        let line = if someone.is_none() || said(&under) <= f32::from(width) { under.clone() } else { short };
+                        style::label_fit(g, left, y, style::Align::Left, line, style::SMALL_SIZE, font, quiet, width);
+                    }
+                }
                 if cell.row + 1 < rows.len() && !cell.selected {
                     let hair = style::c(olo_theme::mix(p.document_text, p.document_background, 0.88));
                     style::hline(g, cell.bounds.left() + px(m::CELL_INSET), cell.bounds.right() - px(m::CELL_INSET), cell.bounds.bottom() - px(1.0), hair);

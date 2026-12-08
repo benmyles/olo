@@ -5842,6 +5842,9 @@ Il livello del microfono si misura durante una chiamata o scegliendo Prova.
 How many are due today, and the first of them, the overdue first, each in its list's colour.
 Quante sono in scadenza oggi e le prime di esse, prima quelle scadute, ciascuna nel colore del suo elenco.
 
+How the host knew them isn’t kept with this
+Come l’host li ha riconosciuti non è conservato qui
+
 How warm will it get today?
 Quanto farà caldo oggi?
 
@@ -10004,6 +10007,9 @@ In pausa
 
 Paused: {}
 In pausa: {}
+
+People
+Persone
 
 Performance
 Prestazioni
@@ -16198,6 +16204,9 @@ e altri {}
 
 answered
 risposto
+
+answered by {}
+risposto da {}
 
 app_server's main thread: nice {}{}, {}
 thread principale di app_server: nice {}{}, {}

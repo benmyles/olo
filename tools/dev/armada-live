@@ -4721,6 +4721,31 @@ class PresenceChannel:
             self.sock.close()
 
 
+def bridge_rpc(run, person, requests):
+    """`requests` (method, params) made by `person` through the real SSH bridge (`olo-armadad
+    stdio-bridge --mode rpc`, run as SSH runs it, without SSH; no key, so known by a shared
+    key), one after another; their replies."""
+    cmd = [str(run.bin / "olo-armadad"), "stdio-bridge", "--mode", "rpc", "--sock", str(run.sock), "--user", person, "--email", f"{person}@live.invalid", "--name", person.title()]
+    proc = subprocess.Popen(cmd, env=run.env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    replies = []
+    try:
+        for n, (method, params) in enumerate(requests, 1):
+            proc.stdin.write(json.dumps({"id": n, "caller": {}, "request": {"method": method, "params": params}, "wire": 3}) + "\n")
+            proc.stdin.flush()
+            reply = json.loads(proc.stdout.readline() or "{}")
+            if not reply.get("ok"):
+                raise Failed(f"{person}'s {method} through the bridge: {reply.get('error')}")
+            replies.append(reply)
+    finally:
+        proc.stdin.close()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=10)
+    return replies
+
+
 @case("codex")
 def people_here(c):
     """Two people connected as their apps connect: ben on the people's socket, sam through
@@ -4729,11 +4754,14 @@ def people_here(c):
     typing in its bar; a person's `oa who` gives all of it, and the agent's own (on its own
     socket) who and what of its tree and nothing of how they came or are known; sam's bridge
     ended, ben is told sam is gone at once. An older app's push stream is told it too (the
-    agent of each person's latest move, `focused_agent`), and is no one. (No model: the agent
-    is Codex on the mock, which has it run `oa who` in its own shell, as an agent asks.)"""
+    agent of each person's latest move, `focused_agent`), and is no one. Then sam, through
+    the bridge, sends the agent a message and stops it: the account's Activity lists both
+    as sam's, known by a shared key, counted for no one (ARMADA-HOST-7 part 2). (No model:
+    the agent is Codex on the mock, which has it run `oa who` in its own shell, as an agent
+    asks.)"""
     folder = c.folder("own")
     (folder / "who.sh").write_text(f'"{c.run.bin / "oa"}" who {TREE} --json > who.part 2>&1; mv who.part who.txt\n')
-    h = c.start("own", script={"turns": [{"run": "sh who.sh", "reason": "Ask who is here", "then": "Asked."}]})
+    h = c.start("own", script={"turns": [{"run": "sh who.sh", "reason": "Ask who is here", "then": "Asked."}, {"say": "ok"}]})
     ben = PresenceChannel(c.run, "ben")
     older = PresenceChannel(c.run, "an older app", older=True)
     sam = None
@@ -4788,6 +4816,30 @@ def people_here(c):
         if not agents or agents.get("showing") != showing:
             raise Failed(f"the agent's `oa who` said of sam: {agents}")
 
+        # (What sam does is the account's to see, as sam's: by how the host knew them, and
+        # counted for no one.)
+        before = c.run.oa_json("activity", TREE)
+        bridge_rpc(c.run, "sam", [
+            ("send", {"selector": {"tree_id": TREE, "handles": [h]}, "text": "Reply with only: ok", "envelope": {"envelope": "human", "user": {"handle": "mallory", "email": "", "auth_level": {"kind": "local_peer", "uid": 0}}}}),
+            ("agent_stop", {"tree_id": TREE, "handle": h}),
+        ])
+        end = time.time() + 10
+        while True:
+            page = c.run.oa_json("activity", TREE, "--kind", "people")
+            sams = [i for i in page.get("items") or [] if i.get("person") == "sam"]
+            if len(sams) >= 2 or time.time() > end:
+                break
+            time.sleep(0.5)
+        (c.dir / "people.json").write_text(json.dumps(page, indent=1))
+        lines = [i.get("line", "") for i in sams]
+        if not any(line.startswith(f"sam told {h}") for line in lines) or f"sam stopped {h}" not in lines:
+            raise Failed(f"the account's Activity didn't list sam's message and stop as sam's: {lines} ({c.dir / 'people.json'})")
+        if any(i.get("known_by") != "shared_key" or i.get("by") for i in sams) or any("mallory" in json.dumps(i) for i in page.get("items") or []):
+            raise Failed(f"sam's items said otherwise of who: {json.dumps(sams)[:600]}")
+        after = c.run.oa_json("activity", TREE)
+        if after.get("unseen") != before.get("unseen"):
+            raise Failed(f"sam's items were counted: unseen {before.get('unseen')} before, {after.get('unseen')} after")
+
         began = time.time()
         sam.end()
         ben.until(lambda people: all(p["handle"] != "sam" for p in people) or None, 5, "sam gone")
@@ -4797,7 +4849,7 @@ def people_here(c):
             sam.end()
         ben.end()
         older.end()
-    return f"each told the other on {h}, an older app's stream too; sam by SSH as sam (the app's “mallory” not taken), typing in its bar; {'approved through the daemon, ' if what == 'asked' else ''}the agent's own `oa who` read who and what, nothing of how; sam gone in {gone:.2f} s"
+    return f"each told the other on {h}, an older app's stream too; sam by SSH as sam (the app's “mallory” not taken), typing in its bar; {'approved through the daemon, ' if what == 'asked' else ''}the agent's own `oa who` read who and what, nothing of how; sam's message and stop in the account's Activity as sam's, by a shared key, counted for no one; sam gone in {gone:.2f} s"
 
 
 # --- the command ------------------------------------------------------------------------

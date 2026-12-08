@@ -53,11 +53,11 @@ pub struct JobRunner {
     db: Arc<Db>,
     state_dir: PathBuf,
     coord: Arc<(StdMutex<CoordState>, Condvar)>,
-    push_tx: Arc<olo_sync::Mutex<Vec<SyncSender<ServerPush>>>>,
+    push_tx: crate::engine::PushSubs,
 }
 
 impl JobRunner {
-    pub fn new(db: Arc<Db>, state_dir: PathBuf, push_tx: Arc<olo_sync::Mutex<Vec<SyncSender<ServerPush>>>>) -> Self {
+    pub fn new(db: Arc<Db>, state_dir: PathBuf, push_tx: crate::engine::PushSubs) -> Self {
         let mut state = CoordState::default();
         // (`build`, sized by the computer till anyone sets it: `oa slot set build N`.)
         state.slots.insert("build".into(), (build_places_here(), Vec::new(), VecDeque::new()));
@@ -633,7 +633,7 @@ fn free_askers_gone(st: &mut CoordState, db: &Db) -> bool {
     !gone.is_empty()
 }
 
-fn mark_cancelled(coord: &(StdMutex<CoordState>, Condvar), db: &Db, push_tx: &olo_sync::Mutex<Vec<SyncSender<ServerPush>>>, job: &mut JobRecord) {
+fn mark_cancelled(coord: &(StdMutex<CoordState>, Condvar), db: &Db, push_tx: &olo_sync::Mutex<Vec<(u64, SyncSender<ServerPush>)>>, job: &mut JobRecord) {
     job.status = JobStatus::Cancelled;
     job.finished_at = Some(now_ms());
     let _ = db.save_job(job);
@@ -642,11 +642,11 @@ fn mark_cancelled(coord: &(StdMutex<CoordState>, Condvar), db: &Db, push_tx: &ol
     coord.1.notify_all();
 }
 
-fn emit_event(db: &Db, push_tx: &olo_sync::Mutex<Vec<SyncSender<ServerPush>>>, tree_id: &str, handle: Option<&str>, kind: EventKind, summary: String, payload: serde_json::Value) {
+fn emit_event(db: &Db, push_tx: &olo_sync::Mutex<Vec<(u64, SyncSender<ServerPush>)>>, tree_id: &str, handle: Option<&str>, kind: EventKind, summary: String, payload: serde_json::Value) {
     if let Ok(ev) = db.append_event(tree_id, None, handle, kind, summary, payload, None)
         && let Ok(mut subs) = push_tx.lock()
     {
-        subs.retain(|tx| tx.try_send(ServerPush::Event(ev.clone())).is_ok());
+        subs.retain(|(_, tx)| tx.try_send(ServerPush::Event(ev.clone())).is_ok());
     }
 }
 

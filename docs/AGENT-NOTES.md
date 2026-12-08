@@ -504,6 +504,17 @@ Each note: what to do, then why (what happened), then how to apply it.
   a scrolled drawing's nodes outside the view are there too, with a
   `y` above or below it (the scroll view's band). Filter by the
   window's height before saying what's on screen.
+- **A band row's clip comes out the wrong way up** (2026-12-08): a
+  node of a row wholly past a scroll view's edge has its clip cut by
+  the view's, and `Bounds::intersect` doesn't clamp, so its top is
+  below its bottom, at that edge. The layout review counted the People
+  marks of such rows as overflows (26 in Armada's tiled lint) till it
+  took such a clip as scrolled out (`layout_review::scrolled`).
+- **A lint's pictures of Armada can show "Daemon update ready"**
+  (2026-12-08): the app compares the carried `olo-armadad` with the
+  running one, and a carried daemon older than the tree's build moves
+  the sidebar, which the tiled lint found as ten errors that weren't
+  the item's. Build the app and the daemon in the tree before a lint.
 
 ### "Still on the screen" is not "not done": press once, then wait
 
@@ -726,6 +737,14 @@ Learned making shortcuts of two parts (2026-11-20):
 - **`olo-preferences PANEL --tab NAME`** opens any panel on that tab
   (it did only for Network, Power, Performance and Security until
   2026-11-20; elsewhere the tab was silently ignored).
+- **A choice in a pop-up menu: click it, by the menu's own tree.**
+  (2026-12-08, Armada's Activity filter.) Keys in an open menu chose a
+  neighbour one time in three (Archived, Pins, Wants You for People).
+  The open menu is a surface of its own in the menus socket's
+  `{"tree":true}` (titled for its field, `activity-filter`), with each
+  item's place; it opens with the current item over the field, so the
+  item wanted is at the field's centre plus its offset from the current
+  one, in points (`tsession click` takes points).
 
 ### A program with no network, without root
 
@@ -841,6 +860,22 @@ ended by app_server, waited on for good). What helped:
 - Any wait on a Wayland object's events must also end on that object's
   own `stopped` (or `failed`, `closed`): the capture's waits for a
   session's constraints do (`on`, `fit`, `anew`, `follow_cursor`).
+
+### A socket's peer gone isn't found by a write while a fork holds a copy (2026-12-08)
+
+Two of Armada's presence tests (ARMADA-HOST-7) hung for good one run in
+a few, under load: a push stream's thread waited for a push, its peer's
+socket dropped by the test and a push made after. It found its peer gone
+only when a push's write failed, and an agent's terminal is started with
+a whole `fork()` from whichever test thread starts it: until its `exec`
+the child holds a copy of every descriptor of the test process (close on
+exec closes them only then), so the write went into that copy and
+succeeded, the child's exec closed it, and no push came after. By the
+time gdb looked (400 s) there was no child and no peer, which hid it.
+Wait for the hang-up instead: `poll` asking for no events is told
+`POLLHUP` when the last copy of the peer closes, and not when it only
+shuts its writing (`ArmadaEngine::serve_push_stream`). A test holding a
+copy of the socket (`try_clone`) across a push stands for the child.
 
 ### A test that blocks a runtime thread can hang the suite for good (2026-12-01)
 

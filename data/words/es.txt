@@ -5842,6 +5842,9 @@ Lo alto que suena este micrófono se mide mientras hablas en una llamada, o con 
 How many are due today, and the first of them, the overdue first, each in its list's colour.
 Cuántas vencen hoy y las primeras de ellas, las vencidas primero, cada una con el color de su lista.
 
+How the host knew them isn’t kept with this
+No se guarda cómo los reconoció el host
+
 How warm will it get today?
 ¿Cuánto calor hará hoy?
 
@@ -10004,6 +10007,9 @@ En pausa
 
 Paused: {}
 En pausa: {}
+
+People
+Personas
 
 Performance
 Rendimiento
@@ -16198,6 +16204,9 @@ y {} más
 
 answered
 respondido
+
+answered by {}
+respondida por {}
 
 app_server's main thread: nice {}{}, {}
 hilo principal de app_server: nice {}{}, {}

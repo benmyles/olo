@@ -526,6 +526,23 @@ impl ArmadaEngine {
                     person.ways_in.clear();
                 }
             }
+            // (Who did what in its Activity, to an agent: who, as who is here is; how the host
+            // knew them is a person's to read, in the list and in the events alike.)
+            ResponseData::Activity(page) => {
+                for item in page.items.iter_mut().chain(page.news.iter_mut()) {
+                    item.known_by = None;
+                    if let Some(answered) = item.answered_by.as_mut() {
+                        answered.known_by = None;
+                    }
+                }
+            }
+            ResponseData::Events { events, .. } => {
+                for event in events {
+                    if let Some(map) = event.payload.as_object_mut() {
+                        map.remove("by_known");
+                    }
+                }
+            }
             _ => {}
         }
     }
