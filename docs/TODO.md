@@ -13,6 +13,114 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **18:50 to 18:59 UTC, 2026-12-08 (newer than the entry below it where
+  they differ).**
+  - **`live-pool` is on `main` (`2851ed90d`, 18:56): the live tests'
+    Claude Code goes through the Token Pool, as the account's own does**
+    (Ben, 18:30: "just have the live test go through the same
+    proxy/settings as the user claude code (ie token pool)"). The first
+    builder's `READY live-pool fe8c74f3c` at 18:50, one commit,
+    `tools/dev/armada-live` and two notes; read whole by the lead. What
+    it does: the three keys the pool's switch writes into the `env` of
+    `~/.claude/settings.json` (`HTTPS_PROXY` on the loopback,
+    `NODE_EXTRA_CA_CERTS`, `NO_PROXY`), read and never written, and
+    taken only in the shape the switch writes them (a proxy with a name
+    or a password in it, or off the loopback, is neither given nor
+    said), go into each Claude Code case's manifest `env`; `--setting-
+    sources project,local` stays; the run's first line says which way it
+    goes; the trace has `connect` too, a Claude Code case says its
+    connections to the proxy and fails with none, and a Codex or
+    Antigravity connection to any of the pool's ports fails as before;
+    the proxy not listening or the certificate missing is "could not
+    run". **Out of quota is "could not run" and nothing is typed or
+    pressed at its menu**: the tool reads the agent's screen before `oa
+    send`, `answer`, `approve`, `key`, a reminder and `pty_input`, and
+    every wait ends at once there. The lead's run of it on `main`:
+    `self-test` 17 of 17; `turn-end` PASS through the pool (run
+    `1208-185503`: 7 connections to `127.0.0.1:17894` by 2 processes);
+    the run's records looked through for a credential: none (one path's
+    name in the trace). `MAIN` to all ten at 18:57: **the 18:24 hold on
+    Claude Code's live cases is lifted for a tree that holds
+    `2851ed90d`**; each bundle's own cases once, no loops; the limit
+    menu stays Ben's alone.
+  - **Found by `live-pool`, and now an item (`scratch-pool`, builder-6):
+    every daemon run as this account finds the account's real Token
+    Pool.** `crates/armada-core/src/pool.rs` takes the pool's control
+    socket from HOME (`~/.local/state/olo/pool-host.sock`), whatever the
+    daemon's own state folder: each scratch daemon and each test's
+    engine that starts a Claude Code or Codex agent asks the real pool
+    for its `view` (read only), and a person's request on a scratch
+    daemon's socket (`oa pool enable`, `disable`, `rm`; `oa provider …
+    pool`) would change the real pool. Nothing has. Wanted: a daemon
+    speaks to a pool only where it is the account's own daemon or is
+    told which. The tool's header now says what is (it asks, read only)
+    until that lands.
+  - **Found by the stop of 18:17, and now an item (`limit-menu`,
+    builder-6, first): the daemon reads Claude Code's limit menu as an
+    ordinary question.** 2.1.339 says "You've hit your weekly limit ·
+    resets …", runs `/rate-limit-options` and asks "What do you want to
+    do?" with "3. Switch to usage credits" (the person's money).
+    `classify_screen` knows "you've hit your usage limit", "usage limit
+    reached" and "you've hit your limit", not this line, and the menu is
+    taken for a question first: the agent's state is `waiting_question`,
+    shown to its lead with its choices, and `oa answer` would press one.
+    To be: `QuotaExhausted`, the menu a person's dialog as Codex's rate-
+    limit switch is, every road that types refused or held for every
+    agent, a message for it kept till it runs again.
+  - **ARMADA-HOST-18 is on `main` (`fc8ce5c4f`, 18:58), `184f800d1`
+    picked onto `live-pool`.** R2 at 18:50 mended the one must (a slot's
+    name told in every tree has a form: 1 to 64 letters, digits, `-`,
+    `_`, `.`, checked by the daemon and by `oa`) and the two small ones;
+    its interdiff read whole. The lead's run: 207 passed and 1 failed
+    that is main's own (below), the three new tests by name, `self-test`
+    17 of 17, `slot-set-by-agent` PASS with Codex (mock), Antigravity
+    and Claude Code (through the pool, approved through the daemon; run
+    `1208-185728`). Not asked of Claude Code's auto mode what it says to
+    `oa slot set`: this fleet's own agents will show it. builder-6's
+    order now: `limit-menu`, `READY words-gather`, `scratch-pool`,
+    ARMADA-HOST-13.
+  - **ARMADA-HOST-2 B: the update test passed from all four releases**
+    (v2026.12.05.5, v2026.12.07, v2026.12.08, v2026.12.08.2, on a
+    machine, the one-time read of old events included: 213 s, 119 s, 77
+    s and 55 s a run). Picked onto `fc8ce5c4f` its first commit
+    conflicts in `docs/journal/README.md` and
+    `docs/journal/entries.json` alone (HOST-18's journal entry beside
+    its own): builder-3 rebases, runs Claude Code's five file cases
+    through the pool, answers `REBASED`; the lead compares, runs the
+    five and lands.
+  - **GitHub `main` is `4a63efaed`** (pushed 18:55 after its checks).
+    Local `main` is `fc8ce5c4f` and this entry's commit; the next push
+    goes now.
+  - **The build tool's crash has its cause** (`Fatal glibc error:
+    pthread_mutex_lock.c:426 (__pthread_mutex_lock_full): assertion
+    failed: e != ESRCH || !robust`, twice in the lead's runs today,
+    18:42 and 18:52, each time under two agents' builds at once). jato
+    keeps its store in libmdbx, whose lock file
+    (`~/.cache/jato/index-v3.mdbx-lck`, one for every agent) holds
+    robust mutexes with priority inheritance
+    (`third_party/libmdbx/mdbx.c`, 25114: `PTHREAD_PRIO_INHERIT` unless
+    `MDBX_SAFE4QEMU`). Each agent of this fleet runs in a PID namespace
+    of its own (the lead's shell sees 37 processes): a locker that waits
+    asks the kernel to lend its priority to an owner whose number names
+    nobody in its own namespace, the kernel answers ESRCH, and glibc
+    ends the process. **To mend in jato** (its `build.rs` defines three
+    `MDBX_` settings today): build libmdbx without priority inheritance,
+    with a test of two lockers in two PID namespaces; a jato put on this
+    host is Ben's to say. Till then a build that dies so is run again
+    (the lead's run scripts do; all ten told).
+  - For the running list (ARMADA-HOST-6): 48, `engine::tests::a_conversa
+    tion_recorded_under_another_folder_is_never_resumed` reads the
+    stand-in's `argv.log` while it is written (`["--permission-mode"]`
+    alone at engine.rs:8413 under a load of 60: its wait ends at the
+    first line, not a whole file); 49, `armada-live`'s cost line for a
+    case that ends while its turn runs says "in 0 + cache 0, out 0
+    tokens" (the record has no answer's figures yet): say "its turn
+    still ran" or wait for them.
+  - builder-7 (ARMADA-HOST-10 stage 1) says what its READY still owes:
+    the 90 Tracker tests by name before and after, Rex's file tests,
+    release sizes, a clippy of main, pictures compared pixel for pixel
+    over a made-up home, Tracker's CPU at rest.
+
 - **18:36 to 18:50 UTC, 2026-12-08 (newer than the entry below it where
   they differ).**
   - **ARMADA-HOST-2 B is `a4f48c876`: four commits on `504d9b0b2`**
