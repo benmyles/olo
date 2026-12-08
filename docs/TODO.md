@@ -4523,6 +4523,22 @@ something nobody here has is in "Blocked", with what it waits for.
     behind the release: `test-changed`, the build, every `host_setup`
     live test in a Fedora 44 machine, then the update from each
     release.
+    **The lead's run of `a97bddc52`, 12:25 to 12:28 UTC
+    (`test-changed`, 14 packages): 883 passed, 46 failed, 44 of them
+    this session's known ones. Two are the rebase's:** main's Vault
+    tests `an_older_app_adds_nothing_to_the_vault…` and
+    `every_agent_of_a_project_uses_its_vault…` speak on an agent's own
+    sockets from the test's process, which B refuses, rightly (a
+    run's sockets answer that run's processes alone: `not_yours`).
+    The range-diff read the same; the lines never met, the meaning
+    did. Back to builder-4 at 12:30
+    (`items/FIX-builder-4-15B-rebase-two-vault-tests.md`): the rule
+    stays, the tests speak as a process of the agent's run, every
+    other such test on main found by looking, and whether any code on
+    main speaks on an agent's socket from the daemon's or the app's
+    own process. The machine tests (all 11 of `host_setup`, then the
+    update from `v2026.12.05.5`, `v2026.12.07` and `v2026.12.08`)
+    began 12:28.
   **What builder-4 saw for C, with the harnesses as installed
   (`/var/tmp/olo-builder-4/h15/c-seen.md`, read by the lead).**
   Antigravity 1.5.26, a real run: the rules in an `AGENTS.md` of a
@@ -5661,6 +5677,25 @@ something nobody here has is in "Blocked", with what it waits for.
     builder-3's account, with the screens and times:
     `/var/tmp/olo-builder-3/h17/codex-first-return.md` (the same
     build's `oa send` 0.86 s after a start got through, one run).
+    **The lead's own run of `1b13c41ec`, 12:25 to 12:28 UTC:** its
+    tests 94 passed, none failed; `own-conversation` live, PASS for
+    Codex on the mock and for the real Antigravity, each pair started
+    together in one folder (run `1208-122725`); the suite's self-test
+    3 of 3; the daemon alone wrote nothing in a read-only HOME. The
+    fix stands; it lands after ARMADA-HOST-1 D.
+  - [ ] **Antigravity renewing its own sign-in fails the live suite's
+    home check** (the lead's run `1208-122725`: `else: 1`,
+    `.gemini/antigravity-cli/antigravity-oauth-token`, opened
+    `O_WRONLY|O_CREAT|O_TRUNC` by the case's two Antigravity
+    processes in the same moment, nothing of ours; about hourly, so
+    a run meets it now and then). Back to builder-3 at 12:29
+    (`items/PASSED-ARMADA-HOST-17-and-FIX-suite-token.md`): it passes,
+    named, only where the trace shows every writer was a harness's
+    own process in the run's cases' folders, never by its path alone;
+    the same rule for Claude Code's `.credentials.json` (by path alone
+    today); a fourth self-test trace; a line in AGENT-NOTES on two
+    Antigravity processes rewriting the one token file together, with
+    no temporary file.
   - [ ] **A turn shorter than the daemon's look is never seen** (seen
     by builder-3, 2026-12-08, on the mock, which answers within a
     second): for a harness read from its screen (Codex, Antigravity),
