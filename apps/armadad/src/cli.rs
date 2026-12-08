@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use olo_armada_proto::{
-    AgentManifest, AgyLoginState, AuthLevel, BoardSection, CallerContext, CliKind, DEFAULT_HOST_USER, ENV_AGENT, ENV_SESSION, ENV_TREE, Effort, MessageEnvelope, Request, ResponseData, RpcEnvelope, RpcReply,
+    AgentManifest, AgentState, AgyLoginState, AuthLevel, BoardSection, CallerContext, CliKind, DEFAULT_HOST_USER, ENV_AGENT, ENV_SESSION, ENV_TREE, Effort, MessageEnvelope, Request, ResponseData, RpcEnvelope, RpcReply,
     TargetSelector, TreeManifest, UserIdentity, VaultFieldPayload, WaitState, new_id, now_ms,
 };
 use olo_armada_proto::activity::{ActivityKind, ActivityState};
@@ -486,6 +486,13 @@ fn show_agent(reply: RpcReply, tree: &str, handle: &str, json_out: bool) -> i32 
         }
     };
     println!("{}/{}  {}  {}", a.tree_id, a.handle, a.cli.as_str(), a.state.short_label());
+    // (Out of quota: till when, as its harness says it, and whose its menu is.)
+    if let AgentState::QuotaExhausted { detail, .. } = &a.state {
+        let till = a.state.resets_said().map(|w| format!(" till {w}")).unwrap_or_default();
+        let menu = if a.state.limit_menu_stands() { ": its menu is yours to answer, in its terminal (an agent may stop it, never answer it)" } else { "" };
+        println!("  out of quota{till}{menu}");
+        println!("    {}", detail.lines().next().unwrap_or_default());
+    }
     println!("  folder:  {}", a.cwd);
     if let Some(m) = a.model.as_deref().filter(|m| !m.is_empty()) {
         println!("  model:   {m}{}", a.effort.map(|e| format!(" ({} effort)", e.as_str())).unwrap_or_default());

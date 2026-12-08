@@ -341,6 +341,9 @@ enum PersonsDialog {
     CodexCommandCenter,
     /// Codex's offer at the account's rate limits to switch the conversation's model.
     CodexRateLimitSwitch,
+    /// Claude Code's menu at its account's usage limit, one of whose choices spends the
+    /// account's usage credits.
+    ClaudeLimitMenu,
 }
 
 impl PersonsDialog {
@@ -365,6 +368,9 @@ impl PersonsDialog {
                 return Some(PersonsDialog::CodexCommandCenter);
             }
         }
+        if cli == CliKind::Claude && olo_agent_screen::claude_limit_menu(screen).is_some() {
+            return Some(PersonsDialog::ClaudeLimitMenu);
+        }
         (cli == CliKind::Claude && olo_agent_screen::parse_full_permissions_warning(screen).is_some()).then_some(PersonsDialog::FullPermissions)
     }
 
@@ -377,6 +383,7 @@ impl PersonsDialog {
             AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_HOOKS_REVIEW_DIALOG) => Some(PersonsDialog::CodexHooksReview),
             AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_COMMAND_CENTER_DIALOG) => Some(PersonsDialog::CodexCommandCenter),
             AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG) => Some(PersonsDialog::CodexRateLimitSwitch),
+            _ if state.limit_menu_stands() => Some(PersonsDialog::ClaudeLimitMenu),
             _ => None,
         }
     }
@@ -390,6 +397,7 @@ impl PersonsDialog {
             PersonsDialog::CodexHooksReview => "Codex's review of hooks new or changed".into(),
             PersonsDialog::CodexCommandCenter => "Codex's Command Center, whose list of tasks has the keyboard".into(),
             PersonsDialog::CodexRateLimitSwitch => "Codex's offer, at its account's usage limit, to switch the conversation's model".into(),
+            PersonsDialog::ClaudeLimitMenu => "Claude Code's menu at its account's usage limit, one of whose choices spends the account's usage credits".into(),
         }
     }
 }
@@ -944,6 +952,9 @@ impl ArmadaEngine {
             let mut box_first_seen: HashMap<(String, String), (String, Instant)> = HashMap::new();
             // (A standing box read blank since: see `BOX_KEPT_BLANK`.)
             let mut box_blank_since: HashMap<(String, String), Instant> = HashMap::new();
+            // (The words of a limit's line whose reset has passed, by agent, while it stands
+            // over its prompt: read idle still at the looks after. See below.)
+            let mut limit_passed: HashMap<(String, String), String> = HashMap::new();
 
             while let Some(eng) = weak.upgrade() {
                 eng.monitor_heartbeat_ms.store(now_ms(), Ordering::Relaxed);
@@ -1122,10 +1133,47 @@ impl ArmadaEngine {
                         // (Its harness's hour of a reset is read in this host's zone; one whose
                         // environment names another is given its words and no time: a wrong
                         // time is worse than none.)
+                        // (Claude Code names the zone of its reset: read in it, whatever the agent's.)
                         if let AgentState::QuotaExhausted { ref mut reset_at, .. } = next_state
+                            && stored.manifest.cli != CliKind::Claude
                             && stored.manifest.env.get("TZ").is_some_and(|tz| std::env::var("TZ").ok().as_deref() != Some(tz.as_str()))
                         {
                             *reset_at = None;
+                        }
+                        // (The same words keep the reset they were first read with: one said by
+                        // its hour alone, read again once passed, would be the next day's, and
+                        // the agent out of quota for good.)
+                        if let (AgentState::QuotaExhausted { reset_at, detail, .. }, AgentState::QuotaExhausted { reset_at: was, detail: said, .. }) = (&mut next_state, &stored.state)
+                            && detail == said
+                        {
+                            *reset_at = *was;
+                        }
+                        // (Its limit's line still over its prompt, its harness's dialog gone, once
+                        // its reset has passed by the engine's clock: at its prompt, idle; nothing
+                        // changes its screen till it is given something. The words so passed are
+                        // kept by agent, read idle at every look after (an hour alone read again
+                        // is the next day's); its first look after a restart reads them by the
+                        // reset its running out of quota was told with. Read fresh from work, the
+                        // words are a new limit's, whatever an old one said. A reset not read
+                        // stays out of quota.)
+                        if let AgentState::QuotaExhausted { dialog: None, reset_at, detail, .. } = &next_state {
+                            let passed = match limit_passed.get(&key) {
+                                Some(words) => words == detail,
+                                None => {
+                                    let at = if matches!(stored.state, AgentState::Idle | AgentState::Starting | AgentState::Unknown { .. }) {
+                                        eng.db.quota_told_reset(&key.0, &key.1, detail).ok().flatten().or(*reset_at)
+                                    } else {
+                                        *reset_at
+                                    };
+                                    at.is_some_and(|at| at <= eng.clock_ms())
+                                }
+                            };
+                            if passed {
+                                limit_passed.insert(key.clone(), detail.clone());
+                                next_state = AgentState::Idle;
+                            }
+                        } else if !matches!(next_state, AgentState::Idle) {
+                            limit_passed.remove(&key);
                         }
                         // (Its harness's own record of its turns, Codex's or Antigravity's, once its
                         // conversation is known: a turn under way is work, whatever its screen shows
@@ -1514,7 +1562,9 @@ impl ArmadaEngine {
                         // What is kept for it, where nothing else carries it: by the typed road
                         // (`deliver`), what it typed looked at again first. Never into a person's
                         // terminal (see `deliver_message`).
-                        if !persons_terminal(&stored) && matches!(next_state, AgentState::Idle | AgentState::Working) {
+                        // (Out of quota too: a person's message is given there, and the rest
+                        // once its reset passes: `type_kept`.)
+                        if !persons_terminal(&stored) && matches!(next_state, AgentState::Idle | AgentState::Working | AgentState::QuotaExhausted { .. }) {
                             // (The whole screen, as `bottom` is: rows counted from what was
                             // read left a blank last row out, and with it the field's rule at
                             // the top of a screen drawn from its top.)
@@ -1782,9 +1832,25 @@ impl ArmadaEngine {
                                     let silent = if asked.words_from == "hook_silent" { " (its hook said nothing of it: read from the screen)" } else { "" };
                                     format!("{} asks: {}{call}{silent}", stored.manifest.handle, hooks::one_line(&asked.summary, 200))
                                 }
+                                // (Out of quota, told once in its harness's words, bound as a
+                                // box's are; its menu gone, or come again, said so and no more.)
+                                AgentState::QuotaExhausted { detail, .. } => {
+                                    let menu = if next_state.limit_menu_stands() { "; its menu is a person’s to answer" } else { "" };
+                                    if matches!(stored.state, AgentState::QuotaExhausted { .. }) {
+                                        let till = next_state.resets_said().map(|w| format!(" till {w}")).unwrap_or_default();
+                                        format!("{} is still out of quota{till}{menu}", stored.manifest.handle)
+                                    } else {
+                                        format!("{} ran out of quota: {}{menu}", stored.manifest.handle, hooks::one_line(detail, 200))
+                                    }
+                                }
                                 _ => format!("{} -> {}", stored.manifest.handle, next_state.short_label()),
                             };
-                            let payload = serde_json::to_value(&next_state).unwrap_or_default();
+                            let told_before = matches!((&stored.state, &next_state), (AgentState::QuotaExhausted { .. }, AgentState::QuotaExhausted { .. }));
+                            let mut payload = serde_json::to_value(&next_state).unwrap_or_default();
+                            // (Out of quota still: no second item of its Activity.)
+                            if told_before {
+                                payload["still"] = true.into();
+                            }
                             // (Kept quiet, or not, before its state is saved: `oa watch` never
                             // reads the box before the watch's word on it.)
                             match &quiet {
@@ -1802,7 +1868,7 @@ impl ArmadaEngine {
                                     eng.box_opened_seq.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
                                 }
                             }
-                            if quiet.is_none() && next_state.needs_attention() {
+                            if quiet.is_none() && next_state.needs_attention() && !told_before {
                                 eng.notify_users(&stored.manifest.tree_id, Some(&stored.manifest.handle), &format!("{} needs attention", stored.manifest.handle), &summary, true);
                             }
                         } else if proc_snap.alive {
@@ -12158,6 +12224,173 @@ exec cat > "$PWD/keys""#;
             assert_eq!(std::fs::read_to_string(work.join("keys")).unwrap_or_default(), "", "{name}: answered");
         }
         let _ = eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "cx".into(), tree_subtree: false } });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Claude Code's menu at its account's usage limit, drawn by a stand-in as 2.1.339 drew
+    /// it (limit-menu): out of quota, told once, the menu a person's. Every road an agent
+    /// has to it, its lead's and another's, is refused or held and nothing typed: a key, an
+    /// answer, an approval; a message, a reminder, Keep It Going's nudge kept; Auto
+    /// Approve, on at 1 s, answers nothing. The menu gone, its line over its prompt: an
+    /// agent's message waits, a person's is given (the instruction it waits for). The menu
+    /// again, its reset passed: nothing typed, a person's message included; its prompt
+    /// drawn, all of it is, and it is idle, its line still over its prompt. Before any of
+    /// it, the same box under another command is an ordinary question an agent answers, and
+    /// the screen quoted by a turn a prompt a message is typed at. And Codex's line at its
+    /// usage limit keeps an agent's message the same way.
+    #[test]
+    fn claude_codes_limit_menu_is_a_persons_and_its_agent_waits() {
+        use olo_armada_proto::KeptBecause;
+        let (eng, dir) = test_engine();
+        let work = with_fake_claude(&eng, &dir, SHOWS, olo_armada_proto::AgentPolicy { auto_approve: true, auto_approve_after_secs: 1, ..Default::default() }, Vec::new());
+        let mut b2 = AgentManifest::minimal("site", "b-2", CliKind::Codex, work.to_string_lossy());
+        b2.parent_handle = Some("lead".into());
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: b2, start_now: false }).ok);
+        let started = ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() });
+        assert!(started.ok, "{:?}", started.error);
+        let state = || eng.db.get_agent("site", "b-1").unwrap().state;
+        let keys = || std::fs::read_to_string(work.join("keys")).unwrap_or_default();
+        // (What waits for it, its reminders kept for good left out.)
+        let kept = || eng.db.list_undelivered_inbox("site", "b-1").unwrap().into_iter().filter(|i| !i.pinned).map(|i| i.body).collect::<Vec<_>>();
+        // (Its messages, a hooked Claude Code's: its fixed line typed, its prompt hook hands
+        // them over.)
+        let lines_typed = || keys().matches(deliver::FIXED_LINE).count();
+        let given = || hook(&eng, serde_json::json!({ "hook_event_name": "UserPromptSubmit", "prompt": deliver::FIXED_LINE })).unwrap_or_default();
+        let (lead, other, sam) = (agent_caller(&eng, "site", "lead"), agent_caller(&eng, "site", "b-2"), person("sam"));
+        let send = |caller: &CallerContext, to: &str, text: &str| {
+            let envelope = match &caller.user {
+                Some(user) => MessageEnvelope::Human { user: user.clone(), place: None },
+                None => MessageEnvelope::Peer { sender_agent: "b-2".into(), sender_tree: "site".into(), msg_id: new_id(), reply_to: None, sender_session_id: String::new() },
+            };
+            match ask(&eng, caller, Request::Send { selector: TargetSelector { tree_id: "site".into(), handles: vec![to.into()], ..Default::default() }, text: text.into(), envelope, pin: false, place: None, files: Vec::new() }) {
+                RpcReply { ok: true, data: Some(ResponseData::Receipts(r)), .. } => (r[0].status.clone(), r[0].kept_because),
+                other => panic!("not sent: {other:?}"),
+            }
+        };
+        let told = || events_of(&eng, EventKind::StateChanged).into_iter().filter(|e| e.summary.starts_with("b-1 ran out of quota")).collect::<Vec<_>>();
+        let n = std::cell::Cell::new(0);
+        let draw = |text: &str| {
+            show(&work, n.get(), text);
+            n.set(n.get() + 1);
+        };
+        // (Its reset three days on by the engine's clock, in its own words.)
+        let utc = jiff::tz::TimeZone::UTC;
+        let day = jiff::Timestamp::from_millisecond(eng.clock_ms() + 3 * 86_400_000).unwrap().to_zoned(utc.clone()).date();
+        let month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][day.month() as usize - 1];
+        let resets = day.at(0, 0, 0, 0).to_zoned(utc).unwrap().timestamp().as_millisecond();
+        let fixture = std::fs::read_to_string(format!("{}/../agent-screen/tests/fixtures/claude-2.1.339-rate-limit-options.txt", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let menu = fixture.replace("Dec 14", &format!("{month} {}", day.day()));
+        let field = "\n────────────────────────────────────────\n❯ \n────────────────────────────────────────\n  ? for shortcuts\n";
+        let line = menu.lines().take(7).map(|l| format!("{l}\n")).collect::<String>() + field;
+
+        // Codex at its usage limit, its reset three hours on here (by the clock as it is: the
+        // test turns the engine's later): an agent's message waits.
+        eng.agy_auth.override_cli(CliKind::Codex, dir.join("fake-claude"));
+        let (cx_work, codex_home) = (dir.join("cx"), dir.join("codex-home"));
+        std::fs::create_dir_all(&cx_work).unwrap();
+        std::fs::create_dir_all(&codex_home).unwrap();
+        let mut cx = AgentManifest::minimal("site", "cx", CliKind::Codex, cx_work.to_string_lossy());
+        cx.parent_handle = Some("lead".into());
+        cx.policy = olo_armada_proto::AgentPolicy { allow_token_pool: false, ..Default::default() };
+        cx.env.insert("CODEX_HOME".into(), codex_home.to_string_lossy().into_owned());
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: cx, start_now: true }).ok);
+        let later = jiff::Timestamp::from_millisecond(eng.clock_ms() + 3 * 3_600_000).unwrap().to_zoned(jiff::tz::TimeZone::system());
+        let clock = format!("{}:{:02} {}", (later.hour() + 11) % 12 + 1, later.minute(), if later.hour() < 12 { "AM" } else { "PM" });
+        let limit = std::fs::read_to_string(format!("{}/../agent-screen/tests/fixtures/codex-0.174.0-usage-limit.txt", env!("CARGO_MANIFEST_DIR"))).unwrap().replace("2:23 PM", &clock);
+        show(&cx_work, 0, limit.trim_end_matches('\n'));
+        until("Codex out of quota", 30, &|| matches!(eng.db.get_agent("site", "cx").unwrap().state, AgentState::QuotaExhausted { dialog: None, .. }));
+        assert_eq!(send(&lead, "cx", "an agent's, Codex out of quota"), (DeliveryStatus::StoredInInbox, Some(KeptBecause::OutOfQuota)));
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(std::fs::read_to_string(cx_work.join("keys")).unwrap_or_default(), "", "typed for an agent while Codex is out of quota");
+        let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "cx".into(), tree_subtree: false });
+
+        // An ordinary question, the same box under another command: an agent's to answer.
+        draw("● Done.\n\n❯ /model\n\n────────────────────────────────────────\n  Select model\n\n  ❯ 1. Default (recommended)\n    2. Haiku 5.5\n\n  Enter to confirm · Esc to cancel\n");
+        until("an ordinary question", 30, &|| matches!(state(), AgentState::WaitingQuestion(q) if q.dialog.is_none()));
+        let AgentState::WaitingQuestion(q) = state() else { unreachable!() };
+        let answered = ask(&eng, &lead, Request::AnswerQuestion { tree_id: "site".into(), handle: "b-1".into(), question_id: q.question_id, answer: "2".into() });
+        assert!(answered.ok, "{:?}", answered.error);
+        until("its answer typed", 10, &|| keys().contains('2'));
+        // The screen quoted by a turn, its prompt under it: a prompt, typed at.
+        draw(&format!("● It showed:\n{}{field}", menu.lines().skip(4).map(|l| format!("  {l}\n")).collect::<String>()));
+        until("the quoted screen read as its prompt", 30, &|| state() == AgentState::Idle);
+        send(&other, "b-1", "first, at a quoted screen");
+        until("its line typed at the quoted screen", 15, &|| lines_typed() == 1);
+        assert!(given().contains("first, at a quoted screen"));
+        until("given at the quoted screen", 10, &|| kept().is_empty());
+
+        // Its menu: out of quota, told once; every agent's road refused or held.
+        draw(&menu);
+        until("out of quota, its menu a person's", 30, &|| state().limit_menu_stands());
+        assert!(matches!(state(), AgentState::QuotaExhausted { reset_at: Some(at), .. } if at == resets), "{:?}", state());
+        let typed = keys();
+        // (Its lead told it is a person's; another agent refused all the same.)
+        for caller in [&lead, &other] {
+            let ours = std::ptr::eq(caller, &lead);
+            for key in ["3", "enter"] {
+                let refused = ask(&eng, caller, Request::SendKey { tree_id: "site".into(), handle: "b-1".into(), key: key.into() });
+                assert!(!refused.ok && (!ours || refused.error_code.as_deref() == Some("persons_dialog")), "{key}: {:?}", refused.error);
+            }
+            let answer = ask(&eng, caller, Request::AnswerQuestion { tree_id: "site".into(), handle: "b-1".into(), question_id: "q".into(), answer: "3".into() });
+            assert!(!answer.ok && (!ours || answer.error_code.as_deref() == Some("persons_dialog")), "{:?}", answer.error);
+            assert!(!ask(&eng, caller, Request::Approve { tree_id: "site".into(), handle: "b-1".into(), approval_id: "a".into(), choice_index: 3, allow_mode_change: false, reason: None }).ok);
+        }
+        assert_eq!(send(&other, "b-1", "second, an agent's at its menu"), (DeliveryStatus::StoredInInbox, Some(KeptBecause::PersonsDialog)));
+        let reminder = ask(&eng, &lead, Request::ReminderAdd { tree_id: "site".into(), handle: "b-1".into(), text: "a reminder at its menu".into(), give_now: true, place: None });
+        assert!(matches!(&reminder.data, Some(ResponseData::Reminder { given: Some(r), .. }) if r.kept_because == Some(KeptBecause::PersonsDialog)), "{reminder:?}");
+        eng.keep_going(&eng.db.get_agent("site", "b-1").unwrap());
+        // (Auto Approve's countdown, a second by the engine's clock, turned well past after a
+        // few looks: a countdown its menu had started would have answered it, and one started
+        // later would show in its view.)
+        std::thread::sleep(Duration::from_secs(1));
+        eng.turn_clock(5_000);
+        std::thread::sleep(Duration::from_secs(1));
+        assert_eq!(keys(), typed, "typed into its menu");
+        assert!(eng.view_of(&eng.db.get_agent("site", "b-1").unwrap()).auto_answer.is_none() && state().limit_menu_stands());
+        let told_at_menu = told();
+        assert_eq!(told_at_menu.len(), 1);
+        assert!(told_at_menu[0].summary.contains(&format!("resets {month} {}, 12am (UTC)", day.day())) && told_at_menu[0].summary.ends_with("its menu is a person’s to answer"), "{}", told_at_menu[0].summary);
+
+        // Its menu gone, its line over its prompt: an agent's waits, told no more.
+        draw(&line);
+        until("its line read, the menu gone", 30, &|| matches!(state(), AgentState::QuotaExhausted { dialog: None, .. }));
+        assert_eq!(send(&other, "b-1", "third, an agent's at its line"), (DeliveryStatus::StoredInInbox, Some(KeptBecause::OutOfQuota)));
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(keys(), typed, "typed for an agent while out of quota");
+        assert!(kept().iter().any(|b| b.contains("second, an agent's at its menu")) && kept().iter().any(|b| b.contains("third, an agent's at its line")), "{:?}", kept());
+        assert_eq!(told().len(), 1, "told again as its menu went");
+        // A person's message: given, what was kept before it with it.
+        send(&sam, "b-1", "fourth, sam's, at its line");
+        until("its line typed for a person's message", 15, &|| lines_typed() == 2);
+        let got = given();
+        assert!(got.contains("fourth, sam's, at its line") && got.contains("third, an agent's at its line") && got.contains("second, an agent's at its menu"), "{got}");
+        until("all of it given", 10, &|| kept().is_empty());
+        // (Nothing kept, its line still over its prompt, its reset to come: out of quota still.)
+        until("out of quota still at its line", 10, &|| matches!(state(), AgentState::QuotaExhausted { dialog: None, .. }));
+
+        // Its menu again, its reset passed: nothing typed, a person's message kept too.
+        draw(&menu);
+        until("its menu again", 30, &|| state().limit_menu_stands());
+        eng.turn_clock(resets - eng.clock_ms() + 3_600_000);
+        let typed = keys();
+        assert_eq!(send(&other, "b-1", "fifth, an agent's past its reset").1, Some(KeptBecause::PersonsDialog));
+        assert_eq!(send(&sam, "b-1", "sixth, sam's past its reset").1, Some(KeptBecause::PersonsDialog));
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(keys(), typed, "typed into its menu once its reset passed");
+        assert_eq!(kept().len(), 2, "{:?}", kept());
+        // Its prompt drawn: what was kept is typed.
+        draw(&line);
+        until("its line typed past its reset", 30, &|| lines_typed() == 3);
+        let got = given();
+        assert!(got.contains("fifth, an agent's past its reset") && got.contains("sixth, sam's past its reset"), "{got}");
+        until("given past its reset", 10, &|| kept().is_empty());
+        // (Its reset passed by the engine's clock, its line still over its prompt, nothing
+        // kept: at its prompt, idle, and so at every look after.)
+        until("idle past its reset", 10, &|| state() == AgentState::Idle);
+        std::thread::sleep(Duration::from_secs(1));
+        assert_eq!(state(), AgentState::Idle);
+        let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 

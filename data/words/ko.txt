@@ -9607,6 +9607,15 @@ Out of date on {}
 Out of memory:
 메모리 부족 시:
 
+Out of quota till {}
+{}까지 할당량 소진
+
+Out of quota till {}: its menu is yours to answer
+{}까지 할당량 소진: 메뉴에는 직접 답하세요
+
+Out of quota: its menu is yours to answer
+할당량 소진: 메뉴에는 직접 답하세요
+
 Out of reach
 연결 범위 밖
 

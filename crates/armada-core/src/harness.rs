@@ -462,6 +462,69 @@ fn try_again_at(words: &str, now_ms: i64) -> Option<i64> {
     Some((now_secs - i64::from(tm.tm_sec) + ahead * 60) * 1000)
 }
 
+/// Claude Code out of quota, in its own words (`said`: its limit's line, or its menu's
+/// question where the line isn't shown), its menu standing or not (`menu`). The words and
+/// the reset it had are kept where its menu is read with its line out of sight; the same
+/// words keep the reset they were first read with (the engine's look: a reset by the hour
+/// alone would move on a day once passed).
+fn out_of_quota(cli: CliKind, said: &str, prev: &AgentState, menu: bool) -> AgentState {
+    let dialog = menu.then(|| olo_armada_proto::CLAUDE_LIMIT_MENU_DIALOG.to_owned());
+    let lined = said.to_ascii_lowercase().replace(['’', '‘'], "'").starts_with("you've hit your ");
+    if let AgentState::QuotaExhausted { reset_at, detail, .. } = prev
+        && !lined
+    {
+        return AgentState::QuotaExhausted { provider: cli.provider_name().into(), account: None, reset_at: *reset_at, detail: detail.clone(), dialog };
+    }
+    AgentState::QuotaExhausted { provider: cli.provider_name().into(), account: None, reset_at: claude_resets_at(said, now_ms()), detail: said.to_owned(), dialog }
+}
+
+/// When Claude Code's limit resets, by its line's words ("… · resets Dec 14, 12am (UTC)",
+/// "… · resets 3:30pm (Europe/London)"), in the zone they name: the time so written nearest
+/// `now_ms` (a day's hour alone within a day of it, a date within half a year), so that one
+/// read after it has passed is past. None where the words aren't so, or name no zone this
+/// host knows.
+pub(crate) fn claude_resets_at(said: &str, now_ms: i64) -> Option<i64> {
+    let rest = &said[said.find("resets ")? + "resets ".len()..];
+    let (when, zone) = rest.split_once('(')?;
+    let zone = zone.split_once(')')?.0.trim();
+    // (A zone's name, never a path to read.)
+    if zone.is_empty() || zone.starts_with('/') || zone.contains("..") || !zone.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '-' | '+')) {
+        return None;
+    }
+    // (UTC needs no zone files: a host with none, the static daemon's bare one, finds no
+    // zone by name, and reads that line as giving no time.)
+    let tz = if zone.eq_ignore_ascii_case("utc") { jiff::tz::TimeZone::UTC } else { jiff::tz::TimeZone::get(zone).ok()? };
+    let (day, clock) = match when.trim().rsplit_once(", ") {
+        Some((day, clock)) => (Some(day.trim()), clock.trim()),
+        None => (None, when.trim()),
+    };
+    let lower = clock.to_ascii_lowercase();
+    let (clock, pm) = match (lower.strip_suffix("am"), lower.strip_suffix("pm")) {
+        (Some(c), _) => (c.trim().to_owned(), false),
+        (_, Some(c)) => (c.trim().to_owned(), true),
+        _ => return None,
+    };
+    let (h, m) = clock.split_once(':').unwrap_or((clock.as_str(), "0"));
+    let (h, m): (i8, i8) = (h.parse().ok()?, m.parse().ok()?);
+    if !(1..=12).contains(&h) || !(0..60).contains(&m) {
+        return None;
+    }
+    let hour = h % 12 + if pm { 12 } else { 0 };
+    let now = jiff::Timestamp::from_millisecond(now_ms).ok()?.to_zoned(tz.clone());
+    let at = |date: jiff::civil::Date| date.at(hour, m, 0, 0).to_zoned(tz.clone()).ok().map(|z| z.timestamp().as_millisecond());
+    let candidates: Vec<i64> = match day {
+        Some(day) => {
+            let (month, d) = day.split_once(' ')?;
+            const MONTHS: [&str; 12] = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+            let month = MONTHS.iter().position(|mo| month.to_ascii_lowercase().starts_with(mo))? as i8 + 1;
+            let d: i8 = d.trim().parse().ok()?;
+            (now.year() - 1..=now.year() + 1).filter_map(|y| jiff::civil::Date::new(y, month, d).ok().and_then(at)).collect()
+        }
+        None => [-1i64, 0, 1].iter().filter_map(|k| now.date().checked_add(jiff::Span::new().days(*k)).ok().and_then(at)).collect(),
+    };
+    candidates.into_iter().min_by_key(|t| (t - now_ms).abs())
+}
+
 /// Whether the daemon may trust `cwd` for Codex, for one run, by itself: only where the
 /// folder has no Codex settings of its own, nothing at `<cwd>/.codex` (a folder, a file, a
 /// link: anything; looked at, never opened). A trusted folder's `.codex` brings its
@@ -1651,6 +1714,22 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
     let err_lower = error_surface.to_ascii_lowercase().replace(['’', '‘'], "'");
     let lower = screen_text.to_ascii_lowercase();
 
+    // 0. Claude Code's menu at its account's usage limit: out of quota, the menu a person's
+    // to answer (its 3 spends the account's usage credits), before anything else is read of
+    // it (it is a box: read as a question, an agent could answer it). Kept over a frame
+    // drawn in part, as a person's dialog is, till its prompt or its work is read.
+    if screen_agent(cli) == Some(olo_agent_screen::Agent::Claude) {
+        if let Some(said) = olo_agent_screen::claude_limit_menu(screen_text) {
+            return (out_of_quota(cli, &said, prev_state, true), compacted);
+        }
+        if prev_state.limit_menu_stands()
+            && !olo_agent_screen::at_prompt(olo_agent_screen::Agent::Claude, screen_text)
+            && olo_agent_screen::classify(olo_agent_screen::Agent::Claude, screen_text) != olo_agent_screen::State::Working
+        {
+            return (prev_state.clone(), compacted);
+        }
+    }
+
     // 1. Auth expired (NEVER auto-type login commands!).
     if err_lower.contains("oauth token has expired")
         || err_lower.contains("please run /login")
@@ -1684,11 +1763,18 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
     {
         let folded = said.to_ascii_lowercase().replace(['’', '‘'], "'");
         if folded.contains("you've hit your usage limit") || folded.contains("quota exceeded") || folded.contains("usage limit reached") {
-            return (AgentState::QuotaExhausted { provider: cli.provider_name().into(), account: None, reset_at: try_again_at(&folded, now_ms()), detail: said }, compacted);
+            return (AgentState::QuotaExhausted { provider: cli.provider_name().into(), account: None, reset_at: try_again_at(&folded, now_ms()), detail: said, dialog: None }, compacted);
         }
     }
+    // (Claude Code's line at the limit, its menu gone, the last it said over its prompt: out
+    // of quota still, till its reset.)
+    if screen_agent(cli) == Some(olo_agent_screen::Agent::Claude)
+        && let Some(said) = olo_agent_screen::claude_limit_line(screen_text)
+    {
+        return (out_of_quota(cli, &said, prev_state, false), compacted);
+    }
     if err_lower.contains("usage limit reached") || err_lower.contains("quota exceeded") || err_lower.contains("you've hit your limit") || err_lower.contains("rate limit exceeded for account") {
-        return (AgentState::QuotaExhausted { provider: cli.provider_name().into(), account: None, reset_at: None, detail: tail_summary(&error_surface, 3) }, compacted);
+        return (AgentState::QuotaExhausted { provider: cli.provider_name().into(), account: None, reset_at: None, detail: tail_summary(&error_surface, 3), dialog: None }, compacted);
     }
 
     // 5. Codex slow-response model-switch menu (never auto-switch to faster model!).
@@ -2777,6 +2863,46 @@ mod tests {
             assert!(matches!(&again, AgentState::WaitingQuestion(r) if r.question_id == q.question_id), "{name}: raised again");
         }
         assert_eq!(classify_screen(CliKind::Codex, &fixture("at-prompt"), &AgentState::Working).0, AgentState::Idle);
+    }
+
+    /// Claude Code's menu at its account's usage limit (2.1.339) is out of quota, its menu a
+    /// person's, never a question an agent could answer; with its reset in the zone it names,
+    /// one read after it passed being past. Over a frame drawn in part it stands; at its
+    /// prompt, the menu gone, its line still says out of quota, without the menu. The screen
+    /// quoted by a turn, its prompt under it, is idle. A zone that is a path names nothing.
+    #[test]
+    fn claude_codes_limit_menu_is_out_of_quota_and_a_persons() {
+        let menu = fs::read_to_string(format!("{}/../agent-screen/tests/fixtures/claude-2.1.339-rate-limit-options.txt", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let (state, _) = classify_screen(CliKind::Claude, &menu, &AgentState::Working);
+        let AgentState::QuotaExhausted { detail, dialog, .. } = &state else { panic!("{state:?}") };
+        assert_eq!((detail.as_str(), dialog.as_deref()), ("You've hit your weekly limit · resets Dec 14, 12am (UTC)", Some(olo_armada_proto::CLAUDE_LIMIT_MENU_DIALOG)));
+        assert_eq!(state.resets_said(), Some("Dec 14, 12am (UTC)"));
+        // (Half of it drawn: it stands. Its prompt drawn, the menu gone: its line, no menu.)
+        let half: String = menu.lines().take(14).map(|l| format!("{l}\n")).collect();
+        assert_eq!(classify_screen(CliKind::Claude, &half, &state).0, state);
+        let field = "\n────────────────────────────────────────\n❯ \n────────────────────────────────────────\n  ? for shortcuts\n";
+        let left: String = menu.lines().take(7).map(|l| format!("{l}\n")).collect::<String>() + field;
+        let (after, _) = classify_screen(CliKind::Claude, &left, &state);
+        assert!(matches!(&after, AgentState::QuotaExhausted { dialog: None, detail: d, .. } if d == detail), "{after:?}");
+        let quoted = format!("● It showed:\n{}{field}", menu.lines().skip(4).map(|l| format!("  {l}\n")).collect::<String>());
+        assert_eq!(classify_screen(CliKind::Claude, &quoted, &AgentState::Working).0, AgentState::Idle);
+
+        // (Its reset: a date's nearest year, an hour's nearest day, in the zone named. UTC is
+        // read on any host; a named zone only where the host has zone files, and on one with
+        // none it is no reset, never a fault: `at` is None there too.)
+        let at = |y: i16, mo: i8, d: i8, h: i8, m: i8, zone: &str| {
+            let tz = if zone == "UTC" { Some(jiff::tz::TimeZone::UTC) } else { jiff::tz::TimeZone::get(zone).ok() };
+            tz.map(|tz| jiff::civil::date(y, mo, d).at(h, m, 0, 0).to_zoned(tz).unwrap().timestamp().as_millisecond())
+        };
+        let dec8 = at(2026, 12, 8, 18, 0, "UTC").unwrap();
+        assert_eq!(claude_resets_at("You've hit your weekly limit · resets Dec 14, 12am (UTC)", dec8), at(2026, 12, 14, 0, 0, "UTC"));
+        assert_eq!(claude_resets_at("You've hit your weekly limit · resets Dec 14, 12am (UTC)", at(2026, 12, 15, 9, 0, "UTC").unwrap()), at(2026, 12, 14, 0, 0, "UTC"), "passed, read as next year's");
+        assert_eq!(claude_resets_at("You've hit your weekly limit · resets Jan 2, 3:30pm (UTC)", dec8), at(2027, 1, 2, 15, 30, "UTC"));
+        assert_eq!(claude_resets_at("You've hit your 5-hour limit · resets 9pm (Europe/London)", dec8), at(2026, 12, 8, 21, 0, "Europe/London"));
+        assert_eq!(claude_resets_at("You've hit your 5-hour limit · resets 5pm (America/Los_Angeles)", at(2026, 12, 9, 1, 30, "UTC").unwrap()), at(2026, 12, 8, 17, 0, "America/Los_Angeles"), "passed an hour ago");
+        for words in ["… · resets Dec 14, 12am (../../etc/passwd)", "… · resets Dec 14, 12am (/etc/localtime)", "… · resets Dec 14, 12am (Mars/Base)", "… · resets soon", "… · resets 13pm (UTC)"] {
+            assert_eq!(claude_resets_at(words, dec8), None, "{words}");
+        }
     }
 
     /// A harness's own record of its turns, read on look by look: a turn under way, and one

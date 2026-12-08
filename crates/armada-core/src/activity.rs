@@ -886,8 +886,11 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
             let handle = ev.handle.clone()?;
             let line = match ev.kind {
                 EventKind::StateChanged => {
-                    let AgentState::QuotaExhausted { provider, .. } = serde_json::from_value(ev.payload.clone()).ok()? else { return None };
-                    format!("{handle} ran out of quota ({provider})")
+                    let AgentState::QuotaExhausted { provider, dialog, .. } = serde_json::from_value(ev.payload.clone()).ok()? else { return None };
+                    // (Its harness's menu at the limit, the person's alone to answer, said: what
+                    // wants them.)
+                    let menu = if dialog.is_some() { ": its menu is yours to answer" } else { "" };
+                    format!("{handle} ran out of quota ({provider}){menu}")
                 }
                 EventKind::CutOff => match ev.payload.get("why").and_then(|v| v.as_str()).filter(|why| !why.is_empty()) {
                     Some(why) => format!("{handle} is cut off from the daemon: {why}"),
@@ -1058,8 +1061,12 @@ mod tests {
         event(&eng, "b-2", EventKind::AgentExited, "exited", serde_json::json!({ "code": 1 }));
         event(&eng, "b-1", EventKind::StateChanged, "running", serde_json::to_value(AgentState::Working).unwrap());
         event(&eng, "b-1", EventKind::AgentIdle, "idle", serde_json::Value::Null);
-        let quota = AgentState::QuotaExhausted { provider: "anthropic".into(), account: None, reset_at: None, detail: String::new() };
+        let quota = AgentState::QuotaExhausted { provider: "anthropic".into(), account: None, reset_at: None, detail: String::new(), dialog: Some(olo_armada_proto::CLAUDE_LIMIT_MENU_DIALOG.into()) };
         event(&eng, "c-1", EventKind::StateChanged, "out of quota", serde_json::to_value(&quota).unwrap());
+        // (Its menu at the limit gone, still out of quota: no second item.)
+        let mut still = serde_json::to_value(&quota).unwrap();
+        still["still"] = true.into();
+        event(&eng, "c-1", EventKind::StateChanged, "still out of quota", still);
         let job = |id: &str, status| JobRecord {
             job_id: id.into(),
             tree_id: "site".into(),
@@ -1099,7 +1106,7 @@ mod tests {
                 (ActivityKind::Pin, "ana pinned “Release”".into(), ActivityState::Removed),
                 (ActivityKind::WantsYou, "b-1 asks you to decide: Ship on Friday?".into(), open),
                 (ActivityKind::Job, "job build-j-1 failed (exit 101)".into(), open),
-                (ActivityKind::Agent, "c-1 ran out of quota (anthropic)".into(), open),
+                (ActivityKind::Agent, "c-1 ran out of quota (anthropic): its menu is yours to answer".into(), open),
                 (ActivityKind::Agent, "b-2 stopped: it exited with code 1".into(), open),
                 (ActivityKind::File, "b-1 sent old.log (10\u{a0}bytes)".into(), ActivityState::Removed),
                 (ActivityKind::File, "b-1 sent report.pdf (2.1\u{a0}MB): the numbers".into(), open),
@@ -1131,7 +1138,7 @@ mod tests {
             said(&list(&eng, &ben, &[ActivityKind::Agent], false)),
             vec![
                 (ActivityKind::Agent, "c-1 stopped: it was lost as the host’s Olo Agent Armada restarted".into(), open),
-                (ActivityKind::Agent, "c-1 ran out of quota (anthropic)".into(), open),
+                (ActivityKind::Agent, "c-1 ran out of quota (anthropic): its menu is yours to answer".into(), open),
                 (ActivityKind::Agent, "b-2 stopped: it exited with code 1".into(), ActivityState::RunningAgain),
             ],
         );

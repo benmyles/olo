@@ -9712,6 +9712,15 @@ Out of date on {}
 Out of memory:
 При нехватке памяти:
 
+Out of quota till {}
+Квота исчерпана до {}
+
+Out of quota till {}: its menu is yours to answer
+Квота исчерпана до {}: на его меню отвечаете вы
+
+Out of quota: its menu is yours to answer
+Квота исчерпана: на его меню отвечаете вы
+
 Out of reach
 Вне зоны досягаемости
 

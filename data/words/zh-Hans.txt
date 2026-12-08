@@ -9607,6 +9607,15 @@ Out of date on {}
 Out of memory:
 内存耗尽时：
 
+Out of quota till {}
+配额已用完，{} 重置
+
+Out of quota till {}: its menu is yours to answer
+配额已用完，{} 重置：其菜单需由您回答
+
+Out of quota: its menu is yours to answer
+配额已用完：其菜单需由您回答
+
 Out of reach
 不在连接范围内
 

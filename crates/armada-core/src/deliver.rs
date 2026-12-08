@@ -246,6 +246,12 @@ pub fn given_as_command(item: &InboxItem, cli: olo_armada_proto::CliKind) -> boo
         && olo_armada_proto::is_own_command(&item.body)
 }
 
+/// Whether `item` is a person's own message: sent by them (the app, their `oa send`),
+/// not a reminder, a nudge, nor a person's words an agent passes on.
+fn persons_message(item: &InboxItem) -> bool {
+    item.kind == InboxKind::Message && matches!(item.envelope, MessageEnvelope::Human { .. })
+}
+
 /// Whether `item`, given, begins a turn for its agent as a prompt does: a message, a reminder
 /// set now (`oa send --pin`: a message kept too), Keep It Going's nudge (given only at rest:
 /// the agent's next turn begins with it). Not a reminder given again, after a compaction or
@@ -815,6 +821,11 @@ impl ArmadaEngine {
             return None;
         }
         let command = given_as_command(head, stored.manifest.cli);
+        // (At its limit, its turn ended there, no stop held: its prompt, read, is its prompt,
+        // its reset passed or not. Out of quota, its reset not passed: what waits, and what is
+        // given, below.)
+        let at_limit = matches!(now, olo_armada_proto::AgentState::QuotaExhausted { .. });
+        let out_of_quota = matches!(now, olo_armada_proto::AgentState::QuotaExhausted { reset_at, .. } if reset_at.is_none_or(|at| self.clock_ms() < at));
         // (Its own roads carry it: a turn under way, by its hooks; at rest, its waiting hook.
         // Typed only once it has stood at its prompt a moment with neither: a turn's end
         // shows its prompt as its stop is held.)
@@ -822,7 +833,7 @@ impl ArmadaEngine {
             if matches!(now, olo_armada_proto::AgentState::Working) || self.offer_waiter(tree, handle) {
                 return None;
             }
-            if idle_since.is_none_or(|at| at.elapsed() < TYPED_AFTER_IDLE) {
+            if !at_limit && idle_since.is_none_or(|at| at.elapsed() < TYPED_AFTER_IDLE) {
                 return Some(KeptBecause::NoPrompt);
             }
         }
@@ -831,6 +842,13 @@ impl ArmadaEngine {
         }
         if let Some(_dialog) = super::PersonsDialog::on_screen(stored.manifest.cli, screen) {
             return Some(KeptBecause::PersonsDialog);
+        }
+        // (Out of quota, its harness's dialog at the limit gone, its reset not passed: an
+        // agent's message, a reminder and Keep It Going's nudge wait. A person's message is
+        // given, and what was kept before it with it: it is the instruction Ben's rule waits
+        // for ("if an actual agent runs out of quota then pause and await instructions").)
+        if out_of_quota && !kept.iter().any(persons_message) {
+            return Some(KeptBecause::OutOfQuota);
         }
         // (Its prompt first, and a person's words in its field, as they are drawn, said as
         // theirs; then the one rule, of the same screen.)

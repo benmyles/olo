@@ -9642,6 +9642,15 @@ Desactualizada en {}
 Out of memory:
 Sin memoria:
 
+Out of quota till {}
+Sin cuota hasta {}
+
+Out of quota till {}: its menu is yours to answer
+Sin cuota hasta {}: su menú lo respondes tú
+
+Out of quota: its menu is yours to answer
+Sin cuota: su menú lo respondes tú
+
 Out of reach
 Fuera de alcance
 

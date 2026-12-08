@@ -889,7 +889,7 @@ mod tests {
         for _ in 0..2100 {
             eng.emit("site", Some(&b1), Some("b-1"), EventKind::StateChanged, "b-1 -> working".into(), working.clone(), None).unwrap();
         }
-        let stuck = AgentState::QuotaExhausted { provider: "anthropic".into(), account: None, reset_at: None, detail: "weekly limit".into() };
+        let stuck = AgentState::QuotaExhausted { provider: "anthropic".into(), account: None, reset_at: None, detail: "weekly limit".into(), dialog: None };
         eng.emit("site", Some(&b1), Some("b-1"), EventKind::StateChanged, "b-1 -> quota exhausted".into(), serde_json::to_value(&stuck).unwrap(), None).unwrap();
         let reply = ask(&eng, &lead, exits(5));
         eng.request_answered(true);

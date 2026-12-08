@@ -509,6 +509,20 @@ impl Db {
         let _ = self.appended.set(Box::new(tell));
     }
 
+    /// The reset agent `handle`'s running out of quota was last told with, where its harness
+    /// said it in words `detail` (its limit's line): what the first look after a restart reads
+    /// that line by, its own reckoning lost. None where it was told no reset, or other words.
+    pub fn quota_told_reset(&self, tree_id: &str, handle: &str, detail: &str) -> Result<Option<i64>, DbError> {
+        let kind = serde_json::to_string(&EventKind::StateChanged)?;
+        let c = self.conn.lock().unwrap();
+        let payload: Option<String> = c
+            .prepare_cached("SELECT payload_json FROM events WHERE tree_id = ?1 AND act_key = ?2 AND act = 'agent' AND kind = ?3 ORDER BY seq DESC LIMIT 1")?
+            .query_row(params![tree_id, handle, kind], |r| r.get(0))
+            .optional()?;
+        let Some(AgentState::QuotaExhausted { reset_at, detail: said, .. }) = payload.and_then(|p| serde_json::from_str(&p).ok()) else { return Ok(None) };
+        Ok(reset_at.filter(|_| said == detail))
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn append_event(
         &self,

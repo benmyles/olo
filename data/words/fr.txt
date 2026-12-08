@@ -9642,6 +9642,15 @@ Périmé sur {}
 Out of memory:
 Mémoire épuisée :
 
+Out of quota till {}
+Plus de quota jusqu’à {}
+
+Out of quota till {}: its menu is yours to answer
+Plus de quota jusqu’à {} : son menu, c’est à vous d’y répondre
+
+Out of quota: its menu is yours to answer
+Plus de quota : son menu, c’est à vous d’y répondre
+
 Out of reach
 Hors de portée
 

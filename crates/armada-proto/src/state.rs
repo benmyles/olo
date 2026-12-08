@@ -42,6 +42,11 @@ pub const CODEX_COMMAND_CENTER_DIALOG: &str = "codex_command_center";
 /// ("Approaching rate limits / Switch to … for lower credit usage?"): a person's, its 1
 /// changing the conversation's model and its 3 kept in the account's settings. Seen, 0.174.
 pub const CODEX_RATE_LIMIT_SWITCH_DIALOG: &str = "codex_rate_limit_switch";
+/// The `dialog` of [`AgentState::QuotaExhausted`] while Claude Code's menu at its account's
+/// usage limit stands (`/rate-limit-options`: stop and wait, wait here and go on, switch to
+/// usage credits, which spends the account's money): a person's to answer, in the agent's
+/// terminal, never an agent's. Seen, 2.1.339.
+pub const CLAUDE_LIMIT_MENU_DIALOG: &str = "claude_limit_menu";
 
 /// Structured approval dialog extracted by `olo-armadad` (never an empty generic question).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,12 +137,20 @@ pub enum AgentState {
         retry_after_secs: Option<u64>,
         detail: String,
     },
-    /// True provider account quota exhaustion (triggers tree-wide quota pause policy).
+    /// True provider account quota exhaustion (triggers tree-wide quota pause policy). An
+    /// agent's message, a reminder and Keep It Going's nudge wait while it stands, till its
+    /// reset passes; a person's message is given (Ben's rule: "if an actual agent runs out of
+    /// quota then pause and await instructions").
     QuotaExhausted {
         provider: String,
         account: Option<String>,
         reset_at: Option<i64>,
+        /// Its harness's own words for it (its limit's line).
         detail: String,
+        /// A dialog of its harness's at the limit, standing on its terminal: a person's to
+        /// answer ([`CLAUDE_LIMIT_MENU_DIALOG`]). None from an older daemon.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dialog: Option<String>,
     },
     /// Expired provider authentication (hard rule: daemon NEVER auto-types login commands).
     AuthExpired {
@@ -156,6 +169,23 @@ pub enum AgentState {
 }
 
 impl AgentState {
+    /// When its harness says its usage limit resets, in its own words ("Dec 14, 12am (UTC)",
+    /// "3:05 PM"), where it is out of quota and says so.
+    pub fn resets_said(&self) -> Option<&str> {
+        let Self::QuotaExhausted { detail, .. } = self else { return None };
+        let lower = detail.to_ascii_lowercase();
+        let at = ["resets ", "try again at "].iter().find_map(|w| lower.find(w).map(|i| i + w.len()))?;
+        let rest = detail.get(at..)?;
+        // (Up to its zone's bracket, where it names one; else up to the sentence's end.)
+        let end = rest.find(')').map(|i| i + 1).or_else(|| rest.find(". ")).unwrap_or(rest.len());
+        Some(rest[..end].trim().trim_end_matches('.')).filter(|w| !w.is_empty())
+    }
+
+    /// Whether its harness's dialog at the usage limit stands ([`CLAUDE_LIMIT_MENU_DIALOG`]).
+    pub fn limit_menu_stands(&self) -> bool {
+        matches!(self, Self::QuotaExhausted { dialog: Some(d), .. } if d == CLAUDE_LIMIT_MENU_DIALOG)
+    }
+
     /// Conservative liveness check: `Unknown` counts as live/running so `up` never duplicates it.
     pub fn is_live(&self) -> bool {
         !matches!(self, Self::Stopped | Self::Exited { .. } | Self::Done)

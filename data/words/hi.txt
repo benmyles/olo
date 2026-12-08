@@ -9642,6 +9642,15 @@ Out of date on {}
 Out of memory:
 मेमोरी खत्म होने पर:
 
+Out of quota till {}
+{} तक कोटा खत्म
+
+Out of quota till {}: its menu is yours to answer
+{} तक कोटा खत्म: इसके मेनू का जवाब आपको देना है
+
+Out of quota: its menu is yours to answer
+कोटा खत्म: इसके मेनू का जवाब आपको देना है
+
 Out of reach
 पहुँच से बाहर
 

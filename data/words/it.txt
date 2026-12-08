@@ -9642,6 +9642,15 @@ Non aggiornato su {}
 Out of memory:
 Memoria esaurita:
 
+Out of quota till {}
+Quota esaurita fino a {}
+
+Out of quota till {}: its menu is yours to answer
+Quota esaurita fino a {}: al suo menu rispondi tu
+
+Out of quota: its menu is yours to answer
+Quota esaurita: al suo menu rispondi tu
+
 Out of reach
 Fuori portata
 

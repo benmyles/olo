@@ -9642,6 +9642,15 @@ Verouderd op {}
 Out of memory:
 Bij geheugentekort:
 
+Out of quota till {}
+Geen quotum meer tot {}
+
+Out of quota till {}: its menu is yours to answer
+Geen quotum meer tot {}: het menu beantwoord je zelf
+
+Out of quota: its menu is yours to answer
+Geen quotum meer: het menu beantwoord je zelf
+
 Out of reach
 Buiten bereik
 

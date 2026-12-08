@@ -5327,6 +5327,12 @@ fn agent_subline(agent: &AgentView) -> String {
         AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG) => "Account’s limit: asks to switch model".into(),
         AgentState::WaitingQuestion(_) | AgentState::QueuedQuestion(_) => "Asks a question".into(),
         AgentState::ProviderCapacity { retry_after_secs, .. } => format!("Provider busy · retry {}s", retry_after_secs.unwrap_or(15)),
+        // (Claude Code's menu at the limit, a person's to answer, its reset as it says it.)
+        AgentState::QuotaExhausted { .. } if agent.state.limit_menu_stands() => match agent.state.resets_said() {
+            Some(when) => olo_kit::tr!("Out of quota till {}: its menu is yours to answer", when),
+            None => olo_kit::tr!("Out of quota: its menu is yours to answer").to_owned(),
+        },
+        AgentState::QuotaExhausted { .. } if agent.state.resets_said().is_some() => olo_kit::tr!("Out of quota till {}", agent.state.resets_said().unwrap_or_default()),
         AgentState::QuotaExhausted { provider, .. } => format!("Out of quota ({provider})"),
         AgentState::AuthExpired { provider, .. } => format!("Signed out ({provider})"),
         AgentState::ResumeMismatch { .. } => "Resumed another conversation".into(),

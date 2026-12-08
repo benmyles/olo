@@ -3200,6 +3200,9 @@ Other workspaces’ applications start collapsed
 Other…
 Out of date on {}
 Out of memory:
+Out of quota till {}
+Out of quota till {}: its menu is yours to answer
+Out of quota: its menu is yours to answer
 Out of reach
 Out of the list and the tab’s count, for you alone: under Archived.
 Output

@@ -1,0 +1,18 @@
+ ▐▛███▛█   Claude Code v2.1.339
+▝▜██████▀  Haiku 5.5 · Claude Ultra
+ ▝▝   ▝▝   /var/tmp/olo-test/work
+
+❯ Use the Bash tool to run exactly this command, and nothing else: oa whoami > whoami.txt 2>&1; echo exit=$? >>
+  whoami.txt
+  ⎿  You've hit your weekly limit · resets Dec 14, 12am (UTC)
+
+❯ /rate-limit-options
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  What do you want to do?
+
+  ❯ 1. Stop and wait for limit to reset
+    2. Wait here, then continue automatically at Dec 14, 12am
+    3. Switch to usage credits
+
+  Enter to confirm · Esc to cancel

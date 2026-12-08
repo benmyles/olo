@@ -9607,6 +9607,15 @@ Out of date on {}
 Out of memory:
 メモリ不足時:
 
+Out of quota till {}
+{}まで割り当てを使い切りました
+
+Out of quota till {}: its menu is yours to answer
+{}まで割り当てを使い切りました：メニューへの回答はあなたが行います
+
+Out of quota: its menu is yours to answer
+割り当てを使い切りました：メニューへの回答はあなたが行います
+
 Out of reach
 通信範囲外
 

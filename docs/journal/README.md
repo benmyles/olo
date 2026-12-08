@@ -18,6 +18,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: Launch Lead Agent says a Codex lead runs with no sandbox](2026-12-08/202803-armada-launch-lead-agent-says-a-codex-lead-runs-.png)
 
+### Armada: Activity says the limit's menu is yours
+
+*20:15* — Activity's one item for an agent that ran out of quota says, while Claude Code's menu at the limit stands, that its menu is yours to answer. The menu going and coming again is no second item.
+
+![Armada: Activity says the limit's menu is yours](2026-12-08/201548-armada-activity-says-the-limit-s-menu-is-yours.png)
+
+### Armada: an agent at Claude Code's usage limit
+
+*20:15* — Claude Code's menu at its usage limit ("What do you want to do?": stop and wait, wait here, switch to usage credits) is the person's to answer: the agent's row says it is out of quota till its reset, its tip says the menu is yours to answer, and no agent, Auto Approve or Keep It Going types into it. Its menu gone, its line over its prompt, an agent's message waits till the reset; a person's is given.
+
+![Armada: an agent at Claude Code's usage limit](2026-12-08/201548-armada-an-agent-at-claude-code-s-usage-limit.png)
+
 ### Olo Agent Armada: who is here
 
 *20:01* — Others connected to the host are shown where they are: their marks on the row of the agent whose terminal they have in front of them, by the tree's name, at the agent's head, and 'Zoe is typing in the message bar…' over the message bar as someone writes to the same agent. The status line's marks list everyone and what each has in front of them (right, dark); chosen, it is shown here too. Each mark is the handle's letter on a hue of its own, in one ink a look; three at most and '+N'. Alone, the window is as it was. (Made-up people on a scratch daemon.)

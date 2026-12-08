@@ -39164,6 +39164,56 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   `kept_because: persons_dialog` ("a dialog that is a person's to
   answer stands on its terminal"), which the app's status line says as
   "waits on you at its terminal", not as an approval to give.
+- **Claude Code's menu at its usage limit is a person's** (limit-menu;
+  Ben: "if an actual agent runs out of quota then pause and await
+  instructions"). 2.1.339 at its account's limit says "⎿ You've hit
+  your weekly limit · resets Dec 14, 12am (UTC)" and opens
+  `/rate-limit-options` under it: stop and wait, wait here and go on,
+  switch to usage credits (the account's money). The reader names it
+  (`olo_agent_screen::claude_limit_menu`) as a live box at the foot of
+  the screen (the last rule, numbered choices under it, "Enter to
+  confirm · Esc to cancel" the last line with words) by either of two
+  signs: the `❯ /rate-limit-options` right above it, whatever its
+  choices; or the menu's own choices (`CLAUDE_LIMIT_CHOICES`, phrases
+  of 2.1.339's strings by what each does: waiting, waiting and going
+  on, credits, more usage, an upgrade, the spend limit, another
+  model), two kinds of them, or one with the limit's line in sight
+  above, or funds offered (`CLAUDE_LIMIT_CHOICE_ALONE`: its trial's
+  end says no line). A model's own question offering "Switch to Opus"
+  is a question: told as out of quota, it would be a wrong report (the
+  lead, 19:22). Never the words alone: a turn quoting the screen has
+  its prompt under it. It is read before anything else
+  (`classify_screen`, step 0) as `QuotaExhausted` with `dialog:
+  claude_limit_menu` and its reset in the zone the line names
+  (`claude_resets_at`, with `jiff`; the same words keep the reset they
+  were first read with), never as a question; it is
+  `PersonsDialog::ClaudeLimitMenu`, so every agent's road to it is
+  refused as for any person's dialog, and it stands over a frame drawn
+  in part. Its menu gone, its line still the last thing over its
+  prompt (`claude_limit_line`; read whole where a narrow terminal
+  wrapped it, its zone on the row under), it is `QuotaExhausted`
+  without the dialog. Its reset passed by the engine's clock, its line
+  (any harness's, its dialog gone) still over its prompt, it is idle:
+  the words so passed are kept by agent and read idle at every look
+  after (an hour alone read again is the next day's), and the first
+  look after a restart reads them by the reset its running out of
+  quota was told with (`Db::quota_told_reset`); a reset not read stays
+  out of quota. While an agent is out of quota (any harness: Codex's
+  "try again at …" too) and its reset hasn't passed, an agent's
+  message, a reminder and Keep It Going's nudge wait (`kept_because:
+  out_of_quota`); a person's own message is given, and what was kept
+  before it with it: it is the instruction that rule waits for. While
+  the menu stands nothing is typed, a person's message included
+  (`persons_dialog`). Told once: "`b-1` ran out of quota: You've hit
+  your weekly limit · …; its menu is a person’s to answer", in its
+  line's words bound as a box's are, one notice; the menu going or
+  coming again is "still out of quota", its payload `still`, which is
+  nothing to Activity. Activity's one item says "`b-1` ran out of
+  quota (anthropic): its menu is yours to answer". The app's row says
+  "Out of quota till Dec 14, 12am (UTC): its menu is yours to answer",
+  and `oa agent show` the same. A lead may stop it, or start it again:
+  a start gives what was kept. What its "Wait here, then continue
+  automatically" draws while it waits hasn't been seen.
 - **Codex's box names no tool** (`parse_approval`): "Bash" is Claude
   Code's word. The app shows its command after "$ " as Codex does.
 - **Each turn from its harness's own record** (`harness::TurnRecord`,

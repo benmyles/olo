@@ -9642,6 +9642,15 @@ Veraltet auf {}
 Out of memory:
 Kein Speicher mehr:
 
+Out of quota till {}
+Kein Kontingent mehr bis {}
+
+Out of quota till {}: its menu is yours to answer
+Kein Kontingent mehr bis {}: Das Menü beantworten Sie selbst
+
+Out of quota: its menu is yours to answer
+Kein Kontingent mehr: Das Menü beantworten Sie selbst
+
 Out of reach
 Außer Reichweite
 

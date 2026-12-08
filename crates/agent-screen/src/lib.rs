@@ -729,7 +729,12 @@ pub fn classify(agent: Agent, screen: &str) -> State {
         })
     };
     let approval_frag = has_approval_fragment(agent, screen);
-    let dialog_frag = approval_frag || has_dialog_mark || (has_footer_chrome && has_non_prompt_chooser_mark);
+    // (Claude Code draws no field under a box of its own: its live field at the foot, a
+    // chooser's marks above it are history, a box answered or quoted in a turn's words. Read
+    // as a box, a turn quoting its menu at the usage limit was a question an agent answers,
+    // and nothing was typed at its prompt, 2026-12-08.)
+    let live_field = agent == Agent::Claude && claude_field_row(&screen.lines().collect::<Vec<_>>()).is_some();
+    let dialog_frag = approval_frag || (!live_field && (has_dialog_mark || (has_footer_chrome && has_non_prompt_chooser_mark)));
     // Genuine working indicator in Claude Code / Codex status footer.
     // (Codex's by its status line's own shape, at the foot or over its
     // field: `codex_status`, `codex_at_work`. Claude's requires either a
@@ -951,6 +956,154 @@ pub fn codex_rate_limit_switch(screen: &str) -> Option<String> {
     let limit = lines[..at].iter().rev().filter(|l| !l.is_empty()).take(2).find_map(|l| l.strip_prefix('■')).map(str::trim);
     let offer = rest.first().filter(|l| !l.starts_with('›') && !l.starts_with("1."));
     Some(limit.into_iter().chain([lines[at]]).chain(offer.copied()).collect::<Vec<_>>().join(" "))
+}
+
+/// The choices of Claude Code's menu at its account's usage limit (`/rate-limit-options`),
+/// phrases of them by what each does, as 2.1.339's own strings have them (read from its
+/// program, 2026-12-08: it puts some labels together as it runs, "Switch to usage credits",
+/// and shows them by plan and version): waiting for the reset; waiting here and going on by
+/// itself; the account's usage credits, funds added; more usage, its admin asked; an
+/// upgrade; the monthly spend limit raised, removed or kept, or turned on again; another
+/// model. Two kinds of them among a box's choices name the menu, or one with the limit's
+/// line in sight above: a model's own question may offer one ("Switch to Opus"), and would
+/// be told as out of quota, which it isn't.
+pub const CLAUDE_LIMIT_CHOICES: &[&[&str]] = &[
+    &["wait for limit to reset"],
+    &["wait here, then continue automatically"],
+    &["usage credits", "add funds"],
+    &["extra usage", "more usage", "ask your admin"],
+    &["upgrade to max", "upgrade to ultra", "upgrade to pro", "upgrade your plan"],
+    &["spend limit", "remove limit", "keep the limit", "re-enable and continue"],
+    &["switch to opus", "switch to sonnet", "switch to haiku", "switch to fable", "fallback model"],
+];
+
+/// A choice of Claude Code's own that names its menu by itself, with nothing else of it in
+/// sight: "Add funds to continue with usage credits", under "Your Claude Code trial has
+/// ended." (2.1.339), which neither echoes a command nor says the limit's line.
+pub const CLAUDE_LIMIT_CHOICE_ALONE: &[&str] = &["add funds"];
+
+/// The words of Claude Code's line at its account's usage limit, where `line` is it ("⎿
+/// You've hit your weekly limit · resets Dec 14, 12am (UTC)", 2.1.339): a 5-hour limit, a
+/// model's, said the same way. Else None.
+fn claude_limit_words(line: &str) -> Option<&str> {
+    let said = line.trim().trim_start_matches(['⎿', ' ']).trim();
+    let folded = normalize_choice_text(said);
+    (folded.starts_with("you've hit your ") && folded.contains(" limit")).then_some(said)
+}
+
+/// The limit's words on `lines[i]`, and on the rows Claude Code wrapped them onto under it
+/// in a narrow terminal (set in under its `⎿`: "     12am (UTC)"), as one line.
+fn claude_limit_said(lines: &[&str], i: usize) -> Option<String> {
+    let mut said = claude_limit_words(lines[i])?.to_owned();
+    for l in &lines[i + 1..] {
+        let t = l.trim();
+        if t.is_empty() || !l.starts_with("     ") || t.starts_with(['⎿', '●', '❯', '─']) {
+            break;
+        }
+        said.push(' ');
+        said.push_str(t);
+    }
+    Some(said)
+}
+
+/// Claude Code's menu at its account's usage limit, standing at the foot of `screen` as a
+/// live box: the last rule (`─` alone), numbered choices under it, and its foot ("Enter to
+/// confirm · Esc to cancel") the last line with words. Named by either of two signs, so that
+/// a change to the other leaves it named: the `❯ /rate-limit-options` its harness types for
+/// it, standing right above the rule, whatever its choices; or its own choices
+/// ([`CLAUDE_LIMIT_CHOICES`]: two kinds of them, or one with the limit's line in sight above,
+/// or [`CLAUDE_LIMIT_CHOICE_ALONE`]), whatever else stands above. Its 3 in 2.1.339 spends the
+/// account's usage credits: a person's to answer, never an agent's. Its words: the limit's
+/// line where it stands above ("You've hit your weekly limit · resets Dec 14, 12am (UTC)"),
+/// else its question. Never the words alone: a turn that quotes the screen has its prompt
+/// under it, a draft its field, and neither has a box at the foot.
+pub fn claude_limit_menu(screen: &str) -> Option<String> {
+    let lines: Vec<&str> = screen.lines().collect();
+    let rule = |l: &str| {
+        let t = l.trim();
+        t.chars().count() >= 4 && t.chars().all(|c| c == '─')
+    };
+    let foot = lines.iter().rposition(|l| !l.trim().is_empty())?;
+    let footed = normalize_choice_text(lines[foot]);
+    if !(footed.contains("esc to cancel") || footed.starts_with("enter to confirm") || footed.starts_with("enter to select")) {
+        return None;
+    }
+    let top = lines[..foot].iter().rposition(|l| rule(l))?;
+    let choices: Vec<String> = lines[top + 1..foot]
+        .iter()
+        .filter_map(|l| {
+            let t = l.trim().trim_start_matches('❯').trim_start();
+            let (n, label) = t.split_once(". ")?;
+            (!n.is_empty() && n.len() <= 2 && n.chars().all(|c| c.is_ascii_digit())).then(|| normalize_choice_text(label))
+        })
+        .collect();
+    if choices.is_empty() {
+        return None;
+    }
+    let above = lines[..top].iter().rposition(|l| !l.trim().is_empty());
+    let asked = above.is_some_and(|i| {
+        lines[i].trim().strip_prefix('❯').map(str::trim).is_some_and(|c| c == "/rate-limit-options" || c.starts_with("/rate-limit-options "))
+    });
+    // (Its limit's line, the nearest above it.)
+    let limit = (0..top).rev().filter(|&i| !lines[i].trim().is_empty()).take(12).find_map(|i| claude_limit_said(&lines[..top], i));
+    // (By its choices: two kinds of its own, or one with its line in sight, or the one that
+    // names it alone.)
+    let mut kinds: Vec<usize> = choices.iter().filter_map(|c| CLAUDE_LIMIT_CHOICES.iter().position(|kind| kind.iter().any(|own| c.contains(own)))).collect();
+    kinds.sort_unstable();
+    kinds.dedup();
+    let alone = choices.iter().any(|c| CLAUDE_LIMIT_CHOICE_ALONE.iter().any(|own| c.contains(own)));
+    let offered = alone || kinds.len() >= 2 || (kinds.len() == 1 && limit.is_some());
+    if !(asked || offered) {
+        return None;
+    }
+    // (Its words: its line; else the box's question, its first words.)
+    let question = lines[top + 1..foot].iter().map(|l| l.trim()).find(|l| !l.is_empty());
+    Some(limit.unwrap_or_else(|| question.unwrap_or("Claude Code's menu at its usage limit").to_owned()))
+}
+
+/// Claude Code at its prompt with its account's usage limit the last thing it said, its menu
+/// gone (a person answered it): its line ("⎿  You've hit your weekly limit · resets …")
+/// under the message it answered, nothing after it but that menu's own command
+/// (`❯ /rate-limit-options`) and what it said under it, then its field. Its words. Never a
+/// tool's output that quotes them (its `⎿` is under a "●" call), nor the model's prose.
+pub fn claude_limit_line(screen: &str) -> Option<String> {
+    let lines: Vec<&str> = screen.lines().collect();
+    let field = claude_field_row(&lines)?;
+    let upper = lines[..field].iter().rposition(|l| !l.trim().is_empty())?;
+    // (Up from the field's upper rule: the menu's command and its answers, passed over.)
+    let mut i = upper;
+    let mut at = None;
+    while i > 0 {
+        i -= 1;
+        let t = lines[i].trim();
+        if t.is_empty() {
+            continue;
+        }
+        if t.starts_with('⎿')
+            && let Some(said) = claude_limit_said(&lines[..upper], i)
+        {
+            at = Some((i, said));
+            break;
+        }
+        let menus = t.strip_prefix('❯').map(str::trim).is_some_and(|c| c.starts_with("/rate-limit-options"));
+        // (A row its line, or what the menu's command said, was wrapped onto.)
+        let wrapped = lines[i].starts_with("     ") && !t.starts_with('●');
+        if !(menus || t.starts_with('⎿') || wrapped) {
+            return None;
+        }
+    }
+    let (at, said) = at?;
+    // (The message it answered, above: its lines set in under its "❯".)
+    for l in lines[..at].iter().rev() {
+        let t = l.trim_start();
+        if t.starts_with('❯') {
+            return Some(said);
+        }
+        if l.trim().is_empty() || !l.starts_with("  ") || t.starts_with('●') || t.starts_with('⎿') {
+            return None;
+        }
+    }
+    None
 }
 
 /// Whether one of Codex's screens that are a person's stands on `screen`: its lock over a
@@ -5674,5 +5827,74 @@ esc to cancel              accept-edits · Gemini 4 Neon · xhigh · 1 task(s) �
         assert!(parse_approval(Agent::Antigravity, screen).is_none());
         assert!(parse_folder_trust(screen).is_none());
         assert!(at_prompt(Agent::Antigravity, screen));
+    }
+
+    /// Claude Code's menu at its account's usage limit (2.1.339, as a live run kept it) is
+    /// named by either of its signs: its `/rate-limit-options` above its box, whatever its
+    /// choices; or its own choices, whatever stands above (two kinds, or one with its line
+    /// in sight). Its words are its limit's line, else its question. The same box under
+    /// another command with other choices, and a model's question offering one kind of
+    /// them, are ordinary questions; the screen quoted by a turn (its prose, a tool's
+    /// output) or in a draft, its prompt under it, is no menu. Its line alone, the menu
+    /// gone, over its prompt, is read; quoted, it isn't.
+    #[test]
+    fn claude_codes_limit_menu_is_named_by_either_sign() {
+        let menu = include_str!("../tests/fixtures/claude-2.1.339-rate-limit-options.txt");
+        let line = "You've hit your weekly limit · resets Dec 14, 12am (UTC)";
+        assert_eq!(claude_limit_menu(menu).as_deref(), Some(line));
+        assert!(!at_prompt(Agent::Claude, menu));
+        // (Its line out of sight: the menu still, said by its question.)
+        let unlined: String = menu.lines().filter(|l| !l.contains("hit your")).map(|l| format!("{l}\n")).collect();
+        assert_eq!(claude_limit_menu(&unlined).as_deref(), Some("What do you want to do?"));
+        // (Its command alone, its choices another version's; its choices alone, under
+        // another command.)
+        let new_choices = menu.replace("Stop and wait for limit to reset", "Go on later").replace("Wait here, then continue automatically at Dec 14, 12am", "Keep it").replace("Switch to usage credits", "Something new");
+        assert!(claude_limit_menu(&new_choices).is_some(), "{new_choices}");
+        let other_command = menu.replace("❯ /rate-limit-options", "❯ /usage");
+        assert!(claude_limit_menu(&other_command).is_some(), "{other_command}");
+        // (The same box under another command, other choices: a question like any.)
+        let model = new_choices.replace("❯ /rate-limit-options", "❯ /model");
+        assert_eq!(claude_limit_menu(&model), None);
+        assert_eq!(classify(Agent::Claude, &model), State::Blocked);
+        // (A model's own question offering one kind of its choices (two of one kind are one),
+        // no line above: a question, never out of quota. Its line in sight above: the menu.
+        // Funds offered: the menu by that alone, as at a trial's end.)
+        let models = |screen: &str| {
+            screen
+                .replace("❯ /rate-limit-options", "● Which model should I go on with?")
+                .replace("Stop and wait for limit to reset", "Switch to Opus 5.5")
+                .replace("Wait here, then continue automatically at Dec 14, 12am", "Switch to Haiku 5.5")
+                .replace("Switch to usage credits", "Stay on Sonnet 5.5")
+        };
+        let asked = models(&unlined);
+        assert_eq!(claude_limit_menu(&asked), None, "{asked}");
+        assert_eq!(classify(Agent::Claude, &asked), State::Blocked);
+        assert_eq!(claude_limit_menu(&models(menu)).as_deref(), Some(line));
+        assert!(claude_limit_menu(&asked.replace("Switch to Opus 5.5", "Add funds to continue with usage credits").replace("Switch to Haiku 5.5", "Not now")).is_some());
+        // (Quoted: in the model's prose, in a tool's output, in a draft, its prompt under it.)
+        let field = "\n────────────────────────────────────────\n❯ \n────────────────────────────────────────\n  ? for shortcuts\n";
+        let quoted: String = menu.lines().skip(4).map(|l| format!("  {l}\n")).collect();
+        let prose = format!("● Claude Code showed this:\n{quoted}{field}");
+        let output = format!("● Bash(cat screen.txt)\n  ⎿ {}{field}", quoted.trim_start());
+        let draft = format!("● Done.\n\n────────────────────────────────────────\n❯ {}\n────────────────────────────────────────\n  ? for shortcuts\n", menu.lines().skip(8).collect::<Vec<_>>().join("\n  "));
+        for screen in [&prose, &output, &draft] {
+            assert_eq!(claude_limit_menu(screen), None, "{screen}");
+            assert_eq!(claude_limit_line(screen), None, "{screen}");
+        }
+        assert!(at_prompt(Agent::Claude, &prose) && at_prompt(Agent::Claude, &output));
+        assert_eq!((classify(Agent::Claude, &prose), classify(Agent::Claude, &output)), (State::Idle, State::Idle));
+        // (The menu gone: its line over its prompt, its command and what it said under it
+        // passed over; the line in a tool's output, under its call, isn't it.)
+        let head: String = menu.lines().take(7).map(|l| format!("{l}\n")).collect();
+        let left = format!("{head}\n❯ /rate-limit-options\n  ⎿  Waiting for the limit to reset{field}");
+        assert_eq!(claude_limit_line(&left).as_deref(), Some(line));
+        assert_eq!(claude_limit_line(&format!("{head}{field}")).as_deref(), Some(line));
+        let tool = format!("● Bash(cat limit.txt)\n  ⎿  {line}\n{field}");
+        assert_eq!(claude_limit_line(&tool), None);
+        // (Its line wrapped by a narrow terminal: read whole, its zone with it.)
+        let narrow = menu.replace("resets Dec 14, 12am (UTC)", "resets Dec 14,\n     12am (UTC)");
+        assert_eq!(claude_limit_menu(&narrow).as_deref(), Some(line));
+        let narrow_head: String = narrow.lines().take(8).map(|l| format!("{l}\n")).collect();
+        assert_eq!(claude_limit_line(&format!("{narrow_head}{field}")).as_deref(), Some(line));
     }
 }

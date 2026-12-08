@@ -219,7 +219,11 @@ pub fn activity_of(kind: crate::EventKind, handle: Option<&str>, payload: &serde
             let code = payload.get("code").and_then(|v| v.as_i64())?;
             (!matches!(code, 0 | 130 | 143)).then_some((act::AGENT, handle))
         }
-        K::StateChanged => (text("kind").as_deref() == Some("quota_exhausted")).then(|| handle.map(|h| (act::AGENT, h.to_owned()))).flatten(),
+        // (Out of quota once: its harness's menu at the limit gone, or come again, while it
+        // stays out of quota (`still`) is no second item.)
+        K::StateChanged => (text("kind").as_deref() == Some("quota_exhausted") && payload.get("still").and_then(|v| v.as_bool()) != Some(true))
+            .then(|| handle.map(|h| (act::AGENT, h.to_owned())))
+            .flatten(),
         K::JobFinished => (text("status").as_deref() == Some("failed")).then(|| text("job_id").map(|id| (act::JOB, id))).flatten(),
         K::AgentIdle => Some((act::IDLE, handle?.to_owned())),
         // (Its sockets gone for good: it runs on, and nothing of the daemon's reaches it till

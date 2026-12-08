@@ -391,6 +391,10 @@ pub enum KeptBecause {
     BehindKept,
     /// It isn't running: given when it next starts.
     NotRunning,
+    /// It is out of quota, its harness's menu at the limit gone: an agent's message, a
+    /// reminder or a nudge waits till a person's message is given (theirs is), its limit's
+    /// reset passes, or it is started again.
+    OutOfQuota,
     /// The first entry kept for it is too long for its harness's hooks to carry, and its
     /// whole text couldn't be put in its own folder for it to read: it, and what was sent
     /// after it, wait until it can (a `daemon_notice` says why, once a run).
@@ -415,6 +419,7 @@ impl KeptBecause {
             KeptBecause::HookSilent => "its harness's prompt hook didn't answer",
             KeptBecause::BehindKept => "messages sent before it are still kept",
             KeptBecause::NotRunning => "it isn't running",
+            KeptBecause::OutOfQuota => "it is out of quota: it waits for a person's message, its limit's reset, or a start again",
             KeptBecause::TextNotKept => "the first message kept for it couldn't have its whole text put in its folder; it and those after it wait until it can",
             KeptBecause::UnknownKind => "the first entry kept for it is of a kind this build doesn't know; it and those after it wait",
             KeptBecause::Unknown => "kept",
