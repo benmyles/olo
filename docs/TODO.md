@@ -4215,6 +4215,25 @@ something nobody here has is in "Blocked", with what it waits for.
   narrowing only; what would stop a harness updating itself is Ben's.
   builder-4's, ahead of its features. The item is
   `/var/tmp/olo-armada-lead/items/ARMADA-HOST-14.md`.
+  **Proved by builder-4 (2026-12-08, 05:30 UTC):** on a Debian-like
+  home a command agent made `~/.bash_profile` and twenty other such
+  files and entries (the missing protected files, `~/.brushrc`,
+  `~/.inputrc`, `~/.bashrc.d/`, `~/.cargo/env`, an `ls` in each
+  `PATH` folder, a D-Bus service, PipeWire's and WirePlumber's
+  configs). Checked by the lead and holding: an agent can't move a
+  protected folder's parent away (`ancestors_under` holds each folder
+  above one; `mv ~/.config` is refused in a real sandbox). **Agreed
+  (05:42):** start files named whether there or not, a missing one
+  made with content that reads at each login what a login would have
+  read without it; the user manager's folders made empty and held;
+  what the daemon itself runs outside an agent's sandbox listed and
+  closed; `oa home-check`, a person's. **Not agreed yet:** the `PATH`
+  folders (an overlay layer per agent, or the real folders read-only
+  with one folder for what agents install): a second plan with runs.
+  **Ben's to decide:** how a harness is updated once agents can't
+  rewrite it; whether the daemon may make the missing start files in
+  a person's own account or only on that person's yes;
+  `SANDBOX_VERSION`.
 - **ARMADA-HOST-10: a file manager in the app, and the three icons
   that start things** (Ben, 2026-12-08, requests 52 and 53: "in the
   left sidemnu there should be an icon to launch a new terminal and to
@@ -4565,6 +4584,32 @@ something nobody here has is in "Blocked", with what it waits for.
     text mended. With ARMADA-HOST-3 B (the item file has it).
     Meanwhile the lead keeps its own board lines short, the detail in
     its pin.
+  - [ ] **An agent can't stop its own screen by the name it gave it**
+    (the lead, 2026-12-08, checking Agent Screens for Ben): `oa screen
+    start lead-check` answers `lead-check@1e9d…`; `oa screen stop
+    lead-check` is refused, "screen `lead-check` isn’t `olo-lead`’s",
+    though the list shows it as that agent's. Only the full id stops
+    it (`access.rs`'s `screen_is_for` looks the bare name up as an
+    id). Wanted: an agent's bare name means its own screen of that
+    name, and a refusal that says what is wrong.
+  - [ ] **`olo-screen` isn't on the `PATH` of an agent started before
+    Agent Screens were set up on the host** (the lead's own session,
+    2026-12-08: the skill says to run `olo-screen`, the shell says
+    "command not found"; it is in `~/.local/share/olo/desktop/bin`,
+    which the daemon adds to an agent's `PATH` at its start only if
+    screens were set up by then, `engine.rs`). Wanted: the folder on
+    every agent's `PATH` whether or not it is there yet, or `oa screen
+    start` saying the full path.
+  - [ ] **The pre-push checks' checkout is one path for every account**
+    (`tools/hooks/prepush-checks`: `/var/tmp/olo-prepush/tree` unless
+    `OLO_PREPUSH_TREE` says otherwise). From a second account on one
+    computer it is another account's worktree: `tools/dev/push` ended
+    "gitfile does not point to a valid repository" (the lead,
+    2026-12-08, pushing `d46edc07e`; pushed with the variable naming a
+    folder of its own). Wanted: a default of the account's own.
+  - [ ] **"Approval sent." after "No, Exit"** on a folder's trust (the
+    status line, seen in ARMADA-HOST-1 C's pictures): nothing was
+    approved. The answer's own word. With C2's pass.
   - **Pushing and releasing** (Ben, 2026-12-08: "push and release when
     done: yes"): the lead pushes `main` and publishes a release, in
     the background, when a bundle is landed, read and run live. This
@@ -10281,6 +10326,33 @@ something nobody here has is in "Blocked", with what it waits for.
     uneven rows on Machines (the layout review's notes).
 
 ## Done, waiting for Ben to try or confirm
+
+- **ARMADA-HOST-1 C: a harness's first start, its approvals, and who
+  typed** (Ben, 2026-12-07, requests 8 to 11 and 35: a first launch
+  died on the folder-trust question; false "wants to run edit"
+  banners on the lead; a banner's message was a rule line; "the
+  daemon reads the screen, not the transcript"; the agent told who
+  typed in its terminal). Done 2026-12-08 05:37 UTC, `d46edc07e` on
+  `main`, by the first builder in three passes, each read whole by
+  the lead; the lead ran its tests (6 packages) and all 17 live cases
+  with the real Claude Code 2.1.339 itself (17 passed, none skipped).
+  What is in it: Claude Code's own hooks tell the daemon a turn's
+  start and end, an approval and a question, in the harness's words
+  with its own choices as the banner's buttons; a folder's trust that
+  reaches no further than the agent's own folder is answered by the
+  daemon, one that would trust a repository others write in is the
+  person's ("Trust this folder?", "No, Exit" first), and so is Claude
+  Code's Full Permissions warning, which no agent's key or answer
+  reaches; one function decides whether the daemon may type into an
+  agent's terminal (it reads that agent's prompt on the screen just
+  read, never "no dialog was read"); a message kept is typed in
+  order when the prompt is next read; who typed is told to the
+  agent; `tools/dev/armada-live` runs it all against the real
+  programs. Not in it: the same for Codex and Antigravity (C2,
+  request 22), messages by a harness's own roads (D, request 33).
+  To try: start a Claude Code agent in a new folder inside a
+  repository; the app asks you, and its terminal shows the same
+  question.
 
 - **Olo Rex Client's hosts in Preferences, the second of three steps**
   (Ben, 2026-12-02: "all the host management etc for olo rex client
