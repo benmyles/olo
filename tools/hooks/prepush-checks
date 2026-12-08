@@ -98,10 +98,17 @@ echo "pre-push: the live layout lint took $((SECONDS - began)) s" >&2
 # displays drawing and five programs busy, with nobody at the computer).
 if echo "$changed" | grep -qE '^(crates/(kit|interface|kit-base)/|apps/(terminal|deskbar|calendar|notifications|todo|weather)/|tools/dev/rest-check$)'; then
     rest=$SECONDS
-    if ! env -u WAYLAND_DISPLAY -u OLO_SOCKET TSESSION_PROFILE=release /usr/bin/python3 tools/dev/rest-check >&2; then
-        echo "pre-push: the desktop didn't stay at rest (above); fix it (or OLO_SKIP_UI_LINT=1, saying why)." >&2
-        exit 1
-    fi
+    said=0
+    env -u WAYLAND_DISPLAY -u OLO_SOCKET TSESSION_PROFILE=release /usr/bin/python3 tools/dev/rest-check >&2 || said=$?
+    case $said in
+        0) ;;
+        # (Nothing measured: its own words are above. Said as a desktop that didn't stay
+        # at rest, a test desktop that never started was taken for one, 2026-12-08.)
+        2) echo "pre-push: the rest check couldn't run, so nothing was measured (above); mend that (or OLO_SKIP_UI_LINT=1, saying why)." >&2
+           exit 1 ;;
+        *) echo "pre-push: the desktop didn't stay at rest (above); fix it (or OLO_SKIP_UI_LINT=1, saying why)." >&2
+           exit 1 ;;
+    esac
     echo "pre-push: the rest check took $((SECONDS - rest)) s" >&2
 fi
 passed

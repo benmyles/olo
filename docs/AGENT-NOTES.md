@@ -5078,8 +5078,11 @@ their host's"):
 - **Test desktops of every account on this host share one folder**
   (`/var/tmp/olo-dev/NAME`): a session name another account has used
   is its folder (shown as `nobody`'s in a sandbox), and `tsession
-  start NAME` there fails, so a check names its session by the
-  account (`armfocus-UID`, `armcopy-UID`). A check run from an
+  start NAME` (or `stop`) there is refused, saying whose it is and
+  leaving it alone (it failed as "app_server failed to start" before),
+  so a check names its session by the account (`armfocus-UID`,
+  `armcopy-UID`, `restcheck-UID`: another account's `restcheck` of
+  2026-12-07 stopped every push's rest check here on 2026-12-08). A check run from an
   agent's sandbox finds the session's sockets by `tsession env NAME`'s
   `XDG_RUNTIME_DIR`, never by its own (the sandbox's). And a window
   first comes up `settling`, its content not yet sized, then moves

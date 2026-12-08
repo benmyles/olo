@@ -3,7 +3,7 @@
 
   rest-check [--seconds N] [--keep]
 
-A headless desktop of its own ("restcheck": Deskbar with the Inbox and
+A headless desktop of its own ("restcheck-UID": Deskbar with the Inbox and
 Calendar's The Day Ahead, the demo's calendars; HOME a folder of its own
 under /var/tmp), and two things that change ten times a second, each
 measured for N seconds (10):
@@ -24,7 +24,10 @@ measured for N seconds (10):
              person's desktop).
 
 Prints each case's figures (frames, each program's share of a processor
-and wake-ups, files replaced) and exits 1 if one is over its mark.
+and wake-ups, files replaced) and exits 1 if one is over its mark; 2,
+saying what stopped it (`tsession`'s own words), where nothing could be
+measured (its desktop didn't start, Terminal or Deskbar's widgets never
+came).
 Programs come from target/debug; TSESSION_PROFILE=release for the
 release builds (what the person runs: the figures to put in a commit).
 """
@@ -44,7 +47,10 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TS = ["/usr/bin/python3", os.path.join(ROOT, "tools/dev/tsession")]
-NAME = "restcheck"
+# (The account's own: a desktop's folder, /var/tmp/olo-dev/NAME, is shared by every
+# account here, and another's "restcheck" of 2026-12-07 stood in the way of this one's
+# start, which the push's check then said was a desktop that didn't stay at rest.)
+NAME = f"restcheck-{os.getuid()}"
 SCRATCH = f"/var/tmp/olo-rest-check-{os.getpid()}"
 RUNTIME = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
 FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
@@ -58,8 +64,25 @@ ENV = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "OLO_
 ENV["OLO_CALENDAR_DEMO"] = "1"
 
 
-def ts(*a, check=True):
-    return subprocess.run([*TS, *a], env=ENV, capture_output=True, text=True, check=check, timeout=180).stdout
+def couldnt(why):
+    """Nothing measured: why, and exit 2 (1 is a desktop that didn't stay at rest)."""
+    print(f"rest-check: {why}", file=sys.stderr, flush=True)
+    sys.exit(2)
+
+
+def ts(*a, check=True, most=180):
+    """`tsession A…`, its output. Where it fails (`check`), the check ends saying what
+    tsession said: a traceback said only that a command failed, and the push took it for
+    a desktop that didn't stay at rest."""
+    said = f"`tsession {' '.join(a)}`"
+    try:
+        r = subprocess.run([*TS, *a], env=ENV, capture_output=True, text=True, timeout=most)
+    except subprocess.TimeoutExpired:
+        couldnt(f"{said} didn't end within {most} s; nothing was measured")
+    if check and r.returncode != 0:
+        words = "\n".join(s.strip() for s in (r.stdout, r.stderr) if s.strip()) or "(it said nothing)"
+        couldnt(f"{said} failed (exit {r.returncode}); nothing was measured. It said:\n{words}")
+    return r.stdout
 
 
 def until(what, most=30.0):
@@ -94,7 +117,7 @@ class Desktop:
         }
         self.ipc({"type": "set_settings", "settings": settings})
         if not until(lambda: all(os.path.exists(f"{self.widgets}/{n}.json") for n in (12, 13))):
-            sys.exit("rest-check: Deskbar's widgets never came (is everything built?)")
+            couldnt("Deskbar's widgets never came (is everything built?); nothing was measured")
 
     def ipc(self, request):
         s = socket.socket(socket.AF_UNIX)
@@ -215,7 +238,15 @@ def wait_for_room(what):
 
 
 def main():
-    d = Desktop()
+    try:
+        d = Desktop()
+    except BaseException:
+        # (Its start failed, or what it sets up never came: nothing of it is left, its
+        # scratch home neither, but where `--keep` asks.)
+        if not keep:
+            ts("stop", NAME, check=False)
+            shutil.rmtree(SCRATCH, ignore_errors=True)
+        raise
     wrong = []
     try:
         # A spinner in a tab's title.
@@ -223,9 +254,9 @@ def main():
         with open(spin, "w") as f:
             f.write("#!/bin/bash\nwhile :; do for f in %s; do printf '\\033]0;%%s %s\\007' \"$f\"; sleep 0.1; done; done\n" % (" ".join(FRAMES), TITLE))
         os.chmod(spin, 0o755)
-        subprocess.run([*TS, "run", NAME, "olo-terminal", "-w", f"{SCRATCH}/home", "-e", "bash", "--norc", "--noprofile", spin], env=ENV, capture_output=True, timeout=60)
+        ts("run", NAME, "olo-terminal", "-w", f"{SCRATCH}/home", "-e", "bash", "--norc", "--noprofile", spin, most=60)
         if not until(lambda: d.title() is not None):
-            sys.exit("rest-check: Terminal never came")
+            couldnt("Terminal never came; nothing was measured")
         time.sleep(4)
         wait_for_room("a spinner in a tab's title")
         m = d.measure()

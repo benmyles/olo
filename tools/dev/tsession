@@ -244,7 +244,30 @@ def owner_of(args, parent=None):
     return None
 
 
+def refuse_anothers(name, done="started"):
+    """A desktop's folder that another account made (every account here shares BASE)
+    can't be this one's: refused in words before anything is started or stopped, and left
+    as it is (its processes are that account's to end). Another account's "restcheck",
+    left on 2026-12-07, ended this one's start as "app_server failed to start", which said
+    nothing of why."""
+    d = sdir(name)
+    try:
+        theirs = os.stat(d).st_uid
+    except OSError:
+        return
+    # (As root, a session's folder is its repository owner's: `start` gives it to them.)
+    mine = OWNER.pw_uid if os.getuid() == 0 else os.getuid()
+    if theirs != mine:
+        try:
+            whose = f"{pwd.getpwuid(theirs).pw_name}, uid {theirs}"
+        except KeyError:
+            whose = f"uid {theirs}"
+        sys.exit(f"tsession: the desktop {name!r} here ({d}) belongs to another account ({whose}): give yours a name of its own, "
+                 f"the account's number in it ({name}-{mine}). Nothing was {done}, and that folder is left as it is.")
+
+
 def start(name, args):
+    refuse_anothers(name)
     # What it and everything started for it is known by, its bus too (Olo
     # Doctor lists test desktops left running, and its fix ends all of
     # one: `OLO_TEST_DESKTOP` in their environment).
@@ -597,6 +620,7 @@ def tidy(quiet=False):
         print(f"tidied {len(gone)} ended displays: {' '.join(gone)}" if gone else "nothing to tidy")
 
 def stop(name):
+    refuse_anothers(name, "stopped")
     d = sdir(name)
     try:
         e = json.load(open(os.path.join(d, "env.json")))
