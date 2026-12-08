@@ -6131,6 +6131,24 @@ something nobody here has is in "Blocked", with what it waits for.
     variables, no `hooks.json` anywhere; **a start with its bypass
     flag waits on decision F1**, which the lead reads as every
     harness's (said on the pin).
+    **The lead's own run of the rebased tree, 12:25 to 12:42, and
+    the landing:** `tools/dev/test-changed ef09388c1` (48 files, 7
+    packages) and the build pass; the whole live suite on that build
+    (run `1208-123051`: Claude Code 2.1.339 on Haiku, Codex on the
+    mock, Antigravity 1.5.26): **36 passed, 0 failed, 0 could not
+    run.** Its home check said HOME CHANGED for one thing, judged
+    from the trace: `.gemini/antigravity-cli/conversations/50e5bcdb….db`
+    opened read-write by the case's own Antigravity (pid 1497204,
+    working in `vault-signs-agy/work`) as it started: the first
+    builder's proof conversation, made in the same minutes. Antigravity
+    opens the account's newest conversation at its start; nothing of
+    ours touched it, and ARMADA-HOST-17's copy of the tool
+    (`96c010b8c`) already has the rule ("opened, and changed by the
+    run's harnesses alone": judged with it, nothing in "else").
+    `COMMIT` 12:44; `7bedea5dd` on `host-1`, its tree the one read
+    and run (`68a85955891f`); **on `main` as `7f66f5c3d`, 12:45**
+    (not pushed yet: with ARMADA-HOST-17 and B3). `MAIN` told to all
+    four builders.
   - [ ] **A message a model doubts can be checked, not argued**
     (2026-12-08, from `mid-turn` above): a message handed over at a
     tool's end stands beside the tool's result, and a careful model
@@ -6228,6 +6246,26 @@ something nobody here has is in "Blocked", with what it waits for.
     trust for one run by `--settings {"trustedWorkspaces": […]}`,
     which leaves the account's settings unchanged; its record gives a
     turn's end and last message. Its bypass flag waits on F1.
+    **Changed 12:47, after the proof of what a trusted folder's own
+    `.codex/config.toml` does** (the plan's "Proof, 12:40 to 12:44";
+    `items/ANSWER-C2-folder-config.md`): Codex ignores a folder's
+    `model_provider`, `notify` and `otel`, but its `mcp_servers`
+    starts a program as the account outside Codex's sandbox, and its
+    `model_instructions_file` sends any file the account can read to
+    the provider, and the start can overrule neither. So no notice:
+    **the daemon gives Codex a folder's trust itself only where the
+    folder has nothing at `.codex/config.toml`** (looked at, never
+    opened); where it has, Codex's own question stands for a person
+    and nothing answers it. Every start passes the agent's
+    permissions itself (five keys), trusted by whomever. Two proofs
+    first: whether a folder that is no git repository has its file
+    read with no question; a `[hooks]` table in the folder's file.
+    For Ben, on his pin (12:48), neither holding C2: **R1** (should
+    Claude Code's own-folder trust, shipped in C, follow the same
+    where the folder's `.claude/settings.json` has hooks; rec. yes)
+    and **G1** (may Armada write Antigravity's hooks file; rec. no).
+    H1's words now say what was seen (the "Hooks need review"
+    dialog, a person's yes kept by Codex for the account).
   - [ ] **Every live run with Antigravity leaves a trusted folder in
     the account's `~/.gemini/antigravity-cli/settings.json`**
     (Antigravity's own write after the daemon answers its question
