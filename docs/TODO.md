@@ -13,6 +13,101 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 21:39 to 21:57 UTC, 2026-12-08: people part 1 and the conversation chooser on main; the projects work's machine run found two faults of its own and one of the tests'
+
+- **People part 1, ARMADA-HOST-7 (builder-10): ON LOCAL MAIN,
+  `f7f9d0a01` (21:50), not on GitHub yet.** builder-10's `7f94598d0`
+  (the rebase `2d50be83f` with the seven lines out again), the same
+  patch by patch-id. Every file's changed lines the same set as
+  `ec25a9e28`'s, which the lead read whole; catalogs the same; the
+  journal's check passes.
+  - The lead's run on `7f94598d0` (`review-ppl/r3`): test-changed passed
+    (547, 0 failed; 6 packages and 1 live test), the build, both lints 0
+    errors on Armada's entries. Its machine tests and its live case were
+    run on `ec25a9e28`.
+  - **The lead's slip, put right the same half hour:** it changes the
+    kit (`crates/kit/src/person.rs`), and was landed on Armada's lints
+    alone, against the lead's own rule (every app's when the kit
+    changes). Every app's two lints were then run on it with the chooser
+    on top (`review-ppl/r4-all`): running as this is written (its build
+    took five minutes on a busy machine); the result is in the next
+    block, and nothing is pushed before it passes.
+- **ARMADA-HOST-20 part 2, the conversation chooser (builder-5): ON
+  LOCAL MAIN, `a8e48166f` (21:56), not on GitHub yet.** builder-5's
+  `fab1c46f7` (on `dbe7bbfca`), cherry-picked onto people part 1 with no
+  conflict, the same patch by patch-id. Every file's changed lines the
+  same set as `3cd678b70`'s; only context differed (codex-no-sandbox's
+  `open_launch_lead` beside its `open_conversation`, the two Launch Lead
+  lint entries above its three).
+  - The lead's run of the two together (`review-20b/r2`, on
+    `a8e48166f`): test-changed passed (548, 0 failed), the build, both
+    lints 0 errors on seventeen Armada entries. The cherry-pick's
+    patch-id differs from the builder's only by context in
+    `data/words/en.txt` and `docs/journal/entries.json` (people's words
+    and entry beside its own): the changed lines are the same set in
+    every file. `branch-asks` with Claude Code and `armada-live
+    self-test` were run on `3cd678b70` (both daemons; 20 of 20).
+- **/branch (builder-5): READY at 21:55, uncommitted on `fab1c46f7`; to
+  be read once it is a commit on main's head.** `branch-follows`
+  replaces `branch-asks`, so no live case would have had a person's
+  choice resume the conversation chosen with the real Claude Code.
+  Asked, and taken: `clear-follows` carries it as its last step (two
+  conversations of the agent's own, the older chosen by `oa session
+  use`, started: the older's word, that one current), once on each
+  daemon.
+- **ARMADA-HOST-12, projects (builder-8, `113e06504`): the machine run**
+  (`review-12/vm1/run.log`, `run-0555.log`): 10 host tests passed, the
+  confined container not tried (podman here), the updates from
+  v2026.12.07, v2026.12.08 and v2026.12.08.2 passed. **Three things
+  found, all sent to builder-8, to be mended in its rebased commit;
+  every host test and all four updates are run again on that before it
+  lands.**
+  1. Its own:
+     `ssh_and_git_in_a_terminal_sign_with_the_keys_of_whoever_typed_there_last`
+     failed (`host_setup.rs:3739`): the test's terminal was moved into
+     project `work`, and its `shows` still reads `terminals term-1`.
+     None of the host tests can be run outside a machine, so the builder
+     had only read them.
+  2. Its own: the update from v2026.12.05.5 fails in the commit's new
+     lines (`host_setup.rs:4304`, "the release's terminals aren't the
+     project Terminals"). That release hands no run over, so its
+     terminal's shell ends with the update; the new lines assert
+     "Terminals" before the test's `if taken_up`. Asked: the cause from
+     the code (is the terminal's row removed and the tree swept, or an
+     exited terminal kept in a tree no list shows: the second would be a
+     fault in the build), and the test saying both cases.
+  3. Not its own, found on the way: the host tests' `known_hosts` in the
+     machine root is never emptied (the lead's held 95 keys, one a
+     machine, each at its own port). A new machine given a port an old
+     one had meets ssh's "REMOTE HOST IDENTIFICATION HAS CHANGED" in
+     what `host.oa` returns, and `oa … --json` is then no JSON: the
+     first try of the v2026.12.05.5 update failed so, at another line.
+     **The lead first told builder-8 this was the earlier panic's wake;
+     that was a guess and wrong, corrected within minutes once the file
+     was looked at.** Asked: a machine's start removes any entry for its
+     own address.
+- **limit-menu, words-gather, the fix, scratch-pool (builder-6): REBASED
+  `6d8b219d7` (four commits on `0e7586f8b`), read against the four the
+  lead had read:** every file's changed lines the same set but two lines
+  main's new fields needed (`dialog: None` in HOST-5's `waits.rs` test;
+  `handles`, `full` in `pool_place.rs`'s `Request::Watch`), as the
+  builder said; catalogs the same. Tried on main's head with people and
+  the chooser: the first three go on; scratch-pool conflicts in
+  `docs/AGENT-NOTES.md` (four notes appended at one list's end). One
+  more rebase asked, onto `a8e48166f`.
+- **W (builder-2): rebased as `6e963255a` on `dbe7bbfca`, its round
+  running; it must now meet people's and the chooser's `main.rs` and
+  `armada-lint`.**
+- **push-pipes (builder-8): after HOST-12's rebase.** **HOST-10 stage 2
+  (builder-7): rebased onto `bb25c63f5`, round 4 running.** **agy-quota
+  (builder-9): its checks running.**
+- **Release-notes draft:** people (who is connected and where; `oa who`)
+  and the conversation chooser are under What's new; the sentence about
+  an older app being shown to no one is under Known. **MAIN sent to all
+  ten at 21:56** with what each landing changes for rebasers and who
+  rebases now.
+- **Work pin, board, status note brought up to 21:56.**
+
 ### 21:32 to 21:39 UTC, 2026-12-08: the journal joins, on main; the conversation chooser's run passed; a test mend landed; the push checks' pipes; people part 1's rebase sent back for one thing
 
 - **journal-joins (builder-8): ON LOCAL MAIN by fast-forward,
