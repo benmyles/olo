@@ -5070,6 +5070,27 @@ something nobody here has is in "Blocked", with what it waits for.
     built: Rex's third limit (a session's most). builder-2, straight
     after `COMMIT ARMADA-HOST-4 B`, then ARMADA-HOST-4 C
     (`/var/tmp/olo-armada-lead/items/ARMADA-HOST-4-B3.md`).
+    **The daemon's side of B3 (points 1 to 12) read whole by the lead
+    ahead of its build (10:37 to 10:42 UTC, a snapshot of builder-2's
+    tree over `f0140c685`).** Keep It Going's count is right as built.
+    Auto Approve, sent back (`FIX-builder-2-b3-ahead-of-READY.md`):
+    (1) the No to a command Claude Code keeps is typed blind (Down so
+    many times from where the mark is supposed to be, then Tab, which
+    takes words for whichever choice is marked): a mark moved by a key
+    before the countdown existed and the daemon approves the kept
+    command; the mark is read on No before Tab, and a person's key
+    makes a box theirs with or without a countdown. (2) Every box
+    being counted down is raised as `ApprovalNeeded`, once a tool
+    call, to people and to the lead: nothing is raised while it
+    counts. (3) A hook held whose box the screen doesn't tie to it
+    still allows at its deadline, unseen and unstoppable: a held
+    request always shows by its own words and can be stopped. (4) An
+    agent's fork carries `kept_prompt: Yes`. Smaller: the verdict
+    judged again as the hold ends; no 500 ms wake; Full Permissions'
+    kept boxes said as unproven until F1 is answered. **Order:
+    ARMADA-HOST-1 D lands before B3** (both rewrite Keep It Going's
+    nudge, a message's delivery, `AgentFork` and the watch): builder-2
+    builds once, rebased over D.
   - [ ] **Auto Approve with Full Permissions on, for a lead too**
     (Ben, 2026-12-08, 07:18 UTC, request 66: "also the auto approve
     should work for the lead agent too even with full permissions on
