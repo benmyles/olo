@@ -62,10 +62,10 @@ pub fn systemd_template_unit_content(bin_path: &str) -> String {
     )
 }
 
-/// Generated sudoers drop-in for the dedicated `olo-agent-armada` account.
-/// (Spawned agents always run with `PR_SET_NO_NEW_PRIVS=1` unless explicitly granted `allow_sudo`.)
+/// Generated sudoers drop-in for the dedicated `olo-agent-armada` account. (With it, every
+/// agent the account runs has root: no agent's run keeps it from `sudo` since ARMADA-HOST-15.)
 pub fn sudoers_dropin(user: &str) -> String {
-    format!("# Olo Agent Armada host provisioning account (agents run with PR_SET_NO_NEW_PRIVS=1 by default)\n{user} ALL=(ALL) NOPASSWD: ALL\n")
+    format!("# Olo Agent Armada's agents' account: with this, every agent it runs has root\n{user} ALL=(ALL) NOPASSWD: ALL\n")
 }
 
 /// Format an `authorized_keys` line with an optional verified-user fingerprint tag.

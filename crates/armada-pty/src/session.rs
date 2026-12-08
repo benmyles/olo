@@ -766,7 +766,7 @@ mod tests {
     use std::path::PathBuf;
 
     #[test]
-    fn pty_preserves_ordered_input_enforces_no_new_privs_and_encodes_snapshot() {
+    fn pty_preserves_ordered_input_may_gain_privileges_and_encodes_snapshot() {
         let mgr = PtyManager::new();
         let cfg = PtySpawnConfig {
             argv: vec!["/bin/sh".into(), "-c".into(), "grep NoNewPrivs /proc/self/status; cat".into()],
@@ -775,7 +775,6 @@ mod tests {
             rows: 30,
             env: BTreeMap::new(),
             env_strip: Vec::new(),
-            allow_sudo: false,
             allow_token_pool: false,
             init: None,
             supervise: None,
@@ -789,7 +788,10 @@ mod tests {
         }
         std::thread::sleep(Duration::from_millis(250));
         let text = sess.plain_text(100);
-        assert!(text.lines().any(|l| l.trim_start().starts_with("NoNewPrivs:") && l.trim_end().ends_with('1')), "expected PR_SET_NO_NEW_PRIVS=1 in child, got:\n{text}");
+        // (A run may gain privileges as the daemon may: no `PR_SET_NO_NEW_PRIVS` of its own,
+        // which kept `sudo` from an agent the host's account lets have it.)
+        let ours = std::fs::read_to_string("/proc/self/status").unwrap().lines().find(|l| l.starts_with("NoNewPrivs:")).map(|l| l.split_whitespace().last().unwrap_or_default().to_owned()).unwrap();
+        assert!(text.lines().any(|l| l.trim_start().starts_with("NoNewPrivs:") && l.trim_end().ends_with(&ours)), "expected NoNewPrivs {ours}, as the daemon's, in the run, got:\n{text}");
         let idx0 = text.find("L00").expect("L00 missing");
         let idx19 = text.find("L19").expect("L19 missing");
         assert!(idx0 < idx19, "expected ordered output, got:\n{text}");
@@ -827,7 +829,6 @@ mod tests {
             rows: 30,
             env: BTreeMap::new(),
             env_strip: Vec::new(),
-            allow_sudo: false,
             allow_token_pool: false,
             init: None,
             supervise: None,
@@ -856,7 +857,6 @@ mod tests {
             rows: 30,
             env: BTreeMap::new(),
             env_strip: Vec::new(),
-            allow_sudo: false,
             allow_token_pool: false,
             init: None,
             supervise: None,
@@ -922,7 +922,6 @@ mod tests {
             rows: 40,
             env: BTreeMap::new(),
             env_strip: Vec::new(),
-            allow_sudo: false,
             allow_token_pool: false,
             init: None,
             supervise: None,

@@ -25,7 +25,6 @@ fn config(script: &str, supervise: Option<Arc<OwnedFd>>) -> PtySpawnConfig {
         rows: 24,
         env: BTreeMap::new(),
         env_strip: Vec::new(),
-        allow_sudo: true,
         allow_token_pool: false,
         init: Some(PathBuf::from(env!("CARGO_BIN_EXE_olo-armadad"))),
         supervise,

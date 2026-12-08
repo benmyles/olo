@@ -23,12 +23,6 @@ pub enum PtyError {
     Running(u32),
 }
 
-/// Apply `PR_SET_NO_NEW_PRIVS=1` in the current (child) process so `sudo` and
-/// setuid binaries can never elevate privileges.
-pub fn enable_no_new_privs() -> bool {
-    // SAFETY: prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) is async-signal-safe and standard on Linux >= 3.5.
-    unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 }
-}
 
 /// Configuration for spawning one persistent agent PTY.
 #[derive(Clone, Debug)]
@@ -39,8 +33,6 @@ pub struct PtySpawnConfig {
     pub rows: u16,
     pub env: BTreeMap<String, String>,
     pub env_strip: Vec<String>,
-    /// False by default: child sets `PR_SET_NO_NEW_PRIVS=1`.
-    pub allow_sudo: bool,
     /// False strips Token Pool & proxy overrides (e.g. for Antigravity).
     pub allow_token_pool: bool,
     /// The daemon's own program, run first as the run's init (`agent-init`: [`crate::init`]),
@@ -289,7 +281,6 @@ impl SpawnedPty {
         }
 
         let slave_fd = slave.as_raw_fd();
-        let allow_sudo = cfg.allow_sudo;
 
         // SAFETY: fork + strictly async-signal-safe child setup (ZERO heap allocations!) + execvpe.
         let pid = unsafe { libc::fork() };
@@ -331,9 +322,6 @@ impl SpawnedPty {
                         libc::_exit(126);
                     }
                 }
-            }
-            if !allow_sudo {
-                let _ = enable_no_new_privs();
             }
 
             unsafe {

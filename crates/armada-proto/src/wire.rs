@@ -127,6 +127,30 @@ pub struct DaemonStatus {
     /// the app asks it for neither.)
     #[serde(default)]
     pub files: bool,
+    /// Agents whose manifest still names folders to keep them from or to (`policy.path_acl`),
+    /// which no build since ARMADA-HOST-15 (2026-12-08) keeps, as `TREE/HANDLE`; and kinds of a
+    /// tree's that name them, as `TREE kind NAME`. Each till it is saved without them. (Told
+    /// a person, never an agent.)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path_limits_unkept: Vec<String>,
+    /// The `~/.ssh` of its own a build before ARMADA-HOST-15 gave each agent, left where it is,
+    /// unused, till its agent is pruned. (Told a person, never an agent.)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub old_ssh_folders: Vec<OldSshFolder>,
+}
+
+/// An agent's own `~/.ssh` from a build before ARMADA-HOST-15 (2026-12-08), kept where it is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OldSshFolder {
+    /// Its agent, `TREE/HANDLE`; none where the agent is no longer known (pruned before).
+    #[serde(default)]
+    pub agent: Option<String>,
+    /// The folder.
+    pub folder: String,
+    /// The names of the private keys in it, a folder's below it as `FOLDER/NAME` (never what
+    /// is in them): an agent may have made one there that a person wants to keep.
+    #[serde(default)]
+    pub private_keys: Vec<String>,
 }
 
 /// Caller context sent by `oa` or `olo-armada` on every request so the daemon
@@ -362,8 +386,7 @@ pub enum Request {
         keep_going: Option<bool>,
         #[serde(default)]
         full_permissions: Option<bool>,
-        #[serde(default)]
-        allow_sudo: Option<bool>,
+        // (`allow_sudo`, from an app before ARMADA-HOST-15 (2026-12-08): read and dropped.)
         #[serde(default)]
         keep_going_message: Option<String>,
         /// The account's MCP connectors at its next start ([`crate::types::AgentPolicy::account_mcp`]).

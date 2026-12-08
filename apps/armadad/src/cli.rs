@@ -48,10 +48,10 @@ PERSISTENT AGENT TREE:
 AGENTS:
   oa list [--tree TREE] [--tag TAG]              List agents with state, CPU/RAM, context% & notes
   oa agent add TREE HANDLE --cli CLI --cwd DIR [--model M] [--effort E] [--parent P] [--tag T]
-               [--full-permissions] [--auto-approve] [--keep-going] [--allow-sudo] [--start]
+               [--full-permissions] [--auto-approve] [--keep-going] [--start]
   oa lead launch TREE --cli CLI --cwd DIR [--handle lead] [--model M] [--effort E]
-               [--full-permissions] [--auto-approve] [--keep-going] [--allow-sudo]
-  oa assist TREE HANDLE [--auto-approve on|off] [--keep-going on|off] [--full-permissions on|off] [--allow-sudo on|off]
+               [--full-permissions] [--auto-approve] [--keep-going]
+  oa assist TREE HANDLE [--auto-approve on|off] [--keep-going on|off] [--full-permissions on|off]
                [--account-mcp on|off]            The account's MCP connectors (Slack, Calendar, its servers), from
                                                  its next start: off by default; on is a person's alone
   oa assist TREE HANDLE [--message TEXT] [--model ID|default] [--token-pool on|off]
@@ -236,6 +236,11 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         return run_slot_exec(&clean[2..]);
     }
 
+    // (`--allow-sudo` of `oa agent add`, `lead launch` and `assist`, before ARMADA-HOST-15
+    // (2026-12-08): taken, and said to do nothing.)
+    if clean[0] != "daemon" && clean.iter().any(|w| w == "--allow-sudo") {
+        eprintln!("note: --allow-sudo does nothing now: an agent may use sudo as the host account may");
+    }
     let req = match parse_request(&clean) {
         Ok(r) => r,
         Err(e) => {
@@ -640,9 +645,6 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
             if args.iter().any(|x| x == "--keep-going") {
                 m.policy.keep_going = true;
             }
-            if args.iter().any(|x| x == "--allow-sudo") {
-                m.policy.allow_sudo = true;
-            }
             if let Some(pos) = args.iter().position(|x| x == "--") {
                 m.flags = args[pos + 1..].to_vec();
             }
@@ -660,7 +662,6 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
             m.policy.full_permissions = args.iter().any(|x| x == "--full-permissions");
             m.policy.auto_approve = args.iter().any(|x| x == "--auto-approve");
             m.policy.keep_going = args.iter().any(|x| x == "--keep-going");
-            m.policy.allow_sudo = args.iter().any(|x| x == "--allow-sudo");
             Ok(Request::AgentUpsert { manifest: m, start_now: true })
         }
         Some("assist") => {
@@ -674,11 +675,11 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
             };
             let (after, row, approve_after) = (number("--keep-going-after", "m")?, number("--keep-going-row", "")?, number("--auto-approve-after", "s")?);
             let kept_prompt = flag_val(args, "--kept-prompt").map(|v| olo_armada_proto::KeptPrompt::parse(&v).ok_or("--kept-prompt takes no, yes or leave")).transpose()?;
-            let switches = ["--auto-approve", "--keep-going", "--full-permissions", "--allow-sudo", "--account-mcp"].iter().any(|f| args.iter().any(|x| x == f));
+            let switches = ["--auto-approve", "--keep-going", "--full-permissions", "--account-mcp"].iter().any(|f| args.iter().any(|x| x == f));
             let settings = model.is_some() || token_pool.is_some() || after.is_some() || row.is_some() || approve_after.is_some() || kept_prompt.is_some();
             if settings || (!switches && flag_val(args, "--message").is_some()) {
                 if switches {
-                    return Err("give --model, --token-pool, --keep-going-after, --keep-going-row, --auto-approve-after and --kept-prompt apart from --auto-approve, --keep-going, --full-permissions, --allow-sudo and --account-mcp: one `oa assist` each".into());
+                    return Err("give --model, --token-pool, --keep-going-after, --keep-going-row, --auto-approve-after and --kept-prompt apart from --auto-approve, --keep-going, --full-permissions and --account-mcp: one `oa assist` each".into());
                 }
                 let allow_token_pool = match token_pool.as_deref() {
                     None => None,
@@ -702,7 +703,6 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
                 auto_approve: flag_val(args, "--auto-approve").and_then(|s| parse_on_off(&s)),
                 keep_going: flag_val(args, "--keep-going").and_then(|s| parse_on_off(&s)),
                 full_permissions: flag_val(args, "--full-permissions").and_then(|s| parse_on_off(&s)),
-                allow_sudo: flag_val(args, "--allow-sudo").and_then(|s| parse_on_off(&s)),
                 keep_going_message: flag_val(args, "--message"),
                 account_mcp: match flag_val(args, "--account-mcp") {
                     Some(v) => Some(parse_on_off(&v).ok_or("--account-mcp is on or off")?),
@@ -1144,6 +1144,24 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
                 && until > now_ms()
             {
                 println!("  upgrade hold active until {} ({})", until, st.upgrade_hold_reason.as_deref().unwrap_or("unspecified"));
+            }
+            if !st.path_limits_unkept.is_empty() {
+                println!(
+                    "  folders to keep from or to (path_acl), no longer kept: Olo Agent Armada doesn't sandbox agents. Named by {} (each until its manifest is saved without them)",
+                    st.path_limits_unkept.join(", ")
+                );
+            }
+            if !st.old_ssh_folders.is_empty() {
+                let n = st.old_ssh_folders.len();
+                println!(
+                    "  {n} agent{} had an ~/.ssh of {} own from an older build, kept as it was and no longer used (removed with its agent by `oa prune`):",
+                    if n == 1 { "" } else { "s" },
+                    if n == 1 { "its" } else { "their" }
+                );
+                for old in &st.old_ssh_folders {
+                    let keys = if old.private_keys.is_empty() { String::new() } else { format!(" (private keys: {}; move any you want to keep)", old.private_keys.join(", ")) };
+                    println!("    {}: {}{keys}", old.agent.as_deref().unwrap_or("an agent already pruned"), old.folder);
+                }
             }
         }
         ResponseData::WhoAmI { agent, is_fork, read_only } => match agent {

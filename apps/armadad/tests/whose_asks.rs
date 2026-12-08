@@ -29,8 +29,10 @@ impl Drop for Daemon {
 
 impl Daemon {
     /// A daemon whose state is where the account's would be in `HOME` (so that an `oa` that
-    /// lost its socket finds the people's there), with `bin/oa` on its agents' PATH.
-    fn start(name: &str) -> Daemon {
+    /// lost its socket finds the people's there), with `bin/oa` on its agents' PATH; its state
+    /// folder made open to all before it starts where `open_state`.
+    fn start(name: &str, open_state: bool) -> Daemon {
+        use std::os::unix::fs::PermissionsExt as _;
         use std::os::unix::fs::DirBuilderExt as _;
         let dir = PathBuf::from(format!("/var/tmp/olo-armadad-whose-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -39,6 +41,9 @@ impl Daemon {
         let runtime = dir.join("rt");
         for d in [&state, &runtime, &dir.join("bin")] {
             std::fs::DirBuilder::new().recursive(true).mode(0o700).create(d).unwrap();
+        }
+        if open_state {
+            std::fs::set_permissions(&state, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_olo-armadad"), dir.join("bin/oa")).unwrap();
         let sock = state.join("armadad.sock");
@@ -113,7 +118,7 @@ fn oa_into(dir: &Path, name: &str, args: &str) -> String {
 
 #[test]
 fn each_socket_answers_only_its_own() {
-    let mut daemon = Daemon::start("sockets");
+    let mut daemon = Daemon::start("sockets", false);
     let d = daemon.dir.clone();
     let cleared = |name: &str| format!("env -i HOME=\"$HOME\" PATH=\"$PATH\" sh -c '{}'", oa_into(&d, name, "list"));
     // Agent b says where its own sockets are, and waits.
@@ -184,6 +189,35 @@ fn each_socket_answers_only_its_own() {
     std::thread::sleep(Duration::from_millis(500));
     daemon.answers();
     check(&daemon, 2);
+}
+
+/// Another account is kept out by the folders' modes, as before there was no sandbox: the
+/// state folder (the people's socket is in it), the socket, and every folder from a run's own
+/// sockets up to the folder of all agents' are the account's alone, a state folder made open
+/// before the daemon's start included. (The daemon also refuses a peer of another account's;
+/// no second account is there to try it as.)
+#[test]
+fn another_account_is_kept_out_by_the_folders_modes() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let daemon = Daemon::start("modes", true);
+    let d = daemon.dir.clone();
+    daemon.run("a", &format!("echo \"$OLO_ARMADA_SOCK\" > {d}/a.sock; sleep 600", d = d.display()), false);
+    let file = d.join("a.sock");
+    let by = Instant::now() + Duration::from_secs(30);
+    while std::fs::read_to_string(&file).map_or(true, |t| t.trim().is_empty()) {
+        assert!(Instant::now() < by, "the run never said its socket");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let run_sock = PathBuf::from(std::fs::read_to_string(&file).unwrap().trim());
+    let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let state = daemon.sock.parent().unwrap().to_path_buf();
+    assert_eq!((mode(&state), mode(&daemon.sock)), (0o700, 0o600), "the state folder or the people's socket is open to another account");
+    assert_eq!(mode(&state.join("armada.db")) & 0o077, 0, "the database is open to another account");
+    // (`ROOT/e/NAME/d.sock`: NAME, e and ROOT.)
+    for folder in run_sock.ancestors().skip(1).take(3) {
+        assert_eq!(mode(folder) & 0o077, 0, "{} is open to another account", folder.display());
+    }
+    assert_eq!(mode(&run_sock) & 0o077, 0, "a run's socket is open to another account");
 }
 
 /// `text` as one word for `sh`.

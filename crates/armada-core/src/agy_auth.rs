@@ -202,7 +202,6 @@ impl AgyAuthManager {
             rows: 48,
             env,
             env_strip: STRIP_ENV.iter().map(|s| (*s).to_owned()).collect(),
-            allow_sudo: false,
             allow_token_pool: false,
             // (Started on the thread of the person who asked, which ends long before the
             // sign-in does: never bound to it by an init's parent-death signal.)

@@ -193,7 +193,7 @@ impl JobRunner {
 
     /// Enqueue and run a command asynchronously under `olo-armadad`, respecting
     /// optional `lock_name` (exclusive), `slot_name` (counted concurrency),
-    /// caller privilege policy (`allow_sudo`), and live log streaming to disk.
+    /// and live log streaming to disk.
     /// An agent's job (`agents`) runs as its run does, under the daemon's init and with its
     /// agent's environment, its log in the agent's own folder (`log_dir`).
     #[allow(clippy::too_many_arguments)]
@@ -208,7 +208,6 @@ impl JobRunner {
         slot_name: Option<String>,
         output_path: Option<String>,
         retry_on_capacity: bool,
-        allow_sudo: bool,
         agents: Option<AgentsJob>,
         log_dir: Option<PathBuf>,
     ) -> Result<JobRecord, String> {
@@ -324,7 +323,7 @@ impl JobRunner {
                         cmd.env_clear().envs(&agents.env);
                     }
                     cmd.stdin(Stdio::null()).stdout(Stdio::from(log_file)).stderr(Stdio::from(err_file));
-                    // Isolate job in its own process group and enforce PR_SET_NO_NEW_PRIVS unless allow_sudo.
+                    // Isolate job in its own process group.
                     // (And nothing of the daemon's but its output: a job started while it handed
                     // itself over took every terminal and socket it had.) An agent's ends, all of
                     // it, if the daemon does (its init's parent-death signal: the job's thread,
@@ -341,9 +340,6 @@ impl JobRunner {
                                 if libc::getppid() != parent {
                                     return Err(std::io::Error::other("the daemon ended"));
                                 }
-                            }
-                            if !allow_sudo {
-                                let _ = libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
                             }
                             Ok(())
                         });
@@ -648,7 +644,6 @@ mod tests {
                     None,
                     None,
                     false,
-                    false,
                     None,
                     None,
                 )
@@ -678,7 +673,7 @@ mod tests {
         assert!(fd >= 300);
         let listed = dir.join("fds");
         let script = format!("for f in /proc/self/fd/*; do echo ${{f##*/}}; done > {}", listed.display());
-        let job = runner.submit("t1".into(), Some("lead".into()), "fds".into(), vec!["/bin/sh".into(), "-c".into(), script], "/var/tmp".into(), None, None, None, false, false, None, None).unwrap();
+        let job = runner.submit("t1".into(), Some("lead".into()), "fds".into(), vec!["/bin/sh".into(), "-c".into(), script], "/var/tmp".into(), None, None, None, false, None, None).unwrap();
         let ended = runner.wait_job(&job.job_id, 10).unwrap();
         // SAFETY: the copy made above, ours to close.
         unsafe { libc::close(fd) };
@@ -700,9 +695,9 @@ mod tests {
         let cmd1 = vec!["/bin/sh".into(), "-c".into(), format!("echo A-start >> {}; sleep 0.12; echo A-end >> {}", log_file.display(), log_file.display())];
         let cmd2 = vec!["/bin/sh".into(), "-c".into(), format!("echo B-start >> {}; echo B-end >> {}", log_file.display(), log_file.display())];
 
-        let j1 = runner.submit("t1".into(), Some("lead".into()), "j1".into(), cmd1, "/var/tmp".into(), Some("merge-gate".into()), Some("build".into()), None, false, false, None, None).unwrap();
+        let j1 = runner.submit("t1".into(), Some("lead".into()), "j1".into(), cmd1, "/var/tmp".into(), Some("merge-gate".into()), Some("build".into()), None, false, None, None).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(20));
-        let j2 = runner.submit("t1".into(), Some("lead".into()), "j2".into(), cmd2, "/var/tmp".into(), Some("merge-gate".into()), Some("build".into()), None, false, false, None, None).unwrap();
+        let j2 = runner.submit("t1".into(), Some("lead".into()), "j2".into(), cmd2, "/var/tmp".into(), Some("merge-gate".into()), Some("build".into()), None, false, None, None).unwrap();
 
         let done1 = runner.wait_job(&j1.job_id, 5).unwrap();
         let done2 = runner.wait_job(&j2.job_id, 5).unwrap();
@@ -714,7 +709,7 @@ mod tests {
 
         // Verify cancel actually terminates a long-running job process.
         let sleeper = runner
-            .submit("t1".into(), Some("lead".into()), "sleep".into(), vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()], "/var/tmp".into(), None, None, None, false, false, None, None)
+            .submit("t1".into(), Some("lead".into()), "sleep".into(), vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()], "/var/tmp".into(), None, None, None, false, None, None)
             .unwrap();
         std::thread::sleep(std::time::Duration::from_millis(100));
         runner.cancel(&sleeper.job_id);

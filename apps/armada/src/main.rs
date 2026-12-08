@@ -2920,7 +2920,6 @@ impl ArmadaApp {
                             auto_approve: Some(val),
                             keep_going: None,
                             full_permissions: None,
-                            allow_sudo: None,
                             keep_going_message: None,
                             account_mcp: None,
                         },
@@ -2939,7 +2938,6 @@ impl ArmadaApp {
                             auto_approve: None,
                             keep_going: Some(val),
                             full_permissions: None,
-                            allow_sudo: None,
                             keep_going_message: None,
                             account_mcp: None,
                         },
@@ -2958,7 +2956,6 @@ impl ArmadaApp {
                             auto_approve: None,
                             keep_going: None,
                             full_permissions: Some(val),
-                            allow_sudo: None,
                             keep_going_message: None,
                             account_mcp: None,
                         },
@@ -5289,7 +5286,7 @@ mod tree_rows {
             app.advanced_windows.values().next().cloned().expect("its Advanced window opened")
         });
         ask(&advanced, |w, cx| w.message(advanced::AdvancedMsg::Choose(1), cx));
-        let set = |on: bool| serde_json::json!({ "method": "agent_set_assist", "params": { "tree_id": "t", "handle": "a", "auto_approve": null, "keep_going": on, "full_permissions": null, "allow_sudo": null, "keep_going_message": null } });
+        let set = |on: bool| serde_json::json!({ "method": "agent_set_assist", "params": { "tree_id": "t", "handle": "a", "auto_approve": null, "keep_going": on, "full_permissions": null, "keep_going_message": null } });
         let next_set = || loop {
             let request = asked.recv_timeout(WAIT).expect("the host is asked to set it");
             if matches!(request, Request::AgentSetAssist { .. }) {

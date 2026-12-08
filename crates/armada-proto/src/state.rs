@@ -316,8 +316,6 @@ pub struct AgentView {
     pub keep_going: bool,
     #[serde(default)]
     pub full_permissions: bool,
-    #[serde(default)]
-    pub allow_sudo: bool,
     /// Keep It Going's words where they aren't the default, and who set them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_going_message: Option<String>,

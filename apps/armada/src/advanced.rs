@@ -421,7 +421,6 @@ impl AdvancedWindow {
             auto_approve,
             keep_going,
             full_permissions: None,
-            allow_sudo: None,
             keep_going_message: None,
             account_mcp: None,
         };

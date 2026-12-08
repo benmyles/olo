@@ -82,6 +82,32 @@ impl HeldDir {
     }
 }
 
+/// The folder of an agent's own an older build gave it as its `~/.ssh`.
+const OLD_SSH: &str = "ssh";
+
+/// The files in `folder` (not links, not folders), each with its name as shown (`prefix`
+/// and its name) and its path.
+fn files_in(folder: &Path, prefix: &str) -> Vec<(String, PathBuf)> {
+    let Ok(entries) = std::fs::read_dir(folder) else { return Vec::new() };
+    entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_file())).map(|e| (format!("{prefix}{}", e.file_name().to_string_lossy()), e.path())).collect()
+}
+
+/// The folders in `folder` (not links), each with its name.
+fn subfolders(folder: &Path) -> Vec<(String, PathBuf)> {
+    let Ok(entries) = std::fs::read_dir(folder) else { return Vec::new() };
+    entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| (e.file_name().to_string_lossy().into_owned(), e.path())).collect()
+}
+
+/// Whether the file at `path` holds a private key (its first 64 KiB read, never kept or said).
+fn private_key_at(path: &Path) -> bool {
+    use std::io::Read as _;
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let Ok(file) = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path) else { return false };
+    let mut text = Vec::new();
+    let _ = file.take(64 * 1024).read_to_end(&mut text);
+    olo_ssh_sign::looks_like_private_key(&String::from_utf8_lossy(&text))
+}
+
 impl ArmadaEngine {
     /// The daemon's command in the home (`~/.local/bin/olo-armadad`, which the app runs
     /// first when it signs in, and setting up writes where QUIC needs it), made as one that
@@ -110,7 +136,7 @@ impl ArmadaEngine {
 
     /// The folder the daemon keeps of agent `agent_id`'s own (its state folder, where its
     /// screens keep theirs; its jobs' logs), made if it isn't there. (And an `ssh` folder an
-    /// older build gave it as its `~/.ssh`, left where it is: [`Self::own_ssh_folders`].)
+    /// older build gave it as its `~/.ssh`, left where it is: [`Self::old_ssh_folders`].)
     pub(crate) fn agent_dir(&self, agent_id: &str, what: &str) -> Result<PathBuf, String> {
         if agent_id.is_empty() || agent_id.contains(['/', '.']) {
             return Err(format!("`{agent_id}` isn't an agent's id"));
@@ -118,6 +144,62 @@ impl ArmadaEngine {
         let dir = self.state_dir.join("agents").join(agent_id).join(what);
         make_private_dir(&dir)?;
         Ok(dir)
+    }
+
+    /// The `~/.ssh` of its own a build before ARMADA-HOST-15 (2026-12-08) gave each agent
+    /// (`STATE/agents/ID/ssh`, the account's copied into it, and what the agent put there),
+    /// left where it is, unused: removed only with its agent ([`Self::forget_old_ssh_folder`]),
+    /// never at a start, for an agent may have made a key there that a person wants. Each
+    /// with its agent and the names of the private keys in it, never what is in them.
+    pub fn old_ssh_folders(&self) -> Vec<olo_armada_proto::OldSshFolder> {
+        let Ok(agents) = std::fs::read_dir(self.state_dir.join("agents")) else { return Vec::new() };
+        let mut found: Vec<olo_armada_proto::OldSshFolder> = agents
+            .flatten()
+            .filter_map(|entry| {
+                let folder = entry.path().join(OLD_SSH);
+                std::fs::symlink_metadata(&folder).ok()?.is_dir().then_some(())?;
+                let id = entry.file_name().to_string_lossy().into_owned();
+                let agent = self.db.get_agent_by_id(&id).ok().map(|a| format!("{}/{}", a.manifest.tree_id, a.manifest.handle));
+                // (Its files, and a folder's in it one deep, as the copy was laid.)
+                let mut private_keys = Vec::new();
+                for (shown, path) in files_in(&folder, "").into_iter().chain(subfolders(&folder).into_iter().flat_map(|(name, sub)| files_in(&sub, &format!("{name}/")))) {
+                    if private_key_at(&path) {
+                        private_keys.push(shown);
+                    }
+                }
+                private_keys.sort();
+                Some(olo_armada_proto::OldSshFolder { agent, folder: folder.to_string_lossy().into_owned(), private_keys })
+            })
+            .collect();
+        found.sort_by(|a, b| (&a.agent, &a.folder).cmp(&(&b.agent, &b.folder)));
+        found
+    }
+
+    /// Agent `agent_id`'s old `~/.ssh` ([`Self::old_ssh_folders`]), removed as the agent is.
+    pub(crate) fn forget_old_ssh_folder(&self, agent_id: &str) {
+        if !agent_id.is_empty() && !agent_id.contains(['/', '.']) {
+            let _ = std::fs::remove_dir_all(self.state_dir.join("agents").join(agent_id).join(OLD_SSH));
+        }
+    }
+
+    /// Each agent whose stored manifest still names folders to keep it from or to, as
+    /// `TREE/HANDLE`, and each kind of a tree's that does, as `TREE kind NAME`: kept by no
+    /// build since ARMADA-HOST-15 (2026-12-08), each named till it is saved without them.
+    pub fn path_limits_unkept(&self) -> Vec<String> {
+        let mut named: Vec<String> = self
+            .db
+            .list_stored_agents(None)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|a| a.manifest.policy.path_acl.names_any())
+            .map(|a| format!("{}/{}", a.manifest.tree_id, a.manifest.handle))
+            .collect();
+        for tree in self.db.list_trees().unwrap_or_default() {
+            let Ok(manifest) = self.db.get_tree(&tree.tree_id) else { continue };
+            named.extend(manifest.templates.iter().filter(|t| t.policy.as_ref().is_some_and(|p| p.path_acl.names_any())).map(|t| format!("{} kind {}", manifest.tree_id, t.name)));
+        }
+        named.sort();
+        named
     }
 
     /// Agent `agent`'s state folder (`XDG_STATE_HOME`): one of its own, where its screens

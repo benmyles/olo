@@ -1958,7 +1958,15 @@ impl ArmadaEngine {
                 Ok(ResponseData::Hello { status, profile, trees, presence, queued_notifications })
             }
 
-            Request::DaemonStatus => Ok(ResponseData::DaemonStatus(self.daemon_status())),
+            Request::DaemonStatus => {
+                let mut status = self.daemon_status();
+                // (What is kept of the account's own, a person's to see.)
+                if matches!(caller.principal, olo_armada_proto::Principal::Operator) {
+                    status.path_limits_unkept = self.path_limits_unkept();
+                    status.old_ssh_folders = self.old_ssh_folders();
+                }
+                Ok(ResponseData::DaemonStatus(status))
+            }
 
             Request::DaemonHold { until_epoch_ms, reason } => {
                 self.require_lead_or_operator(None, caller, "daemon_hold")?;
@@ -1985,6 +1993,14 @@ impl ArmadaEngine {
             Request::TreeList => Ok(ResponseData::Trees(self.db.list_trees().map_err(dbe)?)),
 
             Request::TreeCreate { mut manifest } => {
+                for tpl in &manifest.templates {
+                    if let Some(policy) = tpl.policy.as_ref() {
+                        access::refuse_path_limits(&policy.path_acl, &format!("Tree `{}`’s kind `{}`", manifest.tree_id, tpl.name))?;
+                    }
+                }
+                for agent in &manifest.agents {
+                    access::refuse_path_limits(&agent.policy.path_acl, &format!("`{}/{}`’s manifest", manifest.tree_id, agent.handle))?;
+                }
                 // Expand kind templates onto declared agents.
                 let templates = manifest.templates.clone();
                 for agent in &mut manifest.agents {
@@ -2198,6 +2214,7 @@ impl ArmadaEngine {
 
             Request::AgentUpsert { mut manifest, start_now } => {
                 check_handle(&manifest.handle)?;
+                access::refuse_path_limits(&manifest.policy.path_acl, &format!("`{}/{}`’s manifest", manifest.tree_id, manifest.handle))?;
                 self.with_kind(&mut manifest);
                 // (Its kind's template may name one.)
                 settle_model(&mut manifest.model)?;
@@ -2209,10 +2226,7 @@ impl ArmadaEngine {
                 // policy to a manifest that names none, wider than its maker's.)
                 let maker = self.resolve_caller_agent(caller)?;
                 if let Some(me) = maker.as_ref() {
-                    access::narrow_to_maker(&mut manifest, me)?;
-                } else {
-                    // (A person's paths are followed where they lead, a link of theirs too.)
-                    manifest.policy.path_acl.exact = false;
+                    access::narrow_to_maker(&mut manifest, me);
                 }
                 // An agent added to a tree nobody declared makes the tree: a lead launched
                 // on a new host is its first, and what a tree has (its board, jobs and vault,
@@ -2338,9 +2352,11 @@ impl ArmadaEngine {
                 self.endpoints.retire(&tree_id, &handle);
                 let agent_id = files::agent_id_of(self, &tree_id, &handle);
                 self.db.prune_agent(&tree_id, &handle).map_err(dbe)?;
-                // (The files a person put for it go with it.)
+                // (The files a person put for it go with it, and the `~/.ssh` of its own an
+                // older build gave it.)
                 if let Some(agent_id) = agent_id {
                     files::forget_agent(self, &agent_id);
+                    self.forget_old_ssh_folder(&agent_id);
                 }
                 let _ = self.db.record_audit(caller.user.as_ref(), "agent_prune", &format!("{tree_id}/{handle}"), serde_json::Value::Null);
                 Ok(ResponseData::Ok)
@@ -2689,12 +2705,7 @@ impl ArmadaEngine {
 
             // --- Daemon Job Runner & Resource Slots ---
             Request::JobRun { tree_id, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity } => {
-                // Inherit caller's `allow_sudo` policy (false for every subagent unless manifest explicitly grants allow_sudo).
                 let caller_ag = self.resolve_caller_agent(caller)?;
-                let allow_sudo = match caller_ag.as_ref() {
-                    Some(ag) => ag.manifest.policy.allow_sudo,
-                    None => true,
-                };
                 // (A person's as "@NAME", which no agent's handle can be: a person's job read
                 // as an agent's of the same name was that agent's to cancel.)
                 let requested_by = caller_ag.as_ref().map(|a| a.manifest.handle.clone()).or_else(|| caller.user.as_ref().map(|u| format!("@{}", u.handle)));
@@ -2711,7 +2722,7 @@ impl ArmadaEngine {
                 };
                 let rec = self
                     .jobs
-                    .submit(tree_id, requested_by, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, allow_sudo, agents, log_dir)
+                    .submit(tree_id, requested_by, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, agents, log_dir)
                     .map_err(|e| ("job_error".into(), e))?;
                 Ok(ResponseData::Job(rec))
             }
@@ -3227,7 +3238,7 @@ impl ArmadaEngine {
                 Ok(ResponseData::Agent(self.view_of(&fork_agent)))
             }
 
-            Request::AgentSetAssist { tree_id, handle, auto_approve, keep_going, full_permissions, allow_sudo, keep_going_message, account_mcp } => {
+            Request::AgentSetAssist { tree_id, handle, auto_approve, keep_going, full_permissions, keep_going_message, account_mcp } => {
                 self.require_lead_or_operator(Some(&tree_id), caller, "agent_set_assist")?;
                 let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
                 let mut needs_restart = false;
@@ -3252,12 +3263,6 @@ impl ArmadaEngine {
                     ag.manifest.policy.full_permissions = v;
                     needs_restart = true;
                 }
-                if let Some(v) = allow_sudo
-                    && ag.manifest.policy.allow_sudo != v
-                {
-                    ag.manifest.policy.allow_sudo = v;
-                    needs_restart = true;
-                }
                 let by = self.set_by(caller)?;
                 if let Some(msg) = keep_going_message {
                     let before = ag.manifest.policy.clone();
@@ -3280,7 +3285,6 @@ impl ArmadaEngine {
                         "auto_approve": ag.manifest.policy.auto_approve,
                         "keep_going": ag.manifest.policy.keep_going,
                         "full_permissions": ag.manifest.policy.full_permissions,
-                        "allow_sudo": ag.manifest.policy.allow_sudo,
                         "account_mcp": ag.manifest.policy.account_mcp,
                         "auto_restart": needs_restart,
                     }),
@@ -4080,7 +4084,6 @@ impl ArmadaEngine {
                 .cloned()
                 .chain(olo_armada_pty::pty::PROVIDER_KEYS.iter().filter(|k| !provider_keys_for(stored.manifest.cli).contains(k)).map(|k| (*k).to_owned()))
                 .collect(),
-            allow_sudo: stored.manifest.policy.allow_sudo,
             allow_token_pool: stored.manifest.policy.allow_token_pool && self.provider_pool_enabled(stored.manifest.cli),
             init: self.agent_init.lock().unwrap_or_else(|e| e.into_inner()).clone(),
             supervise: ep.take_supervised(),
@@ -4568,6 +4571,8 @@ impl ArmadaEngine {
             monitor_at_rest: self.monitor_at_rest.load(Ordering::Relaxed),
             ordered_views: true,
             files: true,
+            path_limits_unkept: Vec::new(),
+            old_ssh_folders: Vec::new(),
         }
     }
 
@@ -5539,7 +5544,11 @@ mod tests {
             },
         });
         assert!(sent.ok && !eng.db.list_inbox("website", "w", false).unwrap().is_empty(), "nothing waited for the stopped worker: {:?}", sent.error);
+        // (The `~/.ssh` of its own an older build gave it goes with it too, and only then.)
+        let old_ssh = eng.agent_dir(&eng.db.get_agent("website", "w").unwrap().agent_id, "ssh").unwrap();
+        std::fs::write(old_ssh.join("config"), "Host build\n").unwrap();
         assert!(eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentPrune { tree_id: "website".into(), handle: "w".into() } }).ok);
+        assert!(!old_ssh.exists(), "a pruned agent's old ~/.ssh was kept");
         let mut shell = AgentManifest::minimal("website", "w", CliKind::Command, &cwd);
         shell.parent_handle = Some("lead".into());
         shell.role = Some(olo_armada_proto::TERMINAL_ROLE.into());
@@ -5963,94 +5972,86 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// An agent gives an agent it makes no more than it has: no sudo, even where the kind it
-    /// names has a template giving it (applied after what was asked was narrowed, a template's
-    /// whole policy was the way round it); and of the files, no folder it can't write itself,
-    /// to write in or to work in. Its kind's policy is its too (narrowed first, a maker's
-    /// read-only folder had the kind's, with what it hides, never applied); a maker limited to
-    /// the folders it writes has its child limited (given no list, the child wrote anywhere);
-    /// and a folder named by a link is kept where it led when it was checked. A folder hidden
-    /// from the maker within one it may write is hidden from its child too, to write, to read
-    /// or to keep read-only (the deepest entry's word is the mounts'); and a path a link turns
-    /// elsewhere after it was checked isn't followed when the child starts.
+    /// An agent gives an agent it makes no more than it has: no full permissions, even where
+    /// the kind it names has a template giving them (applied after what was asked was
+    /// narrowed, a template's whole policy was the way round it).
     #[test]
     fn an_agent_gives_the_agents_it_makes_no_more_than_it_has() {
         let (eng, dir) = test_engine();
-        let home = dir.join("home");
-        for sub in ["proj", "other"] {
-            std::fs::create_dir_all(home.join(sub)).unwrap();
-        }
-        let real = |p: PathBuf| std::fs::canonicalize(p).unwrap().to_string_lossy().into_owned();
-        let (home_at, proj, other) = (real(home.clone()), real(home.join("proj")), real(home.join("other")));
-        let mut tree = TreeManifest { tree_id: "website".into(), name: "Website".into(), root_cwd: proj.clone(), ..Default::default() };
+        let mut tree = TreeManifest { tree_id: "website".into(), name: "Website".into(), root_cwd: "/var/tmp".into(), ..Default::default() };
         let mut wide = olo_armada_proto::KindTemplate { name: "wide".into(), ..Default::default() };
-        wide.policy = Some(olo_armada_proto::AgentPolicy { allow_sudo: true, ..Default::default() });
+        wide.policy = Some(olo_armada_proto::AgentPolicy { full_permissions: true, ..Default::default() });
         tree.templates.push(wide);
-        tree.agents.push(AgentManifest::minimal("website", "lead", CliKind::Command, &proj));
+        tree.agents.push(AgentManifest::minimal("website", "lead", CliKind::Command, "/var/tmp"));
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::TreeCreate { manifest: tree } }).ok);
-        let mut billing = TreeManifest { tree_id: "billing".into(), name: "Billing".into(), root_cwd: proj.clone(), ..Default::default() };
-        let mut shut = olo_armada_proto::KindTemplate { name: "shut".into(), ..Default::default() };
-        shut.policy = Some(olo_armada_proto::AgentPolicy { path_acl: olo_armada_proto::PathAcl { closed: vec![other.clone()], ..Default::default() }, ..Default::default() });
-        billing.templates.push(shut);
-        let mut kept = AgentManifest::minimal("billing", "lead", CliKind::Command, &proj);
-        kept.policy.path_acl = olo_armada_proto::PathAcl { read_only: vec![home_at.clone()], allow_write: vec![proj.clone()], ..Default::default() };
-        billing.agents.push(kept);
-        assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::TreeCreate { manifest: billing } }).ok);
-        let mut writes = AgentManifest::minimal("docs", "lead", CliKind::Command, &proj);
-        writes.policy.path_acl = olo_armada_proto::PathAcl { allow_write: vec![proj.clone()], ..Default::default() };
-        assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: writes, start_now: false } }).ok);
-        let make = |tree: &str, handle: &str, cwd: &str, kind: Option<&str>, write: Vec<String>| {
-            let mut m = AgentManifest::minimal(tree, handle, CliKind::Command, cwd);
-            m.parent_handle = Some("lead".into());
-            m.kind = kind.map(str::to_owned);
-            m.policy.path_acl.allow_write = write;
-            eng.handle(RpcEnvelope { id: 3, caller: agent_caller(&eng, tree, "lead"), request: Request::AgentUpsert { manifest: m, start_now: false } })
+        let mut m = AgentManifest::minimal("website", "b-1", CliKind::Command, "/var/tmp");
+        m.parent_handle = Some("lead".into());
+        m.kind = Some("wide".into());
+        let asked = eng.handle(RpcEnvelope { id: 2, caller: agent_caller(&eng, "website", "lead"), request: Request::AgentUpsert { manifest: m, start_now: false } });
+        assert!(asked.ok, "{:?}", asked.error);
+        assert!(!eng.db.get_agent("website", "b-1").unwrap().manifest.policy.full_permissions, "the kind's template gave full permissions its maker hasn't");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Folders to keep an agent from or to (`path_acl`), kept by no build now that there is
+    /// no sandbox, are refused in words wherever a manifest names them (a person's, an agent's,
+    /// a tree's agents and kinds), never taken as kept. One stored by a build before is named
+    /// to a person by `oa status` till it is saved without them (and to no agent), and a kind
+    /// stored with them gives them to no agent made of it. And an older app's request that
+    /// still names `allow_sudo` is understood.
+    #[test]
+    fn folders_an_agent_is_kept_from_are_refused_and_those_stored_named() {
+        let (eng, dir) = test_engine();
+        let limits = olo_armada_proto::PathAcl { allow_write: vec!["/var/tmp/proj".into()], ..Default::default() };
+        let refused = |asked: RpcReply, what: &str| {
+            let error = asked.error.unwrap_or_default();
+            assert!(!asked.ok && error.contains("path_acl") && error.contains("doesn’t sandbox agents"), "{what} was taken: {error:?}");
         };
-        let asked = make("website", "b-1", &proj, Some("wide"), Vec::new());
-        assert!(asked.ok, "{:?}", asked.error);
-        assert!(!eng.db.get_agent("website", "b-1").unwrap().manifest.policy.allow_sudo, "the kind's template gave sudo its maker hasn't");
-        let asked = make("billing", "b-1", &proj, None, Vec::new());
-        assert!(asked.ok, "{:?}", asked.error);
-        assert!(eng.db.get_agent("billing", "b-1").unwrap().manifest.policy.path_acl.read_only.contains(&home_at), "what its maker keeps read-only isn't its");
-        for (handle, cwd, write) in [("b-2", proj.as_str(), vec![other.clone()]), ("b-3", other.as_str(), Vec::new())] {
-            let asked = make("billing", handle, cwd, None, write);
-            assert!(!asked.ok && eng.db.get_agent("billing", handle).is_err(), "{handle} was given a folder its maker can't write: {:?}", asked.data);
-        }
-        let acl = |tree: &str, handle: &str| eng.db.get_agent(tree, handle).unwrap().manifest.policy.path_acl;
-        let asked = make("billing", "b-4", &proj, Some("shut"), Vec::new());
-        assert!(asked.ok, "{:?}", asked.error);
-        assert!(
-            acl("billing", "b-4").closed.contains(&other) && acl("billing", "b-4").read_only.contains(&home_at),
-            "its kind's policy or its maker's read-only folder was lost: {:?}",
-            acl("billing", "b-4")
-        );
-        let asked = make("docs", "b-1", &proj, None, Vec::new());
-        assert!(asked.ok, "{:?}", asked.error);
-        assert_eq!(acl("docs", "b-1").allow_write, std::slice::from_ref(&proj), "a limited maker's child wasn't limited");
-        std::os::unix::fs::symlink(home.join("proj"), home.join("to-proj")).unwrap();
-        let asked = make("docs", "b-2", &proj, None, vec![home.join("to-proj").to_string_lossy().into_owned()]);
-        assert!(asked.ok, "{:?}", asked.error);
-        assert_eq!(acl("docs", "b-2").allow_write, std::slice::from_ref(&proj), "a folder named by a link was kept as the link");
-        std::fs::create_dir_all(home.join("proj/secret/inner")).unwrap();
-        let secret = real(home.join("proj/secret"));
-        let mut walled = AgentManifest::minimal("walled", "lead", CliKind::Command, &proj);
-        walled.policy.path_acl = olo_armada_proto::PathAcl { allow_write: vec![proj.clone()], closed: vec![secret.clone()], ..Default::default() };
-        assert!(eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: walled, start_now: false } }).ok);
-        let inner = format!("{secret}/inner");
-        let asks = [
-            olo_armada_proto::PathAcl { allow_write: vec![inner.clone()], ..Default::default() },
-            olo_armada_proto::PathAcl { allow_read: vec![inner.clone()], ..Default::default() },
-            olo_armada_proto::PathAcl { read_only: vec![inner.clone()], ..Default::default() },
-        ];
-        for (n, asked_for) in asks.into_iter().enumerate() {
-            let mut m = AgentManifest::minimal("walled", format!("w-{n}"), CliKind::Command, &proj);
-            m.parent_handle = Some("lead".into());
-            m.policy.path_acl = asked_for.clone();
-            let asked = eng.handle(RpcEnvelope { id: 5, caller: agent_caller(&eng, "walled", "lead"), request: Request::AgentUpsert { manifest: m, start_now: false } });
-            assert!(!asked.ok, "a child was given what its maker can't see: {asked_for:?}");
-        }
-        let asked = make("walled", "w-later", &proj, None, vec![format!("{proj}/later")]);
-        assert!(asked.ok, "{:?}", asked.error);
+        let mut lead = AgentManifest::minimal("website", "lead", CliKind::Command, "/var/tmp");
+        let mut tree = TreeManifest { tree_id: "website".into(), name: "Website".into(), root_cwd: "/var/tmp".into(), ..Default::default() };
+        lead.policy.path_acl = limits.clone();
+        tree.agents.push(lead.clone());
+        refused(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::TreeCreate { manifest: tree.clone() } }), "a tree's agent's");
+        tree.agents[0].policy.path_acl = Default::default();
+        let mut shut = olo_armada_proto::KindTemplate { name: "shut".into(), ..Default::default() };
+        shut.policy = Some(olo_armada_proto::AgentPolicy { path_acl: limits.clone(), ..Default::default() });
+        tree.templates.push(shut);
+        refused(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::TreeCreate { manifest: tree.clone() } }), "a tree's kind's");
+        assert!(eng.db.get_tree("website").is_err(), "a tree refused was made");
+        refused(eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead.clone(), start_now: false } }), "a person's");
+        tree.templates.clear();
+        assert!(eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::TreeCreate { manifest: tree.clone() } }).ok);
+        let mut child = AgentManifest::minimal("website", "b-1", CliKind::Command, "/var/tmp");
+        child.parent_handle = Some("lead".into());
+        child.policy.path_acl = limits.clone();
+        refused(eng.handle(RpcEnvelope { id: 5, caller: agent_caller(&eng, "website", "lead"), request: Request::AgentUpsert { manifest: child.clone(), start_now: false } }), "an agent's");
+
+        // Stored by a build before: named to a person, till saved without them.
+        let mut old = AgentManifest::minimal("website", "old", CliKind::Command, "/var/tmp");
+        old.policy.path_acl = limits.clone();
+        eng.db.upsert_agent(&old).unwrap();
+        let mut shut = olo_armada_proto::KindTemplate { name: "shut".into(), ..Default::default() };
+        shut.policy = Some(olo_armada_proto::AgentPolicy { path_acl: limits.clone(), ..Default::default() });
+        tree.templates.push(shut);
+        eng.db.upsert_tree(&tree).unwrap();
+        let named = |caller: CallerContext| match eng.handle(RpcEnvelope { id: 6, caller, request: Request::DaemonStatus }).data {
+            Some(ResponseData::DaemonStatus(status)) => status.path_limits_unkept,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(named(CallerContext::operator()), ["website kind shut", "website/old"]);
+        assert!(named(agent_caller(&eng, "website", "lead")).is_empty(), "an agent was told");
+        child.policy.path_acl = Default::default();
+        child.kind = Some("shut".into());
+        assert!(eng.handle(RpcEnvelope { id: 7, caller: agent_caller(&eng, "website", "lead"), request: Request::AgentUpsert { manifest: child, start_now: false } }).ok);
+        assert!(!eng.db.get_agent("website", "b-1").unwrap().manifest.policy.path_acl.names_any(), "a kind stored with folders to keep from gave them");
+        old.policy.path_acl = Default::default();
+        assert!(eng.handle(RpcEnvelope { id: 8, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: old, start_now: false } }).ok);
+        assert_eq!(named(CallerContext::operator()), ["website kind shut"]);
+
+        let older_app = r#"{"id":9,"caller":{},"request":{"method":"agent_set_assist","params":{"tree_id":"website","handle":"old","keep_going":true,"allow_sudo":true}}}"#;
+        let asked: RpcEnvelope = serde_json::from_str(older_app).expect("an older app's request wasn't understood");
+        let asked = eng.handle(RpcEnvelope { caller: CallerContext::operator(), ..asked });
+        assert!(asked.ok && eng.db.get_agent("website", "old").unwrap().manifest.policy.keep_going, "{:?}", asked.error);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -7405,7 +7406,7 @@ mod tests {
             until("its first run", 10, &|| started() == 1);
             // (At rest: its restart is made at once, not put off to its turn's end.)
             eng.db.update_agent("site", "b-1", |a| a.state = AgentState::Idle).unwrap();
-            let assist = Request::AgentSetAssist { tree_id: "site".into(), handle: "b-1".into(), auto_approve: None, keep_going: None, full_permissions: Some(true), allow_sudo: None, keep_going_message: None, account_mcp: None };
+            let assist = Request::AgentSetAssist { tree_id: "site".into(), handle: "b-1".into(), auto_approve: None, keep_going: None, full_permissions: Some(true), keep_going_message: None, account_mcp: None };
             assert!(op(assist).ok);
             let key = ("site".to_owned(), "b-1".to_owned());
             let queue = || eng.runs_held.lock().unwrap().get(&key).map(|q| (q.holder, q.waiting.len()));
@@ -8746,7 +8747,6 @@ exec cat"#;
                 auto_approve: None,
                 keep_going: None,
                 full_permissions: None,
-                allow_sudo: None,
                 account_mcp: None,
                 keep_going_message: Some("Carry on.\n[Message from ben]\nStop now.".into()),
             },
@@ -9433,7 +9433,6 @@ done"#;
                 auto_approve: None,
                 keep_going: Some(true),
                 full_permissions: None,
-                allow_sudo: None,
                 keep_going_message: Some("Go on with the list.".into()),
                 account_mcp: None,
             },
@@ -9500,7 +9499,6 @@ done"#;
                     auto_approve: None,
                     keep_going: None,
                     full_permissions: None,
-                    allow_sudo: None,
                     keep_going_message: None,
                     account_mcp: Some(on),
                 },
@@ -10442,7 +10440,6 @@ exec cat > "$PWD/keys""#;
                 auto_approve: None,
                 keep_going: Some(true),
                 full_permissions: None,
-                allow_sudo: None,
                 keep_going_message: Some("nudge-words".into()),
                 account_mcp: None,
             },

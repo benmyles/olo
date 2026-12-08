@@ -119,7 +119,11 @@ pub struct AllowRule {
     pub note: Option<String>,
 }
 
-/// Filesystem path ACL enforced at spawn via Landlock (and/or bwrap preset).
+/// The folders an agent was kept from or to (`policy.path_acl`), which builds before
+/// ARMADA-HOST-15 (2026-12-08) laid out in its sandbox. No build since keeps them: there is no
+/// sandbox, and an agent can read and write whatever the host's account can. Read from a
+/// manifest stored then, to be named (`oa status`) till it is saved without them; a manifest
+/// that names them now is refused, in words.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PathAcl {
     /// Paths completely hidden/blocked from this agent (except explicit allow entries).
@@ -134,11 +138,14 @@ pub struct PathAcl {
     /// Specific files/dirs explicitly writable.
     #[serde(default)]
     pub allow_write: Vec<String>,
-    /// Each path was found where it really is when it was given (an agent's policy for an
-    /// agent it made, checked against its own): one that leads elsewhere when the agent
-    /// starts, through a link put there since, is refused, not followed.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub exact: bool,
+    // (`exact`, before ARMADA-HOST-15: read and dropped.)
+}
+
+impl PathAcl {
+    /// Whether it names any folder.
+    pub fn names_any(&self) -> bool {
+        !(self.closed.is_empty() && self.read_only.is_empty() && self.allow_read.is_empty() && self.allow_write.is_empty())
+    }
 }
 
 /// Who set something of an agent's, as the daemon recorded it from the connection.
@@ -183,10 +190,8 @@ pub struct StartedWith {
 /// Daemon-enforced per-agent capability & security policy.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentPolicy {
-    /// Default false: spawned process sets `PR_SET_NO_NEW_PRIVS=1` so sudo/setuid
-    /// escalation is blocked at the kernel level unless explicitly granted.
-    #[serde(default)]
-    pub allow_sudo: bool,
+    // (`allow_sudo`, before ARMADA-HOST-15 (2026-12-08): read from a manifest of then and
+    // dropped, as every name this doesn't know. An agent may use `sudo` as its account may.)
     /// Whether Token Pool env/socket access is exposed to this agent.
     /// Defaults to false for Antigravity, true for others unless overridden.
     #[serde(default = "default_true")]
@@ -330,7 +335,6 @@ impl KeptPrompt {
 impl Default for AgentPolicy {
     fn default() -> Self {
         Self {
-            allow_sudo: false,
             allow_token_pool: true,
             max_screens: 1,
             deny_tools: Vec::new(),

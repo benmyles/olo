@@ -53,7 +53,6 @@ pub struct LaunchLeadDialog {
     full_permissions: bool,
     auto_approve: bool,
     keep_going: bool,
-    allow_sudo: bool,
     busy: bool,
     error: Option<String>,
     on_launched: OnLeadLaunched,
@@ -67,7 +66,6 @@ pub enum LaunchLeadMsg {
     ToggleFullPermissions(bool),
     ToggleAutoApprove(bool),
     ToggleKeepGoing(bool),
-    ToggleAllowSudo(bool),
     ChooseCwd,
     CwdChosen(String),
     Launch,
@@ -113,7 +111,6 @@ impl LaunchLeadDialog {
             full_permissions: false,
             auto_approve: false,
             keep_going: false,
-            allow_sudo: false,
             busy: false,
             error: None,
             on_launched,
@@ -172,7 +169,6 @@ impl LaunchLeadDialog {
         // (Both kept as set: with Full Permissions, Claude Code still asks of what it keeps.)
         manifest.policy.auto_approve = self.auto_approve;
         manifest.policy.keep_going = self.keep_going;
-        manifest.policy.allow_sudo = self.allow_sudo;
 
         self.busy = true;
         self.error = None;
@@ -239,10 +235,6 @@ impl View for LaunchLeadDialog {
             }
             LaunchLeadMsg::ToggleKeepGoing(v) => {
                 self.keep_going = v;
-                cx.invalidate();
-            }
-            LaunchLeadMsg::ToggleAllowSudo(v) => {
-                self.allow_sudo = v;
                 cx.invalidate();
             }
             LaunchLeadMsg::Launch => self.submit(cx),
@@ -341,8 +333,7 @@ impl View for LaunchLeadDialog {
                             .tip(auto_approve_tip(cli, self.full_permissions))
                             .on_toggle(cx.msg_with(|v: &bool| LaunchLeadMsg::ToggleAutoApprove(*v))),
                     )
-                    .child(CheckBox::new("Keep It Going", self.keep_going).height(m::CONTROL_HEIGHT).on_toggle(cx.msg_with(|v: &bool| LaunchLeadMsg::ToggleKeepGoing(*v))))
-                    .child(CheckBox::new("Allow Host Sudo", self.allow_sudo).height(m::CONTROL_HEIGHT).on_toggle(cx.msg_with(|v: &bool| LaunchLeadMsg::ToggleAllowSudo(*v)))),
+                    .child(CheckBox::new("Keep It Going", self.keep_going).height(m::CONTROL_HEIGHT).on_toggle(cx.msg_with(|v: &bool| LaunchLeadMsg::ToggleKeepGoing(*v)))),
             );
 
         let mut col = div().w_full().flex().flex_col().gap(px(m::SECTION)).p(px(m::WINDOW_INSET)).child(agent_box).child(perms_box);

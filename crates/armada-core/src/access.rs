@@ -1,7 +1,9 @@
 //! Who may do what. The daemon knows who asks by the socket the request came in on
-//! ([`Principal`], stamped by its listener): a person (whoever can reach the daemon's own
-//! socket, which no sandbox can), or one run of one agent (its own socket). Nothing a
-//! request says of who sent it is believed.
+//! ([`Principal`], stamped by its listener): a person (the daemon's own socket, which refuses
+//! a process of an agent's: [`crate::endpoints::Whose`]), or one run of one agent (its own
+//! socket, which answers only that agent's processes). Nothing a request says of who sent it
+//! is believed. (Checks against mistakes, not walls: with no sandbox, an agent can do
+//! whatever the host account can.)
 //!
 //! A person may do anything. An agent may do only what is listed here for it, in its own
 //! tree, and nothing else: a request not named is refused. The tree's lead (its owner) may
@@ -14,128 +16,29 @@ use crate::engine::ArmadaEngine;
 
 type Refusal = (String, String);
 
-/// Where `path` really is: absolute, with no `..`, its links followed (a link in a folder its
-/// maker may write could lead anywhere, and a sandbox's mount follows it); for one not there
-/// yet, its folder's real place and its name.
-fn real_path(path: &str) -> Option<std::path::PathBuf> {
-    let p = std::path::Path::new(path);
-    if !p.is_absolute() || p.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
-        return None;
+/// A manifest that names folders to keep an agent from or to (`policy.path_acl`), refused in
+/// words: no build since ARMADA-HOST-15 (2026-12-08) keeps them, and one taken without a word
+/// would be believed kept. `whose`: the manifest's, as the refusal names it.
+pub(crate) fn refuse_path_limits(acl: &olo_armada_proto::PathAcl, whose: &str) -> Result<(), Refusal> {
+    if !acl.names_any() {
+        return Ok(());
     }
-    if let Ok(found) = std::fs::canonicalize(p) {
-        return Some(found);
-    }
-    Some(real_path(p.parent()?.to_str()?)?.join(p.file_name()?))
-}
-
-/// What one entry of a path policy does where it is.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Entry {
-    ReadOnly,
-    Hidden,
-    Shown,
-    Writable,
-}
-
-/// What `acl`'s sandbox does at `p` (a real path), as its mounts are laid: the entries over
-/// `p` that are deepest, whose word is the last (none: the host's own, as it is). (Any
-/// entry over it was taken as its word: a folder shown or made writable above one hidden
-/// let a child be given what was hidden there.)
-fn entries_at(p: &std::path::Path, acl: &olo_armada_proto::PathAcl) -> Vec<Entry> {
-    let mut deepest: (usize, Vec<Entry>) = (0, Vec::new());
-    for (entry, list) in [(Entry::ReadOnly, &acl.read_only), (Entry::Hidden, &acl.closed), (Entry::Shown, &acl.allow_read), (Entry::Writable, &acl.allow_write)] {
-        for at in list.iter().filter_map(|r| real_path(r)).filter(|r| p.starts_with(r)) {
-            let depth = at.components().count();
-            if depth > deepest.0 {
-                deepest = (depth, vec![entry]);
-            } else if depth == deepest.0 {
-                deepest.1.push(entry);
-            }
-        }
-    }
-    deepest.1
-}
-
-/// `child`, the path policy an agent gives an agent it makes (whose folder is `child_cwd`),
-/// made no wider than its own, `mine` (its folder `my_cwd`): what it hides or keeps read-only
-/// the child does too, and the child may be given to read or write only what it may itself,
-/// as its sandbox lays it (the deepest entry's word). Refused, saying why, where the child
-/// is asked more. Each path is kept where it really is, and the policy marked so, which its
-/// launch holds it to.
-fn narrow_paths(child: &mut olo_armada_proto::PathAcl, child_cwd: &str, mine: &olo_armada_proto::PathAcl, my_cwd: &str) -> Result<(), String> {
-    use std::path::Path;
-    let limited = !mine.read_only.is_empty() || !mine.allow_write.is_empty();
-    let my_folder = real_path(my_cwd);
-    let may_write = |p: &Path| {
-        let over = entries_at(p, mine);
-        if over.is_empty() { !limited || my_folder.as_ref().is_some_and(|f| p.starts_with(f)) } else { over.iter().all(|e| *e == Entry::Writable) }
-    };
-    let may_read = |p: &Path| !entries_at(p, mine).contains(&Entry::Hidden);
-    let its_own = |p: &Path, list: &[String]| list.iter().filter_map(|m| real_path(m)).any(|m| m == p);
-    let real = |p: &str| real_path(p).ok_or_else(|| format!("`{p}` isn’t a folder’s full path"));
-    // (Each kept as it was found, where it really is: a link of the maker's, named and then
-    // turned elsewhere before its child started, had the child given what was never asked.)
-    for p in child.allow_write.iter_mut() {
-        let at = real(p)?;
-        if !may_write(&at) {
-            return Err(format!("`{p}` can’t be made writable for an agent you make: you can’t write there yourself"));
-        }
-        *p = at.to_string_lossy().into_owned();
-    }
-    // (A folder kept read-only is the host's, bound afresh: one within a folder its maker
-    // can't see showed it, so it is asked as a folder shown is. Its maker's own is its.)
-    for (list, ro) in [(&mut child.allow_read, false), (&mut child.read_only, true)] {
-        for p in list.iter_mut() {
-            let at = real(p)?;
-            if !may_read(&at) && !(ro && its_own(&at, &mine.read_only)) {
-                return Err(format!("`{p}` can’t be shown to an agent you make: it is hidden from you"));
-            }
-            *p = at.to_string_lossy().into_owned();
-        }
-    }
-    for p in child.closed.iter_mut() {
-        if let Some(at) = real_path(p) {
-            *p = at.to_string_lossy().into_owned();
-        }
-    }
-    if limited && !real_path(child_cwd).is_some_and(|at| may_write(&at)) {
-        return Err(format!("an agent you make works in a folder you may write: `{child_cwd}` isn’t one"));
-    }
-    for (theirs, ours) in [(&mut child.closed, &mine.closed), (&mut child.read_only, &mine.read_only)] {
-        for p in ours {
-            let p = real_path(p).map_or_else(|| p.clone(), |at| at.to_string_lossy().into_owned());
-            if !theirs.contains(&p) {
-                theirs.push(p);
-            }
-        }
-    }
-    // (Limited as its maker is: a child of one that may write only in its folder and those
-    // it names, given no list of its own, wrote wherever the account may.)
-    if limited && child.read_only.is_empty() && child.allow_write.is_empty() {
-        child.allow_write.push(real_path(child_cwd).map_or_else(|| child_cwd.to_owned(), |at| at.to_string_lossy().into_owned()));
-    }
-    child.exact = true;
-    Ok(())
+    Err((
+        "path_limits_unkept".into(),
+        format!(
+            "{whose} names folders to keep it from or to (`policy.path_acl`), which Olo Agent Armada no longer keeps: it doesn’t sandbox agents, and an agent can do whatever the host account can. Take `path_acl` out of it; for agents kept apart, use an account of their own"
+        ),
+    ))
 }
 
 /// `manifest`, of an agent that agent `me` makes or changes, given no more than `me` has
-/// itself: no sudo, full permissions or Token Pool it hasn't, no file it can't reach. Done
-/// again once the tree's template for its kind is applied, which may give a whole policy.
-pub(crate) fn narrow_to_maker(manifest: &mut olo_armada_proto::AgentManifest, me: &StoredAgent) -> Result<(), Refusal> {
-    manifest.policy.allow_sudo &= me.manifest.policy.allow_sudo;
+/// itself: no full permissions or Token Pool it hasn't. Done again once the tree's template
+/// for its kind is applied, which may give a whole policy.
+pub(crate) fn narrow_to_maker(manifest: &mut olo_armada_proto::AgentManifest, me: &StoredAgent) {
     manifest.policy.full_permissions &= me.manifest.policy.full_permissions;
     manifest.policy.allow_token_pool &= me.manifest.policy.allow_token_pool;
-    // (Its folder where it really is: its launch is held to it, and a write root named by a
-    // link turned elsewhere before it started had it write there.)
-    if let Some(at) = real_path(&manifest.cwd) {
-        manifest.cwd = at.to_string_lossy().into_owned();
-    }
-    // (And no more of the files: a child's policy that named a folder writable, or none
-    // read-only, was a sandbox wider than its maker's.)
-    narrow_paths(&mut manifest.policy.path_acl, &manifest.cwd, &me.manifest.policy.path_acl, &me.manifest.cwd).map_err(refuse)?;
-    // (Read by the daemon, outside every sandbox: a person's to name.)
+    // (Read by the daemon: a person's to name.)
     manifest.brief_path = None;
-    Ok(())
 }
 
 fn refuse(why: impl Into<String>) -> Refusal {
@@ -191,7 +94,14 @@ impl ArmadaEngine {
             && let Some(kind_name) = manifest.kind.clone()
             && let Some(tpl) = tree.templates.iter().find(|t| t.name == kind_name)
         {
+            let takes_policy = manifest.policy == olo_armada_proto::AgentPolicy::default();
             manifest.apply_template(tpl);
+            // (A kind stored before ARMADA-HOST-15 (2026-12-08) may name folders to keep its
+            // agents from or to: kept by no build since, so given to none; `oa status` names
+            // the kind till its tree is saved without them.)
+            if takes_policy {
+                manifest.policy.path_acl = Default::default();
+            }
         }
     }
 
@@ -297,20 +207,20 @@ impl ArmadaEngine {
                 if manifest.policy.kept_prompt == olo_armada_proto::KeptPrompt::Yes {
                     manifest.policy.kept_prompt = existing.as_ref().map_or_else(Default::default, |e| e.manifest.policy.kept_prompt);
                 }
-                // (Its kind's whole first, then narrowed: narrowed first, the read-only folder
-                // its maker gave it made its policy no longer the default one, and its kind's
-                // policy, with what that hid, was never applied.)
+                // (Its kind's whole first, then narrowed: narrowed first, its policy was no
+                // longer the default one, and its kind's was never applied.)
                 self.with_kind(manifest);
                 // (The account's connectors a person's switch alone: an agent may keep them off
                 // or turn them off, never on.)
                 manifest.policy.account_mcp &= connectors;
-                narrow_to_maker(manifest, me)
+                narrow_to_maker(manifest, me);
+                Ok(())
             }
             Request::AgentStart { tree_id, handle: h } | Request::AgentFork { tree_id, handle: h, .. } | Request::AgentRead { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
             Request::AgentStop { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
             Request::AgentPrune { tree_id, handle: h } => own(tree_id).and(lead_only("prune an agent")).and(on(h)),
             Request::AgentAckDrain { tree_id, handle: h } | Request::AgentSetWaitState { tree_id, handle: h, .. } | Request::AgentSetStatusNote { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
-            Request::AgentSetAssist { tree_id, handle: h, full_permissions, allow_sudo, account_mcp, .. } => {
+            Request::AgentSetAssist { tree_id, handle: h, full_permissions, account_mcp, .. } => {
                 own(tree_id).and(on(h))?;
                 if *h == handle {
                     return Err(refuse("an agent can’t change its own assistance"));
@@ -323,7 +233,7 @@ impl ArmadaEngine {
                         "only a person switches on the account’s MCP connectors (Slack, Calendar and the like) for `{h}`: an agent can’t, a lead included. Off is yours to set: `--account-mcp off`"
                     )));
                 }
-                if full_permissions.is_some_and(|v| v && !me.manifest.policy.full_permissions) || allow_sudo.is_some_and(|v| v && !me.manifest.policy.allow_sudo) {
+                if full_permissions.is_some_and(|v| v && !me.manifest.policy.full_permissions) {
                     return Err(refuse("an agent can’t give more than it has"));
                 }
                 Ok(())
