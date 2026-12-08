@@ -4377,6 +4377,21 @@ something nobody here has is in "Blocked", with what it waits for.
     it, or says in words that it cannot run there: never a pass it
     didn't earn. Meanwhile a release from an agent's session runs its
     suite in the release's machine (ARMADA-HOST-9 stage 1b).
+  - [ ] **The status bar keeps a line that is no longer true** (Ben,
+    2026-12-08, request 50; item 43: "when i changed networks it says
+    'QUIC read: connection lost' in the armada status bar, fine, but
+    it is obviously back now because i'm talking to you but it is
+    still there"). Read by the lead: a call that fails puts its words
+    in the bar (`Msg::Refreshed(Err)`, `Msg::ActionResult(Err)` set
+    `toast`), and only a change of the tree shown ever clears it
+    (`set_active_tree`): a reconnect, and every refresh that succeeds
+    after, leave it. Wanted: what the bar says of the connection is
+    shown while it is true and gone when a call to that host succeeds
+    again; a result of the person's own action goes with the next one
+    and after a moment; and what the app does when the network under
+    a QUIC connection changes is tried for real and said (how soon it
+    is back by itself, what else stays stale). With ARMADA-HOST-4 B
+    (builder-2 is in that file).
   - **Pushing and releasing** (Ben, 2026-12-08: "push and release when
     done: yes"): the lead pushes `main` and publishes a release, in
     the background, when a bundle is landed, read and run live. This
@@ -4387,6 +4402,20 @@ something nobody here has is in "Blocked", with what it waits for.
     and will run its suite there (stage 1b); the lead's session can
     push and publish (checked 2026-12-08). Until both are in, Ben
     runs `tools/publish-release.sh` from a shell of his own.
+  - **Codex out of quota: a mock OpenAI server, and nothing waits on
+    it** (Ben, 2026-12-08, request 49: "fyi codex may run out of
+    quota, if it does then test it with a mock openai server instead
+    of the real thing but don't let it hold things up"). The real
+    Codex program, its own screens and approval dialogs, with a
+    server of ours on 127.0.0.1 answering as OpenAI does from a
+    script (an answer; a command to approve; an edit; a long answer;
+    the out-of-quota error), in a `CODEX_HOME` of the run's own. The
+    real Codex stays the first choice; a run against the mock says so
+    in its record and is never called a real run. Until the mock is
+    in, a Codex case that cannot run for quota is said as not run and
+    holds no commit. Built by builder-3 in the gaps of its builds
+    (a file of its own); wired into `tools/dev/armada-live` with
+    C2.
 - **ARMADA-HOST-5: a lead waits for its agents with `oa`, not with a
   script of its own (Ben, 2026-12-07: "why did you need to write your
   own wait-any script? that suggests armada is missing tooling you need
