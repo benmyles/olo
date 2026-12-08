@@ -576,7 +576,8 @@ impl ArmadaEngine {
             return None;
         }
         let key = (me.manifest.tree_id.clone(), me.manifest.handle.clone());
-        let now = Instant::now();
+        // (By the engine's clock: a box is matched to its request by it, `match_box`.)
+        let now = self.clock_at();
         let event = report.get("hook_event_name").and_then(Value::as_str).unwrap_or_default();
         self.hooks.lock().unwrap_or_else(|e| e.into_inner()).entry(key.clone()).or_default().last_report = Some(now);
         // (A hook of this run answers: a fixed line may be typed for it again.)
@@ -841,7 +842,7 @@ impl ArmadaEngine {
         if let Some(run) = self.hooks.lock().unwrap_or_else(|e| e.into_inner()).get_mut(key)
             && let Some(asked) = run.asks.iter_mut().find(|a| a.serial == ask)
         {
-            asked.allowed = Some(Instant::now());
+            asked.allowed = Some(self.clock_at());
         }
         self.allowed(me, said);
         Some(claude_allow())

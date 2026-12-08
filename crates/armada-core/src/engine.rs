@@ -146,6 +146,14 @@ pub struct ArmadaEngine {
     clock_ahead_ms: AtomicI64,
     /// Pins' changes counted and not yet written ([`activity::PinChanges`]).
     pin_changes: Arc<activity::PinChanges>,
+    /// Where a test holds the engine's clock ([`Self::hold_clock`]): it moves then only as
+    /// the test turns it.
+    #[cfg(test)]
+    clock_held: Mutex<Option<(i64, Instant)>>,
+    /// How many of each of the code's waits on the engine's clock have set their deadline
+    /// ([`Self::clock_wait_set`]): a test turns a held clock past one only once it has.
+    #[cfg(test)]
+    clock_waits: Mutex<HashMap<&'static str, u32>>,
 }
 
 /// What the daemon keeps of an agent's run. Made at its start; a run taken up from an
@@ -651,6 +659,10 @@ impl ArmadaEngine {
             auto_answers: Mutex::new(HashMap::new()),
             auto_answer_wake: olo_sync::Condvar::new(),
             clock_ahead_ms: AtomicI64::new(0),
+            #[cfg(test)]
+            clock_held: Mutex::new(None),
+            #[cfg(test)]
+            clock_waits: Mutex::new(HashMap::new()),
             runs: Mutex::new(HashMap::new()),
             pin_changes: Arc::default(),
         });
@@ -1133,7 +1145,8 @@ impl ArmadaEngine {
                                 olo_agent_screen::classify(agent, &bottom) == olo_agent_screen::State::Idle && !olo_agent_screen::at_prompt(agent, &bottom)
                             });
                             if blank {
-                                if box_blank_since.entry(key.clone()).or_insert_with(Instant::now).elapsed() >= BOX_KEPT_BLANK {
+                                let now = eng.clock_at();
+                                if now.saturating_duration_since(*box_blank_since.entry(key.clone()).or_insert(now)) >= BOX_KEPT_BLANK {
                                     next_state = AgentState::Idle;
                                 }
                             } else {
@@ -1187,7 +1200,7 @@ impl ArmadaEngine {
                         if let AgentState::WaitingApproval(ref mut asked) = next_state
                             && asked.tool.as_deref() != Some(crate::harness::TRUST_TOOL)
                         {
-                            let now = Instant::now();
+                            let now = eng.clock_at();
                             let seen = box_first_seen.entry(key.clone()).or_insert_with(|| (asked.screen_key.clone(), now));
                             if seen.0 != asked.screen_key {
                                 *seen = (asked.screen_key.clone(), now);
@@ -1337,7 +1350,7 @@ impl ArmadaEngine {
                         if stored.manifest.policy.auto_approve && !stored.lineage.read_only_fork && !persons_terminal(&stored) {
                             let standing = match &next_state {
                                 AgentState::WaitingApproval(box_) if box_.tool.as_deref() != Some(crate::harness::TRUST_TOOL) => {
-                                    let now = Instant::now();
+                                    let now = eng.clock_at();
                                     let is = auto_answer::BoxIs {
                                         ask: box_ask.map(|(ask, _)| ask),
                                         allowed_ms_ago: box_ask.and_then(|(_, at)| at).map(|at| now.saturating_duration_since(at).as_millis() as i64),
@@ -7871,6 +7884,9 @@ for i in range(0, len(args), 2):
         // (Answered at once: the countdown's own test is `auto_approve_holds_the_hook_for_its_countdown`.)
         let policy = olo_armada_proto::AgentPolicy { auto_approve: true, auto_approve_after_secs: 0, deny_commands: vec!["git push".into()], ..Default::default() };
         with_fake_claude(&eng, &dir, "exec cat", policy, Vec::new());
+        // (The watch's first look done: finding nothing alive, it tells every window and sleeps,
+        // never between two of the test's calls.)
+        until("the watch at rest", 30, &|| eng.monitor_at_rest.load(Ordering::Relaxed));
         let asked = |command: &str| serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": command } });
         let allowed = hook(&eng, asked("cargo test -p olo-armada-core")).expect("allowed");
         let allowed: serde_json::Value = serde_json::from_str(&allowed).unwrap();
@@ -7888,7 +7904,7 @@ for i in range(0, len(args), 2):
         assert!(told[1].summary.contains("auto-approved 1 more") && told[1].summary.contains("ls -la"), "{}", told[1].summary);
         // (The box the denied call then shows: its hook's no stands for the screen too.)
         let key = ("site".to_owned(), "b-1".to_owned());
-        let seen = eng.run_hooks(&key, |run| run.match_box(Some("cargo fmt && git push origin main"), "Do you want to proceed?", Instant::now())).unwrap();
+        let seen = eng.run_hooks(&key, |run| run.match_box(Some("cargo fmt && git push origin main"), "Do you want to proceed?", eng.clock_at())).unwrap();
         assert!(matches!(seen, hooks::BoxMatch::Hook { declined: Some(ref why), .. } if why.contains("git push")), "{seen:?}");
 
         let by_person = eng.handle(RpcEnvelope { id: 3, caller: person("ben"), request: Request::AgentHook { harness: CliKind::Claude, report: asked("ls") } });
@@ -8963,6 +8979,8 @@ exec sleep 60
     #[test]
     fn what_the_hook_declined_the_screen_never_presses() {
         let (eng, dir) = test_engine();
+        // (Its clock held: each bound passes as the test turns it, never while it takes a step.)
+        eng.hold_clock();
         let policy = olo_armada_proto::AgentPolicy { auto_approve: true, ..Default::default() };
         // (Each draws its box once its hook has reported, then keeps what is typed at it.)
         let script = r#"while [ ! -f "$PWD/$OLO_ARMADA_AGENT.go" ]; do sleep 0.1; done
@@ -9000,13 +9018,12 @@ exec cat > "$PWD/$OLO_ARMADA_AGENT.keys""#;
         for handle in ["b-1", "b-2"] {
             std::fs::write(work.join(format!("{handle}.go")), "").unwrap();
         }
-        // (Past the hook's grace and the screen's Auto Approve's wait, several looks over.)
-        let until = Instant::now() + Duration::from_secs(20);
+        // (Each a person's once its hook's grace has passed; then the screen's Auto Approve's
+        // countdown passed many times over, several looks over.)
         let standing = |handle: &str| eng.db.get_agent("site", handle).unwrap().state.needs_attention();
-        while Instant::now() < until && !(standing("b-1") && standing("b-2")) {
-            std::thread::sleep(Duration::from_millis(200));
-        }
-        std::thread::sleep(Duration::from_secs(5));
+        turned_until(&eng, "both left for a person", &|| standing("b-1") && standing("b-2"));
+        eng.turn_clock(60_000);
+        std::thread::sleep(Duration::from_secs(2));
         for handle in ["b-1", "b-2"] {
             assert_eq!(std::fs::read_to_string(work.join(format!("{handle}.keys"))).unwrap_or_default(), "", "{handle}'s box was pressed");
             assert!(standing(handle), "{handle}: {:?}", eng.db.get_agent("site", handle).unwrap().state);
@@ -9021,6 +9038,9 @@ exec cat > "$PWD/$OLO_ARMADA_AGENT.keys""#;
     fn an_ended_windows_allowances_are_told_before_the_next_begins() {
         let (eng, dir) = test_engine();
         with_fake_claude(&eng, &dir, "exec cat", olo_armada_proto::AgentPolicy { auto_approve: true, auto_approve_after_secs: 0, ..Default::default() }, Vec::new());
+        // (The watch's first look done: finding nothing alive, it tells every window and sleeps,
+        // never between two of the test's calls.)
+        until("the watch at rest", 30, &|| eng.monitor_at_rest.load(Ordering::Relaxed));
         let asked = |command: &str| serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": command } });
         assert!(hook(&eng, asked("cargo build")).is_some());
         assert!(hook(&eng, asked("cargo test")).is_some());
@@ -9989,6 +10009,27 @@ done"#;
         }
     }
 
+    /// [`until`], the engine's clock turned on half a second at each look that finds it not
+    /// done: for a bound to pass that a held clock (`hold_clock`) keeps, however many of the
+    /// watch's looks it takes to start counting.
+    fn turned_until(eng: &ArmadaEngine, what: &str, done: &dyn Fn() -> bool) {
+        until(what, 30, &|| {
+            let done = done();
+            if !done {
+                eng.turn_clock(500);
+            }
+            done
+        });
+    }
+
+    /// The engine's clock turned on by `ms` once more than `from` of the code's waits `what`
+    /// have set their deadline (`clock_wait_set`): a turn made sooner would set the deadline
+    /// from the clock turned, and none would pass it.
+    fn turn_past(eng: &ArmadaEngine, what: &str, from: u32, ms: i64) {
+        until(what, 30, &|| eng.clock_waits(what) > from);
+        eng.turn_clock(ms);
+    }
+
     /// The typed road, where no hook of the agent's carries a message: never into a field
     /// holding a person's words (Claude Code's own hint is drawn faint; the same words typed
     /// by a person are plain, and theirs), never within two seconds of a person's key, and
@@ -10345,6 +10386,10 @@ done"#;
     #[test]
     fn a_box_stands_over_a_blank_moment_and_is_gone_after_one() {
         let (eng, dir, work) = roads_agents(&[("boxed", vec!["--bare".into()])]);
+        // (Its clock held: its blank moment, a second on the stand-in's, is none on the
+        // engine's, however slowly the stand-in draws it again; blank for good, the clock is
+        // turned past `BOX_KEPT_BLANK`.)
+        eng.hold_clock();
         let state = || eng.db.get_agent("site", "boxed").unwrap().state;
         until("not at its prompt", 20, &|| matches!(state(), AgentState::Idle));
         std::fs::write(work.join("boxed.box"), "").unwrap();
@@ -10358,7 +10403,7 @@ done"#;
         let idle = || events_of(&eng, EventKind::AgentIdle).iter().filter(|e| e.handle.as_deref() == Some("boxed")).count();
         assert_eq!((raised, idle()), (1, idle_before), "told for a blank moment");
         std::fs::write(work.join("boxed.blank"), "").unwrap();
-        until("a box blank for good still stood", 10, &|| idle() > idle_before);
+        turned_until(&eng, "a box blank for good still stood", &|| idle() > idle_before);
         let _ = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "boxed".into(), tree_subtree: false } });
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -10815,11 +10860,14 @@ done"#;
     /// A stand-in Claude Code that draws `show0`, `show1`, … in turn as each is written,
     /// and keeps whatever is typed at it in `keys`, as it was typed: its terminal raw, as
     /// Claude Code's is (cooked, a Return came as "\n", and keys with none after them, a
-    /// choice's arrows, never came), but each line drawn from its start.
+    /// choice's arrows, never came), but each line drawn from its start. Each screen is one
+    /// write, its clearing in it ([`show`]): cleared by one command and drawn by the next,
+    /// a screen read between them was blank, and the kept No's read of its mark found its
+    /// box gone.
     const SHOWS: &str = r#"stty raw -echo opost
 ( n=0; while :; do
   while [ ! -f "$PWD/show$n" ]; do sleep 0.05; done
-  printf '\033[2J\033[H'; cat "$PWD/show$n"; n=$((n+1))
+  cat "$PWD/show$n"; n=$((n+1))
 done ) &
 exec cat > "$PWD/keys""#;
 
@@ -10860,10 +10908,10 @@ exec cat > "$PWD/keys""#;
         serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": command, "description": "Deploy it all" } })
     }
 
-    /// The stand-in's `n`th screen: whole, as one file appears.
+    /// The stand-in's `n`th screen: whole, as one file appears, the screen cleared first.
     fn show(work: &std::path::Path, n: usize, text: &str) {
         let part = work.join("show.part");
-        std::fs::write(&part, text).unwrap();
+        std::fs::write(&part, format!("\x1b[2J\x1b[H{text}")).unwrap();
         std::fs::rename(&part, work.join(format!("show{n}"))).unwrap();
     }
 
@@ -10877,6 +10925,8 @@ exec cat > "$PWD/keys""#;
     #[test]
     fn auto_approve_holds_the_hook_for_its_countdown() {
         let (eng, dir) = test_engine();
+        // (Its clock held: each bound passes as the test turns it, never while it takes a step.)
+        eng.hold_clock();
         let work = with_fake_claude(&eng, &dir, SHOWS, olo_armada_proto::AgentPolicy { auto_approve: true, ..Default::default() }, Vec::new());
         let started = ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() });
         assert!(started.ok, "{:?}", started.error);
@@ -10975,6 +11025,8 @@ exec cat > "$PWD/keys""#;
     #[test]
     fn a_held_request_is_counted_down_once_whatever_its_box_is_drawn_as() {
         let (eng, dir) = test_engine();
+        // (Its clock held: each bound passes as the test turns it, never while it takes a step.)
+        eng.hold_clock();
         let policy = olo_armada_proto::AgentPolicy { auto_approve: true, auto_approve_after_secs: 60, ..Default::default() };
         let work = with_fake_claude(&eng, &dir, SHOWS, policy, Vec::new());
         let started = ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() });
@@ -11022,7 +11074,7 @@ exec cat > "$PWD/keys""#;
         until("its countdown over its box drawn again", 30, &|| view().auto_answer.is_some_and(|a| standing().is_some_and(|b| b.approval_id == a.approval_id)));
         steady("over its box drawn again with a word broken");
         draw("");
-        until("blank past the moment a box is kept over", 30, &|| !view().state.on_box());
+        turned_until(&eng, "blank past the moment a box is kept over", &|| !view().state.on_box());
         steady("over a blank screen");
         assert!(view().auto_answer.is_some_and(|a| a.approval_id.is_empty() && a.words == format!("Bash: {long}")), "{:?}", view().auto_answer);
         // (Its top rows scrolled away, as a short pane at 2× has Claude Code 2.1's box: its
@@ -11059,7 +11111,7 @@ exec cat > "$PWD/keys""#;
         draw(&bash_box("make deploy-second"));
         until("the second counted down over its box", 30, &|| view().auto_answer.is_some_and(|a| !a.approval_id.is_empty()));
         draw(CLAUDE_IDLE);
-        until("its hook let go", 30, &|| second.is_finished());
+        turned_until(&eng, "its hook let go", &|| second.is_finished());
         assert_eq!(second.join().unwrap(), None, "a request whose box went for good was allowed");
         assert!(view().auto_answer.is_none());
 
@@ -11085,6 +11137,8 @@ exec cat > "$PWD/keys""#;
     #[test]
     fn auto_approve_answers_neither_of_codexs_persons_screens() {
         let (eng, dir) = test_engine();
+        // (Its clock held: each bound passes as the test turns it, never while it takes a step.)
+        eng.hold_clock();
         with_fake_claude(&eng, &dir, SHOWS, Default::default(), Vec::new());
         eng.agy_auth.override_cli(CliKind::Codex, dir.join("fake-claude"));
         let (work, codex_home) = (dir.join("cx"), dir.join("codex-home"));
@@ -11104,6 +11158,8 @@ exec cat > "$PWD/keys""#;
             // first row, the Command Center's own name, away.)
             show(&work, n, screen.trim_end_matches('\n'));
             until(&format!("{name} read as a person's"), 30, &|| matches!(view().state, AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(dialog)));
+            // (Its 1 s countdown, were one begun, passed many times over, several looks over.)
+            eng.turn_clock(10_000);
             std::thread::sleep(Duration::from_millis(2_500));
             let now = view();
             assert!(matches!(&now.state, AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(dialog)) && now.auto_answer.is_none(), "{name}: {:?} {:?}", now.state, now.auto_answer);
@@ -11123,6 +11179,8 @@ exec cat > "$PWD/keys""#;
     #[test]
     fn auto_approve_types_only_into_the_box_its_hook_reported() {
         let (eng, dir) = test_engine();
+        // (Its clock held: each bound passes as the test turns it, never while it takes a step.)
+        eng.hold_clock();
         let work = with_fake_claude(&eng, &dir, SHOWS, olo_armada_proto::AgentPolicy { auto_approve: true, ..Default::default() }, Vec::new());
         let started = ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() });
         assert!(started.ok, "{:?}", started.error);
@@ -11174,8 +11232,9 @@ exec cat > "$PWD/keys""#;
         let left = || events_of(&eng, EventKind::DaemonNotice).into_iter().filter(|e| e.summary.starts_with("Auto Approve left b-1's box for a person")).count();
         let before = left();
         show(&work, n, &bash_box("make unreported"));
-        until("the unreported box", 30, &|| standing("make unreported"));
-        until("said", 30, &|| left() == before + 1);
+        // (Past its hook's grace, where its hooks asked of nothing lately.)
+        turned_until(&eng, "the unreported box", &|| standing("make unreported"));
+        turned_until(&eng, "said", &|| left() == before + 1);
         eng.turn_clock(60_000);
         std::thread::sleep(Duration::from_secs(2));
         assert_eq!((keys().as_str(), left()), ("1\r", before + 1), "the unreported box was answered, or said again");
@@ -11225,6 +11284,8 @@ exec cat > "$PWD/keys""#;
     #[test]
     fn a_box_claude_code_keeps_is_answered_as_its_setting_says() {
         let (eng, dir) = test_engine();
+        // (Its clock held: each bound passes as the test turns it, never while it takes a step.)
+        eng.hold_clock();
         let work = with_fake_claude(&eng, &dir, SHOWS, olo_armada_proto::AgentPolicy { auto_approve: true, ..Default::default() }, Vec::new());
         let started = ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() });
         assert!(started.ok, "{:?}", started.error);
@@ -11251,7 +11312,7 @@ exec cat > "$PWD/keys""#;
             )
         };
         // (Allowed by its hook as its countdown ends; its box, its mark on answer `mark`,
-        // then stays.)
+        // then stays, past the moment a box allowed is going: one Claude Code keeps.)
         let kept = |n: usize, command: &str, mark: usize| {
             let (eng2, report) = (eng.clone(), bash_asked(command));
             let answered = std::thread::spawn(move || hook(&eng2, report));
@@ -11259,6 +11320,13 @@ exec cat > "$PWD/keys""#;
             until("its countdown", 30, &|| view().auto_answer.is_some());
             eng.turn_clock(10_000);
             assert!(answered.join().unwrap().is_some(), "its hook didn't allow it");
+            eng.turn_clock(2_000);
+        };
+        // (Its Tab typed, and the moment after it passed, one a Tab: its words and Return
+        // follow.)
+        let past_tab = |before: usize| {
+            until("its Tab", 30, &|| keys()[before..].contains('\t'));
+            turn_past(&eng, auto_answer::WAIT_AFTER_TAB, keys().matches('\t').count() as u32 - 1, 1_000);
         };
         // (Its box gone before the setting changes: a box standing would be answered by it.)
         let idle = |n: usize| {
@@ -11281,6 +11349,7 @@ exec cat > "$PWD/keys""#;
         std::thread::sleep(Duration::from_millis(500));
         assert_eq!(keys(), down2, "typed on before its mark was seen on No");
         show(&work, 1, &bash_box_at("make deploy-everything", 3));
+        past_tab(0);
         until("its No", 30, &|| keys() == no);
         idle(2);
         until("its No told", 30, &|| answered_no() == 1);
@@ -11288,11 +11357,13 @@ exec cat > "$PWD/keys""#;
 
         // Its mark on 2 as the countdown ends: one Down, read from there; the mark never seen
         // on No, nothing more typed (no Tab, no words); left for a person, said, and raised.
-        let (before, left_before) = (keys().len(), left());
+        let (before, left_before, marks) = (keys().len(), left(), eng.clock_waits(auto_answer::WAIT_MARK));
         kept(3, "make deploy-marked", 2);
         until("its countdown", 30, &|| view().auto_answer.as_ref().is_some_and(|a| !a.yes));
         eng.turn_clock(10_000);
         until("its move", 30, &|| keys().len() > before);
+        // (Its mark not seen on No, as long as it is given.)
+        turn_past(&eng, auto_answer::WAIT_MARK, marks, 10_000);
         until("left and said", 30, &|| left() == left_before + 1);
         until("raised", 30, &|| raised() == 1);
         eng.turn_clock(60_000);
@@ -11305,15 +11376,23 @@ exec cat > "$PWD/keys""#;
         let before = keys().len();
         let (eng2, report) = (eng.clone(), bash_asked("make deploy-soon"));
         assert!(std::thread::spawn(move || hook(&eng2, report)).join().unwrap().is_some());
-        let allowed = Instant::now();
         show(&work, 5, &bash_box("make deploy-soon"));
+        // (Kept, counted down; 3.9 s after its allow, nothing; at 4 s, its moves.)
+        eng.turn_clock(1_600);
+        until("its kept box's countdown", 30, &|| view().auto_answer.as_ref().is_some_and(|a| !a.yes));
+        eng.turn_clock(2_300);
+        std::thread::sleep(Duration::from_secs(1));
+        assert_eq!(keys().len(), before, "a kept box answered 3.9 s after its allow");
+        eng.turn_clock(100);
         until("its moves", 30, &|| keys().len() > before);
-        assert!(allowed.elapsed() >= Duration::from_millis(3_500), "a kept box answered {:?} after its allow", allowed.elapsed());
         show(&work, 6, &bash_box_at("make deploy-soon", 3));
+        let gones = eng.clock_waits(auto_answer::WAIT_GONE);
+        past_tab(before);
         until("its No", 30, &|| keys()[before..] == *no);
-        // (Its box still standing after its No: typed and not taken, said so, never said
-        // answered; raised.)
+        // (Its box still standing after its No, as long as a box is given to go: typed and
+        // not taken, said so, never said answered; raised.)
         let (left_before, answered_before, raised_before) = (left(), answered_no(), raised());
+        turn_past(&eng, auto_answer::WAIT_GONE, gones, 10_000);
         until("said not taken", 30, &|| left() == left_before + 1);
         until("raised", 30, &|| raised() == raised_before + 1);
         let said = events_of(&eng, EventKind::DaemonNotice).into_iter().rev().find(|e| e.summary.starts_with("Auto Approve left b-1's box for a person")).unwrap();
@@ -11330,12 +11409,16 @@ exec cat > "$PWD/keys""#;
         let (eng2, report) = (eng.clone(), bash_asked("make deploy-again"));
         assert!(std::thread::spawn(move || hook(&eng2, report)).join().unwrap().is_some());
         show(&work, 8, &bash_box("make deploy-again"));
+        eng.turn_clock(1_600);
+        until("its kept box's countdown", 30, &|| view().auto_answer.as_ref().is_some_and(|a| a.yes));
+        eng.turn_clock(3_000);
         until("its Yes", 30, &|| keys().len() > before);
         // (Its box drawn on after the press, at 0 s: never pressed again, a "1" typed into
         // its prompt; a person's once it has stood a moment, and said.)
         let left_before = left();
         std::thread::sleep(Duration::from_secs(3));
         assert_eq!(&keys()[before..], "1\r", "pressed again while its box was still drawn");
+        eng.turn_clock(2_000);
         until("left once it stood on", 30, &|| left() == left_before + 1);
         idle(9);
         // (A fork an agent makes starts with No; a person's keeps its source's, Yes.)
@@ -11366,14 +11449,14 @@ exec cat > "$PWD/keys""#;
         kept(12, "make deploy-esc", 3);
         until("its countdown", 30, &|| view().auto_answer.as_ref().is_some_and(|a| !a.yes));
         eng.turn_clock(10_000);
-        // (Its Tab watched closely: 300 ms pass before its words.)
-        let end = Instant::now() + Duration::from_secs(30);
-        while !keys()[before..].contains('\t') {
-            assert!(Instant::now() < end, "its Tab: not within 30 s");
-            std::thread::sleep(Duration::from_millis(2));
-        }
+        // (Its Tab typed: its words wait for the moment after it, which passes only once the
+        // person's key is in.)
+        until("its Tab", 30, &|| keys()[before..].contains('\t'));
+        let tabs = keys().matches('\t').count() as u32;
+        until("the moment after its Tab", 30, &|| eng.clock_waits(auto_answer::WAIT_AFTER_TAB) >= tabs);
         let typed = ask(&eng, &person("ben"), Request::PtyInput { tree_id: "site".into(), handle: "b-1".into(), bytes: b"x".to_vec(), writer: None, seq: 0, typed: true, pty_id: None, keys: Vec::new() });
         assert!(typed.ok, "{:?}", typed.error);
+        eng.turn_clock(1_000);
         until("left and said", 30, &|| left() == left_before + 1);
         until("raised", 30, &|| raised() == raised_before + 1);
         assert!(!keys()[before..].contains('\r'), "its Return typed over a person's key: {:?}", &keys()[before..]);

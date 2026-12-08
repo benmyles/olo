@@ -38126,6 +38126,28 @@ first, and from its screen where it says nothing:
   whatever id, by its screen's key) it isn't counted again, and at 0 s
   never pressed again (a "1" typed into its prompt); still standing
   `KEPT_AFTER` after, it is a person's, said once.
+  **Its bounds are the engine's clock** (`clock_ms`, and `clock_at`
+  for those measured as instants), the host's own clock on a host:
+  the countdown, `KEPT_AFTER`, `KEPT_SOONEST`, `MARK_SEEN_WITHIN`,
+  `GONE_WITHIN`, `GONE_FOR`, `OVERDUE_FOR`, the moment after the kept
+  No's Tab (`pause_on_clock`), `hooks::HOOK_GRACE`, a hook's request's
+  age (`match_box`) and `BOX_KEPT_BLANK`. **A test never races a
+  real-time bound of the code under test with its own thread's
+  steps:** where a step must happen before a bound passes, the test
+  holds the engine's clock (`hold_clock`) and turns it past the bound
+  where it means it to pass (`turn_clock`, `turned_until`), so a loaded
+  computer slows the test and never fails it (2026-12-08: the kept
+  No's two seconds for its mark to be seen ran out between the test's
+  steps, and stopped a release). It turns only once the code has set
+  that bound's deadline: a turn made sooner is counted before it, and
+  none passes it. Where nothing the test can see says so, the wait
+  counts its deadline set (`clock_wait_set`, test only), and the test
+  waits for that (`turn_past`). A test that counts on the watch not
+  looking between two of its steps waits first for the watch to rest
+  (`monitor_at_rest`): its first look, finding nothing alive, tells
+  every allowance window at once. A stand-in harness draws each screen
+  in one write (`show`): cleared by one command and drawn by the
+  next, a read between them was blank.
   **Every answer typed on a screen goes only into the box its own
   hook reported for that same request, read again just before the
   keys** (`box_still`: the same box, `same_box`, and for Claude Code

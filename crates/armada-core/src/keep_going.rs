@@ -21,6 +21,7 @@
 use olo_armada_proto::{AgentPolicy, EventKind, KEEP_GOING_MOST_IN_A_ROW, KEEP_GOING_MOST_MINUTES};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 
 use super::ArmadaEngine;
 use crate::db::StoredAgent;
@@ -147,6 +148,13 @@ impl Count {
     }
 }
 
+/// How often a pause on the engine's clock reads it again ([`ArmadaEngine::pause_on_clock`]):
+/// in a test, which may hold the clock and turn it; on a host, never (one sleep).
+#[cfg(test)]
+const CLOCK_STEP: Duration = Duration::from_millis(20);
+#[cfg(not(test))]
+const CLOCK_STEP: Duration = Duration::MAX;
+
 /// Its session, as the record names it.
 fn session_of(ag: &StoredAgent) -> Option<&str> {
     ag.lineage.conversation_id.as_deref().or(ag.lineage.cli_session_id.as_deref())
@@ -154,9 +162,61 @@ fn session_of(ag: &StoredAgent) -> Option<&str> {
 
 impl ArmadaEngine {
     /// The engine's clock, ms since the epoch: Keep It Going's and Auto Approve's times. A
-    /// test turns it ([`Self::turn_clock`]) where it would otherwise wait minutes.
+    /// test turns it ([`Self::turn_clock`]) where it would otherwise wait minutes, and holds
+    /// it ([`Self::hold_clock`]) where a bound of a few seconds must not pass meanwhile.
     pub(super) fn clock_ms(&self) -> i64 {
-        super::now_ms() + self.clock_ahead_ms.load(Ordering::Relaxed)
+        let ahead = self.clock_ahead_ms.load(Ordering::Relaxed);
+        #[cfg(test)]
+        if let Some((held, _)) = *self.clock_held.lock().unwrap_or_else(|e| e.into_inner()) {
+            return held + ahead;
+        }
+        super::now_ms() + ahead
+    }
+
+    /// The engine's clock as an instant: the bounds of a few seconds Auto Approve and the
+    /// watch judge a box by (`KEPT_AFTER` from a hook's allow, `MARK_SEEN_WITHIN`,
+    /// `GONE_WITHIN`, `hooks::HOOK_GRACE`, `BOX_KEPT_BLANK`, a hook's request's age). On a
+    /// host, `Instant::now()`.
+    pub(super) fn clock_at(&self) -> Instant {
+        let ahead = Duration::from_millis(u64::try_from(self.clock_ahead_ms.load(Ordering::Relaxed)).unwrap_or(0));
+        #[cfg(test)]
+        if let Some((_, held)) = *self.clock_held.lock().unwrap_or_else(|e| e.into_inner()) {
+            return held + ahead;
+        }
+        Instant::now() + ahead
+    }
+
+    /// `ms` passed on the engine's clock, a wait named `what` ([`Self::clock_wait_set`]): on
+    /// a host, a sleep of `ms`; in a test that holds the clock, until the test turns it that
+    /// far.
+    pub(super) fn pause_on_clock(&self, ms: u64, what: &'static str) {
+        let until = self.clock_at() + Duration::from_millis(ms);
+        self.clock_wait_set(what);
+        loop {
+            let left = until.saturating_duration_since(self.clock_at());
+            if left.is_zero() {
+                return;
+            }
+            std::thread::sleep(left.min(CLOCK_STEP));
+        }
+    }
+
+    /// A wait of the code's on the engine's clock, `what`, its deadline set: counted in a
+    /// test, which turns a held clock past that deadline only once it is set (turned sooner,
+    /// the deadline is set from the clock turned, and no turn passes it); nothing on a host.
+    pub(super) fn clock_wait_set(&self, what: &'static str) {
+        #[cfg(test)]
+        {
+            *self.clock_waits.lock().unwrap_or_else(|e| e.into_inner()).entry(what).or_insert(0) += 1;
+        }
+        #[cfg(not(test))]
+        let _ = what;
+    }
+
+    /// How many waits `what` have set their deadline ([`Self::clock_wait_set`]).
+    #[cfg(test)]
+    pub(super) fn clock_waits(&self, what: &str) -> u32 {
+        self.clock_waits.lock().unwrap_or_else(|e| e.into_inner()).get(what).copied().unwrap_or(0)
     }
 
     /// The engine's clock turned on by `ms`.
@@ -165,6 +225,13 @@ impl ArmadaEngine {
         self.clock_ahead_ms.fetch_add(ms, Ordering::Relaxed);
         // (A hook held for Auto Approve's countdown looks at the clock again.)
         self.auto_answer_wake.notify_all();
+    }
+
+    /// The engine's clock held where it is: from now it moves only as the test turns it, so
+    /// no bound of a few seconds passes while the test's own thread takes its steps.
+    #[cfg(test)]
+    pub(super) fn hold_clock(&self) {
+        *self.clock_held.lock().unwrap_or_else(|e| e.into_inner()) = Some((super::now_ms(), Instant::now()));
     }
 
     /// `key`'s count, read from `daemon_meta` the first time it is asked for, and changed by

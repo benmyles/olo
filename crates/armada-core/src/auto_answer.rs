@@ -45,7 +45,9 @@ use super::ArmadaEngine;
 use crate::db::StoredAgent;
 
 /// How long after its hook's allow a box for that call may still stand before it is one
-/// Claude Code keeps: its allow removed the box at once in every live run.
+/// Claude Code keeps: its allow removed the box at once in every live run. (This and the
+/// bounds below are judged by the engine's clock, `clock_ms` and `clock_at`: a host's own,
+/// which a test holds and turns.)
 pub(super) const KEPT_AFTER: Duration = Duration::from_millis(1500);
 
 /// The soonest a box Claude Code keeps is answered after its hook's allow, whatever the
@@ -71,6 +73,13 @@ const GONE_FOR: Duration = Duration::from_secs(3);
 /// engine's clock from the look that first found it due, before the box is a person's:
 /// nothing keeps a box quiet past its countdown (the lead, 2026-12-08).
 const OVERDUE_FOR: Duration = Duration::from_secs(5);
+
+/// The names of the kept No's waits on the engine's clock ([`ArmadaEngine::clock_wait_set`]):
+/// for its mark on No ([`MARK_SEEN_WITHIN`]), the moment after its Tab, and its box to go
+/// ([`GONE_WITHIN`]).
+pub(super) const WAIT_MARK: &str = "its mark seen on No";
+pub(super) const WAIT_AFTER_TAB: &str = "the moment after its Tab";
+pub(super) const WAIT_GONE: &str = "its box gone after its No";
 
 /// What Auto Approve types as the words of its No to a box Claude Code keeps: Claude Code
 /// gives the agent "the user said: …" before them, so they say whose answer it is, and
@@ -582,9 +591,10 @@ impl ArmadaEngine {
             // (Its box a moment to go, as Claude Code takes the answer: not raised meanwhile.
             // Still standing, the No was typed and not taken: said so, never "answered".)
             if typed.is_ok() {
-                let until = std::time::Instant::now() + GONE_WITHIN;
+                let until = eng.clock_at() + GONE_WITHIN;
+                eng.clock_wait_set(WAIT_GONE);
                 while same_box(ag.manifest.cli, &sess, &ag.state, &box_.screen_key) {
-                    if std::time::Instant::now() >= until {
+                    if eng.clock_at() >= until {
                         typed = Err("its No was typed, but its box still stood: not taken");
                         break;
                     }
@@ -664,7 +674,8 @@ impl ArmadaEngine {
         }
         // (The mark seen on its No before the Tab that takes the words: a Tab on Yes runs
         // the command Claude Code kept for a person.)
-        let until = std::time::Instant::now() + MARK_SEEN_WITHIN;
+        let until = self.clock_at() + MARK_SEEN_WITHIN;
+        self.clock_wait_set(WAIT_MARK);
         loop {
             if persons() {
                 return Err("it was stopped meanwhile (a person’s key or Stop, or Auto Approve turned off)");
@@ -672,14 +683,15 @@ impl ArmadaEngine {
             match marked() {
                 Some(m) if m == choice => break,
                 None => return Err("its box went, or changed, before its No"),
-                Some(_) if std::time::Instant::now() >= until => return Err("its mark wasn’t seen on No, so nothing was typed: a Tab elsewhere gives the words to another answer"),
+                Some(_) if self.clock_at() >= until => return Err("its mark wasn’t seen on No, so nothing was typed: a Tab elsewhere gives the words to another answer"),
                 Some(_) => pause(100),
             }
         }
         // (Asked again before each write: a person's Esc in a pause closes the box, and the
         // words and Return would reach the agent's prompt as a message from nobody.)
         sess.write_input(b"\t".to_vec()).map_err(|_| "its terminal took no keys")?;
-        pause(300);
+        // (On the engine's clock: a person's key meanwhile is what it waits for.)
+        self.pause_on_clock(300, WAIT_AFTER_TAB);
         if persons() {
             return Err("it was stopped after its Tab, before its words: the box stands with its words field open");
         }
@@ -705,7 +717,7 @@ impl ArmadaEngine {
         let key = (ag.manifest.tree_id.clone(), ag.manifest.handle.clone());
         let (again, _) = super::classify_screen(ag.manifest.cli, &screen_of(ag.manifest.cli, sess), &ag.state);
         let olo_armada_proto::AgentState::WaitingApproval(again) = again else { return false };
-        let now = std::time::Instant::now();
+        let now = self.clock_at();
         matches!(self.run_hooks(&key, |run| run.match_box(again.command.as_deref(), &again.summary, now)), Some(super::hooks::BoxMatch::Hook { ask: a, .. }) if Some(a) == ask)
     }
 
