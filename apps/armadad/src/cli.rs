@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::time::Instant;
 
 use olo_armada_proto::{
     AgentManifest, AgyLoginState, AuthLevel, BoardSection, CallerContext, CliKind, DEFAULT_HOST_USER, ENV_AGENT, ENV_SESSION, ENV_TREE, Effort, MessageEnvelope, Request, ResponseData, RpcEnvelope,
@@ -74,6 +75,8 @@ INBOX, MESSAGING & APPROVALS:
   oa answer TREE HANDLE QUESTION_ID TEXT         Answer standing or queued question
   oa slow-menu TREE HANDLE --keep-waiting|--switch-faster
   oa key TREE HANDLE KEY                         Send a named key (enter, esc, shift-left, y, 2, ctrl-c...)
+  oa hook claude                                 Run by Claude Code's hooks the daemon gives it (not by hand):
+                                                 the report on stdin, to the daemon, 1.5 s at most; always exits 0
 
 UNIFIED VERBS:
   oa verb TREE HANDLE compact                    Compact conversation (refuses mid-turn/on-box)
@@ -158,6 +161,10 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     if args[0] == "setup-host" {
         return run_setup_host_cmd(&args[1..]);
     }
+    // (A harness's hook, given by the daemon as it started the agent: see `run_hook`.)
+    if args[0] == "hook" {
+        return run_hook(args.get(1).map(String::as_str).unwrap_or_default(), &crate::server::default_socket_path());
+    }
 
     let json_out = args.iter().any(|a| a == "--json");
     let clean: Vec<String> = args.into_iter().filter(|a| a != "--json").collect();
@@ -239,6 +246,61 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
             1
         }
     }
+}
+
+/// `oa hook HARNESS`: what a harness's hook says of its agent (its input, JSON), sent on
+/// the agent's own socket (`sock`), and what the daemon answers printed for the harness.
+/// It can never hang or fail a tool call: whatever goes wrong (no daemon, one handing
+/// over, a refusal, input it can't read) and however long anything takes, it ends within
+/// [`HOOK_DEADLINE`], says nothing and exits 0, and the harness does what it would have
+/// without hooks. What it sends is the report's fields the daemon reads, a tool's input
+/// left out where it weighs more than [`INPUT_MAX`].
+///
+/// [`HOOK_DEADLINE`]: olo_armada_core::engine::hooks::HOOK_DEADLINE
+/// [`INPUT_MAX`]: olo_armada_core::engine::hooks::INPUT_MAX
+pub fn run_hook(harness: &str, sock: &std::path::Path) -> i32 {
+    use olo_armada_core::engine::hooks::{HOOK_DEADLINE, INPUT_MAX, REPORT_FIELDS, REPORT_MAX};
+    use std::io::Read;
+    let deadline = Instant::now() + HOOK_DEADLINE;
+    let Some(harness) = CliKind::parse(harness) else { return 0 };
+    let sock = sock.to_owned();
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    // (All of it on a thread of its own, waited for until the deadline and no longer: the
+    // process ends then, the thread with it.)
+    std::thread::spawn(move || {
+        let mut input = Vec::new();
+        if std::io::stdin().lock().take(REPORT_MAX as u64 + 1).read_to_end(&mut input).is_err() || input.len() > REPORT_MAX {
+            return;
+        }
+        let Ok(serde_json::Value::Object(all)) = serde_json::from_slice::<serde_json::Value>(&input) else { return };
+        let mut report: serde_json::Map<String, serde_json::Value> = all.into_iter().filter(|(k, _)| REPORT_FIELDS.contains(&k.as_str())).collect();
+        if report.get("tool_input").is_some_and(|v| v.to_string().len() > INPUT_MAX) {
+            report.insert("tool_input".into(), serde_json::json!({ "_cut": true }));
+        }
+        let caller = CallerContext { pid: Some(std::process::id()), ..Default::default() };
+        let env = RpcEnvelope { id: 1, caller, request: Request::AgentHook { harness, report: serde_json::Value::Object(report) } };
+        let Ok(mut stream) = std::os::unix::net::UnixStream::connect(&sock) else { return };
+        let left = deadline.saturating_duration_since(Instant::now()).max(std::time::Duration::from_millis(1));
+        let _ = stream.set_read_timeout(Some(left));
+        let _ = stream.set_write_timeout(Some(left));
+        let Ok(line) = serde_json::to_string(&env) else { return };
+        if std::io::Write::write_all(&mut stream, format!("{line}\n").as_bytes()).is_err() {
+            return;
+        }
+        let mut reply = String::new();
+        if std::io::BufRead::read_line(&mut std::io::BufReader::new(stream), &mut reply).is_err() {
+            return;
+        }
+        if let Ok(olo_armada_proto::RpcReply { ok: true, data: Some(ResponseData::HookAnswer { stdout: Some(out) }), .. }) = serde_json::from_str(&reply) {
+            let _ = tx.send(out);
+        }
+    });
+    if let Ok(out) = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        // (Written, and a closed stdout let be: `println!` panics on one, exit 101, where
+        // a hook always exits 0.)
+        let _ = std::io::Write::write_all(&mut std::io::stdout().lock(), format!("{out}\n").as_bytes());
+    }
+    0
 }
 
 fn run_daemon_cmd(args: &[String]) -> i32 {

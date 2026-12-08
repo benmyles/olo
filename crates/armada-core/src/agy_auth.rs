@@ -65,20 +65,28 @@ struct ActiveLogin {
 pub struct AgyAuthManager {
     state_dir: PathBuf,
     home_dir: PathBuf,
-    cli_overrides: HashMap<CliKind, PathBuf>,
+    /// A program to run for a harness in place of the one found (a test's fake: never the
+    /// real one on the account's PATH).
+    cli_overrides: Mutex<HashMap<CliKind, PathBuf>>,
     sessions: Mutex<HashMap<String, Arc<ActiveLogin>>>,
 }
 
 impl AgyAuthManager {
     pub fn new(state_dir: PathBuf, home_dir: PathBuf) -> Self {
-        Self { state_dir, home_dir, cli_overrides: HashMap::new(), sessions: Mutex::new(HashMap::new()) }
+        Self { state_dir, home_dir, cli_overrides: Mutex::new(HashMap::new()), sessions: Mutex::new(HashMap::new()) }
+    }
+
+    /// Runs `program` for harness `cli` from now on (a test's fake).
+    #[cfg(test)]
+    pub fn override_cli(&self, cli: CliKind, program: PathBuf) {
+        self.cli_overrides.lock().unwrap_or_else(|e| e.into_inner()).insert(cli, program);
     }
 
     #[cfg(test)]
     pub fn with_agy_binary(state_dir: PathBuf, home_dir: PathBuf, agy_bin: PathBuf) -> Self {
         let mut cli_overrides = HashMap::new();
         cli_overrides.insert(CliKind::Antigravity, agy_bin);
-        Self { state_dir, home_dir, cli_overrides, sessions: Mutex::new(HashMap::new()) }
+        Self { state_dir, home_dir, cli_overrides: Mutex::new(cli_overrides), sessions: Mutex::new(HashMap::new()) }
     }
 
     /// Inspect current host Antigravity (`agy`) sign-in status.
@@ -317,7 +325,7 @@ impl AgyAuthManager {
     /// PATH has none of those folders, and Claude Code's own installer puts it in
     /// `~/.local/bin`).
     pub fn find_cli_binary(&self, cli: CliKind) -> Option<PathBuf> {
-        if let Some(custom) = self.cli_overrides.get(&cli) {
+        if let Some(custom) = self.cli_overrides.lock().unwrap_or_else(|e| e.into_inner()).get(&cli) {
             return custom.is_file().then(|| custom.clone());
         }
         let bin = cli.as_str();

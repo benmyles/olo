@@ -127,6 +127,10 @@ pub enum EventKind {
     Escalation,
     HeldMessageStale,
     DaemonNotice,
+    /// A kind this build doesn't know, from a newer daemon: read as this, never raised
+    /// (2026-12-07: without it, one new kind made an older app's whole watch fail).
+    #[serde(other)]
+    Unknown,
 }
 
 /// One immutable record in the SQLite monotonic event log.

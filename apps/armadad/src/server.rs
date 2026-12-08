@@ -170,7 +170,12 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     // (What a build from before started: ended, once; and whenever one handed over, put
     // back for a while, its jobs as well as its terminals.)
     crate::handoff::sweep_legacy(&engine, handed_over, !taken.ours && handed_over);
-    crate::handoff::remove_old_keys_link(&home);
+    // (The account's own daemon's to do: its own state folder, the default. A daemon on a
+    // state of its own, a test's or the live suite's, leaves the account's `~/.ssh` as it
+    // is: the live suite's read-only HOME found one trying, 2026-12-08.)
+    if state_dir == home.join(".local/state/olo-armada") {
+        crate::handoff::remove_old_keys_link(&home);
+    }
     // Reconcile any persisted agents whose terminal did not survive a crash/restart.
     engine.reconcile_after_adopt();
 

@@ -1,0 +1,742 @@
+//! What a harness's own hooks say of its agent, and what the daemon answers them.
+//!
+//! Claude Code runs a command at each of its hooks ("When a permission dialog is
+//! displayed", "When a new session is started", …) with what it is about as JSON on the
+//! command's input. The daemon gives each Claude Code it starts five, in the one
+//! `--settings` it passes ([`claude_flags_with_hooks`]), never written to the account's
+//! own settings: each runs `olo-armadad hook claude` inside the agent's sandbox, which
+//! sends the report on the agent's own socket ([`Request::AgentHook`]) and prints what the
+//! daemon answers. So the daemon knows a tool call waiting for leave, with its tool and
+//! its input exactly as they will run (the box on the screen shows a part of them), the
+//! conversation's id the moment it begins, and a turn's end; it tells the agent who typed a
+//! prompt in its terminal (Ben, 2026-12-07: "anywhere/anytime a message is sent from the
+//! armada ux by a user it should tell you that context"); and Auto Approve allows the
+//! one call asked about the harness's own way, with no key pressed on a box read off the
+//! screen.
+//!
+//! Each report is the agent's word, of itself alone, and never more than that: what it
+//! may change is its own record's conversation and transcript, and what the daemon keeps
+//! of its requests in memory. Its words are cleaned to one line and capped before anything
+//! shows them; a report that changes nothing writes nothing and raises nothing. And a hook
+//! can't hang or fail a tool call: `oa hook` gives up after [`HOOK_DEADLINE`] and says
+//! nothing, whatever went wrong, and the harness does what it would have without hooks.
+//!
+//! [`Request::AgentHook`]: olo_armada_proto::Request::AgentHook
+
+use std::time::{Duration, Instant};
+
+use olo_armada_proto::{AgentPolicy, CallerContext, CliKind, EventKind, ResponseData};
+use serde_json::{Value, json};
+
+use super::ArmadaEngine;
+use crate::db::StoredAgent;
+
+/// How long `oa hook` waits for the daemon in all: reading its input, the daemon's answer
+/// and all. Past it, the hook ends with nothing said.
+pub const HOOK_DEADLINE: Duration = Duration::from_millis(1500);
+/// The most of a hook's input `oa hook` reads; what weighs more is reported without its
+/// tool's input ([`INPUT_MAX`]).
+pub const REPORT_MAX: usize = 4 * 1024 * 1024;
+/// The most a tool call's input may weigh, as JSON, to be sent and matched: past it, the
+/// screen alone says what is asked, and Auto Approve doesn't allow the call.
+pub const INPUT_MAX: usize = 64 * 1024;
+/// Claude Code's own limit for each of our hooks, in seconds: a bound behind `oa hook`'s
+/// own, never reached.
+const CLAUDE_HOOK_TIMEOUT_SECS: u64 = 5;
+/// The fields of a report the daemon reads (a report sent on has only these).
+pub const REPORT_FIELDS: &[&str] = &["hook_event_name", "session_id", "transcript_path", "source", "tool_name", "tool_input"];
+/// How many of an agent's latest requests are kept to match its boxes with.
+const ASKS_KEPT: usize = 8;
+/// How long a request is kept to match a box with.
+const ASK_KEPT_FOR: Duration = Duration::from_secs(600);
+/// How long Auto Approve's allowances of one agent are gathered into one event.
+pub const ALLOWED_WINDOW: Duration = Duration::from_secs(60);
+/// How long a box the screen shows waits for its hook's word, where the agent's hooks are
+/// alive, before it is raised from the screen alone (and said to be so).
+pub const HOOK_GRACE: Duration = Duration::from_secs(2);
+/// Calls that are never Auto Approve's to allow: a plan to leave, a question to answer.
+/// (Ben, 2026-11-28: "plans should not be".)
+const NEVER_AUTO: &[&str] = &["AskUserQuestion", "ExitPlanMode", "EnterPlanMode"];
+
+/// `flags` (everything Claude Code is started with after the program: the daemon's own
+/// and its manifest's) with the daemon's hooks given in them, and why not where they can't
+/// be (`None`: given).
+///
+/// Claude Code takes one `--settings`, "Settings file or JSON string to load more
+/// settings from" (its `--help`). Where the manifest passes its own as JSON (Olo's
+/// agents do: `--settings '{"autoMemoryEnabled":false}'`), the hooks are added into it,
+/// after any hooks of its own, and the one flag passed: never two, whatever Claude Code
+/// would make of two. Where it names a file, the daemon, which reads no file for an
+/// agent, adds nothing: that agent is read from its screen alone, and its start says so.
+pub fn claude_flags_with_hooks(flags: &[String], hook_cmd: &str) -> (Vec<String>, Option<&'static str>) {
+    let ours = claude_hooks(hook_cmd);
+    let mut at: Vec<(usize, bool)> = Vec::new();
+    for (i, f) in flags.iter().enumerate() {
+        if f == "--settings" {
+            at.push((i, false));
+        } else if f.starts_with("--settings=") {
+            at.push((i, true));
+        } else if f == "--bare" {
+            return (flags.to_vec(), Some("its flags have --bare, with which Claude Code runs no hooks"));
+        }
+    }
+    let mut out = flags.to_vec();
+    match at[..] {
+        [] => {
+            out.push("--settings".into());
+            out.push(json!({ "hooks": ours }).to_string());
+            (out, None)
+        }
+        [(i, joined)] => {
+            let given = if joined { Some(&flags[i]["--settings=".len()..]) } else { flags.get(i + 1).map(String::as_str) };
+            let Some(given) = given else { return (out, Some("its --settings has no value")) };
+            if !given.trim_start().starts_with('{') {
+                return (out, Some("its --settings names a file, which the daemon doesn't read"));
+            }
+            let Ok(Value::Object(mut theirs)) = serde_json::from_str::<Value>(given) else {
+                return (out, Some("its --settings isn't JSON that can be read"));
+            };
+            if theirs.get("disableAllHooks").is_some_and(|v| v == &Value::Bool(true)) {
+                return (out, Some("its --settings turns every hook off"));
+            }
+            let hooks = theirs.entry("hooks").or_insert_with(|| json!({}));
+            let Value::Object(hooks) = hooks else { return (out, Some("its --settings has hooks Claude Code wouldn't read")) };
+            let Value::Object(ours) = ours else { unreachable!() };
+            for (event, entries) in ours {
+                match hooks.entry(event).or_insert_with(|| json!([])) {
+                    Value::Array(list) => list.extend(entries.as_array().cloned().unwrap_or_default()),
+                    _ => return (flags.to_vec(), Some("its --settings has hooks Claude Code wouldn't read")),
+                }
+            }
+            let merged = Value::Object(theirs).to_string();
+            if joined {
+                out[i] = format!("--settings={merged}");
+            } else {
+                out[i + 1] = merged;
+            }
+            (out, None)
+        }
+        _ => (out, Some("its flags pass --settings more than once")),
+    }
+}
+
+/// The hooks the daemon gives Claude Code, each running `hook_cmd` (a command line, as
+/// Claude Code runs it: by a shell). `PreToolUse` only for a question, whose words and
+/// answers it gives exactly: every other tool call would run a command for nothing.
+fn claude_hooks(hook_cmd: &str) -> Value {
+    let run = |matcher: Option<&str>| {
+        let mut entry = json!({ "hooks": [{ "type": "command", "command": hook_cmd, "timeout": CLAUDE_HOOK_TIMEOUT_SECS }] });
+        if let Some(m) = matcher {
+            entry["matcher"] = json!(m);
+        }
+        entry
+    };
+    json!({
+        "SessionStart": [run(None)],
+        "PermissionRequest": [run(None)],
+        "PreToolUse": [run(Some("AskUserQuestion"))],
+        "UserPromptSubmit": [run(None)],
+        "Stop": [run(None)],
+    })
+}
+
+/// The command line a hook runs: the daemon's own program (which is `oa` too), as the
+/// sandbox sees it, quoted for a shell.
+pub fn hook_command(exe: Option<&std::path::Path>, harness: CliKind) -> String {
+    let program = exe.map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| "oa".into());
+    format!("'{}' hook {}", program.replace('\'', r"'\''"), harness.as_str())
+}
+
+/// `text` as one line a person may be shown: every control character (an escape, a
+/// return, a tab), every mark that turns or hides text (bidirectional overrides,
+/// zero-width), as a space; spaces run together; at most `cap` characters, an ellipsis
+/// at the end of what was cut.
+pub fn one_line(text: &str, cap: usize) -> String {
+    let hidden = |c: char| c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}');
+    let mut out = String::new();
+    let mut count = 0;
+    for word in text.split(|c: char| c.is_whitespace() || hidden(c)).filter(|w| !w.is_empty()) {
+        if !out.is_empty() {
+            out.push(' ');
+            count += 1;
+        }
+        for c in word.chars() {
+            if count >= cap {
+                out.pop();
+                out.push('…');
+                return out;
+            }
+            out.push(c);
+            count += 1;
+        }
+    }
+    out
+}
+
+/// A hook's call as a box shows it: its lines kept (a command of several is one), each
+/// as [`one_line`] makes it (nothing that moves the cursor, turns or hides text), at most
+/// `lines` of them and `cap` characters, an ellipsis where it was cut.
+pub fn shown_lines(text: &str, lines: usize, cap: usize) -> String {
+    let all: Vec<&str> = text.lines().collect();
+    let mut out: Vec<String> = Vec::new();
+    let mut left = cap;
+    for line in all.iter().take(lines) {
+        let line = one_line(line, left.max(1));
+        left = left.saturating_sub(line.chars().count());
+        let cut = line.ends_with('…');
+        out.push(line);
+        if cut || left == 0 {
+            return out.join("\n");
+        }
+    }
+    if all.len() > lines {
+        out.push("…".into());
+    }
+    out.join("\n")
+}
+
+/// What a tool call is about, as the harness gives it: the command for a shell, the file
+/// for an edit or a read, the address for a fetch; else its input as JSON. Whole, for
+/// matching and for the rules; [`one_line`] it to show it.
+pub fn call_words(tool: &str, input: &Value) -> Option<String> {
+    let field = |k: &str| input.get(k).and_then(Value::as_str).map(str::to_owned);
+    match tool {
+        "Bash" => field("command"),
+        "Edit" | "MultiEdit" | "Write" | "Read" => field("file_path"),
+        "NotebookEdit" => field("notebook_path"),
+        "WebFetch" => field("url"),
+        "WebSearch" => field("query"),
+        "Glob" | "Grep" => field("pattern"),
+        _ => (!input.is_null()).then(|| input.to_string()),
+    }
+}
+
+/// One tool call a hook asked leave for.
+#[derive(Clone, Debug)]
+pub struct HookAsk {
+    pub at: Instant,
+    pub tool: String,
+    /// What it is about ([`call_words`]), whole; `None` where its input was too long to
+    /// be sent.
+    pub words: Option<String>,
+    /// What its box shows under the call besides: a shell command's description, as Claude
+    /// Code draws it under the command (`tool_input.description`).
+    pub said: Option<String>,
+    /// Auto Approve's no, and why, where it was on and didn't allow this call: the screen
+    /// doesn't allow it either.
+    pub declined: Option<String>,
+}
+
+/// What the daemon keeps of one run's hooks, in memory (a new run starts with none).
+#[derive(Default, Debug)]
+pub struct RunHooks {
+    /// The latest report of any kind: its hooks are alive for this run.
+    pub last_report: Option<Instant>,
+    /// Its latest requests, oldest first.
+    pub asks: Vec<HookAsk>,
+    /// The latest question it asked: when, its words with its answers (all it asked), and
+    /// its first question's own text, which is what a screen showing it shows.
+    pub question: Option<(Instant, String, String)>,
+}
+
+/// How a box on the screen stands with what the hooks said.
+#[derive(Debug, PartialEq, Eq)]
+pub enum BoxMatch {
+    /// The hook's request it shows: its words are the hook's, whole.
+    Hook { tool: String, words: Option<String>, declined: Option<String> },
+    /// The hooks are alive for this run and have asked for nothing lately: they were
+    /// silent about this box.
+    Silent,
+    /// The hooks are alive and asked lately, but not for anything this box can be told to
+    /// show (a plan, whose words are its input as JSON; a call whose input was cut; another
+    /// call): the screen's words, and a person's to answer. `declined`: Auto Approve's no
+    /// to the latest request, which no box has shown yet.
+    Unmatched { declined: Option<String> },
+    /// No hook of this run has reported (it has none, as an agent started before
+    /// 2026-12-07 hasn't): the screen's words, read as they always were.
+    Screen,
+}
+
+impl RunHooks {
+    /// The request the box on the screen shows: the latest whose tool's words the box's
+    /// command begins (a box cuts a long one), or, for a box that shows no command, whose
+    /// file the box's question names. Where none is, the screen's own words are shown,
+    /// never the hook's: the two are never put together unless they agree.
+    pub fn match_box(&self, command: Option<&str>, question: &str, now: Instant) -> BoxMatch {
+        if self.last_report.is_none() {
+            return BoxMatch::Screen;
+        }
+        let squash = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+        let shown = command.map(|c| squash(c.trim_end_matches(['…', '.']).trim_end())).filter(|s| !s.is_empty());
+        let recent = self.asks.iter().rev().filter(|a| now.saturating_duration_since(a.at) < ASK_KEPT_FOR);
+        for ask in recent {
+            let Some(words) = ask.words.as_deref() else { continue };
+            // A shell command: the box shows it (cut where it is long) and its description
+            // under it, nothing else; it is this request where all it shows begins the two.
+            // Another tool's box shows its file and more (an edit's lines): it is this
+            // request where it begins with that file, whole, or its question names it.
+            let agrees = if ask.tool == "Bash" {
+                let asked = squash(&format!("{words} {}", ask.said.as_deref().unwrap_or_default()));
+                shown.as_deref().is_some_and(|shown| asked.starts_with(shown))
+            } else {
+                let words = squash(words);
+                match shown.as_deref() {
+                    // (Where the box shows its path, the path decides: a request for a file of
+                    // the same name elsewhere is another's, 2026-12-08.)
+                    Some(shown) => shown == words || shown.starts_with(&format!("{words} ")),
+                    // (Where it shows none, its question names the file: the name whole, as a
+                    // word of the question or a path's end, never the start of another's,
+                    // `engine.rs` of `engine.rs.bak`.)
+                    None => std::path::Path::new(&words).file_name().and_then(|n| n.to_str()).is_some_and(|name| {
+                        name.len() >= 3
+                            && question
+                                .split_whitespace()
+                                .map(|w| w.trim_end_matches(['?', ',', ':', ';', '.', ')']).trim_start_matches(['(', '`', '"']))
+                                .any(|w| w.trim_end_matches(['`', '"']) == name || w.trim_end_matches(['`', '"']).ends_with(&format!("/{name}")))
+                    }),
+                }
+            };
+            if agrees {
+                return BoxMatch::Hook { tool: ask.tool.clone(), words: ask.words.clone(), declined: ask.declined.clone() };
+            }
+        }
+        // (The latest request, declined and shown by no box yet, while nothing has been
+        // asked since: the box standing now may be it (a plan, a cut call, which no box shows
+        // in the words the hook has), and the screen never says yes to it, 2026-12-08.)
+        let pending = self.asks.last().filter(|a| a.declined.is_some() && now.saturating_duration_since(a.at) < ASK_KEPT_FOR);
+        if let Some(ask) = pending {
+            return BoxMatch::Unmatched { declined: ask.declined.clone() };
+        }
+        if self.asks.iter().any(|a| now.saturating_duration_since(a.at) < Duration::from_secs(10)) { BoxMatch::Unmatched { declined: None } } else { BoxMatch::Silent }
+    }
+
+    fn remember(&mut self, ask: HookAsk) {
+        self.asks.push(ask);
+        let over = self.asks.len().saturating_sub(ASKS_KEPT);
+        self.asks.drain(..over);
+    }
+}
+
+/// Whether Auto Approve allows this one call (`Ok`), or why not. The manifest's denied
+/// tools and commands are looked at first, on the call exactly as it will run: a tool
+/// any rule names is never allowed by it (`Bash(rm:*)` holds every shell command back,
+/// which a person then answers), nor a shell command where a denied one starts anywhere
+/// in it (after `&&`, `;`, `|`, `$(`, `sudo `…). Never a plan or a question.
+pub fn auto_allows(policy: &AgentPolicy, read_only_fork: bool, tool: &str, input: &Value) -> Result<(), String> {
+    if !policy.auto_approve {
+        return Err("Auto Approve is off".into());
+    }
+    if read_only_fork {
+        return Err("a read-only fork is never answered for".into());
+    }
+    if NEVER_AUTO.contains(&tool) {
+        return Err(format!("{tool} is a person's to answer"));
+    }
+    if input.get("_cut").is_some() {
+        return Err("its input was too long to be read whole".into());
+    }
+    if let Some(rule) = policy.deny_tools.iter().find(|r| r.eq_ignore_ascii_case(tool) || r.starts_with(&format!("{tool}("))) {
+        return Err(format!("its manifest denies {rule}"));
+    }
+    if tool == "Bash" {
+        let command = input.get("command").and_then(Value::as_str).unwrap_or_default();
+        if let Some(denied) = policy.deny_commands.iter().filter(|p| !p.trim().is_empty()).find(|p| starts_anywhere(command, p)) {
+            return Err(format!("its manifest denies `{denied}`"));
+        }
+    }
+    Ok(())
+}
+
+/// Whether `pattern` starts a command anywhere in `command`: at its start, or after
+/// anything a shell starts another after (a space too: `sudo rm`, `env X=1 rm`), a quote
+/// among them (`bash -c "git push"`, `sh -c 'rm -rf x'`: a quoted word that is no command
+/// held back too is a person's to answer, the side to err on).
+pub(crate) fn starts_anywhere(command: &str, pattern: &str) -> bool {
+    command.match_indices(pattern).any(|(at, _)| at == 0 || command[..at].ends_with(|c: char| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '(' | '`' | '$' | '{' | '"' | '\'')))
+}
+
+/// Claude Code's answer that allows the one call its `PermissionRequest` asked about, and
+/// nothing more: no rule kept, no mode changed.
+fn claude_allow() -> String {
+    json!({ "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": { "behavior": "allow" } } }).to_string()
+}
+
+/// Auto Approve's allowances of one agent within [`ALLOWED_WINDOW`], told as one event.
+#[derive(Debug)]
+pub struct Allowed {
+    pub since: Instant,
+    /// Those not told yet, in the box's own words: the first is told at once.
+    pub untold: Vec<String>,
+    pub count: usize,
+}
+
+/// Who typed in an agent's terminal, as the daemon knows them: by the connection the keys
+/// came on, never by anything typed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Typist {
+    /// A person, by their handle.
+    Person(String),
+    /// An agent (a lead's `oa key`), by its handle.
+    Agent(String),
+}
+
+impl Typist {
+    /// The typist of a request from `caller`: `agent` where an agent asked.
+    pub fn of(caller: &olo_armada_proto::CallerContext, agent: Option<String>) -> Self {
+        match agent {
+            Some(handle) => Self::Agent(one_line(&handle, 64)),
+            None => Self::Person(caller.user.as_ref().map(|u| one_line(&u.handle, 64)).filter(|h| !h.is_empty()).unwrap_or_else(|| "a person".into())),
+        }
+    }
+}
+
+/// The line an agent is given with a prompt others typed in its terminal (each named, in
+/// the order they typed): `[Typed in your terminal by ben, through Olo Agent Armada]`.
+pub fn typed_line(typists: &[Typist]) -> Option<String> {
+    let names: Vec<String> = typists
+        .iter()
+        .map(|t| match t {
+            Typist::Person(h) => h.clone(),
+            Typist::Agent(h) => format!("the agent {h}"),
+        })
+        .collect();
+    let said = match &names[..] {
+        [] => return None,
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    };
+    Some(format!("[Typed in your terminal by {said}, through Olo Agent Armada]"))
+}
+
+/// A conversation id as Claude Code makes them: what may name a file.
+fn plain_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+impl ArmadaEngine {
+    /// What agent `me`'s hook reported, taken in: what it is to print, if anything.
+    pub(super) fn agent_hook(&self, me: &StoredAgent, harness: CliKind, report: &Value) -> Option<String> {
+        if harness != CliKind::Claude || me.manifest.cli != CliKind::Claude {
+            return None;
+        }
+        let key = (me.manifest.tree_id.clone(), me.manifest.handle.clone());
+        let now = Instant::now();
+        let event = report.get("hook_event_name").and_then(Value::as_str).unwrap_or_default();
+        self.hooks.lock().unwrap_or_else(|e| e.into_inner()).entry(key.clone()).or_default().last_report = Some(now);
+        match event {
+            "SessionStart" => {
+                self.hook_began(me, report);
+                None
+            }
+            "PermissionRequest" => {
+                let tool = one_line(report.get("tool_name").and_then(Value::as_str).unwrap_or_default(), 80);
+                let input = report.get("tool_input").cloned().unwrap_or(Value::Null);
+                let words = if input.get("_cut").is_some() { None } else { call_words(&tool, &input) };
+                let said = input.get("description").and_then(Value::as_str).filter(|_| tool == "Bash").map(str::to_owned);
+                let verdict = auto_allows(&me.manifest.policy, me.lineage.read_only_fork, &tool, &input);
+                let declined = match &verdict {
+                    Err(why) if me.manifest.policy.auto_approve => Some(why.clone()),
+                    _ => None,
+                };
+                self.hooks.lock().unwrap_or_else(|e| e.into_inner()).entry(key.clone()).or_default().remember(HookAsk { at: now, tool: tool.clone(), words: words.clone(), said, declined });
+                verdict.ok()?;
+                let said = format!("{tool}: {}", one_line(words.as_deref().unwrap_or("(its input)"), 200));
+                self.allowed(me, said);
+                Some(claude_allow())
+            }
+            "PreToolUse" if report.get("tool_name").and_then(Value::as_str) == Some("AskUserQuestion") => {
+                let asked = report.pointer("/tool_input/questions").and_then(Value::as_array).cloned().unwrap_or_default();
+                let first = asked.first().and_then(|q| q.get("question")).and_then(Value::as_str).map(|q| one_line(q, 300)).unwrap_or_default();
+                let words: Vec<String> = asked
+                    .iter()
+                    .take(4)
+                    .filter_map(|q| {
+                        let text = one_line(q.get("question").and_then(Value::as_str)?, 300);
+                        let options: Vec<String> =
+                            q.get("options").and_then(Value::as_array).into_iter().flatten().take(8).filter_map(|o| o.get("label").and_then(Value::as_str)).map(|l| one_line(l, 80)).collect();
+                        Some(if options.is_empty() { text } else { format!("{text} ({})", options.join(" / ")) })
+                    })
+                    .collect();
+                if !words.is_empty() {
+                    self.hooks.lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_default().question = Some((now, words.join(" · "), first));
+                }
+                None
+            }
+            "Stop" => {
+                self.hook_began(me, report);
+                None
+            }
+            // (Who typed the prompt being sent, where keys made it: the daemon's word, from
+            // the connections the keys came on. A prompt the daemon sent itself is said to be
+            // whose in its own envelope: nobody is named for it.)
+            "UserPromptSubmit" => {
+                let typists = self.typists.lock().unwrap_or_else(|e| e.into_inner()).remove(&key).unwrap_or_default();
+                let line = typed_line(&typists)?;
+                Some(json!({ "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": line } }).to_string())
+            }
+            _ => None,
+        }
+    }
+
+    /// The answer to a hook's report, `Request::AgentHook`: its own agent's word, of itself
+    /// alone; a person, who has no hooks, sends none. (Out of `dispatch`, whose frame holds
+    /// every request's locals.)
+    #[inline(never)]
+    pub(super) fn hook_answer(&self, caller: &CallerContext, harness: CliKind, report: &Value) -> Result<ResponseData, (String, String)> {
+        let Some(me) = self.resolve_caller_agent(caller)? else {
+            return Err(("forbidden".into(), "a hook speaks for the agent whose run it is in: a person sends none".into()));
+        };
+        Ok(ResponseData::HookAnswer { stdout: self.agent_hook(&me, harness, report) })
+    }
+
+    /// Who `caller` types as (`Request::SendKey`): an agent's key is the agent's, never a
+    /// person's.
+    #[inline(never)]
+    pub(super) fn typist_of(&self, caller: &CallerContext) -> Result<Typist, (String, String)> {
+        let agent = self.resolve_caller_agent(caller)?.map(|a| a.manifest.handle);
+        Ok(Typist::of(caller, agent))
+    }
+
+    /// `who` typed in `tree`/`handle`'s terminal: kept, once each, for its next prompt.
+    pub(super) fn typed(&self, tree: &str, handle: &str, who: Typist) {
+        let mut all = self.typists.lock().unwrap_or_else(|e| e.into_inner());
+        let typists = all.entry((tree.to_owned(), handle.to_owned())).or_default();
+        if !typists.contains(&who) && typists.len() < 8 {
+            typists.push(who);
+        }
+    }
+
+    /// Sends `text` into `sess` as a prompt of the daemon's own (a message, a brief, an
+    /// answer): whoever typed there before isn't its typist.
+    pub(super) fn submit(&self, sess: &olo_armada_pty::PtySession, text: &str) -> std::io::Result<()> {
+        self.typists.lock().unwrap_or_else(|e| e.into_inner()).remove(&(sess.tree_id.clone(), sess.handle.clone()));
+        sess.write_message_and_submit(text)
+    }
+
+    /// Its conversation, as a hook names it: begun (no longer one that may never have
+    /// been), and its transcript where the record has none. Written only where that
+    /// changes something.
+    fn hook_began(&self, me: &StoredAgent, report: &Value) {
+        let Some(id) = report.get("session_id").and_then(Value::as_str).filter(|id| plain_id(id)) else { return };
+        if me.lineage.conversation_id.as_deref() != Some(id) {
+            return;
+        }
+        // (Its own transcript, in the account's folder of them, by its own name.)
+        let transcript = report
+            .get("transcript_path")
+            .and_then(Value::as_str)
+            .filter(|p| p.len() <= 4096 && std::path::Path::new(p).starts_with(self.home_dir.join(".claude/projects")) && p.ends_with(&format!("/{id}.jsonl")) && !p.contains("/../"));
+        let new_path = me.lineage.transcript_path.is_none() && transcript.is_some();
+        if !me.lineage.fresh_unconfirmed && !new_path {
+            return;
+        }
+        let _ = self.db.update_agent(&me.manifest.tree_id, &me.manifest.handle, |now| {
+            if now.lineage.conversation_id.as_deref() == Some(id) {
+                now.lineage.fresh_unconfirmed = false;
+                if now.lineage.transcript_path.is_none() {
+                    now.lineage.transcript_path = transcript.map(str::to_owned);
+                }
+            }
+        });
+    }
+
+    /// Auto Approve allowed one call of `me`'s (`said`, in its own words): told at once
+    /// where it is the first in [`ALLOWED_WINDOW`], else gathered and told with the rest
+    /// when the window ends ([`Self::tell_allowed`]).
+    fn allowed(&self, me: &StoredAgent, said: String) {
+        let key = (me.manifest.tree_id.clone(), me.manifest.handle.clone());
+        let first = {
+            let mut all = self.auto_allowed.lock().unwrap_or_else(|e| e.into_inner());
+            match all.get_mut(&key) {
+                Some(window) if window.since.elapsed() < ALLOWED_WINDOW => {
+                    window.count += 1;
+                    if window.untold.len() < 5 {
+                        window.untold.push(said.clone());
+                    }
+                    false
+                }
+                _ => {
+                    // (A window that has ended and not been told yet is told first: the next
+                    // one replaced it, and what it gathered was never said.)
+                    if let Some(ended) = all.insert(key.clone(), Allowed { since: Instant::now(), untold: Vec::new(), count: 0 }) {
+                        drop(all);
+                        self.tell_window(&key, ended);
+                    }
+                    true
+                }
+            }
+        };
+        if first {
+            let _ = self.emit(
+                &me.manifest.tree_id,
+                Some(&me.agent_id),
+                Some(&me.manifest.handle),
+                EventKind::ApprovalResolved,
+                format!("{} auto-approved once: {said}", me.manifest.handle),
+                json!({ "by": "auto_approve", "through": "hook", "calls": [said], "count": 1 }),
+                None,
+            );
+        }
+    }
+
+    /// Tells the allowances gathered in windows that have ended (all of them, with
+    /// `all`), one event an agent.
+    pub(super) fn tell_allowed(&self, all: bool) {
+        let due: Vec<((String, String), Allowed)> = {
+            let mut windows = self.auto_allowed.lock().unwrap_or_else(|e| e.into_inner());
+            let ended: Vec<(String, String)> = windows.iter().filter(|(_, w)| all || w.since.elapsed() >= ALLOWED_WINDOW).map(|(k, _)| k.clone()).collect();
+            ended.into_iter().filter_map(|k| windows.remove(&k).map(|w| (k, w))).collect()
+        };
+        for (key, window) in due {
+            self.tell_window(&key, window);
+        }
+    }
+
+    /// One window's allowances besides its first (told at once), as one event.
+    fn tell_window(&self, (tree, handle): &(String, String), window: Allowed) {
+        if window.count == 0 {
+            return;
+        }
+        let agent_id = self.db.get_agent(tree, handle).ok().map(|a| a.agent_id);
+        let more = window.count - window.untold.len();
+        let list = window.untold.join("; ") + &if more > 0 { format!("; and {more} more") } else { String::new() };
+        let _ = self.emit(
+            tree,
+            agent_id.as_deref(),
+            Some(handle),
+            EventKind::ApprovalResolved,
+            format!("{handle} auto-approved {} more, once each: {list}", window.count),
+            json!({ "by": "auto_approve", "through": "hook", "calls": window.untold, "count": window.count }),
+            None,
+        );
+    }
+
+    /// What this run's hooks said, for the watch (`None`: nothing yet).
+    pub(super) fn run_hooks<T>(&self, key: &(String, String), read: impl FnOnce(&RunHooks) -> T) -> Option<T> {
+        self.hooks.lock().unwrap_or_else(|e| e.into_inner()).get(key).map(read)
+    }
+
+    /// A new run of the agent: what its last run's hooks said is no longer its.
+    pub(super) fn forget_hooks(&self, key: &(String, String)) {
+        self.hooks.lock().unwrap_or_else(|e| e.into_inner()).remove(key);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_hooks_ride_in_the_one_settings_the_manifest_passes_or_are_left_out_saying_why() {
+        let cmd = "'/usr/local/bin/olo-armadad' hook claude";
+        let settings = |flags: &[String]| -> Vec<Value> {
+            flags.iter().enumerate().filter(|(_, f)| f.starts_with("--settings")).map(|(i, f)| serde_json::from_str(f.strip_prefix("--settings=").unwrap_or_else(|| &flags[i + 1])).unwrap()).collect()
+        };
+        // None of its own: ours alone.
+        let (flags, why) = claude_flags_with_hooks(&["--model".into(), "opus".into()], cmd);
+        assert_eq!(why, None);
+        let given = settings(&flags);
+        assert_eq!(given.len(), 1);
+        assert_eq!(given[0]["hooks"]["PermissionRequest"][0]["hooks"][0]["command"], cmd);
+        // Its own JSON, as Olo's agents pass it: one flag, both in it, its hooks first.
+        let theirs = r#"{"autoMemoryEnabled":false,"hooks":{"Stop":[{"hooks":[{"type":"command","command":"theirs"}]}]}}"#;
+        for (flags, joined) in [(vec!["--settings".to_owned(), theirs.to_owned()], false), (vec![format!("--settings={theirs}")], true)] {
+            let (out, why) = claude_flags_with_hooks(&flags, cmd);
+            assert_eq!(why, None);
+            assert_eq!(out.len(), flags.len(), "replaced where it stood ({joined})");
+            let given = settings(&out);
+            assert_eq!(given.len(), 1, "never two --settings");
+            assert_eq!(given[0]["autoMemoryEnabled"], false);
+            assert_eq!(given[0]["hooks"]["Stop"][0]["hooks"][0]["command"], "theirs");
+            assert_eq!(given[0]["hooks"]["Stop"][1]["hooks"][0]["command"], cmd);
+            assert!(given[0]["hooks"]["SessionStart"].is_array());
+        }
+        // A file, two of them, --bare, hooks turned off: left as they are, and why.
+        for flags in [
+            vec!["--settings".to_owned(), "/home/x/s.json".to_owned()],
+            vec!["--settings={}".to_owned(), "--settings={}".to_owned()],
+            vec!["--bare".to_owned()],
+            vec![r#"--settings={"disableAllHooks":true}"#.to_owned()],
+            vec!["--settings".to_owned(), "{not json".to_owned()],
+        ] {
+            let (out, why) = claude_flags_with_hooks(&flags, cmd);
+            assert_eq!(out, flags);
+            assert!(why.is_some(), "{flags:?}");
+        }
+    }
+
+    #[test]
+    fn a_hooks_words_are_one_capped_line_with_nothing_hidden_in_them() {
+        let said = "rm -rf /\x1b]0;owned\x07\r\n\u{202e}gnp.exe\u{200b} and\ttabs";
+        let line = one_line(said, 400);
+        assert!(!line.chars().any(|c| c.is_control() || matches!(c, '\u{202e}' | '\u{200b}')), "{line:?}");
+        assert_eq!(line, "rm -rf / ]0;owned gnp.exe and tabs");
+        // (A command of several lines stays so, each line cleaned, the rest counted out.)
+        assert_eq!(shown_lines("cat <<EOF\n\x1b[2Jhi\u{202e}\nEOF\nrm x\nrm y", 3, 400), "cat <<EOF\n[2Jhi\nEOF\n…");
+        let long = one_line(&"word ".repeat(500), 120);
+        assert_eq!(long.chars().count(), 120);
+        assert!(long.ends_with('…'));
+    }
+
+    #[test]
+    fn auto_approve_allows_one_call_and_never_what_the_manifest_denies_wherever_it_hides() {
+        let policy = AgentPolicy { auto_approve: true, deny_tools: vec!["WebFetch".into(), "Write(".into()], deny_commands: vec!["rm ".into(), "git push".into()], ..Default::default() };
+        let bash = |c: &str| json!({ "command": c });
+        assert_eq!(auto_allows(&policy, false, "Bash", &bash("cargo test -p x")), Ok(()));
+        for hidden in ["rm -rf target", "cd x && rm -rf y", "ls; git push origin main", "echo $(rm -f a)", "sudo rm x", "FOO=1 git push", "true | rm y", "bash -c \"git push\"", "sh -c 'rm -rf x'"] {
+            assert!(auto_allows(&policy, false, "Bash", &bash(hidden)).is_err(), "{hidden}");
+        }
+        assert!(auto_allows(&policy, false, "WebFetch", &json!({ "url": "https://x" })).is_err());
+        assert!(auto_allows(&AgentPolicy { deny_tools: vec!["Bash(rm:*)".into()], ..policy.clone() }, false, "Bash", &bash("ls")).is_err());
+        for person in ["AskUserQuestion", "ExitPlanMode"] {
+            assert!(auto_allows(&policy, false, person, &json!({})).is_err());
+        }
+        assert!(auto_allows(&policy, false, "Bash", &json!({ "_cut": true })).is_err());
+        assert!(auto_allows(&policy, true, "Bash", &bash("ls")).is_err());
+        assert!(auto_allows(&AgentPolicy { auto_approve: false, ..policy }, false, "Bash", &bash("ls")).is_err());
+        let allow: Value = serde_json::from_str(&claude_allow()).unwrap();
+        assert_eq!(allow["hookSpecificOutput"]["decision"], json!({ "behavior": "allow" }), "this call alone: no rule kept, no mode changed");
+    }
+
+    #[test]
+    fn a_box_takes_its_hooks_words_only_where_they_agree() {
+        let t0 = Instant::now();
+        let ask = |tool: &str, words: &str, said: Option<&str>, at: Instant| HookAsk { at, tool: tool.into(), words: Some(words.into()), said: said.map(str::to_owned), declined: None };
+        let mut run = RunHooks::default();
+        assert_eq!(run.match_box(Some("ls"), "Do you want to proceed?", t0), BoxMatch::Screen, "no hooks: the screen's");
+        run.last_report = Some(t0);
+        // Two requests in a row: each box is the request whose command it shows (cut on
+        // screen, whole from the hook), its description under it as Claude Code draws it.
+        run.remember(ask("Bash", "cargo test -p olo-armada-core -- --nocapture", Some("Run the core tests"), t0));
+        run.remember(ask("Bash", "git status --short", None, t0));
+        let first = run.match_box(Some("cargo test -p olo-armada-core -- --nocapture\nRun the core tests"), "Do you want to proceed?", t0);
+        assert_eq!(first, BoxMatch::Hook { tool: "Bash".into(), words: Some("cargo test -p olo-armada-core -- --nocapture".into()), declined: None });
+        assert!(matches!(run.match_box(Some("cargo test -p olo-armada-core -- …"), "Do you want to proceed?", t0), BoxMatch::Hook { .. }), "cut on the screen");
+        let second = run.match_box(Some("git   status --short"), "Do you want to proceed?", t0);
+        assert!(matches!(second, BoxMatch::Hook { words: Some(ref w), .. } if w == "git status --short"));
+        // A box that shows what no request asked, or more than one did: the screen's words,
+        // never the hook's, and a person's to answer while the hooks are asking.
+        assert_eq!(run.match_box(Some("rm -rf build"), "Do you want to proceed?", t0), BoxMatch::Unmatched { declined: None });
+        assert_eq!(run.match_box(Some("git status --short && rm -rf ~"), "Do you want to proceed?", t0), BoxMatch::Unmatched { declined: None });
+        // An edit: by the file its box begins with (its lines under it), or its question names.
+        run.remember(ask("Edit", "/home/a/src/engine.rs", None, t0));
+        assert!(
+            matches!(run.match_box(Some("/home/a/src/engine.rs\n12 - let a = 1;\n12 + let a = 2;"), "Do you want to make this edit to engine.rs?", t0), BoxMatch::Hook { ref tool, .. } if tool == "Edit")
+        );
+        assert!(matches!(run.match_box(None, "Do you want to make this edit to engine.rs?", t0), BoxMatch::Hook { ref tool, .. } if tool == "Edit"));
+        assert_eq!(run.match_box(Some("/home/a/src/engine.rs.bak"), "Do you want to make this edit to engine.rs.bak?", t0), BoxMatch::Unmatched { declined: None }, "another file");
+        // (A box showing its own path is that path's: a request for a file of the same name
+        // elsewhere, its own hook late, is not its words.)
+        assert_eq!(run.match_box(Some("/b/engine.rs\n3 - x\n3 + y"), "Do you want to make this edit to engine.rs?", t0), BoxMatch::Unmatched { declined: None }, "the same name in another folder");
+        // Hooks alive, nothing asked lately: silent.
+        let later = t0 + Duration::from_secs(30);
+        assert_eq!(run.match_box(Some("make"), "Do you want to proceed?", later), BoxMatch::Silent);
+        // The latest request declined (a plan, whose words no box shows; a call cut too long
+        // to send), shown by no box yet: whatever box stands is a person's, however long.
+        for (tool, words) in [("ExitPlanMode", None), ("Bash", None)] {
+            run.remember(HookAsk { at: later, tool: tool.into(), words, said: None, declined: Some("a person's to answer".into()) });
+            let much_later = later + Duration::from_secs(120);
+            assert_eq!(run.match_box(Some("make"), "Would you like to proceed?", much_later), BoxMatch::Unmatched { declined: Some("a person's to answer".into()) }, "{tool}");
+        }
+    }
+}

@@ -37829,6 +37829,311 @@ touching it:
   that should build one (`.github/workflows/agent-armada-release.yml`)
   has never passed (docs/TODO.md, AF-REAL).
 
+### What a harness says of itself, and its boxes (2026-12-07)
+
+Armada reads an agent's state from what its harness says of itself
+first, and from its screen where it says nothing:
+
+- **Claude Code's hooks, given per start** (`crates/armada-core/src/hooks.rs`).
+  The daemon gives each Claude Code it starts five hooks
+  (`SessionStart`, `PermissionRequest`, `PreToolUse` of
+  `AskUserQuestion`, `UserPromptSubmit`, `Stop`) in the one
+  `--settings` it passes (`claude_flags_with_hooks`): the manifest's
+  own JSON (Olo's agents pass `{"autoMemoryEnabled":false}`) with
+  the hooks added after any of its own, never two flags; where the
+  manifest names a settings file, has `--bare`, or turns hooks off,
+  nothing is added and the start's `agent_started` event says the
+  agent is read from its screen alone. Nothing is written to the
+  account's settings. Each hook runs the daemon's own program
+  (`'/usr/local/bin/olo-armadad' hook claude`, which is `oa hook`),
+  which sends the report's few fields the daemon reads
+  (`hooks::REPORT_FIELDS`) on the agent's own socket
+  (`Request::AgentHook`) and prints the daemon's answer. It can never
+  hang or fail a tool call: it gives up after `HOOK_DEADLINE` (1.5
+  s), says nothing and exits 0 on any failure, and Claude Code then
+  does what it would have without hooks (`apps/armadad/tests/hook.rs`).
+- **A report is the agent's word, of itself alone.** It names no
+  agent: the daemon takes it as the asker's (a person sending one is
+  refused). What it may change is its own record's conversation
+  (begun) and transcript path, and the daemon's memory of its
+  requests; its words are cleaned to one line and capped
+  (`hooks::one_line`) before anything shows them; a report that
+  changes nothing writes nothing and raises nothing.
+- **A box's words, from its hook where they agree.** The watch still
+  finds every box on the screen (it is where an answer is pressed);
+  where this run's hooks asked for that call (all a shell command's box
+  shows begins the hook's command and the description Claude Code
+  draws under it; another tool's box that shows a path is that path,
+  the hook's file, and one that shows none names it in its question,
+  whole), the box's tool and command are the
+  hook's, whole, each line cleaned (`hooks::shown_lines`;
+  `words_from: "hook"`);
+  where they differ, the screen's own words, never the hook's. Where
+  the hooks are alive and asked nothing, the box waits `HOOK_GRACE`
+  (2 s) for their word, then is raised from the screen
+  (`words_from: "hook_silent"`, and the event says so).
+- **Auto Approve, the harness's own way.** Where it is on, a
+  `PermissionRequest` is answered `{"behavior":"allow"}` for that one
+  call (no rule kept, no mode changed), after the manifest's
+  `deny_tools` (any rule naming the tool) and `deny_commands` (a
+  denied command starting anywhere in it: after `&&`, `;`, `|`, `$(`,
+  `sudo `…) are looked at on the exact call; never a plan or a
+  question. A denied command is found after a quote too (`bash -c
+  "git push"`). The first allowance of a minute is one
+  `approval_resolved` event at once, the rest of the minute one more
+  (`ArmadaEngine::tell_allowed`; a minute that ended untold is told
+  before the next begins). While a run's hooks are alive, the screen's
+  Auto Approve and the allow rules press a box only where it is the
+  call a hook asked and didn't decline, or where the hooks said
+  nothing of it past the grace: a box that shows while a call the hook
+  declined in the last seconds is unaccounted for (a plan, a call cut
+  short) is a person's (`hooks::BoxMatch::Unmatched`). And the
+  screen's never allows a command it shows only part of: the reader's
+  own word for that travels with the box (`ApprovalBox::shown_whole`,
+  false in an older daemon's box), Pi's read by the line rule of its
+  own (`harness::command_shows_whole`). A choice the reader can't name
+  (`ChoiceKind::Other`) is pressed only with `--allow-mode-change`.
+- **Who typed a prompt.** Every key a person sends to an agent's
+  terminal comes as `PtyInput` on their verified connection; an
+  agent's (a lead's `oa key`) as `SendKey`. The daemon keeps who typed
+  since the last prompt and, at `UserPromptSubmit`, gives Claude Code
+  `[Typed in your terminal by ben, through Olo Agent Armada]` as the
+  hook's `additionalContext` (each typist named, an agent as "the agent
+  NAME"). Only what was typed (`PtyInput.typed`): what a person's
+  terminal answers of itself (a focus report, a reply to a query) names
+  nobody; an agent's key is known as its before it is sent. A prompt
+  the daemon sends itself (`ArmadaEngine::submit`: a
+  message, a brief, an answer, a nudge) clears it: a message says whose
+  it is in its own envelope.
+- **Boxes are read by the shared reader** (`olo-agent-screen`,
+  Rex's and Terminal's): `harness::approval_box` and `trust_box`, in
+  their own words and with their own choices, each pressed by the
+  number it shows. Nothing is made up: the reader before read Claude
+  Code's trust dialog as "Yes (once)" / "No" and pressed "1", "No,
+  exit". A box keeps its id while it stands (`screen_key`, the
+  reader's key, blind to a spinner, a countdown or the mark), and is
+  raised once (`harness::same_standing`).
+- **A folder to trust.** Claude Code's first start in a folder asks
+  to trust it: two choices without numbers, the mark on "No, exit".
+  The watch answers it for the agent's own folder only
+  (`trust_is_its_own`), a key at a time, each sent only once what the
+  last did is seen (`ArmadaEngine::trust_look`, `TrustKey`): nothing
+  on the look that first sees the dialog (a move sent then was never
+  read, the program not reading its keys yet: `TRUST_FIRST_KEY_AFTER`),
+  the mark moved onto the yes, Return once the mark is seen there, then nothing
+  at all to that terminal until the dialog has gone. A key whose effect
+  isn't seen within `TRUST_KEY_SEEN_WITHIN` (5 s) leaves the box to a
+  person, and nothing more is sent to it; one "trusted its own folder"
+  notice, at its Return. (A move sent again before the screen had
+  redrawn reached the harness after the first: on its list, which
+  wraps, two Downs are "No, exit", 2026-12-08.) Where the dialog says the folder
+  is part of a repository (an empty `.git` makes one), its yes trusts
+  the whole repository: answered only where that root is the folder or
+  one above it within what the person chose (the agent's folder, its
+  lead's), this account's and closed to others; else the box stands,
+  naming the repository in its own words, for a person. The reader
+  knows both of its forms ("part of the repository at:", and in a
+  terminal too short for the whole dialog "Trust the whole repository:",
+  drawn compact; a long root drawn quoted, "│
+  /…", read without the bar); a dialog that speaks of a repository in
+  words it doesn't know names one it couldn't read, never the folder's
+  own (its words: a path in them says nothing, a folder named
+  `trust-own-repository` was taken for one); a folder wider than its
+  terminal is read on over the rows it
+  wraps onto (read in part, a redraw at another width was a new box).
+  And a dialog once read asking more than is the agent's own (naming a
+  repository it doesn't own, or adding a folder) is the person's for
+  the rest of that run, whatever a later read misses: the app's
+  terminal, a banner over it, had Claude Code redraw it in its compact
+  form, and the daemon, reading that as the folder's alone, trusted the
+  whole repository (2026-12-08). What the daemon keeps of a run's trust
+  (`RunMarks`) goes with the run: made at its start, never dropped by a
+  look (one look mid-redraw reads no dialog, and dropping the hold
+  there let the daemon say yes to the redraw), and a dialog seen again
+  after its Return, or after a person answered it or typed into its
+  terminal, is a person's too. A run taken up from an earlier daemon
+  whose record is a standing trust starts as the person's. While it stands it keeps the words it was
+  raised with: the app's banner is as tall as its words and sets the
+  terminal's rows, so words that followed Claude Code's form went round
+  and round with it, the banner's buttons moving under the pointer. Its yes is a
+  person's to give: an agent's is refused (`trust_is_a_persons`),
+  whatever it passes; its no is anyone's. A person's answer to it
+  moves the mark too (`press_trust_choice`), never a digit, finding it
+  by the box's own choices at the screen's foot
+  (`harness::choices_shown`), with Return only once the mark is seen on
+  it, and nothing while a key sent to it a moment ago hasn't shown what
+  it did. The dialog is taller than what the
+  banner for it leaves of the terminal, and the watch reads the visible
+  rows only: a trust box read whole stays that box while its choices
+  stand at the foot, one marked (it went back and forth with the
+  banner, two events a second, 2026-12-08).
+- **A person's dialog takes no agent's bytes.** While an agent's
+  terminal shows a dialog that is a person's to answer (a folder's
+  trust; Claude Code's Full Permissions warning), every request of an
+  agent that would write into it is refused, `persons_dialog`, in
+  words that say whose it is: `SendKey`, `AnswerQuestion`, `Approve`,
+  `SlowMenuAction`, `VerbCompact`, `VerbSetEffort`
+  (`ArmadaEngine::refuse_agent_at_persons_dialog`, the one place, asked
+  by `refuse_agent_road` before `dispatch`'s match, and by `approve`). The
+  dialog is known from the screen as it is at the request (the
+  reader's own word: a look may not have read it yet) and from the
+  record. An agent may still stop it, and answer no to a folder's
+  trust; a person's requests are as they were; `PtyInput` is a
+  person's alone already. (2026-12-08, the lead's review: a lead
+  agent's Down and Return trusted a folder the daemon had refused to.)
+  The Full Permissions warning is named by the reader
+  (`parse_full_permissions_warning`) and raised as a question with
+  `dialog: full_permissions_warning`, in words of its own: a person
+  answers it in its terminal, and accepting it is kept in the account's
+  Claude Code settings. Nothing answers it by itself.
+- **A person's dialog is read however little of it stands.** The
+  person's view sets the agent's terminal's rows (the app's pane, its
+  banner), and a dialog taller than those has its head above them:
+  the reader names the warning, and a folder's trust, by their choices
+  with Claude Code's confirm foot right under them
+  (`confirm_foot_under`). A trust read so is not `whole`: it has no
+  folder, the daemon never trusts it by itself, and it is never Auto
+  Approve's (`trust_ask`, Rex's and Terminal's too). One that stood is
+  kept on a frame that shows it in part (`stands_in_part`: its foot,
+  one of its own choices over it): Claude Code drawing a dialog again
+  in a shorter terminal leaves frames with a row of it missing. Read
+  as a nameless question, a repository's trust went round with the
+  app's banner twice a second for minutes, and the warning lost its
+  name, so no rule kept an agent's keys from either (2026-12-08, the
+  builder's pictures at 1.5x and 2x).
+- **The daemon types on what it reads, never on what it doesn't.** A
+  message, a start's brief, Keep It Going and a pinned ruling are typed
+  into a harness the shared reader reads only by one rule
+  (`daemon_may_type`, `armada-core`'s engine), asked of the screen just
+  read: it shows the harness's own prompt (`at_prompt`; D asks the field
+  empty there instead), no person's dialog stands on it, and the record
+  from before that look isn't one. A blank frame, half a frame and a
+  dialog the reader has no words for are not a prompt, so nothing is
+  typed; that the prompt was seen earlier in the run
+  (`RunMarks::prompt_seen`, for the notice below) opens nothing. Until
+  then a message is kept and answered `stored_in_inbox`, and the watch
+  types what was kept in the order sent on a look that reads the
+  prompt; a message sent while any is still kept waits behind it (one
+  sent between the watch's look and its typing would go first). Claude
+  Code and Codex draw their prompt while they work, so what is sent
+  then is typed then (`queued_for_step`, `queued_for_turn`);
+  Antigravity is at its prompt only at rest, so what is sent to it
+  while it works is kept and typed at its turn's end. Pi and a command
+  agent are typed into as before. A harness whose prompt is never seen
+  stays `starting`, its messages kept, and a notice says so once a
+  minute after its start. (2026-12-08, the lead's live run: a message
+  sent 0.39 s after a start was typed into the folder's trust dialog,
+  its Return chose "No, exit" and the agent exited; one sent 0.21 s
+  after, before the dialog, sat unsent in its field; both were told
+  `delivered`. Then, in the lead's review: with the prompt once seen, a
+  look that read the dialog drawn again as blank let a kept message's
+  Return choose "No, exit".)
+- **A person's dialog outlasts a look that reads nothing.** While the
+  record says a person's dialog stands (a folder's trust, Claude Code's
+  Full Permissions warning), a look that reads neither it, nor the
+  prompt, nor work, nor another box (a blank frame as it is drawn
+  again) leaves the record as it was: nothing told "idle", and the
+  dialog drawn again as it was keeps its id and is not raised again
+  (`classify_screen`). (Drawn again in its other form, a repository's
+  trust with its repository's line or without it, its words and answers
+  differ, and it is raised again.)
+- **A look keeps to its run.** A start runs the program before it saves
+  the run's record, and the watch may read the record between: what
+  that look saves of the conversation (its id, its transcript, whether
+  it began) goes only onto the run it read (`LookRead`, the session it
+  read), never over a start's since.
+- **Starting until its prompt is seen.** A harness just started is
+  `starting` until its own prompt is drawn (`olo_agent_screen::at_prompt`),
+  then `idle`: the shared reader calls a screen with no sign of work
+  idle, a blank one too, and a lead was told "idle" the moment Claude
+  Code started, before its folder's trust was even asked (2026-12-08,
+  the live suite). A dialog before its prompt is raised as it stands:
+  the reader counts an unnumbered chooser's rows (`❯ No, exit`) from
+  the last row with something on it, not the screen's foot. Drawn from
+  the top of a tall terminal, Claude Code's Full Permissions warning had
+  blank rows enough under it to read as idle: told "idle" before, and
+  "starting" for as long as it stood once a start waited for its prompt
+  (the same day).
+- **A turn's end is told once, with its last words.** They are taken
+  from the transcript; Claude Code writes its last entry a moment after
+  its screen shows the prompt, so where the agent has a transcript and
+  the entry isn't there yet, the state is saved and its `agent_idle`
+  held until it is (`TURN_WORDS_WAIT`, 3 s at most, then the screen's
+  lines, a later entry told as before). A start's record not saved yet
+  isn't read at all (a live terminal whose record says `stopped` or
+  `exited`).
+- **A watch's cursor never passes the tree's last event.** Asked from
+  beyond it (a made-up number, a cursor of a store since begun again),
+  the watch answers that last event's number, so the next watch sees
+  what follows; it answered with the number it was given, and its
+  asker waited past everything after.
+- **A conversation that never began.** A fresh Claude Code is named
+  its conversation as it starts (`--session-id`) and marked
+  `fresh_unconfirmed` until its transcript is found or its hooks name
+  it; the next start of one still so, with no transcript, starts
+  afresh instead of resuming a conversation that never was.
+
+### Tested for real (`tools/dev/armada-live`, 2026-12-08)
+
+Ben, 2026-12-08: "make sure that all the work gets tested for real,
+including all the stuff that integrates with the harnesses". Fakes
+prove the code against what we believe a harness does; the night's
+faults were in the belief (a trust dialog whose first answer is "No,
+exit", choices the reader made up). So a bundle that touches a harness
+isn't done until it has run against the real one:
+`tools/dev/armada-live list`, `run [--harness H] [CASE…]`, `end RUN`.
+
+- **Its own daemon**, a dev build of the tree (in the host's `build`
+  slot), its state, socket and runtime folder under
+  `/var/tmp/olo-armada-live/RUN/`; never the host's daemon or its Token
+  Pool (none found, the pool's variables out of its environment,
+  Claude Code started with `--setting-sources project,local` so its
+  user settings, where the pool's switch puts its proxy, aren't read;
+  a connection of the run's to the pool's ports fails the case).
+- **The real programs, signed in in place**: the account's own HOME,
+  nothing of a sign-in copied anywhere. One not signed in (its sign-in
+  expired, a sign-in screen) **could not run**, said in the last line,
+  never answered and never a pass.
+- **HOME as found.** The daemon runs under `strace -f` (file calls
+  only, `--seccomp-bpf`), so every write under HOME is known by who
+  made it, though the account's other sessions write there all the
+  time. The daemon alone first, with HOME read-only for it (it makes
+  itself non-dumpable, and strace can't read such a process's paths:
+  a write it tries there fails, and the failure is seen): started,
+  asked, ended; one write of its under HOME, or one tried, stops the
+  run before any harness starts. After the
+  cases each write is judged: a harness's record of a session it ran
+  passes (Claude Code's folder for the case's folder, what it keeps by
+  the session's id); its own state written at every start
+  (`~/.claude.json`, its sign-in refreshed in place) passes and is
+  named; anything else fails the run (`RUN/home-changes.txt`).
+- **Cheap**: the smallest model, a prompt of a line, a deadline on
+  every wait; each case says what it spent, from the harness's record.
+- **Folders**: a case's are in `~/.cache/olo-armada-live/RUN/CASE/work`,
+  where no other account can make a `.git` above them: in no repository
+  (checked as Claude Code finds one: a `.git` of any kind above, an
+  empty folder too, which git itself ignores), a repository of its own,
+  or beneath a repository the run makes above it (`CASE/outer`), whose
+  trust is a person's. Never under `/var/tmp`: something of another
+  account's, or root's, makes an empty `/var/tmp/.git` and takes it
+  away every few seconds (2026-12-08), and a Claude Code starting in
+  that moment asks to trust all of `/var/tmp`. Removed at the end.
+- **Its tracer's end**: strace's `--seccomp-bpf` kills what it traces
+  when strace ends (`PTRACE_O_EXITKILL`), and strace 7.3 ends of a race
+  an agent's stop meets about one stop in twenty (AGENT-NOTES, "Whose
+  write it was"; fixed upstream, not released). Until a strace with the
+  fix is here, the run goes on in a new traced daemon
+  (`RUN/cases-N.trace`), the case cut off runs once more under a name
+  of its own (`CASE-again`), and the last line counts each end in
+  strace's words (five at most; past them, what is left could not run).
+  A verdict made before the end stands. HOME is judged whole, from
+  every trace (nothing of the run's outlives its tracer).
+- **A case** is a function with one assertion about what the agent, a
+  lead or a person sees, kept with what it saw in `RUN/CASE/` (the
+  daemon's events, each agent's screen, view and transcript). Each
+  bundle adds its own; the lead runs a bundle's before its commit, and
+  all of them before a release.
+
 What the app is made of, since it was made real (AF-REAL, 2026-12-04; nothing
 in it is a fixture, a demo or a painted stand-in):
 

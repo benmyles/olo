@@ -1,0 +1,20 @@
+● The first start of the builder died: the daemon misread Claude Code's trust dialog and Auto Approve picked "No, exit".
+  I'm restarting it without Auto Approve to answer that dialog myself.
+
+  Sending the builder its briefs
+  ⎿  $ oa tell olo/builder "Read the brief, then your first item. Change no file yet. End your turn with PLAN …
+
+❯ also the first launch of a harness got this """ ────────────────────────────────────────  Accessing workspace:
+  /home/someone/src/project   Quick safety check: Is this a project you created or one you trust? (Like your own code, a
+  well-known open source  project, or work from your team). If not, take a moment to review what's in this folder first.
+  Claude Code'll be able to read, edit, and execute files here.   Security guide   ❯ No, exit    Yes, I trust this folder
+  Enter to confirm · Esc to cancel  Claude Code didn't start because this folder isn't trusted.""" it must not fail on that
+  ⎿  Queued · ctrl+enter to send now
+
+✶ Noodling… (15m 34s · ↓ 77.4k tokens)
+  ⎿  Tip: Use /btw to ask a side question without interrupting Claude
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Press up to edit queued messages
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

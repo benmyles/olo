@@ -6112,5 +6112,29 @@
   "title": "Armada's Vault says which share is which",
   "caption": "Two shares of one login with one agent read \u201cStaging login (username)\u201d and \u201c(password)\u201d; the tables split by what each needs, and the Agents column counts agents.",
   "image": "2026-12-07/172238-armada-s-vault-says-which-share-is-which.png"
+ },
+ {
+  "time": "2026-12-08T00:44:29",
+  "title": "Olo Agent Armada: a Claude Code approval in its own words",
+  "caption": "The banner asks what Claude Code asks (\"b-claude asks: Do you want to proceed?\"), the call whole in its well, a row a line (the command, and the description Claude Code draws under it), its own choices as buttons. The words are the hook's where they agree with the box.",
+  "image": "2026-12-08/004429-olo-agent-armada-a-claude-code-approval-in-its-o.png"
+ },
+ {
+  "time": "2026-12-08T00:44:31",
+  "title": "Olo Agent Armada: a folder to trust, raised to the person",
+  "caption": "Claude Code 2.1.339's first start in a folder within the repository /var/tmp: not answered by the daemon (a repository others write in), raised as \"Trust this folder?\" with what saying yes trusts, the folder in the well, and the dialog's own two answers. The tree row says \"Asks to trust its folder\".",
+  "image": "2026-12-08/004431-olo-agent-armada-a-folder-to-trust-raised-to-the.png"
+ },
+ {
+  "time": "2026-12-08T03:13:18",
+  "title": "Armada: a repository's trust stays the person's when the app opens",
+  "caption": "Opening the app on an agent whose folder lies beneath a repository it doesn't own no longer lets the daemon trust that repository. The app's shorter terminal had Claude Code draw its trust dialog in a compact form the reader didn't know; it is read now, and once a dialog asks more than the agent's own folder it stays the person's while it stands. The banner keeps the words it was raised with, so it no longer changes height as Claude Code redraws, and its buttons stay put.",
+  "image": "2026-12-08/031318-armada-a-repository-s-trust-stays-the-person-s-w.png"
+ },
+ {
+  "time": "2026-12-08T04:41:43",
+  "title": "Armada: Claude Code's Full Permissions warning is the person's",
+  "caption": "An agent started with Full Permissions stops at Claude Code's own warning. Armada now names it in the list (\"Asks to accept Full Permissions\") and raises it as a question that only a person answers, in the agent's terminal: no agent's key or answer reaches it, and nothing answers it by itself. The warning and a folder's trust stay named however short the person's view makes the terminal.",
+  "image": "2026-12-08/044143-armada-claude-code-s-full-permissions-warning-is.png"
  }
 ]

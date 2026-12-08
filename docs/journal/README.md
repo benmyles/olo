@@ -4,6 +4,32 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-08
+
+### Armada: Claude Code's Full Permissions warning is the person's
+
+*04:41* — An agent started with Full Permissions stops at Claude Code's own warning. Armada now names it in the list ("Asks to accept Full Permissions") and raises it as a question that only a person answers, in the agent's terminal: no agent's key or answer reaches it, and nothing answers it by itself. The warning and a folder's trust stay named however short the person's view makes the terminal.
+
+![Armada: Claude Code's Full Permissions warning is the person's](2026-12-08/044143-armada-claude-code-s-full-permissions-warning-is.png)
+
+### Armada: a repository's trust stays the person's when the app opens
+
+*03:13* — Opening the app on an agent whose folder lies beneath a repository it doesn't own no longer lets the daemon trust that repository. The app's shorter terminal had Claude Code draw its trust dialog in a compact form the reader didn't know; it is read now, and once a dialog asks more than the agent's own folder it stays the person's while it stands. The banner keeps the words it was raised with, so it no longer changes height as Claude Code redraws, and its buttons stay put.
+
+![Armada: a repository's trust stays the person's when the app opens](2026-12-08/031318-armada-a-repository-s-trust-stays-the-person-s-w.png)
+
+### Olo Agent Armada: a folder to trust, raised to the person
+
+*00:44* — Claude Code 2.1.339's first start in a folder within the repository /var/tmp: not answered by the daemon (a repository others write in), raised as "Trust this folder?" with what saying yes trusts, the folder in the well, and the dialog's own two answers. The tree row says "Asks to trust its folder".
+
+![Olo Agent Armada: a folder to trust, raised to the person](2026-12-08/004431-olo-agent-armada-a-folder-to-trust-raised-to-the.png)
+
+### Olo Agent Armada: a Claude Code approval in its own words
+
+*00:44* — The banner asks what Claude Code asks ("b-claude asks: Do you want to proceed?"), the call whole in its well, a row a line (the command, and the description Claude Code draws under it), its own choices as buttons. The words are the hook's where they agree with the box.
+
+![Olo Agent Armada: a Claude Code approval in its own words](2026-12-08/004429-olo-agent-armada-a-claude-code-approval-in-its-o.png)
+
 ## 2026-12-07
 
 ### Armada's Vault says which share is which

@@ -1,0 +1,70 @@
+//! `olo-armadad hook claude`, as Claude Code runs it at each of the hooks the daemon gives it:
+//! a hook can never hang or fail a tool call. Whatever is wrong with the daemon (not there,
+//! there and silent), it ends within its own deadline, prints nothing and exits 0, so Claude
+//! Code goes on as it would without hooks.
+
+use std::io::Write as _;
+use std::os::unix::net::UnixListener;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// Runs the hook as Claude Code would for a `PermissionRequest`, on socket `sock`: its exit
+/// code, what it printed, and how long it took.
+fn run_hook(sock: &std::path::Path) -> (i32, String, Duration) {
+    let report = r#"{"hook_event_name":"PermissionRequest","session_id":"x","tool_name":"Bash","tool_input":{"command":"cargo test"}}"#;
+    let began = Instant::now();
+    let mut child =
+        Command::new(env!("CARGO_BIN_EXE_olo-armadad")).args(["hook", "claude"]).env("OLO_ARMADA_SOCK", sock).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+    child.stdin.take().unwrap().write_all(report.as_bytes()).unwrap();
+    let out = child.wait_with_output().unwrap();
+    (out.status.code().unwrap_or(-1), String::from_utf8_lossy(&out.stdout).into_owned(), began.elapsed())
+}
+
+/// Claude Code's own limit for the daemon's hooks (`hooks.rs`'s `CLAUDE_HOOK_TIMEOUT_SECS`):
+/// whatever happens, a hook ends well within it, on a machine as busy as it gets.
+const CLAUDES_LIMIT: Duration = Duration::from_secs(5);
+
+#[test]
+fn a_hook_ends_in_time_says_nothing_and_lets_the_call_go_on_whatever_the_daemon_does() {
+    let dir = PathBuf::from("/var/tmp").join(format!("olo-hook-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+
+    // No daemon at all (stopped, or mid hand-over).
+    let (code, printed, took) = run_hook(&dir.join("none.sock"));
+    assert_eq!((code, printed.as_str()), (0, ""));
+    assert!(took < CLAUDES_LIMIT, "{took:?} with no daemon to ask");
+
+    // A daemon that takes the connection and never answers.
+    let sock = dir.join("mute.sock");
+    let listener = UnixListener::bind(&sock).unwrap();
+    let held = std::thread::spawn(move || {
+        listener.accept().map(|(conn, _)| {
+            std::thread::sleep(Duration::from_secs(8));
+            conn
+        })
+    });
+    let (code, printed, took) = run_hook(&sock);
+    assert_eq!((code, printed.as_str()), (0, ""));
+    assert!(took < CLAUDES_LIMIT, "{took:?}: the hook waited past Claude Code's own limit");
+    drop(held);
+
+    // A daemon that answers (Auto Approve's allow): the hook prints exactly its answer.
+    let sock = dir.join("answers.sock");
+    let listener = UnixListener::bind(&sock).unwrap();
+    let allow = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#;
+    let answered = std::thread::spawn(move || {
+        let (conn, _) = listener.accept().unwrap();
+        let mut asked = String::new();
+        std::io::BufRead::read_line(&mut std::io::BufReader::new(&conn), &mut asked).unwrap();
+        let reply = serde_json::json!({ "id": 1, "ok": true, "error": null, "error_code": null, "data": { "kind": "hook_answer", "data": { "stdout": allow } } });
+        (&conn).write_all(format!("{reply}\n").as_bytes()).unwrap();
+        asked
+    });
+    let (code, printed, took) = run_hook(&sock);
+    let asked = answered.join().unwrap();
+    assert!(asked.contains("\"agent_hook\"") && asked.contains("cargo test"), "{asked}");
+    assert_eq!((code, printed.as_str()), (0, format!("{allow}\n").as_str()));
+    assert!(took < CLAUDES_LIMIT, "{took:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

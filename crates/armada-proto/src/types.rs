@@ -504,4 +504,11 @@ pub struct SessionLineage {
     /// it): its programs may be given the SSH keys of whoever types in it.
     #[serde(default)]
     pub opened_by_person: bool,
+    /// `conversation_id` is one the daemon gave the harness as it started (Claude Code's
+    /// `--session-id`) and nothing has shown yet that it began: no transcript of it, no
+    /// word from its hooks. A start that ended at its first question (a folder to trust,
+    /// a sign-in) leaves it so, and the next start begins afresh instead of resuming a
+    /// conversation that never was (2026-12-07: it was resumed, and failed as a mismatch).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fresh_unconfirmed: bool,
 }

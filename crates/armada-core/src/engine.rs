@@ -20,6 +20,8 @@ use olo_sync::Mutex;
 
 #[path = "access.rs"]
 mod access;
+#[path = "hooks.rs"]
+pub mod hooks;
 #[path = "sandboxes.rs"]
 pub mod sandboxes;
 #[path = "vault_keys.rs"]
@@ -84,6 +86,157 @@ pub struct ArmadaEngine {
     self_weak: Mutex<Weak<Self>>,
     /// The daemon's own executable, run first in each sandbox (`sandboxes`).
     sandbox_init: Mutex<Option<PathBuf>>,
+    /// What each running agent's hooks have said this run (`hooks`).
+    hooks: Mutex<HashMap<(String, String), hooks::RunHooks>>,
+    /// Auto Approve's allowances through a hook, gathered an agent a window (`hooks`).
+    auto_allowed: Mutex<HashMap<(String, String), hooks::Allowed>>,
+    /// Who typed in each terminal since its last prompt was sent, for its agent to be told
+    /// at its next (`hooks`).
+    typists: Mutex<HashMap<(String, String), Vec<hooks::Typist>>>,
+    /// What the daemon keeps of each agent's run, from its start to its next: never
+    /// dropped by a look ([`RunMarks`]).
+    runs: Mutex<HashMap<(String, String), RunMarks>>,
+}
+
+/// What the daemon keeps of an agent's run. Made at its start; a run taken up from an
+/// earlier daemon gets them from its record ([`RunMarks::taken_up`]). Nothing a look reads
+/// drops them: a screen read mid-redraw shows nothing (the lead's review, 2026-12-08: a
+/// trust read as the person's, then one blank look, then the dialog drawn as the folder's
+/// alone, and the daemon said yes to it).
+#[derive(Clone, Copy, Debug)]
+struct RunMarks {
+    /// The last key sent to its folder-trust dialog, by the watch or a person's answer, and
+    /// whether that dialog is a person's: nothing more is sent to it until what that key
+    /// did is seen; once a person's, a person's for the rest of the run.
+    trust: Option<TrustKey>,
+    /// Its harness's own prompt seen ([`olo_agent_screen::at_prompt`]) in this run: for the
+    /// notice of a prompt never seen. It lets nothing be typed: that is asked of each
+    /// look's own screen ([`daemon_may_type`]).
+    prompt_seen: bool,
+    /// When the run began, or was taken up: for the notice of a prompt never seen.
+    since: Instant,
+    /// That notice told.
+    unseen_told: bool,
+}
+
+impl RunMarks {
+    /// A run just started.
+    fn new() -> Self {
+        RunMarks { trust: None, prompt_seen: false, since: Instant::now(), unseen_told: false }
+    }
+
+    /// A run taken up from an earlier daemon, by its record. A folder's trust standing in
+    /// it is the person's: the hold outlasts a daemon's update as it outlasts a look. Its
+    /// prompt was seen where its record is past its start.
+    fn taken_up(stored: &StoredAgent) -> Self {
+        let trust_standing = matches!(&stored.state, AgentState::WaitingApproval(b) if b.tool.as_deref() == Some(crate::harness::TRUST_TOOL));
+        let at_start = trust_standing || matches!(&stored.state, AgentState::Starting) || matches!(&stored.state, AgentState::WaitingQuestion(q) if q.dialog.is_some());
+        RunMarks { trust: trust_standing.then_some(TrustKey::Left), prompt_seen: !at_start, ..RunMarks::new() }
+    }
+}
+
+/// How long a harness the shared reader reads may be starting, its prompt not seen, before
+/// that is said, once ([`RunMarks::unseen_told`]).
+const PROMPT_UNSEEN_NOTICE_AFTER: Duration = Duration::from_secs(60);
+
+/// A dialog on an agent's terminal that is a person's to answer, never an agent's
+/// ([`ArmadaEngine::persons_dialog`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum PersonsDialog {
+    /// Its harness asks whether to trust a folder (and what else its yes trusts).
+    Trust { folder: Option<String> },
+    /// Claude Code's warning before it runs with no permission checks.
+    FullPermissions,
+}
+
+impl PersonsDialog {
+    /// The dialog on `screen` (the reader's own word), where `cli` is a harness the shared
+    /// reader reads.
+    fn on_screen(cli: CliKind, screen: &str) -> Option<PersonsDialog> {
+        crate::harness::screen_agent(cli)?;
+        if let Some(trust) = olo_agent_screen::parse_folder_trust(screen) {
+            return Some(PersonsDialog::Trust { folder: trust.folder });
+        }
+        (cli == CliKind::Claude && olo_agent_screen::parse_full_permissions_warning(screen).is_some()).then_some(PersonsDialog::FullPermissions)
+    }
+
+    /// The dialog its record says stands.
+    fn in_record(state: &AgentState) -> Option<PersonsDialog> {
+        match state {
+            AgentState::WaitingApproval(b) if b.tool.as_deref() == Some(crate::harness::TRUST_TOOL) => Some(PersonsDialog::Trust { folder: b.command.clone() }),
+            AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::FULL_PERMISSIONS_DIALOG) => Some(PersonsDialog::FullPermissions),
+            _ => None,
+        }
+    }
+
+    fn said(&self) -> String {
+        match self {
+            PersonsDialog::Trust { folder: Some(folder) } if !folder.is_empty() => format!("its harness's question whether to trust {folder}"),
+            PersonsDialog::Trust { .. } => "its harness's question whether to trust a folder".into(),
+            PersonsDialog::FullPermissions => "Claude Code's warning before it runs with Full Permissions".into(),
+        }
+    }
+}
+
+/// The one rule for what the daemon types into an agent's terminal of its own accord (its
+/// brief, a kept message, a pinned ruling after a compaction, Keep It Going), asked of the
+/// screen it has just read and of the record from before that look: only where that
+/// screen shows its harness's own prompt, no person's dialog stands on it, and the record
+/// isn't one. A blank frame, half a frame, or a dialog the reader has no words for is not
+/// its prompt, so nothing is typed: the daemon types on what it reads, never on what it
+/// doesn't (the lead's review of C, 2026-12-08: once a run's prompt had been seen, a look
+/// that read no dialog let a kept message be typed into a person's dialog read blank as it
+/// was drawn again; its Return chose "No, exit", and the agent exited). Antigravity is at
+/// its prompt only at rest, so what is sent to it while it works waits for its turn's end.
+/// A harness the shared reader doesn't read (Pi, a command), as it always was: each road's
+/// own conditions alone.
+fn daemon_may_type(cli: CliKind, screen: &str, record: &AgentState) -> bool {
+    let Some(agent) = crate::harness::screen_agent(cli) else { return true };
+    olo_agent_screen::at_prompt(agent, screen) && PersonsDialog::on_screen(cli, screen).is_none() && PersonsDialog::in_record(record).is_none()
+}
+
+/// How long a key sent to a folder-trust dialog has for its effect to show (the mark
+/// where a move put it; the dialog gone after Return) before nothing more is sent to it
+/// and it stands for a person.
+const TRUST_KEY_SEEN_WITHIN: Duration = Duration::from_secs(5);
+
+/// How long a turn's end waits for its last words to be in its transcript before it is told
+/// with the screen's lines (`extract_last_assistant_message_detail`).
+const TURN_WORDS_WAIT: Duration = Duration::from_secs(3);
+
+/// How long a folder-trust dialog is seen standing before the watch sends it its first key.
+/// (2026-12-08, the live suite: a move sent on the look that first saw Claude Code's dialog
+/// was never read, the program not reading its keys yet, and the agent's own folder was left
+/// to a person.)
+const TRUST_FIRST_KEY_AFTER: Duration = Duration::from_millis(500);
+
+/// The last key sent to an agent's folder-trust dialog. (2026-12-08: a move sent again
+/// before the screen had redrawn, or Return again while the dialog still stood, were read
+/// by the harness after the first, in order: Down, Down, Return on a list that wraps is
+/// "No, exit".)
+#[derive(Clone, Copy, Debug)]
+enum TrustKey {
+    /// The dialog first seen by the watch, no key sent yet ([`TRUST_FIRST_KEY_AFTER`]).
+    Seen { at: Instant },
+    /// The watch moved the mark, to answer `to` (0-based).
+    Moved { to: usize, at: Instant },
+    /// A person's answer is being chosen (its mark moved, its Return to come).
+    Answering { at: Instant },
+    /// Return: nothing more is sent to that terminal for it until the dialog has gone.
+    Returned { at: Instant },
+    /// What a key did wasn't seen in time: the dialog is a person's, and the watch sends
+    /// nothing to it.
+    Left,
+}
+
+/// What the watch does about its agent's folder-trust dialog, this look.
+enum TrustLook {
+    /// Nothing sent; nothing raised yet.
+    Wait,
+    /// Its yes chosen now (Return sent, once).
+    Trusted,
+    /// The box stands, raised for a person.
+    Person,
 }
 
 impl Drop for ArmadaEngine {
@@ -151,6 +304,10 @@ impl ArmadaEngine {
             pending_briefs: Mutex::new(HashMap::new()),
             self_weak: Mutex::new(Weak::new()),
             sandbox_init: Mutex::new(None),
+            hooks: Mutex::new(HashMap::new()),
+            auto_allowed: Mutex::new(HashMap::new()),
+            typists: Mutex::new(HashMap::new()),
+            runs: Mutex::new(HashMap::new()),
         });
         *engine.self_weak.lock().unwrap_or_else(|e| e.into_inner()) = Arc::downgrade(&engine);
         engine.start_pty_monitor_thread();
@@ -233,25 +390,33 @@ impl ArmadaEngine {
     /// four, acknowledged, came out "drained", the pause gone. The look's state is saved
     /// where the state is still the one it read (`read`, kept current here), or where the
     /// program has ended, unless it was stopped: a stop is an end of its own, and one made
-    /// while a look saw its ^C end the program came out "Exited (130)", in red.
-    fn save_look(&self, look: StoredAgent, read: &mut AgentState) -> StoredAgent {
+    /// while a look saw its ^C end the program came out "Exited (130)", in red. Its
+    /// conversation only onto the run it read: a start since (its program running before
+    /// its record is saved, which a look may read in between) has a conversation of its own.
+    /// The last run's put back over it, a conversation that never began was resumed.
+    fn save_look(&self, look: StoredAgent, read: &mut LookRead) -> StoredAgent {
         let ended = matches!(look.state, AgentState::Exited { .. } | AgentState::Done);
         let saved = self.db.update_agent(&look.manifest.tree_id, &look.manifest.handle, |now| {
-            if now.state == *read || (ended && now.state != AgentState::Stopped) {
+            if now.state == read.state || (ended && now.state != AgentState::Stopped) {
                 now.state = look.state.clone();
             }
             now.usage = look.usage.clone();
             now.resources = look.resources.clone();
             now.last_message = look.last_message.clone();
-            now.lineage.conversation_id = look.lineage.conversation_id.clone();
-            now.lineage.cli_session_id = look.lineage.cli_session_id.clone();
-            now.lineage.step_count = look.lineage.step_count;
-            now.lineage.transcript_path = look.lineage.transcript_path.clone();
-            now.lineage.resume_verified = look.lineage.resume_verified;
+            if now.lineage.cli_session_id == read.run {
+                now.lineage.conversation_id = look.lineage.conversation_id.clone();
+                now.lineage.cli_session_id = look.lineage.cli_session_id.clone();
+                now.lineage.step_count = look.lineage.step_count;
+                // (A hook may have named it while this looked: a look never takes one away.)
+                now.lineage.transcript_path = look.lineage.transcript_path.clone().or_else(|| now.lineage.transcript_path.take());
+                // (Only ever seen to have begun here: a hook's word that it did stands.)
+                now.lineage.fresh_unconfirmed &= look.lineage.fresh_unconfirmed;
+                now.lineage.resume_verified = look.lineage.resume_verified;
+            }
         });
         match saved {
             Ok(now) => {
-                *read = now.state.clone();
+                *read = LookRead::of(&now);
                 now
             }
             Err(_) => look,
@@ -305,9 +470,17 @@ impl ArmadaEngine {
             // a mid-turn `tool_use` progress message, so once the `end_turn` final line flushes
             // we update `last_message` and emit an updated `AgentIdle` event even if screen stays Idle.
             let mut awaiting_final_turn: HashMap<(String, String), (Instant, Option<String>)> = HashMap::new();
+            // (A turn's end seen on the screen before its last words were in its transcript:
+            // its state saved, its event held until they are, `TURN_WORDS_WAIT` at most.)
+            let mut held_turn_end: HashMap<(String, String), Instant> = HashMap::new();
+            // (A box first seen, by its screen key, while its hook's word may still be on
+            // its way.)
+            let mut box_first_seen: HashMap<(String, String), (String, Instant)> = HashMap::new();
 
             while let Some(eng) = weak.upgrade() {
                 eng.monitor_heartbeat_ms.store(now_ms(), Ordering::Relaxed);
+                // (Auto Approve's allowances gathered in a window that has ended, told.)
+                eng.tell_allowed(false);
                 eng.monitor_at_rest.store(false, Ordering::Relaxed);
                 // (Read before the terminals are looked at: one that joins during the
                 // look is not slept through after it.)
@@ -322,7 +495,7 @@ impl ArmadaEngine {
                         let Ok(mut stored) = eng.db.get_agent(&sess.tree_id, &sess.handle) else { continue };
                         // (The state it had when read: what a request may change while this
                         // looks. See `save_look`.)
-                        let mut read = stored.state.clone();
+                        let mut read = LookRead::of(&stored);
                         let key = (stored.manifest.tree_id.clone(), stored.manifest.handle.clone());
                         let (proc_snap, res_stats) = sess.sample_resources();
                         stored.resources = res_stats;
@@ -336,8 +509,10 @@ impl ArmadaEngine {
                                 continue;
                             }
                             let code = sess.exit_code().unwrap_or(-1);
-                            // (Its sandbox has ended: so have its sockets, its run's alone.)
+                            // (Its sandbox has ended: so have its sockets, its run's alone. A turn's
+                            // end held for its words goes with it: its exit is told with them.)
                             eng.endpoints.retire_run(&sess.tree_id, &sess.handle, sess.run);
+                            held_turn_end.remove(&key);
                             if !matches!(stored.state, AgentState::Exited { .. } | AgentState::Stopped | AgentState::Done) {
                                 // (A person's terminal's screen is theirs: its last lines went
                                 // into the tree's events, and to every agent watching it.)
@@ -409,6 +584,15 @@ impl ArmadaEngine {
                             continue;
                         }
 
+                        // (A live terminal whose record says it isn't running: a start that has
+                        // run its program and not saved its record yet, or a stop under way.
+                        // Nothing is read of it until its record is of this run: a look between
+                        // read a new agent's "stopped", saw a blank screen and told "idle" 10 ms
+                        // after the start, 2026-12-08.)
+                        if matches!(stored.state, AgentState::Stopped | AgentState::Exited { .. }) {
+                            continue;
+                        }
+
                         // Discover real on-disk harness conversation ID for daemon-started sessions!
                         if stored.lineage.conversation_id.is_none()
                             && stored.manifest.cli != CliKind::Command
@@ -423,10 +607,134 @@ impl ArmadaEngine {
                         }
 
                         // Live screen classification directly from in-process GhosttyTerminal.
-                        let bottom = sess.active_bottom_text(32);
+                        // (Further up where a question stands above the rows read: its answers
+                        // alone, without it, are no box. `olo_agent_screen::question_above`.)
+                        let mut bottom = sess.active_bottom_text(32);
+                        if let Some(agent) = crate::harness::screen_agent(stored.manifest.cli)
+                            && olo_agent_screen::question_above(agent, &bottom)
+                        {
+                            bottom = sess.active_bottom_text(80);
+                        }
                         stored.usage = parse_context_usage(&bottom, &stored.usage);
                         let prev_state = stored.state.clone();
                         let (mut next_state, compacted) = classify_screen(stored.manifest.cli, &bottom, &stored.state);
+                        // (Its harness's own prompt seen in this run, by the reader's own word, not
+                        // by its state (one blank look reads "idle"): for the notice of one never
+                        // seen. What is typed for it (its brief, a message, Keep It Going, a
+                        // pinned ruling) asks this look's own screen and the record from before
+                        // it: `daemon_may_type`.)
+                        eng.prompt_seen(&stored, || crate::harness::screen_agent(stored.manifest.cli).is_some_and(|agent| olo_agent_screen::at_prompt(agent, &bottom)));
+                        let cli = stored.manifest.cli;
+                        let may_type = || daemon_may_type(cli, &bottom, &prev_state);
+                        if matches!(next_state, AgentState::Starting) && crate::harness::screen_agent(stored.manifest.cli).is_some() && eng.prompt_unseen_to_tell(&key) {
+                            let kept = eng.db.list_undelivered_inbox(&stored.manifest.tree_id, &stored.manifest.handle).map(|held| held.len()).unwrap_or(0);
+                            let _ = eng.emit(
+                                &stored.manifest.tree_id,
+                                Some(&stored.agent_id),
+                                Some(&stored.manifest.handle),
+                                EventKind::DaemonNotice,
+                                format!(
+                                    "{} hasn't shown {}'s prompt in the minute since it started: {} kept for it, typed once it does; nothing is typed into a screen the daemon can't read. Its screen: `oa read {} {}`",
+                                    stored.manifest.handle,
+                                    stored.manifest.cli.provider_name(),
+                                    if kept == 1 { "1 message".to_owned() } else { format!("{kept} messages") },
+                                    stored.manifest.tree_id,
+                                    stored.manifest.handle
+                                ),
+                                serde_json::json!({ "prompt_unseen": true, "messages_kept": kept }),
+                                None,
+                            );
+                        }
+
+                        // A box's words from its hook, where the two agree: the call whole, as it
+                        // will run (the box shows a part). Where they don't, the screen's own.
+                        // Where this run's hooks are alive and said nothing of it, it waits a
+                        // moment for their word ([`hooks::HOOK_GRACE`]), then is raised from the
+                        // screen, saying the hook was silent.
+                        let mut hook_declined: Option<String> = None;
+                        let mut hold_event = false;
+                        if let AgentState::WaitingApproval(ref mut asked) = next_state
+                            && asked.tool.as_deref() != Some(crate::harness::TRUST_TOOL)
+                        {
+                            let now = Instant::now();
+                            let seen = box_first_seen.entry(key.clone()).or_insert_with(|| (asked.screen_key.clone(), now));
+                            if seen.0 != asked.screen_key {
+                                *seen = (asked.screen_key.clone(), now);
+                            }
+                            let first_seen = seen.1;
+                            match eng.run_hooks(&key, |run| run.match_box(asked.command.as_deref(), &asked.summary, now)) {
+                                Some(hooks::BoxMatch::Hook { tool, words, declined }) => {
+                                    asked.tool = Some(tool);
+                                    if let Some(words) = words {
+                                        asked.command = Some(hooks::shown_lines(&words, 64, 8192));
+                                    }
+                                    asked.words_from = "hook".into();
+                                    hook_declined = declined;
+                                }
+                                Some(hooks::BoxMatch::Silent) => {
+                                    asked.words_from = "hook_silent".into();
+                                    hold_event = now.saturating_duration_since(first_seen) < hooks::HOOK_GRACE;
+                                }
+                                // (Its hooks asked lately, but nothing this box can be told to
+                                // show: a person's to answer, never the screen's road, 2026-12-08.)
+                                Some(hooks::BoxMatch::Unmatched { declined }) => {
+                                    hook_declined = Some(declined.unwrap_or_else(|| "its hooks asked of other calls lately, not this box: a person's to answer".into()));
+                                }
+                                _ => {}
+                            }
+                        } else {
+                            box_first_seen.remove(&key);
+                        }
+                        // (A question it asks by its tool, in the words and answers its hook gave:
+                        // whole, where the screen shows what fits.)
+                        if let AgentState::WaitingQuestion(ref mut asked) = next_state
+                            && let Some(Some((words, first))) = eng.run_hooks(&key, |run| run.question.as_ref().filter(|(at, _, _)| at.elapsed() < Duration::from_secs(600)).map(|(_, w, f)| (w.clone(), f.clone())))
+                            // (While the screen shows that question, by its own text, never the
+                            // answers the words add after it: never another's words.)
+                            && !first.is_empty()
+                            && bottom.split_whitespace().collect::<Vec<_>>().join(" ").contains(&first.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(24).collect::<String>())
+                        {
+                            asked.prompt = words;
+                        }
+
+                        // The agent's own folder, asked to be trusted as its harness first starts in
+                        // it, is trusted (Ben, 2026-12-07: "you need to be able to auto trust that it
+                        // can't fail on that"): the dialog's own yes, the mark seen on it before
+                        // Return (it starts on "No, exit", and the choices have no numbers), three
+                        // times at most; else it stands for a person. Only what is the agent's own
+                        // to trust ([`trust_is_its_own`]): never another folder, one added
+                        // (`--add-dir`), a repository wider than the person chose or than this
+                        // account's alone (`/var/tmp`), or a person's terminal.
+                        if let AgentState::WaitingApproval(ref asked) = next_state
+                            && asked.tool.as_deref() == Some(crate::harness::TRUST_TOOL)
+                            && !persons_terminal(&stored)
+                        {
+                            let trust = olo_agent_screen::parse_folder_trust(&bottom);
+                            let its_own = trust.as_ref().is_some_and(|t| trust_is_its_own(t, &stored.manifest.cwd, &eng.home_dir, &eng.chosen_folders(&stored)));
+                            // (Once read asking more than is its own, a repository that isn't its
+                            // own (or one it couldn't name) or a folder added, it is the person's
+                            // while it stands: no later read answers it, whatever is missing from
+                            // that read. A redraw in a shorter terminal, read as the folder's alone,
+                            // had the daemon trust a whole repository, 2026-12-08.)
+                            let wider = !its_own && trust.as_ref().is_some_and(|t| t.is_add_dir || t.repository.is_some());
+                            let own = trust.filter(|_| its_own).map(|trust| (trust.selected_index, trust.trust_index));
+                            match eng.trust_look(&key, &sess, own, wider) {
+                                TrustLook::Wait => hold_event = true,
+                                TrustLook::Trusted => {
+                                    let _ = eng.emit(
+                                        &stored.manifest.tree_id,
+                                        Some(&stored.agent_id),
+                                        Some(&stored.manifest.handle),
+                                        EventKind::DaemonNotice,
+                                        format!("{} trusted its own folder {} for {}, as it asked when it started", stored.manifest.handle, stored.manifest.cwd, stored.manifest.cli.provider_name()),
+                                        serde_json::json!({ "trusted": stored.manifest.cwd, "choice": own.and_then(|(_, yes)| asked.choices.get(yes)).map(|c| c.label.clone()) }),
+                                        None,
+                                    );
+                                    next_state = AgentState::Starting;
+                                }
+                                TrustLook::Person => {}
+                            }
+                        }
 
                         // Compaction re-delivery fires ONCE per compaction (latched until banner leaves screen)
                         // and NEVER types into a standing box!
@@ -442,11 +750,12 @@ impl ArmadaEngine {
                                     None,
                                 );
                                 if !next_state.on_box()
+                                    && may_type()
                                     && let Ok(pinned) = eng.db.list_inbox(&stored.manifest.tree_id, &stored.manifest.handle, true)
                                 {
                                     for item in pinned {
                                         let banner = format!("[Pinned ruling re-delivered after compaction]\n{}", item.body);
-                                        let _ = sess.write_message_and_submit(&banner);
+                                        let _ = eng.submit(&sess, &banner);
                                     }
                                 }
                             }
@@ -455,7 +764,15 @@ impl ArmadaEngine {
                         }
 
                         // Deterministic per-agent allow rules: auto-answer known safe `--once` boxes in-process!
+                        // (Never what its manifest denies, wherever it stands in the command, nor what
+                        // a hook found denied, nor a command the box shows a part of.)
+                        let denied = |box_: &olo_armada_proto::ApprovalBox| {
+                            let words = box_.command.as_deref().unwrap_or(&box_.summary);
+                            hook_declined.is_some() || !shows_whole(box_) || stored.manifest.policy.deny_commands.iter().filter(|p| !p.trim().is_empty()).any(|p| hooks::starts_anywhere(words, p))
+                        };
                         if let AgentState::WaitingApproval(ref box_) = next_state
+                            && !hold_event
+                            && !denied(box_)
                             && let Some(choice_idx) = matches_allow_rule(&stored.manifest.policy.auto_allow, box_)
                         {
                             let _ = sess.write_input(format!("{choice_idx}\r").into_bytes());
@@ -473,48 +790,50 @@ impl ArmadaEngine {
 
                         // Rex-style Auto Approve: ONLY select a choice explicitly verified safe_once
                         // (never blind fallback to first choice, respects deny_commands, never mode-changing).
+                        // (Where its hook answered, no box shows: one that does is a call the hook
+                        // didn't allow, or one asked before Auto Approve was turned on, or one of an
+                        // agent with no hooks.)
                         if stored.manifest.policy.auto_approve
                             && !stored.lineage.read_only_fork
                             && let AgentState::WaitingApproval(ref box_) = next_state
+                            && !hold_event
+                            && !denied(box_)
+                            && let Some(choice) = box_.choices.iter().find(|c| c.safe_once && !c.changes_mode && !c.is_reject)
                         {
-                            let cmd_text = box_.command.as_deref().unwrap_or(&box_.summary);
-                            let denied = stored.manifest.policy.deny_commands.iter().any(|p| cmd_text.starts_with(p));
-                            if !denied && let Some(choice) = box_.choices.iter().find(|c| c.safe_once && !c.changes_mode && !c.is_reject) {
-                                let akey = (stored.manifest.tree_id.clone(), stored.manifest.handle.clone(), box_.approval_id.clone());
-                                let first_seen = *auto_approve_seen.entry(akey.clone()).or_insert_with(Instant::now);
-                                if first_seen.elapsed() >= Duration::from_millis(2500) {
-                                    let _ = sess.write_input(format!("{}\r", choice.index).into_bytes());
-                                    auto_approve_seen.remove(&akey);
-                                    let _ = eng.emit(
-                                        &stored.manifest.tree_id,
-                                        Some(&stored.agent_id),
-                                        Some(&stored.manifest.handle),
-                                        EventKind::ApprovalResolved,
-                                        format!("{} auto-approved choice {} (Auto Approve)", stored.manifest.handle, choice.index),
-                                        serde_json::json!({ "approval_id": box_.approval_id, "choice": choice.index, "by": "auto_approve" }),
-                                        None,
-                                    );
-                                    next_state = AgentState::Working;
-                                }
+                            let akey = (stored.manifest.tree_id.clone(), stored.manifest.handle.clone(), box_.approval_id.clone());
+                            let first_seen = *auto_approve_seen.entry(akey.clone()).or_insert_with(Instant::now);
+                            if first_seen.elapsed() >= Duration::from_millis(2500) {
+                                let _ = sess.write_input(format!("{}\r", choice.index).into_bytes());
+                                auto_approve_seen.remove(&akey);
+                                let _ = eng.emit(
+                                    &stored.manifest.tree_id,
+                                    Some(&stored.agent_id),
+                                    Some(&stored.manifest.handle),
+                                    EventKind::ApprovalResolved,
+                                    format!("{} auto-approved choice {} (Auto Approve)", stored.manifest.handle, choice.index),
+                                    serde_json::json!({ "approval_id": box_.approval_id, "choice": choice.index, "by": "auto_approve" }),
+                                    None,
+                                );
+                                next_state = AgentState::Working;
                             }
                         }
 
                         // Deliver queued initial brief once a newly started agent renders its idle prompt.
-                        if matches!(next_state, AgentState::Idle) && !next_state.on_box() {
+                        if matches!(next_state, AgentState::Idle) && !next_state.on_box() && may_type() {
                             let brief = eng.pending_briefs.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
                             if let Some(brief_text) = brief {
-                                let _ = sess.write_message_and_submit(&brief_text);
+                                let _ = eng.submit(&sess, &brief_text);
                                 next_state = AgentState::Working;
                             }
                         }
 
                         // Drain held undelivered inbox messages automatically once standing box clears!
                         // (Never into a person's terminal: see `deliver_message`.)
-                        if !next_state.on_box() && matches!(next_state, AgentState::Idle | AgentState::Working) && !persons_terminal(&stored) {
+                        if !next_state.on_box() && matches!(next_state, AgentState::Idle | AgentState::Working) && !persons_terminal(&stored) && may_type() {
                             if let Ok(held) = eng.db.list_undelivered_inbox(&stored.manifest.tree_id, &stored.manifest.handle) {
                                 for item in held {
                                     let formatted = format_envelope_text(&item.body, &item.envelope);
-                                    if sess.write_message_and_submit(&formatted).is_ok() {
+                                    if eng.submit(&sess, &formatted).is_ok() {
                                         let _ = eng.db.mark_inbox_delivered(&item.id);
                                         stale_inbox_alerted.remove(&item.id);
                                         next_state = AgentState::Working;
@@ -547,6 +866,7 @@ impl ArmadaEngine {
                             && matches!(next_state, AgentState::Idle)
                             && stored.wait_state == WaitState::Working
                             && !matches!(stored.state, AgentState::Draining { .. } | AgentState::Paused { .. })
+                            && may_type()
                         {
                             let quiet_for = idle_since.entry(key.clone()).or_insert_with(Instant::now).elapsed();
                             let cooldown_ok = last_keep_going.get(&key).is_none_or(|t| t.elapsed() >= Duration::from_secs(45));
@@ -558,7 +878,7 @@ impl ArmadaEngine {
                                     .as_deref()
                                     .filter(|s| !s.trim().is_empty())
                                     .unwrap_or("Please keep going — continue working through the remaining tasks.");
-                                let _ = sess.write_message_and_submit(nudge);
+                                let _ = eng.submit(&sess, nudge);
                                 last_keep_going.insert(key.clone(), Instant::now());
                                 idle_since.remove(&key);
                                 next_state = AgentState::Working;
@@ -589,20 +909,38 @@ impl ArmadaEngine {
                         // AND run Stage-2 verified resume progression check if pending!
                         // (Never a person's terminal's: see its exit's.)
                         let turn_finished = !persons_terminal(&stored) && matches!(prev_state, AgentState::Working) && matches!(next_state, AgentState::Idle | AgentState::Done);
+                        let mut hold_turn_end = false;
                         if turn_finished {
                             if let Some(ref cid) = stored.lineage.conversation_id {
                                 let p = probe_conversation(stored.manifest.cli, &eng.home_dir, &stored.manifest.cwd, cid);
                                 if p.found {
+                                    // (Its transcript is there: the conversation began.)
+                                    stored.lineage.fresh_unconfirmed = false;
                                     stored.lineage.step_count = p.step_count;
                                     stored.lineage.transcript_path = p.transcript_path.map(|x| x.to_string_lossy().to_string());
                                 }
                             }
                             let tp = stored.lineage.transcript_path.as_deref().map(std::path::Path::new);
-                            if let Some(detail) = crate::harness::extract_last_assistant_message_detail(tp, &bottom) {
-                                stored.last_message = Some(detail.text.clone());
-                                if !detail.is_final_turn {
-                                    awaiting_final_turn.insert(key.clone(), (Instant::now(), Some(detail.text)));
-                                } else {
+                            // (Its last words from its transcript, where they are there by now;
+                            // where it has a transcript and they aren't yet, the turn's end waits a
+                            // moment for them rather than be told with the screen's lines. Claude
+                            // Code writes the entry a little after the screen shows its prompt:
+                            // "olo-live-ok" was told as the screen's banner and footer, 2026-12-08.)
+                            match crate::harness::extract_last_assistant_message_detail(tp, "") {
+                                Some(detail) if detail.is_final_turn => {
+                                    stored.last_message = Some(detail.text);
+                                    awaiting_final_turn.remove(&key);
+                                }
+                                _ if tp.is_some() => {
+                                    if let Some(detail) = crate::harness::extract_last_assistant_message_detail(tp, &bottom) {
+                                        stored.last_message = Some(detail.text);
+                                    }
+                                    hold_turn_end = true;
+                                }
+                                _ => {
+                                    if let Some(detail) = crate::harness::extract_last_assistant_message_detail(tp, &bottom) {
+                                        stored.last_message = Some(detail.text);
+                                    }
                                     awaiting_final_turn.remove(&key);
                                 }
                             }
@@ -634,7 +972,23 @@ impl ArmadaEngine {
                                     _ => {}
                                 }
                             }
-                        } else if next_state != stored.state {
+                        } else if hold_event && !crate::harness::same_standing(&next_state, &stored.state) {
+                            // (A new box waits a moment for its hook's word, or for the mark moved
+                            // onto its folder's yes to be seen: nothing is raised yet, and nothing is
+                            // typed into it meanwhile, which `next_state` has seen to.)
+                        } else if hold_turn_end && !crate::harness::same_standing(&next_state, &stored.state) {
+                            stored.state = next_state.clone();
+                            stored = eng.save_look(stored, &mut read);
+                            held_turn_end.insert(key.clone(), Instant::now());
+                        } else if !crate::harness::same_standing(&next_state, &stored.state) {
+                            // (A turn's end held for its words, told before what follows it.)
+                            if held_turn_end.remove(&key).is_some() {
+                                let tp = stored.lineage.transcript_path.as_deref().map(std::path::Path::new);
+                                if let Some(detail) = crate::harness::extract_last_assistant_message_detail(tp, "").filter(|d| d.is_final_turn) {
+                                    stored.last_message = Some(detail.text);
+                                }
+                                eng.tell_turn_end(&stored);
+                            }
                             let kind = match &next_state {
                                 AgentState::WaitingApproval(_) => {
                                     last_reraise.insert(key.clone(), Instant::now());
@@ -646,7 +1000,21 @@ impl ArmadaEngine {
                                 AgentState::ResumeMismatch { .. } => EventKind::ResumeMismatch,
                                 _ => EventKind::StateChanged,
                             };
-                            let summary = format!("{} -> {}", stored.manifest.handle, next_state.short_label());
+                            // (A box is said in its own words: what it asks, and the call. Where the
+                            // agent's hooks are alive and said nothing of it, that is said too.)
+                            let summary = match &next_state {
+                                AgentState::WaitingApproval(asked) => {
+                                    let call = asked
+                                        .command
+                                        .as_deref()
+                                        .filter(|_| asked.tool.as_deref() != Some(crate::harness::TRUST_TOOL))
+                                        .map(|c| format!(": {}", hooks::one_line(c, 200)))
+                                        .unwrap_or_default();
+                                    let silent = if asked.words_from == "hook_silent" { " (its hook said nothing of it: read from the screen)" } else { "" };
+                                    format!("{} asks: {}{call}{silent}", stored.manifest.handle, hooks::one_line(&asked.summary, 200))
+                                }
+                                _ => format!("{} -> {}", stored.manifest.handle, next_state.short_label()),
+                            };
                             let payload = serde_json::to_value(&next_state).unwrap_or_default();
                             stored.state = next_state.clone();
                             stored = eng.save_look(stored, &mut read);
@@ -661,6 +1029,29 @@ impl ArmadaEngine {
                                 eng.notify_users(&stored.manifest.tree_id, Some(&stored.manifest.handle), &format!("{} needs attention", stored.manifest.handle), &summary, true);
                             }
                         } else if proc_snap.alive {
+                            // (The same standing box, question or menu, redrawn: kept as it reads now,
+                            // its words whole from the hook where they came since, and told nothing.)
+                            if next_state != stored.state && !hold_event {
+                                stored.state = next_state.clone();
+                            }
+                            // (A turn's end held for its words: told once they are in its
+                            // transcript, or with the screen's lines once it has waited enough,
+                            // a later word in its transcript then told as before.)
+                            if let Some(since) = held_turn_end.get(&key).copied() {
+                                let tp = stored.lineage.transcript_path.as_deref().map(std::path::Path::new);
+                                let words = crate::harness::extract_last_assistant_message_detail(tp, "").filter(|d| d.is_final_turn);
+                                if words.is_some() || since.elapsed() >= TURN_WORDS_WAIT {
+                                    held_turn_end.remove(&key);
+                                    match words {
+                                        Some(detail) => stored.last_message = Some(detail.text),
+                                        None => {
+                                            awaiting_final_turn.insert(key.clone(), (Instant::now(), stored.last_message.clone()));
+                                        }
+                                    }
+                                    stored = eng.save_look(stored, &mut read);
+                                    eng.tell_turn_end(&stored);
+                                }
+                            }
                             // If we transitioned to Idle earlier while the transcript still ended with a
                             // `tool_use` progress line, re-check for the flushed `end_turn` final text!
                             if matches!(stored.state, AgentState::Idle | AgentState::Done)
@@ -705,8 +1096,16 @@ impl ArmadaEngine {
 
                         // Change-only broadcast so resting agents don't flood slow desktop subscribers.
                         let view = eng.view_of(&stored);
+                        // (A standing box whose words change, its hook's arriving after it was
+                        // raised from the screen, is pushed too: its id, where its words are
+                        // from, and how long they are.)
+                        let asked = match &view.state {
+                            AgentState::WaitingApproval(b) => format!("{}|{}|{}", b.approval_id, b.words_from, b.command.as_deref().map_or(0, str::len)),
+                            AgentState::WaitingQuestion(q) | AgentState::QueuedQuestion(q) => format!("{}|{}", q.question_id, q.prompt.len()),
+                            _ => String::new(),
+                        };
                         let sig = format!(
-                            "{:?}|{:.1}|{:.1}|{}|{:?}|{:?}",
+                            "{:?}|{:.1}|{:.1}|{}|{:?}|{:?}|{asked}",
                             view.state.short_label(),
                             view.usage.context_pct,
                             view.resources.cpu_pct,
@@ -729,6 +1128,7 @@ impl ArmadaEngine {
                 // ("idle costs nothing": a host with no agents). The engine isn't held
                 // meanwhile; its going away wakes this too (`Drop`).
                 let ptys = eng.ptys.clone();
+                eng.tell_allowed(true);
                 eng.monitor_at_rest.store(true, Ordering::Relaxed);
                 drop(eng);
                 ptys.wait_for_another(joined);
@@ -845,6 +1245,8 @@ impl ArmadaEngine {
                 | Request::VaultRead { .. }
                 | Request::ScreenVaultList { .. }
                 | Request::TreeAdopt { from_fork: true, .. }
+                // (A fork's hooks say what it does, as its screen does: of itself alone.)
+                | Request::AgentHook { .. }
         );
         if !is_mutating {
             return Ok(());
@@ -862,6 +1264,13 @@ impl ArmadaEngine {
             ));
         }
         Ok(())
+    }
+
+    /// The folders a person chose for `agent`: its own, and its tree lead's.
+    fn chosen_folders(&self, agent: &StoredAgent) -> Vec<String> {
+        let tree = &agent.manifest.tree_id;
+        let lead = self.tree_owner(tree).and_then(|lead| self.db.get_agent(tree, &lead).ok()).map(|lead| lead.manifest.cwd);
+        std::iter::once(agent.manifest.cwd.clone()).chain(lead).collect()
     }
 
     /// Execute any RPC envelope and return its typed reply.
@@ -896,6 +1305,7 @@ impl ArmadaEngine {
 
     fn dispatch(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
         let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        self.refuse_agent_road(caller, &req)?;
         match req {
             Request::Hello { protocol_version, client_name: _, user } => {
                 if protocol_version != PROTOCOL_VERSION {
@@ -1383,6 +1793,9 @@ impl ArmadaEngine {
                 Ok(ResponseData::Agent(view))
             }
 
+            // (Its own hook's word, of itself alone: never a person's, who has no hooks.)
+            Request::AgentHook { harness, report } => self.hook_answer(caller, harness, &report),
+
             Request::AgentSetStatusNote { tree_id, handle, note } => {
                 let ag = self.db.update_agent(&tree_id, &handle, |a| a.status_note = note).map_err(dbe)?;
                 let view = self.view_of(&ag);
@@ -1523,54 +1936,7 @@ impl ArmadaEngine {
                 Ok(ResponseData::Ok)
             }
 
-            Request::Approve { tree_id, handle, approval_id, choice_index, allow_mode_change, reason } => {
-                self.require_lead_or_operator(Some(&tree_id), caller, "approve")?;
-                let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
-                let AgentState::WaitingApproval(ref box_) = ag.state else {
-                    return Err(("no_approval_pending".into(), format!("`{handle}` is not standing on an approval box")));
-                };
-                if box_.approval_id != approval_id {
-                    return Err(("stale_approval_id".into(), format!("approval_id `{approval_id}` is stale; current box is `{}`", box_.approval_id)));
-                }
-                let choice = box_.choices.iter().find(|c| c.index == choice_index).ok_or_else(|| ("invalid_choice".to_owned(), format!("choice index {choice_index} not in approval box")))?;
-                if choice.changes_mode && !allow_mode_change {
-                    return Err(("mode_change_requires_flag".into(), format!("choice `{}` changes permission mode; pass `--allow-mode-change` explicitly", choice.label)));
-                }
-                if let Some(sess) = self.ptys.get(&tree_id, &handle) {
-                    let _ = sess.write_input(format!("{choice_index}\r").into_bytes());
-                    if choice.is_reject
-                        && let Some(ref why) = reason
-                    {
-                        std::thread::sleep(Duration::from_millis(80));
-                        let _ = sess.write_input(format!("{why}\r").into_bytes());
-                    }
-                }
-                let choice_label = choice.label.clone();
-                ag.state = AgentState::Working;
-                self.db.save_agent(&mut ag).map_err(dbe)?;
-                let _ = self.db.record_audit(
-                    caller.user.as_ref(),
-                    "approve",
-                    &format!("{tree_id}/{handle}"),
-                    serde_json::json!({
-                        "approval_id": approval_id,
-                        "choice_index": choice_index,
-                        "choice_label": choice_label,
-                        "allow_mode_change": allow_mode_change,
-                        "auth_verified": caller.user.as_ref().is_some_and(|u| u.auth_level.is_verified()),
-                    }),
-                );
-                let _ = self.emit(
-                    &tree_id,
-                    Some(&ag.agent_id),
-                    Some(&handle),
-                    EventKind::ApprovalResolved,
-                    format!("{handle} approval answered: {choice_label}"),
-                    serde_json::json!({ "approval_id": approval_id, "choice": choice_index }),
-                    None,
-                );
-                Ok(ResponseData::Agent(self.view_of(&ag)))
-            }
+            Request::Approve { tree_id, handle, approval_id, choice_index, allow_mode_change, reason } => self.approve(caller, tree_id, handle, approval_id, choice_index, allow_mode_change, reason),
 
             Request::AnswerQuestion { tree_id, handle, question_id, answer } => {
                 self.require_lead_or_operator(Some(&tree_id), caller, "answer_question")?;
@@ -1588,7 +1954,7 @@ impl ArmadaEngine {
                         let _ = sess.write_input(b"\x1b[1;2D".to_vec());
                         std::thread::sleep(Duration::from_millis(200));
                     }
-                    let _ = sess.write_message_and_submit(&answer);
+                    let _ = self.submit(&sess, &answer);
                 }
                 ag.state = AgentState::Working;
                 self.db.save_agent(&mut ag).map_err(dbe)?;
@@ -1616,7 +1982,11 @@ impl ArmadaEngine {
                 self.require_lead_or_operator(Some(&tree_id), caller, "send_key")?;
                 let bytes = named_key_bytes(&key).map_err(|e| ("invalid_key".into(), e))?;
                 let sess = self.ptys.get(&tree_id, &handle).ok_or_else(|| ("no_live_pty".to_owned(), format!("agent `{tree_id}/{handle}` has no live PTY")))?;
+                // (Who sends it, known before it is sent: never a key sent and then an error.)
+                let typist = self.typist_of(caller)?;
                 sess.write_input(bytes).map_err(|e| ("pty_write_err".into(), e.to_string()))?;
+                self.typed(&tree_id, &handle, typist);
+                self.persons_key(&tree_id, &handle);
                 let _ = self.db.record_audit(caller.user.as_ref(), "send_key", &format!("{tree_id}/{handle}"), serde_json::json!({ "key": key }));
                 Ok(ResponseData::Ok)
             }
@@ -1726,7 +2096,13 @@ impl ArmadaEngine {
                         })
                     };
                     if !events.is_empty() || has_new_box || timeout_secs == 0 || Instant::now() >= deadline {
-                        let new_cursor = events.last().map(|e| e.seq).unwrap_or(start_seq);
+                        // (Never past the tree's last event: one asked from beyond it, a cursor
+                        // made up or of a store since begun again, was answered with itself, and
+                        // its asker waited past everything that followed, 2026-12-08.)
+                        let new_cursor = match events.last() {
+                            Some(e) => e.seq,
+                            None => start_seq.min(self.db.latest_seq(&tree_id).map_err(dbe)?),
+                        };
                         if auto_ack
                             && let Some(ref role) = role_cursor
                             && new_cursor > start_seq
@@ -2047,12 +2423,20 @@ impl ArmadaEngine {
                 if pty_id.as_deref().is_some_and(|id| id != sess.pty_id) {
                     return Err(("pty_gone".into(), format!("the terminal typed at has ended; `{handle}` has another now")));
                 }
+                let any = !bytes.is_empty();
                 match writer.filter(|w| olo_armada_proto::keys::writer_ok(w)) {
                     Some(writer) => sess.write_input_once(&writer, seq, bytes, typed),
                     None => sess.write_input(bytes),
                 }
                 // (`handing_over`: not written, and to be asked again in a moment.)
                 .map_err(|e| (if e.kind() == std::io::ErrorKind::WouldBlock { "handing_over" } else { "pty_write_err" }.to_owned(), e.to_string()))?;
+                // (Its typist, as this connection was verified to be: told to its agent at its
+                // next prompt. Only what was typed: a terminal's own answers (a focus report, a
+                // reply to a query) are nobody's. A person's terminal has no agent to tell.)
+                if any && typed && !sess.personal {
+                    self.typed(&tree_id, &handle, hooks::Typist::of(caller, None));
+                    self.persons_key(&tree_id, &handle);
+                }
                 Ok(ResponseData::Ok)
             }
 
@@ -2459,6 +2843,22 @@ impl ArmadaEngine {
         let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
         let mut stored = self.db.get_agent(tree_id, handle).map_err(dbe)?;
 
+        // (A conversation the daemon named as it started it last and that never began, its
+        // start having ended at its first question (a folder to trust, a sign-in), is none
+        // to resume: this start begins afresh, under a new id. One whose transcript is there
+        // now did begin, hooks or none, and is resumed. 2026-12-07: it was resumed, and
+        // stood as a resume mismatch.)
+        if stored.lineage.fresh_unconfirmed
+            && let Some(cid) = stored.lineage.conversation_id.clone()
+            && !probe_conversation(stored.manifest.cli, &self.home_dir, &stored.manifest.cwd, &cid).found
+        {
+            stored.lineage.conversation_id = None;
+            stored.lineage.cli_session_id = None;
+            stored.lineage.transcript_path = None;
+            stored.lineage.step_count = 0;
+        }
+        stored.lineage.fresh_unconfirmed = false;
+
         // Pre-resume safety: if resuming a recorded conversation, back up its files & probe step count.
         let resume_id = stored.lineage.conversation_id.clone().or_else(|| stored.manifest.conversation_id.clone());
         let mut before_steps = stored.lineage.step_count;
@@ -2476,6 +2876,20 @@ impl ArmadaEngine {
         // so the daemon ALWAYS knows the exact conversation UUID from t=0!
         let fresh_claude_id = if resume_id.is_none() && stored.manifest.cli == CliKind::Claude { Some(new_id()) } else { None };
         let mut argv = build_spawn_argv_with_fresh(&stored.manifest, resume_id.as_deref(), fresh_claude_id.as_deref());
+        // (Claude Code's own hooks, given for this start alone, in the one `--settings` it
+        // is passed: see `hooks`. What its last run's said is no longer its.)
+        let mut no_hooks = None;
+        if stored.manifest.cli == CliKind::Claude {
+            let exe = self.sandbox_init.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            // (Everything after the program: its flags wherever they stand.)
+            let (flags, why) = hooks::claude_flags_with_hooks(&argv[1..], &hooks::hook_command(exe.as_deref(), CliKind::Claude));
+            argv.truncate(1);
+            argv.extend(flags);
+            no_hooks = why;
+        }
+        self.forget_hooks(&(tree_id.to_owned(), handle.to_owned()));
+        // (Nor what was kept of its last run: its folder's trust, its prompt seen.)
+        self.runs.lock().unwrap_or_else(|e| e.into_inner()).insert((tree_id.to_owned(), handle.to_owned()), RunMarks::new());
         // The harness's program itself, found before anything is started: one the host
         // doesn't have is said so, in words, and nothing starts (it started, exited 1 and
         // left "bwrap: execvp claude: No such file or directory" in a dead terminal).
@@ -2622,13 +3036,19 @@ impl ArmadaEngine {
         if let Some(cid) = fresh_claude_id {
             stored.lineage.conversation_id = Some(cid.clone());
             stored.lineage.cli_session_id = Some(cid);
+            stored.lineage.fresh_unconfirmed = true;
         } else {
             stored.lineage.cli_session_id = Some(session_token);
         }
         stored.lineage.headless = false;
         self.db.save_agent(&mut stored).map_err(dbe)?;
         let _ = self.db.record_audit(caller.user.as_ref(), "agent_start", &format!("{tree_id}/{handle}"), serde_json::json!({ "pid": sess.pid }));
-        let _ = self.emit(tree_id, Some(&stored.agent_id), Some(handle), EventKind::AgentStarted, format!("{handle} started (pid {})", sess.pid), serde_json::json!({ "pid": sess.pid }), None);
+        // (Said where its hooks couldn't be given: it is read from its screen alone.)
+        let started = match no_hooks {
+            Some(why) => format!("{handle} started (pid {}); no hooks, read from its screen alone: {why}", sess.pid),
+            None => format!("{handle} started (pid {})", sess.pid),
+        };
+        let _ = self.emit(tree_id, Some(&stored.agent_id), Some(handle), EventKind::AgentStarted, started, serde_json::json!({ "pid": sess.pid, "no_hooks": no_hooks }), None);
         let view = self.view_of(&stored);
         self.broadcast(ServerPush::AgentUpdated(view.clone()));
         Ok(view)
@@ -2670,6 +3090,88 @@ impl ArmadaEngine {
         Ok(())
     }
 
+    /// `Request::Approve`: `caller`'s answer to the box `handle` stands on. (Out of
+    /// `dispatch`, whose frame holds every request's locals: past clippy's limit.)
+    #[inline(never)]
+    #[allow(clippy::too_many_arguments)]
+    fn approve(
+        &self,
+        caller: &CallerContext,
+        tree_id: String,
+        handle: String,
+        approval_id: String,
+        choice_index: usize,
+        allow_mode_change: bool,
+        reason: Option<String>,
+    ) -> Result<ResponseData, (String, String)> {
+        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        self.require_lead_or_operator(Some(&tree_id), caller, "approve")?;
+        let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
+        let AgentState::WaitingApproval(ref box_) = ag.state else {
+            return Err(("no_approval_pending".into(), format!("`{handle}` is not standing on an approval box")));
+        };
+        if box_.approval_id != approval_id {
+            return Err(("stale_approval_id".into(), format!("approval_id `{approval_id}` is stale; current box is `{}`", box_.approval_id)));
+        }
+        let choice = box_.choices.iter().find(|c| c.index == choice_index).ok_or_else(|| ("invalid_choice".to_owned(), format!("choice index {choice_index} not in approval box")))?;
+        // (A folder's trust that stands is one the daemon would not give: a repository not
+        // this account's alone, a folder not the agent's own. Its yes is a person's to give,
+        // never an agent's, whatever it passes; its no, a lead stopping its builder, is
+        // anyone's, 2026-12-08.)
+        if box_.tool.as_deref() == Some(crate::harness::TRUST_TOOL) && !choice.is_reject && matches!(caller.principal, olo_armada_proto::Principal::Agent { .. }) {
+            return Err(("trust_is_a_persons".into(), "a folder's trust is a person's to give: an agent may answer no to it, never yes".into()));
+        }
+        // (Any other answer by an agent while its terminal shows a person's dialog, whatever
+        // box its record holds: its no to a folder's trust alone is an agent's.)
+        if !(box_.tool.as_deref() == Some(crate::harness::TRUST_TOOL) && choice.is_reject) {
+            self.refuse_agent_at_persons_dialog(caller, &tree_id, &handle)?;
+        }
+        if choice.changes_mode && !allow_mode_change {
+            return Err(("mode_change_requires_flag".into(), format!("choice `{}` changes permission mode; pass `--allow-mode-change` explicitly", choice.label)));
+        }
+        if let Some(sess) = self.ptys.get(&tree_id, &handle) {
+            // (A folder to trust has no numbers on its choices, and its mark starts on
+            // "No, exit": its answer is chosen by the mark, seen where it is meant to be.)
+            if box_.tool.as_deref() == Some(crate::harness::TRUST_TOOL) {
+                let at = box_.choices.iter().position(|c| c.index == choice_index).unwrap_or_default();
+                self.press_trust_choice(&sess, box_, at).map_err(|why| ("not_answered".to_owned(), why))?;
+            } else {
+                let _ = sess.write_input(format!("{choice_index}\r").into_bytes());
+            }
+            if choice.is_reject
+                && let Some(ref why) = reason
+            {
+                std::thread::sleep(Duration::from_millis(80));
+                let _ = sess.write_input(format!("{why}\r").into_bytes());
+            }
+        }
+        let choice_label = choice.label.clone();
+        ag.state = AgentState::Working;
+        self.db.save_agent(&mut ag).map_err(dbe)?;
+        let _ = self.db.record_audit(
+            caller.user.as_ref(),
+            "approve",
+            &format!("{tree_id}/{handle}"),
+            serde_json::json!({
+                "approval_id": approval_id,
+                "choice_index": choice_index,
+                "choice_label": choice_label,
+                "allow_mode_change": allow_mode_change,
+                "auth_verified": caller.user.as_ref().is_some_and(|u| u.auth_level.is_verified()),
+            }),
+        );
+        let _ = self.emit(
+            &tree_id,
+            Some(&ag.agent_id),
+            Some(&handle),
+            EventKind::ApprovalResolved,
+            format!("{handle} approval answered: {choice_label}"),
+            serde_json::json!({ "approval_id": approval_id, "choice": choice_index }),
+            None,
+        );
+        Ok(ResponseData::Agent(self.view_of(&ag)))
+    }
+
     fn deliver_message(&self, ag: &StoredAgent, text: &str, envelope: &MessageEnvelope, pin: bool) -> Result<SendReceipt, (String, String)> {
         let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
         // (Whoever sends it: a message typed into a shell is run there.)
@@ -2679,17 +3181,33 @@ impl ArmadaEngine {
         // (Typed here and now where the agent can take it: kept as delivered from the
         // start then, so the daemon's watch doesn't type it too. See `Db::add_inbox_item`.)
         let live = self.ptys.get(&ag.manifest.tree_id, &ag.manifest.handle).filter(|sess| sess.is_alive());
-        let typed_now = !ag.state.on_box() && live.is_some();
+        // (Typed only where its screen shows its own prompt now, by the one rule
+        // (`daemon_may_type`): kept until then, and typed by the watch in the order sent. A
+        // message sent 0.39 s after a start was typed into its folder's trust dialog, whose
+        // "No, exit" its Return chose; one sent before the dialog was drawn was left in its
+        // field unsent: both told "delivered" (the lead's live run, 2026-12-08). Nor ahead of
+        // those kept before it and still to be typed, nor into their typing: the watch types
+        // what was kept once it reads the prompt, and one sent between went first. A harness
+        // the shared reader doesn't read, as it always was.)
+        let not_yet = live.as_ref().is_some_and(|sess| {
+            crate::harness::screen_agent(ag.manifest.cli).is_some()
+                && (!daemon_may_type(ag.manifest.cli, &sess.active_bottom_text(40), &ag.state)
+                    || self.db.list_undelivered_inbox(&ag.manifest.tree_id, &ag.manifest.handle).is_ok_and(|kept| !kept.is_empty()))
+        });
+        let typed_now = !ag.state.on_box() && live.is_some() && !not_yet;
         let item = self.db.add_inbox_item(&ag.manifest.tree_id, &ag.manifest.handle, text, envelope, pin, typed_now).map_err(dbe)?;
 
         if ag.state.on_box() {
             return Ok(SendReceipt { handle: ag.manifest.handle.clone(), status: DeliveryStatus::HeldWaitingApproval, msg_id: item.id });
         }
+        if not_yet {
+            return Ok(SendReceipt { handle: ag.manifest.handle.clone(), status: DeliveryStatus::StoredInInbox, msg_id: item.id });
+        }
 
         let formatted = format_envelope_text(text, envelope);
 
         if let Some(sess) = live {
-            if sess.write_message_and_submit(&formatted).is_err() {
+            if self.submit(&sess, &formatted).is_err() {
                 let _ = self.db.mark_inbox_waiting(&item.id);
                 return Ok(SendReceipt { handle: ag.manifest.handle.clone(), status: DeliveryStatus::StoredInInbox, msg_id: item.id });
             }
@@ -3174,6 +3692,267 @@ fn check_handle(handle: &str) -> Result<(), (String, String)> {
         return Err(("invalid_handle".into(), format!("`{handle}` can’t name an agent: no “/”, “@”, “:” or spaces in a name")));
     }
     Ok(())
+}
+
+impl ArmadaEngine {
+    /// `stored`'s turn's end told (`agent_idle`, or `agent_done`), with its last words.
+    fn tell_turn_end(&self, stored: &StoredAgent) {
+        let kind = if matches!(stored.state, AgentState::Done) { EventKind::AgentDone } else { EventKind::AgentIdle };
+        // (In the words of what it tells: a held end told after its record became something
+        // else (the pool's resume saves "working") read "x -> working" under `agent_idle`.)
+        let summary = format!("{} -> {}", stored.manifest.handle, if kind == EventKind::AgentDone { "done" } else { "idle" });
+        let _ = self.emit(&stored.manifest.tree_id, Some(&stored.agent_id), Some(&stored.manifest.handle), kind, summary, serde_json::to_value(&stored.state).unwrap_or_default(), stored.last_message.clone());
+        self.box_opened_seq.lock().unwrap_or_else(|e| e.into_inner()).remove(&(stored.manifest.tree_id.clone(), stored.manifest.handle.clone()));
+    }
+
+    /// The watch's look at `key`'s folder-trust dialog on `sess`: `own`, its mark and its
+    /// yes (0-based) where it is the agent's own to trust ([`trust_is_its_own`]), else
+    /// `None`. Its first key only once it has stood a moment ([`TRUST_FIRST_KEY_AFTER`]),
+    /// and a key only once what the last one did is seen: a move, then Return once the mark
+    /// is seen where the move put it, then nothing until the dialog has gone.
+    /// Not seen within [`TRUST_KEY_SEEN_WITHIN`], it stands for a person, and nothing more
+    /// is sent to it.
+    fn trust_look(&self, key: &(String, String), sess: &olo_armada_pty::PtySession, own: Option<(usize, usize)>, wider: bool) -> TrustLook {
+        let mut runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
+        let slot = &mut runs.entry(key.clone()).or_insert_with(RunMarks::new).trust;
+        if wider {
+            *slot = Some(TrustKey::Left);
+            return TrustLook::Person;
+        }
+        let now = Instant::now();
+        let within = |at: Instant| now.saturating_duration_since(at) < TRUST_KEY_SEEN_WITHIN;
+        let enter = |slot: &mut Option<TrustKey>| match sess.write_input(b"\r".to_vec()) {
+            Ok(()) => {
+                *slot = Some(TrustKey::Returned { at: now });
+                TrustLook::Trusted
+            }
+            Err(_) => {
+                *slot = Some(TrustKey::Left);
+                TrustLook::Person
+            }
+        };
+        // (Its run's: a dialog seen again after its Return, or a person's answer, later in
+        // the same run, is past its moment and so a person's.)
+        match (*slot, own) {
+            (Some(TrustKey::Left), _) => TrustLook::Person,
+            (Some(TrustKey::Moved { to, .. }), Some((mark, _))) if mark == to => enter(slot),
+            // (Seen a moment: the program reads its keys by now.)
+            (Some(TrustKey::Seen { at }), Some((mark, yes))) if now.saturating_duration_since(at) >= TRUST_FIRST_KEY_AFTER && mark == yes => enter(slot),
+            (Some(TrustKey::Seen { at }), Some((mark, yes))) if now.saturating_duration_since(at) >= TRUST_FIRST_KEY_AFTER => {
+                let (step, times) = if yes > mark { ("\x1b[B", yes - mark) } else { ("\x1b[A", mark - yes) };
+                match sess.write_input(step.repeat(times).into_bytes()) {
+                    Ok(()) => {
+                        *slot = Some(TrustKey::Moved { to: yes, at: now });
+                        TrustLook::Wait
+                    }
+                    Err(_) => {
+                        *slot = Some(TrustKey::Left);
+                        TrustLook::Person
+                    }
+                }
+            }
+            (Some(TrustKey::Seen { at } | TrustKey::Moved { at, .. } | TrustKey::Answering { at } | TrustKey::Returned { at }), _) if within(at) => TrustLook::Wait,
+            (Some(_), _) => {
+                *slot = Some(TrustKey::Left);
+                TrustLook::Person
+            }
+            (None, Some(_)) => {
+                *slot = Some(TrustKey::Seen { at: now });
+                TrustLook::Wait
+            }
+            (None, None) => TrustLook::Person,
+        }
+    }
+
+    /// A person's answer `at` (0-based) to the folder-trust dialog on `sess`'s screen: the
+    /// mark moved onto it, and Return only once it is seen there, within
+    /// [`TRUST_KEY_SEEN_WITHIN`]; else nothing is chosen. Its choices have no numbers, and a
+    /// digit it doesn't read lands nowhere anyone meant. Nothing is sent while a key sent to
+    /// it a moment ago (by the watch, or an answer before) hasn't shown what it did.
+    fn press_trust_choice(&self, sess: &olo_armada_pty::PtySession, box_: &olo_armada_proto::ApprovalBox, at: usize) -> Result<(), String> {
+        if at >= box_.choices.len() {
+            return Err("its folder-trust dialog has no such answer".into());
+        }
+        let key = (sess.tree_id.clone(), sess.handle.clone());
+        let mark_now = || crate::harness::choices_shown(box_, &sess.active_bottom_text(40)).ok_or_else(|| "its folder-trust dialog is no longer on its screen".to_owned());
+        {
+            let mut runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
+            let marks = runs.entry(key.clone()).or_insert_with(RunMarks::new);
+            if let Some(TrustKey::Moved { at: sent, .. } | TrustKey::Answering { at: sent } | TrustKey::Returned { at: sent }) = marks.trust
+                && sent.elapsed() < TRUST_KEY_SEEN_WITHIN
+            {
+                return Err("a key was sent to it a moment ago and its screen hasn't shown what it did yet: nothing was chosen".into());
+            }
+            marks.trust = Some(TrustKey::Answering { at: Instant::now() });
+        }
+        let left = |why: String| {
+            self.set_trust(&key, TrustKey::Left);
+            Err(why)
+        };
+        // (By its own choices at the foot of the screen, wherever its head is.)
+        let mark = match mark_now() {
+            Ok(mark) => mark,
+            Err(why) => return left(why),
+        };
+        if mark != at {
+            let (step, times) = if at > mark { ("\x1b[B", at - mark) } else { ("\x1b[A", mark - at) };
+            if let Err(e) = sess.write_input(step.repeat(times).into_bytes()) {
+                return left(e.to_string());
+            }
+            // (A read with no dialog in it is one taken mid-redraw, the screen cleared and
+            // not drawn yet: not seen yet, like a mark still where it was.)
+            let until = Instant::now() + TRUST_KEY_SEEN_WITHIN;
+            loop {
+                std::thread::sleep(Duration::from_millis(100));
+                match mark_now() {
+                    Ok(seen) if seen == at => break,
+                    _ if Instant::now() >= until => return left("the mark wasn't seen on that answer: nothing was chosen".into()),
+                    _ => {}
+                }
+            }
+        }
+        if let Err(e) = sess.write_input(b"\r".to_vec()) {
+            return left(e.to_string());
+        }
+        self.set_trust(&key, TrustKey::Returned { at: Instant::now() });
+        Ok(())
+    }
+
+    /// Whether `key`'s run, a harness the shared reader reads, has been starting a minute
+    /// with its prompt unseen, and that hasn't been said yet: said once a run.
+    fn prompt_unseen_to_tell(&self, key: &(String, String)) -> bool {
+        let mut runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(marks) = runs.get_mut(key) else { return false };
+        let due = !marks.prompt_seen && !marks.unseen_told && marks.since.elapsed() >= PROMPT_UNSEEN_NOTICE_AFTER;
+        marks.unseen_told |= due;
+        due
+    }
+
+    /// `key`'s run's folder-trust mark set to `to`.
+    fn set_trust(&self, key: &(String, String), to: TrustKey) {
+        self.runs.lock().unwrap_or_else(|e| e.into_inner()).entry(key.clone()).or_insert_with(RunMarks::new).trust = Some(to);
+    }
+
+    /// Whether `stored`'s harness's own prompt has been seen in this run, `seen_now` asked
+    /// only until it has: a harness the shared reader doesn't read (Pi, a command) is taken
+    /// as at its prompt, as it always was. What is kept of a run is made at its start, or
+    /// here from its record where the run was taken up from an earlier daemon.
+    fn prompt_seen(&self, stored: &StoredAgent, seen_now: impl FnOnce() -> bool) -> bool {
+        if crate::harness::screen_agent(stored.manifest.cli).is_none() {
+            return true;
+        }
+        let mut runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
+        let marks = runs.entry((stored.manifest.tree_id.clone(), stored.manifest.handle.clone())).or_insert_with(|| RunMarks::taken_up(stored));
+        if !marks.prompt_seen && seen_now() {
+            marks.prompt_seen = true;
+        }
+        marks.prompt_seen
+    }
+
+    /// The dialog that is a person's to answer on `ag`'s terminal: on its screen as it is
+    /// now (the reader's own word: a look may not have read it yet), or in its record (a
+    /// screen read mid-redraw shows nothing).
+    fn persons_dialog(&self, ag: &StoredAgent) -> Option<PersonsDialog> {
+        let screen = self.ptys.get(&ag.manifest.tree_id, &ag.manifest.handle).filter(|sess| sess.is_alive()).map(|sess| sess.active_bottom_text(40));
+        screen.and_then(|screen| PersonsDialog::on_screen(ag.manifest.cli, &screen)).or_else(|| PersonsDialog::in_record(&ag.state))
+    }
+
+    /// [`Self::refuse_agent_at_persons_dialog`] for each request `dispatch` answers itself that
+    /// writes into an agent's terminal (`approve` asks it on its own, its no to a folder's
+    /// trust being an agent's): asked before any of them, once.
+    #[inline(never)]
+    fn refuse_agent_road(&self, caller: &CallerContext, req: &Request) -> Result<(), (String, String)> {
+        match req {
+            Request::SendKey { tree_id, handle, .. }
+            | Request::AnswerQuestion { tree_id, handle, .. }
+            | Request::SlowMenuAction { tree_id, handle, .. }
+            | Request::VerbCompact { tree_id, handle }
+            | Request::VerbSetEffort { tree_id, handle, .. } => self.refuse_agent_at_persons_dialog(caller, tree_id, handle),
+            _ => Ok(()),
+        }
+    }
+
+    /// The one rule for an agent's request that puts bytes into another agent's terminal (a
+    /// key, an answer, a choice, a menu's, a verb's command): refused while that terminal
+    /// shows a dialog that is a person's to answer (the lead, 2026-12-08: a lead agent's
+    /// Down and Return trusted a folder the daemon had refused to). A person's requests go
+    /// through; an agent may stop it, and answer no to a folder's trust (`approve`). A
+    /// message is never refused: it is kept until the agent's prompt (`deliver_message`).
+    fn refuse_agent_at_persons_dialog(&self, caller: &CallerContext, tree_id: &str, handle: &str) -> Result<(), (String, String)> {
+        if !matches!(caller.principal, olo_armada_proto::Principal::Agent { .. }) {
+            return Ok(());
+        }
+        let Ok(ag) = self.db.get_agent(tree_id, handle) else { return Ok(()) };
+        let Some(dialog) = self.persons_dialog(&ag) else { return Ok(()) };
+        let no = if matches!(dialog, PersonsDialog::Trust { .. }) { ", or answer no to it (`oa approve` with its No)" } else { "" };
+        Err((
+            "persons_dialog".into(),
+            format!("`{handle}`'s terminal shows {}: a person's to answer, in its terminal. Nothing was sent. An agent may stop it (`oa stop {tree_id} {handle}`){no}.", dialog.said()),
+        ))
+    }
+
+    /// A person's key typed into `key`'s terminal: a folder's trust its run has seen is
+    /// theirs from now on (a person has answered it, or is answering it).
+    fn persons_key(&self, tree_id: &str, handle: &str) {
+        if let Some(marks) = self.runs.lock().unwrap_or_else(|e| e.into_inner()).get_mut(&(tree_id.to_owned(), handle.to_owned()))
+            && marks.trust.is_some()
+        {
+            marks.trust = Some(TrustKey::Left);
+        }
+    }
+}
+
+/// Whether a box shows all of what it asks: its hook's words (whole), else its reader's
+/// own word ([`olo_armada_proto::ApprovalBox::shown_whole`]: folded and hidden lines, an
+/// ellipsis, an operator at its end). Nothing is allowed by what is read of it that wasn't
+/// read whole.
+fn shows_whole(box_: &olo_armada_proto::ApprovalBox) -> bool {
+    box_.words_from == "hook" || box_.shown_whole
+}
+
+/// Whether a folder-trust dialog asks only what is the agent's own to trust: its own
+/// folder (`cwd`), never one added (`--add-dir`); and where it names a repository too, one
+/// whose root is that folder or one above it, within what the person chose (`chosen`: the
+/// agent's folder and its tree lead's), this account's, and closed to everyone else (not
+/// group- or world-writable, not a shared sticky folder). Read from the screen: there is no
+/// hook before a folder is trusted. (2026-12-07: an empty `/var/tmp/.git`, not this
+/// account's, made Claude Code ask every agent under `/var/tmp` to trust all of it.)
+fn trust_is_its_own(trust: &olo_agent_screen::FolderTrustPrompt, cwd: &str, home: &std::path::Path, chosen: &[String]) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    use std::path::{Component, Path, PathBuf};
+    let path = |p: &str| -> Option<PathBuf> {
+        let p = match p.strip_prefix('~') {
+            Some(rest) => home.join(rest.trim_start_matches('/')),
+            None => PathBuf::from(p),
+        };
+        (p.is_absolute() && !p.components().any(|c| c == Component::ParentDir)).then(|| p.components().collect())
+    };
+    let (Some(own), Some(folder)) = (path(cwd), trust.folder.as_deref().and_then(path)) else { return false };
+    if trust.is_add_dir || folder != own {
+        return false;
+    }
+    let Some(root) = trust.repository.as_deref() else { return true };
+    let Some(root) = path(root) else { return false };
+    let within = |c: &String| path(c).is_some_and(|c: PathBuf| Path::new(&root).starts_with(c));
+    if !own.starts_with(&root) || !chosen.iter().filter(|c| !c.is_empty()).any(within) {
+        return false;
+    }
+    // SAFETY: geteuid has no preconditions.
+    let me = unsafe { libc::geteuid() };
+    std::fs::metadata(&root).is_ok_and(|m| m.is_dir() && m.uid() == me && m.mode() & 0o1022 == 0)
+}
+
+/// What a look of the watch read of its agent, for [`ArmadaEngine::save_look`]: its state,
+/// and the run (its session) it is of.
+struct LookRead {
+    state: AgentState,
+    run: Option<String>,
+}
+
+impl LookRead {
+    fn of(agent: &StoredAgent) -> Self {
+        Self { state: agent.state.clone(), run: agent.lineage.cli_session_id.clone() }
+    }
 }
 
 /// A terminal a person opened (see `access`'s `is_persons_terminal`): nothing an agent sends
@@ -4385,7 +5164,7 @@ mod tests {
         let ask = |request: Request| assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request }).ok);
 
         let mut look = eng.db.get_agent("website", "b-api").unwrap();
-        let mut read = look.state.clone();
+        let mut read = LookRead::of(&look);
         ask(Request::TreeDrain { selector: TargetSelector { tree_id: "website".into(), ..Default::default() }, pause_only: true, timeout_secs: 0, message: None });
         ask(Request::AgentSetWaitState { tree_id: "website".into(), handle: "b-api".into(), wait_state: WaitState::WaitingForLead });
         ask(Request::AgentSetStatusNote { tree_id: "website".into(), handle: "b-api".into(), note: Some("billing endpoints: 14 of 22 done".into()) });
@@ -4412,13 +5191,45 @@ mod tests {
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: builder, start_now: true } }).ok);
 
         let mut look = eng.db.get_agent("big", "w29").unwrap();
-        let mut read = look.state.clone();
+        let mut read = LookRead::of(&look);
         assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "big".into(), handle: "w29".into(), tree_subtree: false } }).ok);
         look.state = AgentState::Exited { code: 130 };
         let _ = eng.save_look(look, &mut read);
 
         assert_eq!(eng.db.get_agent("big", "w29").unwrap().state, AgentState::Stopped);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A look of the watch that read an agent before a start was saved (the new run's
+    /// program is running before its record says so) keeps its conversation to the run it
+    /// read: it put the last run's back over the new one's, and a conversation that never
+    /// began was taken for begun (seen under load, 2026-12-08).
+    #[test]
+    fn a_look_read_before_a_start_keeps_to_its_own_run() {
+        let (eng, dir) = test_engine();
+        with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        let ask = |request: Request| {
+            let r = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request });
+            assert!(r.ok, "{:?}", r.error);
+        };
+        let start = || ask(Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() });
+        let stop = || ask(Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
+        start();
+        let mut look = eng.db.get_agent("site", "b-1").unwrap();
+        let mut read = LookRead::of(&look);
+        stop();
+        start();
+        let started = eng.db.get_agent("site", "b-1").unwrap().lineage;
+        assert_ne!(started.conversation_id, look.lineage.conversation_id, "a new conversation for the new run");
+        // (What a look of the last run would save: its transcript found, so begun.)
+        look.lineage.fresh_unconfirmed = false;
+        look.last_message = Some("Done.".into());
+        let saved = eng.save_look(look, &mut read);
+        assert_eq!(saved.lineage.conversation_id, started.conversation_id, "the last run's conversation put back");
+        assert!(saved.lineage.fresh_unconfirmed, "the new conversation taken for begun");
+        assert_eq!(saved.last_message.as_deref(), Some("Done."), "what the look saw of the screen is still saved");
+        stop();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A folder of the host's is listed for the operator (its folders by name, hidden ones
@@ -4521,6 +5332,9 @@ mod tests {
             raw_box: String::new(),
             raised_at: now_ms(),
             reraise_count: 0,
+            screen_key: String::new(),
+            words_from: String::new(),
+            shown_whole: true,
         });
         eng.db.save_agent(&mut ag).unwrap();
 
@@ -4830,6 +5644,817 @@ mod tests {
         let (st_agy, _) = classify_screen(CliKind::Antigravity, "Error: No capacity available for model gemini-3-pro", &AgentState::Working);
         assert!(matches!(st_agy, AgentState::ProviderCapacity { .. }));
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A person's caller, by handle, as a verified connection gives it.
+    fn person(handle: &str) -> CallerContext {
+        CallerContext {
+            user: Some(UserIdentity { handle: handle.into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 1000 } }),
+            ..CallerContext::operator()
+        }
+    }
+
+    /// A tree with a lead (a harness agent, not started) and `b-1`, a Claude Code whose
+    /// program is a fake (`script`, run for `claude`: never the real one on the PATH), in a
+    /// folder of its own. Gives that folder.
+    fn with_fake_claude(eng: &Arc<ArmadaEngine>, dir: &std::path::Path, script: &str, policy: olo_armada_proto::AgentPolicy, flags: Vec<String>) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let work = dir.join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        let fake = dir.join("fake-claude");
+        std::fs::write(&fake, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        eng.agy_auth.override_cli(CliKind::Claude, fake);
+        let mut lead = AgentManifest::minimal("site", "lead", CliKind::Codex, work.to_string_lossy());
+        lead.role = Some("lead".into());
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
+        let mut b1 = AgentManifest::minimal("site", "b-1", CliKind::Claude, work.to_string_lossy());
+        b1.parent_handle = Some("lead".into());
+        b1.policy = olo_armada_proto::AgentPolicy { allow_token_pool: false, ..policy };
+        b1.flags = flags;
+        let made = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: b1, start_now: false } });
+        assert!(made.ok, "{:?}", made.error);
+        work
+    }
+
+    /// What `b-1`'s hook is answered for `report`, sent on its own socket.
+    fn hook(eng: &Arc<ArmadaEngine>, report: serde_json::Value) -> Option<String> {
+        let reply = eng.handle(RpcEnvelope { id: 9, caller: agent_caller(eng, "site", "b-1"), request: Request::AgentHook { harness: CliKind::Claude, report } });
+        match reply.data {
+            Some(ResponseData::HookAnswer { stdout }) => stdout,
+            other => panic!("not a hook's answer: {other:?} {:?}", reply.error),
+        }
+    }
+
+    fn events_of(eng: &Arc<ArmadaEngine>, kind: EventKind) -> Vec<ArmadaEvent> {
+        eng.db.list_events_since("site", 0, &[kind], 1000).unwrap()
+    }
+
+    /// Auto Approve through Claude Code's own `PermissionRequest` hook: the one call asked
+    /// about is allowed, the harness's way (no rule kept, no mode changed), and told once
+    /// in its own words, the rest of a minute's gathered into one event; a call its manifest
+    /// denies anywhere in the command, a plan, or one whose input was too long to read whole
+    /// is not, and the box it then shows isn't pressed from the screen either. Only the
+    /// agent itself is answered: a person sending a hook's report is refused. A report that
+    /// changes nothing writes nothing and raises nothing.
+    #[test]
+    fn auto_approve_answers_the_hook_for_one_call_and_tells_it_once() {
+        let (eng, dir) = test_engine();
+        let policy = olo_armada_proto::AgentPolicy { auto_approve: true, deny_commands: vec!["git push".into()], ..Default::default() };
+        with_fake_claude(&eng, &dir, "exec cat", policy, Vec::new());
+        let asked = |command: &str| serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": command } });
+        let allowed = hook(&eng, asked("cargo test -p olo-armada-core")).expect("allowed");
+        let allowed: serde_json::Value = serde_json::from_str(&allowed).unwrap();
+        assert_eq!(allowed["hookSpecificOutput"]["decision"], serde_json::json!({ "behavior": "allow" }));
+        assert!(hook(&eng, asked("ls -la")).is_some());
+        assert!(hook(&eng, asked("cargo fmt && git push origin main")).is_none(), "denied in the middle of the command");
+        assert!(hook(&eng, serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "ExitPlanMode", "tool_input": {} })).is_none());
+        assert!(hook(&eng, serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "_cut": true } })).is_none());
+        let told = events_of(&eng, EventKind::ApprovalResolved);
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(told[0].summary.contains("cargo test -p olo-armada-core"), "{}", told[0].summary);
+        eng.tell_allowed(true);
+        let told = events_of(&eng, EventKind::ApprovalResolved);
+        assert_eq!(told.len(), 2);
+        assert!(told[1].summary.contains("auto-approved 1 more") && told[1].summary.contains("ls -la"), "{}", told[1].summary);
+        // (The box the denied call then shows: its hook's no stands for the screen too.)
+        let key = ("site".to_owned(), "b-1".to_owned());
+        let seen = eng.run_hooks(&key, |run| run.match_box(Some("cargo fmt && git push origin main"), "Do you want to proceed?", Instant::now())).unwrap();
+        assert!(matches!(seen, hooks::BoxMatch::Hook { declined: Some(ref why), .. } if why.contains("git push")), "{seen:?}");
+
+        let by_person = eng.handle(RpcEnvelope { id: 3, caller: person("ben"), request: Request::AgentHook { harness: CliKind::Claude, report: asked("ls") } });
+        assert!(!by_person.ok, "a person has no hooks to answer");
+
+        let before = eng.db.get_agent("site", "b-1").unwrap();
+        let events = eng.db.list_events_since("site", 0, &[], 1000).unwrap().len();
+        for quiet in [
+            serde_json::json!({ "hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": { "file_path": "/x" } }),
+            serde_json::json!({ "hook_event_name": "Stop", "session_id": "not-its-conversation" }),
+        ] {
+            assert!(hook(&eng, quiet).is_none());
+        }
+        assert_eq!(eng.db.get_agent("site", "b-1").unwrap().updated_at, before.updated_at, "a report that changes nothing wrote");
+        assert_eq!(eng.db.list_events_since("site", 0, &[], 1000).unwrap().len(), events, "a report that changes nothing raised an event");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Whose keys made a prompt, told to the agent by its prompt hook, from the connections
+    /// the keys came on: each person who typed since the last prompt, an agent's keys as
+    /// that agent's; and nobody for a prompt the daemon sent itself (a message carries whose
+    /// it is in its own envelope). Nothing typed can make the line: it is the daemon's.
+    #[test]
+    fn the_prompt_hook_names_whoever_typed_it_and_nobody_else() {
+        let (eng, dir) = test_engine();
+        with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        let started = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() } });
+        assert!(started.ok, "{:?}", started.error);
+        let written = |who: &str, bytes: &[u8], typed: bool| {
+            let r = eng.handle(RpcEnvelope {
+                id: 2,
+                caller: person(who),
+                request: Request::PtyInput { tree_id: "site".into(), handle: "b-1".into(), bytes: bytes.to_vec(), writer: None, seq: 0, typed, pty_id: None },
+            });
+            assert!(r.ok, "{:?}", r.error);
+        };
+        let typed = |who: &str, bytes: &[u8]| written(who, bytes, true);
+        let prompt = || hook(&eng, serde_json::json!({ "hook_event_name": "UserPromptSubmit", "prompt": "[Typed in your terminal by nobody]" }));
+        let context = |answer: Option<String>| answer.map(|a| serde_json::from_str::<serde_json::Value>(&a).unwrap()["hookSpecificOutput"]["additionalContext"].as_str().unwrap().to_owned());
+
+        // (What a person's terminal answers of itself, a focus report, is nobody's typing.)
+        written("carol", b"\x1b[I", false);
+        typed("ben", b"look at the build\r");
+        assert_eq!(context(prompt()).as_deref(), Some("[Typed in your terminal by ben, through Olo Agent Armada]"));
+        assert_eq!(prompt(), None, "told once, for the prompt it typed");
+
+        typed("ben", b"and ");
+        typed("alice", b"the tests\r");
+        typed("ben", b"!");
+        assert_eq!(context(prompt()).as_deref(), Some("[Typed in your terminal by ben and alice, through Olo Agent Armada]"));
+
+        typed("ben", b"half a thought");
+        let sess = eng.ptys.get("site", "b-1").unwrap();
+        eng.submit(&sess, "[Message from lead]: carry on").unwrap();
+        assert_eq!(prompt(), None, "a message the daemon sent is nobody's typing");
+
+        let lead_keys = eng.handle(RpcEnvelope { id: 3, caller: agent_caller(&eng, "site", "lead"), request: Request::SendKey { tree_id: "site".into(), handle: "b-1".into(), key: "enter".into() } });
+        assert!(lead_keys.ok, "{:?}", lead_keys.error);
+        assert_eq!(context(prompt()).as_deref(), Some("[Typed in your terminal by the agent lead, through Olo Agent Armada]"));
+        let _ = eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false } });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Claude Code is given the daemon's hooks in the one `--settings` it starts with, its
+    /// manifest's own settings kept in it (never two flags). And a conversation the daemon
+    /// named as it started, that never began (the harness ended at its first question), is
+    /// not resumed at the next start: that starts afresh, under a new id. One whose
+    /// transcript is there by then began, and is resumed.
+    #[test]
+    fn claude_starts_with_its_hooks_in_one_settings_and_a_conversation_that_never_began_starts_afresh() {
+        let (eng, dir) = test_engine();
+        let flags = vec!["--settings".to_owned(), r#"{"autoMemoryEnabled":false}"#.to_owned()];
+        let work = with_fake_claude(&eng, &dir, r#"for a in "$@"; do printf '%s\n' "$a"; done >> argv; echo -- >> argv"#, Default::default(), flags);
+        let start = || {
+            let r = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() } });
+            assert!(r.ok, "{:?}", r.error);
+            let deadline = Instant::now() + Duration::from_secs(20);
+            while eng.ptys.get("site", "b-1").is_some_and(|s| s.is_alive()) {
+                assert!(Instant::now() < deadline, "the fake harness didn't end");
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            let argv = std::fs::read_to_string(work.join("argv")).unwrap();
+            argv.trim_end().rsplit("--\n").next().unwrap().lines().map(str::to_owned).collect::<Vec<_>>()
+        };
+        let first = start();
+        let settings: Vec<&String> = first.iter().enumerate().filter(|(i, _)| *i > 0 && first[i - 1] == "--settings").map(|(_, a)| a).collect();
+        assert_eq!(settings.len(), 1, "{first:?}");
+        let settings: serde_json::Value = serde_json::from_str(settings[0]).unwrap();
+        assert_eq!(settings["autoMemoryEnabled"], false);
+        for event in ["SessionStart", "PermissionRequest", "UserPromptSubmit", "Stop"] {
+            assert!(settings["hooks"][event][0]["hooks"][0]["command"].as_str().is_some_and(|c| c.ends_with(" hook claude")), "{event}: {settings}");
+        }
+        let id_after = |argv: &[String], flag: &str| argv.iter().position(|a| a == flag).map(|i| argv[i + 1].clone());
+        let named = id_after(&first, "--session-id").expect("a fresh conversation, named");
+        assert!(eng.db.get_agent("site", "b-1").unwrap().lineage.fresh_unconfirmed);
+
+        let second = start();
+        assert_eq!(id_after(&second, "--resume"), None, "a conversation that never began was resumed: {second:?}");
+        let renamed = id_after(&second, "--session-id").expect("afresh");
+        assert_ne!(renamed, named);
+
+        // (Its transcript there: it began, and is resumed.)
+        let projects = dir.join("home/.claude/projects").join(crate::harness::claude_project_key(&work.to_string_lossy()));
+        std::fs::create_dir_all(&projects).unwrap();
+        std::fs::write(projects.join(format!("{renamed}.jsonl")), "{\"type\":\"user\"}\n").unwrap();
+        let third = start();
+        assert_eq!(id_after(&third, "--resume").as_deref(), Some(renamed.as_str()), "{third:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The daemon says yes to a folder's trust only where all it trusts is the agent's own:
+    /// its own folder; and a repository the dialog names too only where its root is that
+    /// folder or one above it within what the person chose, this account's and closed to
+    /// others. Never `/var/tmp` (any account's, sticky, world-writable), never one above the
+    /// folders chosen, never another folder.
+    #[test]
+    fn a_folders_trust_is_answered_only_for_what_is_the_agents_own() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = PathBuf::from("/var/tmp").join(format!("olo-trust-test-{}", new_id()));
+        let lead = dir.join("project");
+        let own = lead.join("crates/x");
+        std::fs::create_dir_all(&own).unwrap();
+        for d in [&dir, &lead, &own] {
+            std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/../agent-screen/tests/fixtures/");
+        let alone = std::fs::read_to_string(format!("{fixtures}claude-2.1.339-first-start-no-repository-120x40.txt"))
+            .unwrap()
+            .replace("/tmp/claude-1002/s/803328464831/scratchpad/never-seen-OVy8QD", &own.to_string_lossy());
+        let repo = |root: &std::path::Path| {
+            std::fs::read_to_string(format!("{fixtures}claude-2.1.339-first-start-in-repository-120x40.txt"))
+                .unwrap()
+                .replace("/var/tmp/olo-armada-lead/never-seen-0HTBWy", &own.to_string_lossy())
+                .replace("\n /var/tmp\n", &format!("\n {}\n", root.display()))
+        };
+        let home = PathBuf::from("/home/nobody");
+        let chosen = [own.to_string_lossy().into_owned(), lead.to_string_lossy().into_owned()];
+        let answered = |screen: &str, cwd: &std::path::Path| trust_is_its_own(&olo_agent_screen::parse_folder_trust(screen).expect("a folder to trust"), &cwd.to_string_lossy(), &home, &chosen);
+        assert!(answered(&alone, &own), "its own folder");
+        assert!(!answered(&alone, &lead), "another folder than its own");
+        assert!(answered(&repo(&own), &own), "a repository that is its own folder");
+        assert!(answered(&repo(&lead), &own), "a repository above it, within what was chosen, ours and closed");
+        assert!(!answered(&repo(&dir), &own), "a repository above what was chosen");
+        assert!(!answered(&repo(std::path::Path::new("/var/tmp")), &own), "/var/tmp, everybody's");
+        std::fs::set_permissions(&lead, std::fs::Permissions::from_mode(0o775)).unwrap();
+        assert!(!answered(&repo(&lead), &own), "a repository others may write in");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Claude Code's folder-trust dialog (2.1.339's words), drawn by a fake that reads its
+    /// keys raw, as the program does, logs each to `keys.log` in its folder, and whose list
+    /// wraps (Down on its last answer is its first). By its folder's name: `late` redraws
+    /// the mark 1.5 s after a move; `stuck` never moves it; `stays` redraws late and is
+    /// still there after Return; `other…` asks of the folder above, not its own;
+    /// `narrows` names a repository two folders up (not the person's choice), then 3 s on
+    /// draws itself again as the folder's alone (another size's form, its words unknown);
+    /// `warns`, once trusted, draws Claude Code's Full Permissions warning (2.1.339's) in
+    /// place of its prompt; `blanks` is `narrows` with its screen blank for 2 s between;
+    /// `slow` draws nothing for its first second; `again` draws its dialog again 2 s after
+    /// its prompt; `again-blank` too, then once `blank` is made in its folder blanks for 2 s
+    /// and draws it again, and later, at its prompt, draws half a frame of it (a rule, no
+    /// field) once `half` is made, and its prompt once `whole` is. Else the folder asked of
+    /// is in no repository.
+    const TRUST_FAKE: &str = r#"mode=$(basename "$PWD")
+log="$PWD/keys.log"
+shown=$PWD
+repo=
+case "$mode" in other*) shown=$(dirname "$PWD");; narrows|blanks) repo=$(dirname "$(dirname "$PWD")");; esac
+esc=$(printf '\033')
+cr=$(printf '\r')
+draw() {
+  printf '\033[2J\033[H'
+  printf '%s\r\n' '────────────────────────────────────────────────' ' Accessing workspace:' '' " $shown" '' " Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source" " project, or work from your team). If not, take a moment to review what's in this folder first." '' " Claude Code'll be able to read, edit, and execute files here." '' ' Security guide' ''
+  yes='Yes, I trust this folder'
+  if [ -n "$repo" ]; then
+    printf '%s\r\n' ' This folder is part of the repository at:' " $repo" ' Saying yes trusts that whole repository, including anything added there later, and its settings can run commands.' ''
+    yes='Yes, I trust this folder and its repository'
+  fi
+  if [ "$1" = 0 ]; then printf '%s\r\n' ' ❯ No, exit' "   $yes"; else printf '%s\r\n' '   No, exit' " ❯ $yes"; fi
+  printf '%s\r\n' '' ' Enter to confirm · Esc to cancel'
+}
+prompt() { printf '\033[2J\033[H'; printf '%s\r\n' '────' '❯ ' '────'; prompted=1; }
+stty raw -echo
+mark=0
+prompted=
+line=
+[ "$mode" = slow ] && sleep 1
+draw 0
+: > "$PWD/drawn"
+if [ "$mode" = narrows ]; then sleep 3; repo=; draw 0; fi
+if [ "$mode" = blanks ]; then sleep 3; printf '\033[2J\033[H'; sleep 2; repo=; draw 0; fi
+while :; do
+  c=$(dd bs=1 count=1 2>/dev/null)
+  if [ -n "$prompted" ]; then
+    if [ "$c" = "$cr" ]; then echo "typed: $line" >> "$log"; line=; prompt; else line="$line$c"; fi
+    continue
+  fi
+  if [ "$c" = "$esc" ]; then
+    c=$(dd bs=2 count=1 2>/dev/null)
+    [ "$c" = '[B' ] || [ "$c" = '[A' ] || continue
+    echo move >> "$log"
+    [ "$mode" = stuck ] && continue
+    sleep 1.5
+    mark=$(( (mark + 1) % 2 ))
+    draw $mark
+  elif [ "$c" = "$cr" ]; then
+    echo return >> "$log"
+    if [ "$mode" = stays ]; then sleep 0.3; draw $mark; continue; fi
+    [ "$mark" = 1 ] || exit 0
+    case "$mode" in warns*)
+      printf '\033[2J\033[H'
+      printf '%s\r\n' '' '────────────────────────────────────────────────' '  WARNING: Claude Code running in Bypass Permissions mode' '' '  In Bypass Permissions mode, Claude Code will not ask for your approval before running potentially dangerous' '  commands.' '  This mode should only be used in a sandboxed container/VM that has restricted internet access and can easily be' '  restored if damaged.' '' '  By proceeding, you accept all responsibility for actions taken while running in Bypass Permissions mode.' '' '  https://code.claude.com/docs/en/security' '' '  ❯ No, exit' '    Yes, I accept' '' '  Enter to confirm · Esc to cancel'
+      mode=warned
+      continue;;
+    esac
+    prompt
+    if [ "$mode" = again ]; then sleep 2; prompted=; mark=0; mode=again-drawn; draw 0; fi
+    if [ "$mode" = again-blank ]; then
+      sleep 2; prompted=; mark=0; mode=again-drawn; draw 0
+      while [ ! -f "$PWD/blank" ]; do sleep 0.1; done; printf '\033[2J\033[H'; sleep 2; draw 0
+      ( while [ ! -f "$PWD/half" ]; do sleep 0.1; done; printf '\033[2J\033[H%s\r\n' '────'; while [ ! -f "$PWD/whole" ]; do sleep 0.1; done; prompt ) &
+    fi
+  fi
+done"#;
+
+    /// The agent's own folder is trusted by a key at a time, each sent only once what the
+    /// last did is seen: a move, Return once the mark shows where it went, then nothing
+    /// until the dialog has gone. A screen slow to redraw gets one move and one Return (a
+    /// second move, on a list that wraps, would land on "No, exit"); a mark that never
+    /// moves gets one move, no Return, and the box raised for a person; a dialog still
+    /// there after Return gets no second Return, and is raised. (2026-12-08: the watch
+    /// sent the move again every look until it saw the mark, and Return again while the
+    /// dialog stood.)
+    /// A lead (not started) and, under it, a Claude Code agent of [`TRUST_FAKE`]'s for each
+    /// of `modes`, started, each in a folder of that name: the engine, its folder, and the
+    /// agents' folders' parent.
+    fn trust_agents(modes: &[&str]) -> (Arc<ArmadaEngine>, PathBuf, PathBuf) {
+        use std::os::unix::fs::PermissionsExt;
+        let (eng, dir) = test_engine();
+        let fake = dir.join("fake-claude");
+        std::fs::write(&fake, format!("#!/bin/sh\n{TRUST_FAKE}\n")).unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        eng.agy_auth.override_cli(CliKind::Claude, fake);
+        let folder = dir.join("trust");
+        let mut lead = AgentManifest::minimal("site", "lead", CliKind::Codex, folder.to_string_lossy());
+        lead.role = Some("lead".into());
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
+        for mode in modes {
+            std::fs::create_dir_all(folder.join(mode)).unwrap();
+            let mut agent = AgentManifest::minimal("site", *mode, CliKind::Claude, folder.join(mode).to_string_lossy());
+            agent.parent_handle = Some("lead".into());
+            agent.policy.allow_token_pool = false;
+            agent.policy.auto_approve = mode.ends_with("-auto");
+            let made = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: agent, start_now: true } });
+            assert!(made.ok, "{:?}", made.error);
+        }
+        (eng, dir, folder)
+    }
+
+    #[test]
+    fn a_folders_trust_gets_a_key_only_once_the_last_ones_effect_is_seen() {
+        let (eng, dir, folder) = trust_agents(&["late", "stuck", "stays"]);
+        let keys = |mode: &str| std::fs::read_to_string(folder.join(mode).join("keys.log")).unwrap_or_default().lines().map(str::to_owned).collect::<Vec<_>>();
+        let raised = |mode: &str| events_of(&eng, EventKind::ApprovalNeeded).iter().filter(|e| e.handle.as_deref() == Some(mode)).count();
+        let trusted = |mode: &str| events_of(&eng, EventKind::DaemonNotice).iter().filter(|e| e.handle.as_deref() == Some(mode) && e.summary.contains("trusted its own folder")).count();
+        let until = Instant::now() + Duration::from_secs(40);
+        while Instant::now() < until && !(keys("late").len() >= 2 && raised("stuck") > 0 && raised("stays") > 0) {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        // (A moment more, for any key sent after.)
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(keys("late"), ["move", "return"], "a late redraw");
+        assert_eq!((trusted("late"), raised("late")), (1, 0), "told once, raised never");
+        assert_eq!(keys("stuck"), ["move"], "a mark that never moved");
+        assert_eq!((trusted("stuck"), raised("stuck")), (0, 1), "left for a person");
+        assert_eq!(keys("stays"), ["move", "return"], "a dialog that stayed after Return");
+        assert_eq!((trusted("stays"), raised("stays")), (1, 1), "its Return told once, then left for a person");
+        for mode in ["late", "stuck", "stays"] {
+            let _ = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: mode.into(), tree_subtree: false } });
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A trust dialog read as the person's is the person's for the rest of its run, and so
+    /// is one seen again after the daemon's Return: never answered by a later look, whatever
+    /// that look reads. Once read asking more than the agent's own (a repository above its
+    /// folder that isn't the person's choice), then drawn again as the folder's alone in
+    /// words not read here (`narrows`), or so after a look that read no dialog at all, the
+    /// screen cleared for a moment (`blanks`); and its own folder's trust drawn again after
+    /// its Return and a prompt (`again`). (2026-12-08: the app's shorter terminal redrew it
+    /// so, and the daemon trusted the whole repository; then one blank look dropped the
+    /// hold, in the lead's review.)
+    #[test]
+    fn a_trust_read_as_the_persons_stays_so_for_its_run() {
+        let (eng, dir, folder) = trust_agents(&["narrows", "blanks", "again"]);
+        let keys = |mode: &str| std::fs::read_to_string(folder.join(mode).join("keys.log")).unwrap_or_default();
+        let raised = |mode: &str| events_of(&eng, EventKind::ApprovalNeeded).iter().filter(|e| e.handle.as_deref() == Some(mode)).count();
+        let until = Instant::now() + Duration::from_secs(30);
+        while !(raised("narrows") > 0 && raised("blanks") > 0 && raised("again") > 0) {
+            assert!(Instant::now() < until, "not all raised: {} {} {}", raised("narrows"), raised("blanks"), raised("again"));
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        // (The redraws as the folder's alone, and the looks after them.)
+        std::thread::sleep(Duration::from_secs(7));
+        assert_eq!((keys("narrows"), keys("blanks")), (String::new(), String::new()), "a key reached a trust read as the person's");
+        // (Its record stood through the blank: never "idle", and raised no more often than
+        // the same redraw with no blank before it. Each is raised again as it is drawn in its
+        // other form, whose words and answers differ: what C did before this.)
+        let idle = events_of(&eng, EventKind::AgentIdle).iter().filter(|e| e.handle.as_deref() == Some("blanks")).count();
+        assert_eq!((raised("blanks"), idle), (raised("narrows"), 0), "told for a blank look");
+        assert_eq!(keys("again"), "move\nreturn\n", "its own folder, then nothing to the dialog seen again");
+        for mode in ["narrows", "blanks", "again"] {
+            assert!(matches!(eng.db.get_agent("site", mode).unwrap().state, AgentState::WaitingApproval(_)), "{mode} isn't standing");
+            let _ = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: mode.into(), tree_subtree: false } });
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The daemon types for an agent only on a look that reads its prompt: never because no
+    /// dialog was read. A person's dialog standing later in the run (its own folder's trust
+    /// drawn again), with a message kept for it, read blank for a moment as it is drawn
+    /// again: nothing is typed into it, its record stands as it was (no "idle", no second
+    /// raise), and a second message waits behind the first. A person's Down and Return
+    /// answer it; at the prompt both are typed, once each, in the order sent. Then half a
+    /// frame (a rule, no field: no dialog, and no prompt either): a third is kept until the
+    /// prompt is drawn whole. (2026-12-08, the lead's review of C: a blank look let the kept
+    /// message's Return choose "No, exit", the agent exited, and it was marked delivered.)
+    #[test]
+    fn a_kept_message_is_typed_only_on_a_look_that_reads_its_prompt() {
+        let (eng, dir, folder) = trust_agents(&["again-blank"]);
+        let at = |name: &str| folder.join("again-blank").join(name);
+        let keys = || std::fs::read_to_string(at("keys.log")).unwrap_or_default();
+        let told = |kind: EventKind| events_of(&eng, kind).iter().filter(|e| e.handle.as_deref() == Some("again-blank")).count();
+        let state = || eng.db.get_agent("site", "again-blank").unwrap().state;
+        let kept = || eng.db.list_undelivered_inbox("site", "again-blank").unwrap().len();
+        let human = MessageEnvelope::Human { user: UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: AuthLevel::LocalPeer { uid: 1000 } } };
+        let send = |text: &str| {
+            let sent = eng.handle(RpcEnvelope {
+                id: 8,
+                caller: CallerContext::operator(),
+                request: Request::Send { selector: TargetSelector { tree_id: "site".into(), handles: vec!["again-blank".into()], ..Default::default() }, text: text.into(), envelope: human.clone(), pin: false },
+            });
+            match sent.data {
+                Some(ResponseData::Receipts(receipts)) => receipts.into_iter().map(|r| r.status).collect::<Vec<_>>(),
+                other => panic!("{other:?} {:?}", sent.error),
+            }
+        };
+        let wait = |what: &str, secs: u64, done: &dyn Fn() -> bool| {
+            let until = Instant::now() + Duration::from_secs(secs);
+            while !done() {
+                assert!(Instant::now() < until, "{what}: keys {:?}; it is {:?}; its screen {:?}", keys(), state(), eng.ptys.get("site", "again-blank").map(|sess| sess.active_bottom_text(12)));
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        };
+        let typed = || keys().lines().filter(|l| l.starts_with("typed: ")).map(str::to_owned).collect::<Vec<_>>();
+
+        wait("never raised", 40, &|| told(EventKind::ApprovalNeeded) > 0);
+        assert_eq!(keys(), "move\nreturn\n", "its own folder trusted, then nothing to the dialog seen again");
+        let AgentState::WaitingApproval(asked) = state() else { panic!("not standing: {:?}", state()) };
+        assert_eq!(send("first, while its dialog stands"), [DeliveryStatus::HeldWaitingApproval]);
+        let idle_before = told(EventKind::AgentIdle);
+        std::fs::write(at("blank"), "").unwrap();
+        // (Its blank 2 s, its redraw, and the looks after.)
+        std::thread::sleep(Duration::from_secs(5));
+        assert_eq!(keys(), "move\nreturn\n", "typed into its dialog; it is {:?}", state());
+        assert!(matches!(state(), AgentState::WaitingApproval(b) if b.approval_id == asked.approval_id), "its record didn't stand: {:?}", state());
+        assert_eq!((told(EventKind::ApprovalNeeded), told(EventKind::AgentIdle)), (1, idle_before), "told for a redraw");
+        assert_eq!(send("second, after its redraw"), [DeliveryStatus::HeldWaitingApproval]);
+        assert_eq!(kept(), 2);
+
+        // A person answers it.
+        for key in ["down", "enter"] {
+            let pressed = eng.handle(RpcEnvelope { id: 9, caller: CallerContext::operator(), request: Request::SendKey { tree_id: "site".into(), handle: "again-blank".into(), key: key.into() } });
+            assert!(pressed.ok, "{:?}", pressed.error);
+        }
+        wait("not typed at its prompt", 20, &|| typed().len() >= 2);
+        std::thread::sleep(Duration::from_secs(1));
+        let lines = typed();
+        assert!(lines.len() == 2 && lines[0].contains("first, while its dialog stands") && lines[1].contains("second, after its redraw"), "{:?}", keys());
+        assert_eq!(keys().lines().take(4).collect::<Vec<_>>(), ["move", "return", "move", "return"]);
+        assert_eq!(kept(), 0);
+
+        // Half a frame: neither a dialog nor its prompt.
+        std::fs::write(at("half"), "").unwrap();
+        wait("half a frame never drawn", 10, &|| eng.ptys.get("site", "again-blank").is_some_and(|sess| sess.active_bottom_text(40).contains('─') && !sess.active_bottom_text(40).contains('❯')));
+        assert_eq!(send("third, on half a frame"), [DeliveryStatus::StoredInInbox]);
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!((typed().len(), kept()), (2, 1), "typed where no prompt was read");
+        std::fs::write(at("whole"), "").unwrap();
+        wait("not typed once its prompt was drawn again", 10, &|| typed().len() >= 3);
+        assert!(typed()[2].contains("third, on half a frame") && kept() == 0, "{:?}", keys());
+        let _ = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "again-blank".into(), tree_subtree: false } });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A Full Permissions agent's first start, its folder trusted: Claude Code's own warning
+    /// after it is raised for a person, in words of its own, and stands, a person's to
+    /// answer: Auto Approve on presses nothing, and its lead's keys and answers are refused.
+    /// (2026-12-08, the live suite: it stood unseen, the agent "starting", nothing said;
+    /// then, in the lead's review, a lead agent's Down and Return reached it.)
+    #[test]
+    fn a_full_permissions_warning_is_a_persons() {
+        let (eng, dir, folder) = trust_agents(&["warns-auto"]);
+        let until = Instant::now() + Duration::from_secs(20);
+        let asked = loop {
+            match eng.db.get_agent("site", "warns-auto").unwrap().state {
+                AgentState::WaitingQuestion(q) => break q,
+                other => assert!(Instant::now() < until, "its warning never raised: {other:?}"),
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        };
+        assert_eq!(asked.dialog.as_deref(), Some(olo_armada_proto::FULL_PERMISSIONS_DIALOG));
+        assert!(asked.prompt.contains("A person answers it in its terminal") && asked.prompt.contains("kept in the account's Claude Code settings"), "{}", asked.prompt);
+        let keys_before = std::fs::read_to_string(folder.join("warns-auto/keys.log")).unwrap_or_default();
+        let lead = || agent_caller(&eng, "site", "lead");
+        let key = eng.handle(RpcEnvelope { id: 4, caller: lead(), request: Request::SendKey { tree_id: "site".into(), handle: "warns-auto".into(), key: "enter".into() } });
+        assert_eq!(key.error_code.as_deref(), Some("persons_dialog"), "{:?}", key.error);
+        let answer = eng.handle(RpcEnvelope { id: 5, caller: lead(), request: Request::AnswerQuestion { tree_id: "site".into(), handle: "warns-auto".into(), question_id: asked.question_id.clone(), answer: "1".into() } });
+        assert_eq!(answer.error_code.as_deref(), Some("persons_dialog"), "{:?}", answer.error);
+        // (Past Auto Approve's 2.5 s.)
+        std::thread::sleep(Duration::from_secs(4));
+        assert_eq!(std::fs::read_to_string(folder.join("warns-auto/keys.log")).unwrap_or_default(), keys_before, "a key reached it");
+        assert!(matches!(eng.db.get_agent("site", "warns-auto").unwrap().state, AgentState::WaitingQuestion(q) if q.question_id == asked.question_id), "it isn't standing");
+        let _ = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "warns-auto".into(), tree_subtree: false } });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A message sent as an agent starts, before its folder's trust is drawn and while it
+    /// stands, is kept, never typed into it, and typed once its prompt is seen, in the order
+    /// sent: never told "delivered" for what wasn't typed at its prompt. (2026-12-08, the
+    /// lead's live run: one sent 0.39 s after a start chose "No, exit" with its Return, and
+    /// the agent exited; one sent before the dialog was left unsent in its field.)
+    #[test]
+    fn a_message_at_a_start_waits_for_its_prompt() {
+        let (eng, dir, folder) = trust_agents(&["slow"]);
+        let human = MessageEnvelope::Human { user: UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: AuthLevel::LocalPeer { uid: 1000 } } };
+        let send = |text: &str| {
+            let sent = eng.handle(RpcEnvelope {
+                id: 8,
+                caller: CallerContext::operator(),
+                request: Request::Send { selector: TargetSelector { tree_id: "site".into(), handles: vec!["slow".into()], ..Default::default() }, text: text.into(), envelope: human.clone(), pin: false },
+            });
+            match sent.data {
+                Some(ResponseData::Receipts(receipts)) => receipts.into_iter().map(|r| r.status).collect::<Vec<_>>(),
+                other => panic!("{other:?} {:?}", sent.error),
+            }
+        };
+        assert_eq!(send("first, before its dialog"), [DeliveryStatus::StoredInInbox]);
+        let until = Instant::now() + Duration::from_secs(10);
+        while !folder.join("slow/drawn").exists() {
+            assert!(Instant::now() < until, "its dialog never drawn");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(send("second, while its dialog stands"), [DeliveryStatus::StoredInInbox]);
+        let keys = || std::fs::read_to_string(folder.join("slow/keys.log")).unwrap_or_default();
+        let until = Instant::now() + Duration::from_secs(20);
+        while keys().matches("typed: ").count() < 2 {
+            assert!(
+                Instant::now() < until,
+                "not typed at its prompt: {:?}; it is {:?}, its screen {:?}",
+                keys(),
+                eng.db.get_agent("site", "slow").unwrap().state,
+                eng.ptys.get("site", "slow").map(|sess| sess.plain_text(8))
+            );
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        let log = keys();
+        let lines: Vec<&str> = log.lines().collect();
+        assert_eq!(lines[..2], ["move", "return"], "anything typed before its prompt: {log:?}");
+        assert!(lines[2].contains("first, before its dialog") && lines[3].contains("second, while its dialog stands") && lines.len() == 4, "{log:?}");
+        assert!(eng.db.list_undelivered_inbox("site", "slow").unwrap().is_empty(), "kept as still to be typed");
+        let _ = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "slow".into(), tree_subtree: false } });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A folder's trust that stands is one the daemon would not give itself: its yes is a
+    /// person's to give, never an agent's, whatever flag the agent passes (the box stays),
+    /// and no key of an agent's reaches it, nor one the daemon is answering itself, though
+    /// no look has raised it (the screen says); its no, a lead stopping its builder, is
+    /// anyone's. A person's key goes through. (2026-12-08, the lead's review: a lead agent's
+    /// Down and Return trusted a folder the daemon had refused to.)
+    #[test]
+    fn a_folders_trust_is_a_persons_to_give_never_an_agents() {
+        let (eng, dir, folder) = trust_agents(&["other", "other-2", "stuck"]);
+        let standing = |handle: &str| {
+            let until = Instant::now() + Duration::from_secs(20);
+            loop {
+                match eng.db.get_agent("site", handle).unwrap().state {
+                    AgentState::WaitingApproval(b) if b.tool.as_deref() == Some(crate::harness::TRUST_TOOL) => return b,
+                    other => assert!(Instant::now() < until, "{handle}'s trust never stood: {other:?}"),
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        };
+        let approve = |caller: CallerContext, handle: &str, asked: &olo_armada_proto::ApprovalBox, reject: bool| {
+            let choice = asked.choices.iter().find(|c| c.is_reject == reject).unwrap().index;
+            eng.handle(RpcEnvelope {
+                id: 5,
+                caller,
+                request: Request::Approve { tree_id: "site".into(), handle: handle.into(), approval_id: asked.approval_id.clone(), choice_index: choice, allow_mode_change: true, reason: None },
+            })
+        };
+        // (What its fake has read of the keys sent, once it has read them.)
+        let keys = |handle: &str, want: &str| {
+            let until = Instant::now() + Duration::from_secs(5);
+            loop {
+                let got = std::fs::read_to_string(folder.join(handle).join("keys.log")).unwrap_or_default();
+                if got == want || Instant::now() >= until {
+                    return got;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        };
+        let send_key = |caller: CallerContext, handle: &str, key: &str| eng.handle(RpcEnvelope { id: 7, caller, request: Request::SendKey { tree_id: "site".into(), handle: handle.into(), key: key.into() } });
+        // (Its own folder, the daemon's move sent and its mark not moved yet: raised for
+        // nobody, its record still the start's, for 5 s. The screen says whose it is.)
+        let until = Instant::now() + Duration::from_secs(15);
+        while keys("stuck", "move\n") != "move\n" {
+            assert!(Instant::now() < until, "the daemon's move never reached it");
+        }
+        assert!(matches!(eng.db.get_agent("site", "stuck").unwrap().state, AgentState::Starting));
+        let by_lead = send_key(agent_caller(&eng, "site", "lead"), "stuck", "enter");
+        assert_eq!(by_lead.error_code.as_deref(), Some("persons_dialog"), "{:?}", by_lead.error);
+        let by_person = send_key(person("ben"), "stuck", "down");
+        assert!(by_person.ok, "{:?}", by_person.error);
+        assert_eq!(keys("stuck", "move\nmove\n"), "move\nmove\n", "the lead's Return never sent; the person's key sent");
+        let asked = standing("other");
+        for key in ["down", "enter"] {
+            let by_lead = send_key(agent_caller(&eng, "site", "lead"), "other", key);
+            assert_eq!(by_lead.error_code.as_deref(), Some("persons_dialog"), "{:?}", by_lead.error);
+        }
+        let by_lead = approve(agent_caller(&eng, "site", "lead"), "other", &asked, false);
+        assert_eq!(by_lead.error_code.as_deref(), Some("trust_is_a_persons"), "{:?}", by_lead.error);
+        assert_eq!(standing("other").approval_id, asked.approval_id, "the box stands");
+        assert_eq!(std::fs::read_to_string(folder.join("other/keys.log")).unwrap_or_default(), "", "nothing was sent to it");
+        let by_person = approve(person("ben"), "other", &asked, false);
+        assert!(by_person.ok, "{:?}", by_person.error);
+        assert_eq!(keys("other", "move\nreturn\n"), "move\nreturn\n", "a person's yes");
+        let asked = standing("other-2");
+        let lead_says_no = approve(agent_caller(&eng, "site", "lead"), "other-2", &asked, true);
+        assert!(lead_says_no.ok, "{:?}", lead_says_no.error);
+        assert_eq!(keys("other-2", "return\n"), "return\n", "a lead's no");
+        for handle in ["other", "other-2", "stuck"] {
+            let _ = eng.handle(RpcEnvelope { id: 6, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: handle.into(), tree_subtree: false } });
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// While a run's hooks are alive, the screen's Auto Approve says yes only to a box its
+    /// hook asked and Auto Approve allowed. A call whose input was cut, which no box can be
+    /// told to show, and a plan, are declined by the hook, and stand for a person on the
+    /// screen too. (2026-12-08: either box was free to be pressed by the screen's road.)
+    #[test]
+    fn what_the_hook_declined_the_screen_never_presses() {
+        let (eng, dir) = test_engine();
+        let policy = olo_armada_proto::AgentPolicy { auto_approve: true, ..Default::default() };
+        // (Each draws its box once its hook has reported, then keeps what is typed at it.)
+        let script = r#"while [ ! -f "$PWD/$OLO_ARMADA_AGENT.go" ]; do sleep 0.1; done
+cat "$PWD/$OLO_ARMADA_AGENT.screen"
+exec cat > "$PWD/$OLO_ARMADA_AGENT.keys""#;
+        let work = with_fake_claude(&eng, &dir, script, policy.clone(), Vec::new());
+        let mut b2 = AgentManifest::minimal("site", "b-2", CliKind::Claude, work.to_string_lossy());
+        b2.parent_handle = Some("lead".into());
+        b2.policy = olo_armada_proto::AgentPolicy { allow_token_pool: false, ..policy };
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: b2, start_now: false } }).ok);
+        std::fs::write(
+            work.join("b-1.screen"),
+            "✶ Running…\n\n Bash command\n\n   make deploy-everything\n   Deploy it all\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for make commands in /home/a/src/olo\n   3. No\n\n Esc to cancel · Tab to amend\n",
+        )
+        .unwrap();
+        std::fs::write(work.join("b-2.screen"), " Here is Claude's plan:\n\n Deploy everything.\n\n Would you like to proceed?\n\n ❯ 1. Yes, and auto-accept edits\n   2. Yes, and manually approve edits\n   3. No, keep planning\n").unwrap();
+        for handle in ["b-1", "b-2"] {
+            let started = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentStart { tree_id: "site".into(), handle: handle.into() } });
+            assert!(started.ok, "{:?}", started.error);
+        }
+        assert_eq!(hook(&eng, serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "_cut": true } })), None);
+        let plan = eng.handle(RpcEnvelope {
+            id: 3,
+            caller: agent_caller(&eng, "site", "b-2"),
+            request: Request::AgentHook { harness: CliKind::Claude, report: serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "ExitPlanMode", "tool_input": { "plan": "Deploy everything." } }) },
+        });
+        assert!(matches!(plan.data, Some(ResponseData::HookAnswer { stdout: None })), "{plan:?}");
+        for handle in ["b-1", "b-2"] {
+            std::fs::write(work.join(format!("{handle}.go")), "").unwrap();
+        }
+        // (Past the hook's grace and the screen's Auto Approve's wait, several looks over.)
+        let until = Instant::now() + Duration::from_secs(20);
+        let standing = |handle: &str| eng.db.get_agent("site", handle).unwrap().state.needs_attention();
+        while Instant::now() < until && !(standing("b-1") && standing("b-2")) {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        std::thread::sleep(Duration::from_secs(5));
+        for handle in ["b-1", "b-2"] {
+            assert_eq!(std::fs::read_to_string(work.join(format!("{handle}.keys"))).unwrap_or_default(), "", "{handle}'s box was pressed");
+            assert!(standing(handle), "{handle}: {:?}", eng.db.get_agent("site", handle).unwrap().state);
+            let _ = eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: handle.into(), tree_subtree: false } });
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Auto Approve's allowances gathered in a window that has ended, not told yet, are
+    /// told before the next allowance starts a window of its own: never replaced unsaid.
+    #[test]
+    fn an_ended_windows_allowances_are_told_before_the_next_begins() {
+        let (eng, dir) = test_engine();
+        with_fake_claude(&eng, &dir, "exec cat", olo_armada_proto::AgentPolicy { auto_approve: true, ..Default::default() }, Vec::new());
+        let asked = |command: &str| serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": command } });
+        assert!(hook(&eng, asked("cargo build")).is_some());
+        assert!(hook(&eng, asked("cargo test")).is_some());
+        // (Its window ends with nothing to tell it yet: no agent runs, so the watch sleeps.)
+        let key = ("site".to_owned(), "b-1".to_owned());
+        {
+            let mut windows = eng.auto_allowed.lock().unwrap();
+            let window = windows.get_mut(&key).unwrap();
+            window.since = window.since.checked_sub(hooks::ALLOWED_WINDOW + Duration::from_secs(1)).unwrap();
+        }
+        assert!(hook(&eng, asked("cargo doc")).is_some());
+        let told: Vec<String> = events_of(&eng, EventKind::ApprovalResolved).into_iter().map(|e| e.summary).collect();
+        assert_eq!(told.len(), 3, "{told:?}");
+        assert!(told[1].contains("auto-approved 1 more") && told[1].contains("cargo test"), "{told:?}");
+        assert!(told[2].contains("once: Bash: cargo doc"), "{told:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A watch asked from past a tree's last event answers that event's number as its
+    /// cursor, and a watch from it sees the next event: never its own number back, which
+    /// left its asker waiting past everything that followed.
+    #[test]
+    fn a_watch_from_past_the_end_answers_the_trees_last_event() {
+        let (eng, dir) = test_engine();
+        with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        let watch = |since: u64| match eng.handle(RpcEnvelope {
+            id: 1,
+            caller: CallerContext::operator(),
+            request: Request::Watch { tree_id: "site".into(), since: Some(since), role_cursor: None, kinds: Vec::new(), timeout_secs: 0, limit: 100, ack_seq: None, auto_ack: false },
+        })
+        .data
+        {
+            Some(ResponseData::Events { cursor, events, .. }) => (cursor, events),
+            other => panic!("not events: {other:?}"),
+        };
+        let say = |what: &str| eng.emit("site", None, Some("b-1"), EventKind::DaemonNotice, what.into(), serde_json::Value::Null, None).unwrap();
+        say("one");
+        let last = eng.db.latest_seq("site").unwrap();
+        let (cursor, events) = watch(999_999_999);
+        assert_eq!((cursor, events.len()), (last, 0));
+        say("two");
+        let (_, events) = watch(cursor);
+        assert_eq!(events.iter().map(|e| e.summary.as_str()).collect::<Vec<_>>(), ["two"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A turn's end is told once, with its last words from its transcript, though the
+    /// screen shows its prompt before Claude Code has written them there: never first with
+    /// the screen's lines. (2026-12-08, live: "olo-live-ok" was told as the screen's banner
+    /// and footer, its transcript's entry a tenth of a second behind.)
+    #[test]
+    fn a_turns_end_is_told_once_with_its_last_words_from_its_transcript() {
+        let (eng, dir) = test_engine();
+        let script = r#"idle() { printf '\033[2J\033[H● the screen'"'"'s idea of it\r\n\r\n────────────────────────────────────────\r\n❯ \r\n────────────────────────────────────────\r\n  ? for shortcuts\r\n'; }
+work() { printf '\033[2J\033[H✶ Thinking… (2s · esc to interrupt)\r\n'; }
+for step in go idle go2 idle2 again; do
+  while [ ! -f "$PWD/$step" ]; do sleep 0.1; done
+  case $step in go*|again) work;; *) idle;; esac
+done
+exec cat"#;
+        let work = with_fake_claude(&eng, &dir, script, Default::default(), Vec::new());
+        let started = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() } });
+        assert!(started.ok, "{:?}", started.error);
+        let id = eng.db.get_agent("site", "b-1").unwrap().lineage.conversation_id.expect("named as it started");
+        let transcript = dir.join("home/.claude/projects/-site").join(format!("{id}.jsonl"));
+        assert_eq!(hook(&eng, serde_json::json!({ "hook_event_name": "SessionStart", "session_id": id, "transcript_path": transcript })), None);
+        let state = || eng.db.get_agent("site", "b-1").unwrap().state;
+        let until = |what: &str, test: &dyn Fn(&AgentState) -> bool| {
+            let end = Instant::now() + Duration::from_secs(15);
+            while !test(&state()) {
+                assert!(Instant::now() < end, "{what}: {:?}", state());
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        };
+        std::fs::write(work.join("go"), "").unwrap();
+        until("working", &|s| matches!(s, AgentState::Working));
+        std::fs::write(work.join("idle"), "").unwrap();
+        until("idle", &|s| matches!(s, AgentState::Idle));
+        std::thread::sleep(Duration::from_millis(1200));
+        assert!(events_of(&eng, EventKind::AgentIdle).is_empty(), "told before its words were there");
+        std::fs::create_dir_all(transcript.parent().unwrap()).unwrap();
+        let entry = serde_json::json!({ "type": "assistant", "message": { "role": "assistant", "stop_reason": "end_turn", "content": [{ "type": "text", "text": "The words, whole." }] } });
+        std::fs::write(&transcript, format!("{entry}\n")).unwrap();
+        std::thread::sleep(Duration::from_secs(5));
+        let told: Vec<Option<String>> = events_of(&eng, EventKind::AgentIdle).into_iter().map(|e| e.last_message).collect();
+        assert_eq!(told, [Some("The words, whole.".to_owned())]);
+        // (A second turn, whose end is held for its words while its record becomes "working"
+        // (the pool's resume of an agent saves it, and types into it): told as what it is.)
+        let partial = serde_json::json!({ "type": "assistant", "message": { "role": "assistant", "stop_reason": "tool_use", "content": [{ "type": "text", "text": "Still at it." }] } });
+        std::fs::write(&transcript, format!("{entry}\n{partial}\n")).unwrap();
+        std::fs::write(work.join("go2"), "").unwrap();
+        until("working again", &|s| matches!(s, AgentState::Working));
+        std::fs::write(work.join("idle2"), "").unwrap();
+        until("idle again", &|s| matches!(s, AgentState::Idle));
+        let mut resumed = eng.db.get_agent("site", "b-1").unwrap();
+        resumed.state = AgentState::Working;
+        eng.db.save_agent(&mut resumed).unwrap();
+        std::fs::write(work.join("again"), "").unwrap();
+        std::thread::sleep(Duration::from_secs(5));
+        let said: Vec<String> = events_of(&eng, EventKind::AgentIdle).into_iter().map(|e| e.summary).collect();
+        assert!(said.len() > 1 && said.iter().all(|s| s == "b-1 -> idle"), "{said:?}");
+        let _ = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false } });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A terminal that has just started is never told "idle" before its prompt: not while
+    /// its record isn't yet of this run (a start runs the program, then saves "starting"; a
+    /// look between read the new agent's "stopped"), nor while nothing is drawn.
+    #[test]
+    fn a_start_is_never_told_idle_before_its_prompt() {
+        let (eng, dir) = test_engine();
+        with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        let started = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() } });
+        assert!(started.ok, "{:?}", started.error);
+        let set = |state: AgentState| {
+            let mut ag = eng.db.get_agent("site", "b-1").unwrap();
+            ag.state = state;
+            eng.db.save_agent(&mut ag).unwrap();
+        };
+        // (As a look between the program's start and its record's would read it.)
+        set(AgentState::Stopped);
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(eng.db.get_agent("site", "b-1").unwrap().state, AgentState::Stopped, "a record not of this run, left as it is");
+        set(AgentState::Starting);
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(eng.db.get_agent("site", "b-1").unwrap().state, AgentState::Starting, "nothing drawn yet");
+        assert!(events_of(&eng, EventKind::AgentIdle).is_empty());
+        let _ = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false } });
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

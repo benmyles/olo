@@ -6365,3 +6365,120 @@ above is of the days before). What met:
   user, PID and IPC namespaces, their own `/proc`, Landlock on Landlock
   (`sandbox-init` starts nothing where it can't), the supervisor's
   descriptor.
+- **Claude Code's hooks and first start, as read from 2.1.339 (2026-12-07).**
+  The program is one minified binary
+  (`~/.local/share/claude/versions/VERSION`): read it with `grep -b -o
+  -a -F TEXT` for an offset, then `dd bs=1 skip=… count=…`; one fixed
+  string over its 200 MB takes about a minute, a regular expression
+  longer. Its own words there: a `PermissionRequest` hook runs "When a
+  permission dialog is displayed", with `tool_name`, `tool_input` and
+  `permission_suggestions` (no `tool_use_id`), and answers by
+  `hookSpecificOutput.decision.behavior`; on exit 0 a hook's output is
+  not shown; `--settings <file-or-json>` is one "file or JSON string",
+  and what two of them do is not said, so Armada never passes two. Its
+  first start in a new folder asks to trust it with two unnumbered
+  choices, the mark on "No, exit" (screens in
+  `crates/agent-screen/tests/fixtures/`). On this host an empty
+  `/var/tmp/.git`, not this account's, makes Claude Code call all of
+  `/var/tmp` one repository: every folder under it is asked "Yes, I
+  trust this folder and its repository", a yes for the whole of a
+  world-writable folder. Armada never says yes to that; start agents
+  in a folder of your own (under your home) to have it trusted.
+- **`oa watch` gives a hundred events at most, and doesn't say it stopped
+  (2026-12-08).** A tree whose events ran past that showed #100 as its
+  last, and a watch for whether something had stopped happening said it
+  had: the next hundred were there. Read on with `--since SEQ` (the last
+  seq shown) until a page comes back short. "From now" is `--since` any
+  number past the end: the cursor it answers is the tree's last event
+  (before 2026-12-08 it answered the number given, and a watch from it
+  never saw anything again).
+- **Claude Code's folder-trust dialog has other words at other sizes
+  (2.1.339, 2026-12-08).** Where it fits, a folder beneath a repository
+  says "This folder is part of the repository at: ROOT. Saying yes
+  trusts…", a long root drawn quoted ("│ /home/…"). In a terminal too
+  short for all of it (the Armada app's, a banner over it) it draws a
+  compact form with no blank rows: "Trust the whole repository:", the
+  root on the row under it, no "Saying yes" sentence. The width alone
+  doesn't do it: 101 × 30 drew the long form, 101 columns under the
+  app's banner the compact one. The yes reads "Yes, I trust this folder
+  and its repository" in every form. A long folder wraps onto the rows
+  under it, cut mid-name. Opening the app on an agent resizes its
+  terminal, so the daemon meets the dialog drawn again in another form:
+  a reader keyed on one form's words fails open. Take a fixture at each
+  size you change the reader for (`oa read TREE H --lines 40 --raw` on a
+  scratch daemon, `pty_resize` to the size).
+- **A message typed into a harness before its prompt is a key to
+  whatever its screen shows (Claude Code 2.1.339, the lead's live run,
+  2026-12-08).** `oa agent add … --start` then `oa send` at once: sent
+  0.39 s after the start, the folder's trust dialog just drawn, the
+  message's Return chose "No, exit" and Claude Code exited 1 ("Claude
+  Code didn't start because this folder isn't trusted"); sent 0.21 s
+  after, before the dialog, the words sat unsent in its field once the
+  folder was trusted. Both were told `delivered`. The daemon now keeps
+  a message until the prompt is seen (HACKING, "Nothing is typed before
+  its prompt"); anything else that types into a starting harness has
+  to wait for `at_prompt` the same way.
+- **Claude Code's Full Permissions warning writes the account's files
+  whichever way it is answered yes (2.1.339, 2026-12-08).** Started
+  with `--dangerously-skip-permissions` (an Armada agent with Full
+  Permissions) under `--setting-sources project,local`, it shows its
+  "Bypass Permissions mode" warning at every start, "No, exit" marked.
+  "Yes, I accept" writes `skipDangerousModePermissionPrompt: true` into
+  the account's `~/.claude/settings.json`. That key in the folder's own
+  `.claude/settings.local.json` skips the warning, but Claude Code then
+  adds `**/.claude/settings.local.json` to the account's
+  `~/.config/git/ignore`, making `~/.config/git` if it isn't there. A
+  test that must leave the account's HOME as found answers "No, exit"
+  (writes nothing) and doesn't test a Full Permissions agent at work
+  there (`tools/dev/armada-live`'s `full-permissions`).
+- **Claude Code drawing a dialog in a terminal shorter than it leaves
+  broken frames (2.1.339, 2026-12-08).** Its folder trust and its Full
+  Permissions warning are 14 to 20 rows. In fewer, each redraw scrolls
+  the dialog's head into scrollback (copies of "Quick safety check…"
+  pile up there), and some frames lack a row of it: a repository's
+  trust showed "❯ No, exit" and its foot with "Yes, I trust this folder
+  and its repository" missing between. The rows are the viewer's
+  (Armada's app sets them from its pane, and a banner over the
+  terminal takes some), so a state read off one frame that changes the
+  banner changes the rows, and Claude Code draws again: a loop.
+  Anything that reads these dialogs off a screen reads them by their
+  foot too, and keeps one that stood while any of it stands (HACKING,
+  "A person's dialog is read however little of it stands"). Sample the
+  bottom rows (`oa read TREE H --lines 10`, twenty times a second) to
+  see the frames alternate.
+- **Whose write it was, under this account's HOME (2026-12-08).** Every
+  Claude Code session of the account (yours, the lead's, the host's
+  agents') writes under `~/.claude` and `~/.claude.json` all the time,
+  so "what changed under HOME while my test ran" by mtime says nothing
+  about the test. Run what you test under `strace -f --seccomp-bpf -qq
+  -s 4096 -y -e trace=<the file calls> -o FILE` (strace 7.3 here,
+  `ptrace_scope` 0): `-y` prints `AT_FDCWD</its folder>` and the path
+  an `openat` opened, so each write is placed and is its own process's
+  (`tools/dev/armada-live`'s `traced_writes`). A sandbox's own seccomp
+  filter still wins over strace's (the stricter action), so what runs
+  traced runs as it would. Three limits, all met: strace can't read a
+  non-dumpable process's memory or fds (`olo-armadad`, a sandbox's
+  supervisor), so their paths print as bare addresses (give what you
+  test a read-only HOME, `bwrap --dev-bind / / --ro-bind ~ ~`, and look
+  for `EROFS`); `--seccomp-bpf` without `-p` means `PTRACE_O_EXITKILL`,
+  so strace's end kills everything it traces; and strace 7.3 (the
+  latest release, Fedora's) dies of a race when a tracee in a
+  signal-delivery stop is killed: `PTRACE_GETSIGINFO` fails with ESRCH,
+  7.3 takes that for a group stop, and its `PTRACE_LISTEN` on the
+  tracee, by then in its exit stop, fails with EIO ("ptrace(PTRACE_LISTEN,
+  pid:N,sig:0): Input/output error"). An Armada agent's stop (SIGTERM to
+  its group, the terminal's SIGHUP, then SIGKILL) meets it about one stop
+  in twenty: plain-terminal agents started and stopped under the live
+  suite's strace show it in under a minute. Fixed upstream after 7.3
+  (strace 3a4f0c7c3969, 2026-11-10, "handle ESRCH from
+  PTRACE_GETSIGINFO during termination"), not released yet. A write
+  under `~/.claude` by a traced harness may be a touch of its own state
+  that something else made: Claude Code 2.1.339 sets the times of each
+  `~/.claude/plugins/store/*.json` it reads as it starts (`utimensat`),
+  and the live suite's HOME check took one made by another session for
+  the run's (`tools/dev/armada-live`'s `OWN_STATE` has them now).
+- **A screen read mid-redraw has nothing on it (2026-12-08).** A
+  program that redraws by clearing the screen and printing again (a
+  test fake; Ink between frames) can be read between the two: a loop
+  that sends a key and waits to see what it did treats a read with no
+  dialog in it as "not seen yet", never as "the dialog has gone".

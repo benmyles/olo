@@ -18,6 +18,15 @@ pub struct ApprovalChoice {
     pub is_reject: bool,
 }
 
+/// The `tool` of an [`ApprovalBox`] that asks to trust a folder (a harness's first start
+/// in it), rather than leave for a tool call.
+pub const FOLDER_TRUST_TOOL: &str = "folder_trust";
+
+/// The `dialog` of a [`QuestionBox`] that is a harness's warning before it runs with no
+/// permission checks (Claude Code's "Bypass Permissions mode", an agent with Full
+/// Permissions): a person's to answer, in the agent's terminal, never an agent's.
+pub const FULL_PERMISSIONS_DIALOG: &str = "full_permissions_warning";
+
 /// Structured approval dialog extracted by `olo-armadad` (never an empty generic question).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApprovalBox {
@@ -32,6 +41,23 @@ pub struct ApprovalBox {
     pub raised_at: i64,
     #[serde(default)]
     pub reraise_count: u32,
+    /// Which box this is, as the screen shows it: the same while it stands (a spinner, a
+    /// countdown or the mark moving under it change nothing), another for the next box,
+    /// even one asking the same again after an answer. Empty for a box from before
+    /// 2026-12-07.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub screen_key: String,
+    /// Where its words come from: `"hook"` (the harness's own, the call exactly as it is
+    /// to run) or `"screen"` (read off the box; `hook_silent` where the harness's hooks
+    /// are alive for this run and said nothing of it).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub words_from: String,
+    /// Whether the box shows its call whole, in its reader's own word: not cut with an
+    /// ellipsis, no lines folded or hidden ("⋯ 28 lines hidden"), not hanging on an
+    /// operator. Nothing is allowed by what is read of a box that isn't. A box from a
+    /// daemon before 2026-12-08 has no word: false, not whole, the safe way round.
+    #[serde(default)]
+    pub shown_whole: bool,
 }
 
 /// Structured non-approval question (either blocking or Codex mid-turn queued).
@@ -45,6 +71,10 @@ pub struct QuestionBox {
     #[serde(default)]
     pub queued: bool,
     pub raised_at: i64,
+    /// What the question is, where it is a harness's own dialog that is a person's to
+    /// answer ([`FULL_PERMISSIONS_DIALOG`]); none for what an agent asks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dialog: Option<String>,
 }
 
 /// First-class typed agent state persisted in `olo-armadad`.

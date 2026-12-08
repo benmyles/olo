@@ -9444,7 +9444,7 @@ mod box_tests {
         assert_eq!(norm_dir("///"), Some("/".to_owned()));
         assert_eq!(norm_dir("/var/tmp/"), Some("/var/tmp".to_owned()));
         let root_trust =
-            olo_agent_screen::FolderTrustPrompt { folder: Some("/".into()), is_add_dir: false, selected_index: 1, trust_index: 1, selected_trust: true, marked: true, question: "Trust /?".into() };
+            olo_agent_screen::FolderTrustPrompt { folder: Some("/".into()), is_add_dir: false, selected_index: 1, trust_index: 1, selected_trust: true, whole: true, marked: true, question: "Trust /?".into(), choices: Vec::new(), repository: None, repository_said: None };
         assert!(TrustAtStart::owns_parts(Some("/"), &[], &root_trust));
         let root_add = olo_agent_screen::FolderTrustPrompt { is_add_dir: true, ..root_trust.clone() };
         assert!(TrustAtStart::owns_parts(Some("/var/tmp"), &["/".into()], &root_add));

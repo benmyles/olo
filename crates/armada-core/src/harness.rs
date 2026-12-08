@@ -717,36 +717,90 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
             AgentState::QueuedQuestion(prev) => prev.question_id.clone(),
             _ => new_id(),
         };
-        return (AgentState::QueuedQuestion(QuestionBox { question_id: qid, prompt, options: extract_numbered_options(screen_text), queued: true, raised_at: now_ms() }), compacted);
+        return (AgentState::QueuedQuestion(QuestionBox { question_id: qid, prompt, options: extract_numbered_options(screen_text), queued: true, raised_at: now_ms(), dialog: None }), compacted);
     }
 
-    // 7. Structured approval boxes across Claude, Codex, and Antigravity.
-    if let Some(mut approval) = extract_approval_box(screen_text) {
-        // Keep the existing approval_id stable across redraws / ticking spinners!
-        if let AgentState::WaitingApproval(prev) = prev_state {
-            let same_cmd = prev.tool == approval.tool && prev.command.is_some() && prev.command == approval.command;
-            let same_shape = prev.tool == approval.tool
-                && prev.command.is_none()
-                && approval.command.is_none()
-                && prev.choices.len() == approval.choices.len()
-                && prev.choices.first().map(|c| c.label.as_str()) == approval.choices.first().map(|c| c.label.as_str());
-            if same_cmd || same_shape {
-                approval.approval_id = prev.approval_id.clone();
-                approval.raised_at = prev.raised_at;
-                approval.reraise_count = prev.reraise_count;
+    // 6b. Claude Code's warning before it runs with no permission checks (an agent given
+    // Full Permissions): a person's to answer, as a folder's trust is (the lead, 2026-12-08:
+    // "the harness asks the person to accept responsibility, and its yes writes the
+    // account's settings"). A question in words of its own, `dialog` naming it, so that no
+    // agent's key or answer reaches it and nothing answers it by itself.
+    // (Standing, it is kept on a frame that shows it in part: see `stands_in_part`.)
+    let warning_stood = matches!(prev_state, AgentState::WaitingQuestion(prev) if prev.dialog.as_deref() == Some(olo_armada_proto::FULL_PERMISSIONS_DIALOG));
+    if screen_agent(cli) == Some(olo_agent_screen::Agent::Claude)
+        && (olo_agent_screen::parse_full_permissions_warning(screen_text).is_some() || (warning_stood && stands_in_part(&["No, exit", "Yes, I accept"], screen_text)))
+    {
+        let (question_id, raised_at) = match prev_state {
+            AgentState::WaitingQuestion(prev) if prev.dialog.as_deref() == Some(olo_armada_proto::FULL_PERMISSIONS_DIALOG) => (prev.question_id.clone(), prev.raised_at),
+            _ => (new_id(), now_ms()),
+        };
+        let prompt = "Claude Code asks a person to accept running with Full Permissions, asking no approval before any command. A person answers it in its terminal (\"No, exit\" or \"Yes, I accept\"); accepting is kept in the account's Claude Code settings. An agent may stop it (`oa stop`), never answer it.".to_owned();
+        return (
+            AgentState::WaitingQuestion(QuestionBox { question_id, prompt, options: Vec::new(), queued: false, raised_at, dialog: Some(olo_armada_proto::FULL_PERMISSIONS_DIALOG.into()) }),
+            compacted,
+        );
+    }
+
+    // 7. A box: a folder to trust, or leave asked for a tool call, read by the shared reader
+    // (Rex's and Terminal's: `olo-agent-screen`), in its own words and with its own choices.
+    // Never one made up: the reader before read a trust dialog as "Yes (once)" / "No", and
+    // Auto Approve's "1" was "No, exit" (2026-12-07); it took a screen quoting a dialog,
+    // a person's draft under it, for one. Pi's alone, which the shared reader doesn't
+    // know, is read by the old chrome, its choices only those it shows.
+    let read = match screen_agent(cli) {
+        Some(agent) => olo_agent_screen::parse_folder_trust(screen_text)
+            .map(|trust| trust_box(&trust, screen_text))
+            .or_else(|| olo_agent_screen::parse_approval(agent, screen_text).map(|asked| approval_box(&asked, screen_text))),
+        None => extract_approval_box(screen_text),
+    };
+    if let Some(mut approval) = read {
+        // (A folder to trust read again with its head cut just below its folder, the rest
+        // of it still shown: the same dialog, read less. The reading that named its folder
+        // stands, rather than a new box with none, 2026-12-08.)
+        if let AgentState::WaitingApproval(prev) = prev_state
+            && approval.tool.as_deref() == Some(TRUST_TOOL)
+            && prev.tool.as_deref() == Some(TRUST_TOOL)
+            && approval.command.is_none()
+            && prev.command.is_some()
+            && choices_shown(prev, screen_text).is_some()
+        {
+            return (AgentState::WaitingApproval(prev.clone()), compacted);
+        }
+        // (The same box keeps its id, when it was raised and how often, whatever redraws
+        // under it: a spinner, a countdown, the mark moved.)
+        if let AgentState::WaitingApproval(prev) = prev_state
+            && same_box(prev, &approval)
+        {
+            approval.approval_id = prev.approval_id.clone();
+            approval.raised_at = prev.raised_at;
+            approval.reraise_count = prev.reraise_count;
+            // (A folder's trust keeps the words it was raised with while it stands. Claude
+            // Code words it otherwise in a shorter terminal; the app's banner, as tall as
+            // its words, set the terminal's rows, and the dialog was drawn again in the
+            // other form, its words changed again: round and round, the banner's buttons
+            // moving under the pointer, 2026-12-08.)
+            if approval.tool.as_deref() == Some(TRUST_TOOL) {
+                approval.summary = prev.summary.clone();
             }
         }
         return (AgentState::WaitingApproval(approval), compacted);
     }
+    // (A folder to trust, read whole a moment ago, whose head has since gone above the
+    // rows the terminal shows (made shorter: the app's banner for it takes rows), its own
+    // choices still standing at the foot, one marked: the same box. Read as "a question",
+    // it went back and forth with the banner, a pair of events a second, 2026-12-08. Only
+    // a folder's trust, whose question is at its top: a tool's box asks just above its
+    // choices, and a later one is never taken for an earlier.)
+    if let AgentState::WaitingApproval(prev) = prev_state
+        && prev.tool.as_deref() == Some(TRUST_TOOL)
+        && (choices_shown(prev, screen_text).is_some() || stands_in_part(&prev.choices.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(), screen_text))
+    {
+        return (AgentState::WaitingApproval(prev.clone()), compacted);
+    }
 
     // 8. Delegate standard Working/Blocked/Idle detection to `olo-agent-screen`.
-    let mapped = match cli {
-        CliKind::Claude => Some(olo_agent_screen::Agent::Claude),
-        CliKind::Codex => Some(olo_agent_screen::Agent::Codex),
-        CliKind::Antigravity => Some(olo_agent_screen::Agent::Antigravity),
-        CliKind::Pi | CliKind::Command => None,
-    };
-    if let Some(agent_kind) = mapped {
+    let persons_dialog_stood = warning_stood || matches!(prev_state, AgentState::WaitingApproval(prev) if prev.tool.as_deref() == Some(TRUST_TOOL));
+    if let Some(agent_kind) = screen_agent(cli) {
         match olo_agent_screen::classify(agent_kind, screen_text) {
             olo_agent_screen::State::Working => (AgentState::Working, compacted),
             olo_agent_screen::State::Blocked => {
@@ -754,17 +808,23 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
                     AgentState::WaitingQuestion(prev) => prev.question_id.clone(),
                     _ => new_id(),
                 };
-                (
-                    AgentState::WaitingQuestion(QuestionBox {
-                        question_id: qid,
-                        prompt: tail_summary(screen_text, 8),
-                        options: extract_numbered_options(screen_text),
-                        queued: false,
-                        raised_at: now_ms(),
-                    }),
-                    compacted,
-                )
+                // (Its answers as it shows them; where it shows none that can be read, it
+                // says so, and where to answer: never answers made up for it.)
+                let options = extract_numbered_options(screen_text);
+                let prompt = if options.is_empty() { format!("{} is asking something with no answers to choose from: a person answers in its terminal; an agent reads its screen with `oa read TREE HANDLE` and answers with `oa answer`", agent_kind.name()) } else { tail_summary(screen_text, 8) };
+                (AgentState::WaitingQuestion(QuestionBox { question_id: qid, prompt, options, queued: false, raised_at: now_ms(), dialog: None }), compacted)
             }
+            // (A harness starting is at its prompt once its prompt is seen: nothing drawn
+            // yet, or a screen before its prompt, is still its start. A lead was told
+            // "idle" the moment Claude Code started, before its folder's trust was asked,
+            // 2026-12-08.)
+            olo_agent_screen::State::Idle if matches!(prev_state, AgentState::Starting) && !olo_agent_screen::at_prompt(agent_kind, screen_text) => (AgentState::Starting, compacted),
+            // (A person's dialog its record says stands is not dropped by a look that reads
+            // neither it, nor the prompt, nor work, nor another box: a blank frame or half
+            // of one, as it is drawn again. It stands as it was, its id kept: one blank look
+            // told "idle", and the dialog drawn again was raised again with a new id, in the
+            // lead's review of C, 2026-12-08.)
+            olo_agent_screen::State::Idle if persons_dialog_stood && !olo_agent_screen::at_prompt(agent_kind, screen_text) => (prev_state.clone(), compacted),
             olo_agent_screen::State::Idle => (AgentState::Idle, compacted),
         }
     } else if cli == CliKind::Pi {
@@ -826,9 +886,9 @@ fn extract_approval_box(screen_text: &str) -> Option<ApprovalBox> {
         let safe_once = !changes_mode && !is_reject && (ll.starts_with("yes") || ll.contains("allow once") || ll.contains("run") || ll.contains("continue"));
         choices.push(ApprovalChoice { index: idx + 1, label, changes_mode, safe_once, is_reject });
     }
+    // (No choices it shows: no box. Never "Yes (once)" / "No" made up for it.)
     if choices.is_empty() {
-        choices.push(ApprovalChoice { index: 1, label: "Yes (once)".into(), changes_mode: false, safe_once: true, is_reject: false });
-        choices.push(ApprovalChoice { index: 2, label: "No".into(), changes_mode: false, safe_once: false, is_reject: true });
+        return None;
     }
 
     let command = lines
@@ -844,7 +904,205 @@ fn extract_approval_box(screen_text: &str) -> Option<ApprovalBox> {
         None
     };
 
-    Some(ApprovalBox { approval_id: new_id(), tool, command, summary: tail_summary(&tail, 4), choices, raw_box: tail, raised_at: now_ms(), reraise_count: 0 })
+    Some(ApprovalBox {
+        approval_id: new_id(),
+        tool,
+        shown_whole: command_shows_whole(command.as_deref()),
+        command,
+        summary: tail_summary(&tail, 4),
+        choices,
+        raw_box: tail,
+        raised_at: now_ms(),
+        reraise_count: 0,
+        screen_key: String::new(),
+        words_from: "screen".into(),
+    })
+}
+
+/// Whether a command Pi's box shows is shown whole, by its own last line: not cut with an
+/// ellipsis, not hanging on an operator that needs more (`&&`, `|`, a line's `\\`). (The
+/// shared reader, which knows a box's folded and hidden lines, says it for the rest:
+/// [`olo_agent_screen::ApprovalPrompt::command_whole`].)
+fn command_shows_whole(command: Option<&str>) -> bool {
+    let Some(command) = command else { return true };
+    let last = command.lines().rev().map(str::trim_end).find(|l| !l.trim().is_empty()).unwrap_or_default();
+    !(last.ends_with('…') || last.ends_with("...") || last.ends_with("&&") || last.ends_with("||") || last.ends_with('|') || last.ends_with('\\'))
+}
+
+/// The shared reader's name for a harness's screens (`olo-agent-screen`, Rex's and
+/// Terminal's), where it knows them.
+pub fn screen_agent(cli: CliKind) -> Option<olo_agent_screen::Agent> {
+    match cli {
+        CliKind::Claude => Some(olo_agent_screen::Agent::Claude),
+        CliKind::Codex => Some(olo_agent_screen::Agent::Codex),
+        CliKind::Antigravity => Some(olo_agent_screen::Agent::Antigravity),
+        CliKind::Pi | CliKind::Command => None,
+    }
+}
+
+/// The bottom rows of `screen` kept with a box, for its events.
+fn box_rows(screen: &str) -> String {
+    let lines: Vec<&str> = screen.lines().collect();
+    lines[lines.len().saturating_sub(28)..].join("\n")
+}
+
+/// A box asking leave for a tool call, as the shared reader read it: its question, its
+/// tool and command as shown, and its choices, each by what it means. The number each is
+/// pressed by is the one it shows.
+pub fn approval_box(asked: &olo_agent_screen::ApprovalPrompt, screen: &str) -> ApprovalBox {
+    use olo_agent_screen::ChoiceKind as K;
+    let choices = asked
+        .choices
+        .iter()
+        .map(|c| ApprovalChoice {
+            index: c.number.map_or(c.index + 1, |n| n as usize),
+            label: c.label.clone(),
+            // (Anything kept past this one call, a no among them, and a choice the reader
+            // can't name: a person's to choose, with `--allow-mode-change`. Unknown is not
+            // "once".)
+            changes_mode: matches!(c.kind, K::AllowSession | K::DontAskAgain | K::SwitchMode | K::NoAlways | K::Other),
+            safe_once: c.kind == K::Once,
+            is_reject: matches!(c.kind, K::No | K::NoAlways),
+        })
+        .collect();
+    ApprovalBox {
+        approval_id: new_id(),
+        tool: asked.tool.clone(),
+        command: asked.command.clone(),
+        summary: crate::engine::hooks::one_line(&asked.question, 300),
+        choices,
+        raw_box: box_rows(screen),
+        raised_at: now_ms(),
+        reraise_count: 0,
+        screen_key: format!("{:016x}", asked.key),
+        words_from: "screen".into(),
+        shown_whole: asked.command_whole,
+    }
+}
+
+/// Where the mark rests among `box_`'s choices, where the foot of `screen` still shows
+/// them as choices: each, in order, on a line of its own (its number before it where it
+/// has one; a long one's first line), and exactly one marked. What stands above them isn't
+/// looked at. `None` where they aren't all there. The foot is that of what is drawn: a
+/// dialog at the top of a tall terminal (Claude Code's first screen) has blank rows under
+/// it, and its choices were "no longer on its screen" (2026-12-08).
+pub fn choices_shown(box_: &ApprovalBox, screen: &str) -> Option<usize> {
+    if box_.choices.is_empty() {
+        return None;
+    }
+    let mut lines: Vec<&str> = screen.lines().collect();
+    while lines.last().is_some_and(|l| l.trim().is_empty()) {
+        lines.pop();
+    }
+    let foot = &lines[lines.len().saturating_sub(box_.choices.len() * 3 + 8)..];
+    let mut from = 0;
+    let mut marked = Vec::new();
+    for (at, choice) in box_.choices.iter().enumerate() {
+        let number = format!("{}. ", choice.index);
+        let found = (from..foot.len()).find(|&n| {
+            let t = foot[n].trim();
+            let t = t.strip_prefix(['❯', '›', '>']).map_or(t, str::trim_start);
+            let t = t.strip_prefix(number.as_str()).unwrap_or(t).trim_end();
+            !t.is_empty() && (t == choice.label || (t.chars().count() >= 12 && choice.label.starts_with(t)))
+        })?;
+        // (Its choices together: a wrapped label's rest at most between two.)
+        if at > 0 && found > from + 2 {
+            return None;
+        }
+        if foot[found].trim_start().starts_with(['❯', '›', '>']) {
+            marked.push(at);
+        }
+        from = found + 1;
+    }
+    (marked.len() == 1).then(|| marked[0])
+}
+
+/// The tool of a box asking to trust a folder ([`trust_box`]).
+pub const TRUST_TOOL: &str = olo_armada_proto::FOLDER_TRUST_TOOL;
+
+/// A folder its harness asks to trust before it begins, as a box: its question ("Trust
+/// /var/tmp/new?"), the folder as its command, and the dialog's own choices. Its yes is
+/// kept by the harness for the folder (Claude Code remembers it), so a person's yes is one
+/// that changes what is kept; the daemon answers it itself for the agent's own folder
+/// (`ArmadaEngine`'s watch).
+pub fn trust_box(trust: &olo_agent_screen::FolderTrustPrompt, screen: &str) -> ApprovalBox {
+    use std::hash::{Hash, Hasher};
+    let choices = trust
+        .choices
+        .iter()
+        .enumerate()
+        .map(|(i, label)| {
+            let no = label.trim_start().to_ascii_lowercase().starts_with("no");
+            ApprovalChoice { index: i + 1, label: label.clone(), changes_mode: i == trust.trust_index, safe_once: false, is_reject: no }
+        })
+        .collect();
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    ("trust", &trust.folder, trust.is_add_dir, &trust.choices).hash(&mut h);
+    ApprovalBox {
+        approval_id: new_id(),
+        tool: Some(TRUST_TOOL.into()),
+        command: trust.folder.clone(),
+        // (What else its yes trusts, in its own words, where it names a repository: the
+        // person reads it before saying yes. Read in part, in a terminal too short for its
+        // head, it says so.)
+        summary: match &trust.repository_said {
+            _ if !trust.whole => format!("{} Its terminal is too short to show the whole question: read it there, taller, before answering.", trust.question),
+            Some(said) => format!("{} {said}", trust.question),
+            None => trust.question.clone(),
+        },
+        choices,
+        raw_box: box_rows(screen),
+        raised_at: now_ms(),
+        reraise_count: 0,
+        screen_key: format!("{:016x}", h.finish()),
+        words_from: "screen".into(),
+        // (A folder, no call: nothing of it hidden, unless its head is cut off.)
+        shown_whole: trust.whole,
+    }
+}
+
+/// Whether a person's dialog read a moment ago stands on `screen` still, shown in part: its
+/// foot that says Enter confirms is the last row with anything on it, and one of its own
+/// choices (`labels`) is in the rows just over that. Claude Code drawing a dialog again in
+/// a terminal shorter than it leaves frames with a row of it missing: a repository's trust
+/// with no "Yes, I trust this folder and its repository" between "❯ No, exit" and its foot
+/// was read as a nameless question, the app's banner for that changed the terminal's rows,
+/// Claude Code drew it again, and the two went round twice a second for minutes
+/// (2026-12-08, the builder's pictures). Only for one that stood: never a first reading.
+fn stands_in_part(labels: &[&str], screen: &str) -> bool {
+    let rows: Vec<&str> = screen.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let Some((foot, over)) = rows.split_last() else { return false };
+    if !foot.to_ascii_lowercase().starts_with("enter to confirm") {
+        return false;
+    }
+    over.iter().rev().take(4).any(|row| {
+        let t = row.strip_prefix(['❯', '›', '>']).map_or(*row, str::trim_start);
+        let t = t.split_once(". ").filter(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())).map_or(t, |(_, rest)| rest);
+        labels.contains(&t)
+    })
+}
+
+/// Whether `now` is the box `prev` was: by what the shared reader keys it by, where both
+/// have it; else (Pi's, or one from before 2026-12-07) by its tool, command and choices.
+fn same_box(prev: &ApprovalBox, now: &ApprovalBox) -> bool {
+    if !prev.screen_key.is_empty() || !now.screen_key.is_empty() {
+        return prev.screen_key == now.screen_key;
+    }
+    let labels = |b: &ApprovalBox| b.choices.iter().map(|c| c.label.clone()).collect::<Vec<_>>();
+    prev.tool == now.tool && prev.command == now.command && labels(prev) == labels(now)
+}
+
+/// Whether two states are one standing moment of the agent's, so nothing is raised again:
+/// the same box (its words may be redrawn under a spinner, and come whole from a hook), the
+/// same question, the same menu; else whether they are equal. (2026-12-07: one box was
+/// raised as `approval_needed` 59 times, about once a second, as its spinner turned.)
+pub fn same_standing(a: &AgentState, b: &AgentState) -> bool {
+    match (a, b) {
+        (AgentState::WaitingApproval(x), AgentState::WaitingApproval(y)) => x.approval_id == y.approval_id,
+        (AgentState::WaitingQuestion(x), AgentState::WaitingQuestion(y)) | (AgentState::QueuedQuestion(x), AgentState::QueuedQuestion(y)) => x.question_id == y.question_id,
+        (AgentState::SlowResponseMenu { options: x, .. }, AgentState::SlowResponseMenu { options: y, .. }) => x == y,
+        _ => a == b,
+    }
 }
 
 /// Evaluate deterministic per-agent allow rules against an [`ApprovalBox`].
@@ -999,7 +1257,8 @@ mod tests {
         assert!(matches!(st_slow, AgentState::SlowResponseMenu { .. }));
 
         // Structured approval box flags mode-changing choice and matches deterministic allow rule only on safe_once.
-        let (st_app, _) = classify_screen(CliKind::Claude, "Do you want to proceed?\n$ git status --short\n1. Yes\n2. Yes, and don't ask again for git commands\n3. No", &AgentState::Working);
+        // (A box shows its mark on one choice: without one, a screen only quotes a box.)
+        let (st_app, _) = classify_screen(CliKind::Claude, "Do you want to proceed?\n$ git status --short\n❯ 1. Yes\n  2. Yes, and don't ask again for git commands\n  3. No", &AgentState::Working);
         let AgentState::WaitingApproval(box_) = st_app else { panic!("expected WaitingApproval") };
         assert!(box_.choices[0].safe_once && !box_.choices[0].changes_mode);
         assert!(box_.choices[1].changes_mode && !box_.choices[1].safe_once);
@@ -1104,5 +1363,169 @@ mod tests {
         assert!(d2.is_final_turn, "end_turn message must be marked final");
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    /// Claude Code's first start, its folder to trust, as it really draws it: a box of its
+    /// own words, the two choices it shows in order, none a yes "once" that Auto Approve or
+    /// an allow rule would press; and where it trusts a repository too, the box says so in
+    /// its own words. (The reader before made up "Yes (once)" / "No", and pressed "1": "No,
+    /// exit".)
+    #[test]
+    fn a_folder_to_trust_is_a_box_of_its_own_words_that_nothing_presses_a_digit_on() {
+        let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/../agent-screen/tests/fixtures/");
+        let read = |name: &str| fs::read_to_string(format!("{fixtures}{name}")).unwrap();
+        let (state, _) = classify_screen(CliKind::Claude, &read("claude-2.1.339-first-start-no-repository-120x40.txt"), &AgentState::Starting);
+        let AgentState::WaitingApproval(asked) = state else { panic!("not a box: {state:?}") };
+        assert_eq!(asked.tool.as_deref(), Some(TRUST_TOOL));
+        assert_eq!(asked.choices.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(), ["No, exit", "Yes, I trust this folder"]);
+        assert!(asked.choices.iter().all(|c| !c.safe_once), "nothing presses a yes of its own on it");
+        assert!(asked.choices[0].is_reject && asked.choices[1].changes_mode);
+        assert_eq!(matches_allow_rule(&[AllowRule { tool: None, command_prefix: Some(String::new()), path_prefix: None, note: None }], &asked), None);
+
+        let (state, _) = classify_screen(CliKind::Claude, &read("claude-2.1.339-first-start-in-repository-80x24.txt"), &AgentState::Starting);
+        let AgentState::WaitingApproval(asked) = state else { panic!("not a box: {state:?}") };
+        assert!(asked.summary.contains("part of the repository at: /var/tmp") && asked.summary.contains("its settings can run commands"), "{}", asked.summary);
+    }
+
+    /// A folder's trust drawn again in its other form (compact, in a shorter terminal) is
+    /// the same box in the same words: the app's banner, as tall as its words, sets that
+    /// terminal's rows, and words that followed the form went round and round with it.
+    #[test]
+    fn a_folders_trust_keeps_its_words_while_it_stands() {
+        let compact = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../agent-screen/tests/fixtures/claude-2.1.339-first-start-repository-compact.txt")).unwrap();
+        let root = "/home/sam/projects/a-site-with-a-longer-name/outer";
+        let long = compact.replace(
+            &format!(" Trust the whole repository:\n {root}\n"),
+            &format!(" This folder is part of the repository at:\n {root}\n Saying yes trusts that whole repository, including anything added there later, and its settings can run commands.\n"),
+        );
+        assert_ne!(long, compact);
+        let (first, _) = classify_screen(CliKind::Claude, &long, &AgentState::Starting);
+        let AgentState::WaitingApproval(ref asked) = first else { panic!("not a box: {first:?}") };
+        let (again, _) = classify_screen(CliKind::Claude, &compact, &first);
+        let AgentState::WaitingApproval(again) = again else { panic!("not a box: {again:?}") };
+        assert_eq!((again.approval_id.as_str(), again.summary.as_str()), (asked.approval_id.as_str(), asked.summary.as_str()));
+    }
+
+    /// A folder's trust stands as one box while its choices do, when a shorter terminal
+    /// (the app's banner for it takes rows) shows only its foot; and a person's answer
+    /// finds the mark by its choices there. Read as "a question" without its head, it went
+    /// back and forth with the banner, two events a second. Gone from the screen, it is gone.
+    #[test]
+    fn a_folders_trust_stands_while_its_choices_do_when_its_head_goes_up() {
+        let whole = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../agent-screen/tests/fixtures/claude-2.1.339-first-start-in-repository-80x24.txt")).unwrap();
+        let (first, _) = classify_screen(CliKind::Claude, &whole, &AgentState::Starting);
+        let AgentState::WaitingApproval(ref asked) = first else { panic!("not a box: {first:?}") };
+        let lines: Vec<&str> = whole.lines().collect();
+        let foot = lines[lines.len() - 9..].join("\n");
+        let (cut, _) = classify_screen(CliKind::Claude, &foot, &first);
+        assert!(matches!(cut, AgentState::WaitingApproval(ref b) if b.approval_id == asked.approval_id), "{cut:?}");
+        assert_eq!(choices_shown(asked, &foot), Some(0), "the mark on \"No, exit\"");
+        // (Cut just below its folder, its repository still shown: still the box that named it.)
+        let below_folder = lines[5..].join("\n");
+        let (less, _) = classify_screen(CliKind::Claude, &below_folder, &first);
+        assert!(
+            matches!(less, AgentState::WaitingApproval(ref b) if b.approval_id == asked.approval_id && b.command.as_deref() == Some("/var/tmp/olo-armada-lead/never-seen-OXx1bS")),
+            "{less:?}"
+        );
+        assert_eq!(choices_shown(asked, &foot.replace("❯ No, exit", "  No, exit").replace("   Yes, I trust", " ❯ Yes, I trust")), Some(1));
+        // (Drawn again in a terminal shorter than it, a frame with its yes's row missing, as
+        // Claude Code left one under the app's banner: the same box still. As a nameless
+        // question it went round with the banner twice a second.)
+        let broken = foot.replace("   Yes, I trust this folder and its repository\n", "");
+        assert_ne!(broken, foot);
+        let (still, _) = classify_screen(CliKind::Claude, &broken, &first);
+        assert!(matches!(still, AgentState::WaitingApproval(ref b) if b.approval_id == asked.approval_id), "{still:?}");
+        // (A frame that reads neither its prompt nor work, blank as it is drawn again: still
+        // the same box. Gone, its field drawn as 2.1.339 draws it: gone.)
+        let (blank, _) = classify_screen(CliKind::Claude, "", &first);
+        assert!(matches!(blank, AgentState::WaitingApproval(ref b) if b.approval_id == asked.approval_id), "{blank:?}");
+        let (after, _) = classify_screen(CliKind::Claude, "✻ Thinking…\n\n────\n❯ \n────", &first);
+        assert!(!matches!(after, AgentState::WaitingApproval(_)), "{after:?}");
+    }
+
+    /// Claude Code's Full Permissions warning stands as one question, named as the
+    /// person's, while any of it is shown: whole, its head gone above a shorter terminal's
+    /// rows, or a frame of it missing a row. The app at 1.5x made it a nameless question
+    /// (2026-12-08), which no rule kept from an agent's keys.
+    #[test]
+    fn the_full_permissions_warning_stands_while_any_of_it_is_shown() {
+        let whole = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../agent-screen/tests/fixtures/claude-2.1.339-full-permissions-warning.txt")).unwrap();
+        let (first, _) = classify_screen(CliKind::Claude, &whole, &AgentState::Starting);
+        let AgentState::WaitingQuestion(ref asked) = first else { panic!("not a question: {first:?}") };
+        assert_eq!(asked.dialog.as_deref(), Some(olo_armada_proto::FULL_PERMISSIONS_DIALOG));
+        let lines: Vec<&str> = whole.lines().collect();
+        let foot = |rows: usize| lines[lines.len() - rows..].join("\n");
+        for screen in [foot(9), foot(5), foot(5).replace("    Yes, I accept\n", "")] {
+            let (now, _) = classify_screen(CliKind::Claude, &screen, &first);
+            assert!(matches!(now, AgentState::WaitingQuestion(ref q) if q.question_id == asked.question_id && q.dialog == asked.dialog), "{screen}\n{now:?}");
+        }
+        let (blank, _) = classify_screen(CliKind::Claude, "", &first);
+        assert!(matches!(blank, AgentState::WaitingQuestion(ref q) if q.question_id == asked.question_id), "{blank:?}");
+        let (after, _) = classify_screen(CliKind::Claude, "✻ Thinking…\n\n────\n❯ \n────", &first);
+        assert!(!matches!(after, AgentState::WaitingQuestion(_)), "{after:?}");
+    }
+
+    /// What the screen's road may say yes to, read from the box itself: a choice the reader
+    /// can't name is no "once" (a lead agent's `oa approve` presses it only with
+    /// `--allow-mode-change`, as a person's own press does), and a call the box shows only
+    /// in part is said to be, in the reader's own word, which travels with the box.
+    #[test]
+    fn a_box_says_what_its_reader_couldnt_name_and_what_it_shows_in_part() {
+        let screen = |command: &str, second: &str| {
+            format!("✶ Running…\n\n Bash command\n\n   {command}\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. {second}\n   3. No\n\n Esc to cancel · Tab to amend\n")
+        };
+        let (state, _) = classify_screen(CliKind::Claude, &screen("cargo test\n   Run the tests", "Open it in the editor first"), &AgentState::Working);
+        let AgentState::WaitingApproval(asked) = state else { panic!("not a box: {state:?}") };
+        let other = asked.choices.iter().find(|c| c.label.starts_with("Open")).expect("its own choice");
+        assert!(other.changes_mode && !other.safe_once && !other.is_reject, "{other:?}");
+        assert!(asked.shown_whole, "a call shown whole");
+        let (state, _) = classify_screen(CliKind::Claude, &screen("cargo test -p olo-armada-core -- --nocapture --test-threads 1 && cargo build -p olo-armada-core --rel…", "Yes, and don't ask again for cargo test commands in /home/a"), &AgentState::Working);
+        let AgentState::WaitingApproval(asked) = state else { panic!("not a box: {state:?}") };
+        assert!(!asked.shown_whole, "a call cut short on the screen");
+        let old: ApprovalBox = serde_json::from_value(serde_json::json!({ "approval_id": "a", "summary": "s", "choices": [], "raw_box": "", "raised_at": 0 })).unwrap();
+        assert!(!old.shown_whole, "an older daemon's box says nothing: not whole");
+    }
+
+    /// Screens that only show a box's words (a lead quoting a dialog in a message it has
+    /// queued, a command that greps for one) are no box, for an agent with no hooks as for
+    /// one with them: by the reader alone, from the moment the daemon runs it. (Both were
+    /// raised to the lead as approvals, tonight's seq 49 and 69, with "Yes (once)" / "No".)
+    #[test]
+    fn screens_that_only_quote_a_box_raise_none() {
+        for screen in [include_str!("../tests/fixtures/lead-quotes-a-trust-dialog-while-a-message-waits.txt"), include_str!("../tests/fixtures/lead-runs-a-command-that-names-a-dialogs-words.txt")] {
+            let (state, _) = classify_screen(CliKind::Claude, screen, &AgentState::Working);
+            assert!(!matches!(state, AgentState::WaitingApproval(_) | AgentState::WaitingQuestion(_)), "{state:?}\n{screen}");
+        }
+    }
+
+    /// A box that stands is one box, whatever is redrawn around it (its countdown, the
+    /// spinner above it, the mark moved): it keeps its id and is the same standing moment,
+    /// so it is raised once. The next box, even one asking the same command again after an
+    /// answer, is another. (One box was raised 59 times, about once a second.)
+    #[test]
+    fn a_standing_box_redrawn_is_one_box_and_the_next_is_another() {
+        let screen = |spinner: &str, left: &str, mark: usize, command: &str| {
+            let marks: Vec<&str> = (0..3).map(|i| if i == mark { "❯" } else { " " }).collect();
+            format!(
+                "{spinner} Running…\n\n Bash command\n\n   {command}\n   Run the core tests\n\n ⚠ Claude Code will automatically block this request in {left}, to avoid holding up an unattended session\n\n Do you want to proceed?\n {} 1. Yes\n {} 2. Yes, and don't ask again for cargo test commands in /home/a/src/olo\n {} 3. No\n\n Esc to cancel · Tab to amend\n",
+                marks[0], marks[1], marks[2]
+            )
+        };
+        let (first, _) = classify_screen(CliKind::Claude, &screen("✶", "1:50", 0, "cargo test -p olo-armada-core"), &AgentState::Working);
+        let AgentState::WaitingApproval(ref asked) = first else { panic!("not a box: {first:?}") };
+        // (Its description too, which the screen can't tell from a command's second line:
+        // the reader keeps every line, so that none of a command slips past an allow rule.)
+        assert_eq!(asked.command.as_deref(), Some("cargo test -p olo-armada-core\nRun the core tests"));
+        assert_eq!(asked.choices.iter().map(|c| (c.index, c.safe_once, c.changes_mode, c.is_reject)).collect::<Vec<_>>(), [(1, true, false, false), (2, false, true, false), (3, false, false, true)]);
+        let mut now = first.clone();
+        for (spinner, left, mark) in [("✻", "1:49", 0), ("✶", "1:12", 1), ("·", "0:03", 2)] {
+            let (next, _) = classify_screen(CliKind::Claude, &screen(spinner, left, mark, "cargo test -p olo-armada-core"), &now);
+            assert!(same_standing(&now, &next), "a redraw was taken for a new box");
+            now = next;
+        }
+        let (other, _) = classify_screen(CliKind::Claude, &screen("✶", "1:50", 0, "cargo clippy"), &now);
+        assert!(!same_standing(&now, &other), "another command is another box");
+        let (again, _) = classify_screen(CliKind::Claude, &screen("✶", "1:50", 0, "cargo test -p olo-armada-core"), &AgentState::Working);
+        assert!(!same_standing(&first, &again), "the same asked again after an answer is another box");
     }
 }

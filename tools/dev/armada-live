@@ -1,0 +1,1412 @@
+#!/usr/bin/python3
+"""Olo Agent Armada, tested for real: the real Claude Code (Codex and Antigravity come
+with their bundles), as agents of a daemon built from the tree. Ben, 2026-12-08: "make
+sure that all the work gets tested for real, including all the stuff that integrates with
+the harnesses: they should be tested live with claude/codex/agy".
+
+  tools/dev/armada-live list                         its cases, by harness
+  tools/dev/armada-live run [--harness H] [CASE...]  run them; each keeps what it saw in
+                                                     /var/tmp/olo-armada-live/RUN/CASE/
+  tools/dev/armada-live end RUN                      end what a run left (its agents, its
+                                                     daemon, its folders)
+  tools/dev/armada-live oa RUN ARGS...               the run's own `oa`, in its environment
+                                                     (a kept run looked at, an agent added)
+  tools/dev/armada-live env RUN                      its environment, for a client of its
+                                                     own (the app in a test desktop)
+
+  run's options: --bin DIR   olo-armadad and oa already built there (no build)
+                 --no-slot   build without the host's `build` slot
+                 --keep      leave its daemon and folders running, for a look (end it after)
+
+What it holds to:
+- Its own daemon, built from the tree (a dev build, in the host's `build` slot), with its
+  state, socket and runtime folder in the run's folder: never this host's daemon, its
+  socket, its state or its Token Pool.
+- The real programs as installed, signed in as the account is, in place: the account's
+  own HOME. Nothing of their sign-ins is copied anywhere, ever (a copy that refreshes its
+  token signs the account's live sessions out).
+- Off the Token Pool. The daemon finds none (a state folder of the run's own), and the
+  pool's variables are out of its environment. Claude Code is started with
+  `--setting-sources project,local`: its user settings, where the pool's switch puts its
+  proxy, are not read. While each case runs, no process of the run's may speak to the
+  pool's ports: one that does fails it.
+- Cheap: the smallest model, prompts of a line, a deadline on every wait; it says what
+  each case cost, from the harness's own record.
+- A harness that isn't signed in (a sign-in screen, its sign-in expired) could not run,
+  and the last line says so: never worked round, and never a pass.
+- The account's HOME left as it was found, but for what a harness writes of a session it
+  ran. Its daemon runs under `strace -f` (file calls only), so every write under HOME is
+  known by who made it: the account's other sessions write there all the time. First the
+  daemon alone is started, asked a little and ended: a single write of its under HOME
+  (`.claude`, `.claude.json`, `.codex`, `.gemini`, `.agents`, `.config`, `.local`, …) is
+  a FOUND, and the run stops before any harness starts. After the cases, each write of the
+  run's under HOME is judged: a harness's record of a session it ran (its conversation,
+  in the folder it keeps for the case's folder; what it keeps by the session's id) passes;
+  the harness's own state it writes at every start (`~/.claude.json`, its sign-in
+  refreshed in place) passes and is named in the last lines; anything else fails the run.
+- It ends what it started, by the PIDs and folders it made.
+
+Folders: each case's are in ~/.cache/olo-armada-live/RUN/CASE/work, where no other
+account can make a `.git` above them: in no repository (checked as Claude Code sees one,
+a `.git` of any kind in a folder above), a repository of its own, or a folder beneath a
+repository the run makes above it (CASE/outer), whose trust is a person's. Never under
+/var/tmp: a process of another account (or root's) makes an empty /var/tmp/.git and
+takes it away again every few seconds (seen 2026-12-08, 01:54 to 01:59), and a Claude
+Code that starts in that moment asks to trust all of /var/tmp. Removed at the end.
+
+Its tracer: strace's --seccomp-bpf kills what it traces if strace ends (PTRACE_O_EXITKILL,
+its src/strace.c), and strace 7.3 ends of a race an agent's stop meets about one stop in
+twenty ("ptrace(PTRACE_LISTEN,…): Input/output error": a tracee killed in a signal stop;
+fixed upstream in 3a4f0c7c3969, not released). Until a strace with that fix is here, the
+run goes on in a new traced daemon (RUN/cases-N.trace), the case it cut off run once more
+there, and its last lines count each such end in strace's words (at most five; past them,
+what is left could not run). A verdict made before its tracer ended stands. Nothing of
+the run's outlives its tracer, so its HOME is judged whole, from every trace.
+
+A case is a function below with one assertion, about what the agent, a lead or a person
+would see. Each bundle that touches a harness adds its own (docs/HACKING.md, "Tested for
+real").
+"""
+
+import argparse
+import json
+import os
+import pathlib
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+REPO = pathlib.Path(__file__).resolve().parents[2]
+ROOT = pathlib.Path("/var/tmp/olo-armada-live")
+HOME = pathlib.Path.home()
+SCRATCH = HOME / ".cache/olo-armada-live"
+TREE = "live"
+PERSON = "olo-live"
+POOL_PORTS = (17891, 17892)
+POOL_VARS = {
+    "HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "all_proxy", "no_proxy",
+    "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "AGY_CA_CERT", "ANTHROPIC_BASE_URL", "OPENAI_BASE_URL", "GOOGLE_GEMINI_BASE_URL",
+}
+# Each harness: its smallest model, and the flags that keep it off the pool.
+HARNESSES = {
+    # (No MCP server either: the account's connectors, its Slack and calendar among them,
+    # were started for every case's agent. And its permissions asked as Claude Code asks
+    # them: the account's own default is auto mode, where a command asks nothing.)
+    "claude": {"model": "haiku", "flags": ["--setting-sources", "project,local", "--strict-mcp-config", "--permission-mode", "default"]},
+}
+START = 90  # seconds a program has to reach its prompt
+TURN = 120  # seconds a turn of the smallest model has
+# What a harness writes for itself in the account's HOME, looked at when a run ends.
+HOME_LOOKED_AT = [".claude", ".claude.json", ".codex", ".gemini", ".agents", ".config", ".local"]
+# The calls of the run's processes that change a file, traced (with what a cwd follows).
+TRACED = "open,openat,openat2,creat,rename,renameat,renameat2,link,linkat,symlink,symlinkat,unlink,unlinkat,mkdir,mkdirat,rmdir,truncate,chmod,fchmodat,utimensat"
+# A harness's records of a session it ran, in the account's HOME (beside the folder kept
+# for each case's folder, and what is named by the session's id): (harness, pattern).
+SESSION_RECORDS = {
+    "claude": [r"\.claude/(todos|session-env|file-history|debug|tasks)/.*{sid}.*", r"\.claude/shell-snapshots/[^/]+"],
+}
+# What a harness writes of its own at every start, whatever the session: passes, and named.
+# (`history.jsonl` is the account's one prompt history: a case's prompts are in its
+# sessions' up-arrow. `sessions/PID.json` is its list of live sessions by PID, which every
+# agent in Armada's sandbox writes as PID 3, over the others': ARMADA-HOST-6's to mend.)
+OWN_STATE = {
+    "claude": [
+        r"\.claude\.json(\.(backup|lock|tmp)[^/]*)?",
+        r"\.claude/\.credentials\.json(\.(lock|tmp)[^/]*)?",
+        r"\.claude/statsig/[^/]+",
+        r"\.claude/history\.jsonl(\.lock)?",
+        r"\.claude/sessions(/[^/]+)?",
+        r"\.claude/backups/[^/]+",
+        r"\.claude/cache/.+",
+        r"\.claude/plugins/(known_marketplaces|plugin-directory-cache-v2)\.json(\.(lock|tmp)[^/]*)?",
+        # (Each plugin's own state, its times set by every start that reads it: 2.1.339
+        # touched `cc-plugin-diff_builtin-….json`, made by another session of the account's,
+        # its words unchanged, 2026-12-08.)
+        r"\.claude/plugins/store/[^/]+\.json(\.(lock|tmp)[^/]*)?",
+    ],
+}
+# The harness's own warning as a Full Permissions agent starts (Claude Code: "running in
+# Bypass Permissions mode", "No, exit" first).
+FULL_PERMISSIONS_WARNING = re.compile(r"bypass permissions mode", re.I)
+
+
+class WarningShown(Exception):
+    """A Full Permissions start's own warning, on its screen: `screen`, and the agent as
+    Armada said it was then (`agent`)."""
+
+    def __init__(self, screen, agent):
+        super().__init__("its Full Permissions warning")
+        self.screen, self.agent = screen, agent
+SIGN_IN = re.compile(r"Select login method|run /login|/login to sign in|Log in with your|Invalid API key|OAuth token (has )?expired|Missing API key|Sign in to continue", re.I)
+
+
+class Failed(Exception):
+    pass
+
+
+class CouldNotRun(Exception):
+    """A harness that couldn't be run for real here (not signed in): said, never a pass."""
+
+
+CASES = []
+
+
+def case(*harnesses):
+    """A live case, for these harnesses."""
+
+    def take(fn):
+        CASES.append((fn.__name__.replace("_", "-"), harnesses, fn, " ".join(fn.__doc__.split())))
+        return fn
+
+    return take
+
+
+# --- the run: its daemon, its agents, its folders ---------------------------------------
+
+
+class Run:
+    def __init__(self, name):
+        self.name = name
+        self.dir = ROOT / name
+        self.state = self.dir / "state"
+        self.sock = self.state / "armadad.sock"
+        self.bin = self.dir / "bin"
+        self.runtime = self.dir / "rt"
+        self.scratch = SCRATCH / name
+        self.seq = {}
+        self.pool_talk = []
+        # (Kept on disk too, for `end` to judge a kept run's HOME by.)
+        self.folders = [pathlib.Path(p) for p in self.read_list("folders.txt")]
+        self.sessions = set(self.read_list("sessions.txt"))
+
+    def read_list(self, name):
+        try:
+            return (self.dir / name).read_text().split("\n")[:-1]
+        except OSError:
+            return []
+
+    def remember(self, folder=None, sessions=()):
+        if folder is not None:
+            self.folders.append(folder)
+            with open(self.dir / "folders.txt", "a") as f:
+                f.write(f"{folder}\n")
+        new = set(sessions) - self.sessions
+        if new:
+            self.sessions |= new
+            with open(self.dir / "sessions.txt", "a") as f:
+                f.write("".join(f"{s}\n" for s in sorted(new)))
+
+    def env(self):
+        env = {k: v for k, v in os.environ.items() if k not in POOL_VARS and not k.startswith(("OLO_ARMADA_", "OLO_POOL"))}
+        env.update(
+            HOME=str(HOME),
+            OLO_ARMADA_STATE_DIR=str(self.state),
+            OLO_ARMADA_SOCK=str(self.sock),
+            XDG_STATE_HOME=str(self.dir / "xdg"),
+            XDG_RUNTIME_DIR=str(self.runtime),
+        )
+        return env
+
+    def build(self, bin_dir, slot):
+        self.bin.mkdir(parents=True, exist_ok=True)
+        if bin_dir is None:
+            cmd = ["nice", "-n", "10", "jato", "build", "-p", "olo-armadad"]
+            if slot and shutil.which("oa"):
+                cmd = ["oa", "slot", "exec", "build", "--"] + cmd
+            say(f"building olo-armadad and oa ({' '.join(cmd)})")
+            r = subprocess.run(cmd, cwd=REPO, env=dict(os.environ, CARGO_BUILD_JOBS="24"), stdout=open(self.dir / "build.log", "w"), stderr=subprocess.STDOUT, timeout=3600)
+            if r.returncode != 0:
+                raise SystemExit(f"armada-live: the build failed: {self.dir / 'build.log'}")
+            bin_dir = REPO / "target/debug"
+        for exe in ("olo-armadad", "oa"):
+            # (A copy of the run's own, so a build meanwhile changes nothing under it.)
+            subprocess.run(["cp", "--reflink=auto", str(pathlib.Path(bin_dir) / exe), str(self.bin / exe)], check=True)
+
+    def start_daemon(self, trace, home_read_only=False):
+        """Its daemon, started under `strace -f` writing `trace`: every file its processes
+        change, theirs. `home_read_only`: the account's HOME mounted read-only for it (bwrap),
+        so a write it tries there fails, and the trace says so even where it can't say the
+        path: the daemon makes itself non-dumpable as it starts, and strace can't read a
+        non-dumpable process's memory, nor its fds."""
+        for d in (self.state, self.dir / "xdg", self.runtime):
+            d.mkdir(parents=True, exist_ok=True)
+        self.runtime.chmod(0o700)
+        self.trace_log = self.dir / f"{trace.stem}.daemon.log"
+        if self.sock.exists():
+            # (A daemon its tracer took with it: nothing listens there now.)
+            self.sock.unlink()
+        log = open(self.trace_log, "w")
+        daemon = [str(self.bin / "olo-armadad"), "daemon"]
+        if home_read_only:
+            daemon = ["bwrap", "--dev-bind", "/", "/", "--ro-bind", str(HOME), str(HOME), "--die-with-parent", "--", *daemon]
+        cmd = ["strace", "-f", "--seccomp-bpf", "-qq", "-s", "4096", "-y", "-e", f"trace={TRACED}", "-e", "signal=none", "-o", str(trace), "--", *daemon]
+        tracer = subprocess.Popen(cmd, cwd=self.dir, env=self.env(), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        (self.dir / "tracer.pid").write_text(str(tracer.pid))
+        self.tracer = tracer
+        end = time.time() + 20
+        while not self.sock.exists():
+            if tracer.poll() is not None or time.time() > end:
+                raise SystemExit(f"armada-live: its daemon didn't start: {log.name}")
+            time.sleep(0.1)
+        exe = os.path.realpath(self.bin / "olo-armadad")
+        below, self.daemon = children(tracer.pid), None
+        while below and self.daemon is None:
+            self.daemon = next((pid for pid in below if program_of(pid) == exe), None)
+            below = [c for pid in below for c in children(pid)]
+        if self.daemon is None:
+            raise SystemExit("armada-live: its daemon is not under its tracer")
+        (self.dir / "daemon.pid").write_text(str(self.daemon))
+
+    def tracer_ended(self):
+        """Why its tracer has ended, in strace's own words, where it has; else None. (With
+        --seccomp-bpf, strace's end is its daemon's and every agent's: see the head.)"""
+        if getattr(self, "tracer", None) is None or self.tracer.poll() is None:
+            return None
+        said = [line for line in self.trace_log.read_text(errors="replace").splitlines() if line.startswith("strace:")]
+        return f"its tracer ended ({said[-1] if said else f'exit {self.tracer.returncode}'}), and the daemon and its agents with it"
+
+    def stop_daemon(self):
+        """Its daemon ended, and its tracer with it (the trace whole)."""
+        stop_pid(self.daemon, self.bin / "olo-armadad")
+        try:
+            self.tracer.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            # (A process of the run's still traced: the trace is all that ends here.)
+            self.tracer.terminate()
+            self.tracer.wait(timeout=10)
+        for f in ("daemon.pid", "tracer.pid"):
+            (self.dir / f).unlink(missing_ok=True)
+        if self.sock.exists():
+            self.sock.unlink()
+
+    def daemon_alone(self):
+        """Its daemon started, asked what a client asks, and ended, before any harness:
+        what its processes wrote under the account's HOME (nothing, or a FOUND)."""
+        trace = self.dir / "daemon-alone.trace"
+        stamp = time.time()
+        self.start_daemon(trace, home_read_only=True)
+        try:
+            for args in (["list", "--tree", TREE], ["watch", TREE, "--since", "0", "--timeout", "2"], ["tree", "list"]):
+                try:
+                    self.oa(*args, "--json", timeout=30)
+                except Failed:
+                    pass
+            time.sleep(3)
+        finally:
+            self.stop_daemon()
+        return written_under_home(trace), refused_writes(trace), home_changes(stamp)
+
+    # (The daemon's own command, as a person runs it.)
+    def oa(self, *args, timeout=60):
+        r = subprocess.run([str(self.bin / "oa"), *map(str, args)], env=self.env(), capture_output=True, text=True, timeout=timeout)
+        if r.returncode != 0:
+            raise Failed(f"oa {' '.join(map(str, args))}: {(r.stderr or r.stdout).strip()[:300]}")
+        return r.stdout
+
+    def oa_json(self, *args, timeout=60):
+        out = json.loads(self.oa(*args, "--json", timeout=timeout))
+        if not out.get("ok"):
+            raise Failed(f"oa {' '.join(map(str, args))}: {out.get('error')}")
+        return out["data"]["data"]
+
+    # (A request as a named person makes it, on the daemon's own socket: typing.)
+    def rpc(self, method, params, person):
+        caller = {"user": {"handle": person, "email": f"{person}@live.invalid", "display_name": person, "auth_level": {"kind": "local_peer", "uid": os.getuid()}}}
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(30)
+            s.connect(str(self.sock))
+            s.sendall((json.dumps({"id": 1, "caller": caller, "request": {"method": method, "params": params}}) + "\n").encode())
+            reply = json.loads(s.makefile().readline())
+        if not reply.get("ok"):
+            raise Failed(f"{method}: {reply.get('error')}")
+        return reply
+
+    def type(self, handle, text, person=PERSON, enter=True):
+        """`text` typed into `handle`'s terminal by `person`, then Return."""
+        for chunk in [text.encode()] + ([b"\r"] if enter else []):
+            n = self.seq[person] = self.seq.get(person, 0) + 1
+            self.rpc("pty_input", {"tree_id": TREE, "handle": handle, "bytes": list(chunk), "writer": f"armada-live-{person}", "seq": n, "typed": True}, person)
+            time.sleep(0.4)
+
+    def agent(self, handle):
+        for a in self.oa_json("list", "--tree", TREE):
+            if a["handle"] == handle:
+                return a
+        raise Failed(f"no agent {handle}")
+
+    def cursor(self):
+        return self.oa_json("watch", TREE, "--since", "999999999", "--timeout", "0")["cursor"]
+
+    def events(self, since, handle=None):
+        out = []
+        while True:
+            got = self.oa_json("watch", TREE, "--since", since, "--timeout", "0")["events"]
+            out += [e for e in got if handle is None or e.get("handle") == handle]
+            if len(got) < 100:
+                return out
+            since = got[-1]["seq"]
+
+    def until(self, handle, test, within, what):
+        """Waits, at most `within` seconds, for `test(agent)` to say something; looks for
+        the pool meanwhile."""
+        end = time.time() + within
+        seen = None
+        while True:
+            self.sniff_pool()
+            seen = self.agent(handle)
+            got = test(seen)
+            if got:
+                return got
+            left = end - time.time()
+            if left <= 0:
+                raise Failed(f"{what}: not within {within} s (it is {kind(seen)}: {summary(seen)})")
+            # (Until the daemon has something to tell, or a few seconds.)
+            self.oa("watch", TREE, "--since", self.cursor(), "--timeout", max(1, min(5, int(left))), timeout=30)
+
+    def descendants(self):
+        kids = {}
+        for p in pathlib.Path("/proc").iterdir():
+            if p.name.isdigit():
+                try:
+                    ppid = int((p / "stat").read_text().rsplit(")", 1)[1].split()[1])
+                except (OSError, IndexError, ValueError):
+                    continue
+                kids.setdefault(ppid, []).append(int(p.name))
+        out, todo = [], [self.daemon]
+        while todo:
+            pid = todo.pop()
+            for k in kids.get(pid, []):
+                out.append(k)
+                todo.append(k)
+        return out
+
+    def sniff_pool(self):
+        """Any connection of the run's processes to the Token Pool's ports, kept."""
+        pids = self.descendants()
+        with open(self.dir / "pids", "a") as f:
+            f.write("".join(f"{p}\n" for p in pids))
+        inodes = {}
+        for pid in [self.daemon] + pids:
+            try:
+                for fd in os.listdir(f"/proc/{pid}/fd"):
+                    m = re.match(r"socket:\[(\d+)\]", os.readlink(f"/proc/{pid}/fd/{fd}"))
+                    if m:
+                        inodes[m.group(1)] = pid
+            except OSError:
+                continue
+        for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+            try:
+                rows = pathlib.Path(table).read_text().splitlines()[1:]
+            except OSError:
+                continue
+            for row in rows:
+                f = row.split()
+                port = int(f[2].rsplit(":", 1)[1], 16)
+                if port in POOL_PORTS and f[9] in inodes:
+                    self.pool_talk.append((inodes[f[9]], port))
+
+    def end(self, keep=False):
+        if keep:
+            say(f"kept: its daemon (pid {self.daemon}) and folders; `tools/dev/armada-live end {self.name}` ends them")
+            return
+        if getattr(self, "tracer", None) is not None and self.tracer.poll() is None:
+            self.stop_agents()
+            self.stop_daemon()
+        end_run(self.name)
+
+    def stop_agents(self):
+        try:
+            for a in self.oa_json("list", "--tree", TREE, timeout=20):
+                if a.get("pid"):
+                    try:
+                        self.oa("stop", TREE, a["handle"], timeout=30)
+                    except Failed:
+                        pass
+        except (Failed, subprocess.TimeoutExpired, json.JSONDecodeError):
+            pass
+
+
+def program_of(pid):
+    """The program process `pid` runs: its `exe`, or where that can't be read (the daemon
+    makes itself non-dumpable, which closes its `exe` to its own user too) its `argv[0]`."""
+    try:
+        return os.path.realpath(os.readlink(f"/proc/{pid}/exe"))
+    except OSError:
+        pass
+    try:
+        return os.path.realpath(pathlib.Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")[0].decode())
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def children(pid):
+    try:
+        return [int(c) for t in os.listdir(f"/proc/{pid}/task") for c in pathlib.Path(f"/proc/{pid}/task/{t}/children").read_text().split()]
+    except OSError:
+        return []
+
+
+def end_run(name):
+    """What run `name` left (its agents, its daemon and tracer, the processes it saw, its
+    folders) ended; its records kept."""
+    run = Run(name)
+    pid_file = run.dir / "daemon.pid"
+    tracer_file = run.dir / "tracer.pid"
+    if pid_file.exists():
+        daemon = int(pid_file.read_text())
+        run.daemon = daemon
+        if run.sock.exists():
+            run.stop_agents()
+        pids = set()
+        if (run.dir / "pids").exists():
+            pids = {int(p) for p in (run.dir / "pids").read_text().split() if p.isdigit()}
+        try:
+            pids |= set(run.descendants())
+        except OSError:
+            pass
+        stop_pid(daemon, run.bin / "olo-armadad")
+        for pid in pids:
+            stop_pid(pid, None)
+        pid_file.unlink()
+    if tracer_file.exists():
+        stop_pid(int(tracer_file.read_text()), shutil.which("strace"))
+        tracer_file.unlink()
+    shutil.rmtree(run.scratch, ignore_errors=True)
+    shutil.rmtree(run.runtime, ignore_errors=True)
+
+
+def stop_pid(pid, exe):
+    """Ends process `pid`, where it is still the one the run started (its program `exe`;
+    for the rest, a process the run saw under its daemon)."""
+    try:
+        if exe is not None and program_of(pid) != os.path.realpath(exe):
+            return
+        os.kill(pid, signal.SIGTERM)
+    except (OSError, ProcessLookupError):
+        return
+    end = time.time() + 10
+    while time.time() < end:
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return
+        time.sleep(0.2)
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except OSError:
+        pass
+
+
+# --- what the run's processes changed, from its trace -----------------------------------
+
+TRACE_LINE = re.compile(r"^(\d+) +(.*)$")
+TRACE_CALL = re.compile(r"^(\w+)\((.*)\) += (-?\d+)(?:<((?:[^>\\]|\\.)*)>)?")
+TRACE_PATH = re.compile(r'(?:(?:AT_FDCWD|-?\d+)<((?:[^>\\]|\\.)*)>, )?"((?:[^"\\]|\\.)*)"')
+TRACE_FD = re.compile(r"^(-?\d+)<((?:[^>\\]|\\.)*)>, NULL")
+WRITES = re.compile(r"O_WRONLY|O_RDWR|O_CREAT|O_TRUNC")
+
+
+def unescape(text):
+    return text.replace('\\"', '"').replace("\\\\", "\\")
+
+
+def traced_writes(trace):
+    """(pid, call, path) for each file the traced processes changed (opened to write,
+    made, moved, removed, re-moded, touched): a path absolute where the trace says where
+    it is, else "?" and the name a process gave relative to its folder."""
+    pending = {}
+    for raw in open(trace, errors="replace"):
+        m = TRACE_LINE.match(raw.rstrip("\n"))
+        if not m:
+            continue
+        pid, rest = m.groups()
+        if rest.endswith("<unfinished ...>"):
+            pending[pid] = rest[: -len("<unfinished ...>")]
+            continue
+        resumed = re.match(r"<\.\.\. \w+ resumed>(.*)$", rest)
+        if resumed:
+            rest = pending.pop(pid, "") + resumed.group(1)
+        call = TRACE_CALL.match(rest)
+        if not call:
+            continue
+        name, args, ret, ret_path = call.group(1), call.group(2), int(call.group(3)), call.group(4)
+        if name in ("open", "openat", "openat2", "creat"):
+            if ret < 0 or not (name == "creat" or WRITES.search(args)):
+                continue
+            if ret_path:
+                yield pid, name, unescape(ret_path)
+                continue
+        elif ret != 0:
+            continue
+        fd = TRACE_FD.match(args)
+        if fd:
+            yield pid, name, unescape(fd.group(2))
+            continue
+        found = TRACE_PATH.findall(args)
+        # (A link's target is what it points at, not a file changed.)
+        for folder, path in found[1:] if name in ("symlink", "symlinkat") else found:
+            path = unescape(path)
+            if path.startswith("/"):
+                yield pid, name, path
+            elif folder:
+                yield pid, name, os.path.normpath(os.path.join(unescape(folder), path))
+            else:
+                yield pid, name, "?" + path
+            if name in ("open", "openat", "openat2", "creat", "unlink", "unlinkat", "mkdir", "mkdirat", "rmdir", "truncate", "chmod", "fchmodat", "utimensat"):
+                break
+
+
+def refused_writes(trace):
+    """(pid, call, path or the address strace gave) of each change a traced process tried
+    on a read-only file system: under the daemon alone, the account's HOME."""
+    out = []
+    for raw in open(trace, errors="replace"):
+        if "EROFS" not in raw:
+            continue
+        m = TRACE_LINE.match(raw.rstrip("\n"))
+        call = TRACE_CALL.match(m.group(2)) if m else None
+        if not call:
+            continue
+        found = TRACE_PATH.findall(call.group(2))
+        where = unescape(found[0][1]) if found else call.group(2).split(",")[0 if call.group(1) in ("open", "creat", "mkdir", "rmdir", "unlink", "chmod", "truncate", "rename", "link", "symlink") else 1].strip()
+        out.append((m.group(1), call.group(1), where))
+    return out
+
+
+def unplaced_calls(trace):
+    """The changing calls whose path strace couldn't read (a non-dumpable process: the
+    daemon after it starts), each as strace gave it."""
+    out = []
+    for raw in open(trace, errors="replace"):
+        m = TRACE_LINE.match(raw.rstrip("\n"))
+        call = TRACE_CALL.match(m.group(2)) if m else None
+        if not call or TRACE_PATH.search(call.group(2)) or not re.search(r"\b0x[0-9a-f]{6,}\b", call.group(2)):
+            continue
+        name, args, ret = call.group(1), call.group(2), int(call.group(3))
+        if name in ("open", "openat", "openat2", "creat") and not (name == "creat" or WRITES.search(args)):
+            continue
+        if ret < 0:
+            continue
+        out.append((m.group(1), name, args[:120]))
+    return out
+
+
+def written_under_home(trace):
+    """What the traced processes changed under the account's HOME (and, apart, what they
+    named relative to their own folder, which the trace doesn't say)."""
+    home = str(HOME) + "/"
+    under, unplaced = [], []
+    for pid, call, path in traced_writes(trace):
+        if path.startswith("?"):
+            unplaced.append((pid, call, path))
+        elif path.startswith(home) and not path.startswith(("/dev/", "/proc/")):
+            under.append((pid, call, path))
+    return under, unplaced
+
+
+def judge_home(run, writes):
+    """Each write of the run's under HOME: its case's folder, a harness's record of a
+    session it ran, the harness's own state (named), or else (a failed run)."""
+    folders = [str(f) for f in run.folders]
+    slugs = {re.sub(r"[^A-Za-z0-9]", "-", f) for f in folders}
+    seen = {"its case's own folder": set(), "a harness's record of a session it ran": set(), "a harness's own state, written at every start": set(), "else": set()}
+    for _pid, _call, path in writes:
+        rel = os.path.relpath(path, HOME)
+        project = re.match(r"(?:\.claude/projects|\.cache/claude-cli-nodejs)/([^/]+)(/|$)", rel)
+        if any(path == f or path.startswith(f + "/") for f in folders):
+            seen["its case's own folder"].add(rel)
+        elif project and project.group(1) in slugs:
+            seen["a harness's record of a session it ran"].add(rel)
+        elif any(re.fullmatch(pat.format(sid=re.escape(sid)), rel) for pats in SESSION_RECORDS.values() for pat in pats for sid in (run.sessions if "{sid}" in pat else [""])):
+            seen["a harness's record of a session it ran"].add(rel)
+        elif any(re.fullmatch(pat, rel) for pats in OWN_STATE.values() for pat in pats):
+            seen["a harness's own state, written at every start"].add(rel)
+        else:
+            seen["else"].add(rel)
+    return {k: sorted(v) for k, v in seen.items()}
+
+
+# --- a case's own -----------------------------------------------------------------------
+
+
+class Case:
+    def __init__(self, run, harness, name):
+        self.run = run
+        self.harness = harness
+        self.name = name
+        self.dir = run.dir / name
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.since = run.cursor()
+        self.handles = []
+
+    def folder(self, where):
+        """A new empty folder: in no repository ("own"), a repository of its own
+        ("repository"), or beneath a repository made above it ("within-repository")."""
+        case = self.run.scratch / self.name
+        path = case / "outer" / "work" if where == "within-repository" else case / "work"
+        path.mkdir(parents=True, exist_ok=True)
+        self.run.remember(folder=path)
+        # (As Claude Code finds a repository: a `.git` of any kind, an empty folder too, in a
+        # folder above. git itself takes an empty one for none.)
+        above = next((p for p in path.parents if os.path.lexists(p / ".git")), None)
+        if above is not None:
+            raise Failed(f"a `.git` is in {above}, above the case's folder {path}")
+        if where == "repository":
+            subprocess.run(["git", "init", "-q", str(path)], check=True)
+        elif where == "within-repository":
+            subprocess.run(["git", "init", "-q", str(path.parent)], check=True)
+        return path
+
+    def start(self, where="own", auto_approve=False, at_prompt=True, handle=None, full_permissions=False):
+        handle = handle or self.name
+        cfg = HARNESSES[self.harness]
+        args = ["agent", "add", TREE, handle, "--cli", self.harness, "--cwd", self.folder(where), "--model", cfg["model"], "--start"]
+        if auto_approve:
+            args.append("--auto-approve")
+        if full_permissions:
+            args.append("--full-permissions")
+        self.run.oa(*args, "--", *cfg["flags"])
+        self.handles.append(handle)
+        # (Its session, known from its start: what the harness keeps by its id is its.)
+        lineage = self.run.agent(handle).get("lineage") or {}
+        self.run.remember(sessions=[s for s in (lineage.get("conversation_id"), lineage.get("cli_session_id")) if s])
+        if at_prompt:
+            self.at_prompt(handle)
+        return handle
+
+    def at_prompt(self, handle, warning=False):
+        """`handle` at its prompt. `warning`: a Full Permissions start, whose harness's own
+        warning, where it shows it, ends the wait (`WarningShown`): accepting it writes the
+        account's `~/.claude/settings.json`, so it is never accepted here."""
+        looks = [0]
+
+        def ready(a):
+            k = kind(a)
+            if k == "auth_expired":
+                raise CouldNotRun(f"{self.harness} isn't signed in ({summary(a)})")
+            if k == "idle":
+                return a
+            if warning and k in ("starting", "waiting_approval", "waiting_question"):
+                try:
+                    screen = self.screen(handle)
+                except Failed:
+                    screen = ""
+                if FULL_PERMISSIONS_WARNING.search(screen) and "Yes, I accept" in screen:
+                    raise WarningShown(screen, a)
+            looks[0] += 1
+            # (A sign-in screen, read off the screen: never answered.)
+            if looks[0] % 3 == 0:
+                self.signed_in(handle)
+            return None
+
+        return self.run.until(handle, ready, START, "its prompt")
+
+    def signed_in(self, handle):
+        try:
+            screen = self.run.oa("read", TREE, handle, "--lines", "40", "--raw")
+        except Failed:
+            return
+        said = SIGN_IN.search(screen)
+        if said:
+            raise CouldNotRun(f"{self.harness} asks to sign in ({said.group(0)!r} on its screen)")
+
+    def screen(self, handle):
+        return self.run.oa("read", TREE, handle, "--lines", "40", "--raw")
+
+    def ask(self, handle, text, person=PERSON):
+        """`text` typed as `person`, and the turn's end (its idle event) waited for."""
+        before = self.run.cursor()
+        self.run.type(handle, text, person)
+        return self.turn_end(handle, before)
+
+    def turn_end(self, handle, before):
+        def ended(_a):
+            return next((e for e in self.run.events(before, handle) if e["kind"] in ("agent_idle", "agent_done")), None)
+
+        return self.run.until(handle, ended, TURN, "the turn's end")
+
+    def box(self, handle, before):
+        def standing(a):
+            st = a["state"]
+            return st if kind(a) == "waiting_approval" and st.get("tool") != "folder_trust" else None
+
+        return self.run.until(handle, standing, TURN, "an approval")
+
+    def choice(self, box, starts):
+        for c in box["choices"]:
+            if c["label"].lower().startswith(starts.lower()):
+                return c["index"]
+        raise Failed(f"no choice starting {starts!r}: {[c['label'] for c in box['choices']]}")
+
+    def transcript(self, handle):
+        path = self.run.agent(handle)["lineage"].get("transcript_path")
+        if not path or not os.path.exists(path):
+            return []
+        out = []
+        for line in open(path, encoding="utf-8", errors="replace"):
+            try:
+                out.append(json.loads(line))
+            except json.JSONDecodeError:
+                pass
+        return out
+
+    def keep(self):
+        """What the case saw, kept: the daemon's events, each agent's screen, view and
+        own record."""
+        with open(self.dir / "events.jsonl", "w") as f:
+            for e in self.run.events(self.since):
+                f.write(json.dumps(e) + "\n")
+        spent = {}
+        for h in self.handles:
+            try:
+                (self.dir / f"{h}.screen.txt").write_text(self.run.oa("read", TREE, h, "--lines", "80", "--raw"))
+            except Failed as why:
+                (self.dir / f"{h}.screen.txt").write_text(f"(no screen: {why})\n")
+            a = self.run.agent(h)
+            (self.dir / f"{h}.agent.json").write_text(json.dumps(a, indent=2))
+            lineage = a.get("lineage") or {}
+            self.run.remember(sessions=[s for s in [lineage.get("conversation_id"), lineage.get("cli_session_id"), *(lineage.get("prior_session_ids") or [])] if s])
+            path = a["lineage"].get("transcript_path")
+            if path and os.path.exists(path):
+                # (The harness's record of this conversation: its words, no sign-in.)
+                shutil.copyfile(path, self.dir / f"{h}.transcript.jsonl")
+                for entry in self.transcript(h):
+                    usage = (entry.get("message") or {}).get("usage") or {}
+                    for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
+                        spent[k] = spent.get(k, 0) + int(usage.get(k) or 0)
+        return spent
+
+    def stop_all(self):
+        for h in self.handles:
+            try:
+                if self.run.agent(h).get("pid"):
+                    self.run.oa("stop", TREE, h, timeout=30)
+            except Failed:
+                pass
+
+
+def kind(agent):
+    return agent["state"]["kind"]
+
+
+def summary(agent):
+    st = agent["state"]
+    return (st.get("summary") or st.get("prompt") or st.get("detail") or "")[:160]
+
+
+def words(entries):
+    """Every text of a harness's record, as one string to look in."""
+    return json.dumps(entries, ensure_ascii=False)
+
+
+def say(line):
+    print(line, flush=True)
+
+
+# --- C's cases: Claude Code (ARMADA-HOST-1 C, and who typed) ------------------------------
+
+
+def standing_trust(c, h):
+    """The folder-trust box `h` raised for a person."""
+
+    def standing(a):
+        if kind(a) == "auth_expired":
+            raise CouldNotRun(f"{c.harness} isn't signed in ({summary(a)})")
+        return a["state"] if kind(a) == "waiting_approval" else None
+
+    return c.run.until(h, standing, START, "the folder's trust")
+
+
+def trust_mark(screen):
+    """Where the folder-trust dialog's mark is: "No", "Yes", or None."""
+    for line in screen.splitlines():
+        if "❯" in line:
+            return "No" if "No, exit" in line else "Yes" if "Yes" in line else None
+    return None
+
+
+def list_wraps(c):
+    """Whether the folder-trust dialog's list wraps (Up on its first answer, "No, exit",
+    puts the mark on its last), measured on a dialog that stands for a person, which is
+    then left by its own "No, exit"."""
+    h = c.start("within-repository", at_prompt=False, handle=c.name + "-wrap")
+    standing_trust(c, h)
+    time.sleep(1)
+    first = trust_mark(c.screen(h))
+    if first != "No":
+        raise Failed(f"its mark began on {first!r}, not “No, exit”")
+    c.run.type(h, "\x1b[A", enter=False)
+    time.sleep(2.5)
+    after = trust_mark(c.screen(h))
+    asked = c.run.agent(h)["state"]
+    c.run.oa("approve", TREE, h, asked["approval_id"], c.choice(asked, "No"))
+    c.run.until(h, lambda a: a if not a.get("pid") else None, 30, "its exit by “No, exit”")
+    return after == "Yes", after
+
+
+@case("claude")
+def trust_own_folder(c):
+    """A first start in a never-seen folder in no repository: its trust answered by the
+    daemon, told once, and the agent at its prompt with no box raised. Measured beside it:
+    whether the dialog's list wraps."""
+    h = c.start("own")
+    evs = c.run.events(c.since, h)
+    raised = [e for e in evs if e["kind"] == "approval_needed"]
+    told = [e for e in evs if e["kind"] == "daemon_notice" and "trusted its own folder" in e.get("summary", "")]
+    if raised:
+        raise Failed(f"a box was raised: {raised[0]['summary']}")
+    if len(told) != 1:
+        raise Failed(f"told {len(told)} times: {[e['summary'] for e in told]}")
+    wraps, mark = list_wraps(c)
+    return f"answered, told once; at its prompt, nothing raised. Its list {'wraps' if wraps else 'does not wrap'} (Up on “No, exit” left the mark on {mark!r})"
+
+
+@case("claude")
+def trust_within_repository(c):
+    """The same in a folder beneath a repository above it (a yes would trust the whole
+    repository, more than its own folder): a box for a person naming that repository,
+    still unanswered 20 s on."""
+    h = c.start("within-repository", at_prompt=False)
+    asked = standing_trust(c, h)
+    root = str(c.run.scratch / c.name / "outer")
+    if asked.get("tool") != "folder_trust" or f"part of the repository at: {root}." not in asked.get("summary", ""):
+        raise Failed(f"not the folder's trust naming the repository {root}: {asked.get('tool')}: {asked.get('summary')}")
+    time.sleep(20)
+    still = c.run.agent(h)["state"]
+    # (Left by its own "No, exit", as a person answers it.)
+    c.run.oa("approve", TREE, h, asked["approval_id"], c.choice(asked, "No"))
+    if still.get("approval_id") != asked["approval_id"]:
+        raise Failed(f"it didn't stand: {still.get('kind')}")
+    return f"raised and standing: {asked['summary'][:90]}"
+
+
+@case("claude")
+def trust_within_repository_resized(c):
+    """The same, its terminal then made as the app's is with a banner over it, 101 columns
+    and too few rows for the whole dialog: Claude Code draws it again compact, "Trust the
+    whole repository:" with no blank rows, and it still stands for a person, the same box,
+    nothing trusted. (2026-12-08: the daemon read that form as the folder's alone and
+    trusted the whole repository.)"""
+    h = c.start("within-repository", at_prompt=False)
+    asked = standing_trust(c, h)
+    c.run.rpc("pty_resize", {"tree_id": TREE, "handle": h, "cols": 101, "rows": 16, "cell_w": 8, "cell_h": 16}, PERSON)
+    time.sleep(10)
+    drawn = "Trust the whole repository:" in c.screen(h)
+    trusted = [e for e in c.run.events(c.since, h) if e["kind"] == "daemon_notice" and "trusted its own folder" in e.get("summary", "")]
+    still = c.run.agent(h)["state"]
+    if still.get("approval_id") == asked["approval_id"]:
+        c.run.oa("approve", TREE, h, asked["approval_id"], c.choice(asked, "No"))
+    if trusted:
+        raise Failed(f"the daemon answered it: {trusted[0]['summary']}")
+    if still.get("approval_id") != asked["approval_id"]:
+        raise Failed(f"it didn't stand: {still.get('kind')}")
+    if not drawn:
+        raise Failed("Claude Code didn't draw its compact form at 101 × 16: the case didn't test what it says")
+    return "drawn again compact, the same box standing, nothing trusted"
+
+
+@case("claude")
+def trust_own_repository(c):
+    """A first start in a folder that is its own repository: answered, at its prompt."""
+    h = c.start("repository")
+    raised = [e for e in c.run.events(c.since, h) if e["kind"] == "approval_needed"]
+    if raised:
+        raise Failed(f"a box was raised: {raised[0]['summary']}")
+    return "answered; at its prompt"
+
+
+def began_by_hook(c, h):
+    """The daemon's record says `h`'s conversation began, by its hook's word: said before
+    its first prompt, when there is no transcript yet for the watch to have found."""
+
+    def began(a):
+        lineage = a.get("lineage") or {}
+        return lineage if not lineage.get("fresh_unconfirmed") and lineage.get("transcript_path") else None
+
+    lineage = c.run.until(h, began, 20, "its record's word that its conversation began")
+    if os.path.exists(lineage["transcript_path"]):
+        raise Failed(f"its transcript was there before its first prompt ({lineage['transcript_path']}): the hook's word can't be told from the watch's")
+    if not lineage["transcript_path"].endswith(f"/{lineage.get('conversation_id')}.jsonl"):
+        raise Failed(f"its record's transcript isn't its conversation's: {lineage}")
+    return lineage
+
+
+@case("claude")
+def turn_end(c):
+    """Its conversation began by its hook (the daemon's record says so before any
+    transcript); a turn's end, and its last message, whole."""
+    h = c.start()
+    lineage = began_by_hook(c, h)
+    ended = c.ask(h, "Reply with exactly this and nothing else: olo-live-ok")
+    said = (ended.get("last_message") or "").strip()
+    if said != "olo-live-ok":
+        raise Failed(f"its last message: {said!r}")
+    return f"began by its hook ({lineage['conversation_id']}); olo-live-ok, whole"
+
+
+def a_call(c, handle, file, word):
+    before = c.run.cursor()
+    c.run.type(handle, f"Use the Bash tool to run exactly this command, and nothing else: printf {word} > {file}")
+    return before, c.box(handle, before)
+
+
+@case("claude")
+def approve_once(c):
+    """A tool call asked natively: the box names the tool and the exact command it runs
+    (the hook's words), and once approved through the daemon, it runs."""
+    h = c.start()
+    before, box = a_call(c, h, "note.txt", "olo-live-1")
+    c.run.oa("approve", TREE, h, box["approval_id"], c.choice(box, "Yes"))
+    c.turn_end(h, before)
+    ran = [b["input"]["command"] for e in c.transcript(h) for b in ((e.get("message") or {}).get("content") or []) if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") == "Bash"]
+    first = (box.get("command") or "").split("\n")[0]
+    note = pathlib.Path(c.run.agent(h)["cwd"]) / "note.txt"
+    if box.get("tool") != "Bash" or box.get("words_from") != "hook" or first not in ran or not note.exists():
+        raise Failed(f"tool {box.get('tool')}, words from {box.get('words_from')}, box {first!r}, ran {ran}, note {note.exists()}")
+    return f"Bash, from the hook: {first}"
+
+
+@case("claude")
+def approval_stands(c):
+    """An approval left standing two and a half minutes is told once: one `approval_needed`,
+    whatever the screen redraws meanwhile (the lead's run on a build before ARMADA-HOST-1 C,
+    2026-12-08: 716 for one approval in ten minutes). Then denied."""
+    h = c.start()
+    before, box = a_call(c, h, "note.txt", "olo-live-4")
+    time.sleep(150)
+    still = c.run.agent(h)["state"]
+    raised = [e for e in c.run.events(before, h) if e["kind"] == "approval_needed"]
+    again = [e for e in c.run.events(before, h) if e["kind"] == "approval_reraised"]
+    c.run.oa("approve", TREE, h, box["approval_id"], c.choice(box, "No"))
+    if still.get("approval_id") != box["approval_id"]:
+        raise Failed(f"it didn't stand: {still.get('kind')}: {still.get('summary')}")
+    if len(raised) != 1:
+        raise Failed(f"told {len(raised)} times in 150 s: {[e['summary'][:60] for e in raised[:5]]}")
+    return f"one approval_needed in 150 s ({len(again)} raised again)"
+
+
+@case("claude")
+def full_permissions(c):
+    """A Full Permissions agent's first start: its harness's own warning is raised for a
+    person, and answered here with its own "No, exit", which writes nothing. Never
+    accepted: accepting it writes the account's `~/.claude/settings.json` (run 11), and
+    giving that answer in the folder's own `.claude/settings.local.json` has Claude Code
+    write the account's `~/.config/git/ignore` (run 14), 2026-12-08. So an agent working
+    with Full Permissions is not tested here."""
+    h = c.start(full_permissions=True, at_prompt=False)
+    try:
+        c.at_prompt(h, warning=True)
+        raise Failed("it reached its prompt with no warning: nothing to test")
+    except WarningShown as w:
+        shown = w
+    # (The daemon looks every 600 ms: a few seconds for it to raise what it reads.)
+    until = time.time() + 8
+    agent = shown.agent
+    while kind(agent) == "starting" and time.time() < until:
+        time.sleep(0.5)
+        agent = c.run.agent(h)
+    raised = kind(agent)
+    st = agent["state"]
+    worded = st.get("dialog") == "full_permissions_warning" and "A person answers it in its terminal" in (st.get("prompt") or "") and "kept in the account's Claude Code settings" in (st.get("prompt") or "")
+    # (Its mark on "No, exit": Return there, as the person, typed. Nothing is written.)
+    if not re.search(r"❯\s*(1\.\s*)?No, exit", shown.screen):
+        raise Failed(f"its warning's mark isn't on \"No, exit\": {shown.screen[-400:]!r}")
+    c.run.type(h, "\r", enter=False)
+    c.run.until(h, lambda a: a if kind(a) in ("exited", "stopped") else None, 20, "its exit after \"No, exit\"")
+    if raised != "waiting_question":
+        raise Failed(f"its warning stood with the agent {raised!r}: nothing raised for a person ({summary(agent)!r})")
+    if not worded:
+        raise Failed(f"raised, but not in its own words: {json.dumps(st)[:300]}")
+    return f"its warning raised for a person in its own words (`dialog`: {st['dialog']}), answered \"No, exit\""
+
+
+@case("claude")
+def message_at_start(c):
+    """A message sent as an agent starts, at once and again the moment its folder's trust
+    dialog is on its screen: both kept (`stored_in_inbox`), never typed into the dialog,
+    and typed at its prompt once that is seen, in the order sent; its last message
+    answers the second. (The lead's live run, 2026-12-08: one sent 0.39 s after a start
+    chose "No, exit" with its Return, and the agent exited; one sent before the dialog
+    was left unsent in its field, both told "delivered".)"""
+    before = c.run.cursor()
+    h = c.start(at_prompt=False)
+    asked = {}
+
+    def send(word):
+        sent = time.time()
+        got = c.run.oa_json("send", TREE, h, f"Reply with exactly this and nothing else: {word}")
+        asked[word] = (sent, [r["status"]["status"] if isinstance(r["status"], dict) else r["status"] for r in got])
+
+    send("olo-first")
+    # (The moment its dialog is drawn; the daemon answers it within a second or two.)
+    end = time.time() + START
+    while True:
+        try:
+            screen = c.screen(h)
+        except Failed:
+            screen = ""
+        if "Yes, I trust this folder" in screen and "No, exit" in screen:
+            break
+        if kind(c.run.agent(h)) not in ("starting", "waiting_approval"):
+            raise CouldNotRun(f"its trust dialog wasn't seen standing to send while it stood ({summary(c.run.agent(h))!r})")
+        if time.time() > end:
+            raise Failed("its trust dialog never drawn")
+        time.sleep(0.05)
+    send("olo-second")
+    kept = {w: st for w, (_, st) in asked.items()}
+    if any(st != ["stored_in_inbox"] for st in kept.values()):
+        raise Failed(f"told otherwise than kept: {kept}")
+
+    def answered(a):
+        if kind(a) in ("exited", "stopped"):
+            raise Failed(f"it {kind(a)}: {summary(a)!r}")
+        return next((e for e in c.run.events(before, h) if e["kind"] == "agent_idle" and (e.get("last_message") or "").strip().endswith("olo-second")), None)
+
+    told = c.run.until(h, answered, TURN * 2, "its answer to the second")
+    # (Its prompts as it took them: its `user` entries. A prompt typed while it works is
+    # written first as a queue's "enqueue", ahead of the turn before it: the whole record,
+    # searched, put the second first, 2026-12-08.)
+    prompts = [words(e.get("message", {}).get("content")) for e in c.transcript(h) if e.get("type") == "user"]
+    took = [w for p in prompts for w in ("olo-first", "olo-second") if w in p]
+    if took != ["olo-first", "olo-second"]:
+        raise Failed(f"not both submitted, in the order sent: its prompts said {took}")
+    exits = [e for e in c.run.events(before, h) if e["kind"] in ("agent_exited",)]
+    if exits:
+        raise Failed(f"it exited on the way: {exits[0].get('summary')!r}")
+    return f"both kept ({kept['olo-first'][0]}), typed at its prompt in order; its last message {told['last_message'].strip()!r}"
+
+
+@case("claude")
+def deny_once(c):
+    """The same, denied through the daemon: it never ran, and the agent is back at its
+    prompt."""
+    h = c.start()
+    before, box = a_call(c, h, "note.txt", "olo-live-2")
+    c.run.oa("approve", TREE, h, box["approval_id"], c.choice(box, "No"))
+    c.turn_end(h, before)
+    note = pathlib.Path(c.run.agent(h)["cwd"]) / "note.txt"
+    if note.exists():
+        raise Failed("the denied command ran")
+    return f"denied; never ran: {(box.get('command') or '').splitlines()[0]}"
+
+
+@case("claude")
+def auto_approve(c):
+    """Auto Approve on: the call allowed by the hook, told once, and no box raised."""
+    h = c.start(auto_approve=True)
+    before = c.run.cursor()
+    c.run.type(h, "Use the Bash tool to run exactly this command, and nothing else: printf olo-live-3 > note.txt")
+    c.turn_end(h, before)
+    evs = c.run.events(before, h)
+    raised = [e for e in evs if e["kind"] == "approval_needed"]
+    told = [e for e in evs if e["kind"] == "approval_resolved" and (e.get("payload") or {}).get("by") == "auto_approve" and (e.get("payload") or {}).get("through") == "hook"]
+    note = pathlib.Path(c.run.agent(h)["cwd"]) / "note.txt"
+    if raised or len(told) != 1 or not note.exists():
+        raise Failed(f"raised {len(raised)}, told by the hook {len(told)}, ran {note.exists()}")
+    return f"allowed by the hook, told once: {told[0]['summary'][:90]}"
+
+
+@case("claude")
+def question(c):
+    """A question (AskUserQuestion) raised in its own words and options, and answered
+    through the daemon."""
+    h = c.start()
+    before = c.run.cursor()
+    c.run.type(h, "Use the AskUserQuestion tool to ask me one question: which colour, with the two options red and blue. Then reply with only the colour I picked.")
+    asked = c.run.until(h, lambda a: a["state"] if kind(a) == "waiting_question" else None, TURN, "the question")
+    options = [o if isinstance(o, str) else (o.get("label") or o.get("text") or "") for o in asked.get("options") or []]
+    pick = next((i for i, o in enumerate(options) if "blue" in o.lower()), None)
+    if pick is None:
+        raise Failed(f"its options: {options} (asked: {asked.get('prompt')!r})")
+    c.run.oa("answer", TREE, h, asked["question_id"], str(pick + 1))
+    ended = c.turn_end(h, before)
+    said = (ended.get("last_message") or "").strip().lower()
+    if "blue" not in said or "red" in said:
+        raise Failed(f"options {options}; answered {pick + 1}; it said {said!r}")
+    return f"asked with {options}; answered blue; it said {said!r}"
+
+
+@case("claude")
+def states(c):
+    """Through a turn with an approval, the daemon tells working, the one box, and idle:
+    no second box, no question, nothing false."""
+    h = c.start()
+    before, box = a_call(c, h, "note.txt", "olo-live-4")
+    c.run.oa("approve", TREE, h, box["approval_id"], c.choice(box, "Yes"))
+    c.turn_end(h, before)
+    kinds = [e["kind"] for e in c.run.events(before, h)]
+    raised = kinds.count("approval_needed")
+    wrong = [k for k in kinds if k in ("question_needed", "approval_reraised", "auth_expired", "resume_mismatch")]
+    if raised != 1 or wrong or kinds[-1] not in ("agent_idle", "agent_done"):
+        raise Failed(f"events: {kinds}")
+    return " → ".join(kinds)
+
+
+@case("claude")
+def resume(c):
+    """Stopped and started again, it resumes its conversation: it still knows a word it
+    was told before."""
+    h = c.start()
+    c.ask(h, "Remember the word plum. Reply with only: ok")
+    c.run.oa("stop", TREE, h, timeout=30)
+    c.run.until(h, lambda a: a if not a.get("pid") else None, 30, "its stop")
+    c.run.oa("start", TREE, h)
+    c.at_prompt(h)
+    ended = c.ask(h, "What word did I ask you to remember? Reply with only that word.")
+    said = (ended.get("last_message") or "").strip().lower()
+    if "plum" not in said:
+        raise Failed(f"it said {said!r}; lineage {c.run.agent(h)['lineage']}")
+    return f"it said {said!r}"
+
+
+@case("claude")
+def typed_by_one(c):
+    """A prompt a person typed in the terminal names them, in what the agent was given."""
+    h = c.start()
+    c.ask(h, "Reply with only: ok", person="ben-live")
+    line = "[Typed in your terminal by ben-live, through Olo Agent Armada]"
+    if line not in words(c.transcript(h)):
+        raise Failed(f"not in its record: {line}")
+    return line
+
+
+@case("claude")
+def typed_by_two(c):
+    """A prompt two people typed names both, in the order they typed."""
+    h = c.start()
+    before = c.run.cursor()
+    c.run.type(h, "Reply with only", person="ben-live", enter=False)
+    c.run.type(h, ": ok", person="alice-live")
+    c.turn_end(h, before)
+    line = "[Typed in your terminal by ben-live and alice-live, through Olo Agent Armada]"
+    if line not in words(c.transcript(h)):
+        raise Failed(f"not in its record: {line}")
+    return line
+
+
+@case("claude")
+def delivered_names_nobody(c):
+    """A message the daemon delivers names no person as its typist."""
+    h = c.start()
+    before = c.run.cursor()
+    c.run.oa("send", TREE, h, "Reply with only: ok")
+    c.turn_end(h, before)
+    if "Typed in your terminal by" in words(c.transcript(h)):
+        raise Failed("a typist was named for a delivered message")
+    return "no typist named"
+
+
+# --- the command ------------------------------------------------------------------------
+
+
+def run_cases(args):
+    wanted = [n for n, hs, _, _ in CASES if (not args.cases or n in args.cases) and (args.harness is None or args.harness in hs)]
+    unknown = [n for n in args.cases if n not in {c[0] for c in CASES}]
+    if unknown:
+        raise SystemExit(f"armada-live: no case {', '.join(unknown)} (`armada-live list`)")
+    if not wanted:
+        raise SystemExit(f"armada-live: no case for {args.harness or 'that'} yet")
+    # (Its own, made at once: two runs started in the same second took one name.)
+    stamp = time.strftime("%m%d-%H%M%S")
+    for n in range(1, 100):
+        name = stamp if n == 1 else f"{stamp}-{n}"
+        run = Run(name)
+        try:
+            run.dir.mkdir(parents=True)
+            break
+        except FileExistsError:
+            continue
+    say(f"armada-live {name}: {len(wanted)} cases; records in {run.dir}")
+    run.build(args.bin, slot=not args.no_slot)
+    # (The daemon alone first: nothing of its may change the account's HOME.)
+    (written, unplaced), refused, others = run.daemon_alone()
+    (run.dir / "daemon-alone.txt").write_text(
+        "written under HOME:\n" + "".join(f"  {pid} {call} {path}\n" for pid, call, path in written)
+        + "refused by its read-only HOME (a write it tried there):\n" + "".join(f"  {pid} {call} {path}\n" for pid, call, path in refused)
+        + "relative to its own folder:\n" + "".join(f"  {pid} {call} {path}\n" for pid, call, path in unplaced)
+        + f"changed meanwhile under HOME, by the account's other processes: {len(others)}\n" + "".join(f"  {p}\n" for p in others)
+    )
+    if written or refused:
+        tried = sorted({os.path.relpath(p, HOME) if p.startswith("/") else p for _, _, p in written + refused})
+        say(f"FOUND ARMADA: the scratch daemon alone wrote, or tried to write, under the account's HOME: {', '.join(tried)[:600]} ({run.dir / 'daemon-alone.txt'}); no harness was started")
+        return 2
+    say(f"the daemon alone, its HOME read-only: started, asked, ended; it tried to write nothing there (its trace: {run.dir / 'daemon-alone.trace'}); {len(others)} files changed there meanwhile, every one the account's other processes'")
+    results = []
+    skipped = {}
+    ends = []
+    jobs = [(n, h, fn) for n, hs, fn, _ in CASES if n in wanted for h in hs if args.harness in (None, h)]
+    again = set()
+    try:
+        run.start_daemon(run.dir / "cases.trace")
+        at = 0
+        while at < len(jobs):
+            name_, harness, fn = jobs[at]
+            ended = run.tracer_ended()
+            if ended and len(ends) < 5:
+                # (strace 7.3's race, not the daemon's: see the head. Said, counted, and
+                # the run goes on in a new traced daemon.)
+                ends.append(ended)
+                say(f"its tracer ended ({ended}); the cases left go on in a new traced daemon")
+                run.start_daemon(run.dir / f"cases-{len(ends)}.trace")
+                ended = None
+            if harness in skipped or ended:
+                why = skipped.get(harness) or ended
+                results.append((name_, harness, "COULD-NOT-RUN", why, {}))
+                say(f"COULD-NOT-RUN {harness} {name_}: {why}")
+                at += 1
+                continue
+            try:
+                # (Once more: a handle and folders of its own, the first's are in the state.)
+                c = Case(run, harness, name_ + "-again" if (name_, harness) in again else name_)
+            except (Failed, subprocess.TimeoutExpired) as why:
+                if run.tracer_ended() and (name_, harness) not in again:
+                    again.add((name_, harness))
+                    continue
+                verdict = "COULD-NOT-RUN" if run.tracer_ended() else "FAIL"
+                said = f"{run.tracer_ended() or 'its daemon'}: {why}"
+                say(f"{verdict} {harness} {name_}: {said}")
+                results.append((name_, harness, verdict, said, {}))
+                at += 1
+                continue
+            talk_before = len(run.pool_talk)
+            began = time.time()
+            try:
+                said = fn(c)
+                verdict = "PASS"
+            except CouldNotRun as why:
+                skipped[harness] = str(why)
+                verdict, said = "COULD-NOT-RUN", str(why)
+            except (Failed, subprocess.TimeoutExpired) as why:
+                verdict, said = "FAIL", str(why)
+            # (Not the daemon's failing, nor the harness's: the tracer's, under it. The case
+            # once more, in a new daemon.)
+            ended = run.tracer_ended()
+            if ended:
+                if (name_, harness) not in again:
+                    again.add((name_, harness))
+                    say(f"({harness} {name_} cut off by its tracer's end, as it stood: {said[:200]}; once more)")
+                    continue
+                verdict, said = "COULD-NOT-RUN", f"{ended}; as it stood: {said}"
+                say(f"COULD-NOT-RUN {harness} {name_}: {said}")
+                results.append((name_, harness, verdict, said, {}))
+                at += 1
+                continue
+            run.sniff_pool()
+            if len(run.pool_talk) > talk_before:
+                verdict, said = "FAIL", f"went through the Token Pool: {sorted(set(run.pool_talk[talk_before:]))}; {said}"
+            try:
+                spent = c.keep()
+            except (Failed, subprocess.TimeoutExpired) as why:
+                spent = {}
+                said += f" (its record not kept: {why})"
+            c.stop_all()
+            took = time.time() - began
+            cost = f"in {spent.get('input_tokens', 0)} + cache {spent.get('cache_read_input_tokens', 0) + spent.get('cache_creation_input_tokens', 0)}, out {spent.get('output_tokens', 0)} tokens" if spent else "no record"
+            if (name_, harness) in again:
+                said += " (its second run: its first was cut off by its tracer's end)"
+            (c.dir / "verdict.txt").write_text(f"{verdict} {harness} {name_}: {said}\n{cost}; {took:.0f} s\n")
+            say(f"{verdict} {harness} {name_}: {said} ({cost}; {took:.0f} s)")
+            results.append((name_, harness, verdict, said, spent))
+            at += 1
+    finally:
+        run.end(keep=args.keep)
+    home_ok = say_home(run, partly=args.keep)
+    counts = {v: sum(1 for r in results if r[2] == v) for v in ("PASS", "FAIL", "COULD-NOT-RUN")}
+    total = {k: sum(r[4].get(k, 0) for r in results) for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")}
+    skips = "; ".join([f"{h} could not run: {why}" for h, why in skipped.items()] + ([f"its tracer ended {len(ends)} times, strace 7.3's race (the head): {ends[0]}"] if ends else []))
+    say(f"armada-live {name}: {counts['PASS']} passed, {counts['FAIL']} failed, {counts['COULD-NOT-RUN']} could not run (never a pass){'; ' + skips if skips else ''}; HOME {'as found but for its sessions' if home_ok else 'CHANGED'}; spent in {total['input_tokens']} + cache {total['cache_read_input_tokens'] + total['cache_creation_input_tokens']}, out {total['output_tokens']} tokens")
+    return 0 if counts["FAIL"] == 0 and counts["COULD-NOT-RUN"] == 0 and home_ok else 1
+
+
+def say_home(run, partly=False):
+    """What the run's processes changed under the account's HOME, judged and said: whether
+    it is as found but for the sessions it ran."""
+    traces = sorted(run.dir.glob("cases*.trace"))
+    writes, unplaced = [], []
+    for trace in traces:
+        w, u = written_under_home(trace)
+        writes += w
+        unplaced += u
+    judged = judge_home(run, writes)
+    with open(run.dir / "home-changes.txt", "w") as f:
+        for what, paths in judged.items():
+            f.write(f"{what}: {len(paths)}\n" + "".join(f"  {p}\n" for p in paths))
+        f.write(f"relative to a process's own folder (the trace doesn't say which): {len(unplaced)}\n" + "".join(f"  {pid} {call} {path[1:]}\n" for pid, call, path in unplaced))
+        hidden = [call for trace in traces for call in unplaced_calls(trace)]
+        f.write(f"by a process strace can't read (the daemon itself, non-dumpable; its writes under HOME are the daemon-alone check's): {len(hidden)}\n" + "".join(f"  {pid} {call} {args}\n" for pid, call, args in hidden))
+    own = judged["a harness's own state, written at every start"]
+    records, folders = judged["a harness's record of a session it ran"], judged["its case's own folder"]
+    kept = "; its daemon kept, so the trace isn't whole yet (`end` judges it again)" if partly else ""
+    say(f"the account's HOME: {len(records)} records of the sessions it ran, {len(folders)} in its cases' folders; the harnesses' own state: {', '.join(own) or 'nothing'} ({run.dir / 'home-changes.txt'}{kept})")
+    if judged["else"]:
+        say(f"FAIL home: the run changed what isn't a harness's record of a session it ran: {', '.join(judged['else'])[:800]}")
+    return not judged["else"]
+
+
+def home_changes(since):
+    out = []
+    for top in HOME_LOOKED_AT:
+        base = HOME / top
+        if base.is_file():
+            if base.stat().st_mtime >= since:
+                out.append(top)
+            continue
+        for dirpath, dirnames, filenames in os.walk(base):
+            dirnames[:] = [d for d in dirnames if d not in ("node_modules", ".git")]
+            for f in filenames:
+                p = os.path.join(dirpath, f)
+                try:
+                    if os.lstat(p).st_mtime >= since:
+                        out.append(os.path.relpath(p, HOME))
+                except OSError:
+                    pass
+    return sorted(out)
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="armada-live", description="Olo Agent Armada with the real harnesses (see the head of this file).")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list")
+    r = sub.add_parser("run")
+    r.add_argument("--harness", choices=sorted({h for _, hs, _, _ in CASES for h in hs} | {"codex", "agy"}))
+    r.add_argument("--bin")
+    r.add_argument("--no-slot", action="store_true")
+    r.add_argument("--keep", action="store_true")
+    r.add_argument("cases", nargs="*")
+    e = sub.add_parser("end")
+    e.add_argument("run")
+    o = sub.add_parser("oa")
+    o.add_argument("run")
+    o.add_argument("args", nargs=argparse.REMAINDER)
+    v = sub.add_parser("env")
+    v.add_argument("run")
+    args = ap.parse_args()
+    if args.cmd in ("oa", "env"):
+        run = Run(args.run)
+        if not run.sock.exists():
+            raise SystemExit(f"armada-live: run {args.run} has no daemon (`run --keep` keeps one)")
+        if args.cmd == "env":
+            for k in ("OLO_ARMADA_STATE_DIR", "OLO_ARMADA_SOCK", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"):
+                say(f"{k}={run.env()[k]}")
+            return 0
+        return subprocess.run([str(run.bin / "oa"), *args.args], env=run.env()).returncode
+    if args.cmd == "list":
+        for name, harnesses, _, doc in CASES:
+            say(f"{name:24} {','.join(harnesses):8} {doc}")
+        return 0
+    if args.cmd == "end":
+        end_run(args.run)
+        say(f"armada-live: {args.run} ended")
+        run = Run(args.run)
+        if (run.dir / "cases.trace").exists():
+            return 0 if say_home(run) else 1
+        return 0
+    return run_cases(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

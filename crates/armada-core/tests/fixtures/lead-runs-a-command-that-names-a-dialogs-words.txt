@@ -1,0 +1,13 @@
+● Choosing "Yes, I trust this folder" for the builder, checking the selection first.
+
+  Choosing "Yes, I trust this folder" for the builder, checking the selection first
+  ⎿  $ oa key olo builder down --json 2>&1 | grep -E '"ok"|"error"' | head -2; oa read olo builder --lines 10 2>&1 | tail -5; echo
+     "--- pressing enter if Yes is selected"; if oa read olo builder --lines 10 2>&1 | grep -q '❯ Yes, I trust this folder'; then oa ke…
+
+· Noodling… (15m 17s · ↓ 76.4k tokens)
+  ⎿  Tip: Use /btw to ask a side question without interrupting Claude
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

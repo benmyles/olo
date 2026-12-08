@@ -1578,9 +1578,29 @@ impl ArmadaApp {
         // Standing approval box as a clean BeOS alert: full 32pt BeOS card at normal height,
         // compact 2-line BeOS alert strip on horizontal-third height so the terminal keeps readable rows!
         if let AgentState::WaitingApproval(ref box_info) = agent.state {
-            let cmd_line = box_info.command.clone().unwrap_or_else(|| box_info.summary.clone());
-            let tool_name = box_info.tool.as_deref().unwrap_or("command");
-            let title = format!("{} wants to run {tool_name}", agent.handle);
+            // (What the box asks, in its own words: its question as the title, anything it
+            // says besides (a repository its yes trusts too) under it, and the call itself in
+            // the well, whole where its hook gave it. A shell's command after "$ ", a file or
+            // an address as it is. Not "wants to run edit": 2026-12-07.)
+            let (question, besides) = approval_words(&box_info.summary);
+            // (A folder to trust is named once, in the well, where a long path wraps: the
+            // title asks of "this folder".)
+            let question = match box_info.command.as_deref() {
+                Some(folder) if box_info.tool.as_deref() == Some(olo_armada_proto::FOLDER_TRUST_TOOL) && !folder.is_empty() => question.replace(folder, "this folder"),
+                _ => question,
+            };
+            let title = format!("{} asks: {question}", agent.handle);
+            let shell = matches!(box_info.tool.as_deref(), Some("Bash" | "bash"));
+            // (Each line of the call its own row: a heredoc, or Claude Code's description
+            // under a command. Four at most in the well, the rest counted; the compact strip
+            // shows the first.)
+            let cmd_rows: Vec<String> = box_info
+                .command
+                .as_deref()
+                .map(|c| c.lines().map(|l| l.replace('\t', "    ").chars().filter(|ch| !ch.is_control()).collect::<String>()).filter(|l| !l.trim().is_empty()).collect())
+                .unwrap_or_default();
+            let cmd_rows: Vec<String> = cmd_rows.into_iter().enumerate().map(|(i, l)| if shell && i == 0 { format!("$ {l}") } else { l }).collect();
+            let cmd_first = cmd_rows.first().map(|first| if cmd_rows.len() > 1 { format!("{first} …") } else { first.clone() });
 
             // Order buttons BeOS-style (reject left, persistent middle, safe Allow Once default right).
             let mut ordered_choices: Vec<&olo_armada_proto::ApprovalChoice> = Vec::with_capacity(box_info.choices.len());
@@ -1600,7 +1620,7 @@ impl ArmadaApp {
             let compact_approval = avail_h < 280.0;
             let mut actions = button_row();
             for ch in ordered_choices {
-                let clean_lbl = clean_approval_button_label(ch, avail_w);
+                let clean_lbl = if box_info.tool.as_deref() == Some(olo_armada_proto::FOLDER_TRUST_TOOL) { trust_button_label(ch) } else { clean_approval_button_label(ch, avail_w) };
                 let aid = box_info.approval_id.clone();
                 let idx = ch.index;
                 let changes = ch.changes_mode;
@@ -1623,8 +1643,8 @@ impl ArmadaApp {
                     .flex_1()
                     .min_w_0()
                     .child(status_mark_el(StatusMark::Warning, p.panel_background))
-                    .child(StringView::new(title).bold(true).height(m::LABEL_ROW))
-                    .child(div().flex_1().min_w_0().child(StringView::new(format!("$ {cmd_line}")).mono(true).small(true).dim(true).cut(true).height(m::LABEL_ROW)));
+                    .child(StringView::new(title).bold(true).cut(true).height(m::LABEL_ROW))
+                    .child(div().flex_1().min_w_0().child(StringView::new(cmd_first.unwrap_or_default()).mono(true).small(true).dim(true).cut(true).height(m::LABEL_ROW)));
                 if avail_w >= 760.0 {
                     // 8pt outer vertical padding = 1pt border + 4pt clearance + 3pt default button ring.
                     olo_card_alert_compact(
@@ -1637,28 +1657,41 @@ impl ArmadaApp {
                     olo_card_alert_compact("approval-box-card", None, Some(AMBER_WARN), div().flex().flex_col().gap(px(4.0)).w_full().child(top_line).child(actions))
                 }
             } else {
-                let cmd_well = div()
-                    .relative()
-                    .w_full()
-                    .px(px(8.0))
-                    .py(px(4.0))
-                    .child(
-                        canvas(move |g, b| {
-                            let p = theme::palette();
-                            let bg = style::card_ink(&p).well;
-                            g.paint_quad(fill(style::snap(g, b), bg).corner_radii(px(3.0)));
-                        })
-                        .paint_key(style::key(("cmd-well", p.mode as u8)))
-                        .absolute()
-                        .inset_0(),
-                    )
-                    .child(StringView::new(format!("$ {cmd_line}")).mono(true).cut(true).height(m::LABEL_ROW));
+                const WELL_ROWS: usize = 4;
+                let more = cmd_rows.len().saturating_sub(WELL_ROWS);
+                let cmd_well = (!cmd_rows.is_empty()).then(|| {
+                    let well = div()
+                        .relative()
+                        .flex()
+                        .flex_col()
+                        .w_full()
+                        .px(px(8.0))
+                        .py(px(4.0))
+                        .child(
+                            canvas(move |g, b| {
+                                let p = theme::palette();
+                                let bg = style::card_ink(&p).well;
+                                g.paint_quad(fill(style::snap(g, b), bg).corner_radii(px(3.0)));
+                            })
+                            .paint_key(style::key(("cmd-well", p.mode as u8)))
+                            .absolute()
+                            .inset_0(),
+                        )
+                        .children(cmd_rows.iter().take(WELL_ROWS).map(|row| StringView::new(row.clone()).mono(true).cut(true).height(m::LABEL_ROW).into_element()));
+                    if more > 0 {
+                        well.child(StringView::new(olo_kit::words::count(more as u64, "… and 1 more line", "… and {n} more lines")).small(true).dim(true).height(m::LABEL_ROW))
+                    } else {
+                        well
+                    }
+                });
 
                 let mut alert_body: Vec<Element> = Vec::new();
-                if !box_info.summary.trim().is_empty() && box_info.command.is_some() {
-                    alert_body.push(StringView::new(box_info.summary.clone()).small(true).dim(true).wrap(true).into_element());
+                if !besides.is_empty() {
+                    alert_body.push(StringView::new(besides).small(true).dim(true).wrap(true).into_element());
                 }
-                alert_body.push(cmd_well.into_element());
+                if let Some(cmd_well) = cmd_well {
+                    alert_body.push(cmd_well.into_element());
+                }
                 beos_alert_card("approval-box-card", "warning", AMBER_WARN, title, alert_body, actions)
             };
             col = col.child(approval_card);
@@ -4158,6 +4191,31 @@ fn sheet_fill(p: &olo_theme::Palette) -> Rgba {
     olo_theme::mix(p.panel_background, olo_theme::WHITE, if p.mode == ThemeMode::Dark { 0.06 } else { 0.4 })
 }
 
+/// A box's words split for its banner: its question (up to its first "?", where it asks
+/// one early on) and whatever it says besides.
+fn approval_words(summary: &str) -> (String, String) {
+    // (One line whatever a daemon sends: a line of text is drawn as one.)
+    let summary = summary.split_whitespace().collect::<Vec<_>>().join(" ");
+    let summary = summary.as_str();
+    match summary.char_indices().find(|&(at, c)| c == '?' && at < 240) {
+        Some((at, _)) => (summary[..=at].to_owned(), summary[at + 1..].trim().to_owned()),
+        None => (summary.to_owned(), String::new()),
+    }
+}
+
+/// A folder's trust, its buttons by what each does: its no ends the agent's program (the
+/// harness's "No, exit"), never a "Deny" that reads as if it went on; its yes says what it
+/// trusts, the repository too where it does.
+fn trust_button_label(ch: &olo_armada_proto::ApprovalChoice) -> String {
+    if ch.is_reject {
+        "No, Exit".into()
+    } else if ch.label.to_ascii_lowercase().contains("repository") {
+        "Trust Folder and Repository".into()
+    } else {
+        "Trust Folder".into()
+    }
+}
+
 fn clean_approval_button_label(ch: &olo_armada_proto::ApprovalChoice, avail_w: f32) -> String {
     if ch.is_reject {
         return "Deny".into();
@@ -4358,7 +4416,12 @@ fn cli_short(cli: CliKind) -> &'static str {
 /// (a terminal has none, and "0% ctx" under each said nothing).
 fn agent_subline(agent: &AgentView) -> String {
     match &agent.state {
+        // (A folder to trust is no tool: said in words, never the daemon's name for it.)
+        AgentState::WaitingApproval(b) if b.tool.as_deref() == Some(olo_armada_proto::FOLDER_TRUST_TOOL) => "Asks to trust its folder".into(),
         AgentState::WaitingApproval(b) => format!("Approval: {}", b.tool.as_deref().unwrap_or("command")),
+        // (Its harness's warning before it runs with no permission checks: the person's to
+        // accept, in the terminal under it.)
+        AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::FULL_PERMISSIONS_DIALOG) => "Asks to accept Full Permissions".into(),
         AgentState::WaitingQuestion(_) | AgentState::QueuedQuestion(_) => "Asks a question".into(),
         AgentState::ProviderCapacity { retry_after_secs, .. } => format!("Provider busy · retry {}s", retry_after_secs.unwrap_or(15)),
         AgentState::QuotaExhausted { provider, .. } => format!("Out of quota ({provider})"),

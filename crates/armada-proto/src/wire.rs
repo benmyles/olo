@@ -325,6 +325,14 @@ pub enum Request {
         handle: String,
         note: Option<String>,
     },
+    /// What a harness's own hook said, sent by `oa hook HARNESS` from inside an agent's
+    /// sandbox (Claude Code's `SessionStart`, `PermissionRequest`, `PreToolUse` of a
+    /// question, `Stop`): the asking agent's word of itself, and of no other. Answered by
+    /// [`ResponseData::HookAnswer`].
+    AgentHook {
+        harness: CliKind,
+        report: serde_json::Value,
+    },
     /// Toggle Rex-style Auto Approve, Keep It Going, or Full Permissions on any agent.
     AgentSetAssist {
         tree_id: String,
@@ -759,6 +767,13 @@ pub struct RpcEnvelope {
 #[serde(tag = "kind", content = "data", rename_all = "snake_case")]
 pub enum ResponseData {
     Ok,
+    /// What the hook that reported is to print for its harness (Auto Approve's allowance
+    /// of the one call asked about), or nothing: the harness then does as it would
+    /// without hooks.
+    HookAnswer {
+        #[serde(default)]
+        stdout: Option<String>,
+    },
     Hello {
         status: DaemonStatus,
         profile: UserProfile,

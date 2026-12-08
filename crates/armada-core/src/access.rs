@@ -255,6 +255,8 @@ impl ArmadaEngine {
         let no_terminal = |t: &str, h: &str| if self.is_persons_terminal(t, h) { Err(refuse(format!("`{h}` is a person’s terminal: no agent types in it"))) } else { Ok(()) };
         match req {
             Request::DaemonStatus | Request::WhoAmI { .. } | Request::SlotList | Request::TreeList | Request::ScreenList => Ok(()),
+            // (Of itself alone: it names no agent, and is taken as the asker's.)
+            Request::AgentHook { .. } => Ok(()),
             Request::DaemonHold { .. } => lead_only("hold the daemon’s updates"),
 
             Request::TreeGet { tree_id } | Request::TreeExport { tree_id } => own(tree_id),
