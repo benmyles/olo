@@ -5728,6 +5728,14 @@ something nobody here has is in "Blocked", with what it waits for.
     the token named. Not yet met by a real trace: Claude Code renewing
     its own (the first run that does is read, not waved through).
     Lands with `1b13c41ec`, after ARMADA-HOST-1 D.
+    **Rebased onto `main` with D in, 12:48: `0209d89ec` and
+    `6f6d4caab` on `7f66f5c3d`** (`engine.rs` met in three places:
+    `RunMarks`'s fields, its `new()`, the look's `prompt_seen`; the
+    tool's `Case.start`, its cases and its self-test; HACKING's home
+    check). The range-diff read by the lead: only those. The lead's
+    own tests, build, self-test and the whole live suite on it
+    (the tool's cases were merged) began 12:49; it lands when they
+    pass.
   - [ ] **A turn shorter than the daemon's look is never seen** (seen
     by builder-3, 2026-12-08, on the mock, which answers within a
     second): for a harness read from its screen (Codex, Antigravity),
@@ -5799,6 +5807,26 @@ something nobody here has is in "Blocked", with what it waits for.
     before I wrote: a camera's JPEG refused (the frame header past
     64 KiB), and a view set again losing pictures it names through
     its data. Builds after ARMADA-HOST-4 B3.
+    **All fifteen points folded in by 12:38; read again by the lead
+    on a snapshot (1,815 lines changed; 12:42,
+    `items/FIX-builder-2-3W-second-read.md`).** Its choices stand: a
+    row's buttons off while the daemon is asked and marked only on
+    its ok; ids by pin, row key and place; no default in a row; a
+    command shown whole in a well a dozen lines high, anything
+    `hidden()` names drawn as `<U+202E>` and Copy off; the app keeps
+    a picture's checked bytes and one made copy, made once when a
+    resize rests (200 ms); fixed cells in a wide pin; a person's
+    picture refused in words. One must from the new code: **a picture
+    drawn at two sizes (two pins, or a pair and a single) keeps one
+    made copy a hash, so the place drawn first is stuck with the
+    other's, cut or small.** Smaller: Copy carries the last line's
+    end, so a paste runs it; U+2028, U+2029, U+061C and the tag
+    characters aren't held; two clicks in one frame tell the agent
+    twice; two grids in a pin share ids by row key; a connection is
+    told apart by an address that is reused; the resize test sleeps
+    7 s. Owed at READY with the rest: memory measured (at rest, and
+    the peak while twelve are first made), and how a line of Hebrew
+    or Arabic is drawn in a command.
   - [ ] **Nothing found that removes a tree's kept files when the
     tree goes** (no delete of a tree's `deliveries` rows; met reading
     W). Asked of builder-2 for its READY; if so, it is the deletion
@@ -6013,8 +6041,9 @@ something nobody here has is in "Blocked", with what it waits for.
   receipts that say what happened; the skill's loop for a lead. Stands
   on ARMADA-HOST-1 C; for the first builder free once that is on
   `main`. The item is `/var/tmp/olo-armada-lead/items/ARMADA-HOST-5.md`.
-  - [ ] **A message never cuts into what a person is typing, and one
-    not sent leaves nothing behind** (met twice, 2026-12-07). The
+  - [x] **A message never cuts into what a person is typing, and one
+    not sent leaves nothing behind** (met twice, 2026-12-07; on `main`
+    as `7f66f5c3d`, 2026-12-08 12:45). The
     daemon gives a message by pasting it into the agent's terminal and
     pressing Return (`deliver_message` → `write_message_and_submit`),
     whatever is in the input box: Ben's half-written sentence to the
@@ -6404,6 +6433,24 @@ something nobody here has is in "Blocked", with what it waits for.
     Archive, multi-select and Save All, `oa activity` for agents. The
     word "Inbox" stays the daemon's for an agent's kept messages only.
     builder-3 plans it apart (`PLAN ARMADA-HOST-2 B`).
+    **Started 12:41 on `armada-host-2b`, while ARMADA-HOST-8 A (coded,
+    unbuilt, set aside as `armada-host-8a-wip`) waits for its rebase.**
+    Its plan's changes read and agreed (12:45,
+    `items/ANSWER-PLAN-DELTA-2B.md`): the bar's attachments ride D's
+    entry (uploaded into the agent's own `files/`, named in a line of
+    the daemon's after the words, the same by every road); a pin's
+    changes are one event a minute with a count; events go by
+    retention alone. The lead's points: `Send { files }` carries bare
+    names and only a person's may carry any; a level in
+    `DaemonStatus` says the daemon takes them; a person's placing of
+    a pin is no event; what is counted is written as the daemon
+    stops; and no Read rule is added to Claude Code's settings unless
+    a read of that folder is seen to ask in auto mode. In 8 A as set
+    aside, an agent's running job is ended at an update (its launch
+    dies with the old daemon; only where it is still this process's
+    child by number and start) and says so; a job waiting its turn
+    ends "run it again". Both are queued again with part B's init
+    hunk.
 
 - **Armada: importing an item again adds another of the same title**
   (Import from Passwords…; Opus's eighth look of the SSH keys bundle,
