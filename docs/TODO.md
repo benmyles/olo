@@ -4088,6 +4088,22 @@ something nobody here has is in "Blocked", with what it waits for.
   build is put there. The rule is
   `/var/tmp/olo-armada-lead/items/LIVE-TESTS.md` on that host; the
   first builder makes the tool with ARMADA-HOST-1 C.
+- **ARMADA-HOST-12: projects** (Ben, 2026-12-08, request 57: "i don't
+  understand what the grouping is supposed to mean in the dropdown
+  above the tree. mine says "olo (5/5)" and "terminals (0/0)" change
+  this so that it is projects list instead, and require a project
+  being created/selected before i can start lead or open terminal so
+  everything should be in a project"). The picker above the agents
+  becomes a labelled list of projects (a tree is a project to a
+  person), with New Project… (a name and a folder on the host),
+  Rename, Folder, and Delete (planned; built on Ben's word, it deletes
+  what a host keeps). With no project, New Terminal, Launch Lead
+  Agent… and New File Manager are disabled with a tip that says why,
+  and the empty state's default is New Project…. The app no longer
+  makes a `terminals` tree: an empty one is not shown and goes; one
+  with terminals is a project like another. builder-4's, after
+  ARMADA-HOST-11 and before ARMADA-HOST-10. The item is
+  `/var/tmp/olo-armada-lead/items/ARMADA-HOST-12.md`.
 - **ARMADA-HOST-4 C: a terminal that isn't drawn right until the
   window is resized** (Ben, 2026-12-08, request 56: "there seems to be
   a redraw bug for the armada terminal where sometimes it doesn't
