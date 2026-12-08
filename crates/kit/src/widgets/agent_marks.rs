@@ -128,19 +128,51 @@ pub fn auto_approve_countdown(
     id: impl Into<olo_interface::SharedString>,
     on_stop: impl Fn(&olo_interface::ClickEvent, &mut olo_interface::WindowCx) + 'static,
 ) -> olo_interface::Element {
+    auto_answer_countdown(left, true, short, None, None, id, on_stop)
+}
+
+/// [`auto_approve_countdown`], saying the answer it counts down to: Yes,
+/// or No ("Auto Approve answers No in N s"), Olo Agent Armada's to a box
+/// its harness keeps for a person, which its agent's setting answers No;
+/// and, where no box shows what it answers, what that is (`about`: its
+/// words, "Bash: cargo test", and the most points they may take).
+pub fn auto_answer_countdown(
+    left: u64,
+    yes: bool,
+    short: bool,
+    about: Option<(olo_interface::SharedString, f32)>,
+    row: Option<f32>,
+    id: impl Into<olo_interface::SharedString>,
+    on_stop: impl Fn(&olo_interface::ClickEvent, &mut olo_interface::WindowCx) + 'static,
+) -> olo_interface::Element {
     use olo_interface::{IntoElement as _, Styled as _};
-    let check = olo_interface::canvas(|g, b| {
+    // (Its answer's mark: a Yes, Auto Approve's check on health's green, as Rex Terminal has
+    // it; a No, a cross on neutral slate, never the check beside "No", nor a failure's red.)
+    let mark_of = olo_interface::canvas(move |g, b| {
         let p = theme::palette();
-        mark(g, b.center(), 5.0, style::c(p.success), style::c(p.panel_background), Glyph::Check, style::ink_on(p.success));
+        let (ground, glyph) = if yes { (p.success, Glyph::Check) } else { (style::neutral_bar_rgba(&p), Glyph::Cross) };
+        mark(g, b.center(), 5.0, style::c(ground), style::c(p.panel_background), glyph, style::ink_on(ground));
     })
-    .paint_key(1)
+    .paint_key(if yes { 1 } else { 2 })
     .w(px(12.0))
     .h(px(12.0))
     .into_element();
+    crate::widgets::countdown_box_about(Some(mark_of), auto_answer_said(left, yes, short).into(), about, row, id.into(), on_stop)
+}
+
+/// What [`auto_answer_countdown`] says: "Auto Approve answers Yes in N s",
+/// the count two figures wide; "Yes in N s" over a narrow pane (`short`),
+/// where its mark (a check, or a No's cross) says whose answer it is. For a line that says the same
+/// elsewhere (Olo Agent Armada's approval).
+pub fn auto_answer_said(left: u64, yes: bool, short: bool) -> String {
     let count = format!("{left:\u{2007}>2}");
-    // (Over a narrow pane, `short`: the check says whose Yes it is.)
-    let text = if short { crate::tr!("Yes in {} s", count) } else { crate::tr!("Auto Approve answers Yes in {} s", count) };
-    crate::widgets::countdown_box(Some(check), text.into(), id.into(), on_stop)
+    match (yes, short) {
+        (true, true) => crate::tr!("Yes in {} s", count),
+        (true, false) => crate::tr!("Auto Approve answers Yes in {} s", count),
+        (false, true) => crate::tr!("No in {} s", count),
+        (false, false) => crate::tr!("Auto Approve answers No in {} s", count),
+    }
+    .to_string()
 }
 
 /// What a mark's disc carries.

@@ -870,7 +870,7 @@ impl ArmadaApp {
                 room,
                 caption_left: None,
                 said: None,
-                needs: agent.state.needs_attention() || decision.is_some(),
+                needs: agent.needs_someone() || decision.is_some(),
                 flagged: decision.is_some() || blocked,
                 towed_by: None,
                 astern: 0.0,

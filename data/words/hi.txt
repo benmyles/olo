@@ -198,6 +198,9 @@ other: +{n} और
 2. When the key’s light starts blinking, touch {}. A touch before it blinks does nothing.
 2. कुंजी की बत्ती झपकने लगे तब {} को छुएँ। पहले छूने से कुछ नहीं होगा।
 
+2.5 seconds
+2.5 सेकंड
+
 24 hours
 24 घंटे
 
@@ -1221,6 +1224,21 @@ Answer
 Answer 1Password’s op command
 1Password की op कमांड का जवाब दें
 
+Answer No: it isn’t run; the agent is told why and goes on
+नहीं कहें: यह नहीं चलेगा; एजेंट को कारण बताया जाता है और वह आगे बढ़ता है
+
+Answer Yes
+हाँ कहें
+
+Answer Yes for {} to the commands Claude Code keeps for a person?
+{} के लिए उन कमांड का जवाब हाँ दें जिन्हें Claude Code किसी व्यक्ति के लिए रोक रखता है?
+
+Answer Yes: it runs, with nobody asked
+हाँ कहें: यह चलेगा, किसी से पूछे बिना
+
+Answer after:
+इतनी देर बाद जवाब दें:
+
 Answer questions about the forecast
 मौसम के पूर्वानुमान पर सवालों के जवाब दें
 
@@ -1235,6 +1253,12 @@ Answering now
 
 Answering now · {}
 अभी जवाब दे रहा है · {}
+
+Answers each box Claude Code shows that Auto Approve may answer, after a countdown, through Claude Code’s own hook. Advanced… sets the countdown.
+Claude Code के हर उस बॉक्स का, जिसका जवाब अपने आप मंज़ूरी दे सकती है, उलटी गिनती के बाद Claude Code के अपने हुक से जवाब देता है। उन्नत… उलटी गिनती तय करता है।
+
+Answers each box its harness shows that Auto Approve may answer, after a countdown. Advanced… sets the countdown.
+उसके प्रोग्राम के हर उस बॉक्स का, जिसका जवाब अपने आप मंज़ूरी दे सकती है, उलटी गिनती के बाद जवाब देता है। उन्नत… उलटी गिनती तय करता है।
 
 Anthropic’s coding agent.
 Anthropic का कोडिंग एजेंट।
@@ -1537,6 +1561,9 @@ At full speed
 At least
 कम से कम
 
+At once
+तुरंत
+
 At the Bottom
 नीचे
 
@@ -1597,11 +1624,17 @@ Auto
 Auto Approve
 अपने आप मंज़ूर करें
 
+Auto Approve answers No in {} s
+अपने आप मंज़ूरी {} सेकंड बाद नहीं कहेगी
+
 Auto Approve answers Yes in {} s
 अपने आप मंज़ूरी {} सेकंड बाद हाँ कहेगी
 
 Auto Approve in “{}”
 “{}” में अपने आप मंज़ूर करें
+
+Auto Approve {}’s boxes
+{} के बॉक्स अपने आप मंज़ूर करें
 
 Auto Approve: Yes in {} s
 अपने आप मंज़ूरी: {} सेकंड बाद हाँ
@@ -2505,6 +2538,12 @@ Claude Code और Codex को अपने काम के अनुसार
 
 Claude Code and Codex started in a tab of a group whose tabs are in more than one repository are told the group’s name and those repositories and worktrees, theirs marked. Codex asks you once to trust Terminal’s hook (/hooks).
 अगर एक टैब समूह में कई रिपॉज़िटरी हैं, तो उसमें शुरू होने वाले Claude Code और Codex को समूह का नाम, रिपॉज़िटरी और वर्कट्री बताए जाते हैं। उनकी अपनी जगह चिह्नित होती है। Codex एक बार Terminal के हुक (/hooks) पर भरोसे की अनुमति पूछता है।
+
+Claude Code asks through its own hook, which holds its answer for the countdown: only a box showing what its hook asked is answered.
+Claude Code अपने हुक से पूछता है, जो उलटी गिनती तक अपना जवाब रोके रखता है: सिर्फ़ वही बॉक्स जवाब पाता है जो वही दिखाता है जो उसके हुक ने पूछा।
+
+Claude Code keeps some commands for a person to check even after Auto Approve allowed them, among them one that deletes from the root folder (/). With Yes, Auto Approve answers those Yes for {} after its countdown, and they run with nobody asked.
+Claude Code कुछ कमांड किसी व्यक्ति की जाँच के लिए रोक रखता है, अपने आप मंज़ूरी के अनुमति देने के बाद भी, जिनमें रूट फ़ोल्डर (/) से मिटाने वाली एक कमांड भी है। हाँ चुनने पर, अपने आप मंज़ूरी उलटी गिनती के बाद {} के लिए उनका जवाब हाँ देगी, और वे किसी से पूछे बिना चलेंगी।
 
 Claude Code’s, Codex’s and Antigravity’s sessions, to resume them there.
 Claude Code, Codex और Antigravity के सत्र, ताकि उन्हें वहाँ फिर शुरू किया जा सके।
@@ -4102,6 +4141,12 @@ Each account
 
 Each agent screen keeps what was done on it and the frames it drew, to replay or export as a video. The oldest goes first.
 हर एजेंट स्क्रीन अपने काम और दिखाई गई तस्वीरों का रिकॉर्ड रखती है। उन्हें फिर चला सकते हैं या वीडियो बना सकते हैं। सबसे पुराना रिकॉर्ड पहले हटता है।
+
+Each box {} shows that Auto Approve may answer counts down {} over it, then is answered Yes. Stop, or a key typed in its terminal, leaves that box to you.
+{} का हर बॉक्स, जिसका जवाब अपने आप मंज़ूरी दे सकती है, {} की उलटी गिनती के बाद हाँ पाता है। रोकें, या उसके टर्मिनल में दबाई गई कोई कुंजी, वह बॉक्स आप पर छोड़ देती है।
+
+Each box {} shows that Auto Approve may answer is answered Yes at once.
+{} का हर बॉक्स, जिसका जवाब अपने आप मंज़ूरी दे सकती है, तुरंत हाँ पाता है।
 
 Each cluster's cores change speed together; the governor decides how
 एक समूह के कोर साथ-साथ गति बदलते हैं। तरीका गति नियंत्रक तय करता है
@@ -6275,6 +6320,12 @@ Keep It Going says:
 Keep It Going, in a tab’s menu, types this to the coding agent in the tab when it has stopped: after two quiet minutes, at most once an hour. Left empty, it says “Please continue”.
 टैब के मेनू में “काम जारी रखें” चुनने पर रुके हुए कोडिंग एजेंट को दो मिनट की चुप्पी के बाद यह संदेश भेजा जाता है। घंटे में ज़्यादा से ज़्यादा एक बार। खाली छोड़ने पर “Please continue” भेजा जाएगा।
 
+Keep It Going: said once, waiting for {} to work
+काम जारी रखें: एक बार कहा गया, {} के काम करने का इंतज़ार है
+
+Keep It Going: said {} in a row, waiting for {} to work
+काम जारी रखें: लगातार {} कहा गया, {} के काम करने का इंतज़ार है
+
 Keep It Going: said {} times in a row, waiting for the agent to work
 काम जारी रखें: लगातार {} बार कहा गया, एजेंट के काम करने का इंतज़ार है
 
@@ -6568,6 +6619,9 @@ Leave Out What Can Be Downloaded or Built Again
 
 Leave Rescue
 बचाव मोड से निकलें
+
+Leave it to Claude: nothing is answered; it waits for a person
+Claude पर छोड़ें: कोई जवाब नहीं दिया जाता; यह किसी व्यक्ति का इंतज़ार करता है
 
 Leave the DNS servers empty to use the network's. DNS servers set for every link (the DNS tab) take the place of these.
 नेटवर्क के DNS सर्वर इस्तेमाल करने के लिए इसे खाली छोड़ें। DNS टैब में सभी कनेक्शन के लिए सर्वर दिए हों तो वे इनके बजाय इस्तेमाल होंगे।
@@ -8045,6 +8099,9 @@ No host with a session
 No host “{}”
 “{}” नाम का कोई होस्ट नहीं
 
+No in {} s
+{} सेकंड बाद नहीं
+
 No key yet.
 अभी कोई कुंजी नहीं।
 
@@ -8644,6 +8701,12 @@ Olo
 
 Olo Agent Armada
 Olo Agent Armada
+
+Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
+{} पर Olo Agent Armada बॉक्स देखने के 2.5 सेकंड बाद जवाब देता है, बिना उलटी गिनती के: एक चुनने के लिए उसे अपडेट करें।
+
+Olo Agent Armada on {} waits 20 seconds and has no limit: update it to choose these.
+{} पर Olo Agent Armada 20 सेकंड इंतज़ार करता है और इसकी कोई सीमा नहीं है: इन्हें चुनने के लिए उसे अपडेट करें।
 
 Olo Desktop
 Olo Desktop
@@ -14873,6 +14936,9 @@ Wheel
 When
 कब
 
+When Claude Code keeps a command for a person after Auto Approve allowed it:
+जब अपने आप मंज़ूरी के अनुमति देने के बाद भी Claude Code कोई कमांड किसी व्यक्ति के लिए रोक रखता है:
+
 When Idle
 निष्क्रिय होने पर
 
@@ -14908,6 +14974,9 @@ When will the rain stop?
 
 When {} stops with work left, it is sent this after 20 seconds.
 जब {} काम बाकी रहते रुक जाता है, तो 20 सेकंड बाद उसे यह भेजा जाता है।
+
+When {} stops with work left, it is sent this after {}, at most {} in a row.
+जब {} काम बाकी रहते रुकता है, तो {} बाद उसे यह भेजा जाता है, लगातार अधिकतम {}।
 
 When:
 समय:
@@ -15077,6 +15146,15 @@ AirPods के साथ:
 With Another Window
 दूसरी विंडो के साथ
 
+With Full Permissions, Claude Code asks only about the commands it keeps for a person.
+पूर्ण अनुमतियों के साथ, Claude Code सिर्फ़ उन कमांड के बारे में पूछता है जिन्हें वह किसी व्यक्ति के लिए रोक रखता है।
+
+With Full Permissions, Claude Code asks only about the commands it keeps for a person. Auto Approve answers such a box only where Claude Code’s own hook reported it; Advanced… says how.
+पूर्ण अनुमतियों के साथ, Claude Code सिर्फ़ उन कमांड के बारे में पूछता है जिन्हें वह किसी व्यक्ति के लिए रोक रखता है। अपने आप मंज़ूरी ऐसे बॉक्स का जवाब सिर्फ़ तभी देती है जब Claude Code के अपने हुक ने उसकी सूचना दी हो; कैसे, यह उन्नत… में तय है।
+
+With Full Permissions, Codex asks nothing: there is nothing to answer.
+पूर्ण अनुमतियों के साथ, Codex कुछ नहीं पूछता: जवाब देने को कुछ नहीं है।
+
 With this on, a busy program gives way to a waiting one after 0.7 ms instead of {} (base slice). {} is scheduling now and decides that itself.
 इसे चालू करने पर, व्यस्त प्रोग्राम {} के बजाय 0.7 ms बाद प्रतीक्षा कर रहे प्रोग्राम को जगह देता है (base slice)। अभी {} शेड्यूल कर रहा है और यह खुद तय करता है।
 
@@ -15184,6 +15262,9 @@ Yes
 
 Yes in {} s
 {} सेकंड बाद हाँ
+
+Yes is a person’s to choose: an agent can’t set it.
+हाँ चुनना किसी व्यक्ति का काम है: कोई एजेंट इसे सेट नहीं कर सकता।
 
 Yesterday
 बीता कल
@@ -17149,6 +17230,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} isn't there (a disk not plugged in?)
 {} नहीं मिला (क्या डिस्क जुड़ी है?)
+
+{} isn’t at its prompt yet: this is given to it there.
+{} अभी अपने प्रॉम्प्ट पर नहीं है: यह उसे वहीं दिया जाएगा।
 
 {} isn’t running: start it to paste files into it.
 {} चल नहीं रहा है: इसमें फ़ाइलें चिपकाने के लिए इसे शुरू करें।

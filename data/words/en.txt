@@ -64,6 +64,7 @@
 2 minutes
 2 seconds
 2. When the key’s light starts blinking, touch {}. A touch before it blinks does nothing.
+2.5 seconds
 24 hours
 24 months
 24-hour clock
@@ -421,11 +422,18 @@ Another program has the phone’s message profiles (BlueFerry’s or GNOME’s o
 Another skill of this name is there
 Answer
 Answer 1Password’s op command
+Answer No: it isn’t run; the agent is told why and goes on
+Answer Yes
+Answer Yes for {} to the commands Claude Code keeps for a person?
+Answer Yes: it runs, with nobody asked
+Answer after:
 Answer questions about the forecast
 Answer questions about your calendars
 Answer questions in the command palette
 Answering now
 Answering now · {}
+Answers each box Claude Code shows that Auto Approve may answer, after a countdown, through Claude Code’s own hook. Advanced… sets the countdown.
+Answers each box its harness shows that Auto Approve may answer, after a countdown. Advanced… sets the countdown.
 Anthropic’s coding agent.
 Antigravity
 Any of the {}
@@ -526,6 +534,7 @@ At Next Start
 At a time of its own
 At full speed
 At least
+At once
 At the Bottom
 At the Start
 At the start
@@ -546,8 +555,10 @@ Authentication
 Authentication:
 Auto
 Auto Approve
+Auto Approve answers No in {} s
 Auto Approve answers Yes in {} s
 Auto Approve in “{}”
+Auto Approve {}’s boxes
 Auto Approve: Yes in {} s
 Auto profile · the firmware's own curve
 Auto-Tiling
@@ -852,6 +863,8 @@ Claude Code
 Claude Code and Codex are told, as they start, to test and use desktop apps and web pages on screens of their own that you can watch and take over, never on yours, and how: Olo’s Chrome included, so they never start one on your screen.
 Claude Code and Codex get a tool to title their tab with what they’re working on, and are asked to keep it current. They see the tool from their next start.
 Claude Code and Codex started in a tab of a group whose tabs are in more than one repository are told the group’s name and those repositories and worktrees, theirs marked. Codex asks you once to trust Terminal’s hook (/hooks).
+Claude Code asks through its own hook, which holds its answer for the countdown: only a box showing what its hook asked is answered.
+Claude Code keeps some commands for a person to check even after Auto Approve allowed them, among them one that deletes from the root folder (/). With Yes, Auto Approve answers those Yes for {} after its countdown, and they run with nobody asked.
 Claude Code’s, Codex’s and Antigravity’s sessions, to resume them there.
 Claude Code and Codex sessions on {} show here while they run.
 Claude Code and Codex there go back to their own sign-ins.
@@ -1390,6 +1403,8 @@ Each Network's Own
 Each above everything else, as it started (rtkit)
 Each account
 Each agent screen keeps what was done on it and the frames it drew, to replay or export as a video. The oldest goes first.
+Each box {} shows that Auto Approve may answer counts down {} over it, then is answered Yes. Stop, or a key typed in its terminal, leaves that box to you.
+Each box {} shows that Auto Approve may answer is answered Yes at once.
 Each cluster's cores change speed together; the governor decides how
 Each core ({})
 Each display has workspaces of its own.
@@ -2120,6 +2135,8 @@ Keep It Going in “{}”
 Keep It Going says
 Keep It Going says:
 Keep It Going, in a tab’s menu, types this to the coding agent in the tab when it has stopped: after two quiet minutes, at most once an hour. Left empty, it says “Please continue”.
+Keep It Going: said once, waiting for {} to work
+Keep It Going: said {} in a row, waiting for {} to work
 Keep It Going: said {} times in a row, waiting for the agent to work
 Keep It Going: said {} times this session, the most
 Keep It Going’s words
@@ -2219,6 +2236,7 @@ Learning
 Learning from your history…
 Leave Out What Can Be Downloaded or Built Again
 Leave Rescue
+Leave it to Claude: nothing is answered; it waits for a person
 Leave the DNS servers empty to use the network's. DNS servers set for every link (the DNS tab) take the place of these.
 Leaving zombies
 Left
@@ -2731,6 +2749,7 @@ No folders on {} are kept in step here. An agent there keeps one with:
 No git there
 No host with a session
 No host “{}”
+No in {} s
 No key yet.
 No keyboards are plugged in.
 No limit
@@ -2941,6 +2960,8 @@ Older ones go, and the space only they took is freed, once a day. Delete any you
 Oldest first
 Olo
 Olo Agent Armada
+Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
+Olo Agent Armada on {} waits 20 seconds and has no limit: update it to choose these.
 Olo Desktop
 Olo Desktop, version {}
 Olo Doctor
@@ -5057,6 +5078,7 @@ What’s on today?
 What’s on tomorrow?
 Wheel
 When
+When Claude Code keeps a command for a person after Auto Approve allowed it:
 When Idle
 When Olo starts Claude Code for a task (DiskBackup’s Agent Setup), in a Terminal window you can follow, it uses this model.
 When a Frame Drops
@@ -5069,6 +5091,7 @@ When pressed:
 When to Back Up
 When will the rain stop?
 When {} stops with work left, it is sent this after 20 seconds.
+When {} stops with work left, it is sent this after {}, at most {} in a row.
 When:
 Where Backups Go
 Where the cores' time goes: the deeper a state, the less power and the slower to wake
@@ -5126,6 +5149,9 @@ Windows stay where you put them.
 Wireless Router
 With AirPods:
 With Another Window
+With Full Permissions, Claude Code asks only about the commands it keeps for a person.
+With Full Permissions, Claude Code asks only about the commands it keeps for a person. Auto Approve answers such a box only where Claude Code’s own hook reported it; Advanced… says how.
+With Full Permissions, Codex asks nothing: there is nothing to answer.
 With this on, a busy program gives way to a waiting one after 0.7 ms instead of {} (base slice). {} is scheduling now and decides that itself.
 With this on, a busy program gives way to a waiting one after 0.7 ms instead of {}, so windows and typing keep up under load (base slice).
 With this on, a program woken while the processors are busy runs at once instead of waiting for the kernel’s next tick (full preemption). {} is scheduling now and decides that itself: this is for the kernel’s own scheduler.
@@ -5162,6 +5188,7 @@ YAML
 Yellow
 Yes
 Yes in {} s
+Yes is a person’s to choose: an agent can’t set it.
 Yesterday
 Yesterday {}
 You can keep using {} meanwhile.
@@ -5814,6 +5841,7 @@ your own picture
 {} isn't paired with.
 {} isn't shaped.
 {} isn't there (a disk not plugged in?)
+{} isn’t at its prompt yet: this is given to it there.
 {} isn’t given it again after this.
 {} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
 {} isn’t running: start it to paste files into it.

@@ -323,6 +323,31 @@ pub struct AgentView {
     pub keep_going_message: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_going_by: Option<crate::SetBy>,
+    /// Keep It Going's wait in minutes and its most in a row (`AgentPolicy`): none from a
+    /// daemon from before, which waits 20 seconds and has no limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_going_after_minutes: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_going_in_a_row: Option<u32>,
+    /// Keep It Going nudged it this many times in a row and it did no work for them, the next
+    /// due and not said: it says nothing more until the agent works or is told something.
+    /// (Never while the wait after the last runs: the agent may yet work for it.)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_going_rested: Option<u32>,
+    /// Auto Approve's countdown in seconds and its answer to a box its harness keeps
+    /// (`AgentPolicy`): none from a daemon from before, which answers 2.5 seconds after it
+    /// sees a box, with no countdown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_approve_after_secs: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_prompt: Option<crate::KeptPrompt>,
+    /// Auto Approve counting down over the box standing, or over a request its hook holds
+    /// that no box is read as: the daemon's count, which every app shows alike. While it
+    /// shows, the box isn't raised (no `approval_needed`, no notification, not in `oa
+    /// watch`'s standing boxes), and needs no one: it is raised once it stops, or ends with
+    /// no answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_answer: Option<AutoAnswer>,
     /// Whether its next start may use the Token Pool (`AgentPolicy::allow_token_pool`).
     #[serde(default)]
     pub allow_token_pool: bool,
@@ -366,12 +391,40 @@ pub struct StartWait {
     pub why: String,
 }
 
+/// Auto Approve counting down to its answer: of the box standing, or of a request its
+/// harness's hook made (held for it) whose box isn't read as that request's (yet).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutoAnswer {
+    /// The box it answers; empty where it counts over a request no box is read as.
+    pub approval_id: String,
+    /// The hook's request it answers, where it has one (Claude Code's): what Stop names
+    /// where no box is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<u64>,
+    /// What that request asks, in its hook's words ("Bash: cargo test"): what it answers
+    /// where no box shows it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub words: String,
+    /// Yes, or No to a box its harness keeps for a person (`KeptPrompt::No`).
+    pub yes: bool,
+    /// Milliseconds left when the view was made, by the daemon's clock: an app counts on
+    /// from when it had the view, whatever its own clock says.
+    pub left_ms: u64,
+}
+
 impl AgentView {
     /// Whether this view is older than `shown`, one of the same agent: news already passed,
     /// to be let go where views are ordered (a push that waited behind a list read after
     /// it, or one the daemon sent late, put a working terminal back to "Starting").
     pub fn older_than(&self, shown: &AgentView) -> bool {
         self.agent_id == shown.agent_id && self.updated_at < shown.updated_at
+    }
+
+    /// Whether it needs a person now (`AgentState::needs_attention`): not while Auto
+    /// Approve counts down over its box, which the daemon doesn't raise until the count
+    /// stops, or ends with no answer.
+    pub fn needs_someone(&self) -> bool {
+        self.state.needs_attention() && self.auto_answer.is_none()
     }
 }
 

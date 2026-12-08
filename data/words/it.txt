@@ -198,6 +198,9 @@ L’elemento non è stato inviato perché 1Password lo rifiuta. {} Modificalo qu
 2. When the key’s light starts blinking, touch {}. A touch before it blinks does nothing.
 2. Quando la luce della chiave comincia a lampeggiare, tocca {}. La chiave accetta il tocco solo da quel momento.
 
+2.5 seconds
+2,5 secondi
+
 24 hours
 24 ore
 
@@ -1221,6 +1224,21 @@ Rispondi
 Answer 1Password’s op command
 Rispondi al comando op di 1Password
 
+Answer No: it isn’t run; the agent is told why and goes on
+Rispondi No: non viene eseguito; all’agente viene detto perché e prosegue
+
+Answer Yes
+Rispondi Sì
+
+Answer Yes for {} to the commands Claude Code keeps for a person?
+Rispondere Sì per {} ai comandi che Claude Code riserva a una persona?
+
+Answer Yes: it runs, with nobody asked
+Rispondi Sì: viene eseguito, senza chiedere a nessuno
+
+Answer after:
+Rispondi dopo:
+
 Answer questions about the forecast
 Rispondi alle domande sulle previsioni
 
@@ -1235,6 +1253,12 @@ Risponde ora
 
 Answering now · {}
 Risponde ora · {}
+
+Answers each box Claude Code shows that Auto Approve may answer, after a countdown, through Claude Code’s own hook. Advanced… sets the countdown.
+Risponde a ogni riquadro di Claude Code a cui Approvazione automatica può rispondere, dopo un conto alla rovescia, tramite l’hook di Claude Code stesso. Avanzate… imposta il conto alla rovescia.
+
+Answers each box its harness shows that Auto Approve may answer, after a countdown. Advanced… sets the countdown.
+Risponde a ogni riquadro del suo programma a cui Approvazione automatica può rispondere, dopo un conto alla rovescia. Avanzate… imposta il conto alla rovescia.
 
 Anthropic’s coding agent.
 Agente di programmazione di Anthropic.
@@ -1537,6 +1561,9 @@ Alla massima velocità
 At least
 Almeno
 
+At once
+Subito
+
 At the Bottom
 In basso
 
@@ -1597,11 +1624,17 @@ Automatico
 Auto Approve
 Approvazione automatica
 
+Auto Approve answers No in {} s
+Approvazione automatica risponde No tra {} s
+
 Auto Approve answers Yes in {} s
 Approvazione automatica risponde Sì tra {} s
 
 Auto Approve in “{}”
 Approvazione automatica in «{}»
+
+Auto Approve {}’s boxes
+Approvazione automatica dei riquadri di {}
 
 Auto Approve: Yes in {} s
 Approvazione automatica: Sì tra {} s
@@ -2505,6 +2538,12 @@ Claude Code e Codex ricevono uno strumento per dare alla scheda il nome dell’a
 
 Claude Code and Codex started in a tab of a group whose tabs are in more than one repository are told the group’s name and those repositories and worktrees, theirs marked. Codex asks you once to trust Terminal’s hook (/hooks).
 Se le schede di un gruppo usano più repository, all’avvio Claude Code e Codex ricevono il nome del gruppo e l’elenco dei repository e degli alberi di lavoro, con il proprio evidenziato. Codex chiede una volta di autorizzare l’hook di Terminal (/hooks).
+
+Claude Code asks through its own hook, which holds its answer for the countdown: only a box showing what its hook asked is answered.
+Claude Code chiede tramite il proprio hook, che trattiene la risposta per il conto alla rovescia: riceve risposta solo un riquadro che mostra ciò che il suo hook ha chiesto.
+
+Claude Code keeps some commands for a person to check even after Auto Approve allowed them, among them one that deletes from the root folder (/). With Yes, Auto Approve answers those Yes for {} after its countdown, and they run with nobody asked.
+Claude Code riserva alcuni comandi al controllo di una persona anche dopo che Approvazione automatica li ha consentiti, tra cui uno che elimina dalla cartella radice (/). Con Sì, Approvazione automatica risponde Sì a questi per {} dopo il conto alla rovescia, e vengono eseguiti senza chiedere a nessuno.
 
 Claude Code’s, Codex’s and Antigravity’s sessions, to resume them there.
 Sessioni di Claude Code, Codex e Antigravity, per riprenderle lì.
@@ -4102,6 +4141,12 @@ Ogni account
 
 Each agent screen keeps what was done on it and the frames it drew, to replay or export as a video. The oldest goes first.
 Ogni schermo agente conserva le azioni e i fotogrammi mostrati, così puoi rivederli o esportarli come video. I più vecchi vengono eliminati per primi.
+
+Each box {} shows that Auto Approve may answer counts down {} over it, then is answered Yes. Stop, or a key typed in its terminal, leaves that box to you.
+Ogni riquadro di {} a cui Approvazione automatica può rispondere fa un conto alla rovescia di {}, poi riceve Sì. Interrompi, o un tasto premuto nel suo terminale, lascia a te quel riquadro.
+
+Each box {} shows that Auto Approve may answer is answered Yes at once.
+Ogni riquadro di {} a cui Approvazione automatica può rispondere riceve subito Sì.
 
 Each cluster's cores change speed together; the governor decides how
 I core di ogni gruppo cambiano velocità insieme, secondo il regolatore di frequenza
@@ -6275,6 +6320,12 @@ Messaggio di Continua il lavoro:
 Keep It Going, in a tab’s menu, types this to the coding agent in the tab when it has stopped: after two quiet minutes, at most once an hour. Left empty, it says “Please continue”.
 Nel menu della scheda, Continua il lavoro invia questo messaggio all’agente quando si ferma. Attende due minuti di inattività e lo invia al massimo una volta all’ora. Se lasci vuoto, usa “Please continue”.
 
+Keep It Going: said once, waiting for {} to work
+Continua il lavoro: detto una volta, in attesa che {} lavori
+
+Keep It Going: said {} in a row, waiting for {} to work
+Continua il lavoro: detto {} di fila, in attesa che {} lavori
+
 Keep It Going: said {} times in a row, waiting for the agent to work
 Continua il lavoro: detto {} volte di fila, in attesa che l’agente lavori
 
@@ -6568,6 +6619,9 @@ Escludi ciò che puoi riscaricare o ricompilare
 
 Leave Rescue
 Esci dal recupero
+
+Leave it to Claude: nothing is answered; it waits for a person
+Lascialo a Claude: non si risponde nulla; attende una persona
 
 Leave the DNS servers empty to use the network's. DNS servers set for every link (the DNS tab) take the place of these.
 Lascia vuoti i server DNS per usare quelli della rete. I server impostati per tutte le connessioni nella scheda DNS hanno la precedenza.
@@ -8045,6 +8099,9 @@ Nessun host con una sessione
 No host “{}”
 Nessun host “{}”
 
+No in {} s
+No tra {} s
+
 No key yet.
 Ancora nessuna chiave.
 
@@ -8644,6 +8701,12 @@ Olo
 
 Olo Agent Armada
 Olo Agent Armada
+
+Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
+Olo Agent Armada su {} risponde 2,5 secondi dopo aver visto un riquadro, senza conto alla rovescia: aggiornalo per sceglierne uno.
+
+Olo Agent Armada on {} waits 20 seconds and has no limit: update it to choose these.
+Olo Agent Armada su {} attende 20 secondi e non ha limiti: aggiornalo per sceglierli.
 
 Olo Desktop
 Olo Desktop
@@ -14873,6 +14936,9 @@ Rotella
 When
 Quando
 
+When Claude Code keeps a command for a person after Auto Approve allowed it:
+Quando Claude Code riserva un comando a una persona dopo che Approvazione automatica l’ha consentito:
+
 When Idle
 Quando inattivo
 
@@ -14908,6 +14974,9 @@ Quando smetterà di piovere?
 
 When {} stops with work left, it is sent this after 20 seconds.
 Quando {} si ferma con lavoro ancora da fare, dopo 20 secondi gli viene inviato questo.
+
+When {} stops with work left, it is sent this after {}, at most {} in a row.
+Quando {} si ferma con lavoro ancora da fare, gli viene inviato questo dopo {}, al massimo {} di fila.
 
 When:
 Quando:
@@ -15077,6 +15146,15 @@ Con AirPods:
 With Another Window
 Con un'altra finestra
 
+With Full Permissions, Claude Code asks only about the commands it keeps for a person.
+Con Permessi completi, Claude Code chiede solo dei comandi che riserva a una persona.
+
+With Full Permissions, Claude Code asks only about the commands it keeps for a person. Auto Approve answers such a box only where Claude Code’s own hook reported it; Advanced… says how.
+Con Permessi completi, Claude Code chiede solo dei comandi che riserva a una persona. Approvazione automatica risponde a un riquadro simile solo dove l’hook di Claude Code stesso lo ha segnalato; Avanzate… dice come.
+
+With Full Permissions, Codex asks nothing: there is nothing to answer.
+Con Permessi completi, Codex non chiede nulla: non c’è nulla a cui rispondere.
+
 With this on, a busy program gives way to a waiting one after 0.7 ms instead of {} (base slice). {} is scheduling now and decides that itself.
 Con questa opzione attiva, un programma occupato lascia il posto a uno in attesa dopo 0,7 ms invece di {} (base slice). Ora pianifica {} e lo decide da sé.
 
@@ -15184,6 +15262,9 @@ Sì
 
 Yes in {} s
 Sì tra {} s
+
+Yes is a person’s to choose: an agent can’t set it.
+Il Sì spetta a una persona: un agente non può impostarlo.
 
 Yesterday
 Ieri
@@ -17149,6 +17230,9 @@ La quota di {} è esaurita per tutti gli account
 
 {} isn't there (a disk not plugged in?)
 {} non è disponibile (il disco è scollegato?)
+
+{} isn’t at its prompt yet: this is given to it there.
+{} non è ancora al suo prompt: questo gli viene dato lì.
 
 {} isn’t running: start it to paste files into it.
 {} non è in esecuzione: avvialo per incollarvi dei file.

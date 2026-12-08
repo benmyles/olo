@@ -6270,6 +6270,18 @@
   "image": "2026-12-08/135921-agent-armada-an-answer-s-toast-says-the-answer.png"
  },
  {
+  "time": "2026-12-08T14:10:17",
+  "title": "Armada: Auto Approve counts down over Claude Code's own box",
+  "caption": "Auto Approve holds Claude Code's own hook for its countdown: the box Claude Code draws stands, the countdown is shown over the terminal and on the approval card (Auto Approve answers Yes in 116 s), and only at its end is the hook answered Yes. Stop, or a key typed in the terminal, leaves the box to the person. Advanced\u2026 sets the countdown.",
+  "image": "2026-12-08/141017-armada-auto-approve-counts-down-over-claude-code.png"
+ },
+ {
+  "time": "2026-12-08T14:10:18",
+  "title": "Armada: a command Claude Code keeps for a person is counted down to No",
+  "caption": "Claude Code keeps some commands for a person even after Auto Approve allowed them. Such a box is counted down to No by default, the agent told why, its mark a cross on neutral slate rather than the Yes check; Advanced\u2026 can leave it to the person, or make it Yes, which only a person can choose, behind an alert.",
+  "image": "2026-12-08/141018-armada-a-command-claude-code-keeps-for-a-person-.png"
+ },
+ {
   "time": "2026-12-08T15:06:42",
   "title": "Agent Armada: Codex's Command Center and its offer to switch model, a person's",
   "caption": "Codex's Command Center (where a no to its folder's trust leaves it) and its offer at the account's usage limit to switch model are named on the agent's row ('Command Center: unlock terminal', 'Account\u2019s limit: asks to switch model'), where the first read 'idle' and a message's letters would have been its list's keys.",

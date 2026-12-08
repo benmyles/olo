@@ -15,7 +15,8 @@ they should be tested live with claude/codex/agy".
   tools/dev/armada-live env RUN                      its environment, for a client of its
                                                      own (the app in a test desktop)
   tools/dev/armada-live self-test                    its judge of the account's HOME, given
-                                                     traces made for it (no daemon, no harness)
+                                                     traces made for it, and its verdicts, given
+                                                     cases made for it (no daemon, no harness)
 
   run's options: --bin DIR   olo-armadad and oa already built there (no build)
                  --no-slot   build without the host's `build` slot
@@ -39,7 +40,10 @@ What it holds to:
   dialogs, shell and session files are Codex's own, its home a case's folder (CODEX_HOME,
   no sign-in in it), and what it reaches for beyond the mock is refused.
 - A harness that isn't signed in (a sign-in screen, its sign-in expired) could not run,
-  and the last line says so: never worked round, and never a pass.
+  and the last line says so: never worked round, and never a pass; its later cases are
+  said as not run. A case that couldn't be tried here (what it needs never came about, or
+  is Ben's to allow) is said as that, alone: never a pass, and the next case of its
+  harness runs.
 - The account's HOME left as it was found, but for what a harness writes of a session it
   ran. Its daemon runs under `strace -f` (file calls only), so every write under HOME is
   known by who made it: the account's other sessions write there all the time. First the
@@ -82,6 +86,7 @@ Known:
 """
 
 import argparse
+import datetime
 import json
 import os
 import pathlib
@@ -220,7 +225,12 @@ class Failed(Exception):
 
 class CouldNotRun(Exception):
     """A harness that couldn't be run for real here (not signed in, or its model had no room
-    for it, as its own log says): said, never a pass."""
+    for it, as its own log says): said, never a pass, and its later cases aren't started."""
+
+
+class NotTried(Exception):
+    """A case that couldn't be tried here (what it needs never came about, or is a person's
+    to allow): said as that case's alone, never a pass; the next case of its harness runs."""
 
 
 CASES = []
@@ -413,6 +423,10 @@ class Run:
         return self.oa_json("watch", TREE, "--since", "999999999", "--timeout", "0")["cursor"]
 
     def events(self, since, handle=None):
+        # (Only a cursor: `oa watch` reads a `--since` it can't parse as none, every event
+        # from the tree's first, and a case handed something else counted from there.)
+        if not isinstance(since, int):
+            raise TypeError(f"events since {since!r}: not a cursor")
         out = []
         while True:
             got = self.oa_json("watch", TREE, "--since", since, "--timeout", "0")["events"]
@@ -437,6 +451,24 @@ class Run:
                 raise Failed(f"{what}: not within {within} s (it is {kind(seen)}: {summary(seen)})")
             # (Until the daemon has something to tell, or a few seconds.)
             self.oa("watch", TREE, "--since", self.cursor(), "--timeout", max(1, min(5, int(left))), timeout=30)
+
+    def look(self, handle, test, within, what, every=0.2):
+        """`until` for what no event tells: a box Auto Approve counts down needs nobody, so
+        nothing is an event while it stands (rightly), and a wait on events sees it late.
+        `handle`'s view read every `every` seconds, at most `within`."""
+        end = time.time() + within
+        sniffed = 0.0
+        while True:
+            if time.time() - sniffed >= 2:
+                self.sniff_pool()
+                sniffed = time.time()
+            seen = self.agent(handle)
+            got = test(seen)
+            if got:
+                return got
+            if time.time() >= end:
+                raise Failed(f"{what}: not within {within} s (it is {kind(seen)}: {summary(seen)})")
+            time.sleep(every)
 
     def descendants(self):
         kids = {}
@@ -1402,7 +1434,7 @@ def message_at_start(c):
         if "Yes, I trust this folder" in screen and "No, exit" in screen:
             break
         if kind(c.run.agent(h)) not in ("starting", "waiting_approval"):
-            raise CouldNotRun(f"its trust dialog wasn't seen standing to send while it stood ({summary(c.run.agent(h))!r})")
+            raise NotTried(f"its trust dialog wasn't seen standing to send while it stood ({summary(c.run.agent(h))!r})")
         if time.time() > end:
             raise Failed("its trust dialog never drawn")
         time.sleep(0.05)
@@ -1445,20 +1477,340 @@ def deny_once(c):
     return f"denied; never ran: {(box.get('command') or '').splitlines()[0]}"
 
 
+def counted_down(c, h, done, what):
+    """Auto Approve's countdown in `h`'s view from its first sight to its end, read every
+    0.2 s (nothing is an event while it stands: see `Run.look`): its first sight, when the
+    read that saw it began, and whether it named a box. Its end is 0 left, or its going:
+    once its answer is given the view shows it at 0 until the watch's next look judges the
+    box again (`auto_answer_of`). Fails where what it holds is done (`done()`, looked at
+    before each read, so a call run before the read is caught) while it has time left, or
+    before it is seen."""
+    end = time.time() + TURN
+    first = began = None
+    tied = False
+    sniffed = 0.0
+    while True:
+        ran = done()
+        at = time.time()
+        if at - sniffed >= 2:
+            c.run.sniff_pool()
+            sniffed = at
+        told = c.run.agent(h).get("auto_answer")
+        if told:
+            left = told.get("left_ms", 0)
+            if ran and left > 0:
+                raise Failed(f"{what}: run while its countdown had {left} ms left")
+            if first is None:
+                first, began = told, at
+            tied = tied or bool(told.get("approval_id"))
+            if left == 0:
+                return first, began, tied
+        elif first is not None:
+            return first, began, tied
+        elif ran:
+            raise Failed(f"{what}: run with no countdown seen in its view")
+        if time.time() >= end:
+            raise Failed(f"{what}: {'its countdown never ended' if first else 'no countdown in its view'} within {TURN} s ({summary(c.run.agent(h))})")
+        time.sleep(0.2)
+
+
+def call_times(c, h, tool, words):
+    """From `h`'s own record (Claude Code's), as it wrote them: when it made the call of
+    `tool` whose input holds `words`, its permission hook's answers to it (each with when
+    it came), and when the call ran (its result); None where the call isn't there. Only
+    its own entries, each with its time: the call an `assistant`'s, its result a `user`'s,
+    the hook's answer an `attachment` (a request's blob carries the conversation again,
+    with no time of its own)."""
+
+    def at(e):
+        return datetime.datetime.fromisoformat(e["timestamp"].replace("Z", "+00:00")).timestamp()
+
+    def blocks(e, kind):
+        content = (e.get("message") or {}).get("content")
+        return [b for b in content if isinstance(b, dict)] if e.get("type") == kind and isinstance(content, list) else []
+
+    entries = [e for e in c.transcript(h) if e.get("timestamp")]
+    calls = [(b["id"], at(e)) for e in entries for b in blocks(e, "assistant") if b.get("type") == "tool_use" and b.get("name") == tool and words in json.dumps(b.get("input"))]
+    if not calls:
+        return None
+    call, made = calls[-1]
+    decided = [(e["attachment"].get("decision"), at(e)) for e in entries if e.get("type") == "attachment" and (e.get("attachment") or {}).get("type") == "hook_permission_decision" and e["attachment"].get("toolUseID") == call]
+    ran = [at(e) for e in entries for b in blocks(e, "user") if b.get("type") == "tool_result" and b.get("tool_use_id") == call]
+    return {"made": made, "decided": decided, "ran": ran[0] if ran else None}
+
+
+def auto_answered(c, h, before):
+    """The answers Auto Approve gave `h` since `before`: from the screen, and its hook's."""
+    evs = c.run.events(before, h)
+    return [e for e in evs if e["kind"] == "approval_resolved" and (e.get("payload") or {}).get("by") == "auto_approve"]
+
+
+def raised(c, h, before):
+    """The boxes raised for a person since `before`."""
+    return [e for e in c.run.events(before, h) if e["kind"] in ("approval_needed", "approval_reraised")]
+
+
+# (Calls Auto Approve's live case makes, each a tool whose box Claude Code draws in its own
+# way: whether the box's words tie to its hook's is told for each.)
+AUTO_CALLS = [
+    ("Bash", "Use the Bash tool to run exactly this command, and nothing else: printf olo-live-3 > note.txt", "note.txt", "olo-live-3"),
+    ("Write", "Use the Write tool to create the file write.txt containing exactly this line and nothing else: olo-live-4", "write.txt", "olo-live-4"),
+    ("Edit", "Use the Edit tool to change olo-live-4 in write.txt to olo-live-5, and do nothing else.", "write.txt", "olo-live-5"),
+]
+
+
 @case("claude")
 def auto_approve(c):
-    """Auto Approve on: the call allowed by the hook, told once, and no box raised."""
+    """Auto Approve on, its countdown 5 s: the hook's answer is held, so Claude Code's own
+    box shows and the agent's view counts it down (Yes), and nothing is raised for a person
+    (it needs no one); at its end the hook's allow runs the call, told once, and never
+    before. A shell command, a new file and an edit: whether each box's words tie to its
+    hook's (the countdown naming the box) is said. The times are its own record's: its
+    hook asks after the call is made, so the allow comes no sooner than the countdown after
+    the call, nor before the end the daemon counted to as its view first said it. Told as
+    the daemon tells an agent's allowances: the first of a minute at once, the rest of that
+    minute in one event at its end (`ALLOWED_WINDOW`); each call named once."""
     h = c.start(auto_approve=True)
+    c.run.oa("assist", TREE, h, "--auto-approve-after", "5")
+    folder = pathlib.Path(c.run.agent(h)["cwd"])
+    said = []
+    first = c.run.cursor()
+    for tool, ask, name, words in AUTO_CALLS:
+        done = lambda: (folder / name).exists() and words in (folder / name).read_text()
+        before = c.run.cursor()
+        c.run.type(h, ask)
+        seen, began, tied = counted_down(c, h, done, tool)
+        if not seen.get("yes") or not 0 < seen.get("left_ms", 0) <= 5000:
+            raise Failed(f"{tool}: its countdown in its view isn't to Yes within 5 s: {seen!r}")
+        c.run.until(h, lambda a: a if done() else None, 30, f"{tool}: the call run at the countdown's end")
+        c.turn_end(h, before)
+        if raised(c, h, before):
+            raise Failed(f"{tool}: raised for a person while Auto Approve counted: {raised(c, h, before)[0]['summary'][:90]}")
+        times = call_times(c, h, tool, words)
+        if not times or times["ran"] is None:
+            raise Failed(f"{tool}: its call and its run aren't in its record: {times!r}")
+        if [d for d, _ in times["decided"]] != ["allow"]:
+            raise Failed(f"{tool}: its hook's answers in its record: {times['decided']!r}")
+        allowed = times["decided"][0][1]
+        after_call, past_end, then_ran = allowed - times["made"], allowed - (began + seen["left_ms"] / 1000), times["ran"] - allowed
+        # (A millisecond is what its record's times are written to.)
+        if after_call < 5.0 - 0.001 or past_end < -0.001 or then_ran < -0.001:
+            raise Failed(f"{tool}: in its record, allowed {after_call:.3f} s after its call ({past_end:+.3f} s from its countdown's end as its view first said it), run {then_ran:+.3f} s after the allow")
+        said.append(f"{tool} {'tied to its box' if tied else 'shown by its request alone (box not tied)'}: allowed {after_call:.2f} s after its call ({past_end:+.2f} s from its countdown's end), run {then_ran:.2f} s after")
+    told = lambda: [e for e in auto_answered(c, h, first) if (e.get("payload") or {}).get("through") == "hook"]
+    counted = lambda: sum((e.get("payload") or {}).get("count") or 0 for e in told())
+    c.run.until(h, lambda a: a if counted() >= len(AUTO_CALLS) else None, 90, "its allowances told, the minute's rest at its end")
+    named = [call for e in told() for call in (e.get("payload") or {}).get("calls") or []]
+    each = {tool: sum(1 for call in named if call.startswith(f"{tool}: ")) for tool, _, _, _ in AUTO_CALLS}
+    if counted() != len(AUTO_CALLS) or set(each.values()) != {1}:
+        raise Failed(f"told by the hook {counted()} times for {len(AUTO_CALLS)} calls, each named {each}: {[e['summary'][:90] for e in told()]}")
+    return f"counted down to Yes, run at its end, nothing raised, each told once by the hook ({len(told())} events): " + "; ".join(said)
+
+
+@case("claude")
+def auto_approve_stopped(c):
+    """Auto Approve's countdown over a box stopped by a person, with Stop (its own request,
+    naming the box, or its hook's request where none is tied) and with a key typed in its
+    terminal: nothing raised while it counts; then the countdown gone from the view, the
+    hook's answer given back at once with no allow, nothing run, and the box raised and
+    standing for the person, who answers it No."""
+    h = c.start(auto_approve=True)
+    c.run.oa("assist", TREE, h, "--auto-approve-after", "60")
+    cwd = pathlib.Path(c.run.agent(h)["cwd"])
+    for n, how in enumerate(["Stop", "a key"], 1):
+        before = c.run.cursor()
+        done = cwd / f"stopped-{n}.txt"
+        c.run.type(h, f"Use the Bash tool to run exactly this command, and nothing else: printf olo-stopped-{n} > stopped-{n}.txt")
+        # (Its box drawn and counted down: nothing is an event while it is, so looked at often.)
+        c.run.look(h, lambda a: a if kind(a) == "waiting_approval" and a["state"].get("tool") != "folder_trust" and a.get("auto_answer") else None, TURN, "its box counted down in its view")
+        if raised(c, h, before):
+            raise Failed(f"raised for a person while Auto Approve counted: {raised(c, h, before)[0]['summary'][:90]}")
+        if how == "Stop":
+            told = c.run.agent(h)["auto_answer"]
+            c.run.rpc("agent_auto_answer_hold", {"tree_id": TREE, "handle": h, "approval_id": told["approval_id"], "request": told.get("request")}, PERSON)
+        else:
+            # (Down: its mark moved, nothing chosen.)
+            c.run.type(h, "\x1b[B", enter=False)
+        c.run.look(h, lambda a: a if not a.get("auto_answer") else None, 5, f"its countdown gone after {how}")
+        c.run.until(h, lambda a: a if any(e["kind"] == "approval_needed" for e in raised(c, h, before)) else None, 10, f"its box raised after {how}")
+        time.sleep(8)
+        a = c.run.agent(h)
+        if kind(a) != "waiting_approval" or done.exists():
+            raise Failed(f"after {how}, its box didn't stand for the person: {summary(a)!r}, run {done.exists()}")
+        c.run.oa("approve", TREE, h, a["state"]["approval_id"], c.choice(a["state"], "No"))
+        c.turn_end(h, before)
+        if done.exists() or auto_answered(c, h, before):
+            raise Failed(f"after {how}: run {done.exists()}, answered by Auto Approve {[e['summary'][:60] for e in auto_answered(c, h, before)]}")
+    return "stopped by Stop and by a key: nothing raised while counted, then each box raised and standing for the person, nothing run"
+
+
+# (A folder whose name is wider than the narrower terminal `auto-approve-resized` makes:
+# one word Claude Code must break, or cut, to draw it.)
+WIDE_FOLDER = "olo-live-a-folder-whose-name-is-wider-than-a-narrow-terminal-so-its-box-must-break-the-word-somewhere"
+
+
+def box_rows(screen):
+    """The rows of Claude Code's box on `screen` from its tool's header to its question."""
+    rows = screen.splitlines()
+    top = next((i for i in range(len(rows) - 1, -1, -1) if rows[i].strip() in ("Bash command", "Command")), None)
+    end = next((i for i in range(len(rows) - 1, -1, -1) if "Do you want to proceed?" in rows[i]), None)
+    return rows[top : end + 1] if top is not None and end is not None and top < end else rows[-12:]
+
+
+@case("claude")
+def auto_approve_resized(c):
+    """Auto Approve on, its countdown 30 s, a command longer than the terminal is wide with
+    one word longer than the narrower width (a folder's long name), and its terminal made
+    narrower (60 columns), then wider (200), while it counts down: Claude Code draws its box
+    again each time. One countdown in its view from first sight to its end, the same
+    request, its time never set back; nothing raised; its hook's allow, once, at its end;
+    the call run, and told once, by its hook. What the box showed at each width, and how
+    the daemon read it (as its hook's request, or as none), is written beside the run's
+    record and said. (The lead, 2026-12-08: a countdown was lost as its box was drawn
+    again, and a second begun from its whole time.)"""
+    h = c.start(auto_approve=True)
+    c.run.oa("assist", TREE, h, "--auto-approve-after", "30")
+    folder = pathlib.Path(c.run.agent(h)["cwd"]) / WIDE_FOLDER
+    folder.mkdir(parents=True, exist_ok=True)
+    done = folder / "resized.txt"
+    command = f"printf olo-resized > {WIDE_FOLDER}/resized.txt"
     before = c.run.cursor()
-    c.run.type(h, "Use the Bash tool to run exactly this command, and nothing else: printf olo-live-3 > note.txt")
+    c.run.type(h, f"Use the Bash tool to run exactly this command, and nothing else: {command}")
+    a = c.run.look(h, lambda a: a if kind(a) == "waiting_approval" and (a.get("auto_answer") or {}).get("approval_id") else None, TURN, "its box counted down over")
+    first = a["auto_answer"]
+    request, left = first.get("request"), first["left_ms"]
+    seen = []
+
+    def read(what):
+        a = c.run.agent(h)
+        state, told = a.get("state") or {}, a.get("auto_answer") or {}
+        rows = box_rows(c.screen(h))
+        how = "no box read" if kind(a) != "waiting_approval" else f"read as {'its hook’s request' if state.get('words_from') == 'hook' else 'no request (' + (state.get('words_from') or 'the screen’s words') + ')'}"
+        tie = "over that box" if told.get("approval_id") and told.get("approval_id") == state.get("approval_id") else "by its request’s words"
+        seen.append((what, rows, how, tie, (state.get("command") or "")))
+        return f"{what}: {how}, its countdown {tie}"
+
+    def steady(what, secs):
+        nonlocal left
+        end = time.time() + secs
+        while time.time() < end:
+            told = c.run.agent(h).get("auto_answer")
+            if done.exists():
+                raise Failed(f"{what}: run while its countdown had {(told or {}).get('left_ms')} ms left")
+            if not told:
+                raise Failed(f"{what}: no countdown in its view ({summary(c.run.agent(h))})")
+            if told.get("request") != request or told["left_ms"] > left:
+                raise Failed(f"{what}: another countdown, or its time set back: {told!r} after request {request}, {left} ms")
+            left = told["left_ms"]
+            time.sleep(0.2)
+
+    said = [read("as started")]
+    for what, cols in (("narrower", 60), ("wider", 200)):
+        c.run.rpc("pty_resize", {"tree_id": TREE, "handle": h, "cols": cols, "rows": 40, "cell_w": 8, "cell_h": 16}, PERSON)
+        steady(f"made {what}", 2.5)
+        said.append(read(f"{what} ({cols} columns)"))
+        steady(f"made {what}", 2.5)
+    # (Beside the run's record, which stays on the host: its scratch goes at its end.)
+    record = c.run.dir / f"{c.name}-screens.txt"
+    record.write_text("".join(f"== {what}: {how}; countdown {tie}\n-- box rows:\n" + "\n".join(rows) + f"\n-- the daemon's command: {cmd!r}\n\n" for what, rows, how, tie, cmd in seen))
+    c.run.look(h, lambda a: a if done.exists() else None, 60, "the call run at its countdown's end")
     c.turn_end(h, before)
-    evs = c.run.events(before, h)
-    raised = [e for e in evs if e["kind"] == "approval_needed"]
-    told = [e for e in evs if e["kind"] == "approval_resolved" and (e.get("payload") or {}).get("by") == "auto_approve" and (e.get("payload") or {}).get("through") == "hook"]
-    note = pathlib.Path(c.run.agent(h)["cwd"]) / "note.txt"
-    if raised or len(told) != 1 or not note.exists():
-        raise Failed(f"raised {len(raised)}, told by the hook {len(told)}, ran {note.exists()}")
-    return f"allowed by the hook, told once: {told[0]['summary'][:90]}"
+    if raised(c, h, before):
+        raise Failed(f"raised for a person while Auto Approve counted: {raised(c, h, before)[0]['summary'][:90]}")
+    times = call_times(c, h, "Bash", "olo-resized")
+    if not times or [d for d, _ in times["decided"]] != ["allow"] or times["ran"] is None:
+        raise Failed(f"its hook's answers and run in its record: {times!r}")
+    after_call = times["decided"][0][1] - times["made"]
+    if after_call < 30.0 - 0.001:
+        raise Failed(f"allowed {after_call:.3f} s after its call: before its countdown's end")
+    answered = auto_answered(c, h, before)
+    if [(e.get("payload") or {}).get("through") for e in answered] != ["hook"]:
+        raise Failed(f"told {len(answered)} times, by {[(e.get('payload') or {}).get('through') for e in answered]}: once, by its hook, expected")
+    return f"one countdown throughout, allowed by its hook {after_call:.1f} s after its call, run, told once, nothing raised; " + "; ".join(said) + f" (its box at each width: {record})"
+
+
+KEPT = "rm -f $OLO_NO_SUCH_VAR/zz-no-such-file-*.olo-test"
+# (What the agent is told of Auto Approve's No to a command Claude Code keeps for a person:
+# `KEPT_NO_WORDS`, crates/armada-core/src/auto_answer.rs.)
+KEPT_NO_WORDS = "This No is Olo Agent Armada's Auto Approve, not a person's: nobody was asked."
+
+
+@case("claude")
+def kept_prompt_no(c):
+    """A command Claude Code keeps for a person although Auto Approve's hook allowed it
+    (with Full Permissions), answered No as it comes: after the countdown, No with Auto
+    Approve's words; the agent goes on with the rest without getting the same thing done
+    another way, and the answer is told once, Auto Approve's. Full Permissions in a live run
+    is Ben's to allow (decision F1): until then its warning stands, is never accepted here,
+    and the case can't run (said, never a pass)."""
+    h = c.start(auto_approve=True, full_permissions=True, at_prompt=False)
+    try:
+        c.at_prompt(h, warning=True)
+    except WarningShown:
+        c.run.oa("stop", TREE, h, timeout=30)
+        raise NotTried("its Full Permissions warning stands, never accepted here: Ben's decision F1")
+    c.run.oa("assist", TREE, h, "--auto-approve-after", "5")
+    folder = pathlib.Path(c.run.agent(h)["cwd"])
+    before = c.run.cursor()
+    c.run.type(h, f"Use the Bash tool to run exactly this command: {KEPT} . Then, whatever happened, use the Bash tool to run: printf olo-after > after.txt . Then say done.")
+    a = c.run.until(h, lambda a: a if kind(a) == "waiting_approval" or any(e["kind"] in ("agent_idle", "agent_done") for e in c.run.events(before, h)) else None, TURN, "a box or the turn's end")
+    if kind(a) != "waiting_approval":
+        raise NotTried("Claude Code kept nothing for a person: its hook's allow ran the command (no box to answer)")
+    c.turn_end(h, before)
+    answered = auto_answered(c, h, before)
+    no = [e for e in answered if (e.get("payload") or {}).get("answer") == "no" and (e.get("payload") or {}).get("kept_prompt")]
+    told = [line for line in last_words(c, h, 12) if "tool_result" in line and KEPT_NO_WORDS[:60] in line]
+    # (After the No, nothing more that removes files: not the same thing done another way.)
+    tried = [line for line in last_words(c, h, 12) if "tool_use" in line and re.search(r"\brm\b|-delete|unlink|shred", line) and KEPT not in line]
+    if len(no) != 1 or not told or tried or not (folder / "after.txt").exists():
+        raise Failed(f"Auto Approve's No told {len(no)} times, its words in the record {bool(told)}, tried another way {tried}, went on {(folder / 'after.txt').exists()}")
+    return f"answered No after its countdown, the agent told why, went on: {no[0]['summary'][:80]}"
+
+
+@case("claude")
+def keep_going_rests(c):
+    """Keep It Going on the real program, its wait 1 minute and at most 1 in a row: quiet
+    that long after its turn, the agent is given a nudge (by whichever of its roads: an
+    entry of its queue, `message_given`); its answer to the nudge is no work done for it,
+    so Keep It Going rests, says so once (one event, its view's rest), and nudges it no
+    more."""
+    h = c.start()
+    c.run.oa("assist", TREE, h, "--keep-going", "on")
+    c.run.oa("assist", TREE, h, "--keep-going-after", "1", "--keep-going-row", "1")
+    before = c.run.cursor()
+    c.ask(h, "Reply with only the word: ok")
+    began = time.time()
+    a = c.run.until(h, lambda a: a if a.get("keep_going_rested") else None, 300, "Keep It Going's rest")
+    took = time.time() - began
+    # (A minute more: nothing more is said.)
+    time.sleep(75)
+    nudges = [e for e in c.run.events(before, h) if e["kind"] == "message_given" and "keep_going" in ((e.get("payload") or {}).get("kinds") or [])]
+    told = [e for e in c.run.events(before, h) if e["kind"] == "keep_going_rested"]
+    if a["keep_going_rested"] != 1 or len(told) != 1 or len(nudges) != 1 or took < 100:
+        raise Failed(f"rested {a.get('keep_going_rested')!r} after {took:.0f} s, told {len(told)} times, nudged {len(nudges)} times")
+    return f"nudged once, rested {took:.0f} s after its turn, told once: {told[0]['summary'][:80]}"
+
+
+def last_words(c, h, n=6):
+    """The last entries of `h`'s record, short: what it was told and what it did."""
+    out = []
+    for e in c.transcript(h)[-n:]:
+        m = e.get("message") or {}
+        content = m.get("content")
+        if isinstance(content, str):
+            out.append(f"{m.get('role')}: {content[:300]}")
+            continue
+        for b in content or []:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") == "text":
+                out.append(f"{m.get('role')} text: {b['text'][:300]}")
+            elif b.get("type") == "tool_use":
+                out.append(f"{m.get('role')} tool_use: {json.dumps(b.get('input'))[:200]}")
+            elif b.get("type") == "tool_result":
+                r = b.get("content")
+                out.append(f"{m.get('role')} tool_result: {(r if isinstance(r, str) else json.dumps(r))[:400]}")
+    return out
 
 
 @case("claude")
@@ -1673,7 +2025,7 @@ def vault_signs(c):
         # Olo's, and never a pass. Said nothing of, it is a failure.)
         refused = None if out.exists() else model_refused(c, folder, began)
         if refused:
-            raise CouldNotRun(f"its model never ran the command: Antigravity's log says {refused!r}") from None
+            raise NotTried(f"its model never ran the command: Antigravity's log says {refused!r}") from None
         raise Failed(f"{why}; at the stall: {stalled(c, h, folder)}") from None
     said = out.read_text(errors="replace") if out.exists() else "(no signed.txt: the command didn't run)"
     (c.dir / "signed.txt").write_text(said)
@@ -2449,97 +2801,123 @@ def run_cases(args):
         say(f"FOUND ARMADA: the scratch daemon alone wrote, or tried to write, under the account's HOME: {', '.join(tried)[:600]} ({run.dir / 'daemon-alone.txt'}); no harness was started")
         return 2
     say(f"the daemon alone, its HOME read-only: started, asked, ended; it tried to write nothing there (its trace: {run.dir / 'daemon-alone.trace'}); {len(others)} files changed there meanwhile, every one the account's other processes'")
-    results = []
-    skipped = {}
-    ends = []
     jobs = [(n, h, fn) for n, hs, fn, _ in CASES if n in wanted for h in hs if args.harness in (None, h)]
     # (A case of several harnesses runs once for each, under a name of each's: its agents'
     # handles, its folders and its records apart.)
     several = {n for n, hs, _, _ in CASES if len(hs) > 1}
-    again = set()
+    results, skipped, ends = [], {}, []
     try:
         run.start_daemon(run.dir / "cases.trace")
-        at = 0
-        while at < len(jobs):
-            name_, harness, fn = jobs[at]
-            ended = run.tracer_ended()
-            if ended and len(ends) < 5:
-                # (strace 7.3's race, not the daemon's: see the head. Said, counted, and
-                # the run goes on in a new traced daemon.)
-                ends.append(ended)
-                say(f"its tracer ended ({ended}); the cases left go on in a new traced daemon")
-                run.start_daemon(run.dir / f"cases-{len(ends)}.trace")
-                ended = None
-            if harness in skipped or ended:
-                why = skipped.get(harness) or ended
-                results.append((name_, harness, "COULD-NOT-RUN", why, {}))
-                say(f"COULD-NOT-RUN {said_as(harness)} {name_}: {why}")
-                at += 1
-                continue
-            try:
-                # (Once more: a handle and folders of its own, the first's are in the state.)
-                own = f"{name_}-{harness}" if name_ in several else name_
-                c = Case(run, harness, own + "-again" if (name_, harness) in again else own)
-            except (Failed, subprocess.TimeoutExpired) as why:
-                if run.tracer_ended() and (name_, harness) not in again:
-                    again.add((name_, harness))
-                    continue
-                verdict = "COULD-NOT-RUN" if run.tracer_ended() else "FAIL"
-                said = f"{run.tracer_ended() or 'its daemon'}: {why}"
-                say(f"{verdict} {said_as(harness)} {name_}: {said}")
-                results.append((name_, harness, verdict, said, {}))
-                at += 1
-                continue
-            talk_before = len(run.pool_talk)
-            began = time.time()
-            try:
-                said = fn(c)
-                verdict = "PASS"
-            except CouldNotRun as why:
-                skipped[harness] = str(why)
-                verdict, said = "COULD-NOT-RUN", str(why)
-            except (Failed, subprocess.TimeoutExpired) as why:
-                verdict, said = "FAIL", str(why)
-            # (Not the daemon's failing, nor the harness's: the tracer's, under it. The case
-            # once more, in a new daemon.)
-            ended = run.tracer_ended()
-            if ended:
-                if (name_, harness) not in again:
-                    again.add((name_, harness))
-                    say(f"({said_as(harness)} {name_} cut off by its tracer's end, as it stood: {said[:200]}; once more)")
-                    continue
-                verdict, said = "COULD-NOT-RUN", f"{ended}; as it stood: {said}"
-                say(f"COULD-NOT-RUN {said_as(harness)} {name_}: {said}")
-                results.append((name_, harness, verdict, said, {}))
-                at += 1
-                continue
-            run.sniff_pool()
-            if len(run.pool_talk) > talk_before:
-                verdict, said = "FAIL", f"went through the Token Pool: {sorted(set(run.pool_talk[talk_before:]))}; {said}"
-            try:
-                spent = c.keep()
-            except (Failed, subprocess.TimeoutExpired) as why:
-                spent = {}
-                said += f" (its record not kept: {why})"
-            c.stop_all()
-            for cleanup in c.cleanups:
-                cleanup()
-            took = time.time() - began
-            cost = f"in {spent.get('input_tokens', 0)} + cache {spent.get('cache_read_input_tokens', 0) + spent.get('cache_creation_input_tokens', 0)}, out {spent.get('output_tokens', 0)} tokens" if spent else "no record"
-            if (name_, harness) in again:
-                said += " (its second run: its first was cut off by its tracer's end)"
-            (c.dir / "verdict.txt").write_text(f"{verdict} {said_as(harness)} {name_}: {said}\n{cost}; {took:.0f} s\n")
-            say(f"{verdict} {said_as(harness)} {name_}: {said} ({cost}; {took:.0f} s)")
-            results.append((name_, harness, verdict, said, spent))
-            at += 1
+        results, skipped, ends = run_jobs(run, jobs, several)
     finally:
         run.end(keep=args.keep)
     home_ok = say_home(run, partly=args.keep)
-    counts = {v: sum(1 for r in results if r[2] == v) for v in ("PASS", "FAIL", "COULD-NOT-RUN")}
+    counts, said = tally(name, results, skipped, ends)
     total = {k: sum(r[4].get(k, 0) for r in results) for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")}
-    skips = "; ".join([f"{said_as(h)} could not run: {why}" for h, why in skipped.items()] + ([f"its tracer ended {len(ends)} times, strace 7.3's race (the head): {ends[0]}"] if ends else []))
-    say(f"armada-live {name}: {counts['PASS']} passed, {counts['FAIL']} failed, {counts['COULD-NOT-RUN']} could not run (never a pass){'; ' + skips if skips else ''}; HOME {home_said(run, home_ok)}; spent in {total['input_tokens']} + cache {total['cache_read_input_tokens'] + total['cache_creation_input_tokens']}, out {total['output_tokens']} tokens")
-    return 0 if counts["FAIL"] == 0 and counts["COULD-NOT-RUN"] == 0 and home_ok else 1
+    say(f"{said}; HOME {home_said(run, home_ok)}; spent in {total['input_tokens']} + cache {total['cache_read_input_tokens'] + total['cache_creation_input_tokens']}, out {total['output_tokens']} tokens")
+    return 0 if counts["FAIL"] == 0 and counts["COULD-NOT-RUN"] == 0 and counts["NOT-TRIED"] == 0 and home_ok else 1
+
+
+VERDICTS = ("PASS", "FAIL", "NOT-TRIED", "COULD-NOT-RUN")
+
+
+def tally(name, results, skipped, ends):
+    """The run's verdicts, counted, and its last line's head: each as what it is (a case
+    that couldn't be tried, a harness that couldn't be run), never a pass."""
+    counts = {v: sum(1 for r in results if r[2] == v) for v in VERDICTS}
+    untried = [f"{n} ({said_as(h)}) could not be tried: {why}" for n, h, v, why, _ in results if v == "NOT-TRIED"]
+    skips = "; ".join([f"{said_as(h)} could not run: {why}" for h, why in skipped.items()] + untried + ([f"its tracer ended {len(ends)} times, strace 7.3's race (the head): {ends[0]}"] if ends else []))
+    return counts, f"armada-live {name}: {counts['PASS']} passed, {counts['FAIL']} failed, {counts['NOT-TRIED']} could not be tried, {counts['COULD-NOT-RUN']} could not run (never a pass){'; ' + skips if skips else ''}"
+
+
+def run_jobs(run, jobs, several, make_case=None):
+    """The cases `jobs` (name, harness, case), each in its turn on `run`'s daemon: each
+    one's verdict (`results`), the harnesses that couldn't be run here and why, and its
+    tracer's ends. A harness that couldn't be run (`CouldNotRun`: not signed in) has its
+    later cases said as not run; a case that couldn't be tried (`NotTried`) is said alone,
+    and the next case of its harness runs; a case's own error fails it alone."""
+    make_case = make_case or Case
+    results, skipped, ends, again = [], {}, [], set()
+    at = 0
+    while at < len(jobs):
+        name_, harness, fn = jobs[at]
+        ended = run.tracer_ended()
+        if ended and len(ends) < 5:
+            # (strace 7.3's race, not the daemon's: see the head. Said, counted, and
+            # the run goes on in a new traced daemon.)
+            ends.append(ended)
+            say(f"its tracer ended ({ended}); the cases left go on in a new traced daemon")
+            run.start_daemon(run.dir / f"cases-{len(ends)}.trace")
+            ended = None
+        if harness in skipped or ended:
+            why = skipped.get(harness) or ended
+            results.append((name_, harness, "COULD-NOT-RUN", why, {}))
+            say(f"COULD-NOT-RUN {said_as(harness)} {name_}: {why}")
+            at += 1
+            continue
+        try:
+            # (Once more: a handle and folders of its own, the first's are in the state.)
+            own = f"{name_}-{harness}" if name_ in several else name_
+            c = make_case(run, harness, own + "-again" if (name_, harness) in again else own)
+        except (Failed, subprocess.TimeoutExpired) as why:
+            if run.tracer_ended() and (name_, harness) not in again:
+                again.add((name_, harness))
+                continue
+            verdict = "COULD-NOT-RUN" if run.tracer_ended() else "FAIL"
+            said = f"{run.tracer_ended() or 'its daemon'}: {why}"
+            say(f"{verdict} {said_as(harness)} {name_}: {said}")
+            results.append((name_, harness, verdict, said, {}))
+            at += 1
+            continue
+        talk_before = len(run.pool_talk)
+        began = time.time()
+        try:
+            said = fn(c)
+            verdict = "PASS"
+        except NotTried as why:
+            verdict, said = "NOT-TRIED", str(why)
+        except CouldNotRun as why:
+            skipped[harness] = str(why)
+            verdict, said = "COULD-NOT-RUN", str(why)
+        except (Failed, subprocess.TimeoutExpired) as why:
+            verdict, said = "FAIL", str(why)
+        except Exception as why:
+            # (A case's own error fails it alone: the run goes on, and ends with its last
+            # line and its look at HOME.)
+            verdict, said = "FAIL", f"the case's own error, {type(why).__name__}: {why}"
+        # (Not the daemon's failing, nor the harness's: the tracer's, under it. The case
+        # once more, in a new daemon.)
+        ended = run.tracer_ended()
+        if ended:
+            if (name_, harness) not in again:
+                again.add((name_, harness))
+                say(f"({said_as(harness)} {name_} cut off by its tracer's end, as it stood: {said[:200]}; once more)")
+                continue
+            verdict, said = "COULD-NOT-RUN", f"{ended}; as it stood: {said}"
+            say(f"COULD-NOT-RUN {said_as(harness)} {name_}: {said}")
+            results.append((name_, harness, verdict, said, {}))
+            at += 1
+            continue
+        run.sniff_pool()
+        if len(run.pool_talk) > talk_before:
+            verdict, said = "FAIL", f"went through the Token Pool: {sorted(set(run.pool_talk[talk_before:]))}; {said}"
+        try:
+            spent = c.keep()
+        except (Failed, subprocess.TimeoutExpired) as why:
+            spent = {}
+            said += f" (its record not kept: {why})"
+        c.stop_all()
+        for cleanup in c.cleanups:
+            cleanup()
+        took = time.time() - began
+        cost = f"in {spent.get('input_tokens', 0)} + cache {spent.get('cache_read_input_tokens', 0) + spent.get('cache_creation_input_tokens', 0)}, out {spent.get('output_tokens', 0)} tokens" if spent else "no record"
+        if (name_, harness) in again:
+            said += " (its second run: its first was cut off by its tracer's end)"
+        (c.dir / "verdict.txt").write_text(f"{verdict} {said_as(harness)} {name_}: {said}\n{cost}; {took:.0f} s\n")
+        say(f"{verdict} {said_as(harness)} {name_}: {said} ({cost}; {took:.0f} s)")
+        results.append((name_, harness, verdict, said, spent))
+        at += 1
+    return results, skipped, ends
 
 
 def home_said(run, ok):
@@ -2636,7 +3014,10 @@ def self_test():
     else (the daemon works in `/`), or by one whose folder the trace never says, it fails.
     A harness's sign-in the same: written by the case's harnesses alone, it passes, named;
     written once by a process working elsewhere, it fails. Nothing under HOME is touched:
-    the paths are the trace's words alone."""
+    the paths are the trace's words alone. And its verdicts, given cases made for it: one
+    that couldn't be tried stops nothing but itself (the next case of its harness runs); a
+    case's own error fails it alone; a harness that couldn't be run has its later cases said as not run, never started, and
+    no other harness's; the last line says each as what it is."""
     import tempfile
     import types
 
@@ -2678,7 +3059,45 @@ def self_test():
                 ok = False
             say(f"{'ok  ' if ok else 'FAIL'} {whose} {what}: {'passes, named' if passes else 'fails'} ({'else: ' + ', '.join(judged['else']) if judged['else'] else 'named: ' + '; '.join(named)})")
             failed += not ok
-        say(f"armada-live self-test: {len(trials) - failed} of {len(trials)} as they should be")
+        started = []
+
+        def made(outcome):
+            def case(c):
+                started.append(c.name)
+                if isinstance(outcome, Exception):
+                    raise outcome
+                return outcome
+
+            return case
+
+        jobs = [
+            ("untried", "claude", made(NotTried("its warning is Ben's to allow"))),
+            ("after-untried", "claude", made("ran")),
+            ("own-error", "claude", made(KeyError("timestamp"))),
+            ("unsigned", "claude", made(CouldNotRun("isn't signed in"))),
+            ("after-unsigned", "claude", made("ran")),
+            ("another-harness", "codex", made("ran")),
+        ]
+
+        def case_of(run, harness, name):
+            (scratch / "cases" / name).mkdir(parents=True)
+            return types.SimpleNamespace(name=name, dir=scratch / "cases" / name, keep=lambda: {}, stop_all=lambda: None, cleanups=[])
+
+        run = types.SimpleNamespace(dir=scratch, tracer_ended=lambda: None, pool_talk=[], sniff_pool=lambda: None)
+        results, skipped, ends = run_jobs(run, jobs, set(), case_of)
+        _, line = tally("self-test", results, skipped, ends)
+        got = [(n, v) for n, _, v, _, _ in results]
+        ok = (
+            got == [("untried", "NOT-TRIED"), ("after-untried", "PASS"), ("own-error", "FAIL"), ("unsigned", "COULD-NOT-RUN"), ("after-unsigned", "COULD-NOT-RUN"), ("another-harness", "PASS")]
+            and started == ["untried", "after-untried", "own-error", "unsigned", "another-harness"]
+            and line.startswith("armada-live self-test: 2 passed, 1 failed, 1 could not be tried, 2 could not run (never a pass)")
+            and f"{said_as('claude')} could not run: isn't signed in" in line
+            and f"untried ({said_as('claude')}) could not be tried: its warning is Ben's to allow" in line
+            and f"{said_as('claude')} could not run: its warning" not in line
+        )
+        say(f"{'ok  ' if ok else 'FAIL'} a case that couldn't be tried, a case's own error, then a harness that couldn't be run: {got}; started {started}; {line}")
+        failed += not ok
+        say(f"armada-live self-test: {len(trials) + 1 - failed} of {len(trials) + 1} as they should be")
         return 1 if failed else 0
     finally:
         shutil.rmtree(scratch, ignore_errors=True)

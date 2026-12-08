@@ -365,6 +365,13 @@ impl Db {
             allow_sudo: a.manifest.policy.allow_sudo,
             keep_going_message: a.manifest.policy.keep_going_message.clone(),
             keep_going_by: a.manifest.policy.keep_going_by.clone(),
+            keep_going_after_minutes: Some(a.manifest.policy.keep_going_after_minutes),
+            keep_going_in_a_row: Some(a.manifest.policy.keep_going_in_a_row),
+            // (The engine's to say: `view_of`.)
+            keep_going_rested: None,
+            auto_approve_after_secs: Some(a.manifest.policy.auto_approve_after_secs),
+            kept_prompt: Some(a.manifest.policy.kept_prompt),
+            auto_answer: None,
             allow_token_pool: a.manifest.policy.allow_token_pool,
             // (Running with other settings for its next start than it started with.)
             restart_pending: pid.is_some() && a.lineage.started_with.as_ref().is_some_and(|s| s.model != a.manifest.model || s.allow_token_pool != a.manifest.policy.allow_token_pool),

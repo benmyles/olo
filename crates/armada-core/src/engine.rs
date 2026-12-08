@@ -20,12 +20,16 @@ use olo_sync::Mutex;
 
 #[path = "access.rs"]
 mod access;
+#[path = "auto_answer.rs"]
+mod auto_answer;
 #[path = "files.rs"]
 pub mod files;
 #[path = "hooks.rs"]
 pub mod hooks;
 #[path = "deliver.rs"]
 pub mod deliver;
+#[path = "keep_going.rs"]
+mod keep_going;
 #[path = "sandboxes.rs"]
 pub mod sandboxes;
 #[path = "vault_keys.rs"]
@@ -104,6 +108,10 @@ pub struct ArmadaEngine {
     pending_stage2_verify: Mutex<HashMap<(String, String), (String, u64)>>,
     /// Event seq at which each standing box was first opened (so `watch` never spins on already-seen boxes).
     box_opened_seq: Mutex<HashMap<(String, String), u64>>,
+    /// The box of each agent the watch keeps quiet while Auto Approve counts down over it:
+    /// saved for its view, not raised, and not among `oa watch`'s standing boxes (the
+    /// watch's look the one judge of both).
+    quiet_boxes: Mutex<HashMap<(String, String), String>>,
     /// Brief prompts queued to deliver once a newly started agent first renders an idle prompt.
     pending_briefs: Mutex<HashMap<(String, String), String>>,
     /// Weak self-handle so &self dispatch arms can spawn non-blocking rolling verified-resume restarts.
@@ -120,6 +128,15 @@ pub struct ArmadaEngine {
     /// What the daemon keeps of each agent's run, from its start to its next: never
     /// dropped by a look ([`RunMarks`]).
     runs: Mutex<HashMap<(String, String), RunMarks>>,
+    /// Keep It Going's count of each agent's nudges (`keep_going`), from `daemon_meta` the
+    /// first time each is asked for.
+    keep_going: Mutex<HashMap<(String, String), keep_going::Count>>,
+    /// Auto Approve's countdowns over each agent's boxes (`auto_answer`), and what wakes a
+    /// hook held for one.
+    auto_answers: Mutex<HashMap<(String, String), Vec<auto_answer::Countdown>>>,
+    auto_answer_wake: olo_sync::Condvar,
+    /// How far a test has turned the engine's clock on ([`Self::clock_ms`]): 0 but in tests.
+    clock_ahead_ms: AtomicI64,
 }
 
 /// What the daemon keeps of an agent's run. Made at its start; a run taken up from an
@@ -589,12 +606,17 @@ impl ArmadaEngine {
             start_wait_tickets: std::sync::atomic::AtomicU64::new(0),
             pending_stage2_verify: Mutex::new(HashMap::new()),
             box_opened_seq: Mutex::new(HashMap::new()),
+            quiet_boxes: Mutex::new(HashMap::new()),
             pending_briefs: Mutex::new(HashMap::new()),
             self_weak: Mutex::new(Weak::new()),
             sandbox_init: Mutex::new(None),
             hooks: Mutex::new(HashMap::new()),
             auto_allowed: Mutex::new(HashMap::new()),
             typists: Mutex::new(HashMap::new()),
+            keep_going: Mutex::new(HashMap::new()),
+            auto_answers: Mutex::new(HashMap::new()),
+            auto_answer_wake: olo_sync::Condvar::new(),
+            clock_ahead_ms: AtomicI64::new(0),
             runs: Mutex::new(HashMap::new()),
         });
         *engine.self_weak.lock().unwrap_or_else(|e| e.into_inner()) = Arc::downgrade(&engine);
@@ -758,9 +780,9 @@ impl ArmadaEngine {
         let weak = Arc::downgrade(self);
         let _ = std::thread::Builder::new().name("armada-monitor".into()).spawn(move || {
             let mut last_reraise: HashMap<(String, String), Instant> = HashMap::new();
-            let mut auto_approve_seen: HashMap<(String, String, String), Instant> = HashMap::new();
-            let mut idle_since: HashMap<(String, String), Instant> = HashMap::new();
-            let mut last_keep_going: HashMap<(String, String), Instant> = HashMap::new();
+            // (Since when each agent has stood idle with work left, by the engine's clock: Keep
+            // It Going's quiet.)
+            let mut idle_since: HashMap<(String, String), i64> = HashMap::new();
             let mut compaction_latched: HashSet<(String, String)> = HashSet::new();
             let mut stale_inbox_alerted: HashSet<String> = HashSet::new();
             let mut last_broadcast_sig: HashMap<(String, String), String> = HashMap::new();
@@ -975,6 +997,11 @@ impl ArmadaEngine {
                             record_turn_end = untold.is_some();
                             record_said = untold.flatten();
                         }
+                        // (Seen working by its screen, before anything typed here makes it
+                        // "working": what Keep It Going counts as work done.)
+                        if stored.manifest.policy.keep_going && matches!(next_state, AgentState::Working) {
+                            eng.keep_going_worked(&stored);
+                        }
                         // (Its harness's own prompt seen in this run, by the reader's own word, not
                         // by its state (one blank look reads "idle"): for the notice of one never
                         // seen. What is typed for it (its brief, a kept message), and whether
@@ -1041,7 +1068,16 @@ impl ArmadaEngine {
                         // moment for their word ([`hooks::HOOK_GRACE`]), then is raised from the
                         // screen, saying the hook was silent.
                         let mut hook_declined: Option<String> = None;
+                        // (Its hooks asked lately of other calls, none of them this box: a
+                        // person's, which Auto Approve says once.)
+                        let mut unmatched = false;
                         let mut hold_event = false;
+                        // (The hook's request the box shows, and when its hook allowed it: for
+                        // Auto Approve's countdown.)
+                        let mut box_ask: Option<(u64, Option<Instant>)> = None;
+                        // (Read as none, the request whose box it is drawn again from: for a
+                        // countdown its hook holds, never for a key.)
+                        let mut box_redrawn: Option<u64> = None;
                         if let AgentState::WaitingApproval(ref mut asked) = next_state
                             && asked.tool.as_deref() != Some(crate::harness::TRUST_TOOL)
                         {
@@ -1052,7 +1088,8 @@ impl ArmadaEngine {
                             }
                             let first_seen = seen.1;
                             match eng.run_hooks(&key, |run| run.match_box(asked.command.as_deref(), &asked.summary, now)) {
-                                Some(hooks::BoxMatch::Hook { tool, words, declined }) => {
+                                Some(hooks::BoxMatch::Hook { tool, words, declined, ask, allowed }) => {
+                                    box_ask = Some((ask, allowed));
                                     asked.tool = Some(tool);
                                     if let Some(words) = words {
                                         asked.command = Some(hooks::shown_lines(&words, 64, 8192));
@@ -1067,9 +1104,13 @@ impl ArmadaEngine {
                                 // (Its hooks asked lately, but nothing this box can be told to
                                 // show: a person's to answer, never the screen's road, 2026-12-08.)
                                 Some(hooks::BoxMatch::Unmatched { declined }) => {
+                                    unmatched = declined.is_none();
                                     hook_declined = Some(declined.unwrap_or_else(|| "its hooks asked of other calls lately, not this box: a person's to answer".into()));
                                 }
                                 _ => {}
+                            }
+                            if box_ask.is_none() {
+                                box_redrawn = eng.run_hooks(&key, |run| run.redrawn(asked.command.as_deref(), now)).flatten();
                             }
                         } else {
                             box_first_seen.remove(&key);
@@ -1159,10 +1200,11 @@ impl ArmadaEngine {
                         // Deterministic per-agent allow rules: auto-answer known safe `--once` boxes in-process!
                         // (Never what its manifest denies, wherever it stands in the command, nor what
                         // a hook found denied, nor a command the box shows a part of.)
-                        let denied = |box_: &olo_armada_proto::ApprovalBox| {
+                        let refused = |box_: &olo_armada_proto::ApprovalBox| {
                             let words = box_.command.as_deref().unwrap_or(&box_.summary);
-                            hook_declined.is_some() || !shows_whole(box_) || stored.manifest.policy.deny_commands.iter().filter(|p| !p.trim().is_empty()).any(|p| hooks::starts_anywhere(words, p))
+                            !shows_whole(box_) || stored.manifest.policy.deny_commands.iter().filter(|p| !p.trim().is_empty()).any(|p| hooks::starts_anywhere(words, p))
                         };
+                        let denied = |box_: &olo_armada_proto::ApprovalBox| hook_declined.is_some() || refused(box_);
                         if let AgentState::WaitingApproval(ref box_) = next_state
                             && !hold_event
                             && !denied(box_)
@@ -1181,34 +1223,96 @@ impl ArmadaEngine {
                             next_state = AgentState::Working;
                         }
 
-                        // Rex-style Auto Approve: ONLY select a choice explicitly verified safe_once
-                        // (never blind fallback to first choice, respects deny_commands, never mode-changing).
-                        // (Where its hook answered, no box shows: one that does is a call the hook
-                        // didn't allow, or one asked before Auto Approve was turned on, or one of an
-                        // agent with no hooks.)
-                        if stored.manifest.policy.auto_approve
-                            && !stored.lineage.read_only_fork
-                            && let AgentState::WaitingApproval(ref box_) = next_state
-                            && !hold_event
-                            && !denied(box_)
-                            && let Some(choice) = box_.choices.iter().find(|c| c.safe_once && !c.changes_mode && !c.is_reject)
-                        {
-                            let akey = (stored.manifest.tree_id.clone(), stored.manifest.handle.clone(), box_.approval_id.clone());
-                            let first_seen = *auto_approve_seen.entry(akey.clone()).or_insert_with(Instant::now);
-                            if first_seen.elapsed() >= Duration::from_millis(2500) {
-                                let _ = sess.write_input(format!("{}\r", choice.index).into_bytes());
-                                auto_approve_seen.remove(&akey);
-                                let _ = eng.emit(
-                                    &stored.manifest.tree_id,
-                                    Some(&stored.agent_id),
-                                    Some(&stored.manifest.handle),
-                                    EventKind::ApprovalResolved,
-                                    format!("{} auto-approved choice {} (Auto Approve)", stored.manifest.handle, choice.index),
-                                    serde_json::json!({ "approval_id": box_.approval_id, "choice": choice.index, "by": "auto_approve" }),
-                                    None,
-                                );
-                                next_state = AgentState::Working;
+                        // Auto Approve, counted down over each box (`auto_answer`): only a choice
+                        // read as yes once (never the first choice blindly, never one that changes
+                        // its mode), never what its manifest denies, nor a box shown in part. Its
+                        // hook's road answers through the hook; this is the screen's, and a box
+                        // Claude Code keeps after its hook's allow.
+                        if stored.manifest.policy.auto_approve && !stored.lineage.read_only_fork && !persons_terminal(&stored) {
+                            let standing = match &next_state {
+                                AgentState::WaitingApproval(box_) if box_.tool.as_deref() != Some(crate::harness::TRUST_TOOL) => {
+                                    let now = Instant::now();
+                                    let is = auto_answer::BoxIs {
+                                        ask: box_ask.map(|(ask, _)| ask),
+                                        allowed_ms_ago: box_ask.and_then(|(_, at)| at).map(|at| now.saturating_duration_since(at).as_millis() as i64),
+                                        // (One matching none of its hook's requests: not denied but
+                                        // untied, which is said.)
+                                        denied: if unmatched { refused(box_) } else { denied(box_) },
+                                        waiting: hold_event,
+                                        redrawn: box_redrawn,
+                                    };
+                                    Some((box_, is))
+                                }
+                                _ => None,
+                            };
+                            // (No box, and its screen at its prompt or at work: a held request's
+                            // box may have gone for good. Nothing else says so: a blank moment,
+                            // or a box whose top rows the terminal scrolled away, read as
+                            // nothing or as a question (its choices with no call above them, as
+                            // Claude Code 2.1's box at 2× in a short pane, 2026-12-08).)
+                            let elsewhere = match &next_state {
+                                AgentState::Working => true,
+                                AgentState::Idle => crate::harness::screen_agent(cli).is_some_and(|agent| olo_agent_screen::at_prompt(agent, &bottom)),
+                                _ => false,
+                            };
+                            let look = eng.auto_answer_look(&stored, standing, elsewhere);
+                            if let AgentState::WaitingApproval(ref box_) = next_state {
+                                // (Its screen read again just before any key: the same box, still
+                                // its hook's request.)
+                                let ask = box_ask.map(|(ask, _)| ask);
+                                let said = match look {
+                                    auto_answer::Look::Wait => None,
+                                    auto_answer::Look::Leave(why) => {
+                                        let _ = eng.emit(
+                                            &stored.manifest.tree_id,
+                                            Some(&stored.agent_id),
+                                            Some(&stored.manifest.handle),
+                                            EventKind::DaemonNotice,
+                                            format!("Auto Approve left {}'s box for a person: {why}", stored.manifest.handle),
+                                            serde_json::json!({ "approval_id": box_.approval_id, "auto_approve_left": true }),
+                                            None,
+                                        );
+                                        None
+                                    }
+                                    auto_answer::Look::Press(choice) if eng.box_still(&stored, &sess, box_, ask) => {
+                                        let _ = sess.write_input(format!("{choice}\r").into_bytes());
+                                        eng.auto_answer_pressed(&key, &box_.approval_id);
+                                        Some((choice, format!("{} auto-approved choice {choice} (Auto Approve)", stored.manifest.handle)))
+                                    }
+                                    // (Typed on a thread of its own, which tells its answer once
+                                    // it is: the box stands meanwhile.)
+                                    auto_answer::Look::No(choice) => {
+                                        if eng.box_still(&stored, &sess, box_, ask) {
+                                            eng.type_kept_no(&stored, &sess, box_, ask, choice);
+                                        }
+                                        None
+                                    }
+                                    auto_answer::Look::Press(_) => None,
+                                };
+                                if let Some((choice, summary)) = said {
+                                    let _ = eng.emit(
+                                        &stored.manifest.tree_id,
+                                        Some(&stored.agent_id),
+                                        Some(&stored.manifest.handle),
+                                        EventKind::ApprovalResolved,
+                                        summary,
+                                        serde_json::json!({
+                                            "approval_id": box_.approval_id,
+                                            "choice": choice,
+                                            "by": "auto_approve",
+                                            "answer": "yes",
+                                            "kept_prompt": box_ask.is_some_and(|(_, at)| at.is_some()),
+                                            "after_secs": stored.manifest.policy.auto_approve_after_secs,
+                                        }),
+                                        None,
+                                    );
+                                    next_state = AgentState::Working;
+                                }
                             }
+                        } else {
+                            // (Not Auto Approve's, however it stopped being: no countdown of it
+                            // keeps a box from being raised.)
+                            eng.auto_answer_forget(&key);
                         }
 
                         // Deliver queued initial brief once a newly started agent renders its idle prompt.
@@ -1223,6 +1327,11 @@ impl ArmadaEngine {
                             }
                         }
 
+                        // (What is kept for it, read once a look where it is asked: by the typed
+                        // road, a box's, and Keep It Going's one at a time.)
+                        let kept_now: std::cell::OnceCell<Vec<InboxItem>> = std::cell::OnceCell::new();
+                        let kept = || kept_now.get_or_init(|| eng.db.list_undelivered_inbox(&stored.manifest.tree_id, &stored.manifest.handle).unwrap_or_default());
+
                         // What is kept for it, where nothing else carries it: by the typed road
                         // (`deliver`), what it typed looked at again first. Never into a person's
                         // terminal (see `deliver_message`).
@@ -1234,7 +1343,7 @@ impl ArmadaEngine {
                             if eng.with_run(&key, |m| m.typed.is_some()) {
                                 let (screen, unfaint) = now_read();
                                 eng.look_typed(&stored, &sess, &screen, &unfaint, matches!(next_state, AgentState::Working));
-                            } else if eng.db.list_undelivered_inbox(&stored.manifest.tree_id, &stored.manifest.handle).is_ok_and(|kept| !kept.is_empty()) {
+                            } else if !kept().is_empty() {
                                 let (screen, unfaint) = now_read();
                                 let why = eng.type_kept(&stored, &next_state, &sess, &screen, &unfaint);
                                 if why.is_none() && eng.with_run(&key, |m| m.typed.is_some()) {
@@ -1247,9 +1356,9 @@ impl ArmadaEngine {
                         }
                         if next_state.on_box() {
                             // Alert once if any held inbox message has been waiting > 60 seconds on a standing box.
-                            if let Ok(held) = eng.db.list_undelivered_inbox(&stored.manifest.tree_id, &stored.manifest.handle) {
+                            {
                                 let now = now_ms();
-                                for item in held {
+                                for item in kept() {
                                     if now.saturating_sub(item.created_at) >= 60_000 && stale_inbox_alerted.insert(item.id.clone()) {
                                         let _ = eng.emit(
                                             &stored.manifest.tree_id,
@@ -1265,7 +1374,9 @@ impl ArmadaEngine {
                             }
                         }
 
-                        // Rex-style Keep It Going: ONLY nudge when idle, quiet >= 20s, and wait_state == Working!
+                        // Keep It Going, as Rex's: an agent idle with work left, quiet its wait, is
+                        // nudged, at most so many times in a row while it does nothing for them;
+                        // then it rests, told once (`keep_going`).
                         if stored.manifest.policy.keep_going
                             && !stored.lineage.read_only_fork
                             && matches!(next_state, AgentState::Idle)
@@ -1273,13 +1384,14 @@ impl ArmadaEngine {
                             && !matches!(stored.state, AgentState::Draining { .. } | AgentState::Paused { .. })
                             && may_type()
                         {
-                            let quiet_for = idle_since.entry(key.clone()).or_insert_with(Instant::now).elapsed();
-                            let cooldown_ok = last_keep_going.get(&key).is_none_or(|t| t.elapsed() >= Duration::from_secs(45));
-                            if quiet_for >= Duration::from_secs(20) && cooldown_ok {
-                                // (An entry in its queue like any message, taken by its roads in
-                                // its place; one at a time: `keep_going`.)
+                            let now = eng.clock_ms();
+                            let quiet = now - *idle_since.entry(key.clone()).or_insert(now);
+                            // (Its nudge an entry of its queue, given by its roads as a message is,
+                            // never typed of itself (`keep_going`). One still waiting there is no
+                            // new nudge, and isn't counted.)
+                            let waiting = kept().iter().any(|i| i.kind == olo_armada_proto::InboxKind::KeepGoing);
+                            if !waiting && eng.keep_going_next(&stored, quiet) {
                                 eng.keep_going(&stored);
-                                last_keep_going.insert(key.clone(), Instant::now());
                                 idle_since.remove(&key);
                             }
                         } else {
@@ -1287,7 +1399,13 @@ impl ArmadaEngine {
                         }
 
                         // Standing box periodic re-raise (every 3 minutes) so approvals never go stale unseen.
-                        if let AgentState::WaitingApproval(ref mut box_) = next_state {
+                        // (Only the box raised, still standing: a later box was re-raised at its
+                        // first look, an earlier one's time long past; and never one Auto
+                        // Approve counts down over, which isn't raised.)
+                        if let AgentState::WaitingApproval(ref mut box_) = next_state
+                            && crate::harness::same_standing(&AgentState::WaitingApproval(box_.clone()), &stored.state)
+                            && !eng.kept_quiet(&key, &box_.approval_id)
+                        {
                             let due = last_reraise.get(&key).is_some_and(|t| t.elapsed() >= Duration::from_secs(180));
                             if due {
                                 box_.reraise_count += 1;
@@ -1401,6 +1519,16 @@ impl ArmadaEngine {
                             }
                         }
 
+                        // (The box kept quiet while Auto Approve counted over it, its countdown
+                        // stopped or ended with no answer, or the box left for a person: raised
+                        // now.)
+                        let raise_late = match &next_state {
+                            AgentState::WaitingApproval(b) => {
+                                eng.kept_quiet(&key, &b.approval_id) && crate::harness::same_standing(&next_state, &stored.state) && !eng.auto_answer_counts(&key, &b.approval_id)
+                            }
+                            AgentState::WaitingQuestion(q) => eng.kept_quiet(&key, &q.question_id) && crate::harness::same_standing(&next_state, &stored.state) && !eng.auto_answer_holds(&key),
+                            _ => false,
+                        };
                         // Preserve explicit Draining / Paused states until acked or stopped.
                         if matches!(stored.state, AgentState::Draining { .. } | AgentState::Paused { .. }) && matches!(next_state, AgentState::Working | AgentState::Idle) {
                             if matches!(next_state, AgentState::Idle) {
@@ -1417,7 +1545,7 @@ impl ArmadaEngine {
                             stored.state = next_state.clone();
                             stored = eng.save_look(stored, &mut read);
                             held_turn_end.insert(key.clone(), Instant::now());
-                        } else if !crate::harness::same_standing(&next_state, &stored.state) {
+                        } else if !crate::harness::same_standing(&next_state, &stored.state) || raise_late {
                             // (A turn's end held for its words, told before what follows it.)
                             if held_turn_end.remove(&key).is_some() {
                                 let tp = stored.lineage.transcript_path.as_deref().map(std::path::Path::new);
@@ -1426,9 +1554,22 @@ impl ArmadaEngine {
                                 }
                                 eng.tell_turn_end(&stored);
                             }
+                            // (A box Auto Approve counts down over: saved for its view, which
+                            // shows it and its countdown, and not raised yet.)
+                            let quiet = match &next_state {
+                                AgentState::WaitingApproval(b) if !raise_late && eng.auto_answer_counts(&key, &b.approval_id) => Some(b.approval_id.clone()),
+                                // (Read as a question while a request is held: its box, its top
+                                // rows scrolled away (a short pane at 2×), Claude Code drawing
+                                // one dialog at a time. Quiet as the box is, raised once nothing
+                                // holds it.)
+                                AgentState::WaitingQuestion(q) if !raise_late && q.dialog.is_none() && eng.auto_answer_holds(&key) => Some(q.question_id.clone()),
+                                _ => None,
+                            };
                             let kind = match &next_state {
                                 AgentState::WaitingApproval(_) => {
-                                    last_reraise.insert(key.clone(), Instant::now());
+                                    if quiet.is_none() {
+                                        last_reraise.insert(key.clone(), Instant::now());
+                                    }
                                     EventKind::ApprovalNeeded
                                 }
                                 AgentState::WaitingQuestion(_) | AgentState::QueuedQuestion(_) => EventKind::QuestionNeeded,
@@ -1453,16 +1594,24 @@ impl ArmadaEngine {
                                 _ => format!("{} -> {}", stored.manifest.handle, next_state.short_label()),
                             };
                             let payload = serde_json::to_value(&next_state).unwrap_or_default();
+                            // (Kept quiet, or not, before its state is saved: `oa watch` never
+                            // reads the box before the watch's word on it.)
+                            match &quiet {
+                                Some(id) => eng.quiet_boxes.lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone(), id.clone()),
+                                None => eng.quiet_boxes.lock().unwrap_or_else(|e| e.into_inner()).remove(&key),
+                            };
                             stored.state = next_state.clone();
                             stored = eng.save_look(stored, &mut read);
-                            if let Ok(ev) = eng.emit(&stored.manifest.tree_id, Some(&stored.agent_id), Some(&stored.manifest.handle), kind, summary.clone(), payload, stored.last_message.clone()) {
+                            if quiet.is_some() {
+                                eng.box_opened_seq.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
+                            } else if let Ok(ev) = eng.emit(&stored.manifest.tree_id, Some(&stored.agent_id), Some(&stored.manifest.handle), kind, summary.clone(), payload, stored.last_message.clone()) {
                                 if next_state.on_box() || matches!(next_state, AgentState::AuthExpired { .. } | AgentState::ResumeMismatch { .. }) {
                                     eng.box_opened_seq.lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone(), ev.seq);
                                 } else {
                                     eng.box_opened_seq.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
                                 }
                             }
-                            if next_state.needs_attention() {
+                            if quiet.is_none() && next_state.needs_attention() {
                                 eng.notify_users(&stored.manifest.tree_id, Some(&stored.manifest.handle), &format!("{} needs attention", stored.manifest.handle), &summary, true);
                             }
                         } else if proc_snap.alive {
@@ -1542,13 +1691,15 @@ impl ArmadaEngine {
                             _ => String::new(),
                         };
                         let sig = format!(
-                            "{:?}|{:.1}|{:.1}|{}|{:?}|{:?}|{asked}",
+                            "{:?}|{:.1}|{:.1}|{}|{:?}|{:?}|{asked}|{:?}|{:?}",
                             view.state.short_label(),
                             view.usage.context_pct,
                             view.resources.cpu_pct,
                             view.resources.proc_count,
                             view.wait_state,
-                            view.last_message.as_deref().map(str::len)
+                            view.last_message.as_deref().map(str::len),
+                            view.keep_going_rested,
+                            view.auto_answer.as_ref().map(|a| (&a.approval_id, a.request, a.yes)),
                         );
                         if last_broadcast_sig.get(&key).map(String::as_str) != Some(sig.as_str()) {
                             last_broadcast_sig.insert(key, sig);
@@ -1619,6 +1770,8 @@ impl ArmadaEngine {
         let mut view = self.db.to_agent_view(stored, pty_id, pid);
         view.delivers_natively = delivers_natively(&stored.manifest);
         view.start_waits = self.start_waits.lock().unwrap_or_else(|e| e.into_inner()).get(&(stored.manifest.tree_id.clone(), stored.manifest.handle.clone())).map(|(_, wait)| wait.clone());
+        view.keep_going_rested = self.keep_going_rested(stored);
+        view.auto_answer = self.auto_answer_of(stored);
         view
     }
 
@@ -2196,70 +2349,6 @@ impl ArmadaEngine {
                 Ok(ResponseData::Ok)
             }
 
-            Request::AgentFork { tree_id, handle, new_handle } => {
-                let orig = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
-                // (A new agent, never one that is there: a fork named as another, a sibling or
-                // a person's terminal, took its manifest and its history. A name of its own is
-                // made from the random end of an id, not its start, which is the time.)
-                let taken = |h: &str| self.db.get_agent(&tree_id, h).is_ok();
-                let fork_handle = match new_handle {
-                    Some(h) if taken(&h) => return Err(("exists".into(), format!("`{h}` is already an agent of `{tree_id}`: fork into a name of its own"))),
-                    Some(h) if check_handle(&h).is_err() => return Err(check_handle(&h).unwrap_err()),
-                    Some(h) => h,
-                    None => (0..8)
-                        .map(|_| {
-                            let id = new_id();
-                            format!("{handle}-fork-{}", &id[id.len().saturating_sub(6)..])
-                        })
-                        .find(|h| !taken(h))
-                        .ok_or_else(|| ("exists".to_owned(), "no name for the fork was free".to_owned()))?,
-                };
-                let mut fork_manifest = orig.manifest.clone();
-                fork_manifest.handle = fork_handle.clone();
-                fork_manifest.parent_handle = Some(handle.clone());
-                // (The account's connectors are a person's switch for each agent: an agent's
-                // fork of one a person switched them on for starts with them off, and is told
-                // so. A person's fork keeps its source's.)
-                let connectors_off = fork_manifest.policy.account_mcp && self.resolve_caller_agent(caller)?.is_some();
-                if connectors_off {
-                    fork_manifest.policy.account_mcp = false;
-                }
-                // Inherit parent's real conversation ID so the fork can actually start/inspect instead of failing on a fabricated UUID.
-                let lineage = SessionLineage {
-                    conversation_id: orig.lineage.conversation_id.clone(),
-                    transcript_path: orig.lineage.transcript_path.clone(),
-                    step_count: orig.lineage.step_count,
-                    fork_of_session_id: orig.lineage.conversation_id.clone().or(Some(orig.agent_id.clone())),
-                    is_fork: true,
-                    read_only_fork: true, // Enforced read-only by default!
-                    ..Default::default()
-                };
-                // (Made only if still free as it is written: one made under the name since it
-                // was looked at is refused, not overwritten. Made read-only, in one step:
-                // made and then marked, it could be started as a writer in between, and the
-                // mark, written by its name, went onto another made under it since.)
-                let fork_agent = self.db.insert_agent_as(&fork_manifest, lineage).map_err(|e| match e {
-                    crate::db::DbError::Exists(_) => ("exists".to_owned(), format!("`{fork_handle}` is already an agent of `{tree_id}`: fork into a name of its own")),
-                    e => dbe(e),
-                })?;
-                let _ = self.emit(
-                    &tree_id,
-                    Some(&fork_agent.agent_id),
-                    Some(&fork_handle),
-                    EventKind::ForkDetected,
-                    format!("fork `{fork_handle}` created from `{handle}` (read-only by default){}", if connectors_off { ", the account's MCP connectors off" } else { "" }),
-                    serde_json::json!({ "original": handle, "fork": fork_handle, "read_only": true, "account_mcp": fork_agent.manifest.policy.account_mcp }),
-                    None,
-                );
-                if connectors_off {
-                    let message = format!(
-                        "fork `{fork_handle}` created from `{handle}`, read-only, with the account's MCP connectors off: a person switched them on for `{handle}`, and only a person switches them on for `{fork_handle}`"
-                    );
-                    return Ok(ResponseData::Verb(VerbResult { supported: true, applied: true, message, effective_effort: None, context_before: None, context_after: None }));
-                }
-                Ok(ResponseData::Agent(self.view_of(&fork_agent)))
-            }
-
             Request::AgentRead { tree_id, handle, lines, raw } => {
                 let tree = self.db.get_tree(&tree_id).ok();
                 let should_redact = !raw && tree.is_none_or(|t| t.redaction_enabled);
@@ -2302,84 +2391,6 @@ impl ArmadaEngine {
                 let view = self.view_of(&ag);
                 self.broadcast(ServerPush::AgentUpdated(view.clone()));
                 Ok(ResponseData::Agent(view))
-            }
-
-            Request::AgentSetAssist { tree_id, handle, auto_approve, keep_going, full_permissions, allow_sudo, keep_going_message, account_mcp } => {
-                self.require_lead_or_operator(Some(&tree_id), caller, "agent_set_assist")?;
-                let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
-                let mut needs_restart = false;
-                if let Some(v) = auto_approve {
-                    ag.manifest.policy.auto_approve = v;
-                }
-                if let Some(v) = keep_going {
-                    ag.manifest.policy.keep_going = v;
-                }
-                if let Some(v) = full_permissions
-                    && ag.manifest.policy.full_permissions != v
-                {
-                    ag.manifest.policy.full_permissions = v;
-                    needs_restart = true;
-                }
-                if let Some(v) = allow_sudo
-                    && ag.manifest.policy.allow_sudo != v
-                {
-                    ag.manifest.policy.allow_sudo = v;
-                    needs_restart = true;
-                }
-                let by = self.set_by(caller)?;
-                if let Some(msg) = keep_going_message {
-                    let before = ag.manifest.policy.clone();
-                    ag.manifest.policy.keep_going_message = (!msg.trim().is_empty()).then_some(msg);
-                    ag.manifest.policy.keep_going_by = keep_going_by(&ag.manifest.policy, Some(&before), by.clone());
-                }
-                // (The account's connectors: from its next start, said so where it runs now.
-                // Only a person turns them on: see `access`.)
-                let connectors_changed = account_mcp.is_some_and(|v| ag.manifest.policy.account_mcp != v);
-                if let Some(v) = account_mcp {
-                    ag.manifest.policy.account_mcp = v;
-                }
-                self.db.save_agent(&mut ag).map_err(dbe)?;
-                let _ = self.db.record_audit(
-                    caller.user.as_ref(),
-                    "agent_set_assist",
-                    &format!("{tree_id}/{handle}"),
-                    serde_json::json!({
-                        "by": by.said(),
-                        "auto_approve": ag.manifest.policy.auto_approve,
-                        "keep_going": ag.manifest.policy.keep_going,
-                        "full_permissions": ag.manifest.policy.full_permissions,
-                        "allow_sudo": ag.manifest.policy.allow_sudo,
-                        "account_mcp": ag.manifest.policy.account_mcp,
-                        "auto_restart": needs_restart,
-                    }),
-                );
-                // (A harness with no switch for them: said, as the answer, and nothing it does
-                // changes. The rest of what was asked is done.)
-                let no_switch = (account_mcp.is_some() && !crate::harness::account_mcp_switch(ag.manifest.cli)).then(|| {
-                    let name = crate::agy_auth::cli_display_name(ag.manifest.cli);
-                    format!("the account's MCP servers switch changes nothing for `{handle}`: {name} runs the servers its own configuration names (~/.gemini/config/mcp_config.json) whatever it says")
-                });
-                if connectors_changed && no_switch.is_none() && self.ptys.get(&tree_id, &handle).is_some_and(|s| s.is_alive()) {
-                    let now = if ag.manifest.policy.account_mcp { "on" } else { "off" };
-                    let _ = self.emit(
-                        &tree_id,
-                        Some(&ag.agent_id),
-                        Some(&handle),
-                        EventKind::DaemonNotice,
-                        format!("The account's MCP connectors are {now} for `{handle}` from its next start: it runs with what it started with until then"),
-                        serde_json::json!({ "account_mcp": ag.manifest.policy.account_mcp, "from_next_start": true }),
-                        None,
-                    );
-                }
-                if needs_restart && self.ptys.get(&tree_id, &handle).is_some_and(|s| s.is_alive()) {
-                    self.schedule_safe_rolling_restart(vec![(tree_id.clone(), handle.clone())], "permissions updated", caller.clone());
-                }
-                let view = self.view_of(&ag);
-                self.broadcast(ServerPush::AgentUpdated(view.clone()));
-                match no_switch {
-                    Some(message) => Ok(ResponseData::Verb(VerbResult { supported: false, applied: false, message, effective_effort: None, context_before: None, context_after: None })),
-                    None => Ok(ResponseData::Agent(view)),
-                }
             }
 
             Request::SessionImport { tree_id, handle, cli, source_home, conversation_id, source_cwd, target_cwd } => {
@@ -2476,7 +2487,10 @@ impl ArmadaEngine {
             Request::InboxList { tree_id, handle, pinned_only } => Ok(ResponseData::Inbox(self.db.list_inbox(&tree_id, &handle, pinned_only).map_err(dbe)?)),
 
             // (Each its own method, out of this one's frame, as the vault's and the screens' are.)
-            req @ (Request::AgentSetAdvanced { .. }
+            req @ (Request::AgentFork { .. }
+            | Request::AgentSetAssist { .. }
+            | Request::AgentSetAdvanced { .. }
+            | Request::AgentAutoAnswerHold { .. }
             | Request::InboxGet { .. }
             | Request::InboxUnpin { .. }
             | Request::ReminderAdd { .. }
@@ -2630,8 +2644,21 @@ impl ArmadaEngine {
                 loop {
                     let agents = self.db.list_stored_agents(Some(&tree_id)).map_err(dbe)?;
                     // Always surface agents standing on an approval/question/queued-q/auth box FIRST!
-                    let standing_boxes: Vec<AgentView> =
-                        agents.iter().filter(|a| a.state.on_box() || matches!(a.state, AgentState::AuthExpired { .. } | AgentState::ResumeMismatch { .. })).map(|a| self.view_of(a)).collect();
+                    // (Never a box the watch keeps quiet while Auto Approve counts down over it:
+                    // the boxes raised, as the watch judged them, until it raises it.)
+                    let counted = |a: &StoredAgent| {
+                        let key = (a.manifest.tree_id.clone(), a.manifest.handle.clone());
+                        match &a.state {
+                            AgentState::WaitingApproval(b) => self.kept_quiet(&key, &b.approval_id),
+                            AgentState::WaitingQuestion(q) => self.kept_quiet(&key, &q.question_id),
+                            _ => false,
+                        }
+                    };
+                    let standing_boxes: Vec<AgentView> = agents
+                        .iter()
+                        .filter(|a| (a.state.on_box() && !counted(a)) || matches!(a.state, AgentState::AuthExpired { .. } | AgentState::ResumeMismatch { .. }))
+                        .map(|a| self.view_of(a))
+                        .collect();
                     let waiting_for_lead: Vec<AgentView> =
                         agents.iter().filter(|a| matches!(a.state, AgentState::Idle) && a.wait_state == WaitState::WaitingForLead).map(|a| self.view_of(a)).collect();
                     let events = self.db.list_events_since(&tree_id, start_seq, &kinds, limit).map_err(dbe)?;
@@ -2820,6 +2847,10 @@ impl ArmadaEngine {
                 if any && typed && !sess.personal {
                     self.typed(&tree_id, &handle, hooks::Typist::of(caller, None));
                     self.persons_key(&tree_id, &handle);
+                    // (A person typing in its terminal stops Auto Approve's countdowns, as in
+                    // Rex Terminal, a request held among them: the box standing is theirs,
+                    // whether one was over it yet or not.)
+                    self.auto_answer_person_typed(&(tree_id.clone(), handle.clone()));
                 }
                 Ok(ResponseData::Ok)
             }
@@ -3113,9 +3144,10 @@ impl ArmadaEngine {
         }
     }
 
-    /// An agent's own settings and reminders: `AgentSetAdvanced`, `ReminderAdd`, `ReminderEdit`,
-    /// `ReminderRemove` (and `InboxUnpin`, an older oa's), `ReminderGive`, `InboxGet` (`dispatch`'s, kept
-    /// out of its frame).
+    /// An agent's own settings and reminders: `AgentFork`, `AgentSetAssist`, `AgentSetAdvanced`,
+    /// `AgentAutoAnswerHold`, `ReminderAdd`, `ReminderEdit`, `ReminderRemove` (and
+    /// `InboxUnpin`, an older oa's), `ReminderGive`, `InboxGet` (`dispatch`'s, kept out of
+    /// its frame).
     #[inline(never)]
     fn agents_own_request(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
         let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
@@ -3127,10 +3159,180 @@ impl ArmadaEngine {
                 let found = if theirs { self.db.list_inbox_ids(&[item_id]).map_err(dbe)?.into_iter().find(|it| it.tree_id == tree_id && it.agent_handle == handle) } else { None };
                 found.map(ResponseData::InboxEntry).ok_or_else(|| ("not_found".to_owned(), "no such message for you".to_owned()))
             }
-            Request::AgentSetAdvanced { tree_id, handle, keep_going_message, model, allow_token_pool } => {
+            Request::AgentFork { tree_id, handle, new_handle } => {
+                let orig = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
+                // (A new agent, never one that is there: a fork named as another, a sibling or
+                // a person's terminal, took its manifest and its history. A name of its own is
+                // made from the random end of an id, not its start, which is the time.)
+                let taken = |h: &str| self.db.get_agent(&tree_id, h).is_ok();
+                let fork_handle = match new_handle {
+                    Some(h) if taken(&h) => return Err(("exists".into(), format!("`{h}` is already an agent of `{tree_id}`: fork into a name of its own"))),
+                    Some(h) if check_handle(&h).is_err() => return Err(check_handle(&h).unwrap_err()),
+                    Some(h) => h,
+                    None => (0..8)
+                        .map(|_| {
+                            let id = new_id();
+                            format!("{handle}-fork-{}", &id[id.len().saturating_sub(6)..])
+                        })
+                        .find(|h| !taken(h))
+                        .ok_or_else(|| ("exists".to_owned(), "no name for the fork was free".to_owned()))?,
+                };
+                let mut fork_manifest = orig.manifest.clone();
+                fork_manifest.handle = fork_handle.clone();
+                fork_manifest.parent_handle = Some(handle.clone());
+                // (The account's connectors are a person's switch for each agent: an agent's
+                // fork of one a person switched them on for starts with them off, and is told
+                // so. A person's fork keeps its source's.)
+                let connectors_off = fork_manifest.policy.account_mcp && self.resolve_caller_agent(caller)?.is_some();
+                if connectors_off {
+                    fork_manifest.policy.account_mcp = false;
+                }
+                // (Yes to what Claude Code keeps for a person is a person's to choose: a fork an
+                // agent makes starts with No, as a new agent does; a person's keeps its
+                // source's. Else an agent forked a Yes into a copy of itself.)
+                if self.resolve_caller_agent(caller)?.is_some() {
+                    fork_manifest.policy.kept_prompt = olo_armada_proto::KeptPrompt::No;
+                }
+                // Inherit parent's real conversation ID so the fork can actually start/inspect instead of failing on a fabricated UUID.
+                let lineage = SessionLineage {
+                    conversation_id: orig.lineage.conversation_id.clone(),
+                    transcript_path: orig.lineage.transcript_path.clone(),
+                    step_count: orig.lineage.step_count,
+                    fork_of_session_id: orig.lineage.conversation_id.clone().or(Some(orig.agent_id.clone())),
+                    is_fork: true,
+                    read_only_fork: true, // Enforced read-only by default!
+                    ..Default::default()
+                };
+                // (Made only if still free as it is written: one made under the name since it
+                // was looked at is refused, not overwritten. Made read-only, in one step:
+                // made and then marked, it could be started as a writer in between, and the
+                // mark, written by its name, went onto another made under it since.)
+                let fork_agent = self.db.insert_agent_as(&fork_manifest, lineage).map_err(|e| match e {
+                    crate::db::DbError::Exists(_) => ("exists".to_owned(), format!("`{fork_handle}` is already an agent of `{tree_id}`: fork into a name of its own")),
+                    e => dbe(e),
+                })?;
+                let _ = self.emit(
+                    &tree_id,
+                    Some(&fork_agent.agent_id),
+                    Some(&fork_handle),
+                    EventKind::ForkDetected,
+                    format!("fork `{fork_handle}` created from `{handle}` (read-only by default){}", if connectors_off { ", the account's MCP connectors off" } else { "" }),
+                    serde_json::json!({ "original": handle, "fork": fork_handle, "read_only": true, "account_mcp": fork_agent.manifest.policy.account_mcp, "kept_prompt": fork_manifest.policy.kept_prompt }),
+                    None,
+                );
+                if connectors_off {
+                    let mut message = format!(
+                        "fork `{fork_handle}` created from `{handle}`, read-only, with the account's MCP connectors off: a person switched them on for `{handle}`, and only a person switches them on for `{fork_handle}`"
+                    );
+                    // (Its answer to what Claude Code keeps for a person, as `oa fork` says it
+                    // of a fork answered by its view.)
+                    if fork_manifest.cli == CliKind::Claude {
+                        message.push_str(&format!("\n  {}", fork_manifest.policy.kept_prompt.fork_said()));
+                    }
+                    return Ok(ResponseData::Verb(VerbResult { supported: true, applied: true, message, effective_effort: None, context_before: None, context_after: None }));
+                }
+                Ok(ResponseData::Agent(self.view_of(&fork_agent)))
+            }
+
+            Request::AgentSetAssist { tree_id, handle, auto_approve, keep_going, full_permissions, allow_sudo, keep_going_message, account_mcp } => {
+                self.require_lead_or_operator(Some(&tree_id), caller, "agent_set_assist")?;
+                let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
+                let mut needs_restart = false;
+                if let Some(v) = auto_approve {
+                    // (Turned off: no countdown goes on, and a hook held for one is let go with
+                    // no answer, its box the person's.)
+                    if !v {
+                        self.auto_answer_forget(&(tree_id.clone(), handle.clone()));
+                    }
+                    ag.manifest.policy.auto_approve = v;
+                }
+                if let Some(v) = keep_going {
+                    // (Turned on again: its count from nothing, as Rex's.)
+                    if v && !ag.manifest.policy.keep_going {
+                        self.keep_going_again(&(tree_id.clone(), handle.clone()));
+                    }
+                    ag.manifest.policy.keep_going = v;
+                }
+                if let Some(v) = full_permissions
+                    && ag.manifest.policy.full_permissions != v
+                {
+                    ag.manifest.policy.full_permissions = v;
+                    needs_restart = true;
+                }
+                if let Some(v) = allow_sudo
+                    && ag.manifest.policy.allow_sudo != v
+                {
+                    ag.manifest.policy.allow_sudo = v;
+                    needs_restart = true;
+                }
+                let by = self.set_by(caller)?;
+                if let Some(msg) = keep_going_message {
+                    let before = ag.manifest.policy.clone();
+                    ag.manifest.policy.keep_going_message = (!msg.trim().is_empty()).then_some(msg);
+                    ag.manifest.policy.keep_going_by = keep_going_by(&ag.manifest.policy, Some(&before), by.clone());
+                }
+                // (The account's connectors: from its next start, said so where it runs now.
+                // Only a person turns them on: see `access`.)
+                let connectors_changed = account_mcp.is_some_and(|v| ag.manifest.policy.account_mcp != v);
+                if let Some(v) = account_mcp {
+                    ag.manifest.policy.account_mcp = v;
+                }
+                self.db.save_agent(&mut ag).map_err(dbe)?;
+                let _ = self.db.record_audit(
+                    caller.user.as_ref(),
+                    "agent_set_assist",
+                    &format!("{tree_id}/{handle}"),
+                    serde_json::json!({
+                        "by": by.said(),
+                        "auto_approve": ag.manifest.policy.auto_approve,
+                        "keep_going": ag.manifest.policy.keep_going,
+                        "full_permissions": ag.manifest.policy.full_permissions,
+                        "allow_sudo": ag.manifest.policy.allow_sudo,
+                        "account_mcp": ag.manifest.policy.account_mcp,
+                        "auto_restart": needs_restart,
+                    }),
+                );
+                // (A harness with no switch for them: said, as the answer, and nothing it does
+                // changes. The rest of what was asked is done.)
+                let no_switch = (account_mcp.is_some() && !crate::harness::account_mcp_switch(ag.manifest.cli)).then(|| {
+                    let name = crate::agy_auth::cli_display_name(ag.manifest.cli);
+                    format!("the account's MCP servers switch changes nothing for `{handle}`: {name} runs the servers its own configuration names (~/.gemini/config/mcp_config.json) whatever it says")
+                });
+                if connectors_changed && no_switch.is_none() && self.ptys.get(&tree_id, &handle).is_some_and(|s| s.is_alive()) {
+                    let now = if ag.manifest.policy.account_mcp { "on" } else { "off" };
+                    let _ = self.emit(
+                        &tree_id,
+                        Some(&ag.agent_id),
+                        Some(&handle),
+                        EventKind::DaemonNotice,
+                        format!("The account's MCP connectors are {now} for `{handle}` from its next start: it runs with what it started with until then"),
+                        serde_json::json!({ "account_mcp": ag.manifest.policy.account_mcp, "from_next_start": true }),
+                        None,
+                    );
+                }
+                if needs_restart && self.ptys.get(&tree_id, &handle).is_some_and(|s| s.is_alive()) {
+                    self.schedule_safe_rolling_restart(vec![(tree_id.clone(), handle.clone())], "permissions updated", caller.clone());
+                }
+                let view = self.view_of(&ag);
+                self.broadcast(ServerPush::AgentUpdated(view.clone()));
+                match no_switch {
+                    Some(message) => Ok(ResponseData::Verb(VerbResult { supported: false, applied: false, message, effective_effort: None, context_before: None, context_after: None })),
+                    None => Ok(ResponseData::Agent(view)),
+                }
+            }
+
+            Request::AgentSetAdvanced { tree_id, handle, keep_going_message, model, allow_token_pool, keep_going_after_minutes, keep_going_in_a_row, auto_approve_after_secs, kept_prompt } => {
                 if self.is_persons_terminal(&tree_id, &handle) {
                     return Err(("persons_terminal".into(), format!("`{handle}` is a person’s terminal: it has none of an agent’s settings")));
                 }
+                // (Each within its bounds, or refused in words: never one clamped and called set.)
+                let within = |what: &str, v: Option<u32>, least: u32, most: u32, unit: &str| match v {
+                    Some(v) if !(least..=most).contains(&v) => Err(("invalid_setting".to_owned(), format!("{what} is {least} to {most} {unit}, not {v}"))),
+                    _ => Ok(()),
+                };
+                within("Keep It Going’s wait", keep_going_after_minutes, 1, olo_armada_proto::KEEP_GOING_MOST_MINUTES, "minutes")?;
+                within("Keep It Going’s most in a row", keep_going_in_a_row, 1, olo_armada_proto::KEEP_GOING_MOST_IN_A_ROW, "times")?;
+                within("Auto Approve’s countdown", auto_approve_after_secs, 0, olo_armada_proto::AUTO_APPROVE_MOST_SECS, "seconds")?;
                 let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
                 let by = self.set_by(caller)?;
                 let mut changed = serde_json::Map::new();
@@ -3157,6 +3359,23 @@ impl ArmadaEngine {
                     changed.insert("allow_token_pool".into(), serde_json::json!(pool));
                     ag.manifest.policy.allow_token_pool = pool;
                 }
+                let policy = &mut ag.manifest.policy;
+                if let Some(v) = keep_going_after_minutes.filter(|v| *v != policy.keep_going_after_minutes) {
+                    changed.insert("keep_going_after_minutes".into(), serde_json::json!(v));
+                    policy.keep_going_after_minutes = v;
+                }
+                if let Some(v) = keep_going_in_a_row.filter(|v| *v != policy.keep_going_in_a_row) {
+                    changed.insert("keep_going_in_a_row".into(), serde_json::json!(v));
+                    policy.keep_going_in_a_row = v;
+                }
+                if let Some(v) = auto_approve_after_secs.filter(|v| *v != policy.auto_approve_after_secs) {
+                    changed.insert("auto_approve_after_secs".into(), serde_json::json!(v));
+                    policy.auto_approve_after_secs = v;
+                }
+                if let Some(v) = kept_prompt.filter(|v| *v != policy.kept_prompt) {
+                    changed.insert("kept_prompt".into(), serde_json::json!(v));
+                    policy.kept_prompt = v;
+                }
                 if !changed.is_empty() {
                     // (Never restarted for it: its view says `restart_pending` until it starts
                     // again, by the person's own Restart.)
@@ -3170,6 +3389,17 @@ impl ArmadaEngine {
                 // (Nothing changed, as the Advanced window asks to learn this daemon has the
                 // request: nothing told.)
                 Ok(ResponseData::Agent(self.view_of(&ag)))
+            }
+
+            // (A person's: `access`. Said in the audit, and its view again, the countdown gone.)
+            Request::AgentAutoAnswerHold { tree_id, handle, approval_id, request } => {
+                let ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
+                if self.auto_answer_stop(&(tree_id.clone(), handle.clone()), &approval_id, request) {
+                    let _ = self.db.record_audit(caller.user.as_ref(), "auto_answer_hold", &format!("{tree_id}/{handle}"), serde_json::json!({ "approval_id": approval_id, "request": request }));
+                }
+                let view = self.view_of(&ag);
+                self.broadcast(ServerPush::AgentUpdated(view.clone()));
+                Ok(ResponseData::Agent(view))
             }
 
             Request::InboxUnpin { tree_id, handle, item_id } | Request::ReminderRemove { tree_id, handle, item_id } => {
@@ -3897,6 +4127,7 @@ impl ArmadaEngine {
             model: stored.manifest.model.clone(),
             allow_token_pool: stored.manifest.policy.allow_token_pool,
             own_server: stored.manifest.cli == CliKind::Codex,
+            hook_secs: if stored.manifest.cli == CliKind::Claude && no_hooks.is_none() { hooks::CLAUDE_PERMISSION_HOOK_SECS } else { 0 },
         });
 
         // Stage 1 verified resume check when resuming an existing conversation:
@@ -4052,6 +4283,9 @@ impl ArmadaEngine {
         if choice.changes_mode && !allow_mode_change {
             return Err(("mode_change_requires_flag".into(), format!("choice `{}` changes permission mode; pass `--allow-mode-change` explicitly", choice.label)));
         }
+        // (Answered here, Auto Approve's countdown over it, or over a request its hook holds,
+        // ends: the hook says nothing, and its allow is never told.)
+        self.auto_answer_typed(&(tree_id.clone(), handle.clone()), Some(&approval_id));
         if let Some(sess) = self.ptys.get(&tree_id, &handle) {
             // (A folder to trust has no numbers on its choices, and its mark starts on
             // "No, exit": its answer is chosen by the mark, seen where it is meant to be.)
@@ -7191,7 +7425,8 @@ mod tests {
     #[test]
     fn auto_approve_answers_the_hook_for_one_call_and_tells_it_once() {
         let (eng, dir) = test_engine();
-        let policy = olo_armada_proto::AgentPolicy { auto_approve: true, deny_commands: vec!["git push".into()], ..Default::default() };
+        // (Answered at once: the countdown's own test is `auto_approve_holds_the_hook_for_its_countdown`.)
+        let policy = olo_armada_proto::AgentPolicy { auto_approve: true, auto_approve_after_secs: 0, deny_commands: vec!["git push".into()], ..Default::default() };
         with_fake_claude(&eng, &dir, "exec cat", policy, Vec::new());
         let asked = |command: &str| serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": command } });
         let allowed = hook(&eng, asked("cargo test -p olo-armada-core")).expect("allowed");
@@ -7994,7 +8229,7 @@ exec cat > "$PWD/$OLO_ARMADA_AGENT.keys""#;
     #[test]
     fn an_ended_windows_allowances_are_told_before_the_next_begins() {
         let (eng, dir) = test_engine();
-        with_fake_claude(&eng, &dir, "exec cat", olo_armada_proto::AgentPolicy { auto_approve: true, ..Default::default() }, Vec::new());
+        with_fake_claude(&eng, &dir, "exec cat", olo_armada_proto::AgentPolicy { auto_approve: true, auto_approve_after_secs: 0, ..Default::default() }, Vec::new());
         let asked = |command: &str| serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": command } });
         assert!(hook(&eng, asked("cargo build")).is_some());
         assert!(hook(&eng, asked("cargo test")).is_some());
@@ -8439,7 +8674,21 @@ exec cat"#;
         };
         let gist = ", through Olo Agent Armada: switched on for you, to go on with your work]";
         let set = |caller: &CallerContext, words: &str| {
-            let r = ask(&eng, caller, Request::AgentSetAdvanced { tree_id: "website".into(), handle: "b-1".into(), keep_going_message: Some(words.into()), model: None, allow_token_pool: None });
+            let r = ask(
+                &eng,
+                caller,
+                Request::AgentSetAdvanced {
+                    tree_id: "website".into(),
+                    handle: "b-1".into(),
+                    keep_going_message: Some(words.into()),
+                    model: None,
+                    allow_token_pool: None,
+                    keep_going_after_minutes: None,
+                    keep_going_in_a_row: None,
+                    auto_approve_after_secs: None,
+                    kept_prompt: None,
+                },
+            );
             assert!(r.ok, "{:?}", r.error);
         };
         let upsert = |caller: &CallerContext, words: &str| {
@@ -8496,7 +8745,21 @@ exec cat"#;
         assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: runs, start_now: true }).ok);
         let (ben, lead) = (person("ben"), agent_caller(&eng, "website", "lead"));
         let set = |caller: &CallerContext, handle: &str, model: Option<&str>, pool: Option<bool>| {
-            ask(&eng, caller, Request::AgentSetAdvanced { tree_id: "website".into(), handle: handle.into(), keep_going_message: None, model: model.map(str::to_owned), allow_token_pool: pool })
+            ask(
+                &eng,
+                caller,
+                Request::AgentSetAdvanced {
+                    tree_id: "website".into(),
+                    handle: handle.into(),
+                    keep_going_message: None,
+                    model: model.map(str::to_owned),
+                    allow_token_pool: pool,
+                    keep_going_after_minutes: None,
+                    keep_going_in_a_row: None,
+                    auto_approve_after_secs: None,
+                    kept_prompt: None,
+                },
+            )
         };
         let view = |r: RpcReply| match r.data {
             Some(ResponseData::Agent(v)) => v,
@@ -8916,7 +9179,7 @@ done"#;
     fn until(what: &str, secs: u64, done: &dyn Fn() -> bool) {
         let end = Instant::now() + Duration::from_secs(secs);
         while !done() {
-            assert!(Instant::now() < end, "{what}");
+            assert!(Instant::now() < end, "{what}: not within {secs} s");
             std::thread::sleep(Duration::from_millis(100));
         }
     }
@@ -8956,7 +9219,12 @@ done"#;
         // (A person types the hint's own words: theirs, said as theirs, and nothing is typed
         // over them.)
         person_types("bare", br#"Try "fix lint errors""#);
-        until("the person's words not drawn", 5, &|| screen("bare").contains("Try \"fix lint"));
+        // (All its words drawn, and the screen under them: the stand-in draws its screen again
+        // from a clear one at each key, and a screen read mid-draw is no prompt.)
+        until("the person's words not drawn", 5, &|| {
+            let shown = screen("bare");
+            shown.contains("Try \"fix lint errors\"") && shown.contains("? for shortcuts")
+        });
         let r = send_to(&eng, "bare", "second");
         assert_eq!((r.status, r.kept_because), (DeliveryStatus::StoredInInbox, Some(olo_armada_proto::KeptBecause::PersonTyping)));
         std::thread::sleep(Duration::from_secs(3));
@@ -9136,7 +9404,11 @@ done"#;
             },
         });
         assert!(on.ok, "{:?}", on.error);
-        until("no nudge", 40, &|| log().contains("typed: "));
+        // (Its wait, the person's minutes, passed on the engine's clock, a little a look.)
+        until("no nudge", 40, &|| {
+            eng.turn_clock(5_000);
+            log().contains("typed: ")
+        });
         let typed = log();
         assert!(typed.starts_with("typed: [Keep It Going, in sam's words, through Olo Agent Armada: switched on for you, to go on with your work; id ") && typed.contains("]Go on with the list."), "{typed}");
         // (Given once its harness took it: the field empty again.)
@@ -9241,6 +9513,9 @@ done"#;
         let fork = |caller: &CallerContext, name: &str| eng.handle(RpcEnvelope { id: 5, caller: caller.clone(), request: Request::AgentFork { tree_id: "site".into(), handle: "b-1".into(), new_handle: Some(name.into()) } });
         let by_lead = fork(&lead, "b-1-by-lead");
         assert!(matches!(&by_lead.data, Some(ResponseData::Verb(v)) if v.message.contains("connectors off")), "{by_lead:?}");
+        // (And says what it answers to what Claude Code keeps for a person, as `oa fork` says
+        // it of a fork answered by its view.)
+        assert!(matches!(&by_lead.data, Some(ResponseData::Verb(v)) if v.message.contains(&olo_armada_proto::KeptPrompt::No.fork_said())), "{by_lead:?}");
         assert!(!eng.db.get_agent("site", "b-1-by-lead").unwrap().manifest.policy.account_mcp, "an agent's fork carried a person's connectors");
         assert!(matches!(fork(&CallerContext::operator(), "b-1-by-person").data, Some(ResponseData::Agent(_))));
         assert!(eng.db.get_agent("site", "b-1-by-person").unwrap().manifest.policy.account_mcp);
@@ -9470,6 +9745,9 @@ done"#;
         let mut m = AgentManifest::minimal("site", "cx", CliKind::Codex, folder.to_string_lossy());
         m.parent_handle = Some("lead".into());
         m.policy.auto_approve = true;
+        // (Its allow at once: with a countdown, a hook whose wait isn't known, Codex's, is
+        // counted from its call and answered on its screen (`may_hold`, ARMADA-HOST-4 B3).)
+        m.policy.auto_approve_after_secs = 0;
         m.env.insert("CODEX_HOME".into(), codex_home.to_string_lossy().into_owned());
         assert!(eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: false } }).ok);
         let hook = |report: serde_json::Value| match eng.handle(RpcEnvelope { id: 9, caller: agent_caller(&eng, "site", "cx"), request: Request::AgentHook { harness: CliKind::Codex, report } }).data {
@@ -9534,6 +9812,651 @@ done"#;
             let none = ask(caller, handle, id);
             assert!(!none.ok && none.error.as_deref() == Some("no such message for you"), "{handle} {id}: {none:?}");
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A stand-in Claude Code that draws `show0`, `show1`, … in turn as each is written,
+    /// and keeps whatever is typed at it in `keys`, as it was typed: its terminal raw, as
+    /// Claude Code's is (cooked, a Return came as "\n", and keys with none after them, a
+    /// choice's arrows, never came), but each line drawn from its start.
+    const SHOWS: &str = r#"stty raw -echo opost
+( n=0; while :; do
+  while [ ! -f "$PWD/show$n" ]; do sleep 0.05; done
+  printf '\033[2J\033[H'; cat "$PWD/show$n"; n=$((n+1))
+done ) &
+exec cat > "$PWD/keys""#;
+
+    /// Claude Code's prompt, idle.
+    const CLAUDE_IDLE: &str = "● Done.\r\n\r\n────────────────────────────────────────\r\n❯ \r\n────────────────────────────────────────\r\n  ? for shortcuts\r\n";
+
+    /// Claude Code's box for a shell command, as 2.1.339 draws it.
+    fn bash_box(command: &str) -> String {
+        bash_box_at(command, 1)
+    }
+
+    /// That box, its mark on answer `mark`.
+    fn bash_box_at(command: &str, mark: usize) -> String {
+        let row = |n: usize, label: &str| format!(" {} {n}. {label}\n", if n == mark { "❯" } else { " " });
+        format!(
+            "✶ Running…\n\n Bash command\n\n   {command}\n   Deploy it all\n\n Do you want to proceed?\n{}{}{}\n Esc to cancel · Tab to amend\n",
+            row(1, "Yes"),
+            row(2, "Yes, and don't ask again for make commands in /home/a/src/olo"),
+            row(3, "No"),
+        )
+    }
+
+    /// The boxes `oa watch` says stand in tree `site`.
+    fn standing_boxes(eng: &Arc<ArmadaEngine>) -> usize {
+        let watched = ask(
+            eng,
+            &CallerContext::operator(),
+            Request::Watch { tree_id: "site".into(), since: None, role_cursor: None, kinds: Vec::new(), timeout_secs: 0, limit: 1, ack_seq: None, auto_ack: false },
+        );
+        match watched.data {
+            Some(ResponseData::Events { standing_boxes, .. }) => standing_boxes.len(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// Its hook's report of that call.
+    fn bash_asked(command: &str) -> serde_json::Value {
+        serde_json::json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": command, "description": "Deploy it all" } })
+    }
+
+    /// The stand-in's `n`th screen: whole, as one file appears.
+    fn show(work: &std::path::Path, n: usize, text: &str) {
+        let part = work.join("show.part");
+        std::fs::write(&part, text).unwrap();
+        std::fs::rename(&part, work.join(format!("show{n}"))).unwrap();
+    }
+
+    /// Auto Approve's countdown on its hook's road: Claude Code's `PermissionRequest` hook is
+    /// held until the countdown ends (10 s as it comes), the countdown shown from the hold by
+    /// the request's own words, box or none, then over the box it shows; then answered allow,
+    /// nothing typed on its screen, and the box never raised (no `approval_needed`, not in
+    /// `oa watch`'s standing boxes). A person's Stop (of the box, or of the request where no
+    /// box is), and a person's keys in its terminal, leave it to them: the hook says nothing,
+    /// no countdown shows, and the box is raised. An agent, a lead too, is refused Stop.
+    #[test]
+    fn auto_approve_holds_the_hook_for_its_countdown() {
+        let (eng, dir) = test_engine();
+        let work = with_fake_claude(&eng, &dir, SHOWS, olo_armada_proto::AgentPolicy { auto_approve: true, ..Default::default() }, Vec::new());
+        let started = ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() });
+        assert!(started.ok, "{:?}", started.error);
+        let held = |command: &str| {
+            let (eng, report) = (eng.clone(), bash_asked(command));
+            std::thread::spawn(move || hook(&eng, report))
+        };
+        let view = || eng.view_of(&eng.db.get_agent("site", "b-1").unwrap());
+        let keys = || std::fs::read_to_string(work.join("keys")).unwrap_or_default();
+        let raised = || events_of(&eng, EventKind::ApprovalNeeded).len();
+        let counting = |command: &str| {
+            until(command, 30, &|| {
+                matches!(&view().state, AgentState::WaitingApproval(b) if b.command.as_deref().is_some_and(|c| c.contains(command))) && view().auto_answer.is_some_and(|a| !a.approval_id.is_empty())
+            });
+            view().auto_answer.unwrap()
+        };
+        // (A request held that no box is read as: shown by its words.)
+        let shown_held = |command: &str| {
+            until(command, 30, &|| view().auto_answer.is_some_and(|a| a.approval_id.is_empty() && a.request.is_some() && a.words == format!("Bash: {command}")));
+            view().auto_answer.unwrap()
+        };
+        let stop = |caller: &CallerContext, count: &olo_armada_proto::AutoAnswer| {
+            ask(&eng, caller, Request::AgentAutoAnswerHold { tree_id: "site".into(), handle: "b-1".into(), approval_id: count.approval_id.clone(), request: count.request })
+        };
+        let type_x = || {
+            let typed = ask(&eng, &person("ben"), Request::PtyInput { tree_id: "site".into(), handle: "b-1".into(), bytes: b"x".to_vec(), writer: None, seq: 0, typed: true, pty_id: None });
+            assert!(typed.ok, "{:?}", typed.error);
+        };
+
+        let first = held("make deploy-everything");
+        shown_held("make deploy-everything");
+        assert!(!view().state.on_box());
+        show(&work, 0, &bash_box("make deploy-everything"));
+        let count = counting("make deploy-everything");
+        assert!(count.yes && (5_000..=10_000).contains(&count.left_ms), "{count:?}");
+        std::thread::sleep(Duration::from_secs(1));
+        assert!(!first.is_finished(), "answered before its countdown ended");
+        assert_eq!((raised(), standing_boxes(&eng)), (0, 0), "a box counted down over was raised");
+        eng.turn_clock(10_000);
+        let answer = first.join().unwrap().expect("allowed as its countdown ended");
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&answer).unwrap()["hookSpecificOutput"]["decision"]["behavior"], "allow");
+        show(&work, 1, CLAUDE_IDLE);
+        until("its box gone", 30, &|| !view().state.on_box());
+        assert_eq!(raised(), 0, "a box Auto Approve answered was raised");
+
+        // Stop: a person's alone; the box then raised.
+        let second = held("make deploy-again");
+        show(&work, 2, &bash_box("make deploy-again"));
+        let count = counting("make deploy-again");
+        let by_lead = stop(&agent_caller(&eng, "site", "lead"), &count);
+        assert!(!by_lead.ok && by_lead.error.as_ref().is_some_and(|e| e.contains("a person’s")), "{by_lead:?}");
+        assert_eq!(raised(), 0);
+        assert!(stop(&person("ben"), &count).ok);
+        assert_eq!(second.join().unwrap(), None, "a stopped countdown's hook answered");
+        assert!(view().auto_answer.is_none());
+        until("raised once stopped", 30, &|| raised() == 1 && standing_boxes(&eng) == 1);
+        eng.turn_clock(30_000);
+        std::thread::sleep(Duration::from_secs(2));
+        assert!(view().state.on_box() && keys().is_empty(), "a stopped box was answered: {:?}", keys());
+        show(&work, 3, CLAUDE_IDLE);
+
+        // A person's keys in its terminal stop it too.
+        let third = held("make deploy-third");
+        show(&work, 4, &bash_box("make deploy-third"));
+        counting("make deploy-third");
+        type_x();
+        assert_eq!(third.join().unwrap(), None, "the hook answered over a person's keys");
+        assert!(view().auto_answer.is_none());
+        until("raised once typed in", 30, &|| raised() == 2);
+        show(&work, 5, CLAUDE_IDLE);
+        until("idle", 30, &|| !view().state.on_box());
+
+        // A request held that no box is read as: stopped by its name, or by a key.
+        let fourth = held("make deploy-fourth");
+        let count = shown_held("make deploy-fourth");
+        assert!(stop(&person("ben"), &count).ok);
+        assert_eq!(fourth.join().unwrap(), None, "a request stopped by its name was allowed");
+        let fifth = held("make deploy-fifth");
+        shown_held("make deploy-fifth");
+        type_x();
+        assert_eq!(fifth.join().unwrap(), None, "a request held over a person's key was allowed");
+        assert!(view().auto_answer.is_none());
+        let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A request its hook holds is counted down once, from its call, and answered through
+    /// its hook at that end, whatever its box is drawn as meanwhile: read as it, drawn again
+    /// with a word broken at the edge (read as no request), blank look after look past the
+    /// moment a box is kept over, whole again. One countdown in its view throughout, its
+    /// time never set back, nothing raised, nothing typed, its hook answered allow at its
+    /// time and told once. It ends early where its box has gone for good (its prompt read),
+    /// and where its box is answered from its card: its hook then says nothing. (The lead,
+    /// 2026-12-08: a countdown was lost as its box was drawn again at another width, its
+    /// hook let go, and a second begun on the screen's road from its whole time.)
+    #[test]
+    fn a_held_request_is_counted_down_once_whatever_its_box_is_drawn_as() {
+        let (eng, dir) = test_engine();
+        let policy = olo_armada_proto::AgentPolicy { auto_approve: true, auto_approve_after_secs: 60, ..Default::default() };
+        let work = with_fake_claude(&eng, &dir, SHOWS, policy, Vec::new());
+        let started = ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() });
+        assert!(started.ok, "{:?}", started.error);
+        let held = |command: &str| {
+            let (eng, report) = (eng.clone(), bash_asked(command));
+            std::thread::spawn(move || hook(&eng, report))
+        };
+        let view = || eng.view_of(&eng.db.get_agent("site", "b-1").unwrap());
+        let standing = || match view().state {
+            AgentState::WaitingApproval(b) => Some(b),
+            _ => None,
+        };
+        let raised = || events_of(&eng, EventKind::ApprovalNeeded).len() + events_of(&eng, EventKind::QuestionNeeded).len();
+        let told = || events_of(&eng, EventKind::ApprovalResolved).len();
+        let long = "make deploy-everything-at-once";
+        let first = held(long);
+        let mut n = 0;
+        let mut draw = |text: &str| {
+            show(&work, n, text);
+            n += 1;
+        };
+        draw(&bash_box(long));
+        until("its box read as its request, counted down over", 30, &|| {
+            standing().is_some_and(|b| b.words_from == "hook") && view().auto_answer.is_some_and(|a| standing().is_some_and(|b| b.approval_id == a.approval_id))
+        });
+        let count = view().auto_answer.unwrap();
+        let mut left = count.left_ms;
+        // (The same countdown, look after look, never set back; nothing raised or typed.)
+        let mut steady = |what: &str| {
+            for _ in 0..8 {
+                let now = view().auto_answer.unwrap_or_else(|| panic!("no countdown {what}"));
+                assert_eq!((now.request, now.yes), (count.request, true), "another countdown {what}: {now:?}");
+                assert!(now.left_ms <= left && now.left_ms > 30_000, "its time set back {what}: {} after {left}", now.left_ms);
+                left = now.left_ms;
+                std::thread::sleep(Duration::from_millis(60));
+            }
+            assert_eq!((raised(), standing_boxes(&eng)), (0, 0), "a box raised {what}");
+            assert!(!first.is_finished(), "its hook answered {what}");
+        };
+        steady("over its box");
+        let whole = standing().unwrap().approval_id;
+        draw(&bash_box("make deploy-every\n   thing-at-once"));
+        until("drawn again, read as no request", 30, &|| standing().is_some_and(|b| b.approval_id != whole && b.words_from != "hook"));
+        until("its countdown over its box drawn again", 30, &|| view().auto_answer.is_some_and(|a| standing().is_some_and(|b| b.approval_id == a.approval_id)));
+        steady("over its box drawn again with a word broken");
+        draw("");
+        until("blank past the moment a box is kept over", 30, &|| !view().state.on_box());
+        steady("over a blank screen");
+        assert!(view().auto_answer.is_some_and(|a| a.approval_id.is_empty() && a.words == format!("Bash: {long}")), "{:?}", view().auto_answer);
+        // (Its top rows scrolled away, as a short pane at 2× has Claude Code 2.1's box: its
+        // question and choices with no call above them, read as a box of no request; then
+        // its choices alone, read as a question. Each for longer than a box gone for good is
+        // given: never its box gone, and the question quiet as its box is (not raised, not
+        // in `oa watch`).)
+        let lower = "\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for make commands in /home/a/src/olo\n   3. No\n\n Esc to cancel · Tab to amend\n";
+        draw(&format!("{}\n{lower}", "╌".repeat(40)));
+        until("its call scrolled away, read as a box of no request", 30, &|| standing().is_some_and(|b| b.command.is_none()));
+        for _ in 0..8 {
+            steady("over its box's lower rows");
+            let (shown, over) = (view().auto_answer.unwrap(), standing().unwrap().approval_id);
+            assert_eq!(shown.approval_id, over, "its countdown not over its box's lower rows");
+        }
+        draw(&lower[lower.find(" ❯").unwrap()..]);
+        until("its question scrolled away too, read as a question", 30, &|| matches!(view().state, AgentState::WaitingQuestion(_)));
+        for _ in 0..8 {
+            steady("over its choices alone, read as a question");
+        }
+        draw(&bash_box(long));
+        until("whole again", 30, &|| standing().is_some_and(|b| b.words_from == "hook" && view().auto_answer.is_some_and(|a| a.approval_id == b.approval_id)));
+        steady("over its box whole again");
+        eng.turn_clock(60_000);
+        let answer = first.join().unwrap().expect("allowed at its time");
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&answer).unwrap()["hookSpecificOutput"]["decision"]["behavior"], "allow");
+        assert_eq!((told(), raised()), (1, 0), "told once, nothing raised");
+        draw(CLAUDE_IDLE);
+        until("its box gone", 30, &|| !view().state.on_box() && view().auto_answer.is_none());
+        assert_eq!(std::fs::read_to_string(work.join("keys")).unwrap_or_default(), "", "a key typed for a request its hook answered");
+
+        // Its box gone for good, its prompt read: its hook let go with no answer.
+        let second = held("make deploy-second");
+        draw(&bash_box("make deploy-second"));
+        until("the second counted down over its box", 30, &|| view().auto_answer.is_some_and(|a| !a.approval_id.is_empty()));
+        draw(CLAUDE_IDLE);
+        until("its hook let go", 30, &|| second.is_finished());
+        assert_eq!(second.join().unwrap(), None, "a request whose box went for good was allowed");
+        assert!(view().auto_answer.is_none());
+
+        // Its box answered from its card: its hook says nothing, and no allow is told.
+        let third = held("make deploy-third");
+        draw(&bash_box("make deploy-third"));
+        until("the third counted down over its box", 30, &|| view().auto_answer.is_some_and(|a| !a.approval_id.is_empty()));
+        let answered = ask(
+            &eng,
+            &CallerContext::operator(),
+            Request::Approve { tree_id: "site".into(), handle: "b-1".into(), approval_id: standing().unwrap().approval_id, choice_index: 1, allow_mode_change: false, reason: None },
+        );
+        assert!(answered.ok, "{:?}", answered.error);
+        assert_eq!(third.join().unwrap(), None, "the hook answered a box answered from its card");
+        assert!(view().auto_answer.is_none());
+        let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Codex's two screens that are a person's (ARMADA-HOST-1 C2), its Command Center and its
+    /// offer at the account's usage limit to switch model: Auto Approve on, its countdown
+    /// 1 s, answers neither, and no countdown stands over either past its time.
+    #[test]
+    fn auto_approve_answers_neither_of_codexs_persons_screens() {
+        let (eng, dir) = test_engine();
+        with_fake_claude(&eng, &dir, SHOWS, Default::default(), Vec::new());
+        eng.agy_auth.override_cli(CliKind::Codex, dir.join("fake-claude"));
+        let (work, codex_home) = (dir.join("cx"), dir.join("codex-home"));
+        std::fs::create_dir_all(&work).unwrap();
+        std::fs::create_dir_all(&codex_home).unwrap();
+        let mut cx = AgentManifest::minimal("site", "cx", CliKind::Codex, work.to_string_lossy());
+        cx.parent_handle = Some("lead".into());
+        cx.policy = olo_armada_proto::AgentPolicy { allow_token_pool: false, auto_approve: true, auto_approve_after_secs: 1, ..Default::default() };
+        cx.env.insert("CODEX_HOME".into(), codex_home.to_string_lossy().into_owned());
+        let made = eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: cx, start_now: true } });
+        assert!(made.ok, "{:?}", made.error);
+        let view = || eng.view_of(&eng.db.get_agent("site", "cx").unwrap());
+        let screens = [("command-center", olo_armada_proto::CODEX_COMMAND_CENTER_DIALOG), ("rate-limit-switch", olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG)];
+        for (n, (name, dialog)) in screens.into_iter().enumerate() {
+            let screen = std::fs::read_to_string(format!("{}/../agent-screen/tests/fixtures/codex-0.174.0-{name}.txt", env!("CARGO_MANIFEST_DIR"))).unwrap();
+            // (Drawn as its 40 rows, its last line's end left out: the terminal scrolled its
+            // first row, the Command Center's own name, away.)
+            show(&work, n, screen.trim_end_matches('\n'));
+            until(&format!("{name} read as a person's"), 30, &|| matches!(view().state, AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(dialog)));
+            std::thread::sleep(Duration::from_millis(2_500));
+            let now = view();
+            assert!(matches!(&now.state, AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(dialog)) && now.auto_answer.is_none(), "{name}: {:?} {:?}", now.state, now.auto_answer);
+            assert_eq!(std::fs::read_to_string(work.join("keys")).unwrap_or_default(), "", "{name}: answered");
+        }
+        let _ = eng.handle(RpcEnvelope { id: 5, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "cx".into(), tree_subtree: false } });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Auto Approve's answers typed on Claude Code's screen go only into a box whose words
+    /// are the ones its own hook reported for that same request: a run from before, whose
+    /// 5 s hook can't be held, is answered on its screen at the same deadline; a box its hook
+    /// said nothing of is left for a person, said once; and the screen is read again just
+    /// before the keys: a dialog of another kind (the Full Permissions warning, a folder's
+    /// trust) or another call's box takes none. A box it can't answer is never kept quiet
+    /// past its countdown: a few seconds after, it is a person's, said and raised.
+    #[test]
+    fn auto_approve_types_only_into_the_box_its_hook_reported() {
+        let (eng, dir) = test_engine();
+        let work = with_fake_claude(&eng, &dir, SHOWS, olo_armada_proto::AgentPolicy { auto_approve: true, ..Default::default() }, Vec::new());
+        let started = ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() });
+        assert!(started.ok, "{:?}", started.error);
+        // (A run started by a daemon from before: its permission hook given 5 s.)
+        let mut before = eng.db.get_agent("site", "b-1").unwrap();
+        before.lineage.started_with.as_mut().unwrap().hook_secs = 0;
+        eng.db.save_agent(&mut before).unwrap();
+        let view = || eng.view_of(&eng.db.get_agent("site", "b-1").unwrap());
+        let keys = || std::fs::read_to_string(work.join("keys")).unwrap_or_default();
+        let standing = |command: &str| matches!(&view().state, AgentState::WaitingApproval(b) if b.command.as_deref().is_some_and(|c| c.contains(command)));
+
+        assert_eq!(hook(&eng, bash_asked("make deploy-everything")), None, "a 5 s hook held");
+        show(&work, 0, &bash_box("make deploy-everything"));
+        until("its countdown", 30, &|| standing("make deploy-everything") && view().auto_answer.is_some());
+        std::thread::sleep(Duration::from_secs(1));
+        assert!(keys().is_empty(), "answered before its countdown ended");
+        eng.turn_clock(10_000);
+        until("its answer", 30, &|| !keys().is_empty());
+        assert_eq!(keys(), "1\r");
+
+        // Its box read again before the keys: only its hook's request's box takes them.
+        // (Read as standing again: answered, its record said "working" a look.)
+        until("its box read again", 30, &|| standing("make deploy-everything"));
+        let me = eng.db.get_agent("site", "b-1").unwrap();
+        let AgentState::WaitingApproval(asked) = me.state.clone() else { panic!("{:?}", me.state) };
+        let sess = eng.ptys.get("site", "b-1").unwrap();
+        let reported = eng.run_hooks(&("site".into(), "b-1".into()), |run| run.asks.last().map(|a| a.serial)).flatten();
+        let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/../agent-screen/tests/fixtures/");
+        let mut n = 1;
+        for (other, mark, what) in [
+            (std::fs::read_to_string(format!("{fixtures}claude-2.1.339-full-permissions-warning.txt")).unwrap(), "Bypass Permissions mode", "the Full Permissions warning"),
+            (std::fs::read_to_string(format!("{fixtures}claude-2.1.339-first-start-in-repository-120x40.txt")).unwrap(), "Accessing workspace:", "a folder's trust"),
+            (bash_box("make deploy-elsewhere"), "make deploy-elsewhere", "another call's box"),
+        ] {
+            show(&work, n, &other);
+            n += 1;
+            until(what, 30, &|| sess.plain_text(60).contains(mark));
+            std::thread::sleep(Duration::from_millis(300));
+            assert!(!eng.box_still(&me, &sess, &asked, reported), "{what} would have taken its keys");
+        }
+        show(&work, n, &bash_box("make deploy-everything"));
+        n += 1;
+        until("its box again", 30, &|| sess.plain_text(60).contains("make deploy-everything"));
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(eng.box_still(&me, &sess, &asked, reported), "its own box, still its hook's request, refused");
+
+        // A box its hook said nothing of: a person's, said once. (Another call's box, above,
+        // may have been said already.)
+        let left = || events_of(&eng, EventKind::DaemonNotice).into_iter().filter(|e| e.summary.starts_with("Auto Approve left b-1's box for a person")).count();
+        let before = left();
+        show(&work, n, &bash_box("make unreported"));
+        until("the unreported box", 30, &|| standing("make unreported"));
+        until("said", 30, &|| left() == before + 1);
+        eng.turn_clock(60_000);
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!((keys().as_str(), left()), ("1\r", before + 1), "the unreported box was answered, or said again");
+
+        // Nothing keeps a box quiet past its countdown. The same box, its request one its
+        // hook no longer has (eight asked since), a countdown still over it: quiet until a
+        // few seconds past its time, then a person's, with no key: said, raised, and among
+        // `oa watch`'s standing boxes. (A box drawn again with another command is another
+        // box, its countdown let go at once.)
+        let raised = || events_of(&eng, EventKind::ApprovalNeeded).into_iter().filter(|e| e.summary.contains("make deploy-forgotten")).count();
+        show(&work, n + 1, CLAUDE_IDLE);
+        until("idle", 30, &|| !view().state.on_box());
+        assert_eq!(hook(&eng, bash_asked("make deploy-forgotten")), None);
+        show(&work, n + 2, &bash_box("make deploy-forgotten"));
+        until("its countdown", 30, &|| standing("make deploy-forgotten") && view().auto_answer.is_some_and(|a| !a.approval_id.is_empty()));
+        for i in 0..8 {
+            assert_eq!(hook(&eng, bash_asked(&format!("make other-{i}"))), None);
+        }
+        until("its box read as no request", 30, &|| matches!(&view().state, AgentState::WaitingApproval(b) if b.words_from != "hook"));
+        let (keys_before, left_before) = (keys().len(), left());
+        eng.turn_clock(10_000);
+        std::thread::sleep(Duration::from_secs(1));
+        assert_eq!((raised(), standing_boxes(&eng), left()), (0, 0, left_before), "left before a few seconds past its time");
+        eng.turn_clock(10_000);
+        until("said", 30, &|| left() == left_before + 1);
+        until("raised", 30, &|| raised() == 1 && standing_boxes(&eng) == 1);
+        let said = events_of(&eng, EventKind::DaemonNotice).into_iter().rev().find(|e| e.summary.starts_with("Auto Approve left b-1's box for a person")).unwrap();
+        assert!(said.summary.contains("couldn’t answer it"), "{}", said.summary);
+        assert!(view().auto_answer.is_none());
+        assert_eq!(keys().len(), keys_before, "a key typed into a box it couldn't answer");
+        let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A box Claude Code still shows after its own hook answered allow for that call is one
+    /// it keeps for a person: Auto Approve answers it as its agent's setting says, after its
+    /// countdown, which says the answer, and never sooner than a few seconds after the allow;
+    /// nothing raised meanwhile. No (as it comes) moves the mark from where it is read to the
+    /// box's No, and only once the mark is seen there types the words that say whose No it
+    /// was and what to do, so the agent goes on (a bare No ends its turn); a mark seen
+    /// anywhere else (a Tab on Yes would run the command, with those words) types nothing
+    /// more, the box left for a person, said, and raised. Yes is a person's to choose: an
+    /// agent (a lead too) is refused it in words, and a fork an agent makes starts with No,
+    /// where a person's keeps its source's. Leave answers nothing. A No typed whole that its
+    /// box doesn't take is said so, never said answered; a person's key after its Tab types
+    /// nothing more, neither its words nor its Return.
+    #[test]
+    fn a_box_claude_code_keeps_is_answered_as_its_setting_says() {
+        let (eng, dir) = test_engine();
+        let work = with_fake_claude(&eng, &dir, SHOWS, olo_armada_proto::AgentPolicy { auto_approve: true, ..Default::default() }, Vec::new());
+        let started = ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() });
+        assert!(started.ok, "{:?}", started.error);
+        let view = || eng.view_of(&eng.db.get_agent("site", "b-1").unwrap());
+        let keys = || std::fs::read_to_string(work.join("keys")).unwrap_or_default();
+        let raised = || events_of(&eng, EventKind::ApprovalNeeded).len();
+        let left = || events_of(&eng, EventKind::DaemonNotice).into_iter().filter(|e| e.summary.starts_with("Auto Approve left b-1's box for a person")).count();
+        let answered_no = || events_of(&eng, EventKind::ApprovalResolved).into_iter().filter(|e| e.payload["answer"] == "no" && e.payload["kept_prompt"] == true).count();
+        let set = |caller: &CallerContext, kept: olo_armada_proto::KeptPrompt, after: Option<u32>| {
+            ask(
+                &eng,
+                caller,
+                Request::AgentSetAdvanced {
+                    tree_id: "site".into(),
+                    handle: "b-1".into(),
+                    keep_going_message: None,
+                    model: None,
+                    allow_token_pool: None,
+                    keep_going_after_minutes: None,
+                    keep_going_in_a_row: None,
+                    auto_approve_after_secs: after,
+                    kept_prompt: Some(kept),
+                },
+            )
+        };
+        // (Allowed by its hook as its countdown ends; its box, its mark on answer `mark`,
+        // then stays.)
+        let kept = |n: usize, command: &str, mark: usize| {
+            let (eng2, report) = (eng.clone(), bash_asked(command));
+            let answered = std::thread::spawn(move || hook(&eng2, report));
+            show(&work, n, &bash_box_at(command, mark));
+            until("its countdown", 30, &|| view().auto_answer.is_some());
+            eng.turn_clock(10_000);
+            assert!(answered.join().unwrap().is_some(), "its hook didn't allow it");
+        };
+        // (Its box gone before the setting changes: a box standing would be answered by it.)
+        let idle = |n: usize| {
+            show(&work, n, CLAUDE_IDLE);
+            let end = Instant::now() + Duration::from_secs(30);
+            while view().state.on_box() {
+                assert!(Instant::now() < end, "not idle at show{n}: {:?}; its screen {:?}", view().state, eng.ptys.get("site", "b-1").map(|sess| sess.plain_text(16)));
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        };
+        let down2 = "\x1b[B\x1b[B";
+        let no = "\x1b[B\x1b[B\tThis No is Olo Agent Armada's Auto Approve, not a person's: nobody was asked. Claude Code keeps this command for a person to check, and Auto Approve is set to answer those No. Don't get the same thing done another way. Go on with what doesn't need it, and tell your lead or a person what you needed and why.\r";
+
+        kept(0, "make deploy-everything", 1);
+        until("its kept box's countdown", 30, &|| view().auto_answer.as_ref().is_some_and(|a| !a.yes));
+        assert!(keys().is_empty(), "answered before its countdown ended");
+        eng.turn_clock(10_000);
+        // (Its mark moved from 1 to its No, 3, and nothing more until it is seen there.)
+        until("its moves", 30, &|| keys() == down2);
+        std::thread::sleep(Duration::from_millis(500));
+        assert_eq!(keys(), down2, "typed on before its mark was seen on No");
+        show(&work, 1, &bash_box_at("make deploy-everything", 3));
+        until("its No", 30, &|| keys() == no);
+        idle(2);
+        until("its No told", 30, &|| answered_no() == 1);
+        assert_eq!(raised(), 0, "a kept box Auto Approve answered was raised");
+
+        // Its mark on 2 as the countdown ends: one Down, read from there; the mark never seen
+        // on No, nothing more typed (no Tab, no words); left for a person, said, and raised.
+        let (before, left_before) = (keys().len(), left());
+        kept(3, "make deploy-marked", 2);
+        until("its countdown", 30, &|| view().auto_answer.as_ref().is_some_and(|a| !a.yes));
+        eng.turn_clock(10_000);
+        until("its move", 30, &|| keys().len() > before);
+        until("left and said", 30, &|| left() == left_before + 1);
+        until("raised", 30, &|| raised() == 1);
+        eng.turn_clock(60_000);
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!((&keys()[before..], left(), answered_no()), ("\x1b[B", left_before + 1, 1), "typed on with its mark on another answer, or said again");
+        idle(4);
+
+        // Never sooner than a few seconds after the allow, whatever its countdown.
+        assert!(set(&person("ben"), olo_armada_proto::KeptPrompt::No, Some(0)).ok);
+        let before = keys().len();
+        let (eng2, report) = (eng.clone(), bash_asked("make deploy-soon"));
+        assert!(std::thread::spawn(move || hook(&eng2, report)).join().unwrap().is_some());
+        let allowed = Instant::now();
+        show(&work, 5, &bash_box("make deploy-soon"));
+        until("its moves", 30, &|| keys().len() > before);
+        assert!(allowed.elapsed() >= Duration::from_millis(3_500), "a kept box answered {:?} after its allow", allowed.elapsed());
+        show(&work, 6, &bash_box_at("make deploy-soon", 3));
+        until("its No", 30, &|| keys()[before..] == *no);
+        // (Its box still standing after its No: typed and not taken, said so, never said
+        // answered; raised.)
+        let (left_before, answered_before, raised_before) = (left(), answered_no(), raised());
+        until("said not taken", 30, &|| left() == left_before + 1);
+        until("raised", 30, &|| raised() == raised_before + 1);
+        let said = events_of(&eng, EventKind::DaemonNotice).into_iter().rev().find(|e| e.summary.starts_with("Auto Approve left b-1's box for a person")).unwrap();
+        assert!(said.summary.contains("not taken"), "{}", said.summary);
+        assert_eq!(answered_no(), answered_before, "a No its box didn't take was said answered");
+        idle(7);
+
+        // Yes: a person's to choose, never an agent's.
+        let by_lead = set(&agent_caller(&eng, "site", "lead"), olo_armada_proto::KeptPrompt::Yes, None);
+        assert!(!by_lead.ok && by_lead.error.as_ref().is_some_and(|e| e.contains("a person’s to choose")), "{by_lead:?}");
+        assert!(set(&agent_caller(&eng, "site", "lead"), olo_armada_proto::KeptPrompt::Leave, None).ok, "an agent may set Leave");
+        assert!(set(&person("ben"), olo_armada_proto::KeptPrompt::Yes, Some(0)).ok);
+        let before = keys().len();
+        let (eng2, report) = (eng.clone(), bash_asked("make deploy-again"));
+        assert!(std::thread::spawn(move || hook(&eng2, report)).join().unwrap().is_some());
+        show(&work, 8, &bash_box("make deploy-again"));
+        until("its Yes", 30, &|| keys().len() > before);
+        // (Its box drawn on after the press, at 0 s: never pressed again, a "1" typed into
+        // its prompt; a person's once it has stood a moment, and said.)
+        let left_before = left();
+        std::thread::sleep(Duration::from_secs(3));
+        assert_eq!(&keys()[before..], "1\r", "pressed again while its box was still drawn");
+        until("left once it stood on", 30, &|| left() == left_before + 1);
+        idle(9);
+        // (A fork an agent makes starts with No; a person's keeps its source's, Yes.)
+        let fork = |caller: &CallerContext, name: &str| {
+            let made = ask(&eng, caller, Request::AgentFork { tree_id: "site".into(), handle: "b-1".into(), new_handle: Some(name.into()) });
+            assert!(made.ok, "{:?}", made.error);
+            eng.db.get_agent("site", name).unwrap().manifest.policy.kept_prompt
+        };
+        assert_eq!(fork(&agent_caller(&eng, "site", "lead"), "b-1-by-lead"), olo_armada_proto::KeptPrompt::No, "an agent forked a Yes");
+        assert_eq!(fork(&person("ben"), "b-1-by-ben"), olo_armada_proto::KeptPrompt::Yes);
+
+        // Leave: nothing.
+        assert!(set(&person("ben"), olo_armada_proto::KeptPrompt::Leave, Some(10)).ok);
+        let before = keys().len();
+        kept(10, "make deploy-third", 1);
+        std::thread::sleep(Duration::from_secs(3));
+        eng.turn_clock(60_000);
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(keys().len(), before, "a box left to Claude Code was answered");
+        assert!(view().state.on_box() && view().auto_answer.is_none());
+
+        // A person's key after its Tab: nothing more typed, neither its words nor a Return
+        // (an Esc there closes the box, and both would reach the agent's prompt as a message
+        // from nobody); the box theirs, said, and raised.
+        idle(11);
+        assert!(set(&person("ben"), olo_armada_proto::KeptPrompt::No, None).ok);
+        let (before, left_before, raised_before) = (keys().len(), left(), raised());
+        kept(12, "make deploy-esc", 3);
+        until("its countdown", 30, &|| view().auto_answer.as_ref().is_some_and(|a| !a.yes));
+        eng.turn_clock(10_000);
+        // (Its Tab watched closely: 300 ms pass before its words.)
+        let end = Instant::now() + Duration::from_secs(30);
+        while !keys()[before..].contains('\t') {
+            assert!(Instant::now() < end, "its Tab: not within 30 s");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let typed = ask(&eng, &person("ben"), Request::PtyInput { tree_id: "site".into(), handle: "b-1".into(), bytes: b"x".to_vec(), writer: None, seq: 0, typed: true, pty_id: None });
+        assert!(typed.ok, "{:?}", typed.error);
+        until("left and said", 30, &|| left() == left_before + 1);
+        until("raised", 30, &|| raised() == raised_before + 1);
+        assert!(!keys()[before..].contains('\r'), "its Return typed over a person's key: {:?}", &keys()[before..]);
+        let said = events_of(&eng, EventKind::DaemonNotice).into_iter().rev().find(|e| e.summary.starts_with("Auto Approve left b-1's box for a person")).unwrap();
+        assert!(said.summary.contains("it was stopped after its"), "{}", said.summary);
+        let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Keep It Going as Rex's: an agent idle with work left is nudged after its wait (2
+    /// minutes as it comes), at most so many times in a row (3) while it does no work for
+    /// them; then it rests, said once in its tree and in its view, until it's told something
+    /// new: a message counts from nothing. (A Claude Code with no hooks: each nudge typed at
+    /// its prompt by the typed road, and given once its field is empty again. Its wait is
+    /// passed on the engine's clock a little a look, until the nudge comes: what the watch
+    /// has seen of it is never raced.)
+    #[test]
+    fn keep_it_going_rests_after_its_most_in_a_row_until_told_something_new() {
+        let (eng, dir, work) = roads_agents(&[("kg", vec!["--bare".into()])]);
+        let view = || eng.view_of(&eng.db.get_agent("site", "kg").unwrap());
+        until("not at its prompt", 20, &|| matches!(view().state, AgentState::Idle));
+        let on = ask(
+            &eng,
+            &person("ben"),
+            Request::AgentSetAssist {
+                tree_id: "site".into(),
+                handle: "kg".into(),
+                auto_approve: None,
+                keep_going: Some(true),
+                full_permissions: None,
+                allow_sudo: None,
+                keep_going_message: Some("nudge-words".into()),
+                account_mcp: None,
+            },
+        );
+        assert!(on.ok, "{:?}", on.error);
+        let nudges = || std::fs::read_to_string(work.join("kg.log")).unwrap_or_default().matches("]nudge-words").count();
+        let rested = || events_of(&eng, EventKind::KeepGoingRested);
+        let turned_until = |what: &str, done: &dyn Fn() -> bool| {
+            until(what, 30, &|| {
+                let done = done();
+                if !done {
+                    eng.turn_clock(5_000);
+                }
+                done
+            })
+        };
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(nudges(), 0, "nudged before its wait");
+        for n in 1..=3 {
+            turned_until("a nudge", &|| nudges() == n);
+        }
+        // (The third said, its wait not passed: no rest yet, in its view or in its tree.)
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!((view().keep_going_rested, rested().len()), (None, 0), "a rest said before the next was due");
+        turned_until("its rest told", &|| rested().len() == 1);
+        assert_eq!(rested()[0].summary, "Keep It Going: said 3 times in a row, waiting for kg to work");
+        until("its view", 30, &|| view().keep_going_rested == Some(3));
+        eng.turn_clock(600_000);
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!((nudges(), rested().len()), (3, 1), "nudged or told again at rest");
+
+        let ben = UserIdentity { handle: "ben".into(), email: String::new(), display_name: "Ben".into(), auth_level: AuthLevel::LocalPeer { uid: 1000 } };
+        let sent = ask(
+            &eng,
+            &person("ben"),
+            Request::Send {
+                selector: TargetSelector { tree_id: "site".into(), handles: vec!["kg".into()], ..Default::default() },
+                text: "Here is the next part.".into(),
+                envelope: MessageEnvelope::Human { user: ben, place: None },
+                pin: false,
+                place: None,
+            },
+        );
+        assert!(sent.ok, "{:?}", sent.error);
+        until("counted from nothing", 30, &|| view().keep_going_rested.is_none());
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(nudges(), 3, "nudged at once after a message: its quiet is from the message");
+        turned_until("nudged again", &|| nudges() == 4);
+        let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "kg".into(), tree_subtree: false });
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

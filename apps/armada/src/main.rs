@@ -76,6 +76,12 @@ const SAID_FOR: std::time::Duration = std::time::Duration::from_secs(6);
 const FAILED_FOR: std::time::Duration = std::time::Duration::from_secs(20);
 /// How long an action waits for its host's answer before the status line says it waits.
 const WAIT_SAID_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
+/// The width under which Auto Approve's countdown says its short words ("Yes in 8 s"), as
+/// Terminal's.
+const COUNTDOWN_SHORT: f32 = 480.0;
+/// What Auto Approve's countdown box takes besides its words (its Stop, gap and padding):
+/// the words of a request no box is tied to are cut to what is left of the terminal's width.
+const COUNTDOWN_BESIDES: f32 = 72.0;
 const MIN_WIDTH: f32 = 346.0;
 const MIN_HEIGHT: f32 = 220.0;
 const SIDEBAR_DEFAULT: f32 = 256.0;
@@ -263,6 +269,11 @@ enum Msg {
     BoardInputChanged,
     Message(message_row::MessageMsg),
     ApproveChoice(String, usize, bool),
+    /// Stop in Auto Approve's countdown of the agent shown: over its box (its approval id),
+    /// or over its hook's request (its number) where no box is tied to it.
+    StopAutoAnswer(String, Option<u64>),
+    /// A second of a countdown gone.
+    CountdownTick,
     StartAgent,
     StopAgent,
     ForkAgent,
@@ -394,6 +405,11 @@ struct ArmadaApp {
     /// Files being put on the host, from a paste or a drop (`transfers.rs`).
     upload: Option<crate::transfers::Upload>,
     toast_timer: Option<olo_kit::TimerId>,
+    /// Auto Approve's countdowns as the daemon last told them, by agent, and when (its own
+    /// clock's: counted on from when it came).
+    counted: HashMap<String, (olo_armada_proto::AutoAnswer, std::time::Instant)>,
+    /// A second's tick, only while one of them counts.
+    countdown_timer: Option<olo_kit::TimerId>,
     /// What the last call to the host met where it failed ("QUIC read: connection lost"):
     /// state, said while it is true, gone as soon as a call to the host succeeds again, it
     /// pushes news, or the app has connected again. (Said as a toast, it stayed after the
@@ -599,6 +615,8 @@ impl ArmadaApp {
             toast: None,
             upload: None,
             toast_timer: None,
+            counted: HashMap::new(),
+            countdown_timer: None,
             call_trouble: None,
             actions_out: 0,
             waiting_said: false,
@@ -1031,6 +1049,11 @@ impl ArmadaApp {
         // can be put in order: another host's agent of the same id, restored from the same
         // database, was kept over this one's.)
         self.agents = if baseline || !self.views_ordered() { snap.agents } else { olo_armada_proto::newest_views(snap.agents, &self.agents) };
+        self.counted.clear();
+        for view in self.agents.clone() {
+            self.note_countdown(&view);
+        }
+        self.keep_counting(cx);
         self.other_live.clear();
         self.board = snap.board;
         self.jobs = snap.jobs;
@@ -1104,6 +1127,42 @@ impl ArmadaApp {
         let mut out = Vec::with_capacity(self.agents.len());
         walk(None, 0, &by_parent, &mut out);
         out
+    }
+
+    /// Auto Approve's countdown over `view`'s box, as it was told.
+    fn note_countdown(&mut self, view: &AgentView) {
+        match &view.auto_answer {
+            Some(a) => {
+                self.counted.insert(view.agent_id.clone(), (a.clone(), std::time::Instant::now()));
+            }
+            None => {
+                self.counted.remove(&view.agent_id);
+            }
+        }
+    }
+
+    /// The seconds left of `agent`'s countdown (over its box standing, or a request its
+    /// hook holds that no box is tied to), and what the daemon told of it.
+    fn counting(&self, agent: &AgentView) -> Option<(u64, olo_armada_proto::AutoAnswer)> {
+        let told = agent.auto_answer.as_ref()?;
+        let (was, at) = self.counted.get(&agent.agent_id).filter(|(was, _)| was.approval_id == told.approval_id && was.request == told.request)?;
+        let left = was.left_ms.saturating_sub(at.elapsed().as_millis() as u64);
+        Some((left.div_ceil(1000), told.clone()))
+    }
+
+    /// The second's tick on while a countdown counts, off when none does (idle costs
+    /// nothing).
+    fn keep_counting(&mut self, cx: &mut Cx<Self>) {
+        let any = self.counted.values().any(|(told, at)| (at.elapsed().as_millis() as u64) < told.left_ms);
+        match (any, self.countdown_timer.is_some()) {
+            (true, false) => self.countdown_timer = Some(cx.every(std::time::Duration::from_secs(1), || Msg::CountdownTick)),
+            (false, true) => {
+                if let Some(timer) = self.countdown_timer.take() {
+                    cx.cancel(timer);
+                }
+            }
+            _ => {}
+        }
     }
 
     fn current_agent(&self) -> Option<AgentView> {
@@ -1777,10 +1836,9 @@ impl ArmadaApp {
                     .w_full()
                     .h(px(m::CONTROL_HEIGHT))
                     .child(
-                        CheckBox::new("Auto Approve", !agent.full_permissions && agent.auto_approve)
+                        CheckBox::new("Auto Approve", agent.auto_approve)
                             .height(m::CONTROL_HEIGHT)
-                            .enabled(!agent.full_permissions)
-                            .tip(if agent.full_permissions { "Disabled while Full Permissions is enabled." } else { "Automatically approve safe-once prompts after a brief grace window." })
+                            .tip(launch_lead_dialog::auto_approve_tip(agent.cli, agent.full_permissions))
                             .on_toggle(cx.msg_with(|v: &bool| Msg::ToggleAgentAutoApprove(*v))),
                     )
                     .child(
@@ -1802,22 +1860,28 @@ impl ArmadaApp {
             )
         };
 
-        let header_inner = if compact_h {
-            div().flex().flex_col().w_full().child(line1)
-        } else {
-            // (Under the name, not under the mark before it or the way back before that.)
-            let under_name = 8.0 + m::TIGHT + if self.back_in_page() { m::CONTROL_HEIGHT + m::TIGHT } else { 0.0 };
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(3.0))
-                .w_full()
-                .child(line1)
-                .child(div().w_full().pl(px(under_name)).child(StringView::new(meta).small(true).dim(true).cut_words(true).height(m::LABEL_ROW)))
-                // (Its boxes under the name too: their words four points from it read as a
-                // slip.)
-                .children(line3.map(|row| div().w_full().pl(px(under_name)).child(row).into_element()))
-        };
+        let header_inner =
+            if compact_h {
+                div().flex().flex_col().w_full().child(line1)
+            } else {
+                // (Under the name, not under the mark before it or the way back before that.)
+                let under_name = 8.0 + m::TIGHT + if self.back_in_page() { m::CONTROL_HEIGHT + m::TIGHT } else { 0.0 };
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(3.0))
+                    .w_full()
+                    .child(line1)
+                    .child(div().w_full().pl(px(under_name)).child(StringView::new(meta).small(true).dim(true).cut_words(true).height(m::LABEL_ROW)))
+                    // (Keep It Going resting, a line of its own while it rests: told once, it
+                    // waits for the agent to work or be told something new.)
+                    .children(agent.keep_going_rested.filter(|_| agent.keep_going && !is_shell).map(|said| {
+                        div().w_full().pl(px(under_name)).child(StringView::new(advanced::rested_said(&agent.handle, said)).small(true).cut_words(true).height(m::LABEL_ROW)).into_element()
+                    }))
+                    // (Its boxes under the name too: their words four points from it read as a
+                    // slip.)
+                    .children(line3.map(|row| div().w_full().pl(px(under_name)).child(row).into_element()))
+            };
         let header_card = if compact_h { olo_card_compact("agent-head-card", None, None, header_inner) } else { olo_card("agent-head-card", None, None, header_inner) };
 
         let stack_gap = if compact_h && has_alert && avail_h < 180.0 {
@@ -1993,6 +2057,11 @@ impl ArmadaApp {
                 if !besides.is_empty() {
                     alert_body.push(StringView::new(besides).small(true).dim(true).wrap(true).into_element());
                 }
+                // (Auto Approve's countdown over it, in the words over its terminal: one over
+                // this box, never a request no box is tied to.)
+                if let Some((left, told)) = self.counting(&agent).filter(|(_, told)| told.approval_id == box_info.approval_id) {
+                    alert_body.push(StringView::new(olo_kit::widgets::agent_marks::auto_answer_said(left, told.yes, false)).small(true).height(m::LABEL_ROW).into_element());
+                }
                 if let Some(cmd_well) = cmd_well {
                     alert_body.push(cmd_well.into_element());
                 }
@@ -2006,7 +2075,30 @@ impl ArmadaApp {
         }
 
         let term_min_h = if has_alert && compact_h { 36.0 } else { 44.0 };
-        col = col.child(div().flex_1().min_h(px(term_min_h)).w_full().child(self.terminal.element()));
+        // (Auto Approve counting down over its box, at the screen's top right with Stop, as
+        // Rex Terminal has it: its own view.)
+        // (Over a request its hook holds that no box is tied to, what it answers under it,
+        // in its hook's words: nothing on the screen says it.)
+        // (On the screen's rows: set on its first row's top and whole rows tall, so no row
+        // shows cut at its edges; letters' tops showed above it at 1.5× and 2×.)
+        let rows = self.terminal.read(cx).row_grid();
+        let countdown = self.counting(&agent).map(|(left, told)| {
+            let about = (told.approval_id.is_empty() && !told.words.is_empty()).then(|| (SharedString::from(told.words.clone()), (avail_w - 2.0 * m::SPACING - COUNTDOWN_BESIDES).clamp(120.0, 320.0)));
+            let id = match told.request.filter(|_| told.approval_id.is_empty()) {
+                Some(request) => format!("auto-answer-stop-request-{request}"),
+                None => format!("auto-answer-stop-{}", told.approval_id),
+            };
+            div().absolute().right(px(m::SPACING)).top(px(rows.map_or(m::SPACING, |(top, _)| top))).child(olo_kit::widgets::agent_marks::auto_answer_countdown(
+                left,
+                told.yes,
+                avail_w < COUNTDOWN_SHORT,
+                about,
+                rows.map(|(_, row)| row),
+                id,
+                cx.msg(Msg::StopAutoAnswer(told.approval_id, told.request)),
+            ))
+        });
+        col = col.child(div().relative().flex_1().min_h(px(term_min_h)).w_full().child(self.terminal.element()).children(countdown));
         if let Some(strip) = self.upload_strip(compact_h, cx) {
             col = col.child(strip);
         }
@@ -3237,6 +3329,8 @@ impl ArmadaApp {
                     if self.shown_newer(&view) {
                         return;
                     }
+                    self.note_countdown(&view);
+                    self.keep_counting(cx);
                     // (One that started or ended changes how many are live on the host and
                     // in its tree, which the status line and the tree picker say: the
                     // daemon is asked again.)
@@ -3404,6 +3498,25 @@ impl ArmadaApp {
                 };
                 let said = chosen.map_or_else(|| "Answer sent.".to_owned(), |label| format!("Answered “{label}”."));
                 self.run_daemon_action(Request::Approve { tree_id: agent.tree_id, handle: agent.handle, approval_id, choice_index, allow_mode_change, reason: None }, said, cx);
+            }
+            Msg::StopAutoAnswer(approval_id, request) => {
+                if let Some(a) = self.current_agent() {
+                    self.run_daemon_action(Request::AgentAutoAnswerHold { tree_id: a.tree_id, handle: a.handle, approval_id, request }, "", cx);
+                }
+            }
+            // (A key pressed over its terminal while Auto Approve counts stops it, as in Rex
+            // Terminal, locked or not: unlocked, the host sees the key; locked, the key is
+            // kept from the program, and the host is asked to stop by the countdown's name.)
+            Msg::Terminal(TerminalEvent::Refused) => {
+                if let Some(agent) = self.current_agent()
+                    && let Some((_, told)) = self.counting(&agent)
+                {
+                    self.message(Msg::StopAutoAnswer(told.approval_id, told.request), cx);
+                }
+            }
+            Msg::CountdownTick => {
+                self.keep_counting(cx);
+                cx.invalidate();
             }
             Msg::StartAgent => {
                 if let Some(a) = self.current_agent() {
@@ -4913,6 +5026,22 @@ mod tree_rows {
     /// a host from before ARMADA-HOST-4 answers it, with its agents: every request it is
     /// asked, as asked.
     fn one_agent_host(sock: &std::path::Path) -> mpsc::Receiver<Request> {
+        agent_host(sock, Arc::default())
+    }
+
+    /// A daemon's status as today's says it: its views ordered, so what the app reads
+    /// again after an action never puts back what a later push told it.
+    fn ordered_status() -> olo_armada_proto::DaemonStatus {
+        serde_json::from_value(serde_json::json!({
+            "version": "test", "protocol_version": olo_armada_proto::PROTOCOL_VERSION, "pid": 1, "user": "ben", "home": "/home/ben",
+            "uptime_secs": 1, "trees": 1, "live_agents": 1, "connected_users": 1, "ordered_views": true
+        }))
+        .unwrap()
+    }
+
+    /// [`one_agent_host`], whose list of agents (what the app reads again after each
+    /// action) is `listed` as the test sets it, where it sets it, its views ordered.
+    fn agent_host(sock: &std::path::Path, listed: Arc<std::sync::Mutex<Option<Vec<AgentView>>>>) -> mpsc::Receiver<Request> {
         use std::io::{BufRead, Write};
         use std::sync::atomic::{AtomicBool, Ordering};
         let listener = std::os::unix::net::UnixListener::bind(sock).unwrap();
@@ -4920,7 +5049,7 @@ mod tree_rows {
         let on = Arc::new(AtomicBool::new(false));
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let (tx, on) = (tx.clone(), on.clone());
+                let (tx, on, listed) = (tx.clone(), on.clone(), listed.clone());
                 std::thread::spawn(move || {
                     let mut out = stream.try_clone().unwrap();
                     for line in std::io::BufReader::new(stream).lines() {
@@ -4931,11 +5060,13 @@ mod tree_rows {
                         let data = match &env.request {
                             Request::InboxList { .. } => ResponseData::Inbox(Vec::new()),
                             Request::AgentSetAssist { .. } | Request::AgentSetAdvanced { .. } => {
-                                let mut view = agent("a", AgentState::Idle);
+                                let mut view = b3_agent("a");
                                 view.keep_going = on.load(Ordering::SeqCst);
                                 ResponseData::Agent(view)
                             }
                             Request::AgentStop { .. } => ResponseData::Agents(vec![agent("a", AgentState::Stopped)]),
+                            Request::AgentList { .. } if listed.lock().unwrap().is_some() => ResponseData::Agents(listed.lock().unwrap().clone().unwrap_or_default()),
+                            Request::DaemonStatus if listed.lock().unwrap().is_some() => ResponseData::DaemonStatus(ordered_status()),
                             _ => ResponseData::Ok,
                         };
                         let _ = tx.send(env.request);
@@ -4977,18 +5108,34 @@ mod tree_rows {
         false
     }
 
+    /// An agent as this build's daemon tells it: Keep It Going's wait and count, Auto
+    /// Approve's countdown and a kept command's answer, each as it comes.
+    fn b3_agent(handle: &str) -> AgentView {
+        let mut view = agent(handle, AgentState::Idle);
+        view.keep_going_after_minutes = Some(2);
+        view.keep_going_in_a_row = Some(3);
+        view.auto_approve_after_secs = Some(10);
+        view.kept_prompt = Some(olo_armada_proto::KeptPrompt::No);
+        view
+    }
+
     /// The Advanced… window of `shown`, on a host (`one_agent_host`'s) whose Token Pool and
     /// programs are `pool` and `providers`, open once the host has answered what it asks as
-    /// it opens; and the folder the host's socket is in, to remove.
-    fn advanced_of(shown: AgentView, pool: PoolStatus, providers: Vec<ProviderConfigInfo>) -> (WindowHandle<ArmadaApp>, WindowHandle<advanced::AdvancedWindow>, std::path::PathBuf) {
+    /// it opens; the folder the host's socket is in, to remove; and what the host is asked
+    /// from then on.
+    #[allow(clippy::type_complexity)]
+    fn advanced_of(
+        shown: AgentView,
+        pool: PoolStatus,
+        providers: Vec<ProviderConfigInfo>,
+    ) -> (WindowHandle<ArmadaApp>, WindowHandle<advanced::AdvancedWindow>, std::path::PathBuf, mpsc::Receiver<Request>) {
         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let dir = std::path::PathBuf::from(format!("/var/tmp/olo-armada-advanced-test-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let sock = dir.join("d.sock");
-        let asked = one_agent_host(&sock);
         // (Its requests are answered whether or not they are read.)
-        std::thread::spawn(move || while asked.recv().is_ok() {});
+        let asked = one_agent_host(&sock);
         let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
         let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() });
         let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
@@ -5008,7 +5155,8 @@ mod tree_rows {
             assert!(std::time::Instant::now() < until, "Add Reminder… never enabled");
             std::thread::sleep(Duration::from_millis(20));
         }
-        (window, advanced, dir)
+        while asked.try_recv().is_ok() {}
+        (window, advanced, dir, asked)
     }
 
     /// `window`'s node of `role` named `name`, as it is drawn now.
@@ -5024,7 +5172,7 @@ mod tree_rows {
     #[test]
     fn a_new_reminders_words_enable_save_reminder_at_once() {
         let _lint = olo_kit::lint::Lint::new();
-        let (_window, advanced, dir) = advanced_of(agent("a", AgentState::Idle), PoolStatus::default(), Vec::new());
+        let (_window, advanced, dir, _) = advanced_of(agent("a", AgentState::Idle), PoolStatus::default(), Vec::new());
         ask(&advanced, |w, cx| w.message(advanced::AdvancedMsg::Add, cx));
         assert!(named_node(&advanced, "Button", "Save Reminder").is_some_and(|b| !b.enabled), "Save Reminder enabled with no words");
         ask(&advanced, |w, cx| w.editor.update(cx, |f, cx| olo_kit::TextInput::insert_text(f, "Run the gate before each commit.", cx)));
@@ -5040,7 +5188,7 @@ mod tree_rows {
     fn the_advanced_windows_unanswered_words_go_with_the_hosts_news() {
         let _lint = olo_kit::lint::Lint::new();
         let shown = agent("a", AgentState::Idle);
-        let (_window, advanced, dir) = advanced_of(shown.clone(), PoolStatus::default(), Vec::new());
+        let (_window, advanced, dir, _) = advanced_of(shown.clone(), PoolStatus::default(), Vec::new());
         let says = |words: &str| {
             ask(&advanced, |_, _| ());
             olo_kit::lint::nodes(&advanced).into_iter().filter_map(|n| n.name).any(|n| n == words)
@@ -5090,10 +5238,10 @@ mod tree_rows {
         // questions with: an agent whose box is off.)
         let mut on = shown.clone();
         on.updated_at += 1;
-        let (_window, advanced, dir) = advanced_of(shown, PoolStatus::default(), vec![claude(true)]);
+        let (_window, advanced, dir, _) = advanced_of(shown, PoolStatus::default(), vec![claude(true)]);
         ask(&advanced, move |w, cx| {
             w.message(advanced::AdvancedMsg::Agent(Box::new(on)), cx);
-            w.message(advanced::AdvancedMsg::Choose(2), cx);
+            w.message(advanced::AdvancedMsg::Choose(3), cx);
         });
         let says = |words: &str| {
             ask(&advanced, |_, _| ());
@@ -5170,6 +5318,236 @@ mod tree_rows {
         window.close();
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// What `request` sets, if it is the Advanced window's request: each setting it carries.
+    fn advanced_sets(request: &Request) -> Option<Vec<String>> {
+        let Request::AgentSetAdvanced { keep_going_message, model, allow_token_pool, keep_going_after_minutes, keep_going_in_a_row, auto_approve_after_secs, kept_prompt, .. } = request else {
+            return None;
+        };
+        let mut set = Vec::new();
+        let mut put = |name: &str, value: Option<String>| set.extend(value.map(|v| format!("{name}={v}")));
+        put("keep_going_message", keep_going_message.clone());
+        put("model", model.clone());
+        put("allow_token_pool", allow_token_pool.map(|v| v.to_string()));
+        put("keep_going_after_minutes", keep_going_after_minutes.map(|v| v.to_string()));
+        put("keep_going_in_a_row", keep_going_in_a_row.map(|v| v.to_string()));
+        put("auto_approve_after_secs", auto_approve_after_secs.map(|v| v.to_string()));
+        put("kept_prompt", kept_prompt.map(|v| v.as_str().to_owned()));
+        set.sort();
+        Some(set)
+    }
+
+    /// Keep It Going's wait and count, Auto Approve's countdown and a kept command's answer
+    /// each send the daemon their own setting and nothing else (no words, model or pool
+    /// riding along to undo another's); Yes to a kept command is asked first, and sends
+    /// nothing until it is answered so; an agent on a daemon from before them has its
+    /// menus off, says what that daemon does, and sends nothing.
+    #[test]
+    fn the_advanced_windows_menus_each_send_their_own_setting_alone() {
+        let _lint = olo_kit::lint::Lint::new();
+        let (_window, advanced, dir, asked) = advanced_of(b3_agent("a"), PoolStatus::default(), Vec::new());
+        ask(&advanced, |w, cx| {
+            // (Their rows: 5 minutes, 5 times, 30 seconds, Leave it to Claude.)
+            w.message(advanced::AdvancedMsg::GoingAfter(4), cx);
+            w.message(advanced::AdvancedMsg::GoingRow(4), cx);
+            w.message(advanced::AdvancedMsg::ApproveAfter(5), cx);
+            w.message(advanced::AdvancedMsg::Kept(2), cx);
+        });
+        let mut sent: Vec<Vec<String>> = (0..4)
+            .map(|_| {
+                loop {
+                    if let Some(set) = advanced_sets(&asked.recv_timeout(WAIT).expect("the host is asked to set each")) {
+                        break set;
+                    }
+                }
+            })
+            .collect();
+        sent.sort();
+        assert_eq!(sent, [["auto_approve_after_secs=30"], ["keep_going_after_minutes=5"], ["keep_going_in_a_row=5"], ["kept_prompt=leave"]]);
+        let says = |words: &str| {
+            ask(&advanced, |_, _| ());
+            olo_kit::lint::nodes(&advanced).into_iter().filter_map(|n| n.name).any(|n| n == words)
+        };
+        let none_sent = |what: &str| {
+            let late = std::time::Instant::now() + Duration::from_millis(500);
+            while let Some(left) = late.checked_duration_since(std::time::Instant::now()) {
+                if let Ok(request) = asked.recv_timeout(left) {
+                    assert!(advanced_sets(&request).is_none(), "{what}: sent {:?}", advanced_sets(&request));
+                }
+            }
+        };
+
+        // Yes, asked first: chosen, nothing is sent; cancelled (what its alert's Cancel, the
+        // default, sends), nothing at all, and the menu shows what stood; answered, Yes.
+        ask(&advanced, |w, cx| {
+            w.message(advanced::AdvancedMsg::Choose(2), cx);
+            w.message(advanced::AdvancedMsg::Kept(1), cx);
+        });
+        none_sent("Yes chosen, before its alert was answered");
+        ask(&advanced, |w, cx| w.message(advanced::AdvancedMsg::KeptYes(false), cx));
+        none_sent("Yes cancelled");
+        let kept_menu = || {
+            ask(&advanced, |_, _| ());
+            olo_kit::lint::nodes(&advanced)
+                .into_iter()
+                .find(|n| n.role == "ComboBox" && n.name.as_deref() == Some("When Claude Code keeps a command for a person after Auto Approve allowed it:"))
+                .and_then(|n| n.value)
+        };
+        assert_eq!(kept_menu().as_deref(), Some("Answer No: it isn’t run; the agent is told why and goes on"), "the menu doesn't show what stood");
+        ask(&advanced, |w, cx| w.message(advanced::AdvancedMsg::KeptYes(true), cx));
+        let yes = loop {
+            if let Some(set) = advanced_sets(&asked.recv_timeout(WAIT).expect("the host is asked to set Yes")) {
+                break set;
+            }
+        };
+        assert_eq!(yes, ["kept_prompt=yes"]);
+
+        // (A daemon from before: its agent has none of them.)
+        let mut before = agent("a", AgentState::Idle);
+        before.updated_at = 1;
+        ask(&advanced, move |w, cx| {
+            w.message(advanced::AdvancedMsg::Agent(Box::new(before)), cx);
+            w.message(advanced::AdvancedMsg::Choose(1), cx);
+        });
+        assert!(says("Olo Agent Armada on this host waits 20 seconds and has no limit: update it to choose these."), "Keep It Going's pane on a daemon from before");
+        ask(&advanced, |w, cx| w.message(advanced::AdvancedMsg::Choose(2), cx));
+        assert!(says("Olo Agent Armada on this host answers 2.5 seconds after it sees a box, with no countdown: update it to choose one."), "Auto Approve's pane on a daemon from before");
+        assert!(
+            !says("Claude Code asks through its own hook, which holds its answer for the countdown: only a box showing what its hook asked is answered."),
+            "a countdown said of a daemon from before, which counts none down"
+        );
+        ask(&advanced, |w, cx| {
+            w.message(advanced::AdvancedMsg::GoingAfter(0), cx);
+            w.message(advanced::AdvancedMsg::ApproveAfter(0), cx);
+            w.message(advanced::AdvancedMsg::Kept(0), cx);
+        });
+        none_sent("a daemon from before");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Auto Approve's countdown, as the daemon tells it: over the box standing, shown over
+    /// the terminal (and said on the approval) counting down, its Stop asking the daemon to
+    /// leave that box, by its id and its hook's request, to the person; a key pressed over
+    /// the terminal, locked, asks the same and types nothing; over a request its hook holds
+    /// with no box standing, shown over the terminal in that request's words (and on no
+    /// approval), its Stop naming the request; and once nothing counts, the window's
+    /// second's tick is off (idle costs nothing). An agent counted down over needs no one:
+    /// no badge.
+    #[test]
+    fn the_countdown_is_shown_from_the_hold_and_its_stop_names_what_it_answers() {
+        use olo_kit::TextInput as _;
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-armada-countdown-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock = dir.join("d.sock");
+        // (The host's list is what the test last told the app: an action reads it again.)
+        let listed: Arc<std::sync::Mutex<Option<Vec<AgentView>>>> = Arc::default();
+        let asked = agent_host(&sock, listed.clone());
+        let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() });
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        let boxed: olo_armada_proto::ApprovalBox = serde_json::from_value(serde_json::json!({
+            "approval_id": "ap1", "tool": "Bash", "command": "cargo test", "summary": "Do you want to proceed?", "raw_box": "",
+            "raised_at": 0, "choices": [
+                { "index": 1, "label": "Yes", "changes_mode": false, "safe_once": true, "is_reject": false },
+                { "index": 3, "label": "No", "changes_mode": false, "safe_once": false, "is_reject": true }
+            ]
+        }))
+        .unwrap();
+        let mut counting = b3_agent("a");
+        counting.state = AgentState::WaitingApproval(boxed);
+        counting.auto_approve = true;
+        counting.updated_at = 1;
+        counting.auto_answer = Some(olo_armada_proto::AutoAnswer { approval_id: "ap1".into(), request: Some(5), words: "Bash: cargo test".into(), yes: true, left_ms: 8_000 });
+        let mut held = counting.clone();
+        (held.state, held.updated_at) = (AgentState::Working, 2);
+        held.auto_answer = Some(olo_armada_proto::AutoAnswer { approval_id: String::new(), request: Some(7), words: "Bash: make deploy-everything".into(), yes: true, left_ms: 8_000 });
+        let mut done = counting.clone();
+        (done.state, done.auto_answer, done.updated_at) = (AgentState::Working, None, 3);
+        *listed.lock().unwrap() = Some(vec![counting.clone()]);
+        ask(&window, move |app, cx| {
+            app.conn = Some(conn);
+            app.status = Some(ordered_status());
+            app.agents = vec![agent("a", AgentState::Idle)];
+            // (Selected as a press on its row selects it: its terminal locked.)
+            app.selected_agent = Some("a".into());
+            app.sync_terminal_for_selected(cx);
+            app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(counting))), cx);
+        });
+        let shown = || {
+            ask(&window, |_, _| ());
+            olo_kit::lint::nodes(&window).into_iter().filter(|n| n.name.as_deref().is_some_and(|n| n.starts_with("Auto Approve answers Yes in"))).collect::<Vec<_>>()
+        };
+        // (The host's next request to stop a countdown, and whether anything was typed before it.)
+        let hold_asked = || {
+            let mut typed = false;
+            loop {
+                match asked.recv_timeout(WAIT).expect("the host is asked to stop the countdown") {
+                    Request::AgentAutoAnswerHold { tree_id, handle, approval_id, request } => break ((tree_id, handle, approval_id, request), typed),
+                    Request::PtyInput { .. } => typed = true,
+                    _ => continue,
+                }
+            }
+        };
+        let press_stop = |status: &olo_kit_base::commands::UiNode| {
+            let nodes = olo_kit::lint::nodes(&window);
+            let stop = nodes.iter().find(|n| n.role == "Button" && n.name.as_deref() == Some("Stop") && (n.y - status.y).abs() < status.height).expect("the countdown's Stop");
+            let at = point(px(stop.x + stop.width / 2.0), px(stop.y + stop.height / 2.0));
+            ask(&window, move |_, cx| cx.headless_move(at, None, Default::default())).recv_timeout(WAIT).expect("the display thread takes the move");
+            ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, true)).recv_timeout(WAIT).expect("the display thread takes the press");
+            ask(&window, move |_, cx| cx.headless_button(at, MouseButton::Left, false)).recv_timeout(WAIT).expect("the display thread takes the release");
+        };
+
+        // (What is said of it outside its own box, whose words are a label of their own.)
+        let elsewhere = |said: &[olo_kit_base::commands::UiNode], status: &olo_kit_base::commands::UiNode| {
+            said.iter().filter(|n| n.role != "Status" && !(n.x >= status.x && n.y >= status.y && n.x + n.width <= status.x + status.width && n.y + n.height <= status.y + status.height)).count()
+        };
+        let said = shown();
+        let Some(status) = said.iter().find(|n| n.role == "Status").cloned() else { panic!("no countdown over the terminal: {said:?}") };
+        assert_eq!(elsewhere(&said, &status), 1, "the approval doesn't say the countdown: {said:?}");
+        // (On the screen's rows: its top a row's top, whole rows tall, so no row shows cut at
+        // its edges; it cut the first row's letters at 1.5× and 2×, 2026-12-08.)
+        let term = olo_kit::lint::nodes(&window).into_iter().find(|n| n.role == "Terminal").expect("the terminal");
+        let (top, row) = ask(&window, |app, cx| app.terminal.read(cx).row_grid()).expect("its rows");
+        let whole = |v: f32| (v / row - (v / row).round()).abs() < 0.01;
+        assert!(whole(status.y - term.y - top) && whole(status.height), "the countdown cuts the terminal's rows: {status:?} over {term:?}, rows from {top} every {row}");
+        assert!(ask(&window, |app, _| app.countdown_timer.is_some()), "nothing ticks while it counts");
+        assert!(ask(&window, |app, _| app.tab_badges().0[0].is_none()), "an agent counted down over needs someone");
+        // (Its own Stop, on its row: the head has one for the agent.)
+        press_stop(&status);
+        assert_eq!(hold_asked(), (("t".to_owned(), "a".to_owned(), "ap1".to_owned(), Some(5)), false));
+
+        // A key over its terminal, locked: the host asked to stop, the key kept from it.
+        assert!(ask(&window, |app, cx| matches!(app.terminal.read(cx).lock(), Lock::Locked(_))), "an agent's terminal not locked");
+        ask(&window, |app, cx| app.terminal.update(cx, |t, cx| t.insert_text("x", cx)));
+        assert_eq!(hold_asked(), (("t".to_owned(), "a".to_owned(), "ap1".to_owned(), Some(5)), false), "a key over a locked terminal was typed, or didn't stop it");
+
+        // A request held with no box standing: shown by its words, on no approval.
+        *listed.lock().unwrap() = Some(vec![held.clone()]);
+        ask(&window, move |app, cx| app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(held))), cx));
+        let said = shown();
+        let statuses: Vec<_> = said.iter().filter(|n| n.role == "Status").collect();
+        let ([status], 0) = (statuses.as_slice(), statuses.first().map_or(1, |s| elsewhere(&said, s))) else {
+            let told = ask(&window, |app, _| app.current_agent().map(|a| (a.state.clone(), a.auto_answer.clone(), app.counting(&a).map(|(left, _)| left))));
+            panic!("a held request's countdown, alone, over the terminal: {said:?}; the agent shown, its countdown and what counts: {told:?}")
+        };
+        let status = (*status).clone();
+        let status = &status;
+        assert!(status.role == "Status" && status.name.as_deref().is_some_and(|n| n.ends_with(": Bash: make deploy-everything")), "{status:?}");
+        press_stop(status);
+        assert_eq!(hold_asked(), (("t".to_owned(), "a".to_owned(), String::new(), Some(7)), false));
+
+        // (Answered: nothing counts.)
+        *listed.lock().unwrap() = Some(vec![done.clone()]);
+        ask(&window, move |app, cx| app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(done))), cx));
+        assert!(shown().is_empty(), "the countdown outlived what it answered");
+        assert!(ask(&window, |app, _| app.countdown_timer.is_none()), "the second's tick runs with nothing counting");
+        window.close();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Stop says the agent stopped: in the host's words where it gives some ("b-1 stopped,
     /// after its restart finished"), the app's own where it gives none. A host from before
     /// ARMADA-HOST-4 answers a stop with its agents, and the app said nothing at all (the

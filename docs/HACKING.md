@@ -3997,12 +3997,28 @@ it.
   a button is, 6 points of padding all round, `lead` (a mark) before
   its words and a small Stop button after them, set by its app over
   the top right of what it is about; a Status to agents, its Stop a
-  button, redrawn by the app as it counts), and
+  button, redrawn by the app as it counts;
+  `widgets::countdown_box_about(lead, text, about, row, id, on_stop)`
+  the same with what it will answer on a small dim line under its
+  words, as wide as they are to a most it is given and cut where a word
+  ends past it, for a countdown whose question nothing on the screen
+  shows, both in its Status's name; set over a terminal's screen,
+  `row` is a row's height (`TerminalView::row_grid` gives it with the
+  first row's top): the box is the fewest whole rows that leave its
+  parts 4 points above and below, set by its app on a row's top, so it
+  covers whole rows and no letter shows cut at its edges), and
   `widgets::agent_marks::auto_approve_countdown(left, short, id,
   on_stop)`, Auto Approve's over a Terminal tab's screen and a Rex
   pane's: the tab's check, "Auto Approve answers Yes in N s" (the count
   two figures wide, so it doesn't move), "Yes in N s" over a screen
-  under 480 points wide,
+  under 480 points wide; `auto_answer_countdown(left, yes, short,
+  about, row, id, on_stop)` the same with No where the answer is No ("Auto
+  Approve answers No in N s", Olo Agent Armada's for a command Claude
+  Code keeps for a person; its mark a cross on neutral slate,
+  `style::neutral_bar`'s, never the check beside a No nor a failure's
+  red) and, where no box shows what it answers,
+  that in `about`'s line ("Bash: cargo test"), and `auto_answer_said`
+  its words alone, for a line that says the same elsewhere,
   `widgets::agent_marks::{icon, paint}(name, Marks { agent, keep_going,
   auto_approve })` (a terminal's icon with its marks, all inside its
   16-point box and drawn in whole device pixels, no smoothing: what
@@ -37956,8 +37972,14 @@ first, and from its screen where it says nothing:
   (`hooks::REPORT_FIELDS`) on the agent's own socket
   (`Request::AgentHook`) and prints the daemon's answer. It can never
   hang or fail a tool call: it gives up after `HOOK_DEADLINE` (1.5
-  s), says nothing and exits 0 on any failure, and Claude Code then
-  does what it would have without hooks (`apps/armadad/tests/hook.rs`).
+  s; a `PermissionRequest`'s, which the daemon holds for Auto
+  Approve's countdown, `HOOK_HELD_DEADLINE`, 175 s, inside the 180 s
+  Claude Code is given for that hook alone,
+  `CLAUDE_PERMISSION_HOOK_SECS`), says nothing and exits 0 on any
+  failure, and Claude Code then does what it would have without hooks
+  (`apps/armadad/tests/hook.rs`). A run's own limit is in its start
+  record (`StartedWith::hook_secs`): a run from before, whose hook has
+  Claude Code's 5 s, is never held (`hooks::may_hold`).
 - **A report is the agent's word, of itself alone.** It names no
   agent: the daemon takes it as the asker's (a person sending one is
   refused). What it may change is its own record's conversation
@@ -38001,6 +38023,131 @@ first, and from its screen where it says nothing:
   false in an older daemon's box), Pi's read by the line rule of its
   own (`harness::command_shows_whole`). A choice the reader can't name
   (`ChoiceKind::Other`) is pressed only with `--allow-mode-change`.
+- **Auto Approve's countdown** (ARMADA-HOST-4 B3; `auto_answer.rs`).
+  Each box Auto Approve may answer is answered after the agent's own
+  countdown (`AgentPolicy::auto_approve_after_secs`, 10 s as it comes,
+  0 to 120; Advanced ▸ Auto Approve, `oa assist --auto-approve-after`),
+  shown over its terminal at the top right with Stop
+  (`agent_marks::auto_answer_countdown`) and said on its approval card
+  (`AgentView::auto_answer`: its box, or its hook's request and that
+  request's words where no box is tied to it; Yes or No; what is
+  left). Claude Code's `PermissionRequest` is held for it on the
+  connection's own thread (`hold_hook`, waiting on `auto_answer_wake`
+  until its deadline, woken early by a Stop, a key, its box going or a
+  turned clock), and shows **from the moment it is held, box or
+  none**, by the request's own words (a box not drawn yet, or one
+  whose words don't agree with its hook's, is no reason for an allow
+  nobody can see or stop); the box shows meanwhile, as Claude Code
+  draws it ~1 s after the call, and the allow at the countdown's end
+  takes it away. **A held request is counted down once, from its call,
+  whatever its box is drawn as meanwhile** (a resize, a tile, a window
+  of another size, a blank moment): its countdown is tied to its box
+  as the box is read as its request, tied again to a box read as none
+  whose words, spaces and line breaks taken out, are its request's (a
+  long word broken at the terminal's edge: `hooks::RunHooks::redrawn`,
+  for what it shows and that it goes on, never for a key), shown over
+  any box standing once its own was seen (the look lets a box stand
+  with it only while that box isn't another request's: so the card
+  keeps it as the box is read again under a new id), and by its own
+  words over anything else; never a second countdown for it. It ends early only by what ends it for a person's sake (Stop, a
+  key, its box answered from its card or terminal, Auto Approve turned
+  off, `still`), or where its box, once seen, has another request's
+  standing in its place, or has gone for good: no box, its screen
+  read at its prompt or at work look after look for `GONE_FOR` (3 s; a
+  blank look, or a box whose top rows the terminal scrolled away, read
+  as nothing or as a question, never says so). A question read while a
+  request is held is that box (Claude Code draws one dialog at a time):
+  quiet as the box is (`auto_answer_holds`; not raised, not among `oa
+  watch`'s standing boxes), and raised once nothing holds it. As it
+  ends, the agent is read again and the call judged again (`still`:
+  Auto Approve still on, its never list and read-only): a setting
+  changed meanwhile counts. Its run isn't
+  compared (the watch may learn its session's id during a run's first
+  hold): a new run forgets every countdown of its agent, which lets a
+  hold go with no answer, and so does Auto Approve stopping answering
+  by any road (turned off, read-only, a person's terminal). At 0 s
+  the hold ends at once, its allow kept a moment all the same.
+  **While a countdown runs, its box isn't raised** (no
+  `approval_needed`, no notification, not among `oa watch`'s standing
+  boxes, no badge: `AgentView::needs_someone`): its view carries the
+  box and the countdown, and the box is raised the moment the count is
+  stopped, ends with no answer, or the box is left for a person (the
+  engine's `quiet_boxes`, which the watch's look sets before it saves
+  the box and `oa watch` reads, so the view, the raise and `oa watch`
+  have one judge; `auto_answer_counts` says which; a box allowed or
+  pressed, until the look judges it again, is not raised either).
+  **Nothing keeps a box quiet past its countdown:** a countdown over a
+  standing box whose time has passed, its answer not begun and no hook
+  holding it, is a person's `OVERDUE_FOR` (5 s, by the engine's clock
+  from the look that first found it due) after: stopped, said once
+  ("Auto Approve left …'s box for a person: it couldn't answer it: …",
+  with why), and raised. It is how every road that can't answer ends
+  (its box read again just before the keys as another request's or
+  none, look after look; its box no longer read as the request its
+  hook reported, as when eight more were asked since). Where the countdown is
+  stopped (Stop, which is a person's alone: `AgentAutoAnswerHold`
+  names the box, or the hook's `request` where no box is tied, and is
+  refused to an agent; or a person's key in that terminal, or its box
+  answered from its card (`approve`): `auto_answer_typed`, which stops
+  every countdown of that agent, a request held among them, and makes
+  the box standing theirs whether a countdown was over it yet or not)
+  the hook gives its word back at
+  once and the box stands for a person. A key over a locked terminal
+  stops it too: the terminal tells the window (`TerminalEvent::Refused`)
+  and the app asks the hold by the countdown's names, the key itself
+  kept from the program. Codex has no hooks: its box is pressed from
+  the screen at the countdown's end, as before. A box whose answer was
+  pressed is going: while it stands drawn without a break (under
+  whatever id, by its screen's key) it isn't counted again, and at 0 s
+  never pressed again (a "1" typed into its prompt); still standing
+  `KEPT_AFTER` after, it is a person's, said once.
+  **Every answer typed on a screen goes only into the box its own
+  hook reported for that same request, read again just before the
+  keys** (`box_still`: the same box, `same_box`, and for Claude Code
+  the hook's ask matched again, `BoxMatch::Hook`): never into a
+  dialog of another kind (a folder's trust, the Full Permissions
+  warning, a plan, a question); where a Claude Code box can't be tied
+  to its hook (a run from before, hooks silent, or hooks that asked
+  lately of other calls), nothing is typed and it is left for a
+  person, said once (a `daemon_notice`, "Auto Approve left …'s box for
+  a person"); never said of an agent with a request held, whose allow
+  may be that box's.
+  *A command Claude Code keeps for a person* (its own checks, which
+  show a box although the hook allowed it): seen 1.5 s after the
+  allow (`KEPT_AFTER`) with the box still standing, it is answered as
+  the agent's `kept_prompt` says, after the same countdown and never
+  sooner than `KEPT_SOONEST` (4 s) after the allow: **No** as it comes
+  (`type_kept_no`, on a thread of its own: the mark moved from where
+  the reader finds it to the box's No, **seen there before the Tab**
+  that takes the words, then the words and Return: the agent is told
+  `KEPT_NO_WORDS`, that the No is Auto Approve's and nobody was
+  asked, and goes on. A mark seen anywhere else within
+  `MARK_SEEN_WITHIN`, a box gone or changed, or a person's key or Stop
+  meanwhile, asked before every write (each move, the Tab, the words,
+  the Return: an Esc in a pause closes the box, and the words and
+  Return would reach the agent's prompt as a message from nobody):
+  nothing more is typed, and the box is a person's, said once with
+  what stands (its words field open, or its words typed and unsent),
+  as a Tab on Yes would run the command with "This No is…" as its
+  words. Typed whole and the box still standing `GONE_WITHIN` (5 s)
+  after: said typed and not taken, never answered, and raised),
+  **Yes** (a person's to set alone: an agent's request
+  for it is refused in words, `oa assist` too, and the Advanced
+  window asks first, Cancel the default; a fork an agent makes starts
+  with No, a person's keeps its source's, said in `oa fork`'s
+  answer), or **Leave** (nothing answered). Each answer is one
+  `approval_resolved` event, `by: "auto_approve"`, with the answer,
+  the `kept_prompt` and the countdown, the No's told once its keys
+  are typed. With Full Permissions both boxes are kept as set: Claude
+  Code still asks of the commands it keeps. **Whether its hook is
+  asked of those with Full Permissions is unproven** until decision
+  F1's live run (`armada-live kept-prompt-no`, which can't run until
+  Ben allows Full Permissions there): if it isn't, nothing is
+  answered, since Auto Approve answers a Claude Code box only where
+  that hook reported it. The head's and Launch Lead's tips say only
+  what is true either way. An older daemon's agent (its view without
+  `auto_approve_after_secs`) gets the menu off, with what it does:
+  2.5 s after it sees a box, no countdown.
 - **Who typed a prompt.** Every key a person sends to an agent's
   terminal comes as `PtyInput` on their verified connection; an
   agent's (a lead's `oa key`) as `SendKey`. The daemon keeps who typed
@@ -38678,7 +38825,13 @@ isn't done until it has run against the real one:
 - **The real programs, signed in in place**: the account's own HOME,
   nothing of a sign-in copied anywhere. One not signed in (its sign-in
   expired, a sign-in screen) **could not run**, said in the last line,
-  never answered and never a pass.
+  never answered and never a pass, and its later cases aren't started.
+  A case that **could not be tried** here (what it needs never came
+  about, or is Ben's to allow) is said as that case's alone, never a
+  pass, and the next case of its harness runs; a case's own error (the
+  script's, not the product's) fails that case alone, and the run goes
+  on to its last line and its look at HOME (`self-test` holds all
+  three).
 - **HOME as found.** The daemon runs under `strace -f` (file calls
   only, `--seccomp-bpf`), so every write under HOME is known by who
   made it, though the account's other sessions write there all the
@@ -39498,6 +39651,38 @@ in it is a fixture, a demo or a painted stand-in):
     agent with no words of its own takes the default its daemon has;
     the field's hint shows it, and a daemon from before it (one without
     `AgentSetAdvanced`) its own, `KEEP_GOING_SAID_BEFORE`.
+    *Its wait and its count* (ARMADA-HOST-4 B3; `keep_going.rs`), as
+    Rex's in Preferences and counted as Rex counts: "Send after:" (the
+    minutes of quiet before a nudge, `keep_going_after_minutes`, 2 as
+    it comes, 1 to 240) and "In a row, at most:"
+    (`keep_going_in_a_row`, 3 as it comes, 1 to 100), the value in
+    force among the menus' where it is none of theirs (set by `oa
+    assist --keep-going-after`, `--keep-going-row`). Each nudge is an
+    entry of its queue, given by the roads a message takes
+    (`deliver::keep_going`), and its row is counted from when a road
+    gives it; one still waiting there is no new nudge, and isn't
+    counted. A nudge is in a row while the agent does no work for it (not seen working later
+    than the wait after it); after the most, when the next would be due,
+    Keep It Going rests and says so once (`KeepGoingRested`, "Keep It
+    Going: said 3 times in a row, waiting for … to work";
+    `AgentView::keep_going_rested`, a line of its own in the head and in
+    this pane; `oa list`'s `[KEEP RESTED 3]` beside `[KEEP 2m×3]`), each
+    from then and never before: while the wait after the last runs, the
+    agent may yet work for it. The count begins again when the
+    agent works later than the wait after the last nudge, is given a
+    message (not the daemon's own words: a reminder, its brief, a
+    nudge), works after a person's keys in its terminal, has Keep It
+    Going turned on again, or starts another session. Kept in
+    `daemon_meta`, so a daemon started again neither forgets it nor
+    nudges again. An older daemon's agent gets the menus off, under
+    "Olo Agent Armada on … waits 20 seconds and has no limit: update it
+    to choose these." *Release notes*: an agent kept from before is
+    nudged after 2 minutes, at most 3 in a row, where the daemon before
+    nudged after 20 seconds without end.
+  - **Auto Approve**: its box (the head's too), "Answer after:" (the
+    countdown above: "At once", 5 to 120 seconds) and, for Claude Code,
+    what is answered to a command it keeps for a person (No, Yes or
+    Leave, above; Yes refused to an agent's request).
   - **At Next Start**: its model (the launch dialog's presets,
     `model_presets`, and another typed: one word for `--model`, so
     never beginning "-", with no space or control character, at most

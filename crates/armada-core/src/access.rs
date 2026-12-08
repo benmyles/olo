@@ -284,12 +284,18 @@ impl ArmadaEngine {
                     return Err(refuse(format!("`{handle}` may make agents only below itself")));
                 }
                 let mut connectors = false;
-                if let Ok(existing) = self.db.get_agent(&tree, &manifest.handle) {
+                let existing = self.db.get_agent(&tree, &manifest.handle).ok();
+                if let Some(existing) = &existing {
                     on(&existing.manifest.handle)?;
                     if existing.manifest.handle == handle {
                         return Err(refuse("an agent can’t change its own manifest"));
                     }
                     connectors = existing.manifest.policy.account_mcp;
+                }
+                // (Yes to a command its harness keeps for a person is a person's to choose:
+                // from an agent, what stood before stands, No for a new agent.)
+                if manifest.policy.kept_prompt == olo_armada_proto::KeptPrompt::Yes {
+                    manifest.policy.kept_prompt = existing.as_ref().map_or_else(Default::default, |e| e.manifest.policy.kept_prompt);
                 }
                 // (Its kind's whole first, then narrowed: narrowed first, the read-only folder
                 // its maker gave it made its policy no longer the default one, and its kind's
@@ -323,7 +329,7 @@ impl ArmadaEngine {
                 Ok(())
             }
 
-            Request::AgentSetAdvanced { tree_id, handle: h, allow_token_pool, .. } => {
+            Request::AgentSetAdvanced { tree_id, handle: h, allow_token_pool, kept_prompt, .. } => {
                 own(tree_id).and(on(h))?;
                 if *h == handle {
                     return Err(refuse("an agent can’t change its own settings"));
@@ -332,8 +338,16 @@ impl ArmadaEngine {
                 if *allow_token_pool == Some(true) {
                     return Err(refuse("letting an agent use the Token Pool is a person’s to do, not an agent’s: ask them"));
                 }
+                // (It lets through the one check Claude Code keeps in every mode, and the
+                // command can delete from `/`: a person's, as `--account-mcp on` is.)
+                if *kept_prompt == Some(olo_armada_proto::KeptPrompt::Yes) {
+                    return Err(refuse("answering Yes to a command Claude Code keeps for a person is a person’s to choose, not an agent’s: an agent may set No or Leave"));
+                }
                 Ok(())
             }
+            // (Holding Auto Approve back from a box is a person's: an agent may answer a box of
+            // one below it, never keep it from being answered.)
+            Request::AgentAutoAnswerHold { .. } => Err(refuse("stopping Auto Approve’s countdown is a person’s to do, not an agent’s")),
 
             Request::Send { selector, pin, .. } => {
                 own(&selector.tree_id)?;

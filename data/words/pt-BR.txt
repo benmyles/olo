@@ -198,6 +198,9 @@ O 1Password não aceitou o item, por isso ele não foi enviado. {} Edite-o aqui 
 2. When the key’s light starts blinking, touch {}. A touch before it blinks does nothing.
 2. Quando a luz da chave começar a piscar, toque em {}. A chave só aceita o toque depois que começa a piscar.
 
+2.5 seconds
+2,5 segundos
+
 24 hours
 24 horas
 
@@ -1221,6 +1224,21 @@ Atender
 Answer 1Password’s op command
 Responder ao comando op do 1Password
 
+Answer No: it isn’t run; the agent is told why and goes on
+Responder Não: não é executado; o agente fica sabendo por quê e continua
+
+Answer Yes
+Responder Sim
+
+Answer Yes for {} to the commands Claude Code keeps for a person?
+Responder Sim por {} aos comandos que o Claude Code reserva para uma pessoa?
+
+Answer Yes: it runs, with nobody asked
+Responder Sim: é executado, sem perguntar a ninguém
+
+Answer after:
+Responder após:
+
 Answer questions about the forecast
 Responder a perguntas sobre a previsão
 
@@ -1235,6 +1253,12 @@ Respondendo agora
 
 Answering now · {}
 Respondendo agora · {}
+
+Answers each box Claude Code shows that Auto Approve may answer, after a countdown, through Claude Code’s own hook. Advanced… sets the countdown.
+Responde a cada caixa do Claude Code que a Aprovação automática pode responder, após uma contagem regressiva, pelo próprio hook do Claude Code. Avançado… define a contagem.
+
+Answers each box its harness shows that Auto Approve may answer, after a countdown. Advanced… sets the countdown.
+Responde a cada caixa do programa que a Aprovação automática pode responder, após uma contagem regressiva. Avançado… define a contagem.
 
 Anthropic’s coding agent.
 Agente de programação da Anthropic.
@@ -1537,6 +1561,9 @@ Na velocidade máxima
 At least
 Pelo menos
 
+At once
+Na hora
+
 At the Bottom
 Na parte inferior
 
@@ -1597,11 +1624,17 @@ Automático
 Auto Approve
 Aprovação automática
 
+Auto Approve answers No in {} s
+Aprovação automática responde não em {} s
+
 Auto Approve answers Yes in {} s
 Aprovação automática responde sim em {} s
 
 Auto Approve in “{}”
 Aprovação automática em “{}”
+
+Auto Approve {}’s boxes
+Aprovação automática das caixas de {}
 
 Auto Approve: Yes in {} s
 Aprovação automática: sim em {} s
@@ -2505,6 +2538,12 @@ O Claude Code e o Codex recebem uma ferramenta para dar à aba o nome da tarefa 
 
 Claude Code and Codex started in a tab of a group whose tabs are in more than one repository are told the group’s name and those repositories and worktrees, theirs marked. Codex asks you once to trust Terminal’s hook (/hooks).
 Quando as abas de um grupo usam vários repositórios, o Claude Code e o Codex recebem o nome do grupo e a lista de repositórios e árvores de trabalho, com a sua identificada. O Codex pede uma vez que você confie no hook do Terminal (/hooks).
+
+Claude Code asks through its own hook, which holds its answer for the countdown: only a box showing what its hook asked is answered.
+O Claude Code pergunta pelo próprio hook, que segura a resposta durante a contagem regressiva: só é respondida uma caixa que mostra o que o hook perguntou.
+
+Claude Code keeps some commands for a person to check even after Auto Approve allowed them, among them one that deletes from the root folder (/). With Yes, Auto Approve answers those Yes for {} after its countdown, and they run with nobody asked.
+O Claude Code reserva alguns comandos para uma pessoa verificar mesmo depois que a Aprovação automática os permitiu, entre eles um que apaga da pasta raiz (/). Com Sim, a Aprovação automática responde Sim a esses por {} após a contagem regressiva, e eles são executados sem perguntar a ninguém.
 
 Claude Code’s, Codex’s and Antigravity’s sessions, to resume them there.
 Sessões do Claude Code, Codex e Antigravity, para retomá-las lá.
@@ -4102,6 +4141,12 @@ Cada conta
 
 Each agent screen keeps what was done on it and the frames it drew, to replay or export as a video. The oldest goes first.
 Cada tela de agente guarda as ações e os quadros exibidos para reprodução ou exportação em vídeo. O conteúdo mais antigo é apagado primeiro.
+
+Each box {} shows that Auto Approve may answer counts down {} over it, then is answered Yes. Stop, or a key typed in its terminal, leaves that box to you.
+Cada caixa de {} que a Aprovação automática pode responder faz uma contagem regressiva de {} e então recebe Sim. Parar, ou uma tecla digitada no terminal dele, deixa essa caixa com você.
+
+Each box {} shows that Auto Approve may answer is answered Yes at once.
+Cada caixa de {} que a Aprovação automática pode responder recebe Sim na hora.
 
 Each cluster's cores change speed together; the governor decides how
 Os núcleos de cada grupo mudam de velocidade juntos, conforme o controlador de frequência
@@ -6275,6 +6320,12 @@ Mensagem de Continuar tarefa:
 Keep It Going, in a tab’s menu, types this to the coding agent in the tab when it has stopped: after two quiet minutes, at most once an hour. Left empty, it says “Please continue”.
 No menu da aba, Continuar tarefa envia esta mensagem ao agente de programação quando ele para. Aguarda dois minutos de inatividade e envia no máximo uma vez por hora. Em branco, usa “Please continue”.
 
+Keep It Going: said once, waiting for {} to work
+Continuar tarefa: enviado uma vez, aguardando {} trabalhar
+
+Keep It Going: said {} in a row, waiting for {} to work
+Continuar tarefa: enviado {} seguidas, aguardando {} trabalhar
+
 Keep It Going: said {} times in a row, waiting for the agent to work
 Continuar tarefa: dito {} vezes seguidas, esperando o agente trabalhar
 
@@ -6568,6 +6619,9 @@ Excluir o que pode ser baixado ou compilado de novo
 
 Leave Rescue
 Sair do modo de recuperação
+
+Leave it to Claude: nothing is answered; it waits for a person
+Deixar com o Claude: nada é respondido; aguarda uma pessoa
 
 Leave the DNS servers empty to use the network's. DNS servers set for every link (the DNS tab) take the place of these.
 Deixe os servidores DNS em branco para usar os da rede. Os servidores definidos para todas as conexões na aba DNS têm prioridade.
@@ -8045,6 +8099,9 @@ Nenhum host com uma sessão
 No host “{}”
 Nenhum host “{}”
 
+No in {} s
+Não em {} s
+
 No key yet.
 Ainda sem chave.
 
@@ -8644,6 +8701,12 @@ Olo
 
 Olo Agent Armada
 Olo Agent Armada
+
+Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
+O Olo Agent Armada em {} responde 2,5 segundos depois de ver uma caixa, sem contagem regressiva: atualize-o para escolher uma.
+
+Olo Agent Armada on {} waits 20 seconds and has no limit: update it to choose these.
+O Olo Agent Armada em {} espera 20 segundos e não tem limite: atualize-o para escolher estes valores.
 
 Olo Desktop
 Olo Desktop
@@ -14873,6 +14936,9 @@ Roda
 When
 Quando
 
+When Claude Code keeps a command for a person after Auto Approve allowed it:
+Quando o Claude Code reserva um comando para uma pessoa depois que a Aprovação automática o permitiu:
+
 When Idle
 Quando ocioso
 
@@ -14908,6 +14974,9 @@ Quando a chuva vai parar?
 
 When {} stops with work left, it is sent this after 20 seconds.
 Quando {} para com trabalho pendente, isto é enviado após 20 segundos.
+
+When {} stops with work left, it is sent this after {}, at most {} in a row.
+Quando {} para com trabalho pendente, recebe isto após {}, no máximo {} seguidas.
 
 When:
 Quando:
@@ -15077,6 +15146,15 @@ Com AirPods:
 With Another Window
 Com outra janela
 
+With Full Permissions, Claude Code asks only about the commands it keeps for a person.
+Com Permissões totais, o Claude Code só pergunta sobre os comandos que reserva para uma pessoa.
+
+With Full Permissions, Claude Code asks only about the commands it keeps for a person. Auto Approve answers such a box only where Claude Code’s own hook reported it; Advanced… says how.
+Com Permissões totais, o Claude Code só pergunta sobre os comandos que reserva para uma pessoa. A Aprovação automática só responde a uma caixa assim quando o próprio hook do Claude Code a informou; Avançado… diz como.
+
+With Full Permissions, Codex asks nothing: there is nothing to answer.
+Com Permissões totais, o Codex não pergunta nada: não há nada a responder.
+
 With this on, a busy program gives way to a waiting one after 0.7 ms instead of {} (base slice). {} is scheduling now and decides that itself.
 Com isto ativado, um programa ocupado dá a vez a outro que espera após 0,7 ms em vez de {} (base slice). {} está escalonando agora e decide isso por conta própria.
 
@@ -15184,6 +15262,9 @@ Sim
 
 Yes in {} s
 Sim em {} s
+
+Yes is a person’s to choose: an agent can’t set it.
+O Sim é escolha de uma pessoa: um agente não pode defini-lo.
 
 Yesterday
 Ontem
@@ -17149,6 +17230,9 @@ A cota de {} se esgotou em todas as contas
 
 {} isn't there (a disk not plugged in?)
 {} não está disponível (o disco foi desconectado?)
+
+{} isn’t at its prompt yet: this is given to it there.
+{} ainda não está no prompt: isto será entregue a ele lá.
 
 {} isn’t running: start it to paste files into it.
 {} não está em execução: inicie-o para colar arquivos.

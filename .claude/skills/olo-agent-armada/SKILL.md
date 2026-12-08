@@ -64,6 +64,17 @@ oa assist <TREE_ID> <HANDLE> [--auto-approve on|off] [--keep-going on|off] [--fu
 # others. The words "" are the default. The Token Pool is turned on by a person alone; an
 # agent may change these on an agent below it, never on itself.
 oa assist <TREE_ID> <HANDLE> [--message "Finish the list, then the docs."] [--model ID|default] [--token-pool on|off]
+# Keep It Going's wait (minutes of quiet, 1-240; 2 as it comes) and its most in a row while
+# the agent does nothing for them (1-100; 3), then it rests ([KEEP RESTED 3] in `oa list`)
+# until the agent works or is told something. Auto Approve's countdown before it answers
+# (0-120 s; 10), shown over the terminal, which a person may stop. A box Auto Approve counts
+# down over is not raised: no approval_needed, not among `oa watch`'s standing boxes, until
+# the count is stopped or ends with no answer (`auto_answer` in the agent's view shows it).
+# --kept-prompt: what is answered to a command Claude Code keeps for a person after Auto
+# Approve allowed it: no (as it comes: it isn't run, and the agent is told why and goes on),
+# leave (it waits for a person) or yes (a person's to set: an agent's request for it is
+# refused, and a fork an agent makes starts with no).
+oa assist <TREE_ID> <HANDLE> [--keep-going-after MINUTES] [--keep-going-row N] [--auto-approve-after SECONDS] [--kept-prompt no|yes|leave]
 oa start <TREE_ID> <HANDLE>
 oa stop <TREE_ID> <HANDLE> [--tree]                        # Safe stop: never prunes record or session
 oa prune <TREE_ID> <HANDLE>                                # Explicit prune of stopped agent record

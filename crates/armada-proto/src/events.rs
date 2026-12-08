@@ -87,6 +87,24 @@ pub const KEEP_GOING_DEFAULT: &str = "If you have any remaining work please cont
 pub const KEEP_GOING_SAID_BEFORE: &str = "Please keep going — continue working through the remaining tasks.";
 /// Before Keep It Going's nudge: "[Keep It Going, in ben's words]", "[Keep It Going]".
 pub const OPENS_KEEP_GOING: &str = "[Keep It Going";
+/// Keep It Going's wait as it comes: minutes of an agent's quiet, its turn over with work
+/// left, before it is nudged (Ben, 2026-12-08: "the default should be 2 minutes up to 3
+/// times"). A daemon from before waited 20 seconds.
+pub const KEEP_GOING_AFTER_MINUTES: u32 = 2;
+/// The longest Keep It Going's wait may be: Rex's (`olo_protocol::REX_KEEP_GOING_MOST_MINUTES`).
+pub const KEEP_GOING_MOST_MINUTES: u32 = 240;
+/// How many times in a row Keep It Going nudges an agent that does no work for it, as it
+/// comes. A daemon from before had no limit.
+pub const KEEP_GOING_IN_A_ROW: u32 = 3;
+/// The most times in a row a setting may ask for.
+pub const KEEP_GOING_MOST_IN_A_ROW: u32 = 100;
+/// How long Auto Approve counts down over a box before it answers it, as it comes (Ben,
+/// 2026-12-08: "a delay with a countdown thing like in rex terminal … default to 10s"). A
+/// daemon from before answered 2.5 seconds after it saw a box, with no countdown.
+pub const AUTO_APPROVE_AFTER_SECS: u32 = 10;
+/// The longest Auto Approve's countdown may be. Claude Code's own limit for the hook that
+/// holds its answer meanwhile is longer (`hooks.rs`).
+pub const AUTO_APPROVE_MOST_SECS: u32 = 120;
 
 /// Before the daemon's own words to a model: its session's words ("[Olo Agent Armada] You
 /// are the agent …"), the fixed line, a long message's file ("[Olo Agent Armada: this
@@ -417,6 +435,10 @@ pub enum EventKind {
     /// A kept message given to its agent: by which road, and its first words (one quiet
     /// line where a person looking at that agent sees its notices; nothing in its terminal).
     MessageGiven,
+    /// Keep It Going nudged an agent as many times in a row as it may, and the agent did no
+    /// work for them: it says nothing more until the agent works or is told something.
+    /// Once a rest. (`payload`: `said`, `after_minutes`.)
+    KeepGoingRested,
     /// A kind this build doesn't know, from a newer daemon: read as this, never raised
     /// (2026-12-07: without it, one new kind made an older app's whole watch fail).
     #[serde(other)]

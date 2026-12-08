@@ -24,6 +24,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Agent Armada: Codex's Command Center and its offer to switch model, a person's](2026-12-08/150642-agent-armada-codex-s-command-center-and-its-offe.png)
 
+### Armada: a command Claude Code keeps for a person is counted down to No
+
+*14:10* — Claude Code keeps some commands for a person even after Auto Approve allowed them. Such a box is counted down to No by default, the agent told why, its mark a cross on neutral slate rather than the Yes check; Advanced… can leave it to the person, or make it Yes, which only a person can choose, behind an alert.
+
+![Armada: a command Claude Code keeps for a person is counted down to No](2026-12-08/141018-armada-a-command-claude-code-keeps-for-a-person-.png)
+
+### Armada: Auto Approve counts down over Claude Code's own box
+
+*14:10* — Auto Approve holds Claude Code's own hook for its countdown: the box Claude Code draws stands, the countdown is shown over the terminal and on the approval card (Auto Approve answers Yes in 116 s), and only at its end is the hook answered Yes. Stop, or a key typed in the terminal, leaves the box to the person. Advanced… sets the countdown.
+
+![Armada: Auto Approve counts down over Claude Code's own box](2026-12-08/141017-armada-auto-approve-counts-down-over-claude-code.png)
+
 ### Agent Armada: an answer's toast says the answer
 
 *13:59* — After a box is answered in the app, its toast names the choice in the box's own words ('Answered “Back to Agent Command Center”.'), where 'Approval sent.' after a no said the opposite of what was done.

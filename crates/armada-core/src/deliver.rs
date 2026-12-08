@@ -524,6 +524,14 @@ impl ArmadaEngine {
     pub(super) fn given(&self, tree: &str, handle: &str, road: DeliveryRoad, items: &[InboxItem]) {
         let Some(first) = items.first() else { return };
         let _ = self.db.confirm_given(&items.iter().map(|i| i.id.clone()).collect::<Vec<_>>());
+        // (Keep It Going: a message, anyone's, is news, and its count begins again; its own
+        // nudge given is said now, by whichever road. A reminder is the daemon's own words.)
+        let key = (tree.to_owned(), handle.to_owned());
+        if items.iter().any(|i| matches!(i.kind, InboxKind::Message | InboxKind::Unknown)) {
+            self.keep_going_heard(&key);
+        } else if items.iter().any(|i| i.kind == InboxKind::KeepGoing) {
+            self.keep_going_given(&key);
+        }
         // (A reminder given, set now or given again: when, on the reminder, which its
         // Advanced window says.)
         let reminders: Vec<String> = items.iter().filter(|i| i.kind == InboxKind::Reminder).filter_map(|i| i.reminder_of.clone().or_else(|| i.pinned.then(|| i.id.clone()))).collect();

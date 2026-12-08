@@ -179,7 +179,7 @@ impl ArmadaApp {
     /// Each tab's badge, and its tip: the Agent tab's agents that need the person, the
     /// Providers tab's faults.
     pub(crate) fn tab_badges(&self) -> (Vec<Badge>, Vec<Option<SharedString>>) {
-        let needing = self.agents.iter().filter(|a| a.state.needs_attention()).count() as u64;
+        let needing = self.agents.iter().filter(|a| a.needs_someone()).count() as u64;
         let faults = self.provider_faults();
         let amber = |n: u64| (n > 0).then(|| (SharedString::from(n.to_string()), AMBER_WARN));
         let badges = vec![amber(needing), None, None, None, amber(faults.len() as u64), None];

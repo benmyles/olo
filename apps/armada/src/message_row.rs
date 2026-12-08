@@ -358,6 +358,7 @@ impl ArmadaApp {
         let attached = self.message_row_mut(from).attached.take();
         let sending = Sending { key: to.key(), text: text.clone(), attached };
         let handle = to.handle.clone();
+        let running = self.agents.iter().find(|a| a.tree_id == to.tree_id && a.handle == to.handle).is_some_and(|a| a.state.is_live());
         let user = UserIdentity {
             handle: self.config.user.handle.clone(),
             email: self.config.user.email.clone(),
@@ -394,7 +395,7 @@ impl ArmadaApp {
             move |outcome: Outcome| {
                 let (said, taken) = match outcome {
                     Outcome::Receipts(receipts) => match receipts.first() {
-                        Some(receipt) => (receipt_said(receipt, cli), !matches!(receipt.status, DeliveryStatus::Failed { .. })),
+                        Some(receipt) => (receipt_said(receipt, cli, running), !matches!(receipt.status, DeliveryStatus::Failed { .. })),
                         None => ((olo_kit::tr!("Sent.").to_owned(), false), true),
                     },
                     Outcome::Refused(why) => ((olo_kit::tr!("The message to {} wasn’t sent ({}): what you wrote is back in its draft.", handle, why).to_owned(), true), false),
@@ -438,7 +439,9 @@ impl ArmadaApp {
 }
 
 /// A receipt in words: what became of the message, and whether that is a failure.
-pub(crate) fn receipt_said(receipt: &SendReceipt, cli: CliKind) -> (String, bool) {
+/// `running`: its terminal runs (a message kept for it is typed at its prompt, not at its
+/// next start).
+pub(crate) fn receipt_said(receipt: &SendReceipt, cli: CliKind, running: bool) -> (String, bool) {
     let handle = receipt.handle.as_str();
     match &receipt.status {
         DeliveryStatus::Delivered if receipt.as_command => (olo_kit::tr!("Given to {} as its own command.", handle), false),
@@ -452,6 +455,9 @@ pub(crate) fn receipt_said(receipt: &SendReceipt, cli: CliKind) -> (String, bool
             (olo_kit::tr!("{} waits on you at its terminal: it gets this once you’ve gone on from there.", handle), false)
         }
         DeliveryStatus::HeldWaitingApproval => (olo_kit::tr!("{} waits on an approval: it gets this once that’s answered.", handle), false),
+        // (Running, not at its prompt yet (starting, a dialog on its screen): kept and typed
+        // there once it is, which "isn't running" denied.)
+        DeliveryStatus::StoredInInbox if running => (olo_kit::tr!("{} isn’t at its prompt yet: this is given to it there.", handle), false),
         DeliveryStatus::StoredInInbox => (olo_kit::tr!("{} isn’t running: this waits in its inbox for its next start.", handle), false),
         // (What is known and no more: the daemon typed it in and couldn't see it go, which
         // it says of messages that went too. Not a failure, and no key to press for it.)
@@ -474,13 +480,13 @@ mod tests {
     #[test]
     fn a_receipt_says_what_is_known() {
         let receipt = |status| SendReceipt::new("c1", status, "m");
-        let (said, failed) = receipt_said(&receipt(DeliveryStatus::NotSubmitted { reason: "text still visible".into() }), CliKind::Claude);
+        let (said, failed) = receipt_said(&receipt(DeliveryStatus::NotSubmitted { reason: "text still visible".into() }), CliKind::Claude, true);
         assert!(!failed && !said.contains("press") && said.contains("its terminal"), "{said}");
-        let (said, failed) = receipt_said(&receipt(DeliveryStatus::Failed { reason: "gone".into() }), CliKind::Claude);
+        let (said, failed) = receipt_said(&receipt(DeliveryStatus::Failed { reason: "gone".into() }), CliKind::Claude, true);
         assert!(failed && said.contains("back in its draft"), "{said}");
         // (Behind a person's own screen, Codex's Command Center among them: no approval.)
         let behind = SendReceipt { kept_because: Some(KeptBecause::PersonsDialog), ..receipt(DeliveryStatus::HeldWaitingApproval) };
-        let (said, failed) = receipt_said(&behind, CliKind::Codex);
+        let (said, failed) = receipt_said(&behind, CliKind::Codex, true);
         assert!(!failed && !said.contains("approval") && said.contains("its terminal"), "{said}");
     }
 }

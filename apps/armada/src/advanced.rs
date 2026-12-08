@@ -6,7 +6,12 @@
 //! - **Reminders**: words the daemon gives the agent again each time it compacts its
 //!   context (`oa reminder`), each saying who set it and when it was last given.
 //! - **Keep It Going**: whether it is nudged when it stops with work left (the head's box
-//!   and the Agent menu's item, by the same request), and with what words.
+//!   and the Agent menu's item, by the same request), with what words, after how long and
+//!   at most how many times in a row while it does nothing for them (then it rests, said
+//!   here and in its head).
+//! - **Auto Approve**: whether its boxes are answered (the head's box), after how long a
+//!   countdown, and, for Claude Code, what is answered to a command Claude Code keeps for a
+//!   person after Auto Approve allowed it.
 //! - **At Next Start**: its model and the Token Pool, which take effect when it starts
 //!   again: it is never restarted for them, and says so until it is.
 //!
@@ -16,7 +21,8 @@
 //! changed ([`AdvancedMsg::RemindersChanged`]), and words being written that changed
 //! elsewhere meanwhile say so. It closes when its agent is gone or the main window goes to
 //! another host. Agents read every part of it (each reminder a row named by its words and
-//! who set it) and do all of it with `oa reminder` and `oa assist`.
+//! who set it) and do all of it with `oa reminder` and `oa assist`. An older daemon's agent
+//! has no wait, limit or countdown to choose: their menus are off, and say what it does.
 
 use std::sync::Arc;
 
@@ -72,16 +78,71 @@ const NUDGE_LINES: f32 = 3.0;
 enum Section {
     Reminders,
     KeepGoing,
+    AutoApprove,
     NextStart,
 }
 
-const SECTIONS: [Section; 3] = [Section::Reminders, Section::KeepGoing, Section::NextStart];
+const SECTIONS: [Section; 4] = [Section::Reminders, Section::KeepGoing, Section::AutoApprove, Section::NextStart];
+
+/// What Keep It Going's menus offer, as Rex's in Preferences: the minutes of an agent's
+/// silence before it is nudged, and its times in a row.
+const GOING_MINUTES: [u32; 12] = [1, 2, 3, 4, 5, 10, 15, 20, 30, 45, 60, 120];
+const GOING_ROW: [u32; 8] = [1, 2, 3, 4, 5, 6, 8, 10];
+/// Auto Approve's countdowns, in seconds (Ben, 2026-12-08: 10 as it comes).
+const APPROVE_AFTER: [u32; 10] = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120];
+/// What Auto Approve may answer a command Claude Code keeps for a person, in the menu's order.
+const KEPT: [olo_armada_proto::KeptPrompt; 3] = [olo_armada_proto::KeptPrompt::No, olo_armada_proto::KeptPrompt::Yes, olo_armada_proto::KeptPrompt::Leave];
+
+/// The numbers a menu offers, the one in force among them where it is none of the usual
+/// (set by `oa assist`).
+fn offered(usual: &[u32], now: u32) -> Vec<u32> {
+    let mut all = usual.to_vec();
+    if !all.contains(&now) {
+        all.push(now);
+        all.sort_unstable();
+    }
+    all
+}
+
+/// "2 minutes", "1 hour".
+fn minutes_said(minutes: u32) -> String {
+    if minutes.is_multiple_of(60) { olo_kit::words::count(u64::from(minutes / 60), "1 hour", "{n} hours") } else { olo_kit::words::count(u64::from(minutes), "1 minute", "{n} minutes") }
+}
+
+/// "3 times".
+fn times_said(n: u32) -> String {
+    olo_kit::words::count(u64::from(n), "1 time", "{n} times")
+}
+
+/// "10 seconds", "At once".
+fn seconds_said(secs: u32) -> String {
+    if secs == 0 { olo_kit::tr!("At once").to_owned() } else { olo_kit::words::count(u64::from(secs), "1 second", "{n} seconds") }
+}
+
+/// A kept command's answer, as its menu says it.
+fn kept_said(kept: olo_armada_proto::KeptPrompt) -> String {
+    match kept {
+        olo_armada_proto::KeptPrompt::No => olo_kit::tr!("Answer No: it isn’t run; the agent is told why and goes on").to_owned(),
+        olo_armada_proto::KeptPrompt::Yes => olo_kit::tr!("Answer Yes: it runs, with nobody asked").to_owned(),
+        olo_armada_proto::KeptPrompt::Leave => olo_kit::tr!("Leave it to Claude: nothing is answered; it waits for a person").to_owned(),
+    }
+}
+
+/// Keep It Going's rest, as its head and pane say it. (Once is no row: "said once in a
+/// row" with a most of 1.)
+pub fn rested_said(handle: &str, said: u32) -> String {
+    if said == 1 {
+        return olo_kit::tr!("Keep It Going: said once, waiting for {} to work", handle).to_owned();
+    }
+    olo_kit::tr!("Keep It Going: said {} in a row, waiting for {} to work", olo_kit::words::count(u64::from(said), "once", "{n} times"), handle).to_owned()
+}
 
 impl Section {
     fn name(self) -> String {
         match self {
             Section::Reminders => olo_kit::tr!("Reminders").to_owned(),
             Section::KeepGoing => olo_kit::tr!("Keep It Going").to_owned(),
+            Section::AutoApprove => olo_kit::tr!("Auto Approve").to_owned(),
             Section::NextStart => olo_kit::tr!("At Next Start").to_owned(),
         }
     }
@@ -90,6 +151,7 @@ impl Section {
         match self {
             Section::Reminders => "todo",
             Section::KeepGoing => "stay-awake",
+            Section::AutoApprove => "security",
             Section::NextStart => "power",
         }
     }
@@ -111,6 +173,21 @@ pub enum Asked {
     Nudge,
     Model,
     Pool,
+    /// Keep It Going's wait or limit, Auto Approve, its countdown or a kept command's
+    /// answer.
+    Setting,
+}
+
+/// What a request of this window's sets: each `None` as it is.
+#[derive(Default)]
+struct Set {
+    keep_going_message: Option<String>,
+    model: Option<String>,
+    allow_token_pool: Option<bool>,
+    keep_going_after_minutes: Option<u32>,
+    keep_going_in_a_row: Option<u32>,
+    auto_approve_after_secs: Option<u32>,
+    kept_prompt: Option<olo_armada_proto::KeptPrompt>,
 }
 
 /// Why a request didn't do what was asked.
@@ -151,6 +228,15 @@ pub enum AdvancedMsg {
     NudgeTyped,
     SaveNudge,
     RevertNudge,
+    /// Its wait and its most in a row, as their menus' rows.
+    GoingAfter(usize),
+    GoingRow(usize),
+    // Auto Approve
+    AutoApprove(bool),
+    ApproveAfter(usize),
+    Kept(usize),
+    /// Yes asked of the person, and what they chose (Answer Yes, or Cancel).
+    KeptYes(bool),
     // At Next Start
     Model(usize),
     SetOtherModel,
@@ -267,7 +353,7 @@ impl AdvancedWindow {
         me.model_from_agent(cx);
         me.read_reminders(cx);
         // (A request that changes nothing: whether this daemon has it.)
-        let probe = Request::AgentSetAdvanced { tree_id: me.agent.tree_id.clone(), handle: me.agent.handle.clone(), keep_going_message: None, model: None, allow_token_pool: None };
+        let probe = me.request(Set::default());
         me.ask(Asked::Probe, probe, cx);
         me.list.focus(cx);
         me
@@ -308,8 +394,37 @@ impl AdvancedWindow {
         self.ask(Asked::Reminders, request, cx);
     }
 
-    fn set_advanced(&mut self, asked: Asked, keep_going_message: Option<String>, model: Option<String>, allow_token_pool: Option<bool>, cx: &mut Cx<Self>) {
-        let request = Request::AgentSetAdvanced { tree_id: self.agent.tree_id.clone(), handle: self.agent.handle.clone(), keep_going_message, model, allow_token_pool };
+    fn request(&self, set: Set) -> Request {
+        Request::AgentSetAdvanced {
+            tree_id: self.agent.tree_id.clone(),
+            handle: self.agent.handle.clone(),
+            keep_going_message: set.keep_going_message,
+            model: set.model,
+            allow_token_pool: set.allow_token_pool,
+            keep_going_after_minutes: set.keep_going_after_minutes,
+            keep_going_in_a_row: set.keep_going_in_a_row,
+            auto_approve_after_secs: set.auto_approve_after_secs,
+            kept_prompt: set.kept_prompt,
+        }
+    }
+
+    fn set_advanced(&mut self, asked: Asked, set: Set, cx: &mut Cx<Self>) {
+        let request = self.request(set);
+        self.ask(asked, request, cx);
+    }
+
+    /// Auto Approve or Keep It Going turned on or off, as the head's boxes do.
+    fn assist(&mut self, asked: Asked, auto_approve: Option<bool>, keep_going: Option<bool>, cx: &mut Cx<Self>) {
+        let request = Request::AgentSetAssist {
+            tree_id: self.agent.tree_id.clone(),
+            handle: self.agent.handle.clone(),
+            auto_approve,
+            keep_going,
+            full_permissions: None,
+            allow_sudo: None,
+            keep_going_message: None,
+            account_mcp: None,
+        };
         self.ask(asked, request, cx);
     }
 
@@ -538,7 +653,7 @@ impl AdvancedWindow {
         pane.child(buttons).into_element()
     }
 
-    fn keep_going_pane(&mut self, cx: &mut Cx<Self>) -> Element {
+    fn keep_going_pane(&mut self, width: f32, cx: &mut Cx<Self>) -> Element {
         let p = theme::palette();
         let handle = self.agent.handle.clone();
         let focused = self.nudge.read(cx).is_focused();
@@ -559,6 +674,42 @@ impl AdvancedWindow {
             (Some(_), None) => olo_kit::tr!("Set before Olo kept who set them.").to_owned(),
         };
         let typed = self.nudge_typed(cx);
+        let can = !self.older && !self.busy;
+        // (Its wait and its most in a row, as Rex's in Preferences; an older daemon's agent
+        // has neither to choose: the menus say what it does, off, and the words why.)
+        let div_x = divider_for(&[olo_kit::tr!("Send after:"), olo_kit::tr!("In a row, at most:")]);
+        let menus = match (self.agent.keep_going_after_minutes, self.agent.keep_going_in_a_row) {
+            (Some(after), Some(row)) => {
+                let afters = offered(&GOING_MINUTES, after);
+                let rows = offered(&GOING_ROW, row);
+                let after_at = afters.iter().position(|v| *v == after).unwrap_or(0);
+                let row_at = rows.iter().position(|v| *v == row).unwrap_or(0);
+                (
+                    MenuField::new("advanced-going-after", afters.iter().map(|v| SharedString::from(minutes_said(*v))).collect(), after_at)
+                        .label(olo_kit::tr!("Send after:"))
+                        .divider(div_x)
+                        .width(width)
+                        .enabled(can)
+                        .on_change(cx.msg_with(|i: &usize| AdvancedMsg::GoingAfter(*i))),
+                    MenuField::new("advanced-going-row", rows.iter().map(|v| SharedString::from(times_said(*v))).collect(), row_at)
+                        .label(olo_kit::tr!("In a row, at most:"))
+                        .divider(div_x)
+                        .width(width)
+                        .enabled(can)
+                        .on_change(cx.msg_with(|i: &usize| AdvancedMsg::GoingRow(*i))),
+                    olo_kit::tr!("When {} stops with work left, it is sent this after {}, at most {} in a row.", handle, minutes_said(after), times_said(row)).to_owned(),
+                )
+            }
+            _ => (
+                MenuField::new("advanced-going-after", vec![SharedString::from(olo_kit::words::count(20, "1 second", "{n} seconds"))], 0)
+                    .label(olo_kit::tr!("Send after:"))
+                    .divider(div_x)
+                    .width(width)
+                    .enabled(false),
+                MenuField::new("advanced-going-row", vec![SharedString::from(olo_kit::tr!("No limit"))], 0).label(olo_kit::tr!("In a row, at most:")).divider(div_x).width(width).enabled(false),
+                olo_kit::tr!("Olo Agent Armada on {} waits 20 seconds and has no limit: update it to choose these.", self.host_label).to_owned(),
+            ),
+        };
         let mut pane = div()
             .size_full()
             .flex()
@@ -573,13 +724,17 @@ impl AdvancedWindow {
                     .enabled(!self.busy)
                     .on_toggle(cx.msg_with(|on: &bool| AdvancedMsg::KeepGoing(*on))),
             )
-            .child(StringView::new(olo_kit::tr!("When {} stops with work left, it is sent this after 20 seconds.", handle)).wrap(true))
-            .child(well)
-            .child(StringView::new(whose).size(style::SMALL_SIZE).dim(true).wrap(true));
+            .child(menus.0)
+            .child(menus.1)
+            .child(StringView::new(menus.2).wrap(true));
+        // (Resting: said while it lasts, as its head says it.)
+        if let Some(said) = self.agent.keep_going_rested.filter(|_| self.agent.keep_going) {
+            pane = pane.child(StringView::new(rested_said(&handle, said)).wrap(true));
+        }
+        pane = pane.child(well).child(StringView::new(whose).size(style::SMALL_SIZE).dim(true).wrap(true));
         if self.nudge_elsewhere {
             pane = pane.child(StringView::new(olo_kit::tr!("Changed elsewhere: Revert to see it.")).wrap(true));
         }
-        let can = !self.older && !self.busy;
         let buttons = div()
             .flex()
             .flex_row()
@@ -590,6 +745,92 @@ impl AdvancedWindow {
             .child(Button::new(olo_kit::tr!("Revert")).enabled(typed || self.nudge_elsewhere).on_click(cx.msg(AdvancedMsg::RevertNudge)))
             .child(Button::new(olo_kit::tr!("Save")).enabled(can && typed).on_click(cx.msg(AdvancedMsg::SaveNudge)));
         pane.child(div().flex_1()).child(buttons).into_element()
+    }
+
+    fn auto_approve_pane(&mut self, width: f32, cx: &mut Cx<Self>) -> Element {
+        let handle = self.agent.handle.clone();
+        let can = !self.older && !self.busy;
+        let claude = self.agent.cli == CliKind::Claude;
+        let div_x = divider_for(&[olo_kit::tr!("Answer after:")]);
+        let mut pane = div().size_full().flex().flex_col().gap(px(m::SPACING)).child(
+            CheckBox::new(olo_kit::tr!("Auto Approve {}’s boxes", handle), self.agent.auto_approve)
+                .height(m::CONTROL_HEIGHT)
+                .wrap()
+                .enabled(!self.busy)
+                .on_toggle(cx.msg_with(|on: &bool| AdvancedMsg::AutoApprove(*on))),
+        );
+        match self.agent.auto_approve_after_secs {
+            Some(secs) => {
+                let all = offered(&APPROVE_AFTER, secs);
+                let at = all.iter().position(|v| *v == secs).unwrap_or(0);
+                pane = pane.child(
+                    MenuField::new("advanced-approve-after", all.iter().map(|v| SharedString::from(seconds_said(*v))).collect(), at)
+                        .label(olo_kit::tr!("Answer after:"))
+                        .divider(div_x)
+                        .width(width)
+                        .enabled(can)
+                        .on_change(cx.msg_with(|i: &usize| AdvancedMsg::ApproveAfter(*i))),
+                );
+                let said = if secs == 0 {
+                    olo_kit::tr!("Each box {} shows that Auto Approve may answer is answered Yes at once.", handle).to_owned()
+                } else {
+                    olo_kit::tr!(
+                        "Each box {} shows that Auto Approve may answer counts down {} over it, then is answered Yes. Stop, or a key typed in its terminal, leaves that box to you.",
+                        handle,
+                        seconds_said(secs)
+                    )
+                    .to_owned()
+                };
+                pane = pane.child(StringView::new(said).wrap(true));
+            }
+            None => {
+                pane = pane
+                    .child(
+                        MenuField::new("advanced-approve-after", vec![SharedString::from(olo_kit::tr!("2.5 seconds"))], 0)
+                            .label(olo_kit::tr!("Answer after:"))
+                            .divider(div_x)
+                            .width(width)
+                            .enabled(false),
+                    )
+                    .child(StringView::new(olo_kit::tr!("Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.", self.host_label)).wrap(true));
+            }
+        }
+        // (What its harness asks, with Full Permissions and without: Claude Code's hook holding
+        // its answer for the countdown only where its daemon counts one down; an older one
+        // answers on sight, as the line above says.)
+        let asks = match (self.agent.cli, self.agent.full_permissions) {
+            (CliKind::Claude, false) if self.agent.auto_approve_after_secs.is_some() => {
+                Some(olo_kit::tr!("Claude Code asks through its own hook, which holds its answer for the countdown: only a box showing what its hook asked is answered.").to_owned())
+            }
+            (CliKind::Claude, true) => Some(olo_kit::tr!("With Full Permissions, Claude Code asks only about the commands it keeps for a person.").to_owned()),
+            (CliKind::Codex, true) => Some(olo_kit::tr!("With Full Permissions, Codex asks nothing: there is nothing to answer.").to_owned()),
+            _ => None,
+        };
+        if let Some(asks) = asks {
+            pane = pane.child(StringView::new(asks).size(style::SMALL_SIZE).dim(true).wrap(true));
+        }
+        if claude && let Some(kept) = self.agent.kept_prompt {
+            let at = KEPT.iter().position(|k| *k == kept).unwrap_or(0);
+            pane = pane.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(m::TIGHT))
+                    .w_full()
+                    .pt(px(m::SPACING))
+                    .child(StringView::new(olo_kit::tr!("When Claude Code keeps a command for a person after Auto Approve allowed it:")).wrap(true))
+                    .child(
+                        MenuField::new("advanced-kept", KEPT.iter().map(|k| SharedString::from(kept_said(*k))).collect(), at)
+                            // (Its question is drawn over it: to agents, it is its name.)
+                            .name(olo_kit::tr!("When Claude Code keeps a command for a person after Auto Approve allowed it:"))
+                            .width(width)
+                            .enabled(can)
+                            .on_change(cx.msg_with(|i: &usize| AdvancedMsg::Kept(*i))),
+                    )
+                    .child(StringView::new(olo_kit::tr!("Yes is a person’s to choose: an agent can’t set it.")).size(style::SMALL_SIZE).dim(true).wrap(true)),
+            );
+        }
+        pane.into_element()
     }
 
     fn next_start_pane(&mut self, width: f32, cx: &mut Cx<Self>) -> Element {
@@ -771,11 +1012,11 @@ impl View for AdvancedWindow {
                     }
                     (Asked::Give, Ok(data)) => {
                         if let ResponseData::Reminder { given: Some(receipt), .. } = *data {
-                            self.said = Some(crate::message_row::receipt_said(&receipt, self.agent.cli));
+                            self.said = Some(crate::message_row::receipt_said(&receipt, self.agent.cli, self.agent.state.is_live()));
                         }
                         self.read_reminders(cx);
                     }
-                    (asked @ (Asked::Probe | Asked::KeepGoing | Asked::Nudge | Asked::Model | Asked::Pool), Ok(data)) => {
+                    (asked @ (Asked::Probe | Asked::KeepGoing | Asked::Nudge | Asked::Model | Asked::Pool | Asked::Setting), Ok(data)) => {
                         if let ResponseData::Agent(view) = *data {
                             if matches!(asked, Asked::Nudge) {
                                 // (What was saved is what the field shows now, whatever came
@@ -868,23 +1109,65 @@ impl View for AdvancedWindow {
                 "remove" => self.message(AdvancedMsg::AskRemove, cx),
                 _ => {}
             },
-            AdvancedMsg::KeepGoing(on) => {
-                let request = Request::AgentSetAssist {
-                    tree_id: self.agent.tree_id.clone(),
-                    handle: self.agent.handle.clone(),
-                    auto_approve: None,
-                    keep_going: Some(on),
-                    full_permissions: None,
-                    allow_sudo: None,
-                    keep_going_message: None,
-                    account_mcp: None,
-                };
-                self.ask(Asked::KeepGoing, request, cx);
+            AdvancedMsg::KeepGoing(on) => self.assist(Asked::KeepGoing, None, Some(on), cx),
+            AdvancedMsg::AutoApprove(on) => self.assist(Asked::Setting, Some(on), None, cx),
+            AdvancedMsg::GoingAfter(i) => {
+                if let Some(now) = self.agent.keep_going_after_minutes
+                    && let Some(v) = offered(&GOING_MINUTES, now).get(i).copied().filter(|v| *v != now)
+                {
+                    self.set_advanced(Asked::Setting, Set { keep_going_after_minutes: Some(v), ..Set::default() }, cx);
+                }
+            }
+            AdvancedMsg::GoingRow(i) => {
+                if let Some(now) = self.agent.keep_going_in_a_row
+                    && let Some(v) = offered(&GOING_ROW, now).get(i).copied().filter(|v| *v != now)
+                {
+                    self.set_advanced(Asked::Setting, Set { keep_going_in_a_row: Some(v), ..Set::default() }, cx);
+                }
+            }
+            AdvancedMsg::ApproveAfter(i) => {
+                if let Some(now) = self.agent.auto_approve_after_secs
+                    && let Some(v) = offered(&APPROVE_AFTER, now).get(i).copied().filter(|v| *v != now)
+                {
+                    self.set_advanced(Asked::Setting, Set { auto_approve_after_secs: Some(v), ..Set::default() }, cx);
+                }
+            }
+            AdvancedMsg::Kept(i) => {
+                // (None on a daemon from before, whose agent has no such answer: nothing sent.)
+                let Some(now) = self.agent.kept_prompt else { return };
+                let Some(v) = KEPT.get(i).copied().filter(|v| *v != now) else { return };
+                if v != olo_armada_proto::KeptPrompt::Yes {
+                    self.set_advanced(Asked::Setting, Set { kept_prompt: Some(v), ..Set::default() }, cx);
+                    return;
+                }
+                // (Asked first, Cancel the default, as Use Token Pool is: one slip of a menu,
+                // and every command Claude Code keeps for a person ran for it, nobody asked.
+                // Meanwhile the menu shows what stands.)
+                let handle = self.agent.handle.clone();
+                let message = format!(
+                    "{}\n\n{}",
+                    olo_kit::tr!("Answer Yes for {} to the commands Claude Code keeps for a person?", handle),
+                    olo_kit::tr!(
+                        "Claude Code keeps some commands for a person to check even after Auto Approve allowed them, among them one that deletes from the root folder (/). With Yes, Auto Approve answers those Yes for {} after its countdown, and they run with nobody asked.",
+                        handle
+                    )
+                );
+                let view = cx.view_ref();
+                let _ = olo_kit::widgets::open_alert(cx, olo_kit::tr!("Olo Agent Armada"), "warning", &message, &[olo_kit::tr!("Answer Yes"), olo_kit::tr!("Cancel")], move |choice, wcx| {
+                    view.send(wcx, AdvancedMsg::KeptYes(*choice == Some(0)));
+                });
+                cx.invalidate();
+            }
+            AdvancedMsg::KeptYes(yes) => {
+                if yes && self.agent.kept_prompt.is_some_and(|now| now != olo_armada_proto::KeptPrompt::Yes) {
+                    self.set_advanced(Asked::Setting, Set { kept_prompt: Some(olo_armada_proto::KeptPrompt::Yes), ..Set::default() }, cx);
+                }
+                cx.invalidate();
             }
             AdvancedMsg::NudgeTyped | AdvancedMsg::EditorTyped => cx.invalidate(),
             AdvancedMsg::SaveNudge => {
                 let words = self.nudge.read(cx).text().trim().to_owned();
-                self.set_advanced(Asked::Nudge, Some(words), None, None, cx);
+                self.set_advanced(Asked::Nudge, Set { keep_going_message: Some(words), ..Set::default() }, cx);
             }
             AdvancedMsg::RevertNudge => {
                 let words = self.agent.keep_going_message.clone().unwrap_or_default();
@@ -900,7 +1183,7 @@ impl View for AdvancedWindow {
                     Some(model) => {
                         let model = model.unwrap_or_default().to_owned();
                         if Some(model.as_str()) != self.agent.model.as_deref().or(Some("")) {
-                            self.set_advanced(Asked::Model, None, Some(model), None, cx);
+                            self.set_advanced(Asked::Model, Set { model: Some(model), ..Set::default() }, cx);
                         }
                     }
                     None => {}
@@ -910,13 +1193,13 @@ impl View for AdvancedWindow {
             AdvancedMsg::SetOtherModel => {
                 let model = self.model_other.read(cx).text().trim().to_owned();
                 if !model.is_empty() && !self.busy {
-                    self.set_advanced(Asked::Model, None, Some(model), None, cx);
+                    self.set_advanced(Asked::Model, Set { model: Some(model), ..Set::default() }, cx);
                 }
             }
             AdvancedMsg::OtherTyped => cx.invalidate(),
             AdvancedMsg::Pool(on) => {
                 if !on {
-                    self.set_advanced(Asked::Pool, None, None, Some(false), cx);
+                    self.set_advanced(Asked::Pool, Set { allow_token_pool: Some(false), ..Set::default() }, cx);
                     return;
                 }
                 // (Asked first, Cancel the default: the host's accounts are a person's to lend.)
@@ -941,7 +1224,7 @@ impl View for AdvancedWindow {
             }
             AdvancedMsg::PoolChosen(on) => {
                 if on {
-                    self.set_advanced(Asked::Pool, None, None, Some(true), cx);
+                    self.set_advanced(Asked::Pool, Set { allow_token_pool: Some(true), ..Set::default() }, cx);
                 }
                 cx.invalidate();
             }
@@ -957,7 +1240,8 @@ impl View for AdvancedWindow {
         let pane_w = if side_by_side { inner - sections - GUTTER } else { inner };
         let pane = match self.section {
             Section::Reminders => self.reminders_pane(pane_w, cx),
-            Section::KeepGoing => self.keep_going_pane(cx),
+            Section::KeepGoing => self.keep_going_pane(pane_w, cx),
+            Section::AutoApprove => self.auto_approve_pane(pane_w, cx),
             Section::NextStart => self.next_start_pane(pane_w, cx),
         };
         let chosen = SECTIONS.iter().position(|s| *s == self.section).unwrap_or(0);

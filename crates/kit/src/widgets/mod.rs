@@ -39,7 +39,7 @@ pub use alert::{
     ALERT_ICON, ALERT_TEXT_X, ALERT_WIDTH, Alert, AlertFrame, Conversation, ConversationField, Timeout, Unsaved, WAYS_IN, alert_height, alert_title, alert_width, ask_to_save, button_row, open_alert,
     open_app_alert, open_app_alert_escaping, open_timed_alert, paragraph, paragraph_height, ways_in,
 };
-pub use banner::{Banner, Tone, banner_back, banner_height, countdown_box, verdict_mark};
+pub use banner::{Banner, Tone, banner_back, banner_height, countdown_box, countdown_box_about, verdict_mark};
 pub use buttons::{
     ArrowButton, Button, CheckBox, DEFAULT_RING, GLYPH_BUTTON, Glyph, GlyphButton, LinkButton, MENU_MARK_ROOM, PaneSwitch, RadioButton, SMALL_BUTTON_HEIGHT, TEXT_BUTTON_PAD, TextButton, button_face,
     button_width, check_box_look, glyph_inset, link_button_width, text_button_width,

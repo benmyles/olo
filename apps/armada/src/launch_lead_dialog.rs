@@ -169,7 +169,8 @@ impl LaunchLeadDialog {
         manifest.model = model;
         manifest.effort = effort;
         manifest.policy.full_permissions = self.full_permissions;
-        manifest.policy.auto_approve = if self.full_permissions { false } else { self.auto_approve };
+        // (Both kept as set: with Full Permissions, Claude Code still asks of what it keeps.)
+        manifest.policy.auto_approve = self.auto_approve;
         manifest.policy.keep_going = self.keep_going;
         manifest.policy.allow_sudo = self.allow_sudo;
 
@@ -335,10 +336,9 @@ impl View for LaunchLeadDialog {
                     .w_full()
                     .pt(px(2.0))
                     .child(
-                        CheckBox::new("Auto Approve", !self.full_permissions && self.auto_approve)
+                        CheckBox::new("Auto Approve", self.auto_approve)
                             .height(m::CONTROL_HEIGHT)
-                            .enabled(!self.full_permissions)
-                            .tip(if self.full_permissions { "Disabled while Full Permissions is enabled." } else { "Automatically approve safe-once prompts after a brief grace window." })
+                            .tip(auto_approve_tip(cli, self.full_permissions))
                             .on_toggle(cx.msg_with(|v: &bool| LaunchLeadMsg::ToggleAutoApprove(*v))),
                     )
                     .child(CheckBox::new("Keep It Going", self.keep_going).height(m::CONTROL_HEIGHT).on_toggle(cx.msg_with(|v: &bool| LaunchLeadMsg::ToggleKeepGoing(*v))))
@@ -356,5 +356,24 @@ impl View for LaunchLeadDialog {
             .child(Button::new(if self.busy { "Launching…" } else { "Launch Lead Agent" }).default(true).enabled(!self.busy).on_click(cx.msg(LaunchLeadMsg::Launch)));
 
         crate::dialog_csd_wrap("Launch Lead Agent", "launch-lead-border", col.child(buttons).into_element(), cx)
+    }
+}
+
+/// Auto Approve's tip, as its boxes (the head's, Launch Lead's) give it: what `cli` asks,
+/// with Full Permissions and without. (Both are kept as set: with Full Permissions too a
+/// harness may ask, Claude Code of the commands it keeps for a person. Whether Claude Code
+/// asks its hook of those with Full Permissions is unseen until decision F1's live run:
+/// the words are true either way, and become the promise once it has passed.)
+pub fn auto_approve_tip(cli: CliKind, full_permissions: bool) -> String {
+    match (cli, full_permissions) {
+        (CliKind::Claude, false) => {
+            olo_kit::tr!("Answers each box Claude Code shows that Auto Approve may answer, after a countdown, through Claude Code’s own hook. Advanced… sets the countdown.").to_owned()
+        }
+        (CliKind::Claude, true) => olo_kit::tr!(
+            "With Full Permissions, Claude Code asks only about the commands it keeps for a person. Auto Approve answers such a box only where Claude Code’s own hook reported it; Advanced… says how."
+        )
+        .to_owned(),
+        (CliKind::Codex, true) => olo_kit::tr!("With Full Permissions, Codex asks nothing: there is nothing to answer.").to_owned(),
+        _ => olo_kit::tr!("Answers each box its harness shows that Auto Approve may answer, after a countdown. Advanced… sets the countdown.").to_owned(),
     }
 }

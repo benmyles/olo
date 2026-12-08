@@ -196,6 +196,9 @@ SSH 키 1개
 2. When the key’s light starts blinking, touch {}. A touch before it blinks does nothing.
 2. 키의 표시등이 깜박이기 시작하면 {} 부분을 터치하세요. 깜박이기 전에 터치하면 반응하지 않습니다.
 
+2.5 seconds
+2.5초
+
 24 hours
 24시간
 
@@ -1216,6 +1219,21 @@ Answer
 Answer 1Password’s op command
 1Password의 op 명령에 응답
 
+Answer No: it isn’t run; the agent is told why and goes on
+아니요로 답하기: 실행되지 않으며, 에이전트에게 이유를 알리고 계속 진행합니다
+
+Answer Yes
+예로 답하기
+
+Answer Yes for {} to the commands Claude Code keeps for a person?
+{}에 대해 Claude Code가 사람에게 맡기는 명령에 예로 답할까요?
+
+Answer Yes: it runs, with nobody asked
+예로 답하기: 아무에게도 묻지 않고 실행됩니다
+
+Answer after:
+응답까지:
+
 Answer questions about the forecast
 예보에 관한 질문에 답하기
 
@@ -1230,6 +1248,12 @@ Answering now
 
 Answering now · {}
 지금 응답 중 · {}
+
+Answers each box Claude Code shows that Auto Approve may answer, after a countdown, through Claude Code’s own hook. Advanced… sets the countdown.
+자동 승인이 답할 수 있는 Claude Code의 각 상자에 카운트다운 후 Claude Code 자체 훅을 통해 답합니다. 카운트다운은 고급…에서 정합니다.
+
+Answers each box its harness shows that Auto Approve may answer, after a countdown. Advanced… sets the countdown.
+자동 승인이 답할 수 있는 해당 프로그램의 각 상자에 카운트다운 후 답합니다. 카운트다운은 고급…에서 정합니다.
 
 Anthropic’s coding agent.
 Anthropic의 코딩 에이전트입니다.
@@ -1531,6 +1555,9 @@ At full speed
 At least
 최소
 
+At once
+즉시
+
 At the Bottom
 아래쪽에
 
@@ -1591,11 +1618,17 @@ Auto
 Auto Approve
 자동 승인
 
+Auto Approve answers No in {} s
+자동 승인이 {}초 후 아니요라고 답합니다
+
 Auto Approve answers Yes in {} s
 자동 승인이 {}초 후 예라고 답합니다
 
 Auto Approve in “{}”
 “{}”에서 자동 승인
+
+Auto Approve {}’s boxes
+{}의 상자 자동 승인
 
 Auto Approve: Yes in {} s
 자동 승인: {}초 후 허용
@@ -2496,6 +2529,12 @@ Claude Code와 Codex에 작업 내용을 탭 제목으로 표시하는 도구를
 
 Claude Code and Codex started in a tab of a group whose tabs are in more than one repository are told the group’s name and those repositories and worktrees, theirs marked. Codex asks you once to trust Terminal’s hook (/hooks).
 여러 저장소의 탭이 섞인 그룹에서 Claude Code나 Codex를 시작하면 그룹 이름, 저장소와 작업 트리를 알려 주고 현재 위치를 표시합니다. Codex는 Terminal 훅(/hooks)의 신뢰 여부를 한 번 묻습니다.
+
+Claude Code asks through its own hook, which holds its answer for the countdown: only a box showing what its hook asked is answered.
+Claude Code는 자체 훅을 통해 묻고, 훅은 카운트다운 동안 답을 보류합니다. 훅이 물은 내용을 보여 주는 상자에만 답합니다.
+
+Claude Code keeps some commands for a person to check even after Auto Approve allowed them, among them one that deletes from the root folder (/). With Yes, Auto Approve answers those Yes for {} after its countdown, and they run with nobody asked.
+Claude Code는 자동 승인이 허용한 뒤에도 일부 명령을 사람이 확인하도록 맡깁니다. 루트 폴더(/)에서 삭제하는 명령도 그중 하나입니다. 예로 하면 자동 승인이 카운트다운 후 {} 대신 예라고 답하고, 아무에게도 묻지 않고 실행됩니다.
 
 Claude Code’s, Codex’s and Antigravity’s sessions, to resume them there.
 호스트에서 이어서 작업할 수 있도록 Claude Code, Codex, Antigravity 세션을 복사합니다.
@@ -4086,6 +4125,12 @@ Each account
 
 Each agent screen keeps what was done on it and the frames it drew, to replay or export as a video. The oldest goes first.
 에이전트 화면은 작업 기록과 표시한 프레임을 저장해 다시 재생하거나 동영상으로 내보낼 수 있습니다. 오래된 기록부터 지웁니다.
+
+Each box {} shows that Auto Approve may answer counts down {} over it, then is answered Yes. Stop, or a key typed in its terminal, leaves that box to you.
+자동 승인이 답할 수 있는 {}의 각 상자는 {} 동안 카운트다운한 뒤 예로 답합니다. 중지하거나 터미널에서 키를 누르면 그 상자는 직접 처리하게 됩니다.
+
+Each box {} shows that Auto Approve may answer is answered Yes at once.
+자동 승인이 답할 수 있는 {}의 각 상자에 즉시 예로 답합니다.
 
 Each cluster's cores change speed together; the governor decides how
 클러스터 안의 코어는 함께 속도를 바꿉니다. 조절기가 그 방식을 결정합니다
@@ -6247,6 +6292,12 @@ Keep It Going says:
 Keep It Going, in a tab’s menu, types this to the coding agent in the tab when it has stopped: after two quiet minutes, at most once an hour. Left empty, it says “Please continue”.
 탭 메뉴의 ‘계속 진행’은 코딩 에이전트가 2분 동안 조용하면 다음 문구를 입력합니다. 시간당 한 번만 보내며 비워 두면 “Please continue”를 입력합니다.
 
+Keep It Going: said once, waiting for {} to work
+계속 진행: 한 번 보냄, {}이(가) 작업하기를 기다리는 중
+
+Keep It Going: said {} in a row, waiting for {} to work
+계속 진행: 연속 {} 보냄, {}이(가) 작업하기를 기다리는 중
+
 Keep It Going: said {} times in a row, waiting for the agent to work
 계속 진행: 연속으로 {}회 말했고, 에이전트가 작업하기를 기다리는 중
 
@@ -6540,6 +6591,9 @@ Leave Out What Can Be Downloaded or Built Again
 
 Leave Rescue
 복구 모드 나가기
+
+Leave it to Claude: nothing is answered; it waits for a person
+Claude에게 맡기기: 아무것도 답하지 않으며, 사람을 기다립니다
 
 Leave the DNS servers empty to use the network's. DNS servers set for every link (the DNS tab) take the place of these.
 네트워크의 DNS를 쓰려면 DNS 서버를 비워 두세요. DNS 탭에서 모든 연결에 서버를 지정하면 그 설정을 우선합니다.
@@ -8017,6 +8071,9 @@ No host with a session
 No host “{}”
 ‘{}’ 호스트가 없습니다
 
+No in {} s
+{}초 후 아니요
+
 No key yet.
 아직 키가 없습니다.
 
@@ -8616,6 +8673,12 @@ Olo
 
 Olo Agent Armada
 Olo Agent Armada
+
+Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
+{}의 Olo Agent Armada는 상자를 본 지 2.5초 후 카운트다운 없이 답합니다. 선택하려면 업데이트하세요.
+
+Olo Agent Armada on {} waits 20 seconds and has no limit: update it to choose these.
+{}의 Olo Agent Armada는 20초 기다리며 제한이 없습니다. 선택하려면 업데이트하세요.
 
 Olo Desktop
 Olo Desktop
@@ -14839,6 +14902,9 @@ Wheel
 When
 일시
 
+When Claude Code keeps a command for a person after Auto Approve allowed it:
+자동 승인이 허용한 뒤에도 Claude Code가 명령을 사람에게 맡길 때:
+
 When Idle
 유휴 시
 
@@ -14874,6 +14940,9 @@ When will the rain stop?
 
 When {} stops with work left, it is sent this after 20 seconds.
 {}이(가) 할 일이 남은 채 멈추면 20초 후에 이것이 전송됩니다.
+
+When {} stops with work left, it is sent this after {}, at most {} in a row.
+{}이(가) 할 일이 남은 채 멈추면 {} 후 이것을 보냅니다(연속 최대 {}).
 
 When:
 시각:
@@ -15043,6 +15112,15 @@ AirPods 사용 시:
 With Another Window
 다른 창과 함께
 
+With Full Permissions, Claude Code asks only about the commands it keeps for a person.
+전체 권한에서는 Claude Code가 사람에게 맡기는 명령에 대해서만 묻습니다.
+
+With Full Permissions, Claude Code asks only about the commands it keeps for a person. Auto Approve answers such a box only where Claude Code’s own hook reported it; Advanced… says how.
+전체 권한에서는 Claude Code가 사람에게 맡기는 명령에 대해서만 묻습니다. 자동 승인은 Claude Code의 자체 훅이 알린 경우에만 그런 상자에 답합니다. 답하는 방식은 고급…에서 정합니다.
+
+With Full Permissions, Codex asks nothing: there is nothing to answer.
+전체 권한에서는 Codex가 아무것도 묻지 않습니다. 답할 것이 없습니다.
+
 With this on, a busy program gives way to a waiting one after 0.7 ms instead of {} (base slice). {} is scheduling now and decides that itself.
 켜면 바쁜 프로그램이 {} 대신 0.7ms 후에 대기 중인 프로그램에 양보합니다(base slice). 지금은 {}이(가) 스케줄링하며 이를 직접 결정합니다.
 
@@ -15150,6 +15228,9 @@ Yes
 
 Yes in {} s
 {}초 후 예
+
+Yes is a person’s to choose: an agent can’t set it.
+예는 사람이 선택합니다. 에이전트는 설정할 수 없습니다.
 
 Yesterday
 어제
@@ -17022,6 +17103,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 
 {} isn't there (a disk not plugged in?)
 {} 위치를 찾을 수 없습니다. 디스크가 연결되어 있는지 확인하세요
+
+{} isn’t at its prompt yet: this is given to it there.
+{}이(가) 아직 프롬프트에 있지 않습니다. 그곳에서 전달됩니다.
 
 {} isn’t running: start it to paste files into it.
 {}이(가) 실행 중이 아닙니다. 파일을 붙여넣으려면 시작하세요.

@@ -433,6 +433,11 @@ pub enum Request {
     /// harness's default) and the Token Pool. Never restarts a running agent: its view
     /// says `restart_pending` until it starts again. A person's; an agent's on an agent it
     /// may act on, never itself, and never turning the Token Pool on.
+    ///
+    /// Keep It Going's wait and its most in a row, Auto Approve's countdown and its answer
+    /// to a box the harness keeps (`AgentPolicy`) are set here too, each within its bounds,
+    /// refused in words outside them. `kept_prompt: Yes` is a person's alone: an agent may
+    /// set No or Leave. A daemon from before ignores these four: its view says none of them.
     AgentSetAdvanced {
         tree_id: String,
         handle: String,
@@ -442,6 +447,27 @@ pub enum Request {
         model: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         allow_token_pool: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keep_going_after_minutes: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keep_going_in_a_row: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        auto_approve_after_secs: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kept_prompt: Option<crate::KeptPrompt>,
+    },
+    /// Stop in Auto Approve's countdown over `approval_id` (or, where it counts over a hook's
+    /// request that no box is read as, over `request`: `AutoAnswer`'s): that box is the
+    /// person's, and Auto Approve doesn't answer it; the next box counts down again. A
+    /// person's alone: an agent, a lead too, is refused it, as it is an approval's answer
+    /// for itself.
+    AgentAutoAnswerHold {
+        tree_id: String,
+        handle: String,
+        #[serde(default)]
+        approval_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        request: Option<u64>,
     },
     /// A reminder for an agent: words kept and given to it again, under the daemon's line
     /// of who set them, each time it compacts its context. `give_now`: given at once too,

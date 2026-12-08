@@ -278,7 +278,12 @@ pub fn bevel(g: &mut Painter, b: Bounds<Pixels>, tl: Hsla, br: Hsla) {
 /// the same window: health's green, a warning's amber, a provider's or
 /// a series' own.
 pub fn neutral_bar(palette: &Palette) -> Hsla {
-    if palette.mode == olo_theme::ThemeMode::Dark { c([0x8c, 0x9d, 0xb3, 0xff]) } else { c([0x5e, 0x6e, 0x84, 0xff]) }
+    c(neutral_bar_rgba(palette))
+}
+
+/// [`neutral_bar`]'s colour as its bytes: for what is drawn on it ([`ink_on`]).
+pub fn neutral_bar_rgba(palette: &Palette) -> Rgba {
+    if palette.mode == olo_theme::ThemeMode::Dark { [0x8c, 0x9d, 0xb3, 0xff] } else { [0x5e, 0x6e, 0x84, 0xff] }
 }
 
 /// The BeOS sunken well of text fields, lists and scroll views: a dark

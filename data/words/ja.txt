@@ -196,6 +196,9 @@ SSH鍵 1個
 2. When the key’s light starts blinking, touch {}. A touch before it blinks does nothing.
 2. キーのランプが点滅したら、{}に触れてください。点滅する前のタッチは無効です。
 
+2.5 seconds
+2.5秒
+
 24 hours
 24時間
 
@@ -1216,6 +1219,21 @@ Answer
 Answer 1Password’s op command
 1Passwordのopコマンドに応答する
 
+Answer No: it isn’t run; the agent is told why and goes on
+「いいえ」と答える：実行されず、エージェントに理由が伝えられて作業を続けます
+
+Answer Yes
+「はい」と答える
+
+Answer Yes for {} to the commands Claude Code keeps for a person?
+{}について、Claude Code が人の確認用に保留するコマンドに「はい」と答えますか？
+
+Answer Yes: it runs, with nobody asked
+「はい」と答える：誰にも確認せずに実行されます
+
+Answer after:
+応答までの時間:
+
 Answer questions about the forecast
 天気予報についての質問に答える
 
@@ -1230,6 +1248,12 @@ Answering now
 
 Answering now · {}
 応答中 · {}
+
+Answers each box Claude Code shows that Auto Approve may answer, after a countdown, through Claude Code’s own hook. Advanced… sets the countdown.
+自動承認が答えてよい Claude Code のボックスに、カウントダウンの後、Claude Code 自身のフックを通じて答えます。カウントダウンは「詳細設定…」で設定します。
+
+Answers each box its harness shows that Auto Approve may answer, after a countdown. Advanced… sets the countdown.
+自動承認が答えてよい、そのプログラムのボックスに、カウントダウンの後で答えます。カウントダウンは「詳細設定…」で設定します。
 
 Anthropic’s coding agent.
 Anthropicのコーディングエージェント。
@@ -1531,6 +1555,9 @@ At full speed
 At least
 最小
 
+At once
+すぐに
+
 At the Bottom
 下部
 
@@ -1591,11 +1618,17 @@ Auto
 Auto Approve
 自動承認
 
+Auto Approve answers No in {} s
+自動承認が{}秒後に「いいえ」と答えます
+
 Auto Approve answers Yes in {} s
 自動承認が{}秒後に「はい」と答えます
 
 Auto Approve in “{}”
 「{}」で自動承認
+
+Auto Approve {}’s boxes
+{}のボックスを自動承認
 
 Auto Approve: Yes in {} s
 自動承認：{}秒後に「はい」
@@ -2496,6 +2529,12 @@ Claude CodeとCodexに、作業内容をタブ名に付け、作業が変わっ�
 
 Claude Code and Codex started in a tab of a group whose tabs are in more than one repository are told the group’s name and those repositories and worktrees, theirs marked. Codex asks you once to trust Terminal’s hook (/hooks).
 タブグループが複数のリポジトリにまたがる場合、Claude CodeとCodexにグループ名とリポジトリ・ワークツリーの一覧を渡し、自分の作業場所を示します。Codexは初回のみTerminalのフックを信頼するか確認します（/hooks）。
+
+Claude Code asks through its own hook, which holds its answer for the countdown: only a box showing what its hook asked is answered.
+Claude Code は自身のフックを通じて確認し、フックはカウントダウンの間その答えを保留します。答えるのは、フックが尋ねた内容を示すボックスだけです。
+
+Claude Code keeps some commands for a person to check even after Auto Approve allowed them, among them one that deletes from the root folder (/). With Yes, Auto Approve answers those Yes for {} after its countdown, and they run with nobody asked.
+Claude Code は、自動承認が許可した後でも、一部のコマンドを人の確認用に保留します。ルートフォルダ（/）から削除するコマンドもその一つです。「はい」にすると、自動承認はカウントダウンの後に{}について「はい」と答え、誰にも確認せずに実行されます。
 
 Claude Code’s, Codex’s and Antigravity’s sessions, to resume them there.
 リモートで再開するためのClaude Code、Codex、Antigravityのセッション。
@@ -4086,6 +4125,12 @@ Each account
 
 Each agent screen keeps what was done on it and the frames it drew, to replay or export as a video. The oldest goes first.
 エージェント画面ごとに操作と表示内容を記録します。後で再生したり、動画として書き出したりできます。古い記録から順に削除します。
+
+Each box {} shows that Auto Approve may answer counts down {} over it, then is answered Yes. Stop, or a key typed in its terminal, leaves that box to you.
+自動承認が答えてよい{}のボックスは、{}カウントダウンした後に「はい」と答えられます。停止するか、その端末でキーを押すと、そのボックスはあなたに任されます。
+
+Each box {} shows that Auto Approve may answer is answered Yes at once.
+自動承認が答えてよい{}のボックスには、すぐに「はい」と答えます。
 
 Each cluster's cores change speed together; the governor decides how
 同じクラスタのコアは一緒に速度が変わります。変更の仕方は周波数ガバナーが決めます
@@ -6247,6 +6292,12 @@ Keep It Going says:
 Keep It Going, in a tab’s menu, types this to the coding agent in the tab when it has stopped: after two quiet minutes, at most once an hour. Left empty, it says “Please continue”.
 タブのメニューで「作業を続けさせる」を選ぶと、エージェントが2分間停止したときにこの指示を送ります。送信は1時間に1回までです。空欄なら「Please continue」を送ります。
 
+Keep It Going: said once, waiting for {} to work
+作業を続けさせる：1回送信、{}が作業するのを待っています
+
+Keep It Going: said {} in a row, waiting for {} to work
+作業を続けさせる：連続{}送信、{}が作業するのを待っています
+
 Keep It Going: said {} times in a row, waiting for the agent to work
 作業を続けさせる: 連続で {} 回伝え、エージェントが作業するのを待っています
 
@@ -6540,6 +6591,9 @@ Leave Out What Can Be Downloaded or Built Again
 
 Leave Rescue
 復旧モードを終了
+
+Leave it to Claude: nothing is answered; it waits for a person
+Claude に任せる：何も答えず、人を待ちます
 
 Leave the DNS servers empty to use the network's. DNS servers set for every link (the DNS tab) take the place of these.
 ネットワークのDNSサーバーを使うには空欄にします。「DNS」タブで全接続共通のサーバーを指定している場合はそちらを優先します。
@@ -8017,6 +8071,9 @@ No host with a session
 No host “{}”
 ホスト「{}」はありません
 
+No in {} s
+{}秒後に「いいえ」
+
 No key yet.
 鍵はまだありません。
 
@@ -8616,6 +8673,12 @@ Olo
 
 Olo Agent Armada
 Olo Agent Armada
+
+Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
+{}の Olo Agent Armada は、ボックスを見つけてから2.5秒後にカウントダウンなしで答えます。選べるようにするには更新してください。
+
+Olo Agent Armada on {} waits 20 seconds and has no limit: update it to choose these.
+{}の Olo Agent Armada は20秒待ち、上限はありません。選べるようにするには更新してください。
 
 Olo Desktop
 Olo Desktop
@@ -14839,6 +14902,9 @@ Wheel
 When
 日時
 
+When Claude Code keeps a command for a person after Auto Approve allowed it:
+自動承認が許可した後も、Claude Code がコマンドを人の確認用に保留したとき:
+
 When Idle
 アイドル時
 
@@ -14874,6 +14940,9 @@ When will the rain stop?
 
 When {} stops with work left, it is sent this after 20 seconds.
 {}が作業を残したまま止まると、20秒後にこれが送られます。
+
+When {} stops with work left, it is sent this after {}, at most {} in a row.
+{}が作業を残したまま止まると、{}後にこれが送られます（連続で最大{}）。
 
 When:
 日時:
@@ -15043,6 +15112,15 @@ AirPods使用時:
 With Another Window
 ほかのウィンドウと並べる
 
+With Full Permissions, Claude Code asks only about the commands it keeps for a person.
+フル権限では、Claude Code は人の確認用に保留するコマンドについてだけ尋ねます。
+
+With Full Permissions, Claude Code asks only about the commands it keeps for a person. Auto Approve answers such a box only where Claude Code’s own hook reported it; Advanced… says how.
+フル権限では、Claude Code は人の確認用に保留するコマンドについてだけ尋ねます。自動承認がそのボックスに答えるのは、Claude Code 自身のフックが報告した場合だけです。答え方は「詳細設定…」で決まります。
+
+With Full Permissions, Codex asks nothing: there is nothing to answer.
+フル権限では、Codex は何も尋ねません。答えるものはありません。
+
 With this on, a busy program gives way to a waiting one after 0.7 ms instead of {} (base slice). {} is scheduling now and decides that itself.
 オンにすると、ビジーなプログラムは{}ではなく0.7 msで待機中のプログラムに譲ります（base slice）。現在は{}がスケジューリングしており、それ自身が決めています。
 
@@ -15150,6 +15228,9 @@ Yes
 
 Yes in {} s
 {}秒後に「はい」
+
+Yes is a person’s to choose: an agent can’t set it.
+「はい」を選べるのは人だけです。エージェントは設定できません。
 
 Yesterday
 昨日
@@ -17022,6 +17103,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} isn't there (a disk not plugged in?)
 {}が見つかりません（ディスクが外れていませんか？）
+
+{} isn’t at its prompt yet: this is given to it there.
+{}はまだプロンプトにいません。そこでこれが渡されます。
 
 {} isn’t running: start it to paste files into it.
 {} は実行されていません。ファイルを貼り付けるには起動してください。

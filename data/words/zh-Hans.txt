@@ -196,6 +196,9 @@ other: 另有 {n} 项
 2. When the key’s light starts blinking, touch {}. A touch before it blinks does nothing.
 2. 密钥指示灯开始闪烁后，触摸{}。提前触摸不会生效。
 
+2.5 seconds
+2.5 秒
+
 24 hours
 24 小时
 
@@ -1216,6 +1219,21 @@ Answer
 Answer 1Password’s op command
 响应 1Password 的 op 命令
 
+Answer No: it isn’t run; the agent is told why and goes on
+回答“否”：不运行；会告诉代理原因，它会继续工作
+
+Answer Yes
+回答“是”
+
+Answer Yes for {} to the commands Claude Code keeps for a person?
+要替 {} 对 Claude Code 留给人处理的命令回答“是”吗？
+
+Answer Yes: it runs, with nobody asked
+回答“是”：运行，不询问任何人
+
+Answer after:
+回答前等待：
+
 Answer questions about the forecast
 回答关于天气预报的问题
 
@@ -1230,6 +1248,12 @@ Answering now
 
 Answering now · {}
 正在响应 · {}
+
+Answers each box Claude Code shows that Auto Approve may answer, after a countdown, through Claude Code’s own hook. Advanced… sets the countdown.
+对 Claude Code 显示的、自动批准可以回答的每个框，在倒计时后通过 Claude Code 自己的钩子回答。倒计时在“高级…”中设置。
+
+Answers each box its harness shows that Auto Approve may answer, after a countdown. Advanced… sets the countdown.
+对其程序显示的、自动批准可以回答的每个框，在倒计时后回答。倒计时在“高级…”中设置。
 
 Anthropic’s coding agent.
 Anthropic 的编程智能体。
@@ -1531,6 +1555,9 @@ At full speed
 At least
 至少
 
+At once
+立即
+
 At the Bottom
 底部
 
@@ -1591,11 +1618,17 @@ Auto
 Auto Approve
 自动批准
 
+Auto Approve answers No in {} s
+自动批准将在 {} 秒后回答“否”
+
 Auto Approve answers Yes in {} s
 自动批准将在 {} 秒后回答“是”
 
 Auto Approve in “{}”
 在“{}”中自动批准
+
+Auto Approve {}’s boxes
+自动批准 {} 的框
 
 Auto Approve: Yes in {} s
 自动批准：{} 秒后同意
@@ -2496,6 +2529,12 @@ Claude Code and Codex get a tool to title their tab with what they’re working 
 
 Claude Code and Codex started in a tab of a group whose tabs are in more than one repository are told the group’s name and those repositories and worktrees, theirs marked. Codex asks you once to trust Terminal’s hook (/hooks).
 如果标签页组涉及多个仓库，组内启动的 Claude Code 和 Codex 会收到组名、各仓库和工作树的信息，以及当前位置标记。Codex 会询问一次是否信任 Terminal 的钩子（/hooks）。
+
+Claude Code asks through its own hook, which holds its answer for the countdown: only a box showing what its hook asked is answered.
+Claude Code 通过自己的钩子询问，钩子会在倒计时期间保留它的回答：只有显示其钩子所问内容的框才会被回答。
+
+Claude Code keeps some commands for a person to check even after Auto Approve allowed them, among them one that deletes from the root folder (/). With Yes, Auto Approve answers those Yes for {} after its countdown, and they run with nobody asked.
+即使自动批准已允许，Claude Code 仍会把一些命令留给人检查，其中包括从根文件夹（/）删除的命令。选择“是”后，自动批准会在倒计时结束后替 {} 回答“是”，这些命令会在不询问任何人的情况下运行。
 
 Claude Code’s, Codex’s and Antigravity’s sessions, to resume them there.
 复制 Claude Code、Codex 和 Antigravity 的会话，以便在远程继续。
@@ -4086,6 +4125,12 @@ Each account
 
 Each agent screen keeps what was done on it and the frames it drew, to replay or export as a video. The oldest goes first.
 每个智能体屏幕都会保存操作记录和绘制的画面，以便回放或导出为视频。最早的记录会最先清除。
+
+Each box {} shows that Auto Approve may answer counts down {} over it, then is answered Yes. Stop, or a key typed in its terminal, leaves that box to you.
+{} 显示的、自动批准可以回答的每个框会倒计时 {}，然后回答“是”。点“停止”或在其终端中按任意键，该框就交给你。
+
+Each box {} shows that Auto Approve may answer is answered Yes at once.
+{} 显示的、自动批准可以回答的每个框都会立即回答“是”。
 
 Each cluster's cores change speed together; the governor decides how
 同一簇的核心一起变频，调频策略决定如何调节
@@ -6247,6 +6292,12 @@ Keep It Going says:
 Keep It Going, in a tab’s menu, types this to the coding agent in the tab when it has stopped: after two quiet minutes, at most once an hour. Left empty, it says “Please continue”.
 在标签页菜单中启用“继续工作”后，如果编程智能体停下来两分钟，便会向它输入以下文字，每小时最多一次。留空时发送“Please continue”。
 
+Keep It Going: said once, waiting for {} to work
+继续工作：已发送一次，正在等待 {} 开始工作
+
+Keep It Going: said {} in a row, waiting for {} to work
+继续工作：已连续发送 {}，正在等待 {} 开始工作
+
 Keep It Going: said {} times in a row, waiting for the agent to work
 继续工作：已连续说了 {} 次，正在等待智能体开始工作
 
@@ -6540,6 +6591,9 @@ Leave Out What Can Be Downloaded or Built Again
 
 Leave Rescue
 退出救援模式
+
+Leave it to Claude: nothing is answered; it waits for a person
+交给 Claude：不回答任何内容；等待有人处理
 
 Leave the DNS servers empty to use the network's. DNS servers set for every link (the DNS tab) take the place of these.
 留空即可使用网络提供的 DNS 服务器。如果在“DNS”标签页为所有连接指定了服务器，则优先使用那些服务器。
@@ -8017,6 +8071,9 @@ No host with a session
 No host “{}”
 没有主机“{}”
 
+No in {} s
+{} 秒后拒绝
+
 No key yet.
 尚无密钥。
 
@@ -8616,6 +8673,12 @@ Olo
 
 Olo Agent Armada
 Olo Agent Armada
+
+Olo Agent Armada on {} answers 2.5 seconds after it sees a box, with no countdown: update it to choose one.
+{} 上的 Olo Agent Armada 会在看到框 2.5 秒后回答，没有倒计时：更新它即可选择倒计时。
+
+Olo Agent Armada on {} waits 20 seconds and has no limit: update it to choose these.
+{} 上的 Olo Agent Armada 等待 20 秒且没有限制：更新它即可选择这些。
 
 Olo Desktop
 Olo Desktop
@@ -14839,6 +14902,9 @@ Wheel
 When
 时间
 
+When Claude Code keeps a command for a person after Auto Approve allowed it:
+在自动批准允许后，Claude Code 仍将命令留给人处理时：
+
 When Idle
 空闲时
 
@@ -14874,6 +14940,9 @@ When will the rain stop?
 
 When {} stops with work left, it is sent this after 20 seconds.
 当 {} 在工作未完成时停下，20 秒后会向它发送这段话。
+
+When {} stops with work left, it is sent this after {}, at most {} in a row.
+当 {} 在工作未完成时停下，会在 {} 后发送此内容，连续最多 {}。
 
 When:
 时间：
@@ -15043,6 +15112,15 @@ With AirPods:
 With Another Window
 与其他窗口并排
 
+With Full Permissions, Claude Code asks only about the commands it keeps for a person.
+使用完全权限时，Claude Code 只会询问它留给人处理的命令。
+
+With Full Permissions, Claude Code asks only about the commands it keeps for a person. Auto Approve answers such a box only where Claude Code’s own hook reported it; Advanced… says how.
+使用完全权限时，Claude Code 只会询问它留给人处理的命令。只有 Claude Code 自己的钩子报告过的此类框，自动批准才会回答；如何回答见“高级…”。
+
+With Full Permissions, Codex asks nothing: there is nothing to answer.
+使用完全权限时，Codex 不会询问任何内容：没有需要回答的。
+
 With this on, a busy program gives way to a waiting one after 0.7 ms instead of {} (base slice). {} is scheduling now and decides that itself.
 开启后，繁忙的程序会在 0.7 毫秒（而非 {}）后让位给等待中的程序（base slice）。目前由 {} 调度，并由它自行决定。
 
@@ -15150,6 +15228,9 @@ Yes
 
 Yes in {} s
 {} 秒后同意
+
+Yes is a person’s to choose: an agent can’t set it.
+“是”只能由人选择：代理无法设置。
 
 Yesterday
 昨天
@@ -17022,6 +17103,9 @@ other: {n} 个已在那里。
 
 {} isn't there (a disk not plugged in?)
 找不到 {}（磁盘是否未连接？）
+
+{} isn’t at its prompt yet: this is given to it there.
+{} 尚未到达其提示符：将在那里交给它。
 
 {} isn’t running: start it to paste files into it.
 {} 未在运行：启动它后才能粘贴文件。

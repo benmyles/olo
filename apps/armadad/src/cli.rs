@@ -55,6 +55,8 @@ AGENTS:
                [--account-mcp on|off]            The account's MCP connectors (Slack, Calendar, its servers), from
                                                  its next start: off by default; on is a person's alone
   oa assist TREE HANDLE [--message TEXT] [--model ID|default] [--token-pool on|off]
+             [--keep-going-after MINUTES] [--keep-going-row N]
+             [--auto-approve-after SECONDS] [--kept-prompt no|yes|leave]
                                                  Keep It Going's words (empty: the default) and, at its next
                                                  start, its model and the Token Pool: never restarts it
                                                  (the Token Pool turned on by a person alone)
@@ -274,6 +276,16 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
             }
             if let Some(data) = reply.data {
                 print_human(&data, clean.iter().any(|a| a == "--toml"), clean.iter().any(|a| a == "--full"));
+                // (What a fork answers to what Claude Code keeps for a person: a fork an
+                // agent makes starts with No, a person's keeps its source's. Where the daemon
+                // answers a fork in words, its words say it.)
+                if clean.first().map(String::as_str) == Some("fork")
+                    && let ResponseData::Agent(fork) = &data
+                    && fork.cli == CliKind::Claude
+                    && let Some(kept) = fork.kept_prompt
+                {
+                    println!("  {}", kept.fork_said());
+                }
             }
             0
         }
@@ -292,19 +304,26 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
 /// the agent's own socket (`sock`), and what the daemon answers printed for the harness.
 /// It can never hang or fail a tool call: whatever goes wrong (no daemon, one handing
 /// over, a refusal, input it can't read) and however long anything takes, it ends within
-/// [`HOOK_DEADLINE`], says nothing and exits 0, and the harness does what it would have
-/// without hooks. What it sends is the report's fields the daemon reads, a tool's input
-/// left out where it weighs more than [`INPUT_MAX`].
+/// [`HOOK_DEADLINE`] (a permission's, which Auto Approve's countdown holds, within
+/// [`HOOK_HELD_DEADLINE`]), says nothing and exits 0, and the harness does what it would
+/// have without hooks. What it sends is the report's fields the daemon reads, a tool's
+/// input left out where it weighs more than [`INPUT_MAX`].
 ///
 /// [`HOOK_DEADLINE`]: olo_armada_core::engine::hooks::HOOK_DEADLINE
+/// [`HOOK_HELD_DEADLINE`]: olo_armada_core::engine::hooks::HOOK_HELD_DEADLINE
 /// [`INPUT_MAX`]: olo_armada_core::engine::hooks::INPUT_MAX
 pub fn run_hook(harness: &str, sock: &std::path::Path) -> i32 {
-    use olo_armada_core::engine::hooks::{HOOK_DEADLINE, INPUT_MAX, PROMPT_MAX, REPORT_FIELDS, REPORT_MAX};
+    use olo_armada_core::engine::hooks::{HOOK_DEADLINE, HOOK_HELD_DEADLINE, INPUT_MAX, PROMPT_MAX, REPORT_FIELDS, REPORT_MAX};
     use std::io::Read;
-    let deadline = Instant::now() + HOOK_DEADLINE;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let start = Instant::now();
     let Some(harness) = CliKind::parse(harness) else { return 0 };
     let sock = sock.to_owned();
     let (tx, rx) = std::sync::mpsc::channel::<String>();
+    // (A permission's answer is held for Auto Approve's countdown: waited for so long. Any
+    // other report, as briefly as ever.)
+    let held = std::sync::Arc::new(AtomicBool::new(false));
+    let is_held = held.clone();
     // (All of it on a thread of its own, waited for until the deadline and no longer: the
     // process ends then, the thread with it.)
     std::thread::spawn(move || {
@@ -314,6 +333,9 @@ pub fn run_hook(harness: &str, sock: &std::path::Path) -> i32 {
         }
         let Ok(serde_json::Value::Object(all)) = serde_json::from_slice::<serde_json::Value>(&input) else { return };
         let mut report: serde_json::Map<String, serde_json::Value> = all.into_iter().filter(|(k, _)| REPORT_FIELDS.contains(&k.as_str())).collect();
+        let held = report.get("hook_event_name").and_then(serde_json::Value::as_str) == Some("PermissionRequest");
+        is_held.store(held, Ordering::Relaxed);
+        let deadline = start + if held { HOOK_HELD_DEADLINE } else { HOOK_DEADLINE };
         if report.get("tool_input").is_some_and(|v| v.to_string().len() > INPUT_MAX) {
             report.insert("tool_input".into(), serde_json::json!({ "_cut": true }));
         }
@@ -346,7 +368,11 @@ pub fn run_hook(harness: &str, sock: &std::path::Path) -> i32 {
             let _ = tx.send(out);
         }
     });
-    if let Ok(out) = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+    let mut said = rx.recv_timeout((start + HOOK_DEADLINE).saturating_duration_since(Instant::now()));
+    if said.is_err() && held.load(Ordering::Relaxed) {
+        said = rx.recv_timeout((start + HOOK_HELD_DEADLINE).saturating_duration_since(Instant::now()));
+    }
+    if let Ok(out) = said {
         // (Written, and a closed stdout let be: `println!` panics on one, exit 101, where
         // a hook always exits 0.)
         let _ = std::io::Write::write_all(&mut std::io::stdout().lock(), format!("{out}\n").as_bytes());
@@ -637,10 +663,16 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
             // (The settings that take effect without a restart, through the request the app's
             // Advanced… window uses: `--message` alone with them.)
             let (model, token_pool) = (flag_val(args, "--model"), flag_val(args, "--token-pool"));
+            let number = |flag: &str, unit: &str| -> Result<Option<u32>, String> {
+                flag_val(args, flag).map(|v| v.trim_end_matches(unit).parse::<u32>().map_err(|_| format!("{flag} takes a whole number, not `{v}`"))).transpose()
+            };
+            let (after, row, approve_after) = (number("--keep-going-after", "m")?, number("--keep-going-row", "")?, number("--auto-approve-after", "s")?);
+            let kept_prompt = flag_val(args, "--kept-prompt").map(|v| olo_armada_proto::KeptPrompt::parse(&v).ok_or("--kept-prompt takes no, yes or leave")).transpose()?;
             let switches = ["--auto-approve", "--keep-going", "--full-permissions", "--allow-sudo", "--account-mcp"].iter().any(|f| args.iter().any(|x| x == f));
-            if model.is_some() || token_pool.is_some() || (!switches && flag_val(args, "--message").is_some()) {
+            let settings = model.is_some() || token_pool.is_some() || after.is_some() || row.is_some() || approve_after.is_some() || kept_prompt.is_some();
+            if settings || (!switches && flag_val(args, "--message").is_some()) {
                 if switches {
-                    return Err("give --model and --token-pool apart from --auto-approve, --keep-going, --full-permissions, --allow-sudo and --account-mcp: one `oa assist` each".into());
+                    return Err("give --model, --token-pool, --keep-going-after, --keep-going-row, --auto-approve-after and --kept-prompt apart from --auto-approve, --keep-going, --full-permissions, --allow-sudo and --account-mcp: one `oa assist` each".into());
                 }
                 let allow_token_pool = match token_pool.as_deref() {
                     None => None,
@@ -652,6 +684,10 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
                     keep_going_message: flag_val(args, "--message"),
                     model: model.map(|m| if m == "default" { String::new() } else { m }),
                     allow_token_pool,
+                    keep_going_after_minutes: after,
+                    keep_going_in_a_row: row,
+                    auto_approve_after_secs: approve_after,
+                    kept_prompt,
                 });
             }
             Ok(Request::AgentSetAssist {
@@ -1132,10 +1168,17 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
                     badges.push_str(" [FULL]");
                 }
                 if a.auto_approve {
-                    badges.push_str(" [AUTO]");
+                    match a.auto_approve_after_secs {
+                        Some(secs) => badges.push_str(&format!(" [AUTO {secs}s]")),
+                        None => badges.push_str(" [AUTO]"),
+                    }
                 }
                 if a.keep_going {
-                    badges.push_str(" [KEEP]");
+                    match (a.keep_going_rested, a.keep_going_after_minutes, a.keep_going_in_a_row) {
+                        (Some(said), _, _) => badges.push_str(&format!(" [KEEP RESTED {said}]")),
+                        (None, Some(after), Some(row)) => badges.push_str(&format!(" [KEEP {after}m×{row}]")),
+                        _ => badges.push_str(" [KEEP]"),
+                    }
                 }
                 // (The account's own MCP servers and connectors: switched on for it, or run by
                 // its harness whatever the switch says.)
@@ -1635,5 +1678,30 @@ mod tests {
         assert!(said.contains("--file PATH"), "{said}");
         let edit: Vec<String> = ["reminder", "edit", "website", "b-1", "item-1", "--now", "New words."].iter().map(|s| (*s).to_owned()).collect();
         assert!(parse_request(&edit).is_err(), "an edit took --now, which it can't do");
+    }
+
+    /// `oa assist`'s settings of Keep It Going and Auto Approve go as the Advanced window's
+    /// (`AgentSetAdvanced`: the daemon refuses what is out of bounds, and an agent's Yes to a
+    /// box Claude Code keeps, in words). A value `oa` can't read is refused here, never sent
+    /// as none, and they don't go with the switches, a request of another kind.
+    #[test]
+    fn oa_assist_sends_its_settings_as_the_advanced_windows() {
+        let assist = |rest: &[&str]| {
+            let args: Vec<String> = ["assist", "site", "b-1"].iter().chain(rest).map(|s| (*s).to_owned()).collect();
+            parse_request(&args)
+        };
+        match assist(&["--keep-going-after", "5", "--keep-going-row", "4", "--auto-approve-after", "30s", "--kept-prompt", "yes"]) {
+            Ok(Request::AgentSetAdvanced {
+                keep_going_after_minutes: Some(5),
+                keep_going_in_a_row: Some(4),
+                auto_approve_after_secs: Some(30),
+                kept_prompt: Some(olo_armada_proto::KeptPrompt::Yes),
+                ..
+            }) => {}
+            other => panic!("{other:?}"),
+        }
+        for unread in [&["--kept-prompt", "maybe"][..], &["--keep-going-after", "soon"], &["--auto-approve-after", "-1"], &["--auto-approve", "on", "--kept-prompt", "no"]] {
+            assert!(assist(unread).is_err(), "{unread:?} was taken");
+        }
     }
 }

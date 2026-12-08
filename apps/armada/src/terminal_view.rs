@@ -112,6 +112,10 @@ pub enum Redirect {
 pub enum TerminalEvent {
     /// Text typed or pasted while locked, for the place's own field ([`Redirect::Bar`]).
     Redirected(String),
+    /// A key pressed (or text pasted) that the lock refused: what a key in the terminal
+    /// stops is stopped all the same (Olo Agent Armada's Auto Approve countdown, as Rex
+    /// Terminal's), the key itself kept from the program.
+    Refused,
     /// Unlocked (`false`) or locked again (`true`) by the person.
     LockChanged { locked: bool },
 }
@@ -332,6 +336,7 @@ impl TerminalView {
     /// else said.
     fn refused_text(&mut self, text: String, cx: &mut Cx<Self>) {
         let Lock::Locked(say) = &self.lock else { return };
+        cx.emit(TerminalEvent::Refused);
         match say.redirect {
             Redirect::Bar => {
                 self.clear_notice(cx);
@@ -345,6 +350,7 @@ impl TerminalView {
     /// way to stop the program without unlocking for a key that stops one.
     fn refused_key(&mut self, stops: bool, cx: &mut Cx<Self>) {
         let Lock::Locked(say) = &self.lock else { return };
+        cx.emit(TerminalEvent::Refused);
         let said = match (&say.interrupt, stops) {
             (Some(interrupt), true) => interrupt.clone(),
             _ => say.notice.clone(),
@@ -437,6 +443,14 @@ impl TerminalView {
     /// the same; none until the view has been laid out (its first layout tells the host).
     pub fn grid(&self) -> Option<(u16, u16)> {
         self.view_grid
+    }
+
+    /// Where its rows lie, in points from the view's top: the first row's top, and a row's
+    /// height (snapped to the display's pixels, as each is drawn); none before its text's
+    /// size is known. For what is set over its screen to cover whole rows, never part of
+    /// one (Auto Approve's countdown).
+    pub fn row_grid(&self) -> Option<(f32, f32)> {
+        self.metrics.as_ref().map(|m| (BORDER_INSET + PADDING.1, m.cell.1))
     }
 
     /// A cell's width and height in pixels, as it is drawn, for the host's terminal (what

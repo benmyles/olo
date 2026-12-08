@@ -34,6 +34,10 @@ use crate::db::StoredAgent;
 /// How long `oa hook` waits for the daemon in all: reading its input, the daemon's answer
 /// and all. Past it, the hook ends with nothing said.
 pub const HOOK_DEADLINE: Duration = Duration::from_millis(1500);
+/// How long `oa hook` waits for a `PermissionRequest`'s answer, which the daemon holds for
+/// Auto Approve's countdown ([`crate::engine`]'s `auto_answer`): longer than the longest
+/// countdown, shorter than Claude Code's own limit for it ([`CLAUDE_PERMISSION_HOOK_SECS`]).
+pub const HOOK_HELD_DEADLINE: Duration = Duration::from_secs(175);
 /// The most of a hook's input `oa hook` reads; what weighs more is reported without its
 /// tool's input ([`INPUT_MAX`]).
 pub const REPORT_MAX: usize = 4 * 1024 * 1024;
@@ -46,6 +50,15 @@ const CLAUDE_HOOK_TIMEOUT_SECS: u64 = 5;
 /// Claude Code's limit for the waiting hook, in seconds: a day. (Past it, a run at rest
 /// that long has the typed road until its next turn's end begins another.)
 const WAIT_TIMEOUT_SECS: u64 = 86_400;
+/// Claude Code's own limit for our `PermissionRequest` hook, whose answer Auto Approve's
+/// countdown holds: behind `oa hook`'s [`HOOK_HELD_DEADLINE`]. A run whose hook was given
+/// less (one started before, given 5 s) is never held: its box is answered from the screen
+/// at the same deadline. Kept in the run's record (`StartedWith::hook_secs`).
+pub const CLAUDE_PERMISSION_HOOK_SECS: u64 = 180;
+/// Whether a run given `hook_secs` for its permission hook may have it held `secs`.
+pub fn may_hold(hook_secs: u64, secs: u32) -> bool {
+    Duration::from_secs(u64::from(secs)) < HOOK_HELD_DEADLINE && HOOK_HELD_DEADLINE < Duration::from_secs(hook_secs)
+}
 /// The fields of a report the daemon reads (a report sent on has only these).
 pub const REPORT_FIELDS: &[&str] = &["hook_event_name", "session_id", "transcript_path", "source", "tool_name", "tool_input", "prompt"];
 /// The most of a prompt `oa hook` sends (`UserPromptSubmit`): enough to know the typed
@@ -191,9 +204,12 @@ fn claude_hooks(hook_cmd: &str) -> Value {
         "rewakeSummary": "Messages through Olo Agent Armada",
         "rewakeMessage": "[Messages for you, through Olo Agent Armada]",
     });
+    // (Its permission hook given Claude Code's own limit: Auto Approve's countdown holds
+    // its answer.)
+    let held = json!({ "hooks": [{ "type": "command", "command": hook_cmd, "timeout": CLAUDE_PERMISSION_HOOK_SECS }] });
     json!({
         "SessionStart": [{ "hooks": [command(hook_cmd), wait.clone()] }],
-        "PermissionRequest": [run(None)],
+        "PermissionRequest": [held],
         "PreToolUse": [run(Some("AskUserQuestion"))],
         "PostToolUse": [{ "matcher": "*", "hooks": [command(&super::deliver::post_tool_use_command(hook_cmd))] }],
         "UserPromptSubmit": [run(None)],
@@ -275,6 +291,11 @@ pub fn call_words(tool: &str, input: &Value) -> Option<String> {
 /// One tool call a hook asked leave for.
 #[derive(Clone, Debug)]
 pub struct HookAsk {
+    /// Which request of its run this is (Auto Approve's countdown names it).
+    pub serial: u64,
+    /// When its hook answered allow: a box for it still standing a moment after is one
+    /// Claude Code keeps for a person (`auto_answer`).
+    pub allowed: Option<Instant>,
     pub at: Instant,
     pub tool: String,
     /// What it is about ([`call_words`]), whole; `None` where its input was too long to
@@ -298,13 +319,16 @@ pub struct RunHooks {
     /// The latest question it asked: when, its words with its answers (all it asked), and
     /// its first question's own text, which is what a screen showing it shows.
     pub question: Option<(Instant, String, String)>,
+    /// The serial of its last request.
+    pub serial: u64,
 }
 
 /// How a box on the screen stands with what the hooks said.
 #[derive(Debug, PartialEq, Eq)]
 pub enum BoxMatch {
-    /// The hook's request it shows: its words are the hook's, whole.
-    Hook { tool: String, words: Option<String>, declined: Option<String> },
+    /// The hook's request it shows: its words are the hook's, whole. `ask`: that request
+    /// (`HookAsk::serial`); `allowed`: when its hook answered it allow.
+    Hook { tool: String, words: Option<String>, declined: Option<String>, ask: u64, allowed: Option<Instant> },
     /// The hooks are alive for this run and have asked for nothing lately: they were
     /// silent about this box.
     Silent,
@@ -358,7 +382,7 @@ impl RunHooks {
                 }
             };
             if agrees {
-                return BoxMatch::Hook { tool: ask.tool.clone(), words: ask.words.clone(), declined: ask.declined.clone() };
+                return BoxMatch::Hook { tool: ask.tool.clone(), words: ask.words.clone(), declined: ask.declined.clone(), ask: ask.serial, allowed: ask.allowed };
             }
         }
         // (The latest request, declined and shown by no box yet, while nothing has been
@@ -371,10 +395,32 @@ impl RunHooks {
         if self.asks.iter().any(|a| now.saturating_duration_since(a.at) < Duration::from_secs(10)) { BoxMatch::Unmatched { declined: None } } else { BoxMatch::Silent }
     }
 
-    fn remember(&mut self, ask: HookAsk) {
+    /// The request a box read as none ([`Self::match_box`]) is drawn again from: the latest
+    /// whose words begin with the box's command, every space and line break taken out of
+    /// both (a long word broken at the terminal's edge, as a narrower terminal draws it
+    /// again). Only for what a countdown its hook holds shows, and that it goes on: never
+    /// a reason for a key.
+    pub fn redrawn(&self, command: Option<&str>, now: Instant) -> Option<u64> {
+        let bare = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+        let shown = bare(command?.trim_end_matches(['…', '.']));
+        if shown.is_empty() {
+            return None;
+        }
+        self.asks.iter().rev().filter(|a| now.saturating_duration_since(a.at) < ASK_KEPT_FOR).find_map(|ask| {
+            let words = ask.words.as_deref()?;
+            let asked = if ask.tool == "Bash" { bare(&format!("{words}{}", ask.said.as_deref().unwrap_or_default())) } else { bare(words) };
+            (if ask.tool == "Bash" { asked.starts_with(&shown) } else { shown.starts_with(&asked) }).then_some(ask.serial)
+        })
+    }
+
+    /// `ask` kept, numbered: its serial.
+    fn remember(&mut self, mut ask: HookAsk) -> u64 {
+        self.serial += 1;
+        ask.serial = self.serial;
         self.asks.push(ask);
         let over = self.asks.len().saturating_sub(ASKS_KEPT);
         self.asks.drain(..over);
+        self.serial
     }
 }
 
@@ -606,13 +652,18 @@ impl ArmadaEngine {
         Ok(Typist::of(caller, agent))
     }
 
-    /// `who` typed in `tree`/`handle`'s terminal: kept, once each, for its next prompt.
+    /// `who` typed in `tree`/`handle`'s terminal: kept, once each, for its next prompt; and
+    /// Keep It Going counts again once it works.
     pub(super) fn typed(&self, tree: &str, handle: &str, who: Typist) {
-        let mut all = self.typists.lock().unwrap_or_else(|e| e.into_inner());
-        let typists = all.entry((tree.to_owned(), handle.to_owned())).or_default();
-        if !typists.contains(&who) && typists.len() < 8 {
-            typists.push(who);
+        let key = (tree.to_owned(), handle.to_owned());
+        {
+            let mut all = self.typists.lock().unwrap_or_else(|e| e.into_inner());
+            let typists = all.entry(key.clone()).or_default();
+            if !typists.contains(&who) && typists.len() < 8 {
+                typists.push(who);
+            }
         }
+        self.keep_going_keys(&key);
     }
 
     /// Sends `text` into `sess` as a prompt of the daemon's own (a message, a brief, an
@@ -650,9 +701,40 @@ impl ArmadaEngine {
             Err(why) if me.manifest.policy.auto_approve => Some(why.clone()),
             _ => None,
         };
-        self.hooks.lock().unwrap_or_else(|e| e.into_inner()).entry(key.clone()).or_default().remember(HookAsk { at: now, tool: tool.clone(), words: words.clone(), said, declined });
+        let ask = self.hooks.lock().unwrap_or_else(|e| e.into_inner()).entry(key.clone()).or_default().remember(HookAsk {
+            serial: 0,
+            allowed: None,
+            at: now,
+            tool: tool.clone(),
+            words: words.clone(),
+            said,
+            declined,
+        });
         verdict.ok()?;
         let said = format!("{tool}: {}", one_line(words.as_deref().unwrap_or("(its input)"), 200));
+        // (Auto Approve's countdown first: held here until it ends, where the run's
+        // hook may wait so long; else answered from the screen when it does. Shown
+        // from now by its own words, box or none. At 0 s it ends at once, its allow
+        // kept a moment all the same: its box, going, isn't raised.)
+        let secs = me.manifest.policy.auto_approve_after_secs;
+        if secs > 0 && !may_hold(me.lineage.started_with.as_ref().map_or(0, |s| s.hook_secs), secs) {
+            self.count_from_call(me, ask, said);
+            return None;
+        }
+        // (Its agent read again as the countdown ends, and the call judged again: Auto
+        // Approve turned off, or its never list or read-only set meanwhile, and it is a
+        // person's. A run ended or begun again forgets its countdowns, which lets the
+        // hold go with no answer: its session's id isn't compared, which the watch
+        // may learn during a run's first hold.)
+        let still = || self.db.get_agent(&key.0, &key.1).is_ok_and(|now| now.manifest.policy.auto_approve && auto_allows(&now.manifest.policy, now.lineage.read_only_fork, &tool, &input).is_ok());
+        if !self.hold_hook(me, ask, said.clone(), still) {
+            return None;
+        }
+        if let Some(run) = self.hooks.lock().unwrap_or_else(|e| e.into_inner()).get_mut(key)
+            && let Some(asked) = run.asks.iter_mut().find(|a| a.serial == ask)
+        {
+            asked.allowed = Some(Instant::now());
+        }
         self.allowed(me, said);
         Some(claude_allow())
     }
@@ -815,6 +897,7 @@ impl ArmadaEngine {
     /// A new run of the agent: what its last run's hooks said is no longer its.
     pub(super) fn forget_hooks(&self, key: &(String, String)) {
         self.hooks.lock().unwrap_or_else(|e| e.into_inner()).remove(key);
+        self.auto_answer_forget(key);
     }
 }
 
@@ -921,7 +1004,15 @@ mod tests {
     #[test]
     fn a_box_takes_its_hooks_words_only_where_they_agree() {
         let t0 = Instant::now();
-        let ask = |tool: &str, words: &str, said: Option<&str>, at: Instant| HookAsk { at, tool: tool.into(), words: Some(words.into()), said: said.map(str::to_owned), declined: None };
+        let ask = |tool: &str, words: &str, said: Option<&str>, at: Instant| HookAsk {
+            serial: 0,
+            allowed: None,
+            at,
+            tool: tool.into(),
+            words: Some(words.into()),
+            said: said.map(str::to_owned),
+            declined: None,
+        };
         let mut run = RunHooks::default();
         assert_eq!(run.match_box(Some("ls"), "Do you want to proceed?", t0), BoxMatch::Screen, "no hooks: the screen's");
         run.last_report = Some(t0);
@@ -930,7 +1021,7 @@ mod tests {
         run.remember(ask("Bash", "cargo test -p olo-armada-core -- --nocapture", Some("Run the core tests"), t0));
         run.remember(ask("Bash", "git status --short", None, t0));
         let first = run.match_box(Some("cargo test -p olo-armada-core -- --nocapture\nRun the core tests"), "Do you want to proceed?", t0);
-        assert_eq!(first, BoxMatch::Hook { tool: "Bash".into(), words: Some("cargo test -p olo-armada-core -- --nocapture".into()), declined: None });
+        assert_eq!(first, BoxMatch::Hook { tool: "Bash".into(), words: Some("cargo test -p olo-armada-core -- --nocapture".into()), declined: None, ask: 1, allowed: None });
         assert!(matches!(run.match_box(Some("cargo test -p olo-armada-core -- …"), "Do you want to proceed?", t0), BoxMatch::Hook { .. }), "cut on the screen");
         let second = run.match_box(Some("git   status --short"), "Do you want to proceed?", t0);
         assert!(matches!(second, BoxMatch::Hook { words: Some(ref w), .. } if w == "git status --short"));
@@ -954,7 +1045,7 @@ mod tests {
         // The latest request declined (a plan, whose words no box shows; a call cut too long
         // to send), shown by no box yet: whatever box stands is a person's, however long.
         for (tool, words) in [("ExitPlanMode", None), ("Bash", None)] {
-            run.remember(HookAsk { at: later, tool: tool.into(), words, said: None, declined: Some("a person's to answer".into()) });
+            run.remember(HookAsk { serial: 0, allowed: None, at: later, tool: tool.into(), words, said: None, declined: Some("a person's to answer".into()) });
             let much_later = later + Duration::from_secs(120);
             assert_eq!(run.match_box(Some("make"), "Would you like to proceed?", much_later), BoxMatch::Unmatched { declined: Some("a person's to answer".into()) }, "{tool}");
         }

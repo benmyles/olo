@@ -142,7 +142,31 @@ impl IntoElement for Banner {
 /// bevel in light and dark alike: it had a flat box with an outline in
 /// light and no edge in dark, Opus's review, 2026-11-24.)
 pub fn countdown_box(lead: Option<Element>, text: SharedString, id: SharedString, on_stop: impl Fn(&olo_interface::ClickEvent, &mut olo_interface::WindowCx) + 'static) -> Element {
-    let name = text.clone();
+    countdown_box_about(lead, text, None, None, id, on_stop)
+}
+
+/// [`countdown_box`], with what it will answer on a line of its own
+/// under its words (`about`: the words, and the most points they may
+/// take, cut where a word ends past that), small and dim: a countdown
+/// whose question nothing on the screen shows (Olo Agent Armada's over a
+/// request its harness's hook holds, its box not drawn yet). Agents read
+/// both in its Status's name. Set over a grid of rows (a terminal's),
+/// `row` is a row's height: the box is then whole rows tall, its parts
+/// centred in it (padded a little less or more than its own), so set on
+/// a row's top it covers whole rows and cuts none at its edges.
+pub fn countdown_box_about(
+    lead: Option<Element>,
+    text: SharedString,
+    about: Option<(SharedString, f32)>,
+    row: Option<f32>,
+    id: SharedString,
+    on_stop: impl Fn(&olo_interface::ClickEvent, &mut olo_interface::WindowCx) + 'static,
+) -> Element {
+    let name: SharedString = match &about {
+        Some((about, _)) => format!("{text}: {about}").into(),
+        None => text.clone(),
+    };
+    let key = style::key(&name);
     let back = canvas(move |g, b| {
         let p = theme::palette();
         // (Edged as a button is, a line round it and a bevel inside: the
@@ -152,7 +176,7 @@ pub fn countdown_box(lead: Option<Element>, text: SharedString, id: SharedString
         style::bevel(g, style::inset(g, b, 1.0), style::c(p.shine), style::shade(&p, p.panel_background, 1.2));
         g.agent(agent::Node { role: "Status", name: Some(name.clone()), bounds: b, enabled: true, ..Default::default() });
     })
-    .paint_key(style::key(&text))
+    .paint_key(key)
     .absolute()
     .inset_0();
     let stop = crate::widgets::Button::new("Stop").small().id(id).on_click(on_stop);
@@ -160,5 +184,21 @@ pub fn countdown_box(lead: Option<Element>, text: SharedString, id: SharedString
     if let Some(lead) = lead {
         words = words.child(lead);
     }
-    div().relative().flex().flex_row().items_center().gap(px(m::LABEL_GAP)).p(px(m::TIGHT)).child(back).child(words.child(StringView::new(text))).child(stop).into_element()
+    let words = words.child(StringView::new(text));
+    // (Its parts' height: its words' row, the line under it, and Stop's, shorter.)
+    let parts = m::CONTROL_HEIGHT + if about.is_some() { m::LABEL_ROW } else { 0.0 };
+    let words = match about {
+        // (As wide as its words, to its most: a cut line is given its width.)
+        Some((about, most)) => {
+            let width = f32::from(style::text_width(about.clone(), style::SMALL_SIZE, style::ui_font(olo_interface::FontWeight::NORMAL))).ceil().min(most);
+            div().flex().flex_col().child(words).child(div().w(px(width)).child(StringView::new(about).small(true).dim(true).cut_words(true).height(m::LABEL_ROW))).into_element()
+        }
+        None => words.into_element(),
+    };
+    let panel = div().relative().flex().flex_row().items_center().gap(px(m::LABEL_GAP)).child(back).child(words).child(stop);
+    match row.filter(|r| *r >= 1.0) {
+        // (The fewest rows that leave its parts 4 points at least above and below.)
+        Some(row) => panel.px(px(m::TIGHT)).h(px(((parts + 8.0) / row).ceil() * row)).into_element(),
+        None => panel.p(px(m::TIGHT)).into_element(),
+    }
 }

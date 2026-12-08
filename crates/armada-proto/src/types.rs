@@ -173,6 +173,11 @@ pub struct StartedWith {
     /// screen ends (false for a run of an older daemon's, which may have had it).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub own_server: bool,
+    /// Claude Code's limit for its `PermissionRequest` hook, in seconds: 0 where it was
+    /// given none, or by a daemon from before (which gave 5). Auto Approve holds the hook's
+    /// answer only where this outlasts the hold.
+    #[serde(default)]
+    pub hook_secs: u64,
 }
 
 /// Daemon-enforced per-agent capability & security policy.
@@ -228,6 +233,25 @@ pub struct AgentPolicy {
     /// default words, and for words set before it was recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_going_by: Option<SetBy>,
+    /// Keep It Going's wait: minutes of the agent's quiet, its turn over with work left,
+    /// before it is nudged, 1 to [`crate::KEEP_GOING_MOST_MINUTES`]. An agent from before
+    /// reads as [`crate::KEEP_GOING_AFTER_MINUTES`].
+    #[serde(default = "default_keep_going_after")]
+    pub keep_going_after_minutes: u32,
+    /// How many times in a row at most Keep It Going nudges an agent that does no work for
+    /// it, 1 to [`crate::KEEP_GOING_MOST_IN_A_ROW`]. An agent from before reads as
+    /// [`crate::KEEP_GOING_IN_A_ROW`].
+    #[serde(default = "default_keep_going_in_a_row")]
+    pub keep_going_in_a_row: u32,
+    /// Seconds Auto Approve counts down over a box before it answers it, 0 (at once) to
+    /// [`crate::AUTO_APPROVE_MOST_SECS`]. An agent from before reads as
+    /// [`crate::AUTO_APPROVE_AFTER_SECS`].
+    #[serde(default = "default_auto_approve_after")]
+    pub auto_approve_after_secs: u32,
+    /// What Auto Approve answers a box its harness keeps standing after its own hook was
+    /// answered allow ([`KeptPrompt`]). An agent from before reads as No.
+    #[serde(default)]
+    pub kept_prompt: KeptPrompt,
     /// Launch with full unrestricted harness permissions (no approval prompts):
     /// `claude`: `--dangerously-skip-permissions`, `codex`: `--dangerously-bypass-approvals-and-sandbox`,
     /// `agy`: `--dangerously-skip-permissions`, `pi`: `--approve`.
@@ -241,6 +265,66 @@ fn default_true() -> bool {
 
 fn default_one() -> u32 {
     1
+}
+
+fn default_keep_going_after() -> u32 {
+    crate::KEEP_GOING_AFTER_MINUTES
+}
+
+fn default_keep_going_in_a_row() -> u32 {
+    crate::KEEP_GOING_IN_A_ROW
+}
+
+fn default_auto_approve_after() -> u32 {
+    crate::AUTO_APPROVE_AFTER_SECS
+}
+
+/// What Auto Approve answers a box its harness keeps standing after its own hook was asked
+/// and answered allow: Claude Code's own check of a command, which it keeps for a person
+/// (Ben, 2026-12-08: "default to answer no, but make it an option in advanced to change to
+/// answer yes or leave it to claude"). Told by what happened, never by a list of commands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeptPrompt {
+    /// No, with a line saying whose answer it was: the agent is told why and goes on (a
+    /// bare No ends its turn).
+    #[default]
+    No,
+    /// Yes: the command runs. A person's alone to choose.
+    Yes,
+    /// Nothing: it stands for a person, as Claude Code keeps it.
+    Leave,
+}
+
+impl KeptPrompt {
+    /// As `oa` takes and says it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::No => "no",
+            Self::Yes => "yes",
+            Self::Leave => "leave",
+        }
+    }
+
+    /// What a Claude Code fork answers with it, as `oa fork` says it (and the daemon's
+    /// words where it answers a fork in words).
+    pub fn fork_said(self) -> String {
+        let does = match self {
+            Self::No => "answers No",
+            Self::Yes => "answers Yes",
+            Self::Leave => "leaves it for a person",
+        };
+        format!("what Claude Code keeps for a person: Auto Approve {does} (a fork an agent makes starts with No; a person's keeps its source's)")
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "no" => Some(Self::No),
+            "yes" => Some(Self::Yes),
+            "leave" => Some(Self::Leave),
+            _ => None,
+        }
+    }
 }
 
 impl Default for AgentPolicy {
@@ -260,6 +344,10 @@ impl Default for AgentPolicy {
             keep_going: false,
             keep_going_message: None,
             keep_going_by: None,
+            keep_going_after_minutes: crate::KEEP_GOING_AFTER_MINUTES,
+            keep_going_in_a_row: crate::KEEP_GOING_IN_A_ROW,
+            auto_approve_after_secs: crate::AUTO_APPROVE_AFTER_SECS,
+            kept_prompt: KeptPrompt::No,
             full_permissions: false,
         }
     }
