@@ -13,6 +13,255 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 22:13 to 22:50 UTC, 2026-12-08: `ae567f65e` on GitHub after its checks and machine run; W, sessionend-quiet, HOST-21 part 0 and push-pipes landed; F2; a screen that aborted every 13 s
+
+- **Before the next push, both on main's code and neither pushing
+  anything (started 22:14 and 22:15):** the machine run
+  (`push/vm2/go.sh`: the app's test program built in the slot in the
+  lead's run tree at `20e5e6dc0`, main's head but for `docs/TODO.md`;
+  then every live host test in a Fedora 44 machine and the update from
+  each of the four releases at hand, the host tests' `known_hosts`
+  emptied first), and **the pre-push checks alone on `ae567f65e`**
+  (`push/check2.sh SHA`: `tools/hooks/prepush-checks SHA origin/main` in
+  the checks' own checkout: every app built in release, and, as
+  `crates/kit/src/person.rs` is in the range, every app's lint and the
+  rest check). That second one is what settles the lead's slip with
+  people part 1's kit change. A commit that passes is written down, and
+  the pre-push hook passes that same commit.
+  - **An every-app lint for a kit change before it lands is done this
+    way from now on:** the checks alone on the candidate commit (on
+    main's head), in the checks' own checkout, where every app is built.
+    For W, HOST-12 and HOST-10 stage 2.
+- **W (builder-2): rebased onto `ae567f65e` as `a4c0b1bed`; read ahead
+  of its REBASED.** Against `fb03897a5` (the one read) file by file by
+  their sets of changed lines: 41 of 47 the same; six differ by what
+  main asked for (`hello_before` gone; five new `DaemonStatus` fields in
+  `pin_cmd.rs`'s literals; `wide: None, pictures: None` in `waits.rs`'s
+  new test; the journal's one-line form; HACKING's paragraph and
+  `tools/dev/armada-lint` joined with HOST-19's cut-off seed), each read
+  whole. The journal check passes on it.
+  - Asked, small: `tools/dev/armada-lint` now has one name, `run`, for
+    two folders (W's runtime folder of the lint's daemon; the cut-off
+    part's sockets folder of b-docs, which it removes with `rm -rf` four
+    times). Nothing reads the first after the second today; one of them
+    gets its own name.
+  - Found by builder-2: stopping a round by signalling its scripts left
+    `cargo check` running as an orphan holding the tree's build lock,
+    and a build script's own cargo build started under it; ended by
+    hand. The interrupt goes to the whole process group at once; a note
+    for AGENT-NOTES with B4's commit.
+- **sessionend-quiet (builder-5, READY `e891fc436` on `ae567f65e`): read
+  whole (253 lines, with `whose` and both sockets' refusals beside it):
+  right; the lead's run going.** What the builder found: a stop takes
+  the run out of the registry, then waits for Claude Code to exit, and
+  only then retires its sockets; the `SessionEnd` hook reached the run's
+  own socket meanwhile, `whose` took its init for a run not yet
+  registered, waited its 500 ms, said `Gone`, and the gate warned. So
+  every stop with the hook was half a second longer too.
+  - The mend: while `end_taken_out` (round `end_run`: the stop and both
+    restarts) runs, the engine keeps the run it took out
+    (`ArmadaEngine::ending`); `whose` names a process below such a run's
+    live init at once, `Whose::Ending`; refused everywhere as before,
+    and logged at debug only on that same run's own socket
+    (`is_ending_of`: tree, handle, `same_run`). A stranger's reach,
+    another run's, and anything on the people's socket warn as ever.
+  - Checked by the lead: `Ending` grants nothing (`is_of` false;
+    `is_a_persons` is a `matches!` of two other kinds); a pid met again
+    after its init is reaped can only be refused sooner; all three
+    callers of `end_run` go through it; no lock is held across
+    `end_run`. The test
+    (`a_stop_warns_of_nothing_and_a_strangers_reach_still_warns`) proves
+    both sides and was seen to fail on the old code.
+  - For ARMADA-HOST-1 part A, answered: one canonical definition of "the
+    account's own daemon" for the pool, the skills and the temp folder
+    (what it changes for the temp folder said in READY, with a test
+    line); Codex's reading of skills under an agent's own `CODEX_HOME`
+    is unknown from its strings, so the skill goes where it is certain,
+    said in READY.
+- **The pre-push checks alone on `ae567f65e`: passed at 22:28
+  (`push/check-ae567f65e.log`).** The release build of every app in the
+  checks' own checkout (448 s); every app's lint, plain and tiled, 0
+  errors (228 lines saying "0 errors", none with any; 349 s); the rest
+  check (29 s). The commit is written down as passed. **This is the
+  every-app lint people part 1's kit change owed**: run on the tree's
+  own release builds, "OS Updates" among them.
+- **W (builder-2, `4bb1276dc` on `ae567f65e`): the lead's run passed
+  (`review-3w/r9`)**: test-changed 663 passed, 0 failed (7 packages);
+  the build; both lints 0 errors on the seventeen Armada entries (the
+  seed's wide pin of decisions among what they see). The amend
+  `a4c0b1bed`→`4bb1276dc` is the rename asked (`runtime` for the lint
+  daemon's runtime folder) and nothing else. **Its every-app lint: the
+  pre-push checks alone on it, started 22:29**; it lands when they pass.
+- **Found, a test that fails under load (no item yet):
+  `engine::tests::a_copy_is_kept_once_a_terminal_offered_without_its_text_and_taken_by_a_person`**
+  failed once in the lead's run of sessionend-quiet (`review-seq/r1`,
+  the core's tests 93 s long with a machine run, a release lint and
+  another run beside it): `copy_gone` at the take. It passed in the
+  three other runs of the hour. The change under test doesn't touch it.
+  What the lead read: the test takes the last offer it saw within 2.5 s
+  of the program's "done", and checks it is the newest by its size;
+  "copy" and "last" are both 4 bytes, so an offer of the 999th "copy"
+  passes that check, and the newest, coming later on a starved machine,
+  has replaced it by the take. A longer last word and a wait for the
+  offer of that size would make it say what it means.
+- **`ae567f65e` is on GitHub (pushed 22:43:59; 19 commits since
+  `1fdd8febc`; no release).** Its checks had passed on exactly that
+  commit (above); the hook found it written down. The machine run on its
+  code (`push/vm2/run.log`, tree `20e5e6dc0`, which differs by
+  `docs/TODO.md` alone): 14 host tests `ok` in 957 s, and the update in
+  place from each of v2026.12.05.5, v2026.12.07, v2026.12.08 and
+  v2026.12.08.2, each `update exit 0`.
+  - **Not tried, never a pass:
+    `a_host_in_a_confined_container_is_set_up_and_runs_agents`**
+    ("podman can make no container on this computer here": `newuidmap`
+    refused). As at every push from this host.
+  - **The lead's own miss, found reading the log before the push:** two
+    more host tests need a release named and said "not tried" in the
+    all-tests pass
+    (`an_update_finds_its_agents_login_folder_gone_and_cuts_them_off_running_on`,
+    `lingering_turned_off_under_the_daemon_is_said_and_ends_only_the_runs_in_the_login`:
+    HOST-19's, in this batch); the script named a release only for the
+    update test. Run before the push (`push/vm2/run2.sh`, `run2.log`):
+    both passed from v2026.12.07 and from v2026.12.08. The machine
+    script runs them from now on.
+- **"jato is down for everyone" (builder-8, 22:29): it was not.** The
+  known lock fault in a burst: all ten built after MAIN at 22:12, and 13
+  jatos aborted in five seconds at 22:28; the store was being written
+  every second meanwhile, and a light command passed at once after
+  (builder-2). builder-8 had stopped at three tries of the six. Told to
+  all ten with MAIN: six tries 30 s apart; past that, or ten minutes
+  lost, a store of the builder's own for the rest of the item
+  (`JATO_CACHE_DIR` under its own scratch, `JATO_MAX_SIZE=16G`, gone at
+  the landing, said in READY). The lead's runs, on a store of their own,
+  met the fault in 2 logs of the day.
+  - Found with it, no item yet: after such an abort a later build can
+    fail "cached cgu … should have an object file" until that crate's
+    incremental folder is removed (builder-7); one `jato build
+    --workspace` ended by a segfault (exit 139, builder-8, 22:27),
+    unexplained; the C compiler's temporaries left in a `TMPDIR` under
+    `/var/tmp` by cut-short compiles (builder-2: 90 MB).
+- **Found by the lead, 22:31, and ended by Ben at 22:44: an Agent Screen
+  named "test" whose app server had aborted every 13 seconds since
+  16:38:28** (the installed `olo-app-server --headless 1280x800`,
+  started again in Rescue by the screen's session process each time:
+  1,680 aborts, a 2.6 MB core dump each; the system keeps the newest 4
+  GB). Not the lead's nor a builder's: started by the live daemon in its
+  own session, as a person's screen, in the root PID namespace. `oa
+  screen stop test` (the lead's first line for Ben) answered "there's no
+  screen": the screen tool had no record of it while its processes ran
+  on. Ben ended its process group (`pkill -g`), the group named by every
+  core dump; no abort since 22:44:01. The same program ran 8 s without
+  fault in a private runtime folder and an empty home (the lead's probe,
+  no core kept).
+  - [ ] **A screen whose app server aborts at every start is started
+    again every 13 s without end, and nothing says so** (no back-off, no
+    giving up, nothing in `oa screen list` or the app). Wanted: a few
+    tries, then stopped, with why, where a person and its agent see it.
+  - [ ] **A screen can lose its record and run on**: `oa screen stop
+    NAME` says there's no such screen while its session process and app
+    server run. Likely the account's runtime folder removed under it
+    (lingering turned off that day), the records with it. Wanted: the
+    tool finds a screen's processes whether or not its record stands, or
+    the daemon ends what it started.
+  - [ ] **Why the app server aborted** is not known: no symbols in the
+    release build's stack. To reproduce on a scratch screen whose
+    runtime folder is removed under it.
+- **sessionend-quiet (`e891fc436`): the lead's run passed
+  (`review-seq/r1`) and it landed as `7ec8fc6d6`.** `clear-follows` PASS
+  on the test build and the static daemon; the four stops took 0.74,
+  0.63, 0.76 and 0.74 s (the 3.60 s of the run before is the 500 ms wait
+  and the warning's road, gone); both runs' daemon logs hold no WARN and
+  no "own socket" line (five of each in the run before the fix). Its
+  test-changed failed by the copy test alone (176 passed, 1 failed);
+  that test passed three times of three alone in the same tree, and in
+  the stacked run after.
+- **ARMADA-HOST-21 part 0 (builder): `COMMITTED 552e5c228` on
+  `ae567f65e`, the FIX amended in; read against `02ad46a45` whole and
+  landed as `6f843601e`.** Asked for one place put right (a rolling
+  restart that withdraws a waiting start and passes the agent over left
+  it "Starting"); the builder found two more (`SessionUse` and
+  `SessionImport` take the same hold) and moved the putting back into
+  the hold's own drop: a hold that withdrew a wait puts the state from
+  before it back as it ends, only where the agent is still "Starting",
+  nothing runs and no wait of its own stands; the waiting thread hands
+  its own `was` to its hold. Checked by the lead: a start that succeeds
+  or waits again is left alone (the guard and `waits_again`); a Stop
+  meanwhile leaves "Stopped" as it set it; `start_undone` runs under the
+  hold, as it did from `start_held`. Each of the five tests was seen by
+  the builder to fail with its fix taken out.
+  - A person's choice of a conversation while "Waits for Codex until …"
+    shows now leaves the agent stopped, to be started again by them;
+    before, it stayed "Starting" for good. Said in HACKING.
+  - For HOST-21's main part, still open: whether a trusted folder's
+    `.codex/config.toml` can set `developer_instructions`; the builder
+    proves it on the mock.
+- **The stacked run (`review-stack/r1`, tree `6f843601e`: W, then
+  sessionend-quiet, then part 0, as they land):** test-changed 295
+  passed, 0 failed (3 packages against W); the build; both Armada lints
+  0 errors on 17 entries; `codex-resumed-without-sandbox` PASS on the
+  mock on the test build and the static daemon.
+- **W landed (`4bb1276dc`, 22:44): requests 60 and 63 done.** `REBASED W
+  4bb1276dc` came at 22:36 with its round (663 passed; both lints 0
+  errors on 17). The pre-push checks alone on it passed at 22:36:57
+  (`push/check-4bb1276dc.log`: release build 199 s, both every-app lints
+  0 errors, 228 lines of "0 errors" and none with any, rest check 28 s):
+  the every-app lint its kit change owed.
+- **push-pipes (builder-8, `2906c1ee8`): read whole (2 files, +20 −6)
+  and landed as `7ad025a46`.** Four tests of a list in
+  `tools/hooks/prepush-checks` read it as a here-string. Seen by the
+  lead: under `set -euo pipefail`, a 328,893-byte list through `echo |
+  grep -q` reads as no match, and as a match by the here-string. The
+  remaining pipes there have readers that take all their input.
+- **Local main is `7ad025a46`; MAIN sent to all ten at 22:45** (what
+  meets at a rebase: `PinSet`'s two new fields, the status's `pins`, the
+  hold that now puts a withdrawn wait back itself, catalogs, journal,
+  `tools/dev/armada-lint`'s seed).
+- **`kept-prompt-no` (builder-2, run once under F1 at 22:36): Claude
+  Code 2.1.340 showed its Full Permissions warning all the same; the
+  case stopped the agent, pressed nothing, NOT-TRIED.** Why, found by
+  the lead: the account's `~/.claude/settings.json` has
+  `skipDangerousModePermissionPrompt: true`, and the live tool starts
+  its Claude Code with `--setting-sources project,local`, so its agent
+  never reads it. Put to Ben as F2.
+  - **F2 = "Yes, in the Run's Own File"** (Ben's press, 22:47; the
+    daemon's record: a person, known by a verified key): "The test gives
+    its scratch agent that one key in the run's own settings file". Held
+    under it: only `tools/dev/armada-live`, only an agent it starts with
+    Full Permissions, that one key and no other, in a file under the
+    run's folder; nothing written in the account's home; nothing pressed
+    at any warning (if it shows all the same: stopped, NOT-TRIED, back
+    to the lead); **the daemon does not change**: an agent Armada starts
+    for a person still meets the warning as a person's to answer. With
+    builder-2, before B4.
+- **ARMADA-HOST-4 B4 (builder-2): PLAN read, GO 22:41**, all eight, on
+  main's head with W. Conditions: `view_order` is the daemon's alone to
+  stamp; every number-taking verb named in the test; at a box the daemon
+  can't read nothing is typed by the daemon, Auto Approve or an agent's
+  `oa answer` (a test for each road), the card's words the hook's,
+  whole; no answering bound of the daemon's changes; item 8's probe
+  (does Claude Code hold two permission requests at once) allowed once,
+  through the pool, default permissions, two harmless commands.
+- **Handed over, unread at 22:50:** ARMADA-HOST-12 (builder-8, `REBASED
+  11c20657d` on `ae567f65e`, its three mends; the pool test, Armada's
+  two lints and pictures still owed by the builder, the sidebar's
+  6-point rows under 270 points to be pictured at 226, 269 and 270);
+  ARMADA-HOST-10 stage 2 (builder-7, READY, uncommitted on `ae567f65e`:
+  the file manager's window over FOLDERS; kit `ToolBar::at_foot()`);
+  agy-quota (builder-9, READY, uncommitted: Antigravity's out-of-quota
+  line read, messages wait, an agent's keys refused till the reset,
+  stops by signal alone, quota held across a resize). builder-7 and
+  builder-9 asked to commit as it stands first (what the lead reads),
+  then rebase onto `7ad025a46`.
+- **Found, no item yet:** the pre-push's rest check leaves
+  `olo-menus-*.sock`, `olo-glance`, `olo-state` and
+  `olo-doctor-found.json` in `/run/user/UID` whatever `XDG_RUNTIME_DIR`
+  the checks were given (seen at 22:36 in the lead's own view of that
+  folder; to be read in `tools/dev/rest-check`); `armada-live` says "the
+  build failed" when it could not take a build slot (builder-7); a lint
+  over a half-built app beside a newer daemon gave builder-9 thirteen
+  errors that were not its own ("Daemon update ready"): with
+  lint-own-build (builder-6).
+
 ### 21:57 to 22:12 UTC, 2026-12-08: the limit menu's four and /branch landed; the every-app lint that linted the installed apps; HOST-21 part 0 read; skills given out
 
 - **The lead's every-app lint for people part 1's kit change was void,
