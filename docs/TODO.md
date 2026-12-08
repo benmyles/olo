@@ -4262,12 +4262,27 @@ something nobody here has is in "Blocked", with what it waits for.
     outlives `tsession stop`; `tsession key` takes evdev codes only (a
     name is a traceback); `tsession arrange` given points pins the
     window in a corner and says "ok".
-  - [ ] **For Ben to decide:** `Db::purge_retention` (`armada-core`)
-    is never called, so a tree's `retention_days` ends nothing;
-    turning it on deletes what hosts have kept. And a lead cannot see
-    how its programs stand (`oa provider list` is a person's): a lead
-    reading, for the programs its own agents run, only "installed,
-    signed in, share of quota left, when it renews".
+  - [ ] **Decided by Ben (2026-12-08), to build:** `Db::purge_retention`
+    (`armada-core`) is never called, so a tree's `retention_days` ends
+    nothing: "for old events and messages yes turn on", and files sent
+    or pasted go by the same period ("same for files go w/ retention
+    period"; 0 keeps everything). And a lead cannot see how its
+    programs stand (`oa provider list` is a person's): a lead reads,
+    for the programs its own agents run, only "installed, signed in,
+    share of quota left, when it renews", under his rule, which the
+    skill says: "it should never make a decision based on e.g. quota
+    because often the quota is misleading like if there is a reset
+    available or another account so always work without caring about
+    quota but if an actual agent runs out of quota then pause and
+    await instructions".
+  - [x] `/var/tmp/.git` (empty, another account's), which made Claude
+    Code take all of `/var/tmp` for one repository: Ben removed it
+    (2026-12-08).
+  - **Pushing and releasing** (Ben, 2026-12-08: "push and release when
+    done: yes"): the lead pushes `main` and publishes a release, in
+    the background, when a bundle is landed, read and run live. This
+    host's own running daemon and app are still replaced only on his
+    word.
 - **ARMADA-HOST-5: a lead waits for its agents with `oa`, not with a
   script of its own (Ben, 2026-12-07: "why did you need to write your
   own wait-any script? that suggests armada is missing tooling you need
