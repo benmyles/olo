@@ -6636,12 +6636,16 @@ something nobody here has is in "Blocked", with what it waits for.
     the lead: a `task_started` never read); a start asked again while
     one waits puts back `starting` if it then fails; "2% CPU" beside a
     start that waits.
-  - [ ] **Every live run with Antigravity leaves a trusted folder in
+    **`COMMITTED` `80e2cd67b` (its tree the one read and run); on
+    `main` as `c3023afcf`, 15:30 UTC.** The others rebase over it at
+    their next READY (`items/MAIN-after-C2.md`).
+  - [x] **Every live run with Antigravity leaves a trusted folder in
     the account's `~/.gemini/antigravity-cli/settings.json`**
     (Antigravity's own write after the daemon answers its question
     for the agent's own folder; the folders are gone with the run).
-    C2's `--settings` for the one run ends it. The entries already
-    there are the account's file: left, and Ben told when C2 lands.
+    C2's `--settings` for the one run ends it (on `main`, 15:30,
+    `c3023afcf`). The entries already there are the account's file:
+    left as they are, and Ben told at the landing.
   - [ ] **Codex leaves sockets and locks in `/tmp/codex-daemon-UID`**
     (56 empty ones from the first builder's proofs on the shared
     server's road, one a home; other builders' runs share the folder,
