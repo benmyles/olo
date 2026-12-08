@@ -4304,9 +4304,22 @@ something nobody here has is in "Blocked", with what it waits for.
   stopped by someone else (ARMADA-HOST-6's list, with a check's
   scratch daemon the lead found still running four hours after its
   check). Not seen live, read only: no-new-privileges no longer set
-  (the lead's own session has it, so every run here inherits it). A is
-  committed once the seven are in (the lead reads the diff from the
-  trees it read), and reaches `main` after the waiting release.
+  (the lead's own session has it, so every run here inherits it).
+  **The seven folded in and read (07:41 UTC):** builder-4's new trees
+  (`6c2c1a81`, `242afe2f`, `03c6498c`), each diff checked equal to
+  `git diff` from the tree the lead read; `test-changed` on the
+  snapshot: 137 passed, 0 failed, 11 ignored; live on that build, the
+  nine socket cases again, and a leftover of a run being stopped
+  refused on both sockets as "nobody's" from the stop on. builder-4
+  added one of its own, rightly: an init the daemon no longer knows is
+  nobody's, not a person's. `COMMIT` sent with three mends of words:
+  the comments said `v2026.12.07` doesn't say a terminal's run (it
+  does; `v2026.12.05.5` doesn't, and the start's sweep ends such a
+  build's agents anyway, both from `70f58fb1e`); a peer in a PID
+  namespace the daemon can't see (pid 0) is refused in words that say
+  so. Committed on `host-15`; **to `main` after the waiting release**.
+  For B, with the sweep: `personal` reads false too from a build that
+  didn't say it.
   **Before this host is updated (on Ben's word), check:** that the
   daemon running here hands each terminal's run number over
   (`HandoffEntry.run`, from `70f58fb1e`, in `v2026.12.07`): one that
