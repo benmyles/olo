@@ -83,7 +83,7 @@ pub fn agent_rules(state: &std::path::Path, agent_id: &str) -> String {
          - There is no sandbox: you run as the host's account and can do whatever it can.\n\
          - You share that account with every other agent and with the daemon (olo-armadad): their files, processes and sign-ins are in your reach. Leave them alone.\n\
          - Never end a process by its name (pkill, killall, kill $(pgrep …)): end only processes you started, by their PID. A name matches other agents' processes and the daemon's.\n\
-         - Keep to your own folders: your working directory, what your task names, and your own folder in the daemon's state, {own}, where a message too long to give whole and the files people send you are put for you to read. Never another agent's folder, nor anything else of the daemon's ({state}).\n\
+         - Keep to your own folders: your working directory, what your task names, and your own folder in the daemon's state, {own}, where a message too long to give whole and the files people send you are put for you to read (in Claude Code, look there with Read, Glob and Grep, which the daemon allows at once; a shell command there can ask a person). Never another agent's folder, nor anything else of the daemon's ({state}).\n\
          - Your temporary folder is $TMPDIR, your own in the account's ~/tmp: put temporary files there, never in /tmp (memory) or /var/tmp (every account's). What is unused there for 30 days is removed.\n\
          - When your harness refuses something you need, tell your lead with `oa tell` (none: the person you work for, in words): exactly what was refused and why you need it; then wait.\n\
          - Never look for another way round a refusal: no other command, script, tool or agent to do what was refused.",
@@ -829,6 +829,22 @@ impl ArmadaEngine {
             );
             return Some(claude_allow());
         }
+        // (What else is put in its own folder for it to read, the files people send it, and a
+        // look over the folder: read without a person asked, and before Auto Approve, so with
+        // no countdown either. Its rules send it there; it Read the folder itself as it began
+        // again, and stood behind a box no one was there to answer, 2026-12-08.)
+        if self.its_own_files(me, &tool, &input) {
+            let _ = self.emit(
+                &me.manifest.tree_id,
+                Some(&me.agent_id),
+                Some(&me.manifest.handle),
+                EventKind::ApprovalResolved,
+                format!("{} read in its own folder: allowed by the daemon", me.manifest.handle),
+                json!({ "by": "its_files", "through": "hook", "tool": tool }),
+                None,
+            );
+            return Some(claude_allow());
+        }
         let verdict = auto_allows(&me.manifest.policy, me.lineage.read_only_fork, &tool, &input);
         let declined = match &verdict {
             Err(why) if me.manifest.policy.auto_approve => Some(why.clone()),
@@ -960,9 +976,6 @@ impl ArmadaEngine {
         });
     }
 
-    /// Auto Approve allowed one call of `me`'s (`said`, in its own words): told at once
-    /// where it is the first in [`ALLOWED_WINDOW`], else gathered and told with the rest
-    /// when the window ends ([`Self::tell_allowed`]).
     /// Whether `input` (a Read's) names exactly the whole text of one of `me`'s messages,
     /// where the daemon put it ([`super::files::write_message`]): the path as it was handed
     /// over, of a message that is its, nothing else.
@@ -975,6 +988,36 @@ impl ArmadaEngine {
             && self.db.list_inbox_ids(&[id.to_owned()]).is_ok_and(|found| found.iter().any(|m| m.tree_id == me.manifest.tree_id && m.agent_handle == me.manifest.handle))
     }
 
+    /// Whether `tool`'s call (`input`) only reads `me`'s own folder, where the daemon puts
+    /// what is for it to read (a message too long for its road, the files people send it),
+    /// named as its rules name it ([`super::files::in_own_folder`]): a `Read` of the folder,
+    /// or of a regular file with one link directly in it; a `Grep` of such a file; a `Glob`
+    /// or a `Grep` of the folder whose pattern or glob is of one name (no `/`, no `..`),
+    /// where everything in the folder is such a file, at most
+    /// [`super::files::OWN_LOOK_MOST`] of them, read once. Judged as its hook asks: what is
+    /// put there after, before its harness reads, isn't seen (docs/HACKING.md).
+    fn its_own_files(&self, me: &StoredAgent, tool: &str, input: &Value) -> bool {
+        let field = |key: &str| input.get(key).and_then(Value::as_str);
+        let one_name = |pattern: &str| !pattern.is_empty() && !pattern.contains('/') && !pattern.contains("..");
+        let path = match tool {
+            "Read" => field("file_path"),
+            "Glob" | "Grep" => field("path"),
+            _ => None,
+        };
+        let Some(named) = path.and_then(|path| super::files::in_own_folder(self, &me.agent_id, path)) else { return false };
+        let Some(folder) = super::files::own_folder(self, &me.agent_id) else { return false };
+        match (tool, named) {
+            ("Read", None) => true,
+            ("Read" | "Grep", Some(name)) => folder.plain_file(name),
+            ("Glob", None) => field("pattern").is_some_and(one_name) && folder.only_plain_files(super::files::OWN_LOOK_MOST),
+            ("Grep", None) => input.get("glob").is_none_or(|glob| glob.as_str().is_some_and(one_name)) && folder.only_plain_files(super::files::OWN_LOOK_MOST),
+            _ => false,
+        }
+    }
+
+    /// Auto Approve allowed one call of `me`'s (`said`, in its own words): told at once
+    /// where it is the first in [`ALLOWED_WINDOW`], else gathered and told with the rest
+    /// when the window ends ([`Self::tell_allowed`]).
     fn allowed(&self, me: &StoredAgent, said: String) {
         let key = (me.manifest.tree_id.clone(), me.manifest.handle.clone());
         let first = {

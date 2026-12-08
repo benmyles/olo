@@ -38712,7 +38712,29 @@ typed road is what is left where none is open
   gives whole. Its whole text is in PATH: read all of it before acting
   on any of it.]". Its Read of that one file is allowed by the daemon
   (`PermissionRequest`, the path exactly that of an entry of its own
-  in the queue), a notice saying so; no other file. It goes with the
+  in the queue), a notice saying so (`its_message`). So is the rest of
+  what it reads of its own folder (`hooks::its_own_files`, a notice
+  saying `its_files`), before Auto Approve: no countdown, and no
+  "auto-approved". That is a `Read` of the folder, named as its rules
+  name it, or of a regular file with one link directly in it (a
+  person's sent file, a long message); a `Grep` of such a file; and a
+  `Glob` or a `Grep` of the folder whose pattern or glob is one name
+  (no `/`, no `..`), where everything in the folder is such a file, at
+  most 4,096 of them (`files::OWN_LOOK_MOST`), read once. The folder is
+  opened from the daemon's state a folder at a time, none through a link
+  (`files::own_folder`), and a file in it is looked at where it is,
+  never followed. Anything else asks a person, as for any file: a link
+  in the folder, a file with a second name (a hard link to a key), a
+  folder in it, a path through `.` or `..`, another agent's folder, the
+  `ssh`, `rules` and `jobs` beside it. A shell command there (`ls`,
+  `cat`) is a Bash call, not the hook's to judge as only reading: its
+  box as ever (the rules say to use Read, Glob and Grep). What is left: a
+  link put in the folder between the hook's check and Claude Code's own
+  read is read through; putting it there takes a process of the
+  agent's running beside it, which a person allowed as it was started.
+  (A Claude Code beginning its task again Read the folder its rules
+  name, before any message came, and stood at a box with no one there
+  to answer it, 2026-12-08.) A message's file goes with the
   agent's folder: the agent's prune, or its tree's `retention_days`.
   Where it can't be written, it and what is behind it wait, and
   nothing is typed for them: the typed road types its fixed line only

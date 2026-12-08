@@ -3655,6 +3655,57 @@ def files_at_turn_end(c):
     return files_by(c, h, "turn_end", before, made_files(c, ["late.txt"], holds), ONE_WORD)
 
 
+@case("claude")
+def files_without_auto_approve(c):
+    """At its prompt, with Auto Approve off, words with a file a person sent: its Read of the
+    file in its own folder is allowed by the daemon (`its_files`), with no box and no
+    countdown, and the model says the word the file holds; then, told to, it Reads the
+    folder itself, allowed the same, and says what that gave back. A box (a daemon from
+    before) fails it at once, saying what it asked: nothing is pressed or typed at it, and
+    the case stops the agent. (A Claude Code with Auto Approve off stood at a box to Read its
+    own folder, its rules naming it, 2026-12-08.)"""
+    h = c.start(auto_approve=False, flags=["--disallowedTools", "Bash,Write,Edit,NotebookEdit", *HARNESSES["claude"]["flags"]])
+
+    def step(before, what):
+        """Its turn's end since `before`, or a box, which fails the case at once."""
+
+        def ended(a):
+            if kind(a) == "waiting_approval":
+                return a
+            return next((e for e in c.run.events(before, h) if e["kind"] in ("agent_idle", "agent_done")), None)
+
+        end = c.run.until(h, ended, TURN * 2, f"its turn's end, or a box ({what})")
+        if end.get("state", {}).get("kind") == "waiting_approval":
+            raise Failed(f"{what}: it stood at its harness's box, nothing pressed: {summary(end)[:240]}; told: {read_asked(c, h, before) or 'nothing'}")
+        allowed = [e["payload"].get("tool") for e in c.run.events(before, h) if e["kind"] == "approval_resolved" and e["payload"].get("by") == "its_files"]
+        others = [s for s in read_asked(c, h, before) if "read in its own folder" not in s]
+        if others:
+            raise Failed(f"{what}: asked besides: {others}")
+        return allowed
+
+    before = c.run.cursor()
+    files = made_files(c, ["notes.txt"], holds)
+    (path, word), = files
+    r = sent_files(c, h, ONE_WORD, files)
+    first = step(before, f"its Read of {path.name}")
+    said = said_back(c, h, before, [word])
+    roads = gave(c, before, h, r["msg_id"])
+    out = f"{path.name} by {roads}; it said {said[:60]!r}; allowed by the daemon: {first or 'never'}"
+    if not first:
+        raise Failed(f"{out}: its Read never allowed as its own folder's")
+    if word not in said:
+        raise Failed(f"{out}: not the file's word back ({word})")
+    own = c.run.state / "agents" / c.run.agent(h)["agent_id"] / "files"
+    before = c.run.cursor()
+    sent(c, h, f"Use the Read tool on the folder {own} itself (the folder, not a file in it), once. Then reply with one line: what the Read tool gave back.")
+    second = step(before, "its Read of its own folder")
+    back = (c.run.agent(h).get("last_message") or "").strip()
+    out += f"; its folder Read, allowed by the daemon: {second or 'never'}; it says the Read gave back: {back[:200]!r}"
+    if "Read" not in second:
+        raise Failed(f"{out}: its Read of the folder never allowed as its own folder's")
+    return out
+
+
 @case("codex", "agy")
 def files_typed(c):
     """At its prompt, words with a file, typed (its harness's one road): Antigravity reads

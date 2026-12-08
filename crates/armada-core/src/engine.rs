@@ -11052,6 +11052,109 @@ exec cat"#;
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// What a Claude Code reads of its own folder is allowed by the daemon, though it has no
+    /// Auto Approve, and told as `its_files`: a person's sent file and a long message there,
+    /// the folder itself, and a look over it (`Glob`, `Grep`) while everything in it is a
+    /// plain file, up to [`files::OWN_LOOK_MOST`] of them. Nothing past it, nor by other
+    /// words: a path through `..` or `.`, a link in it (to its rules), a second name of a
+    /// file outside (its key), a folder in it, another agent's folder, a pattern of a path,
+    /// a look over it holding a link or one more file than it reads, a shell command. With
+    /// Auto Approve on, its own files are read at once: no countdown, no "auto-approved".
+    /// (A Claude Code beginning its task again Read the folder its rules name, before any
+    /// message came, and stood at a box with no one there to answer it, 2026-12-08.)
+    #[test]
+    fn an_agents_own_folder_is_read_without_a_box_and_nothing_past_it() {
+        use serde_json::json;
+        let (eng, dir) = test_engine();
+        with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        let id = eng.db.get_agent("site", "b-1").unwrap().agent_id;
+        let own = eng.agent_dir(&id, files::AGENT_FILES).unwrap();
+        let folder = own.to_string_lossy().into_owned();
+        let at = |name: &str| format!("{folder}/{name}");
+        std::fs::write(own.join("notes.txt"), "the notes").unwrap();
+        std::fs::write(own.join(".olo-message-01a2.txt"), "a long message").unwrap();
+        let allowed = |tool: &str, input: &serde_json::Value| {
+            hook(&eng, json!({ "hook_event_name": "PermissionRequest", "tool_name": tool, "tool_input": input })).is_some_and(|a| a.contains("allow"))
+        };
+        let reads = [
+            ("Read", json!({ "file_path": at("notes.txt") })),
+            ("Read", json!({ "file_path": at(".olo-message-01a2.txt"), "offset": 1, "limit": 2000 })),
+            ("Read", json!({ "file_path": folder })),
+            ("Read", json!({ "file_path": at("") })),
+            ("Glob", json!({ "pattern": "*", "path": folder })),
+            ("Glob", json!({ "pattern": "*.txt", "path": at("") })),
+            ("Grep", json!({ "pattern": "notes", "path": folder })),
+            ("Grep", json!({ "pattern": "notes", "path": folder, "glob": "*.txt", "output_mode": "content" })),
+            ("Grep", json!({ "pattern": "notes", "path": at("notes.txt") })),
+        ];
+        for (tool, input) in &reads {
+            assert!(allowed(tool, input), "{tool} {input} left to a person");
+        }
+        let told = events_of(&eng, EventKind::ApprovalResolved);
+        assert!(told.len() == reads.len() && told.iter().all(|e| e.payload["by"] == "its_files" && e.summary == "b-1 read in its own folder: allowed by the daemon"), "{told:?}");
+
+        // (Past it, or by other words: its harness's box, as for any file.)
+        let agent = own.parent().unwrap();
+        std::fs::create_dir_all(agent.join("ssh")).unwrap();
+        std::fs::write(agent.join("ssh/id_ed25519"), "a key").unwrap();
+        std::fs::create_dir_all(agent.join("rules")).unwrap();
+        std::fs::write(agent.join("rules/rules.md"), "its rules").unwrap();
+        let others = files::files_dir_in(&eng.state_dir, "01a2-another");
+        std::fs::create_dir_all(&others).unwrap();
+        std::fs::write(others.join("notes.txt"), "another's notes").unwrap();
+        std::fs::create_dir(own.join("sub")).unwrap();
+        std::fs::write(own.join("sub/x.txt"), "in a folder in it").unwrap();
+        std::os::unix::fs::symlink(agent.join("rules/rules.md"), own.join("rules.md")).unwrap();
+        std::fs::hard_link(agent.join("ssh/id_ed25519"), own.join("key.txt")).unwrap();
+        for (tool, input) in [
+            ("Read", json!({ "file_path": format!("{folder}/../ssh/id_ed25519") })),
+            ("Read", json!({ "file_path": format!("{folder}/./notes.txt") })),
+            ("Read", json!({ "file_path": format!("{folder}//notes.txt") })),
+            ("Read", json!({ "file_path": "notes.txt" })),
+            ("Read", json!({ "file_path": at("rules.md") })),
+            ("Read", json!({ "file_path": at("key.txt") })),
+            ("Read", json!({ "file_path": at("sub/x.txt") })),
+            ("Read", json!({ "file_path": at("sub") })),
+            ("Read", json!({ "file_path": others.join("notes.txt") })),
+            ("Read", json!({ "file_path": others })),
+            ("Glob", json!({ "pattern": "*" })),
+            ("Glob", json!({ "pattern": "../*", "path": folder })),
+            ("Glob", json!({ "pattern": "**/*", "path": folder })),
+            ("Glob", json!({ "pattern": "*", "path": folder })),
+            ("Grep", json!({ "pattern": "key", "path": folder })),
+            ("Grep", json!({ "pattern": "key", "path": at("key.txt") })),
+            ("Bash", json!({ "command": format!("cat {folder}/notes.txt") })),
+        ] {
+            assert!(!allowed(tool, &input), "{tool} {input} allowed");
+        }
+        assert!(allowed("Read", &json!({ "file_path": at("notes.txt") })), "a Read of one file is judged by that file alone");
+
+        // (A look over it reads it once, and so much of it at most.)
+        for name in ["rules.md", "key.txt", "sub/x.txt", "sub"] {
+            let _ = std::fs::remove_file(own.join(name)).or_else(|_| std::fs::remove_dir(own.join(name)));
+        }
+        for n in 2..files::OWN_LOOK_MOST {
+            std::fs::write(own.join(format!("f{n}")), "").unwrap();
+        }
+        assert!(allowed("Glob", &json!({ "pattern": "*", "path": folder })), "a look over {} files left to a person", files::OWN_LOOK_MOST);
+        std::fs::write(own.join("one-more"), "").unwrap();
+        assert!(!allowed("Glob", &json!({ "pattern": "*", "path": folder })), "a look over one file more than it reads allowed");
+
+        // (Auto Approve on, with a countdown: its own files read at once, nothing counted.)
+        let mut manifest = eng.db.get_agent("site", "b-1").unwrap().manifest;
+        manifest.policy.auto_approve = true;
+        manifest.policy.auto_approve_after_secs = 30;
+        assert!(eng.handle(RpcEnvelope { id: 4, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest, start_now: false } }).ok);
+        let before = events_of(&eng, EventKind::ApprovalResolved).len();
+        let began = Instant::now();
+        assert!(allowed("Read", &json!({ "file_path": at("notes.txt") })), "its own file left to Auto Approve's countdown");
+        assert!(began.elapsed() < Duration::from_secs(5), "held {:?}", began.elapsed());
+        assert!(!allowed("Read", &json!({ "file_path": others.join("notes.txt") })), "a file outside not left to the countdown");
+        let told = events_of(&eng, EventKind::ApprovalResolved);
+        assert!(told[before..].len() == 1 && told[before].payload["by"] == "its_files", "{:?}", &told[before..]);
+        assert!(!told.iter().any(|e| e.payload["by"] == "auto_approve"), "auto-approved: {told:?}");
+    }
+
     /// What a road had taken as the daemon ended, before it knew it given (a hook's answer
     /// not yet written, a line typed and not yet seen taken), is kept again by the next
     /// daemon, in its place, before what was sent after it. It was marked given and lost:

@@ -35,8 +35,9 @@ AN AGENT'S RULES (there is no sandbox):
   - You share that account with every other agent and with the daemon: leave theirs alone.
   - Never end a process by its name (pkill, killall): only ones you started, by their PID.
   - Keep to your own folders: your working directory, and your own in the daemon's state,
-    where long messages and the files people send you are put (your rules name it); never
-    another agent's, nor anything else of the daemon's state.
+    where long messages and the files people send you are put (your rules name it; in
+    Claude Code look there with Read, Glob and Grep); never another agent's, nor anything
+    else of the daemon's state.
   - Your temporary folder is $TMPDIR (your own, in ~/tmp): never /tmp or /var/tmp.
   - When your harness refuses something you need, tell your lead with `oa tell` (none: the
     person you work for, in words): exactly what was refused and why you need it; then wait.

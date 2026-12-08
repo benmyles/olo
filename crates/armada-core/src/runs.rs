@@ -78,37 +78,74 @@ impl HeldDir {
     /// open file and so how it was opened: `O_NOATIME`, where it was), never by opening it
     /// again by a path (`/proc/self/fd/N` is one), which would read it as another open file.
     pub(crate) fn names(&self) -> Vec<String> {
+        let mut names = Vec::new();
+        self.each(|name| {
+            names.push(String::from_utf8_lossy(name.to_bytes()).into_owned());
+            true
+        });
+        names
+    }
+
+    /// Whether `name` in it is a regular file with one link (no other name of the same file,
+    /// here or anywhere), looked at where it is: a link is never followed.
+    pub(crate) fn plain_file(&self, name: &str) -> bool {
+        Self::name(name).is_ok_and(|c| self.plain(&c))
+    }
+
+    /// Whether everything in it is a plain file ([`Self::plain_file`]), at most `most` of them:
+    /// read once, by its own names (none taken for another by its spelling), and given up at
+    /// the first that isn't or the one past `most`.
+    pub(crate) fn only_plain_files(&self, most: usize) -> bool {
+        let mut seen = 0;
+        self.each(|name| {
+            seen += 1;
+            seen <= most && self.plain(name)
+        })
+    }
+
+    fn plain(&self, name: &std::ffi::CStr) -> bool {
+        use std::os::fd::AsRawFd as _;
+        // SAFETY: a descriptor we hold, a name of its, a buffer of the size asked.
+        let mut st = unsafe { std::mem::zeroed::<libc::stat>() };
+        (unsafe { libc::fstatat(self.0.as_raw_fd(), name.as_ptr(), &mut st, libc::AT_SYMLINK_NOFOLLOW) } == 0) && st.st_mode & libc::S_IFMT == libc::S_IFREG && st.st_nlink == 1
+    }
+
+    /// Each name in it but `.` and `..`, in turn, till `take` says no more: whether every one
+    /// was read and taken.
+    fn each(&self, mut take: impl FnMut(&std::ffi::CStr) -> bool) -> bool {
         use std::os::fd::AsRawFd as _;
         // SAFETY: a descriptor we hold; the copy is the stream's, which closes it.
         let copy = unsafe { libc::fcntl(self.0.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 0) };
         if copy < 0 {
-            return Vec::new();
+            return false;
         }
         // SAFETY: a descriptor of ours, of a folder, given to the stream.
         let dir = unsafe { libc::fdopendir(copy) };
         if dir.is_null() {
             // SAFETY: the copy, which no stream took.
             unsafe { libc::close(copy) };
-            return Vec::new();
+            return false;
         }
-        let mut names = Vec::new();
-        // SAFETY: the stream just made, read till its end, then closed once. (The copy shares
-        // its offset with the descriptor held: read from the start each time.)
+        // SAFETY: the stream just made, read till its end or till `take` says no more, then
+        // closed once. (The copy shares its offset with the descriptor held: read from the
+        // start each time.)
         unsafe {
             libc::rewinddir(dir);
-            loop {
+            let all = loop {
+                *libc::__errno_location() = 0;
                 let entry = libc::readdir(dir);
                 if entry.is_null() {
-                    break;
+                    // (Its end, or a read that failed part way: not all of it read.)
+                    break *libc::__errno_location() == 0;
                 }
-                let name = std::ffi::CStr::from_ptr((*entry).d_name.as_ptr()).to_bytes();
-                if name != b"." && name != b".." {
-                    names.push(String::from_utf8_lossy(name).into_owned());
+                let name = std::ffi::CStr::from_ptr((*entry).d_name.as_ptr());
+                if name.to_bytes() != b"." && name.to_bytes() != b".." && !take(name) {
+                    break false;
                 }
-            }
+            };
             libc::closedir(dir);
+            all
         }
-        names
     }
 }
 

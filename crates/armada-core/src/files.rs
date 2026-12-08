@@ -97,6 +97,39 @@ pub fn files_dir_in(state: &Path, agent_id: &str) -> PathBuf {
     state.join("agents").join(agent_id).join(AGENT_FILES)
 }
 
+/// The most an agent's own folder may hold for a look over all of it (a `Glob` or a `Grep`
+/// of it) to be allowed by the daemon, which reads the folder once to judge it: past that,
+/// its harness asks a person, as for any folder.
+pub const OWN_LOOK_MOST: usize = 4096;
+
+/// What a harness's `path` names in agent `agent_id`'s own folder, by its words alone: the
+/// folder itself (`Some(None)`), one name directly in it (`Some(Some(name))`), or neither.
+/// Exactly the folder's path as its rules give it ([`files_dir_in`]), or that and one name
+/// more (no `/` in it, never `.` or `..`): anything named in other words (relative, through
+/// a `.` or a `..`, a name in a folder in it) is neither.
+pub(crate) fn in_own_folder<'a>(engine: &ArmadaEngine, agent_id: &str, path: &'a str) -> Option<Option<&'a str>> {
+    let own = agent_files_dir(engine, agent_id)?;
+    let rest = path.strip_prefix(own.to_str()?)?;
+    let Some(name) = rest.strip_prefix('/') else { return rest.is_empty().then_some(None) };
+    if name.is_empty() {
+        return Some(None);
+    }
+    (name != "." && name != ".." && !name.contains('/')).then_some(Some(name))
+}
+
+/// Agent `agent_id`'s own folder, held where it is: opened from the daemon's state a folder
+/// at a time, none of `agents`, its id's and its own through a link.
+pub(crate) fn own_folder(engine: &ArmadaEngine, agent_id: &str) -> Option<HeldDir> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    agent_files_dir(engine, agent_id)?;
+    let state = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_CLOEXEC).open(&engine.state_dir).ok()?;
+    let mut held = HeldDir(state.into());
+    for name in ["agents", agent_id, AGENT_FILES] {
+        held = HeldDir(held.at(name, libc::O_RDONLY | libc::O_DIRECTORY, 0).ok()?);
+    }
+    Some(held)
+}
+
 /// The most files one message carries.
 pub const MESSAGE_FILES_MAX: usize = 20;
 
