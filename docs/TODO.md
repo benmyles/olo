@@ -4537,6 +4537,26 @@ something nobody here has is in "Blocked", with what it waits for.
   in `tools/dev/test-budget`, one whole run on the passt tool (also
   the proof for this computer's loopback), then `READY ARMADA-HOST-9
   1b`. Rule: where the build goes, the suite goes.
+  **The second whole run (ended 07:17 UTC): failed at 1b again, by one
+  test.** The suite fit the time, barely: 4384 tests in 294.9 s of
+  the 300 (1618 s to build, untimed; 44 GB of target and 40 GB of
+  Jato's cache), using 2.4 of the machine's 24 cores on average.
+  `olo-kit-base`'s `notify::tests::a_put_away_given_up_on_keeps_nothing`
+  failed (`said == []`): it gives `put_away_via` 200 ms and then
+  demands that the bus had read the handshake's first bytes; under
+  load the caller gave up before the client wrote one. The code did
+  what it promises (the caller back in time, the socket let go); the
+  test asked for more than that. Steps 2 to 6 have still never run in
+  a machine. The lead's answer (07:25): builder-3 mends the test's
+  check (nothing read, or the handshake's start; the two checks that
+  matter stay); **finds out why one test,
+  `tune::tests::rex_server_limits_scripts_refusals_and_rollback_against_fixtures`,
+  takes 150 s there** (its binary 181 s of the 295;
+  `themes::tests::the_pack_is_lossless_webp` 46 s) and mends what is
+  the machine's, bringing what is the test's to the lead with the
+  numbers; then one more whole run. 5 s to spare is no margin: a
+  release that fails one time in three on the clock isn't done.
+  `tools/dev/test-budget` and Ben's five minutes stay as they are.
   - [ ] **Jato: `jato test` aborted twice in its mdbx robust mutex**
     (builder-2, 2026-12-08, cores at 01:19 and 05:42 UTC, under
     `oa slot exec` in the daemon's service cgroup): glibc's
