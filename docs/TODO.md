@@ -5176,6 +5176,39 @@ something nobody here has is in "Blocked", with what it waits for.
     (builder-2: the check compares the screen's last four lines with
     the message's first, and Claude Code repeats a taken message as
     `> text`), so a sender told so sends a duplicate.
+    **Handed over 2026-12-08 08:10 (`READY ARMADA-HOST-1 D`), read
+    and run by the lead on a snapshot (`2fb6db26a`).** The design
+    stands: one queue, a sender's line before every entry, a tool's
+    end (`PostToolUse`), the turn's end (`Stop`'s `additionalContext`,
+    Claude Code's own documented way), a waiting hook that wakes it at
+    rest, a typed fixed line where none is open, a receipt that says
+    the road or why it is kept, the account's MCP connectors off
+    unless a person switches them on. Tests pass (the changed
+    packages', Rex's and `rex-link`'s); its live suite passes with the
+    real Claude Code 2.1.339. Sent back (`FIX`): a message's own words
+    can read as the daemon's line (a peer could forge a person's);
+    **a hand-over of more than 10,000 characters reaches the model as
+    Claude Code's "output too large" with a 2 KB preview** (its cap on
+    a hook's added context: the lead's live case with 12,274
+    characters at a tool's end; the wake carried the same whole); the
+    connectors' switch where the daemon can't merge its setting (a
+    settings file, `--bare`), and Antigravity, which has no switch for
+    one start and must say so; reminders, Keep It Going's words and
+    compaction reconciled with ARMADA-HOST-4, which lands first.
+    Item 26 is built on top meanwhile.
+  - [ ] **What a person sees of a message given at a tool's end or by
+    a wake** (nothing is written in the agent's terminal, by design;
+    at a turn's end Claude Code draws "Stop hook says: …"): the pane
+    a person is looking at says it in one quiet line (who, when, the
+    first words, the road), from the daemon's `message_given` event,
+    and the bar's "Message delivered." becomes what the receipt says
+    (`via`, or kept and why: `KeptBecause::said()`). builder-2's,
+    with ARMADA-HOST-4, once D is on `main`.
+  - [ ] `dispatch` in `crates/armada-core/src/engine.rs` has a stack
+    frame of 514 KB (clippy's `large_stack_frames`, older than D):
+    every request's locals in one function. Split by request, as
+    `hook_answer` already is, when that file is next opened for its
+    own sake.
   - [ ] Every verb that takes a message takes it from a file or
     standard input and the skill says so (`oa tell --file` exists and
     the lead never found it); an agent held in `oa wait` shows as
