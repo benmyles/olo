@@ -4784,6 +4784,26 @@ something nobody here has is in "Blocked", with what it waits for.
     out of its box; a press leaves no mark. ARMADA-HOST-3 W, pulled
     forward out of ARMADA-HOST-3 for builder-2 after ARMADA-HOST-4 B
     (`/var/tmp/olo-armada-lead/items/ARMADA-HOST-3-W.md`).
+  - [ ] **Keep It Going's message, customized in Advanced…** (Ben,
+    2026-12-08, request 64: "also when moving the keep it going to
+    advanced also add a way to customize the message used for it like
+    you can in rex terminal"). Built already in ARMADA-HOST-4 B (the
+    pane's field for an agent's own words, Save, Revert,
+    `oa assist --message`), read by the lead. Added to B at 06:49
+    (`ADD-ARMADA-HOST-4-B-keep-going.md`): the pane gets Keep It
+    Going's own on/off box (it said "turn it on with its box above its
+    terminal"), the head's box staying; and Armada's default words
+    become Rex's and Terminal's ("If you have any remaining work please
+    continue, otherwise stand by for further instructions."), one text
+    for Olo. Not asked and not built: how long it waits and how many
+    times in a row, which Rex has as settings.
+  - [ ] **A builder that ends its turn with nothing owed to it sits
+    idle unseen.** builder-3 wrote "I'm starting ARMADA-HOST-16 now"
+    and ended its turn at 06:34 UTC; the lead read that as going on;
+    Ben saw it idle at 06:47. `oa list` said "idle" throughout, but a
+    lead hears turn-ends, not idleness. The lead's waiter now says it
+    after eight minutes. Wanted in Armada: `oa wait TREE --idle-for
+    5m`, and the tree's row saying how long an agent has been idle.
   - [ ] **Pictures of the builders' UI changes on Agent Pins** (Ben,
     2026-12-08, request 63: "if putting images on the agent pins tab
     is alredy supported can you also start adding the screenshots
