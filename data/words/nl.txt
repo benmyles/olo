@@ -6367,6 +6367,12 @@ De sleutel is beschadigd.
 Its key isn't in this login keyring: it opens only on the computer that made it.
 De sleutel staat niet in deze aanmeldsleutelbos. Openen kan alleen op de computer waarop dit is aangemaakt.
 
+Its menu needs you: out of quota
+Het menu heeft u nodig: geen quotum meer
+
+Its menu needs you: out of quota till {}
+Het menu heeft u nodig: geen quotum meer tot {}
+
 Its name is too long.
 De naam is te lang.
 
@@ -9644,12 +9650,6 @@ Bij geheugentekort:
 
 Out of quota till {}
 Geen quotum meer tot {}
-
-Out of quota till {}: its menu is yours to answer
-Geen quotum meer tot {}: het menu beantwoord je zelf
-
-Out of quota: its menu is yours to answer
-Geen quotum meer: het menu beantwoord je zelf
 
 Out of reach
 Buiten bereik

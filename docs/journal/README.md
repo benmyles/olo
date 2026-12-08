@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-08
 
+### Armada: the usage limit's row says its menu needs you first
+
+*21:02* — While Claude Code's menu at its usage limit stands, the agent's row leads with what is wanted of the person: "Its menu needs you: out of quota till Dec 14, 12am (UTC)". At the sidebar's least width the row cuts the reset, never that; the tip has the whole line. The menu gone, the row says "Out of quota till …" as before.
+
+![Armada: the usage limit's row says its menu needs you first](2026-12-08/210216-armada-the-usage-limit-s-row-says-its-menu-needs.png)
+
 ### Armada: an agent's Conversation, chosen by a person
 
 *20:35* — Advanced… has a Conversation section (ARMADA-HOST-20 part 2): the conversations an agent's next start may resume, the one it resumes first and bold, each with how it stands, when it was written and its size. Where the daemon couldn't prove which one it is in, an amber card says why and its next start asks until a person chooses one here, or starts afresh; Activity's item for it leads here. Both actions wait for the agent to be stopped.

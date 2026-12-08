@@ -6367,6 +6367,12 @@ Sa clé est endommagée.
 Its key isn't in this login keyring: it opens only on the computer that made it.
 Sa clé n’est pas dans ce trousseau de session : elle ne s’ouvre que sur l’ordinateur qui l’a faite.
 
+Its menu needs you: out of quota
+Son menu a besoin de vous : plus de quota
+
+Its menu needs you: out of quota till {}
+Son menu a besoin de vous : plus de quota jusqu’à {}
+
 Its name is too long.
 Son nom est trop long.
 
@@ -9644,12 +9650,6 @@ Mémoire épuisée :
 
 Out of quota till {}
 Plus de quota jusqu’à {}
-
-Out of quota till {}: its menu is yours to answer
-Plus de quota jusqu’à {} : son menu, c’est à vous d’y répondre
-
-Out of quota: its menu is yours to answer
-Plus de quota : son menu, c’est à vous d’y répondre
 
 Out of reach
 Hors de portée
@@ -18734,7 +18734,7 @@ other: « {} » et {n} autres programmes tournent encore dans cette fenêtre. 
 « {} » n’a pas pu être écrit : {}
 
 “{}” couldn’t be put in place: {} Its copy is at “{}”, and couldn’t be removed: {}
-« {} » n’a pas pu être mis en place : {} Sa copie est dans « {} » et n’a pas pu être supprimée : {}
+« {} » n’a pas pu être mis en place : {} Sa copie est dans « {} » et n’a pas pu être supprimée : {}
 
 “{}” doesn’t say where its packages are (no baseurl, metalink or mirrorlist).
 « {} » ne dit pas où sont ses paquets (ni baseurl, ni metalink, ni mirrorlist).
@@ -18887,7 +18887,7 @@ Heure « {} » non reconnue. Essayez 14:30 ou 2:30 PM.
 « {} » veut que vous vous connectiez avant de laisser passer quoi que ce soit. Cliquez pour ouvrir sa page de connexion.
 
 “{}” was copied to “{}”, but what it came from, “{}”, couldn’t all be removed: {}
-« {} » a été copié vers « {} », mais ce dont il venait, « {} », n’a pas pu être entièrement supprimé : {}
+« {} » a été copié vers « {} », mais ce dont il venait, « {} », n’a pas pu être entièrement supprimé : {}
 
 “{}” wasn’t closed: the list changed since you opened the menu. Try again.
 « {} » n’a pas été fermé : la liste a changé depuis que vous avez ouvert le menu. Réessayez.

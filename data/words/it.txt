@@ -6367,6 +6367,12 @@ La chiave è danneggiata.
 Its key isn't in this login keyring: it opens only on the computer that made it.
 La chiave non è in questo portachiavi di accesso. Puoi aprirlo solo sul computer che l’ha creato.
 
+Its menu needs you: out of quota
+Il suo menu ha bisogno di te: quota esaurita
+
+Its menu needs you: out of quota till {}
+Il suo menu ha bisogno di te: quota esaurita fino a {}
+
 Its name is too long.
 Il nome è troppo lungo.
 
@@ -9644,12 +9650,6 @@ Memoria esaurita:
 
 Out of quota till {}
 Quota esaurita fino a {}
-
-Out of quota till {}: its menu is yours to answer
-Quota esaurita fino a {}: al suo menu rispondi tu
-
-Out of quota: its menu is yours to answer
-Quota esaurita: al suo menu rispondi tu
 
 Out of reach
 Fuori portata

@@ -6334,6 +6334,12 @@ Its key is damaged.
 Its key isn't in this login keyring: it opens only on the computer that made it.
 이 로그인 키 모음에 키가 없습니다. 만든 컴퓨터에서만 열 수 있습니다.
 
+Its menu needs you: out of quota
+메뉴가 기다리고 있습니다: 할당량 소진
+
+Its menu needs you: out of quota till {}
+메뉴가 기다리고 있습니다: {}까지 할당량 소진
+
 Its name is too long.
 이름이 너무 깁니다.
 
@@ -9609,12 +9615,6 @@ Out of memory:
 
 Out of quota till {}
 {}까지 할당량 소진
-
-Out of quota till {}: its menu is yours to answer
-{}까지 할당량 소진: 메뉴에는 직접 답하세요
-
-Out of quota: its menu is yours to answer
-할당량 소진: 메뉴에는 직접 답하세요
 
 Out of reach
 연결 범위 밖

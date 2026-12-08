@@ -39210,10 +39210,14 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   coming again is "still out of quota", its payload `still`, which is
   nothing to Activity. Activity's one item says "`b-1` ran out of
   quota (anthropic): its menu is yours to answer". The app's row says
-  "Out of quota till Dec 14, 12am (UTC): its menu is yours to answer",
-  and `oa agent show` the same. A lead may stop it, or start it again:
-  a start gives what was kept. What its "Wait here, then continue
-  automatically" draws while it waits hasn't been seen.
+  "Its menu needs you: out of quota till Dec 14, 12am (UTC)", the menu
+  first, in words that fit whole at the sidebar's least width, so a
+  narrow sidebar cuts the reset, never what is wanted of the person;
+  once the menu is gone, "Out of quota till Dec 14, 12am (UTC)". `oa
+  agent show` says "its menu is yours to answer, in its terminal …:
+  out of quota till …", in the same order. A lead may stop it, or
+  start it again: a start gives what was kept. What its "Wait here,
+  then continue automatically" draws while it waits hasn't been seen.
 - **Codex's box names no tool** (`parse_approval`): "Bash" is Claude
   Code's word. The app shows its command after "$ " as Codex does.
 - **Each turn from its harness's own record** (`harness::TurnRecord`,

@@ -6334,6 +6334,12 @@ Its key is damaged.
 Its key isn't in this login keyring: it opens only on the computer that made it.
 登录密钥环中没有此密钥，只能在创建它的电脑上打开。
 
+Its menu needs you: out of quota
+其菜单需要您：配额已用完
+
+Its menu needs you: out of quota till {}
+其菜单需要您：配额已用完，{} 重置
+
 Its name is too long.
 名称过长。
 
@@ -9609,12 +9615,6 @@ Out of memory:
 
 Out of quota till {}
 配额已用完，{} 重置
-
-Out of quota till {}: its menu is yours to answer
-配额已用完，{} 重置：其菜单需由您回答
-
-Out of quota: its menu is yours to answer
-配额已用完：其菜单需由您回答
 
 Out of reach
 不在连接范围内

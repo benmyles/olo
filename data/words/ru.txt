@@ -6433,6 +6433,12 @@ Its key is damaged.
 Its key isn't in this login keyring: it opens only on the computer that made it.
 Ключа нет в этой связке ключей для входа. Открыть данные можно только на компьютере, где они были созданы.
 
+Its menu needs you: out of quota
+Его меню ждёт вас: квота исчерпана
+
+Its menu needs you: out of quota till {}
+Его меню ждёт вас: квота исчерпана до {}
+
 Its name is too long.
 Слишком длинное имя.
 
@@ -9714,12 +9720,6 @@ Out of memory:
 
 Out of quota till {}
 Квота исчерпана до {}
-
-Out of quota till {}: its menu is yours to answer
-Квота исчерпана до {}: на его меню отвечаете вы
-
-Out of quota: its menu is yours to answer
-Квота исчерпана: на его меню отвечаете вы
 
 Out of reach
 Вне зоны досягаемости

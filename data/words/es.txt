@@ -6367,6 +6367,12 @@ Su clave está dañada.
 Its key isn't in this login keyring: it opens only on the computer that made it.
 Su clave no está en este llavero de inicio de sesión: solo se abre en el ordenador que la hizo.
 
+Its menu needs you: out of quota
+Su menú te necesita: sin cuota
+
+Its menu needs you: out of quota till {}
+Su menú te necesita: sin cuota hasta {}
+
 Its name is too long.
 Su nombre es demasiado largo.
 
@@ -9644,12 +9650,6 @@ Sin memoria:
 
 Out of quota till {}
 Sin cuota hasta {}
-
-Out of quota till {}: its menu is yours to answer
-Sin cuota hasta {}: su menú lo respondes tú
-
-Out of quota: its menu is yours to answer
-Sin cuota: su menú lo respondes tú
 
 Out of reach
 Fuera de alcance

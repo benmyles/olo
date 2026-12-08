@@ -486,11 +486,12 @@ fn show_agent(reply: RpcReply, tree: &str, handle: &str, json_out: bool) -> i32 
         }
     };
     println!("{}/{}  {}  {}", a.tree_id, a.handle, a.cli.as_str(), a.state.short_label());
-    // (Out of quota: till when, as its harness says it, and whose its menu is.)
+    // (Out of quota: whose its menu is, first, where it stands; till when, as its harness
+    // says it.)
     if let AgentState::QuotaExhausted { detail, .. } = &a.state {
         let till = a.state.resets_said().map(|w| format!(" till {w}")).unwrap_or_default();
-        let menu = if a.state.limit_menu_stands() { ": its menu is yours to answer, in its terminal (an agent may stop it, never answer it)" } else { "" };
-        println!("  out of quota{till}{menu}");
+        let menu = if a.state.limit_menu_stands() { "its menu is yours to answer, in its terminal (an agent may stop it, never answer it): " } else { "" };
+        println!("  {menu}out of quota{till}");
         println!("    {}", detail.lines().next().unwrap_or_default());
     }
     println!("  folder:  {}", a.cwd);

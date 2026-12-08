@@ -6367,6 +6367,12 @@ Sein Schlüssel ist beschädigt.
 Its key isn't in this login keyring: it opens only on the computer that made it.
 Sein Schlüssel ist nicht in diesem Anmelde-Schlüsselbund: Es öffnet sich nur auf dem Computer, der es erstellt hat.
 
+Its menu needs you: out of quota
+Das Menü braucht Sie: kein Kontingent mehr
+
+Its menu needs you: out of quota till {}
+Das Menü braucht Sie: kein Kontingent mehr bis {}
+
 Its name is too long.
 Der Name ist zu lang.
 
@@ -9644,12 +9650,6 @@ Kein Speicher mehr:
 
 Out of quota till {}
 Kein Kontingent mehr bis {}
-
-Out of quota till {}: its menu is yours to answer
-Kein Kontingent mehr bis {}: Das Menü beantworten Sie selbst
-
-Out of quota: its menu is yours to answer
-Kein Kontingent mehr: Das Menü beantworten Sie selbst
 
 Out of reach
 Außer Reichweite

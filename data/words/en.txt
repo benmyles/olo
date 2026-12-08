@@ -2109,6 +2109,8 @@ Its folder becomes {}; its branch stays as it is.
 Its harness says it is in this one
 Its key is damaged.
 Its key isn't in this login keyring: it opens only on the computer that made it.
+Its menu needs you: out of quota
+Its menu needs you: out of quota till {}
 Its name is too long.
 Its next start asks until you choose one below, or start afresh.
 Its own
@@ -3201,8 +3203,6 @@ Other…
 Out of date on {}
 Out of memory:
 Out of quota till {}
-Out of quota till {}: its menu is yours to answer
-Out of quota: its menu is yours to answer
 Out of reach
 Out of the list and the tab’s count, for you alone: under Archived.
 Output

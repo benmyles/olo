@@ -6367,6 +6367,12 @@ A chave está danificada.
 Its key isn't in this login keyring: it opens only on the computer that made it.
 A chave não está neste chaveiro de sessão. Só é possível abrir no computador em que foi criada.
 
+Its menu needs you: out of quota
+O menu precisa de você: sem cota
+
+Its menu needs you: out of quota till {}
+O menu precisa de você: sem cota até {}
+
 Its name is too long.
 O nome é longo demais.
 
@@ -9644,12 +9650,6 @@ Sem memória:
 
 Out of quota till {}
 Sem cota até {}
-
-Out of quota till {}: its menu is yours to answer
-Sem cota até {}: quem responde ao menu é você
-
-Out of quota: its menu is yours to answer
-Sem cota: quem responde ao menu é você
 
 Out of reach
 Fora de alcance

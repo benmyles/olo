@@ -6334,6 +6334,12 @@ Its key is damaged.
 Its key isn't in this login keyring: it opens only on the computer that made it.
 鍵がこのログインキーリングにありません。作成したコンピューターでのみ開けます。
 
+Its menu needs you: out of quota
+メニューがあなたを待っています：割り当てを使い切りました
+
+Its menu needs you: out of quota till {}
+メニューがあなたを待っています：{}まで割り当てを使い切りました
+
 Its name is too long.
 名前が長すぎます。
 
@@ -9609,12 +9615,6 @@ Out of memory:
 
 Out of quota till {}
 {}まで割り当てを使い切りました
-
-Out of quota till {}: its menu is yours to answer
-{}まで割り当てを使い切りました：メニューへの回答はあなたが行います
-
-Out of quota: its menu is yours to answer
-割り当てを使い切りました：メニューへの回答はあなたが行います
 
 Out of reach
 通信範囲外

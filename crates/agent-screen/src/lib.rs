@@ -732,8 +732,13 @@ pub fn classify(agent: Agent, screen: &str) -> State {
     // (Claude Code draws no field under a box of its own: its live field at the foot, a
     // chooser's marks above it are history, a box answered or quoted in a turn's words. Read
     // as a box, a turn quoting its menu at the usage limit was a question an agent answers,
-    // and nothing was typed at its prompt, 2026-12-08.)
-    let live_field = agent == Agent::Claude && claude_field_row(&screen.lines().collect::<Vec<_>>()).is_some();
+    // and nothing was typed at its prompt, 2026-12-08. A row boxed in an older Claude Code's
+    // way is its field only where it holds no numbered choice: a chooser drawn in a box has
+    // one, "│ ❯ 1. Yes, proceed", and was read as a prompt to type at (the lead's review).)
+    let live_field = agent == Agent::Claude && {
+        let lines: Vec<&str> = screen.lines().collect();
+        claude_field_row(&lines).is_some_and(|i| !boxed_choice(lines[i]))
+    };
     let dialog_frag = approval_frag || (!live_field && (has_dialog_mark || (has_footer_chrome && has_non_prompt_chooser_mark)));
     // Genuine working indicator in Claude Code / Codex status footer.
     // (Codex's by its status line's own shape, at the foot or over its
@@ -794,6 +799,14 @@ fn prompt_line_indices(agent: Agent, lines: &[&str]) -> Vec<usize> {
         }
     }
     out
+}
+
+/// Whether `row` is a chooser's numbered choice drawn in a box ("│ ❯ 1. Yes, proceed"), as
+/// an older Claude Code drew its choosers, never its field.
+fn boxed_choice(row: &str) -> bool {
+    let Some(inside) = row.trim_start().strip_prefix('│') else { return false };
+    let said = inside.trim_start().trim_start_matches(['❯', '>']).trim_start();
+    said.split_once(". ").is_some_and(|(n, _)| !n.is_empty() && n.len() <= 2 && n.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// Claude Code's own input field on `lines`: the row of its "❯", or of its older boxed
@@ -5883,6 +5896,10 @@ esc to cancel              accept-edits · Gemini 4 Neon · xhigh · 1 task(s) �
         }
         assert!(at_prompt(Agent::Claude, &prose) && at_prompt(Agent::Claude, &output));
         assert_eq!((classify(Agent::Claude, &prose), classify(Agent::Claude, &output)), (State::Idle, State::Idle));
+        // (A chooser an older Claude Code drew in a box: its chosen row is no field, and its
+        // marks a box's, as before the field's history was read.)
+        let boxed = "╭──────────────────────────────────────╮\n│ Which model should I go on with?     │\n│                                      │\n│ ❯ 1. Opus 5.5                        │\n│   2. Sonnet 5.5                      │\n╰──────────────────────────────────────╯\n  Enter to confirm · Esc to cancel\n";
+        assert_eq!(classify(Agent::Claude, boxed), State::Blocked);
         // (The menu gone: its line over its prompt, its command and what it said under it
         // passed over; the line in a tool's output, under its call, isn't it.)
         let head: String = menu.lines().take(7).map(|l| format!("{l}\n")).collect();
