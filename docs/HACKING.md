@@ -6811,7 +6811,12 @@ server, helper, daemon or desktop, rendering, a codec, a machine-wide read
 
 so `jato test -p PACKAGE` is the fast tests alone (Ben, the same evening:
 "we shouldn't be doing a full suite of live tests each time, we should
-only run live tests for the changed area -- always focused"). A
+only run live tests for the changed area -- always focused"). A live
+test that can't be tried where it runs returns early, passing, with a
+line of its own beginning `not tried:` and why; `test-changed` shows the
+live tests' output (`--show-output`) and counts those not tried, each
+named with its reason, never as passed (the update from a release read
+`ok` in every run while no release was at hand, 2026-12-08). A
 deterministic test runs once — a loop of runs chases a flake actually
 seen, and then only that test, never a suite. No timing runs unless
 performance is the item's point.
@@ -39068,8 +39073,12 @@ in it is a fixture, a demo or a painted stand-in):
   started in another session (or, before ARMADA-HOST-15, an agent's
   sandbox's PID namespace) is seen by the lock its QEMU holds on its disk: `list` says
   "running in another session", and `down` leaves it to that session.
-  `OLO_ARMADA_RELEASED_DAEMON` names the last release's static daemon,
-  for the test of a host updated from it. Two people at one terminal
+  `OLO_ARMADA_RELEASED_DAEMON` names a release's static daemon (any:
+  run it against each a host can be on), for the test of a host updated
+  from it, which reads on the host what that release left (its runs'
+  mark, the keys link) and checks what this build does with that; it
+  says on standard error which it ran against (the file's SHA-256: every
+  release says its version is 0.1.0). Two people at one terminal
   (two `ssh-agent`s as their desktops, one app by QUIC and one by SSH,
   an account `git` on the host saying whose key signed), the vault's
   keys while nobody is connected, the daemon's checks of who asks (each

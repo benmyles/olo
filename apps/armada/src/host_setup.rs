@@ -4068,22 +4068,67 @@ esac
         assert!(started, "no agent could be started in a confined container:\n{out}");
     }
 
-    /// A host on the release 2026.12.05.5 (agents in sandboxes of the account's own user
-    /// namespace, which could reach the daemon as a person; the person's keys by a link in
-    /// the home) updated to this build: what ran in the old sandboxes is ended, the agents
-    /// are kept and start again under an init of this build's (no sandbox), and the link and the
-    /// ssh configuration that named it are gone, the person's own kept. The released
-    /// daemon is the one `OLO_ARMADA_RELEASED_DAEMON` names (that release's static build).
+    /// A host on a release updated to this build, from what that release left (the daemon
+    /// `OLO_ARMADA_RELEASED_DAEMON` names: a release's static build, any of them), which
+    /// differs from one release to another:
+    /// - its runs: one from v2026.12.07 on marks them (`sandbox_version`, 3) and hands them
+    ///   over, and this build takes each up as it is, in its sandbox, till it is started
+    ///   again; one from before (v2026.12.05.5, no mark) ran agents in sandboxes that could
+    ///   reach the daemon as a person, and this build ends them. Either way the agent is
+    ///   kept, and started again it runs under this build's init (no sandbox).
+    /// - the keys link an older app made (`~/.local/state/olo-armada-keys`, and the ssh
+    ///   configuration that named it): one from v2026.12.07 on removes it as it starts, one
+    ///   from before leaves it; this build removes it, the person's own ssh configuration kept.
+    ///
+    /// What it ran against is said on standard error: the file's SHA-256 read on the host,
+    /// every release saying its version is 0.1.0, and what that release left. Where no
+    /// released daemon is named it is not tried, and says so (`tools/dev/test-changed` counts
+    /// it not run).
     #[test]
     #[ignore = "live: a host set up over SSH, from the daemon OLO_ARMADA_RELEASED_DAEMON names"]
-    fn a_host_on_the_last_release_is_updated_its_old_sandboxes_ended_and_its_keys_link_gone() {
-        let Some(released) = std::env::var_os("OLO_ARMADA_RELEASED_DAEMON").map(PathBuf::from) else {
+    fn a_host_on_a_release_is_updated_from_what_that_release_left() {
+        let Some(released) = std::env::var_os("OLO_ARMADA_RELEASED_DAEMON").filter(|v| !v.is_empty()).map(PathBuf::from) else {
             eprintln!("not tried: OLO_ARMADA_RELEASED_DAEMON names no released daemon");
             return;
         };
         let host = TestHost::start("release");
         let carried = carried_daemon_file_in(&host.dir.join("daemon"), "x86_64").expect("the app carries a daemon for x86_64 hosts");
         host.set_up_with(&released).unwrap_or_else(|f| panic!("setting the host up with the release failed:\n{}", said(&f)));
+        let (_, which) = host.sh("/usr/local/bin/olo-armadad --version; sha256sum /usr/local/bin/olo-armadad | cut -d' ' -f1");
+        eprintln!("tried against {}: {}", released.display(), which.split_whitespace().collect::<Vec<_>>().join(" "));
+        let waited = |test: &str| {
+            let deadline = std::time::Instant::now() + Duration::from_secs(30);
+            while !host.sh(test).0 {
+                if std::time::Instant::now() > deadline {
+                    return false;
+                }
+                std::thread::sleep(Duration::from_millis(300));
+            }
+            true
+        };
+
+        // What an app of v2026.12.05.5 left when it gave the host keys, beside the person's
+        // own; then the release's daemon started again, as a host's starts.
+        let (ok, out) = host.sh("runuser -u olo-agent-armada -- sh -c 'cd && mkdir -p .local/state/olo-armada-keys .ssh && ln -sf /run/nothing .local/state/olo-armada-keys/agent.sock \
+             && printf \"Host *\\n  IdentityAgent ~/.local/state/olo-armada-keys/agent.sock\\n\" > .ssh/olo-armada-keys.conf \
+             && printf \"Include olo-armada-keys.conf\\nHost example\\n  User me\\n\" > .ssh/config && chmod 0600 .ssh/config'");
+        assert!(ok, "{out}");
+        let (ok, out) = host.sh("systemctl restart olo-armadad");
+        assert!(ok, "{out}");
+        assert!(waited("cd /home/olo-agent-armada && runuser -u olo-agent-armada -- /usr/local/bin/oa list"), "the release's daemon didn't answer once started again");
+        let leaves_link = host.sh("cd /home/olo-agent-armada && test -e .ssh/olo-armada-keys.conf -o -e .local/state/olo-armada-keys").0;
+        // Its runs' mark, as it keeps it in its state. (The host has no sqlite3: the row's
+        // record holds its two texts side by side, key then value, in the file or its WAL.)
+        let (_, marks) = host.sh("cat /home/olo-agent-armada/.local/state/olo-armada/armada.db* | grep -ao 'sandbox_version[0-9]*' | sort -u");
+        let mark: Option<u32> = marks.lines().filter_map(|l| l.trim().strip_prefix("sandbox_version")?.parse().ok()).max();
+        // (`handoff::RUNS_VERSION`: a mark that high is a run this build takes up as it is.)
+        let taken_up = mark.is_some_and(|m| m >= 3);
+        eprintln!(
+            "it leaves {} and {}",
+            mark.map_or("its runs unmarked".to_owned(), |m| format!("its runs marked {m}")),
+            if leaves_link { "the keys link" } else { "no keys link (removed as it started)" }
+        );
+
         let (started, out) = host.oa("agent add scratch shell --cli command --cwd /home/olo-agent-armada --start");
         assert!(started, "{out}");
         let shell_pid = |host: &TestHost| -> Option<u64> {
@@ -4091,28 +4136,36 @@ esac
             let reply: serde_json::Value = serde_json::from_str(&out).ok().filter(|_| ok)?;
             reply["data"]["data"].as_array()?.iter().find(|a| a["handle"] == "shell" && a["has_pty"] == true)?["pid"].as_u64()
         };
+        let answers = |host: &TestHost, word: u32| -> String {
+            // (Its sum, not its word, typed: what is typed is on the screen too.)
+            host.oa(&format!("send scratch shell 'echo again-$(({}+1))'", word - 1));
+            let deadline = std::time::Instant::now() + Duration::from_secs(20);
+            loop {
+                let (_, screen) = host.oa("read scratch shell --lines 40 --raw");
+                if screen.contains(&format!("again-{word}")) || std::time::Instant::now() > deadline {
+                    return screen;
+                }
+                std::thread::sleep(Duration::from_millis(250));
+            }
+        };
         let old = shell_pid(&host).expect("the shell runs under the released daemon");
-        // What that release left when an app gave it keys, beside the person's own.
-        let (ok, out) = host.sh("runuser -u olo-agent-armada -- sh -c 'cd && mkdir -p .local/state/olo-armada-keys .ssh && ln -sf /run/nothing .local/state/olo-armada-keys/agent.sock \
-             && printf \"Host *\\n  IdentityAgent ~/.local/state/olo-armada-keys/agent.sock\\n\" > .ssh/olo-armada-keys.conf \
-             && printf \"Include olo-armada-keys.conf\\nHost example\\n  User me\\n\" > .ssh/config && chmod 0600 .ssh/config'");
-        assert!(ok, "{out}");
 
         host.set_up_with(&carried).unwrap_or_else(|f| panic!("updating the host from the release failed:\n{}", said(&f)));
-        assert!(!host.sh(&format!("kill -0 {old}")).0, "what ran in the release's sandbox runs on under this build");
+        if taken_up {
+            assert!(host.sh(&format!("kill -0 {old}")).0, "a run the release marked and handed over was ended");
+            assert_eq!(shell_pid(&host), Some(old), "the run the release handed over isn't the agent's");
+            let screen = answers(&host, 41);
+            assert!(screen.contains("again-41"), "the shell taken up doesn't answer:\n{screen}");
+            let (ok, out) = host.oa("stop scratch shell");
+            assert!(ok, "the shell taken up couldn't be stopped:\n{out}");
+        } else {
+            assert!(!host.sh(&format!("kill -0 {old}")).0, "what ran in the release's sandbox runs on under this build");
+        }
         let (ok, out) = host.oa("start scratch shell");
         assert!(ok || out.contains("already"), "the agent wasn't kept to start again:\n{out}");
         let new = shell_pid(&host).expect("the shell runs again");
         assert_ne!(new, old);
-        host.oa("send scratch shell 'echo again-$((40+2))'");
-        let deadline = std::time::Instant::now() + Duration::from_secs(20);
-        let screen = loop {
-            let (_, screen) = host.oa("read scratch shell --lines 40 --raw");
-            if screen.contains("again-42") || std::time::Instant::now() > deadline {
-                break screen;
-            }
-            std::thread::sleep(Duration::from_millis(250));
-        };
+        let screen = answers(&host, 42);
         assert!(screen.contains("again-42"), "the shell started again doesn't answer:\n{screen}");
         let (_, under) = host.sh(&format!("tr '\\0' _ < /proc/{new}/cmdline"));
         assert!(under.contains("_agent-init_"), "the shell started again isn't under this build's init: {under:?}");

@@ -6385,8 +6385,9 @@ above is of the days before). What met:
   where one is installed (or named by `OLO_QEMU`), else in a podman
   container;
   `OLO_ARMADA_TEST_VM=fedora44|debian13` runs `host_setup`'s live tests
-  on them (`OLO_ARMADA_RELEASED_DAEMON` names the last release's static
-  daemon for the update test). Each test's VM goes down with the
+  on them (`OLO_ARMADA_RELEASED_DAEMON` names a release's static daemon
+  for the update test: any release, and it says which by the file's
+  SHA-256, every daemon saying its version is 0.1.0). Each test's VM goes down with the
   test's process however it ends (`up --while-alive PID`, a watcher
   waiting on its pidfd): a test takes its VM down as it ends, which a
   killed run never did, and four VMs of a run stopped on 2026-12-07

@@ -30,8 +30,13 @@ go. One run has one build of everything, on every core, and then runs
 the tests. The live run names the same packages (the same build) and
 filters by name, so a live test's name must be its own among them.
 
-It says what it ran and why, and fails where a test fails. The whole suite
-(`tools/dev/test-budget`) runs before a release, not per item.
+It says what it ran and why, and fails where a test fails. A live test that
+can't be tried where it runs (no container, no released daemon named) returns
+early, passing, and says why on a line of its own that begins `not tried:`;
+the live run shows each test's output (`--show-output`), and the summary
+counts those as not tried, each named with its reason, never as passed (one
+whose release was never at hand read `ok` in every run, 2026-12-08). The
+whole suite (`tools/dev/test-budget`) runs before a release, not per item.
 """
 import re
 import subprocess
@@ -92,15 +97,37 @@ named = [arg for package in sorted(packages) for arg in ("-p", package)]
 print(f"\n== fast tests: {', '.join(sorted(packages))}", flush=True)
 if subprocess.run(["jato", "test", "--no-fail-fast", *named], cwd=repo).returncode:
     failed.append("fast tests (which, above: cargo names each failing test and target)")
+# (Each test's output follows "---- NAME stdout ----" in libtest's list of
+# successes, its standard error with it.)
+untried: dict[str, str] = {}
 if live:
     names = sorted({name for _, name, _, _ in live})
     print(f"\n== live: {', '.join(names)}", flush=True)
-    if subprocess.run(["jato", "test", "--no-fail-fast", *named, "--", "--ignored", *names], cwd=repo).returncode:
+    run = subprocess.Popen(
+        ["jato", "test", "--no-fail-fast", *named, "--", "--ignored", "--show-output", *names],
+        cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+    )
+    whose = None
+    assert run.stdout is not None
+    for line in run.stdout:
+        print(line, end="", flush=True)
+        if m := re.match(r'^---- (\S+) std(?:out|err) ----$', line):
+            whose = m.group(1).rsplit("::", 1)[-1]
+        elif re.match(r'^(successes|failures):$', line):
+            whose = None
+        elif whose and line.startswith("not tried:"):
+            untried.setdefault(whose, line.removeprefix("not tried:").strip())
+    if run.wait():
         failed.append("live tests (which, above)")
 
+if untried:
+    print(f"\ntest-changed: {len(untried)} live test(s) not tried (passed only by returning early):")
+    for name, why in sorted(untried.items()):
+        print(f"  {name}: {why}")
 if failed:
     print("\ntest-changed: failed:")
     for what in failed:
         print(f"  {what}")
     sys.exit(1)
-print(f"\ntest-changed: {len(packages)} package(s)' fast tests and {len(live)} live test(s) passed")
+tried = len({name for _, name, _, _ in live} - set(untried))
+print(f"\ntest-changed: {len(packages)} package(s)' fast tests and {tried} live test(s) passed" + (f"; {len(untried)} not tried" if untried else ""))
