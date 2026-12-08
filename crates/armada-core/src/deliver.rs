@@ -377,6 +377,13 @@ pub fn wait_command(hook_cmd: &str) -> String {
 }
 
 impl ArmadaEngine {
+    /// Whether `state` is out of quota with its reset to come by the engine's clock (none
+    /// read: to come). An agent there is given a person's own messages alone, by every road;
+    /// what else waits stays kept (`KeptBecause::OutOfQuota`) till it is no longer.
+    pub(super) fn out_of_quota(&self, state: &olo_armada_proto::AgentState) -> bool {
+        matches!(state, olo_armada_proto::AgentState::QuotaExhausted { reset_at, .. } if reset_at.is_none_or(|at| self.clock_ms() < at))
+    }
+
     /// The marker beside `tree`/`handle`'s socket made or taken away, as its queue holds
     /// something or nothing. Made without following a link, and taken away as a name.
     pub(super) fn mark_kept(&self, tree: &str, handle: &str) {
@@ -480,10 +487,11 @@ impl ArmadaEngine {
     /// for it: a fixed line typed where its prompt hook could hand nothing was answered
     /// "nothing is kept", and typed again 2 s later, a paid turn each time (the lead's review
     /// of D, 2026-12-08). Said once a run for each, in a `daemon_notice` naming it and why.
-    pub(super) fn stuck_head(&self, stored: &StoredAgent, hooked: bool) -> Option<olo_armada_proto::KeptBecause> {
+    /// The first entry of those `of` picks (a person's own, out of quota: [`Self::type_kept`]).
+    pub(super) fn stuck_head(&self, stored: &StoredAgent, hooked: bool, of: impl Fn(&InboxItem) -> bool) -> Option<olo_armada_proto::KeptBecause> {
         use olo_armada_proto::KeptBecause;
         let (tree, handle) = (stored.manifest.tree_id.as_str(), stored.manifest.handle.as_str());
-        let head = self.db.list_undelivered_inbox(tree, handle).ok()?.into_iter().next()?;
+        let head = self.db.list_undelivered_inbox(tree, handle).ok()?.into_iter().find(|item| of(item))?;
         let (why, reason) = if head.kind == InboxKind::Unknown {
             (KeptBecause::UnknownKind, "it is of a kind this build of the daemon doesn't know".to_owned())
         } else if hooked && !given_as_command(&head, stored.manifest.cli) && units(&entry_text(&head)) > HOOK_CONTEXT_MAX {
@@ -534,10 +542,14 @@ impl ArmadaEngine {
     /// where it can't be put there, it and what is behind it wait.
     fn take_for(&self, tree: &str, handle: &str, road: DeliveryRoad) -> (Vec<InboxItem>, String) {
         let max = if road == DeliveryRoad::IdleWake { WAKE_MAX } else { HOOK_CONTEXT_MAX };
-        let Ok(agent_id) = self.db.get_agent(tree, handle).map(|a| a.agent_id) else { return (Vec::new(), String::new()) };
+        let Ok(agent) = self.db.get_agent(tree, handle) else { return (Vec::new(), String::new()) };
+        let agent_id = agent.agent_id;
+        // (Out of quota, its reset to come: a person's own messages alone, as the typed road
+        // gives them ([`Self::type_kept`]); what else waits stays.)
+        let persons_only = self.out_of_quota(&agent.state);
         let file_of = |item: &InboxItem| super::files::message_path(self, &agent_id, &item.id);
         let total = std::cell::Cell::new(0);
-        let mut items = self.db.take_kept(tree, handle, road, hook_may(&total, max, file_of)).unwrap_or_default();
+        let mut items = self.db.take_kept_of(tree, handle, road, |item| !persons_only || persons_message(item), hook_may(&total, max, file_of)).unwrap_or_default();
         if let Some(at) = items.iter().position(|item| units(&entry_text(item)) > max && super::files::write_message(self, &agent_id, &item.id, &entry_text(item)).inspect_err(|e| tracing::warn!(agent = handle, error = %e, "a long message's text couldn't be put in its agent's folder: it waits")).is_err()) {
             let _ = self.db.put_back(&items.drain(at..).map(|i| i.id).collect::<Vec<_>>());
         }
@@ -829,17 +841,19 @@ impl ArmadaEngine {
         let (tree, handle) = (stored.manifest.tree_id.as_str(), stored.manifest.handle.as_str());
         let key = (tree.to_owned(), handle.to_owned());
         let kept = self.db.list_undelivered_inbox(tree, handle).unwrap_or_default();
-        let head = kept.first()?;
+        let first = kept.first()?;
         let (hooked, typing, person_at, silent, idle_since) = self.with_run(&key, |m| (m.hooked, m.typed.is_some(), m.person_typed_at, m.hook_silent, m.idle_since));
         if typing {
             return None;
         }
-        let command = given_as_command(head, stored.manifest.cli);
         // (At its limit, its turn ended there, no stop held: its prompt, read, is its prompt,
-        // its reset passed or not. Out of quota, its reset not passed: what waits, and what is
-        // given, below.)
+        // its reset passed or not. Out of quota, its reset not passed: a person's own messages
+        // alone are given, in their order, and nothing else of what waits (below).)
         let at_limit = matches!(now, olo_armada_proto::AgentState::QuotaExhausted { .. });
-        let out_of_quota = matches!(now, olo_armada_proto::AgentState::QuotaExhausted { reset_at, .. } if reset_at.is_none_or(|at| self.clock_ms() < at));
+        let out_of_quota = self.out_of_quota(now);
+        let of = |item: &InboxItem| !out_of_quota || persons_message(item);
+        let head = kept.iter().find(|item| of(item)).unwrap_or(first);
+        let command = given_as_command(head, stored.manifest.cli);
         // (Its own roads carry it: a turn under way, by its hooks; at rest, its waiting hook.
         // Typed only once it has stood at its prompt a moment with neither: a turn's end
         // shows its prompt as its stop is held.)
@@ -858,9 +872,11 @@ impl ArmadaEngine {
             return Some(KeptBecause::PersonsDialog);
         }
         // (Out of quota, its harness's dialog at the limit gone, its reset not passed: an
-        // agent's message, a reminder and Keep It Going's nudge wait. A person's message is
-        // given, and what was kept before it with it: it is the instruction Ben's rule waits
-        // for ("if an actual agent runs out of quota then pause and await instructions").)
+        // agent's message, a reminder, Keep It Going's nudge and its rules wait. A person's
+        // message is given, alone: it is the instruction Ben's rule waits for ("if an actual
+        // agent runs out of quota then pause and await instructions"). What else waits stays
+        // till it is no longer out of quota (a turn under its line, its reset): its harness
+        // would answer it with its limit again, spent, and it would read as given.)
         if out_of_quota && !kept.iter().any(persons_message) {
             return Some(KeptBecause::OutOfQuota);
         }
@@ -891,7 +907,7 @@ impl ArmadaEngine {
         // would hand nothing, nor what stands behind it.)
         if !command
             && stored.manifest.cli != CliKind::Command
-            && let Some(why) = self.stuck_head(stored, hooked)
+            && let Some(why) = self.stuck_head(stored, hooked, of)
         {
             return Some(why);
         }
@@ -899,20 +915,20 @@ impl ArmadaEngine {
             // (A person's command, as it is, alone. And a command agent's input, its words
             // alone, one at a time, as before: a program reading its input, not a model, would
             // take a sender's line for input too.)
-            let items = self.db.take_kept(tree, handle, DeliveryRoad::Typed, |i| i.id == head.id).unwrap_or_default();
+            let items = self.db.take_kept_of(tree, handle, DeliveryRoad::Typed, |i| i.id == head.id, |_| true).unwrap_or_default();
             let text = if command { head.body.trim() } else { head.body.as_str() };
             (text.to_owned(), items.into_iter().map(|i| i.id).collect(), false, false)
         } else if hooked {
             (FIXED_LINE.to_owned(), Vec::new(), true, false)
         } else {
             let total = std::cell::Cell::new(0);
-            let items = self.db.take_kept(tree, handle, DeliveryRoad::Typed, hook_may(&total, TYPED_MAX, |_| None)).unwrap_or_default();
+            let items = self.db.take_kept_of(tree, handle, DeliveryRoad::Typed, of, hook_may(&total, TYPED_MAX, |_| None)).unwrap_or_default();
             if items.is_empty() {
                 return None;
             }
             // (Its rules before them, where its harness was given them no other way as it
-            // started and they haven't gone yet this run.)
-            let (text, rules) = self.with_rules_due(&key, &stored.agent_id, handed_over(&items));
+            // started and they haven't gone yet this run; out of quota, not: they wait too.)
+            let (text, rules) = if out_of_quota { (handed_over(&items), false) } else { self.with_rules_due(&key, &stored.agent_id, handed_over(&items)) };
             (text, items.into_iter().map(|i| i.id).collect(), false, rules)
         };
         // (Where no reader can see it taken, Pi's and a command's, given once written, as

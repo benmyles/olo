@@ -5306,6 +5306,14 @@ fn start_wait_time(wait: &olo_armada_proto::StartWait) -> String {
     format!("{}:{:02}", at.time(), at.second)
 }
 
+/// When an agent out of quota is to have its limit reset, by its moment (`reset_at`), in
+/// the person's time and clock: "Dec 15, 12:50 AM". None where none is known.
+fn reset_ahead(state: &AgentState) -> Option<String> {
+    let AgentState::QuotaExhausted { reset_at: Some(at), .. } = state else { return None };
+    let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+    Some(olo_kit::when::ahead(at.div_euclid(1000), olo_kit::when::now(), h24))
+}
+
 /// What an agent's second line says: what stops it, first; else what it says it is doing
 /// (its own note), else its state. How full its context is only where that is known
 /// (a terminal has none, and "0% ctx" under each said nothing).
@@ -5335,11 +5343,14 @@ fn agent_subline(agent: &AgentView) -> String {
         // first, in words that fit whole at the sidebar's least width (the Agent tab's tip
         // says "agents need you"), so a narrow sidebar cuts the reset, never that; then its
         // reset as it says it.)
-        AgentState::QuotaExhausted { .. } if agent.state.limit_menu_stands() => match agent.state.resets_said() {
+        AgentState::QuotaExhausted { .. } if agent.state.limit_menu_stands() => match agent.state.resets_said().map(str::to_owned).or_else(|| reset_ahead(&agent.state)) {
             Some(when) => olo_kit::tr!("Its menu needs you: out of quota till {}", when),
             None => olo_kit::tr!("Its menu needs you: out of quota").to_owned(),
         },
         AgentState::QuotaExhausted { .. } if agent.state.resets_said().is_some() => olo_kit::tr!("Out of quota till {}", agent.state.resets_said().unwrap_or_default()),
+        // (A harness that counts the time left (Antigravity's "Resets in 148h13m48s."): its
+        // moment, said here as the person's clock says it.)
+        AgentState::QuotaExhausted { .. } if reset_ahead(&agent.state).is_some() => olo_kit::tr!("Out of quota till {}", reset_ahead(&agent.state).unwrap_or_default()),
         AgentState::QuotaExhausted { provider, .. } => format!("Out of quota ({provider})"),
         AgentState::AuthExpired { provider, .. } => format!("Signed out ({provider})"),
         AgentState::ResumeMismatch { .. } => "Resumed another conversation".into(),

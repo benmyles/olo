@@ -177,6 +177,9 @@ def apps(home):
         ("Armada's Hosts", ["olo-armada", "--open", "hosts"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
         ("Armada's Host Wizard", ["olo-armada", "--open", "setup"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
         ("Armada's Deprovision", ["olo-armada", "--open", "deprovision"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
+        # (And on an agent of Antigravity's out of quota, its line on its screen and its
+        # row saying till when: its stand-in draws it, tools/dev/armada-lint.)
+        ("Armada's Out of Quota", ["olo-armada", "--agent", "b-research"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
         # (And the Vault's Add, on the made-up tree's project.)
         ("Armada's Vault Add", ["olo-armada", "--open", "vault-add"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
         # (And Launch Lead Agent, Claude Code chosen and Codex, whose line of what its auto mode

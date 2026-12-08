@@ -1,0 +1,17 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.26
+     ▀▀▀▀▀▀       person@example.com (Example Plan)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Hydrogen (Low)
+   ▄▀▀    ▀▀▄     /var/tmp/olo-test/work
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Reply with exactly this and nothing else: olo-wait-ok
+
+⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 148h15m52s.
+Error ID: 00000000-0000-0000-0000-000000000000-1
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                           auto · Gemini 4 Hydrogen · low

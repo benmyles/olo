@@ -58,10 +58,13 @@ What it holds to:
   the pool's ports (its proxy's among them) fails.
 - A harness out of quota (Claude Code's "You've hit your weekly limit" and the menu
   under it: stop and wait, wait and continue, switch to usage credits, which spends the
-  account's money) could not run: the case ends at once, its agent is stopped by a
-  signal, and nothing of the tool's ever types or presses at that screen (whatever it
-  types or presses, it reads the agent's screen first); its later cases are said as not
-  run.
+  account's money; Antigravity's "⚠ Individual quota reached. Please upgrade your
+  subscription …" over its empty prompt) could not run: the case ends at once, its agent
+  is stopped by a signal (the daemon writes no Ctrl-C there), and nothing of the tool's
+  ever types or presses at that screen (whatever it types or presses, it reads the
+  agent's screen first); its later cases are said as not run. A case that failed while
+  one of its agents stood out of quota (by the daemon's word or its screen: a wait held
+  till its time) is said so too, never a plain failure.
 - Cheap: the smallest model, prompts of a line, a deadline on every wait; it says what
   each case cost, from the harness's own record. Codex's model is the mock's script
   (`codex (mock OpenAI server)` in every line said of it, never a real run): its screens,
@@ -184,7 +187,9 @@ POOL_CERT = re.compile(r"/.+/olo/pool-(?:ca|ca-bundle|agy-ca)\.pem")
 # A harness out of quota, as Claude Code says it (2.1.339, run 1208-181649): its line, then
 # the menu under it ("/rate-limit-options": stop and wait for the limit to reset, wait and
 # continue, switch to usage credits, which spends the account's money). Never answered.
-QUOTA = re.compile(r"You[’']ve hit your (?:[\w-]+ )?limit[^\n|⎿❯]*|/rate-limit-options|Switch to usage credits")
+# Antigravity's (1.5.26, run 1208-203322): its line over its empty prompt, "⚠ Individual
+# quota reached. Please upgrade your subscription to increase your limits. Resets in …".
+QUOTA = re.compile(r"You[’']ve hit your (?:[\w-]+ )?limit[^\n|⎿❯]*|/rate-limit-options|Switch to usage credits|[\w-]+ quota reached[^\n|]*")
 # What the tool types or presses at an agent's screen (`oa send`, `answer`, `approve`,
 # `key`; a reminder the daemon types for it), and the requests that do (`pty_input`).
 TYPED_BY_OA = {"send", "answer", "approve", "key"}
@@ -569,8 +574,16 @@ class Run:
         return r.stdout
 
     def no_keys_at_quota(self, handle):
-        """Raises `CouldNotRun` where `handle`'s screen says its harness is out of quota (its
-        menu: never answered); else nothing."""
+        """Raises `CouldNotRun` where `handle`'s harness is out of quota, by the daemon's word
+        or its screen (its menu: never answered; its line: nothing typed under it, a
+        message of the tool's included); else nothing."""
+        try:
+            state = self.agent(handle).get("state") or {}
+        except (Failed, subprocess.TimeoutExpired):
+            state = {}
+        if state.get("kind") == "quota_exhausted":
+            said = (state.get("detail") or "the daemon says so").split("\n")[0]
+            raise CouldNotRun(f"out of quota (“{said}”, the daemon's word; nothing typed or pressed at it)")
         try:
             screen = self.oa("read", TREE, handle, "--lines", "40", "--raw")
         except Failed:
@@ -580,13 +593,28 @@ class Run:
             raise CouldNotRun(f"out of quota (“{said}” on its screen; nothing typed or pressed at it)")
 
     def quota_seen(self, handle, agent):
-        """`no_keys_at_quota` from what `handle`'s state says, and its screen where it asks
-        something (Claude Code's menu is a question)."""
+        """`no_keys_at_quota` from what `handle`'s state says (the daemon's own word, any
+        harness's), and its screen where it asks something (Claude Code's menu is a
+        question)."""
         said = out_of_quota(" | ".join(str(v) for v in (agent.get("state") or {}).values() if isinstance(v, str)))
         if said:
             raise CouldNotRun(f"out of quota (“{said}” on its screen; nothing typed or pressed at it)")
-        if kind(agent) == "waiting_question":
+        if kind(agent) in ("waiting_question", "quota_exhausted"):
             self.no_keys_at_quota(handle)
+
+    def quota_of(self, handles):
+        """Why agents `handles` couldn't go on, where one stands out of quota by the daemon's
+        word or its screen (a case that failed waiting on it: a wait held till its time, as
+        both of Antigravity's at 20:33, 2026-12-08), else None. Reads alone: nothing typed."""
+        for h in handles:
+            try:
+                self.quota_seen(h, self.agent(h))
+                self.no_keys_at_quota(h)
+            except CouldNotRun as why:
+                return str(why)
+            except (Failed, subprocess.TimeoutExpired):
+                continue
+        return None
 
     def oa_json(self, *args, timeout=60):
         out = json.loads(self.oa(*args, "--json", timeout=timeout))
@@ -4828,6 +4856,12 @@ def run_jobs(run, jobs, several, make_case=None):
             verdict, said = "COULD-NOT-RUN", str(why)
         except (Failed, subprocess.TimeoutExpired) as why:
             verdict, said = "FAIL", str(why)
+            # (Failed while one of its agents stood out of quota: it could not run, and its
+            # harness's later cases are said as not run. Never a plain failure.)
+            quota = run.quota_of(getattr(c, "handles", []))
+            if quota:
+                skipped[harness] = quota
+                verdict, said = "COULD-NOT-RUN", f"{quota}; as it stood: {said}"
         except Exception as why:
             # (A case's own error fails it alone: the run goes on, and ends with its last
             # line and its look at HOME.)
@@ -5136,6 +5170,57 @@ def self_test_ways(scratch):
     calm = Screens(QUOTA_SCREEN.split("  ⎿")[0], {"kind": "waiting_approval", "summary": "Bash command"})
     went = refused(lambda: calm.oa("approve", TREE, "h", "a1", "1"))
     out.append((f"a screen without it: what is pressed goes ({calm.done})", went is None and calm.done == [("approve", TREE, "h", "a1", "1")]))
+
+    # Antigravity out of quota, its screen as run 1208-203322 kept it (the account taken
+    # out), its agent "working" as the daemon of 20:33 said: nothing typed or pressed at it;
+    # a case that failed waiting on it could not run, and its harness's next case isn't
+    # started; another harness's is. A case that failed with no such screen still fails.
+    agy = (REPO / "crates/agent-screen/tests/fixtures/agy-1.5.26-quota-reached.txt").read_text()
+    line = "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 148h15m52s."
+    agy_at = Screens(agy, {"kind": "working"})
+    tries = [
+        lambda: agy_at.oa("send", TREE, "h", "Reply with only: ok"),
+        lambda: agy_at.oa("key", TREE, "h", "enter"),
+        lambda: agy_at.oa("answer", TREE, "h", "q1", "1"),
+        lambda: agy_at.oa("approve", TREE, "h", "a1", "1"),
+        lambda: agy_at.type("h", "continue"),
+    ]
+    said = [refused(t) for t in tries]
+    out.append((
+        f"Antigravity out of quota: {sum(1 for s in said if s)} of {len(said)} refused, nothing typed or pressed ({agy_at.done})",
+        all(s and s.startswith("out of quota") and line in s for s in said) and agy_at.done == [],
+    ))
+    told = Screens(agy.replace(f"⚠ {line}", "● Done."), {"kind": "quota_exhausted", "provider": "google", "detail": "the daemon's word"})
+    by_word = refused(lambda: told.oa("send", TREE, "h", "Reply with only: ok"))
+    out.append((f"out of quota by the daemon's word alone: refused ({by_word}), nothing sent ({told.done})", bool(by_word) and "the daemon's word" in by_word and told.done == []))
+
+    def failed_waiting(screen):
+        began_ = []
+
+        def case(c):
+            began_.append(c.name)
+            if c.name.startswith("agy-waits"):
+                raise Failed("its turn never ended in 180 s")
+            return "ran"
+
+        def case_of_(run, harness, name):
+            (scratch / "agy-quota" / name).mkdir(parents=True)
+            return types.SimpleNamespace(name=name, dir=scratch / "agy-quota" / name, handles=[name], keep=lambda: {}, stop_all=lambda: None, cleanups=[])
+
+        shutil.rmtree(scratch / "agy-quota", ignore_errors=True)
+        run = types.SimpleNamespace(dir=scratch, tracer_ended=lambda: None, pool_talk=[], sniff_pool=lambda: None, claude_way=None, trace_mark=lambda: (None, 0), connects_since=lambda mark: [], pool_ports=lambda: set(POOL_PORTS), quota_of=Screens(screen, {"kind": "working"}).quota_of)
+        jobs = [("agy-waits", "agy", case), ("agy-asks", "agy", case), ("codex-after", "codex", case)]
+        results, skipped, _ = run_jobs(run, jobs, set(), case_of_)
+        return {n: (v, w) for n, _, v, w, _ in results}, began_, skipped
+
+    got, began_, skipped = failed_waiting(agy)
+    out.append((
+        f"a case that failed waiting on Antigravity out of quota: {got}; started {began_}",
+        got["agy-waits"][0] == got["agy-asks"][0] == "COULD-NOT-RUN" and line in got["agy-waits"][1] and "as it stood: its turn never ended" in got["agy-waits"][1]
+        and got["codex-after"][0] == "PASS" and began_ == ["agy-waits", "codex-after"] and line in skipped.get("agy", ""),
+    ))
+    got, began_, _ = failed_waiting(agy.replace(f"⚠ {line}", "● Done."))
+    out.append((f"failed with no such screen: a failure ({got}; started {began_})", got["agy-waits"][0] == "FAIL" and got["agy-asks"][0] == "PASS" and began_ == ["agy-waits", "agy-asks", "codex-after"]))
     return out
 
 

@@ -39272,14 +39272,22 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   (any harness's, its dialog gone) still over its prompt, it is idle:
   the words so passed are kept by agent and read idle at every look
   after (an hour alone read again is the next day's), and the first
-  look after a restart reads them by the reset its running out of
-  quota was told with (`Db::quota_told_reset`); a reset not read stays
-  out of quota. While an agent is out of quota (any harness: Codex's
-  "try again at …" too) and its reset hasn't passed, an agent's
-  message, a reminder and Keep It Going's nudge wait (`kept_because:
-  out_of_quota`); a person's own message is given, and what was kept
-  before it with it: it is the instruction that rule waits for. While
-  the menu stands nothing is typed, a person's message included
+  look after a restart (a stop and a start, a rolling restart) takes
+  for its state the reset its running out of quota was told with
+  (`Db::quota_told_reset`, a rolling restart's note passed over), not
+  one counted again from that look; a reset not read stays out of
+  quota. While an agent is out of quota (any harness: Codex's "try
+  again at …" too) and its reset hasn't passed, an agent's message, a
+  reminder, Keep It Going's nudge and its rules wait (`kept_because:
+  out_of_quota`); a person's own message is given alone, in its order,
+  by every road once it is read out of quota (typed; a hooked Claude
+  Code's prompt hook, turn's end and waiter hand nothing else then,
+  `take_kept_of`): it is the instruction that rule waits for. What
+  else waits stays till it is no longer out of quota (a turn under
+  its line, its reset) and goes then by its own road and order: given
+  at the line, its harness would answer it with its limit again,
+  spent, and it would read as given (the lead's FIX of agy-quota).
+  While the menu stands nothing is typed, a person's message included
   (`persons_dialog`). Told once: "`b-1` ran out of quota: You've hit
   your weekly limit · …; its menu is a person’s to answer", in its
   line's words bound as a box's are, one notice; the menu going or
@@ -39294,6 +39302,74 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   out of quota till …", in the same order. A lead may stop it, or
   start it again: a start gives what was kept. What its "Wait here,
   then continue automatically" draws while it waits hasn't been seen.
+- **Antigravity's line at its usage limit is a line, never a menu**
+  (agy-quota; run 1208-203322, both of its cases, 20:33). 1.5.26 at
+  its account's limit says, at its left edge, "⚠ Individual quota
+  reached. Please upgrade your subscription to increase your limits.
+  Resets in 148h13m48s.", an "Error ID: …" row under it, then its
+  empty chat field: no chooser, its "upgrade" words alone. Before, the
+  daemon read nothing of it (no quota phrase it knew, and the record's
+  turn, begun and never answered, made it "working"), so its typed
+  road typed messages, reminders and rules into it and a stop pressed
+  Ctrl-C at it. The reader (`olo_agent_screen::agy_quota_line`) names
+  it where four things hold: the harness is Antigravity; a row at the
+  left edge begins `⚠` and its sentence, its wrapped rows joined (a
+  row as wide as the field's rule runs on with no space: the terminal
+  cut it), says "quota reached"; under it, above the field, only its
+  own rows, its Error ID (not needed) and blank rows, with nothing
+  under the field saying it works; and the field is its chat field. So
+  never the model's words (two columns in), a later turn's, a turn at
+  work, or its header's plan name. `classify_screen` reads it first
+  after Claude Code's menu (step 0b) as `QuotaExhausted`, provider
+  `google`, its words the line's, its reset counted from the look
+  ("Resets in" days, hours, minutes, seconds: `resets_in`; the same
+  words keep it, and started again with the same line drawn its state
+  takes the reset it was told with), never in the agent's zone (that
+  is Codex's hour alone). Whether Antigravity draws its old line again
+  on a resume is not known: owed with its live cases, its quota out
+  since 20:33. Once read it is held over a frame redrawn in part or
+  reflowed by a resize, as Claude Code's menu is: a person's view in
+  the app narrows its terminal, which folds the field's rules and
+  footer onto two rows each and cuts the line where its row ends, and
+  read afresh that is no field at all (seen in the lint's picture, a
+  stand-in that drew once). While its `⚠` row stands with nothing
+  begun under it (`agy_quota_stands`: one row at the left edge
+  beginning `>` at most, its field's; no status, hint of work or
+  chooser) it stays out of quota; a message under it, its work or its
+  reset moves it on. Nothing holds what was never read. `resets_said`
+  is none for a count: said later, it would be wrong, so the row and
+  `oa agent show` say the moment ("Out of quota till Dec 15, 12:50
+  AM", the person's time and clock, `olo_kit::when::ahead`; `oa` in
+  UTC). Its reset passed, its line still over its prompt, it is idle
+  as any harness's is, and the record's unanswered turn doesn't make
+  it work. A person's own message is typed at the line, alone (it is
+  the instruction Ben's rule waits for); nothing of an agent's or the
+  daemon's is (`out_of_quota`, the sender told why): it waits till a
+  turn under the line or the reset, as any harness's does. Were a
+  version to draw a chooser under the line in place of its field (none
+  seen), the reader says so (`AgyQuota::chooser`: its foot among the
+  last rows, no message since the line) and it is
+  `PersonsDialog::AgyQuotaChooser`, dialog `agy_quota_chooser`:
+  nothing typed by anyone but the person at its terminal, a person's
+  message included, and never taken for its prompt.
+- **An agent's keys wait for a person at its limit, any harness**
+  (agy-quota). While an agent is out of quota and its reset hasn't
+  passed, an agent's `oa key`, `oa answer`, `oa verb`, `oa slow-menu`
+  (and `pty_input`, a person's alone already) are refused,
+  `out_of_quota`: "`ag` is out of quota till 2026-12-15 00:50 UTC: a
+  person's message to it, or its limit's reset, moves it on. Nothing
+  was sent. An agent may stop it". A person's keys are theirs; `oa
+  stop` works.
+- **A stop at a person's screen is by signal alone, every harness**
+  (agy-quota). `end_run` writes Ctrl-C to a harness that doesn't end
+  itself at a SIGTERM, as a person would, except where its screen is a
+  person's (`persons_screen`): out of quota by its record or as its
+  screen stands (a line, a menu, a chooser), or a person's dialog (a
+  folder's trust, Codex's screens). There its group's SIGTERM ends it,
+  SIGKILL 10 s on; the stand-in's run ends at once. Claude Code is
+  sent SIGTERM alone either way (it ends within `HARNESS_ENDS_WITHIN`,
+  10 s; at most 8 s seen mid-turn). How long Antigravity's own end
+  takes by signal alone at its line is owed with its live cases.
 - **Codex's box names no tool** (`parse_approval`): "Bash" is Claude
   Code's word. The app shows its command after "$ " as Codex does.
 - **Each turn from its harness's own record** (`harness::TurnRecord`,
@@ -39688,10 +39764,14 @@ isn't done until it has run against the real one:
   never answered and never a pass, and its later cases aren't started.
   One **out of quota** the same (Claude Code's "You've hit your weekly
   limit" and its menu, whose third choice, usage credits, spends the
-  account's money): the case ends at once, and nothing of the tool's
+  account's money; Antigravity's "⚠ Individual quota reached …" over
+  its empty prompt): the case ends at once, and nothing of the tool's
   ever types or presses at that screen (whatever it types or presses at
-  an agent, it reads its screen first; `self-test` has the screen as a
-  run kept it).
+  an agent, it reads the daemon's word and its screen first;
+  `self-test` has both screens as runs kept them). A case that failed
+  while one of its agents stood out of quota (a wait held till its
+  time, as both of Antigravity's at 20:33) could not run, never a
+  plain failure, and its harness's later cases aren't started.
   A case that **could not be tried** here (what it needs never came
   about, or is Ben's to allow) is said as that case's alone, never a
   pass, and the next case of its harness runs; a case's own error (the
@@ -41776,7 +41856,13 @@ b-docs off from the daemon (its sockets' folder removed four times, in
 its own daemon's root alone): the lint's "Armada's Agent Cut Off" holds
 its row, the sidebar's line and its Activity item. (The sidebar's other
 warning, sockets in a login's folder, no daemon here can make: picture
-it through a proxy that says it.)
+it through a proxy that says it.) b-research is Antigravity's,
+started on a stand-in, `tools/dev/armada-lint-agy`, that draws its line
+at its usage limit (the reader's own fixture,
+`agy-1.5.26-quota-reached.txt`) and draws it again at each width its
+terminal is given, as Antigravity does its field and footer: "Armada's
+Out of Quota" holds its row ("Out of quota till …"), its terminal and
+its Activity item, with no Antigravity on the computer.
 The lint steps through tabs, not through the Status Board's three views:
 picture Board and Fleet yourself, in every layout. The seed holds made-up
 people present on that daemon too (`tools/dev/armada-people`: on the

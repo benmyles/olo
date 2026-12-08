@@ -47,6 +47,12 @@ pub const CODEX_RATE_LIMIT_SWITCH_DIALOG: &str = "codex_rate_limit_switch";
 /// usage credits, which spends the account's money): a person's to answer, in the agent's
 /// terminal, never an agent's. Seen, 2.1.339.
 pub const CLAUDE_LIMIT_MENU_DIALOG: &str = "claude_limit_menu";
+/// The `dialog` of [`AgentState::QuotaExhausted`] where a chooser of Antigravity's stands
+/// under its line at the limit ("⚠ Individual quota reached. Please upgrade your
+/// subscription …") in place of its chat field. Never seen (1.5.26 draws the line alone,
+/// over its empty prompt): an offer with choices, were a version to draw one, is a person's
+/// to answer, in the agent's terminal, never an agent's.
+pub const AGY_QUOTA_CHOOSER_DIALOG: &str = "agy_quota_chooser";
 
 /// Structured approval dialog extracted by `olo-armadad` (never an empty generic question).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -170,20 +176,26 @@ pub enum AgentState {
 
 impl AgentState {
     /// When its harness says its usage limit resets, in its own words ("Dec 14, 12am (UTC)",
-    /// "3:05 PM"), where it is out of quota and says so.
+    /// "3:05 PM"), where it is out of quota and says so. None for a count from when its
+    /// line was drawn (Antigravity's "Resets in 148h13m48s."): said again later, it would be
+    /// wrong; its moment is `reset_at`.
     pub fn resets_said(&self) -> Option<&str> {
         let Self::QuotaExhausted { detail, .. } = self else { return None };
         let lower = detail.to_ascii_lowercase();
         let at = ["resets ", "try again at "].iter().find_map(|w| lower.find(w).map(|i| i + w.len()))?;
+        if lower[at..].starts_with("in ") {
+            return None;
+        }
         let rest = detail.get(at..)?;
         // (Up to its zone's bracket, where it names one; else up to the sentence's end.)
         let end = rest.find(')').map(|i| i + 1).or_else(|| rest.find(". ")).unwrap_or(rest.len());
         Some(rest[..end].trim().trim_end_matches('.')).filter(|w| !w.is_empty())
     }
 
-    /// Whether its harness's dialog at the usage limit stands ([`CLAUDE_LIMIT_MENU_DIALOG`]).
+    /// Whether its harness's dialog at the usage limit stands ([`CLAUDE_LIMIT_MENU_DIALOG`],
+    /// [`AGY_QUOTA_CHOOSER_DIALOG`]): a person's to answer.
     pub fn limit_menu_stands(&self) -> bool {
-        matches!(self, Self::QuotaExhausted { dialog: Some(d), .. } if d == CLAUDE_LIMIT_MENU_DIALOG)
+        matches!(self, Self::QuotaExhausted { dialog: Some(d), .. } if d == CLAUDE_LIMIT_MENU_DIALOG || d == AGY_QUOTA_CHOOSER_DIALOG)
     }
 
     /// Conservative liveness check: `Unknown` counts as live/running so `up` never duplicates it.

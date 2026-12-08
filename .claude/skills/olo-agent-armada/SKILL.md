@@ -236,7 +236,9 @@ oa inbox <TREE_ID> <HANDLE> --id <ID> [--json]
 # Send a named key (esc, ctrl-c, enter, tab, shift-tab, up, down, left, right, shift-left, space, backspace) to unblock menus
 # (the app's Agent ▸ Send Key and Agent ▸ Interrupt, which is esc to a harness, ctrl-c to a program),
 # or any key with ctrl-, shift- or alt- before it (ctrl-enter, shift-enter, alt-enter, ctrl-up), put as
-# the program asked to be told it: by the kitty keyboard protocol's flags it pushed, else xterm's bytes
+# the program asked to be told it: by the kitty keyboard protocol's flags it pushed, else xterm's bytes.
+# An agent's key, answer, verb or menu choice is refused at a person's dialog (`persons_dialog`) and
+# at an agent out of quota till its reset (`out_of_quota`): a person's message, or the reset, moves it
 oa key <TREE_ID> <HANDLE> esc
 
 # Structured approvals: --allow-mode-change is REQUIRED for choices that change permission mode

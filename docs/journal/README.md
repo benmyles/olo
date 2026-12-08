@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-08
 
+### Armada: Antigravity out of quota says till when
+
+*22:35* — Antigravity 1.5.26's line at its usage limit ("⚠ Individual quota reached … Resets in 148h…") is read now: its row says "Out of quota till Dec 15, 2:34 AM" in the person's time, Activity has its item, nothing is typed into it but a person's message, and a stop writes no Ctrl-C there. Before, the agent stayed "working" and messages were typed into the line (agy-quota).
+
+![Armada: Antigravity out of quota says till when](2026-12-08/223539-armada-antigravity-out-of-quota-says-till-when.png)
+
 ### Agent Armada: a waiting start shows no CPU
 
 *21:53* — While a Codex agent's start waits for the shared server to let go of its conversation, its head says when it starts and nothing else: '· 0% CPU' stood beside 'starts at', though nothing of it runs yet (the lead's review of C2).

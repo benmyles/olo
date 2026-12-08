@@ -419,7 +419,7 @@ impl KeptBecause {
             KeptBecause::HookSilent => "its harness's prompt hook didn't answer",
             KeptBecause::BehindKept => "messages sent before it are still kept",
             KeptBecause::NotRunning => "it isn't running",
-            KeptBecause::OutOfQuota => "it is out of quota: it waits for a person's message, its limit's reset, or a start again",
+            KeptBecause::OutOfQuota => "it is out of quota: it waits for its limit's reset, or a turn under its limit's line; only a person's own message is given till then",
             KeptBecause::TextNotKept => "the first message kept for it couldn't have its whole text put in its folder; it and those after it wait until it can",
             KeptBecause::UnknownKind => "the first entry kept for it is of a kind this build doesn't know; it and those after it wait",
             KeptBecause::Unknown => "kept",

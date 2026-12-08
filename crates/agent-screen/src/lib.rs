@@ -231,6 +231,110 @@ pub fn field_rows(agent: Agent, screen: &str) -> Option<(usize, usize)> {
     }
 }
 
+/// Antigravity out of quota, as it says it ([`agy_quota_line`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgyQuota {
+    /// Its words: its line's rows joined, its "Error ID: …" left out ("Individual quota
+    /// reached. Please upgrade your subscription to increase your limits. Resets in
+    /// 148h13m48s.").
+    pub words: String,
+    /// A chooser of its stands under the line where its chat field would be (none seen: an
+    /// offer with choices, were a version to draw one, is a person's to answer).
+    pub chooser: bool,
+}
+
+/// Antigravity out of quota: its line, the last thing it said. As 1.5.26 draws it (run
+/// 1208-203322), at its left edge, "⚠ Individual quota reached. Please upgrade your
+/// subscription to increase your limits. Resets in 148h13m48s.", its "Error ID: …" under
+/// it, then its empty chat field: a line, never a menu, its "upgrade" words alone. Read
+/// where four things hold:
+/// 1. the harness is Antigravity (the caller's to know);
+/// 2. a row at the left edge begins with its `⚠`, and its sentence, its wrapped rows
+///    joined, says "quota reached" (a plan of another kind says another word before it);
+/// 3. it is the last thing above Antigravity's chat field: under it only its own rows,
+///    its "Error ID:" row (not needed: a version without it is read the same) and blank
+///    rows, and nothing under the field says it works;
+/// 4. that field is its chat field (`>`), as its prompt is drawn.
+///
+/// So never the model's words (drawn two columns in), a tool's output (the turn goes on
+/// under it), a later turn's (its "> …" stands under the line), the header's plan name, nor
+/// a line from history. Where a chooser of its stands under the line instead of its field,
+/// with no later message between (keys 1 and 2 hold, its foot among the last rows), that is
+/// said too ([`AgyQuota::chooser`]): its choices are never the field, so nothing is typed
+/// there by the daemon's typed road, and the caller makes it a person's dialog.
+pub fn agy_quota_line(screen: &str) -> Option<AgyQuota> {
+    let lines: Vec<&str> = screen.lines().collect();
+    // (The screen's width, as its widest rule (its field's) says it: a row as wide was cut
+    // there by the terminal, mid-word maybe, and runs on into the next with no space.)
+    let width = lines.iter().filter(|l| agy_rule(l)).map(|l| l.trim_end().chars().count()).max();
+    let said = |at: usize| agy_quota_said(&lines, at, width);
+    // (A chooser of its under the line: its foot among the last rows, and no message since
+    // the line, a later turn's "> …" that is no choice of the chooser's.)
+    let non_empty: Vec<usize> = (0..lines.len()).filter(|&i| !lines[i].trim().is_empty()).collect();
+    if let Some(&foot) = non_empty.iter().rev().take(8).find(|&&i| agy_chooser_foot(lines[i])) {
+        let at = lines[..foot].iter().rposition(|l| l.starts_with('⚠'))?;
+        let (words, end) = said(at)?;
+        let choice = |rest: &str| {
+            let rest = rest.trim_start();
+            rest.starts_with('[') || rest.split_once('.').is_some_and(|(n, _)| !n.is_empty() && n.len() <= 2 && n.chars().all(|c| c.is_ascii_digit()))
+        };
+        let later = lines[end..foot].iter().any(|l| agy_status(l).is_some() || l.strip_prefix('>').is_some_and(|rest| !choice(rest)));
+        return (!later).then_some(AgyQuota { words, chooser: true });
+    }
+    // (Else its chat field, at rest, with nothing but its line's own rows above it.)
+    let (top, bottom, chat) = agy_input_box(&lines)?;
+    if !chat || lines[bottom + 1..].iter().any(|l| agy_work_hint(l)) {
+        return None;
+    }
+    let at = lines[..top].iter().rposition(|l| l.starts_with('⚠'))?;
+    let (words, end) = said(at)?;
+    lines[end..top].iter().all(|l| l.trim().is_empty() || agy_error_id(l)).then_some(AgyQuota { words, chooser: false })
+}
+
+/// Whether Antigravity's line at its limit (as [`agy_quota_line`] reads it) still stands on
+/// `screen` with nothing begun under it: its `⚠` row, the last at the left edge, says
+/// "quota reached", and under it is no later message (one row at the left edge begins `>`
+/// at most: its field's, empty or with a draft), no status or hint of work, and no
+/// chooser. Never a reading of its own: a caller holds what [`agy_quota_line`] read before
+/// over a frame redrawn in part, or reflowed by a resize (a narrower terminal folds its
+/// field's rules and its footer onto two rows each, and cuts its line where it ends: what
+/// a person's view in the app does to it), so that nothing is typed into it meanwhile.
+pub fn agy_quota_stands(screen: &str) -> bool {
+    let lines: Vec<&str> = screen.lines().collect();
+    let Some(at) = lines.iter().rposition(|l| l.starts_with('⚠')) else { return false };
+    let Some((_, end)) = agy_quota_said(&lines, at, None) else { return false };
+    let after = &lines[end..];
+    after.iter().filter(|l| l.starts_with('>')).count() <= 1 && !after.iter().any(|l| agy_status(l).is_some() || agy_work_hint(l) || agy_chooser_foot(l))
+}
+
+/// Antigravity's "Error ID: …" row, under its line at its limit.
+fn agy_error_id(l: &str) -> bool {
+    l.starts_with("Error ID:")
+}
+
+/// Antigravity's line at its limit at row `at` of `lines`: its words, its rows from its `⚠`
+/// down to a blank row, its "Error ID:" or a rule joined (a row `width` wide ran on with no
+/// space: the terminal cut it there), where they say "quota reached" however they were
+/// cut; and the first row past them.
+fn agy_quota_said(lines: &[&str], at: usize, width: Option<usize>) -> Option<(String, usize)> {
+    lines[at].strip_prefix('⚠')?;
+    let mut end = at + 1;
+    while end < lines.len() && !lines[end].trim().is_empty() && !agy_error_id(lines[end]) && !agy_rule(lines[end]) {
+        end += 1;
+    }
+    let mut words = String::new();
+    for (i, row) in lines[at..end].iter().enumerate() {
+        let cut = i > 0 && width.is_some_and(|w| lines[at + i - 1].trim_end().chars().count() >= w);
+        let row = if i == 0 { row.trim_start_matches('⚠').trim() } else if cut { row.trim_end() } else { row.trim() };
+        if !words.is_empty() && !cut {
+            words.push(' ');
+        }
+        words.push_str(row);
+    }
+    let bare: String = words.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_lowercase();
+    bare.contains("quotareached").then_some((words, end))
+}
+
 /// Whether `screen` is Antigravity's pre-chat `"Signing in..."` splash
 /// (before its chat input field is drawn, and before any interactive
 /// `"Select login method:"` chooser appears). `agy` emits

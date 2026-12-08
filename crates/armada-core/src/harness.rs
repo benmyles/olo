@@ -465,6 +465,33 @@ fn try_again_at(words: &str, now_ms: i64) -> Option<i64> {
     Some((now_secs - i64::from(tm.tm_sec) + ahead * 60) * 1000)
 }
 
+/// The moment Antigravity's "Resets in 148h13m48s." names (`words`), counted from
+/// `now_ms`: its days, hours, minutes and seconds. None where it names none. (Counted from
+/// when its line was drawn, which is the first look's moment within a look's time.)
+fn resets_in(words: &str, now_ms: i64) -> Option<i64> {
+    let lower = words.to_ascii_lowercase();
+    let rest = &lower[lower.find("resets in ")? + "resets in ".len()..];
+    let (mut secs, mut n, mut any) = (0i64, None::<i64>, false);
+    for c in rest.chars() {
+        match c {
+            '0'..='9' => n = Some(n.unwrap_or(0).checked_mul(10)?.checked_add(i64::from(c as u8 - b'0'))?),
+            'd' | 'h' | 'm' | 's' => {
+                let unit = match c {
+                    'd' => 86_400,
+                    'h' => 3_600,
+                    'm' => 60,
+                    _ => 1,
+                };
+                secs = secs.checked_add(n.take()?.checked_mul(unit)?)?;
+                any = true;
+            }
+            ' ' if n.is_none() => {}
+            _ => break,
+        }
+    }
+    (any && secs > 0).then(|| now_ms.saturating_add(secs.saturating_mul(1000)))
+}
+
 /// Claude Code out of quota, in its own words (`said`: its limit's line, or its menu's
 /// question where the line isn't shown), its menu standing or not (`menu`). The words and
 /// the reset it had are kept where its menu is read with its line out of sight; the same
@@ -1748,6 +1775,26 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
         }
     }
 
+    // 0b. Antigravity's line at its account's limit, the last thing it said over its empty
+    // field (`olo_agent_screen::agy_quota_line`: never the model's words, a tool's output, a
+    // line from history, or its header's plan): out of quota till its reset, counted from
+    // when the line is first read (the same words keep that reset: the engine's look). A
+    // chooser of its under the line, in place of its field, is a person's dialog.
+    if cli == CliKind::Antigravity {
+        if let Some(quota) = olo_agent_screen::agy_quota_line(screen_text) {
+            let dialog = quota.chooser.then(|| olo_armada_proto::AGY_QUOTA_CHOOSER_DIALOG.to_owned());
+            return (AgentState::QuotaExhausted { provider: cli.provider_name().into(), account: None, reset_at: resets_in(&quota.words, now_ms()), detail: quota.words, dialog }, compacted);
+        }
+        // (Held, once read, over a frame redrawn in part or reflowed by a resize (a person's
+        // view in the app makes one: a narrower terminal folds its field's rules and footer
+        // onto two rows each), as Claude Code's menu is held: its line still stands with
+        // nothing begun under it (`agy_quota_stands`). A message under it, its work, a
+        // chooser, or its reset passing (the engine's look) moves it on.)
+        if matches!(prev_state, AgentState::QuotaExhausted { dialog: None, .. }) && olo_agent_screen::agy_quota_stands(screen_text) {
+            return (prev_state.clone(), compacted);
+        }
+    }
+
     // 1. Auth expired (NEVER auto-type login commands!).
     if err_lower.contains("oauth token has expired")
         || err_lower.contains("please run /login")
@@ -2920,6 +2967,93 @@ mod tests {
         assert_eq!(claude_resets_at("You've hit your 5-hour limit · resets 5pm (America/Los_Angeles)", at(2026, 12, 9, 1, 30, "UTC").unwrap()), at(2026, 12, 8, 17, 0, "America/Los_Angeles"), "passed an hour ago");
         for words in ["… · resets Dec 14, 12am (../../etc/passwd)", "… · resets Dec 14, 12am (/etc/localtime)", "… · resets Dec 14, 12am (Mars/Base)", "… · resets soon", "… · resets 13pm (UTC)"] {
             assert_eq!(claude_resets_at(words, dec8), None, "{words}");
+        }
+    }
+
+    /// Antigravity out of quota as 1.5.26 drew it at 20:33 (run 1208-203322, the account
+    /// taken out): its line over its empty field is out of quota, its reset counted from the
+    /// look, nothing a person's dialog. Wrapped by a narrow pane or without its Error ID, the
+    /// same. Never the model's words, a later turn's, a turn at work under it, nor the
+    /// header's plan. A chooser drawn under it (none seen) is a person's dialog, never its
+    /// prompt.
+    #[test]
+    fn antigravitys_line_at_its_limit_is_out_of_quota_and_nothing_else_is() {
+        let screen = fs::read_to_string(format!("{}/../agent-screen/tests/fixtures/agy-1.5.26-quota-reached.txt", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let words = "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 148h15m52s.";
+        let quota = |screen: &str| match classify_screen(CliKind::Antigravity, screen, &AgentState::Working).0 {
+            AgentState::QuotaExhausted { provider, account, reset_at, detail, dialog } => {
+                assert_eq!((provider.as_str(), account), ("google", None));
+                Some((detail, dialog, reset_at))
+            }
+            _ => None,
+        };
+        let before = now_ms();
+        let (detail, dialog, reset_at) = quota(&screen).expect("its line at its limit, not read");
+        let left = ((148 * 60 + 15) * 60 + 52) * 1000;
+        assert_eq!((detail.as_str(), dialog), (words, None));
+        assert!(reset_at.is_some_and(|at| at >= before + left && at <= now_ms() + left), "{reset_at:?}");
+        let state = classify_screen(CliKind::Antigravity, &screen, &AgentState::Working).0;
+        assert_eq!((state.resets_said(), state.limit_menu_stands()), (None, false), "a count from the look said as a time, or its line as a menu");
+
+        // (The same, wrapped in a pane 80 columns wide: by its words, or cut at the edge
+        // mid-word by the terminal; and with no Error ID.)
+        let line = format!("⚠ {words}");
+        let narrow = screen.replace(&"─".repeat(120), &"─".repeat(80));
+        let cut = line.char_indices().nth(80).unwrap().0;
+        let by_words = line[..cut].rfind(' ').unwrap();
+        for (at, gap) in [(by_words, 1), (cut, 0)] {
+            let wrapped = narrow.replace(&line, &format!("{}\n{}", &line[..at], &line[at + gap..]));
+            assert_eq!(quota(&wrapped).map(|q| q.0).as_deref(), Some(words), "{wrapped}");
+        }
+        let error_id = screen.lines().find(|l| l.starts_with("Error ID:")).unwrap();
+        assert_eq!(quota(&screen.replace(&format!("{error_id}\n"), "")).map(|q| q.0).as_deref(), Some(words));
+
+        // (Not its: the model's words, two columns in; a later turn's message under it; a
+        // turn at work under it; its plan's name, the line gone.)
+        assert_eq!(quota(&screen.replace(&line, &format!("  {line}"))), None, "the model's words");
+        let rule = "─".repeat(120);
+        let later = screen.replace(&format!("{error_id}\n\n{rule}"), &format!("{error_id}\n\n> Go on with the docs.\n\n● Done.\n\n{rule}"));
+        assert_eq!(quota(&later), None, "a later turn's");
+        let working = screen.replace("? for shortcuts", "esc to cancel  ");
+        assert_eq!(quota(&working), None, "a turn at work under it");
+        let header = screen.replace("(Example Plan)", "(Antigravity Starter Quota)").replace(&line, "● Done.");
+        assert_eq!(quota(&header), None, "its plan's name");
+
+        // (Its screen as a terminal 78 columns wide reflows it when a person's view narrows
+        // it (its rules and footer on two rows each, its line cut where the row ends), seen
+        // in the lint's picture: held once read, never read idle and typed at; a later
+        // message or its work under it moves it on, and nothing holds what was never read.)
+        let reflowed: String = screen
+            .lines()
+            .flat_map(|l| {
+                let chars: Vec<char> = l.chars().collect();
+                if chars.is_empty() { vec![String::new()] } else { chars.chunks(78).map(|c| c.iter().collect::<String>()).collect() }
+            })
+            .map(|l| l + "\n")
+            .collect();
+        let read = classify_screen(CliKind::Antigravity, &screen, &AgentState::Working).0;
+        assert_eq!(classify_screen(CliKind::Antigravity, &reflowed, &read).0, read, "{reflowed}");
+        assert!(!matches!(classify_screen(CliKind::Antigravity, &reflowed, &AgentState::Idle).0, AgentState::QuotaExhausted { .. }), "held what was never read");
+        let after = reflowed.replace("\n>\n", "\n> Go on with the docs.\n\n● Done.\n\n>\n");
+        assert!(!matches!(classify_screen(CliKind::Antigravity, &after, &read).0, AgentState::QuotaExhausted { .. }), "held under a later message: {after}");
+        let busy = reflowed.replace("? for shortcuts", "⣷  Generating...\nesc to cancel  ");
+        assert!(!matches!(classify_screen(CliKind::Antigravity, &busy, &read).0, AgentState::QuotaExhausted { .. }), "held at work");
+
+        // (A chooser under its line where its field was, with no message since: a person's,
+        // its dialog said; never the field typed at.)
+        let field = screen.find(&format!("\n{rule}\n>")).unwrap();
+        let chooser = format!("{}\n > 1. Upgrade your plan\n   2. Wait for the reset\n\n↑/↓ Navigate · enter Select\n", &screen[..field]);
+        let (said, dialog, _) = quota(&chooser).expect("its chooser at its limit");
+        assert_eq!((said.as_str(), dialog.as_deref()), (words, Some(olo_armada_proto::AGY_QUOTA_CHOOSER_DIALOG)));
+        assert!(classify_screen(CliKind::Antigravity, &chooser, &AgentState::Working).0.limit_menu_stands());
+        let asked_since = format!("{}\n> Go on.\n\nWhich file?\n > 1. a.md\n   2. b.md\n\n↑/↓ Navigate · enter Select\n", &screen[..field]);
+        assert_eq!(quota(&asked_since), None, "a later turn's chooser");
+
+        // (Its count: days, hours, minutes, seconds; none where it names none.)
+        assert_eq!(resets_in("Resets in 2d3h4m5s.", 1_000), Some(1_000 + (((2 * 24 + 3) * 60 + 4) * 60 + 5) * 1000));
+        assert_eq!(resets_in("resets in 45m", 0), Some(45 * 60 * 1000));
+        for none in ["Resets soon.", "Resets in 0s.", "Resets in h.", "Please upgrade."] {
+            assert_eq!(resets_in(none, 0), None, "{none}");
         }
     }
 

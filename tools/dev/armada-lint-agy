@@ -1,0 +1,51 @@
+#!/usr/bin/python3
+"""Antigravity at its usage limit, for tools/dev/armada-lint: a stand-in, never the real
+program. It draws the screen 1.5.26 drew at its limit (the reader's own fixture,
+crates/agent-screen/tests/fixtures/agy-1.5.26-quota-reached.txt, the account taken out),
+and draws it again at the terminal's width whenever that changes, as Antigravity draws its
+chat field and footer again (a person's view in the app narrows its terminal): its field's
+rules as wide as the terminal, its footer on one row, its line left for the terminal to
+wrap. It echoes nothing, reads nothing and types nothing back; it ends at a signal."""
+
+import os
+import pathlib
+import signal
+import sys
+import termios
+
+FIXTURE = pathlib.Path(__file__).resolve().parents[2] / "crates/agent-screen/tests/fixtures/agy-1.5.26-quota-reached.txt"
+LINES = FIXTURE.read_text(encoding="utf-8").splitlines()
+
+
+def draw(*_):
+    try:
+        cols = os.get_terminal_size(sys.stdout.fileno()).columns
+    except OSError:
+        cols = 120
+    rows = []
+    for line in LINES[:-1]:
+        # (Its field's rules, as wide as the terminal; the header's own, 60, as it was.)
+        rows.append("─" * cols if len(line) > 60 and set(line) == {"─"} else line)
+    left, right = "? for shortcuts", "auto · Gemini 4 Hydrogen · low"
+    gap = cols - len(left) - len(right)
+    # (Its footer's mode and model at the right, or joined by " · " where they don't fit.)
+    rows.append(left + " " * gap + right if gap >= 2 else f"{left} · {right}")
+    sys.stdout.write("\x1b[2J\x1b[H" + "\r\n".join(rows) + "\r\n")
+    sys.stdout.flush()
+
+
+def main():
+    try:
+        attrs = termios.tcgetattr(0)
+        attrs[3] &= ~termios.ECHO
+        termios.tcsetattr(0, termios.TCSANOW, attrs)
+    except termios.error:
+        pass
+    signal.signal(signal.SIGWINCH, draw)
+    draw()
+    while True:
+        signal.pause()
+
+
+if __name__ == "__main__":
+    main()

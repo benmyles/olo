@@ -515,11 +515,18 @@ impl Db {
     pub fn quota_told_reset(&self, tree_id: &str, handle: &str, detail: &str) -> Result<Option<i64>, DbError> {
         let kind = serde_json::to_string(&EventKind::StateChanged)?;
         let c = self.conn.lock().unwrap();
-        let payload: Option<String> = c
-            .prepare_cached("SELECT payload_json FROM events WHERE tree_id = ?1 AND act_key = ?2 AND act = 'agent' AND kind = ?3 ORDER BY seq DESC LIMIT 1")?
-            .query_row(params![tree_id, handle, kind], |r| r.get(0))
-            .optional()?;
-        let Some(AgentState::QuotaExhausted { reset_at, detail: said, .. }) = payload.and_then(|p| serde_json::from_str(&p).ok()) else { return Ok(None) };
+        let mut stmt = c.prepare_cached("SELECT payload_json FROM events WHERE tree_id = ?1 AND act_key = ?2 AND act = 'agent' AND kind = ?3 ORDER BY seq DESC")?;
+        // (Its last state told: a note of the daemon's among them that is no state, a rolling
+        // restart's, passed over.)
+        let mut rows = stmt.query(params![tree_id, handle, kind])?;
+        let mut last = None;
+        while let Some(row) = rows.next()? {
+            if let Ok(state) = serde_json::from_str::<AgentState>(&row.get::<_, String>(0)?) {
+                last = Some(state);
+                break;
+            }
+        }
+        let Some(AgentState::QuotaExhausted { reset_at, detail: said, .. }) = last else { return Ok(None) };
         Ok(reset_at.filter(|_| said == detail))
     }
 
@@ -1000,6 +1007,13 @@ impl Db {
     /// (an entry the road can't give stops it there: nothing behind it goes first). Two
     /// roads asking at once take each entry once.
     pub fn take_kept(&self, tree_id: &str, handle: &str, road: DeliveryRoad, may: impl Fn(&InboxItem) -> bool) -> Result<Vec<InboxItem>, DbError> {
+        self.take_kept_of(tree_id, handle, road, |_| true, may)
+    }
+
+    /// [`Self::take_kept`] of the entries `of` picks: the others are passed over, kept where
+    /// they are, in their order (a person's own messages given at an agent's out-of-quota
+    /// line, what else waits left waiting).
+    pub fn take_kept_of(&self, tree_id: &str, handle: &str, road: DeliveryRoad, of: impl Fn(&InboxItem) -> bool, may: impl Fn(&InboxItem) -> bool) -> Result<Vec<InboxItem>, DbError> {
         let mut c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let tx = c.transaction()?;
         let kept = {
@@ -1009,6 +1023,9 @@ impl Db {
         let now = now_ms();
         let mut taken = Vec::new();
         for mut item in kept {
+            if !of(&item) {
+                continue;
+            }
             if !may(&item) {
                 break;
             }

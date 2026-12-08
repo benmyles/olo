@@ -479,8 +479,10 @@ fn show_agent(reply: RpcReply, tree: &str, handle: &str, json_out: bool) -> i32 
     println!("{}/{}  {}  {}", a.tree_id, a.handle, a.cli.as_str(), a.state.short_label());
     // (Out of quota: whose its menu is, first, where it stands; till when, as its harness
     // says it.)
-    if let AgentState::QuotaExhausted { detail, .. } = &a.state {
-        let till = a.state.resets_said().map(|w| format!(" till {w}")).unwrap_or_default();
+    if let AgentState::QuotaExhausted { detail, reset_at, .. } = &a.state {
+        // (A count of the time left, said when it was drawn, is said as its moment.)
+        let at = reset_at.map(|at| format!("{} {} UTC", day_of(at), clock_of(at)));
+        let till = a.state.resets_said().map(str::to_owned).or(at).map(|w| format!(" till {w}")).unwrap_or_default();
         let menu = if a.state.limit_menu_stands() { "its menu is yours to answer, in its terminal (an agent may stop it, never answer it): " } else { "" };
         println!("  {menu}out of quota{till}");
         println!("    {}", detail.lines().next().unwrap_or_default());
@@ -2160,6 +2162,12 @@ fn day_of(ms: i64) -> String {
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
     format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// The time of day of `ms` since the epoch, in UTC: `00:50`.
+fn clock_of(ms: i64) -> String {
+    let secs = ms.div_euclid(1000).rem_euclid(86_400);
+    format!("{:02}:{:02}", secs / 3600, secs % 3600 / 60)
 }
 
 /// `oa slot set`'s PLACES, refused in words where it is none, too many or no number (one

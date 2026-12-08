@@ -65,6 +65,20 @@ pub fn day_at(unix: i64, now: i64, h24: bool) -> String {
     }
 }
 
+/// A moment to come, briefly: "3:05 PM" today, else "Dec 15, 12:50 AM",
+/// and with its year where it falls in another ("Jan 2, 2027, 9:00
+/// AM"). ([`day_at`] says what has been; this, what will be. Month
+/// names are English still.)
+pub fn ahead(unix: i64, now: i64, h24: bool) -> String {
+    let (t, n) = (local(unix), local(now));
+    let at = time(unix, h24);
+    match days_ago(unix, now) {
+        0 => at,
+        _ if t.year() == n.year() => format!("{}, {at}", t.format("%b %-d")),
+        _ => format!("{}, {at}", t.format("%b %-d, %Y")),
+    }
+}
+
 /// How many days before `now`'s `unix` was (0: the same day, less if
 /// it's to come).
 fn days_ago(unix: i64, now: i64) -> i64 {

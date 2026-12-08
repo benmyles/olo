@@ -355,6 +355,9 @@ enum PersonsDialog {
     /// Claude Code's menu at its account's usage limit, one of whose choices spends the
     /// account's usage credits.
     ClaudeLimitMenu,
+    /// A chooser of Antigravity's under its line at its account's limit (never seen: 1.5.26
+    /// draws the line alone, over its empty prompt).
+    AgyQuotaChooser,
 }
 
 impl PersonsDialog {
@@ -382,6 +385,9 @@ impl PersonsDialog {
         if cli == CliKind::Claude && olo_agent_screen::claude_limit_menu(screen).is_some() {
             return Some(PersonsDialog::ClaudeLimitMenu);
         }
+        if cli == CliKind::Antigravity && olo_agent_screen::agy_quota_line(screen).is_some_and(|quota| quota.chooser) {
+            return Some(PersonsDialog::AgyQuotaChooser);
+        }
         (cli == CliKind::Claude && olo_agent_screen::parse_full_permissions_warning(screen).is_some()).then_some(PersonsDialog::FullPermissions)
     }
 
@@ -394,6 +400,7 @@ impl PersonsDialog {
             AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_HOOKS_REVIEW_DIALOG) => Some(PersonsDialog::CodexHooksReview),
             AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_COMMAND_CENTER_DIALOG) => Some(PersonsDialog::CodexCommandCenter),
             AgentState::WaitingQuestion(q) if q.dialog.as_deref() == Some(olo_armada_proto::CODEX_RATE_LIMIT_SWITCH_DIALOG) => Some(PersonsDialog::CodexRateLimitSwitch),
+            AgentState::QuotaExhausted { dialog: Some(d), .. } if d == olo_armada_proto::AGY_QUOTA_CHOOSER_DIALOG => Some(PersonsDialog::AgyQuotaChooser),
             _ if state.limit_menu_stands() => Some(PersonsDialog::ClaudeLimitMenu),
             _ => None,
         }
@@ -409,6 +416,7 @@ impl PersonsDialog {
             PersonsDialog::CodexCommandCenter => "Codex's Command Center, whose list of tasks has the keyboard".into(),
             PersonsDialog::CodexRateLimitSwitch => "Codex's offer, at its account's usage limit, to switch the conversation's model".into(),
             PersonsDialog::ClaudeLimitMenu => "Claude Code's menu at its account's usage limit, one of whose choices spends the account's usage credits".into(),
+            PersonsDialog::AgyQuotaChooser => "Antigravity's choices at its account's usage limit".into(),
         }
     }
 }
@@ -531,11 +539,12 @@ impl Drop for RunHeld<'_> {
 /// ([`crate::harness::ends_itself_on_sigterm`]): at most 8 s seen, mid-turn.
 const HARNESS_ENDS_WITHIN: Duration = Duration::from_secs(10);
 
-/// Ends `sess`, a run of `cli`'s, its program asked to end itself first where that is how
-/// it ends whole ([`crate::harness::ends_itself_on_sigterm`]), else told Ctrl-C as a
-/// person would; then the run's own end, SIGTERM to its group and SIGKILL 10 s on (no
-/// more than 2 s, where its program has had its 10 already).
-fn end_run(sess: &olo_armada_pty::PtySession, cli: CliKind) {
+/// Ends `sess`, a run of `cli`'s whose record says `state`, its program asked to end itself
+/// first where that is how it ends whole ([`crate::harness::ends_itself_on_sigterm`]), else
+/// told Ctrl-C as a person would; then the run's own end, SIGTERM to its group and SIGKILL
+/// 10 s on (no more than 2 s, where its program has had its 10 already). Never a key at a
+/// screen that is a person's ([`persons_screen`]): there, by signal alone.
+fn end_run(sess: &olo_armada_pty::PtySession, cli: CliKind, state: &AgentState) {
     if !sess.is_alive() {
         return;
     }
@@ -554,12 +563,27 @@ fn end_run(sess: &olo_armada_pty::PtySession, cli: CliKind) {
         None => {
             // (Not to Claude Code: it ends at a SIGTERM to it alone, saving as it ends. Its
             // run's init takes none of a terminal's signals, so a Ctrl-C reaches the run's
-            // programs only.)
-            let _ = sess.write_input(vec![0x03]);
-            std::thread::sleep(Duration::from_millis(120));
+            // programs only. Nothing written at a person's screen: its group's SIGTERM ends
+            // it, as below.)
+            if !persons_screen(sess, cli, state) {
+                let _ = sess.write_input(vec![0x03]);
+                std::thread::sleep(Duration::from_millis(120));
+            }
         }
     }
     sess.terminate(grace);
+}
+
+/// Whether `sess`'s screen is a person's to answer, by its record (`state`) or as the screen
+/// stands now: its account's limit (its harness's line, menu or chooser), or another dialog
+/// of a person's. Nothing is written into it, a stop's Ctrl-C included (the lead, 2026-12-08:
+/// a stop pressed Ctrl-C at Antigravity's line at its limit).
+fn persons_screen(sess: &olo_armada_pty::PtySession, cli: CliKind, state: &AgentState) -> bool {
+    if matches!(state, AgentState::QuotaExhausted { .. }) || PersonsDialog::in_record(state).is_some() {
+        return true;
+    }
+    let screen = sess.active_bottom_text(40);
+    PersonsDialog::on_screen(cli, &screen).is_some() || matches!(crate::harness::classify_screen(cli, &screen, state).0, AgentState::QuotaExhausted { .. })
 }
 
 /// The process at `root` or nearest below it (by `/proc`'s children of each) that runs
@@ -1174,44 +1198,47 @@ impl ArmadaEngine {
                         // (Its harness's hour of a reset is read in this host's zone; one whose
                         // environment names another is given its words and no time: a wrong
                         // time is worse than none.)
-                        // (Claude Code names the zone of its reset: read in it, whatever the agent's.)
+                        // (Claude Code names the zone of its reset: read in it, whatever the agent's.
+                        // Antigravity counts the time left: no zone in it. Codex's hour alone.)
                         if let AgentState::QuotaExhausted { ref mut reset_at, .. } = next_state
-                            && stored.manifest.cli != CliKind::Claude
+                            && stored.manifest.cli == CliKind::Codex
                             && stored.manifest.env.get("TZ").is_some_and(|tz| std::env::var("TZ").ok().as_deref() != Some(tz.as_str()))
                         {
                             *reset_at = None;
                         }
                         // (The same words keep the reset they were first read with: one said by
                         // its hour alone, read again once passed, would be the next day's, and
-                        // the agent out of quota for good.)
+                        // the agent out of quota for good. Its first look after a restart, the
+                        // same words over its prompt, keeps the reset its running out of quota
+                        // was told with, its own reckoning lost: a count ("Resets in 148h…")
+                        // read again from the new look would put it later, the agent held that
+                        // much longer. Read fresh from work, the words are a new limit's,
+                        // whatever an old one said.)
                         if let (AgentState::QuotaExhausted { reset_at, detail, .. }, AgentState::QuotaExhausted { reset_at: was, detail: said, .. }) = (&mut next_state, &stored.state)
                             && detail == said
                         {
                             *reset_at = *was;
+                        } else if let AgentState::QuotaExhausted { reset_at, detail, .. } = &mut next_state
+                            && matches!(stored.state, AgentState::Idle | AgentState::Starting | AgentState::Unknown { .. })
+                            && let Some(told) = eng.db.quota_told_reset(&key.0, &key.1, detail).ok().flatten()
+                        {
+                            *reset_at = Some(told);
                         }
                         // (Its limit's line still over its prompt, its harness's dialog gone, once
                         // its reset has passed by the engine's clock: at its prompt, idle; nothing
                         // changes its screen till it is given something. The words so passed are
                         // kept by agent, read idle at every look after (an hour alone read again
-                        // is the next day's); its first look after a restart reads them by the
-                        // reset its running out of quota was told with. Read fresh from work, the
-                        // words are a new limit's, whatever an old one said. A reset not read
-                        // stays out of quota.)
+                        // is the next day's). A reset not read stays out of quota.)
+                        let mut reset_passed = false;
                         if let AgentState::QuotaExhausted { dialog: None, reset_at, detail, .. } = &next_state {
                             let passed = match limit_passed.get(&key) {
                                 Some(words) => words == detail,
-                                None => {
-                                    let at = if matches!(stored.state, AgentState::Idle | AgentState::Starting | AgentState::Unknown { .. }) {
-                                        eng.db.quota_told_reset(&key.0, &key.1, detail).ok().flatten().or(*reset_at)
-                                    } else {
-                                        *reset_at
-                                    };
-                                    at.is_some_and(|at| at <= eng.clock_ms())
-                                }
+                                None => reset_at.is_some_and(|at| at <= eng.clock_ms()),
                             };
                             if passed {
                                 limit_passed.insert(key.clone(), detail.clone());
                                 next_state = AgentState::Idle;
+                                reset_passed = true;
                             }
                         } else if !matches!(next_state, AgentState::Idle) {
                             limit_passed.remove(&key);
@@ -1254,7 +1281,10 @@ impl ArmadaEngine {
                                 let untold = if !under_way && at_rest { record.untold_end() } else { None };
                                 (under_way, untold)
                             });
-                            if under_way && at_rest {
+                            // (Not where its limit's reset has passed with its line still over its
+                            // prompt: Antigravity's record holds the turn its line ended, with no
+                            // answer, under way for good; at rest it is idle.)
+                            if under_way && at_rest && !reset_passed {
                                 next_state = AgentState::Working;
                             }
                             record_turn_end = untold.is_some();
@@ -2577,7 +2607,7 @@ impl ArmadaEngine {
                     } else {
                         let held = self.hold_run(&ag.manifest.tree_id, &ag.manifest.handle, RunWork::Restart);
                         if let Some(sess) = self.ptys.remove(&ag.manifest.tree_id, &ag.manifest.handle) {
-                            self.end_taken_out(&sess, ag.manifest.cli);
+                            self.end_taken_out(&sess, ag.manifest.cli, &ag.state);
                             self.run_ended(&ag.manifest.tree_id, &ag.manifest.handle);
                         }
                         views.push(self.start_held(&ag.manifest.tree_id, &ag.manifest.handle, caller, &held)?);
@@ -2695,9 +2725,9 @@ impl ArmadaEngine {
                     // (Nor started again at its turn's end by a restart deferred till then: it
                     // takes what changed at its next start.)
                     self.pending_restarts.lock().unwrap_or_else(|e| e.into_inner()).remove(&(tree_id.clone(), h.clone()));
-                    let cli = self.db.get_agent(&tree_id, &h).map(|ag| ag.manifest.cli).unwrap_or(CliKind::Command);
+                    let (cli, state) = self.db.get_agent(&tree_id, &h).map(|ag| (ag.manifest.cli, ag.state)).unwrap_or((CliKind::Command, AgentState::Unknown { reason: String::new() }));
                     if let Some(sess) = self.ptys.remove(&tree_id, &h) {
-                        self.end_taken_out(&sess, cli);
+                        self.end_taken_out(&sess, cli, &state);
                         self.run_ended(&tree_id, &h);
                     }
                     self.endpoints.retire(&tree_id, &h);
@@ -4286,9 +4316,9 @@ impl ArmadaEngine {
     /// Code's `SessionEnd` hook) is refused at once and quietly, as its own run's, not waited
     /// on as one not yet known and warned of as a stranger's (a WARN at every stop, and half
     /// a second of each, the lead's run of 1208-221005).
-    fn end_taken_out(&self, sess: &Arc<olo_armada_pty::PtySession>, cli: CliKind) {
+    fn end_taken_out(&self, sess: &Arc<olo_armada_pty::PtySession>, cli: CliKind, state: &AgentState) {
         self.ending.lock().unwrap_or_else(|e| e.into_inner()).push(sess.clone());
-        end_run(sess, cli);
+        end_run(sess, cli, state);
         self.ending.lock().unwrap_or_else(|e| e.into_inner()).retain(|s| !Arc::ptr_eq(s, sess));
     }
 
@@ -5360,7 +5390,7 @@ impl ArmadaEngine {
                     continue;
                 }
                 if let Some(old_pty) = eng.ptys.remove(&tree_id, &handle) {
-                    eng.end_taken_out(&old_pty, ag.manifest.cli);
+                    eng.end_taken_out(&old_pty, ag.manifest.cli, &ag.state);
                     eng.run_ended(&tree_id, &handle);
                 }
                 let has_conv = ag.lineage.conversation_id.is_some() || ag.manifest.conversation_id.is_some();
@@ -6045,11 +6075,35 @@ impl ArmadaEngine {
             return Ok(());
         }
         let Ok(ag) = self.db.get_agent(tree_id, handle) else { return Ok(()) };
-        let Some(dialog) = self.persons_dialog(&ag) else { return Ok(()) };
+        let Some(dialog) = self.persons_dialog(&ag) else { return self.refuse_agent_out_of_quota(&ag) };
         let no = if matches!(dialog, PersonsDialog::Trust { .. }) { ", or answer no to it (`oa approve` with its No)" } else { "" };
         Err((
             "persons_dialog".into(),
             format!("`{handle}`'s terminal shows {}: a person's to answer, in its terminal. Nothing was sent. An agent may stop it (`oa stop {tree_id} {handle}`){no}.", dialog.said()),
+        ))
+    }
+
+    /// An agent's key, answer, choice or verb at `ag`'s terminal while it is out of quota and
+    /// its limit's reset hasn't passed (any harness): refused, in words that say till when
+    /// and what moves it. Ben: "if an actual agent runs out of quota then pause and await
+    /// instructions": a person's message, or its reset. A person's keys are theirs; an agent
+    /// may stop it, and its message waits (`KeptBecause::OutOfQuota`).
+    fn refuse_agent_out_of_quota(&self, ag: &StoredAgent) -> Result<(), (String, String)> {
+        let AgentState::QuotaExhausted { reset_at, .. } = &ag.state else { return Ok(()) };
+        if !self.out_of_quota(&ag.state) {
+            return Ok(());
+        }
+        let till = match (ag.state.resets_said(), reset_at) {
+            (Some(said), _) => format!(" till {said}"),
+            (None, Some(at)) => jiff::Timestamp::from_millisecond(*at).map(|t| format!(" till {}", t.strftime("%Y-%m-%d %H:%M UTC"))).unwrap_or_default(),
+            (None, None) => String::new(),
+        };
+        let (tree, handle) = (&ag.manifest.tree_id, &ag.manifest.handle);
+        Err((
+            "out_of_quota".into(),
+            format!(
+                "`{handle}` is out of quota{till}: a person's message to it, or its limit's reset, moves it on. Nothing was sent. An agent may stop it (`oa stop {tree} {handle}`); a message sent to it waits."
+            ),
         ))
     }
 
@@ -12563,12 +12617,13 @@ exec cat > "$PWD/keys""#;
     /// has to it, its lead's and another's, is refused or held and nothing typed: a key, an
     /// answer, an approval; a message, a reminder, Keep It Going's nudge kept; Auto
     /// Approve, on at 1 s, answers nothing. The menu gone, its line over its prompt: an
-    /// agent's message waits, a person's is given (the instruction it waits for). The menu
-    /// again, its reset passed: nothing typed, a person's message included; its prompt
-    /// drawn, all of it is, and it is idle, its line still over its prompt. Before any of
-    /// it, the same box under another command is an ordinary question an agent answers, and
-    /// the screen quoted by a turn a prompt a message is typed at. And Codex's line at its
-    /// usage limit keeps an agent's message the same way.
+    /// agent's message waits, a person's is given alone (the instruction it waits for), by
+    /// its prompt hook too, what an agent sent waiting still. The menu again, its reset
+    /// passed: nothing typed, a person's message included; its prompt drawn, all of it is,
+    /// and it is idle, its line still over its prompt. Before any of it, the same box under
+    /// another command is an ordinary question an agent answers, and the screen quoted by a
+    /// turn a prompt a message is typed at. And Codex's line at its usage limit keeps an
+    /// agent's message the same way, and types a person's alone.
     #[test]
     fn claude_codes_limit_menu_is_a_persons_and_its_agent_waits() {
         use olo_armada_proto::KeptBecause;
@@ -12632,7 +12687,14 @@ exec cat > "$PWD/keys""#;
         until("Codex out of quota", 30, &|| matches!(eng.db.get_agent("site", "cx").unwrap().state, AgentState::QuotaExhausted { dialog: None, .. }));
         assert_eq!(send(&lead, "cx", "an agent's, Codex out of quota"), (DeliveryStatus::StoredInInbox, Some(KeptBecause::OutOfQuota)));
         std::thread::sleep(Duration::from_secs(2));
-        assert_eq!(std::fs::read_to_string(cx_work.join("keys")).unwrap_or_default(), "", "typed for an agent while Codex is out of quota");
+        let cx_keys = || std::fs::read_to_string(cx_work.join("keys")).unwrap_or_default();
+        assert_eq!(cx_keys(), "", "typed for an agent while Codex is out of quota");
+        // (A person's message: typed alone, the agent's waiting still.)
+        send(&sam, "cx", "sam's, Codex out of quota");
+        until("sam's typed at Codex's line", 15, &|| cx_keys().contains("sam's, Codex out of quota"));
+        std::thread::sleep(Duration::from_secs(2));
+        assert!(!cx_keys().contains("an agent's, Codex out of quota"), "typed with a person's: {}", cx_keys());
+        assert!(eng.db.list_undelivered_inbox("site", "cx").unwrap().iter().any(|i| i.body.contains("an agent's, Codex out of quota")));
         let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "cx".into(), tree_subtree: false });
 
         // An ordinary question, the same box under another command: an agent's to answer.
@@ -12690,13 +12752,16 @@ exec cat > "$PWD/keys""#;
         assert_eq!(keys(), typed, "typed for an agent while out of quota");
         assert!(kept().iter().any(|b| b.contains("second, an agent's at its menu")) && kept().iter().any(|b| b.contains("third, an agent's at its line")), "{:?}", kept());
         assert_eq!(told().len(), 1, "told again as its menu went");
-        // A person's message: given, what was kept before it with it.
+        // A person's message: given alone, by its prompt hook too; what an agent sent waits
+        // still (its harness would answer it with its limit, spent).
         send(&sam, "b-1", "fourth, sam's, at its line");
         until("its line typed for a person's message", 15, &|| lines_typed() == 2);
         let got = given();
-        assert!(got.contains("fourth, sam's, at its line") && got.contains("third, an agent's at its line") && got.contains("second, an agent's at its menu"), "{got}");
-        until("all of it given", 10, &|| kept().is_empty());
-        // (Nothing kept, its line still over its prompt, its reset to come: out of quota still.)
+        assert!(got.contains("fourth, sam's, at its line") && !got.contains("third, an agent's at its line") && !got.contains("second, an agent's at its menu"), "{got}");
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(lines_typed(), 2, "its line typed again for what an agent sent");
+        assert!(kept().iter().any(|b| b.contains("second, an agent's at its menu")) && kept().iter().any(|b| b.contains("third, an agent's at its line")), "{:?}", kept());
+        // (Its line still over its prompt, its reset to come: out of quota still.)
         until("out of quota still at its line", 10, &|| matches!(state(), AgentState::QuotaExhausted { dialog: None, .. }));
 
         // Its menu again, its reset passed: nothing typed, a person's message kept too.
@@ -12708,12 +12773,13 @@ exec cat > "$PWD/keys""#;
         assert_eq!(send(&sam, "b-1", "sixth, sam's past its reset").1, Some(KeptBecause::PersonsDialog));
         std::thread::sleep(Duration::from_secs(2));
         assert_eq!(keys(), typed, "typed into its menu once its reset passed");
-        assert_eq!(kept().len(), 2, "{:?}", kept());
-        // Its prompt drawn: what was kept is typed.
+        // (Keep It Going's nudge waited at its line too.)
+        assert_eq!(kept().len(), 5, "{:?}", kept());
+        // Its prompt drawn: all that was kept is typed, what waited at its line first.
         draw(&line);
         until("its line typed past its reset", 30, &|| lines_typed() == 3);
         let got = given();
-        assert!(got.contains("fifth, an agent's past its reset") && got.contains("sixth, sam's past its reset"), "{got}");
+        assert!(["second, an agent's at its menu", olo_armada_proto::KEEP_GOING_DEFAULT, "third, an agent's at its line", "fifth, an agent's past its reset", "sixth, sam's past its reset"].iter().all(|w| got.contains(w)), "{got}");
         until("given past its reset", 10, &|| kept().is_empty());
         // (Its reset passed by the engine's clock, its line still over its prompt, nothing
         // kept: at its prompt, idle, and so at every look after.)
@@ -12723,6 +12789,191 @@ exec cat > "$PWD/keys""#;
         let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Antigravity out of quota, a stand-in drawing its screen as 1.5.26 drew it at 20:33
+    /// (run 1208-203322, the account taken out; agy-quota): out of quota till its reset,
+    /// told once. Nothing is typed or pressed at it by anyone but a person: an agent's key,
+    /// answer, verb, menu choice and terminal input are refused in words that say till when
+    /// and what moves it; an agent's message, a reminder and Keep It Going's nudge wait;
+    /// Auto Approve, on at 1 s, does nothing; a stop writes nothing into its terminal (no
+    /// Ctrl-C), here and at a person's dialog, and ends the run within its bound. Started
+    /// again at its line (ten minutes on, a rolling restart's note between), its reset is the
+    /// one it was told with. A person's message is typed alone; what waited stays till a turn
+    /// under its line clears it, and is given then. Its reset
+    /// passed, its line still over its prompt and its record's turn never answered: idle,
+    /// never working, and an agent's keys go again.
+    #[test]
+    fn antigravitys_line_at_its_limit_is_a_persons_and_a_stop_writes_nothing() {
+        use olo_armada_proto::KeptBecause;
+        let (eng, dir) = test_engine();
+        let _ = with_fake_claude(&eng, &dir, SHOWS, olo_armada_proto::AgentPolicy::default(), Vec::new());
+        eng.agy_auth.override_cli(CliKind::Antigravity, dir.join("fake-claude"));
+        let mut b2 = AgentManifest::minimal("site", "b-2", CliKind::Codex, dir.to_string_lossy());
+        b2.parent_handle = Some("lead".into());
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: b2, start_now: false }).ok);
+        let made = |handle: &str, auto_approve: bool| {
+            let work = dir.join(handle);
+            std::fs::create_dir_all(&work).unwrap();
+            let mut m = AgentManifest::minimal("site", handle, CliKind::Antigravity, work.to_string_lossy());
+            m.parent_handle = Some("lead".into());
+            m.policy = olo_armada_proto::AgentPolicy { allow_token_pool: false, auto_approve, auto_approve_after_secs: 1, ..Default::default() };
+            assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: m, start_now: false }).ok);
+            work
+        };
+        let start = |handle: &str| {
+            let started = ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: handle.into() });
+            assert!(started.ok, "{:?}", started.error);
+        };
+        // (A stop, an agent's: its run ended within its bound, and what its terminal was sent.)
+        let stopped = |handle: &str, work: &std::path::Path| {
+            let began = Instant::now();
+            let stop = ask(&eng, &agent_caller(&eng, "site", "lead"), Request::AgentStop { tree_id: "site".into(), handle: handle.into(), tree_subtree: false });
+            assert!(stop.ok, "{:?}", stop.error);
+            until(&format!("{handle}'s run ended"), 15, &|| eng.ptys.get("site", handle).is_none_or(|s| !s.is_alive()));
+            assert!(began.elapsed() < HARNESS_ENDS_WITHIN, "{handle}'s stop took {:?}", began.elapsed());
+            std::fs::read(work.join("keys")).unwrap_or_default()
+        };
+        let work = made("ag", true);
+        let state = || eng.db.get_agent("site", "ag").unwrap().state;
+        let keys = || std::fs::read_to_string(work.join("keys")).unwrap_or_default();
+        let kept = || eng.db.list_undelivered_inbox("site", "ag").unwrap().into_iter().filter(|i| !i.pinned).map(|i| i.body).collect::<Vec<_>>();
+        let (lead, other, sam) = (agent_caller(&eng, "site", "lead"), agent_caller(&eng, "site", "b-2"), person("sam"));
+        let send = |caller: &CallerContext, text: &str| {
+            let envelope = match &caller.user {
+                Some(user) => MessageEnvelope::Human { user: user.clone(), place: None },
+                None => MessageEnvelope::Peer { sender_agent: "b-2".into(), sender_tree: "site".into(), msg_id: new_id(), reply_to: None, sender_session_id: String::new() },
+            };
+            match ask(&eng, caller, Request::Send { selector: TargetSelector { tree_id: "site".into(), handles: vec!["ag".into()], ..Default::default() }, text: text.into(), envelope, pin: false, place: None, files: Vec::new() }) {
+                RpcReply { ok: true, data: Some(ResponseData::Receipts(r)), .. } => (r[0].status.clone(), r[0].kept_because),
+                other => panic!("not sent: {other:?}"),
+            }
+        };
+        let told = || events_of(&eng, EventKind::StateChanged).into_iter().filter(|e| e.summary.starts_with("ag ran out of quota")).count();
+        let screen = std::fs::read_to_string(format!("{}/../agent-screen/tests/fixtures/agy-1.5.26-quota-reached.txt", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let words = "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 148h15m52s.";
+        let left = ((148 * 60 + 15) * 60 + 52) * 1000;
+
+        // Its line, its first screen: out of quota, its reset counted from the look, told once.
+        show(&work, 0, &screen);
+        let before = now_ms();
+        start("ag");
+        until("its line read", 30, &|| matches!(state(), AgentState::QuotaExhausted { .. }));
+        let AgentState::QuotaExhausted { provider, detail, dialog, reset_at, .. } = state() else { unreachable!() };
+        assert_eq!((provider.as_str(), detail.as_str(), dialog), ("google", words, None));
+        let reset = reset_at.expect("its reset");
+        assert!(reset >= before + left && reset <= now_ms() + left, "{reset} not {left} ms on");
+
+        // Every agent's road refused, its lead's and another's, in words that say till when.
+        let road = |caller: &CallerContext, request: Request| {
+            let refused = ask(&eng, caller, request);
+            assert!(!refused.ok, "went through: {refused:?}");
+            refused
+        };
+        for caller in [&lead, &other] {
+            // (Its lead told why; another agent, refused all the same, may not act on it.)
+            let ours = std::ptr::eq(caller, &lead);
+            for request in [
+                Request::SendKey { tree_id: "site".into(), handle: "ag".into(), key: "enter".into() },
+                Request::AnswerQuestion { tree_id: "site".into(), handle: "ag".into(), question_id: "q".into(), answer: "1".into() },
+                Request::VerbCompact { tree_id: "site".into(), handle: "ag".into() },
+                Request::SlowMenuAction { tree_id: "site".into(), handle: "ag".into(), keep_waiting: true },
+            ] {
+                let refused = road(caller, request);
+                let said = refused.error.clone().unwrap_or_default();
+                if ours {
+                    assert_eq!(refused.error_code.as_deref(), Some("out_of_quota"), "{said}");
+                    assert!(said.contains("is out of quota till ") && said.contains("a person's message to it, or its limit's reset, moves it on") && said.contains("`oa stop site ag`"), "{said}");
+                }
+            }
+            road(caller, Request::PtyInput { tree_id: "site".into(), handle: "ag".into(), bytes: b"go on\r".to_vec(), writer: None, seq: 0, typed: true, pty_id: None, keys: Vec::new() });
+        }
+        // (An agent's message, a reminder and Keep It Going's nudge wait; Auto Approve's
+        // countdown, a second, turned well past, answers nothing.)
+        assert_eq!(send(&other, "first, an agent's at its line"), (DeliveryStatus::StoredInInbox, Some(KeptBecause::OutOfQuota)));
+        let reminder = ask(&eng, &lead, Request::ReminderAdd { tree_id: "site".into(), handle: "ag".into(), text: "a reminder at its line".into(), give_now: true, place: None });
+        assert!(matches!(&reminder.data, Some(ResponseData::Reminder { given: Some(r), .. }) if r.kept_because == Some(KeptBecause::OutOfQuota)), "{reminder:?}");
+        eng.keep_going(&eng.db.get_agent("site", "ag").unwrap());
+        std::thread::sleep(Duration::from_secs(1));
+        eng.turn_clock(5_000);
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(keys(), "", "typed at its line");
+        assert!(eng.view_of(&eng.db.get_agent("site", "ag").unwrap()).auto_answer.is_none());
+        assert_eq!(told(), 1);
+
+        // A stop at its line: nothing written, Ctrl-C included, and ended within its bound.
+        assert_eq!(stopped("ag", &work), b"", "written into its terminal as it stopped");
+
+        // Started again at its line ten minutes on by the engine's clock, a rolling restart's
+        // note told between (no state): its reset the one it was told with, not counted again
+        // from the new look.
+        let _ = eng.emit("site", None, Some("ag"), EventKind::StateChanged, "ag restarted".into(), serde_json::json!({ "auto_restart": true, "reason": "an upgrade", "resumed": false }), None);
+        eng.turn_clock(10 * 60_000);
+        start("ag");
+        until("its line read again", 30, &|| matches!(state(), AgentState::QuotaExhausted { .. }));
+        assert!(matches!(state(), AgentState::QuotaExhausted { reset_at: Some(at), .. } if at == reset), "its reset counted again from its start: {:?}, told {reset}", state());
+
+        // A person's message is typed alone: what waited stays kept, never typed at its line
+        // (its harness would answer it with its limit, spent).
+        send(&sam, "second, sam's, at its line");
+        until("sam's typed", 15, &|| keys().contains("second, sam's, at its line"));
+        until("sam's given", 10, &|| !kept().iter().any(|b| b.contains("second, sam's, at its line")));
+        std::thread::sleep(Duration::from_secs(2));
+        assert!(!keys().contains("first, an agent's at its line") && !keys().contains("a reminder at its line"), "typed with a person's: {}", keys());
+        // (The reminder given now waits as itself, kept for good: its pinned entry.)
+        let waiting = || eng.db.list_undelivered_inbox("site", "ag").unwrap().into_iter().map(|i| i.body).collect::<Vec<_>>();
+        assert!(
+            ["first, an agent's at its line", "a reminder at its line", olo_armada_proto::KEEP_GOING_DEFAULT].iter().all(|w| waiting().iter().any(|b| b.contains(w))),
+            "{:?}",
+            waiting()
+        );
+        assert!(matches!(state(), AgentState::QuotaExhausted { .. }), "{:?}", state());
+
+        // A turn under its line: no longer out of quota; what waited is given, and an agent's
+        // message after it.
+        let rule = "─".repeat(120);
+        let error_id = screen.lines().find(|l| l.starts_with("Error ID:")).unwrap();
+        show(&work, 1, &screen.replace(&format!("{error_id}\n\n{rule}"), &format!("{error_id}\n\n> second, sam's, at its line\n\n● Done.\n\n{rule}")));
+        until("its line cleared by a turn under it", 30, &|| state() == AgentState::Idle);
+        until("what waited given once it works again", 15, &|| ["first, an agent's at its line", "a reminder at its line", olo_armada_proto::KEEP_GOING_DEFAULT].iter().all(|w| keys().contains(w)));
+        until("nothing waits", 10, &|| waiting().is_empty());
+        let typed = keys();
+        send(&other, "third, an agent's past its line");
+        until("an agent's typed once it works again", 15, &|| keys().contains("third, an agent's past its line"));
+        assert!(keys().starts_with(&typed));
+
+        // Its line again, its record's turn begun and never answered (as at 20:33), then its
+        // reset passed by the engine's clock: idle, never working; an agent's key goes.
+        let cid = "00000000-0000-4000-8000-0000000a6e01";
+        let manifest = eng.db.get_agent("site", "ag").unwrap().manifest;
+        let record = eng.store_of(&manifest).agy_log(cid);
+        std::fs::create_dir_all(record.parent().unwrap()).unwrap();
+        std::fs::write(&record, "{\"type\":\"USER_INPUT\",\"content\":\"first\"}\n{\"type\":\"PLANNER_RESPONSE\",\"content\":\"ok\"}\n").unwrap();
+        until("its conversation recorded", 10, &|| {
+            let _ = eng.db.update_agent("site", "ag", |a| a.lineage.conversation_id = Some(cid.into()));
+            std::thread::sleep(Duration::from_millis(600));
+            eng.db.get_agent("site", "ag").unwrap().lineage.conversation_id.as_deref() == Some(cid)
+        });
+        std::fs::OpenOptions::new().append(true).open(&record).and_then(|mut f| std::io::Write::write_all(&mut f, b"{\"type\":\"USER_INPUT\",\"content\":\"third\"}\n")).unwrap();
+        show(&work, 2, &screen);
+        until("its line read a third time", 30, &|| matches!(state(), AgentState::QuotaExhausted { .. }));
+        assert_eq!(road(&lead, Request::SendKey { tree_id: "site".into(), handle: "ag".into(), key: "enter".into() }).error_code.as_deref(), Some("out_of_quota"));
+        let AgentState::QuotaExhausted { reset_at: Some(reset), .. } = state() else { panic!("{:?}", state()) };
+        eng.turn_clock(reset - eng.clock_ms() + 60_000);
+        until("idle past its reset", 30, &|| state() == AgentState::Idle);
+        std::thread::sleep(Duration::from_millis(1500));
+        assert_eq!(state(), AgentState::Idle, "its record's turn read as work past its reset");
+        assert!(ask(&eng, &lead, Request::SendKey { tree_id: "site".into(), handle: "ag".into(), key: "x".into() }).ok);
+        let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "ag".into(), tree_subtree: false });
+
+        // A person's dialog, another agent's (a folder's trust, not its own): a stop writes
+        // nothing there either.
+        let other_work = made("ag-2", false);
+        let trust = " Accessing workspace:\n\n /srv/elsewhere\n\n Quick safety check: Is this a project you created or one you trust?\n\n ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel\n";
+        show(&other_work, 0, &format!("{}\n{trust}", "─".repeat(48)));
+        start("ag-2");
+        until("its trust a person's", 30, &|| eng.persons_dialog(&eng.db.get_agent("site", "ag-2").unwrap()).is_some());
+        assert_eq!(stopped("ag-2", &other_work), b"", "written into a person's dialog as it stopped");
     }
 
     /// Auto Approve's answers typed on Claude Code's screen go only into a box whose words
