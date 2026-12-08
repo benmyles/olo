@@ -382,6 +382,10 @@ pub struct AgentView {
     /// none where it waits for nothing, and never for a wait answered at once.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waiting_on: Vec<String>,
+    /// Why it can't reach the daemon, where its sockets were removed and couldn't be made
+    /// again where it looks for them: it must be started again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut_off: Option<String>,
     /// When its agent was saved: from a daemon whose status says `ordered_views`, each save
     /// later than every one before, so the later of two views of one agent is the newer.
     pub updated_at: i64,
@@ -428,9 +432,9 @@ impl AgentView {
 
     /// Whether it needs a person now (`AgentState::needs_attention`): not while Auto
     /// Approve counts down over its box, which the daemon doesn't raise until the count
-    /// stops, or ends with no answer.
+    /// stops, or ends with no answer; and while it is cut off from the daemon.
     pub fn needs_someone(&self) -> bool {
-        self.state.needs_attention() && self.auto_answer.is_none()
+        (self.state.needs_attention() && self.auto_answer.is_none()) || self.cut_off.is_some()
     }
 }
 

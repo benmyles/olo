@@ -58,6 +58,11 @@ pub struct ProvisionReceipt {
     /// again once no account signs in to it.
     #[serde(default)]
     pub installed_brush: bool,
+    /// Set-up turned the agents' own account's lingering on (it was off, the account's step
+    /// ran, and lingering was then seen on): removal, where it keeps that account, turns it
+    /// off again. A receipt from before has none, and its account's lingering is left alone.
+    #[serde(default)]
+    pub enabled_dedicated_linger: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1008,6 +1013,7 @@ fn probe_script(mode: SetupMode, auth_pubkey_blob: Option<&str>) -> String {
         SetupMode::LoginUser => "login",
     };
     let key_blob_escaped = sh_escape(auth_pubkey_blob.unwrap_or(""));
+    let has_logind = has_logind_script(SYSTEMD_BOOTED);
     format!(
         r#"
 echo "OS=$(uname -s 2>/dev/null || true)"
@@ -1060,8 +1066,9 @@ echo "BRUSH=$([ -x "{BRUSH}" ] && echo 1 || echo 0)"
 echo "DEDICATED_SHELL=$(getent passwd {DEFAULT_HOST_USER} 2>/dev/null | cut -d: -f7)"
 echo "OA_INSTALLED=$([ -x "{INSTALL_CLI_PATH}" ] && echo 1 || echo 0)"
 echo "DEDICATED_EXISTS=$(id -u {DEFAULT_HOST_USER} >/dev/null 2>&1 && echo 1 || echo 0)"
-if command -v loginctl >/dev/null 2>&1 && loginctl list-users >/dev/null 2>&1; then
-  echo "DEDICATED_LINGER=$([ -e /var/lib/systemd/linger/{DEFAULT_HOST_USER} ] && echo 1 || echo 0)"
+{has_logind}
+if [ "$logind" = 1 ]; then
+  echo "DEDICATED_LINGER=$([ -e {LINGER_DIR}/{DEFAULT_HOST_USER} ] && echo 1 || echo 0)"
 else
   echo "DEDICATED_LINGER=1"
 fi
@@ -1149,8 +1156,13 @@ echo "DAEMON_HEALTHY=$HEALTH"
 # from before, or where nobody has chosen.)
 echo "TEMP_CLEAN_DAYS=$(printf '%s' "$STATUS" | grep -o '"temp_clean_days": *[0-9]*' | head -n 1 | tr -dc 0-9)"
 echo "RUNNING_SHA=$(printf '%s' "$STATUS" | grep -o '"build_sha256": *"[0-9a-f]*"' | head -n 1 | cut -d'"' -f4)"
-LINGER=$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || echo no)
-echo "LINGER=$([ "$LINGER" = "yes" ] && echo 1 || echo 0)"
+# (Its file, as the account's own step checks it: logind is not asked, which may not answer
+# yet on a machine just booted. A host with no logind has no lingering to turn on.)
+if [ "$logind" = 1 ]; then
+  echo "LINGER=$([ -e "{LINGER_DIR}/$(id -un)" ] && echo 1 || echo 0)"
+else
+  echo "LINGER=1"
+fi
 export XDG_RUNTIME_DIR="${{XDG_RUNTIME_DIR:-/run/user/$(id -u)}}"
 REX_U=$(systemctl --user is-active rex.service olo-pool.service >/dev/null 2>&1 && echo 1 || echo 0)
 REX_S=$(systemctl is-active rex-login-server.service >/dev/null 2>&1 && echo 1 || echo 0)
@@ -1212,6 +1224,7 @@ pub fn decode_and_merge_receipts(sys_b64: &str, usr_b64: &str) -> Option<Provisi
             installed_system_unit: a.installed_system_unit || b.installed_system_unit,
             installed_user_unit: a.installed_user_unit || b.installed_user_unit,
             installed_brush: a.installed_brush || b.installed_brush,
+            enabled_dedicated_linger: a.enabled_dedicated_linger || b.enabled_dedicated_linger,
         }),
     }
 }
@@ -1337,6 +1350,7 @@ pub fn merge_provision_receipt(existing: Option<&ProvisionReceipt>, probe: &Host
         installed_system_unit: false,
         installed_user_unit: false,
         installed_brush: false,
+        enabled_dedicated_linger: false,
     });
     let has = |id: &str| steps.iter().any(|s| s.id == id);
     ProvisionReceipt {
@@ -1356,6 +1370,9 @@ pub fn merge_provision_receipt(existing: Option<&ProvisionReceipt>, probe: &Host
         installed_system_unit: prev.installed_system_unit || has("systemd-system"),
         installed_user_unit: prev.installed_user_unit || has("systemd-user"),
         installed_brush: prev.installed_brush || (has("install-shell") && !probe.brush_installed),
+        // (Written before the steps run, as the rest is: the step itself fails where lingering
+        // doesn't come on, and a lingering found on later was then Set Up's all the same.)
+        enabled_dedicated_linger: prev.enabled_dedicated_linger || (req.mode == SetupMode::DedicatedUser && !probe.dedicated_linger && has("dedicated-user")),
     }
 }
 
@@ -1613,6 +1630,40 @@ fi"#
     )
 }
 
+/// The longest Set Up waits for a host's logind to answer before it turns lingering on: a
+/// machine just booted, under load, may not have it answering yet (a last try may take
+/// loginctl's own 25 seconds more).
+pub const LOGIND_WAIT_SECS: u32 = 90;
+/// Where systemd says it booted the host, and where logind keeps whom it lets linger.
+const SYSTEMD_BOOTED: &str = "/run/systemd/system";
+const LINGER_DIR: &str = "/var/lib/systemd/linger";
+
+/// Shell setting `logind` to 1 where the host has a logind (booted by systemd, `loginctl`
+/// there, its unit neither masked nor missing), else 0. Whether it answers yet is not asked:
+/// one that doesn't is "not yet", never "none" (2026-12-08: a machine just booted had its
+/// lingering step skipped without a word, and Set Up said it was done).
+fn has_logind_script(booted: &str) -> String {
+    format!(
+        "logind=0\nif [ -d '{booted}' ] && command -v loginctl >/dev/null 2>&1 \\\n  && [ \"$(systemctl show -p LoadState --value systemd-logind.service 2>/dev/null)\" = loaded ]; then\n  logind=1\nfi",
+        booted = sh_escape(booted)
+    )
+}
+
+/// Shell that turns lingering on for `user` and checks that it is: logind waited for (up
+/// to [`LOGIND_WAIT_SECS`]), then its file in `linger_dir` looked at; failing in words that
+/// say what to run where either doesn't come. A host with no logind is said so once, and
+/// goes on: nothing there ends a login's services. (`booted` and `linger_dir`: the
+/// host's, but for its tests' own.)
+fn linger_on_script(user: &str, booted: &str, linger_dir: &str) -> String {
+    let fix = "its agents and services would end with its last login. Run \\`sudo loginctl enable-linger $u\\` on the host, then Set Up again.";
+    format!(
+        "u='{u}'\n{has}\nif [ \"$logind\" = 1 ]; then\n  end=$(( $(date +%s) + {LOGIND_WAIT_SECS} ))\n  until loginctl list-users >/dev/null 2>&1; do\n    if [ \"$(date +%s)\" -ge \"$end\" ]; then\n      echo \"logind didn't answer in {LOGIND_WAIT_SECS} seconds, so lingering couldn't be turned on for $u: {fix}\" >&2\n      exit 1\n    fi\n    sleep 1\n  done\n  loginctl enable-linger '{u}' || :\n  if [ ! -e '{dir}'/\"$u\" ]; then\n    echo \"Lingering didn't turn on for $u: {fix}\" >&2\n    exit 1\n  fi\nelse\n  echo \"This host has no logind: nothing ends $u's services when a login ends.\"\nfi",
+        u = sh_escape(user),
+        has = has_logind_script(booted),
+        dir = sh_escape(linger_dir),
+    )
+}
+
 /// Single source of truth for EVERY setup command: generates both the exact
 /// shell script executed on the target host (`preview == false`) and the exact
 /// human-readable command preview displayed on the Confirm page (`preview == true`,
@@ -1629,13 +1680,9 @@ pub fn render_step_script(action: &StepAction, is_local: bool, preview: bool) ->
             }
             cmds.push(format!("id -u '{u}' >/dev/null 2>&1 \\\n  || useradd -m -d '/home/{u}' -s /bin/bash '{u}'"));
             cmds.push(owned_dirs_cmd(user, &[format!("/home/{user}/.local"), format!("/home/{user}/.local/bin")]));
-            // (Its own services, the Token Pool's among them, run with nobody signed in to
-            // it. A host whose logind doesn't answer has no sessions to outlive.)
-            cmds.push(if preview {
-                format!("loginctl enable-linger '{u}'")
-            } else {
-                format!("if command -v loginctl >/dev/null 2>&1 && loginctl list-users >/dev/null 2>&1; then\n  loginctl enable-linger '{u}'\nfi")
-            });
+            // (Its own services, the Token Pool's among them, and its agents' daemon run with
+            // nobody signed in to it; checked, since the daemon's agents live by it.)
+            cmds.push(if preview { format!("loginctl enable-linger '{u}'") } else { linger_on_script(user, SYSTEMD_BOOTED, LINGER_DIR) });
             if let Some(pk) = pubkey {
                 let blob = extract_key_blob(Some(pk)).unwrap_or_else(|| pk.clone());
                 cmds.push(format!("install -d -o '{u}' -g '{u}' -m 0700 \\\n  '/home/{u}/.ssh'"));
@@ -1901,7 +1948,7 @@ exit 1"#,
             if preview {
                 format!("loginctl enable-linger '{u}'")
             } else {
-                format!("set -eu\nloginctl enable-linger '{u}'\nuid=$(id -u '{u}')\nfor i in 1 2 3 4 5 6 7 8 9 10; do [ -S \"/run/user/$uid/bus\" ] && break; sleep 0.5; done")
+                format!("set -eu\n{}\nuid=$(id -u '{u}')\nfor i in 1 2 3 4 5 6 7 8 9 10; do [ -S \"/run/user/$uid/bus\" ] && break; sleep 0.5; done", linger_on_script(user, SYSTEMD_BOOTED, LINGER_DIR))
             }
         }
         StepAction::InstallLoginUserService { target_home } => {
@@ -2184,6 +2231,8 @@ pub enum DeprovisionAction {
     VerifyClean {
         expect_user_removed: bool,
         dedicated_user: String,
+        /// The daemon's program, to be gone ([`INSTALL_BIN_PATH`]; a test's a place of its own).
+        binary: String,
     },
 }
 
@@ -2309,19 +2358,31 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
     }
 
     // 7. Remove dedicated `olo-agent-armada` user & home (when opted in and present).
-    if probe.dedicated_user_exists && req.remove_data_and_user {
-        let should_delete_user = probe.receipt.as_ref().is_none_or(|r| r.created_dedicated_user);
-        if should_delete_user {
-            let action = DeprovisionAction::RemoveDedicatedUser { user: DEFAULT_HOST_USER.into(), delete_home: true };
-            steps.push(DeprovisionStep {
-                id: "rm-dedicated-user",
-                title: format!("Remove dedicated {DEFAULT_HOST_USER} user and home directory"),
-                detail: "Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.".into(),
-                needs_root: true,
-                preview_cmd: render_deprovision_script(&action, true),
-                action,
-            });
-        }
+    let deletes_user = probe.dedicated_user_exists && req.remove_data_and_user && probe.receipt.as_ref().is_none_or(|r| r.created_dedicated_user);
+    // (Kept, its lingering is put back as it was where set-up turned it on, as its receipt
+    // says; a receipt from before says nothing of it, and it is left alone. Removed, its
+    // lingering goes with it.)
+    if probe.dedicated_user_exists && !deletes_user && probe.receipt.as_ref().is_some_and(|r| r.enabled_dedicated_linger) {
+        let action = DeprovisionAction::DisableUserLinger { user: DEFAULT_HOST_USER.into() };
+        steps.push(DeprovisionStep {
+            id: "disable-dedicated-linger",
+            title: format!("Restore systemd lingering to off for {DEFAULT_HOST_USER}"),
+            detail: "Set-up turned lingering on for the agents\u{2019} account, which is kept; turning it back off restores the original state, unless Olo\u{00a0}Rex or the Token Pool runs as that account.".into(),
+            needs_root: true,
+            preview_cmd: render_deprovision_script(&action, true),
+            action,
+        });
+    }
+    if deletes_user {
+        let action = DeprovisionAction::RemoveDedicatedUser { user: DEFAULT_HOST_USER.into(), delete_home: true };
+        steps.push(DeprovisionStep {
+            id: "rm-dedicated-user",
+            title: format!("Remove dedicated {DEFAULT_HOST_USER} user and home directory"),
+            detail: "Terminates any remaining processes of olo-agent-armada and deletes the dedicated account and /home/olo-agent-armada.".into(),
+            needs_root: true,
+            preview_cmd: render_deprovision_script(&action, true),
+            action,
+        });
     }
 
     // 7b. brush, where set-up was what put it on the host (the step leaves it where an
@@ -2373,7 +2434,7 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
     // 10. Verify clean state if we did anything.
     if !steps.is_empty() {
         let expect_user_removed = steps.iter().any(|s| s.id == "rm-dedicated-user");
-        let action = DeprovisionAction::VerifyClean { expect_user_removed, dedicated_user: DEFAULT_HOST_USER.into() };
+        let action = DeprovisionAction::VerifyClean { expect_user_removed, dedicated_user: DEFAULT_HOST_USER.into(), binary: INSTALL_BIN_PATH.into() };
         steps.push(DeprovisionStep {
             id: "verify-clean",
             title: "Verify Agent Armada is completely removed".into(),
@@ -2619,7 +2680,15 @@ pub fn render_deprovision_script(action: &DeprovisionAction, preview: bool) -> S
             cmds.push("systemctl --user reset-failed olo-armadad.service \\\n  2>/dev/null || true".into());
             cmds.join("\n")
         }
-        DeprovisionAction::DisableUserLinger { user } => format!("loginctl disable-linger '{}'", sh_escape(user)),
+        // (Kept where Olo Rex's or the Token Pool's own services run as the account, which
+        // live by it, as the login's is where its probe finds Rex: asked as the step runs, as
+        // root, of that account's own services.)
+        DeprovisionAction::DisableUserLinger { user } => {
+            let u = sh_escape(user);
+            format!(
+                "if systemctl --user -M '{u}@' is-active rex.service olo-pool.service >/dev/null 2>&1; then\n  echo 'Lingering kept: Olo Rex or the Token Pool runs as this account.'\nelse\n  loginctl disable-linger '{u}'\nfi"
+            )
+        }
         DeprovisionAction::RemoveUserWrappers { target_home, remove_wrapper, remove_oa_link } => {
             let h = sh_escape(target_home);
             let mut cmds = Vec::new();
@@ -2671,13 +2740,14 @@ pub fn render_deprovision_script(action: &DeprovisionAction, preview: bool) -> S
             cmds.push(format!("if id -u '{u}' >/dev/null 2>&1; then\n  echo 'failed to remove user {u}' >&2; exit 1\nfi"));
             cmds.join("\n")
         }
-        DeprovisionAction::VerifyClean { expect_user_removed, dedicated_user } => {
+        DeprovisionAction::VerifyClean { expect_user_removed, dedicated_user, binary } => {
             let mut cmds = Vec::new();
             if !preview {
                 cmds.push("set -eu".into());
                 cmds.push("export XDG_RUNTIME_DIR=\"${XDG_RUNTIME_DIR:-/run/user/$(id -u)}\"".into());
             }
-            cmds.push(format!("if [ -e '{INSTALL_BIN_PATH}' ]; then\n  echo '{INSTALL_BIN_PATH} still exists' >&2; exit 1\nfi"));
+            let b = sh_escape(binary);
+            cmds.push(format!("if [ -e '{b}' ]; then\n  echo '{b} still exists' >&2; exit 1\nfi"));
             cmds.push("if systemctl is-active -q olo-armadad.service 2>/dev/null; then\n  echo 'system olo-armadad.service still active' >&2; exit 1\nfi".into());
             cmds.push("if systemctl --user is-active -q olo-armadad.service \\\n  2>/dev/null; then\n  echo 'user olo-armadad.service still active' >&2; exit 1\nfi".into());
             if *expect_user_removed {
@@ -3035,7 +3105,7 @@ mod tests {
             DeprovisionAction::RemoveSystemReceipt,
             DeprovisionAction::RemoveDedicatedSudoers { user: DEFAULT_HOST_USER.into() },
             DeprovisionAction::RemoveDedicatedUser { user: DEFAULT_HOST_USER.into(), delete_home: true },
-            DeprovisionAction::VerifyClean { expect_user_removed: true, dedicated_user: DEFAULT_HOST_USER.into() },
+            DeprovisionAction::VerifyClean { expect_user_removed: true, dedicated_user: DEFAULT_HOST_USER.into(), binary: INSTALL_BIN_PATH.into() },
         ];
         for action in &deprov_cases {
             let preview = render_deprovision_script(action, true);
@@ -3368,6 +3438,18 @@ mod tests {
             }
         }
 
+        /// The agents' account lingers where the host has a logind, as its set-up step left
+        /// it: its file looked at, and said in words where it isn't there. (2026-12-08: in a
+        /// machine just booted, under load, the step was skipped without a word, and only
+        /// the look after found it, as a step offered again.)
+        fn assert_agents_account_lingers(&self) {
+            let (lingers, out) = self.sh(&format!(
+                "{}\nif [ \"$logind\" = 1 ] && [ ! -e {LINGER_DIR}/{DEFAULT_HOST_USER} ]; then\n  echo \"no {LINGER_DIR}/{DEFAULT_HOST_USER}; logind says: $(loginctl show-user {DEFAULT_HOST_USER} -p Linger 2>&1)\"\n  exit 1\nfi",
+                has_logind_script(SYSTEMD_BOOTED)
+            ));
+            assert!(lingers, "set-up left the agents' account not lingering, on a host with a logind: {out}");
+        }
+
         /// The wizard, looking at the host as it is now and carrying `daemon`, offers no
         /// step: what a host that is set up is shown (set-up is idempotent to the person
         /// too, not only in what its steps do).
@@ -3519,6 +3601,7 @@ mod tests {
         let (drawn, lacking) =
             host.sh("L=$(ldconfig -p); for l in libEGL_mesa.so.0 libwayland-server.so.0 libvulkan.so.1 libgbm.so.1 libinput.so.10 libseat.so.1 libpixman-1.so.0 libpipewire-0.3.so.0 libvulkan_lvp.so; do case \"$L\" in *\"$l\"*) ;; *) echo \"no $l\"; exit 1;; esac; done");
         assert!(drawn, "setting up left the Debian host without what a screen draws with: {lacking}");
+        host.assert_agents_account_lingers();
         host.assert_nothing_is_left_to_do(&carried);
         let (started, out) = host.oa("agent add scratch shell --cli command --cwd /home/olo-agent-armada --start");
         assert!(started, "no agent could be started on the host just set up:\n{out}");
@@ -4167,6 +4250,233 @@ esac
         assert_eq!(asked.trim(), "keys=1 daemon=0", "term-1's sockets ({keys}) went with the account's login folder (keys=2: no SSH agent; keys=1: one with no keys; daemon≠0: no daemon)");
     }
 
+    /// Whether `test` (a shell line, as root) holds within `secs`.
+    fn holds_within(host: &TestHost, test: &str, secs: u64) -> bool {
+        let deadline = std::time::Instant::now() + Duration::from_secs(secs);
+        while !host.sh(test).0 {
+            if std::time::Instant::now() > deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        true
+    }
+
+    /// `var` as agent `handle`'s processes have it (read as root), once one runs; empty
+    /// where none does within 30 s.
+    fn agent_var(host: &TestHost, handle: &str, var: &str) -> String {
+        let find = format!(
+            "for p in /proc/[0-9]*; do e=$(tr '\\0' '\\n' < $p/environ 2>/dev/null); if printf '%s\\n' \"$e\" | grep -qx 'OLO_ARMADA_AGENT={handle}'; then printf '%s\\n' \"$e\" | sed -n 's/^{var}=//p'; break; fi; done"
+        );
+        for _ in 0..60 {
+            let found = host.sh(&find).1.trim().to_owned();
+            if !found.is_empty() {
+                return found;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        String::new()
+    }
+
+    /// Agent `handle` (a shell, of tree `work`) asks the daemon by its own `oa`: `daemon=0`
+    /// where it is answered, and what its `oa` said where it isn't. (`n`: this asking's own.)
+    fn asks_daemon(host: &TestHost, handle: &str, n: u32) -> String {
+        let file = format!("/home/olo-agent-armada/asked-{handle}-{n}");
+        let (sent, said) = host.oa(&format!("send work {handle} 'oa whoami >/dev/null 2>{file}.err; echo daemon=$? > {file}'"));
+        assert!(sent, "nothing could be typed in {handle}: {said}");
+        assert!(holds_within(host, &format!("test -s {file}"), 30), "{handle} didn't answer:\n{}", host.oa(&format!("read work {handle} --lines 20 --raw")).1);
+        host.sh(&format!("cat {file} {file}.err")).1.trim().to_owned()
+    }
+
+    /// The released daemon `OLO_ARMADA_RELEASED_DAEMON` names, where it names one.
+    fn released_daemon() -> Option<PathBuf> {
+        let found = std::env::var_os("OLO_ARMADA_RELEASED_DAEMON").filter(|v| !v.is_empty()).map(PathBuf::from);
+        if found.is_none() {
+            eprintln!("not tried: OLO_ARMADA_RELEASED_DAEMON names no released daemon");
+        }
+        found
+    }
+
+    /// A host on a release that kept its agents' sockets in the account's login runtime
+    /// folder (v2026.12.07 and v2026.12.08, where the account lingers), updated in place by
+    /// this build when that folder is ALREADY gone (lingering turned off with nobody signed
+    /// in: logind removed it, and the sockets with it, under the release's daemon), as this
+    /// host's own update met it on 2026-12-08: this build takes the runs up, finds their
+    /// sockets' folder gone, and cuts each off (its row saying so), the tree told once; the
+    /// daemon runs on, and a new agent's sockets are in the daemon's own folder, answered.
+    #[test]
+    #[ignore = "live: a host set up over SSH (a VM where OLO_ARMADA_TEST_VM names one), from the daemon OLO_ARMADA_RELEASED_DAEMON names"]
+    fn an_update_finds_its_agents_login_folder_gone_and_cuts_them_off_running_on() {
+        let Some(released) = released_daemon() else { return };
+        let host = TestHost::start("gone");
+        let carried = carried_daemon_file_in(&host.dir.join("daemon"), "x86_64").expect("the app carries a daemon for x86_64 hosts");
+        host.set_up_as_released(&released).unwrap_or_else(|f| panic!("setting the host up as the release did failed:\n{}", said(&f)));
+        for handle in ["one", "two"] {
+            let (ok, out) = host.oa(&format!("agent add work {handle} --cli command --cwd /home/olo-agent-armada --start"));
+            assert!(ok, "{out}");
+        }
+        let sock = agent_var(&host, "one", "OLO_ARMADA_SOCK");
+        if !sock.starts_with("/run/user/") {
+            eprintln!("not tried: this release put its agents' sockets at {sock:?}, in no login's folder");
+            return;
+        }
+        let (ok, out) = host.sh("loginctl disable-linger olo-agent-armada");
+        assert!(ok, "{out}");
+        assert!(holds_within(&host, "! test -e /run/user/$(id -u olo-agent-armada)", 30), "the account's login folder stayed, with nobody signed in and lingering off");
+
+        // (Updated as this host was, by the daemon's program replaced and taken up in place;
+        // lingering not turned on again first: the account's step left out.)
+        host.set_up_leaving(&carried, &["dedicated-user"]).unwrap_or_else(|f| panic!("updating the host from the release failed:\n{}", said(&f)));
+        let (ok, status) = host.oa("status");
+        assert!(ok && status.contains("2 agents are cut off from the daemon"), "{status}");
+        let (ok, listed) = host.oa("list --tree work --json");
+        let reply: serde_json::Value = serde_json::from_str(&listed).unwrap_or_else(|e| panic!("{e}: {listed}"));
+        assert!(ok);
+        for handle in ["one", "two"] {
+            let agent = reply["data"]["data"].as_array().and_then(|all| all.iter().find(|a| a["handle"] == handle)).unwrap_or_else(|| panic!("{handle} isn't listed: {listed}"));
+            let why = agent["cut_off"].as_str().unwrap_or_default();
+            assert!(why.contains("can't be made again") && why.contains("/run/user/"), "{handle}: {agent}");
+            assert!(!asks_daemon(&host, handle, 1).starts_with("daemon=0"), "{handle}, cut off, was answered");
+        }
+        let (_, events) = host.oa("watch work --since 0 --timeout 1 --limit 1000 --json");
+        assert_eq!(events.matches("\"agents_cut_off\"").count(), 1, "the tree isn't told once of both:\n{events}");
+
+        let (ok, out) = host.oa("agent add work three --cli command --cwd /home/olo-agent-armada --start");
+        assert!(ok, "the daemon starts no agent after cutting two off:\n{out}");
+        let sock = agent_var(&host, "three", "OLO_ARMADA_SOCK");
+        assert!(sock.starts_with("/home/olo-agent-armada/.local/state/olo-armada/run/"), "a new run's sockets aren't in the daemon's own folder: {sock}");
+        assert_eq!(asks_daemon(&host, "three", 1), "daemon=0");
+    }
+
+    /// Lingering turned off under a running daemon whose agents' sockets are in the login's
+    /// folder (runs taken up from a release that put them there), the account signed in to:
+    /// `oa status` says so at its next asking, with the line to run, and nothing else
+    /// changes; then, as the last login ends, those runs alone are cut off, told once, and a
+    /// run of this build's answers on. And the line `oa status` gives, tried from a login
+    /// and from a shell in no login session, as the account (what each printed, said).
+    #[test]
+    #[ignore = "live: a host set up over SSH (a VM where OLO_ARMADA_TEST_VM names one), from the daemon OLO_ARMADA_RELEASED_DAEMON names"]
+    fn lingering_turned_off_under_the_daemon_is_said_and_ends_only_the_runs_in_the_login() {
+        let Some(released) = released_daemon() else { return };
+        let host = TestHost::start("unlinger");
+        let carried = carried_daemon_file_in(&host.dir.join("daemon"), "x86_64").expect("the app carries a daemon for x86_64 hosts");
+        host.set_up_as_released(&released).unwrap_or_else(|f| panic!("setting the host up as the release did failed:\n{}", said(&f)));
+        let (ok, out) = host.oa("agent add work old --cli command --cwd /home/olo-agent-armada --start");
+        assert!(ok, "{out}");
+        if !agent_var(&host, "old", "OLO_ARMADA_SOCK").starts_with("/run/user/") {
+            eprintln!("not tried: this release put its agents' sockets in no login's folder");
+            return;
+        }
+        // (Signed in to through PAM, as in `agents_sockets_outlive_the_accounts_sessions_where_it_doesnt_linger`.)
+        let (ok, out) = host.sh(
+            "rm -f /var/tmp/olo-linger-sleep.pid; systemd-run --quiet --collect --expand-environment=no runuser -l olo-agent-armada -c 'echo $$ > /var/tmp/olo-linger-sleep.pid; exec sleep 600'",
+        );
+        assert!(ok, "{out}");
+        assert!(
+            holds_within(&host, "p=$(cat /var/tmp/olo-linger-sleep.pid 2>/dev/null) && test -n \"$p\" && grep -q '/session-' /proc/$p/cgroup", 30),
+            "the account wasn't signed in to"
+        );
+        host.set_up_with(&carried).unwrap_or_else(|f| panic!("updating the host from the release failed:\n{}", said(&f)));
+        let (_, status) = host.oa("status");
+        assert!(!status.contains("login's runtime folder"), "said while the account lingers:\n{status}");
+        let (ok, out) = host.oa("agent add work new --cli command --cwd /home/olo-agent-armada --start");
+        assert!(ok, "{out}");
+        assert!(agent_var(&host, "new", "OLO_ARMADA_SOCK").starts_with("/home/olo-agent-armada/.local/state/olo-armada/run/"));
+        let pid = host.daemon_pid();
+
+        let (ok, out) = host.sh("loginctl disable-linger olo-agent-armada");
+        assert!(ok, "{out}");
+        let (_, status) = host.oa("status");
+        assert!(
+            status.contains("1 agent's sockets are in a login's runtime folder, and this account doesn't linger: they will be lost when its last login ends")
+                && status.contains("loginctl enable-linger \"$(id -un)\""),
+            "lingering off isn't said at the next asking:\n{status}"
+        );
+        assert_eq!(asks_daemon(&host, "old", 1), "daemon=0", "the run in the login's folder lost its daemon before its login ended");
+        assert_eq!(host.daemon_pid(), pid);
+
+        // The last login ends: the run in its folder is cut off, the tree told once; this
+        // build's run answers on, the daemon the same.
+        let (ok, out) = host.sh("loginctl terminate-user olo-agent-armada");
+        assert!(ok, "{out}");
+        assert!(holds_within(&host, "! test -e /run/user/$(id -u olo-agent-armada)/olo-armada", 30), "the login's folder stayed after its last login ended");
+        assert!(
+            holds_within(&host, "cd /home/olo-agent-armada && runuser -u olo-agent-armada -- /usr/local/bin/oa status | grep -q '1 agent is cut off from the daemon'", 10),
+            "{}",
+            host.oa("status").1
+        );
+        let (_, events) = host.oa("watch work --since 0 --timeout 1 --limit 1000 --json");
+        assert_eq!(events.matches("\"agents_cut_off\"").count(), 1, "{events}");
+        assert_eq!(asks_daemon(&host, "new", 1), "daemon=0");
+        assert_eq!(host.daemon_pid(), pid);
+
+        // The line to run, both ways, as the account: from a shell in no login session (a
+        // service of its own), and from a login.
+        // (Each a transient service of its own, what it prints to a file: `--pipe` over this
+        // SSH session's descriptors is refused, "Connection reset by peer".)
+        let linger_file = "/var/lib/systemd/linger/olo-agent-armada";
+        let tried = |how: &str, script: &str| {
+            let out = format!("/var/tmp/olo-linger-{how}.out");
+            host.sh(&format!(
+                "rm -f {out}; systemd-run --quiet --wait --collect -p StandardOutput=append:{out} -p StandardError=append:{out} {script}; cat {out}; test -e {linger_file} && echo lingers"
+            ))
+            .1
+        };
+        let no_session = tried("no-session", "--uid=olo-agent-armada /bin/sh -c 'loginctl enable-linger; echo \"no name: $?\"; loginctl enable-linger \"$(id -un)\"; echo \"by name: $?\"'");
+        eprintln!("from no login session:\n{no_session}");
+        assert!(no_session.contains("by name: 0") && no_session.contains("lingers"), "{no_session}");
+        let (ok, out) = host.sh("loginctl disable-linger olo-agent-armada");
+        assert!(ok, "{out}");
+        let login = tried("login", "runuser -l olo-agent-armada -c 'loginctl enable-linger \"$(id -un)\"; echo \"by name: $?\"'");
+        eprintln!("from a login:\n{login}");
+        assert!(login.contains("by name: 0") && login.contains("lingers"), "{login}");
+    }
+
+    /// Set-up's lingering step on a host whose logind doesn't answer yet (frozen, as one under
+    /// load just after a boot may be slow): it waits, and turns lingering on once logind
+    /// answers; where logind never answers within the step's bound, it fails, in words. (The
+    /// step before 2026-12-08 asked logind once and, unanswered, went on without a word.)
+    /// The account a made-up one, made in the machine.
+    #[test]
+    #[ignore = "live: a host over SSH (a VM where OLO_ARMADA_TEST_VM names one), its logind frozen"]
+    fn the_lingering_step_waits_for_a_logind_slow_to_answer() {
+        let host = TestHost::start("logind");
+        let (has, pid) = host.sh("p=$(systemctl show -p MainPID --value systemd-logind.service) && [ \"$p\" -gt 0 ] && echo \"$p\"");
+        if !has {
+            assert!(!host.vm, "the VM has no logind running");
+            eprintln!("not tried: no logind runs here");
+            return;
+        }
+        let pid = pid.trim();
+        let (ok, out) = host.sh("id -u olo-test-late >/dev/null 2>&1 || useradd -M olo-test-late; loginctl disable-linger olo-test-late");
+        assert!(ok, "{out}");
+        let step = render_step_script(&StepAction::EnableUserLinger { user: "olo-test-late".into() }, false, false);
+        // (In one shell: a new SSH session waits on logind itself. The step runs in a
+        // subshell, so its `exit` ends it alone, and logind is thawed whatever it did.)
+        let frozen = |thawed_after: Option<u32>| {
+            let thaw = thawed_after.map(|secs| format!("systemd-run --quiet --collect --on-active={secs} /bin/kill -CONT {pid}\n")).unwrap_or_default();
+            let started = std::time::Instant::now();
+            let (ok, out) = host.sh(&format!("kill -STOP {pid}\n{thaw}( {step}\n) 2>&1; rc=$?; kill -CONT {pid}; test -e /var/lib/systemd/linger/olo-test-late && echo lingers; exit $rc"));
+            (ok, out, started.elapsed())
+        };
+
+        // Answering after 20 s: waited for, and lingering on.
+        let (ok, out, took) = frozen(Some(20));
+        eprintln!("logind frozen 20 s: {} in {took:?}", out.trim());
+        assert!(ok && out.contains("lingers"), "{out}");
+        assert!(took >= Duration::from_secs(19), "the step didn't wait for logind ({took:?}): {out}");
+
+        // Never answering: the step fails at its bound, in words, and turns nothing on.
+        let (ok, out) = host.sh("loginctl disable-linger olo-test-late");
+        assert!(ok, "{out}");
+        let (ok, out, took) = frozen(None);
+        eprintln!("logind frozen throughout: {} in {took:?}", out.trim());
+        assert!(!ok && !out.contains("lingers"), "{out}");
+        assert!(out.contains(&format!("logind didn't answer in {LOGIND_WAIT_SECS} seconds, so lingering couldn't be turned on for olo-test-late")), "{out}");
+        assert!(took >= Duration::from_secs(u64::from(LOGIND_WAIT_SECS)), "{took:?}");
+    }
+
+
     /// A host in a container whose /proc is partly hidden (as Docker and Podman make one by
     /// default) is set up, and an agent starts there: agents need nothing of the kernel's
     /// beyond a terminal (it was refused while they ran in sandboxes, which mounted a /proc
@@ -4396,15 +4706,10 @@ esac
     /// build it runs. (It said `"error": null` and the hold's milliseconds, 2026-12-08.)
     #[test]
     fn the_switch_says_a_daemons_hold_in_words() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = PathBuf::from(format!("/var/tmp/olo-armada-test-hold-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        for (name, body) in [("systemctl", "#!/bin/sh\nexit 0\n"), ("sleep", "#!/bin/sh\nexit 0\n"), ("oa", "#!/bin/sh\ncat \"$(dirname \"$0\")/status.json\"\n")] {
-            let p = dir.join(name);
-            std::fs::write(&p, body).unwrap();
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        let fakes = Fakes::new("hold", &[("systemctl", "exit 0"), ("sleep", "exit 0"), ("id", "echo 1000")]);
+        let dir = fakes.0.clone();
+        fakes.set("oa", &format!("cat '{}'", dir.join("status.json").display()));
+        fakes.link(&["cat", "grep", "sed", "head", "tail", "date"]);
         let running = "7e7b".repeat(16);
         // (As `oa status --json` prints a held daemon's answer, but for its other fields.)
         let answer = |until_ms: i64| {
@@ -4414,10 +4719,9 @@ esac
         };
         let script = render_step_script(&StepAction::ReloadDaemon { target_user: "sam".into(), as_dedicated: false, sha256_hex: "ab".repeat(32) }, true, false)
             .replace(&format!("'{INSTALL_CLI_PATH}'"), &format!("'{}'", dir.join("oa").display()));
-        let path_env = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap_or_default());
         let switch = |until_ms: i64| {
             std::fs::write(dir.join("status.json"), answer(until_ms)).unwrap();
-            let out = Command::new("/bin/sh").arg("-c").arg(&script).env("PATH", &path_env).output().unwrap();
+            let out = fakes.run(&script);
             assert!(!out.status.success(), "the switch passed with the daemon on another build");
             format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr))
         };
@@ -4434,16 +4738,20 @@ esac
         let said = switch(now_ms - 60_000);
         assert!(said.starts_with("olo-armadad is not running the new build. Its answer:\n") && said.contains(&format!("\"build_sha256\": \"{running}\"")), "{said}");
         assert!(!said.contains("holds upgrades") && !said.contains("null"), "{said}");
-        let _ = std::fs::remove_dir_all(&dir);
+        assert!(fakes.calls().iter().any(|c| c == "systemctl --user reload olo-armadad.service"), "{:?}", fakes.calls());
     }
 
     /// The commands a script under test may run: fakes alone, in a folder that is the
-    /// script's whole PATH, so a command nobody faked isn't found and fails where the
-    /// computer's own would act on the computer the test runs on. (With the fakes put
-    /// before the computer's PATH, the remove-the-account script's real `loginctl
-    /// disable-linger` turned off the lingering of the account the tests ran as, at every
-    /// run of them, and that account's agents lost their sockets when its last login
-    /// ended: 2026-12-08.) Each fake writes how it was called to `calls`, in order.
+    /// script's whole PATH, so a command nobody faked isn't found and can't act on the
+    /// computer the test runs on. That isn't always loud: where the script hides a
+    /// command's errors and goes on (`loginctl … 2>/dev/null || true`), nothing is said,
+    /// and what shows it is the test's own check of `calls`, which holds only what the
+    /// fakes were asked; `run` fails a test where the shell does say "not found". (With
+    /// the fakes put before the computer's PATH, the remove-the-account script's real
+    /// `loginctl disable-linger` turned off the lingering of the account the tests ran
+    /// as, at every run of them, and that account's agents lost their sockets when its
+    /// last login ended: 2026-12-08.) Each fake writes how it was called to `calls`, in
+    /// order.
     struct Fakes(PathBuf);
 
     impl Fakes {
@@ -4474,6 +4782,17 @@ esac
             out
         }
 
+        /// The computer's own `tools`, linked in where a script needs them: only ones that
+        /// read and print (`cat`, `grep`, `sed`, `head`, `tail`, `date`), never one that
+        /// changes anything. (Not written to `calls`.)
+        fn link(&self, tools: &[&str]) {
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            for tool in tools {
+                let found = std::env::split_paths(&path).map(|d| d.join(tool)).find(|p| p.is_file()).unwrap_or_else(|| panic!("{tool} isn't on this computer's PATH"));
+                std::os::unix::fs::symlink(&found, self.0.join(tool)).unwrap();
+            }
+        }
+
         fn calls(&self) -> Vec<String> {
             std::fs::read_to_string(self.0.join("calls")).unwrap_or_default().lines().map(str::to_owned).collect()
         }
@@ -4487,23 +4806,26 @@ esac
 
     #[test]
     fn verify_clean_script_fails_when_system_unit_still_active() {
-        // (The system's unit active, the account's not.)
+        // (The daemon's program at a place of the test's own: the computer's own
+        // /usr/local/bin/olo-armadad, where it has one, made the script fail whatever the
+        // fakes said, and its passing road was never tried there.)
         let fakes = Fakes::new("verify", &[("id", "echo 1000"), ("systemctl", "if [ \"$1\" = \"--user\" ]; then exit 3; fi\nexit 0")]);
-        let script = render_deprovision_script(&DeprovisionAction::VerifyClean { expect_user_removed: false, dedicated_user: "olo-test-gone".into() }, false);
+        let binary = fakes.0.join("olo-armadad");
+        let script = render_deprovision_script(&DeprovisionAction::VerifyClean { expect_user_removed: false, dedicated_user: "olo-test-gone".into(), binary: binary.display().to_string() }, false);
+        // The system's unit active, the account's not, the program gone: it fails, saying so.
         let out = fakes.run(&script);
-        assert!(
-            !out.status.success(),
-            "VerifyClean MUST fail when system olo-armadad.service is active (stdout={}, stderr={})",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
+        assert!(!out.status.success(), "VerifyClean MUST fail when system olo-armadad.service is active (stdout={}, stderr={})", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("system olo-armadad.service still active"), "{}", String::from_utf8_lossy(&out.stderr));
 
-        // Both inactive -> succeeds if binary is absent.
+        // Both inactive and the program gone: it passes.
         fakes.set("systemctl", "exit 3");
-        if !Path::new(INSTALL_BIN_PATH).exists() {
-            let out_clean = fakes.run(&script);
-            assert!(out_clean.status.success(), "VerifyClean should pass when inactive & binary absent (stderr={})", String::from_utf8_lossy(&out_clean.stderr));
-        }
+        let out_clean = fakes.run(&script);
+        assert!(out_clean.status.success(), "VerifyClean should pass when inactive & binary absent (stderr={})", String::from_utf8_lossy(&out_clean.stderr));
+
+        // The program still there: it fails, naming it.
+        std::fs::write(&binary, "").unwrap();
+        let out_left = fakes.run(&script);
+        assert!(!out_left.status.success() && String::from_utf8_lossy(&out_left.stderr).contains(&format!("{} still exists", binary.display())), "{}", String::from_utf8_lossy(&out_left.stderr));
     }
 
     #[test]
@@ -4528,6 +4850,159 @@ esac
         let at = |call: &str| calls.iter().position(|c| c == call);
         let (unlingered, removed) = (at("loginctl disable-linger olo-test-gone"), at("userdel -r olo-test-gone"));
         assert!(unlingered.is_some() && removed.is_some() && unlingered < removed, "lingering is turned off before the account is removed: {calls:?}");
+    }
+
+    #[test]
+    fn the_lingering_step_waits_for_logind_and_says_in_words_where_lingering_doesnt_come() {
+        // (Its places the test's own: systemd's booted mark, the linger folder and the
+        // runtime folders; the account a made-up one. The clock a fake that moves 30 s a
+        // reading, so 90 s are three tries.)
+        let fakes = Fakes::new("linger", &[("id", "echo 4000001"), ("sleep", "exit 0")]);
+        let (booted, lingers, runs) = (fakes.0.join("booted"), fakes.0.join("linger"), fakes.0.join("run-user"));
+        std::fs::create_dir_all(&booted).unwrap();
+        std::fs::create_dir_all(&lingers).unwrap();
+        let counter = |name: &str| format!("f='{}'; n=0; [ -e \"$f\" ] && read n < \"$f\"; echo $((n + 1)) > \"$f\"", fakes.0.join(name).display());
+        fakes.set("date", &format!("f='{}'; n=0; [ -e \"$f\" ] && read n < \"$f\"; echo \"$n\"; echo $((n + 30)) > \"$f\"", fakes.0.join("clock").display()));
+        let logind = |answers_after: u32, makes_file: bool| {
+            let _ = std::fs::remove_file(fakes.0.join("calls"));
+            let _ = std::fs::remove_file(fakes.0.join("clock"));
+            let _ = std::fs::remove_file(fakes.0.join("tries"));
+            let _ = std::fs::remove_file(lingers.join("olo-test-linger"));
+            let make = if makes_file { format!(": > '{}'/\"$2\"", lingers.display()) } else { ":".to_owned() };
+            fakes.set("loginctl", &format!("case \"$1\" in\n  list-users) {}; [ \"$n\" -ge {answers_after} ];;\n  enable-linger) {make};;\nesac", counter("tries")));
+        };
+        let script = render_step_script(&StepAction::EnableUserLinger { user: "olo-test-linger".into() }, false, false)
+            .replace(SYSTEMD_BOOTED, &booted.display().to_string())
+            .replace(LINGER_DIR, &lingers.display().to_string())
+            .replace("/run/user/", &format!("{}/", runs.display()));
+        let said = |out: &std::process::Output| format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        let fix = "its agents and services would end with its last login. Run `sudo loginctl enable-linger olo-test-linger` on the host, then Set Up again.";
+
+        // A logind that answers late (a machine just booted): waited for, and lingering on.
+        fakes.set("systemctl", "[ \"$*\" = \"show -p LoadState --value systemd-logind.service\" ] && echo loaded");
+        logind(2, true);
+        let out = fakes.run(&script);
+        assert!(out.status.success() && lingers.join("olo-test-linger").exists(), "{}", said(&out));
+        let asked: Vec<String> = fakes.calls().into_iter().filter(|c| c.starts_with("loginctl")).collect();
+        assert_eq!(asked, ["loginctl list-users", "loginctl list-users", "loginctl list-users", "loginctl enable-linger olo-test-linger"]);
+
+        // One that never answers: not "no logind", but the step failing, in words, at the bound.
+        logind(u32::MAX, true);
+        let out = fakes.run(&script);
+        assert!(!out.status.success(), "{}", said(&out));
+        assert!(said(&out).contains(&format!("logind didn't answer in {LOGIND_WAIT_SECS} seconds, so lingering couldn't be turned on for olo-test-linger: {fix}")), "{}", said(&out));
+        assert!(!fakes.calls().iter().any(|c| c.starts_with("loginctl enable-linger")), "{:?}", fakes.calls());
+
+        // One that answers, and lingering not on after: the step fails, saying what to run.
+        logind(0, false);
+        let out = fakes.run(&script);
+        assert!(!out.status.success() && said(&out).contains(&format!("Lingering didn't turn on for olo-test-linger: {fix}")), "{}", said(&out));
+
+        // A host with no logind (not booted by systemd; or its unit masked): said once, and on.
+        for no_logind in ["masked", "not booted by systemd"] {
+            logind(0, true);
+            if no_logind == "masked" {
+                fakes.set("systemctl", "echo masked");
+            } else {
+                fakes.set("systemctl", "echo loaded");
+                std::fs::remove_dir(&booted).unwrap();
+            }
+            let out = fakes.run(&script);
+            assert!(out.status.success() && said(&out).contains("This host has no logind: nothing ends olo-test-linger's services when a login ends."), "{no_logind}: {}", said(&out));
+            assert!(!fakes.calls().iter().any(|c| c.starts_with("loginctl")), "{no_logind}: {:?}", fakes.calls());
+        }
+    }
+
+    #[test]
+    fn an_agents_account_that_doesnt_linger_is_set_up_again_and_its_receipt_says_set_up_turned_it_on() {
+        let req = sample_req(SetupTarget::Remote { address: "sam@203.0.113.7".into(), auth: SshAuth::Auto }, SetupMode::DedicatedUser);
+        let mut probe = sample_probe(false);
+        probe.dedicated_user_exists = true;
+        probe.dedicated_key_authorized = true;
+        // Its account there, its key in, lingering on: its step isn't offered.
+        let steps = plan_setup(&probe, &req).unwrap();
+        assert!(!steps.iter().any(|s| s.id == "dedicated-user"), "{:?}", steps.iter().map(|s| s.id).collect::<Vec<_>>());
+        assert!(!merge_provision_receipt(None, &probe, &req, &steps).enabled_dedicated_linger);
+        // Lingering off: offered again, and the receipt says set-up turned it on, kept so after.
+        probe.dedicated_linger = false;
+        let steps = plan_setup(&probe, &req).unwrap();
+        assert!(steps.iter().any(|s| s.id == "dedicated-user"), "{:?}", steps.iter().map(|s| s.id).collect::<Vec<_>>());
+        let receipt = merge_provision_receipt(None, &probe, &req, &steps);
+        assert!(receipt.enabled_dedicated_linger);
+        probe.dedicated_linger = true;
+        assert!(merge_provision_receipt(Some(&receipt), &probe, &req, &plan_setup(&probe, &req).unwrap()).enabled_dedicated_linger);
+    }
+
+    #[test]
+    fn removal_puts_the_agents_accounts_lingering_back_only_where_set_up_turned_it_on() {
+        // (As a receipt from before 2026-12-08 is on a host: no word of the account's lingering.)
+        let before: ProvisionReceipt = serde_json::from_str(
+            r#"{"mode":"dedicated","target_user":"olo-agent-armada","created_dedicated_user":false,"installed_sudoers":false,"enabled_linger":false,"installed_usr_local_bin":true,"installed_quic_wrapper":true,"installed_system_unit":true,"installed_user_unit":false}"#,
+        )
+        .unwrap();
+        let turned_on = ProvisionReceipt { enabled_dedicated_linger: true, ..before.clone() };
+        let plan = |receipt: &ProvisionReceipt, remove_data_and_user: bool| {
+            let probe = DeprovisionProbe {
+                is_local: false,
+                os: "Linux".into(),
+                arch: "x86_64".into(),
+                distro: "Fedora Linux 44".into(),
+                login_user: "sam".into(),
+                login_home: "/home/sam".into(),
+                is_root: false,
+                has_sudo: true,
+                passwordless_sudo: true,
+                has_system_unit: true,
+                has_template_unit: false,
+                system_unit_active: true,
+                has_user_unit: false,
+                user_unit_active: false,
+                has_usr_local_armadad: true,
+                has_usr_local_of: false,
+                has_user_quic_wrapper: false,
+                has_user_oa_link: false,
+                has_user_state_dir: false,
+                dedicated_user_exists: true,
+                has_dedicated_sudoers: false,
+                has_system_receipt_dir: true,
+                linger_enabled: false,
+                rex_detected: false,
+                receipt: Some(receipt.clone()),
+            };
+            let req = DeprovisionRequest { host_id: "h1".into(), label: "build-server".into(), target: SetupTarget::Remote { address: "sam@203.0.113.7".into(), auth: SshAuth::Auto }, remove_data_and_user };
+            plan_deprovision(&probe, &req).unwrap()
+        };
+        let undoes = |steps: &[DeprovisionStep]| steps.iter().find(|s| s.id == "disable-dedicated-linger").map(|s| s.preview_cmd.clone());
+        // A receipt from before: the account kept (its data kept; or not set-up's to remove),
+        // and its lingering left as it is.
+        assert_eq!(undoes(&plan(&before, false)), None);
+        assert_eq!(undoes(&plan(&before, true)), None);
+        // Set-up turned it on, and the account is kept: put back off, for that account alone.
+        assert!(undoes(&plan(&turned_on, false)).is_some_and(|cmd| cmd.contains("loginctl disable-linger 'olo-agent-armada'")));
+        assert!(!plan(&turned_on, false).iter().any(|s| s.id == "disable-linger"), "the login's lingering is not set-up's here");
+        // The account set-up made, removed: its lingering goes with it (the removal's own script).
+        let made = ProvisionReceipt { created_dedicated_user: true, ..turned_on.clone() };
+        let steps = plan(&made, true);
+        assert_eq!(undoes(&steps), None);
+        assert!(steps.iter().any(|s| s.id == "rm-dedicated-user"));
+    }
+
+    /// The removal's lingering step leaves an account's lingering on where Olo Rex's or the
+    /// Token Pool's own services run as it (they would end with its last login), and turns
+    /// it off where none does. (The agents' account's, kept, was turned off whatever ran as
+    /// it, where the login's was kept for Rex.)
+    #[test]
+    fn removal_keeps_an_accounts_lingering_that_rex_runs_by() {
+        let script = render_deprovision_script(&DeprovisionAction::DisableUserLinger { user: "olo-agent-armada".into() }, false);
+        for (rex, kept) in [("exit 0", true), ("exit 3", false)] {
+            let fakes = Fakes::new("rex-linger", &[("systemctl", rex), ("loginctl", "exit 0")]);
+            let out = fakes.run(&script);
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            let calls = fakes.calls();
+            assert!(calls.iter().any(|c| c.starts_with("systemctl --user -M olo-agent-armada@ is-active rex.service olo-pool.service")), "{calls:?}");
+            assert_eq!(calls.iter().any(|c| c == "loginctl disable-linger olo-agent-armada"), !kept, "Rex running: {kept}; {calls:?}");
+            assert_eq!(String::from_utf8_lossy(&out.stdout).contains("Lingering kept: Olo Rex or the Token Pool runs as this account."), kept);
+        }
     }
 
     #[test]
@@ -4568,6 +5043,7 @@ esac
                 installed_system_unit: true,
                 installed_user_unit: false,
                 installed_brush: false,
+                enabled_dedicated_linger: false,
             }),
         };
         let req = DeprovisionRequest {
@@ -4596,6 +5072,7 @@ esac
             installed_system_unit: true,
             installed_user_unit: false,
             installed_brush: false,
+            enabled_dedicated_linger: false,
         };
         let mut dprobe = DeprovisionProbe {
             is_local: false,
@@ -4668,6 +5145,7 @@ esac
             installed_system_unit: true,
             installed_user_unit: false,
             installed_brush: false,
+            enabled_dedicated_linger: false,
         };
         let usr = ProvisionReceipt {
             mode: "login_user".into(),
@@ -4680,6 +5158,7 @@ esac
             installed_system_unit: false,
             installed_user_unit: true,
             installed_brush: false,
+            enabled_dedicated_linger: false,
         };
         let sb64 = base64::engine::general_purpose::STANDARD.encode(serde_json::to_vec(&sys).unwrap());
         let ub64 = base64::engine::general_purpose::STANDARD.encode(serde_json::to_vec(&usr).unwrap());
@@ -4728,6 +5207,7 @@ esac
                 installed_system_unit: false,
                 installed_user_unit: true,
                 installed_brush: false,
+                enabled_dedicated_linger: false,
             }),
         };
         let req = DeprovisionRequest { host_id: "local".into(), label: "This Computer (local)".into(), target: SetupTarget::Local, remove_data_and_user: true };
@@ -4752,6 +5232,7 @@ esac
             installed_system_unit: false,
             installed_user_unit: false,
             installed_brush: false,
+            enabled_dedicated_linger: false,
         };
         let mut retry_probe = sample_probe(false);
         retry_probe.dedicated_user_exists = true;

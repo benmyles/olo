@@ -671,7 +671,8 @@ impl ArmadaApp {
                 self.reload_jobs(cx);
                 (None, ev.summary.clone())
             }
-            EventKind::ApprovalNeeded | EventKind::QuestionNeeded | EventKind::Escalation => (agent(&ev.handle).map(|at| (at.clone(), at, true)), ev.summary.clone()),
+            EventKind::ApprovalNeeded | EventKind::QuestionNeeded | EventKind::Escalation | EventKind::CutOff => (agent(&ev.handle).map(|at| (at.clone(), at, true)), ev.summary.clone()),
+            EventKind::SocketsRemade => (None, ev.summary.clone()),
             EventKind::AgentStarted | EventKind::AgentDone | EventKind::AgentExited | EventKind::BoardUpdated | EventKind::ResumeMismatch | EventKind::HeldMessageStale => (None, ev.summary.clone()),
             _ => return,
         };

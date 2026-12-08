@@ -12,6 +12,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Olo Agent Armada: a folded page ends a section above the status line](2026-12-08/195910-olo-agent-armada-a-folded-page-ends-a-section-ab.png)
 
+### Armada: agents whose sockets will be lost, and those cut off, said beforehand
+
+*19:23* — The sidebar says where agents' sockets are in a login's runtime folder and the account doesn't linger, with the line to run (loginctl enable-linger "$(id -un)"), and how many agents are cut off from the daemon; a cut-off agent's row says so in red. In a short window each warning is one line, its whole in a tip, so the list keeps its rows.
+
+![Armada: agents whose sockets will be lost, and those cut off, said beforehand](2026-12-08/192329-armada-agents-whose-sockets-will-be-lost-and-tho.png)
+
 ### Armada: an agent's row says whom it waits for
 
 *18:53* — A lead waits for its agents with oa wait (ARMADA-HOST-5), held by the daemon: while the wait is held, its row in the Agents list says whom it waits for ('Waiting for p-1 and p-2', 'Waiting for b-r1 and 2 more'), after anything that needs a person, and oa list shows [WAITING FOR …].

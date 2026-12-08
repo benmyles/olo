@@ -85,32 +85,53 @@ pub fn runtime_dir(state_dir: &Path) -> PathBuf {
 /// The variable a daemon's next build is given its agents' root in ([`agents_root`]).
 pub const AGENTS_ROOT_ENV: &str = "OLO_ARMADA_AGENTS_ROOT";
 
-/// Where every agent's sockets and runtime folder are made (`…/e/RUN`, `…/r/RUN`): a folder
+/// Where logind keeps each login's runtime folder (`/run/user/UID`): removed with the
+/// account's last login where it doesn't linger.
+pub const LOGINS: &str = "/run/user";
+
+/// Where new runs' sockets and runtime folders are made (`…/e/RUN`, `…/r/RUN`): a folder
 /// that lasts as long as the daemon and that no other account can make first. Where the
-/// build before made them (`handed`, which only its hand-over plan
-/// vouches for), for a daemon's next build; else in the runtime folder the daemon was given,
-/// where that isn't a login's or within one; else in the account's
-/// login runtime folder where the account lingers (short: a socket's path has 107 bytes, and
-/// an agent's screens make theirs in its runtime folder); else in its state folder.
+/// build before made them (`handed`, which only its hand-over plan vouches for), for a
+/// daemon's next build; else in the runtime folder the daemon was given; else in its state
+/// folder. Never in a login's runtime folder or within one, the account lingering or not:
+/// anything the account runs can turn its lingering off, with no password (the app's own
+/// unit tests did, 2026-12-08), and the folder goes with its last login, every agent's
+/// sockets with it (16:38 that day). The daemon doesn't depend on it. (Runs a build before
+/// made in a login's folder stay there till they end: [`crate::endpoints::Endpoints`].)
 ///
-/// (A login's folder that no linger keeps went with the account's last session, and every
-/// agent's sockets with it. And one in `/var/tmp` by a name known before, which another
-/// account could make first, was refused, and no agent started.)
+/// (One in `/var/tmp` by a name known before, which another account could make first, was
+/// refused, and no agent started. Whether the folder chosen is this daemon's own, and its
+/// sockets' paths short enough: [`crate::endpoints::Endpoints::new`].)
 pub fn agents_root(state_dir: &Path, handed: Option<&Path>) -> PathBuf {
-    if let Some(given) = handed.filter(|h| crate::endpoints::private_dir(h)) {
-        return given.to_path_buf();
-    }
-    // SAFETY: `geteuid()` has no preconditions.
-    let uid = unsafe { libc::geteuid() };
-    let logins = PathBuf::from(format!("/run/user/{uid}"));
     let given = std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()).map(PathBuf::from);
-    // (A folder within the login's goes with it as much as the login's own.)
-    let a_logins = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()).starts_with(&logins);
+    agents_root_in(state_dir, handed, given, Path::new(LOGINS))
+}
+
+/// [`agents_root`], the runtime folder given `given` and logins' folders in `logins`.
+pub(crate) fn agents_root_in(state_dir: &Path, handed: Option<&Path>, given: Option<PathBuf>, logins: &Path) -> PathBuf {
+    let fit = |p: &Path| !within_logins(p, logins) && crate::endpoints::private_dir(p);
+    if let Some(handed) = handed.filter(|h| fit(h)) {
+        return handed.to_path_buf();
+    }
     match given {
-        Some(given) if !a_logins(&given) && crate::endpoints::private_dir(&given) => given.join("olo-armada"),
-        _ if lingers(uid) && own_private_dir(&logins, uid) => logins.join("olo-armada"),
+        Some(given) if fit(&given) => given.join("olo-armada"),
         _ => state_dir.join("run"),
     }
+}
+
+/// Whether `path` is a login's runtime folder or within one (in `logins`, [`LOGINS`]):
+/// what goes with that login. (Its links followed: a folder elsewhere that leads into one
+/// goes with it as much.)
+pub fn within_logins(path: &Path, logins: &Path) -> bool {
+    path.starts_with(logins) || std::fs::canonicalize(path).is_ok_and(|p| p.starts_with(logins))
+}
+
+/// Whether this account lingers (logind keeps its `/run/user/UID` with nobody signed in):
+/// none where nothing says (no logind's folder for it at all).
+pub fn account_lingers() -> Option<bool> {
+    // SAFETY: `geteuid()` has no preconditions.
+    let uid = unsafe { libc::geteuid() };
+    Path::new("/var/lib/systemd").exists().then(|| lingers(uid))
 }
 
 /// Whether `dir` is a folder of account `uid`'s that only it can enter (not a link).
@@ -156,6 +177,27 @@ fn listed_screen(s: &serde_json::Value) -> Option<RemoteScreenInfo> {
 pub fn screen_name(asked: &str) -> String {
     let name: String = asked.trim().chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c.to_ascii_lowercase() } else { '-' }).collect();
     name.trim_matches('-').to_owned()
+}
+
+/// Whether a screen named `name` can be opened in a run's runtime folder `run`: each of its
+/// sockets' paths within what a socket may have ([`crate::endpoints::SOCKET_PATH_MAX`]), its
+/// session's (`RUN/olo-session-wayland-256.sock`) and its own bus's
+/// (`RUN/olo-screens/NAME.bus`); else why not, in words that say what to set. Its agent's
+/// own sockets are shorter, and it runs on: an agent is refused only where its own don't fit
+/// ([`crate::endpoints::longest_socket_path`]).
+pub fn sockets_fit(run: &Path, name: &str) -> Result<(), String> {
+    use crate::endpoints::{LONGEST_RUN_SOCKET, SCREENS_DIR, SOCKET_PATH_MAX};
+    let session = run.join(LONGEST_RUN_SOCKET);
+    let bus = run.join(SCREENS_DIR).join(format!("{name}.bus"));
+    let longest = if bus.as_os_str().len() > session.as_os_str().len() { bus } else { session };
+    let n = longest.as_os_str().len();
+    if n <= SOCKET_PATH_MAX {
+        return Ok(());
+    }
+    Err(format!(
+        "the screen `{name}` can't be opened: the longest of its sockets would be {} ({n} bytes), and a socket's path has at most {SOCKET_PATH_MAX}. Its agent runs on. Give the screen a shorter name, or give the daemon a shorter state folder (OLO_ARMADA_STATE_DIR) or a runtime folder of its own that is no login's (XDG_RUNTIME_DIR, such as a service's RuntimeDirectory) and start the agent again",
+        longest.display()
+    ))
 }
 
 /// A program to run and its environment, as a run's supervisor is asked to run it.
@@ -436,6 +478,44 @@ impl ScreenManager {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    /// No new run's sockets go in a login's runtime folder, lingering or not: not one the
+    /// build before handed over, nor one the daemon was given, nor one reached by a link;
+    /// those runs go in the state's own folder. A runtime folder that is no login's (a
+    /// service's) is used where it is the account's alone; a folder the last build handed
+    /// over there too. (The logins' folder is the test's own, in place of `/run/user`.)
+    #[test]
+    fn no_new_run_is_put_in_a_logins_folder() {
+        use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+        let dir = PathBuf::from(format!("/var/tmp/olo-armada-roots-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // (Removed as the test ends, a failing one's too.)
+        struct Gone(PathBuf);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _gone = Gone(dir.clone());
+        let (logins, service, state) = (dir.join("user"), dir.join("service"), dir.join("state"));
+        let login = logins.join("1002");
+        for d in [&login.join("olo-armada"), &service.join("olo-armada"), &state] {
+            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(d).unwrap();
+        }
+        let into_login = dir.join("link");
+        std::os::unix::fs::symlink(&login, &into_login).unwrap();
+        let own = state.join("run");
+        let root = |handed: Option<&Path>, given: &Path| agents_root_in(&state, handed, Some(given.to_path_buf()), &logins);
+
+        assert_eq!(root(None, &login), own, "given a login's folder");
+        assert_eq!(root(Some(&login.join("olo-armada")), &login), own, "handed one in a login's folder");
+        assert_eq!(root(None, &into_login), own, "given a link into a login's folder");
+        assert_eq!(root(None, &service), service.join("olo-armada"));
+        assert_eq!(root(Some(&service.join("olo-armada")), &login), service.join("olo-armada"));
+        // (A service's folder open to others: not the account's alone.)
+        std::fs::set_permissions(&service, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(root(None, &service), own);
+    }
 
     /// A stand-in for Olo on a host, under `home`: an `olo-screen` that keeps its screens
     /// as files beside it, answers `list` as the real one does, and writes what it is

@@ -3535,6 +3535,9 @@ Customize…
 Cut
 切り取り
 
+Cut off from the daemon: start it again
+デーモンから切り離されました：再起動してください
+
 Cut {} to {}
 {}から{}までを切り出しました
 
@@ -16975,11 +16978,17 @@ other: {n}個のアカウントを更新しました。
 {n} agent screens are running. Click to watch them.
 other: エージェント画面が{n}個動作中です。クリックすると様子を見られます。
 
+{n} agents are cut off from the daemon: their sockets were removed and couldn’t be made again. Start them again.
+other: エージェント{n}件がデーモンから切り離されています。ソケットが削除され、作り直せませんでした。再起動してください。
+
 {n} agents carried on where they left off.
 other: {n}個のエージェントが中断したところから再開しました。
 
 {n} agents need you: an approval, a question or a sign-in
 other: {n}個のエージェントがあなたを待っています：承認、質問、またはサインイン
+
+{n} agents’ sockets are in a login’s runtime folder, and this account doesn’t linger: they will be lost when its last login ends, and those agents cut off. On the host, as this account: {} (or start them again: a new run’s sockets are in the daemon’s own folder).
+other: エージェント{n}件のソケットがログインのランタイムフォルダーにあり、このアカウントはlingeringが無効です。最後のログインが終わるとソケットは失われ、それらのエージェントは切り離されます。ホストでこのアカウントとして実行：{}（または再起動してください。新しい実行のソケットはデーモン専用のフォルダーに置かれます）。
 
 {n} archived items aren’t
 other: アーカイブ済みの{n}件はコピー対象外です

@@ -3557,6 +3557,9 @@ Personalizza…
 Cut
 Taglia
 
+Cut off from the daemon: start it again
+Isolato dal daemon: riavvialo
+
 Cut {} to {}
 Tagliato da {} a {}
 
@@ -17049,6 +17052,10 @@ other: {n} account aggiornati.
 one: {n} schermo agente attivo. Fai clic per osservarlo.
 other: {n} schermi agente attivi. Fai clic per osservarli.
 
+{n} agents are cut off from the daemon: their sockets were removed and couldn’t be made again. Start them again.
+one: {n} agente è isolato dal daemon: i suoi socket sono stati rimossi e non è stato possibile ricrearli. Riavvialo.
+other: {n} agenti sono isolati dal daemon: i loro socket sono stati rimossi e non è stato possibile ricrearli. Riavviali.
+
 {n} agents carried on where they left off.
 one: {n} agente ha ripreso da dove si era fermato.
 other: {n} agenti hanno ripreso da dove si erano fermati.
@@ -17056,6 +17063,10 @@ other: {n} agenti hanno ripreso da dove si erano fermati.
 {n} agents need you: an approval, a question or a sign-in
 one: {n} agente ha bisogno di te: un’approvazione, una domanda o un accesso
 other: {n} agenti hanno bisogno di te: un’approvazione, una domanda o un accesso
+
+{n} agents’ sockets are in a login’s runtime folder, and this account doesn’t linger: they will be lost when its last login ends, and those agents cut off. On the host, as this account: {} (or start them again: a new run’s sockets are in the daemon’s own folder).
+one: I socket di {n} agente sono nella cartella di runtime di un accesso, e per questo account il lingering è disattivato: andranno persi quando termina il suo ultimo accesso, e quell’agente resterà isolato. Sull’host, come questo account: {} (oppure riavvialo: i socket di una nuova esecuzione sono nella cartella del daemon).
+other: I socket di {n} agenti sono nella cartella di runtime di un accesso, e per questo account il lingering è disattivato: andranno persi quando termina il suo ultimo accesso, e quegli agenti resteranno isolati. Sull’host, come questo account: {} (oppure riavviali: i socket di una nuova esecuzione sono nella cartella del daemon).
 
 {n} archived items aren’t
 one: {n} elemento archiviato è escluso dalla copia

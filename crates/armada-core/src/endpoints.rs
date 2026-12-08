@@ -200,8 +200,8 @@ pub struct Endpoint {
     /// The sockets' folder (`d.sock`, `k.sock`) and the agent's runtime folder.
     pub dir: PathBuf,
     pub run: PathBuf,
-    daemon: UnixListener,
-    keys: UnixListener,
+    /// Its two sockets as they are served now, and what became of them.
+    listening: Mutex<Listening>,
     closed: AtomicBool,
     /// Each open connection (a copy, to cut it when the run ends), by a number of its own,
     /// taken out as its worker ends: kept till then, a closed one is no different from an
@@ -222,7 +222,88 @@ pub struct Endpoint {
     pub waiter: Mutex<Option<crate::engine::deliver::Waiter>>,
 }
 
+/// A run's two sockets as the daemon serves them: made again where they were removed
+/// ([`Endpoints::mend`]).
+struct Listening {
+    daemon: Arc<UnixListener>,
+    keys: Arc<UnixListener>,
+    /// Each socket's file (`d.sock`, `k.sock`) as it was made, its device and inode: a file
+    /// at its path that isn't this is not the daemon's (none: not known, as for sockets
+    /// handed over whose folder was already gone).
+    files: [Option<(u64, u64)>; 2],
+    /// When they were made again, within the last [`REMADE_WITHIN`].
+    remade: Vec<Instant>,
+    /// Why the run can't reach the daemon, where its sockets couldn't be made again where it
+    /// looks for them: shown on its row till it ends.
+    cut_off: Option<String>,
+}
+
+/// How many times a run's sockets are made again within [`REMADE_WITHIN`] (its own agent
+/// can remove them, again and again); past it, the run is cut off, in words that say so.
+pub const REMADE_MOST: usize = 3;
+/// The time [`REMADE_MOST`] counts in.
+pub const REMADE_WITHIN: Duration = Duration::from_secs(60);
+
+/// What became of a run's sockets as they were looked at again ([`Endpoints::mend`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Mended {
+    /// As they were made: nothing to do.
+    Kept,
+    /// Made again at the same paths: `replaced`, something not the daemon's was at a path
+    /// (a link, another socket), and was taken away; `seen`, whether the run's process sees
+    /// the new ones where it looks (none: it couldn't be checked).
+    Remade { replaced: bool, seen: Option<bool> },
+    /// Not made again, and why, in words: the run can't reach the daemon.
+    CutOff(String),
+}
+
+/// The device and inode of the socket file at `path`, not through a link: none where there
+/// is none, or it is something else.
+fn socket_file(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _};
+    std::fs::symlink_metadata(path).ok().filter(|m| m.file_type().is_socket()).map(|m| (m.dev(), m.ino()))
+}
+
+/// A socket bound at `dir/file`, made for this account alone (`0600`, set through a handle
+/// on the file itself, never through a link put at its path meanwhile), and its file's
+/// device and inode. `dir` is a private folder of the daemon's ([`make_private_dir`]).
+fn bind_socket(dir: &Path, file: &str) -> Result<(UnixListener, (u64, u64)), String> {
+    use std::os::unix::ffi::OsStrExt as _;
+    use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _};
+    let path = dir.join(file);
+    let listener = UnixListener::bind(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).map_err(|e| e.to_string())?;
+    // SAFETY: a NUL-terminated path; an O_PATH descriptor of ours, closed below.
+    let fd = unsafe { libc::open(c.as_ptr(), libc::O_PATH | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
+    if fd < 0 {
+        return Err(format!("{}: {}", path.display(), std::io::Error::last_os_error()));
+    }
+    // SAFETY: the descriptor just opened, ours alone.
+    let handle = unsafe { OwnedFd::from_raw_fd(fd) };
+    let proc = PathBuf::from(format!("/proc/self/fd/{}", handle.as_raw_fd()));
+    let meta = std::fs::metadata(&proc).map_err(|e| format!("{}: {e}", path.display()))?;
+    if !meta.file_type().is_socket() {
+        return Err(format!("{} isn't the socket just made there", path.display()));
+    }
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        // (Through the handle: the file it names, whatever is at its path by now.)
+        std::fs::set_permissions(&proc, std::fs::Permissions::from_mode(0o600)).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    Ok((listener, (meta.dev(), meta.ino())))
+}
+
 impl Endpoint {
+    /// Why the run can't reach the daemon, where it can't ([`Mended::CutOff`]).
+    pub fn cut_off(&self) -> Option<String> {
+        self.listening.lock().unwrap_or_else(|e| e.into_inner()).cut_off.clone()
+    }
+
+    fn listeners(&self) -> (Arc<UnixListener>, Arc<UnixListener>) {
+        let l = self.listening.lock().unwrap_or_else(|e| e.into_inner());
+        (l.daemon.clone(), l.keys.clone())
+    }
+
     /// The run's end of the supervisor's channel, for the run being started (the daemon
     /// keeps no copy: when the run ends, its end of the channel says so).
     pub fn take_supervised(&self) -> Option<Arc<OwnedFd>> {
@@ -255,10 +336,11 @@ impl Endpoint {
         if self.closed.swap(true, Ordering::SeqCst) {
             return;
         }
+        let (daemon, keys) = self.listeners();
         // SAFETY: shutting down listening sockets we own wakes their accept().
         unsafe {
-            libc::shutdown(self.daemon.as_raw_fd(), libc::SHUT_RDWR);
-            libc::shutdown(self.keys.as_raw_fd(), libc::SHUT_RDWR);
+            libc::shutdown(daemon.as_raw_fd(), libc::SHUT_RDWR);
+            libc::shutdown(keys.as_raw_fd(), libc::SHUT_RDWR);
         }
         for (_, conn) in connections.drain() {
             let _ = conn.shutdown(std::net::Shutdown::Both);
@@ -285,7 +367,8 @@ impl Endpoint {
             }
             handed.as_ref().map_or(-1, AsRawFd::as_raw_fd)
         };
-        for fd in [self.daemon.as_raw_fd(), self.keys.as_raw_fd(), supervisor_fd] {
+        let (daemon, keys) = self.listeners();
+        for fd in [daemon.as_raw_fd(), keys.as_raw_fd(), supervisor_fd] {
             if fd >= 0 {
                 olo_armada_pty::set_cloexec(fd, false);
             }
@@ -297,15 +380,16 @@ impl Endpoint {
             spawn: self.spawn,
             dir: self.dir.clone(),
             run: self.run.clone(),
-            daemon_fd: self.daemon.as_raw_fd(),
-            keys_fd: self.keys.as_raw_fd(),
+            daemon_fd: daemon.as_raw_fd(),
+            keys_fd: keys.as_raw_fd(),
             supervisor_fd,
         }
     }
 
     /// The hand-over didn't happen: this daemon's alone again.
     pub fn handoff_undone(&self) {
-        for fd in [self.daemon.as_raw_fd(), self.keys.as_raw_fd()] {
+        let (daemon, keys) = self.listeners();
+        for fd in [daemon.as_raw_fd(), keys.as_raw_fd()] {
             olo_armada_pty::set_cloexec(fd, true);
         }
         // (The copy goes: it was made close-on-exec, and is closed.)
@@ -332,41 +416,170 @@ pub struct EndpointHandoff {
 
 /// Every running agent's sockets.
 pub struct Endpoints {
-    /// [`crate::screens::agents_root`]: an error where that isn't fit for sockets (and no
-    /// agent is started).
+    /// Where new runs' are made ([`crate::screens::agents_root`]: this daemon's own, its
+    /// sockets' paths short enough): an error where none is fit (and no agent is started).
     root: Result<PathBuf, String>,
+    /// The daemon's state folder: what marks a root as this daemon's ([`OWNER`]).
+    state: PathBuf,
+    /// Roots a build before made runs in that new runs aren't put in (a login's runtime
+    /// folder), kept while a run of theirs lives: cleaned as the root is, and let go as the
+    /// last ends.
+    kept: Mutex<Vec<PathBuf>>,
     map: Mutex<HashMap<(String, String), Arc<Endpoint>>>,
     /// Those handed to the daemon's next build, kept till its exec or the hand-over's undoing:
     /// one retired meanwhile closed the descriptors the plan names, for the next build to take
     /// up whatever came to have their numbers.
     handing: Mutex<Vec<Arc<Endpoint>>>,
     spawns: AtomicU64,
-    /// The watch on every run's `olo-screens` ([`watch_screens`]), begun with the first.
+    /// The watch on every run's `olo-screens` and sockets' folder ([`watch_runs`]), begun
+    /// with the first.
     watch: std::sync::OnceLock<Option<RawFd>>,
+    /// Whose sockets' folder each of its watches is on, by watch descriptor.
+    watched: Mutex<HashMap<i32, Weak<Endpoint>>>,
 }
 
 /// What a run's screens are kept in, in its runtime folder (`olo-screen`'s own name).
-const SCREENS_DIR: &str = "olo-screens";
+pub(crate) const SCREENS_DIR: &str = "olo-screens";
 
-/// One inotify for every agent's `olo-screens` (where its screens say they run, as each
-/// starts and ends: an agent may start one itself), and a thread that, once a change
-/// there has settled (300 ms with nothing more, or 2 s of changes), has the people told
-/// of every screen again: at most once a second, and nothing at rest.
-fn watch_screens(engine: Weak<ArmadaEngine>) -> Option<RawFd> {
+/// The file in a root of agents' sockets that names the daemon it is: its state folder.
+/// (Every daemon of an account was given the same folder, `/run/user/UID/olo-armada`, and a
+/// scratch daemon's start removed every run there it hadn't made: the account's daemon's
+/// agents' sockets, 2026-12-08's reading.)
+pub const OWNER: &str = "owner";
+
+/// The bytes a run's folders' name has ([`run_name`]: 8 random bytes in hex).
+const RUN_NAME_LEN: usize = 16;
+/// The sockets the daemon makes for an agent's run, in its sockets' folder (`ROOT/e/RUN`).
+const RUN_SOCKETS: [&str; 2] = ["d.sock", "k.sock"];
+/// The longest name a socket has that Olo's own programs make in a run's runtime folder
+/// (`ROOT/r/RUN`) whatever a screen is called: a screen's session's, for its display
+/// (`olo-session-wayland-N.sock`, app_server trying up to 256 displays). A screen's own bus
+/// (`olo-screens/NAME.bus`) is longer where its name is: [`crate::screens::sockets_fit`].
+pub const LONGEST_RUN_SOCKET: &str = "olo-session-wayland-256.sock";
+/// The most bytes a socket's path may have (`sun_path`'s 108, its closing NUL among them).
+pub const SOCKET_PATH_MAX: usize = 107;
+
+/// The longest path of an agent's own sockets, in a run in `root`: `ROOT/e/RUN/d.sock`, 26
+/// bytes past it. (A screen's are held to their own bound where one is opened.)
+pub fn longest_socket_path(root: &Path) -> usize {
+    root.as_os_str().len() + "/e/".len() + RUN_NAME_LEN + "/".len() + RUN_SOCKETS.iter().map(|s| s.len()).max().unwrap_or(0)
+}
+
+/// Whether an agent's own sockets in a run in `root` have paths short enough; else why not,
+/// in words that say what to set.
+fn short_enough(root: &Path) -> Result<(), String> {
+    let n = longest_socket_path(root);
+    if n <= SOCKET_PATH_MAX {
+        return Ok(());
+    }
+    Err(format!(
+        "no agent can be started: its sockets would be in {root}, where they are {n} bytes long ({root}/e/RUN/d.sock), and a socket's path has at most {SOCKET_PATH_MAX}. Give the daemon a shorter state folder (OLO_ARMADA_STATE_DIR), or a runtime folder of its own that is no login's (XDG_RUNTIME_DIR, such as a service's RuntimeDirectory)",
+        root = root.display()
+    ))
+}
+
+/// At most 4 KiB of the regular file at `path`, not through a link.
+fn read_small(path: &Path) -> Option<Vec<u8>> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let f = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC).open(path).ok()?;
+    let meta = f.metadata().ok()?;
+    if !meta.is_file() || meta.len() > 4096 {
+        return None;
+    }
+    let mut said = Vec::new();
+    f.take(4096).read_to_end(&mut said).ok()?;
+    Some(said)
+}
+
+/// `root` taken as the daemon's whose state folder is `state` (written in `ROOT/owner` the
+/// first time, the file made only where there is none, through no link), or an error where
+/// it is another's.
+fn claim(root: &Path, state: &Path) -> Result<(), String> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let mark = root.join(OWNER);
+    let state = std::fs::canonicalize(state).unwrap_or_else(|_| state.to_path_buf());
+    let me = state.as_os_str().as_encoded_bytes();
+    match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC).open(&mark) {
+        Ok(mut f) => f.write_all(me).map_err(|e| format!("{}: {e}", mark.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            let said = read_small(&mark).unwrap_or_default();
+            if said == me {
+                Ok(())
+            } else {
+                Err(format!("{} holds another daemon's agents (its state folder: {})", root.display(), String::from_utf8_lossy(&said)))
+            }
+        }
+        Err(e) => Err(format!("{}: {e}", mark.display())),
+    }
+}
+
+/// Takes away what is at `path` where it isn't a folder of this account's (a link, a file),
+/// never through a link: whether there was something. A folder of the account's that others
+/// can enter is closed to them again, through a handle on the folder itself; one of another
+/// account's is an error.
+fn clear_unless_private(path: &Path) -> Result<bool, String> {
+    use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
+    let meta = match std::fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    if meta.is_dir() {
+        if private_dir(path) {
+            return Ok(false);
+        }
+        // SAFETY: geteuid has no preconditions.
+        if meta.uid() != unsafe { libc::geteuid() } {
+            return Err(format!("{} is another account's", path.display()));
+        }
+        let dir = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC).open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        dir.set_permissions(std::fs::Permissions::from_mode(0o700)).map_err(|e| format!("{}: {e}", path.display()))?;
+        return Ok(false);
+    }
+    std::fs::remove_file(path).map(|_| true).map_err(|e| format!("{} isn't the daemon's, and couldn't be taken away: {e}", path.display()))
+}
+
+/// A private folder at `path`, its parent one already: made by itself (never through a link
+/// at its path; nothing above it made), or found.
+fn make_one_private_dir(path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::DirBuilderExt as _;
+    match std::fs::DirBuilder::new().mode(0o700).create(path) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    }
+    if private_dir(path) { Ok(()) } else { Err(format!("{} isn't a folder of this account's that only it can enter", path.display())) }
+}
+
+/// One inotify for every run's `olo-screens` (where its screens say they run, as each starts
+/// and ends: an agent may start one itself) and sockets' folder, and a thread that, once a
+/// change has settled (300 ms with nothing more, or 2 s of changes), has the runs whose
+/// sockets' folder changed looked at ([`ArmadaEngine::sockets_changed`]), and the people
+/// told of every screen again: at most once a second, and nothing at rest.
+fn watch_runs(engine: Weak<ArmadaEngine>) -> Option<RawFd> {
     // SAFETY: inotify_init1 has no preconditions.
     let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC) };
     if fd < 0 {
         return None;
     }
-    let spawned = std::thread::Builder::new().name("agent-screens-watch".into()).spawn(move || {
+    let spawned = std::thread::Builder::new().name("agent-runs-watch".into()).spawn(move || {
         let mut buf = [0u8; 4096];
         let mut told: Option<std::time::Instant> = None;
-        let read = |buf: &mut [u8]| -> isize {
+        // (The watch and what befell it, of each event read: `struct inotify_event`.)
+        let read = |buf: &mut [u8], events: &mut Vec<(i32, u32)>| -> isize {
             // SAFETY: reads into a buffer of ours from the inotify descriptor, which lives as long as the daemon.
-            unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) }
+            let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
+            let mut at = 0;
+            while n > 0 && at + 16 <= n as usize {
+                let field = |i: usize| [buf[at + i], buf[at + i + 1], buf[at + i + 2], buf[at + i + 3]];
+                events.push((i32::from_ne_bytes(field(0)), u32::from_ne_bytes(field(4))));
+                at += 16 + u32::from_ne_bytes(field(12)) as usize;
+            }
+            n
         };
         loop {
-            if read(&mut buf) <= 0 {
+            let mut events = Vec::new();
+            if read(&mut buf, &mut events) <= 0 {
                 if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
                     continue;
                 }
@@ -380,14 +593,21 @@ fn watch_screens(engine: Weak<ArmadaEngine>) -> Option<RawFd> {
                 if ready <= 0 || began.elapsed() > Duration::from_secs(2) {
                     break;
                 }
-                read(&mut buf);
+                read(&mut buf, &mut events);
+            }
+            let Some(engine) = engine.upgrade() else { return };
+            let (runs, screens) = engine.endpoints.sort_events(&events);
+            if !runs.is_empty() {
+                engine.sockets_changed(&runs);
+            }
+            if !screens {
+                continue;
             }
             if let Some(at) = told
                 && at.elapsed() < Duration::from_secs(1)
             {
                 std::thread::sleep(Duration::from_secs(1) - at.elapsed());
             }
-            let Some(engine) = engine.upgrade() else { return };
             engine.screens_changed();
             told = Some(std::time::Instant::now());
         }
@@ -409,14 +629,43 @@ fn run_name() -> String {
 
 impl Endpoints {
     /// Every agent's sockets and runtime folder in `root` ([`crate::screens::agents_root`]),
-    /// in a folder only this account can enter.
-    pub fn new(root: &Path) -> Self {
-        let root = if root.parent().is_some_and(private_dir) {
-            make_private_dir(root).and_then(|_| make_private_dir(&root.join("e"))).and_then(|_| make_private_dir(&root.join("r"))).map(|_| root.to_path_buf())
-        } else {
-            Err(format!("the folder {} is in isn't this account's alone, so no agent's sockets are made there", root.display()))
+    /// in a folder only this account can enter, this daemon's own (`state`, its state folder,
+    /// marks it: [`OWNER`]), where an agent's own sockets have paths short enough; else in
+    /// `STATE/run`, where that is all of those; else nowhere, and no agent is started, in
+    /// words that say why. (A screen's, longer, are held to their bound where one is opened.)
+    pub fn new(root: &Path, state: &Path) -> Self {
+        let fallback = state.join("run");
+        let make = |root: &Path| -> Result<PathBuf, String> {
+            if !root.parent().is_some_and(private_dir) {
+                return Err(format!("the folder {} is in isn't this account's alone, so no agent's sockets are made there", root.display()));
+            }
+            short_enough(root)?;
+            make_private_dir(root)?;
+            claim(root, state)?;
+            make_private_dir(&root.join("e"))?;
+            make_private_dir(&root.join("r"))?;
+            Ok(root.to_path_buf())
         };
-        Self { root, map: Mutex::new(HashMap::new()), handing: Mutex::new(Vec::new()), spawns: AtomicU64::new(olo_armada_proto::now_ms() as u64), watch: std::sync::OnceLock::new() }
+        let root = match make(root) {
+            Err(why) if root != fallback => {
+                let made = make(&fallback).map_err(|e| format!("{why}; nor in {}: {e}", fallback.display()));
+                if made.is_ok() {
+                    tracing::warn!("{why}: agents' sockets are made in {} instead", fallback.display());
+                }
+                made
+            }
+            made => made,
+        };
+        Self {
+            root,
+            state: state.to_path_buf(),
+            kept: Mutex::new(Vec::new()),
+            map: Mutex::new(HashMap::new()),
+            handing: Mutex::new(Vec::new()),
+            spawns: AtomicU64::new(olo_armada_proto::now_ms() as u64),
+            watch: std::sync::OnceLock::new(),
+            watched: Mutex::new(HashMap::new()),
+        }
     }
 
     /// What the daemon's next build is to take up of every agent's sockets ([`Endpoint::handoff`]),
@@ -452,11 +701,26 @@ impl Endpoints {
         self.map.lock().unwrap_or_else(|e| e.into_inner()).values().find(|e| e.agent_id == agent_id && e.spawn == spawn && !e.is_closed()).cloned()
     }
 
+    /// How the runs' sockets stand: how many are in a login's runtime folder (and so go with
+    /// its last login, where the account doesn't linger), and how many runs are cut off.
+    pub fn standing(&self) -> (usize, usize) {
+        let logins = Path::new(crate::screens::LOGINS);
+        let (mut in_logins, mut cut_off) = (0, 0);
+        for ep in self.all().iter().filter(|e| !e.is_closed()) {
+            if ep.cut_off().is_some() {
+                cut_off += 1;
+            } else if crate::screens::within_logins(&ep.dir, logins) {
+                in_logins += 1;
+            }
+        }
+        (in_logins, cut_off)
+    }
+
     /// The run folder `run`'s screens watched (the folder made, private, if it isn't there).
     /// (Never through a link the agent put there: `IN_DONT_FOLLOW`.)
     fn watch_run(&self, engine: &Arc<ArmadaEngine>, run: &Path) {
         use std::os::unix::ffi::OsStrExt as _;
-        let Some(fd) = *self.watch.get_or_init(|| watch_screens(Arc::downgrade(engine))) else { return };
+        let Some(fd) = *self.watch.get_or_init(|| watch_runs(Arc::downgrade(engine))) else { return };
         let dir = run.join(SCREENS_DIR);
         if make_private_dir(&dir).is_err() {
             return;
@@ -468,35 +732,228 @@ impl Endpoints {
         unsafe { libc::inotify_add_watch(fd, path.as_ptr(), mask) };
     }
 
+    /// `ep`'s sockets' folder watched: a socket in it removed or put there, the folder itself
+    /// removed or moved, or the file system it is on unmounted (a login's runtime folder at
+    /// its last login's end) has the run looked at ([`Self::mend`]). (Never through a link:
+    /// `IN_DONT_FOLLOW`. The watch ends by itself with the folder, `IN_IGNORED`.)
+    fn watch_sockets(&self, engine: &Arc<ArmadaEngine>, ep: &Arc<Endpoint>) {
+        use std::os::unix::ffi::OsStrExt as _;
+        let Some(fd) = *self.watch.get_or_init(|| watch_runs(Arc::downgrade(engine))) else { return };
+        let Ok(path) = std::ffi::CString::new(ep.dir.as_os_str().as_bytes()) else { return };
+        let mask = libc::IN_CREATE | libc::IN_DELETE | libc::IN_MOVED_TO | libc::IN_MOVED_FROM | libc::IN_DELETE_SELF | libc::IN_MOVE_SELF | libc::IN_ONLYDIR | libc::IN_DONT_FOLLOW;
+        // SAFETY: a NUL-terminated path and our inotify descriptor.
+        let wd = unsafe { libc::inotify_add_watch(fd, path.as_ptr(), mask) };
+        if wd >= 0 {
+            self.watched.lock().unwrap_or_else(|e| e.into_inner()).insert(wd, Arc::downgrade(ep));
+        }
+    }
+
+    /// The runs whose sockets' folder `events` (each a watch and its mask) are of, and
+    /// whether any is of a screens' folder. (A queue that overflowed, watch -1, may have
+    /// lost any: every run is looked at, and the screens told again.)
+    fn sort_events(&self, events: &[(i32, u32)]) -> (Vec<Arc<Endpoint>>, bool) {
+        let mut watched = self.watched.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut runs, mut screens): (Vec<Arc<Endpoint>>, bool) = (Vec::new(), false);
+        let mut add = |ep: Arc<Endpoint>| {
+            if !runs.iter().any(|r| Arc::ptr_eq(r, &ep)) {
+                runs.push(ep);
+            }
+        };
+        for &(wd, mask) in events {
+            if wd < 0 {
+                screens = true;
+                watched.values().filter_map(Weak::upgrade).for_each(&mut add);
+                continue;
+            }
+            match watched.get(&wd) {
+                Some(ep) => {
+                    if let Some(ep) = ep.upgrade() {
+                        add(ep);
+                    }
+                    if mask & libc::IN_IGNORED != 0 {
+                        watched.remove(&wd);
+                    }
+                }
+                None => screens = true,
+            }
+        }
+        (runs, screens)
+    }
+
+    /// `ep`'s sockets looked at again, where something may have befallen them: made again at
+    /// the same paths where they aren't the daemon's own any more (removed, or something else
+    /// put there, which is taken away first: never served, never written through), the same
+    /// way [`Self::open`] makes them, and served with the same check of whose each asker is;
+    /// or, where that can't be (the folder they were in gone, and not the daemon's to make;
+    /// more than [`REMADE_MOST`] times within [`REMADE_WITHIN`]; the run's process shown
+    /// another folder at their path, a sandbox's), the run cut off, for good.
+    pub fn mend(&self, engine: &Arc<ArmadaEngine>, ep: &Arc<Endpoint>) -> Mended {
+        if ep.is_closed() {
+            return Mended::Kept;
+        }
+        let mut l = ep.listening.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(why) = &l.cut_off {
+            return Mended::CutOff(why.clone());
+        }
+        let paths = [ep.daemon_socket(), ep.keys_socket()];
+        let whole = |l: &Listening, i: usize| l.files[i].is_some() && socket_file(&paths[i]) == l.files[i];
+        if private_dir(&ep.dir) && whole(&l, 0) && whole(&l, 1) {
+            return Mended::Kept;
+        }
+        let cut = |l: &mut Listening, why: String| {
+            l.cut_off = Some(why.clone());
+            Mended::CutOff(why)
+        };
+        let now = Instant::now();
+        l.remade.retain(|at| now.duration_since(*at) < REMADE_WITHIN);
+        if l.remade.len() >= REMADE_MOST {
+            return cut(&mut l, format!("its sockets were removed again and again ({} times within a minute), and aren't made again any more", REMADE_MOST + 1));
+        }
+        let made = match self.remake(engine, ep, &l.files) {
+            Ok(made) => made,
+            Err(why) => return cut(&mut l, why),
+        };
+        let replaced = made.replaced;
+        for (i, new) in made.sockets.into_iter().enumerate() {
+            let Some((listener, file)) = new else { continue };
+            let listener = Arc::new(listener);
+            let old = std::mem::replace(if i == 0 { &mut l.daemon } else { &mut l.keys }, listener.clone());
+            l.files[i] = Some(file);
+            // (Its own thread for the new; the old, nobody's to reach now, woken to end.)
+            serve_one(Arc::downgrade(engine), ep.clone(), i == 1, listener);
+            // SAFETY: shutting down a listening socket we own wakes its accept().
+            unsafe { libc::shutdown(old.as_raw_fd(), libc::SHUT_RDWR) };
+        }
+        l.remade.push(now);
+        let seen = seen_by_run(engine, ep, &paths, &l.files);
+        if seen == Some(false) {
+            return cut(&mut l, "its sockets were made again, but its own processes are shown the folder that was removed in their place (its sandbox's), so they can't reach them".into());
+        }
+        Mended::Remade { replaced, seen }
+    }
+
+    /// `ep`'s sockets' folder and the sockets in it that aren't the daemon's (`files`, as
+    /// made) made again where they were, what was there instead taken away; its runtime
+    /// folder too. An error, in words, where the folder they are in can't be made: the
+    /// daemon's root of them gone with the folder it was in, or another's.
+    fn remake(&self, engine: &Arc<ArmadaEngine>, ep: &Arc<Endpoint>, files: &[Option<(u64, u64)>; 2]) -> Result<Remade, String> {
+        let root = ep.dir.parent().and_then(Path::parent).ok_or_else(|| format!("{} is no run's sockets' folder", ep.dir.display()))?;
+        let gone = |why: String| format!("its sockets' folder {} was removed, and can't be made again: {why}", ep.dir.display());
+        if !private_dir(root) {
+            if !root.parent().is_some_and(private_dir) {
+                return Err(gone(format!(
+                    "{} is gone, or isn't this account's alone (a login's runtime folder goes with its last login where the account doesn't linger)",
+                    root.parent().unwrap_or(root).display()
+                )));
+            }
+            clear_unless_private(root).map_err(gone)?;
+            make_one_private_dir(root).map_err(gone)?;
+        }
+        claim(root, &self.state).map_err(gone)?;
+        let mut replaced = false;
+        for dir in [root.join("e"), ep.dir.clone(), root.join("r"), ep.run.clone()] {
+            replaced |= clear_unless_private(&dir).map_err(gone)?;
+            make_one_private_dir(&dir).map_err(gone)?;
+        }
+        let mut sockets: [Option<(UnixListener, (u64, u64))>; 2] = [None, None];
+        for (i, file) in RUN_SOCKETS.into_iter().enumerate() {
+            let path = ep.dir.join(file);
+            let found = socket_file(&path);
+            if found.is_some() && found == files[i] {
+                continue;
+            }
+            match std::fs::symlink_metadata(&path) {
+                Ok(_) => {
+                    replaced = true;
+                    // (Unlinked, not followed: a link goes, never what it leads to.)
+                    std::fs::remove_file(&path).map_err(|e| gone(format!("{}: {e}", path.display())))?;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(gone(format!("{}: {e}", path.display()))),
+            }
+            sockets[i] = Some(bind_socket(&ep.dir, file).map_err(gone)?);
+        }
+        if ep.supervisor.is_some() {
+            self.watch_run(engine, &ep.run);
+        }
+        self.watch_sockets(engine, ep);
+        Ok(Remade { replaced, sockets })
+    }
+
     /// The running agent whose run folder is called `run`.
     pub fn of_run(&self, run: &str) -> Option<Arc<Endpoint>> {
         self.map.lock().unwrap_or_else(|e| e.into_inner()).values().find(|e| !e.is_closed() && e.run.file_name().and_then(|n| n.to_str()) == Some(run)).cloned()
     }
 
-    /// Run folders (and their sockets) no agent of this daemon's has: left by a daemon
-    /// that ended without handing them over, whose agents ended with it. Removed; how many.
-    /// (Called once the daemon knows it is the only one, and has taken up what was handed
-    /// over.)
+    /// The roots this daemon cleans: where new runs are made, and those kept.
+    fn roots(&self) -> Vec<PathBuf> {
+        self.root().ok().map(Path::to_path_buf).into_iter().chain(self.kept.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned()).collect()
+    }
+
+    /// Root `x`, where a build before made runs, kept for them while they live, where it is
+    /// a private folder of this daemon's: whether it is (the root of new runs is).
+    fn keep(&self, x: &Path) -> bool {
+        if self.root().is_ok_and(|r| r == x) {
+            return true;
+        }
+        let mut kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
+        if kept.iter().any(|k| k == x) {
+            return true;
+        }
+        let ours = private_dir(x) && private_dir(&x.join("e")) && private_dir(&x.join("r")) && claim(x, &self.state).is_ok();
+        if ours {
+            kept.push(x.to_path_buf());
+        }
+        ours
+    }
+
+    /// Kept roots no running agent has sockets in any more, let go: their folders removed
+    /// where nothing else is in them.
+    fn release_kept(&self) {
+        let live: Vec<PathBuf> = self.all().iter().filter(|e| !e.is_closed()).filter_map(|e| e.dir.parent().and_then(Path::parent).map(Path::to_path_buf)).collect();
+        self.kept.lock().unwrap_or_else(|e| e.into_inner()).retain(|x| {
+            if live.iter().any(|l| l == x) {
+                return true;
+            }
+            let _ = std::fs::remove_dir(x.join("e"));
+            let _ = std::fs::remove_dir(x.join("r"));
+            let _ = std::fs::remove_file(x.join(OWNER));
+            let _ = std::fs::remove_dir(x);
+            false
+        });
+    }
+
+    /// Run folders (and their sockets) no agent of this daemon's has, in each of its roots:
+    /// left by a daemon that ended without handing them over, whose agents ended with it.
+    /// Removed; how many. (Called once the daemon knows it is the only one, and has taken up
+    /// what was handed over. Only in roots marked as this daemon's: [`OWNER`].)
     pub fn remove_stale(&self) -> usize {
-        let Ok(root) = self.root() else { return 0 };
         let live: std::collections::HashSet<std::ffi::OsString> = self.all().iter().filter_map(|e| e.run.file_name().map(ToOwned::to_owned)).collect();
         let mut removed = 0;
-        for side in ["e", "r"] {
-            let Ok(dir) = std::fs::read_dir(root.join(side)) else { continue };
-            for entry in dir.flatten() {
-                // (`remove_dir_all` follows no link an agent left in its folder.)
-                if !live.contains(&entry.file_name()) && entry.file_type().is_ok_and(|t| t.is_dir()) && std::fs::remove_dir_all(entry.path()).is_ok() {
-                    removed += 1;
+        for root in self.roots() {
+            if claim(&root, &self.state).is_err() {
+                continue;
+            }
+            for side in ["e", "r"] {
+                let Ok(dir) = std::fs::read_dir(root.join(side)) else { continue };
+                for entry in dir.flatten() {
+                    // (`remove_dir_all` follows no link an agent left in its folder.)
+                    if !live.contains(&entry.file_name()) && entry.file_type().is_ok_and(|t| t.is_dir()) && std::fs::remove_dir_all(entry.path()).is_ok() {
+                        removed += 1;
+                    }
                 }
             }
         }
+        self.release_kept();
         removed
     }
 
     /// Ends `tree_id`/`handle`'s sockets, if it has any.
     pub fn retire(&self, tree_id: &str, handle: &str) {
-        if let Some(old) = self.map.lock().unwrap_or_else(|e| e.into_inner()).remove(&(tree_id.to_owned(), handle.to_owned())) {
+        let old = self.map.lock().unwrap_or_else(|e| e.into_inner()).remove(&(tree_id.to_owned(), handle.to_owned()));
+        if let Some(old) = old {
             old.close();
+            self.release_kept();
         }
     }
 
@@ -510,6 +967,7 @@ impl Endpoints {
         {
             drop(map);
             old.close();
+            self.release_kept();
         }
     }
 
@@ -523,15 +981,8 @@ impl Endpoints {
         let run = root.join("r").join(&name);
         make_private_dir(&dir)?;
         make_private_dir(&run)?;
-        let bind = |file: &str| -> Result<UnixListener, String> {
-            use std::os::unix::fs::PermissionsExt as _;
-            let path = dir.join(file);
-            let listener = UnixListener::bind(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
-            Ok(listener)
-        };
-        let daemon = bind("d.sock")?;
-        let keys = bind("k.sock")?;
+        let (daemon, daemon_file) = bind_socket(&dir, "d.sock")?;
+        let (keys, keys_file) = bind_socket(&dir, "k.sock")?;
         let (supervisor, supervised) = if supervised {
             let (mine, theirs) = UnixStream::pair().map_err(|e| e.to_string())?;
             (Supervisor::new(mine), Some(Arc::new(OwnedFd::from(theirs))))
@@ -545,8 +996,13 @@ impl Endpoints {
             spawn: self.spawns.fetch_add(1, Ordering::SeqCst) + 1,
             dir,
             run,
-            daemon,
-            keys,
+            listening: Mutex::new(Listening {
+                daemon: Arc::new(daemon),
+                keys: Arc::new(keys),
+                files: [Some(daemon_file), Some(keys_file)],
+                remade: Vec::new(),
+                cut_off: None,
+            }),
             closed: AtomicBool::new(false),
             connections: Mutex::new(HashMap::new()),
             next_connection: AtomicU64::new(0),
@@ -565,11 +1021,16 @@ impl Endpoints {
         if ep.supervisor.is_some() {
             self.watch_run(engine, &ep.run);
         }
+        self.watch_sockets(engine, &ep);
         serve(Arc::downgrade(engine), ep.clone());
         Ok(ep)
     }
 
-    /// Sockets the daemon's last build handed over, taken up as they were.
+    /// Sockets the daemon's last build handed over, taken up as they were: in its root of
+    /// new runs, or in another the plan's runs are in (kept for them: [`Self::keep`]). One
+    /// whose folders are gone, or in a root that isn't this daemon's to keep, is taken up
+    /// all the same (its agent runs on), its sockets made again where they can be, and else
+    /// cut off ([`Self::mend`], which the daemon asks of each it takes up).
     ///
     /// # Safety
     /// The descriptors must be that build's, inherited across its exec.
@@ -580,8 +1041,9 @@ impl Endpoints {
             // SAFETY: SO_TYPE of a descriptor; fails for one that isn't a socket.
             fd >= 0 && unsafe { libc::getsockopt(fd, libc::SOL_SOCKET, libc::SO_TYPE, (&mut ty as *mut libc::c_int).cast(), &mut len) } == 0 && ty == kind
         };
-        let fits = self.root().is_ok_and(|root| h.dir.starts_with(root.join("e")) && h.run.starts_with(root.join("r")));
-        if !fits || !fd_is(h.daemon_fd, libc::SOCK_STREAM) || !fd_is(h.keys_fd, libc::SOCK_STREAM) {
+        // (A run's two folders, `X/e/RUN` and `X/r/RUN`, by one name in one root.)
+        let root = h.dir.file_name().zip(h.dir.parent().and_then(Path::parent)).filter(|(name, x)| h.dir == x.join("e").join(name) && h.run == x.join("r").join(name)).map(|(_, x)| x.to_path_buf());
+        if root.is_none() || !fd_is(h.daemon_fd, libc::SOCK_STREAM) || !fd_is(h.keys_fd, libc::SOCK_STREAM) {
             // (Its sockets closed: kept open, no one answered on them, and the descriptors
             // were nobody's to close.)
             for fd in [h.daemon_fd, h.keys_fd, h.supervisor_fd] {
@@ -592,6 +1054,7 @@ impl Endpoints {
             }
             return None;
         }
+        let ours = root.as_deref().is_some_and(|x| self.keep(x));
         for fd in [h.daemon_fd, h.keys_fd, h.supervisor_fd] {
             if fd >= 0 {
                 olo_armada_pty::set_cloexec(fd, true);
@@ -601,6 +1064,9 @@ impl Endpoints {
         let (daemon, keys) = unsafe { (UnixListener::from_raw_fd(h.daemon_fd), UnixListener::from_raw_fd(h.keys_fd)) };
         let supervisor = if fd_is(h.supervisor_fd, libc::SOCK_STREAM) { Supervisor::new(unsafe { UnixStream::from_raw_fd(h.supervisor_fd) }) } else { None };
         self.spawns.fetch_max(h.spawn, Ordering::SeqCst);
+        // (The files at their paths, taken for the ones handed over where the root is this
+        // daemon's; in one that isn't, none: nothing there is trusted.)
+        let files = if ours { [socket_file(&h.dir.join("d.sock")), socket_file(&h.dir.join("k.sock"))] } else { [None, None] };
         let ep = Arc::new(Endpoint {
             tree_id: h.tree_id.clone(),
             handle: h.handle.clone(),
@@ -608,8 +1074,7 @@ impl Endpoints {
             spawn: h.spawn,
             dir: h.dir.clone(),
             run: h.run.clone(),
-            daemon,
-            keys,
+            listening: Mutex::new(Listening { daemon: Arc::new(daemon), keys: Arc::new(keys), files, remade: Vec::new(), cut_off: None }),
             closed: AtomicBool::new(false),
             connections: Mutex::new(HashMap::new()),
             next_connection: AtomicU64::new(0),
@@ -620,12 +1085,44 @@ impl Endpoints {
             waiter: Mutex::new(None),
         });
         self.map.lock().unwrap_or_else(|e| e.into_inner()).insert((h.tree_id.clone(), h.handle.clone()), ep.clone());
-        if ep.supervisor.is_some() {
-            self.watch_run(engine, &ep.run);
+        if ours {
+            if ep.supervisor.is_some() && private_dir(&ep.run) {
+                self.watch_run(engine, &ep.run);
+            }
+            if private_dir(&ep.dir) {
+                self.watch_sockets(engine, &ep);
+            }
         }
         serve(Arc::downgrade(engine), ep.clone());
         Some(ep)
     }
+}
+
+/// What [`Endpoints::remake`] made: whether something not the daemon's was taken away, and
+/// each socket made again (`d.sock`, `k.sock`), with its file.
+struct Remade {
+    replaced: bool,
+    sockets: [Option<(UnixListener, (u64, u64))>; 2],
+}
+
+/// Whether run `ep`'s process sees its sockets (`paths`) as the daemon made them (`files`)
+/// where it looks for them (through `/proc/PID/root`: a sandbox's folders are its own): none
+/// where that can't be read (the process gone, or not the daemon's to look into), or the
+/// run has no process the daemon knows.
+fn seen_by_run(engine: &Arc<ArmadaEngine>, ep: &Endpoint, paths: &[PathBuf; 2], files: &[Option<(u64, u64)>; 2]) -> Option<bool> {
+    use std::os::unix::fs::MetadataExt as _;
+    let pid = engine.ptys.get(&ep.tree_id, &ep.handle).filter(|s| olo_armada_pty::pty::same_run(s.run, ep.spawn)).map(|s| s.pid)?;
+    let root = PathBuf::from(format!("/proc/{pid}/root"));
+    std::fs::read_link(&root).ok()?;
+    let mut seen = true;
+    for (path, file) in paths.iter().zip(files) {
+        match std::fs::symlink_metadata(root.join(path.strip_prefix("/").ok()?)) {
+            Ok(m) => seen &= Some((m.dev(), m.ino())) == *file,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => seen = false,
+            Err(_) => return None,
+        }
+    }
+    Some(seen)
 }
 
 /// The process at the other end of `stream` (the one that connected), where it is this
@@ -764,14 +1261,24 @@ fn refuse_keys(mut stream: UnixStream) {
 
 /// Takes connections on both of `ep`'s sockets till it is closed.
 fn serve(engine: Weak<ArmadaEngine>, ep: Arc<Endpoint>) {
-    for keys in [false, true] {
-        let (engine, ep) = (engine.clone(), ep.clone());
-        let _ = std::thread::Builder::new().name(if keys { "agent-keys" } else { "agent-rpc" }.into()).spawn(move || {
-            let listener = if keys { &ep.keys } else { &ep.daemon };
+    let (daemon, keys) = ep.listeners();
+    serve_one(engine.clone(), ep.clone(), false, daemon);
+    serve_one(engine, ep, true, keys);
+}
+
+/// Takes connections on `listener`, `ep`'s daemon socket or (`keys`) its SSH agent, till
+/// the run is closed or the socket made again in its place ([`Endpoints::mend`]).
+fn serve_one(engine: Weak<ArmadaEngine>, ep: Arc<Endpoint>, keys: bool, listener: Arc<UnixListener>) {
+    let _ = std::thread::Builder::new().name(if keys { "agent-keys" } else { "agent-rpc" }.into()).spawn(move || {
+        let current = || {
+            let l = ep.listening.lock().unwrap_or_else(|e| e.into_inner());
+            Arc::ptr_eq(if keys { &l.keys } else { &l.daemon }, &listener)
+        };
+        {
             loop {
                 let stream = match listener.accept() {
                     Ok((stream, _)) => stream,
-                    Err(_) if ep.is_closed() => return,
+                    Err(_) if ep.is_closed() || !current() => return,
                     Err(e) => {
                         tracing::warn!(agent = %ep.handle, "an agent's socket: {e}");
                         std::thread::sleep(Duration::from_millis(100));
@@ -837,8 +1344,8 @@ fn serve(engine: Weak<ArmadaEngine>, ep: Arc<Endpoint>) {
                     done();
                 }
             }
-        });
-    }
+        }
+    });
 }
 
 /// What a connection to the daemon's own socket says first to have a command of Olo's

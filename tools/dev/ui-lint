@@ -153,6 +153,9 @@ def apps(home):
         # a made-up tree: "@armada" starts it, tools/dev/armada-lint. The app has no
         # demo data of its own: what is linted is what a person sees.)
         ("Armada", ["olo-armada"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
+        # (And with an agent cut off from the daemon: its row, the sidebar's line over the
+        # agents' list, which gives way to it in a short window, and its item in Activity.)
+        ("Armada's Agent Cut Off", ["olo-armada"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "cut-off"}, False),
         # (And opened on the Status Board's fleet, which no tab leads to: the lint steps
         # through tabs, and the fleet is the one view the app draws itself.)
         ("Armada's Fleet", ["olo-armada", "--tab", "board", "--board", "fleet"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
@@ -754,11 +757,14 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
             except Exception:
                 time.sleep(0.5)
         if env.get("@armada"):
+            # ("cut-off": one of its agents cut off from the daemon, armada-lint's
+            # ARMADA_LINT_CUT_OFF.)
+            cut_off = {"ARMADA_LINT_CUT_OFF": "1"} if env["@armada"] == "cut-off" else {}
             env = {k: v for k, v in env.items() if k != "@armada"}
             # (Its daemon, seeded, before the app asks for it: ended with the app.)
             seeded = subprocess.run(
                 [os.path.join(ROOT, "tools/dev/armada-lint"), "seed"],
-                env={**os.environ, "HOME": home, "ARMADA_BIN": os.path.join(TARGET, PROFILE)},
+                env={**os.environ, "HOME": home, "ARMADA_BIN": os.path.join(TARGET, PROFILE), **cut_off},
                 capture_output=True,
                 text=True,
                 timeout=120,

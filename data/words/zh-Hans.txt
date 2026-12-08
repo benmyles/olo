@@ -3535,6 +3535,9 @@ Customize…
 Cut
 剪切
 
+Cut off from the daemon: start it again
+已与守护进程断开：请重新启动
+
 Cut {} to {}
 剪去 {0} 至 {1} 的片段
 
@@ -16975,11 +16978,17 @@ other: 已更新 {n} 个账户。
 {n} agent screens are running. Click to watch them.
 other: 有 {n} 个智能体屏幕正在运行。点击查看。
 
+{n} agents are cut off from the daemon: their sockets were removed and couldn’t be made again. Start them again.
+other: {n} 个智能体已与守护进程断开：它们的套接字已被删除，且无法重新创建。请重新启动它们。
+
 {n} agents carried on where they left off.
 other: {n} 个智能体已从中断处继续。
 
 {n} agents need you: an approval, a question or a sign-in
 other: {n} 个代理需要您：审批、提问或登录
+
+{n} agents’ sockets are in a login’s runtime folder, and this account doesn’t linger: they will be lost when its last login ends, and those agents cut off. On the host, as this account: {} (or start them again: a new run’s sockets are in the daemon’s own folder).
+other: {n} 个智能体的套接字位于某个登录的运行时文件夹中，且此账户未开启 lingering：其最后一次登录结束时，这些套接字将丢失，这些智能体也将被切断。在主机上以此账户运行：{}（或重新启动它们：新运行的套接字位于守护进程自己的文件夹中）。
 
 {n} archived items aren’t
 other: 另有 {n} 个已归档项目不在其中

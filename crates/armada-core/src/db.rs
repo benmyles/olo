@@ -494,6 +494,7 @@ impl Db {
             refused: a.refused.clone().filter(|r| pid.is_some() && r.count > 0),
             // (The engine's word: it holds the waits.)
             waiting_on: Vec::new(),
+            cut_off: None,
             updated_at: a.updated_at,
         }
     }

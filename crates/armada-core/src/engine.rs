@@ -655,7 +655,7 @@ impl ArmadaEngine {
         let screens = Arc::new(ScreenManager::new(db.clone(), &home_dir, runtime));
         let agy_auth = Arc::new(AgyAuthManager::new(state_dir.clone(), home_dir.clone()));
         let vault_crypto = Arc::new(VaultCrypto::open(&state_dir).map_err(std::io::Error::other)?);
-        let endpoints = crate::endpoints::Endpoints::new(&agents);
+        let endpoints = crate::endpoints::Endpoints::new(&agents, &state_dir);
 
         let engine = Arc::new(Self {
             db,
@@ -2000,6 +2000,7 @@ impl ArmadaEngine {
         view.keep_going_rested = self.keep_going_rested(stored);
         view.auto_answer = self.auto_answer_of(stored);
         view.waiting_on = self.waits.waiting_on(&stored.agent_id);
+        view.cut_off = self.endpoints.get(&stored.manifest.tree_id, &stored.manifest.handle).and_then(|ep| ep.cut_off());
         view
     }
 
@@ -4015,6 +4016,8 @@ impl ArmadaEngine {
                     None => self.screens.create(name, width, height, initial_command).map_err(|e| ("screen_error".into(), e))?,
                     Some(whose) => {
                         let ep = self.running_agent(&whose, caller)?;
+                        // (Its sockets where they fit, or it isn't opened, its agent running on.)
+                        crate::screens::sockets_fit(&ep.run, &crate::screens::screen_name(&name)).map_err(|e| ("screen_error".to_owned(), e))?;
                         let agent = self.db.get_agent_by_id(&ep.agent_id).map_err(dbe)?;
                         let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), format!("`{}`’s run has no helper for its screens (an older build started it, or its helper ended): start the agent again", ep.handle)))?;
                         let screens_state = self.run_screens_state(&ep);
@@ -5009,6 +5012,8 @@ impl ArmadaEngine {
         let live_agents = self.db.list_stored_agents(None).map(|all| all.iter().filter(|a| a.state.is_live()).count()).unwrap_or(0);
         let hold_until = self.db.get_meta("upgrade_hold_until").ok().flatten().and_then(|s| s.parse::<i64>().ok());
         let hold_reason = self.db.get_meta("upgrade_hold_reason").ok().flatten();
+        // (Read as asked: lingering turned off under a running daemon is said at the next.)
+        let (sockets_in_logins, cut_off) = self.endpoints.standing();
         DaemonStatus {
             version: env!("CARGO_PKG_VERSION").into(),
             protocol_version: PROTOCOL_VERSION,
@@ -5038,6 +5043,9 @@ impl ArmadaEngine {
             activity: true,
             message_files: true,
             waits_held: Some(self.waits.held() as u32),
+            sockets_in_logins,
+            lingers: crate::screens::account_lingers(),
+            cut_off,
         }
     }
 
@@ -5280,7 +5288,10 @@ impl ArmadaEngine {
     /// watch sees; a new folder it is given no word of.) Looked for in its own state
     /// first: telling asks every run's helper, which an agent with no screens needn't cost.
     fn run_screens_told(&self, agent_id: &str) {
-        let kept = self.agent_dir(agent_id, runs::OWN_SCREENS).ok().and_then(|own| std::fs::read_dir(own).ok()).is_some_and(|mut d| d.next().is_some());
+        // (Looked for, not made: `agent_dir` makes the folder it gives, and a look made one
+        // for an agent whose run began as its engine's test ended, after its folder went.)
+        let own = (!agent_id.is_empty() && !agent_id.contains(['/', '.'])).then(|| self.state_dir.join("agents").join(agent_id).join(runs::OWN_SCREENS));
+        let kept = own.and_then(|own| std::fs::read_dir(own).ok()).is_some_and(|mut d| d.next().is_some());
         if kept {
             self.screens_changed();
         }
@@ -5289,6 +5300,63 @@ impl ArmadaEngine {
     /// An agent's screens changed (one started or ended in its run): the people told.
     pub fn screens_changed(&self) {
         self.broadcast(ServerPush::ScreensUpdated(self.all_screens()));
+    }
+
+    /// Runs whose sockets' folder something befell (`runs`, as the watch saw it, or taken up
+    /// from the build before), each looked at ([`crate::endpoints::Endpoints::mend`]): made
+    /// again, an event of its agent's saying so; or cut off, an event of its agent's saying
+    /// so in plain words, its row saying it till it ends, and the people of its tree told
+    /// once, of every agent of theirs this cut off at once (not once an agent).
+    pub fn sockets_changed(self: &Arc<Self>, runs: &[Arc<crate::endpoints::Endpoint>]) {
+        use crate::endpoints::Mended;
+        let mut cut: std::collections::BTreeMap<String, Vec<(String, String)>> = std::collections::BTreeMap::new();
+        for ep in runs {
+            let before = ep.cut_off();
+            let mended = self.endpoints.mend(self, ep);
+            let (tree_id, handle) = (ep.tree_id.as_str(), ep.handle.as_str());
+            match &mended {
+                Mended::Kept => continue,
+                Mended::Remade { replaced, seen } => {
+                    let what = if *replaced { "replaced by something not the daemon's, which was taken away" } else { "removed" };
+                    let checked = if seen.is_none() { " (the daemon couldn't check that its processes see them)" } else { "" };
+                    let _ = self.emit(
+                        tree_id,
+                        Some(&ep.agent_id),
+                        Some(handle),
+                        EventKind::SocketsRemade,
+                        format!("{handle}'s sockets were {what}, and made again where they were: its `oa` and its SSH agent answer it again{checked}"),
+                        serde_json::json!({ "replaced": replaced, "seen": seen }),
+                        None,
+                    );
+                }
+                Mended::CutOff(why) if before.is_none() => {
+                    let _ = self.emit(
+                        tree_id,
+                        Some(&ep.agent_id),
+                        Some(handle),
+                        EventKind::CutOff,
+                        format!("{handle} is cut off from the daemon: {why}. Its `oa` and its SSH agent can't reach it; start it again"),
+                        serde_json::json!({ "why": why }),
+                        None,
+                    );
+                    cut.entry(tree_id.to_owned()).or_default().push((handle.to_owned(), why.clone()));
+                }
+                Mended::CutOff(_) => continue,
+            }
+            if let Ok(stored) = self.db.get_agent(tree_id, handle) {
+                self.told(&stored);
+            }
+        }
+        for (tree_id, agents) in cut {
+            let names = agents.iter().map(|(h, _)| h.as_str()).collect::<Vec<_>>().join(", ");
+            let (title, body) = if agents.len() == 1 {
+                (format!("{names} is cut off from the daemon"), format!("{}. Start it again.", agents[0].1))
+            } else {
+                (format!("{} agents are cut off from the daemon", agents.len()), format!("{names}: their sockets were removed, and can't be made again where they look for them. Start them again."))
+            };
+            let _ = self.emit(&tree_id, None, None, EventKind::AgentsCutOff, format!("{title}: {body}"), serde_json::json!({ "agents": agents.iter().map(|(h, _)| h).collect::<Vec<_>>() }), None);
+            self.notify_users(&tree_id, None, &title, &body, true);
+        }
     }
 
     /// A person's connection given to Olo's helper in an agent's run, for a command on
@@ -6050,6 +6118,108 @@ for i in range(0, len(args), 2):
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// A run's sockets removed are made again where they were, by the watch on their folder,
+    /// with nobody asking: the daemon's own (0600, in a folder of 0700), answering, and an
+    /// event of its agent's saying so; here no process of the run's is there to look through,
+    /// and the event says it couldn't check that its processes see them. Removed a fourth
+    /// time within a minute, the run is cut off: not made again, its row saying why (and
+    /// needing someone), its tree told once.
+    #[test]
+    fn a_runs_removed_sockets_are_made_again_and_cut_off_past_their_bound() {
+        use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+        use std::path::Path;
+        let (eng, dir) = test_engine();
+        let m = AgentManifest::minimal("t", "a", CliKind::Command, "/srv/t");
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: false } }).ok);
+        let id = eng.db.get_agent("t", "a").unwrap().agent_id;
+        let ep = eng.endpoints.open(&eng, "t", "a", &id, false).unwrap();
+        let events = |kind: EventKind| eng.db.list_events_since("t", 0, &[kind], 100).unwrap();
+        let ino = |p: &Path| std::fs::symlink_metadata(p).ok().map(|m| m.ino());
+        for n in 1..=crate::endpoints::REMADE_MOST {
+            let before = ino(&ep.daemon_socket());
+            std::fs::remove_dir_all(&ep.dir).unwrap();
+            until("its sockets made again", 10, &|| ino(&ep.daemon_socket()).is_some_and(|i| Some(i) != before) && ep.keys_socket().exists());
+            until("its event", 5, &|| events(EventKind::SocketsRemade).len() == n);
+            assert!(std::os::unix::net::UnixStream::connect(ep.daemon_socket()).is_ok(), "its socket made again isn't listened on");
+        }
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!((mode(&ep.dir), mode(&ep.daemon_socket()), mode(&ep.keys_socket())), (0o700, 0o600, 0o600));
+        let said = &events(EventKind::SocketsRemade)[0].summary;
+        assert!(said.contains("made again where they were") && said.contains("couldn't check"), "{said}");
+        assert!(ep.cut_off().is_none());
+
+        std::fs::remove_dir_all(&ep.dir).unwrap();
+        until("it cut off", 10, &|| ep.cut_off().is_some());
+        assert!(ep.cut_off().unwrap().contains("again and again"), "{:?}", ep.cut_off());
+        std::thread::sleep(Duration::from_millis(700));
+        assert!(!ep.dir.exists(), "its sockets were made again past their bound");
+        assert_eq!(events(EventKind::CutOff).len(), 1);
+        assert_eq!(events(EventKind::AgentsCutOff).len(), 1);
+        let view = eng.view_of(&eng.db.get_agent("t", "a").unwrap());
+        assert!(view.cut_off.is_some() && view.needs_someone(), "{:?}", view.cut_off);
+        // (In Activity, one item for a person: it cut off, at work still and open till it is
+        // started again; none for its sockets made again, nor for its tree's notice. Started
+        // again, in a run of its own, it runs again.)
+        let mut agent = eng.db.get_agent("t", "a").unwrap();
+        agent.state = AgentState::Working;
+        eng.db.save_agent(&mut agent).unwrap();
+        let why = ep.cut_off().unwrap();
+        let cut = (olo_armada_proto::activity::ActivityKind::Agent, format!("a is cut off from the daemon: {why}"));
+        assert_eq!(activity_of_tree(&eng, "t"), vec![(cut.0, cut.1.clone(), olo_armada_proto::activity::ActivityState::Open)]);
+        ep.close();
+        let again = eng.endpoints.open(&eng, "t", "a", &id, false).unwrap();
+        assert_eq!(activity_of_tree(&eng, "t"), vec![(cut.0, cut.1, olo_armada_proto::activity::ActivityState::RunningAgain)]);
+        again.close();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Tree `tree`'s Activity, as a person is shown it: each item's kind, line and state.
+    fn activity_of_tree(eng: &Arc<ArmadaEngine>, tree: &str) -> Vec<(olo_armada_proto::activity::ActivityKind, String, olo_armada_proto::activity::ActivityState)> {
+        let user = olo_armada_proto::UserIdentity { handle: "ben".into(), email: String::new(), display_name: "ben".into(), auth_level: olo_armada_proto::AuthLevel::VerifiedKey { fingerprint: "SHA256:ben".into() } };
+        let caller = CallerContext { user: Some(user), ..CallerContext::operator() };
+        let request = Request::ActivityList { tree_id: tree.into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: None };
+        match eng.handle(RpcEnvelope { id: 2, caller, request }).data {
+            Some(ResponseData::Activity(page)) => page.items.into_iter().map(|i| (i.kind, i.line, i.state)).collect(),
+            other => panic!("no page: {other:?}"),
+        }
+    }
+
+    /// Runs whose sockets' folder can't be made again (the folder all of them were in gone,
+    /// as a login's goes with its last login) are each cut off, saying why, and their tree is
+    /// told once of both, not once an agent.
+    #[test]
+    fn runs_cut_off_at_once_are_told_once() {
+        let (eng, dir) = test_engine();
+        let mut eps = Vec::new();
+        for handle in ["a", "b"] {
+            let m = AgentManifest::minimal("t", handle, CliKind::Command, "/srv/t");
+            assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: false } }).ok);
+            let id = eng.db.get_agent("t", handle).unwrap().agent_id;
+            eps.push(eng.endpoints.open(&eng, "t", handle, &id, false).unwrap());
+        }
+        std::fs::remove_dir_all(dir.join("run")).unwrap();
+        until("both cut off", 10, &|| eps.iter().all(|ep| ep.cut_off().is_some()));
+        for ep in &eps {
+            let why = ep.cut_off().unwrap();
+            assert!(why.contains("can't be made again") && why.contains("is gone"), "{why}");
+        }
+        std::thread::sleep(Duration::from_millis(500));
+        let told = eng.db.list_events_since("t", 0, &[EventKind::AgentsCutOff], 100).unwrap();
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert_eq!(told[0].payload["agents"], serde_json::json!(["a", "b"]));
+        assert_eq!(eng.db.list_events_since("t", 0, &[EventKind::CutOff], 100).unwrap().len(), 2);
+        // (Each its own item in Activity; the tree's notice of both none of its own.)
+        let mut listed = activity_of_tree(&eng, "t").into_iter().map(|(kind, line, _)| (line.split(':').next().unwrap_or_default().to_owned(), kind)).collect::<Vec<_>>();
+        listed.sort_by(|a, b| a.0.cmp(&b.0));
+        let agent = olo_armada_proto::activity::ActivityKind::Agent;
+        assert_eq!(listed, vec![("a is cut off from the daemon".to_owned(), agent), ("b is cut off from the daemon".to_owned(), agent)]);
+        assert_eq!(eng.endpoints.standing(), (0, 2));
+        for ep in eps {
+            ep.close();
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// A command, a person's terminal among them, is given none of the providers' keys the
     /// daemon has, only what its own manifest says (every one was in its environment, each
     /// person's shell showing the host owner's keys).
@@ -6678,18 +6848,41 @@ for i in range(0, len(args), 2):
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// A test's folder, removed as the test ends, whether it passed or panicked (1,435 test
-    /// folders stood in /var/tmp, 2026-12-08: removed only where a test got to its end).
-    pub(super) struct Gone(pub(super) PathBuf);
+    /// A test's own folder, removed as it is dropped: when its test passes and when it fails
+    /// (a panic's unwinding drops it too), so none is left standing in `/var/tmp` (1,435
+    /// engine tests' folders were, 2026-12-08). It is its path wherever one is asked.
+    pub(crate) struct TestDir(PathBuf);
 
-    impl Drop for Gone {
+    impl std::ops::Deref for TestDir {
+        type Target = PathBuf;
+        fn deref(&self) -> &PathBuf {
+            &self.0
+        }
+    }
+
+    impl AsRef<std::path::Path> for TestDir {
+        fn as_ref(&self) -> &std::path::Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TestDir {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
     }
 
-    pub(super) fn test_engine() -> (Arc<ArmadaEngine>, PathBuf) {
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-engine-test-{}", new_id()));
+    /// A test's own folder under `/var/tmp`, its name short (`olo-KIND-` and 12 random hex
+    /// digits): a run's sockets in it within what a socket's path may have, a screen's
+    /// (59 bytes for the folder, [`crate::screens::sockets_fit`]) as well as its agent's
+    /// own (81, [`crate::endpoints::longest_socket_path`]). Removed with its [`TestDir`].
+    pub(crate) fn short_test_dir(kind: &str) -> TestDir {
+        let id = new_id();
+        TestDir(PathBuf::from("/var/tmp").join(format!("olo-{kind}-{}", &id[id.len() - 12..])))
+    }
+
+    pub(super) fn test_engine() -> (Arc<ArmadaEngine>, TestDir) {
+        let dir = short_test_dir("et");
         // (A runtime folder of its own: its agents' sockets and screens in none of the
         // account's.)
         let run = dir.join("run");
@@ -7499,7 +7692,7 @@ for i in range(0, len(args), 2):
 
     /// A project and its agents (`lead`, `qa`, `b-2`), and another project (`shop`, its
     /// `clerk`), each agent with its sockets open.
-    fn two_projects() -> (Arc<ArmadaEngine>, PathBuf) {
+    fn two_projects() -> (Arc<ArmadaEngine>, TestDir) {
         let (eng, dir) = test_engine();
         for (tree_id, handles) in [("website", &["lead", "qa", "b-2"][..]), ("shop", &["clerk"][..])] {
             let mut tree = TreeManifest { tree_id: tree_id.into(), name: tree_id.into(), root_cwd: "/var/tmp".into(), ..Default::default() };
@@ -7745,7 +7938,7 @@ for i in range(0, len(args), 2):
     /// as the daemon starts again.
     #[test]
     fn a_host_whose_vault_was_its_leads_comes_up_with_every_item_every_agents() {
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-engine-test-{}", new_id()));
+        let dir = short_test_dir("et");
         let state = dir.join("state");
         let open = |run: &str| {
             let run = dir.join(run);
@@ -8740,12 +8933,12 @@ done"#;
     /// A lead (not started) and, under it, a Claude Code agent of [`TRUST_FAKE`]'s for each
     /// of `modes`, started, each in a folder of that name: the engine, its folder, and the
     /// agents' folders' parent.
-    fn trust_agents(modes: &[&str]) -> (Arc<ArmadaEngine>, PathBuf, PathBuf) {
+    fn trust_agents(modes: &[&str]) -> (Arc<ArmadaEngine>, TestDir, PathBuf) {
         trust_agents_with(modes, &[])
     }
 
     /// [`trust_agents`], each started with `flags`.
-    fn trust_agents_with(modes: &[&str], flags: &[&str]) -> (Arc<ArmadaEngine>, PathBuf, PathBuf) {
+    fn trust_agents_with(modes: &[&str], flags: &[&str]) -> (Arc<ArmadaEngine>, TestDir, PathBuf) {
         use std::os::unix::fs::PermissionsExt;
         let (eng, dir) = test_engine();
         let fake = dir.join("fake-claude");
@@ -8909,7 +9102,6 @@ exec sleep 60
     fn a_turn_within_one_look_is_told_with_its_words() {
         use std::os::unix::fs::PermissionsExt;
         let (eng, dir) = test_engine();
-        let _gone = Gone(dir.clone());
         let folder = dir.join("site");
         std::fs::create_dir_all(&folder).unwrap();
         // (Codex at its prompt throughout. Told to go on, it makes its rollout with the whole
@@ -10295,7 +10487,7 @@ done"#;
 
     /// A lead (a harness agent, never started) and, under it, Claude Codes of [`ROADS_FAKE`]
     /// started in one folder, each with `flags` of its own: the engine, its folder, and theirs.
-    fn roads_agents(agents: &[(&str, Vec<String>)]) -> (Arc<ArmadaEngine>, PathBuf, PathBuf) {
+    fn roads_agents(agents: &[(&str, Vec<String>)]) -> (Arc<ArmadaEngine>, TestDir, PathBuf) {
         let (eng, dir) = test_engine();
         let work = with_fake_claude(&eng, &dir, ROADS_FAKE, Default::default(), Vec::new());
         for (handle, flags) in agents {

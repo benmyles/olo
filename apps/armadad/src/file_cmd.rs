@@ -88,7 +88,7 @@ pub fn send_one(sock: &Path, path: &Path, note: &str) -> Result<Delivery, String
         return Err(format!("a file sent is {} at most, and this one is {}", size_said(f::DELIVERY_FILE_MAX), size_said(size)));
     }
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
-    let mut stream = UnixStream::connect(sock).map_err(|e| format!("can't reach olo-armadad at {}: {e}", sock.display()))?;
+    let mut stream = UnixStream::connect(sock).map_err(|e| crate::server::connect_failed(sock, &e))?;
     let header = serde_json::to_string(&FileHeader { ask: FileAsk::Send { name, size, note: note.to_owned() }, user: None }).map_err(|e| e.to_string())?;
     stream.write_all(format!("{} {header}\n", f::FILES_HEADER).as_bytes()).map_err(|e| e.to_string())?;
     let mut answers = BufReader::new(stream.try_clone().map_err(|e| e.to_string())?);

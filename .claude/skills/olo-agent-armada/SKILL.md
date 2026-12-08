@@ -21,6 +21,11 @@ If you are an agent Armada runs:
 6. **When your harness refuses something you need, tell your lead** with `oa tell` (no lead: the person you work for, in words): exactly what was refused and why you need it; then wait.
 7. **Never look for another way round a refusal:** no other command, script, tool or agent to do what was refused.
 
+**Cut off from the daemon.** Your `oa` and your SSH agent reach the daemon by your run's own sockets alone (`OLO_ARMADA_SOCK`, `SSH_AUTH_SOCK`). Where something removes them, the daemon makes them again, up to 3 times within a minute; at the 4th it stops, and your run is cut off. Your `oa` then fails with "this agent's own socket to the daemon (…) is gone" or "… doesn't answer" (`connect_failed`), and a `git push` over SSH fails too. Neither comes back until you are started again. Tell a person, in your turn's own words, that you are cut off and must be started again: you have no other road, since `oa tell` is `oa` too. Then go on with the work that needs no `oa` and no SSH. Never look for another socket: the people's refuses you. A lead sees three kinds of event in `oa watch`:
+- `sockets_remade`: an agent's sockets were made again. It asks nothing of you.
+- `cut_off`: one agent is cut off. Tell a person, and start it again (`oa stop TREE HANDLE`, then `oa start TREE HANDLE`).
+- `agents_cut_off`: one notice for several agents cut off at once. Do the same for each it names.
+
 The daemon's checks (which socket answers whom, what an agent may ask of it) are against mistakes, not walls. Every agent is told these rules as it starts, each harness its own way and none with a turn of its own: Claude Code by its `SessionStart` hook, Codex as developer instructions at its conversation's first start, Antigravity from `AGENTS.md` in a rules folder of its own added to its workspace; Pi, and an agent whose harness took none of these, with the first message the daemon types into each run, under the line "[Rules from Olo Agent Armada, given with the first message of this run: they hold for all of it]". `oa --help` says them too.
 
 ## Supported Harnesses (All 4 First-Class)

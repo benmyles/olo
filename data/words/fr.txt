@@ -3557,6 +3557,9 @@ Personnaliser…
 Cut
 Couper
 
+Cut off from the daemon: start it again
+Coupé du daemon : redémarrez-le
+
 Cut {} to {}
 Coupé de {} à {}
 
@@ -17049,6 +17052,10 @@ other: {n} comptes mis à jour.
 one: Un écran d’agent tourne. Cliquez pour le regarder.
 other: {n} écrans d’agents tournent. Cliquez pour les regarder.
 
+{n} agents are cut off from the daemon: their sockets were removed and couldn’t be made again. Start them again.
+one: {n} agent est coupé du daemon : ses sockets ont été supprimés et n’ont pas pu être recréés. Redémarrez-le.
+other: {n} agents sont coupés du daemon : leurs sockets ont été supprimés et n’ont pas pu être recréés. Redémarrez-les.
+
 {n} agents carried on where they left off.
 one: {n} agent a repris là où il s’était arrêté.
 other: {n} agents ont repris là où ils s’étaient arrêtés.
@@ -17056,6 +17063,10 @@ other: {n} agents ont repris là où ils s’étaient arrêtés.
 {n} agents need you: an approval, a question or a sign-in
 one: {n} agent a besoin de vous : une approbation, une question ou une connexion
 other: {n} agents ont besoin de vous : une approbation, une question ou une connexion
+
+{n} agents’ sockets are in a login’s runtime folder, and this account doesn’t linger: they will be lost when its last login ends, and those agents cut off. On the host, as this account: {} (or start them again: a new run’s sockets are in the daemon’s own folder).
+one: Les sockets de {n} agent sont dans le dossier d’exécution d’une session, et ce compte n’a pas le lingering activé : ils seront perdus à la fin de sa dernière session, et cet agent sera coupé. Sur l’hôte, en tant que ce compte : {} (ou redémarrez-le : les sockets d’une nouvelle exécution sont dans le dossier propre du daemon).
+other: Les sockets de {n} agents sont dans le dossier d’exécution d’une session, et ce compte n’a pas le lingering activé : ils seront perdus à la fin de sa dernière session, et ces agents seront coupés. Sur l’hôte, en tant que ce compte : {} (ou redémarrez-les : les sockets d’une nouvelle exécution sont dans le dossier propre du daemon).
 
 {n} archived items aren’t
 one: {n} élément archivé n’est pas copié

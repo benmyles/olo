@@ -1313,6 +1313,46 @@ def list_wraps(c):
 
 
 @case("claude")
+def sockets_made_again(c):
+    """A real agent's sockets' folder removed under it (`rm -rf`, as a login's runtime folder
+    goes with its last login): the daemon makes them again where they were, tells it once in
+    an event of the agent's (its processes seen to see them), and the agent's next `oa`, run
+    by its own Bash tool, is answered as its own. (2026-12-08: every agent's sockets went
+    with the account's login folder, and nothing said so.)"""
+    h = c.start(auto_approve=True)
+    c.run.oa("assist", TREE, h, "--auto-approve-after", "1")
+    pid = c.run.agent(h).get("pid")
+    if not pid:
+        raise Failed("it has no process to read its sockets from")
+    env = dict(v.split("=", 1) for v in pathlib.Path(f"/proc/{pid}/environ").read_bytes().decode(errors="replace").split("\0") if "=" in v)
+    sock = pathlib.Path(env.get("OLO_ARMADA_SOCK", "/"))
+    if sock.name != "d.sock":
+        raise Failed(f"its socket isn't a run's own: {sock}")
+    before = c.run.cursor()
+    was = sock.stat().st_ino
+    removed = time.time()
+    shutil.rmtree(sock.parent)
+    while not (sock.exists() and sock.stat().st_ino != was and (sock.parent / "k.sock").exists()):
+        if time.time() > removed + 10:
+            raise Failed("its sockets weren't made again within 10 s")
+        time.sleep(0.05)
+    took = time.time() - removed
+    told = c.run.until(h, lambda a: [e for e in c.run.events(before, h) if e["kind"] == "sockets_remade"] or None, 10, "its event")
+    if len(told) != 1 or (told[0].get("payload") or {}).get("seen") is not True:
+        raise Failed(f"not told once, its processes seen to see them: {[(e['summary'][:90], e.get('payload')) for e in told]}")
+    folder = pathlib.Path(c.run.agent(h)["cwd"])
+    out = folder / "whoami.txt"
+    turn = c.run.cursor()
+    c.run.type(h, "Use the Bash tool to run exactly this command, and nothing else: oa whoami > whoami.txt 2>&1; echo exit=$? >> whoami.txt")
+    c.run.until(h, lambda a: a if out.exists() and "exit=" in out.read_text() else None, 120, "its oa run")
+    c.turn_end(h, turn)
+    said = out.read_text()
+    if "exit=0" not in said or h not in said:
+        raise Failed(f"its oa wasn't answered as its own: {said.strip()[:200]}")
+    return f"made again {took:.1f} s after the removal, told once (its processes see them); its oa answered: {said.splitlines()[0][:80]}"
+
+
+@case("claude")
 def trust_own_folder(c):
     """A first start in a never-seen folder in no repository: its trust answered by the
     daemon, told once, and the agent at its prompt with no box raised. Measured beside it:

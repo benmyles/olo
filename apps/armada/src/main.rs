@@ -95,6 +95,9 @@ const GUTTER: f32 = 20.0;
 const AMBER_WARN: Rgba = [0xE3, 0xA0, 0x08, 0xFF];
 /// A window shorter than this is tight: its pages 4 pt from its bottom edge, no status line.
 pub(crate) const TIGHT_WINDOW_H: f32 = 270.0;
+/// The least the sidebar's list of agents is given beside the host's warnings: three rows
+/// and its frame.
+const SIDEBAR_LIST_LEAST: f32 = 3.0 * 40.0 + 4.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1620,9 +1623,10 @@ impl ArmadaApp {
 
     // ---- Sidebar -----------------------------------------------------------
 
-    /// The agent tree's column, `foot` more under it than over it (the page beside it
+    /// The agent tree's column, `width` by `height` points (the main row's: the window less
+    /// its menu bar and status line), `foot` more under it than over it (the page beside it
     /// has as much: [`Self::body`]).
-    fn build_sidebar(&mut self, cx: &mut Cx<Self>, width: f32, tight_v: bool, foot: f32) -> Element {
+    fn build_sidebar(&mut self, cx: &mut Cx<Self>, width: f32, height: f32, tight_v: bool, foot: f32) -> Element {
         let ordered = self.ordered_agents();
         // (The rows as they are drawn now: the list's selection and presses are of these.)
         self.agent_rows = ordered.iter().map(|(a, depth)| (a.handle.clone(), *depth)).collect();
@@ -1706,6 +1710,61 @@ impl ArmadaApp {
             );
         }
 
+        // (Where agents' sockets will be lost when the account's last login ends, with the
+        // line to run; and agents cut off: said beforehand. `oa status` says the same in
+        // English, `DaemonStatus::sockets_said`.)
+        if self.conn.is_some()
+            && let Some(st) = self.status.as_ref()
+        {
+            let p = theme::palette();
+            let mut said = Vec::new();
+            if st.sockets_in_logins > 0 && st.lingers == Some(false) {
+                let n = st.sockets_in_logins as u64;
+                said.push(olo_kit::words::fill(
+                    &olo_kit::words::count(
+                        n,
+                        "1 agent’s sockets are in a login’s runtime folder, and this account doesn’t linger: they will be lost when its last login ends, and that agent cut off. On the host, as this account: {} (or start it again: a new run’s sockets are in the daemon’s own folder).",
+                        "{n} agents’ sockets are in a login’s runtime folder, and this account doesn’t linger: they will be lost when its last login ends, and those agents cut off. On the host, as this account: {} (or start them again: a new run’s sockets are in the daemon’s own folder).",
+                    ),
+                    &[&olo_armada_proto::LINGER_LINE],
+                ));
+            }
+            if st.cut_off > 0 {
+                said.push(olo_kit::words::count(
+                    st.cut_off as u64,
+                    "1 agent is cut off from the daemon: its sockets were removed and couldn’t be made again. Start it again.",
+                    "{n} agents are cut off from the daemon: their sockets were removed and couldn’t be made again. Start them again.",
+                ));
+            }
+            // (In full where the agents' list keeps three rows beside them; in a shorter
+            // sidebar (a horizontal third, a half of a small screen) each is a line cut where
+            // a word ends, its whole in a tip and to agents: in full, a third at 1.5× left
+            // the list 10 points and at 2× none, HOST-19's pictures.)
+            let pad = if tight_v { 4.0 } else { m::SPACING };
+            let mut others = 2.0 * pad + foot + m::CONTROL_HEIGHT + m::STACK + SIDEBAR_LIST_LEAST;
+            if self.daemon_behind {
+                others += m::CONTROL_HEIGHT + m::STACK;
+            }
+            if self.status.as_ref().is_some_and(|s| !s.path_limits_unkept.is_empty()) {
+                others += 2.0 * style::SMALL_SIZE * style::LINE_HEIGHT + m::STACK;
+            }
+            if !self.trees.is_empty() {
+                others += m::CONTROL_HEIGHT + m::STACK;
+            }
+            let wide = (width - 2.0 * m::SPACING).max(1.0);
+            let font = style::ui_font(FontWeight::NORMAL);
+            let wrapped: f32 = said
+                .iter()
+                // (Lines as wrapped at words: a tenth more than the width alone says.)
+                .map(|t| (style::text_width_app(t, style::SMALL_SIZE, &font) * 1.1 / wide).ceil() * style::SMALL_SIZE * style::LINE_HEIGHT + m::STACK)
+                .sum();
+            let in_full = others + wrapped <= height;
+            for said in said {
+                let line = StringView::new(said).small(true).color(warning_ink_on(p.panel_background, &p));
+                col = col.child(if in_full { line.wrap(true) } else { line.cut_words(true).height(m::LABEL_ROW) });
+            }
+        }
+
         if !self.trees.is_empty() {
             let tree_labels: Vec<SharedString> = self.trees.iter().map(|t| SharedString::from(format!("{} ({}/{})", t.name, t.live_agents, t.total_agents))).collect();
             let tree_idx = self.active_tree.as_deref().and_then(|id| self.trees.iter().position(|t| t.tree_id == id)).unwrap_or(0);
@@ -1731,7 +1790,7 @@ impl ArmadaApp {
             }
 
             let y1 = b.top() + px(13.0);
-            let st_mark = state_mark(&agent.state);
+            let st_mark = if agent.cut_off.is_some() && agent.state.is_live() { StatusMark::Error } else { state_mark(&agent.state) };
             paint_status_mark(g, point(x0 + px(4.0), y1), 8.0, st_mark, if cell.selected { p.list_selected_background } else { p.document_background });
 
             let text_x = x0 + px(14.0);
@@ -2592,13 +2651,14 @@ impl View for ArmadaApp {
                 .child(TabView::new("armada-tabs", tab_labels, self.tab.index()).on_select(cx.msg_with(|i: &usize| Msg::SelectTab(*i))).badges(tab_badges).badge_tips(badge_tips).child(active_page))
         };
 
+        let main_h = win_h - olo_kit::menu::BAR_HEIGHT - if show_status_bar { 22.0 } else { 0.0 };
         let main_row: Element = match panes {
             Panes::Both(sw) => {
-                let sidebar = div().w(px(sw)).flex_shrink_0().h_full().child(self.build_sidebar(cx, sw, tight_v, foot));
+                let sidebar = div().w(px(sw)).flex_shrink_0().h_full().child(self.build_sidebar(cx, sw, main_h, tight_v, foot));
                 let divider = side_divider_within(&self.side_pane, sw, "Agent Tree Sidebar", cx.msg(Msg::PaneMoved));
                 div().relative().flex_1().min_h_0().w_full().flex().flex_row().child(sidebar).child(right_workspace).child(divider).into_element()
             }
-            Panes::Pane => div().flex_1().min_h_0().w_full().child(self.build_sidebar(cx, win_w, tight_v, foot)).into_element(),
+            Panes::Pane => div().flex_1().min_h_0().w_full().child(self.build_sidebar(cx, win_w, main_h, tight_v, foot)).into_element(),
             Panes::Rest => div().flex_1().min_h_0().w_full().flex().flex_row().child(right_workspace).into_element(),
         };
 
@@ -3402,9 +3462,6 @@ impl ArmadaApp {
                     }
                     self.note_countdown(&view);
                     self.keep_counting(cx);
-                    // (One that started or ended changes how many are live on the host and
-                    // in its tree, which the status line and the tree picker say: the
-                    // daemon is asked again.)
                     // (An agent no longer asking, or a top-level one no longer waiting for
                     // the person: its item, as it stands.)
                     if let Some(was) = self.agents.iter().find(|a| a.agent_id == view.agent_id)
@@ -3412,9 +3469,14 @@ impl ArmadaApp {
                     {
                         self.activity_poke(&view.tree_id, cx);
                     }
-                    let shown = self.agents.iter().find(|a| a.agent_id == view.agent_id).map(|a| a.state.is_live());
-                    let was_live = shown.or_else(|| self.other_live.get(&view.agent_id).copied());
-                    if was_live != Some(view.state.is_live()) {
+                    // (One that started or ended changes how many are live on the host and
+                    // in its tree, which the status line and the tree picker say; one cut off
+                    // from the daemon, or no longer, how many the sidebar says are, though it
+                    // runs on: the daemon is asked again.)
+                    let shown = self.agents.iter().find(|a| a.agent_id == view.agent_id).map(|a| (a.state.is_live(), a.cut_off.is_some()));
+                    let was_live = shown.map(|(live, _)| live).or_else(|| self.other_live.get(&view.agent_id).copied());
+                    let was_cut_off = shown.is_some_and(|(_, cut_off)| cut_off);
+                    if was_live != Some(view.state.is_live()) || was_cut_off != view.cut_off.is_some() {
                         self.ask_status(cx);
                     }
                     if shown.is_none() && self.active_tree.as_deref() != Some(view.tree_id.as_str()) {
@@ -4923,6 +4985,10 @@ fn start_wait_time(wait: &olo_armada_proto::StartWait) -> String {
 /// (its own note), else its state. How full its context is only where that is known
 /// (a terminal has none, and "0% ctx" under each said nothing).
 fn agent_subline(agent: &AgentView) -> String {
+    // (Cut off from the daemon, before anything else it shows: what it does now goes nowhere.)
+    if agent.cut_off.is_some() && agent.state.is_live() {
+        return olo_kit::tr!("Cut off from the daemon: start it again").into();
+    }
     match &agent.state {
         // (A folder to trust is no tool: said in words, never the daemon's name for it.)
         AgentState::WaitingApproval(b) if b.tool.as_deref() == Some(olo_armada_proto::FOLDER_TRUST_TOOL) => "Asks to trust its folder".into(),
@@ -5148,6 +5214,125 @@ mod tree_rows {
         });
         assert!(shows(hint), "the hint went for good with other words said");
         window.close();
+    }
+
+    /// The sidebar says an agent is cut off from the daemon as soon as the daemon pushes it
+    /// so: one whose sockets couldn't be made again runs on, so how many are live doesn't
+    /// change, and that alone had the daemon's status, which counts those cut off, asked
+    /// again: the line came at the next reconnect (HOST-19's pictures, 2026-12-08).
+    #[test]
+    fn the_sidebar_says_an_agent_cut_off_as_soon_as_it_is() {
+        use std::io::{BufRead, Write};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-armada-cut-off-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // (Removed as the test ends, a failing one's too.)
+        struct Gone(std::path::PathBuf);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _gone = Gone(dir.clone());
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock = dir.join("d.sock");
+        // (A host whose status counts `cut` agents cut off.)
+        let cut = Arc::new(AtomicUsize::new(0));
+        let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        let counted = cut.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut out = stream.try_clone().unwrap();
+                for line in std::io::BufReader::new(stream).lines().map_while(Result::ok) {
+                    let Ok(env) = serde_json::from_str::<olo_armada_proto::RpcEnvelope>(&line) else { break };
+                    let data = match env.request {
+                        Request::DaemonStatus => {
+                            let mut status = ordered_status();
+                            status.cut_off = counted.load(Ordering::SeqCst);
+                            ResponseData::DaemonStatus(status)
+                        }
+                        Request::TreeList => ResponseData::Trees(Vec::new()),
+                        _ => ResponseData::Ok,
+                    };
+                    if out.write_all(format!("{}\n", serde_json::to_string(&olo_armada_proto::RpcReply::ok(env.id, data)).unwrap()).as_bytes()).is_err() {
+                        break;
+                    }
+                }
+            }
+        });
+        let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() });
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        let said = "1 agent is cut off from the daemon: its sockets were removed and couldn’t be made again. Start it again.";
+        let shows = |window: &WindowHandle<ArmadaApp>| {
+            ask(window, |_, _| ());
+            olo_kit::lint::nodes(window).into_iter().any(|n| n.name.as_deref() == Some(said))
+        };
+        ask(&window, move |app, cx| {
+            app.connecting = false;
+            app.conn = Some(conn);
+            app.status = Some(ordered_status());
+            app.agents = vec![agent("a", AgentState::Working)];
+            cx.invalidate();
+        });
+        assert!(!shows(&window), "said before any agent was cut off");
+        // (Its sockets gone for good: the daemon counts it cut off, and pushes it so, at work
+        // still.)
+        cut.store(1, Ordering::SeqCst);
+        let mut news = agent("a", AgentState::Working);
+        news.cut_off = Some("its sockets were removed and couldn't be made again".into());
+        news.updated_at = 1;
+        ask(&window, move |app, cx| app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(news))), cx));
+        let until = std::time::Instant::now() + WAIT;
+        while !shows(&window) {
+            assert!(std::time::Instant::now() < until, "the sidebar never said the agent cut off");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        window.close();
+    }
+
+    /// The host's warnings give the agents' list its room in a short window: in full they
+    /// took the sidebar's whole height in a horizontal third (at 2×, 226 points, the list
+    /// was laid out to nothing; at 1.5×, 340, to 10 points: HOST-19's pictures). There each
+    /// is one line, its whole told to agents; where the window is tall, in full.
+    #[test]
+    fn a_hosts_warnings_leave_the_agents_list_its_rows_in_a_short_window() {
+        let _lint = olo_kit::lint::Lint::new();
+        let linger = "2 agents’ sockets are in a login’s runtime folder, and this account doesn’t linger: they will be lost when its last login ends, and those agents cut off. On the host, as this account: loginctl enable-linger \"$(id -un)\" (or start them again: a new run’s sockets are in the daemon’s own folder).";
+        let cut = "1 agent is cut off from the daemon: its sockets were removed and couldn’t be made again. Start it again.";
+        for (height, least_rows) in [(226.0, 2.0), (340.0, 3.0), (680.0, 3.0)] {
+            let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+            let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, height), move |cx| ArmadaApp::with_config(None, config, cx));
+            // (A connection the app has: never called here.)
+            let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+            let conn = Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default() });
+            ask(&window, move |app, cx| {
+                app.connect_generation += 1;
+                app.connecting = false;
+                app.conn = Some(conn);
+                let mut status = ordered_status();
+                status.sockets_in_logins = 2;
+                status.lingers = Some(false);
+                status.cut_off = 1;
+                app.status = Some(status);
+                app.agents = (0..12).map(|i| agent(&format!("a{i}"), AgentState::Working)).collect();
+                cx.invalidate();
+            });
+            ask(&window, |_, _| ());
+            let nodes = olo_kit::lint::nodes(&window);
+            let at = |name: &str| nodes.iter().find(|n| n.name.as_deref() == Some(name));
+            for said in [linger, cut] {
+                let node = at(said).unwrap_or_else(|| panic!("{height} tall: not told whole to agents: {said}"));
+                let in_full = node.height > 2.0 * m::LABEL_ROW;
+                assert_eq!(in_full, height >= 680.0, "{height} tall: {said:?} {}, {} points", if in_full { "in full" } else { "on one line" }, node.height);
+            }
+            let (Some(up), Some(down)) = (at("Scroll Up"), at("Scroll Down")) else { panic!("{height} tall: the agents' list has no scroll bar for its 12 rows") };
+            let list = down.y + down.height - up.y;
+            assert!(list >= least_rows * 40.0, "{height} tall: the agents' list is {list} points, less than {least_rows} rows");
+            window.close();
+        }
     }
 
     /// What the status line says of the connection is so while it is: a refresh that

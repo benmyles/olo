@@ -474,6 +474,8 @@ enum Of {
 /// What the page's items need of the tree as it is now: names and states, never a record.
 struct Now {
     agents: HashMap<String, AgentNow>,
+    /// The agents whose run is cut off from the daemon now ([`crate::endpoints::Endpoint::cut_off`]).
+    cut_off: HashSet<String>,
     /// The page's files still on the host, whole; and the ids of all of them.
     files: HashMap<String, olo_armada_proto::files::Delivery>,
     file_ids: HashSet<String>,
@@ -671,7 +673,8 @@ impl ArmadaEngine {
                 files.insert(id.to_owned(), d);
             }
         }
-        let now = Now { agents, files, file_ids, pins, decisions };
+        let cut_off = agents.keys().filter(|h| self.endpoints.get(tree, h).is_some_and(|ep| ep.cut_off().is_some())).cloned().collect();
+        let now = Now { agents, cut_off, files, file_ids, pins, decisions };
         let said = |r: &Row| item_of(r, &events, &now);
         Ok(ActivityPage {
             items: page.into_iter().filter_map(said).collect(),
@@ -876,20 +879,25 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
             let state = if now.decisions.contains(&entry_id) { ActivityState::Open } else { ActivityState::Answered };
             Some(ActivityItem { line: format!("{who} asks you to decide: {}", text(ev, "text")), target: ActivityTarget::Decision { entry_id }, state, ..base(ev, ActivityKind::WantsYou) })
         }
-        EventKind::AgentExited | EventKind::StateChanged => {
+        EventKind::AgentExited | EventKind::StateChanged | EventKind::CutOff => {
             let handle = ev.handle.clone()?;
             let line = match ev.kind {
                 EventKind::StateChanged => {
                     let AgentState::QuotaExhausted { provider, .. } = serde_json::from_value(ev.payload.clone()).ok()? else { return None };
                     format!("{handle} ran out of quota ({provider})")
                 }
+                EventKind::CutOff => match ev.payload.get("why").and_then(|v| v.as_str()).filter(|why| !why.is_empty()) {
+                    Some(why) => format!("{handle} is cut off from the daemon: {why}"),
+                    None => format!("{handle} is cut off from the daemon"),
+                },
                 _ => match ev.payload.get("code").and_then(|v| v.as_i64()) {
                     Some(code) => format!("{handle} stopped: it exited with code {code}"),
                     None => format!("{handle} stopped: it was lost as the host’s Olo Agent Armada restarted"),
                 },
             };
-            // (Its agent runs again now: said so, as an answered approval is.)
-            let state = if runs_again(now.agents.get(&handle).map(|a| &a.state)) { ActivityState::RunningAgain } else { ActivityState::Open };
+            // (Its agent runs again now: said so, as an answered approval is. One cut off runs
+            // on: again only once started again, in a run not cut off.)
+            let state = if runs_again(now.agents.get(&handle).map(|a| &a.state)) && !now.cut_off.contains(&handle) { ActivityState::RunningAgain } else { ActivityState::Open };
             Some(ActivityItem { line, target: ActivityTarget::Agent { handle }, state, ..base(ev, ActivityKind::Agent) })
         }
         EventKind::JobFinished => {

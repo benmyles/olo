@@ -181,6 +181,53 @@ pub struct DaemonStatus {
     /// How many waits it holds now (`oa wait`); none from a daemon before them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_held: Option<u32>,
+    /// Agents whose sockets are in a login's runtime folder (made there by a build from
+    /// before 2026-12-08; no run since is put in one): where the account doesn't linger,
+    /// they go with its last login, and those agents with them.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub sockets_in_logins: usize,
+    /// Whether the account lingers (logind keeps its runtime folder and services with
+    /// nobody signed in); none where the host has no logind, or the daemon is from before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lingers: Option<bool>,
+    /// Agents cut off from the daemon: their sockets were removed and can't be made again
+    /// where they look for them ([`crate::AgentView::cut_off`]).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cut_off: usize,
+}
+
+/// The line that turns lingering on for the account that runs it, from a login or from a
+/// shell with none (`loginctl enable-linger` with no name takes the account from the
+/// caller's login session, and an agent's shell has none), naming nobody.
+pub const LINGER_LINE: &str = "loginctl enable-linger \"$(id -un)\"";
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+impl DaemonStatus {
+    /// What a person is to be told of the agents' sockets, in words, each a line: where they
+    /// will be lost when the account's last login ends (and the line to run), and agents cut
+    /// off. (Names no account: `$(id -un)` is the one asking.)
+    pub fn sockets_said(&self) -> Vec<String> {
+        let mut said = Vec::new();
+        if self.sockets_in_logins > 0 && self.lingers == Some(false) {
+            let line = LINGER_LINE;
+            said.push(if self.sockets_in_logins == 1 {
+                format!("1 agent's sockets are in a login's runtime folder, and this account doesn't linger: they will be lost when its last login ends, and that agent cut off. On the host, as this account: {line} (or start it again: a new run's sockets are in the daemon's own folder).")
+            } else {
+                format!("{} agents' sockets are in a login's runtime folder, and this account doesn't linger: they will be lost when its last login ends, and those agents cut off. On the host, as this account: {line} (or start them again: a new run's sockets are in the daemon's own folder).", self.sockets_in_logins)
+            });
+        }
+        if self.cut_off > 0 {
+            said.push(if self.cut_off == 1 {
+                "1 agent is cut off from the daemon: its sockets were removed and couldn't be made again. Start it again.".to_owned()
+            } else {
+                format!("{} agents are cut off from the daemon: their sockets were removed and couldn't be made again. Start them again.", self.cut_off)
+            });
+        }
+        said
+    }
 }
 
 /// The account's temporary folder: how much it holds, and what its cleaning does

@@ -6352,5 +6352,11 @@
   "title": "Armada: an agent's row says whom it waits for",
   "caption": "A lead waits for its agents with oa wait (ARMADA-HOST-5), held by the daemon: while the wait is held, its row in the Agents list says whom it waits for ('Waiting for p-1 and p-2', 'Waiting for b-r1 and 2 more'), after anything that needs a person, and oa list shows [WAITING FOR \u2026].",
   "image": "2026-12-08/185336-armada-an-agent-s-row-says-whom-it-waits-for.png"
+ },
+ {
+  "time": "2026-12-08T19:23:29",
+  "title": "Armada: agents whose sockets will be lost, and those cut off, said beforehand",
+  "caption": "The sidebar says where agents' sockets are in a login's runtime folder and the account doesn't linger, with the line to run (loginctl enable-linger \"$(id -un)\"), and how many agents are cut off from the daemon; a cut-off agent's row says so in red. In a short window each warning is one line, its whole in a tip, so the list keeps its rows.",
+  "image": "2026-12-08/192329-armada-agents-whose-sockets-will-be-lost-and-tho.png"
  }
 ]

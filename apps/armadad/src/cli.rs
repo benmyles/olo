@@ -1599,6 +1599,9 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
             {
                 println!("  upgrade hold active until {} ({})", until, st.upgrade_hold_reason.as_deref().unwrap_or("unspecified"));
             }
+            for said in st.sockets_said() {
+                println!("  {said}");
+            }
             if !st.path_limits_unkept.is_empty() {
                 println!(
                     "  folders to keep from or to (path_acl), no longer kept: Olo Agent Armada doesn't sandbox agents. Named by {}. Take them out of all of these with `oa path-limits remove`",

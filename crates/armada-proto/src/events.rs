@@ -521,6 +521,16 @@ pub enum EventKind {
     /// Auto mode's check refused an agent a call (Claude Code's `PermissionDenied`): the
     /// first of its turn; the rest join its record ([`crate::AutoModeRefused`]).
     AutoModeRefused,
+    /// An agent's sockets were removed (or something else put at their paths) and the daemon
+    /// made them again where they were: its `oa` answers it again. (`payload`: `replaced`,
+    /// `seen`: whether its processes were seen to see them, null where it couldn't check.)
+    SocketsRemade,
+    /// An agent is cut off from the daemon: its sockets were removed and can't be made again
+    /// where it looks for them. It must be started again. (`payload`: `why`.)
+    CutOff,
+    /// The people of a tree told once of every agent of theirs cut off at once (`payload`:
+    /// `agents`, their handles).
+    AgentsCutOff,
     /// A kind this build doesn't know, from a newer daemon: read as this, never raised
     /// (2026-12-07: without it, one new kind made an older app's whole watch fail).
     #[serde(other)]

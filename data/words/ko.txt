@@ -3535,6 +3535,9 @@ Customize…
 Cut
 잘라내기
 
+Cut off from the daemon: start it again
+데몬에서 끊김: 다시 시작하세요
+
 Cut {} to {}
 {0}에서 {1}까지 자르기
 
@@ -16975,11 +16978,17 @@ other: 계정 {n}개를 업데이트했습니다.
 {n} agent screens are running. Click to watch them.
 other: 에이전트 화면 {n}개가 실행 중입니다. 클릭해서 보세요.
 
+{n} agents are cut off from the daemon: their sockets were removed and couldn’t be made again. Start them again.
+other: 에이전트 {n}개가 데몬에서 끊겼습니다. 소켓이 삭제되었고 다시 만들 수 없었습니다. 다시 시작하세요.
+
 {n} agents carried on where they left off.
 other: 에이전트 {n}개가 멈춘 곳부터 이어서 작업했습니다.
 
 {n} agents need you: an approval, a question or a sign-in
 other: 에이전트 {n}개가 기다리고 있습니다: 승인, 질문 또는 로그인
+
+{n} agents’ sockets are in a login’s runtime folder, and this account doesn’t linger: they will be lost when its last login ends, and those agents cut off. On the host, as this account: {} (or start them again: a new run’s sockets are in the daemon’s own folder).
+other: 에이전트 {n}개의 소켓이 로그인의 런타임 폴더에 있고, 이 계정은 lingering이 꺼져 있습니다. 마지막 로그인이 끝나면 소켓이 사라지고 해당 에이전트는 끊깁니다. 호스트에서 이 계정으로 실행: {} (또는 다시 시작하세요. 새 실행의 소켓은 데몬 전용 폴더에 있습니다).
 
 {n} archived items aren’t
 other: 보관된 항목 {n}개는 제외

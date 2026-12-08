@@ -751,7 +751,6 @@ fn disk_short(dir: &Path, size: u64) -> Option<String> {
 mod tests {
     use std::io::{BufRead as _, BufReader, Read as _, Write as _};
     use std::os::unix::net::UnixStream;
-    use std::path::PathBuf;
     use std::sync::Arc;
 
     use olo_armada_proto::files::{self as f, Delivery, FileAnswer, FileAsk, FileHeader};
@@ -759,8 +758,8 @@ mod tests {
 
     use super::{AGENT_FILES, ArmadaEngine};
 
-    fn test_engine() -> (Arc<ArmadaEngine>, PathBuf) {
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-files-test-{}", new_id()));
+    fn test_engine() -> (Arc<ArmadaEngine>, crate::engine::tests::TestDir) {
+        let dir = crate::engine::tests::short_test_dir("ft");
         let run = dir.join("run");
         std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(&run).unwrap();
         let eng = ArmadaEngine::open_in(dir.join("state"), dir.join("armadad.sock"), dir.join("home"), "olo-agent-armada".into(), run).unwrap();

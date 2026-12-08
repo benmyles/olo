@@ -89,6 +89,28 @@ pub fn client_socket_path() -> Result<PathBuf, String> {
     Ok(default_socket_path())
 }
 
+/// Why `oa` couldn't reach the daemon at `sock_path` (`e`), in words. In an agent's process
+/// asking on its own socket (`OLO_ARMADA_SOCK`), what it means for the agent: its socket
+/// gone (its run's folder removed) or not answered, it can't reach the daemon till it is
+/// started again, and a person is to be told; never another socket to try (the daemon
+/// answers an agent only on its own, and the people's would refuse it).
+pub fn connect_failed(sock_path: &Path, e: &std::io::Error) -> String {
+    let set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
+    let own = std::env::var_os(ENV_SOCK).is_some_and(|s| Path::new(&s) == sock_path);
+    if own && (set(olo_armada_proto::ENV_AGENT) || set(olo_armada_proto::ENV_TREE)) {
+        let what = match e.kind() {
+            std::io::ErrorKind::NotFound => "is gone: its run's sockets were removed",
+            std::io::ErrorKind::ConnectionRefused => "doesn't answer: nothing listens on it now (the daemon stopped, or its sockets were replaced)",
+            _ => "can't be reached",
+        };
+        return format!(
+            "this agent's own socket to the daemon ({}) {what} ({e}). Until it is started again it can't reach the daemon: no `oa` (messages, slots, the board, files) and no SSH agent. Tell a person, in your answer, that it must be started again. Don't look for another socket: the daemon answers an agent on its own alone",
+            sock_path.display()
+        );
+    }
+    format!("cannot connect to `olo-armadad` at {}: {e}", sock_path.display())
+}
+
 /// Send one RPC request over the local Unix socket and read its reply.
 pub fn unix_rpc(sock_path: &Path, env: &RpcEnvelope) -> Result<RpcReply, String> {
     unix_rpc_at(sock_path, env, olo_armada_proto::WIRE_LEVEL)
@@ -103,7 +125,7 @@ pub fn unix_rpc_at(sock_path: &Path, env: &RpcEnvelope, level: u32) -> Result<Rp
 /// [`unix_rpc_at`], its reply waited for as long as `wait` (a slot asked for, which the
 /// daemon may take an hour to give).
 pub fn unix_rpc_within(sock_path: &Path, env: &RpcEnvelope, level: u32, wait: Duration) -> Result<RpcReply, String> {
-    let mut stream = UnixStream::connect(sock_path).map_err(|e| format!("cannot connect to `olo-armadad` at {}: {e}", sock_path.display()))?;
+    let mut stream = UnixStream::connect(sock_path).map_err(|e| connect_failed(sock_path, &e))?;
     let _ = stream.set_read_timeout(Some(wait));
     let line = env.line_at(level).map_err(|e| e.to_string())?;
     stream.write_all(format!("{line}\n").as_bytes()).map_err(|e| e.to_string())?;
@@ -182,10 +204,14 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
         let adopted = unsafe { engine.adopt_handoff(&taken.terminals) };
         tracing::info!(adopted, "adopted inherited PTYs after SIGURG hot-upgrade");
     }
+    let mut adopted = Vec::new();
     for h in &taken.endpoints {
         // SAFETY: the descriptors were this process's before its exec, named by the plan
         // only the build it executed is given.
-        if unsafe { engine.endpoints.adopt(&engine, h) }.is_none() {
+        let ep = unsafe { engine.endpoints.adopt(&engine, h) };
+        if let Some(ep) = ep {
+            adopted.push(ep);
+        } else {
             // (Its terminal ended with them: running on, it looked alive with sockets no one
             // answered, and its keys asked nobody.)
             if let Some(sess) = engine.ptys.get(&h.tree_id, &h.handle).filter(|s| olo_armada_pty::pty::same_run(s.run, h.spawn)) {
@@ -195,6 +221,10 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
             tracing::warn!(agent = %h.handle, "an agent's sockets couldn't be taken up: it was ended, to be started again");
         }
     }
+    // (Each looked at as it is now: a run whose sockets' folder went while no daemon
+    // watched (a login's runtime folder, with its last login) is made again where it can
+    // be, and else cut off, its people told once; the daemon runs on either way.)
+    engine.sockets_changed(&adopted);
     // (Run folders of agents that ended with a daemon that didn't hand them over.)
     let stale = engine.endpoints.remove_stale();
     if stale > 0 {
@@ -358,7 +388,7 @@ fn handle_unix_client(engine: Arc<ArmadaEngine>, stream: UnixStream) {
 
 /// Helper to subscribe to push events from a running local `olo-armadad`.
 pub fn unix_subscribe_push(sock_path: &Path) -> Result<impl Iterator<Item = ServerPush>, String> {
-    let mut stream = UnixStream::connect(sock_path).map_err(|e| e.to_string())?;
+    let mut stream = UnixStream::connect(sock_path).map_err(|e| connect_failed(sock_path, &e))?;
     stream.write_all(b"SUBSCRIBE_PUSH\n").map_err(|e| e.to_string())?;
     stream.flush().map_err(|e| e.to_string())?;
     let reader = BufReader::new(stream);

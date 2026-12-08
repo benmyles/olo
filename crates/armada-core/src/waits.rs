@@ -769,7 +769,7 @@ mod tests {
 
     use olo_armada_proto::{AgentManifest, Request};
 
-    use super::super::tests::{CLAUDE_IDLE, SHOWS, Gone, agent_caller, ask, bash_box, person, show, test_engine, until, with_fake_claude};
+    use super::super::tests::{CLAUDE_IDLE, SHOWS, agent_caller, ask, bash_box, person, show, test_engine, until, with_fake_claude};
     use super::*;
 
     /// Tree `site`: its lead, and `b-1` and `b-2` below it, none started: their states are
@@ -818,7 +818,6 @@ mod tests {
     #[test]
     fn a_turns_end_is_given_once_to_the_next_wait() {
         let (eng, dir) = test_engine();
-        let _gone = Gone(dir.clone());
         fleet(&eng, &dir);
         let lead = agent_caller(&eng, "site", "lead");
         assert!(waited(&eng, &lead, &[], 1).timed_out);
@@ -848,7 +847,6 @@ mod tests {
     #[test]
     fn one_end_goes_to_one_of_a_callers_waits() {
         let (eng, dir) = test_engine();
-        let _gone = Gone(dir.clone());
         fleet(&eng, &dir);
         let lead = agent_caller(&eng, "site", "lead");
         let (gave, given) = mpsc::channel();
@@ -881,7 +879,6 @@ mod tests {
     #[test]
     fn a_wait_finds_its_news_past_many_that_are_not() {
         let (eng, dir) = test_engine();
-        let _gone = Gone(dir.clone());
         fleet(&eng, &dir);
         let lead = agent_caller(&eng, "site", "lead");
         let exits = |secs| Request::Wait { tree_id: "site".into(), handles: vec!["b-1".into()], waits_for: vec![WaitFor::Exit], timeout_secs: secs, peek: false };
@@ -905,7 +902,6 @@ mod tests {
     #[test]
     fn two_people_each_get_an_end() {
         let (eng, dir) = test_engine();
-        let _gone = Gone(dir.clone());
         fleet(&eng, &dir);
         let (ann, bob) = (person("ann"), person("bob"));
         ended(&eng, "b-1", "For both.");
@@ -921,7 +917,6 @@ mod tests {
     #[test]
     fn a_wait_only_of_what_its_caller_may_read() {
         let (eng, dir) = test_engine();
-        let _gone = Gone(dir.clone());
         fleet(&eng, &dir);
         let b1 = agent_caller(&eng, "site", "b-1");
         let refused = |request: Request| {
@@ -948,7 +943,6 @@ mod tests {
     #[test]
     fn a_watch_gives_only_the_agents_and_kinds_asked() {
         let (eng, dir) = test_engine();
-        let _gone = Gone(dir.clone());
         fleet(&eng, &dir);
         ended(&eng, "b-1", "One.");
         ended(&eng, "b-2", "Two.");
@@ -972,7 +966,6 @@ mod tests {
     #[test]
     fn a_watch_is_answered_at_once_for_a_jobs_end_and_a_pins_change() {
         let (eng, dir) = test_engine();
-        let _gone = Gone(dir.clone());
         fleet(&eng, &dir);
         let op = CallerContext::operator();
         let watch = |since: u64| {
@@ -1008,7 +1001,6 @@ mod tests {
     #[test]
     fn a_peek_ends_no_wait_and_a_fifth_ends_the_first() {
         let (eng, dir) = test_engine();
-        let _gone = Gone(dir.clone());
         fleet(&eng, &dir);
         let lead = agent_caller(&eng, "site", "lead");
         let (tx, rx) = mpsc::channel();
@@ -1043,7 +1035,6 @@ mod tests {
     #[test]
     fn words_read_off_a_screen_are_said_to_be_its_screens() {
         let (eng, dir) = test_engine();
-        let _gone = Gone(dir.clone());
         let script = r#"idle() { printf '\033[2J\033[H● The screen'"'"'s last lines.\r\n\r\n────────────────────────────────────────\r\n❯ \r\n────────────────────────────────────────\r\n  ? for shortcuts\r\n'; }
 work() { printf '\033[2J\033[H✶ Thinking… (2s · esc to interrupt)\r\n'; }
 for step in go idle; do
@@ -1072,7 +1063,6 @@ exec cat"#;
     #[test]
     fn a_message_kept_is_counted_behind_two_hundred_given() {
         let (eng, dir) = test_engine();
-        let _gone = Gone(dir.clone());
         fleet(&eng, &dir);
         let from = |agent: &str| MessageEnvelope::Peer { sender_agent: agent.into(), sender_tree: "site".into(), sender_session_id: String::new(), msg_id: String::new(), reply_to: None };
         eng.db.add_inbox_entry("site", "b-1", "Kept for you.", &from("lead"), false, Default::default(), None).unwrap();
@@ -1090,7 +1080,6 @@ exec cat"#;
     #[test]
     fn a_wait_ends_with_its_asker_where_no_pidfd_was_given() {
         let (eng, dir) = test_engine();
-        let _gone = Gone(dir.clone());
         fleet(&eng, &dir);
         let mut asker = std::process::Command::new("sleep").arg("120").spawn().unwrap();
         let mut lead = agent_caller(&eng, "site", "lead");
@@ -1110,7 +1099,6 @@ exec cat"#;
     #[test]
     fn approve_types_nothing_where_its_box_is_gone() {
         let (eng, dir) = test_engine();
-        let _gone = Gone(dir.clone());
         let work = with_fake_claude(&eng, &dir, SHOWS, Default::default(), Vec::new());
         let op = CallerContext::operator();
         assert!(ask(&eng, &op, Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() }).ok);

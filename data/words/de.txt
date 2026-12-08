@@ -3557,6 +3557,9 @@ Anpassen …
 Cut
 Ausschneiden
 
+Cut off from the daemon: start it again
+Vom Daemon abgeschnitten: neu starten
+
 Cut {} to {}
 Geschnitten von {} bis {}
 
@@ -17049,6 +17052,10 @@ other: {n} Konten aktualisiert.
 one: Ein Agenten-Bildschirm läuft. Klicken, um ihn anzusehen.
 other: {n} Agenten-Bildschirme laufen. Klicken, um sie anzusehen.
 
+{n} agents are cut off from the daemon: their sockets were removed and couldn’t be made again. Start them again.
+one: {n} Agent ist vom Daemon abgeschnitten: Seine Sockets wurden entfernt und konnten nicht neu angelegt werden. Starten Sie ihn neu.
+other: {n} Agenten sind vom Daemon abgeschnitten: Ihre Sockets wurden entfernt und konnten nicht neu angelegt werden. Starten Sie sie neu.
+
 {n} agents carried on where they left off.
 one: {n} Agent hat dort weitergemacht, wo er aufgehört hatte.
 other: {n} Agenten haben dort weitergemacht, wo sie aufgehört hatten.
@@ -17056,6 +17063,10 @@ other: {n} Agenten haben dort weitergemacht, wo sie aufgehört hatten.
 {n} agents need you: an approval, a question or a sign-in
 one: {n} Agent braucht Sie: eine Freigabe, eine Frage oder eine Anmeldung
 other: {n} Agenten brauchen Sie: eine Freigabe, eine Frage oder eine Anmeldung
+
+{n} agents’ sockets are in a login’s runtime folder, and this account doesn’t linger: they will be lost when its last login ends, and those agents cut off. On the host, as this account: {} (or start them again: a new run’s sockets are in the daemon’s own folder).
+one: Die Sockets von {n} Agenten liegen im Laufzeitordner einer Anmeldung, und für dieses Konto ist Lingering aus: Sie gehen verloren, wenn seine letzte Anmeldung endet, und der Agent ist dann abgeschnitten. Auf dem Host, als dieses Konto: {} (oder starten Sie ihn neu: Die Sockets eines neuen Laufs liegen im eigenen Ordner des Daemons).
+other: Die Sockets von {n} Agenten liegen im Laufzeitordner einer Anmeldung, und für dieses Konto ist Lingering aus: Sie gehen verloren, wenn seine letzte Anmeldung endet, und die Agenten sind dann abgeschnitten. Auf dem Host, als dieses Konto: {} (oder starten Sie sie neu: Die Sockets eines neuen Laufs liegen im eigenen Ordner des Daemons).
 
 {n} archived items aren’t
 one: {n} archivierter Eintrag wird nicht kopiert

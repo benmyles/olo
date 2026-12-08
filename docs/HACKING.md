@@ -38737,8 +38737,12 @@ waiting for its person (one item while it waits, from its state now).
   count of the run so far, `act_from`, where the run began, and
   `act_by` / `act_by_from`, who made its changes alone and from which
   on), what is asked of a person (its approval's, question's or entry's
-  id), an agent stopped on a failure, lost as the daemon restarted, or
-  out of quota (its handle), a failed job, a turn's end.
+  id), an agent stopped on a failure, lost as the daemon restarted, out
+  of quota, or cut off from the daemon (its handle; "running again" only
+  once started again in a run not cut off, since a cut-off agent runs
+  on), a failed job, a turn's end. Its sockets made again
+  (`sockets_remade`) is nothing to it, and nor is a tree's notice of
+  agents cut off at once (`agents_cut_off`: each is its own item).
 - **An older database's history is read once, after the daemon answers**
   (`Db::fill_activity_step`, from `start_activity_read`, which
   `run_daemon` calls once it listens): its columns and their two indexes
@@ -39556,11 +39560,35 @@ in it is a fixture, a demo or a painted stand-in):
   replaced the agent forwarded to `~/.local/state/olo-armada-keys`,
   which every terminal used whoever typed in it; the daemon removes that
   link and its Include once: `handoff::remove_old_keys_link`.)
+  Set Up turns lingering on for the agents' account (its account's
+  step) and, in the login mode, for the login's (`enable-linger`), and
+  checks it (`linger_on_script`): where the host has a logind (booted by
+  systemd, `loginctl` there, its unit neither masked nor missing:
+  `has_logind_script`), one that doesn't answer yet is waited for, up
+  to `LOGIND_WAIT_SECS` (90 s), never taken for none (2026-12-08: in a
+  machine just booted, under load, the step asked once, unanswered went
+  on without a word, and Set Up called the host done); then the linger
+  file is looked at, and the step fails in words with the line to run
+  (`sudo loginctl enable-linger NAME`) where it isn't there. A host with
+  no logind is said so once, and that is no failure. The look reads
+  lingering from the same files, not from logind. The receipt says
+  where Set Up turned the agents' account's lingering on
+  (`enabled_dedicated_linger`): a removal that keeps the account turns
+  it off again, unless Olo Rex's or the Token Pool's own services
+  (`rex.service`, `olo-pool.service`) run as that account, asked as the
+  step runs (they would end with its last login; the login's lingering
+  is kept where its probe finds Rex); a receipt from before has no such
+  word, and that account's lingering is left alone.
   Its unit tests never change the computer they run on: a script under
   test runs with a PATH of its test's fakes alone (`Fakes` in
-  `host_setup::tests`), so a command nobody faked fails loudly instead
-  of acting here, and it names a made-up account, never a real one
-  (2026-12-08: with the fakes put before the computer's PATH, the
+  `host_setup::tests`), so a command nobody faked isn't found and can't
+  act here (not always loudly: where the script hides a command's errors,
+  `… 2>/dev/null || true`, the test's own check of what its fakes were
+  asked, in order, is what shows it), any place it looks at is one of
+  the test's own (the daemon's program, the linger folder, systemd's
+  booted mark: the script takes each), and it names a made-up account,
+  never a real one (2026-12-08: with the fakes put before the
+  computer's PATH, the
   remove-the-account script's real `loginctl disable-linger` turned off
   the lingering of the account the tests ran as, the fleet's own, at
   every run of the app's tests).
@@ -39751,20 +39779,97 @@ in it is a fixture, a demo or a painted stand-in):
   gave each agent (kept, unused, removed with its agent; its private
   keys named by file; its `known_hosts` no longer read, so ssh and `git
   push` may stop at a host key the account's own never learned). The
-  agents' root (`screens::agents_root`) is the one the last build handed
-  over (`OLO_ARMADA_AGENTS_ROOT` at the re-exec, private, taken out of
-  the environment as the daemon starts), else under a runtime folder the
-  daemon was given that isn't the account's login folder, else
-  `/run/user/UID/olo-armada` only where the account lingers and that
-  folder is its own and private, else `STATE/run`: logind removes a
-  login folder as the account's last session ends, and an account that
-  didn't linger lost every agent's sockets with the end of a person's
-  connection, its own SSH session. A linger turned on since doesn't move
-  the sockets a build hands over. The account's own screens keep
-  `screens::runtime_dir`. Run folders no agent of the daemon's has (a
-  daemon that ended without handing them over) are removed at its start
-  (`Endpoints::remove_stale`), which first makes sure no other daemon of
-  the account's listens. An update in place hands the sockets to the
+  agents' root (`screens::agents_root`) is never a login's runtime
+  folder (`/run/user/UID` or anything in it), lingering or not
+  (2026-12-08: anything the account runs can turn its own lingering off
+  with no password, as a unit test of Set Up's did at every run, and
+  logind then removes the folder with the account's last login, every
+  agent's sockets in it): the one the last build handed over
+  (`OLO_ARMADA_AGENTS_ROOT` at the re-exec, taken out of the environment
+  as the daemon starts) where it is no login's and is private, else
+  `olo-armada` under a runtime folder the daemon was given that is no
+  login's (a service's `RuntimeDirectory`), else `STATE/run`. Each
+  socket is held to its bound where it is made, against a socket path's
+  107 bytes. An agent starts where its own fit
+  (`endpoints::longest_socket_path`: `e/RUN/d.sock` and `k.sock`, the
+  root and 26 bytes, so a root of up to 81 bytes), else not at all, in
+  words that say what to set. A screen opened for it is refused where
+  its own don't fit (`screens::sockets_fit`: its session's
+  `r/RUN/olo-session-wayland-256.sock`, the root and 48 bytes, so a root
+  of up to 59; its own bus's `r/RUN/olo-screens/NAME.bus`, longer with
+  a name of more than 12 bytes), in words that say why and what to set,
+  the agent running on. A person's own screen, opened for no agent's
+  run, isn't held to it: where its sockets don't fit, what it meets is
+  the tool's own error as it binds. (Set Up's account's `STATE/run`,
+  `/home/olo-agent-armada/.local/state/olo-armada/run`, is 50 bytes: a
+  home of up to about 53 bytes starts agents with no runtime folder of
+  the daemon's own, and one of up to about 31 opens their screens too.
+  Held to a screen's bound, a home of more than 31 started no agent at
+  all; before 2026-12-08, a screen's session socket couldn't be bound,
+  unsaid. Tests make their folders short for screens:
+  `engine::tests::short_test_dir`, `/var/tmp/olo-et-` and 12 hex digits,
+  where the engine's tests' `/var/tmp/olo-engine-test-UUID` made roots
+  of 74 bytes. Each is removed as its `TestDir` is dropped, a failing
+  test's too: 1,435 of the old ones were left standing.) A root holds
+  an `owner` file, the canonical state folder of the daemon that claimed
+  it (made `O_EXCL|O_NOFOLLOW`, 0600): another daemon of the account's
+  (a scratch one, on a state folder of its own) takes no root another
+  claimed, and run folders no agent of the daemon's has (a daemon that
+  ended without handing them over) are removed at its start only in
+  roots it claimed (`Endpoints::remove_stale`, once no other daemon
+  answers on its own socket; before, a scratch daemon handed the
+  account's runtime folder removed the account's daemon's agents'
+  sockets as it started). Runs handed over in another root (a login's
+  folder, where a build before 2026-12-08 put them) are taken up where
+  they are, their roots kept (`Endpoints::kept`, from the plan's own
+  runs: no new variable, and a build from before refuses them and ends
+  them, as any run it can't take up) and let go with their last run. The
+  account's own screens keep `screens::runtime_dir`. `oa status` and the
+  app's sidebar (under the host's pop-up) say beforehand where runs'
+  sockets are in a login's folder and the account doesn't linger, and
+  how many runs are cut off (`DaemonStatus::sockets_in_logins`,
+  `lingers`, `cut_off`, read as asked: lingering turned off under a
+  running daemon is said at the next asking, and the app asks again
+  when an agent's cut-off changes; `oa`'s lines are `sockets_said`, the
+  app's its own, in the catalogs; in the sidebar, in full where the
+  agents' list keeps three rows beside them, else each a line cut where
+  a word ends, its whole in a tip and to agents), with the line to run
+  as the account (`LINGER_LINE`,
+  `loginctl enable-linger "$(id -un)"`): by name, since with none
+  loginctl takes the account of the caller's login session, and a shell
+  in none (an agent's) is answered "No such device or address".
+  **A run whose sockets are removed** is seen as it happens: one inotify
+  (`endpoints::watch_runs`) watches each run's `e/RUN` (a socket made,
+  removed or moved; the folder removed or moved; its file system
+  unmounted; no link followed), and after 300 ms, for the rest of a
+  removal to come, each run touched is looked at (`Endpoints::mend`).
+  A socket at a run's path that is not the one the daemon bound (its
+  device and inode, taken at the bind through an `O_PATH|O_NOFOLLOW`
+  handle, through which its mode is set too) is taken away and made
+  again, never followed or served: a link put there to another run's
+  folder, another process's socket. The folders are made again 0700
+  where their parent is the account's own and private, both sockets
+  bound again at the same paths and served by the same check of who
+  asks, the old listeners shut. Where the run's own processes can be
+  looked at (`/proc/PID/root`), the new sockets must be what they see,
+  else the run is cut off (a sandbox of a build before ARMADA-HOST-15
+  binds the folder that was removed); where they can't, it is made
+  again, saying it couldn't check. A run's sockets are made again at
+  most `REMADE_MOST` (3) times within `REMADE_WITHIN` (60 s), then it is
+  cut off, saying so. A run cut off (its root's parent gone: a login's
+  folder with its last login) says so in its row (`AgentView::cut_off`,
+  which needs someone) and an event of its agent's (`cut_off`;
+  `sockets_remade` where they were made again), and the tree's people
+  are told once of every agent of theirs one removal cut off
+  (`agents_cut_off`), not once an agent. A daemon updated in place looks
+  at each run it takes up the same way as it starts, so one whose folder
+  went while no daemon watched is cut off then, and the daemon runs on.
+  An agent's `oa` whose own socket is gone says what that means: the
+  agent must be started again, a person told, no other socket tried
+  (`server::connect_failed`). A connection already made (a `git push`
+  in flight on `k.sock`) goes on: it outlives its socket's file and
+  listener.
+  An update in place hands the sockets to the
   next build with a plan only it can take (`handoff-v2.json` and a token
   in its environment: `apps/armadad/src/handoff.rs`); a daemon updated
   from a build before v2026.12.07 ends what that build started, once
@@ -41176,6 +41281,12 @@ slots, a vault, two pins): `armada-lint
 seed` starts and seeds it and says its process id, `armada-lint end PID`
 ends it and its agents, and `armada-lint [ARGS]` does both around the
 app for pictures of your own (`tsession run NAME tools/dev/armada-lint`).
+With `ARMADA_LINT_CUT_OFF` set the seed cuts b-docs off from the daemon
+(its sockets' folder removed four times, in its own daemon's root
+alone): the lint's "Armada's Agent Cut Off" holds its row, the
+sidebar's line and its Activity item. (The sidebar's other warning,
+sockets in a login's folder, no daemon here can make: picture it
+through a proxy that says it.)
 The lint steps through tabs, not through the Status Board's three views:
 picture Board and Fleet yourself, in every layout.
 

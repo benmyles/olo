@@ -26,8 +26,8 @@ pub enum ActivityKind {
     Pin,
     /// An agent asks something of the person: an approval, a question, a decision.
     WantsYou,
-    /// An agent stopped on a failure or ran out of quota, or a top-level agent waits for
-    /// the person.
+    /// An agent stopped on a failure, ran out of quota or was cut off from the daemon, or
+    /// a top-level agent waits for the person.
     Agent,
     /// A job that failed.
     Job,
@@ -177,7 +177,8 @@ pub mod act {
     pub const PIN_CHANGED: &str = "pin_changed";
     /// An approval, a question (their ids) or a decision (its entry's) asked of a person.
     pub const WANTS: &str = "wants";
-    /// An agent stopped on a failure, lost as the daemon restarted, or out of quota: its handle.
+    /// An agent stopped on a failure, lost as the daemon restarted, out of quota, or cut off
+    /// from the daemon (its sockets gone for good): its handle.
     pub const AGENT: &str = "agent";
     /// A job that failed: its id.
     pub const JOB: &str = "job";
@@ -217,6 +218,11 @@ pub fn activity_of(kind: crate::EventKind, handle: Option<&str>, payload: &serde
         K::StateChanged => (text("kind").as_deref() == Some("quota_exhausted")).then(|| handle.map(|h| (act::AGENT, h.to_owned()))).flatten(),
         K::JobFinished => (text("status").as_deref() == Some("failed")).then(|| text("job_id").map(|id| (act::JOB, id))).flatten(),
         K::AgentIdle => Some((act::IDLE, handle?.to_owned())),
+        // (Its sockets gone for good: it runs on, and nothing of the daemon's reaches it till
+        // a person starts it again. Its sockets made again, it is mended, and goes on: nothing.
+        // A tree's notice of those cut off at once is theirs: each is its own item already.)
+        K::CutOff => Some((act::AGENT, handle?.to_owned())),
+        K::SocketsRemade | K::AgentsCutOff => None,
         _ => None,
     }
 }

@@ -183,6 +183,11 @@ impl ArmadaEngine {
         if agent_id.is_empty() || agent_id.contains(['/', '.']) {
             return Err(format!("`{agent_id}` isn't an agent's id"));
         }
+        // (Never under a state folder that is gone: made again in pieces, they outlived it,
+        // as an engine test's did when an agent started as its test ended.)
+        if !self.state_dir.is_dir() {
+            return Err(format!("{} is gone", self.state_dir.display()));
+        }
         let dir = self.state_dir.join("agents").join(agent_id).join(what);
         make_private_dir(&dir)?;
         Ok(dir)

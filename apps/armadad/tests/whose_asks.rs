@@ -27,18 +27,33 @@ impl Drop for Daemon {
     }
 }
 
+/// A test's folder beside its daemons', removed as it is dropped, a failing test's too. Made
+/// before the daemons that use it, so it is dropped after them.
+struct Gone(PathBuf);
+impl Drop for Gone {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 impl Daemon {
     /// A daemon whose state is where the account's would be in `HOME` (so that an `oa` that
     /// lost its socket finds the people's there), with `bin/oa` on its agents' PATH; its state
     /// folder made open to all before it starts where `open_state`.
     fn start(name: &str, open_state: bool) -> Daemon {
+        Self::start_in(name, open_state, None, None)
+    }
+
+    /// [`Self::start`], its state folder `state` and its runtime folder `runtime` where given
+    /// (each made, private, if it isn't there).
+    fn start_in(name: &str, open_state: bool, state: Option<PathBuf>, runtime: Option<PathBuf>) -> Daemon {
         use std::os::unix::fs::PermissionsExt as _;
         use std::os::unix::fs::DirBuilderExt as _;
         let dir = PathBuf::from(format!("/var/tmp/olo-armadad-whose-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let home = dir.join("home");
-        let state = home.join(".local/state/olo-armada");
-        let runtime = dir.join("rt");
+        let state = state.unwrap_or_else(|| home.join(".local/state/olo-armada"));
+        let runtime = runtime.unwrap_or_else(|| dir.join("rt"));
         for d in [&state, &runtime, &dir.join("bin")] {
             std::fs::DirBuilder::new().recursive(true).mode(0o700).create(d).unwrap();
         }
@@ -295,6 +310,27 @@ fn an_agents_oa_that_lost_its_socket_asks_none() {
     };
     let lost = oa(None).wait_with_output().unwrap();
     let asked_people = theirs.accept().is_ok();
+    // (Its own socket named, and gone: its run's folder removed; or there and answering
+    // nobody. It says what that means for the agent, and asks no other.)
+    let own = dir.join("e-run");
+    std::fs::DirBuilder::new().mode(0o700).create(&own).unwrap();
+    drop(std::os::unix::net::UnixListener::bind(own.join("d.sock")).unwrap());
+    let mut words = Vec::new();
+    for sock in [dir.join("gone/d.sock"), own.join("d.sock")] {
+        let out = Command::new(dir.join("bin/oa"))
+            .arg("list")
+            .env_clear()
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin")
+            .env("OLO_ARMADA_AGENT", "a")
+            .env("OLO_ARMADA_TREE", "t")
+            .env("OLO_ARMADA_SOCK", &sock)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        words.push((out.status.success(), String::from_utf8_lossy(&out.stderr).into_owned()));
+    }
+    let asked_people_after = theirs.accept().is_ok();
     // (Named: it asks, and waits for an answer, which never comes: ended once asked.)
     let mut named_oa = oa(Some(&named));
     let by = Instant::now() + Duration::from_secs(10);
@@ -315,4 +351,195 @@ fn an_agents_oa_that_lost_its_socket_asks_none() {
     assert!(said.contains("agent `t/a`") && said.contains("OLO_ARMADA_SOCK"), "it didn't say why: {said}");
     assert!(!asked_people, "an agent's oa that lost its socket asked the people's");
     assert!(asked_named, "an oa given a state folder didn't ask its socket");
+    for ((ok, said), what) in words.iter().zip(["is gone: its run's sockets were removed", "doesn't answer"]) {
+        assert!(!ok && said.contains("this agent's own socket to the daemon") && said.contains(what) && said.contains("Tell a person") && said.contains("must be started again"), "{said}");
+    }
+    assert!(!asked_people_after, "an agent's oa whose own socket is gone asked the people's");
+}
+
+/// What a run wrote to `name` in `dir` (a line), once it has.
+fn written(dir: &Path, name: &str) -> String {
+    let by = Instant::now() + Duration::from_secs(30);
+    loop {
+        if let Ok(text) = std::fs::read_to_string(dir.join(name))
+            && text.ends_with('\n')
+        {
+            return text.trim().to_owned();
+        }
+        assert!(Instant::now() < by, "{name} was never written");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Waits till `done`, saying `what` where it doesn't come within 10 s.
+fn within(what: &str, done: impl Fn() -> bool) {
+    let by = Instant::now() + Duration::from_secs(10);
+    while !done() {
+        assert!(Instant::now() < by, "{what}: not within 10 s");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// A run's sockets, removed, are made again where they were and answer that run's processes
+/// alone, as they did: another run's is refused on them, and the run is refused on the
+/// other's. Something put at their paths in their place is taken away, never served or
+/// written through: a link to another run's folder (that run's sockets left as they were),
+/// another process's socket (asked nothing). Each told as an event of the agent's.
+#[test]
+fn a_runs_sockets_made_again_answer_it_alone_and_nothing_put_in_their_place() {
+    use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _};
+    let daemon = Daemon::start("remade", false);
+    let d = daemon.dir.clone();
+    let round = |me: &str, other: &str, r: u32| {
+        format!(
+            "while [ ! -e {d}/go-{r} ]; do sleep 0.1; done; {}; OLO_ARMADA_SOCK=$(cat {d}/{other}.sock) {}",
+            oa_into(&d, &format!("{me}-own-{r}"), "whoami"),
+            oa_into(&d, &format!("{me}-on-{other}-{r}"), "whoami"),
+            d = d.display()
+        )
+    };
+    for (me, other) in [("a", "b"), ("b", "a")] {
+        daemon.run(me, &format!("echo \"$OLO_ARMADA_SOCK\" > {d}/{me}.sock; {}; {}; {}; sleep 600", round(me, other, 1), round(me, other, 2), round(me, other, 3), d = d.display()), false);
+    }
+    let a_sock = PathBuf::from(written(&d, "a.sock"));
+    let b_sock = PathBuf::from(written(&d, "b.sock"));
+    let (a_dir, b_dir) = (a_sock.parent().unwrap().to_path_buf(), b_sock.parent().unwrap().to_path_buf());
+    let ino = |p: &Path| std::fs::symlink_metadata(p).ok().filter(|m| m.file_type().is_socket()).map(|m| m.ino());
+    let b_was = (ino(&b_sock), ino(&b_dir.join("k.sock")));
+    let remade = |was: Option<u64>| {
+        within("a's sockets made again", || std::fs::symlink_metadata(&a_dir).is_ok_and(|m| m.is_dir()) && ino(&a_sock).is_some_and(|i| Some(i) != was) && ino(&a_dir.join("k.sock")).is_some());
+    };
+    let check = |r: u32| {
+        std::fs::write(d.join(format!("go-{r}")), "").unwrap();
+        for (me, other) in [("a", "b"), ("b", "a")] {
+            let said = daemon.said(&format!("{me}-own-{r}"));
+            assert!(said.contains("exit=0"), "round {r}: {me} was refused on its own socket:\n{said}");
+            let said = daemon.said(&format!("{me}-on-{other}-{r}"));
+            assert!(said.contains(&format!("`t/{other}`’s own socket")) && !said.contains("exit=0"), "round {r}: {me} was answered on {other}'s socket:\n{said}");
+        }
+    };
+
+    // Removed, folder and all.
+    let was = ino(&a_sock);
+    std::fs::remove_dir_all(&a_dir).unwrap();
+    remade(was);
+    check(1);
+
+    // A link to b's folder put where a's was: taken away, and b's sockets as they were.
+    let was = ino(&a_sock);
+    std::fs::remove_dir_all(&a_dir).unwrap();
+    std::os::unix::fs::symlink(&b_dir, &a_dir).unwrap();
+    remade(was);
+    assert_eq!((ino(&b_sock), ino(&b_dir.join("k.sock"))), b_was, "b's sockets were written over through the link");
+    let mut in_b: Vec<_> = std::fs::read_dir(&b_dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+    in_b.sort();
+    assert_eq!(in_b, ["d.sock", "k.sock"], "something was made in b's folder through the link");
+    check(2);
+
+    // Another process's socket at a's path: taken away, and asked nothing.
+    std::fs::remove_file(&a_sock).unwrap();
+    let theirs = std::os::unix::net::UnixListener::bind(&a_sock).unwrap();
+    theirs.set_nonblocking(true).unwrap();
+    let was = ino(&a_sock);
+    remade(was);
+    check(3);
+    assert!(theirs.accept().is_err(), "a run's oa was given to another process's socket");
+
+    // (Told as events of a's: made again three times, the last two replacing what was there.)
+    let out = Command::new(d.join("bin/oa")).args(["watch", "t", "--since", "0", "--timeout", "1", "--limit", "1000", "--json"]).env_clear().env("HOME", &daemon.home).env("PATH", "/usr/bin:/bin").output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout).replace([' ', '\n'], "");
+    assert_eq!(said.matches("\"sockets_remade\"").count(), 3, "{said}");
+    assert_eq!(said.matches("\"replaced\":true").count(), 2, "{said}");
+    assert!(!said.contains("\"cut_off\""), "{said}");
+}
+
+/// A second daemon of the account's given the same runtime folder (a scratch daemon on a
+/// state folder of its own) takes its own folder for its agents' sockets, and removes none of
+/// the first's runs as it starts: the first's agent is answered on its own socket after.
+#[test]
+fn a_second_daemon_on_the_same_runtime_folder_leaves_the_firsts_runs_alone() {
+    let first = Daemon::start("first", false);
+    let d = first.dir.clone();
+    first.run("a", &format!("echo \"$OLO_ARMADA_SOCK\" > {d}/a.sock; while [ ! -e {d}/go ]; do sleep 0.1; done; {}; sleep 600", oa_into(&d, "a-own", "whoami"), d = d.display()), false);
+    let a_sock = PathBuf::from(written(&d, "a.sock"));
+    // (Its own state folder short enough for a run's sockets: where the runtime folder's
+    // `olo-armada` is the first's, its runs go there.)
+    let state = PathBuf::from(format!("/var/tmp/olo-aw-{}-2", std::process::id()));
+    let _gone = Gone(state.clone());
+    let second = Daemon::start_in("second", false, Some(state.clone()), Some(d.join("rt")));
+    second.run("x", &format!("echo \"$OLO_ARMADA_SOCK\" > {d}/x.sock; sleep 600", d = second.dir.display()), false);
+    let x_sock = written(&second.dir, "x.sock");
+    assert!(x_sock.starts_with(&format!("{}/", second.sock.parent().unwrap().join("run").display())), "the second daemon's run isn't in its own folder: {x_sock}");
+    assert!(a_sock.exists(), "the second daemon removed the first's agent's sockets as it started");
+    std::fs::write(d.join("go"), "").unwrap();
+    let said = first.said("a-own");
+    assert!(said.contains("exit=0"), "the first's agent lost its daemon:\n{said}");
+}
+
+/// The runtime folder in `base` whose `olo-armada` is `len` bytes long.
+fn runtime_of(base: &Path, len: usize) -> PathBuf {
+    base.join("x".repeat(len - "/olo-armada".len() - base.as_os_str().len() - 1))
+}
+
+/// An agent starts where its own sockets fit (`e/RUN/d.sock` and `k.sock`, 26 bytes past
+/// the agents' sockets' folder), or not at all, in words that say what to set, the daemon
+/// answering on. A folder of 81 bytes is the longest: its agent's `d.sock` is 107 bytes
+/// long, and its own `oa` is answered there; in one of 82 (its own state's `run` too long as
+/// well) no agent is started. (A screen's sockets, longer, are held to their bound where one
+/// is opened: [`a_screen_whose_sockets_dont_fit_isnt_opened_and_its_agent_runs_on`]. Held
+/// to a screen's, a home of more than about 31 bytes started no agent at all.)
+#[test]
+fn a_folder_too_long_for_an_agents_sockets_starts_no_agent_in_words() {
+    let base = PathBuf::from(format!("/var/tmp/olo-aw-{}-edge", std::process::id()));
+    let _gone = Gone(base.clone());
+    let fits = Daemon::start_in("edge81", false, None, Some(runtime_of(&base, 81)));
+    let d = fits.dir.clone();
+    fits.run("a", &format!("echo \"$OLO_ARMADA_SOCK\" > {d}/a.sock; {}; sleep 600", oa_into(&d, "a-own", "whoami"), d = d.display()), false);
+    let sock = written(&d, "a.sock");
+    assert_eq!(sock.len(), 107, "{sock}");
+    let said = fits.said("a-own");
+    assert!(said.contains("exit=0"), "its own `oa` wasn't answered on a socket of 107 bytes:\n{said}");
+
+    let state = base.join(format!("state-{}", "y".repeat(82usize.saturating_sub(base.as_os_str().len() + 11))));
+    let long = Daemon::start_in("edge82", false, Some(state), Some(runtime_of(&base, 82)));
+    let mut m = AgentManifest::minimal("t", "a", CliKind::Command, long.dir.to_str().unwrap());
+    m.flags = vec!["/bin/sh".into(), "-c".into(), "sleep 600".into()];
+    let made = long.ask(Request::AgentUpsert { manifest: m, start_now: true }).expect("the daemon answers");
+    let said = format!("{:?}", made.error);
+    assert!(!made.ok && said.contains("no agent can be started: its sockets would be in") && said.contains("OLO_ARMADA_STATE_DIR") && said.contains("XDG_RUNTIME_DIR"), "{said}");
+    assert!(long.ask(Request::DaemonStatus).is_some_and(|r| r.ok), "the daemon stopped answering");
+}
+
+/// A screen is opened for an agent only where its sockets fit: its session's
+/// (`r/RUN/olo-session-wayland-256.sock`, 48 bytes past the agents' sockets' folder) and
+/// its own bus's (`r/RUN/olo-screens/NAME.bus`, shorter for a short name). Where the folder
+/// is 60 bytes long, an agent starts there and its screen is refused, in words that say
+/// why and what to set, the agent running on; where it is 59, the screen isn't refused for
+/// its sockets (whatever else this test's host lacks to show one).
+#[test]
+fn a_screen_whose_sockets_dont_fit_isnt_opened_and_its_agent_runs_on() {
+    let base = PathBuf::from(format!("/var/tmp/olo-aw-{}-screen", std::process::id()));
+    let _gone = Gone(base.clone());
+    for (len, fits) in [(59, true), (60, false)] {
+        let daemon = Daemon::start_in(&format!("screen{len}"), false, None, Some(runtime_of(&base, len)));
+        let mut m = AgentManifest::minimal("t", "a", CliKind::Command, daemon.dir.to_str().unwrap());
+        m.flags = vec!["/bin/sh".into(), "-c".into(), "sleep 600".into()];
+        m.policy.max_screens = 1;
+        let made = daemon.ask(Request::AgentUpsert { manifest: m, start_now: true }).expect("the daemon answers");
+        assert!(made.ok, "{len}: {:?}", made.error);
+        let asked = daemon
+            .ask(Request::ScreenCreate { name: "s".into(), width: 800, height: 600, assign_agent: Some("t/a".into()), initial_command: None })
+            .expect("the daemon answers");
+        let said = format!("{:?}", asked.error);
+        let refused = said.contains("the screen `s` can't be opened: the longest of its sockets would be");
+        assert_eq!(refused, !fits, "a folder of {len} bytes: {said}");
+        if !fits {
+            assert!(said.contains("Its agent runs on") && said.contains("OLO_ARMADA_STATE_DIR") && said.contains("XDG_RUNTIME_DIR"), "{said}");
+        }
+        let got = daemon.ask(Request::AgentList { tree_id: Some("t".into()), tag: None }).and_then(|r| r.data);
+        assert!(
+            matches!(&got, Some(olo_armada_proto::ResponseData::Agents(agents)) if agents.iter().any(|a| a.handle == "a" && a.state.is_live())),
+            "a folder of {len} bytes: its agent isn't running on: {got:?}"
+        );
+    }
 }

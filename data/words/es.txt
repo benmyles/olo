@@ -3557,6 +3557,9 @@ Personalizar…
 Cut
 Cortar
 
+Cut off from the daemon: start it again
+Aislado del daemon: vuelve a iniciarlo
+
 Cut {} to {}
 Cortado de {} a {}
 
@@ -17049,6 +17052,10 @@ other: {n} cuentas actualizadas.
 one: Hay una pantalla de agente en marcha. Haz clic para verla.
 other: Hay {n} pantallas de agentes en marcha. Haz clic para verlas.
 
+{n} agents are cut off from the daemon: their sockets were removed and couldn’t be made again. Start them again.
+one: {n} agente está aislado del daemon: sus sockets se eliminaron y no se pudieron volver a crear. Vuelve a iniciarlo.
+other: {n} agentes están aislados del daemon: sus sockets se eliminaron y no se pudieron volver a crear. Vuelve a iniciarlos.
+
 {n} agents carried on where they left off.
 one: {n} agente siguió donde lo había dejado.
 other: {n} agentes siguieron donde lo habían dejado.
@@ -17056,6 +17063,10 @@ other: {n} agentes siguieron donde lo habían dejado.
 {n} agents need you: an approval, a question or a sign-in
 one: {n} agente te necesita: una aprobación, una pregunta o un inicio de sesión
 other: {n} agentes te necesitan: una aprobación, una pregunta o un inicio de sesión
+
+{n} agents’ sockets are in a login’s runtime folder, and this account doesn’t linger: they will be lost when its last login ends, and those agents cut off. On the host, as this account: {} (or start them again: a new run’s sockets are in the daemon’s own folder).
+one: Los sockets de {n} agente están en la carpeta de ejecución de un inicio de sesión, y esta cuenta no tiene lingering: se perderán cuando termine su último inicio de sesión, y ese agente quedará aislado. En el host, como esta cuenta: {} (o vuelve a iniciarlo: los sockets de una nueva ejecución están en la carpeta propia del daemon).
+other: Los sockets de {n} agentes están en la carpeta de ejecución de un inicio de sesión, y esta cuenta no tiene lingering: se perderán cuando termine su último inicio de sesión, y esos agentes quedarán aislados. En el host, como esta cuenta: {} (o vuelve a iniciarlos: los sockets de una nueva ejecución están en la carpeta propia del daemon).
 
 {n} archived items aren’t
 one: {n} elemento archivado no se copia

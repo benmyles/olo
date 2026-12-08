@@ -86,6 +86,9 @@ for page in quickstart sdks testing migration-guide glossary; do
   "$host/oa" file send "docs/\$page.md" >/dev/null 2>&1
 done
 "$host/oa" board add website decisions_for_owner "Publish the docs before the API ships?" >/dev/null 2>&1
+# (Where its own sockets are, for ARMADA_LINT_CUT_OFF below: said after its sends, so the
+# removals that wait for it come after them.)
+printf '%s\n' "\$OLO_ARMADA_SOCK" >"$seed/b-docs.sock"
 $work
 EOF
 cat >"$seed/b-web.sh" <<EOF
@@ -113,6 +116,7 @@ printf '# Security review: billing endpoints\n\nTwo findings, both in refunds.\n
 echo review written
 exit 2
 EOF
+rm -f "$seed/b-docs.sock"
 # (The lead waits for three of its builders as a lead does, by `oa wait`, its work going on
 # meanwhile: its row says "Waiting for b-api and 2 more" (ARMADA-HOST-5). Asked again
 # whenever a wait ends; a second later where it was refused, as before they are made.)
@@ -161,6 +165,33 @@ oa pin set website standup --title "Standup: b-api" --owner b-api \
 oa pin set website burndown --title "Burn Down" --owner lead \
   --view '{"type":"column","children":[{"type":"row","children":[{"type":"stat","label":"Remaining","value":"{{left}}","unit":"points"},{"type":"select","id":"sprint","label":"Sprint","options":"{{sprints}}","value":"{{sprint}}"}]},{"type":"chart","series":[{"name":"Remaining","values":"{{remaining}}"},{"name":"Ideal","values":"{{ideal}}","hue":"gray"}],"labels":"{{days}}","height":150},{"type":"table","columns":[{"title":"Story","key":"story"},{"title":"Points","key":"points","width":56,"align":"right"}],"rows":"{{stories}}","show":3}]}' \
   --data '{"left":23,"sprint":"Sprint 12","sprints":["Sprint 11","Sprint 12"],"days":["Mon","Tue","Wed","Thu","Fri","Mon","Tue","Wed","Thu","Fri"],"remaining":[54,51,47,47,40,34,29,23],"ideal":[54,48,42,36,30,24,18,12,6,0],"stories":[{"story":"Subscriptions: upgrade and downgrade","points":8},{"story":"Checkout page","points":5},{"story":"Docs for the new API","points":5}]}'
+# (ARMADA_LINT_CUT_OFF set: b-docs cut off from the daemon, its sockets' folder removed four
+# times within a minute, past the three the daemon makes again: its row, the sidebar's line
+# and Activity's item, for the lint's "Armada's Agent Cut Off". The folder is the one
+# b-docs said, and only where its root (ROOT/e/RUN/d.sock) is marked as this daemon's.)
+if [ -n "${ARMADA_LINT_CUT_OFF:-}" ]; then
+  i=0
+  while [ ! -s "$seed/b-docs.sock" ] && [ $i -lt 100 ]; do
+    i=$((i + 1))
+    sleep 0.1
+  done
+  sock=$(cat "$seed/b-docs.sock" 2>/dev/null)
+  run=$(dirname "$sock")
+  if [ -z "$sock" ] || [ "$(cat "$(dirname "$(dirname "$run")")/owner" 2>/dev/null)" != "$(realpath "$state")" ]; then
+    echo "armada-lint: b-docs's sockets weren't found in a folder of this daemon's, to cut it off" >&2
+  else
+    for n in 1 2 3 4; do
+      rm -rf -- "${run:?}"
+      # (Made again, then removed again: the fourth time it is cut off.)
+      j=0
+      while [ "$n" -lt 4 ] && [ ! -S "$run/d.sock" ] && [ $j -lt 80 ]; do
+        j=$((j + 1))
+        sleep 0.1
+      done
+      sleep 0.5
+    done
+  fi
+fi
 if [ "${1:-}" = seed ]; then
   echo "$daemon"
   exit 0

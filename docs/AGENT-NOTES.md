@@ -6652,11 +6652,16 @@ above is of the days before). What met:
   removed `/run/user/UID` and every agent's run folder with it, and the
   agents' sockets and screens were gone though the daemon called them
   live. A person's terminal kept running with an `SSH_AUTH_SOCK` that
-  led nowhere, found hours later by its ssh. The daemon now keeps its
-  runtime folder there only for an account that lingers (HACKING,
-  "Each run of an agent has two sockets"), but a fixture made by hand
-  still isn't a host Set Up made: `sudo loginctl enable-linger
-  olo-agent-armada`, as Set Up does. `ss -xlp` lists a listener by the
+  led nowhere, found hours later by its ssh. Since 2026-12-08 the daemon
+  puts no run in a login's folder at all, lingering or not (HACKING,
+  "Each run of an agent has two sockets", its agents' root): that day
+  this host's agents' sockets went with the account's login folder at
+  16:38, and its lingering was then found off three times in a quarter
+  of an hour, turned off by the app's own unit test (a script run with
+  the real `loginctl`, as the account the tests ran as). A
+  fixture made by hand still isn't a host Set Up made: turn lingering on
+  for it (`sudo loginctl enable-linger olo-agent-armada`), as Set Up
+  does and, since 2026-12-08, checks. `ss -xlp` lists a listener by the
   path it was bound to, removed or not: whether a socket is there is
   `ls`'s to say. To see the app over the SSH fallback, fail a connect once (the
   account's shell broken): QUIC isn't tried again for a while after it
