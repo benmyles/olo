@@ -4300,6 +4300,21 @@ something nobody here has is in "Blocked", with what it waits for.
   ARMADA-HOST-9 R, ahead of ARMADA-HOST-8 A; the keys' side
   (`vault_keys.rs`) read by the lead with the most care. The item is
   `/var/tmp/olo-armada-lead/items/ARMADA-HOST-16.md`.
+  **Plans for this and ARMADA-HOST-9 R read and agreed, 06:25 UTC**
+  (`GO-ARMADA-HOST-16-and-9R.md`). The Vault: any agent of the project
+  adds, a person imports, a person or the adder removes; no request
+  removed from the wire, the old ones answered in words; the shares'
+  rows kept and never read; an older app refused adding to a Vault it
+  still calls the lead's; the update's notice counts SSH keys apart
+  (a key signs for every agent: on this fleet, the one the lead pushes
+  with) and is an event and a line in `oa vault list` too; Remove says
+  it can't take back what an agent already read; the signing case run
+  live under each harness. 9 R: proved from a process started as the
+  daemon starts an agent (its own runtime folder each run, no session
+  bus, the service's cgroup), two runs at once, on Fedora 44 and
+  Debian 13; that needs ARMADA-HOST-15 A, so the Vault is built first;
+  an earlier Set Up's sudo shown with Take Back…; the release script's
+  tries bounded; the machines' design kept in the repository.
 - **ARMADA-HOST-14: what the account's login and its user manager run
   that an agent can write** (found 2026-12-08 by builder-4 with part a
   above, and by the lead reading `armada-pty/src/sandbox.rs` after
