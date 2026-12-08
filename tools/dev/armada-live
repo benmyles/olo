@@ -77,8 +77,9 @@ What it holds to:
   run's under HOME is judged: a harness's record of a session it ran (its conversation,
   in the folder it keeps for the case's folder; what it keeps by the session's id) passes;
   the harness's own state it writes at every start (`~/.claude.json`) passes and is
-  named in the last lines; its sign-in, renewed now and then, passes, named, only where
-  the trace shows the run's harnesses alone wrote it; anything else fails the run.
+  named in the last lines (Claude Code's `~/.claude/plans`, made at a `/fork`, and a plan
+  in it, named in the very last); its sign-in, renewed now and then, passes, named, only
+  where the trace shows the run's harnesses alone wrote it; anything else fails the run.
 - It ends what it started, by the PIDs and folders it made.
 
 Folders: each case's are in ~/.cache/olo-armada-live/RUN/CASE/work, where no other
@@ -268,6 +269,10 @@ SESSION_RECORDS = {
     # (Antigravity keeps a conversation by its id: its brain, annotations, database and lock.)
     "agy": [r"\.gemini/antigravity-cli/(brain|annotations|conversations|presence)/{sid}([./].*)?"],
 }
+# Claude Code's plans: the folder it makes at a session's first `/fork` (which copies the
+# session's plan), and a plan in it. Its own, passes, and the run's last line says what was
+# made there (2.1.339, run 1208-190541's `claude-reports`, 2026-12-08: the folder, empty).
+PLANS = r"\.claude/plans(/[^/]+\.md)?"
 # What a harness writes of its own at every start, whatever the session: passes, and named.
 # (`history.jsonl` is the account's one prompt history: a case's prompts are in its
 # sessions' up-arrow. `sessions/PID.json` is its list of live sessions by PID: in Armada's
@@ -289,6 +294,7 @@ OWN_STATE = {
         # (Its lock on the version it runs, by PID, in the account's XDG_STATE_HOME: since
         # ARMADA-HOST-15 an agent's is the account's, as a person's is, 2026-12-08.)
         r"\.local/state/claude/locks/[^/]+\.lock(\.tmp[^/]*)?",
+        PLANS,
     ],
     # (Antigravity 1.5.26, seen 2026-12-08: at every start it writes its built-in skills, its
     # caches, its log, an empty crash file named by its pid (left where it is stopped), its
@@ -4233,8 +4239,16 @@ def run_jobs(run, jobs, several, make_case=None):
     return results, skipped, ends
 
 
+def plans_said(plans):
+    """What Claude Code made in `~/.claude/plans`, as the run's last line says it."""
+    return "; ".join("its folder" if p == ".claude/plans" else f"a plan, {os.path.basename(p)}" for p in plans)
+
+
 def home_said(run, ok):
     """The run's last line's word for HOME."""
+    plans = getattr(run, "plans_made", [])
+    if ok and plans:
+        return f"as found but for its sessions and what Claude Code made in ~/.claude/plans ({plans_said(plans)})"
     if ok:
         return "as found but for its sessions"
     left = getattr(run, "home_left", 0)
@@ -4260,6 +4274,7 @@ def say_home(run, partly=False):
         hidden = [call for trace in traces for call in unplaced_calls(trace)]
         f.write(f"by a process strace can't read (the daemon itself, non-dumpable; its writes under HOME are the daemon-alone check's): {len(hidden)}\n" + "".join(f"  {pid} {call} {args}\n" for pid, call, args in hidden))
     own = judged["a harness's own state, written at every start"]
+    run.plans_made = [p for p in own if re.fullmatch(PLANS, p)]
     records, folders = judged["a harness's record of a session it ran"], judged["its case's own folder"]
     signs = judged["a harness's sign-in, renewed by itself"]
     kept = "; its daemon kept, so the trace isn't whole yet (`end` judges it again)" if partly else ""
@@ -4545,6 +4560,22 @@ def self_test():
             say(f"{'ok  ' if ok else 'FAIL'} Claude Code's paste of {what}: {'its record of the run' if passes else 'fails'} (else: {judged['else']}; records: {records})")
             failed += not ok
         trials += pastes
+        # Claude Code's plans folder, made at a `/fork` (run 1208-190541), and a plan in it:
+        # its own, and the last line names them.
+        plans = HOME / ".claude/plans"
+        plan = plans / "modular-floating-rocket-of-00000000-0000-4000-8000-5e1f7e570000.md"
+        run = types.SimpleNamespace(dir=scratch / "plans", folders=[case], sessions=set(), read_list=lambda name: [])
+        run.dir.mkdir()
+        (run.dir / "began").write_text(f"{time.time()}\n")
+        (run.dir / "cases.trace").write_text(f'401 mkdir("{plans}", 0777) = 0\n401 openat(AT_FDCWD<{case}>, "{plan}", O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0644) = 34<{plan}>\n')
+        writes, _ = written_under_home(run.dir / "cases.trace")
+        judged = judge_home(run, writes)
+        run.plans_made = [p for p in judged["a harness's own state, written at every start"] if re.fullmatch(PLANS, p)]
+        said = home_said(run, not judged["else"])
+        ok = not judged["else"] and said == f"as found but for its sessions and what Claude Code made in ~/.claude/plans (its folder; a plan, {plan.name})"
+        say(f"{'ok  ' if ok else 'FAIL'} Claude Code's plans folder and a plan in it: its own, named in the last line ({said}; else: {judged['else']})")
+        failed += not ok
+        trials.append(("plans", plans, "made at /fork", [], True))
         started = []
 
         def made(outcome):
