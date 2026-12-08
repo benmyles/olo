@@ -3112,6 +3112,9 @@ Coolest
 Cooling
 冷却
 
+Copied from {0}’s terminal: {1} characters
+other: {0}のターミナルからコピーしました：{1}文字
+
 Copied the reference to “{}”’s {}.
 「{}」の{}への参照をコピーしました。
 
@@ -3357,6 +3360,9 @@ Couldn’t open that
 
 Couldn’t open the file.
 ファイルを開けませんでした。
+
+Couldn’t open the link: {}
+リンクを開けませんでした：{}
 
 Couldn’t open the sign-in page: {}.
 サインインページを開けませんでした：{}。
@@ -8587,8 +8593,14 @@ Not on {}
 Not on {} yet
 まだ{}にありません
 
+Not opened: from a terminal, only web and mail links open (this one is {}).
+開きませんでした。ターミナルから開けるのはWebとメールのリンクだけです（これは{}です）。
+
 Not paired
 未ペアリング
+
+Not pasted: it’s more than a terminal takes at once ({}).
+貼り付けませんでした。ターミナルが一度に受け取れる量（{}）を超えています。
 
 Not recognised. Try again
 認識できません。もう一度お試しください
@@ -13633,6 +13645,9 @@ The system’s services (updates, indexing) can still run there.
 The system’s services are kept off it too.
 システムのサービスもこのコアを使用しません。
 
+The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+ターミナルが{}をコピーしました。ターミナルのコピーの上限（{}）を超えているため、クリップボードは変わっていません。
+
 The test didn't finish: {}.
 テストが完了しませんでした：{}。
 
@@ -17521,6 +17536,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} is Fedora’s own: it can be turned off, not removed.
 {}はFedora標準のリポジトリです。無効にはできますが削除はできません。
 
+{} is a path on the host: it isn’t opened here.
+{}はホスト上のパスです。ここでは開きません。
+
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {} はプログラムです。Olo Agent Armada はプログラムを開きません。フォルダーで表示し、信頼できる場合はご自分で開いてください。
 
@@ -17580,6 +17598,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 {}は停止していますが、ファイルはすべて残っています。「再試行」で続きから進め、「戻す」で{}を元の状態で再起動します。
+
+{} is the host’s own address: it isn’t opened here.
+{}はホスト自身のアドレスです。ここでは開きません。
 
 {} is there already.
 {}はすでにあります。
@@ -18273,6 +18294,9 @@ Tailscale経由で{}
 
 {}’s quota was reset.
 {}のクォータをリセットしました。
+
+{}’s terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+{}のターミナルが{}をコピーしました。ターミナルのコピーの上限（{}）を超えているため、クリップボードは変わっていません。
 
 {}″ ({} × {} mm), {} pixels per inch
 {}インチ（{} × {} mm）、{} ppi

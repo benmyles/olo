@@ -18,4 +18,4 @@ pub mod tree;
 pub use init::{SuperviseAnswer, SuperviseAsk};
 pub use proc_stats::{ProcSnapshot, collect_tree_stats};
 pub use pty::{HandoffEntry, PtyError, PtySpawnConfig, SpawnedPty, set_cloexec};
-pub use session::{PtyEvent, PtyManager, PtySession};
+pub use session::{CopySlot, PtyEvent, PtyManager, PtySession};

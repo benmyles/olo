@@ -3133,6 +3133,10 @@ Massimo raffreddamento
 Cooling
 Raffreddamento
 
+Copied from {0}’s terminal: {1} characters
+one: Copiato dal terminale di {0}: {1} carattere
+other: Copiato dal terminale di {0}: {1} caratteri
+
 Copied the reference to “{}”’s {}.
 Copiato il riferimento al campo {1} di “{0}”.
 
@@ -3378,6 +3382,9 @@ Impossibile aprirlo
 
 Couldn’t open the file.
 Impossibile aprire il file.
+
+Couldn’t open the link: {}
+Impossibile aprire il link: {}
 
 Couldn’t open the sign-in page: {}.
 Impossibile aprire la pagina di accesso: {}.
@@ -8621,8 +8628,14 @@ Non su {}
 Not on {} yet
 Non ancora su {}
 
+Not opened: from a terminal, only web and mail links open (this one is {}).
+Non aperto: da un terminale si aprono solo i link web e di posta (questo è {}).
+
 Not paired
 Non abbinato
+
+Not pasted: it’s more than a terminal takes at once ({}).
+Non incollato: è più di quanto un terminale accetti in una volta ({}).
 
 Not recognised. Try again
 Non riconosciuto. Riprova
@@ -13676,6 +13689,9 @@ I servizi di sistema, come aggiornamenti e indicizzazione, possono ancora usare 
 The system’s services are kept off it too.
 Anche i servizi di sistema vengono esclusi da quel core.
 
+The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+Il terminale ha copiato {}: più di quanto possa essere una copia da un terminale ({}), quindi gli appunti sono rimasti com’erano.
+
 The test didn't finish: {}.
 Il test non è terminato: {}.
 
@@ -17666,6 +17682,9 @@ Grafica {}:
 {} is Fedora’s own: it can be turned off, not removed.
 {} fa parte di Fedora. Puoi disattivarlo, ma non rimuoverlo.
 
+{} is a path on the host: it isn’t opened here.
+{} è un percorso sull’host: qui non viene aperto.
+
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {} è un programma, e Olo Agent Armada non apre programmi: mostralo nella cartella e aprilo tu se ti fidi.
 
@@ -17725,6 +17744,9 @@ Installazione di {} ({}, {}%). Al termine Olo userà la nuova versione. Le fines
 
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 {} è fermo, i suoi file sono tutti ancora lì. Riprova continua da dove era; Torna indietro riavvia {} com’era.
+
+{} is the host’s own address: it isn’t opened here.
+{} è l’indirizzo dell’host stesso: qui non viene aperto.
 
 {} is there already.
 {} è già presente.
@@ -18418,6 +18440,9 @@ Il gestore pacchetti di {} ha controllato il repository di Rex all’apertura de
 
 {}’s quota was reset.
 La quota di {} è stata reimpostata.
+
+{}’s terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+Il terminale di {} ha copiato {}: più di quanto possa essere una copia da un terminale ({}), quindi gli appunti sono rimasti com’erano.
 
 {}″ ({} × {} mm), {} pixels per inch
 {}″ ({} × {} mm), {} pixel per pollice

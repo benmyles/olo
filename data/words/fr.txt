@@ -3133,6 +3133,10 @@ Le plus frais
 Cooling
 Refroidissement
 
+Copied from {0}’s terminal: {1} characters
+one: Copié depuis le terminal de {0} : {1} caractère
+other: Copié depuis le terminal de {0} : {1} caractères
+
 Copied the reference to “{}”’s {}.
 Référence à {1} de « {0} » copiée.
 
@@ -3378,6 +3382,9 @@ Impossible d’ouvrir cela
 
 Couldn’t open the file.
 Impossible d’ouvrir le fichier.
+
+Couldn’t open the link: {}
+Impossible d’ouvrir le lien : {}
 
 Couldn’t open the sign-in page: {}.
 Impossible d’ouvrir la page de connexion : {}.
@@ -8621,8 +8628,14 @@ Absent de {}
 Not on {} yet
 Pas encore sur {}
 
+Not opened: from a terminal, only web and mail links open (this one is {}).
+Non ouvert : depuis un terminal, seuls les liens web et e-mail s’ouvrent (celui-ci est {}).
+
 Not paired
 Non jumelé
+
+Not pasted: it’s more than a terminal takes at once ({}).
+Non collé : c’est plus qu’un terminal n’accepte en une fois ({}).
 
 Not recognised. Try again
 Non reconnu. Réessayez
@@ -13676,6 +13689,9 @@ Les services du système (mises à jour, indexation) peuvent toujours y tourner.
 The system’s services are kept off it too.
 Les services du système en sont aussi tenus à l’écart.
 
+The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+Le terminal a copié {} : plus que ce que peut contenir une copie de terminal ({}), votre presse-papiers est donc inchangé.
+
 The test didn't finish: {}.
 Le test n’est pas allé au bout : {}.
 
@@ -17666,6 +17682,9 @@ il y a {} heures
 {} is Fedora’s own: it can be turned off, not removed.
 {} est propre à Fedora : il peut être désactivé, pas supprimé.
 
+{} is a path on the host: it isn’t opened here.
+{} est un chemin sur l’hôte : il n’est pas ouvert ici.
+
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {} est un programme, et Olo Agent Armada n’ouvre pas les programmes : affichez-le dans le dossier, et ouvrez-le vous-même si vous lui faites confiance.
 
@@ -17725,6 +17744,9 @@ Installation de {} ({}, {} %). Olo y passe une fois terminé : vos fenêtres r
 
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 {} est arrêté, tous ses fichiers sont encore là. Réessayer reprend là où il en était ; Revenir redémarre {} comme avant.
+
+{} is the host’s own address: it isn’t opened here.
+{} est l’adresse propre de l’hôte : elle n’est pas ouverte ici.
 
 {} is there already.
 {} existe déjà.
@@ -18418,6 +18440,9 @@ Le gestionnaire de paquets de {} a interrogé le dépôt de Rex à l’ouverture
 
 {}’s quota was reset.
 Le quota de {} a été réinitialisé.
+
+{}’s terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+Le terminal de {} a copié {} : plus que ce que peut contenir une copie de terminal ({}), votre presse-papiers est donc inchangé.
 
 {}″ ({} × {} mm), {} pixels per inch
 {}″ ({} × {} mm), {} pixels par pouce

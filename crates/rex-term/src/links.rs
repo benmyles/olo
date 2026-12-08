@@ -5,7 +5,11 @@
 
 use std::sync::OnceLock;
 
+use olo_kit::{Bounds, Pixels, Point, point, px, size};
+use olo_rex_vt::GhosttyTerminal;
 use regex::Regex;
+
+use crate::terminal_pane::{Metrics, PaneVisualState};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LinkTarget {
@@ -123,6 +127,127 @@ pub fn hover(rows: &[(Vec<char>, bool)], row: usize, col: usize, osc8: &dyn Fn(u
     }
     let (range, target) = found(&text, at?)?;
     Some(Hover { cells: cells[range].to_vec(), target, named: false })
+}
+
+/// How many rows above and below the pointer a link may reach.
+const AROUND: u32 = 24;
+
+/// The link at the cell (`col`, `row`) of `term`'s view: read from the rows around it
+/// alone ([`hover`]).
+pub fn link_at(term: &GhosttyTerminal, col: u16, row: u16) -> Option<Hover> {
+    let (_, count) = term.size();
+    let row = u32::from(row);
+    let top = row.saturating_sub(AROUND);
+    let bottom = (row + AROUND).min(u32::from(count).saturating_sub(1));
+    if row > bottom {
+        return None;
+    }
+    let rows: Vec<(Vec<char>, bool)> = (top..=bottom).map(|r| term.viewport_row_cells(r)).collect();
+    let osc8 = |r: usize, c: usize| term.hyperlink_at_viewport(c as u16, top + r as u32);
+    hover(&rows, (row - top) as usize, usize::from(col), &osc8).map(|mut hover| {
+        hover.cells.iter_mut().for_each(|cell| cell.0 += top);
+        hover
+    })
+}
+
+/// The link under `at` in a pane (the pointer, where the key that opens a link is held;
+/// `None`: no link is looked for), kept for the pane to underline
+/// ([`PaneVisualState::hover`]). Whether it changed. `find` reads the link at a cell
+/// (its column and row, [`link_at`]), only when the pointer is over another cell than the
+/// link's it was on: a pointer moving along a link reads nothing.
+pub fn hover_at(vis: &PaneVisualState, metrics: &Metrics, pad: (f32, f32), at: Option<Point<Pixels>>, find: impl FnOnce(u16, u16) -> Option<Hover>) -> bool {
+    let found = at.and_then(|at| {
+        let (col, row) = metrics.cell_at(vis.bounds.get(), pad, at, vis.shift.get());
+        // (Still on the link it was on: nothing to look for.)
+        if let Some(hover) = vis.hover.borrow().as_ref()
+            && hover.cells.contains(&(u32::from(row), col))
+        {
+            return Some(hover.clone());
+        }
+        find(col, row)
+    });
+    let mut kept = vis.hover.borrow_mut();
+    let changed = *kept != found;
+    *kept = found;
+    changed
+}
+
+/// Where a link's tip is put: under its first row's cells.
+pub fn tip_anchor(hover: &Hover, vis: &PaneVisualState, metrics: &Metrics, pad: (f32, f32)) -> Bounds<Pixels> {
+    let (row, from) = hover.cells[0];
+    let to = hover.cells.iter().take_while(|cell| cell.0 == row).last().map_or(from, |cell| cell.1);
+    let rect = vis.bounds.get();
+    let (x, y) = (f32::from(rect.left()) + pad.0 + f32::from(from) * metrics.cell.0, f32::from(rect.top()) + pad.1 + vis.shift.get() + row as f32 * metrics.cell.1);
+    Bounds::new(point(px(x), px(y)), size(px(f32::from(to - from + 1) * metrics.cell.0), px(metrics.cell.1)))
+}
+
+/// The most of an address a link's tip shows ([`tip_address`]), in characters: well
+/// inside the 600 a tip says before it cuts its text (`olo_kit::tip`), counted here.
+const TIP_MOST: usize = 300;
+
+/// The most of a scheme a tip shows, and of a host: a program chooses both, of any length
+/// (`url` takes a scheme of thousands of letters). With a port (6 at most) and `://`, a
+/// head of at most 249, which leaves the rest of [`TIP_MOST`] for the path.
+const SCHEME_MOST: usize = 40;
+const HOST_MOST: usize = 200;
+
+/// An address as a link's tip says it, on one line of at most [`TIP_MOST`] characters
+/// whatever its length and its parts', the host it goes to always in it:
+/// - A web address (anything with a host) as a browser reads it (the `url` crate), its
+///   scheme and host first, then as much of its path and query as there is room for, and
+///   "…". Its user part is left out, as a browser's address bar does: what goes before an
+///   `@` there is the server's to read, and words put there are how a link hides where it
+///   goes (`https://accounts.example.com…@evil.example/` goes to `evil.example`). A name
+///   in another script is said as it is looked up (`xn--…`). A host too long to show is
+///   one no name server holds (253 characters at most): its end is shown, the part that
+///   says whose it is. A scheme too long to show is cut at its own end, "…" before `://`.
+/// - Any other (`mailto:`, a program's own scheme) as written, without controls: first
+///   whom or what it goes to (before a `?` or `#`: a mail's recipients), its end where that
+///   alone is too long (a mail address's domain), then as much of the rest (a mail's
+///   subject and body) as fits.
+pub fn tip_address(address: &str) -> String {
+    let address: String = address.chars().filter(|c| !c.is_control()).collect();
+    let Some(url) = url::Url::parse(&address).ok().filter(|u| u.host_str().is_some_and(|h| !h.is_empty())) else {
+        return hostless(&address);
+    };
+    let port = url.port().map(|p| format!(":{p}")).unwrap_or_default();
+    let head = format!("{}://{}{port}", starting(url.scheme(), SCHEME_MOST), ending(url.host_str().unwrap_or_default(), HOST_MOST));
+    let room = TIP_MOST.saturating_sub(head.chars().count());
+    format!("{head}{}", starting(&url[url::Position::BeforePath..], room))
+}
+
+/// An address with no host, as [`tip_address`] says it: what it goes to (before `?` or
+/// `#`) first, its scheme and its end where it is too long, then what fits of the rest.
+fn hostless(address: &str) -> String {
+    let (to, rest) = address.split_at(address.find(['?', '#']).unwrap_or(address.len()));
+    let most = if rest.is_empty() { TIP_MOST } else { TIP_MOST - 1 };
+    let to = match to.split_once(':').filter(|(scheme, _)| (1..=SCHEME_MOST).contains(&scheme.len()) && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))) {
+        Some((scheme, after)) if to.chars().count() > most => format!("{scheme}:{}", ending(after, most - scheme.len() - 1)),
+        _ => ending(to, most),
+    };
+    let room = TIP_MOST.saturating_sub(to.chars().count());
+    format!("{to}{}", starting(rest, room))
+}
+
+/// `text` whole where it is at most `most` characters, else "…" and its end, `most` in
+/// all.
+fn ending(text: &str, most: usize) -> String {
+    let n = text.chars().count();
+    match (n <= most, most) {
+        (true, _) => text.to_owned(),
+        (false, 0) => String::new(),
+        (false, _) => format!("…{}", text.chars().skip(n - (most - 1)).collect::<String>()),
+    }
+}
+
+/// `text` whole where it is at most `most` characters, else its start and "…", `most` in
+/// all.
+fn starting(text: &str, most: usize) -> String {
+    match (text.chars().count() <= most, most) {
+        (true, _) => text.to_owned(),
+        (false, 0) => String::new(),
+        (false, _) => format!("{}…", text.chars().take(most - 1).collect::<String>()),
+    }
 }
 
 /// Parse `http://localhost:<port>...` or `http://127.0.0.1:<port>...` to extract `(host, port)`
@@ -439,6 +564,66 @@ mod tests {
         let h = hover(&view, 1, 1, &osc8).unwrap();
         assert_eq!((url(&h), h.cells.clone()), ("https://more.example", vec![(0, 18), (0, 19), (1, 0), (1, 1)]));
         assert!(hover(&view, 0, 1, &osc8).is_none());
+    }
+
+    /// A link's tip says the host it goes to, whatever its address puts before it: a
+    /// program on any host may name any address for its words (OSC 8), and a tip that
+    /// showed `https://accounts.example.com` and a thousand characters more, cut where a
+    /// tip ends, hid the `@evil.example` the link goes to.
+    #[test]
+    fn a_links_tip_says_the_host_it_goes_to() {
+        let said = |address: &str| {
+            let tip = tip_address(address);
+            assert!(tip.chars().count() <= TIP_MOST && !tip.contains(['\n', '\r', '\u{1b}']), "{tip:?} isn't one line a tip shows whole");
+            tip
+        };
+        let hidden = format!("https://accounts.example.com{}@evil.example/sign-in", ".a".repeat(500));
+        assert_eq!(said(&hidden), "https://evil.example/sign-in", "a user part hid the host");
+        assert_eq!(said("https://ben:secret@evil.example:8443/x?y#z"), "https://evil.example:8443/x?y#z");
+        let long_path = format!("https://docs.example.com/{}", "guide/".repeat(100));
+        let tip = said(&long_path);
+        assert!(tip.starts_with("https://docs.example.com/guide/") && tip.ends_with('…'), "{tip}");
+        let long_host = format!("https://{}.evil.example/", "a".repeat(1000));
+        assert!(said(&long_host).ends_with(".evil.example/"), "a long host's end wasn't said");
+        let mail = format!("mailto:{}@evil.example", "a".repeat(1000));
+        assert!(said(&mail).ends_with("@evil.example"), "a mail address's domain wasn't said");
+        assert_eq!(said("https://docs.example\n.com/"), "https://docs.example.com/");
+        assert_eq!(said("vscode://file/x"), "vscode://file/x");
+
+        // A scheme a program chose, of any length (`url` takes it): cut at its own end, the
+        // host whole after it. (Its length was taken from the tip's room, under zero.)
+        for n in [400, 4_000] {
+            let tip = said(&format!("{}://evil.example/x", "a".repeat(n)));
+            assert!(tip.ends_with("…://evil.example/x"), "{tip}");
+        }
+        assert_eq!(said(&format!("{}://evil.example:8443/", "a".repeat(400))).split("…://").nth(1), Some("evil.example:8443/"));
+        assert!(said(&format!("https://evil.example/{}", "x".repeat(100_000))).starts_with("https://evil.example/xxx"));
+        assert_eq!(said(""), "");
+
+        // A mail: whom it goes to first, then what fits of its subject and body. (Its end was
+        // shown: the body's last words, the recipient gone.)
+        let tip = said(&format!("mailto:someone@evil.example?subject=Hi&body={}", "b".repeat(400)));
+        assert!(tip.starts_with("mailto:someone@evil.example?subject=Hi&body=b") && tip.ends_with('…'), "{tip}");
+        assert_eq!(said("mailto:a@one.example,b@evil.example?cc=c@two.example"), "mailto:a@one.example,b@evil.example?cc=c@two.example");
+        let tip = said(&format!("mailto:{}b@evil.example?body=hi", "a@one.example,".repeat(40)));
+        assert!(tip.starts_with("mailto:…") && tip.ends_with("b@evil.example…"), "{tip}");
+
+        // No address makes a tip panic, or run past its room, or leave out its host.
+        let (s41, s5000, h300, u2000, x500) = ("s".repeat(41), "s".repeat(5_000), "h".repeat(300), format!("{}@", "a".repeat(2_000)), "/x".repeat(500));
+        for scheme in ["", "a", "https", "mailto", &s41, &s5000] {
+            for host in ["", "evil.example", "[::1]", &h300] {
+                for tail in ["", ":1", ":65535", "/p?q#f", "?q", "#f", &x500] {
+                    for user in ["", "u@", "u:p@", &u2000] {
+                        for address in [format!("{scheme}://{user}{host}{tail}"), format!("{scheme}:{user}{host}{tail}")] {
+                            let tip = said(&address);
+                            if let Some(host) = url::Url::parse(&address).ok().and_then(|u| u.host_str().map(str::to_owned)).filter(|h| !h.is_empty()) {
+                                assert!(tip.contains(&ending(&host, HOST_MOST)), "{address:.80}…: {tip}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

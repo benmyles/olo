@@ -3133,6 +3133,10 @@ Coolest
 Cooling
 ठंडक
 
+Copied from {0}’s terminal: {1} characters
+one: {0} के टर्मिनल से कॉपी किया गया: {1} वर्ण
+other: {0} के टर्मिनल से कॉपी किया गया: {1} वर्ण
+
 Copied the reference to “{}”’s {}.
 “{}” के {} का संदर्भ कॉपी किया गया।
 
@@ -3378,6 +3382,9 @@ Couldn’t open that
 
 Couldn’t open the file.
 फ़ाइल नहीं खोल सके।
+
+Couldn’t open the link: {}
+लिंक नहीं खोल सके: {}
 
 Couldn’t open the sign-in page: {}.
 लॉगिन पेज नहीं खोल सके: {}।
@@ -8621,8 +8628,14 @@ Not on {}
 Not on {} yet
 अभी {} पर नहीं है
 
+Not opened: from a terminal, only web and mail links open (this one is {}).
+नहीं खोला गया: टर्मिनल से केवल वेब और मेल लिंक खुलते हैं (यह {} है)।
+
 Not paired
 पेयर नहीं है
+
+Not pasted: it’s more than a terminal takes at once ({}).
+पेस्ट नहीं हुआ: यह टर्मिनल एक बार में जितना लेता है उससे अधिक है ({})।
 
 Not recognised. Try again
 पहचान नहीं हुई। फिर कोशिश करें
@@ -13676,6 +13689,9 @@ The system’s services (updates, indexing) can still run there.
 The system’s services are kept off it too.
 सिस्टम सेवाएँ भी इस कोर से अलग रखी जाती हैं।
 
+The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+टर्मिनल ने {} कॉपी किया: यह टर्मिनल की कॉपी की सीमा ({}) से अधिक है, इसलिए आपका क्लिपबोर्ड पहले जैसा है।
+
 The test didn't finish: {}.
 परीक्षण पूरा नहीं हुआ: {}।
 
@@ -17666,6 +17682,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} is Fedora’s own: it can be turned off, not removed.
 {} Fedora का अपना स्रोत है। इसे बंद कर सकते हैं, हटा नहीं सकते।
 
+{} is a path on the host: it isn’t opened here.
+{} होस्ट पर एक पाथ है: इसे यहाँ नहीं खोला जाता।
+
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {} एक प्रोग्राम है, और Olo Agent Armada प्रोग्राम नहीं खोलता: इसे फ़ोल्डर में दिखाएँ, और भरोसा हो तो ख़ुद खोलें।
 
@@ -17725,6 +17744,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 {} रुका हुआ है, उसकी सारी फ़ाइलें अब भी वहीं हैं। “फिर कोशिश करें” वहीं से आगे बढ़ता है जहाँ था; “वापस जाएँ” {} को पहले जैसा फिर से शुरू करता है।
+
+{} is the host’s own address: it isn’t opened here.
+{} होस्ट का अपना पता है: इसे यहाँ नहीं खोला जाता।
 
 {} is there already.
 {} पहले से मौजूद है।
@@ -18418,6 +18440,9 @@ Tailscale पर, {}
 
 {}’s quota was reset.
 {} का कोटा रीसेट हुआ।
+
+{}’s terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+{} के टर्मिनल ने {} कॉपी किया: यह टर्मिनल की कॉपी की सीमा ({}) से अधिक है, इसलिए आपका क्लिपबोर्ड पहले जैसा है।
 
 {}″ ({} × {} mm), {} pixels per inch
 {} इंच ({} × {} mm), {} पिक्सेल प्रति इंच

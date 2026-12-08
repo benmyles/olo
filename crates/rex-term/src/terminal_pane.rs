@@ -703,8 +703,8 @@ fn build_cached_row(
         }
         used[col] = true;
 
-        if cell.grapheme.is_empty() && is_box_char(primary_char) {
-            draw_box(&mut shapes, (x, 0.0, cw, ch), primary_char, st.fg, m.scale);
+        // (Drawn on the cell grid, so lines join; what isn't drawn is the font's.)
+        if cell.grapheme.is_empty() && is_box_char(primary_char) && draw_box(&mut shapes, (x, 0.0, cw, ch), primary_char, st.fg, m.scale) {
             continue;
         }
 
@@ -888,7 +888,35 @@ fn paint_shapes(g: &mut Painter, shapes: &[Shape], (ox, oy): (f32, f32)) {
     }
 }
 
-fn draw_box(out: &mut Vec<Shape>, (rx, ry, rw, rh): (f32, f32, f32, f32), c: char, color: Hsla, scale: f32) {
+/// The arms of each light and heavy line of U+2500 to U+254B, left, right, up and down
+/// (0 none, 1 light, 2 heavy), by their Unicode names; the dashed ones (U+2504 to U+250B)
+/// are drawn apart, as dashes.
+const LINES: [[u8; 4]; 76] = [
+    [1, 1, 0, 0], [2, 2, 0, 0], [0, 0, 1, 1], [0, 0, 2, 2], // ─ ━ │ ┃
+    [0; 4], [0; 4], [0; 4], [0; 4], [0; 4], [0; 4], [0; 4], [0; 4], // ┄ ┅ ┆ ┇ ┈ ┉ ┊ ┋
+    [0, 1, 0, 1], [0, 2, 0, 1], [0, 1, 0, 2], [0, 2, 0, 2], // ┌ ┍ ┎ ┏
+    [1, 0, 0, 1], [2, 0, 0, 1], [1, 0, 0, 2], [2, 0, 0, 2], // ┐ ┑ ┒ ┓
+    [0, 1, 1, 0], [0, 2, 1, 0], [0, 1, 2, 0], [0, 2, 2, 0], // └ ┕ ┖ ┗
+    [1, 0, 1, 0], [2, 0, 1, 0], [1, 0, 2, 0], [2, 0, 2, 0], // ┘ ┙ ┚ ┛
+    [0, 1, 1, 1], [0, 2, 1, 1], [0, 1, 2, 1], [0, 1, 1, 2], [0, 1, 2, 2], [0, 2, 2, 1], [0, 2, 1, 2], [0, 2, 2, 2], // ├ ┝ ┞ ┟ ┠ ┡ ┢ ┣
+    [1, 0, 1, 1], [2, 0, 1, 1], [1, 0, 2, 1], [1, 0, 1, 2], [1, 0, 2, 2], [2, 0, 2, 1], [2, 0, 1, 2], [2, 0, 2, 2], // ┤ ┥ ┦ ┧ ┨ ┩ ┪ ┫
+    [1, 1, 0, 1], [2, 1, 0, 1], [1, 2, 0, 1], [2, 2, 0, 1], [1, 1, 0, 2], [2, 1, 0, 2], [1, 2, 0, 2], [2, 2, 0, 2], // ┬ ┭ ┮ ┯ ┰ ┱ ┲ ┳
+    [1, 1, 1, 0], [2, 1, 1, 0], [1, 2, 1, 0], [2, 2, 1, 0], [1, 1, 2, 0], [2, 1, 2, 0], [1, 2, 2, 0], [2, 2, 2, 0], // ┴ ┵ ┶ ┷ ┸ ┹ ┺ ┻
+    [1, 1, 1, 1], [2, 1, 1, 1], [1, 2, 1, 1], [2, 2, 1, 1], [1, 1, 2, 1], [1, 1, 1, 2], [1, 1, 2, 2], [2, 1, 2, 1], // ┼ ┽ ┾ ┿ ╀ ╁ ╂ ╃
+    [1, 2, 2, 1], [2, 1, 1, 2], [1, 2, 1, 2], [2, 2, 2, 1], [2, 2, 1, 2], [2, 1, 2, 2], [1, 2, 2, 2], [2, 2, 2, 2], // ╄ ╅ ╆ ╇ ╈ ╉ ╊ ╋
+];
+
+/// The same of U+2574 to U+257F: half lines, and lines light one half and heavy the other.
+const HALVES: [[u8; 4]; 12] = [
+    [1, 0, 0, 0], [0, 0, 1, 0], [0, 1, 0, 0], [0, 0, 0, 1], // ╴ ╵ ╶ ╷
+    [2, 0, 0, 0], [0, 0, 2, 0], [0, 2, 0, 0], [0, 0, 0, 2], // ╸ ╹ ╺ ╻
+    [1, 2, 0, 0], [0, 0, 1, 2], [2, 1, 0, 0], [0, 0, 2, 1], // ╼ ╽ ╾ ╿
+];
+
+/// Box character `c` drawn in the cell at (`rx`, `ry`), `rw` × `rh`, on the device's pixel
+/// grid, so a run of them joins as one line: whether it was (what isn't, the double lines
+/// that meet single ones and the diagonals, is the font's to draw).
+fn draw_box(out: &mut Vec<Shape>, (rx, ry, rw, rh): (f32, f32, f32, f32), c: char, color: Hsla, scale: f32) -> bool {
     let one = 1.0 / scale;
     let snap = |v: f32| (v * scale).round() / scale;
     let light = (rw / 8.0 * scale).round().max(1.0) / scale;
@@ -916,33 +944,49 @@ fn draw_box(out: &mut Vec<Shape>, (rx, ry, rw, rh): (f32, f32, f32, f32), c: cha
     };
     let (n, h) = (light, heavy);
     let code = c as u32;
+    // (Dashed: two, three or four dashes a cell where the solid line of their weight is,
+    // each gap halved at the cell's ends, so a run of them is one line of even dashes.
+    // U+2504 to U+250B: triple then quadruple; U+254C to U+254F: double; each light and
+    // heavy across, then light and heavy down.)
+    let dashed = match code {
+        0x2504..=0x250b => Some((3 + (code - 0x2504) / 4, (code - 0x2504) % 4)),
+        0x254c..=0x254f => Some((2, code - 0x254c)),
+        _ => None,
+    };
+    if let Some((count, kind)) = dashed {
+        let t = if kind % 2 == 0 { n } else { h };
+        let across = kind < 2;
+        let (from, len) = if across { (rx, rw) } else { (ry, rh) };
+        // (Never more dashes than fit with a gap of a pixel between: four in a cell seven
+        // pixels wide, as the terminal's is at 1×, are three, and never a solid line.)
+        let count = count.min(((len * scale).round() / 2.0).floor().max(1.0) as u32);
+        let part = (len * scale).round() / count as f32;
+        // (The gap a light line's width at either weight, as a heavy one's left two-pixel
+        // dashes in a cell of twelve at 1.5×; never wider than the dash.)
+        let gap = (n * scale).round().max(1.0).min((part / 2.0).floor());
+        let at = |v: f32| snap(v - t / 2.0);
+        for i in 0..count {
+            let a = from + ((i as f32 * part).round() + (gap / 2.0).floor()) / scale;
+            let b = from + (((i + 1) as f32 * part).round() - (gap / 2.0).ceil()) / scale;
+            if across {
+                fill(a, at(cy), b, at(cy) + t);
+            } else {
+                fill(at(cx), a, at(cx) + t, b);
+            }
+        }
+        return true;
+    }
+    let arms = match code {
+        0x2500..=0x254b => Some(LINES[(code - 0x2500) as usize]),
+        0x2574..=0x257f => Some(HALVES[(code - 0x2574) as usize]),
+        _ => None,
+    };
+    if let Some(arms) = arms {
+        let w = |a: u8| [0.0, n, h][usize::from(a)];
+        seg(&mut fill, w(arms[0]), w(arms[1]), w(arms[2]), w(arms[3]));
+        return true;
+    }
     match code {
-        0x2500 => seg(&mut fill, n, n, 0.0, 0.0),
-        0x2501 => seg(&mut fill, h, h, 0.0, 0.0),
-        0x2502 => seg(&mut fill, 0.0, 0.0, n, n),
-        0x2503 => seg(&mut fill, 0.0, 0.0, h, h),
-        0x250c => seg(&mut fill, 0.0, n, 0.0, n),
-        0x250f => seg(&mut fill, 0.0, h, 0.0, h),
-        0x2510 => seg(&mut fill, n, 0.0, 0.0, n),
-        0x2513 => seg(&mut fill, h, 0.0, 0.0, h),
-        0x2514 => seg(&mut fill, 0.0, n, n, 0.0),
-        0x2517 => seg(&mut fill, 0.0, h, h, 0.0),
-        0x2518 => seg(&mut fill, n, 0.0, n, 0.0),
-        0x251b => seg(&mut fill, h, 0.0, h, 0.0),
-        0x251c => seg(&mut fill, 0.0, n, n, n),
-        0x2523 => seg(&mut fill, 0.0, h, h, h),
-        0x2524 => seg(&mut fill, n, 0.0, n, n),
-        0x252b => seg(&mut fill, h, 0.0, h, h),
-        0x252c => seg(&mut fill, n, n, 0.0, n),
-        0x2533 => seg(&mut fill, h, h, 0.0, h),
-        0x2534 => seg(&mut fill, n, n, n, 0.0),
-        0x253b => seg(&mut fill, h, h, h, 0.0),
-        0x253c => seg(&mut fill, n, n, n, n),
-        0x254b => seg(&mut fill, h, h, h, h),
-        0x2574 => seg(&mut fill, n, 0.0, 0.0, 0.0),
-        0x2575 => seg(&mut fill, 0.0, 0.0, n, 0.0),
-        0x2576 => seg(&mut fill, 0.0, n, 0.0, 0.0),
-        0x2577 => seg(&mut fill, 0.0, 0.0, 0.0, n),
         0x256d..=0x2570 => {
             let (hx, vy) = match code {
                 0x256d => (1.0, 1.0),
@@ -1026,8 +1070,10 @@ fn draw_box(out: &mut Vec<Shape>, (rx, ry, rw, rh): (f32, f32, f32, f32), c: cha
         0xe0b2 => out.push(Shape::Poly(vec![(x1, ry), (x1, y1), (rx, cy)], color)),
         0xe0b1 => out.push(Shape::Line(vec![(rx, ry), (x1 - one, cy), (rx, y1)], light, color)),
         0xe0b3 => out.push(Shape::Line(vec![(x1, ry), (rx + one, cy), (x1, y1)], light, color)),
-        _ => seg(&mut fill, n, n, n, n),
+        // (Never a cross for a character not drawn here: the font's own.)
+        _ => return false,
     }
+    true
 }
 
 #[cfg(test)]
@@ -1080,5 +1126,88 @@ mod wheel_tests {
         assert_eq!(v.wheel_lines(notch, line), 1, "up after down");
         assert_eq!(v.wheel_lines(line / 2.0, line), 0, "half a line kept");
         assert_eq!(v.wheel_lines(line / 2.0, line), 1, "and made whole");
+    }
+}
+
+#[cfg(test)]
+mod box_tests {
+    use super::*;
+
+    /// The rectangles box character `c` is drawn as in a cell at scale `scale`, in device
+    /// pixels, or none where the font draws it.
+    fn drawn(c: char, (w, h): (f32, f32), scale: f32) -> Option<Vec<[f32; 4]>> {
+        let mut out = Vec::new();
+        let at = (2.0 * w, 0.0);
+        draw_box(&mut out, (at.0, at.1, w, h), c, olo_kit::black(), scale).then(|| {
+            out.iter()
+                .filter_map(|s| match s {
+                    Shape::Rect(x, y, rw, rh, _) => Some([(x - at.0) * scale, (y - at.1) * scale, (x - at.0 + rw) * scale, (y - at.1 + rh) * scale].map(|v| (v * 1000.0).round() / 1000.0)),
+                    _ => None,
+                })
+                .collect()
+        })
+    }
+
+    /// Every character of U+2500 to U+257F is drawn as itself or left to the font: none
+    /// becomes a cross that isn't one (Claude Code 2.1's dashed rules, `╌`, were two rows of
+    /// `┼` over its permission box, in Olo Agent Armada's terminal and Rex's), and a run of
+    /// dashed ones is one line of even dashes where the solid line of their weight is, at
+    /// 1×, 1.5× and 2×.
+    #[test]
+    fn a_box_character_is_drawn_as_itself_or_by_the_font_never_as_a_cross() {
+        // (Cells as the metrics make them: whole device pixels. Seven wide is the terminal's
+        // at 1×, too narrow for four dashes and their gaps: they were drawn solid.)
+        for (scale, cell) in [(1.0, (7.0, 15.0)), (1.0, (8.0, 17.0)), (1.5, (22.0 / 3.0, 23.0 / 1.5)), (1.5, (8.0, 26.0 / 1.5)), (2.0, (7.0, 15.0)), (2.0, (8.0, 17.0))] {
+            let mut by_font = Vec::new();
+            for c in ('\u{2500}'..='\u{257f}').chain('\u{2580}'..='\u{259f}') {
+                let Some(rects) = drawn(c, cell, scale) else {
+                    by_font.push(c);
+                    continue;
+                };
+                assert!(!rects.is_empty() || ('\u{256d}'..='\u{2570}').contains(&c), "{c} drew nothing at {scale}×");
+                let (dw, dh) = (cell.0 * scale, cell.1 * scale);
+                // (An arm: drawn from about the middle to that edge of the cell; a double
+                // line's two strokes lie either side of the middle.)
+                let near = dw / 4.0;
+                let (across, down) = (|r: &[f32; 4]| r[1] < dh / 2.0 + near && r[3] > dh / 2.0 - near, |r: &[f32; 4]| r[0] < dw / 2.0 + near && r[2] > dw / 2.0 - near);
+                let reaches = |edge: usize| match edge {
+                    0 => rects.iter().any(|r| r[0] <= 0.0 && across(r)),
+                    1 => rects.iter().any(|r| r[2] >= dw && across(r)),
+                    2 => rects.iter().any(|r| r[1] <= 0.0 && down(r)),
+                    _ => rects.iter().any(|r| r[3] >= dh && down(r)),
+                };
+                let cross = ('\u{253c}'..='\u{254b}').contains(&c) || c == '\u{256c}';
+                if ('\u{2500}'..='\u{257f}').contains(&c) {
+                    assert_eq!((0..4).all(reaches), cross, "{c} (U+{:04X}) {} a cross at {scale}×", c as u32, if cross { "isn't drawn as" } else { "is drawn as" });
+                }
+            }
+            assert_eq!(
+                by_font.iter().collect::<String>(),
+                "╒╓╕╖╘╙╛╜╞╟╡╢╤╥╧╨╪╫╱╲╳",
+                "at {scale}×: the font is left to draw other box characters than the double lines meeting single ones and the diagonals"
+            );
+
+            // Dashed: across, light and heavy, where ─ and ━ are; down, where │ and ┃ are.
+            for (dashes, count) in [("╌╍╎╏", 2), ("┄┅┆┇", 3), ("┈┉┊┋", 4)] {
+                for (k, (dash, solid)) in dashes.chars().zip("─━│┃".chars()).enumerate() {
+                    let across = k < 2;
+                    let rects = drawn(dash, cell, scale).expect("a dashed line wasn't drawn");
+                    // (As many as fit with a pixel's gap each: never one solid line.)
+                    let len = (if across { cell.0 } else { cell.1 } * scale).round();
+                    let count = count.min((len / 2.0) as usize);
+                    assert!(count >= 2 && rects.len() == count, "{dash} at {scale}× in a cell of {cell:?}: {rects:?}");
+                    let line = drawn(solid, cell, scale).unwrap()[0];
+                    let (pos, along) = if across { ((1, 3), (0, 2)) } else { ((0, 2), (1, 3)) };
+                    assert!(rects.iter().all(|r| (r[pos.0], r[pos.1]) == (line[pos.0], line[pos.1])), "{dash} isn't where {solid} is at {scale}×: {rects:?}, {line:?}");
+                    // (Its gaps, inside the cell and across its end into the next, alike to a
+                    // pixel; every dash longer than a gap.)
+                    let mut gaps: Vec<f32> = rects.windows(2).map(|w| w[1][along.0] - w[0][along.1]).collect();
+                    gaps.push(rects[0][along.0] + len - rects[count - 1][along.1]);
+                    let (least, most) = gaps.iter().fold((f32::MAX, 0.0f32), |(a, b), g| (a.min(*g), b.max(*g)));
+                    assert!(least >= 1.0 && most - least <= 1.0, "{dash}'s gaps at {scale}×: {gaps:?}");
+                    assert!(rects.iter().all(|r| r[along.1] - r[along.0] >= least), "{dash}'s dashes are shorter than its gaps at {scale}×: {rects:?}");
+                }
+            }
+        }
     }
 }

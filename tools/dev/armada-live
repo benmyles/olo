@@ -3536,6 +3536,113 @@ def agents_files_refused(c):
     return out
 
 
+# --- ARMADA-HOST-1 B: a key put as the program asked ---------------------------------------
+
+# The keys that make a new line in each harness's field where it asks for the kitty
+# keyboard protocol (Ctrl+Enter is the one a person met sending Claude Code their message
+# half written); with no flags asked, Ctrl+J, whose xterm byte is a new line.
+# (Ctrl+Enter sends Claude Code 2.1.339's message under the flags it pushes, as Enter does:
+# measured, 2026-12-08, run 1208-170043. Its new line is Shift+Enter, as each's is.)
+NEWLINE_KEYS = {"claude": ["shift+enter"], "codex": ["shift+enter"], "agy": ["shift+enter"]}
+LEGACY_NEWLINE = ["ctrl+j"]
+
+
+def pressed(c, h, typed, key=None):
+    """`typed` sent to `h` as the app sends it, and `key` (`ctrl+enter`) after it with its
+    name beside xterm's bytes for it, which the daemon's terminal puts as its program
+    asked. The flags the program had pushed, as the daemon's terminal has them, where a
+    key was named."""
+    n = c.run.seq[PERSON] = c.run.seq.get(PERSON, 0) + 1
+    data, keys = typed.encode(), []
+    if key:
+        *mods, name = key.split("+")
+        legacy = {"enter": b"\r", "j": b"\n"}[name]
+        keys = [{"at": len(data), "len": len(legacy), "key": name, "shift": "shift" in mods, "ctrl": "ctrl" in mods, "alt": "alt" in mods}]
+        data += legacy
+    params = {"tree_id": TREE, "handle": c.handle, "bytes": list(data), "writer": f"armada-live-{PERSON}", "seq": n, "typed": True}
+    if keys:
+        params["keys"] = keys
+    reply = c.run.rpc("pty_input", params, PERSON)
+    time.sleep(0.6)
+    told = reply.get("data") or {}
+    return told.get("data", {}).get("kitty_flags") if told.get("kind") == "keys_written" else None
+
+
+@case("claude", "codex", "agy")
+def newline_key(c):
+    """The key that makes a new line in the harness's field, sent through `pty_input` as
+    the app sends it (its name beside its xterm bytes) between two words: the field shows
+    both, a row apart, and no turn begins; then Backspace empties it. Recorded: the kitty
+    flags the program pushed, as the daemon's terminal has them (told in the reply to a
+    letter sent with its name, put as text under every flag but "report all keys"). Where
+    it pushed none, the xterm bytes arrive as they were sent, and Ctrl+J's new line is the
+    one tried."""
+    # (Codex's mock answers a turn begun with "ok", which the case says began.)
+    h = c.handle = c.start(script={"turns": [{"say": "ok"}]} if c.harness == "codex" else None)
+    since = c.run.cursor()
+    words_ = [f"olo-nl-{w}" for w in ("one", "two", "three")]
+    pressed(c, h, words_[0][:-1])
+    # (The flags: told for a letter sent with its name, the last of the first word.)
+    n = c.run.seq[PERSON] = c.run.seq.get(PERSON, 0) + 1
+    last = words_[0][-1]
+    reply = c.run.rpc("pty_input", {"tree_id": TREE, "handle": h, "bytes": [ord(last)], "writer": f"armada-live-{PERSON}", "seq": n, "typed": True, "keys": [{"at": 0, "len": 1, "key": last, "text": last}]}, PERSON)
+    flags = ((reply.get("data") or {}).get("data") or {}).get("kitty_flags")
+    if flags is None:
+        raise Failed(f"the daemon told no flags for a key sent with its name: {reply.get('data')}")
+    keys = NEWLINE_KEYS[c.harness] if flags else LEGACY_NEWLINE
+    said = f"pushed kitty flags {flags}" if flags else "pushed no kitty flags: xterm's bytes arrived as sent"
+    for key, word in zip(keys, words_[1:]):
+        pressed(c, h, "", key)
+        pressed(c, h, word)
+    # (A turn begun shows in its state within a few seconds; one quick enough to have ended
+    # already, in its events.)
+    end = time.time() + 6
+    while time.time() < end:
+        if kind(c.run.agent(h)) == "working":
+            raise Failed(f"{said}; a turn began: {' then '.join(keys)} sent the message")
+        time.sleep(0.5)
+    ended = [e for e in c.run.events(since, h) if e["kind"] in ("agent_idle", "agent_done")]
+    if ended:
+        raise Failed(f"{said}; a turn began and ended: {' then '.join(keys)} sent the message")
+    rows = c.screen(h).splitlines()
+    at = [next((i for i, r in enumerate(rows) if w in r), None) for w in words_[: len(keys) + 1]]
+    if None in at or any(b != a + 1 for a, b in zip(at, at[1:])):
+        shown = "\n".join(r for r in rows if r.strip())[-600:]
+        raise Failed(f"{said}; the field doesn't show the words a row apart after {' then '.join(keys)} (rows {at}):\n{shown}")
+    # (The field left as it was found: a Backspace for each character and new line.)
+    pressed(c, h, "\x7f" * (sum(len(w) for w in words_[: len(keys) + 1]) + len(keys)))
+    end = time.time() + 5
+    while time.time() < end and any(w in c.screen(h) for w in words_):
+        time.sleep(0.3)
+    if any(w in c.screen(h) for w in words_):
+        shown = "\n".join(r for r in c.screen(h).splitlines() if r.strip())[-600:]
+        raise Failed(f"{said}; Backspace didn't empty the field after {' then '.join(keys)}:\n{shown}")
+    return f"{said}; {', '.join(keys)} each made a new line in the field, no turn begun; the field emptied after"
+
+
+@case("claude")
+def ctrl_enter(c):
+    """Ctrl+Enter in Claude Code's field, sent through `pty_input` as the app sends it (its
+    name beside its xterm bytes, a Return), which the daemon's terminal puts as the program
+    asked: `CSI 13;5u` under the flags 5 Claude Code pushes, the bytes Olo Rex Client's
+    terminal gives it. Claude Code 2.1.339 sends the message, as Enter does (measured
+    2026-12-08, run 1208-170043): a turn begins and ends with the words asked for. A Claude
+    Code that makes it a new line fails this, to be seen."""
+    h = c.handle = c.start()
+    before = c.run.cursor()
+    pressed(c, h, "Reply with exactly this and nothing else: olo-live-ok")
+    flags = pressed(c, h, "", "ctrl+enter")
+    end = time.time() + 20
+    while kind(c.run.agent(h)) != "working" and not [e for e in c.run.events(before, h) if e["kind"] in ("agent_idle", "agent_done")]:
+        if time.time() > end:
+            shown = "\n".join(r for r in c.screen(h).splitlines() if r.strip())[-400:]
+            raise Failed(f"pushed kitty flags {flags}; no turn began in 20 s: Ctrl+Enter didn't send the message:\n{shown}")
+        time.sleep(0.5)
+    said = (c.turn_end(h, before).get("last_message") or "").strip()
+    if said != "olo-live-ok":
+        raise Failed(f"pushed kitty flags {flags}; a turn began, and its last message: {said!r}")
+    return f"pushed kitty flags {flags}; Ctrl+Enter sent the message, as Enter does: a turn began and ended, olo-live-ok"
+
 
 # --- the command ------------------------------------------------------------------------
 

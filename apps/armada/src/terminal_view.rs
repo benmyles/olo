@@ -26,6 +26,15 @@
 //! lock is the view's, for every place alike: the place gives its words ([`LockSay`]),
 //! puts its button ([`TerminalView::lock_button`]) and menu item where it has them, and
 //! hears what it is told.
+//!
+//! **Keys, copies, links and the scroll bar** (ARMADA-HOST-1 B): a key the kitty keyboard
+//! protocol says more of than xterm (Ctrl+Enter, Shift+Enter, Escape, a modifier with an
+//! arrow) goes to the host with its name beside its legacy bytes ([`OnKey`]), for the
+//! host's terminal, which knows the flags its program pushed as they stand, to put as the
+//! program asked; a paste goes as libghostty encodes it (`olo_rex_vt::encode_paste`, as
+//! Olo Rex Client's); what a program copies reaches the clipboard of the person at the
+//! terminal alone ([`copied`]); Super+click opens a link on the person's own computer
+//! ([`links`]); and the kit's slim bar scrolls its history ([`scroll_bar`]).
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -33,7 +42,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use olo_kit::{
-    Bounds, CursorStyle, Cx, Element, FocusHandle, InteractiveElement as _, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, RenderImage,
+    Bounds, Cx, Element, FocusHandle, InteractiveElement as _, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, RenderImage,
     ScrollWheelEvent, Styled as _, TextInput, View, WindowCx, agent, div, px, style, term_keys, theme,
 };
 use olo_rex_term::{
@@ -50,12 +59,28 @@ use olo_rex_vt::{
     try_decode_snapshot_prefix,
 };
 
+mod copied;
+mod links;
+mod scroll_bar;
+#[cfg(test)]
+mod window_tests;
+
 /// The well's own border, inside which the pane is drawn.
 const BORDER_INSET: f32 = 2.0;
+
+/// Every flag of the kitty keyboard protocol: which keys it could say more of than xterm,
+/// whatever a program has pushed ([`term_keys::kitty_encodes`]).
+const KITTY_ANY: u8 = 0x1f;
 
 /// What was typed, and its number among what is typed here ([`TerminalView::typing_went`]
 /// and [`TerminalView::typing_answered`] are told of it by that number).
 pub type OnInput = Rc<dyn Fn(Vec<u8>, u64, &mut WindowCx)>;
+/// A key pressed: xterm's bytes for it, the key itself (for the host's terminal to put as
+/// its program asked to be told it: `olo_armada_proto::PtyKey`, its span the whole of the
+/// bytes), and its number among what is typed here, as [`OnInput`]'s.
+pub type OnKey = Rc<dyn Fn(Vec<u8>, olo_armada_proto::PtyKey, u64, &mut WindowCx)>;
+/// What opens a link the person clicked with Super: a test's own; none, the kit's opener.
+pub type Opener = Rc<dyn Fn(&str, &mut WindowCx)>;
 pub type OnResize = Rc<dyn Fn(u16, u16, &mut WindowCx)>;
 /// The colours the terminal is drawn in, for the host's terminal to answer with.
 pub type OnColors = Rc<dyn Fn(&TerminalTheme, &mut WindowCx)>;
@@ -158,6 +183,10 @@ pub enum TermMsg {
     Picture(u64, (u32, u64), Option<Arc<RenderImage>>),
     /// A command of the terminal's own menu.
     Command(String),
+    /// The scroll bar dragged or paged to this row of the history.
+    ScrollTo(f32),
+    /// A link the person opened: why the computer couldn't, if it couldn't.
+    Opened(Option<String>),
 }
 
 /// Interactive terminal widget: Olo's shared terminal pane over a `GhosttyTerminal`.
@@ -196,6 +225,14 @@ pub struct TerminalView {
     /// The key of the command key's chord last pressed here and left to the menu bar: its
     /// repeats are the chord's still, never the program's.
     command_chord: Option<String>,
+    /// Where a key pressed goes with its name, for the host to put ([`OnKey`]); without it,
+    /// its bytes go as typing does.
+    on_key: Option<OnKey>,
+    /// Whether the host is this computer: an address of its own opens here then
+    /// ([`links`]).
+    host_here: bool,
+    /// What opens a link (a test's); none: the kit's opener, on a worker.
+    opener: Option<Opener>,
 }
 
 impl TerminalView {
@@ -226,7 +263,26 @@ impl TerminalView {
             on_files: None,
             selected: Rc::new(Cell::new(false)),
             command_chord: None,
+            on_key: None,
+            host_here: false,
+            opener: None,
         }
+    }
+
+    /// Where a key pressed goes with its name ([`OnKey`]).
+    pub fn on_key(&mut self, told: OnKey) {
+        self.on_key = Some(told);
+    }
+
+    /// Whether the host this terminal is on is this computer (its own addresses open here).
+    pub fn set_host_here(&mut self, here: bool) {
+        self.host_here = here;
+    }
+
+    /// What opens a link, in place of the kit's opener (a test's record of what opened).
+    #[cfg(test)]
+    pub fn set_opener(&mut self, open: Opener) {
+        self.opener = Some(open);
     }
 
     /// What is told the colours the terminal is drawn in: when another terminal is
@@ -491,6 +547,11 @@ impl TerminalView {
     /// What is typed, to the host: told to the predictions first (a letter that can be
     /// drawn at once is), then sent, with its number.
     fn send_bytes(&mut self, bytes: Vec<u8>, cx: &mut Cx<Self>) {
+        self.send_typed(bytes, None, cx);
+    }
+
+    /// [`Self::send_bytes`], with the key the bytes are for, if they are a key's.
+    fn send_typed(&mut self, bytes: Vec<u8>, key: Option<olo_armada_proto::PtyKey>, cx: &mut Cx<Self>) {
         if bytes.is_empty() || !self.may_send(Sent::Typed) {
             return;
         }
@@ -506,8 +567,10 @@ impl TerminalView {
         if changed {
             cx.invalidate();
         }
-        if let Some(cb) = self.on_input.clone() {
-            cb(bytes, seq, cx);
+        match (key, self.on_key.clone(), self.on_input.clone()) {
+            (Some(key), Some(cb), _) => cb(bytes, key, seq, cx),
+            (_, _, Some(cb)) => cb(bytes, seq, cx),
+            _ => {}
         }
     }
 
@@ -630,7 +693,20 @@ impl TerminalView {
         };
         if let Some(bytes) = term_keys::bytes(key, modes) {
             if self.may_send(Sent::Typed) {
-                self.send_bytes(bytes, cx);
+                // (A key the kitty keyboard protocol says more of than these bytes, under any
+                // flags a program may push: named beside them, for the host's terminal to
+                // put as its program asked, by the flags as they stand there.)
+                let named = term_keys::kitty_encodes(key, KITTY_ANY).then(|| olo_armada_proto::PtyKey {
+                    at: 0,
+                    len: bytes.len() as u32,
+                    key: key.name.to_owned(),
+                    shift: key.shift,
+                    ctrl: key.ctrl,
+                    alt: key.alt,
+                    repeat: event.is_held,
+                    text: keys.key_char.clone().filter(|t| t.len() <= olo_armada_proto::PTY_KEY_TEXT_MOST && !t.chars().any(char::is_control)).unwrap_or_default(),
+                });
+                self.send_typed(bytes, named, cx);
             } else {
                 // (Escape, and Ctrl+C as the program's: what stops a program's turn.)
                 let stops = keys.key == "escape" || (key.ctrl && !command && keys.key == "c");
@@ -726,6 +802,11 @@ impl TerminalView {
 
     fn mouse_down(&mut self, e: &MouseDownEvent, cx: &mut Cx<Self>) {
         self.focus.focus(cx);
+        // (With the key that opens links, a click on one opens it, and is nobody else's.)
+        if olo_kit::keys::opens_links(&e.modifiers) && self.click_link(e.position, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let Some((col, row)) = self.cell_at(e.position) else { return };
         // (Locked, or a fork's, a press is never the program's: it selects, as with Shift.)
         if !e.modifiers.shift && self.may_send(Sent::Mouse) && self.report(MouseAction::Press, Some(VtButton::Left), &e.modifiers, (col, row), Sent::Mouse, cx) {
@@ -952,15 +1033,15 @@ impl View for TerminalView {
             }
             // (Locked, to the place's field as typing goes: dropped, ⌘V did nothing.)
             TermMsg::Paste(text) if !self.may_send(Sent::Typed) => self.refused_text(text, cx),
+            // (As libghostty puts a paste, Olo Rex Client's too: between the program's marks
+            // where it asked for them, with nothing in it that could end them early or be
+            // taken for keys, its lines as Returns otherwise.)
             TermMsg::Paste(text) => {
                 let bracketed = self.drawn.borrow().term.bracketed_paste_mode();
-                let bytes = if bracketed {
-                    // (Its own end mark inside what is pasted would end the paste early.)
-                    format!("\x1b[200~{}\x1b[201~", text.replace("\x1b[201~", "")).into_bytes()
-                } else {
-                    text.replace("\r\n", "\r").replace('\n', "\r").into_bytes()
-                };
-                self.send_bytes(bytes, cx);
+                match olo_rex_vt::encode_paste(&text, bracketed) {
+                    Ok(bytes) => self.send_bytes(bytes, cx),
+                    Err(_) => self.show_notice(olo_kit::tr!("Not pasted: it’s more than a terminal takes at once ({}).", olo_kit_base::files::format_size(text.len() as u64)), cx),
+                }
             }
             TermMsg::Command(command) => match command.as_str() {
                 "copy" => self.copy(cx),
@@ -979,6 +1060,9 @@ impl View for TerminalView {
                 }
                 _ => {}
             },
+            TermMsg::ScrollTo(to) => self.scroll_to(to, cx),
+            TermMsg::Opened(None) => {}
+            TermMsg::Opened(Some(why)) => self.link_not_opened(why, cx),
             TermMsg::Picture(owner, key, image) => {
                 let mut drawn = self.drawn.borrow_mut();
                 if drawn.frame.owner == owner
@@ -997,10 +1081,15 @@ impl View for TerminalView {
         let focus = self.focus.clone();
         let focused = self.focus.is_focused(cx);
         let laid = cx.msg_with(|b: &Bounds<Pixels>| TermMsg::Laid(*b));
+        let bar = self.scroll_bar(cx);
         div()
             .id("armada-terminal")
             .track_focus(&focus)
             .size_full()
+            .relative()
+            .on_mouse_move(cx.listener(Self::pointer_moved))
+            .on_modifiers_changed(cx.listener(Self::link_key))
+            .on_hover(cx.listener(Self::pointer_left))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::context))
             .on_drag_move(cx.listener(Self::drag_move))
@@ -1018,6 +1107,7 @@ impl View for TerminalView {
                     let (Some(theme), Some(metrics)) = (&this.theme, &this.metrics) else { return };
                     let inner = style::inset(g, b, BORDER_INSET);
                     {
+                        let hover = this.visual.hover.borrow().clone();
                         let mut drawn = this.drawn.borrow_mut();
                         let Drawn { term, frame, .. } = &mut *drawn;
                         terminal_pane::paint_pane(
@@ -1032,14 +1122,15 @@ impl View for TerminalView {
                                 window_active: true,
                                 copy_mode: None,
                                 search_matches: &[],
-                                hover_link: None,
+                                hover_link: hover.as_ref(),
                                 preedit: None,
                                 predicted: this.overlay.as_ref(),
                             },
                             &this.visual,
                         );
                     }
-                    g.set_cursor_style(CursorStyle::IBeam, inner);
+                    // (An I-beam, or a hand over a link while the key that opens it is held.)
+                    this.paint_link(g, inner);
                     // (In a sunken well, as every list and field of the window is.)
                     style::sunken(g, b, &theme::palette(), focused);
                     if let Some((said, _)) = &this.notice {
@@ -1058,6 +1149,7 @@ impl View for TerminalView {
                 .on_bounds_changed(laid)
                 .size_full(),
             )
+            .child(bar)
     }
 }
 

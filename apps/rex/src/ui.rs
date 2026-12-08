@@ -15,7 +15,7 @@ use olo_kit::{
     Bounds, Child, CursorStyle, DragAction, DropAccept, DropOffer, Dropped, Element, FocusHandle, FontWeight, InteractiveElement as _, IntoElement as _, KeyDownEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Painter, ParentElement as _, Pixels, Point, ScrollWheelEvent, Styled as _, TextInput, View, WindowCx, WindowHandle, WindowOptions, agent, canvas, div, icons,
     menu::{self, Menu, MenuBar},
-    metrics as m, point, px, size, style, theme,
+    metrics as m, point, px, style, theme,
     widgets::{
         self, Banner, Button, Front, Glyph, GlyphButton, Panes as SidePanes, SidePane, StringView, StripAction, StripTab, TabStrip, TextControl, TextField, TextFieldEvent, Tone, find_bar, find_said,
         side_divider_within,
@@ -8420,34 +8420,10 @@ fn render_layout_node(
 /// opens a link is held; `None`: no link is looked for), kept for the
 /// pane to underline ([`PaneVisualState::hover`]). Whether it changed.
 /// The rows around the pointer are read from the terminal only when
-/// the pointer is over another cell than last time.
+/// the pointer is over another cell than last time (`links::hover_at`,
+/// Olo Agent Armada's terminals' too).
 fn link_hover(br: &Arc<Mutex<crate::hub::BlockRuntime>>, vis: &PaneVisualState, metrics: &Metrics, pad: (f32, f32), at: Option<Point<Pixels>>) -> bool {
-    /// How many rows above and below the pointer a link may reach.
-    const AROUND: u32 = 24;
-    let found = at.and_then(|at| {
-        let (col, row) = metrics.cell_at(vis.bounds.get(), pad, at, vis.shift.get());
-        // (Still on the link it was on: nothing to look for.)
-        if let Some(hover) = vis.hover.borrow().as_ref()
-            && hover.cells.contains(&(u32::from(row), col))
-        {
-            return Some(hover.clone());
-        }
-        let g = br.lock().unwrap_or_else(|e| e.into_inner());
-        let (_, count) = g.terminal.size();
-        let row = u32::from(row);
-        let top = row.saturating_sub(AROUND);
-        let bottom = (row + AROUND).min(u32::from(count).saturating_sub(1));
-        let rows: Vec<(Vec<char>, bool)> = (top..=bottom).map(|r| g.terminal.viewport_row_cells(r)).collect();
-        let osc8 = |r: usize, c: usize| g.terminal.hyperlink_at_viewport(c as u16, top + r as u32);
-        links::hover(&rows, (row - top) as usize, usize::from(col), &osc8).map(|mut hover| {
-            hover.cells.iter_mut().for_each(|cell| cell.0 += top);
-            hover
-        })
-    });
-    let mut kept = vis.hover.borrow_mut();
-    let changed = *kept != found;
-    *kept = found;
-    changed
+    links::hover_at(vis, metrics, pad, at, |col, row| links::link_at(&br.lock().unwrap_or_else(|e| e.into_inner()).terminal, col, row))
 }
 
 /// Where a link goes, said in a tip under it where its text doesn't
@@ -8473,13 +8449,9 @@ fn link_tip(cx: &mut olo_kit::WindowCx, vis: &PaneVisualState, metrics: &Metrics
         olo_kit::tip::hover(cx, KEY, "", Bounds::default(), false);
         return;
     };
-    // (Under its first row's cells.)
-    let (row, from) = hover.cells[0];
-    let to = hover.cells.iter().take_while(|cell| cell.0 == row).last().map_or(from, |cell| cell.1);
-    let rect = vis.bounds.get();
-    let (x, y) = (f32::from(rect.left()) + pad.0 + f32::from(from) * metrics.cell.0, f32::from(rect.top()) + pad.1 + vis.shift.get() + row as f32 * metrics.cell.1);
-    let anchor = Bounds::new(point(px(x), px(y)), size(px(f32::from(to - from + 1) * metrics.cell.0), px(metrics.cell.1)));
-    olo_kit::tip::hover(cx, KEY, address, anchor, true);
+    // (Under its first row's cells; a long address with its scheme and host whole.)
+    let anchor = links::tip_anchor(hover, vis, metrics, pad);
+    olo_kit::tip::hover(cx, KEY, links::tip_address(&address), anchor, true);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -11428,6 +11400,7 @@ mod child_words_tests {
 #[cfg(test)]
 mod workspace_tests {
     use super::*;
+    use olo_kit::size;
 
     /// What a key press costs: its pane's modes read from Ghostty and its
     /// bytes encoded (`cargo test --release -p olo-rex key_cost --
@@ -12263,6 +12236,7 @@ fn request_new_tab(hub: &Arc<RexHub>, window: WinId, host_key: &str, session_id:
 #[cfg(test)]
 mod paste_tests {
     use super::*;
+    use olo_kit::size;
 
     /// A row's menu in Activity opens under the row where it is now: the
     /// same row scrolled up has its menu up with it (it had opened where

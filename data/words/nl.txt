@@ -3133,6 +3133,10 @@ Koelst
 Cooling
 Koeling
 
+Copied from {0}’s terminal: {1} characters
+one: Gekopieerd uit de terminal van {0}: {1} teken
+other: Gekopieerd uit de terminal van {0}: {1} tekens
+
 Copied the reference to “{}”’s {}.
 Verwijzing naar het veld {1} van ‘{0}’ gekopieerd.
 
@@ -3378,6 +3382,9 @@ Dat kon niet worden geopend
 
 Couldn’t open the file.
 Kan het bestand niet openen.
+
+Couldn’t open the link: {}
+Kan de link niet openen: {}
 
 Couldn’t open the sign-in page: {}.
 Aanmeldpagina openen mislukt: {}.
@@ -8621,8 +8628,14 @@ Niet op {}
 Not on {} yet
 Nog niet op {}
 
+Not opened: from a terminal, only web and mail links open (this one is {}).
+Niet geopend: vanuit een terminal openen alleen web- en maillinks (deze is {}).
+
 Not paired
 Niet gekoppeld
+
+Not pasted: it’s more than a terminal takes at once ({}).
+Niet geplakt: het is meer dan een terminal in één keer aanneemt ({}).
 
 Not recognised. Try again
 Niet herkend. Probeer het opnieuw
@@ -13676,6 +13689,9 @@ Systeemdiensten zoals updates en indexering mogen er nog op draaien.
 The system’s services are kept off it too.
 Ook systeemdiensten blijven van die kern af.
 
+The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+De terminal kopieerde {}: meer dan een kopie uit een terminal kan zijn ({}), dus uw klembord is ongewijzigd.
+
 The test didn't finish: {}.
 De test is niet voltooid: {}.
 
@@ -17666,6 +17682,9 @@ standaard {} dpi
 {} is Fedora’s own: it can be turned off, not removed.
 {} hoort bij Fedora. U kunt de bron uitschakelen, maar niet verwijderen.
 
+{} is a path on the host: it isn’t opened here.
+{} is een pad op de host: het wordt hier niet geopend.
+
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {} is een programma, en Olo Agent Armada opent geen programma’s: toon het in de map, en open het zelf als u het vertrouwt.
 
@@ -17725,6 +17744,9 @@ standaard {} dpi
 
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 {} is gestopt, alle bestanden staan er nog. Opnieuw proberen gaat verder waar het was; Teruggaan start {} opnieuw zoals het was.
+
+{} is the host’s own address: it isn’t opened here.
+{} is het eigen adres van de host: het wordt hier niet geopend.
 
 {} is there already.
 {} staat er al.
@@ -18418,6 +18440,9 @@ De pakketbeheerder van {} controleerde de pakketbron van Rex toen dit venster op
 
 {}’s quota was reset.
 Het quotum van {} is opnieuw ingesteld.
+
+{}’s terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+De terminal van {} kopieerde {}: meer dan een kopie uit een terminal kan zijn ({}), dus uw klembord is ongewijzigd.
 
 {}″ ({} × {} mm), {} pixels per inch
 {}″ ({} × {} mm), {} pixels per inch

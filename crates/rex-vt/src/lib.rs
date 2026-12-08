@@ -26,13 +26,13 @@ pub mod ffi {
 
 pub use color::{Rgb, TerminalTheme, default_palette, generate_extended_palette, parse_color, parse_ghostty_theme, parse_itermcolors, parse_palette_entry};
 pub use error::VtError;
-pub use input::{KeyMods, MouseAction, MouseButton, MouseEncoder, MouseGeometry, encode_focus, encode_paste, paste_is_safe};
+pub use input::{KeyEncoder, KeyMods, KeyPress, MouseAction, MouseButton, MouseEncoder, MouseGeometry, encode_focus, encode_paste, paste_is_safe};
 pub use render::{
     CellStyle, CellWide, CursorInfo, CursorStyle, DirtyState, ImageLayer, ImagePlacement, RenderCell, RenderColors, RenderRow, RenderState, RowId, RowIdHasher, RowMap, RowRaw, UnderlineStyle,
 };
 pub use search::{SearchStatus, TerminalSearch, ViewportMatch};
 pub use snapshot::{MAX_SNAPSHOT_BYTES, SnapshotDecoder, SnapshotFramer, SnapshotProgress, StreamingSnapshotResult, try_decode_snapshot_prefix};
-pub use terminal::{DecodedKittyImage, FormatKind, GhosttyTerminal, ScreenKind, ScrollbarState, TerminalMemoryUsage, VtEngine, codepoint_width};
+pub use terminal::{Answered, Copied, DecodedKittyImage, FormatKind, GhosttyTerminal, ScreenKind, ScrollbarState, TerminalMemoryUsage, VtEngine, codepoint_width};
 
 #[cfg(test)]
 mod tests {
@@ -157,5 +157,8 @@ mod tests {
         let enc = encode_paste("echo hi\n", true).expect("bracketed");
         assert!(enc.starts_with(b"\x1b[200~"));
         assert!(enc.ends_with(b"\x1b[201~"));
+        // (A line ended "\r\n" is one Return, not two: Olo Rex Client's paste of text
+        // copied from a Windows file ran each line and then an empty one.)
+        assert_eq!(encode_paste("one\ntwo\r\nthree\r", false).expect("plain"), b"one\rtwo\rthree\r");
     }
 }

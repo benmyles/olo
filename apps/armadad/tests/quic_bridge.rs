@@ -1,7 +1,10 @@
-//! The QUIC bridge an app starts over SSH ends with that SSH channel.
+//! The QUIC bridge an app starts over SSH: it ends with that SSH channel, and the largest
+//! reply a person's app is sent crosses it whole.
 
-use std::io::{BufRead as _, BufReader};
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Once its SSH channel closes (the app gone, or the app giving up on QUIC), the bridge
@@ -42,4 +45,196 @@ fn the_quic_bridge_ends_when_its_ssh_channel_closes() {
     }
     let _ = std::fs::remove_dir_all(&dir);
     assert!(ended.is_some(), "the bridge still served 5 s after its SSH channel closed");
+}
+
+/// The most a terminal's copy can be (`PTY_COPY_MOST`, 8 MiB: 11,184,812 bytes of base64
+/// in its reply) reaches a person's app whole, and in time, by both roads to a daemon: its
+/// unix socket, and QUIC through this bridge as an app on another computer has it. No
+/// reader on either road may bound a reply line below that, or stall it. (ARMADA-HOST-1 B:
+/// the bound was chosen as what one reply carries; each road's time is printed.)
+#[test]
+#[ignore = "live: a daemon with a terminal, and the QUIC bridge to it"]
+fn the_largest_copy_a_terminal_keeps_reaches_an_app_over_the_socket_and_quic() {
+    // (A folder of its own, short whatever runs it, as ARMADA-HOST-19's tests have theirs
+    // (`/var/tmp/olo-KIND-` and 12 hex digits): its agent's sockets are made below it,
+    // `run/olo-armada/e/RUN/d.sock`, 69 bytes in all, and a socket's path has at most
+    // 107. Under a runner's own state folder, a long one left no room: "path must be
+    // shorter than SUN_LEN", the lead's run of 2026-12-08. Never the person's daemon's.)
+    let id = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64 ^ (u64::from(std::process::id()) << 32);
+    let dir = PathBuf::from("/var/tmp").join(format!("olo-qc-{:012x}", id & 0xffff_ffff_ffff));
+    std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(&dir).unwrap();
+    std::fs::create_dir_all(dir.join("home")).unwrap();
+    // (A runtime folder of its own: a daemon of this account takes its agents' sockets'
+    // folder from it, and removes the run folders there that aren't its own.)
+    std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(dir.join("run")).unwrap();
+    let sock = dir.join("state/armadad.sock");
+    let ours = |c: &mut Command| {
+        c.env("HOME", dir.join("home")).env("OLO_ARMADA_STATE_DIR", dir.join("state")).env("OLO_ARMADA_SOCK", &sock).env("XDG_RUNTIME_DIR", dir.join("run"));
+        for k in ["OLO_ARMADA_AGENT", "OLO_ARMADA_TREE", "OLO_ARMADA_SESSION", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME"] {
+            c.env_remove(k);
+        }
+    };
+    let mut daemon = Command::new(env!("CARGO_BIN_EXE_olo-armadad"));
+    ours(daemon.arg("daemon").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()));
+    let mut daemon = daemon.spawn().unwrap();
+    let mut bridge: Option<std::process::Child> = None;
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let began = Instant::now();
+        while !sock.exists() {
+            assert!(began.elapsed() < Duration::from_secs(10), "the daemon didn't start");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        // (Its offer says the copy's terminal and number, as an app hears it.)
+        let mut pushes = std::os::unix::net::UnixStream::connect(&sock).unwrap();
+        pushes.write_all(b"SUBSCRIBE_PUSH\n").unwrap();
+        pushes.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+        let mut pushes = BufReader::new(pushes);
+        // A program that copies 8 MiB of "x" by kitty's clipboard protocol (OSC 52's whole
+        // escape is bounded below that by libghostty), 128 KiB to a piece with a pause
+        // between: its 11 MB of escapes all at once are pushed to every reader as its
+        // output faster than the daemon writes them, and a reader 128 pushes behind is
+        // dropped, this one before the offer came (ARMADA-HOST-1 B, told the lead).
+        let program = r#"printf '\033]5522;type=write\033\\'; i=0; while [ $i -lt 64 ]; do printf '\033]5522;type=wdata:mime=dGV4dC9wbGFpbg==;'; head -c 131072 /dev/zero | tr '\0' x | base64 -w0; printf '\033\\'; sleep 0.05; i=$((i + 1)); done; printf '\033]5522;type=wdata\033\\'; exec sleep 600"#;
+        let mut add = Command::new(env!("CARGO_BIN_EXE_oa"));
+        ours(add.args(["agent", "add", "site", "copier", "--cli", "command", "--cwd"]).arg(&dir).args(["--start", "--", "/bin/sh", "-c", program]));
+        let added = add.output().unwrap();
+        assert!(added.status.success(), "oa agent add: {}", String::from_utf8_lossy(&added.stderr));
+        // (The program's 11 MB of escapes come first, as its output pushed to every reader: a
+        // reader that parses each falls 128 pushes behind and is dropped. Only the offer is
+        // read.)
+        let offer = loop {
+            let mut line = String::new();
+            assert!(pushes.read_line(&mut line).unwrap_or(0) > 0, "the push stream ended before the program's copy was offered (a reader 128 pushes behind is dropped)");
+            if !line.starts_with(r#"{"push":"pty_copied""#) {
+                continue;
+            }
+            let push: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
+            if push["push"] == "pty_copied" && push["data"]["handle"] == "copier" {
+                break push["data"].clone();
+            }
+        };
+        drop(pushes);
+        assert_eq!(offer["bytes"], 8 << 20, "the offer's size: {offer}");
+
+        let rpc = |method: &str, params: serde_json::Value| -> serde_json::Value {
+            let caller = serde_json::json!({ "user": { "handle": "ben", "email": "ben@example.com", "display_name": "Ben", "auth_level": { "kind": "local_peer", "uid": 1000 } } });
+            let mut s = std::os::unix::net::UnixStream::connect(&sock).unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+            writeln!(s, "{}", serde_json::json!({ "id": 1, "caller": caller, "request": { "method": method, "params": params } })).unwrap();
+            let mut line = String::new();
+            BufReader::new(s).read_line(&mut line).unwrap();
+            serde_json::from_str(&line).unwrap()
+        };
+        let take = serde_json::json!({ "tree_id": "site", "handle": "copier", "pty_id": offer["pty_id"], "id": offer["id"] });
+        let whole = |reply: &serde_json::Value| {
+            let text = reply["data"]["data"]["text"].as_str().unwrap_or_default();
+            // (8 MiB of "x": "eHh4" again and again, its last two bytes "eHg=".)
+            text.len() == 11_184_812 && text.as_bytes()[..text.len() - 4].chunks(4).all(|c| c == b"eHh4") && text.ends_with("eHg=")
+        };
+        let at = Instant::now();
+        let by_socket = rpc("pty_copy_take", take.clone());
+        let socket_took = at.elapsed();
+        assert!(by_socket["ok"] == true && whole(&by_socket), "the copy didn't come whole by the socket: {}", by_socket["error"]);
+
+        let mut started = Command::new(env!("CARGO_BIN_EXE_olo-armadad"));
+        ours(started.args(["quic-bridge", "--user", "ben", "--email", "ben@example.com", "--name", "Ben"]).env("OLO_ARMADA_QUIC_BIND", "127.0.0.1:0").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()));
+        let child = bridge.insert(started.spawn().unwrap());
+        let mut ready = String::new();
+        BufReader::new(child.stdout.take().unwrap()).read_line(&mut ready).unwrap();
+        let ready: serde_json::Value = serde_json::from_str(&ready).expect("the bridge's handshake");
+        let (port, pin, token) = (ready["port"].as_u64().unwrap() as u16, ready["cert_sha384"].as_str().unwrap().to_owned(), ready["token"].as_str().unwrap().to_owned());
+        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+        let (by_quic, quic_took) = rt.block_on(async {
+            use tokio::io::AsyncBufReadExt as _;
+            let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(olo_pqc::tls::strict_provider()))
+                .with_protocol_versions(&[&rustls::version::TLS13])
+                .unwrap()
+                .dangerous()
+                .with_custom_certificate_verifier(Arc::new(Pinned(pin)))
+                .with_no_client_auth();
+            tls.alpn_protocols = vec![olo_armada_proto::QUIC_ALPN.to_vec()];
+            let crypto = quinn::crypto::rustls::QuicClientConfig::with_initial(Arc::new(tls), olo_pqc::tls::quic_initial_suite()).unwrap();
+            let mut endpoint = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
+            endpoint.set_default_client_config(quinn::ClientConfig::new(Arc::new(crypto)));
+            let conn = endpoint.connect(([127, 0, 0, 1], port).into(), "olo-armadad").unwrap().await.expect("the QUIC handshake");
+            let at = Instant::now();
+            let (mut send, recv) = conn.open_bi().await.unwrap();
+            let envelope = serde_json::json!({ "id": 2, "caller": {}, "request": { "method": "pty_copy_take", "params": take } });
+            send.write_all(format!("AUTH {token} RPC\n{envelope}\n").as_bytes()).await.unwrap();
+            let _ = send.finish();
+            let mut line = String::new();
+            tokio::io::BufReader::new(recv).read_line(&mut line).await.unwrap();
+            let took = at.elapsed();
+            (serde_json::from_str::<serde_json::Value>(&line).unwrap(), took)
+        });
+        assert!(by_quic["ok"] == true && whole(&by_quic), "the copy didn't come whole by QUIC: {}", by_quic["error"]);
+        eprintln!("an 8 MiB copy's reply (11,184,812 bytes of base64): {socket_took:?} by the unix socket, {quic_took:?} by QUIC on loopback");
+        assert!(socket_took < Duration::from_secs(5) && quic_took < Duration::from_secs(10), "the largest reply took {socket_took:?} by the socket, {quic_took:?} by QUIC");
+        let _ = rpc("agent_stop", serde_json::json!({ "tree_id": "site", "handle": "copier" }));
+    }));
+    if let Some(mut child) = bridge {
+        drop(child.stdin.take());
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    // (Its program too, by this test's own hand, however it ended: a `sleep 600` left
+    // where it failed before `agent_stop`.)
+    for pid in descendants(daemon.id()) {
+        // SAFETY: a signal to a process of this test's own daemon, by its PID.
+        unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+    }
+    let _ = daemon.kill();
+    let _ = daemon.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+    if let Err(e) = outcome {
+        std::panic::resume_unwind(e);
+    }
+}
+
+/// Every process under `pid`, its children's and theirs, as /proc has them.
+fn descendants(pid: u32) -> Vec<u32> {
+    let (mut found, mut todo) = (Vec::new(), vec![pid]);
+    while let Some(p) = todo.pop() {
+        let Ok(tasks) = std::fs::read_dir(format!("/proc/{p}/task")) else { continue };
+        for task in tasks.flatten() {
+            for kid in std::fs::read_to_string(task.path().join("children")).unwrap_or_default().split_whitespace().filter_map(|k| k.parse().ok()) {
+                found.push(kid);
+                todo.push(kid);
+            }
+        }
+    }
+    found
+}
+
+/// The bridge's own certificate, known by the digest its handshake line gave (as the app
+/// pins it).
+#[derive(Debug)]
+struct Pinned(String);
+
+impl rustls::client::danger::ServerCertVerifier for Pinned {
+    fn verify_server_cert(
+        &self,
+        end_entity: &rustls::pki_types::CertificateDer<'_>,
+        _intermediates: &[rustls::pki_types::CertificateDer<'_>],
+        _server_name: &rustls::pki_types::ServerName<'_>,
+        _ocsp: &[u8],
+        _now: rustls::pki_types::UnixTime,
+    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        match olo_pqc::tls::sha384_hex(end_entity.as_ref()) == self.0 {
+            true => Ok(rustls::client::danger::ServerCertVerified::assertion()),
+            false => Err(rustls::Error::General("not the bridge's certificate".into())),
+        }
+    }
+
+    fn verify_tls12_signature(&self, _m: &[u8], _c: &rustls::pki_types::CertificateDer<'_>, _d: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Err(rustls::Error::General("no TLS 1.2".into()))
+    }
+
+    fn verify_tls13_signature(&self, message: &[u8], cert: &rustls::pki_types::CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls13_signature(message, cert, dss, &olo_pqc::tls::strict_provider().signature_verification_algorithms)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        olo_pqc::tls::strict_provider().signature_verification_algorithms.supported_schemes()
+    }
 }

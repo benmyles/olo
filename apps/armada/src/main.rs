@@ -30,6 +30,7 @@ mod remote_folder_dialog;
 mod saving;
 mod screens_host;
 mod screens_tab;
+mod terminal_copies;
 mod terminal_view;
 mod transfers;
 mod transport;
@@ -272,6 +273,11 @@ enum Msg {
     },
     /// What was typed into the terminal shown, and its number among what is typed there.
     PtyBytes(Vec<u8>, u64),
+    /// A key pressed in the terminal shown: its bytes, the key, and its number.
+    PtyKey(Vec<u8>, olo_armada_proto::PtyKey, u64),
+    /// What a program copied in a terminal (`ServerPush::PtyCopied`), taken from its host
+    /// for the person at it: that terminal's, and its text.
+    PtyCopied { tree_id: String, handle: String, pty_id: String, text: String },
     PtyResized(u16, u16),
     BoardInputChanged,
     Message(message_row::MessageMsg),
@@ -563,6 +569,10 @@ impl ArmadaApp {
         let on_input: terminal_view::OnInput = Rc::new(move |bytes, typed, wcx| {
             view_ref_in.send(wcx, Msg::PtyBytes(bytes, typed));
         });
+        let view_ref_key = cx.view_ref();
+        let on_key: terminal_view::OnKey = Rc::new(move |bytes, key, typed, wcx| {
+            view_ref_key.send(wcx, Msg::PtyKey(bytes, key, typed));
+        });
         let view_ref_sz = cx.view_ref();
         let on_resize: terminal_view::OnResize = Rc::new(move |cols, rows, wcx| {
             view_ref_sz.send(wcx, Msg::PtyResized(cols, rows));
@@ -572,6 +582,7 @@ impl ArmadaApp {
         let view_ref_files = cx.view_ref();
         let terminal = cx.new_view(move |cx| {
             let mut view = TerminalView::new(Some(on_input), Some(on_resize));
+            view.on_key(on_key);
             view.set_look(terminal_look, cx);
             view.on_files(Rc::new(move |dropped, wcx| view_ref_files.send(wcx, Msg::Files(crate::transfers::FilesMsg::Offered(dropped)))));
             view.on_colors(Rc::new(move |theme, wcx| {
@@ -3136,6 +3147,10 @@ impl ArmadaApp {
                     Ok(payload) => {
                         let payload = *payload;
                         self.connected_host_id = Some(payload.host_id);
+                        // (An address of the host's own opens here where the host is this
+                        // computer, and nowhere else: `terminal_view::links`.)
+                        let here = payload.host.is_local();
+                        self.terminal.update(cx, |t, _| t.set_host_here(here));
                         self.connected_host = Some(payload.host);
                         // (Its snapshot has the counts; an ask of the last connection's
                         // is no reason to wait.)
@@ -3193,6 +3208,7 @@ impl ArmadaApp {
                         self.close_fill_sheet();
                         self.connected_host_id = None;
                         self.connected_host = None;
+                        self.terminal.update(cx, |t, _| t.set_host_here(false));
                         self.typing_through_conn();
                         // (The connection's trouble is said where it is, "Not connected", and why.)
                         self.call_trouble = None;
@@ -3514,6 +3530,7 @@ impl ArmadaApp {
                 }
                 ServerPush::RemindersChanged { tree_id, handle } => self.tell_advanced(&tree_id, &handle, advanced::AdvancedMsg::RemindersChanged),
                 ServerPush::PtyExited { .. } => {}
+                ServerPush::PtyCopied { tree_id, handle, pty_id, id, bytes, too_long, typist } => self.copy_offered(tree_id, handle, pty_id, id, bytes, too_long, typist, cx),
                 // (A file sent or removed: its item, as it stands.)
                 ServerPush::DeliveriesUpdated { tree_id, .. } => self.activity_poke(&tree_id, cx),
                 ServerPush::PinNews { tree_id, name } => self.activity_pin_news(&tree_id, &name, cx),
@@ -3521,7 +3538,19 @@ impl ArmadaApp {
             },
             Msg::PtyBytes(bytes, typed) => {
                 if let Some(agent) = self.current_agent() {
-                    let _ = self.pty_tx.send(PtyWrite { tree_id: agent.tree_id, handle: agent.handle, bytes, typed, pty_id: agent.pty_id, host: self.host_key() });
+                    let _ = self.pty_tx.send(PtyWrite { tree_id: agent.tree_id, handle: agent.handle, bytes, typed, pty_id: agent.pty_id, host: self.host_key(), keys: Vec::new() });
+                }
+            }
+            // (In order with what is typed, by the one writer: its key named beside its
+            // bytes, for the host's terminal to put as its program asked.)
+            Msg::PtyKey(bytes, key, typed) => {
+                if let Some(agent) = self.current_agent() {
+                    let _ = self.pty_tx.send(PtyWrite { tree_id: agent.tree_id, handle: agent.handle, bytes, typed, pty_id: agent.pty_id, host: self.host_key(), keys: vec![key] });
+                }
+            }
+            Msg::PtyCopied { tree_id, handle, pty_id, text } => {
+                if self.shows_terminal(&tree_id, &handle, &pty_id) {
+                    self.terminal.update(cx, |t, cx| t.program_copied(text, &handle, cx));
                 }
             }
             Msg::PtyResized(cols, rows) => {
@@ -4060,6 +4089,9 @@ struct PtyWrite {
     /// as another host was chosen, it waited for a connection, and went in plain to the new
     /// host's terminal of the same name.)
     host: String,
+    /// The keys pressed among `bytes` (their spans in them), for the host's terminal to put
+    /// as its program asked to be told them.
+    keys: Vec<olo_armada_proto::PtyKey>,
 }
 
 /// What the writer says of what was typed, for the terminal's predictions (a letter is
@@ -4108,6 +4140,9 @@ fn pty_writer(through: TypingConn, told: impl Fn(TypingTold) + Send + 'static) -
         while let Some(mut write) = held.take().or_else(|| rx.recv().ok()) {
             while let Ok(next) = rx.try_recv() {
                 if next.tree_id == write.tree_id && next.handle == write.handle && next.pty_id == write.pty_id && next.host == write.host {
+                    // (Its keys' spans where its bytes now begin.)
+                    let shift = write.bytes.len() as u32;
+                    write.keys.extend(next.keys.into_iter().map(|k| olo_armada_proto::PtyKey { at: k.at + shift, ..k }));
                     write.bytes.extend_from_slice(&next.bytes);
                     write.typed = write.typed.max(next.typed);
                 } else {
@@ -4119,7 +4154,7 @@ fn pty_writer(through: TypingConn, told: impl Fn(TypingTold) + Send + 'static) -
             let (of_tree, of_handle, typed) = (write.tree_id.clone(), write.handle.clone(), write.typed);
             // (Typed, a key or a paste: the terminal's SSH keys are asked of this desktop from
             // now on. A mouse report or the terminal's own answer changes nothing.)
-            let request = Request::PtyInput { tree_id: write.tree_id, handle: write.handle, bytes: write.bytes, writer: Some(writer.clone()), seq, typed: typed > 0, pty_id: write.pty_id };
+            let request = Request::PtyInput { tree_id: write.tree_id, handle: write.handle, bytes: write.bytes, writer: Some(writer.clone()), seq, typed: typed > 0, pty_id: write.pty_id, keys: write.keys };
             let mut gone = false;
             if typed > 0 {
                 told(TypingTold::Went(of_tree.clone(), of_handle.clone(), typed));

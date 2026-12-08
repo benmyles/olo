@@ -43,5 +43,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros", "process"] }
+# (A link's address read as a browser reads it, for whether it is the host's own.)
+url = "2"
 tracing.workspace = true
 zeroize = "1"

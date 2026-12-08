@@ -3133,6 +3133,10 @@ O mais frio
 Cooling
 Resfriamento
 
+Copied from {0}’s terminal: {1} characters
+one: Copiado do terminal de {0}: {1} caractere
+other: Copiado do terminal de {0}: {1} caracteres
+
 Copied the reference to “{}”’s {}.
 Referência ao campo {1} de “{0}” copiada.
 
@@ -3378,6 +3382,9 @@ Não foi possível abrir isso
 
 Couldn’t open the file.
 Não foi possível abrir o arquivo.
+
+Couldn’t open the link: {}
+Não foi possível abrir o link: {}
 
 Couldn’t open the sign-in page: {}.
 Não foi possível abrir a página de entrada: {}.
@@ -8621,8 +8628,14 @@ Não está em {}
 Not on {} yet
 Ainda não está em {}
 
+Not opened: from a terminal, only web and mail links open (this one is {}).
+Não aberto: de um terminal, só abrem links da web e de e-mail (este é {}).
+
 Not paired
 Não emparelhado
+
+Not pasted: it’s more than a terminal takes at once ({}).
+Não colado: é mais do que um terminal aceita de uma vez ({}).
 
 Not recognised. Try again
 Não reconhecido. Tente de novo
@@ -13676,6 +13689,9 @@ Serviços do sistema, como atualizações e indexação, ainda podem usar esse n
 The system’s services are kept off it too.
 Os serviços do sistema também ficam fora desse núcleo.
 
+The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+O terminal copiou {}: mais do que uma cópia de terminal pode ter ({}), então sua área de transferência ficou como estava.
+
 The test didn't finish: {}.
 O teste não foi concluído: {}.
 
@@ -17666,6 +17682,9 @@ há {} horas
 {} is Fedora’s own: it can be turned off, not removed.
 {} pertence ao Fedora. Você só pode desativá-lo.
 
+{} is a path on the host: it isn’t opened here.
+{} é um caminho no host: não é aberto aqui.
+
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {} é um programa, e o Olo Agent Armada não abre programas: mostre-o na pasta e abra você mesmo se confiar nele.
 
@@ -17725,6 +17744,9 @@ Instalando {} ({}, {}%). O Olo passa a usá-lo ao terminar. Suas janelas continu
 
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 {} está parado, todos os arquivos dele continuam lá. Tentar de novo continua de onde estava; Voltar reinicia {} como estava.
+
+{} is the host’s own address: it isn’t opened here.
+{} é o endereço do próprio host: não é aberto aqui.
 
 {} is there already.
 {} já existe nesse local.
@@ -18418,6 +18440,9 @@ O gerenciador de pacotes de {} consultou o repositório do Rex quando esta janel
 
 {}’s quota was reset.
 A cota de {} foi redefinida.
+
+{}’s terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+O terminal de {} copiou {}: mais do que uma cópia de terminal pode ter ({}), então sua área de transferência ficou como estava.
 
 {}″ ({} × {} mm), {} pixels per inch
 {}″ ({} × {} mm), {} pixels por polegada

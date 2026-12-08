@@ -746,8 +746,14 @@ impl Stage {
                 if whose != Wheel::Here {
                     if whose == Wheel::Taker {
                         // (Its notches' ease isn't dropped for want of
-                        // a frame drawn now: the looper's answer draws.)
-                        if let Some(window) = self.window.borrow().as_ref() {
+                        // a frame drawn now: the looper's answer draws.
+                        // Not while something has the window: a wheel
+                        // turned with no display comes from inside
+                        // `with_window` (`headless_wheel`), and its
+                        // window holds nothing.)
+                        if let Ok(window) = self.window.try_borrow()
+                            && let Some(window) = window.as_ref()
+                        {
                             window.hold_wheel();
                         }
                     }

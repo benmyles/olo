@@ -309,3 +309,65 @@ fn the_active_screen_is_read_whatever_the_pane_shows() {
     assert_eq!(read, "history line 38\nhistory line 39\nDo you want to proceed?\n> 1. Yes\n  2. No\nEsc to cancel");
     assert!(asked < 20, "asked {asked} times");
 }
+
+/// What a program copies (OSC 52, kitty's OSC 5522) reaches whoever writes to the
+/// terminal, up to the most they keep and said too long past it; and what a program asks
+/// of the clipboard is never told it (OSC 52's read goes unanswered, 5522's is refused).
+/// (ARMADA-HOST-1 B: a host's terminal took no copy at all, and one that answered a read
+/// would tell any program on the host what its person last copied.)
+#[test]
+fn a_programs_copy_is_taken_up_to_its_bound_and_a_read_is_never_answered() {
+    let b64 = |data: &[u8]| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, data).into_bytes();
+    let osc52 = |what: &[u8]| [b"\x1b]52;c;".as_slice(), what, b"\x07"].concat();
+    // (A bound below libghostty's own, so the most kept is seen at work: the 8 MiB an Agent
+    // Armada host keeps is more than libghostty passes of an OSC 52, and its OSC 5522's
+    // limit is the host's own, `limit_copies`.)
+    let most = 1 << 20;
+    let mut t = GhosttyTerminal::new(80, 24).unwrap();
+    t.limit_copies(most);
+
+    let said = t.vt_write_answering(&osc52(&b64("one line\nand another".as_bytes())), most);
+    assert!(matches!(said.copied, Some(Copied::Text(ref text)) if text == b"one line\nand another"), "{:?}", said.copied.map(|_| ()));
+    assert!(said.answers.is_empty(), "a copy was answered: {:?}", said.answers);
+
+    for read in [b"\x1b]52;c;?\x07".as_slice(), b"\x1b]52;p;?\x1b\\", b"\x1b]52;;?\x07"] {
+        let said = t.vt_write_answering(read, most);
+        assert!(said.copied.is_none() && said.answers.is_empty(), "a program asking for the clipboard was told {:?}", String::from_utf8_lossy(&said.answers));
+    }
+    // Kitty's clipboard protocol: a read is refused (EPERM), never told the clipboard; a
+    // write is taken as OSC 52's, and the program told it was done; one past the most is
+    // refused whole (EFBIG) and never arrives.
+    let said = t.vt_write_answering(b"\x1b]5522;type=read;dGV4dC9wbGFpbg==\x1b\\", most);
+    let told = String::from_utf8_lossy(&said.answers).into_owned();
+    assert!(said.copied.is_none() && told.contains("EPERM") && !told.contains("status=OK"), "a program asking for the clipboard by OSC 5522 was told {told:?}");
+    let kitty = |data: &[u8]| [b"\x1b]5522;type=write\x1b\\\x1b]5522;type=wdata:mime=dGV4dC9wbGFpbg==;".as_slice(), &b64(data), b"\x1b\\\x1b]5522;type=wdata\x1b\\"].concat();
+    let said = t.vt_write_answering(&kitty(b"five"), most);
+    assert!(matches!(said.copied, Some(Copied::Text(ref text)) if text == b"five"), "a copy by OSC 5522 didn't arrive");
+    assert!(String::from_utf8_lossy(&said.answers).contains("status=DONE"), "a copy by OSC 5522 was answered {:?}", String::from_utf8_lossy(&said.answers));
+    let said = t.vt_write_answering(&kitty(&vec![b'x'; most + 1]), most);
+    assert!(said.copied.is_none() && String::from_utf8_lossy(&said.answers).contains("EFBIG"), "a copy by OSC 5522 past the most wasn't refused: {:?}", String::from_utf8_lossy(&said.answers));
+
+    // (The longest copy that arrives, libghostty's own bound on an OSC 52, found by halves:
+    // under it a copy arrives whole, past the most kept it is said too long, past its own
+    // bound it never arrives at all, and never cut short.)
+    let arrives = |t: &mut GhosttyTerminal, n: usize| match t.vt_write_answering(&osc52(&b64(&vec![b'x'; n])), most).copied {
+        Some(Copied::Text(text)) => {
+            assert_eq!(text.len(), n, "a copy of {n} bytes arrived cut");
+            Some(true)
+        }
+        Some(Copied::TooLong(said)) => {
+            assert_eq!(said, n, "a copy of {n} bytes was said to be {said}");
+            Some(false)
+        }
+        None => None,
+    };
+    assert_eq!(arrives(&mut t, 64 << 10), Some(true), "a copy of 64 KiB didn't arrive");
+    let (mut lo, mut hi) = (64 << 10, 64 << 20);
+    while hi - lo > 1024 {
+        let mid = (lo + hi) / 2;
+        if arrives(&mut t, mid).is_some() { lo = mid } else { hi = mid }
+    }
+    eprintln!("the longest OSC 52 libghostty passes on: {lo} bytes copied ({} of base64)", lo.div_ceil(3) * 4);
+    assert_eq!(arrives(&mut t, most), Some(true), "a copy of the most kept didn't arrive whole");
+    assert_eq!(arrives(&mut t, most + 1), Some(false), "a copy past the most kept wasn't said too long");
+}

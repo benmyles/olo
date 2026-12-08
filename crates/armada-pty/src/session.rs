@@ -6,11 +6,11 @@ use std::collections::HashMap;
 use std::io::{self, Read};
 use std::os::fd::AsRawFd;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Weak, mpsc};
 use std::time::{Duration, Instant};
 
-use olo_armada_proto::{ResourceStats, new_id};
-use olo_rex_vt::{FormatKind, GhosttyTerminal};
+use olo_armada_proto::{PTY_COPY_KEPT, PTY_COPY_MOST, PtyKey, ResourceStats, new_id};
+use olo_rex_vt::{Copied, FormatKind, GhosttyTerminal, KeyEncoder, KeyMods, KeyPress};
 use olo_sync::{Condvar, Mutex};
 
 use crate::proc_stats::{ProcSnapshot, collect_tree_stats};
@@ -21,6 +21,67 @@ use crate::pty::{HandoffEntry, PtyError, PtySpawnConfig, SpawnedPty};
 pub enum PtyEvent {
     Output { pty_id: String, tree_id: String, handle: String, bytes: Vec<u8> },
     Exited { pty_id: String, tree_id: String, handle: String, code: i32 },
+    /// Its program copied something (OSC 52): kept in the terminal's one slot, the newest
+    /// only, for a person's app to take by `id` ([`PtySession::copied`]); its size; whether
+    /// it was too long to keep ([`PTY_COPY_MOST`]: the slot as it was); who last typed here
+    /// (the writer id of a person's app run). Never its text: that is the slot's alone.
+    /// `slot`, for whoever passes it on to let it go after [`PTY_COPY_KEPT`].
+    Copied { pty_id: String, tree_id: String, handle: String, id: u64, bytes: u64, too_long: bool, typist: Option<String>, slot: CopySlot },
+}
+
+/// `key` by `encoder`, as it was set: none where it makes nothing of it.
+fn encode(encoder: &mut KeyEncoder, key: &PtyKey) -> Option<Vec<u8>> {
+    let mods = KeyMods(if key.shift { KeyMods::SHIFT } else { 0 } | if key.ctrl { KeyMods::CTRL } else { 0 } | if key.alt { KeyMods::ALT } else { 0 });
+    encoder.encode(KeyPress { name: &key.key, mods, text: &key.text, repeat: key.repeat }).ok().flatten().filter(|said| !said.is_empty())
+}
+
+/// What Enter, Tab, Backspace and Escape with modifiers send in Olo's terminals where the
+/// program pushed no kitty flags (the kit's `term_keys`, xterm's defaults): as without
+/// Ctrl or Shift (Shift+Tab xterm's back-tab), Alt an Escape before. libghostty's encoder
+/// puts these as xterm's modifyOtherKeys sequences (`CSI 27;5;13~`), which a program that
+/// asked for nothing may not read (a shell prints them): `oa key ctrl-enter` sends what a
+/// person's Ctrl+Enter does. None for any other key.
+fn xterm_key(key: &PtyKey) -> Option<Vec<u8>> {
+    let byte = match key.key.as_str() {
+        "enter" => b'\r',
+        "tab" if key.shift => return Some(b"\x1b[Z".to_vec()),
+        "tab" => b'\t',
+        "backspace" if key.ctrl => 0x08,
+        "backspace" => 0x7f,
+        "escape" => 0x1b,
+        _ => return None,
+    };
+    Some(if key.alt { vec![0x1b, byte] } else { vec![byte] })
+}
+
+/// What a program copied in a terminal, kept for a person's app to take.
+struct Kept {
+    id: u64,
+    text: Vec<u8>,
+    at: Instant,
+}
+
+/// A terminal's slot for what its program last copied, as its [`PtyEvent::Copied`] holds
+/// it: gone with the terminal.
+#[derive(Clone)]
+pub struct CopySlot(Weak<Mutex<Option<Kept>>>);
+
+impl CopySlot {
+    /// Copy `id` let go, where it is still the one kept (it was kept [`PTY_COPY_KEPT`]).
+    pub fn expire(&self, id: u64) {
+        if let Some(slot) = self.0.upgrade() {
+            let mut kept = slot.lock().unwrap_or_else(|e| e.into_inner());
+            if kept.as_ref().is_some_and(|c| c.id == id) {
+                *kept = None;
+            }
+        }
+    }
+}
+
+impl std::fmt::Debug for CopySlot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("CopySlot")
+    }
 }
 
 /// What the thread that writes a terminal's input is sent.
@@ -61,7 +122,10 @@ pub struct PtySession {
     /// daemon), or since the terminal was handed to another build of the daemon. With it, its
     /// turn: counted up at each change of who it is, so what one asked in an earlier turn
     /// (theirs, someone else's between, theirs again) is never taken for this one's.
-    typist: Mutex<(Option<String>, u64)>,
+    typist: Arc<Mutex<(Option<String>, u64)>>,
+    /// What its program last copied (OSC 52), for a person's app to take: the newest only,
+    /// for [`PTY_COPY_KEPT`], none once the program has ended.
+    copy: Arc<Mutex<Option<Kept>>>,
     /// The size last set: columns, rows, and a cell's width and height in pixels.
     size: Mutex<(u16, u16, u16, u16)>,
     /// How long its program ran, from its start to its end, once it has ended: none for one
@@ -112,11 +176,16 @@ impl PtySession {
         // taken before a start waited its turn there, a shell that failed at once after a
         // busy wait had run long enough to be no failure, and one adopted had no start.)
         let started_ns = pty.started_ns;
-        let term = match screen {
+        let mut term = match screen {
             Some(term) => term,
             None => GhosttyTerminal::new(cols.max(20), rows.max(5)).map_err(|e| PtyError::Io(io::Error::other(e.to_string())))?,
         };
+        // (A copy by kitty's protocol no larger than one kept: the terminal holds it as it
+        // comes, 64 MiB by its own default.)
+        term.limit_copies(PTY_COPY_MOST);
         let term = Arc::new(Mutex::new(term));
+        let typist = Arc::new(Mutex::new((None, 0)));
+        let copy: Arc<Mutex<Option<Kept>>> = Arc::new(Mutex::new(None));
         let handing_over = Arc::new((Mutex::new(false), Condvar::new()));
         let alive = Arc::new(AtomicBool::new(true));
         let exit_code = Arc::new(Mutex::new(None));
@@ -176,6 +245,7 @@ impl PtySession {
         // as what is typed does, by the one writer.)
         let reader_answers = input_tx.clone();
         let reader_handing_over = handing_over.clone();
+        let (reader_typist, reader_copy) = (typist.clone(), copy.clone());
         let (r_id, r_tree, r_handle) = (pty_id.clone(), tree_id.clone(), handle.clone());
         std::thread::Builder::new()
             .name(format!("pty-rd-{}", &pty_id[..8.min(pty_id.len())]))
@@ -191,6 +261,9 @@ impl PtySession {
                     std::fs::File::from_raw_fd(dup_fd)
                 };
                 let mut buf = [0u8; 16 * 1024];
+                // (A copy's number: from the time, so one of a terminal taken up by the next
+                // build of the daemon is never the number of one made before it.)
+                let mut copies = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_micros() as u64);
                 loop {
                     // Asleep until the program writes or ends. Each read is made, put on the
                     // screen and passed on with the hand-over's lock held, and none is made
@@ -218,14 +291,32 @@ impl PtySession {
                             // (where the cursor is, what it is, a mode, a colour) is
                             // answered here and nowhere else. An app's picture of it is a
                             // mirror, and answers nothing.
-                            let answers = match reader_term.lock() {
-                                Ok(mut t) => t.vt_write_answering(&chunk),
-                                Err(_) => Vec::new(),
+                            // What it copies is kept here, for a person's app to take: never
+                            // sent to the clients as it is (every client that listens would
+                            // have it, whatever terminal it shows), and nothing of a
+                            // person's clipboard is ever told the program.
+                            let answered = match reader_term.lock() {
+                                Ok(mut t) => t.vt_write_answering(&chunk, PTY_COPY_MOST),
+                                Err(_) => Default::default(),
                             };
-                            if !answers.is_empty() {
-                                let _ = reader_answers.send(Input::Bytes(answers));
+                            if !answered.answers.is_empty() {
+                                let _ = reader_answers.send(Input::Bytes(answered.answers));
                             }
                             broadcast(&reader_subs, PtyEvent::Output { pty_id: r_id.clone(), tree_id: r_tree.clone(), handle: r_handle.clone(), bytes: chunk });
+                            if let Some(copied) = answered.copied {
+                                copies += 1;
+                                let (id, bytes, too_long) = match copied {
+                                    Copied::Text(text) => {
+                                        let bytes = text.len() as u64;
+                                        *reader_copy.lock().unwrap_or_else(|e| e.into_inner()) = Some(Kept { id: copies, text, at: Instant::now() });
+                                        (copies, bytes, false)
+                                    }
+                                    Copied::TooLong(n) => (copies, n as u64, true),
+                                };
+                                let typist = reader_typist.lock().unwrap_or_else(|e| e.into_inner()).0.clone();
+                                let slot = CopySlot(Arc::downgrade(&reader_copy));
+                                broadcast(&reader_subs, PtyEvent::Copied { pty_id: r_id.clone(), tree_id: r_tree.clone(), handle: r_handle.clone(), id, bytes, too_long, typist, slot });
+                            }
                         }
                         Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                         Err(_) => break,
@@ -251,6 +342,8 @@ impl PtySession {
                     *ec = Some(final_code);
                 }
                 reader_alive.store(false, Ordering::Relaxed);
+                // (What it copied goes with it.)
+                *reader_copy.lock().unwrap_or_else(|e| e.into_inner()) = None;
                 broadcast(&reader_subs, PtyEvent::Exited { pty_id: r_id, tree_id: r_tree, handle: r_handle, code: final_code });
             })
             .map_err(PtyError::Io)?;
@@ -272,7 +365,8 @@ impl PtySession {
             handing_over,
             typing: Mutex::new(()),
             input_seen: Mutex::new(Vec::new()),
-            typist: Mutex::new((None, 0)),
+            typist,
+            copy,
             size: Mutex::new((cols, rows, 0, 0)),
             lived,
         }))
@@ -327,12 +421,15 @@ impl PtySession {
     /// a write again when its answer never came, and can't know whether it was written.
     /// `typed`: a person typed them (keys, a paste), so the terminal's keys are theirs from
     /// now on; false for what the client's terminal answers of itself, which changes
-    /// nothing. A write sent again changes nothing either.
-    pub fn write_input_once(&self, writer: &str, seq: u64, bytes: Vec<u8>, typed: bool) -> io::Result<()> {
+    /// nothing. A write sent again changes nothing either. `keys`: the keys pressed among
+    /// them, put as the program asked to be told them ([`PtySession::keyed`]). The kitty
+    /// keyboard flags they were put by (0: as they came).
+    pub fn write_input_once(&self, writer: &str, seq: u64, bytes: Vec<u8>, typed: bool, keys: &[PtyKey]) -> io::Result<u8> {
+        let (bytes, flags) = self.keyed(bytes, keys);
         let mut seen = self.input_seen.lock().unwrap_or_else(|e| e.into_inner());
         let at = seen.iter().position(|(who, _)| who == writer);
         if at.is_some_and(|at| seq <= seen[at].1) {
-            return Ok(());
+            return Ok(flags);
         }
         self.enqueue(bytes, typed.then_some(Some(writer)))?;
         if let Some(at) = at {
@@ -343,7 +440,73 @@ impl PtySession {
         if seen.len() > 64 {
             seen.remove(0);
         }
-        Ok(())
+        Ok(flags)
+    }
+
+    /// `bytes` with the keys among them (`keys`) put as the program asked to be told them,
+    /// by libghostty's encoder set from this terminal as it stands now (the kitty keyboard
+    /// flags the program pushed, its cursor and keypad modes), and the flags. Where the
+    /// program asked for nothing (flags 0) they are xterm's legacy bytes, as the client
+    /// made them. A client's spans are its word, checked: where they don't fit the bytes
+    /// ([`PtyKey::fits`]) or name a key the encoder doesn't know, every byte is written as
+    /// it came; a key the encoder makes nothing of keeps the client's bytes. Never a byte
+    /// that is neither the client's nor the encoder's for that key.
+    pub fn keyed(&self, bytes: Vec<u8>, keys: &[PtyKey]) -> (Vec<u8>, u8) {
+        if keys.is_empty() || !PtyKey::fits(keys, &bytes) || !keys.iter().all(|k| KeyEncoder::knows(&k.key)) {
+            return (bytes, 0);
+        }
+        let Some((mut encoder, flags)) = self.encoder() else { return (bytes, 0) };
+        if flags == 0 {
+            return (bytes, 0);
+        }
+        let mut out = Vec::with_capacity(bytes.len() + 8 * keys.len());
+        let mut from = 0;
+        for k in keys {
+            let (at, end) = (k.at as usize, k.at as usize + k.len as usize);
+            out.extend_from_slice(&bytes[from..at]);
+            match encode(&mut encoder, k) {
+                Some(said) => out.extend_from_slice(&said),
+                None => out.extend_from_slice(&bytes[at..end]),
+            }
+            from = end;
+        }
+        out.extend_from_slice(&bytes[from..]);
+        (out, flags)
+    }
+
+    /// The bytes for `key` alone, as the program asked to be told it: the kitty keyboard
+    /// protocol's where it pushed the protocol's flags, else what the key sends in Olo's
+    /// terminals ([`xterm_key`], and xterm's encoding as the terminal's modes are). None
+    /// for a key the encoder makes nothing of. (`oa key`'s keys with modifiers its table
+    /// hasn't: `ctrl-enter`.)
+    pub fn pressed(&self, key: &PtyKey) -> Option<Vec<u8>> {
+        let (mut encoder, flags) = self.encoder()?;
+        if key.text.len() > olo_armada_proto::PTY_KEY_TEXT_MOST {
+            return None;
+        }
+        match flags {
+            0 => xterm_key(key).or_else(|| encode(&mut encoder, key)),
+            _ => encode(&mut encoder, key),
+        }
+    }
+
+    /// A key encoder set from this terminal as it stands, and its kitty keyboard flags.
+    fn encoder(&self) -> Option<(KeyEncoder, u8)> {
+        let mut encoder = KeyEncoder::new().ok()?;
+        let term = self.term.lock().ok()?;
+        let flags = encoder.set_from_terminal(&term).ok()?;
+        Some((encoder, flags))
+    }
+
+    /// What its program copied as copy `id` ([`PtyEvent::Copied`]), where that is still
+    /// the one kept and no more than [`PTY_COPY_KEPT`] old: kept for another person's app
+    /// that shows the terminal, till then.
+    pub fn copied(&self, id: u64) -> Option<Vec<u8>> {
+        let mut kept = self.copy.lock().unwrap_or_else(|e| e.into_inner());
+        if kept.as_ref().is_some_and(|c| c.at.elapsed() >= PTY_COPY_KEPT) {
+            *kept = None;
+        }
+        kept.as_ref().filter(|c| c.id == id).map(|c| c.text.clone())
     }
 
     /// Who last typed here, if a person did and nothing else has written since, and the
@@ -872,7 +1035,7 @@ mod tests {
             sess.plain_text(100).contains(text)
         };
         assert!(shows(&old, "shown-before"));
-        old.write_input_once("client", 7, Vec::new(), true).unwrap();
+        old.write_input_once("client", 7, Vec::new(), true, &[]).unwrap();
 
         let mut entries = mgr.prepare_all_handoffs(&dir);
         assert_eq!(entries.len(), 1);
@@ -891,8 +1054,8 @@ mod tests {
         assert!(shows(&new, "meanwhile-1"), "what was written during the hand-over was lost:\n{}", new.plain_text(100));
         // (A client's numbered write, taken before the hand-over and sent again after it
         // because its answer was lost, is not written a second time; its next one is.)
-        new.write_input_once("client", 7, b"again\n".to_vec(), true).unwrap();
-        new.write_input_once("client", 8, b"2\n".to_vec(), true).unwrap();
+        new.write_input_once("client", 7, b"again\n".to_vec(), true, &[]).unwrap();
+        new.write_input_once("client", 8, b"2\n".to_vec(), true, &[]).unwrap();
         assert!(shows(&new, "after-2"), "a write sent again was written twice:\n{}", new.plain_text(100));
         let mut told = Vec::new();
         while let Ok(PtyEvent::Output { bytes, .. }) = hears.try_recv() {

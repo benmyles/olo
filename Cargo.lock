@@ -7368,6 +7368,7 @@ dependencies = [
  "sha2 0.11.1",
  "tokio",
  "tracing",
+ "url",
  "zeroize",
 ]
 
@@ -8934,12 +8935,14 @@ dependencies = [
  "regex",
  "serde",
  "smallvec",
+ "url",
 ]
 
 [[package]]
 name = "olo-rex-vt"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "bindgen 0.72.1",
  "image",
  "olo-sync",

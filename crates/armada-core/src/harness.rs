@@ -1268,9 +1268,41 @@ pub fn named_key_bytes(key: &str) -> Result<Vec<u8>, String> {
         "ctrl-w" => vec![0x17],
         "ctrl-z" => vec![0x1a],
         _ if trimmed.len() == 1 && trimmed.is_ascii() => trimmed.as_bytes().to_vec(),
-        _ => return Err(format!("unsupported key name `{trimmed}` (use enter, esc, tab, up/down/left/right, shift-left, ctrl-c, or single ASCII char)")),
+        _ => return Err(format!("unsupported key name `{trimmed}` (use enter, esc, tab, up/down/left/right, shift-left, ctrl-c, a key with ctrl-, shift- or alt- before it such as ctrl-enter, or single ASCII char)")),
     };
     Ok(bytes)
+}
+
+/// A named key with modifiers that [`named_key_bytes`]'s table hasn't (`ctrl-enter`,
+/// `shift-enter`, `alt-enter`, `ctrl-shift-tab`): its modifiers, then a key by Olo's
+/// terminals' names (`enter`, `tab`, `escape`, `up`, `f5`, `a`, …; `esc`, `return` and
+/// `bs` as the table takes them), for the terminal's own encoder to put as its program
+/// asked (`PtySession::pressed`). None for anything else.
+pub fn modified_key(key: &str) -> Option<olo_armada_proto::PtyKey> {
+    let lower = key.trim().to_ascii_lowercase();
+    let mut parts: Vec<&str> = lower.split(['-', '+']).collect();
+    let name = parts.pop().filter(|n| !n.is_empty())?;
+    let name = match name {
+        "esc" => "escape",
+        "return" | "cr" => "enter",
+        "bs" => "backspace",
+        "pgup" => "pageup",
+        "pgdn" => "pagedown",
+        other => other,
+    };
+    let mut pressed = olo_armada_proto::PtyKey { at: 0, len: 0, key: name.to_owned(), shift: false, ctrl: false, alt: false, repeat: false, text: String::new() };
+    if parts.is_empty() {
+        return None;
+    }
+    for part in parts {
+        match part {
+            "ctrl" | "control" => pressed.ctrl = true,
+            "shift" => pressed.shift = true,
+            "alt" | "option" | "meta" => pressed.alt = true,
+            _ => return None,
+        }
+    }
+    Some(pressed)
 }
 
 /// Among how many of a screen's last lines with words a harness's line that it compacted

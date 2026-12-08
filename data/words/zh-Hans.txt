@@ -3112,6 +3112,9 @@ Coolest
 Cooling
 散热
 
+Copied from {0}’s terminal: {1} characters
+other: 已从 {0} 的终端复制：{1} 个字符
+
 Copied the reference to “{}”’s {}.
 已复制“{}”的“{}”字段引用。
 
@@ -3357,6 +3360,9 @@ Couldn’t open that
 
 Couldn’t open the file.
 无法打开文件。
+
+Couldn’t open the link: {}
+无法打开链接：{}
 
 Couldn’t open the sign-in page: {}.
 无法打开登录页面：{}。
@@ -8587,8 +8593,14 @@ Not on {}
 Not on {} yet
 尚未到 {}
 
+Not opened: from a terminal, only web and mail links open (this one is {}).
+未打开：从终端只能打开网页和邮件链接（这个是 {}）。
+
 Not paired
 未配对
+
+Not pasted: it’s more than a terminal takes at once ({}).
+未粘贴：超过了终端一次能接收的量（{}）。
 
 Not recognised. Try again
 未识别，请重试
@@ -13633,6 +13645,9 @@ The system’s services (updates, indexing) can still run there.
 The system’s services are kept off it too.
 系统服务也不会在此核心上运行。
 
+The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+终端复制了 {}：超过了终端复制的上限（{}），因此剪贴板保持不变。
+
 The test didn't finish: {}.
 测试未完成：{}。
 
@@ -17521,6 +17536,9 @@ other: {n} 个已在那里。
 {} is Fedora’s own: it can be turned off, not removed.
 {} 是 Fedora 自带的软件源，可以停用，但不能移除。
 
+{} is a path on the host: it isn’t opened here.
+{} 是主机上的路径：不会在这里打开。
+
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {} 是程序，Olo Agent Armada 不会打开程序：请在文件夹中显示，若信任它再自行打开。
 
@@ -17580,6 +17598,9 @@ other: {n} 个已在那里。
 
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 {} 已停止，其文件都还在。“重试”会从原处继续；“回退”会按原样重新启动 {}。
+
+{} is the host’s own address: it isn’t opened here.
+{} 是主机自己的地址：不会在这里打开。
 
 {} is there already.
 {} 已存在。
@@ -18273,6 +18294,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {}’s quota was reset.
 已重置 {} 的配额。
+
+{}’s terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+{} 的终端复制了 {}：超过了终端复制的上限（{}），因此剪贴板保持不变。
 
 {}″ ({} × {} mm), {} pixels per inch
 {} 英寸（{} × {} 毫米），每英寸 {} 像素

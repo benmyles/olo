@@ -153,7 +153,9 @@ oa tell <TREE_ID>/<HANDLE> "Review findings attached" [--file PATH] [--reply-to 
 oa inbox <TREE_ID> <HANDLE> --id <ID> [--json]
 
 # Send a named key (esc, ctrl-c, enter, tab, shift-tab, up, down, left, right, shift-left, space, backspace) to unblock menus
-# (the app's Agent ▸ Send Key and Agent ▸ Interrupt, which is esc to a harness, ctrl-c to a program)
+# (the app's Agent ▸ Send Key and Agent ▸ Interrupt, which is esc to a harness, ctrl-c to a program),
+# or any key with ctrl-, shift- or alt- before it (ctrl-enter, shift-enter, alt-enter, ctrl-up), put as
+# the program asked to be told it: by the kitty keyboard protocol's flags it pushed, else xterm's bytes
 oa key <TREE_ID> <HANDLE> esc
 
 # Structured approvals: --allow-mode-change is REQUIRED for choices that change permission mode

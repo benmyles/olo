@@ -3112,6 +3112,9 @@ Coolest
 Cooling
 냉각
 
+Copied from {0}’s terminal: {1} characters
+other: {0}의 터미널에서 복사함: {1}자
+
 Copied the reference to “{}”’s {}.
 ‘{}’의 {} 필드 참조를 복사했습니다.
 
@@ -3357,6 +3360,9 @@ Couldn’t open that
 
 Couldn’t open the file.
 파일을 열 수 없습니다.
+
+Couldn’t open the link: {}
+링크를 열 수 없습니다: {}
 
 Couldn’t open the sign-in page: {}.
 로그인 페이지를 열 수 없습니다: {}.
@@ -8587,8 +8593,14 @@ Not on {}
 Not on {} yet
 아직 {}에 없음
 
+Not opened: from a terminal, only web and mail links open (this one is {}).
+열지 않음: 터미널에서는 웹과 메일 링크만 열립니다(이 링크는 {}입니다).
+
 Not paired
 페어링 안 됨
+
+Not pasted: it’s more than a terminal takes at once ({}).
+붙여넣지 않음: 터미널이 한 번에 받는 양({})보다 많습니다.
 
 Not recognised. Try again
 인식하지 못했습니다. 다시 시도하세요
@@ -13633,6 +13645,9 @@ The system’s services (updates, indexing) can still run there.
 The system’s services are kept off it too.
 시스템 서비스도 이 코어에서 실행되지 않습니다.
 
+The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+터미널이 {}를 복사했습니다. 터미널 복사의 한도({})를 넘어 클립보드는 그대로입니다.
+
 The test didn't finish: {}.
 테스트를 마치지 못했습니다: {}.
 
@@ -17521,6 +17536,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 {} is Fedora’s own: it can be turned off, not removed.
 {} 항목은 Fedora 기본 저장소입니다. 끌 수 있지만 제거할 수는 없습니다.
 
+{} is a path on the host: it isn’t opened here.
+{}은(는) 호스트의 경로입니다. 여기서는 열지 않습니다.
+
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {}은(는) 프로그램이며, Olo Agent Armada는 프로그램을 열지 않습니다. 폴더에서 보고, 신뢰할 수 있으면 직접 여세요.
 
@@ -17580,6 +17598,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 {}은(는) 중지되었지만 파일은 모두 그대로 있습니다. 다시 시도하면 이어서 진행하고, 되돌리기를 누르면 {}을(를) 원래대로 다시 시작합니다.
+
+{} is the host’s own address: it isn’t opened here.
+{}은(는) 호스트 자체의 주소입니다. 여기서는 열지 않습니다.
 
 {} is there already.
 {} 항목이 이미 있습니다.
@@ -18273,6 +18294,9 @@ RAM의 {}%
 
 {}’s quota was reset.
 {}의 할당량을 재설정했습니다.
+
+{}’s terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+{}의 터미널이 {}를 복사했습니다. 터미널 복사의 한도({})를 넘어 클립보드는 그대로입니다.
 
 {}″ ({} × {} mm), {} pixels per inch
 {}인치 ({} × {}mm), 인치당 {}픽셀

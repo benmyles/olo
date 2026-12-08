@@ -324,6 +324,72 @@ fn typed_by_default() -> bool {
     true
 }
 
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// A key pressed in a terminal, beside the bytes the client made for it in a
+/// [`Request::PtyInput`] (its `keys`): the daemon, whose terminal is the program's and knows
+/// what the program asked of its keys as they stand, puts the key as the program asked to be
+/// told it (the kitty keyboard protocol's `CSI 13;5u` for Ctrl+Enter, to Claude Code) in
+/// place of those bytes, which are xterm's legacy encoding the client made. Where the
+/// program asked for nothing (its flags 0), and where the daemon can't (an older one, a key
+/// it doesn't know, a span that doesn't fit the bytes: [`PtyKey::fits`]), the bytes are
+/// written as they came. About 40 bytes of JSON a key, and only for a key the protocol says
+/// more of than xterm (one with a modifier, Escape, and Return, Tab, Backspace and the
+/// arrows, keys of their own for a program that asked for every key): a letter typed sends
+/// its text alone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PtyKey {
+    /// Where its bytes begin in the write's `bytes`, and how many there are.
+    pub at: u32,
+    pub len: u32,
+    /// The key, as Olo's terminals name keys (`olo_kit::term_keys`): "enter", "tab",
+    /// "backspace", "escape", "space", "up", "pageup", "f5", "a", "7", "-" (a symbol by its
+    /// unshifted key).
+    pub key: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub shift: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub ctrl: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub alt: bool,
+    /// Held down: a repeat of the key, not a press.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub repeat: bool,
+    /// What it types, if anything (none for Ctrl+Enter): at most [`PTY_KEY_TEXT_MOST`] bytes.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text: String,
+}
+
+/// The most a [`PtyKey`]'s `text` holds: a keystroke's text is a character or a few (a
+/// dead key's).
+pub const PTY_KEY_TEXT_MOST: usize = 16;
+
+impl PtyKey {
+    /// Whether `keys` say where keys lie in `bytes` sensibly: each within them and none of
+    /// them empty, in order, none over another, and none with more text than a key types.
+    /// Spans that don't are no client's honest word: the bytes are then written as they
+    /// came, whole, and no key of them is put in their place.
+    pub fn fits(keys: &[PtyKey], bytes: &[u8]) -> bool {
+        let mut from = 0usize;
+        keys.iter().all(|k| {
+            let (at, len) = (k.at as usize, k.len as usize);
+            let Some(end) = at.checked_add(len) else { return false };
+            let fits = len > 0 && at >= from && end <= bytes.len() && k.text.len() <= PTY_KEY_TEXT_MOST;
+            from = end;
+            fits
+        })
+    }
+}
+
+/// The most a program's copy in a terminal of an Agent Armada host may be (OSC 52): 8 MiB,
+/// as Olo Rex Client's. More is the clipboard as it was, and its person is told.
+pub const PTY_COPY_MOST: usize = 8 << 20;
+
+/// How long a program's copy is kept for a person's app to take: a minute.
+pub const PTY_COPY_KEPT: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// RPC request frame (`olo-armada` / `oa` → `olo-armadad`).
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -916,6 +982,21 @@ pub enum Request {
         /// gone and another has the agent's name since. None: an older app's.
         #[serde(default)]
         pty_id: Option<String>,
+        /// The keys pressed among `bytes`, for the daemon to put as the program asked to be
+        /// told them ([`PtyKey`]). None: written as they came (an older app's, or text).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        keys: Vec<PtyKey>,
+    },
+    /// What a program last copied in a terminal (OSC 52), offered by
+    /// [`ServerPush::PtyCopied`] `id`: its text ([`ResponseData::PtyCopy`]), for a person's
+    /// app that shows that terminal to put on its person's clipboard. A person's alone: an
+    /// agent is refused. Refused (`copy_gone`) once another copy has taken its place, a
+    /// minute after it was made ([`PTY_COPY_KEPT`]), or once the terminal has ended.
+    PtyCopyTake {
+        tree_id: String,
+        handle: String,
+        pty_id: String,
+        id: u64,
     },
     PtyResize {
         tree_id: String,
@@ -1202,6 +1283,17 @@ pub enum ResponseData {
         cols: u16,
         rows: u16,
     },
+    /// A program's copy ([`Request::PtyCopyTake`]): its text, in base64 (any bytes the
+    /// program gave, a third more on the wire, however many of them a JSON string would
+    /// escape).
+    PtyCopy {
+        text: String,
+    },
+    /// A write with keys in it ([`Request::PtyInput`]'s `keys`) taken: the kitty keyboard
+    /// flags its keys were put by, as the program had pushed them then (0: as they came).
+    KeysWritten {
+        kitty_flags: u8,
+    },
     ScreenSecretPasted {
         screen_id: String,
         pasted_into: String,
@@ -1289,6 +1381,23 @@ pub enum ServerPush {
         tree_id: String,
         handle: String,
         code: i32,
+    },
+    /// A program copied something in terminal `pty_id` (OSC 52): offered, never sent, to
+    /// the app of a person whose terminal it may be ([`Request::PtyCopyTake`] `id`). Its
+    /// size; whether it was too long to be kept ([`PTY_COPY_MOST`]: nothing to take, and its
+    /// person is told); and who last typed there (`typist`: the writer id of a person's app
+    /// run, `PtyInput`'s `writer`; none since anything else wrote there). At most one a
+    /// second a terminal, the newest.
+    PtyCopied {
+        tree_id: String,
+        handle: String,
+        pty_id: String,
+        id: u64,
+        bytes: u64,
+        #[serde(default, skip_serializing_if = "is_false")]
+        too_long: bool,
+        #[serde(default)]
+        typist: Option<String>,
     },
     PoolUpdated(PoolStatus),
     ProvidersUpdated(Vec<ProviderConfigInfo>),

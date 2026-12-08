@@ -13,5 +13,8 @@ serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
+[dev-dependencies]
+base64 = "0.22"
+
 [build-dependencies]
 bindgen = "0.72"

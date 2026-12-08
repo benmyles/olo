@@ -16,4 +16,6 @@ regex = "1"
 # (A Kitty image's pixels, as the kit takes a picture: one frame of an `image::Frame`.)
 image = { version = "0.25", default-features = false }
 smallvec = "1.6"
+# (A link's tip says the host an address goes to as a browser reads it.)
+url = "2"
 libc = "0.2"

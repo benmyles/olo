@@ -52,6 +52,8 @@ use crate::screens::ScreenManager;
 use crate::vault::VaultCrypto;
 
 const PUSH_QUEUE_CAP: usize = 128;
+/// The least time between two offers of a terminal's copies ([`ServerPush::PtyCopied`]).
+const OFFER_EVERY: Duration = Duration::from_secs(1);
 
 /// Live runtime engine behind `olo-armadad`.
 pub struct ArmadaEngine {
@@ -693,19 +695,80 @@ impl ArmadaEngine {
     /// Bounded queue: slow clients that fall behind are dropped rather than growing daemon RSS.
     /// Where a terminal's output and its ending go to reach the clients: a channel, and the
     /// thread (named for `whose`) that passes them on to every client listening.
+    ///
+    /// A program's copy (OSC 52) is offered, never sent: its terminal, its number and size
+    /// and who last typed there ([`ServerPush::PtyCopied`]), at most one a second a terminal,
+    /// the newest (one copying in a loop costs the clients a push a second, never one a
+    /// copy); and the copy is let go of [`olo_armada_proto::PTY_COPY_KEPT`] after it was
+    /// made, taken or not. Asleep while nothing waits: it wakes for the next offer due, or
+    /// the next copy to let go of, and for nothing else.
     fn pty_forwarder(&self, whose: &str) -> mpsc::Sender<PtyEvent> {
         let (pty_tx, pty_rx) = mpsc::channel::<PtyEvent>();
         let push_subs = self.push_subs.clone();
         std::thread::Builder::new()
             .name(format!("pty-fwd-{whose}"))
             .spawn(move || {
-                while let Ok(ev) = pty_rx.recv() {
-                    let push = match ev {
-                        PtyEvent::Output { tree_id, handle, bytes, .. } => ServerPush::PtyOutput { tree_id, handle, bytes },
-                        PtyEvent::Exited { tree_id, handle, code, .. } => ServerPush::PtyExited { tree_id, handle, code },
-                    };
+                let send = |push: ServerPush| {
                     let mut subs = push_subs.lock().unwrap_or_else(|e| e.into_inner());
                     subs.retain(|tx| tx.try_send(push.clone()).is_ok());
+                };
+                // Each terminal's (by its pty_id): when it last offered a copy, the newest
+                // offer waiting for its second to pass, and the copy to let go of, when.
+                let mut offered: HashMap<String, (Instant, Option<ServerPush>)> = HashMap::new();
+                let mut letting_go: HashMap<String, (Instant, olo_armada_pty::CopySlot, u64)> = HashMap::new();
+                loop {
+                    let due = offered.values().filter(|(_, held)| held.is_some()).map(|(at, _)| *at + OFFER_EVERY).chain(letting_go.values().map(|(at, _, _)| *at)).min();
+                    let ev = match due {
+                        None => match pty_rx.recv() {
+                            Ok(ev) => Some(ev),
+                            Err(_) => break,
+                        },
+                        Some(due) => match pty_rx.recv_timeout(due.saturating_duration_since(Instant::now())) {
+                            Ok(ev) => Some(ev),
+                            Err(mpsc::RecvTimeoutError::Timeout) => None,
+                            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                        },
+                    };
+                    match ev {
+                        Some(PtyEvent::Output { tree_id, handle, bytes, .. }) => send(ServerPush::PtyOutput { tree_id, handle, bytes }),
+                        Some(PtyEvent::Exited { pty_id, tree_id, handle, code }) => {
+                            // (Its copy went with it: nothing more is offered of it.)
+                            offered.remove(&pty_id);
+                            letting_go.remove(&pty_id);
+                            send(ServerPush::PtyExited { tree_id, handle, code });
+                        }
+                        Some(PtyEvent::Copied { pty_id, tree_id, handle, id, bytes, too_long, typist, slot }) => {
+                            if !too_long {
+                                letting_go.insert(pty_id.clone(), (Instant::now() + olo_armada_proto::PTY_COPY_KEPT, slot, id));
+                            }
+                            let offer = ServerPush::PtyCopied { tree_id, handle, pty_id: pty_id.clone(), id, bytes, too_long, typist };
+                            match offered.get_mut(&pty_id) {
+                                Some((last, held)) if last.elapsed() < OFFER_EVERY => *held = Some(offer),
+                                _ => {
+                                    offered.insert(pty_id, (Instant::now(), None));
+                                    send(offer);
+                                }
+                            }
+                        }
+                        None => {}
+                    }
+                    let now = Instant::now();
+                    for (last, held) in offered.values_mut() {
+                        if now >= *last + OFFER_EVERY
+                            && let Some(offer) = held.take()
+                        {
+                            *last = now;
+                            send(offer);
+                        }
+                    }
+                    offered.retain(|_, (last, held)| held.is_some() || now < *last + OFFER_EVERY);
+                    letting_go.retain(|_, (at, slot, id)| {
+                        if now < *at {
+                            return true;
+                        }
+                        slot.expire(*id);
+                        false
+                    });
                 }
             })
             .ok();
@@ -2668,8 +2731,14 @@ impl ArmadaEngine {
 
             Request::SendKey { tree_id, handle, key } => {
                 self.require_lead_or_operator(Some(&tree_id), caller, "send_key")?;
-                let bytes = named_key_bytes(&key).map_err(|e| ("invalid_key".into(), e))?;
                 let sess = self.ptys.get(&tree_id, &handle).ok_or_else(|| ("no_live_pty".to_owned(), format!("agent `{tree_id}/{handle}` has no live PTY")))?;
+                // (A key of its table as it always was; one with modifiers it hasn't
+                // (`ctrl-enter`, `shift-enter`, `alt-enter`) as the program asked to be told
+                // it, as a key pressed in the app is: `PtySession::keyed`.)
+                let bytes = match named_key_bytes(&key) {
+                    Ok(bytes) => bytes,
+                    Err(e) => crate::harness::modified_key(&key).and_then(|pressed| sess.pressed(&pressed)).ok_or_else(|| ("invalid_key".to_owned(), e))?,
+                };
                 // (Who sends it, known before it is sent: never a key sent and then an error.)
                 let typist = self.typist_of(caller)?;
                 sess.write_input(bytes).map_err(|e| ("pty_write_err".into(), e.to_string()))?;
@@ -2952,15 +3021,20 @@ impl ArmadaEngine {
                 Ok(ResponseData::PtyAttached { pty_id: sess.pty_id.clone(), snapshot, cols: c, rows: r })
             }
 
-            Request::PtyInput { tree_id, handle, bytes, writer, seq, typed, pty_id } => {
+            Request::PtyInput { tree_id, handle, bytes, writer, seq, typed, pty_id, keys } => {
                 let sess = self.ptys.get(&tree_id, &handle).ok_or_else(|| ("no_live_pty".to_owned(), format!("agent `{tree_id}/{handle}` has no live PTY")))?;
                 if pty_id.as_deref().is_some_and(|id| id != sess.pty_id) {
                     return Err(("pty_gone".into(), format!("the terminal typed at has ended; `{handle}` has another now")));
                 }
                 let any = !bytes.is_empty();
-                match writer.filter(|w| olo_armada_proto::keys::writer_ok(w)) {
-                    Some(writer) => sess.write_input_once(&writer, seq, bytes, typed),
-                    None => sess.write_input(bytes),
+                // (Its keys put as the program asked to be told them, by its terminal here,
+                // which knows that as it stands: `PtySession::keyed`.)
+                let flags = match writer.filter(|w| olo_armada_proto::keys::writer_ok(w)) {
+                    Some(writer) => sess.write_input_once(&writer, seq, bytes, typed, &keys),
+                    None => {
+                        let (bytes, flags) = sess.keyed(bytes, &keys);
+                        sess.write_input(bytes).map(|()| flags)
+                    }
                 }
                 // (`handing_over`: not written, and to be asked again in a moment.)
                 .map_err(|e| (if e.kind() == std::io::ErrorKind::WouldBlock { "handing_over" } else { "pty_write_err" }.to_owned(), e.to_string()))?;
@@ -2975,7 +3049,18 @@ impl ArmadaEngine {
                     // whether one was over it yet or not.)
                     self.auto_answer_person_typed(&(tree_id.clone(), handle.clone()));
                 }
-                Ok(ResponseData::Ok)
+                // (With keys in it, the flags they were put by: an older app sends none, and
+                // is answered as before.)
+                Ok(if keys.is_empty() { ResponseData::Ok } else { ResponseData::KeysWritten { kitty_flags: flags } })
+            }
+
+            // What a program copied, to a person's app that shows its terminal (`access`: an
+            // agent is refused), by the number it was offered with.
+            Request::PtyCopyTake { tree_id, handle, pty_id, id } => {
+                let gone = || ("copy_gone".to_owned(), "that copy is no longer kept: another took its place, a minute passed, or its terminal ended".to_owned());
+                let sess = self.ptys.get(&tree_id, &handle).filter(|s| s.pty_id == pty_id).ok_or_else(gone)?;
+                let text = sess.copied(id).ok_or_else(gone)?;
+                Ok(ResponseData::PtyCopy { text: base64::Engine::encode(&base64::engine::general_purpose::STANDARD, text) })
             }
 
             Request::PtyResize { tree_id, handle, cols, rows, cell_w, cell_h } => {
@@ -6650,7 +6735,7 @@ for i in range(0, len(args), 2):
             let wrote = eng.handle(RpcEnvelope {
                 id: 3,
                 caller: CallerContext::operator(),
-                request: Request::PtyInput { tree_id: "website".into(), handle: "term".into(), bytes: b"x".to_vec(), writer: Some(writer.into()), seq, typed, pty_id: None },
+                request: Request::PtyInput { tree_id: "website".into(), handle: "term".into(), bytes: b"x".to_vec(), writer: Some(writer.into()), seq, typed, pty_id: None, keys: Vec::new() },
             });
             assert!(wrote.ok, "{:?}", wrote.error);
         };
@@ -6774,7 +6859,7 @@ for i in range(0, len(args), 2):
             ask(5, Request::SendKey { tree_id: "website".into(), handle: "term".into(), key: "Enter".into() }),
             ask(6, Request::AgentRead { tree_id: "website".into(), handle: "term".into(), lines: 50, raw: false }),
             ask(7, Request::AgentStop { tree_id: "website".into(), handle: "term".into(), tree_subtree: false }),
-            ask(8, Request::PtyInput { tree_id: "website".into(), handle: "term".into(), bytes: b"x".to_vec(), writer: Some("lead-app".into()), seq: 1, typed: true, pty_id: None }),
+            ask(8, Request::PtyInput { tree_id: "website".into(), handle: "term".into(), bytes: b"x".to_vec(), writer: Some("lead-app".into()), seq: 1, typed: true, pty_id: None, keys: Vec::new() }),
         ];
         for (n, reply) in refused.iter().enumerate() {
             assert!(!reply.ok, "request {} of the lead's into the person's terminal was done", n + 4);
@@ -7836,7 +7921,7 @@ for i in range(0, len(args), 2):
             let r = eng.handle(RpcEnvelope {
                 id: 2,
                 caller: person(who),
-                request: Request::PtyInput { tree_id: "site".into(), handle: "b-1".into(), bytes: bytes.to_vec(), writer: None, seq: 0, typed, pty_id: None },
+                request: Request::PtyInput { tree_id: "site".into(), handle: "b-1".into(), bytes: bytes.to_vec(), writer: None, seq: 0, typed, pty_id: None, keys: Vec::new() },
             });
             assert!(r.ok, "{:?}", r.error);
         };
@@ -9923,7 +10008,7 @@ done"#;
             let r = eng.handle(RpcEnvelope {
                 id: 4,
                 caller: CallerContext::operator(),
-                request: Request::PtyInput { tree_id: "site".into(), handle: h.into(), bytes: bytes.to_vec(), writer: None, seq: 0, typed: true, pty_id: None },
+                request: Request::PtyInput { tree_id: "site".into(), handle: h.into(), bytes: bytes.to_vec(), writer: None, seq: 0, typed: true, pty_id: None, keys: Vec::new() },
             });
             assert!(r.ok, "{:?}", r.error);
         };
@@ -10817,7 +10902,7 @@ exec cat > "$PWD/keys""#;
             ask(&eng, caller, Request::AgentAutoAnswerHold { tree_id: "site".into(), handle: "b-1".into(), approval_id: count.approval_id.clone(), request: count.request })
         };
         let type_x = || {
-            let typed = ask(&eng, &person("ben"), Request::PtyInput { tree_id: "site".into(), handle: "b-1".into(), bytes: b"x".to_vec(), writer: None, seq: 0, typed: true, pty_id: None });
+            let typed = ask(&eng, &person("ben"), Request::PtyInput { tree_id: "site".into(), handle: "b-1".into(), bytes: b"x".to_vec(), writer: None, seq: 0, typed: true, pty_id: None, keys: Vec::new() });
             assert!(typed.ok, "{:?}", typed.error);
         };
 
@@ -11287,7 +11372,7 @@ exec cat > "$PWD/keys""#;
             assert!(Instant::now() < end, "its Tab: not within 30 s");
             std::thread::sleep(Duration::from_millis(2));
         }
-        let typed = ask(&eng, &person("ben"), Request::PtyInput { tree_id: "site".into(), handle: "b-1".into(), bytes: b"x".to_vec(), writer: None, seq: 0, typed: true, pty_id: None });
+        let typed = ask(&eng, &person("ben"), Request::PtyInput { tree_id: "site".into(), handle: "b-1".into(), bytes: b"x".to_vec(), writer: None, seq: 0, typed: true, pty_id: None, keys: Vec::new() });
         assert!(typed.ok, "{:?}", typed.error);
         until("left and said", 30, &|| left() == left_before + 1);
         until("raised", 30, &|| raised() == raised_before + 1);
@@ -11369,6 +11454,212 @@ exec cat > "$PWD/keys""#;
         assert_eq!(nudges(), 3, "nudged at once after a message: its quiet is from the message");
         turned_until("nudged again", &|| nudges() == 4);
         let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "kg".into(), tree_subtree: false });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A key the app names beside its bytes is put as the program in the terminal asked
+    /// to be told it, by the flags it pushed as they stand in the daemon's terminal
+    /// (ARMADA-HOST-1 B: Ctrl+Enter in Claude Code, which asks for the kitty keyboard
+    /// protocol, went as a Return and sent the message half written); with no flags pushed,
+    /// as xterm's bytes, as before. A client's spans are its word only: any that don't fit
+    /// what it sent leave its bytes as they came, never a byte it didn't send or the encoder
+    /// didn't make for that key. `oa key ctrl-enter` takes the same road. And a line as an
+    /// older app sends it, without keys, is written as it was; this app's, with them, is
+    /// what an older daemon read before, and one more field.
+    #[test]
+    fn a_key_is_put_as_its_program_asked_and_a_bad_span_leaves_the_bytes_as_they_came() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        // (Each shows what it is given, ESC as `^[` and a Return as `^M`.)
+        for (handle, flags) in [("kitty", "\\033[>5u"), ("plain", "")] {
+            let mut program = AgentManifest::minimal("site", handle, CliKind::Command, dir.join("home").to_str().unwrap());
+            program.flags = vec!["/bin/sh".into(), "-c".into(), format!("stty raw -echo; printf '{flags}ready\\r\\n'; exec cat -v")];
+            let started = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: program, start_now: true } });
+            assert!(started.ok, "{:?}", started.error);
+        }
+        let screen = |handle: &str| eng.ptys.get("site", handle).map(|s| s.plain_text(40).replace('\n', "")).unwrap_or_default();
+        let shows = |handle: &str, want: &str, what: &str| {
+            let end = Instant::now() + Duration::from_secs(5);
+            while !screen(handle).contains(want) {
+                assert!(Instant::now() < end, "{what}: {}", screen(handle));
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        };
+        for handle in ["kitty", "plain"] {
+            until(&format!("{handle} never started"), 10, &|| screen(handle).contains("ready"));
+        }
+        let key = |at: u32, len: u32, key: &str, shift: bool, ctrl: bool, text: &str| olo_armada_proto::PtyKey {
+            at,
+            len,
+            key: key.into(),
+            shift,
+            ctrl,
+            alt: false,
+            repeat: false,
+            text: text.into(),
+        };
+        // (Each write its own number: a writer's number is written once.)
+        let seq = std::cell::Cell::new(0);
+        let sent = |handle: &str, bytes: &[u8], keys: Vec<olo_armada_proto::PtyKey>| {
+            seq.set(seq.get() + 1);
+            let r = eng.handle(RpcEnvelope {
+                id: 2,
+                caller: person("ben"),
+                request: Request::PtyInput { tree_id: "site".into(), handle: handle.into(), bytes: bytes.to_vec(), writer: Some("app-1".into()), seq: seq.get(), typed: true, pty_id: None, keys },
+            });
+            assert!(r.ok, "{:?}", r.error);
+            r.data
+        };
+
+        // (Pushed: put as the program asked.)
+        let told = sent("kitty", b"a\rb", vec![key(1, 1, "enter", false, true, "")]);
+        assert!(matches!(told, Some(ResponseData::KeysWritten { kitty_flags: 5 })), "the flags the program pushed weren't told: {told:?}");
+        sent("kitty", b"c\r", vec![key(1, 1, "enter", true, false, "")]);
+        shows("kitty", "a^[[13;5ubc^[[13;2u", "Ctrl+Enter and Shift+Enter weren't put as the program asked");
+
+        // (A client's spans that don't fit what it sent: its bytes as they came.)
+        let bad: [(&[u8], Vec<olo_armada_proto::PtyKey>); 8] = [
+            (b"d\r", vec![key(1, 0, "enter", false, true, "")]),
+            (b"e\r", vec![key(1, 2, "enter", false, true, "")]),
+            (b"f\r", vec![key(u32::MAX, 2, "enter", false, true, "")]),
+            (b"g\r", vec![key(1, 1, "enter", false, true, ""), key(1, 1, "enter", false, true, "")]),
+            (b"h\r\r", vec![key(2, 1, "enter", false, true, ""), key(1, 1, "enter", false, true, "")]),
+            (b"i\r", vec![key(1, 1, "hyper", false, true, "")]),
+            (b"j\r", vec![key(1, 1, "enter", false, true, &"x".repeat(olo_armada_proto::PTY_KEY_TEXT_MOST + 1))]),
+            (b"k\r", vec![key(0, 1, "enter", false, true, ""), key(1, 1, "enter", false, true, "")]),
+        ];
+        for (bytes, keys) in bad {
+            sent("kitty", bytes, keys);
+        }
+        shows("kitty", "c^[[13;2ud^Me^Mf^Mg^Mh^M^Mi^Mj^M", "a span that didn't fit changed what the client sent");
+        // (The last: two keys that fit, the first over a letter: the encoder makes nothing of
+        // Ctrl+Enter there but what it makes of Ctrl+Enter, the letter's own byte not sent
+        // as a key.)
+        shows("kitty", "j^M^[[13;5u^[[13;5u", "two spans that fit weren't each put as the program asked");
+
+        // (Nothing pushed: xterm's bytes, as before.)
+        let told = sent("plain", b"l\r", vec![key(1, 1, "enter", false, true, "")]);
+        assert!(matches!(told, Some(ResponseData::KeysWritten { kitty_flags: 0 })), "{told:?}");
+        shows("plain", "l^M", "with no flags pushed, Ctrl+Enter wasn't a Return");
+
+        // `oa key`'s road.
+        let pressed = |handle: &str, key: &str| eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::SendKey { tree_id: "site".into(), handle: handle.into(), key: key.into() } });
+        for (handle, name) in [("kitty", "ctrl-enter"), ("kitty", "shift+enter"), ("plain", "ctrl-enter"), ("plain", "alt-enter")] {
+            let r = pressed(handle, name);
+            assert!(r.ok, "{handle} {name}: {:?}", r.error);
+        }
+        shows("kitty", "j^M^[[13;5u^[[13;5u^[[13;5u^[[13;2u", "`oa key ctrl-enter` and `shift+enter` weren't put as the program asked");
+        // (As a person's keys send them there, never xterm's modifyOtherKeys `CSI 27;5;13~`.)
+        shows("plain", "l^M^M^[^M", "`oa key ctrl-enter` and `alt-enter` with no flags pushed weren't a Return and Alt's");
+        let unknown = pressed("kitty", "ctrl-hyper");
+        assert!(!unknown.ok && unknown.error_code.as_deref() == Some("invalid_key"), "{unknown:?}");
+
+        // Old and new together.
+        let older_app = serde_json::json!({ "method": "pty_input", "params": { "tree_id": "site", "handle": "plain", "bytes": [109, 13], "writer": "old-app", "seq": 1, "typed": true } });
+        let read: Request = serde_json::from_value(older_app).expect("a line as an older app sends it wasn't read");
+        assert!(eng.handle(RpcEnvelope { id: 4, caller: person("ben"), request: read }).ok);
+        shows("plain", "l^M^M^[^Mm^M", "an older app's line wasn't written as it came");
+        let with_keys = serde_json::to_value(Request::PtyInput {
+            tree_id: "site".into(),
+            handle: "plain".into(),
+            bytes: b"\r".to_vec(),
+            writer: Some("app-1".into()),
+            seq: 2,
+            typed: true,
+            pty_id: None,
+            keys: vec![key(0, 1, "enter", false, true, "")],
+        })
+        .unwrap();
+        let mut as_before = with_keys.clone();
+        as_before["params"].as_object_mut().unwrap().remove("keys");
+        let without = serde_json::to_value(Request::PtyInput { tree_id: "site".into(), handle: "plain".into(), bytes: b"\r".to_vec(), writer: Some("app-1".into()), seq: 2, typed: true, pty_id: None, keys: Vec::new() }).unwrap();
+        assert_eq!(as_before, without, "this app's line is more than an older daemon's, and one field it passes over");
+        // (Passed over as an older daemon passes over `keys`: a field it doesn't know.)
+        let mut later = with_keys.clone();
+        later["params"]["a_later_field"] = serde_json::json!([1, 2]);
+        assert!(serde_json::from_value::<Request>(later).is_ok(), "a line with a field the daemon doesn't know wasn't read");
+
+        for handle in ["kitty", "plain"] {
+            if let Some(sess) = eng.ptys.get("site", handle) {
+                sess.terminate(Duration::from_millis(300));
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What a program copies (OSC 52) is kept by the daemon in one place a terminal, the
+    /// newest, and only offered to the apps (its size and who typed there last, never its
+    /// text), at most once a second a terminal; a person takes it, an agent never. A program
+    /// that copies in a loop leaves one copy kept and a handful of offers; a copy taken is
+    /// the newest, one replaced or of a terminal ended is gone. (ARMADA-HOST-1 B: what a
+    /// program copied went nowhere; sent to every app as it was copied, its text would reach
+    /// whoever was connected, and a loop would fill every app's queue.)
+    #[test]
+    fn a_copy_is_kept_once_a_terminal_offered_without_its_text_and_taken_by_a_person() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let mut program = AgentManifest::minimal("site", "copier", CliKind::Command, dir.join("home").to_str().unwrap());
+        // ("copy" a thousand times less one, then "last", once a person has typed there.)
+        program.flags = vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            "printf 'ready\\r\\n'; read go; i=0; while [ $i -lt 999 ]; do printf '\\033]52;c;Y29weQ==\\a'; i=$((i+1)); done; printf '\\033]52;c;bGFzdA==\\a'; printf 'done\\r\\n'; exec sleep 60".into(),
+        ];
+        let pushes = eng.subscribe_push();
+        let started = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: program, start_now: true } });
+        assert!(started.ok, "{:?}", started.error);
+        let sess = eng.ptys.get("site", "copier").expect("no terminal");
+        until("the program never started", 10, &|| sess.plain_text(10).contains("ready"));
+        let typed = eng.handle(RpcEnvelope {
+            id: 2,
+            caller: person("ben"),
+            request: Request::PtyInput { tree_id: "site".into(), handle: "copier".into(), bytes: b"\r".to_vec(), writer: Some("app-1".into()), seq: 1, typed: true, pty_id: None, keys: Vec::new() },
+        });
+        assert!(typed.ok, "{:?}", typed.error);
+
+        let mut offers = Vec::new();
+        let mut quiet_from = None;
+        let began = Instant::now();
+        loop {
+            match pushes.recv_timeout(Duration::from_millis(100)) {
+                Ok(ServerPush::PtyCopied { tree_id, handle, pty_id, id, bytes, too_long, typist }) if handle == "copier" => {
+                    assert_eq!((tree_id.as_str(), pty_id.as_str(), too_long), ("site", sess.pty_id.as_str(), false));
+                    offers.push((id, bytes, typist));
+                }
+                _ => {}
+            }
+            if quiet_from.is_none() && sess.plain_text(10).contains("done") {
+                quiet_from = Some(Instant::now());
+            }
+            // (The newest, held back by the once a second, comes within it.)
+            if quiet_from.is_some_and(|at| at.elapsed() > Duration::from_millis(2500)) {
+                break;
+            }
+            assert!(began.elapsed() < Duration::from_secs(20), "the program never finished copying");
+        }
+        let seconds = began.elapsed().as_secs() as usize;
+        assert!(!offers.is_empty() && offers.len() <= seconds + 2, "{} offers in {seconds} s for 1,000 copies", offers.len());
+        let (last, bytes, typist) = offers.last().cloned().unwrap();
+        assert_eq!((bytes, typist.as_deref()), (4, Some("app-1")), "the last offer wasn't of the newest copy, with who typed there");
+
+        let take = |caller: CallerContext, id: u64| eng.handle(RpcEnvelope { id: 3, caller, request: Request::PtyCopyTake { tree_id: "site".into(), handle: "copier".into(), pty_id: sess.pty_id.clone(), id } });
+        let taken = take(person("ben"), last);
+        assert!(matches!(taken.data, Some(ResponseData::PtyCopy { ref text }) if text == "bGFzdA=="), "{taken:?}");
+        let again = take(person("sam"), last);
+        assert!(again.ok, "a copy taken by one person wasn't there for another at the same terminal");
+        if offers.len() > 1 {
+            let replaced = take(person("ben"), offers[0].0);
+            assert_eq!(replaced.error_code.as_deref(), Some("copy_gone"), "a copy replaced was still kept");
+        }
+        let by_agent = take(agent_caller(&eng, "site", "copier"), last);
+        assert!(
+            !by_agent.ok && by_agent.error.as_deref().is_some_and(|e| e.contains("is an agent, and this is a person’s to do")),
+            "an agent took what a terminal copied: {by_agent:?}"
+        );
+
+        sess.terminate(Duration::from_millis(300));
+        until("the terminal didn't end", 5, &|| !sess.is_alive());
+        until("a copy outlived its terminal", 5, &|| take(person("ben"), last).error_code.as_deref() == Some("copy_gone"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

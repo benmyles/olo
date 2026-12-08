@@ -3713,6 +3713,7 @@ mod tests {
                 seq: seq.get(),
                 typed: true,
                 pty_id: None,
+                keys: Vec::new(),
             });
             assert!(typed.is_ok(), "what was typed wasn't taken: {typed:?}");
         };
@@ -3907,6 +3908,7 @@ esac
                     seq: n.get() as u64,
                     typed: true,
                     pty_id: None,
+                    keys: Vec::new(),
                 });
                 assert!(typed.is_ok(), "nothing could be typed in {handle}: {typed:?}");
             } else {

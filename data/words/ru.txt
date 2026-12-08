@@ -3175,6 +3175,12 @@ Coolest
 Cooling
 Охлаждение
 
+Copied from {0}’s terminal: {1} characters
+one: Скопировано из терминала {0}: {1} символ
+few: Скопировано из терминала {0}: {1} символа
+many: Скопировано из терминала {0}: {1} символов
+other: Скопировано из терминала {0}, символов: {1}
+
 Copied the reference to “{}”’s {}.
 Ссылка на поле «{1}» записи «{0}» скопирована.
 
@@ -3420,6 +3426,9 @@ Couldn’t open that
 
 Couldn’t open the file.
 Не удалось открыть файл.
+
+Couldn’t open the link: {}
+Не удалось открыть ссылку: {}
 
 Couldn’t open the sign-in page: {}.
 Не удалось открыть страницу входа: {}.
@@ -8689,8 +8698,14 @@ Not on {}
 Not on {} yet
 Ещё нет на {}
 
+Not opened: from a terminal, only web and mail links open (this one is {}).
+Не открыто: из терминала открываются только веб- и почтовые ссылки (эта — {}).
+
 Not paired
 Нет пары
+
+Not pasted: it’s more than a terminal takes at once ({}).
+Не вставлено: это больше, чем терминал принимает за один раз ({}).
 
 Not recognised. Try again
 Не распознано. Попробуйте снова
@@ -13762,6 +13777,9 @@ The system’s services (updates, indexing) can still run there.
 The system’s services are kept off it too.
 Системные службы также не используют это ядро.
 
+The terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+Терминал скопировал {}: больше, чем может быть копия из терминала ({}), поэтому буфер обмена не изменился.
+
 The test didn't finish: {}.
 Тест не завершён: {}.
 
@@ -17956,6 +17974,9 @@ other: {n} уже были там.
 {} is Fedora’s own: it can be turned off, not removed.
 {} входит в Fedora. Его можно отключить, но нельзя удалить.
 
+{} is a path on the host: it isn’t opened here.
+{} — путь на хосте: здесь он не открывается.
+
 {} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {} — программа, а Olo Agent Armada не открывает программы: покажите её в папке и откройте сами, если доверяете ей.
 
@@ -18015,6 +18036,9 @@ other: {n} уже были там.
 
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 {} остановлен, все его файлы на месте. «Попробовать снова» продолжит с того же места; «Вернуться» снова запустит {} как было.
+
+{} is the host’s own address: it isn’t opened here.
+{} — собственный адрес хоста: здесь он не открывается.
 
 {} is there already.
 {} уже есть.
@@ -18708,6 +18732,9 @@ Token Pool на {} — от более старого Olo. Обновите ег
 
 {}’s quota was reset.
 Квота {} сброшена.
+
+{}’s terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+Терминал {} скопировал {}: больше, чем может быть копия из терминала ({}), поэтому буфер обмена не изменился.
 
 {}″ ({} × {} mm), {} pixels per inch
 {}″ ({} × {} мм), {} пикселей на дюйм

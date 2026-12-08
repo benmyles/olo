@@ -12,6 +12,24 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: a slot's size, any agent's, and the slots table fits it](2026-12-08/184054-armada-a-slot-s-size-any-agent-s-and-the-slots-t.png)
 
+### Olo Agent Armada: a program's copy, a link's tip and the terminal's scroll bar
+
+*18:14* — In an agent's terminal: what its program copies (OSC 52, kitty's 5522) is offered to the person at it, and said: 'Copied from coder's terminal: 1,204 characters'. A program is never told the clipboard. A link opens with Super+click alone, and its tip says the host it goes to, here a link whose words hide it (middle, dark). The kit's scroll bar is on the terminal's history (below, dragged to its top). Keys go as the program asked (the kitty protocol), so Ctrl+Enter and Shift+Enter reach Claude Code, Codex and Antigravity as they do in Olo Rex Client (ARMADA-HOST-1 B).
+
+![Olo Agent Armada: a program's copy, a link's tip and the terminal's scroll bar](2026-12-08/181411-olo-agent-armada-a-program-s-copy-a-link-s-tip-a.png)
+
+### Olo Rex Client: dashed box lines are drawn, not crossed
+
+*17:58* — Claude Code's dashed rules (U+2504 to 250B, 254C to 254F) fell to the font, which has none, and showed as crosses (above). They are drawn on the cell grid now (below), as dashes of the line's weight. A quadruple dash in a cell 7 px wide is three, as never more dashes are drawn than fit with a pixel's gap: they were a solid line at 1×. The same drawing is in Olo Agent Armada's terminal (ARMADA-HOST-1 B).
+
+![Olo Rex Client: dashed box lines are drawn, not crossed](2026-12-08/175804-olo-rex-client-dashed-box-lines-are-drawn-not-cr.png)
+
+### Olo Rex Client: a link's tip says the host it goes to
+
+*17:58* — Before (above), a link whose address hides its host behind a long user part showed twelve lines of it, cut before the host. Now (below) the tip gives each part its own room: the scheme, the host whole (its end where it is long), then what fits of the rest. A mail link says whom it goes to first. Shared with Olo Agent Armada's terminal (ARMADA-HOST-1 B).
+
+![Olo Rex Client: a link's tip says the host it goes to](2026-12-08/175804-olo-rex-client-a-link-s-tip-says-the-host-it-goe.png)
+
 ### Armada: Activity while the host reads its history
 
 *17:33* — After an update, a host whose database is older reads its history once, in the background, before Activity lists anything from it. Meanwhile the tab says so and how far it has come, from the daemon's ActivityRead pushes, and lists the whole history the moment it ends; no part of it is ever listed as if it were all. Every other tab answers as usual.

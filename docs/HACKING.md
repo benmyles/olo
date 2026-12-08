@@ -39997,6 +39997,118 @@ in it is a fixture, a demo or a painted stand-in):
   answers nothing. The app tells the host the colours it draws a terminal
   in (`Request::PtyColors`). A terminal (`TERMINAL_ROLE`) is forgotten
   when its shell ends.
+  **A key goes as its program asked to be told it** (ARMADA-HOST-1 B):
+  the app can't know the flags a program pushed for the kitty keyboard
+  protocol as they stand now (its mirror is a frame behind, a snapshot
+  leaves them out), so a key that protocol says more of than xterm
+  (`term_keys::kitty_encodes(key, 0x1f)`: Enter, Tab, Backspace and
+  Escape with any modifier, an arrow or F-key with one, Ctrl or Alt
+  with a letter) goes in `PtyInput` with its name beside xterm's bytes
+  for it (`keys`: a span of the bytes, `PtyKey`). The daemon's terminal
+  puts each span as its program asked, by its flags as they stand
+  (`olo_rex_vt::KeyEncoder::set_from_terminal`, read under the
+  terminal's lock, which is let go before the write is queued: a program
+  that changes its flags in between is told the key as they stood a
+  moment before, as any terminal tells a key as it was when pressed),
+  and answers `KeysWritten { kitty_flags }`; with the flags at 0,
+  the bytes go as they came, xterm's, made by the app from its mirror's
+  modes (cursor keys, the Option word). A span is the client's word,
+  checked (`PtyKey::fits`: in the bytes, in order, not overlapping, a
+  name the encoder knows, its `text` at most `PTY_KEY_TEXT_MOST`, 16
+  bytes): any that doesn't fit leaves the whole write as it came, never
+  a byte the client didn't send or the encoder didn't make for that
+  key. The spans ride in `PtyInput`, so they pass its gates and no
+  other: a person's own, the terminal's lock in the app. Under "report
+  all keys" (flag 8) a typed letter still goes as text (the app names no
+  letter); under "report event types" (flag 2) a held key's repeats are
+  told as repeats, but no key's release is ever sent. `oa key
+  ctrl-enter` (and `shift-enter`, `alt-enter`, any key with ctrl-,
+  shift- or alt- before it) takes the daemon's same encoder (`SendKey`,
+  `harness::modified_key`, `PtySession::pressed`); with no flags pushed
+  it sends what the key sends in Olo's terminals, xterm's (Ctrl+Enter
+  and Shift+Enter a Return, Alt+Enter ESC Return), never libghostty's
+  modifyOtherKeys `CSI 27;5;13~`, which a shell prints. Before, it
+  refused the name. An older daemon passes over `keys` and writes the
+  bytes as before; an older app sends none.
+  **What a program copies (OSC 52, kitty's OSC 5522) reaches the
+  person at that terminal alone.** The daemon keeps a terminal's newest
+  copy, one a terminal, at most `PTY_COPY_MOST` (8 MiB: well under what
+  a reply carries on the unix socket and on QUIC once base64's third is
+  added), for a minute
+  or until its terminal ends (`PtySession::copied`), and offers it to
+  the apps connected (`ServerPush::PtyCopied`: its terminal, an id, its
+  size, the `writer_id` of whoever typed there last; never its text,
+  never a person), at most once a second a terminal, the newest. An app
+  showing that terminal on its Agent tab asks the view
+  (`TerminalView::copy_offered`): a terminal its person may write in (a
+  shell of their own, an agent's unlocked) with the keyboard in it or
+  this app the last to type there takes it (`Request::PtyCopyTake`:
+  any person's for any terminal they may attach, as `PtyAttach` is; an
+  agent's is refused) and puts it on the clipboard
+  (`TerminalView::program_copied`); a locked terminal's program copies
+  nothing and says nothing. An agent's terminal says, each time and
+  quietly, "Copied from builder’s terminal: 1,204 characters"; a
+  person's own shell says nothing, as Rex's. A longer copy never
+  reaches the daemon: libghostty passes an OSC 52 of at most 8 MiB of
+  escape (6,290,491 bytes of text, measured by `rex-vt`'s
+  `boundaries.rs`) and drops a longer one as it drops any escape too
+  long, unsaid, and refuses a 5522 copy past `limit_copies` (the same
+  8 MiB) with EFBIG to the program; the daemon's own bound
+  (`vt_write_answering`'s `most_copied`) says one longer, the clipboard
+  as it was, should a later libghostty pass more. A program asking for
+  the clipboard is never told it: neither terminal has a reader for it
+  (`vt_write_answering` sets only libghostty's write callback), so OSC
+  52's `?` goes unanswered and 5522's read is refused (EPERM). A 5522
+  write is answered how it went (DONE; EPERM for what isn't the
+  standard clipboard's text).
+  **A paste** goes as libghostty encodes it (`olo_rex_vt::encode_paste`,
+  as Rex's): between the program's marks where it asked for them, with
+  nothing inside that could end them or be read as keys; outside them
+  each line a Return, a line ended "\r\n" one too (Rex's sent two).
+  **Super+click opens a link** (`terminal_view/links.rs`, the finder
+  shared with Rex: `olo_rex_term::links::{link_at, hover_at,
+  tip_anchor, tip_address}`): while the key that opens links is held,
+  the link under the pointer is underlined, the pointer a hand, a named
+  link's (OSC 8) real address in a tip first and as a `Link` node for
+  agents (its name the address whole, its value what the tip says); a
+  click then opens it on this computer, and the program never has it.
+  The tip says the host it goes to, always (`tip_address`, Rex's too):
+  the address as a browser reads it (the `url` crate), its user part
+  left out as an address bar does (`https://accounts.example.com…@evil.example/`
+  goes to `evil.example`, and that is what it says), the host whole,
+  then as much of the rest as fits in 300 characters, counted there and
+  never by the tip's own cut. Each part a program chose has a room of
+  its own, so no length of any makes the tip longer or loses the host:
+  a scheme 40 (cut at its end, "…" before `://`), a host 200 (its end,
+  the part that says whose it is), then the rest. An address with no
+  host (`mailto:`) says whom it goes to first, the part before `?` or
+  `#` (its end where that alone is too long: the domain), then what
+  fits of its subject and body. Only `http`, `https` and `mailto` open; any other scheme
+  (`file:`, `olo:`, an app's own) is said and refused; an address of the
+  host's own (`localhost`, loopback or any-address, however written:
+  the `url` crate reads it as a browser would) opens only where the host
+  is this computer (`set_host_here`), and a path in the text is the
+  host's and isn't opened. Nothing is looked for while the key is up.
+  **The kit's slim bar scrolls a terminal's history**
+  (`terminal_view/scroll_bar.rs`), from what the terminal says of it,
+  so it moves with the wheel and Shift+Page Up; inside the pane's
+  padding, never over the last column. Its layer lies over the whole
+  well and takes only what is on the bar: a click, a selection's drag,
+  the wheel and a drop anywhere else are the terminal's.
+  **Box characters are drawn on the cell grid** (`olo_rex_term::
+  terminal_pane`'s `draw_box`, Rex's too), so a run of them joins:
+  U+2500 to U+254F (light, heavy, mixed and dashed), the double lines
+  alone and crossing (U+2550, 2551, 2554, 2557, 255A, 255D, 2560,
+  2563, 2566, 2569, 256C), the arcs U+256D to 2570, U+2574 to 257F,
+  the blocks U+2580 to 259F and Powerline's E0B0 to E0B3. The font
+  draws the rest: double lines meeting single ones (U+2552 to 256B
+  less those) and the diagonals U+2571 to 2573; nothing falls to a
+  cross that isn't one (Claude Code 2.1's `╌` rules were two rows of
+  `┼`). A dashed one is two, three or four dashes a cell where the
+  solid line of its weight is, the gaps a light line wide and halved at
+  the cell's ends so a run is one even dashed line; never more dashes
+  than fit with a pixel's gap (four in a cell seven pixels wide, the
+  terminal's at 1×, are three: they were a solid line).
   **Under the terminal, the message bar** (`message_row.rs`; Ben,
   2026-12-07, after its Human/Peer/Relayed menu and its Pin box went as
   "just too confusing"). It is under every agent's terminal, always

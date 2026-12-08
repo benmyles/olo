@@ -48,7 +48,8 @@
       pair for a word it has puts the new translation in), written in
       en.txt's order. Each line of PAIRS: the English exactly as en.txt
       has it, " ||| " (or a tab), its translation; "=" for one that stays
-      as it is (a name, a path); a counting entry ({n}) its forms, each
+      as it is (a name, a path); a counting entry (`words::count`'s: its
+      count {n}, or a place filled after, as {1}) its forms, each
       "one: …", "few: …", "many: …" or "other: …", apart by " ¦ ". Refuses
       unless every word of en.txt is there, nothing else is, and each
       translation keeps its English's {} and {n} parts. French has a
@@ -540,7 +541,10 @@ def merge(lang, files, header):
         if w not in pairs:
             continue
         tr = pairs[w]
-        if "{n}" in w:
+        # (A counting entry: `words::count`'s, its forms named, whether its count is `{n}`
+        # or a place filled after, `{1}` with thousands' separators: "Copied from {0}’s
+        # terminal: {1} characters" was refused, its forms' parts each taken for the whole.)
+        if "{n}" in w or re.match(r"(one|few|many|other): ", tr):
             forms = [f.strip() for f in tr.split("¦")]
             for f in forms:
                 if not re.match(r"^(one|few|many|other): ", f):

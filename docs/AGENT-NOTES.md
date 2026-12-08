@@ -969,6 +969,11 @@ at lines that no longer held that code, twice over. Where its lines
 don't match the file, it is stale: `jato check -p PKG` is the answer
 that counts, once, when the editing is done.
 
+**A test module needs `--all-targets`** (`jato diag --all-targets
+FILE…`, 2026-12-08): without it a `#[cfg(test)]` module, or a file of
+`tests/`, is read as the build sees it, and an error in it says nothing
+until `jato test` builds it.
+
 **Since Jato 0.20.14 (2026-12-02) it asks the compiler itself when the
 analyzer is slow** ("Jato waited five seconds for analyzer diagnostics.
 Checking the remaining files with rustc."): about a minute for
@@ -5008,6 +5013,13 @@ their host's"):
   (the default network reaches no mirror), and a rootless container
   can't raise its limits or write `vm.*`: what that breaks (a sign-in
   refused by PAM's limits) is worth finding there first.
+- **A writer's `PtyInput` is written once a number** (`seq`, 2026-12-08):
+  the daemon keeps each writer's last number and passes over a write
+  whose number isn't past it (`PtySession::write_input_once`: an app
+  sends a write again on another connection after a drop). A test that
+  sends several writes as one `writer` numbers each; all at `seq: 0`,
+  only the first reaches the program, and the screen it waits for never
+  comes.
 - **An Armada agent started without Allow Host Sudo can't start a
   container or a VM**: it runs with `no_new_privs` (`grep NoNewPrivs
   /proc/self/status`: 1), so the setuid `newuidmap` can't map its
@@ -5903,6 +5915,25 @@ above is of the days before). What met:
   `words missing` lists, check the code still says each
   (`grep -rF '"WORD"' apps crates`), and take out of `en.txt` what it
   doesn't.
+- **`en.txt` has no blocks** (2026-12-08): it is one key a line, in the
+  order of the keys' UTF-8 bytes (as `words gather --write` writes it),
+  where every other catalog is blocks (the key, then its words or its
+  `one:`/`other:` lines, a blank line after). A script that treats
+  `en.txt` as blocks appends the new keys at its end; put each at its
+  place in byte order instead, and check the order held.
+- **`words gather --write` puts every word a draft's lint saw back in
+  `en.txt`** (2026-12-08, B's rebase): on main's `en.txt` it added 648
+  lines, not the branch's 8. To put a branch's words back after taking
+  main's catalogs, add its own keys to main's `en.txt` in byte order and
+  `words merge` each language from pairs saved before (`words pairs
+  LANG`, the branch's keys picked out).
+- **A kit program copied out of the tree draws no icons** (2026-12-08):
+  `olo_xdg::data_dirs` finds Olo's data in a `data/` above its own
+  executable, or `share/olo` beside its prefix (an installed
+  `~/.local/share/olo/desktop/bin/x`), else `$OLO_DATA`. A copy in a
+  scratch folder (`/var/tmp/…/bin/olo-rex`, for a picture) has none, and
+  its tab and rows draw an empty place where each icon goes. Run it from
+  the tree's `target/`, or give it `OLO_DATA=<tree>/data`.
 
 **Codex runs every window's commands in one daemon, and `REX_BLOCK` there is the first window's** (2026-12-01):
 - Every `codex` window on a host is a client of one `codex app-server

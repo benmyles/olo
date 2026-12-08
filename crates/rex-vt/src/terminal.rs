@@ -49,6 +49,22 @@ impl ScrollbarState {
     }
 }
 
+/// What a program asked its terminal to copy ([`GhosttyTerminal::vt_write_answering`]): its
+/// text, or how many bytes it was where that is more than the terminal takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Copied {
+    Text(Vec<u8>),
+    TooLong(usize),
+}
+
+/// What a write to a program's terminal gave back: the terminal's answers to what it asked,
+/// to write back to it in order, and the newest thing it asked to have copied.
+#[derive(Debug, Default)]
+pub struct Answered {
+    pub answers: Vec<u8>,
+    pub copied: Option<Copied>,
+}
+
 /// A style's faint (dim) flag, `GHOSTTY_STYLE_FLAG_FAINT` (a macro bindgen leaves out).
 const FAINT: ffi::GhosttyStyleFlags = 1 << 2;
 
@@ -186,42 +202,102 @@ impl GhosttyTerminal {
 
     /// Feed raw VT bytes as [`Self::vt_write`] does, and say what the terminal answers to
     /// what they ask of it (where the cursor is, what the terminal is, what a mode or a
-    /// colour is set to): the bytes to write back to the program, in order.
+    /// colour is set to): the bytes to write back to the program, in order. And what the
+    /// program asked to have copied (OSC 52, iTerm2's OSC 1337 Copy, kitty's OSC 5522), the
+    /// newest of the write, to the standard clipboard alone: its text, where it is no
+    /// longer than `most_copied` bytes, else how long it was. A program asking what is on
+    /// the clipboard is never told it: OSC 52's `?` goes unanswered, OSC 5522's read is
+    /// refused (EPERM). Nothing here can read one, and nothing of a person's clipboard is
+    /// a program's to know. (A 5522 write is answered with how it went: DONE, or EPERM
+    /// for what isn't the standard clipboard's text, and EFBIG past [`Self::limit_copies`].)
     ///
     /// For the terminal a program's PTY belongs to, which is the one that answers; a
     /// mirror of one (what an app draws) asks nothing answered, with `vt_write`. (Nobody
     /// answered on an Agent Armada host: a shell that asks where the cursor is before it
     /// draws its prompt waited, gave up and drew it at the foot of the screen, and a
     /// program that asks what the terminal can do was told nothing; 2026-12-04.)
-    pub fn vt_write_answering(&mut self, bytes: &[u8]) -> Vec<u8> {
+    pub fn vt_write_answering(&mut self, bytes: &[u8], most_copied: usize) -> Answered {
         unsafe extern "C" fn answered(_terminal: ffi::GhosttyTerminal, userdata: *mut c_void, data: *const u8, len: usize) {
             if userdata.is_null() || data.is_null() || len == 0 {
                 return;
             }
-            // SAFETY: `userdata` is the `Vec<u8>` below, set for the length of the one
-            // call that can reach here; `data` is readable for `len` bytes in the call.
-            unsafe { (*userdata.cast::<Vec<u8>>()).extend_from_slice(std::slice::from_raw_parts(data, len)) };
+            // SAFETY: `userdata` is the `Effects` below, set for the length of the one call
+            // that can reach here; `data` is readable for `len` bytes in the call.
+            unsafe { (*userdata.cast::<Effects>()).answered.answers.extend_from_slice(std::slice::from_raw_parts(data, len)) };
         }
-        let mut answers: Vec<u8> = Vec::new();
+        unsafe extern "C" fn copied(_terminal: ffi::GhosttyTerminal, userdata: *mut c_void, write: *const ffi::GhosttyClipboardWrite) {
+            if write.is_null() {
+                return;
+            }
+            // SAFETY: `write` is libghostty's request, valid until this returns.
+            let request = unsafe { &*write };
+            let mut result = ffi::GHOSTTY_CLIPBOARD_WRITE_RESULT_UNSUPPORTED;
+            // (The standard clipboard's alone, and never cleared: a program that asks to
+            // empty the clipboard, or to set the selection's, is refused.)
+            if !userdata.is_null() && request.location == ffi::GHOSTTY_CLIPBOARD_LOCATION_STANDARD && request.contents_len > 0 && !request.contents.is_null() {
+                // SAFETY: `userdata` is the `Effects` below, set for this write alone; the
+                // contents are `contents_len` entries, borrowed until this returns.
+                let (effects, contents) = unsafe { (&mut *userdata.cast::<Effects>(), slice::from_raw_parts(request.contents, request.contents_len)) };
+                let read = |s: &ffi::GhosttyString| -> &[u8] {
+                    // SAFETY: a borrowed string of `len` bytes, valid until this returns.
+                    if s.ptr.is_null() || s.len == 0 { &[] } else { unsafe { slice::from_raw_parts(s.ptr, s.len) } }
+                };
+                if let Some(text) = contents.iter().find(|c| read(&c.mime).starts_with(b"text/plain")) {
+                    let data = read(&text.data);
+                    if data.len() > effects.most_copied {
+                        effects.answered.copied = Some(Copied::TooLong(data.len()));
+                        result = ffi::GHOSTTY_CLIPBOARD_WRITE_RESULT_DENIED;
+                    } else {
+                        effects.answered.copied = Some(Copied::Text(data.to_vec()));
+                        result = ffi::GHOSTTY_CLIPBOARD_WRITE_RESULT_SUCCESS;
+                    }
+                }
+            }
+            if let Some(reply) = request.reply {
+                let said = ffi::GhosttyClipboardWriteReply { size: mem::size_of::<ffi::GhosttyClipboardWriteReply>(), result, remember: false };
+                // SAFETY: the reply function libghostty gave, with its own request, within the callback.
+                unsafe { reply(write, &said) };
+            }
+        }
+        struct Effects {
+            answered: Answered,
+            most_copied: usize,
+        }
+        let mut effects = Effects { answered: Answered::default(), most_copied };
         let _access = self.shared().change();
         if bytes.is_empty() {
-            return answers;
+            return effects.answered;
         }
         let take: ffi::GhosttyTerminalWritePtyFn = Some(answered);
-        // SAFETY: the terminal is locked for all of this; the callback and its userdata
-        // are set for this write alone and taken off before `answers` is let go, and
-        // the options take their pointers as their values (as vt.h's own example does).
+        let copy: ffi::GhosttyTerminalClipboardWriteFn = Some(copied);
+        // SAFETY: the terminal is locked for all of this; the callbacks and their userdata
+        // are set for this write alone and taken off before `effects` is let go, and the
+        // options take their pointers as their values (as vt.h's own example does).
         unsafe {
             let raw = self.raw();
-            let set = ffi::ghostty_terminal_set(raw, ffi::GHOSTTY_TERMINAL_OPT_USERDATA, ptr::from_mut(&mut answers).cast::<c_void>()) == ffi::GHOSTTY_SUCCESS
-                && ffi::ghostty_terminal_set(raw, ffi::GHOSTTY_TERMINAL_OPT_WRITE_PTY, take.map_or(ptr::null(), |f| f as *const c_void)) == ffi::GHOSTTY_SUCCESS;
+            let set = ffi::ghostty_terminal_set(raw, ffi::GHOSTTY_TERMINAL_OPT_USERDATA, ptr::from_mut(&mut effects).cast::<c_void>()) == ffi::GHOSTTY_SUCCESS;
+            let answers = set && ffi::ghostty_terminal_set(raw, ffi::GHOSTTY_TERMINAL_OPT_WRITE_PTY, take.map_or(ptr::null(), |f| f as *const c_void)) == ffi::GHOSTTY_SUCCESS;
+            let copies = set && ffi::ghostty_terminal_set(raw, ffi::GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, copy.map_or(ptr::null(), |f| f as *const c_void)) == ffi::GHOSTTY_SUCCESS;
             ffi::ghostty_terminal_vt_write(raw, bytes.as_ptr(), bytes.len());
-            if set {
+            if copies {
+                ffi::ghostty_terminal_set(raw, ffi::GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, ptr::null());
+            }
+            if answers {
                 ffi::ghostty_terminal_set(raw, ffi::GHOSTTY_TERMINAL_OPT_WRITE_PTY, ptr::null());
             }
             ffi::ghostty_terminal_set(raw, ffi::GHOSTTY_TERMINAL_OPT_USERDATA, ptr::null());
         }
-        answers
+        effects.answered
+    }
+
+    /// The most a program's copy by kitty's clipboard protocol (OSC 5522) may hold, which
+    /// the terminal keeps in memory as it comes (its own default is 64 MiB): one longer is
+    /// refused whole (EFBIG, to the program), and never reaches [`Self::vt_write_answering`].
+    /// (OSC 52's is bounded by how long an escape sequence may be.)
+    pub fn limit_copies(&mut self, most: usize) {
+        let _access = self.shared().change();
+        // SAFETY: the option copies one size_t from a live local, under the terminal's lock.
+        unsafe { ffi::ghostty_terminal_set(self.raw(), ffi::GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE_MAX_BYTES, ptr::from_ref(&most).cast::<c_void>()) };
     }
 
     /// Feed raw VT bytes into the terminal state machine.
