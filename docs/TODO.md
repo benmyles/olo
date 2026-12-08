@@ -4080,6 +4080,43 @@ something nobody here has is in "Blocked", with what it waits for.
   build is put there. The rule is
   `/var/tmp/olo-armada-lead/items/LIVE-TESTS.md` on that host; the
   first builder makes the tool with ARMADA-HOST-1 C.
+- **ARMADA-HOST-8: jobs, locks and slots that an agent can rely on,
+  said so in the skill, with a Jobs view** (Ben, 2026-12-08: "does the
+  jobs/slots/build stuff make sense to you? is it properly explained
+  in the skill? have you tried it out yet? do you plan on using it?
+  please make sure it works and is useful and properly explained and
+  fix anything that comes up"; and "on the status board tab where we
+  have List|Board|Fleet add to that Jobs ... and then move it out of
+  the list view into its own Jobs view. also rename that "Status
+  Board" tab to just be "Status""). The lead had not used any of it
+  (three builders thrashed the machine beside an unused `build` slot:
+  the skill gives it a sentence and seven commands), then tried all of
+  it as an agent. Works: a slot held round a command, a lock shared by
+  two jobs, a job's log and summary, cancel. Does not:
+  - [ ] `oa job wait` always exits 0: for a job that failed, one that
+    was cancelled, and a wait that timed out (which says nothing of
+    the timeout). The skill says it returns the job's exit code.
+  - [ ] Nobody is told when a job ends: an event is written that only
+    `oa watch` shows; the skill says it is "delivered to the tree's
+    inbox". The asker is told, by ARMADA-HOST-1 D's road, and `oa
+    wait` returns it.
+  - [ ] The log's path is given only with `--json`; no `oa job log`,
+    no `oa job show`; an agent's `--out` with a path is refused with
+    no word beforehand; a job that cannot start says why only in that
+    log.
+  - [ ] `--retry-on-capacity` reads as "retry when the slot is full"
+    and means "run again when a model provider had no capacity".
+  - [ ] A lock has no foreground twin of `oa slot exec` (`oa lock
+    exec`, `oa lock list`); a lead cannot set a ceiling for its own
+    tree (`oa slot set` is a person's); old job logs never end.
+  - [ ] The skill's section written again: when to use a slot, a lock
+    and a job, each with a worked line, what a person sets up and what
+    an agent may.
+  - [ ] The app: the tab "Status Board" is "Status"; its views are
+    List | Board | Fleet | Jobs, the jobs, slots and locks in a view
+    of their own with Cancel, Show Log and who holds and who waits.
+  The item is `/var/tmp/olo-armada-lead/items/ARMADA-HOST-8.md` on
+  that host; for builder-3 between the parts of ARMADA-HOST-2.
 - **ARMADA-HOST-7: the people in the app** (Ben, 2026-12-08: "i should
   also be able to see any other human users that are logged in to the
   agent armada app. in the left sidebar for any row/item where there
