@@ -6639,13 +6639,27 @@ something nobody here has is in "Blocked", with what it waits for.
     **`COMMITTED` `80e2cd67b` (its tree the one read and run); on
     `main` as `c3023afcf`, 15:30 UTC.** The others rebase over it at
     their next READY (`items/MAIN-after-C2.md`).
+    **Pushed 15:33 (`81a80b2ba`), the pre-push checks passed.** The
+    first builder's next, while HOST-15 C is mended: ARMADA-HOST-1 B
+    (the terminal: Ben's requests 3, 4, 5, 21), a short plan again
+    against today's `main` first (`items/NEXT-builder-HOST-1-B.md`:
+    builder-2 is in `terminal_view.rs` with B3 and then HOST-4 C; an
+    agent's terminal is locked until unlocked). Part A (the skills)
+    waits for HOST-15: its install "in the account's sandbox" has no
+    sandbox then, and is planned again.
   - [x] **Every live run with Antigravity leaves a trusted folder in
     the account's `~/.gemini/antigravity-cli/settings.json`**
     (Antigravity's own write after the daemon answers its question
     for the agent's own folder; the folders are gone with the run).
     C2's `--settings` for the one run ends it (on `main`, 15:30,
     `c3023afcf`). The entries already there are the account's file:
-    left as they are, and Ben told at the landing.
+    left as they are, and Ben told at the landing: **decision T1 on
+    his pin (15:32)**. Counted read-only: 48 of the 50 entries under
+    `trustedWorkspaces` are test folders of ours (45 of them gone); a
+    path under `/var/tmp` can be made again by any account, and an
+    Antigravity started there would trust it. Recommended: the lead
+    takes those 48 out once, on his word, keeping a copy. Nothing of
+    ours writes that file until he says.
   - [ ] **Codex leaves sockets and locks in `/tmp/codex-daemon-UID`**
     (56 empty ones from the first builder's proofs on the shared
     server's road, one a home; other builders' runs share the folder,
