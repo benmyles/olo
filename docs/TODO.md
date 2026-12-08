@@ -4649,7 +4649,30 @@ something nobody here has is in "Blocked", with what it waits for.
     in, a Codex case that cannot run for quota is said as not run and
     holds no commit. Built by builder-3 in the gaps of its builds
     (a file of its own); wired into `tools/dev/armada-live` with
-    C2.
+    C2. **Read whole and run by the lead (2026-12-08, 06:02 UTC),
+    told to commit on `host-2`:** the real Codex 0.174 against it
+    alone (its five screens as the real program draws them, the files
+    made only after their dialogs, every message kept whole and
+    once), and one Codex agent through a scratch daemon of
+    `d46edc07e` (`oa send` delivered, the command's and the edit's
+    dialogs raised as approvals in Codex's words with its three
+    choices, `oa approve` answered each, `approval_resolved` and
+    `agent_idle` told). What that run showed of Armada reading
+    Codex, for C2, each to be a live case against the mock:
+    - [ ] A long answer is read as idle while Codex still works
+      (`working`, then `agent_idle` 0.6 s later, of a turn that ran
+      15 s more: the screen has no "Working (" line while text
+      streams, only "esc to interrupt" in its footer), and the next
+      message was typed into it as if at rest.
+    - [ ] Out of quota ("■ You’ve hit your usage limit. … try again
+      at 8:01 AM.") is read as idle and nothing is raised. Ben's
+      rule is that an agent out of quota stops and waits for
+      instructions, so its lead has to be told: a state and an event
+      with the harness's words and the hour.
+    - [ ] A turn shorter than a look leaves no event (no `working`,
+      no `idle`): whatever waits for a turn's end is never told.
+    - [ ] An approval's `tool` says "Bash" for Codex's command
+      dialog.
 - **ARMADA-HOST-5: a lead waits for its agents with `oa`, not with a
   script of its own (Ben, 2026-12-07: "why did you need to write your
   own wait-any script? that suggests armada is missing tooling you need
