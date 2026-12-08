@@ -4476,6 +4476,16 @@ something nobody here has is in "Blocked", with what it waits for.
   in `tools/dev/test-budget`, one whole run on the passt tool (also
   the proof for this computer's loopback), then `READY ARMADA-HOST-9
   1b`. Rule: where the build goes, the suite goes.
+  - [ ] **Jato: `jato test` aborted twice in its mdbx robust mutex**
+    (builder-2, 2026-12-08, cores at 01:19 and 05:42 UTC, under
+    `oa slot exec` in the daemon's service cgroup): glibc's
+    "pthread_mutex_lock.c:426 (__pthread_mutex_lock_full): assertion
+    failed: e != ESRCH || !robust". ESRCH on a robust mutex means its
+    owner's thread id isn't in this PID namespace. builder-2's guess,
+    unproven: a jato in another sandbox or a container shares
+    `~/.cache/jato`'s lock file. A second run passed each time. To be
+    root-caused in `~/src/jato`; it may go with the sandbox's PID
+    namespaces (ARMADA-HOST-15), which is worth checking first.
   - [ ] **Jato: a test run straight after its own `--no-run` build
     distrusts that build when it fetched** ("Cargo used a pre-existing
     freshness record … without a verified compilation; rechecking the
@@ -4796,6 +4806,11 @@ something nobody here has is in "Blocked", with what it waits for.
     with `set -e` in bash and brush (84 cases before, 0 failed; zsh is
     not on this host, its branch untried). His file as it was is
     beside it, `00-tmpdir.sh.before-fix`.
+  - [ ] **161 English words no catalog has** (`data/words/en.txt` at
+    `HEAD`, from Rex's move: "Moving Rex over", "Needs {} with room to
+    spare · {} free on {}" and the rest; found by builder-2,
+    2026-12-08, not ARMADA-HOST-4 B's): the twelve catalogs given
+    them, in a commit of its own.
   - [ ] **A command an agent gives a person can't be copied whole.**
     Ben pasted the lead's `sudo tee … <<'EOF'` from its pane and the
     file was unchanged; a script in the account's home, run with
