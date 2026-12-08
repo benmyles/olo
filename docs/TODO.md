@@ -4223,7 +4223,12 @@ something nobody here has is in "Blocked", with what it waits for.
   one at every width, scale and state, and the lead's own pins remade
   with them. In three parts: A, a pin cannot break, its maker sees it,
   it collapses; B, it announces itself, answers a press, asks, and the
-  tab takes a message; C, the collection and the skill. With B, the
+  tab takes a message; C, the collection and the skill, and files on
+  a pin ("agents should also be able to pin artifacts / downloadable
+  files for me on the board too if i ask it to put/share it on the
+  agent pins board": `oa pin file`, a `file` block and a `files` kind,
+  carried, kept and saved by ARMADA-HOST-2's deliveries and under the
+  Inbox's rules). With B, the
   Status Board's entry row goes ("on the status board i'm not sure why
   there's a text field for me to submit something with like
   doing/done/complete etc the agent populates that board not me"): the
