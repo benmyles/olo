@@ -4235,6 +4235,19 @@ something nobody here has is in "Blocked", with what it waits for.
     path leads: a link in the agent's own project folder would have
     the daemon read another conversation as the agent's (the lead,
     reading C): open it without following a link.
+  - [ ] Four more, from builder-3's live run of ARMADA-HOST-2 A
+    (2026-12-08). A running agent keeps the `oa` it started with
+    across an upgrade (the sandbox binds the binary as a file): new
+    commands are unknown to it and it reads the new daemon's replies
+    by old types; its `oa` should be the host's current one, by a
+    folder of the daemon's own that holds only `oa` (a sandbox line:
+    planned and shown to Ben first). Antigravity at its prompt raised
+    28 questions and 2 approvals nobody asked, and shows "auto" where
+    a bypass was asked for (the first builder's, in C2).
+    `notify_users` tells each app twice. Tools: `armada-lint`'s daemon
+    outlives `tsession stop`; `tsession key` takes evdev codes only (a
+    name is a traceback); `tsession arrange` given points pins the
+    window in a corner and says "ok".
   - [ ] **For Ben to decide:** `Db::purge_retention` (`armada-core`)
     is never called, so a tree's `retention_days` ends nothing;
     turning it on deletes what hosts have kept. And a lead cannot see
