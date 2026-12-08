@@ -4228,7 +4228,12 @@ something nobody here has is in "Blocked", with what it waits for.
   files for me on the board too if i ask it to put/share it on the
   agent pins board": `oa pin file`, a `file` block and a `files` kind,
   carried, kept and saved by ARMADA-HOST-2's deliveries and under the
-  Inbox's rules). With B, the
+  Inbox's rules), and a pin that asks the person for a file ("support
+  pins that have an attach file functionality on them so e.g. if an
+  agent wants something from me, like a screenshot, it can add a
+  button for me to attach that": an `attach` block that is the message
+  bar's own control, the files going with the press, and a `request`
+  kind). With B, the
   Status Board's entry row goes ("on the status board i'm not sure why
   there's a text field for me to submit something with like
   doing/done/complete etc the agent populates that board not me"): the
