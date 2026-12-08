@@ -4562,6 +4562,37 @@ something nobody here has is in "Blocked", with what it waits for.
     permitted`): to be made in the machine, or said `not tried:`.
     **Nothing of ARMADA-HOST-15 lands before the update passes from
     all three releases, in builder-4's run and in the lead's.**
+    **Mended, `e11a9b7c6` (12:54), read whole by the lead and run
+    (13:08 to 13:20,
+    `/var/tmp/olo-armada-lead/review-15g/{test,vm}.log`).** The test's
+    first half now sets the host up as each release's own Set Up did
+    (this build's steps, whose unit is each release's line for line:
+    the lead diffed the three tags; less `temp-clean`; the releases'
+    bubblewrap installed as they did it), then this build's Set Up
+    runs whole: install-binary, reload-daemon, verify-daemon,
+    temp-clean. Under it a fault in the product, mended: Set Up
+    switched a running daemon only where the file on disk was another
+    build, so a daemon running an older build than the file was asked
+    by `temp-clean` for what it doesn't know; the inspection now reads
+    the running build (`oa status`'s `build_sha256`) and plans the
+    switch where it isn't ours. The two Vault tests ask from a run of
+    the agent's (`FromItsRun`); the rule is as it was. The lead's
+    run: `test-changed a97bddc52` 138 passed (the 9 container tests
+    fail in an agent's session, as known; 2 counted not tried); in a
+    Fedora 44 machine all 11 host tests pass, and **the update passes
+    from `v2026.12.05.5` (its runs unmarked, the keys link),
+    `v2026.12.07` and `v2026.12.08` (runs marked 3, no keys link)**.
+    Rebased onto `645b5a6d7` at 13:16 (`99726e9e1`, C carried as
+    WIP `df6dd9e8c`); the range read by the lead: D's connectors
+    switch and 15's removal of `allow_sudo` both kept, `SessionStart`
+    says D's words and the rules as one answer.
+    - [ ] **`a_host_in_a_confined_container_is_set_up_and_runs_agents`
+      has run nowhere to a pass that the lead has seen**: its
+      container is made on this computer, where an agent's session
+      can make none, so it says `not tried:`. To run from a session
+      that can make a container (a person's, or an agent's once this
+      host is updated and ARMADA-HOST-9 R gives the account ids to
+      map).
   **What builder-4 saw for C, with the harnesses as installed
   (`/var/tmp/olo-builder-4/h15/c-seen.md`, read by the lead).**
   Antigravity 1.5.26, a real run: the rules in an `AGENTS.md` of a
@@ -5779,7 +5810,8 @@ something nobody here has is in "Blocked", with what it waits for.
     (both `own-conversation` cases among them, Codex on the mock and
     the real Antigravity; strace 7.3's race ended the tracer once and
     the tool went on in a new traced daemon, said). `MAIN` told to all
-    four builders. Not pushed yet: with B3.
+    four builders. **Pushed 13:11 UTC** (`eb7dad138`, with
+    ARMADA-HOST-1 D and item 26; the pre-push checks passed, 266 s).
   - [ ] **A turn shorter than the daemon's look is never seen** (seen
     by builder-3, 2026-12-08, on the mock, which answers within a
     second): for a harness read from its screen (Codex, Antigravity),
