@@ -4469,6 +4469,72 @@ something nobody here has is in "Blocked", with what it waits for.
   `--add-dir`, what it asks and what its record then names; and
   whether Codex carries `-c developer_instructions` to the mock at a
   start and at a resume.
+  **`READY ARMADA-HOST-15 B FIX`, 11:22 UTC, one commit
+  (`a44c9f6ba` on `b6bca1813`).** Its last mend (the point above) read
+  against the lead's snapshot (6 files, 303 lines): the daemon's
+  folder judged by `fstat` on the descriptor held (a link, not a
+  folder, another account's: no agent's folder made there), why kept
+  from the last try and said by `oa status` and `oa temp`
+  (`temp_agents_refused`, which an older `oa` passes over), cleared
+  once one is made; a test in a namespace with a folder of root's
+  bound in, and one of the status over a file and a link. Right. The
+  Confirm page's line where a home can't be entered looked at (light
+  1×, dark 2× enlarged): right. The lead's own run of the commit
+  (`test-changed 49ed44b84` in a worktree of its own, 11:24 to 11:30):
+  76 files, 14 packages, 884 passed; the 44 that failed are Rex's 34
+  `screens_sock` tests and `host_setup`'s 10 container tests, as in
+  any agent's session. The whole live suite on that build: running.
+  builder-4 ended its turn on "C starts now" without starting; told
+  to go on at 11:27.
+  - [ ] **The update of a host from a release has never been run**
+    (found by the lead, 2026-12-08 11:32, running `host_setup`'s live
+    tests in a machine).
+    `a_host_on_the_last_release_is_updated_its_old_sandboxes_ended_and_its_keys_link_gone`
+    returns at once where `OLO_ARMADA_RELEASED_DAEMON` isn't set and
+    cargo prints `ok`; builder-4's logs have it "ignored". It is the
+    test of what happens to every host Ben has when the sandbox goes.
+    **A, B and C do not land until the lead has run it itself** on the
+    rebased head, in a Fedora 44 machine, from each release a host
+    can be on: `v2026.12.05.5`, `v2026.12.07` (both fetched and
+    checked, `/var/tmp/olo-armada-lead/released/`) and today's once
+    out. To builder-4 (`NOTE-builder-4-update-test.md`): say whether
+    it was ever run; take whichever release it is given and say which;
+    check what each release leaves; and a test not tried is not read
+    as passed. The machine tests need `OLO_ARMADA_VM_ROOT` (from 1b on
+    `main`): at `49ed44b84` they read `/var/tmp/olo-armada-vm/key`,
+    another's folder.
+  **What builder-4 saw for C, with the harnesses as installed
+  (`/var/tmp/olo-builder-4/h15/c-seen.md`, read by the lead).**
+  Antigravity 1.5.26, a real run: the rules in an `AGENTS.md` of a
+  folder added with `--add-dir` are read at a start and read again at
+  a resume; nothing is asked about the added folder and it is not
+  recorded as trusted; the agent can write in it with no box (so the
+  daemon writes the rules again at each start); **its conversation's
+  record names both folders, the rules folder first** (to builder-3
+  for ARMADA-HOST-17 at 11:25: the agent's own working folder among
+  those named, never the first). Codex 0.174 on the mock: `-c
+  developer_instructions` arrives whole as a developer message with
+  the first request; at a resume Codex replays the start's and new
+  ones are not sent, so the rules go with `-c` at a conversation's
+  first start only, a hash of them kept, the fallback where the mark
+  is missing or the rules have changed. The lead's answer
+  (`NOTE-builder-4-c-go-on.md`): a conversation begun with `-c` is
+  resumed with one and one begun without is resumed without, by a
+  mark in the agent's record.
+  - [ ] **A Codex conversation resumed with other `-c` settings than
+    it began with stops at a lock screen nothing reads** (found by
+    builder-4, 2026-12-08, on Codex 0.174 with the mock). Any `-c`
+    makes Codex run by itself ("embedded mode"); without one it runs
+    on the account's shared background server, which still held the
+    conversation after its screen had quit. Begun without `-c` and
+    resumed with one (an effort set in between, today; the rules,
+    after C, but for the mark above): "This conversation is open in
+    another app. Close it there and press R to continue here", and
+    the agent sits there, told to nobody. To find: whether the shared
+    server lets go by itself and when, and whether it is the one a
+    person's own Codex uses. The screen's reading goes with
+    ARMADA-HOST-1 C2 (which reads Codex's screens); one function
+    builds Codex's `-c` list, from how the conversation began.
   **What each harness's auto mode does, watched by builder-4 on
   scratch agents (10:03 UTC, `/var/tmp/olo-builder-4/h15/live-auto-modes.md`,
   its `tell` steps read by the lead).** Claude Code 2.1.339: what its
@@ -4817,6 +4883,16 @@ something nobody here has is in "Blocked", with what it waits for.
   lead's machine folder and builder-3's unpacked QEMU (read only), a
   work folder of its own, `OLO_NO_HOST_UPGRADE=1`.
   **1b on `main`, 11:23 UTC, as `df4c673dd`** (`7dbbf141f` picked).
+  **Pushed 11:35 UTC (`ef09388c1` on GitHub's `main`; its checks whole
+  in 695 s: the release build 251 s, the live layout lint of every
+  window and each tiling, the rest check 28 s). The real release
+  started 11:35:38** from the lead's checkout
+  (`/var/tmp/olo-armada-lead/release/run.sh`: as the trial ran, with
+  the account's own HOME for `gh`, a scratch Armada state folder, a
+  work folder of its own, no `nice`), holding the four places of the
+  build slot; its own checkout of the commit taken at 11:35:43. It
+  names itself `v2026.12.08`. `MAIN ef09388c1` sent to the four
+  builders at 11:35.
   - [ ] **The tune test fails on a busy machine**
     (`tune::tests::rex_server_limits_scripts_refusals_and_rollback_against_fixtures`:
     54 s alone and idle, 510 s beside 24 busy cores, "Couldn't apply
