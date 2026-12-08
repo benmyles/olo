@@ -4559,6 +4559,20 @@ something nobody here has is in "Blocked", with what it waits for.
   proto crate, now `tr!("agent {}")` in the app, in every catalog.
   README's bullet says the new Vault (checked on `81a89c6e9`). Lands
   as one commit over `49ed44b84`, 1b after it, in the release.
+  **On `main`, 11:23 UTC, as `0d8c43480`** (builder-3's `8e8620251`
+  picked), after the lead's own run of the rebased tree: the 7 changed
+  packages' tests green (308 passed; the 10 that failed are the
+  container tests no agent's session can run); live `vault-signs` on
+  that build with the real Claude Code and Antigravity and Codex on
+  the mock (3 passed); the host test again in a Fedora 44 machine of
+  the lead's (1 passed, 78.97 s); the Vault tab and Add to the Vault
+  looked at, light at 1× and dark at 2×. The live suite's HOME check
+  failed on files Antigravity's own updater wrote in `~/.gemini`
+  (`antigravity-cli/last_check.timestamp`, `updater/…`: the run's
+  trace shows Antigravity's process opening them, nothing of the
+  daemon's): the suite is to count them the harness's own state, as
+  it does `.claude.json` (with ARMADA-HOST-17, which changes that
+  check).
 - **ARMADA-HOST-14: what the account's login and its user manager run
   that an agent can write** (found 2026-12-08 by builder-4 with part a
   above, and by the lead reading `armada-pty/src/sandbox.rs` after
@@ -4802,6 +4816,7 @@ something nobody here has is in "Blocked", with what it waits for.
   (its `gh` sign-in publishes), the proxies unset, 24 processors, the
   lead's machine folder and builder-3's unpacked QEMU (read only), a
   work folder of its own, `OLO_NO_HOST_UPGRADE=1`.
+  **1b on `main`, 11:23 UTC, as `df4c673dd`** (`7dbbf141f` picked).
   - [ ] **The tune test fails on a busy machine**
     (`tune::tests::rex_server_limits_scripts_refusals_and_rollback_against_fixtures`:
     54 s alone and idle, 510 s beside 24 busy cores, "Couldn't apply
