@@ -4196,8 +4196,31 @@ something nobody here has is in "Blocked", with what it waits for.
   `~/.local/share/user-tmpfiles.d` were open to agents, whose lines
   systemd applies outside every sandbox at the user manager's next
   start) is read, run by the lead and told to commit on `host-11`.
-- **ARMADA-HOST-15: the agent sandbox, removed or made real (Ben,
-  2026-12-08, 06:06 UTC, request 61; his decision S1 is open).** His
+- **ARMADA-HOST-15: the agent sandbox removed (Ben, 2026-12-08,
+  request 61). Decided by him at 06:07 UTC on the lead's decisions
+  pin, each press checked in the daemon's events as a person's, his
+  verified key (events 2965, 2966, 2970): S1 "Remove it now; a real
+  one (a container or machine per agent) later"; S2 "Stop `oa
+  machine`; host setup sets up rootless containers; our VM tool stays
+  for tests"; E5 "Remove Set Up's passwordless-sudo option".** So:
+  ARMADA-HOST-14 and decisions E1 to E4 are withdrawn; builder-4
+  answers `PLAN ARMADA-HOST-15` and then builds it in small commits
+  the lead reads twice (the words everywhere say plainly that Armada
+  does not sandbox agents and that `access.rs`'s rules are rules, not
+  walls; auto mode is how an agent starts unless a person chose Full
+  Permissions; a lead answers what its agents flag; a repository's
+  trust and the Full Permissions warning stay a person's;
+  ARMADA-HOST-11's rest becomes one `~/tmp`, nothing enforced); agents
+  running now keep their sandbox until this host is updated on Ben's
+  word. Stages 2 and 3 of ARMADA-HOST-9 are not built (their design
+  kept for a real sandbox); in their place builder-3 has
+  **ARMADA-HOST-9 R**: host setup makes rootless `podman` work for the
+  agents' account, proved on Fedora 44 and Debian 13 machines, the
+  release script building in its container again where it can and in
+  a machine where it can't, and Set Up's "Allow olo-agent-armada
+  passwordless sudo" option removed. Items:
+  `/var/tmp/olo-armada-lead/items/GO-PLAN-ARMADA-HOST-15.md`,
+  `ARMADA-HOST-16.md`. How it came about, his
   words: "ok so the whole agent sandbox thing is getting out of
   control. we should either give them a proper container-based sandbox
   or just get rid of the sandbox crap altogether"; "and for now i'm
@@ -4228,6 +4251,22 @@ something nobody here has is in "Blocked", with what it waits for.
   (S2: `oa machine` for every agent, or rootless containers set up by
   host setup). The item is
   `/var/tmp/olo-armada-lead/items/STOP-sandbox-and-PLAN-ARMADA-HOST-15.md`.
+- **ARMADA-HOST-16: the Vault is what is shared with a project's
+  agents, any of them (Ben, 2026-12-08, 06:09 UTC, request 62: "also
+  just simplify the vault -- get rid of the whole lead vs shared with
+  other agents thing so the vault is just what is shared with agents
+  (any agent)").** Today: a lead's vault, grants to one subagent at a
+  time with a time limit and chosen fields, `lead_only` to change it,
+  screens filled from what is shared with that agent. Wanted: one list
+  a project; every agent of it lists, reads and fills its screens from
+  it; no grants, time limits or chosen fields; a person adds and
+  removes (and, the lead's lean, any agent of the project may add). A
+  host updated to it shows every agent items only its lead held: said
+  once to the person at the update, with the count; nothing deleted.
+  Its words stop promising what an agent can't reach. builder-3, with
+  ARMADA-HOST-9 R, ahead of ARMADA-HOST-8 A; the keys' side
+  (`vault_keys.rs`) read by the lead with the most care. The item is
+  `/var/tmp/olo-armada-lead/items/ARMADA-HOST-16.md`.
 - **ARMADA-HOST-14: what the account's login and its user manager run
   that an agent can write** (found 2026-12-08 by builder-4 with part a
   above, and by the lead reading `armada-pty/src/sandbox.rs` after
@@ -4266,8 +4305,9 @@ something nobody here has is in "Blocked", with what it waits for.
   rewrite it; whether the daemon may make the missing start files in
   a person's own account or only on that person's yes;
   `SANDBOX_VERSION`.
-  **Stopped 2026-12-08 06:07 UTC**, with nothing reverted, until Ben
-  decides whether the sandbox stays at all (ARMADA-HOST-15, above).
+  **Withdrawn 2026-12-08 06:07 UTC:** Ben removed the sandbox
+  (ARMADA-HOST-15, above); what of this item is in builder-4's tree
+  goes out with that bundle, and decisions E1 to E4 with it.
 - **ARMADA-HOST-10: a file manager in the app, and the three icons
   that start things** (Ben, 2026-12-08, requests 52 and 53: "in the
   left sidemnu there should be an icon to launch a new terminal and to
