@@ -4979,6 +4979,25 @@ something nobody here has is in "Blocked", with what it waits for.
     `screens_sock` in an agent's session (item 31), none the bundle's
     (`/var/tmp/olo-armada-lead/items/FIX-ARMADA-HOST-4-B-live2.md`,
     record in `/var/tmp/olo-armada-lead/live-4b/record/`).
+  - [ ] **ARMADA-HOST-17: an agent's conversation is known, never
+    guessed** (builder-3, 2026-12-08 08:04 UTC, found by its live run
+    of ARMADA-HOST-16; read against `main` by the lead and confirmed).
+    A fresh Codex, Antigravity or Pi agent is recorded with the newest
+    file in the account's shared folder changed since two seconds
+    before its start (`harness.rs` `discover_latest_conversation`,
+    `engine.rs:602`), whoever wrote it, and the choice is kept for
+    good. Seen live with Antigravity, which opens the account's last
+    conversation as it starts: the new agent got the conversation of
+    the run before. Resumed, such an agent continues another agent's
+    conversation or the person's own session. Claude Code is told its
+    id and isn't touched by it (this fleet is all Claude Code). Done:
+    told where the harness takes an id, reported where it reports,
+    else found only among conversations created since the start that
+    name the agent's folder and that its own run made; nothing sure,
+    nothing recorded, and said; a resume of a record that names
+    another folder refused in words. builder-3, straight after
+    `READY ARMADA-HOST-16`
+    (`/var/tmp/olo-armada-lead/items/ARMADA-HOST-17.md`).
   - [ ] **An alert stays where it opened when its window moves under
     it** (builder-2, picturing ARMADA-HOST-4 B's Unlock alert): it
     opens centred over its parent, and isn't set over it again when
