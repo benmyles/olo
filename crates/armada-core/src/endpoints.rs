@@ -1182,6 +1182,11 @@ pub enum Whose {
     /// Gone before it was known (a script that asked and ended), or below a run or a job the
     /// daemon has let go of: nobody's, refused on every socket.
     Gone,
+    /// Below run `run` of agent `tree_id`/`handle` as the daemon ends it: taken out at a stop
+    /// or a restart, its programs not yet ended (Claude Code's `SessionEnd` hook, run as it
+    /// ends). Nobody's to answer: refused at once on every socket, and on that run's own
+    /// sockets ([`Whose::is_ending_of`]) quietly, as its own run's.
+    Ending { tree_id: String, handle: String, run: u64 },
 }
 
 impl Whose {
@@ -1190,8 +1195,14 @@ impl Whose {
         match self {
             Whose::Run { tree_id: t, handle: h, run, .. } => t == tree_id && h == handle && olo_armada_pty::pty::same_run(*run, spawn),
             Whose::Job { tree_id: t, handle: h } => t == tree_id && h == handle,
-            Whose::Other | Whose::Gone => false,
+            Whose::Other | Whose::Gone | Whose::Ending { .. } => false,
         }
+    }
+
+    /// Whether it is of run `spawn` of agent `tree_id`/`handle` as the daemon ends that run:
+    /// refused all the same, but the run's own, not a stranger's.
+    pub fn is_ending_of(&self, tree_id: &str, handle: &str, spawn: u64) -> bool {
+        matches!(self, Whose::Ending { tree_id: t, handle: h, run } if t == tree_id && h == handle && olo_armada_pty::pty::same_run(*run, spawn))
     }
 
     /// Whether it may ask as a person, on the daemon's own socket: a person's own, or a
@@ -1209,6 +1220,7 @@ impl Whose {
             Whose::Job { tree_id, handle } => format!("a job’s of `{tree_id}/{handle}`"),
             Whose::Other => "no agent’s".into(),
             Whose::Gone => "nobody’s: gone, of a run that has ended, or where the daemon can’t see it (another PID namespace)".into(),
+            Whose::Ending { tree_id, handle, .. } => format!("`{tree_id}/{handle}`’s, of a run of it being ended"),
         }
     }
 }
@@ -1326,7 +1338,14 @@ fn serve_one(engine: Weak<ArmadaEngine>, ep: Arc<Endpoint>, keys: bool, listener
                                 olo_armada_pty::tree::name_of(pid),
                                 whose.said()
                             );
-                            tracing::warn!(agent = %ep2.handle, "refused: {why}");
+                            // (Its own run's, as the daemon ends it: Claude Code's `SessionEnd`
+                            // hook at every stop and restart. Refused as ever, and said below
+                            // the log's level: a warning there is for a reach of another's.)
+                            if whose.is_ending_of(&ep2.tree_id, &ep2.handle, ep2.spawn) {
+                                tracing::debug!(agent = %ep2.handle, "refused: {why}");
+                            } else {
+                                tracing::warn!(agent = %ep2.handle, "refused: {why}");
+                            }
                             if keys {
                                 refuse_keys(stream);
                             } else {

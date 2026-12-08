@@ -384,6 +384,11 @@ impl ArmadaEngine {
             if let Some((tree_id, handle)) = self.jobs.agents_job(top) {
                 return Whose::Job { tree_id, handle };
             }
+            // (A run taken out and being ended, its init not yet reaped: said at once, not
+            // waited on as one not yet known.)
+            if let Some(run) = self.ending.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|run| run.pid as i32 == top && run.is_alive()) {
+                return Whose::Ending { tree_id: run.tree_id.clone(), handle: run.handle.clone(), run: run.run };
+            }
             // (Not an init: a person's (their job, a sign-in). An init the daemon doesn't
             // know, past that moment: a run or job it has let go of, whose processes are
             // nobody's, never a person's.)

@@ -39364,12 +39364,17 @@ is proven, and asks a person where it isn't (`crates/armada-core/src/follow.rs`)
   The half heard first is held for the other (`RunMarks::branch`) and
   settles at any other report of its harness's, at the run's end, or
   after 2 s by a one-shot timer armed only while a fork is held. A stop
-  takes the run out before it ends its harness, so the `SessionEnd`
-  Claude Code says as it ends finds no run, is answered with nothing at
-  once, and changes nothing; with the agent's socket gone, `oa hook`
-  ends at once and says nothing. An agent started before this build was
-  given no `SessionEnd` hook: its `/branch` is asked, as before, and
-  nothing need be restarted for it.
+  or a restart takes the run out before it ends its harness, so the
+  `SessionEnd` Claude Code says as it ends never reaches the daemon's
+  reading of it: the run's own socket, still open, refuses it at once,
+  as a process of a run being ended (`Whose::Ending`, kept for the
+  length of `end_taken_out`), and changes nothing; `oa hook` says
+  nothing. That refusal is the run's own and is logged at debug level;
+  a reach for the socket by any other process is warned of as ever.
+  Without it, the gate waited half a second for a run it didn't know
+  and warned at every stop (the lead's run of 1208-221005). An agent
+  started before this build was given no `SessionEnd` hook: its
+  `/branch` is asked, as before, and nothing need be restarted for it.
 - **What 2.1.339 offers besides, never run live.** Read from the
   installed program's own strings, not run (2026-12-08): `/fork` ("Copy
   this conversation into a new background session and keep working

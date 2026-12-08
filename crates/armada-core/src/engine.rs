@@ -109,6 +109,10 @@ pub struct ArmadaEngine {
     /// exit), for as long as the daemon runs: what a Codex start waits on
     /// ([`Self::wait_out_shared_server`]).
     runs_ended: Mutex<HashMap<(String, String), Instant>>,
+    /// Runs taken out of the registry and being ended ([`ArmadaEngine::end_taken_out`]): what
+    /// their programs ask on the daemon's sockets as they end is known as theirs at once
+    /// ([`crate::endpoints::Whose::Ending`]).
+    pub(crate) ending: Mutex<Vec<Arc<olo_armada_pty::PtySession>>>,
     /// How long Codex's shared background server holds a conversation after the screen that
     /// used it ended: more than 30 s and less than 60 (seen, 0.174). A test's is shorter.
     codex_server_hold_ms: std::sync::atomic::AtomicU64,
@@ -703,6 +707,7 @@ impl ArmadaEngine {
             runs_held: Mutex::new(HashMap::new()),
             runs_freed: olo_sync::Condvar::new(),
             runs_ended: Mutex::new(HashMap::new()),
+            ending: Mutex::new(Vec::new()),
             codex_server_hold_ms: std::sync::atomic::AtomicU64::new(60_000),
             codex_hooks: std::sync::atomic::AtomicBool::new(CODEX_HOOKS),
             start_waits: Mutex::new(HashMap::new()),
@@ -2547,7 +2552,7 @@ impl ArmadaEngine {
                     } else {
                         let held = self.hold_run(&ag.manifest.tree_id, &ag.manifest.handle, RunWork::Restart);
                         if let Some(sess) = self.ptys.remove(&ag.manifest.tree_id, &ag.manifest.handle) {
-                            end_run(&sess, ag.manifest.cli);
+                            self.end_taken_out(&sess, ag.manifest.cli);
                             self.run_ended(&ag.manifest.tree_id, &ag.manifest.handle);
                         }
                         views.push(self.start_held(&ag.manifest.tree_id, &ag.manifest.handle, caller, &held)?);
@@ -2667,7 +2672,7 @@ impl ArmadaEngine {
                     self.pending_restarts.lock().unwrap_or_else(|e| e.into_inner()).remove(&(tree_id.clone(), h.clone()));
                     let cli = self.db.get_agent(&tree_id, &h).map(|ag| ag.manifest.cli).unwrap_or(CliKind::Command);
                     if let Some(sess) = self.ptys.remove(&tree_id, &h) {
-                        end_run(&sess, cli);
+                        self.end_taken_out(&sess, cli);
                         self.run_ended(&tree_id, &h);
                     }
                     self.endpoints.retire(&tree_id, &h);
@@ -4249,6 +4254,17 @@ impl ArmadaEngine {
         self.start_held(tree_id, handle, caller, &held)
     }
 
+    /// Ends `sess`, a run of `cli`'s just taken out of the registry ([`end_run`]), known
+    /// meanwhile as one being ended: what its programs ask on its sockets as they end (Claude
+    /// Code's `SessionEnd` hook) is refused at once and quietly, as its own run's, not waited
+    /// on as one not yet known and warned of as a stranger's (a WARN at every stop, and half
+    /// a second of each, the lead's run of 1208-221005).
+    fn end_taken_out(&self, sess: &Arc<olo_armada_pty::PtySession>, cli: CliKind) {
+        self.ending.lock().unwrap_or_else(|e| e.into_inner()).push(sess.clone());
+        end_run(sess, cli);
+        self.ending.lock().unwrap_or_else(|e| e.into_inner()).retain(|s| !Arc::ptr_eq(s, sess));
+    }
+
     /// That an agent's run ended now, as the daemon saw it ([`Self::runs_ended`]).
     fn run_ended(&self, tree_id: &str, handle: &str) {
         self.runs_ended.lock().unwrap_or_else(|e| e.into_inner()).insert((tree_id.to_owned(), handle.to_owned()), Instant::now());
@@ -5297,7 +5313,7 @@ impl ArmadaEngine {
                     continue;
                 }
                 if let Some(old_pty) = eng.ptys.remove(&tree_id, &handle) {
-                    end_run(&old_pty, ag.manifest.cli);
+                    eng.end_taken_out(&old_pty, ag.manifest.cli);
                     eng.run_ended(&tree_id, &handle);
                 }
                 let has_conv = ag.lineage.conversation_id.is_some() || ag.manifest.conversation_id.is_some();

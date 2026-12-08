@@ -7,7 +7,8 @@
 //! choose, and its start says how in one step; a resume its harness goes on with under a
 //! new id is the one asked for where its record says so, and a mismatch where not; `/clear`s
 //! the daemon never heard are followed on the records' own word; Claude Code's `/branch` is
-//! followed where its harness says both halves of it, and every other fork is asked.
+//! followed where its harness says both halves of it, and every other fork is asked; and
+//! the `SessionEnd` it says at a stop is refused without a warning in the daemon's log.
 
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -38,11 +39,11 @@ impl Drop for Daemon {
 
 /// The fake Claude Code: named `claude` as the real one is (its shell under that name), it
 /// says what it was asked for in `argv.log` and reports its start as Claude Code does, the
-/// id it goes on with being `start-as`'s where the test put one there. Then it runs each
-/// `do/NN.sh` the test puts down, in order, marking each done: `say JSON` reports through
-/// the daemon's hook as Claude Code runs one (`sh -c`, the report on its input). Ended by a
-/// stop's SIGTERM, it says `SessionEnd` as Claude Code does, what its hook printed kept
-/// whole in `end.out`.
+/// id it goes on with being `start-as`'s where the test put one there (its own socket in
+/// `sock`). Then it runs each `do/NN.sh` the test puts down, in order, marking each done:
+/// `say JSON` reports through the daemon's hook as Claude Code runs one (`sh -c`, the
+/// report on its input). Ended by a stop's SIGTERM, it says `SessionEnd` as Claude Code
+/// does, what its hook printed kept whole in `end.out`.
 const FAKE: &str = r#"#!/bin/sh
 [ -n "$OLO_FAKE_AS" ] || OLO_FAKE_AS=1 exec -a claude /bin/sh "$0" "$@"
 D='@DIR@'
@@ -56,6 +57,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+printf '%s' "$OLO_ARMADA_SOCK" > "$D/sock"
 echo "$src $id" >> "$D/argv.log"
 if [ -e "$D/start-as" ]; then id=$(cat "$D/start-as"); rm -f "$D/start-as"; fi
 say "{\"hook_event_name\":\"SessionStart\",\"session_id\":\"$id\",\"source\":\"$src\"}"
@@ -102,7 +104,7 @@ impl Daemon {
             .env("XDG_RUNTIME_DIR", &runtime)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(std::fs::File::create(dir.join("daemon.log")).unwrap())
             .spawn()
             .unwrap();
         let mut daemon = Daemon { child, dir, sock, work, project };
@@ -421,6 +423,34 @@ fn a_new_id_is_followed_on_its_records_word_alone() {
     let refused = d.ask(Request::AgentStart { tree_id: "t".into(), handle: "a".into() }).unwrap();
     assert_eq!(refused.error_code.as_deref(), Some("conversation_to_choose"), "{:?}", refused.error);
     assert!(refused.error.unwrap_or_default().contains("c3000000-0000-4000-8000-000000000007"));
+}
+
+/// A stop of a Claude Code agent warns of nothing in the daemon's log, where a stranger's
+/// reach for the agent's socket still does. Its harness's `SessionEnd` hook, run as it ends,
+/// reaches its run's own socket after the stop took the run out: refused there at once, as
+/// a process of its own run being ended, and logged below the log's level (it warned at
+/// every stop, the lead's run of 1208-221005).
+#[test]
+fn a_stop_warns_of_nothing_and_a_strangers_reach_still_warns() {
+    let d = Daemon::start();
+    d.start_agent();
+    let log = d.dir.join("daemon.log");
+    let warned = || std::fs::read_to_string(&log).unwrap().lines().filter(|l| l.contains("WARN")).map(str::to_owned).collect::<Vec<_>>();
+    // (A stranger: this test's own process, no agent's, at the agent's own socket.)
+    let sock = PathBuf::from(std::fs::read_to_string(d.dir.join("fake/sock")).unwrap());
+    let reply = olo_armadad::server::unix_rpc(&sock, &RpcEnvelope { id: 1, caller: CallerContext::default(), request: Request::DaemonStatus }).expect("its socket answers");
+    assert_eq!((reply.ok, reply.error_code.as_deref()), (false, Some("not_yours")));
+    let before = warned();
+    assert!(before.iter().any(|l| l.contains("refused") && l.contains("no agent’s")), "a stranger's reach wasn't warned of: {before:?}");
+
+    d.stop_agent();
+    let (end, by) = (d.dir.join("fake/end.out"), Instant::now() + Duration::from_secs(30));
+    while !end.exists() {
+        assert!(Instant::now() < by, "its harness's SessionEnd at its stop was never answered");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(std::fs::read_to_string(&end).unwrap(), "", "its SessionEnd at its stop was answered");
+    assert_eq!(warned(), before, "its stop warned");
 }
 
 /// Claude Code's `/branch` is followed where its harness says both halves (2.1.339, run
