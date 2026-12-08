@@ -4096,6 +4096,20 @@ something nobody here has is in "Blocked", with what it waits for.
   in words; a person can see the source, pause it and run it now; the
   skill's worked example is Ben's (files changed, lines added and
   removed). In part C of ARMADA-HOST-3, builder-2's.
+- **ARMADA-HOST-3, point 11: what is selected on the Status Board goes
+  with a message sent from its bar** (Ben, 2026-12-08: "make sure on
+  the list and board in status board if i select an item in a
+  column/table and then type something in the bottom message bar it
+  should provide the context of what i had selected to the agent").
+  The board's foot becomes the message bar (its entry row goes, point
+  11), and whatever is selected as Send is pressed is named to the
+  agent in the daemon's own line: a line in the List's table, a card
+  in one of the Board's columns, a job or a slot in the List's other
+  tables; several are all named; nothing selected, the place alone.
+  The app sends ids and the daemon writes the words from its records;
+  the bar says what will go with the message before it is sent; the
+  selection stays as the bar takes the keyboard. In part B of
+  ARMADA-HOST-3, builder-2's.
 - **ARMADA-HOST-8: jobs, locks and slots that an agent can rely on,
   said so in the skill, with a Jobs view** (Ben, 2026-12-08: "does the
   jobs/slots/build stuff make sense to you? is it properly explained
