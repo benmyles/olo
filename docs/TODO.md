@@ -4366,13 +4366,27 @@ something nobody here has is in "Blocked", with what it waits for.
     account's home by name, `/tmp` for state); jato 0.22.32 aborted
     once on a robust mutex; a standing box that one look of the watch
     doesn't read is told as gone, then raised again.
+  - [ ] **One more, 2026-12-08** (item 42): the whole suite cannot
+    pass in an agent's session, so a release cannot be made from one
+    as the script stands (38 of 4,352 fail there, none for what it
+    tests: Rex's 34 `screens_sock`, item 31; `cores`'
+    `a_child_is_kept_off_and_given_back`, which meets the sandbox's
+    PID namespace; Doctor's `an_accounts_processes_let_lock_memory`;
+    fuzz's `the_sandbox_is_sealed`, which cannot mount; Rex's `ssh …
+    final_f9_f10_f11_f15`). Each is made to hold where an agent runs
+    it, or says in words that it cannot run there: never a pass it
+    didn't earn. Meanwhile a release from an agent's session runs its
+    suite in the release's machine (ARMADA-HOST-9 stage 1b).
   - **Pushing and releasing** (Ben, 2026-12-08: "push and release when
     done: yes"): the lead pushes `main` and publishes a release, in
     the background, when a bundle is landed, read and run live. This
     host's own running daemon and app are still replaced only on his
-    word. A release is built in containers, which no agent can start
-    until ARMADA-HOST-9 is in (or Ben runs
-    `tools/publish-release.sh` from a shell of his own).
+    word. A release is built in containers, which no agent can start:
+    from an agent's session the script builds in a machine of its own
+    (ARMADA-HOST-9 stage 1, read and run by the lead, being mended)
+    and will run its suite there (stage 1b); the lead's session can
+    push and publish (checked 2026-12-08). Until both are in, Ben
+    runs `tools/publish-release.sh` from a shell of his own.
 - **ARMADA-HOST-5: a lead waits for its agents with `oa`, not with a
   script of its own (Ben, 2026-12-07: "why did you need to write your
   own wait-any script? that suggests armada is missing tooling you need
