@@ -1700,6 +1700,8 @@ impl ArmadaApp {
                         .height(m::LABEL_ROW),
                 );
             }
+            // (Its times' column 40 wide, or as the widest shown where wider: "12:05 PM".)
+            let when_w = fleet.signals.iter().take(lines).map(|(when, _)| f32::from(style::text_width(when.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil()).fold(0.0, f32::max);
             for (when, said) in fleet.signals.iter().take(lines) {
                 log = log.child(
                     div()
@@ -1707,7 +1709,7 @@ impl ArmadaApp {
                         .flex_row()
                         .gap(px(m::TIGHT))
                         .w_full()
-                        .child(div().w(px(40.0)).flex_shrink_0().child(StringView::new(when.clone()).small(true).dim(true).height(m::LABEL_ROW)))
+                        .child(div().w(px(when_w.max(40.0))).flex_shrink_0().child(StringView::new(when.clone()).small(true).dim(true).height(m::LABEL_ROW)))
                         .child(div().flex_1().min_w_0().child(StringView::new(said.clone()).small(true).cut(true).height(m::LABEL_ROW))),
                 );
             }

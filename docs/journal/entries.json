@@ -6282,6 +6282,18 @@
   "image": "2026-12-08/141018-armada-a-command-claude-code-keeps-for-a-person-.png"
  },
  {
+  "time": "2026-12-08T14:23:26",
+  "title": "Armada: the Activity tab",
+  "caption": "What an agent did that a person should know, in one list per tree: files sent (saved to Downloads \u25b8 Olo Agent Armada, checked against what was sent), pin changes counted into one row, decisions asked, jobs and agents that failed. New items are bold with a dot until the tab is left; the tab's slate count says how many are unseen. Filter, Archive (for you alone), Remove File\u2026 (for everyone, asked once), a row menu with every footer action for narrow tiles, Checked in the clock's hours.",
+  "image": "2026-12-08/142326-armada-the-activity-tab.png"
+ },
+ {
+  "time": "2026-12-08T14:23:40",
+  "title": "Armada: files with a message",
+  "caption": "The message bar under a harness's terminal has Attach\u2026: chosen files show above the field as Mail's composer shows them, each with its \u2715, and go to the agent's own folder before the message names them. Files alone are a message too (Send is on for them), and an agent stopped or never started keeps them in its inbox as it keeps words.",
+  "image": "2026-12-08/142340-armada-files-with-a-message.png"
+ },
+ {
   "time": "2026-12-08T15:06:42",
   "title": "Agent Armada: Codex's Command Center and its offer to switch model, a person's",
   "caption": "Codex's Command Center (where a no to its folder's trust leaves it) and its offer at the account's usage limit to switch model are named on the agent's row ('Command Center: unlock terminal', 'Account\u2019s limit: asks to switch model'), where the first read 'idle' and a message's letters would have been its list's keys.",
@@ -6298,6 +6310,12 @@
   "title": "Agent Armada: a message behind a person's screen says so",
   "caption": "A message sent to an agent standing at a screen that is a person's (its folder's trust, Codex's Command Center or lock) is kept, and the status line says 'pc-center waits on you at its terminal: it gets this once you\u2019ve gone on from there.', not that it waits on an approval.",
   "image": "2026-12-08/150643-agent-armada-a-message-behind-a-person-s-screen-.png"
+ },
+ {
+  "time": "2026-12-08T17:33:51",
+  "title": "Armada: Activity while the host reads its history",
+  "caption": "After an update, a host whose database is older reads its history once, in the background, before Activity lists anything from it. Meanwhile the tab says so and how far it has come, from the daemon's ActivityRead pushes, and lists the whole history the moment it ends; no part of it is ever listed as if it were all. Every other tab answers as usual.",
+  "image": "2026-12-08/173351-armada-activity-while-the-host-reads-its-history.png"
  },
  {
   "time": "2026-12-08T18:40:54",

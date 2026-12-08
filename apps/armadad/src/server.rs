@@ -281,6 +281,9 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
         .map_err(|e| format!("cannot start a thread: {e}"))?;
 
     tracing::info!(socket = %sock_path.display(), state = %state_dir.display(), "olo-armadad listening");
+    // (An older database's history read for Activity, once after an update: begun now that
+    // the daemon answers, a step at a time.)
+    engine.start_activity_read();
 
     loop {
         engine.ptys.serve_spawns();
@@ -299,6 +302,9 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
                 if let Ok(token) = token {
                     // (The people's keys channels are opened again to the next build.)
                     engine.keys.close_all();
+                    // (Pins' changes counted and not yet written, written now: nothing of
+                    // them is held across.)
+                    engine.write_counted_pin_changes();
                     // (The socket stays where it is: the build that takes over finds nobody
                     // answering on it and binds its own, and if there is no taking over, this
                     // daemon is still the one answering. Removed first, as it was, a failed

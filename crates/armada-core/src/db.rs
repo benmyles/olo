@@ -5,6 +5,7 @@
 //! status boards, daemon jobs, resource slots, per-user view profiles, offline
 //! notification queues, audit records, Token Pool accounts, and remote screens.
 
+use std::collections::{HashMap, HashSet};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -13,6 +14,7 @@ use olo_armada_proto::{
     SlotInfo, TreeManifest, TreeSummary, UsageStats, UserIdentity, UserProfile, VaultItemSummary, WaitState, new_id, now_ms,
 };
 use olo_sync::Mutex;
+use olo_armada_proto::activity::{act, activity_of};
 use rusqlite::{Connection, OptionalExtension, params};
 
 #[derive(Debug, thiserror::Error)]
@@ -35,6 +37,75 @@ pub struct Db {
     /// The time the last agent was saved at: each save's is later than the last (two in one
     /// millisecond had one time, and which was newer couldn't be told).
     last_saved: std::sync::atomic::AtomicI64,
+    /// Where an older database's one reading for Activity stands ([`Db::fill_activity_step`]):
+    /// the first event it read, the next to read, and the last there was as its columns were
+    /// made. All 0 where there is none to read (a new database, or one read whole).
+    fill_first: std::sync::atomic::AtomicI64,
+    fill_next: std::sync::atomic::AtomicI64,
+    fill_end: std::sync::atomic::AtomicI64,
+}
+
+/// `daemon_meta`'s keys for an older database's reading for Activity ([`Db::fill_activity_step`]):
+/// a database whose `FILL_NEXT` is there is not yet read whole, never listed as if it were.
+const FILL_FIRST: &str = "activity_fill_first";
+const FILL_NEXT: &str = "activity_fill_next";
+const FILL_END: &str = "activity_fill_end";
+
+/// Events read for Activity in one of the reading's steps ([`Db::fill_activity_step`]): one
+/// transaction, the database's lock held for it alone.
+pub const FILL_BATCH: u64 = 2_000;
+
+/// A pin's run as its newest event leaves it: whether that is a change (else the pin made or
+/// removed, which a change after begins a run again), the run's count so far, where it
+/// began, and who made its changes alone from where (none where that event's were more
+/// than one's).
+#[derive(Clone, Debug)]
+struct RunStands {
+    change: bool,
+    n: i64,
+    from: i64,
+    by: Option<String>,
+    by_from: i64,
+}
+
+/// What [`RunStands`] is read from, by [`run_stands`].
+const RUN_STANDS: &str = "act, COALESCE(act_n, 0), COALESCE(act_from, seq), act_by, COALESCE(act_by_from, seq)";
+
+fn run_stands(r: &rusqlite::Row<'_>) -> rusqlite::Result<RunStands> {
+    Ok(RunStands { change: r.get::<_, String>(0)? == act::PIN_CHANGED, n: r.get(1)?, from: r.get(2)?, by: r.get(3)?, by_from: r.get(4)? })
+}
+
+/// A pin change of `handle` (or the person its `payload` names) with `payload`, after the run
+/// it follows stands as `before`: the run as it leaves it (`from` and `by_from` none where
+/// they begin with it).
+struct RunAfter {
+    n: i64,
+    from: Option<i64>,
+    by: Option<String>,
+    by_from: Option<i64>,
+}
+
+fn run_after(before: Option<&RunStands>, handle: Option<&str>, payload: &serde_json::Value) -> RunAfter {
+    let count = payload.get("count").and_then(|v| v.as_i64()).unwrap_or(1).max(1);
+    let me = handle.or_else(|| payload.get("by_person").and_then(|v| v.as_str())).filter(|w| !w.is_empty());
+    let alone = payload.get("by_others_too").and_then(|v| v.as_bool()) != Some(true);
+    let by = me.filter(|_| alone).map(str::to_owned);
+    match before.filter(|b| b.change) {
+        Some(b) => {
+            let by_from = (by.is_some() && b.by == by).then_some(b.by_from);
+            RunAfter { n: b.n + count, from: Some(b.from), by, by_from }
+        }
+        None => RunAfter { n: count, from: None, by, by_from: None },
+    }
+}
+
+/// What a reading for Activity carries from one step to the next: each pin's run as it stands
+/// ([`RunStands`]; read from the database where a step finds a pin it hasn't, as in a reading
+/// a later start goes on with), and the terminals, whose ends are no one's failure.
+#[derive(Default)]
+pub struct FillState {
+    runs: HashMap<(String, String), RunStands>,
+    terminals: Option<HashSet<(String, String)>>,
 }
 
 /// Persisted encrypted Passwords Vault item row (metadata + XChaCha20-Poly1305 ciphertext).
@@ -87,7 +158,12 @@ impl Db {
         // (From the latest time already saved: a clock set back before the daemon started
         // again gave its first saves times older than what an app was showing.)
         let last_saved: i64 = conn.query_row("SELECT COALESCE(MAX(updated_at), 0) FROM agents", [], |r| r.get(0))?;
-        Ok(Self { path, conn: Mutex::new(conn), last_saved: std::sync::atomic::AtomicI64::new(last_saved) })
+        let meta = |key: &str| -> rusqlite::Result<i64> {
+            Ok(conn.query_row("SELECT value FROM daemon_meta WHERE key = ?1", params![key], |r| r.get::<_, String>(0)).optional()?.and_then(|v| v.parse().ok()).unwrap_or(0))
+        };
+        let (fill_first, fill_next, fill_end) = (meta(FILL_FIRST)?, meta(FILL_NEXT)?, meta(FILL_END)?);
+        let at = std::sync::atomic::AtomicI64::new;
+        Ok(Self { path, conn: Mutex::new(conn), last_saved: at(last_saved), fill_first: at(fill_first), fill_next: at(fill_next), fill_end: at(fill_end) })
     }
 
     pub fn path(&self) -> &Path {
@@ -429,14 +505,272 @@ impl Db {
         let summary = summary.into();
         let kind_str = serde_json::to_string(&kind)?;
         let payload_json = serde_json::to_string(&payload)?;
+        let of = activity_of(kind, handle, &payload);
         let c = self.conn.lock().unwrap();
+        // (A pin's changes in a row, nothing else of that pin between them, are one run: each
+        // its count so far, and where the run began. None where it begins: its own seq.)
+        // (And who made its changes from where, alone: a row is said to be theirs only where
+        // every change it counts is.)
+        let (act_n, act_from, act_by, act_by_from) = match &of {
+            Some((act::PIN_CHANGED, name)) => {
+                let before = c
+                    .prepare_cached(&format!("SELECT {RUN_STANDS} FROM events WHERE tree_id = ?1 AND act_key = ?2 AND act IN ('pin', 'pin_changed') ORDER BY seq DESC LIMIT 1"))?
+                    .query_row(params![tree_id, name], run_stands)
+                    .optional()?;
+                let run = run_after(before.as_ref(), handle, &payload);
+                (Some(run.n), run.from, run.by, run.by_from)
+            }
+            _ => (None, None, None, None),
+        };
+        let (act, act_key) = of.map_or((None, None), |(a, k)| (Some(a), Some(k)));
         c.execute(
-            "INSERT INTO events(ts, tree_id, agent_id, handle, kind, summary, payload_json, last_message)
-             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![ts, tree_id, agent_id, handle, kind_str, summary, payload_json, last_message],
+            "INSERT INTO events(ts, tree_id, agent_id, handle, kind, summary, payload_json, last_message, act, act_key, act_n, act_from, act_by, act_by_from)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+            params![ts, tree_id, agent_id, handle, kind_str, summary, payload_json, last_message, act, act_key, act_n, act_from, act_by, act_by_from],
         )?;
         let seq = c.last_insert_rowid() as u64;
+        // (What a person did themselves comes to them seen: a mark written with it. A pin's
+        // changes written as one are theirs only where none of them was another's.)
+        let others = payload.get("by_others_too").and_then(|v| v.as_bool()) == Some(true);
+        if act.is_some()
+            && !others
+            && let Some(person) = payload.get("by_person").and_then(|v| v.as_str()).filter(|p| !p.is_empty())
+        {
+            c.execute("INSERT OR IGNORE INTO activity_marks(seq, person, tree_id, seen_at, archived) VALUES(?1, ?2, ?3, ?4, 0)", params![seq as i64, person, tree_id, ts])?;
+        }
         Ok(ArmadaEvent { seq, ts, tree_id: tree_id.to_owned(), agent_id: agent_id.map(str::to_owned), handle: handle.map(str::to_owned), kind, summary, payload, last_message })
+    }
+
+    /// The newest `limit` events of `tree_id` a list reaches back through ([`LISTED`]: a pin's
+    /// changes and a turn's end apart), newest first, each with `person`'s marks: read by
+    /// their own index, never past them, whatever else the tree has done.
+    pub fn activity_reach(&self, tree_id: &str, person: &str, limit: usize) -> Result<Vec<ActRow>, DbError> {
+        let sql = format!(
+            "SELECT e.seq, e.ts, e.handle, e.act, e.act_key, m.seen_at IS NOT NULL, COALESCE(m.archived, 0) FROM events e
+             LEFT JOIN activity_marks m ON m.seq = e.seq AND m.person = ?2
+             WHERE e.tree_id = ?1 AND e.act IN {LISTED} ORDER BY e.seq DESC LIMIT ?3"
+        );
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare_cached(&sql)?;
+        let rows = stmt.query_map(params![tree_id, person, limit as i64], act_row)?.collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    /// The newest event of `act` about each of `keys` in `tree_id` (what is still asked of a
+    /// person, or still on the host, however far back), with `person`'s marks.
+    pub fn activity_by_keys(&self, tree_id: &str, person: &str, act: &str, keys: &[&str]) -> Result<Vec<ActRow>, DbError> {
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare_cached(
+            "SELECT e.seq, e.ts, e.handle, e.act, e.act_key, m.seen_at IS NOT NULL, COALESCE(m.archived, 0) FROM events e
+             LEFT JOIN activity_marks m ON m.seq = e.seq AND m.person = ?2
+             WHERE e.tree_id = ?1 AND e.act_key = ?3 AND e.act = ?4 ORDER BY e.seq DESC LIMIT 1",
+        )?;
+        let mut out = Vec::new();
+        for key in keys {
+            if let Some(row) = stmt.query_row(params![tree_id, person, key, act], act_row).optional()? {
+                out.push(row);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Pin `name`'s changes in a row, where its newest event is one of them: the newest, how
+    /// many changes the run has, and of them those after the newest `person` has seen (and
+    /// where those begin).
+    pub fn pin_run(&self, tree_id: &str, person: &str, name: &str) -> Result<Option<PinRun>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let head = c
+            .prepare_cached(
+                "SELECT e.seq, e.ts, e.handle, e.act, e.act_key, m.seen_at IS NOT NULL, COALESCE(m.archived, 0), COALESCE(e.act_n, 1), COALESCE(e.act_from, e.seq), e.act_by, COALESCE(e.act_by_from, e.seq) FROM events e
+                 LEFT JOIN activity_marks m ON m.seq = e.seq AND m.person = ?2
+                 WHERE e.tree_id = ?1 AND e.act_key = ?3 AND e.act IN ('pin', 'pin_changed') ORDER BY e.seq DESC LIMIT 1",
+            )?
+            .query_row(params![tree_id, person, name], |r| Ok((act_row(r)?, r.get::<_, i64>(7)?, r.get::<_, i64>(8)?, r.get::<_, Option<String>>(9)?, r.get::<_, i64>(10)?)))
+            .optional()?;
+        let Some((head, total, from, by, by_from)) = head.filter(|(h, ..)| h.act == act::PIN_CHANGED) else { return Ok(None) };
+        // (Seen up to its newest seen: what came after is news, however many.)
+        let seen: Option<(i64, i64)> = c
+            .prepare_cached(
+                "SELECT e.seq, COALESCE(e.act_n, 1) FROM events e JOIN activity_marks m ON m.seq = e.seq AND m.person = ?2 AND m.seen_at IS NOT NULL
+                 WHERE e.tree_id = ?1 AND e.act_key = ?3 AND e.act = 'pin_changed' AND e.seq >= ?4 ORDER BY e.seq DESC LIMIT 1",
+            )?
+            .query_row(params![tree_id, person, name, from], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?;
+        let (seen_seq, seen_n) = seen.unwrap_or((from - 1, 0));
+        let unseen_from: Option<i64> = if seen_seq >= head.seq as i64 {
+            None
+        } else {
+            c.prepare_cached("SELECT seq FROM events WHERE tree_id = ?1 AND act_key = ?2 AND act = 'pin_changed' AND seq > ?3 ORDER BY seq LIMIT 1")?.query_row(params![tree_id, name, seen_seq], |r| r.get(0)).optional()?
+        };
+        Ok(Some(PinRun { head, total: total.max(1) as u64, from: from as u64, by, by_from: by_from as u64, unseen: (total - seen_n).max(0) as u64, unseen_from: unseen_from.map(|s| s as u64) }))
+    }
+
+    /// How far an older database's reading for Activity has come, where one is under way:
+    /// events read, of how many. `None` where its events are all read (or it had none to).
+    pub fn activity_filling(&self) -> Option<(u64, u64)> {
+        use std::sync::atomic::Ordering::Acquire;
+        let end = self.fill_end.load(Acquire);
+        if end == 0 {
+            return None;
+        }
+        let (first, next) = (self.fill_first.load(Acquire), self.fill_next.load(Acquire));
+        Some(((next - first).max(0) as u64, (end - first + 1).max(1) as u64))
+    }
+
+    /// One step of an older database's reading for Activity: the next `batch` events made
+    /// what they are to it, and where the reading stands kept with them, in one transaction
+    /// (so a daemon ended between two goes on from the last, never from nothing and never
+    /// past what it read). After the last, the pin changes written meanwhile are counted into
+    /// their runs again and the reading is said done. Whether more is left.
+    pub fn fill_activity_step(&self, state: &mut FillState, batch: u64) -> Result<bool, DbError> {
+        use std::sync::atomic::Ordering::{Acquire, Release};
+        let (next, end) = (self.fill_next.load(Acquire), self.fill_end.load(Acquire));
+        if end == 0 {
+            return Ok(false);
+        }
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let hi = (next + batch.max(1) as i64 - 1).min(end);
+        let tx = c.unchecked_transaction()?;
+        fill_batch(&tx, state, next, hi)?;
+        let done = hi >= end;
+        if done {
+            fill_runs_after(&tx, end)?;
+            tx.execute("DELETE FROM daemon_meta WHERE key IN (?1, ?2, ?3)", params![FILL_FIRST, FILL_NEXT, FILL_END])?;
+        } else {
+            tx.execute("UPDATE daemon_meta SET value = ?2 WHERE key = ?1", params![FILL_NEXT, (hi + 1).to_string()])?;
+        }
+        tx.commit()?;
+        if done {
+            self.fill_end.store(0, Release);
+            self.fill_next.store(0, Release);
+            self.fill_first.store(0, Release);
+        } else {
+            self.fill_next.store(hi + 1, Release);
+        }
+        Ok(!done)
+    }
+
+    /// Events `seqs` of `tree_id`, whole (what a page shows of them). Read under the lock,
+    /// made into events after it.
+    pub fn events_by_seqs(&self, tree_id: &str, seqs: &[u64]) -> Result<Vec<ArmadaEvent>, DbError> {
+        type Raw = (i64, i64, String, Option<String>, Option<String>, String, String, String, Option<String>);
+        let raw: Vec<Raw> = {
+            let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            let mut stmt = c.prepare_cached("SELECT seq, ts, tree_id, agent_id, handle, kind, summary, payload_json, last_message FROM events WHERE seq = ?1 AND tree_id = ?2")?;
+            let mut out = Vec::with_capacity(seqs.len());
+            for seq in seqs {
+                if let Some(row) = stmt.query_row(params![*seq as i64, tree_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?))).optional()? {
+                    out.push(row);
+                }
+            }
+            out
+        };
+        Ok(raw
+            .into_iter()
+            .map(|(seq, ts, tree_id, agent_id, handle, kind, summary, payload, last_message)| ArmadaEvent {
+                seq: seq as u64,
+                ts,
+                tree_id,
+                agent_id,
+                handle,
+                kind: serde_json::from_str(&kind).unwrap_or(EventKind::Unknown),
+                summary,
+                payload: serde_json::from_str(&payload).unwrap_or(serde_json::Value::Null),
+                last_message,
+            })
+            .collect())
+    }
+
+    /// The tree's agents as a list of what happened needs them: each one's handle, its lead,
+    /// its role, its state, what it waits for, its last words; never its whole record.
+    pub fn agents_now(&self, tree_id: &str) -> Result<Vec<AgentNow>, DbError> {
+        type Raw = (String, Option<String>, Option<String>, String, String, Option<String>);
+        let raw: Vec<Raw> = {
+            let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            let mut stmt = c.prepare_cached(
+                "SELECT handle, json_extract(manifest_json, '$.parent_handle'), json_extract(manifest_json, '$.role'), state_json, wait_state_json, last_message
+                 FROM agents WHERE tree_id = ?1 AND pruned = 0",
+            )?;
+            stmt.query_map(params![tree_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect::<Result<Vec<_>, _>>()?
+        };
+        Ok(raw
+            .into_iter()
+            .map(|(handle, parent, role, state, wait, last_message)| AgentNow {
+                handle,
+                parent,
+                role,
+                state: serde_json::from_str(&state).unwrap_or_default(),
+                wait_state: serde_json::from_str(&wait).unwrap_or_default(),
+                last_message,
+            })
+            .collect())
+    }
+
+    /// The ids of `tree_id`'s entries under the Status Board's Decisions for Owner.
+    pub fn decision_ids(&self, tree_id: &str) -> Result<std::collections::HashSet<String>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare_cached("SELECT id FROM board WHERE tree_id = ?1 AND section = ?2")?;
+        let ids = stmt.query_map(params![tree_id, BoardSection::DecisionsForOwner.as_str()], |r| r.get::<_, String>(0))?.collect::<Result<_, _>>()?;
+        Ok(ids)
+    }
+
+    /// The ids of the files of `tree_id` still on the host.
+    pub fn delivery_ids_of(&self, tree_id: &str) -> Result<std::collections::HashSet<String>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare_cached("SELECT item_id FROM deliveries WHERE tree_id = ?1")?;
+        let ids = stmt.query_map(params![tree_id], |r| r.get::<_, String>(0))?.collect::<Result<_, _>>()?;
+        Ok(ids)
+    }
+
+    /// The names of `tree_id`'s pins.
+    pub fn pin_names(&self, tree_id: &str) -> Result<std::collections::HashSet<String>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare_cached("SELECT name FROM pins WHERE tree_id = ?1")?;
+        let names = stmt.query_map(params![tree_id], |r| r.get::<_, String>(0))?.collect::<Result<_, _>>()?;
+        Ok(names)
+    }
+
+    /// `person`'s marks put on events `seqs` of `tree_id` (any of another tree's left alone):
+    /// seen or not, archived or not, where given. How many were marked.
+    pub fn mark_activity(&self, tree_id: &str, person: &str, seqs: &[u64], seen: Option<bool>, archived: Option<bool>) -> Result<usize, DbError> {
+        let mut c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let tx = c.transaction()?;
+        let now = now_ms();
+        let mut marked = 0;
+        // (A pin's changes in a row are one item, marked on its newest: made new again, the
+        // whole run is.)
+        let mut seqs = seqs.to_vec();
+        if seen == Some(false) {
+            let mut run = tx.prepare_cached(
+                "SELECT r.seq FROM events h JOIN events r ON r.tree_id = h.tree_id AND r.act_key = h.act_key AND r.act = 'pin_changed' AND r.seq >= COALESCE(h.act_from, h.seq) AND r.seq < h.seq
+                 WHERE h.seq = ?1 AND h.tree_id = ?2 AND h.act = 'pin_changed'",
+            )?;
+            let mut more = Vec::new();
+            for seq in &seqs {
+                more.extend(run.query_map(params![*seq as i64, tree_id], |r| r.get::<_, i64>(0))?.filter_map(Result::ok).map(|s| s as u64));
+            }
+            drop(run);
+            seqs.extend(more);
+        }
+        for seq in &seqs {
+            marked += tx.execute(
+                "INSERT INTO activity_marks(seq, person, tree_id, seen_at, archived)
+                 SELECT seq, ?2, tree_id, NULL, 0 FROM events WHERE seq = ?1 AND tree_id = ?3
+                 ON CONFLICT(seq, person) DO NOTHING",
+                params![*seq as i64, person, tree_id],
+            )?;
+            if let Some(seen) = seen {
+                tx.execute("UPDATE activity_marks SET seen_at = ?3 WHERE seq = ?1 AND person = ?2 AND tree_id = ?4", params![*seq as i64, person, seen.then_some(now), tree_id])?;
+            }
+            if let Some(archived) = archived {
+                tx.execute("UPDATE activity_marks SET archived = ?3 WHERE seq = ?1 AND person = ?2 AND tree_id = ?4", params![*seq as i64, person, archived as i64, tree_id])?;
+            }
+        }
+        tx.commit()?;
+        Ok(marked)
     }
 
     pub fn list_events_since(&self, tree_id: &str, since_seq: u64, kinds: &[EventKind], limit: usize) -> Result<Vec<ArmadaEvent>, DbError> {
@@ -559,13 +893,14 @@ impl Db {
             reminder_of: of.reminder_of.clone(),
             after_compaction: of.after_compaction,
             words_by: of.words_by.clone(),
+            files: of.files.clone(),
         };
         let c = self.conn.lock().unwrap();
         // (Its place in the queue is its row's: entries made in one millisecond keep the
         // order they were made in, `ORDER BY created_at, rowid`.)
         c.execute(
-            "INSERT INTO inbox(id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, kind, via, reminder_of, after_compaction, words_by)
-             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, ?11, ?12, ?13)",
+            "INSERT INTO inbox(id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, kind, via, reminder_of, after_compaction, words_by, files)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, ?11, ?12, ?13, ?14)",
             params![
                 item.id,
                 item.tree_id,
@@ -579,7 +914,8 @@ impl Db {
                 given.map(DeliveryRoad::as_str),
                 item.reminder_of,
                 if item.after_compaction { 1 } else { 0 },
-                item.words_by.as_ref().map(serde_json::to_string).transpose()?
+                item.words_by.as_ref().map(serde_json::to_string).transpose()?,
+                (!item.files.is_empty()).then(|| serde_json::to_string(&item.files)).transpose()?
             ],
         )?;
         Ok(item)
@@ -1015,6 +1351,13 @@ impl Db {
 
     // ---- Audit Log ----
 
+    /// The connection, for a test that writes what no part of the daemon writes so fast
+    /// (a million events of a tree).
+    #[cfg(test)]
+    pub fn with_conn<R>(&self, f: impl FnOnce(&mut Connection) -> R) -> R {
+        f(&mut self.conn.lock().unwrap())
+    }
+
     /// What the audit kept of each `action`, oldest first (as a person reading it has it).
     #[cfg(test)]
     pub fn audit_details(&self, action: &str) -> Vec<serde_json::Value> {
@@ -1329,10 +1672,12 @@ pub struct EntryOf {
     pub words_by: Option<olo_armada_proto::SetBy>,
     /// Kept and never handed over of itself: a reminder set without Give Now.
     pub kept_only: bool,
+    /// A person's files sent with it.
+    pub files: Vec<olo_armada_proto::EntryFile>,
 }
 
 /// The inbox's columns as [`inbox_row`] reads them.
-const INBOX_COLUMNS: &str = "id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, last_given_at, edited_at, kind, via, reminder_of, after_compaction, words_by";
+const INBOX_COLUMNS: &str = "id, tree_id, agent_handle, pinned, body, envelope_json, created_at, delivered_at, consumed_at, last_given_at, edited_at, kind, via, reminder_of, after_compaction, words_by, files";
 
 fn inbox_kind_str(kind: InboxKind) -> &'static str {
     match kind {
@@ -1372,7 +1717,196 @@ fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
     if !has("words_by")? {
         c.execute_batch("ALTER TABLE inbox ADD COLUMN words_by TEXT")?;
     }
+    // (A person's files sent with a message, as JSON: ARMADA-HOST-2 B.)
+    if !has("files")? {
+        c.execute_batch("ALTER TABLE inbox ADD COLUMN files TEXT")?;
+    }
+    // (What each event is to a tree's Activity, written with it: ARMADA-HOST-2 B. An older
+    // database's events are read for it once, after the daemon has started answering, a step
+    // at a time (`Db::fill_activity_step`): here only the columns are made and where that
+    // reading is to begin and end is kept, in the one transaction.)
+    let events_has = c.prepare("SELECT 1 FROM pragma_table_info('events') WHERE name = 'act'")?.exists([])?;
+    if !events_has {
+        let tx = c.unchecked_transaction()?;
+        tx.execute_batch("ALTER TABLE events ADD COLUMN act TEXT; ALTER TABLE events ADD COLUMN act_key TEXT; ALTER TABLE events ADD COLUMN act_n INTEGER; ALTER TABLE events ADD COLUMN act_from INTEGER; ALTER TABLE events ADD COLUMN act_by TEXT; ALTER TABLE events ADD COLUMN act_by_from INTEGER;")?;
+        // (Each its own: as one query, `MIN(seq), MAX(seq)`, SQLite read a whole index of the
+        // events, 2 s on 1.35M; alone, each is a lookup.)
+        let (first, end): (Option<i64>, Option<i64>) = tx.query_row("SELECT (SELECT MIN(seq) FROM events), (SELECT MAX(seq) FROM events)", [], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        if let (Some(first), Some(end)) = (first, end) {
+            for (key, value) in [(FILL_FIRST, first), (FILL_NEXT, first), (FILL_END, end)] {
+                tx.execute("INSERT INTO daemon_meta(key, value) VALUES(?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![key, value.to_string()])?;
+            }
+        }
+        tx.commit()?;
+    } else if !c.prepare("SELECT 1 FROM pragma_table_info('events') WHERE name = 'act_by'")?.exists([])? {
+        // (A database a build of this before `act_by` made: its runs said by no one alone.)
+        c.execute_batch("ALTER TABLE events ADD COLUMN act_by TEXT; ALTER TABLE events ADD COLUMN act_by_from INTEGER;")?;
+    }
+    // (Made here, before the daemon listens, though each reads every event, the columns
+    // all empty or not: about 1.4 s on this host's 1.35M, 1.9 s cold, refused meanwhile as
+    // at every start. Made by the reading after it listened, a request that took the lock
+    // between them waited for both, 2.9 s, past a hook's 1.5 s.)
+    c.execute_batch(&format!(
+        "CREATE INDEX IF NOT EXISTS idx_events_act ON events(tree_id, seq, act, act_key, handle, ts) WHERE act IN {LISTED};
+         CREATE INDEX IF NOT EXISTS idx_events_act_key ON events(tree_id, act_key, seq) WHERE act_key IS NOT NULL;"
+    ))?;
     Ok(())
+}
+
+/// The events an older database's reading for Activity reads, from `?1` to `?2`: those
+/// [`activity_of`] may make something of (a state's change only where it says a quota, a
+/// job's end only where it says it failed), oldest first.
+fn fill_candidates() -> String {
+    let k = |kind: EventKind| serde_json::to_string(&kind).unwrap_or_default();
+    let plain: Vec<String> = [
+        EventKind::FileSent,
+        EventKind::PinAdded,
+        EventKind::PinRemoved,
+        EventKind::PinChanged,
+        EventKind::DecisionAsked,
+        EventKind::ApprovalNeeded,
+        EventKind::QuestionNeeded,
+        EventKind::AgentExited,
+        EventKind::AgentIdle,
+    ]
+    .into_iter()
+    .map(|kind| format!("'{}'", k(kind)))
+    .collect();
+    format!(
+        "SELECT seq, tree_id, handle, kind, payload_json, ts FROM events WHERE seq BETWEEN ?1 AND ?2 AND (kind IN ({}) OR (kind = '{}' AND payload_json LIKE '%quota_exhausted%') OR (kind = '{}' AND payload_json LIKE '%failed%')) ORDER BY seq",
+        plain.join(", "),
+        k(EventKind::StateChanged),
+        k(EventKind::JobFinished)
+    )
+}
+
+/// Pin `name`'s run of `tree` as its newest event before `seq` leaves it.
+fn run_before(c: &Connection, tree: &str, name: &str, seq: i64) -> rusqlite::Result<Option<RunStands>> {
+    c.prepare_cached(&format!("SELECT {RUN_STANDS} FROM events WHERE tree_id = ?1 AND act_key = ?2 AND act IN ('pin', 'pin_changed') AND seq < ?3 ORDER BY seq DESC LIMIT 1"))?
+        .query_row(params![tree, name, seq], run_stands)
+        .optional()
+}
+
+/// Events `lo` to `hi` of an older database made what they are to Activity, by
+/// [`activity_of`] as a new one's are; a pin's changes counted into their runs, and what a
+/// person did themselves marked seen. A terminal's end is no failure: an older database says
+/// no terminal on the event, its agent's record does.
+fn fill_batch(c: &Connection, state: &mut FillState, lo: i64, hi: i64) -> rusqlite::Result<()> {
+    if state.terminals.is_none() {
+        let terminals = c
+            .prepare("SELECT tree_id, handle FROM agents WHERE json_valid(manifest_json) AND json_extract(manifest_json, '$.role') = ?1")?
+            .query_map(params![olo_armada_proto::TERMINAL_ROLE], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        state.terminals = Some(terminals);
+    }
+    type Raw = (i64, String, Option<String>, String, String, i64);
+    let rows: Vec<Raw> = c.prepare_cached(&fill_candidates())?.query_map(params![lo, hi], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect::<Result<_, _>>()?;
+    let mut write = c.prepare_cached("UPDATE events SET act = ?2, act_key = ?3, act_n = ?4, act_from = ?5, act_by = ?6, act_by_from = ?7 WHERE seq = ?1")?;
+    let mut seen = c.prepare_cached("INSERT OR IGNORE INTO activity_marks(seq, person, tree_id, seen_at, archived) VALUES(?1, ?2, ?3, ?4, 0)")?;
+    for (seq, tree, handle, kind, payload, ts) in rows {
+        let Ok(kind) = serde_json::from_str::<EventKind>(&kind) else { continue };
+        let payload: serde_json::Value = serde_json::from_str(&payload).unwrap_or(serde_json::Value::Null);
+        if kind == EventKind::AgentExited && handle.as_ref().is_some_and(|h| state.terminals.as_ref().is_some_and(|t| t.contains(&(tree.clone(), h.clone())))) {
+            continue;
+        }
+        let Some((act, key)) = activity_of(kind, handle.as_deref(), &payload) else { continue };
+        let after = if act == act::PIN_CHANGED || act == act::PIN {
+            let run = (tree.clone(), key.clone());
+            let before = match state.runs.get(&run) {
+                Some(stands) => Some(stands.clone()),
+                None => run_before(c, &tree, &key, seq)?,
+            };
+            if act == act::PIN_CHANGED {
+                let after = run_after(before.as_ref(), handle.as_deref(), &payload);
+                state.runs.insert(run, RunStands { change: true, n: after.n, from: after.from.unwrap_or(seq), by: after.by.clone(), by_from: after.by_from.unwrap_or(seq) });
+                Some(after)
+            } else {
+                state.runs.insert(run, RunStands { change: false, n: 0, from: seq, by: None, by_from: seq });
+                None
+            }
+        } else {
+            None
+        };
+        let (n, from, by, by_from) = after.map_or((None, None, None, None), |a| (Some(a.n), a.from, a.by, a.by_from));
+        write.execute(params![seq, act, key, n, from, by, by_from])?;
+        if let Some(person) = payload.get("by_person").and_then(|v| v.as_str()).filter(|p| !p.is_empty())
+            && payload.get("by_others_too").and_then(|v| v.as_bool()) != Some(true)
+        {
+            seen.execute(params![seq, person, tree, ts])?;
+        }
+    }
+    Ok(())
+}
+
+/// Pin changes written after an older database's events while they were being read (`end`
+/// the last of those): each counted into its run again, now that what came before it is read.
+fn fill_runs_after(c: &Connection, end: i64) -> rusqlite::Result<()> {
+    let later: Vec<(i64, String, String, Option<String>, String)> = c
+        .prepare("SELECT seq, tree_id, act_key, handle, payload_json FROM events WHERE seq > ?1 AND act = 'pin_changed' ORDER BY seq")?
+        .query_map(params![end], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+        .collect::<Result<_, _>>()?;
+    for (seq, tree, name, handle, payload) in later {
+        let payload: serde_json::Value = serde_json::from_str(&payload).unwrap_or(serde_json::Value::Null);
+        let after = run_after(run_before(c, &tree, &name, seq)?.as_ref(), handle.as_deref(), &payload);
+        c.execute("UPDATE events SET act_n = ?2, act_from = ?3, act_by = ?4, act_by_from = ?5 WHERE seq = ?1", params![seq, after.n, after.from, after.by, after.by_from])?;
+    }
+    Ok(())
+}
+
+/// What a list reaches back through, newest first, as SQL (a pin's changes and a turn's end
+/// apart: a pin's run is read by pin, a turn's end by agent).
+pub const LISTED: &str = "('file', 'pin', 'wants', 'agent', 'job')";
+
+/// An event as a tree's Activity first reads it, before its words: where and whose it is,
+/// what it is to Activity and about, and the asking person's marks on it.
+#[derive(Clone, Debug)]
+pub struct ActRow {
+    pub seq: u64,
+    pub ts: i64,
+    pub handle: Option<String>,
+    pub act: String,
+    pub key: String,
+    pub seen: bool,
+    pub archived: bool,
+}
+
+fn act_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ActRow> {
+    Ok(ActRow {
+        seq: r.get::<_, i64>(0)? as u64,
+        ts: r.get(1)?,
+        handle: r.get(2)?,
+        act: r.get(3)?,
+        key: r.get(4)?,
+        seen: r.get::<_, i64>(5)? != 0,
+        archived: r.get::<_, i64>(6)? != 0,
+    })
+}
+
+/// A pin's changes in a row ([`Db::pin_run`]).
+#[derive(Clone, Debug)]
+pub struct PinRun {
+    /// The newest, with the person's marks.
+    pub head: ActRow,
+    /// Changes in the run, and where it began.
+    pub total: u64,
+    pub from: u64,
+    /// Who made the newest of them alone, and from which on (each of those theirs alone).
+    pub by: Option<String>,
+    pub by_from: u64,
+    /// Of them, those after the newest the person has seen, and the first of those.
+    pub unseen: u64,
+    pub unseen_from: Option<u64>,
+}
+
+/// An agent as a list of what happened needs it ([`Db::agents_now`]).
+#[derive(Clone, Debug)]
+pub struct AgentNow {
+    pub handle: String,
+    pub parent: Option<String>,
+    pub role: Option<String>,
+    pub state: AgentState,
+    pub wait_state: WaitState,
+    pub last_message: Option<String>,
 }
 
 fn init_tables(c: &Connection) -> Result<(), rusqlite::Error> {
@@ -1417,6 +1951,19 @@ fn init_tables(c: &Connection) -> Result<(), rusqlite::Error> {
             last_message TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_events_tree_seq ON events(tree_id, seq);
+        -- (A person's marks on a tree's Activity, by its events: gone with their event,
+        -- whatever removes it.)
+        CREATE TABLE IF NOT EXISTS activity_marks (
+            seq INTEGER NOT NULL,
+            person TEXT NOT NULL,
+            tree_id TEXT NOT NULL,
+            seen_at INTEGER,
+            archived INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (seq, person)
+        );
+        CREATE INDEX IF NOT EXISTS idx_activity_marks_tree ON activity_marks(tree_id, person);
+        CREATE TRIGGER IF NOT EXISTS activity_marks_go AFTER DELETE ON events
+            BEGIN DELETE FROM activity_marks WHERE seq = OLD.seq; END;
         CREATE TABLE IF NOT EXISTS cursors (
             tree_id TEXT NOT NULL,
             role TEXT NOT NULL,
@@ -1559,6 +2106,7 @@ fn inbox_row(r: &rusqlite::Row<'_>, unreadable: impl FnOnce() -> MessageEnvelope
     let kind: String = r.get(11)?;
     let via: Option<String> = r.get(12)?;
     let words_by: Option<String> = r.get(15)?;
+    let files: Option<String> = r.get(16)?;
     Ok(InboxItem {
         id: r.get(0)?,
         tree_id: r.get(1)?,
@@ -1576,6 +2124,7 @@ fn inbox_row(r: &rusqlite::Row<'_>, unreadable: impl FnOnce() -> MessageEnvelope
         reminder_of: r.get(13)?,
         after_compaction: r.get::<_, i64>(14)? != 0,
         words_by: words_by.and_then(|w| serde_json::from_str(&w).ok()),
+        files: files.and_then(|f| serde_json::from_str(&f).ok()).unwrap_or_default(),
     })
 }
 

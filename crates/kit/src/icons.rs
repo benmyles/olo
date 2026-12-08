@@ -230,25 +230,40 @@ pub fn paint_faded(g: &mut Painter, b: Bounds<Pixels>, name: &str, opacity: f32)
 }
 
 pub fn paint(g: &mut Painter, b: Bounds<Pixels>, name: &str) -> bool {
-    paint_with(g, b, name, None)
+    paint_with(g, b, name, Ink::Own)
 }
 
 /// [`paint`] in theme `theme` (its id), whatever the current one is.
 pub fn paint_in(g: &mut Painter, b: Bounds<Pixels>, theme: &str, name: &str) -> bool {
-    paint_themed(g, b, olo_xdg::themes::resolve(theme).id, name, None)
+    paint_themed(g, b, olo_xdg::themes::resolve(theme).id, name, Ink::Own)
 }
 
 /// [`paint`], its colours multiplied by `tint` (a selected icon darkened,
 /// as BeOS's Tracker shows one), still a texture pixel to a device pixel.
 pub fn paint_tinted(g: &mut Painter, b: Bounds<Pixels>, name: &str, tint: olo_interface::Hsla) -> bool {
-    paint_with(g, b, name, Some(tint))
+    paint_with(g, b, name, Ink::Tinted(tint))
 }
 
-fn paint_with(g: &mut Painter, b: Bounds<Pixels>, name: &str, tint: Option<olo_interface::Hsla>) -> bool {
-    paint_themed(g, b, olo_xdg::themes::current().id, name, tint)
+/// [`paint`] in greys alone: a small icon in a list that says what kind a row is, whose
+/// colours must never be read as a status's or a provider's (an icon the same on every
+/// row is left out instead). Still a texture pixel to a device pixel.
+pub fn paint_grey(g: &mut Painter, b: Bounds<Pixels>, name: &str) -> bool {
+    paint_with(g, b, name, Ink::Grey)
 }
 
-fn paint_themed(g: &mut Painter, b: Bounds<Pixels>, theme: &'static str, name: &str, tint: Option<olo_interface::Hsla>) -> bool {
+/// How an icon's colours are drawn.
+#[derive(Clone, Copy)]
+enum Ink {
+    Own,
+    Tinted(olo_interface::Hsla),
+    Grey,
+}
+
+fn paint_with(g: &mut Painter, b: Bounds<Pixels>, name: &str, ink: Ink) -> bool {
+    paint_themed(g, b, olo_xdg::themes::current().id, name, ink)
+}
+
+fn paint_themed(g: &mut Painter, b: Bounds<Pixels>, theme: &'static str, name: &str, ink: Ink) -> bool {
     let scale = g.scale_factor();
     let logical = f32::from(b.size.width.max(b.size.height));
     let px_size = (logical * scale).round().max(1.0) as u32;
@@ -268,13 +283,13 @@ fn paint_themed(g: &mut Painter, b: Bounds<Pixels>, theme: &'static str, name: &
     let x = px(((f32::from(c.x) - w / 2.0) * scale).round() / scale);
     let y = px(((f32::from(c.y) - h / 2.0) * scale).round() / scale);
     let at = Bounds { origin: point(x, y), size: size(px(w), px(h)) };
-    match tint {
-        None => {
-            let _ = g.paint_image(at, Corners::default(), img, 0, false);
+    match ink {
+        Ink::Own | Ink::Grey => {
+            let _ = g.paint_image(at, Corners::default(), img, 0, matches!(ink, Ink::Grey));
         }
         // Two triangles over the same pixels, each texel sampled at its
         // middle, so nothing is blended with its neighbours.
-        Some(tint) => {
+        Ink::Tinted(tint) => {
             let (tl, tr, bl, br) = (at.origin, at.top_right(), at.bottom_left(), at.bottom_right());
             let (u0, u1) = (point(0.0, 0.0), point(1.0, 1.0));
             let tris = [[(tl, u0), (tr, point(1.0, 0.0)), (br, u1)], [(tl, u0), (br, u1), (bl, point(0.0, 1.0))]];

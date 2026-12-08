@@ -490,6 +490,9 @@ A port is forwarded from a host other than this computer, through a session ther
 A process needs at least one core.
 进程至少需要一个核心。
 
+A program is given your words alone: files go with a message to an agent.
+程序只会收到您的文字：文件需随发给智能体的消息一起发送。
+
 A red dot beside a window’s or a tab’s name says something there is unread.
 窗口或标签页名称旁的红点表示那里有未读内容。
 
@@ -654,6 +657,9 @@ Activity Monitor
 
 Activity Monitor doesn't change {}.
 活动监视器不会更改{}。
+
+Activity couldn’t be read: {}
+无法读取活动：{}
 
 Actual Size
 实际大小
@@ -871,6 +877,9 @@ Agenda
 Agent
 智能体
 
+Agent Pins
+智能体置顶
+
 Agent Screen
 代理屏幕
 
@@ -903,6 +912,9 @@ Agent settings
 
 Agents
 智能体
+
+Agents & Jobs
+智能体与任务
 
 Agents and settings in your account there.
 远程账户中的智能体和设置。
@@ -1228,6 +1240,9 @@ An etched line
 An iPhone first: Bluetooth doesn’t yet present this computer as an iPhone expects, and the iPhone would offer it its notifications but not its contacts. Olo Doctor fixes it (Present as Hands-Free); then pair.
 要先为 iPhone 配置蓝牙。此电脑当前的蓝牙身份不符合 iPhone 的预期，iPhone 只会提供通知，不会提供联系人。请在 Olo Doctor 中选择“以免提设备身份连接”，再进行配对。
 
+An item archived leaves the list and the tab’s count, and is kept here till you bring it back.
+归档的项目会离开列表和标签页的计数，并保存在这里，直到您将其恢复。
+
 And I/O under
 且 I/O 低于
 
@@ -1405,11 +1420,17 @@ Archive All
 Archive {} Chats
 归档 {} 个聊天
 
+Archived
+已归档
+
 Archived Chats
 已归档的聊天
 
 Archived Conversations
 已归档的对话
+
+Armada
+Armada
 
 Arranging
 排列
@@ -1645,6 +1666,9 @@ Attaching terminal stream…
 Attachments
 附件
 
+Attach…
+附加…
+
 Authenticate
 认证
 
@@ -1782,6 +1806,9 @@ Back to the List
 
 Back to the To-Dos
 返回任务
+
+Back to the list and its count.
+放回列表并计入数量。
 
 Back up this computer
 备份这台电脑
@@ -2451,6 +2478,9 @@ Check the backups chosen are whole, quickly: everything they need there, the sto
 
 Checked
 已检查
+
+Checked {}
+{} 已检查
 
 Checked {}.
 上次检查：{}。
@@ -3334,6 +3364,9 @@ Couldn’t open the sign-in page: {}.
 Couldn’t open this item: {}
 无法打开此项：{}
 
+Couldn’t open {}: {}.
+无法打开 {}：{}。
+
 Couldn’t paste the picture.
 无法粘贴图片。
 
@@ -3379,6 +3412,9 @@ Couldn’t save the settings: {}
 Couldn’t save your passwords: {}
 无法保存密码：{}
 
+Couldn’t save {}: {}.
+无法保存 {}：{}。
+
 Couldn’t save “{}”: {}
 无法保存“{}”：{}
 
@@ -3387,6 +3423,9 @@ Couldn’t send it. {}
 
 Couldn’t send this account’s changes. {}
 无法发送此账户的更改。{}
+
+Couldn’t show it: {}.
+无法显示：{}。
 
 Couldn’t sign out ({}).
 无法退出登录（{}）。
@@ -3702,6 +3741,9 @@ Deleted the vault “{}”.
 
 Deleted:
 删除时间：
+
+Deletes the selected files from the host, for everyone.
+从主机删除所选文件，对所有人生效。
 
 Delete…
 删除…
@@ -4810,8 +4852,14 @@ Files
 Files are being uploaded: wait for them, or stop them, before pasting more.
 正在上传文件：请等待完成或停止上传后再粘贴更多。
 
+Files to send with your message: each is put in the agent’s own folder, and the message tells it where.
+随消息发送的文件：每个文件都会放进智能体自己的文件夹，消息会告诉它位置。
+
 Files with these extensions are this kind wherever Olo looks at them, and open in its app. An extension another kind had is this one's now.
 Olo 会根据这些扩展名识别文件类型，并用相应应用打开。如果某个扩展名已分配给其他类型，现在将改为此类型。
+
+Files your agents send, pins they make, and what they need from you appear here.
+智能体发送的文件、创建的置顶以及需要您处理的事项都会显示在这里。
 
 File…
 文件…
@@ -5190,6 +5238,9 @@ From your next login, Passwords can be ssh’s agent here too.
 
 From {}
 从 {} 起
+
+From {} and {}
+来自 {} 和 {}
 
 From {} to {}
 从 {} 到 {}
@@ -6147,6 +6198,9 @@ It holds the connections to your hosts. Open it to connect to them.
 
 It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
 它保持与各主机的连接。打开它可查看转发到本机的端口，也可转发端口。
+
+It is deleted from the host for everyone who uses it; what you saved on this computer stays. To keep it and have it out of the way, Archive it instead.
+它会从主机上删除，对所有使用者生效；您在这台电脑上保存的内容会保留。若想保留它又不碍眼，请改为归档。
 
 It isn't a WireGuard configuration: {}.
 这不是 WireGuard 配置：{}。
@@ -8545,6 +8599,9 @@ Not running under olo-session.
 Not running: Codex starts it with its first window.
 未运行。Codex 打开第一个窗口时会启动它。
 
+Not saved on this computer
+未保存在这台电脑上
+
 Not saved: {}
 未保存：{}
 
@@ -8602,8 +8659,17 @@ Notes:
 Nothing
 不处理
 
+Nothing Archived
+没有已归档项目
+
 Nothing Found
 未找到
+
+Nothing Here
+这里没有内容
+
+Nothing Yet
+暂无内容
 
 Nothing backed up yet.
 尚未备份任何内容。
@@ -8664,6 +8730,9 @@ Nothing new
 
 Nothing new to learn
 没有新的学习内容
+
+Nothing of this kind has happened in this tree yet.
+此树中还没有发生过此类事项。
 
 Nothing of yours on {} was deleted.
 {} 上您的任何内容都未被删除。
@@ -9397,6 +9466,9 @@ Opening…
 Opens in:
 打开方式：
 
+Opens with this computer’s app for its kind; a program is never opened.
+用这台电脑上对应类型的应用打开；从不打开程序。
+
 Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.
 在浏览器中打开 {} 的登录页面。登录将交给 {} 的 Token Pool。
 
@@ -9456,6 +9528,9 @@ Out of memory:
 
 Out of reach
 不在连接范围内
+
+Out of the list and the tab’s count, for you alone: under Archived.
+移出列表和标签页计数，仅对您生效：位于“已归档”。
 
 Output
 输出
@@ -9859,6 +9934,9 @@ Pinch to zoom
 Pink
 粉红
 
+Pins
+置顶
+
 Pipe
 管道
 
@@ -10198,6 +10276,9 @@ Protocol Buffers
 Provider:
 提供方：
 
+Providers
+提供商
+
 Purple
 紫色
 
@@ -10227,6 +10308,12 @@ Putting {} back
 
 Putting {} back…
 正在将 {} 放回原处…
+
+Putting {} in the agent’s folder…
+正在将 {} 放入智能体的文件夹…
+
+Putting {} of {} in the agent’s folder: {}…
+正在将第 {} 个（共 {} 个）放入智能体的文件夹：{}…
 
 Python
 Python
@@ -10347,6 +10434,9 @@ Read {} min ago
 
 Reading /etc/hosts…
 正在读取 /etc/hosts…
+
+Reading Activity…
+正在读取活动…
 
 Reading battery…
 正在读取电池信息…
@@ -10609,6 +10699,15 @@ Remove All
 Remove All…
 全部移除…
 
+Remove File
+移除文件
+
+Remove Files
+移除文件
+
+Remove File…
+移除文件…
+
 Remove Graph
 移除图表
 
@@ -10678,6 +10777,9 @@ Remove the {}? It will no longer unlock anything.
 Remove this reminder?
 移除此提醒？
 
+Remove {n} files from the host?
+other: 要从主机移除 {n} 个文件吗？
+
 Remove {}
 移除“{}”
 
@@ -10686,6 +10788,9 @@ Remove {} from the Collector
 
 Remove “{}” from Favorites
 从收藏中移除“{}”
+
+Remove “{}” from the host?
+要从主机移除“{}”吗？
 
 Removed.
 已移除。
@@ -11179,6 +11284,9 @@ Saturday
 Save
 保存
 
+Save All
+全部保存
+
 Save As
 另存为
 
@@ -11221,6 +11329,24 @@ Save as:
 Save in:
 保存位置：
 
+Save it first: it is opened from this computer.
+请先保存：它会从这台电脑打开。
+
+Save the {n} files of this list not saved yet.
+other: 保存此列表中尚未保存的 {n} 个文件。
+
+Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
+保存到 下载内容 ▸ Olo Agent Armada，并与智能体发送的内容核对。
+
+Save {n} Files
+other: 保存 {n} 个文件
+
+Saved as {}
+已保存为 {}
+
+Saved in {}.
+已保存到 {}。
+
 Saved the vault “{}”.
 已保存保险库“{}”。
 
@@ -11256,6 +11382,15 @@ Saving Power slows the processors and turns turbo off, Balanced speeds them up f
 
 Saving it with your settings…
 正在与设置一起保存…
+
+Saving stopped: what was saved before is kept.
+已停止保存：之前保存的内容会保留。
+
+Saving {} of {}: {}…
+正在保存第 {} 个（共 {} 个）：{}…
+
+Saving {}…
+正在保存 {}…
 
 Saving…
 正在保存…
@@ -11313,6 +11448,9 @@ Screen Recordings
 
 Screen Saver
 屏幕保护程序
+
+Screens
+屏幕
 
 Screenshot
 截图
@@ -11436,6 +11574,9 @@ Select a line to read it whole.
 
 Select a repository to see everything about it.
 选择软件源可查看详细信息。
+
+Select a saved file to open it.
+选择一个已保存的文件以打开它。
 
 Select a transaction to see what it did to each package.
 选择一笔事务，查看它对每个软件包所做的更改。
@@ -11611,6 +11752,9 @@ Set Up Agent Screens on “{}” again to stop a screen from here.
 Set Up Agent Screens on “{}” again to take control.
 要接管控制，请为“{}”再次选择“Set Up Agent Screens”。
 
+Set Up This Host Again…
+重新设置此主机…
+
 Set Up This Host’s Account…
 设置此主机的账户…
 
@@ -11764,6 +11908,9 @@ Shortest
 Show
 显示
 
+Show Agent Tree
+显示智能体树
+
 Show All
 显示全部
 
@@ -11871,6 +12018,9 @@ Show in Activity Monitor
 
 Show in Context
 显示上下文
+
+Show in Folder
+在文件夹中显示
 
 Show in Tracker
 在 Tracker 中显示
@@ -12331,6 +12481,9 @@ Stats
 Status
 状态
 
+Status Board
+状态看板
+
 Status:
 状态：
 
@@ -12411,6 +12564,9 @@ Stop Upload
 
 Stop charging at {}% (and start again below {}%)
 充到 {}% 时停止，低于 {}% 时恢复充电
+
+Stop saving: what was saved is kept, the file being saved isn’t.
+停止保存：已保存的内容会保留，正在保存的文件不会。
 
 Stop syncing with {}? Its items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 停止与 {} 同步吗？此账户的项目以及本机尚未发送的更改都将从本机移除。1Password 中的内容不受影响。
@@ -12862,6 +13018,9 @@ Text tool
 Text:
 文本：
 
+That file has been removed from the host.
+该文件已从主机移除。
+
 That file isn’t a key Passwords can import: {}
 该文件不是 Passwords 可以导入的密钥：{}
 
@@ -13143,6 +13302,12 @@ The host didn’t answer
 
 The host didn’t say what it has.
 主机未报告已安装内容。
+
+The host reads its history once after an update, to list it here: {}% read.
+主机在更新后会读取一次其历史记录，以便在此列出：已读取 {}%。
+
+The host’s answer wasn’t understood.
+无法理解主机的应答。
 
 The icons on the desktop (Tracker).
 桌面上的图标（Tracker）。
@@ -13710,6 +13875,12 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 此主机只能导出连续范围的操作。请选择相邻的操作，或更新主机上的 Olo 以导出筛选后的部分。
+
+This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
+此主机上的 Olo Agent Armada 版本较旧：只显示文件。要更新它，请选择 {}。
+
+This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
+此主机上的 Olo Agent Armada 版本较旧：要随消息发送文件，请用 {} 更新它。
 
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 此主机的 olo-armadad 版本较旧，不接收文件：请更新它（Hosts…，Update…）以粘贴文件。
@@ -14350,6 +14521,9 @@ USB 接收器
 UV index
 紫外线指数
 
+Unarchive
+取消归档
+
 Unarchive All
 全部取消归档
 
@@ -14971,6 +15145,9 @@ Wake the display when you come back
 Wallpaper
 墙纸
 
+Wants You
+需要您
+
 Wants attention
 需要处理
 
@@ -15234,6 +15411,9 @@ While sharing or recording the screen (errors wait too)
 
 While uploading
 上传时
+
+Who
+谁
 
 Why
 原因
@@ -15786,6 +15966,9 @@ other: 以及另外 {n} 个窗格
 
 and {} more
 以及另外 {} 项
+
+answered
+已答复
 
 app_server's main thread: nice {}{}, {}
 app_server 主线程：nice {}{}，{}
@@ -16390,11 +16573,17 @@ other: 重新安装 {n} 个软件包
 remove {n} packages
 other: 移除 {n} 个软件包
 
+removed
+已移除
+
 restoring
 正在恢复
 
 root, with sudo as {}
 root（通过 {} 的 sudo）
+
+running again
+再次运行中
 
 sav, sv2
 sav, sv2
@@ -16486,17 +16675,29 @@ the fans {}{}
 the host couldn’t be reached
 无法连接到主机
 
+the host ended it
+主机将其结束了
+
 the host ended the upload
 主机结束了上传
 
 the host said nothing for {} seconds
 主机 {} 秒内没有任何应答
 
+the host sent nothing for {} seconds
+主机 {} 秒内没有发送任何内容
+
+the host stopped sending it ({} of {})
+主机停止发送了（{} / {}）
+
 the host took nothing for {} seconds
 主机 {} 秒内未接收任何内容
 
 the host’s answer wasn’t understood ({})
 无法理解主机的回复（{}）
+
+the host’s copy isn’t what was sent (its size or its SHA-256 differs)
+主机上的副本与发送的内容不符（大小或 SHA-256 不同）
 
 the key in the keyring is damaged
 密钥环中的密钥已损坏
@@ -16675,6 +16876,9 @@ visibility down to {}
 website
 网站
 
+what came isn’t what was sent (its SHA-256 differs)
+收到的内容与发送的不符（SHA-256 不同）
+
 what holds it back
 限制因素
 
@@ -16765,6 +16969,9 @@ other: 已选择 {n} 份备份。
 {n} can’t sign in
 other: {n} 个无法登录
 
+{n} changes
+other: {n} 处更改
+
 {n} cloned
 other: 已克隆 {n} 个
 
@@ -16795,6 +17002,9 @@ other: {n} 个文件
 {n} files couldn’t be read.
 other: 有 {n} 个文件无法读取。
 
+{n} files removed from the host.
+other: 已从主机移除 {n} 个文件。
+
 {n} files removed from {}’s folder.
 other: 已从 {} 的文件夹中移除 {n} 个文件。
 
@@ -16822,11 +17032,20 @@ other: {n} 小时前
 {n} items
 other: {n} 项
 
+{n} items archived: they are under Archived.
+other: 已归档 {n} 个项目：它们位于“已归档”。
+
+{n} items back in Activity.
+other: {n} 个项目已回到“活动”。
+
 {n} items found
 other: 找到 {n} 项
 
 {n} items found so far
 other: 目前已找到 {n} 项
+
+{n} items in Activity you haven’t seen
+other: “活动”中有 {n} 个您尚未查看的项目
 
 {n} items taken out.
 other: 已取出 {n} 项。
@@ -16842,6 +17061,9 @@ other: {n} 分钟前
 
 {n} more waiting
 other: 另有 {n} 项正在等待
+
+{n} new items in Activity
+other: “活动”中有 {n} 个新项目
 
 {n} new notifications
 other: {n} 条新通知
@@ -17299,6 +17521,9 @@ other: {n} 个已在那里。
 {} is Fedora’s own: it can be turned off, not removed.
 {} 是 Fedora 自带的软件源，可以停用，但不能移除。
 
+{} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
+{} 是程序，Olo Agent Armada 不会打开程序：请在文件夹中显示，若信任它再自行打开。
+
 {} is a read-only fork: nothing is pasted into it.
 {} 是只读分支：不会向其中粘贴任何内容。
 
@@ -17494,6 +17719,9 @@ other: {n} 个已在那里。
 {} new to the backup · {} sent, compressed and encrypted ({}/s{})
 本次新增 {} · 已压缩并加密发送 {}（{}/秒{}）
 
+{} new · {}
+{} 个新 · {}
+
 {} now, {} suggested
 当前 {}，建议 {}
 
@@ -17638,6 +17866,12 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 {} said:
 {} 返回：
 
+{} selected
+已选择 {}
+
+{} selected, {}
+已选择 {}，{}
+
 {} sent to {}.
 {} 已发送给 {}。
 
@@ -17658,6 +17892,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {} since the computer started{}
 开机以来 {}{}
+
+{} since {}
+自 {1} 以来 {0}
 
 {} starting in about {} minutes
 约 {1} 分钟后开始{0}

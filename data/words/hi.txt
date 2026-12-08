@@ -492,6 +492,9 @@ A port is forwarded from a host other than this computer, through a session ther
 A process needs at least one core.
 प्रक्रिया के लिए कम से कम एक कोर चाहिए।
 
+A program is given your words alone: files go with a message to an agent.
+प्रोग्राम को सिर्फ़ आपके शब्द मिलते हैं: फ़ाइलें किसी एजेंट को भेजे गए संदेश के साथ जाती हैं।
+
 A red dot beside a window’s or a tab’s name says something there is unread.
 किसी विंडो या टैब के नाम के पास लाल बिंदु बताता है कि वहाँ कुछ अपठित है।
 
@@ -658,6 +661,9 @@ Activity Monitor
 
 Activity Monitor doesn't change {}.
 गतिविधि मॉनिटर {} नहीं बदलता।
+
+Activity couldn’t be read: {}
+गतिविधि पढ़ी नहीं जा सकी: {}
 
 Actual Size
 वास्तविक आकार
@@ -877,6 +883,9 @@ Agenda
 Agent
 एजेंट
 
+Agent Pins
+एजेंट पिन
+
 Agent Screen
 एजेंट स्क्रीन
 
@@ -909,6 +918,9 @@ Agent settings
 
 Agents
 एजेंट
+
+Agents & Jobs
+एजेंट और जॉब
 
 Agents and settings in your account there.
 वहाँ आपके खाते के एजेंट और सेटिंग।
@@ -1234,6 +1246,9 @@ An etched line
 An iPhone first: Bluetooth doesn’t yet present this computer as an iPhone expects, and the iPhone would offer it its notifications but not its contacts. Olo Doctor fixes it (Present as Hands-Free); then pair.
 iPhone जोड़ने से पहले इस कंप्यूटर की Bluetooth पहचान बदलनी होगी। अभी iPhone सूचनाएँ देगा लेकिन संपर्क नहीं। Olo Doctor में “हैंड्स-फ़्री के रूप में दिखाएँ” चुनें, फिर पेयर करें।
 
+An item archived leaves the list and the tab’s count, and is kept here till you bring it back.
+संग्रहित आइटम सूची और टैब की गिनती से हट जाता है, और जब तक आप उसे वापस न लाएँ, यहीं रहता है।
+
 And I/O under
 और I/O इससे कम
 
@@ -1413,11 +1428,17 @@ Archive All
 Archive {} Chats
 {} चैट संग्रहित करें
 
+Archived
+संग्रहित
+
 Archived Chats
 संग्रहित चैट
 
 Archived Conversations
 संग्रहित बातचीत
+
+Armada
+Armada
 
 Arranging
 व्यवस्थित करना
@@ -1653,6 +1674,9 @@ Attaching terminal stream…
 Attachments
 अटैचमेंट
 
+Attach…
+संलग्न करें…
+
 Authenticate
 प्रमाणित करें
 
@@ -1794,6 +1818,9 @@ Back to the List
 
 Back to the To-Dos
 कार्यों पर लौटें
+
+Back to the list and its count.
+सूची और उसकी गिनती में वापस।
 
 Back up this computer
 इस कंप्यूटर का बैकअप लें
@@ -2464,6 +2491,9 @@ Check the backups chosen are whole, quickly: everything they need there, the sto
 
 Checked
 जाँचा गया
+
+Checked {}
+{} पर जाँचा गया
 
 Checked {}.
 {} जाँचा गया।
@@ -3355,6 +3385,9 @@ Couldn’t open the sign-in page: {}.
 Couldn’t open this item: {}
 यह आइटम नहीं खोल सके: {}
 
+Couldn’t open {}: {}.
+{} खोली नहीं जा सकी: {}।
+
 Couldn’t paste the picture.
 तस्वीर पेस्ट नहीं कर सके।
 
@@ -3400,6 +3433,9 @@ Couldn’t save the settings: {}
 Couldn’t save your passwords: {}
 आपके पासवर्ड नहीं सहेज सके: {}
 
+Couldn’t save {}: {}.
+{} सहेजी नहीं जा सकी: {}।
+
 Couldn’t save “{}”: {}
 “{}” सहेज नहीं सके: {}
 
@@ -3408,6 +3444,9 @@ Couldn’t send it. {}
 
 Couldn’t send this account’s changes. {}
 इस खाते के बदलाव नहीं भेज सके। {}
+
+Couldn’t show it: {}.
+दिखाया नहीं जा सका: {}।
 
 Couldn’t sign out ({}).
 लॉगआउट नहीं कर सके ({})।
@@ -3723,6 +3762,9 @@ Deleted the vault “{}”.
 
 Deleted:
 हटाया गया:
+
+Deletes the selected files from the host, for everyone.
+चुनी गई फ़ाइलें होस्ट से सभी के लिए हटा देता है।
 
 Delete…
 मिटाएँ…
@@ -4839,8 +4881,14 @@ Files
 Files are being uploaded: wait for them, or stop them, before pasting more.
 फ़ाइलें अपलोड हो रही हैं: और चिपकाने से पहले उनके पूरा होने की प्रतीक्षा करें, या उन्हें रोकें।
 
+Files to send with your message: each is put in the agent’s own folder, and the message tells it where.
+आपके संदेश के साथ भेजने के लिए फ़ाइलें: हर फ़ाइल एजेंट के अपने फ़ोल्डर में रखी जाती है, और संदेश उसे बताता है कि कहाँ।
+
 Files with these extensions are this kind wherever Olo looks at them, and open in its app. An extension another kind had is this one's now.
 इन एक्सटेंशन वाली फ़ाइलें पूरे Olo में इस प्रकार की मानी जाएँगी और इसके ऐप में खुलेंगी। कोई एक्सटेंशन पहले दूसरे प्रकार का हो तो अब यहाँ जुड़ जाएगा।
+
+Files your agents send, pins they make, and what they need from you appear here.
+आपके एजेंट जो फ़ाइलें भेजते हैं, जो पिन बनाते हैं, और उन्हें आपसे जो चाहिए, वह यहाँ दिखता है।
 
 File…
 फ़ाइल…
@@ -5219,6 +5267,9 @@ From your next login, Passwords can be ssh’s agent here too.
 
 From {}
 {} से
+
+From {} and {}
+{} और {} से
 
 From {} to {}
 {} से {} तक
@@ -6179,6 +6230,9 @@ It holds the connections to your hosts. Open it to connect to them.
 
 It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
 यह आपके होस्ट के कनेक्शन संभालता है। यहाँ फ़ॉरवर्ड किए गए पोर्ट देखने और कोई पोर्ट फ़ॉरवर्ड करने के लिए इसे खोलें।
+
+It is deleted from the host for everyone who uses it; what you saved on this computer stays. To keep it and have it out of the way, Archive it instead.
+यह होस्ट से उसका इस्तेमाल करने वाले सभी लोगों के लिए हट जाता है; आपने इस कंप्यूटर पर जो सहेजा है, वह बना रहता है। इसे रखना और नज़र से हटाना हो, तो इसकी जगह इसे संग्रहित करें।
 
 It isn't a WireGuard configuration: {}.
 यह WireGuard कॉन्फ़िगरेशन नहीं है: {}।
@@ -8579,6 +8633,9 @@ olo-session के तहत नहीं चल रहा।
 Not running: Codex starts it with its first window.
 नहीं चल रहा। Codex इसे पहली विंडो के साथ शुरू करता है।
 
+Not saved on this computer
+इस कंप्यूटर पर सहेजा नहीं गया
+
 Not saved: {}
 सहेजा नहीं गया: {}
 
@@ -8636,8 +8693,17 @@ Notes:
 Nothing
 कुछ नहीं
 
+Nothing Archived
+कुछ भी संग्रहित नहीं
+
 Nothing Found
 कुछ नहीं मिला
+
+Nothing Here
+यहाँ कुछ नहीं
+
+Nothing Yet
+अभी कुछ नहीं
 
 Nothing backed up yet.
 अभी किसी चीज़ का बैकअप नहीं हुआ।
@@ -8698,6 +8764,9 @@ Nothing new
 
 Nothing new to learn
 सीखने के लिए कुछ नया नहीं
+
+Nothing of this kind has happened in this tree yet.
+इस ट्री में अभी तक इस तरह का कुछ नहीं हुआ है।
 
 Nothing of yours on {} was deleted.
 {} पर आपका कुछ भी नहीं मिटाया गया।
@@ -9431,6 +9500,9 @@ Opening…
 Opens in:
 इसमें खुलेगा:
 
+Opens with this computer’s app for its kind; a program is never opened.
+इस कंप्यूटर पर उसकी किस्म के ऐप से खुलता है; कोई प्रोग्राम कभी नहीं खोला जाता।
+
 Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.
 आपके ब्राउज़र में {} का लॉगिन पेज खोलता है। लॉगिन {} के Token Pool को जाता है।
 
@@ -9490,6 +9562,9 @@ Out of memory:
 
 Out of reach
 पहुँच से बाहर
+
+Out of the list and the tab’s count, for you alone: under Archived.
+सूची और टैब की गिनती से बाहर, सिर्फ़ आपके लिए: संग्रहित में।
 
 Output
 आउटपुट
@@ -9895,6 +9970,9 @@ Pinch to zoom
 Pink
 गुलाबी
 
+Pins
+पिन
+
 Pipe
 पाइप
 
@@ -10234,6 +10312,9 @@ Protocol Buffers
 Provider:
 प्रदाता:
 
+Providers
+प्रदाता
+
 Purple
 बैंगनी
 
@@ -10263,6 +10344,12 @@ Putting {} back
 
 Putting {} back…
 {} को वापस रख रहे हैं…
+
+Putting {} in the agent’s folder…
+{} को एजेंट के फ़ोल्डर में रखा जा रहा है…
+
+Putting {} of {} in the agent’s folder: {}…
+{1} में से {0} को एजेंट के फ़ोल्डर में रखा जा रहा है: {2}…
 
 Python
 Python
@@ -10383,6 +10470,9 @@ Read {} min ago
 
 Reading /etc/hosts…
 /etc/hosts पढ़ रहे हैं…
+
+Reading Activity…
+गतिविधि पढ़ी जा रही है…
 
 Reading battery…
 बैटरी की जानकारी पढ़ रहे हैं…
@@ -10645,6 +10735,15 @@ Remove All
 Remove All…
 सब हटाएँ…
 
+Remove File
+फ़ाइल हटाएँ
+
+Remove Files
+फ़ाइलें हटाएँ
+
+Remove File…
+फ़ाइल हटाएँ…
+
 Remove Graph
 ग्राफ़ हटाएँ
 
@@ -10714,6 +10813,10 @@ Remove the {}? It will no longer unlock anything.
 Remove this reminder?
 यह रिमाइंडर हटाएँ?
 
+Remove {n} files from the host?
+one: होस्ट से {n} फ़ाइल हटाएँ?
+other: होस्ट से {n} फ़ाइलें हटाएँ?
+
 Remove {}
 “{}” हटाएँ
 
@@ -10722,6 +10825,9 @@ Remove {} from the Collector
 
 Remove “{}” from Favorites
 पसंदीदा से “{}” हटाएँ
+
+Remove “{}” from the host?
+होस्ट से “{}” हटाएँ?
 
 Removed.
 हटाया गया।
@@ -11216,6 +11322,9 @@ Saturday
 Save
 सहेजें
 
+Save All
+सभी सहेजें
+
 Save As
 इस नाम से सहेजें
 
@@ -11258,6 +11367,26 @@ Save as:
 Save in:
 यहाँ सहेजें:
 
+Save it first: it is opened from this computer.
+पहले इसे सहेजें: यह इसी कंप्यूटर से खोला जाता है।
+
+Save the {n} files of this list not saved yet.
+one: इस सूची की वह {n} फ़ाइल सहेजें जो अभी सहेजी नहीं गई।
+other: इस सूची की वे {n} फ़ाइलें सहेजें जो अभी सहेजी नहीं गईं।
+
+Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
+डाउनलोड ▸ Olo Agent Armada में सहेजें, एजेंट ने जो भेजा उससे मिलाकर जाँचा गया।
+
+Save {n} Files
+one: {n} फ़ाइल सहेजें
+other: {n} फ़ाइलें सहेजें
+
+Saved as {}
+{} के रूप में सहेजा गया
+
+Saved in {}.
+{} में सहेजा गया।
+
 Saved the vault “{}”.
 “{}” तिजोरी सहेजी गई।
 
@@ -11293,6 +11422,15 @@ Saving Power slows the processors and turns turbo off, Balanced speeds them up f
 
 Saving it with your settings…
 आपकी सेटिंग के साथ सहेज रहे हैं…
+
+Saving stopped: what was saved before is kept.
+सहेजना रुका: पहले जो सहेजा गया था, वह रखा गया है।
+
+Saving {} of {}: {}…
+{1} में से {0} सहेजी जा रही है: {2}…
+
+Saving {}…
+{} सहेजी जा रही है…
 
 Saving…
 सहेजा जा रहा है…
@@ -11350,6 +11488,9 @@ Screen Recordings
 
 Screen Saver
 स्क्रीनसेवर
+
+Screens
+स्क्रीन
 
 Screenshot
 स्क्रीनशॉट
@@ -11473,6 +11614,9 @@ Select a line to read it whole.
 
 Select a repository to see everything about it.
 पूरा विवरण देखने के लिए सॉफ़्टवेयर स्रोत चुनें।
+
+Select a saved file to open it.
+खोलने के लिए कोई सहेजी गई फ़ाइल चुनें।
 
 Select a transaction to see what it did to each package.
 हर पैकेज पर हुए बदलाव देखने के लिए लेनदेन चुनें।
@@ -11649,6 +11793,9 @@ Set Up Agent Screens on “{}” again to stop a screen from here.
 Set Up Agent Screens on “{}” again to take control.
 नियंत्रण लेने के लिए “{}” पर फिर से “Set Up Agent Screens” चुनें।
 
+Set Up This Host Again…
+इस होस्ट को फिर से सेट अप करें…
+
 Set Up This Host’s Account…
 इस होस्ट का खाता सेट अप करें…
 
@@ -11802,6 +11949,9 @@ Shortest
 Show
 दिखाएँ
 
+Show Agent Tree
+एजेंट ट्री दिखाएँ
+
 Show All
 सभी दिखाएँ
 
@@ -11909,6 +12059,9 @@ Show in Activity Monitor
 
 Show in Context
 आसपास की पंक्तियाँ दिखाएँ
+
+Show in Folder
+फ़ोल्डर में दिखाएँ
 
 Show in Tracker
 Tracker में दिखाएँ
@@ -12371,6 +12524,9 @@ Stats
 Status
 स्थिति
 
+Status Board
+स्थिति बोर्ड
+
 Status:
 स्थिति:
 
@@ -12451,6 +12607,9 @@ Stop Upload
 
 Stop charging at {}% (and start again below {}%)
 {}% पर चार्जिंग रोकें ({}% से कम होने पर फिर शुरू करें)
+
+Stop saving: what was saved is kept, the file being saved isn’t.
+सहेजना रोकें: जो सहेजा जा चुका है वह रहेगा, जो फ़ाइल अभी सहेजी जा रही है वह नहीं।
 
 Stop syncing with {}? Its items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 {} से सिंक बंद करें? इस खाते के आइटम और यहाँ के वे बदलाव जो अभी भेजे नहीं गए हैं, इस कंप्यूटर से हट जाएँगे। 1Password में कुछ नहीं बदलेगा।
@@ -12902,6 +13061,9 @@ Text tool
 Text:
 टेक्स्ट:
 
+That file has been removed from the host.
+वह फ़ाइल होस्ट से हटा दी गई है।
+
 That file isn’t a key Passwords can import: {}
 वह फ़ाइल ऐसी कुंजी नहीं है जिसे Passwords आयात कर सके: {}
 
@@ -13183,6 +13345,12 @@ The host didn’t answer
 
 The host didn’t say what it has.
 होस्ट ने नहीं बताया कि उस पर क्या है।
+
+The host reads its history once after an update, to list it here: {}% read.
+होस्ट अपडेट के बाद एक बार अपना इतिहास पढ़ता है, ताकि उसे यहाँ दिखा सके: {}% पढ़ा गया।
+
+The host’s answer wasn’t understood.
+होस्ट का जवाब समझ नहीं आया।
 
 The icons on the desktop (Tracker).
 डेस्कटॉप के आइकन (Tracker)।
@@ -13750,6 +13918,12 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 यह होस्ट केवल क्रियाओं की एक लगातार श्रेणी निर्यात कर सकता है। पास-पास की क्रियाएँ चुनें, या फ़िल्टर किया गया हिस्सा निर्यात करने के लिए होस्ट पर Olo अपडेट करें।
+
+This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
+इस होस्ट का Olo Agent Armada पुराना है: सिर्फ़ फ़ाइलें दिखाई गई हैं। इसे अपडेट करने के लिए {} चुनें।
+
+This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
+इस होस्ट का Olo Agent Armada पुराना है: संदेश के साथ फ़ाइलें भेजने के लिए इसे {} से अपडेट करें।
 
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 इस होस्ट का olo-armadad पुराना है और फ़ाइलें नहीं लेता: फ़ाइलें चिपकाने के लिए इसे अपडेट करें (Hosts…, Update…)।
@@ -14390,6 +14564,9 @@ USB रिसीवर
 UV index
 UV सूचकांक
 
+Unarchive
+संग्रह से निकालें
+
 Unarchive All
 सभी संग्रह से निकालें
 
@@ -15011,6 +15188,9 @@ Wake the display when you come back
 Wallpaper
 वॉलपेपर
 
+Wants You
+आपकी ज़रूरत
+
 Wants attention
 ध्यान चाहिए
 
@@ -15274,6 +15454,9 @@ While sharing or recording the screen (errors wait too)
 
 While uploading
 अपलोड के दौरान
+
+Who
+किसने
 
 Why
 कारण
@@ -15830,6 +16013,9 @@ other: और {n} पैनल
 
 and {} more
 और {} अन्य
+
+answered
+जवाब दिया गया
 
 app_server's main thread: nice {}{}, {}
 app_server का मुख्य थ्रेड: nice {}{}, {}
@@ -16446,11 +16632,17 @@ remove {n} packages
 one: {n} पैकेज हटाएँ
 other: {n} पैकेज हटाएँ
 
+removed
+हटाया गया
+
 restoring
 बहाली जारी
 
 root, with sudo as {}
 root, {} के रूप में sudo से
+
+running again
+फिर से चल रहा है
 
 sav, sv2
 sav, sv2
@@ -16542,17 +16734,29 @@ the fans {}{}
 the host couldn’t be reached
 होस्ट तक नहीं पहुँचा जा सका
 
+the host ended it
+होस्ट ने इसे बंद कर दिया
+
 the host ended the upload
 होस्ट ने अपलोड समाप्त कर दिया
 
 the host said nothing for {} seconds
 होस्ट ने {} सेकंड तक कुछ नहीं कहा
 
+the host sent nothing for {} seconds
+होस्ट ने {} सेकंड तक कुछ नहीं भेजा
+
+the host stopped sending it ({} of {})
+होस्ट ने इसे भेजना बंद कर दिया ({1} में से {0})
+
 the host took nothing for {} seconds
 होस्ट ने {} सेकंड तक कुछ नहीं लिया
 
 the host’s answer wasn’t understood ({})
 होस्ट का उत्तर समझ नहीं आया ({})
+
+the host’s copy isn’t what was sent (its size or its SHA-256 differs)
+होस्ट की प्रति वह नहीं है जो भेजी गई थी (उसका आकार या SHA-256 अलग है)
 
 the key in the keyring is damaged
 कीरिंग में रखी कुंजी क्षतिग्रस्त है
@@ -16736,6 +16940,9 @@ visibility down to {}
 website
 वेबसाइट
 
+what came isn’t what was sent (its SHA-256 differs)
+जो आया वह भेजा गया नहीं है (उसका SHA-256 अलग है)
+
 what holds it back
 क्या रोक रहा है
 
@@ -16841,6 +17048,10 @@ other: {n} बैकअप चुने गए।
 one: {n} साइन इन नहीं कर सकता
 other: {n} साइन इन नहीं कर सकते
 
+{n} changes
+one: {n} बदलाव
+other: {n} बदलाव
+
 {n} cloned
 one: {n} क्लोन हुआ
 other: {n} क्लोन हुए
@@ -16881,6 +17092,10 @@ other: {n} फ़ाइलें
 one: {n} फ़ाइल पढ़ी नहीं जा सकी।
 other: {n} फ़ाइलें पढ़ी नहीं जा सकीं।
 
+{n} files removed from the host.
+one: होस्ट से {n} फ़ाइल हटाई गई।
+other: होस्ट से {n} फ़ाइलें हटाई गईं।
+
 {n} files removed from {}’s folder.
 one: {} के फ़ोल्डर से {n} फ़ाइल हटाई गई।
 other: {} के फ़ोल्डर से {n} फ़ाइलें हटाई गईं।
@@ -16917,6 +17132,14 @@ other: {n} घंटे पहले
 one: {n} आइटम
 other: {n} आइटम
 
+{n} items archived: they are under Archived.
+one: {n} आइटम संग्रहित: यह संग्रहित में है।
+other: {n} आइटम संग्रहित: ये संग्रहित में हैं।
+
+{n} items back in Activity.
+one: {n} आइटम गतिविधि में वापस।
+other: {n} आइटम गतिविधि में वापस।
+
 {n} items found
 one: {n} आइटम मिला
 other: {n} आइटम मिले
@@ -16924,6 +17147,10 @@ other: {n} आइटम मिले
 {n} items found so far
 one: अब तक {n} आइटम मिला
 other: अब तक {n} आइटम मिले
+
+{n} items in Activity you haven’t seen
+one: गतिविधि में {n} आइटम जो आपने नहीं देखा
+other: गतिविधि में {n} आइटम जो आपने नहीं देखे
 
 {n} items taken out.
 one: {n} आइटम निकाला गया।
@@ -16944,6 +17171,10 @@ other: {n} मिनट पहले
 {n} more waiting
 one: {n} और प्रतीक्षा में
 other: {n} और प्रतीक्षा में
+
+{n} new items in Activity
+one: गतिविधि में {n} नया आइटम
+other: गतिविधि में {n} नए आइटम
 
 {n} new notifications
 one: {n} नई सूचना
@@ -17435,6 +17666,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} is Fedora’s own: it can be turned off, not removed.
 {} Fedora का अपना स्रोत है। इसे बंद कर सकते हैं, हटा नहीं सकते।
 
+{} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
+{} एक प्रोग्राम है, और Olo Agent Armada प्रोग्राम नहीं खोलता: इसे फ़ोल्डर में दिखाएँ, और भरोसा हो तो ख़ुद खोलें।
+
 {} is a read-only fork: nothing is pasted into it.
 {} केवल-पढ़ने वाला फ़ोर्क है: इसमें कुछ नहीं चिपकाया जाता।
 
@@ -17630,6 +17864,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} new to the backup · {} sent, compressed and encrypted ({}/s{})
 बैकअप में नया डेटा {} · संपीड़ित और एन्क्रिप्ट करके {} भेजा ({}/सेकंड{})
 
+{} new · {}
+{} नए · {}
+
 {} now, {} suggested
 अभी {}, सुझाया गया {}
 
@@ -17774,6 +18011,12 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} said:
 {} ने कहा:
 
+{} selected
+चयनित: {}
+
+{} selected, {}
+चयनित: {}, {}
+
 {} sent to {}.
 {} {} को भेजा गया।
 
@@ -17794,6 +18037,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} since the computer started{}
 कंप्यूटर शुरू होने के बाद {}{}
+
+{} since {}
+{1} से {0}
 
 {} starting in about {} minutes
 लगभग {1} मिनट बाद {0} शुरू

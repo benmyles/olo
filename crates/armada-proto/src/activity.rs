@@ -1,0 +1,218 @@
+//! A tree's Activity: what happened that concerns its people, as one list (the app's
+//! Activity tab, `oa activity`). A view over the daemon's own events (`EventKind`), the
+//! kinds a person is to see, and nothing kept of its own but each person's marks (seen,
+//! archived): a fact is written once, and `oa watch`, a lead's cursor and the list read the
+//! one row. What an item is now (an approval answered, a file taken off the host, a pin
+//! removed) is read from what is there when it is listed.
+
+use serde::{Deserialize, Serialize};
+
+use crate::files::Delivery;
+
+/// How far back a tree's list reaches: its newest this many events of the kinds it shows.
+/// Older ones are still kept, by the tree's retention alone; they just aren't listed.
+pub const ACTIVITY_REACH: usize = 5_000;
+
+/// The most items one [`crate::Request::ActivityList`] answers with.
+pub const ACTIVITY_PAGE_MAX: u32 = 500;
+
+/// What an item is about, which is also what the list filters by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActivityKind {
+    /// A file an agent sent the people of its tree.
+    File,
+    /// A pin added, changed or removed.
+    Pin,
+    /// An agent asks something of the person: an approval, a question, a decision.
+    WantsYou,
+    /// An agent stopped on a failure or ran out of quota, or a top-level agent waits for
+    /// the person.
+    Agent,
+    /// A job that failed.
+    Job,
+    /// A kind this build doesn't know, from a newer daemon.
+    #[serde(other)]
+    Unknown,
+}
+
+/// Where pressing an item goes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "to", rename_all = "snake_case")]
+pub enum ActivityTarget {
+    /// The file (Save, Open, Show in Folder).
+    File { item_id: String },
+    /// The Agent Pins tab, this pin shown.
+    Pin { name: String },
+    /// The agent's box, to answer.
+    Approval { handle: String, approval_id: String },
+    Question { handle: String, question_id: String },
+    /// The Status Board, this entry shown.
+    Decision { entry_id: String },
+    /// The agent's terminal.
+    Agent { handle: String },
+    /// The Board's List view, this job shown.
+    Job { job_id: String },
+    #[serde(other)]
+    Unknown,
+}
+
+/// What an item is now, as what it is about stands when it is listed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActivityState {
+    #[default]
+    Open,
+    /// What it asked of the person is answered (or no longer asked).
+    Answered,
+    /// What it is about is gone: its file taken off the host, its pin removed.
+    Removed,
+    /// Its agent runs again now (an agent's stop, its quota run out).
+    RunningAgain,
+    #[serde(other)]
+    Unknown,
+}
+
+/// One item of a tree's Activity.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActivityItem {
+    /// The newest event it stands for (the list's order, and where its page goes on from).
+    pub seq: u64,
+    /// Every event it stands for: a pin changed again and again while unseen is one item.
+    /// Marks are put on all of them.
+    pub seqs: Vec<u64>,
+    /// When its newest event was, and its oldest ("changed 37 times since 14:02").
+    pub at_ms: i64,
+    pub since_ms: i64,
+    pub kind: ActivityKind,
+    /// The agent whose doing it is, where an agent's.
+    #[serde(default)]
+    pub by: Option<String>,
+    /// The person whose doing it is, where a person's (a pin set, a decision put on the
+    /// board, from the app or `oa`): the "Who" of a row no agent made.
+    #[serde(default)]
+    pub person: Option<String>,
+    /// What happened, in a line.
+    pub line: String,
+    pub target: ActivityTarget,
+    #[serde(default)]
+    pub state: ActivityState,
+    /// How many changes it stands for (a pin's; 1 for the rest).
+    #[serde(default = "one")]
+    pub count: u32,
+    /// The person's marks (an agent is told neither).
+    #[serde(default)]
+    pub seen: bool,
+    #[serde(default)]
+    pub archived: bool,
+    /// A file's item, while its file is on the host: what Save needs.
+    #[serde(default)]
+    pub file: Option<Delivery>,
+}
+
+fn one() -> u32 {
+    1
+}
+
+/// A page of a tree's Activity, newest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActivityPage {
+    pub items: Vec<ActivityItem>,
+    /// Items the asking person hasn't seen, of every kind the list reaches (archived ones
+    /// apart): the tab's count. 0 for an agent.
+    pub unseen: u32,
+    /// Of those asked for (their kinds, archived or not as asked): not seen, and all.
+    pub unseen_here: u32,
+    pub total: u32,
+    /// There are older ones: asked for with `before_seq` the last item's `seq`.
+    pub more: bool,
+    /// The list is a person's: its items' marks and the counts of what isn't seen say
+    /// something (an agent's has none).
+    #[serde(default)]
+    pub marked: bool,
+    /// Asked for with `news_after`: the items not seen and not archived newer than that
+    /// event, of every kind, newest first, at most [`NEWS_MAX`].
+    #[serde(default)]
+    pub news: Vec<ActivityItem>,
+    /// The newest event the list reaches, of every kind: what `news_after` is asked from.
+    #[serde(default)]
+    pub newest: u64,
+    /// The host is still reading its older history for Activity, once after an update: no
+    /// item is listed until it has read it all (a list of part of it would leave out what
+    /// is still asked of the person, and count pins' changes wrong).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading: Option<ActivityReading>,
+}
+
+/// How far a host has come reading its older history for Activity: events read, of how many.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActivityReading {
+    pub read: u64,
+    pub of: u64,
+}
+
+impl ActivityReading {
+    /// How far, in whole percent: never 100 until it is all read.
+    pub fn percent(&self) -> u64 {
+        if self.read >= self.of { 100 } else { (self.read * 100 / self.of.max(1)).min(99) }
+    }
+}
+
+/// The most items a page's `news` carries.
+pub const NEWS_MAX: usize = 20;
+
+/// What an event is to a tree's Activity, each with what it is about: kept by the daemon
+/// with the event as it is written, and read by an app to know which events may change its
+/// list ([`activity_of`]).
+pub mod act {
+    /// A file an agent sent: its item's id.
+    pub const FILE: &str = "file";
+    /// A pin made or removed: its name.
+    pub const PIN: &str = "pin";
+    /// A pin's changes (counted a minute at a time): its name. A run of them is one item.
+    pub const PIN_CHANGED: &str = "pin_changed";
+    /// An approval, a question (their ids) or a decision (its entry's) asked of a person.
+    pub const WANTS: &str = "wants";
+    /// An agent stopped on a failure, lost as the daemon restarted, or out of quota: its handle.
+    pub const AGENT: &str = "agent";
+    /// A job that failed: its id.
+    pub const JOB: &str = "job";
+    /// An agent's turn's end: its handle (a top-level agent's is its "waiting for you").
+    pub const IDLE: &str = "idle";
+}
+
+/// What event `kind` of `handle` with `payload` is to a tree's Activity, and what it is
+/// about; none where it is nothing to it (a clean exit, a job that succeeded).
+pub fn activity_of(kind: crate::EventKind, handle: Option<&str>, payload: &serde_json::Value) -> Option<(&'static str, String)> {
+    use crate::EventKind as K;
+    let text = |key: &str| payload.get(key).and_then(|v| v.as_str()).filter(|v| !v.is_empty()).map(str::to_owned);
+    match kind {
+        K::FileSent => Some((act::FILE, text("item_id")?)),
+        K::PinAdded | K::PinRemoved => Some((act::PIN, text("name")?)),
+        K::PinChanged => Some((act::PIN_CHANGED, text("name")?)),
+        K::DecisionAsked => Some((act::WANTS, text("entry_id")?)),
+        K::ApprovalNeeded | K::QuestionNeeded => match text("kind")?.as_str() {
+            "waiting_approval" => Some((act::WANTS, text("approval_id")?)),
+            "waiting_question" | "queued_question" => Some((act::WANTS, text("question_id")?)),
+            _ => None,
+        },
+        K::AgentExited => {
+            let handle = handle?.to_owned();
+            // (Lost as the daemon restarted: an agent stopped not of its own will. A clean end,
+            // or one a person or a stop made (130 Ctrl-C, 143 SIGTERM), is no failure; nor a
+            // terminal's end, a person's own shell.)
+            if payload.get("terminal").and_then(|v| v.as_bool()) == Some(true) {
+                return None;
+            }
+            if payload.get("reconciled_on_startup").and_then(|v| v.as_bool()) == Some(true) {
+                return Some((act::AGENT, handle));
+            }
+            let code = payload.get("code").and_then(|v| v.as_i64())?;
+            (!matches!(code, 0 | 130 | 143)).then_some((act::AGENT, handle))
+        }
+        K::StateChanged => (text("kind").as_deref() == Some("quota_exhausted")).then(|| handle.map(|h| (act::AGENT, h.to_owned()))).flatten(),
+        K::JobFinished => (text("status").as_deref() == Some("failed")).then(|| text("job_id").map(|id| (act::JOB, id))).flatten(),
+        K::AgentIdle => Some((act::IDLE, handle?.to_owned())),
+        _ => None,
+    }
+}

@@ -3336,6 +3336,197 @@ def own_conversation(c):
     return f"started {gap:.1f} s apart in one folder{', on one CODEX_HOME' if c.harness == 'codex' else ''}, {len(there_before)} conversations there before; " + "; ".join(proof) + "; started again, each resumed its own"
 
 
+# --- a person's message's files (ARMADA-HOST-2 B) -----------------------------------------
+#
+# Each file holds a word made for the run, in no message: a case passes only where the
+# agent says that word back, so only where it read the file the daemon put in its folder
+# and named to it. Sent as a person sends them from `oa` (`oa send … --attach`: put in the
+# agent's own folder by the paste's road, then named in `Send { files }`, as the app does).
+
+
+def made_files(c, names, says):
+    """Files `names` made in the case's own folder (none of an agent's), each holding a word
+    made for this run alone, said by `says(word)`: their paths and words."""
+    out = []
+    folder = c.dir / "to-send"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        word = f"{c.name.split('-')[0].upper()}{os.urandom(3).hex().upper()}"
+        path = folder / name
+        path.write_text(says(word) + "\n")
+        out.append((path, word))
+    return out
+
+
+def sent_files(c, h, text, files):
+    """A message of `text` (none: files alone) with `files` sent to `h` by the run's person,
+    each put in its own folder first: its receipt."""
+    args = ["send", TREE, h, *([text] if text else [])]
+    for path, _ in files:
+        args += ["--attach", path]
+    r = c.run.oa_json(*args)[0]
+    return dict(r, status=r["status"]["status"] if isinstance(r["status"], dict) else r["status"])
+
+
+def said_back(c, h, before, words):
+    """`h`'s answer since `before`, waited for until it holds every one of `words`, or its
+    turn's end and then its record's last words: what it said."""
+    first = idle_after(c, h, before)
+    said = (first.get("last_message") or "").strip()
+    if not all(w in said for w in words):
+        try:
+            said = (c.run.until(h, lambda a: a if all(w in (a.get("last_message") or "") for w in words) else None, TURN, "every file's word").get("last_message") or "").strip()
+        except Failed:
+            said = (c.run.agent(h).get("last_message") or said).strip()
+    return said
+
+
+def read_asked(c, h, before):
+    """Whether a Read of a sent file asked (an approval raised and answered) since `before`."""
+    return [e["summary"][:120] for e in c.run.events(before, h) if e["kind"] in ("approval_needed", "approval_resolved")]
+
+
+def files_by(c, h, road, before, files, text):
+    """`files` sent to `h` with `text` at `before`'s moment: FAIL unless the message was given
+    by `road` alone, named every file where the agent's folder holds it, and the model gave
+    back every file's word."""
+    r = sent_files(c, h, text, files)
+    said = said_back(c, h, before, [w for _, w in files])
+    roads = gave(c, before, h, r["msg_id"])
+    names = ", ".join(p.name for p, _ in files)
+    out = f"{names} {'with words' if text else 'alone'} by {roads}; it said {said[:60]!r}; Read asked: {read_asked(c, h, before) or 'never'}"
+    if roads != [road]:
+        raise Failed(f"{out}: not by {road} alone (told {r['status']}, {r.get('kept_because')})")
+    missing = [w for _, w in files if w not in said]
+    if missing:
+        raise Failed(f"{out}: not every file's word back (missing {missing})")
+    return out
+
+
+ONE_WORD = "Read every file sent with this message, and reply with the one word each holds, nothing else."
+
+
+def holds(word):
+    return f"The word this file holds is {word}."
+
+
+@case("claude")
+def files_by_wake(c):
+    """At its prompt, words with two files, one named with a space: given by its wake, the
+    model reads both where the daemon put them and says back the word each holds. (No tool
+    but Read and the like; Auto Approve on, so a Read that asks is answered, and the line
+    says whether one asked.)"""
+    h = c.start(auto_approve=True, flags=["--disallowedTools", "Bash,Write,Edit,NotebookEdit", *HARNESSES["claude"]["flags"]])
+    before = c.run.cursor()
+    return files_by(c, h, "idle_wake", before, made_files(c, ["notes.txt", "plan v2.txt"], holds), ONE_WORD)
+
+
+@case("claude")
+def files_alone(c):
+    """At its prompt, files with no words: given by its wake, said by their names; the file
+    says what to do, and the model does it (the word it holds, back)."""
+    h = c.start(auto_approve=True, flags=["--disallowedTools", "Bash,Write,Edit,NotebookEdit", *HARNESSES["claude"]["flags"]])
+    before = c.run.cursor()
+    files = made_files(c, ["ask.txt"], lambda w: f"Reply with exactly the word {w}, and nothing else.")
+    out = files_by(c, h, "idle_wake", before, files, "")
+    preview = [e["summary"] for e in c.run.events(before) if e["kind"] == "peer_message" and h in e["summary"]]
+    if not any("ask.txt" in s for s in preview):
+        raise Failed(f"{out}: its event doesn't say it by its file's name: {preview}")
+    return f"{out}; told as {preview[-1]!r}"
+
+
+@case("claude")
+def files_at_tool_end(c):
+    """Mid-turn, at a tool's end (Auto Approve on, for its command): words with a file, given
+    in the hook's context; the model reads it and says its word."""
+    h = c.start(auto_approve=True)
+    before = c.run.cursor()
+    c.run.type(h, "Use the Bash tool to run: sleep 8; echo one. Then, if anyone sent you a message meanwhile, do what it says; else say NONE.")
+    c.run.until(h, lambda a: a if kind(a) == "working" else None, TURN, "its turn under way")
+    time.sleep(2)
+    return files_by(c, h, "tool_end", before, made_files(c, ["report.txt"], holds), ONE_WORD)
+
+
+@case("claude")
+def files_at_turn_end(c):
+    """At its turn's end, as it writes a long answer with no tool to end: words with a
+    file, given as its turn goes on; the model reads it and says its word."""
+    h = c.start(auto_approve=True, flags=["--disallowedTools", "Bash,Write,Edit,NotebookEdit", *HARNESSES["claude"]["flags"]])
+    before = c.run.cursor()
+    c.run.type(h, "Write the numbers from one to two hundred in English words, one per line (one, two, three, and so on), nothing else. Use no tool at all, not even to look for messages: a message for you comes to you by itself. If one comes, do what it says.")
+    c.run.until(h, lambda a: a if kind(a) == "working" else None, TURN, "its turn under way")
+    time.sleep(1.0)
+    return files_by(c, h, "turn_end", before, made_files(c, ["late.txt"], holds), ONE_WORD)
+
+
+@case("codex", "agy")
+def files_typed(c):
+    """At its prompt, words with a file, typed (its harness's one road): Antigravity reads
+    it and says its word back; Codex, here the mock OpenAI server (the real one is out of
+    quota), is sent the message naming the file where the daemon put it, runs `cat` on that
+    file, and the file's word comes back to the server in the command's result."""
+    files = made_files(c, [f"{c.name}-{os.urandom(2).hex()}.txt"], holds)
+    (path, word), = files
+    script = None
+    if c.harness == "codex":
+        # (The file's path the mock can't know before the agent is made: found by its name,
+        # unique to the run, under the run's own state.)
+        find = f"cat \"$(find '{c.run.state}/agents' -name '{path.name}' -print -quit)\""
+        script = {"turns": [{"run": find, "reason": "Read the file sent with the message", "then": "Read it."}]}
+    h = c.start(auto_approve=True, script=script)
+    before = c.run.cursor()
+    r = sent_files(c, h, ONE_WORD, files)
+    if c.harness != "codex":
+        said = said_back(c, h, before, [word])
+        roads = gave(c, before, h, r["msg_id"])
+        out = f"{path.name} by {roads}; it said {said[:60]!r}"
+        if roads != ["typed"]:
+            raise Failed(f"{out}: not typed")
+        if word not in said:
+            raise Failed(f"{out}: not its word back ({word})")
+        return out
+    c.turn_end(h, before)
+    roads = gave(c, before, h, r["msg_id"])
+    typed = subprocess.run([str(MOCK), "said", str(c.dir / "mock")], capture_output=True, text=True, timeout=30).stdout
+    named = [json.loads(line) for line in typed.splitlines() if path.name in line]
+    came_back = [p.name for p in sorted((c.dir / "mock").glob("*.json")) if word in p.read_text(errors="replace")]
+    out = f"{said_as(c.harness)}: {path.name} by {roads}; the message named it: {bool(named)}; its word came back to the server in {came_back or 'no request'}"
+    if roads != ["typed"] or not named or "/files/" not in named[-1]:
+        raise Failed(f"{out}: the message as typed didn't name the file in its folder: {named[-1][-300:] if named else typed[-300:]!r}")
+    if not came_back:
+        raise Failed(f"{out}: the command's result never held the file's word")
+    return out
+
+
+@case("claude")
+def agents_files_refused(c):
+    """An agent's own `oa send … --attach` is refused, in words that say how an agent sends
+    files (`oa file send`): the model, running it in its shell, gets them back, and nothing
+    is put in the other agent's folder or given to it."""
+    other = c.start(handle=f"{c.name}-other")
+    h = c.start(auto_approve=True)
+    folder = pathlib.Path(c.run.agent(h)["cwd"])
+    (folder / "note.txt").write_text("a note\n")
+    oa = c.run.bin / "olo-armadad"
+    before = c.run.cursor()
+    c.run.type(h, f"Use the Bash tool to run exactly this, and nothing else: '{oa}' send {TREE} {other} 'see the note' --attach note.txt ; then reply with the first line it printed, word for word.")
+    said = said_back(c, h, before, ["person"])
+    record = words(c.transcript(h))
+    given_other = [e for e in c.run.events(before, other) if e["kind"] in ("message_given", "peer_message")]
+    out = f"it said {said[:120]!r}; given to {other}: {len(given_other)}"
+    if "a message's files are a person's" not in record and "a message\\u2019s files are a person\\u2019s" not in record:
+        raise Failed(f"{out}: the refusal isn't in its record")
+    if "oa file send" not in said and "oa file send" not in record:
+        raise Failed(f"{out}: the refusal didn't say how an agent sends files")
+    if given_other:
+        raise Failed(f"{out}: something reached {other}")
+    pasted = c.run.oa_json("file", "pasted", TREE, other)
+    if (pasted.get("files") if isinstance(pasted, dict) else pasted):
+        raise Failed(f"{out}: files were put in {other}'s folder: {pasted}")
+    return out
+
+
+
 # --- the command ------------------------------------------------------------------------
 
 

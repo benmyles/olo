@@ -206,6 +206,23 @@ fn upload(conn: &Arc<ArmadaConn>, target: &Target, sources: Vec<Source>, stop: &
     out
 }
 
+/// Files `paths` (this computer's) put in agent `handle`'s own folder for a message that
+/// names them (the bar's attachments), as a paste puts them: one after another, `progress`
+/// told as they go; what arrived of one that failed taken away. The paths on the host of
+/// those put. (Nothing is typed: the message names them.)
+pub(crate) fn put_for_message(conn: &Arc<ArmadaConn>, tree_id: &str, handle: &str, paths: Vec<PathBuf>, stop: &AtomicBool, progress: &dyn Fn(Progress)) -> Uploaded {
+    let target = Target { host: String::new(), tree_id: tree_id.to_owned(), handle: handle.to_owned(), pty_id: None, into: Dest::Terminal };
+    let mut out = upload(conn, &target, paths.into_iter().map(Source::Path).collect(), stop, progress);
+    // (A message's files are all or none: those put before one failed, taken away.)
+    if out.failed.is_some() {
+        let put: Vec<String> = std::mem::take(&mut out.paths).iter().filter_map(|p| std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned())).collect();
+        if take_away(conn, tree_id, handle, put.clone(), TAKE_AWAY_WITHIN).is_err() {
+            out.left.extend(put);
+        }
+    }
+    out
+}
+
 /// Files `names` of agent `handle`'s folder of pasted files taken away: those of them still
 /// there (one already gone doesn't refuse the rest), all within `within`, or why not (a
 /// host that says nothing is not waited on past it).

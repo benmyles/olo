@@ -329,6 +329,7 @@ impl ArmadaEngine {
             Request::PinList { tree_id } | Request::PinSet { tree_id, .. } | Request::PinData { tree_id, .. } | Request::PinRemove { tree_id, .. } | Request::PinAction { tree_id, .. } => own(tree_id),
             // (Its lead every item; another agent what it sent: `files::request`.)
             Request::DeliveryList { tree_id } | Request::DeliveryRemove { tree_id, .. } => own(tree_id),
+            Request::ActivityList { tree_id, .. } | Request::ActivityMark { tree_id, .. } => own(tree_id),
             Request::BoardGet { tree_id } | Request::BoardAdd { tree_id, .. } | Request::BoardRemove { tree_id, .. } | Request::BoardMove { tree_id, .. } => own(tree_id),
 
             Request::ScreenCreate { assign_agent, .. } => {

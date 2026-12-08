@@ -200,6 +200,13 @@ that was taken gets " 2" before its ending; nothing is ever replaced. **It goes 
 than the tree's `retention_days` (30), or when the person removes it** (`oa file pasted` is
 theirs): copy what you need longer than that into your work folder.
 
+**A file the person sends with a message** is put in the same folder, and named under the
+message's words in the daemon's own line, whichever road the message came by:
+`[Olo Agent Armada: files sent with this, in your own folder (read it there; copy it to change
+it): '/home/…/agents/ID/files/plan v2.pdf' (2.1 MB), …]`. Read them there, as above. Only a
+person's message carries files: yours to another agent can't (`files_are_a_persons`): put what
+it needs in a shared folder and say where, or send it to the people with `oa file send`.
+
 **To give the person a file** (a report, a build, a picture of what you made), send it: it is kept
 on the host for the people of your tree, and Olo Agent Armada shows them who sent it, when and
 your note; they save it to their own computer from there.
@@ -216,6 +223,27 @@ send its files, or one archive of it. Items are kept till removed, or till the t
 secret: what is sent is kept on the host as it is. If `oa file` is an unknown command, you were
 started before this host's Armada had it (a run keeps the `oa` it started with): ask the person to
 restart you (the agent's Stop, then Start, in the app).
+
+### Activity: what the people of your tree are told
+The app's Activity tab is one list of what concerns the person: files sent, pins added, changed or
+removed, an approval, a question or a decision (an entry under `decisions_for_owner`) asked of
+them, an agent that stopped on a failure, was lost as the daemon restarted, or ran out of quota, a
+failed job, and a top-level agent waiting for them. Each item says where it stands now (`answered`,
+`removed`, `running again`). What is still asked of them is listed however long ago it was asked.
+You read it too (an agent has no marks: nothing in your list is "new"):
+```bash
+oa activity <TREE_ID>                       # newest first: the lead sees the tree's, you yours and your agents'
+oa activity <TREE_ID> --kind wants --kind job --json   # file, pin, wants, agent, job
+oa activity <TREE_ID> --before <SEQ>        # older ones
+```
+What a person has seen or archived is theirs (`oa activity TREE mark SEQ… --seen|--archive`, a
+person's alone). A pin's changes are told at most once a minute, and a pin's changes in a row are
+one item that counts them, so set its data as often as it changes: the person isn't flooded.
+
+A person can send you files with a message (`oa send TREE HANDLE [TEXT] --attach PATH…`, or the
+app's Attach…): they are put in your own folder, and the message's last line names each by its
+path there. Read them there; copy one to change it. You can't attach files to a message: send
+your files to the people with `oa file send`.
 
 ### Agent Pins: a small panel of your own, pinned in the app
 When the person asks for something they will look at again (a standup, a burn-down, a checklist,

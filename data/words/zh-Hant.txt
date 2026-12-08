@@ -490,6 +490,9 @@ A port is forwarded from a host other than this computer, through a session ther
 A process needs at least one core.
 行程至少需要一個核心。
 
+A program is given your words alone: files go with a message to an agent.
+程式只會收到您的文字：檔案需隨傳給代理程式的訊息一起送出。
+
 A red dot beside a window’s or a tab’s name says something there is unread.
 視窗或分頁名稱旁的紅點表示那裡有未讀內容。
 
@@ -654,6 +657,9 @@ Activity Monitor
 
 Activity Monitor doesn't change {}.
 活動監視器不會更改{}。
+
+Activity couldn’t be read: {}
+無法讀取活動：{}
 
 Actual Size
 實際大小
@@ -871,6 +877,9 @@ Agenda
 Agent
 代理程式
 
+Agent Pins
+代理程式釘選
+
 Agent Screen
 代理螢幕
 
@@ -903,6 +912,9 @@ Agent settings
 
 Agents
 代理程式
+
+Agents & Jobs
+代理程式與工作
 
 Agents and settings in your account there.
 該主機帳號中的代理程式與設定。
@@ -1228,6 +1240,9 @@ An etched line
 An iPhone first: Bluetooth doesn’t yet present this computer as an iPhone expects, and the iPhone would offer it its notifications but not its contacts. Olo Doctor fixes it (Present as Hands-Free); then pair.
 要先為 iPhone 設定藍牙。此電腦目前的藍牙身分不符合 iPhone 的預期，iPhone 只會提供通知，不會提供聯絡人。請在 Olo Doctor 中選擇「以免持裝置身分連線」，再進行配對。
 
+An item archived leaves the list and the tab’s count, and is kept here till you bring it back.
+封存的項目會離開清單與分頁的計數，並保留在這裡，直到您將它還原。
+
 And I/O under
 且 I/O 低於
 
@@ -1405,11 +1420,17 @@ Archive All
 Archive {} Chats
 封存 {} 個聊天
 
+Archived
+已封存
+
 Archived Chats
 已封存的聊天
 
 Archived Conversations
 已封存的對話
+
+Armada
+Armada
 
 Arranging
 排列
@@ -1645,6 +1666,9 @@ Attaching terminal stream…
 Attachments
 附件
 
+Attach…
+附加…
+
 Authenticate
 驗證
 
@@ -1782,6 +1806,9 @@ Back to the List
 
 Back to the To-Dos
 返回待辦事項
+
+Back to the list and its count.
+放回清單並計入數量。
 
 Back up this computer
 備份這台電腦
@@ -2451,6 +2478,9 @@ Check the backups chosen are whole, quickly: everything they need there, the sto
 
 Checked
 已檢查
+
+Checked {}
+{} 已檢查
 
 Checked {}.
 上次檢查：{}。
@@ -3334,6 +3364,9 @@ Couldn’t open the sign-in page: {}.
 Couldn’t open this item: {}
 無法開啟此項：{}
 
+Couldn’t open {}: {}.
+無法開啟 {}：{}。
+
 Couldn’t paste the picture.
 無法貼上圖片。
 
@@ -3379,6 +3412,9 @@ Couldn’t save the settings: {}
 Couldn’t save your passwords: {}
 無法儲存密碼：{}
 
+Couldn’t save {}: {}.
+無法儲存 {}：{}。
+
 Couldn’t save “{}”: {}
 無法儲存「{}」：{}
 
@@ -3387,6 +3423,9 @@ Couldn’t send it. {}
 
 Couldn’t send this account’s changes. {}
 無法傳送此帳號的更改。{}
+
+Couldn’t show it: {}.
+無法顯示：{}。
 
 Couldn’t sign out ({}).
 無法登出（{}）。
@@ -3702,6 +3741,9 @@ Deleted the vault “{}”.
 
 Deleted:
 刪除時間：
+
+Deletes the selected files from the host, for everyone.
+從主機刪除所選檔案，對所有人生效。
 
 Delete…
 刪除…
@@ -4810,8 +4852,14 @@ Files
 Files are being uploaded: wait for them, or stop them, before pasting more.
 正在上傳檔案：請等待完成或停止上傳後再貼上更多。
 
+Files to send with your message: each is put in the agent’s own folder, and the message tells it where.
+隨訊息傳送的檔案：每個檔案都會放進代理程式自己的檔案夾，訊息會告訴它位置。
+
 Files with these extensions are this kind wherever Olo looks at them, and open in its app. An extension another kind had is this one's now.
 Olo 會根據這些副檔名辨識檔案類型，並用相應應用程式開啟。如果某個副檔名已分配給其他類型，現在將改為此類型。
+
+Files your agents send, pins they make, and what they need from you appear here.
+代理程式傳送的檔案、建立的釘選以及需要您處理的事項都會顯示在這裡。
 
 File…
 檔案…
@@ -5190,6 +5238,9 @@ From your next login, Passwords can be ssh’s agent here too.
 
 From {}
 從 {} 起
+
+From {} and {}
+來自 {} 和 {}
 
 From {} to {}
 從 {} 到 {}
@@ -6147,6 +6198,9 @@ It holds the connections to your hosts. Open it to connect to them.
 
 It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
 它維持與各主機的連線。開啟它即可查看轉送到這裡的連接埠，也可轉送連接埠。
+
+It is deleted from the host for everyone who uses it; what you saved on this computer stays. To keep it and have it out of the way, Archive it instead.
+它會從主機上刪除，對所有使用者生效；您在這台電腦上儲存的內容會保留。若想保留它又不礙眼，請改為封存。
 
 It isn't a WireGuard configuration: {}.
 這不是 WireGuard 設定：{}。
@@ -8545,6 +8599,9 @@ Not running under olo-session.
 Not running: Codex starts it with its first window.
 未執行。Codex 開啟第一個視窗時會啟動它。
 
+Not saved on this computer
+未儲存在這台電腦上
+
 Not saved: {}
 未儲存：{}
 
@@ -8602,8 +8659,17 @@ Notes:
 Nothing
 不處理
 
+Nothing Archived
+沒有已封存項目
+
 Nothing Found
 找不到
+
+Nothing Here
+這裡沒有內容
+
+Nothing Yet
+尚無內容
 
 Nothing backed up yet.
 尚未備份任何內容。
@@ -8664,6 +8730,9 @@ Nothing new
 
 Nothing new to learn
 沒有新的學習內容
+
+Nothing of this kind has happened in this tree yet.
+此樹中還沒有發生過此類事項。
 
 Nothing of yours on {} was deleted.
 {} 上您的任何內容都未被刪除。
@@ -9397,6 +9466,9 @@ Opening…
 Opens in:
 開啟方式：
 
+Opens with this computer’s app for its kind; a program is never opened.
+用這台電腦上對應類型的應用程式開啟；絕不開啟程式。
+
 Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.
 在瀏覽器中打開 {} 的登入頁面。登入會交給 {} 的 Token Pool。
 
@@ -9456,6 +9528,9 @@ Out of memory:
 
 Out of reach
 不在連線範圍內
+
+Out of the list and the tab’s count, for you alone: under Archived.
+移出清單與分頁計數，僅對您生效：位於「已封存」。
 
 Output
 輸出
@@ -9859,6 +9934,9 @@ Pinch to zoom
 Pink
 粉紅
 
+Pins
+釘選
+
 Pipe
 管道
 
@@ -10198,6 +10276,9 @@ Protocol Buffers
 Provider:
 提供方：
 
+Providers
+供應商
+
 Purple
 紫色
 
@@ -10227,6 +10308,12 @@ Putting {} back
 
 Putting {} back…
 正在將 {} 放回原處…
+
+Putting {} in the agent’s folder…
+正在將 {} 放入代理程式的檔案夾…
+
+Putting {} of {} in the agent’s folder: {}…
+正在將第 {} 個（共 {} 個）放入代理程式的檔案夾：{}…
 
 Python
 Python
@@ -10347,6 +10434,9 @@ Read {} min ago
 
 Reading /etc/hosts…
 正在讀取 /etc/hosts…
+
+Reading Activity…
+正在讀取活動…
 
 Reading battery…
 正在讀取電池資訊…
@@ -10609,6 +10699,15 @@ Remove All
 Remove All…
 全部移除…
 
+Remove File
+移除檔案
+
+Remove Files
+移除檔案
+
+Remove File…
+移除檔案…
+
 Remove Graph
 移除圖表
 
@@ -10678,6 +10777,9 @@ Remove the {}? It will no longer unlock anything.
 Remove this reminder?
 移除此提醒？
 
+Remove {n} files from the host?
+other: 要從主機移除 {n} 個檔案嗎？
+
 Remove {}
 移除「{}」
 
@@ -10686,6 +10788,9 @@ Remove {} from the Collector
 
 Remove “{}” from Favorites
 從喜好項目中移除「{}」
+
+Remove “{}” from the host?
+要從主機移除「{}」嗎？
 
 Removed.
 已移除。
@@ -11179,6 +11284,9 @@ Saturday
 Save
 儲存
 
+Save All
+全部儲存
+
 Save As
 另存新檔
 
@@ -11221,6 +11329,24 @@ Save as:
 Save in:
 儲存位置：
 
+Save it first: it is opened from this computer.
+請先儲存：它會從這台電腦開啟。
+
+Save the {n} files of this list not saved yet.
+other: 儲存此清單中尚未儲存的 {n} 個檔案。
+
+Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
+儲存到 下載內容 ▸ Olo Agent Armada，並與代理程式傳送的內容核對。
+
+Save {n} Files
+other: 儲存 {n} 個檔案
+
+Saved as {}
+已儲存為 {}
+
+Saved in {}.
+已儲存到 {}。
+
 Saved the vault “{}”.
 已儲存保險庫「{}」。
 
@@ -11256,6 +11382,15 @@ Saving Power slows the processors and turns turbo off, Balanced speeds them up f
 
 Saving it with your settings…
 正在與設定一起儲存…
+
+Saving stopped: what was saved before is kept.
+已停止儲存：之前儲存的內容會保留。
+
+Saving {} of {}: {}…
+正在儲存第 {} 個（共 {} 個）：{}…
+
+Saving {}…
+正在儲存 {}…
 
 Saving…
 正在儲存…
@@ -11313,6 +11448,9 @@ Screen Recordings
 
 Screen Saver
 螢幕保護程式
+
+Screens
+螢幕
 
 Screenshot
 螢幕截圖
@@ -11436,6 +11574,9 @@ Select a line to read it whole.
 
 Select a repository to see everything about it.
 選擇套件來源可查看詳細資訊。
+
+Select a saved file to open it.
+選擇一個已儲存的檔案以開啟它。
 
 Select a transaction to see what it did to each package.
 選擇一筆交易，查看它對每個套件所做的更改。
@@ -11611,6 +11752,9 @@ Set Up Agent Screens on “{}” again to stop a screen from here.
 Set Up Agent Screens on “{}” again to take control.
 要接管控制，請為「{}」再次選擇「Set Up Agent Screens」。
 
+Set Up This Host Again…
+重新設定此主機…
+
 Set Up This Host’s Account…
 設定此主機的帳號…
 
@@ -11764,6 +11908,9 @@ Shortest
 Show
 顯示
 
+Show Agent Tree
+顯示代理程式樹
+
 Show All
 顯示全部
 
@@ -11871,6 +12018,9 @@ Show in Activity Monitor
 
 Show in Context
 顯示上下文
+
+Show in Folder
+在檔案夾中顯示
 
 Show in Tracker
 在 Tracker 中顯示
@@ -12331,6 +12481,9 @@ Stats
 Status
 狀態
 
+Status Board
+狀態看板
+
 Status:
 狀態：
 
@@ -12411,6 +12564,9 @@ Stop Upload
 
 Stop charging at {}% (and start again below {}%)
 充到 {}% 時停止，低於 {}% 時恢復充電
+
+Stop saving: what was saved is kept, the file being saved isn’t.
+停止儲存：已儲存的內容會保留，正在儲存的檔案不會。
 
 Stop syncing with {}? Its items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 停止與 {} 同步嗎？此帳號的項目以及本機尚未傳送的更改都將從本機移除。1Password 中的內容不受影響。
@@ -12862,6 +13018,9 @@ Text tool
 Text:
 文字：
 
+That file has been removed from the host.
+該檔案已從主機移除。
+
 That file isn’t a key Passwords can import: {}
 該檔案不是 Passwords 可以匯入的金鑰：{}
 
@@ -13143,6 +13302,12 @@ The host didn’t answer
 
 The host didn’t say what it has.
 該主機未回報其已安裝項目。
+
+The host reads its history once after an update, to list it here: {}% read.
+主機在更新後會讀取一次其歷史記錄，以便在此列出：已讀取 {}%。
+
+The host’s answer wasn’t understood.
+無法理解主機的回應。
 
 The icons on the desktop (Tracker).
 桌面上的圖示（Tracker）。
@@ -13710,6 +13875,12 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 此主機只能匯出連續範圍的操作。請選擇相鄰的操作，或更新主機上的 Olo 以匯出篩選後的部分。
+
+This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
+此主機上的 Olo Agent Armada 版本較舊：只顯示檔案。若要更新，請選擇 {}。
+
+This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
+此主機上的 Olo Agent Armada 版本較舊：若要隨訊息傳送檔案，請用 {} 更新。
 
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 此主機的 olo-armadad 版本較舊，不接收檔案：請更新它（Hosts…，Update…）以貼上檔案。
@@ -14350,6 +14521,9 @@ USB 接收器
 UV index
 紫外線指數
 
+Unarchive
+取消封存
+
 Unarchive All
 全部取消封存
 
@@ -14971,6 +15145,9 @@ Wake the display when you come back
 Wallpaper
 桌布
 
+Wants You
+需要您
+
 Wants attention
 需要處理
 
@@ -15234,6 +15411,9 @@ While sharing or recording the screen (errors wait too)
 
 While uploading
 上傳時
+
+Who
+誰
 
 Why
 原因
@@ -15786,6 +15966,9 @@ other: 以及另外 {n} 個窗格
 
 and {} more
 以及另外 {} 項
+
+answered
+已回覆
 
 app_server's main thread: nice {}{}, {}
 app_server 主執行緒：nice {}{}，{}
@@ -16390,11 +16573,17 @@ other: 重新安裝 {n} 個套件
 remove {n} packages
 other: 移除 {n} 個套件
 
+removed
+已移除
+
 restoring
 正在還原
 
 root, with sudo as {}
 root（透過 {} 的 sudo）
+
+running again
+再次執行中
 
 sav, sv2
 sav, sv2
@@ -16486,17 +16675,29 @@ the fans {}{}
 the host couldn’t be reached
 無法連線到主機
 
+the host ended it
+主機將其結束了
+
 the host ended the upload
 主機結束了上傳
 
 the host said nothing for {} seconds
 主機 {} 秒內沒有任何回應
 
+the host sent nothing for {} seconds
+主機 {} 秒內沒有傳送任何內容
+
+the host stopped sending it ({} of {})
+主機停止傳送了（{} / {}）
+
 the host took nothing for {} seconds
 主機 {} 秒內未接收任何內容
 
 the host’s answer wasn’t understood ({})
 無法理解主機的回覆（{}）
+
+the host’s copy isn’t what was sent (its size or its SHA-256 differs)
+主機上的副本與傳送的內容不符（大小或 SHA-256 不同）
 
 the key in the keyring is damaged
 鑰匙圈中的金鑰已損壞
@@ -16675,6 +16876,9 @@ visibility down to {}
 website
 網站
 
+what came isn’t what was sent (its SHA-256 differs)
+收到的內容與傳送的不符（SHA-256 不同）
+
 what holds it back
 限制因素
 
@@ -16765,6 +16969,9 @@ other: 已選擇 {n} 份備份。
 {n} can’t sign in
 other: {n} 個無法登入
 
+{n} changes
+other: {n} 處變更
+
 {n} cloned
 other: 已複製 {n} 個
 
@@ -16795,6 +17002,9 @@ other: {n} 個檔案
 {n} files couldn’t be read.
 other: 有 {n} 個檔案無法讀取。
 
+{n} files removed from the host.
+other: 已從主機移除 {n} 個檔案。
+
 {n} files removed from {}’s folder.
 other: 已從 {} 的資料夾中移除 {n} 個檔案。
 
@@ -16822,11 +17032,20 @@ other: {n} 小時前
 {n} items
 other: {n} 項
 
+{n} items archived: they are under Archived.
+other: 已封存 {n} 個項目：它們位於「已封存」。
+
+{n} items back in Activity.
+other: {n} 個項目已回到「活動」。
+
 {n} items found
 other: 找到 {n} 項
 
 {n} items found so far
 other: 目前已找到 {n} 項
+
+{n} items in Activity you haven’t seen
+other: 「活動」中有 {n} 個您尚未查看的項目
 
 {n} items taken out.
 other: 已取出 {n} 項。
@@ -16842,6 +17061,9 @@ other: {n} 分鐘前
 
 {n} more waiting
 other: 另有 {n} 項正在等待
+
+{n} new items in Activity
+other: 「活動」中有 {n} 個新項目
 
 {n} new notifications
 other: {n} 則新通知
@@ -17299,6 +17521,9 @@ other: {n} 個已在那裡。
 {} is Fedora’s own: it can be turned off, not removed.
 {} 是 Fedora 內建的套件來源，可以停用，但不能移除。
 
+{} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
+{} 是程式，Olo Agent Armada 不會開啟程式：請在檔案夾中顯示，若信任它再自行開啟。
+
 {} is a read-only fork: nothing is pasted into it.
 {} 是唯讀分支：不會向其中貼上任何內容。
 
@@ -17494,6 +17719,9 @@ other: {n} 個已在那裡。
 {} new to the backup · {} sent, compressed and encrypted ({}/s{})
 本次新增 {} · 已壓縮並加密傳送 {}（{}/秒{}）
 
+{} new · {}
+{} 個新 · {}
+
 {} now, {} suggested
 目前 {}，建議 {}
 
@@ -17638,6 +17866,12 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {} said:
 {} 回報：
 
+{} selected
+已選擇 {}
+
+{} selected, {}
+已選擇 {}，{}
+
 {} sent to {}.
 {} 已傳送給 {}。
 
@@ -17658,6 +17892,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {} since the computer started{}
 開機以來 {}{}
+
+{} since {}
+自 {1} 以來 {0}
 
 {} starting in about {} minutes
 約 {1} 分鐘後開始{0}

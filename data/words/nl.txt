@@ -492,6 +492,9 @@ Een poort wordt doorgestuurd vanaf een andere host dan deze computer, via een se
 A process needs at least one core.
 Een proces heeft minstens één kern nodig.
 
+A program is given your words alone: files go with a message to an agent.
+Een programma krijgt alleen uw woorden: bestanden gaan mee met een bericht aan een agent.
+
 A red dot beside a window’s or a tab’s name says something there is unread.
 Een rode stip naast de naam van een venster of tabblad zegt dat daar iets ongelezen is.
 
@@ -658,6 +661,9 @@ Activiteitenweergave
 
 Activity Monitor doesn't change {}.
 Activiteitenweergave wijzigt {} niet.
+
+Activity couldn’t be read: {}
+Activiteit kon niet worden gelezen: {}
 
 Actual Size
 Ware grootte
@@ -877,6 +883,9 @@ Agenda
 Agent
 Agent
 
+Agent Pins
+Agentpins
+
 Agent Screen
 Agentscherm
 
@@ -909,6 +918,9 @@ Agentinstellingen
 
 Agents
 Agents
+
+Agents & Jobs
+Agents en taken
 
 Agents and settings in your account there.
 Agents en instellingen in uw account daar.
@@ -1234,6 +1246,9 @@ Verzonken lijn
 An iPhone first: Bluetooth doesn’t yet present this computer as an iPhone expects, and the iPhone would offer it its notifications but not its contacts. Olo Doctor fixes it (Present as Hands-Free); then pair.
 Kies voor een iPhone eerst ‘Als handsfreeapparaat aanbieden’ in Olo Doctor en koppel hem daarna. Zoals de computer zich nu via Bluetooth bekendmaakt, geeft de iPhone alleen meldingen door en geen contacten.
 
+An item archived leaves the list and the tab’s count, and is kept here till you bring it back.
+Een gearchiveerd item verdwijnt uit de lijst en de telling van het tabblad, en blijft hier tot u het terugzet.
+
 And I/O under
 En I/O onder
 
@@ -1413,11 +1428,17 @@ Alles archiveren
 Archive {} Chats
 {} chats archiveren
 
+Archived
+Gearchiveerd
+
 Archived Chats
 Gearchiveerde chats
 
 Archived Conversations
 Gearchiveerde gesprekken
+
+Armada
+Armada
 
 Arranging
 Schikken
@@ -1653,6 +1674,9 @@ Terminalstream koppelen…
 Attachments
 Bijlagen
 
+Attach…
+Bijvoegen…
+
 Authenticate
 Authenticeren
 
@@ -1794,6 +1818,9 @@ Terug naar de lijst
 
 Back to the To-Dos
 Terug naar de taken
+
+Back to the list and its count.
+Terug in de lijst en de telling.
 
 Back up this computer
 Een back-up van deze computer maken
@@ -2464,6 +2491,9 @@ Controleer snel of de gekozen back-ups intact zijn. Olo kijkt of alle gegevens a
 
 Checked
 Gecontroleerd
+
+Checked {}
+Gecontroleerd om {}
 
 Checked {}.
 {} gecontroleerd.
@@ -3355,6 +3385,9 @@ Aanmeldpagina openen mislukt: {}.
 Couldn’t open this item: {}
 Onderdeel openen mislukt: {}
 
+Couldn’t open {}: {}.
+{} kon niet worden geopend: {}.
+
 Couldn’t paste the picture.
 Kan de afbeelding niet plakken.
 
@@ -3400,6 +3433,9 @@ Instellingen opslaan mislukt: {}
 Couldn’t save your passwords: {}
 Uw wachtwoorden opslaan mislukt: {}
 
+Couldn’t save {}: {}.
+{} kon niet worden opgeslagen: {}.
+
 Couldn’t save “{}”: {}
 ‘{}’ opslaan mislukt: {}
 
@@ -3408,6 +3444,9 @@ Verzenden is mislukt. {}
 
 Couldn’t send this account’s changes. {}
 Wijzigingen van dit account verzenden is mislukt. {}
+
+Couldn’t show it: {}.
+Kon het niet tonen: {}.
 
 Couldn’t sign out ({}).
 Afmelden is mislukt ({}).
@@ -3723,6 +3762,9 @@ Kluis ‘{}’ verwijderd.
 
 Deleted:
 Verwijderd:
+
+Deletes the selected files from the host, for everyone.
+Verwijdert de geselecteerde bestanden van de host, voor iedereen.
 
 Delete…
 Verwijderen…
@@ -4839,8 +4881,14 @@ Bestanden
 Files are being uploaded: wait for them, or stop them, before pasting more.
 Er worden bestanden geüpload: wacht tot ze klaar zijn, of stop ze, voordat je meer plakt.
 
+Files to send with your message: each is put in the agent’s own folder, and the message tells it where.
+Bestanden om met uw bericht mee te sturen: elk komt in de eigen map van de agent, en het bericht zegt waar.
+
 Files with these extensions are this kind wherever Olo looks at them, and open in its app. An extension another kind had is this one's now.
 Olo herkent bestanden met deze extensies als dit type en opent ze in de bijbehorende app. Extensies die al bij een ander type hoorden, horen voortaan bij dit type.
+
+Files your agents send, pins they make, and what they need from you appear here.
+Bestanden die uw agents sturen, pins die ze maken en wat ze van u nodig hebben, verschijnen hier.
 
 File…
 Bestand…
@@ -5219,6 +5267,9 @@ Vanaf de volgende aanmelding kan Passwords hier ook als SSH-agent dienen.
 
 From {}
 Van {}
+
+From {} and {}
+Van {} en {}
 
 From {} to {}
 Van {} tot {}
@@ -6179,6 +6230,9 @@ Het houdt de verbindingen met uw hosts. Open het om ermee te verbinden.
 
 It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
 Het houdt de verbindingen met uw hosts. Open het om de hierheen doorgestuurde poorten te zien en er een door te sturen.
+
+It is deleted from the host for everyone who uses it; what you saved on this computer stays. To keep it and have it out of the way, Archive it instead.
+Het wordt van de host verwijderd voor iedereen die hem gebruikt; wat u op deze computer hebt opgeslagen, blijft. Om het te houden en uit de weg te hebben, archiveert u het in plaats daarvan.
 
 It isn't a WireGuard configuration: {}.
 Dit is geen WireGuard-configuratie: {}.
@@ -8579,6 +8633,9 @@ Draait buiten olo-session.
 Not running: Codex starts it with its first window.
 Niet actief. Codex start de dienst bij het openen van het eerste venster.
 
+Not saved on this computer
+Niet opgeslagen op deze computer
+
 Not saved: {}
 Niet opgeslagen: {}
 
@@ -8636,8 +8693,17 @@ Notities:
 Nothing
 Niets
 
+Nothing Archived
+Niets gearchiveerd
+
 Nothing Found
 Niets gevonden
+
+Nothing Here
+Hier is niets
+
+Nothing Yet
+Nog niets
 
 Nothing backed up yet.
 Nog geen back-up gemaakt.
@@ -8698,6 +8764,9 @@ Niets nieuws
 
 Nothing new to learn
 Niets nieuws om te leren
+
+Nothing of this kind has happened in this tree yet.
+In deze boom is nog niets van deze soort gebeurd.
 
 Nothing of yours on {} was deleted.
 Niets van u op {} is verwijderd.
@@ -9431,6 +9500,9 @@ Openen…
 Opens in:
 Opent in:
 
+Opens with this computer’s app for its kind; a program is never opened.
+Opent met de app van deze computer voor dat soort bestand; een programma wordt nooit geopend.
+
 Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.
 Opent de aanmeldpagina van {} in uw browser. De aanmelding gaat naar de Token Pool van {}.
 
@@ -9490,6 +9562,9 @@ Bij geheugentekort:
 
 Out of reach
 Buiten bereik
+
+Out of the list and the tab’s count, for you alone: under Archived.
+Uit de lijst en de telling van het tabblad, alleen voor u: onder Gearchiveerd.
 
 Output
 Uitvoer
@@ -9895,6 +9970,9 @@ Knijpen om te zoomen
 Pink
 Roze
 
+Pins
+Pins
+
 Pipe
 Pipe
 
@@ -10234,6 +10312,9 @@ Protocol Buffers
 Provider:
 Aanbieder:
 
+Providers
+Aanbieders
+
 Purple
 Paars
 
@@ -10263,6 +10344,12 @@ Putting {} back
 
 Putting {} back…
 {} terugzetten…
+
+Putting {} in the agent’s folder…
+{} wordt in de map van de agent gezet…
+
+Putting {} of {} in the agent’s folder: {}…
+{} van {} wordt in de map van de agent gezet: {}…
 
 Python
 Python
@@ -10383,6 +10470,9 @@ Read {} min ago
 
 Reading /etc/hosts…
 /etc/hosts lezen…
+
+Reading Activity…
+Activiteit wordt gelezen…
 
 Reading battery…
 Accu uitlezen…
@@ -10645,6 +10735,15 @@ Alles verwijderen
 Remove All…
 Alles verwijderen…
 
+Remove File
+Bestand verwijderen
+
+Remove Files
+Bestanden verwijderen
+
+Remove File…
+Bestand verwijderen…
+
 Remove Graph
 Grafiek verwijderen
 
@@ -10714,6 +10813,10 @@ Remove the {}? It will no longer unlock anything.
 Remove this reminder?
 Deze herinnering verwijderen?
 
+Remove {n} files from the host?
+one: {n} bestand van de host verwijderen?
+other: {n} bestanden van de host verwijderen?
+
 Remove {}
 ‘{}’ verwijderen
 
@@ -10722,6 +10825,9 @@ Remove {} from the Collector
 
 Remove “{}” from Favorites
 ‘{}’ uit favorieten verwijderen
+
+Remove “{}” from the host?
+‘{}’ van de host verwijderen?
 
 Removed.
 Verwijderd.
@@ -11216,6 +11322,9 @@ Zaterdag
 Save
 Opslaan
 
+Save All
+Alles opslaan
+
 Save As
 Opslaan als
 
@@ -11258,6 +11367,26 @@ Opslaan als:
 Save in:
 Opslaan in:
 
+Save it first: it is opened from this computer.
+Sla het eerst op: het wordt vanaf deze computer geopend.
+
+Save the {n} files of this list not saved yet.
+one: Het {n} bestand van deze lijst opslaan dat nog niet is opgeslagen.
+other: De {n} bestanden van deze lijst opslaan die nog niet zijn opgeslagen.
+
+Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
+Opslaan in Downloads ▸ Olo Agent Armada, gecontroleerd tegen wat de agent stuurde.
+
+Save {n} Files
+one: {n} bestand opslaan
+other: {n} bestanden opslaan
+
+Saved as {}
+Opgeslagen als {}
+
+Saved in {}.
+Opgeslagen in {}.
+
 Saved the vault “{}”.
 Kluis ‘{}’ opgeslagen.
 
@@ -11293,6 +11422,15 @@ Energie besparen vertraagt de CPU en zet turbo uit. Gebalanceerd versnelt bij we
 
 Saving it with your settings…
 Samen met uw instellingen opslaan…
+
+Saving stopped: what was saved before is kept.
+Opslaan gestopt: wat eerder is opgeslagen, blijft.
+
+Saving {} of {}: {}…
+{} van {} wordt opgeslagen: {}…
+
+Saving {}…
+{} wordt opgeslagen…
 
 Saving…
 Opslaan…
@@ -11350,6 +11488,9 @@ Schermopnamen
 
 Screen Saver
 Schermbeveiliging
+
+Screens
+Schermen
 
 Screenshot
 Schermafdruk
@@ -11473,6 +11614,9 @@ Selecteer een regel om die volledig te lezen.
 
 Select a repository to see everything about it.
 Selecteer een pakketbron om de details te bekijken.
+
+Select a saved file to open it.
+Selecteer een opgeslagen bestand om het te openen.
 
 Select a transaction to see what it did to each package.
 Selecteer een transactie om te zien wat er met elk pakket is gebeurd.
@@ -11649,6 +11793,9 @@ Kies opnieuw ‘Set Up Agent Screens’ voor ‘{}’ om een scherm van hieruit 
 Set Up Agent Screens on “{}” again to take control.
 Kies opnieuw ‘Set Up Agent Screens’ voor ‘{}’ om de besturing over te nemen.
 
+Set Up This Host Again…
+Deze host opnieuw instellen…
+
 Set Up This Host’s Account…
 Account van deze host instellen…
 
@@ -11802,6 +11949,9 @@ Kortst
 Show
 Tonen
 
+Show Agent Tree
+Agentboom tonen
+
 Show All
 Alles tonen
 
@@ -11909,6 +12059,9 @@ Tonen in Activiteitenweergave
 
 Show in Context
 In context tonen
+
+Show in Folder
+In map tonen
 
 Show in Tracker
 In Tracker tonen
@@ -12371,6 +12524,9 @@ Statistieken
 Status
 Status
 
+Status Board
+Statusbord
+
 Status:
 Status:
 
@@ -12451,6 +12607,9 @@ Uploaden stoppen
 
 Stop charging at {}% (and start again below {}%)
 Opladen stoppen bij {}% (hervatten onder {}%)
+
+Stop saving: what was saved is kept, the file being saved isn’t.
+Opslaan stoppen: wat opgeslagen is blijft, het bestand dat wordt opgeslagen niet.
 
 Stop syncing with {}? Its items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 Synchronisatie met {} stoppen? De onderdelen van dit account en nog niet verzonden lokale wijzigingen worden van deze computer verwijderd. In 1Password blijven de gegevens bewaard.
@@ -12902,6 +13061,9 @@ Tekstgereedschap
 Text:
 Tekst:
 
+That file has been removed from the host.
+Dat bestand is van de host verwijderd.
+
 That file isn’t a key Passwords can import: {}
 Dat bestand is geen sleutel die Passwords kan importeren: {}
 
@@ -13183,6 +13345,12 @@ De host antwoordde niet
 
 The host didn’t say what it has.
 De host heeft niet doorgegeven wat er aanwezig is.
+
+The host reads its history once after an update, to list it here: {}% read.
+De host leest zijn geschiedenis één keer na een update, om die hier te tonen: {}% gelezen.
+
+The host’s answer wasn’t understood.
+Het antwoord van de host werd niet begrepen.
 
 The icons on the desktop (Tracker).
 De pictogrammen op het bureaublad (Tracker).
@@ -13750,6 +13918,12 @@ Deze host is niet via SSH bereikbaar: de accountstatus kan vanaf hier niet worde
 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 Deze host kan alleen een aaneengesloten reeks acties exporteren. Selecteer aangrenzende acties, of werk Olo op de host bij om een gefilterde selectie te exporteren.
+
+This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
+De Olo Agent Armada van deze host is ouder: alleen bestanden worden getoond. Kies {} om hem bij te werken.
+
+This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
+De Olo Agent Armada van deze host is ouder: werk hem bij met {} om bestanden met een bericht te sturen.
 
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 De olo-armadad van deze host is ouder en neemt geen bestanden aan: werk hem bij (Hosts…, Update…) om bestanden te plakken.
@@ -14390,6 +14564,9 @@ USB-ontvanger
 UV index
 UV-index
 
+Unarchive
+Dearchiveren
+
 Unarchive All
 Alles uit het archief halen
 
@@ -15011,6 +15188,9 @@ Scherm wekken wanneer u terugkomt
 Wallpaper
 Achtergrondafbeelding
 
+Wants You
+Wacht op u
+
 Wants attention
 Vraagt om aandacht
 
@@ -15274,6 +15454,9 @@ Bij schermdelen of -opname (ook fouten uitstellen)
 
 While uploading
 Tijdens uploaden
+
+Who
+Wie
 
 Why
 Reden
@@ -15830,6 +16013,9 @@ other: en nog {n} panelen
 
 and {} more
 en nog {}
+
+answered
+beantwoord
 
 app_server's main thread: nice {}{}, {}
 hoofdthread van app_server: nice {}{}, {}
@@ -16446,11 +16632,17 @@ remove {n} packages
 one: {n} pakket verwijderen
 other: {n} pakketten verwijderen
 
+removed
+verwijderd
+
 restoring
 herstellen
 
 root, with sudo as {}
 root, met sudo als {}
+
+running again
+draait weer
 
 sav, sv2
 sav, sv2
@@ -16542,17 +16734,29 @@ de ventilatoren {}{}
 the host couldn’t be reached
 de host was niet bereikbaar
 
+the host ended it
+de host heeft het beëindigd
+
 the host ended the upload
 de host heeft de upload beëindigd
 
 the host said nothing for {} seconds
 de host zei {} seconden lang niets
 
+the host sent nothing for {} seconds
+de host stuurde {} seconden lang niets
+
+the host stopped sending it ({} of {})
+de host stopte met het sturen ({} van {})
+
 the host took nothing for {} seconds
 de host nam {} seconden lang niets aan
 
 the host’s answer wasn’t understood ({})
 het antwoord van de host werd niet begrepen ({})
+
+the host’s copy isn’t what was sent (its size or its SHA-256 differs)
+de kopie van de host is niet wat werd gestuurd (de grootte of de SHA-256 verschilt)
 
 the key in the keyring is damaged
 de sleutel in de sleutelbos is beschadigd
@@ -16736,6 +16940,9 @@ zicht beperkt tot {}
 website
 website
 
+what came isn’t what was sent (its SHA-256 differs)
+wat aankwam is niet wat werd gestuurd (de SHA-256 verschilt)
+
 what holds it back
 wat dit vertraagt
 
@@ -16841,6 +17048,10 @@ other: {n} back-ups geselecteerd.
 one: {n} kan zich niet aanmelden
 other: {n} kunnen zich niet aanmelden
 
+{n} changes
+one: {n} wijziging
+other: {n} wijzigingen
+
 {n} cloned
 one: {n} gekloond
 other: {n} gekloond
@@ -16881,6 +17092,10 @@ other: {n} bestanden
 one: {n} bestand kon niet worden gelezen.
 other: {n} bestanden konden niet worden gelezen.
 
+{n} files removed from the host.
+one: {n} bestand van de host verwijderd.
+other: {n} bestanden van de host verwijderd.
+
 {n} files removed from {}’s folder.
 one: {n} bestand uit de map van {} verwijderd.
 other: {n} bestanden uit de map van {} verwijderd.
@@ -16917,6 +17132,14 @@ other: {n} uur geleden
 one: {n} onderdeel
 other: {n} onderdelen
 
+{n} items archived: they are under Archived.
+one: {n} item gearchiveerd: het staat onder Gearchiveerd.
+other: {n} items gearchiveerd: ze staan onder Gearchiveerd.
+
+{n} items back in Activity.
+one: {n} item terug in Activiteit.
+other: {n} items terug in Activiteit.
+
 {n} items found
 one: {n} onderdeel gevonden
 other: {n} onderdelen gevonden
@@ -16924,6 +17147,10 @@ other: {n} onderdelen gevonden
 {n} items found so far
 one: tot nu toe {n} onderdeel gevonden
 other: tot nu toe {n} onderdelen gevonden
+
+{n} items in Activity you haven’t seen
+one: {n} item in Activiteit dat u nog niet hebt gezien
+other: {n} items in Activiteit die u nog niet hebt gezien
 
 {n} items taken out.
 one: {n} onderdeel verwijderd.
@@ -16944,6 +17171,10 @@ other: {n} minuten geleden
 {n} more waiting
 one: nog {n} in afwachting
 other: nog {n} in afwachting
+
+{n} new items in Activity
+one: {n} nieuw item in Activiteit
+other: {n} nieuwe items in Activiteit
 
 {n} new notifications
 one: {n} nieuwe melding
@@ -17435,6 +17666,9 @@ standaard {} dpi
 {} is Fedora’s own: it can be turned off, not removed.
 {} hoort bij Fedora. U kunt de bron uitschakelen, maar niet verwijderen.
 
+{} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
+{} is een programma, en Olo Agent Armada opent geen programma’s: toon het in de map, en open het zelf als u het vertrouwt.
+
 {} is a read-only fork: nothing is pasted into it.
 {} is een alleen-lezen fork: er wordt niets in geplakt.
 
@@ -17630,6 +17864,9 @@ Meld u opnieuw aan bij {}
 {} new to the backup · {} sent, compressed and encrypted ({}/s{})
 {} nieuw in de back-up · {} verzonden, gecomprimeerd en versleuteld ({}/s{})
 
+{} new · {}
+{} nieuw · {}
+
 {} now, {} suggested
 nu {}, voorgesteld {}
 
@@ -17774,6 +18011,12 @@ Profiel {} · niet actief: {}
 {} said:
 {} zei:
 
+{} selected
+{} geselecteerd
+
+{} selected, {}
+{} geselecteerd, {}
+
 {} sent to {}.
 {} naar {} gestuurd.
 
@@ -17794,6 +18037,9 @@ Profiel {} · niet actief: {}
 
 {} since the computer started{}
 {} sinds het opstarten{}
+
+{} since {}
+{} sinds {}
 
 {} starting in about {} minutes
 {} begint over ongeveer {} minuten

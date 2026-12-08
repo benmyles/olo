@@ -490,6 +490,9 @@ A port is forwarded from a host other than this computer, through a session ther
 A process needs at least one core.
 프로세스에는 코어가 하나 이상 필요합니다.
 
+A program is given your words alone: files go with a message to an agent.
+프로그램에는 글만 전달됩니다. 파일은 에이전트에게 보내는 메시지와 함께 보냅니다.
+
 A red dot beside a window’s or a tab’s name says something there is unread.
 윈도우나 탭 이름 옆의 빨간 점은 거기에 읽지 않은 것이 있음을 알립니다.
 
@@ -654,6 +657,9 @@ Activity Monitor
 
 Activity Monitor doesn't change {}.
 활성 상태 보기에서는 {} 항목을 변경하지 않습니다.
+
+Activity couldn’t be read: {}
+활동을 읽을 수 없습니다: {}
 
 Actual Size
 실제 크기
@@ -871,6 +877,9 @@ Agenda
 Agent
 에이전트
 
+Agent Pins
+에이전트 핀
+
 Agent Screen
 에이전트 화면
 
@@ -903,6 +912,9 @@ Agent settings
 
 Agents
 에이전트
+
+Agents & Jobs
+에이전트와 작업
 
 Agents and settings in your account there.
 호스트 계정의 에이전트와 설정입니다.
@@ -1228,6 +1240,9 @@ An etched line
 An iPhone first: Bluetooth doesn’t yet present this computer as an iPhone expects, and the iPhone would offer it its notifications but not its contacts. Olo Doctor fixes it (Present as Hands-Free); then pair.
 먼저 iPhone을 연결하세요. Bluetooth가 아직 이 컴퓨터를 iPhone이 기대하는 방식으로 표시하지 않아 iPhone이 알림만 제공하고 연락처는 제공하지 않습니다. Olo Doctor에서 ‘핸즈프리로 표시’를 적용한 다음 페어링하세요.
 
+An item archived leaves the list and the tab’s count, and is kept here till you bring it back.
+보관한 항목은 목록과 탭의 개수에서 빠지고, 되돌릴 때까지 여기에 보관됩니다.
+
 And I/O under
 그리고 I/O가 다음 미만
 
@@ -1405,11 +1420,17 @@ Archive All
 Archive {} Chats
 채팅 {}개 보관
 
+Archived
+보관됨
+
 Archived Chats
 보관한 채팅
 
 Archived Conversations
 보관한 대화
+
+Armada
+Armada
 
 Arranging
 배치
@@ -1645,6 +1666,9 @@ Attaching terminal stream…
 Attachments
 첨부 항목
 
+Attach…
+첨부…
+
 Authenticate
 인증
 
@@ -1782,6 +1806,9 @@ Back to the List
 
 Back to the To-Dos
 할 일로 돌아가기
+
+Back to the list and its count.
+목록과 개수로 되돌립니다.
 
 Back up this computer
 이 컴퓨터 백업
@@ -2451,6 +2478,9 @@ Check the backups chosen are whole, quickly: everything they need there, the sto
 
 Checked
 확인됨
+
+Checked {}
+{}에 확인함
 
 Checked {}.
 {} 확인함.
@@ -3334,6 +3364,9 @@ Couldn’t open the sign-in page: {}.
 Couldn’t open this item: {}
 이 항목을 열 수 없습니다: {}
 
+Couldn’t open {}: {}.
+{}을(를) 열 수 없습니다: {}.
+
 Couldn’t paste the picture.
 그림을 붙여 넣을 수 없습니다.
 
@@ -3379,6 +3412,9 @@ Couldn’t save the settings: {}
 Couldn’t save your passwords: {}
 암호를 저장할 수 없습니다: {}
 
+Couldn’t save {}: {}.
+{}을(를) 저장할 수 없습니다: {}.
+
 Couldn’t save “{}”: {}
 ‘{}’ 저장 실패: {}
 
@@ -3387,6 +3423,9 @@ Couldn’t send it. {}
 
 Couldn’t send this account’s changes. {}
 이 계정의 변경 사항을 보낼 수 없습니다. {}
+
+Couldn’t show it: {}.
+표시할 수 없습니다: {}.
 
 Couldn’t sign out ({}).
 로그아웃할 수 없습니다({}).
@@ -3702,6 +3741,9 @@ Deleted the vault “{}”.
 
 Deleted:
 삭제한 날짜:
+
+Deletes the selected files from the host, for everyone.
+선택한 파일을 호스트에서 삭제합니다. 모든 사람에게 적용됩니다.
 
 Delete…
 삭제…
@@ -4810,8 +4852,14 @@ Files
 Files are being uploaded: wait for them, or stop them, before pasting more.
 파일을 업로드하는 중입니다. 더 붙여넣기 전에 끝날 때까지 기다리거나 중지하세요.
 
+Files to send with your message: each is put in the agent’s own folder, and the message tells it where.
+메시지와 함께 보낼 파일: 각 파일은 에이전트 전용 폴더에 놓이고, 메시지가 위치를 알려 줍니다.
+
 Files with these extensions are this kind wherever Olo looks at them, and open in its app. An extension another kind had is this one's now.
 Olo는 이 확장자를 가진 파일을 어디서든 이 종류로 인식하고 지정된 앱에서 엽니다. 다른 종류에 있던 확장자는 이쪽으로 옮겨집니다.
+
+Files your agents send, pins they make, and what they need from you appear here.
+에이전트가 보낸 파일, 만든 핀, 그리고 사용자에게 필요한 것이 여기에 표시됩니다.
 
 File…
 파일…
@@ -5190,6 +5238,9 @@ From your next login, Passwords can be ssh’s agent here too.
 
 From {}
 {}부터
+
+From {} and {}
+{} 및 {}에게서
 
 From {} to {}
 {}에서 {}까지
@@ -6147,6 +6198,9 @@ It holds the connections to your hosts. Open it to connect to them.
 
 It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
 호스트와의 연결을 유지하는 앱입니다. 열면 여기로 포워딩된 포트를 확인하고 포트를 포워딩할 수 있습니다.
+
+It is deleted from the host for everyone who uses it; what you saved on this computer stays. To keep it and have it out of the way, Archive it instead.
+호스트를 쓰는 모든 사람에게서 삭제됩니다. 이 컴퓨터에 저장한 것은 남습니다. 남겨 두고 눈앞에서 치우려면 대신 보관하세요.
 
 It isn't a WireGuard configuration: {}.
 WireGuard 설정이 아닙니다: {}.
@@ -8545,6 +8599,9 @@ olo-session에서 실행 중이 아닙니다.
 Not running: Codex starts it with its first window.
 실행 중이 아닙니다. Codex의 첫 창을 열면 시작됩니다.
 
+Not saved on this computer
+이 컴퓨터에 저장되지 않음
+
 Not saved: {}
 저장하지 못했습니다: {}
 
@@ -8602,8 +8659,17 @@ Notes:
 Nothing
 아무것도 하지 않기
 
+Nothing Archived
+보관한 항목 없음
+
 Nothing Found
 검색 결과 없음
+
+Nothing Here
+여기에는 아무것도 없음
+
+Nothing Yet
+아직 없음
 
 Nothing backed up yet.
 아직 백업한 항목이 없습니다.
@@ -8664,6 +8730,9 @@ Nothing new
 
 Nothing new to learn
 새로 학습할 내용 없음
+
+Nothing of this kind has happened in this tree yet.
+이 트리에서는 아직 이런 일이 없었습니다.
 
 Nothing of yours on {} was deleted.
 {}에 있는 내 항목은 아무것도 삭제되지 않았습니다.
@@ -9397,6 +9466,9 @@ Opening…
 Opens in:
 기본 앱:
 
+Opens with this computer’s app for its kind; a program is never opened.
+이 컴퓨터에서 해당 종류의 앱으로 엽니다. 프로그램은 절대 열지 않습니다.
+
 Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.
 브라우저에서 {0}의 로그인 페이지를 엽니다. 로그인은 {1}의 Token Pool로 전달됩니다.
 
@@ -9456,6 +9528,9 @@ Out of memory:
 
 Out of reach
 연결 범위 밖
+
+Out of the list and the tab’s count, for you alone: under Archived.
+목록과 탭 개수에서 뺍니다(나에게만). ‘보관됨’에 있습니다.
 
 Output
 출력
@@ -9859,6 +9934,9 @@ Pinch to zoom
 Pink
 분홍
 
+Pins
+핀
+
 Pipe
 파이프
 
@@ -10198,6 +10276,9 @@ Protocol Buffers
 Provider:
 제공자:
 
+Providers
+제공자
+
 Purple
 보라
 
@@ -10227,6 +10308,12 @@ Putting {} back
 
 Putting {} back…
 {} 원래 위치로 복원 중…
+
+Putting {} in the agent’s folder…
+{}을(를) 에이전트 폴더에 넣는 중…
+
+Putting {} of {} in the agent’s folder: {}…
+{1}개 중 {0}번째를 에이전트 폴더에 넣는 중: {2}…
 
 Python
 Python
@@ -10347,6 +10434,9 @@ Read {} min ago
 
 Reading /etc/hosts…
 /etc/hosts 읽는 중…
+
+Reading Activity…
+활동을 읽는 중…
 
 Reading battery…
 배터리 정보 읽는 중…
@@ -10609,6 +10699,15 @@ Remove All
 Remove All…
 모두 제거…
 
+Remove File
+파일 제거
+
+Remove Files
+파일 제거
+
+Remove File…
+파일 제거…
+
 Remove Graph
 그래프 제거
 
@@ -10678,6 +10777,9 @@ Remove the {}? It will no longer unlock anything.
 Remove this reminder?
 이 리마인더를 제거할까요?
 
+Remove {n} files from the host?
+other: 호스트에서 파일 {n}개를 제거할까요?
+
 Remove {}
 ‘{}’ 제거
 
@@ -10686,6 +10788,9 @@ Remove {} from the Collector
 
 Remove “{}” from Favorites
 즐겨찾기에서 ‘{}’ 제거
+
+Remove “{}” from the host?
+호스트에서 ‘{}’을(를) 제거할까요?
 
 Removed.
 제거했습니다.
@@ -11179,6 +11284,9 @@ Saturday
 Save
 저장
 
+Save All
+모두 저장
+
 Save As
 다른 이름으로 저장
 
@@ -11221,6 +11329,24 @@ Save as:
 Save in:
 저장 위치:
 
+Save it first: it is opened from this computer.
+먼저 저장하세요. 이 컴퓨터에서 엽니다.
+
+Save the {n} files of this list not saved yet.
+other: 이 목록에서 아직 저장하지 않은 파일 {n}개를 저장합니다.
+
+Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
+다운로드 ▸ Olo Agent Armada에 저장하고, 에이전트가 보낸 것과 대조해 확인합니다.
+
+Save {n} Files
+other: 파일 {n}개 저장
+
+Saved as {}
+{}(으)로 저장됨
+
+Saved in {}.
+{}에 저장했습니다.
+
 Saved the vault “{}”.
 ‘{}’ 금고를 저장했습니다.
 
@@ -11256,6 +11382,15 @@ Saving Power slows the processors and turns turbo off, Balanced speeds them up f
 
 Saving it with your settings…
 설정과 함께 저장 중…
+
+Saving stopped: what was saved before is kept.
+저장을 멈췄습니다. 이전에 저장한 것은 유지됩니다.
+
+Saving {} of {}: {}…
+{1}개 중 {0}번째 저장 중: {2}…
+
+Saving {}…
+{} 저장 중…
 
 Saving…
 저장 중…
@@ -11313,6 +11448,9 @@ Screen Recordings
 
 Screen Saver
 화면 보호기
+
+Screens
+화면
 
 Screenshot
 스크린샷
@@ -11436,6 +11574,9 @@ Select a line to read it whole.
 
 Select a repository to see everything about it.
 저장소를 선택해 자세한 내용을 보세요.
+
+Select a saved file to open it.
+열려면 저장된 파일을 선택하세요.
 
 Select a transaction to see what it did to each package.
 트랜잭션을 선택해 패키지별 변경 사항을 보세요.
@@ -11611,6 +11752,9 @@ Set Up Agent Screens on “{}” again to stop a screen from here.
 Set Up Agent Screens on “{}” again to take control.
 제어하려면 “{}”에서 “Set Up Agent Screens”를 다시 선택하세요.
 
+Set Up This Host Again…
+이 호스트 다시 설정…
+
 Set Up This Host’s Account…
 이 호스트 계정 설정…
 
@@ -11764,6 +11908,9 @@ Shortest
 Show
 표시
 
+Show Agent Tree
+에이전트 트리 보기
+
 Show All
 모두 표시
 
@@ -11871,6 +12018,9 @@ Show in Activity Monitor
 
 Show in Context
 앞뒤 문맥 보기
+
+Show in Folder
+폴더에서 보기
 
 Show in Tracker
 Tracker에서 보기
@@ -12331,6 +12481,9 @@ Stats
 Status
 상태
 
+Status Board
+상태 보드
+
 Status:
 상태:
 
@@ -12411,6 +12564,9 @@ Stop Upload
 
 Stop charging at {}% (and start again below {}%)
 {}%에서 충전 중지 ({}% 미만에서 재개)
+
+Stop saving: what was saved is kept, the file being saved isn’t.
+저장을 멈춥니다. 저장된 것은 유지되고, 저장 중인 파일은 유지되지 않습니다.
 
 Stop syncing with {}? Its items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 {} 계정과의 동기화를 중지할까요? 이 컴퓨터에서 항목과 아직 전송하지 않은 변경 사항이 지워집니다. 1Password의 내용은 그대로 유지됩니다.
@@ -12862,6 +13018,9 @@ Text tool
 Text:
 텍스트:
 
+That file has been removed from the host.
+그 파일은 호스트에서 제거되었습니다.
+
 That file isn’t a key Passwords can import: {}
 그 파일은 Passwords에서 가져올 수 있는 키가 아닙니다: {}
 
@@ -13143,6 +13302,12 @@ The host didn’t answer
 
 The host didn’t say what it has.
 호스트가 설치 상태를 응답하지 않았습니다.
+
+The host reads its history once after an update, to list it here: {}% read.
+호스트는 업데이트 후 한 번 기록을 읽어 여기에 표시합니다: {}% 읽음.
+
+The host’s answer wasn’t understood.
+호스트의 응답을 이해하지 못했습니다.
 
 The icons on the desktop (Tracker).
 데스크톱 아이콘을 표시합니다(Tracker).
@@ -13710,6 +13875,12 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 이 호스트는 연속된 범위의 작업만 내보낼 수 있습니다. 인접한 작업을 선택하거나, 필터링된 일부를 내보내려면 호스트의 Olo를 업데이트하세요.
+
+This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
+이 호스트의 Olo Agent Armada는 이전 버전이라 파일만 표시됩니다. 업데이트하려면 {}을(를) 선택하세요.
+
+This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
+이 호스트의 Olo Agent Armada는 이전 버전입니다. 메시지와 함께 파일을 보내려면 {}(으)로 업데이트하세요.
 
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 이 호스트의 olo-armadad는 이전 버전이라 파일을 받지 않습니다. 파일을 붙여넣으려면 업데이트하세요(Hosts…, Update…).
@@ -14350,6 +14521,9 @@ USB 수신기
 UV index
 자외선 지수
 
+Unarchive
+보관 해제
+
 Unarchive All
 모두 보관 해제
 
@@ -14971,6 +15145,9 @@ Wake the display when you come back
 Wallpaper
 배경화면
 
+Wants You
+나를 찾는 일
+
 Wants attention
 확인 필요
 
@@ -15234,6 +15411,9 @@ While sharing or recording the screen (errors wait too)
 
 While uploading
 업로드 중
+
+Who
+누가
 
 Why
 이유
@@ -15786,6 +15966,9 @@ other: 외 패널 {n}개
 
 and {} more
 외 {}개
+
+answered
+답변함
 
 app_server's main thread: nice {}{}, {}
 app_server 주 스레드: nice {}{}, {}
@@ -16390,11 +16573,17 @@ other: 패키지 {n}개 다시 설치
 remove {n} packages
 other: 패키지 {n}개 제거
 
+removed
+제거됨
+
 restoring
 복원 중
 
 root, with sudo as {}
 root({} 계정의 sudo로)
+
+running again
+다시 실행 중
 
 sav, sv2
 sav, sv2
@@ -16486,17 +16675,29 @@ the fans {}{}
 the host couldn’t be reached
 호스트에 연결할 수 없습니다
 
+the host ended it
+호스트가 끝냈습니다
+
 the host ended the upload
 호스트가 업로드를 끝냈습니다
 
 the host said nothing for {} seconds
 호스트가 {}초 동안 아무 응답도 하지 않았습니다
 
+the host sent nothing for {} seconds
+호스트가 {}초 동안 아무것도 보내지 않았습니다
+
+the host stopped sending it ({} of {})
+호스트가 보내기를 멈췄습니다({1} 중 {0})
+
 the host took nothing for {} seconds
 호스트가 {}초 동안 아무것도 받지 않았습니다
 
 the host’s answer wasn’t understood ({})
 호스트의 응답을 이해할 수 없습니다({})
+
+the host’s copy isn’t what was sent (its size or its SHA-256 differs)
+호스트의 사본이 보낸 것과 다릅니다(크기 또는 SHA-256이 다름)
 
 the key in the keyring is damaged
 키 모음에 있는 키가 손상됨
@@ -16675,6 +16876,9 @@ visibility down to {}
 website
 웹사이트
 
+what came isn’t what was sent (its SHA-256 differs)
+받은 것이 보낸 것과 다릅니다(SHA-256이 다름)
+
 what holds it back
 제약 요인
 
@@ -16765,6 +16969,9 @@ other: 백업 {n}개 선택됨.
 {n} can’t sign in
 other: 로그인할 수 없음 {n}개
 
+{n} changes
+other: 변경 {n}건
+
 {n} cloned
 other: {n}개 복제됨
 
@@ -16795,6 +17002,9 @@ other: 파일 {n}개
 {n} files couldn’t be read.
 other: 파일 {n}개를 읽을 수 없습니다.
 
+{n} files removed from the host.
+other: 호스트에서 파일 {n}개를 제거했습니다.
+
 {n} files removed from {}’s folder.
 other: {} 폴더에서 파일 {n}개를 제거했습니다.
 
@@ -16822,11 +17032,20 @@ other: {n}시간 전
 {n} items
 other: 항목 {n}개
 
+{n} items archived: they are under Archived.
+other: 항목 {n}개를 보관했습니다. ‘보관됨’에 있습니다.
+
+{n} items back in Activity.
+other: 항목 {n}개를 활동으로 되돌렸습니다.
+
 {n} items found
 other: 항목 {n}개 찾음
 
 {n} items found so far
 other: 지금까지 항목 {n}개 찾음
+
+{n} items in Activity you haven’t seen
+other: 활동에 아직 보지 않은 항목 {n}개
 
 {n} items taken out.
 other: 항목 {n}개를 꺼냈습니다.
@@ -16842,6 +17061,9 @@ other: {n}분 전
 
 {n} more waiting
 other: {n}개 더 대기 중
+
+{n} new items in Activity
+other: 활동에 새 항목 {n}개
 
 {n} new notifications
 other: 새 알림 {n}개
@@ -17299,6 +17521,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 {} is Fedora’s own: it can be turned off, not removed.
 {} 항목은 Fedora 기본 저장소입니다. 끌 수 있지만 제거할 수는 없습니다.
 
+{} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
+{}은(는) 프로그램이며, Olo Agent Armada는 프로그램을 열지 않습니다. 폴더에서 보고, 신뢰할 수 있으면 직접 여세요.
+
 {} is a read-only fork: nothing is pasted into it.
 {}은(는) 읽기 전용 포크입니다. 아무것도 붙여넣지 않습니다.
 
@@ -17494,6 +17719,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 {} new to the backup · {} sent, compressed and encrypted ({}/s{})
 새 백업 데이터 {} · 압축·암호화하여 {} 전송 (초당 {}{})
 
+{} new · {}
+새 항목 {} · {}
+
 {} now, {} suggested
 현재 {}, 권장 {}
 
@@ -17638,6 +17866,12 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} said:
 {} 응답:
 
+{} selected
+{} 선택됨
+
+{} selected, {}
+{} 선택됨, {}
+
 {} sent to {}.
 {}을(를) {}에게 보냈습니다.
 
@@ -17658,6 +17892,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} since the computer started{}
 컴퓨터 시작 후 {}{}
+
+{} since {}
+{1} 이후 {0}
 
 {} starting in about {} minutes
 약 {1}분 뒤 {0} 시작

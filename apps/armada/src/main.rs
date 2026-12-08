@@ -7,7 +7,9 @@
 //! any Linux Wayland x86_64 desktop or macOS ARM64 (with bundled Noto Sans/Mono
 //! fonts, SVG icons, `libghostty-vt`, and `op` CLI SSH key lookup).
 
+mod activity_tab;
 mod advanced;
+mod arrivals;
 mod assets;
 mod attachments;
 mod badges;
@@ -25,6 +27,7 @@ mod pins;
 mod provider_login_dialog;
 mod providers;
 mod remote_folder_dialog;
+mod saving;
 mod screens_host;
 mod screens_tab;
 mod terminal_view;
@@ -102,10 +105,11 @@ enum MainTab {
     Vault,
     TokenPool,
     Screens,
+    Activity,
 }
 
 impl MainTab {
-    const ALL: [MainTab; 6] = [MainTab::Agent, MainTab::Board, MainTab::Pins, MainTab::Vault, MainTab::TokenPool, MainTab::Screens];
+    const ALL: [MainTab; 7] = [MainTab::Agent, MainTab::Board, MainTab::Pins, MainTab::Vault, MainTab::TokenPool, MainTab::Screens, MainTab::Activity];
 
     fn index(self) -> usize {
         Self::ALL.iter().position(|tab| *tab == self).unwrap_or(0)
@@ -289,6 +293,12 @@ enum Msg {
     SelectBoardSection(usize),
     Board(crate::board::BoardMsg),
     Pins(crate::pins::PinsMsg),
+    Attach(crate::attachments::AttachMsg),
+    Activity(crate::activity_tab::ActivityMsg),
+    /// What arrived for the person and was gathered for a moment: said now ([`arrivals`]).
+    ArrivalsDue,
+    /// What the person did with a desktop note of ours.
+    Arrival(olo_kit_base::notify::NoteEvent),
     /// The selection of the Vault tab's table changed.
     VaultPicked,
     /// A row's own menu asked for in the Vault tab's table.
@@ -468,6 +478,9 @@ struct ArmadaApp {
     /// The tree's Agent Pins, and what the person has put in their controls.
     pins: Vec<olo_armada_proto::PinInfo>,
     pins_pane: crate::pins::PinsPane,
+    /// The Activity tab's ([`activity_tab`]), and the desktop notes of what arrives.
+    activity: crate::activity_tab::ActivityPane,
+    arrivals: crate::arrivals::Arrivals,
     selected_vault_item: Option<String>,
     /// The item and field the fill sheet shows chosen, by the item's id and the field's key:
     /// what is typed is what was shown. (By their places in the lists, a share that ended
@@ -657,6 +670,8 @@ impl ArmadaApp {
             vault_pane: Default::default(),
             pins: Vec::new(),
             pins_pane: Default::default(),
+            activity: crate::activity_tab::ActivityPane::new(),
+            arrivals: Default::default(),
             selected_vault_item: None,
             fill_choice: None,
             fill_chosen_title: String::new(),
@@ -694,6 +709,7 @@ impl ArmadaApp {
                 "vault" | "passwords" => MainTab::Vault,
                 "pool" | "token-pool" | "providers" => MainTab::TokenPool,
                 "screens" | "agent-screens" => MainTab::Screens,
+                "activity" => MainTab::Activity,
                 _ => MainTab::Agent,
             };
         }
@@ -1077,6 +1093,12 @@ impl ArmadaApp {
         }
         self.screens = snap.screens;
         self.screens_listed(cx);
+        // (Activity asked for: the tree's, or again where it is the same one.)
+        let same = self.activity.tree_id == self.active_tree && self.activity.host == self.host_key();
+        self.activity_tree(cx);
+        if let Some(tree) = self.active_tree.clone().filter(|_| same) {
+            self.activity_poke(&tree, cx);
+        }
         self.presence = snap.presence;
         self.pins = snap.pins;
 
@@ -1488,6 +1510,8 @@ impl ArmadaApp {
             // (Paste as the terminal's own menu has it: on for text, files or a picture.)
             None => (on_terminal && self.term_selected.get(), on_terminal && !is_ro_fork && (olo_kit::clipboard::has_text() || crate::transfers::offers_files()), on_terminal),
         };
+        // (Select All over Activity's list, which selects many.)
+        let select_all = select_all || (self.tab == MainTab::Activity && !self.activity.items.is_empty());
         let edit_menu = Menu::new("Edit")
             .item("Copy", "terminal.copy")
             .key("c")
@@ -1532,7 +1556,9 @@ impl ArmadaApp {
             .item("Providers", "tab.pool")
             .checked(self.tab == MainTab::TokenPool)
             .item("Agent Screens", "tab.screens")
-            .checked(self.tab == MainTab::Screens);
+            .checked(self.tab == MainTab::Screens)
+            .item("Activity", "tab.activity")
+            .checked(self.tab == MainTab::Activity);
 
         // The terminals: the text's size, light or dark, and which of Olo's terminal themes
         // (as Terminal's and Olo Rex Client's: the same themes, the same choices).
@@ -2337,6 +2363,13 @@ impl ArmadaApp {
 impl View for ArmadaApp {
     type Message = Msg;
 
+    fn window_activated(&mut self, active: bool, cx: &mut Cx<Self>) {
+        // (Activity in front in the window the person comes to: what it lists is seen.)
+        if active {
+            self.activity_looked(cx);
+        }
+    }
+
     fn save_state(&mut self, cx: &mut Cx<Self>) -> Option<String> {
         let saved = SavedWindowState {
             host_id: self.config.active_host_id.clone(),
@@ -2370,6 +2403,7 @@ impl View for ArmadaApp {
             "terminal.copy" if let Some(field) = self.edit_field(cx) => field.update(cx, |f, _| f.copy_to_clipboard()),
             "terminal.paste" if let Some(field) = self.edit_field(cx) => field.update(cx, |f, cx| f.paste_from_clipboard(cx)),
             "terminal.select_all" if let Some(field) = self.edit_field(cx) => field.update(cx, |f, cx| f.select_all_text(cx)),
+            "terminal.select_all" if self.tab == MainTab::Activity => self.activity_select_all(cx),
             "terminal.copy" => self.terminal.update(cx, |t, cx| t.copy(cx)),
             "terminal.paste" => self.terminal.update(cx, |t, cx| t.paste(cx)),
             "terminal.select_all" => self.terminal.update(cx, |t, cx| t.select_all(cx)),
@@ -2386,6 +2420,7 @@ impl View for ArmadaApp {
             "tab.vault" => self.message(Msg::SelectTab(MainTab::Vault.index()), cx),
             "tab.pool" => self.message(Msg::SelectTab(MainTab::TokenPool.index()), cx),
             "tab.screens" => self.message(Msg::SelectTab(MainTab::Screens.index()), cx),
+            "tab.activity" => self.message(Msg::SelectTab(MainTab::Activity.index()), cx),
             "term.bigger" => self.message(Msg::TerminalLook(TerminalLook::Bigger), cx),
             "term.smaller" => self.message(Msg::TerminalLook(TerminalLook::Smaller), cx),
             "term.default-size" => self.message(Msg::TerminalLook(TerminalLook::DefaultSize), cx),
@@ -2481,10 +2516,10 @@ impl View for ArmadaApp {
 
         let show_status_bar = win_h >= 270.0;
         let tight_v = win_h < TIGHT_WINDOW_H;
-        // (Six tabs' names need about 430 points; in less (a third of the smallest screen's
-        // width) the widest were cut short, "Provi…", "Scre…". There the tabs fold into a
-        // pop-up over the page, which names where the window is and has the others.)
-        let folded = rest_w < 435.0;
+        // (Seven tabs' short names need about 500 points; in less the widest were cut
+        // short, "Provi…", "Scre…". There the tabs fold into a pop-up over the page, which
+        // names where the window is and has the others.)
+        let folded = rest_w < 500.0;
         self.tabs_folded = folded;
         // (Over the page: the menu bar, the status line, the room round the tabs, and the
         // tabs' strip with their panel's insets; folded, the pop-up's row in their place.)
@@ -2503,19 +2538,20 @@ impl View for ArmadaApp {
                 MainTab::Vault => self.build_vault_tab(cx, rest_w, tab_h),
                 MainTab::TokenPool => self.build_providers_tab(cx, rest_w, tab_h),
                 MainTab::Screens => self.build_screens_tab(cx, rest_w, tab_h),
+                MainTab::Activity => self.build_activity_tab(cx, rest_w, tab_h),
             }
         };
 
-        let tab_labels: Vec<SharedString> = if rest_w >= 680.0 {
-            ["Agent", "Status Board", "Agent Pins", "Vault", "Providers", "Agent Screens"].map(SharedString::from).to_vec()
+        let tab_labels: Vec<SharedString> = if rest_w >= 760.0 {
+            ["Agent", "Status Board", "Agent Pins", "Vault", "Providers", "Agent Screens", "Activity"].map(SharedString::from).to_vec()
         } else {
-            ["Agent", "Board", "Pins", "Vault", "Providers", "Screens"].map(SharedString::from).to_vec()
+            ["Agent", "Board", "Pins", "Vault", "Providers", "Screens", "Activity"].map(SharedString::from).to_vec()
         };
 
         let right_workspace = div().flex_1().min_w_0().h_full().px(px(m::SPACING)).py(px(if tight_v { 4.0 } else { m::SPACING }));
         let right_workspace = if folded {
             // (What needs the person is said in the pop-up too: "Providers (3)".)
-            let names: Vec<SharedString> = ["Agent", "Status Board", "Agent Pins", "Vault", "Providers", "Agent Screens"]
+            let names: Vec<SharedString> = ["Agent", "Status Board", "Agent Pins", "Vault", "Providers", "Agent Screens", "Activity"]
                 .iter()
                 .zip(&tab_badges)
                 .map(|(name, badge)| match badge {
@@ -2636,7 +2672,11 @@ impl ArmadaApp {
                 }
             }
             Msg::SelectTab(i) => {
-                self.tab = MainTab::from_index(i);
+                let was = std::mem::replace(&mut self.tab, MainTab::from_index(i));
+                if was == MainTab::Activity && self.tab != MainTab::Activity {
+                    self.activity_left();
+                }
+                self.activity_looked(cx);
                 self.close_fill_sheet();
                 self.sheet = InlineSheet::None;
                 self.pending_confirm = None;
@@ -3338,6 +3378,13 @@ impl ArmadaApp {
                     // (One that started or ended changes how many are live on the host and
                     // in its tree, which the status line and the tree picker say: the
                     // daemon is asked again.)
+                    // (An agent no longer asking, or a top-level one no longer waiting for
+                    // the person: its item, as it stands.)
+                    if let Some(was) = self.agents.iter().find(|a| a.agent_id == view.agent_id)
+                        && self.activity_agent_changed(was, &view)
+                    {
+                        self.activity_poke(&view.tree_id, cx);
+                    }
                     let shown = self.agents.iter().find(|a| a.agent_id == view.agent_id).map(|a| a.state.is_live());
                     let was_live = shown.or_else(|| self.other_live.get(&view.agent_id).copied());
                     if was_live != Some(view.state.is_live()) {
@@ -3408,6 +3455,10 @@ impl ArmadaApp {
                     cx.invalidate();
                 }
                 ServerPush::BoardUpdated { tree_id, entries } => {
+                    // (A decision moved off the board is answered.)
+                    if self.activity_board_changed(&entries) {
+                        self.activity_poke(&tree_id, cx);
+                    }
                     if self.active_tree.as_deref() == Some(tree_id.as_str()) {
                         self.board = entries;
                         cx.invalidate();
@@ -3449,7 +3500,12 @@ impl ArmadaApp {
                     self.say(format!("{}: {}", n.title, n.body), n.urgent, cx);
                     cx.invalidate();
                 }
-                ServerPush::Event(ev) => self.fleet_event(&ev, cx),
+                ServerPush::Event(ev) => {
+                    if self.activity_concerns(&ev) {
+                        self.activity_poke(&ev.tree_id, cx);
+                    }
+                    self.fleet_event(&ev, cx);
+                }
                 ServerPush::PinsUpdated { tree_id, pins } => {
                     if self.active_tree.as_deref() == Some(tree_id.as_str()) {
                         self.pins = pins;
@@ -3458,8 +3514,10 @@ impl ArmadaApp {
                 }
                 ServerPush::RemindersChanged { tree_id, handle } => self.tell_advanced(&tree_id, &handle, advanced::AdvancedMsg::RemindersChanged),
                 ServerPush::PtyExited { .. } => {}
-                // (What the tree's agents sent: ARMADA-HOST-2 B's Activity.)
-                ServerPush::DeliveriesUpdated { .. } => {}
+                // (A file sent or removed: its item, as it stands.)
+                ServerPush::DeliveriesUpdated { tree_id, .. } => self.activity_poke(&tree_id, cx),
+                ServerPush::PinNews { tree_id, name } => self.activity_pin_news(&tree_id, &name, cx),
+                ServerPush::ActivityRead { read, of } => self.activity_read(read, of, cx),
             },
             Msg::PtyBytes(bytes, typed) => {
                 if let Some(agent) = self.current_agent() {
@@ -3625,6 +3683,10 @@ impl ArmadaApp {
             }
             Msg::Board(msg) => self.board_message(msg, cx),
             Msg::Pins(msg) => self.pins_message(msg, cx),
+            Msg::Activity(msg) => self.activity_message(msg, cx),
+            Msg::Attach(msg) => self.attach_message(msg, cx),
+            Msg::ArrivalsDue => self.arrivals_due(cx),
+            Msg::Arrival(event) => self.arrival_event(event, cx),
             Msg::VaultPicked => self.vault_picked(cx),
             Msg::VaultContext(row, at) => self.vault_context(row, at, cx),
             Msg::JobsLoaded(tree_id, jobs, slots) => {
@@ -4676,9 +4738,11 @@ fn send_keys(cli: Option<CliKind>) -> Vec<(&'static str, &'static str)> {
     ]
 }
 
+/// Now, as the Deskbar clock says it: "14:05", or "2:05 PM" in its twelve hours, as the
+/// kit's times are said (Activity's "today at 2:05 PM" beside "Checked").
 fn current_hhmm() -> String {
-    let now = olo_kit::clock::now();
-    format!("{:02}:{:02}", now.hour, now.minute)
+    let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+    olo_kit::when::time(olo_kit::when::now(), h24)
 }
 
 /// The fields of `item` the fill sheet offers: its own, or a password where it names none.

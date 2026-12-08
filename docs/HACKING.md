@@ -5389,6 +5389,11 @@ it.
 - `icons::paint_tinted(g, b, name, tint)`: an icon with its
   colours multiplied (a selected one darkened, as Tracker's), still a
   texture pixel to a device pixel (two image triangles).
+- `icons::paint_grey(g, b, name)`: an icon in greys alone (the
+  painter's greyscale sprite), a texture pixel to a device pixel: the
+  small icon of a list row that says what kind the row is, whose
+  colours must never be read as a status's or a provider's (Olo Agent
+  Armada's Activity). An icon the same on every row is left out instead.
 - A window is never opened smaller than 1×1: a layer anchored to every
   edge (the desktop) is given 1×1 and app_server sizes it; asked for
   0×0, a buffer of nothing was made, and app_server ended the
@@ -38624,6 +38629,212 @@ typed road is what is left where none is open
   of a stop the daemon held is still its turn going on
   (`STOP_HELD_FOR`).
 
+### Activity, and a person's message's files (ARMADA-HOST-2 B, 2026-12-08)
+
+A tree's **Activity** (`crates/armada-core/src/activity.rs`, the wire's
+`olo_armada_proto::activity`, `oa activity`) is what concerns its
+people, as one list: a file an agent sent (`FileSent`), a pin added,
+changed or removed (`PinAdded`, `PinChanged`, `PinRemoved`), an approval
+or a question an agent asks, a decision put under the Status Board's
+Decisions for Owner (`DecisionAsked`), an agent that exited on a
+failure or ran out of quota, a failed job, and a top-level agent
+waiting for its person (one item while it waits, from its state now).
+- **A view over the events, not a table of its own.** A fact is written
+  once: `oa watch`, a lead's cursor and the list read the one row. What
+  an item is now is read when it is listed: an approval or a question
+  is answered once its agent no longer stands on that box (asked again,
+  it is still one item); a decision, once its entry has left Decisions;
+  a file is removed once its delivery is gone; a pin, once the pin is;
+  an agent's stop or its quota run out is "running again" once that
+  agent runs. An agent lost as the daemon restarted is an item (it
+  stopped on no failure of its own). Clean exits (0, 130, 143), a
+  terminal's end (the event says so: `terminal`), a job that succeeded,
+  a state's change and an agent's turn's end are not items: the Status
+  and Agent tabs show those.
+- **What an event is to Activity is written with it** (`events.act`,
+  `act_key`: `olo_armada_proto::activity::activity_of`, which the app
+  reads too to know which events may change its list): a file (its
+  item), a pin made or removed, a pin's changes (its name; `act_n`, the
+  count of the run so far, `act_from`, where the run began, and
+  `act_by` / `act_by_from`, who made its changes alone and from which
+  on), what is asked of a person (its approval's, question's or entry's
+  id), an agent stopped on a failure, lost as the daemon restarted, or
+  out of quota (its handle), a failed job, a turn's end.
+- **An older database's history is read once, after the daemon answers**
+  (`Db::fill_activity_step`, from `start_activity_read`, which
+  `run_daemon` calls once it listens): its columns and their two indexes
+  are made as it opens, and where it begins and ends is kept in
+  `daemon_meta` (`activity_fill_*`); then a thread reads 2,000 events a
+  step (`FILL_BATCH`), each step one transaction with where it stands,
+  the lock let go between them. (The indexes read every event, about
+  1.4 s on this host's 1.35M, 1.9 s cold: before the daemon listens,
+  refused as at every start, not after, where a request that took the
+  lock between them waited 2.9 s, past a hook's 1.5 s. Where the reading
+  begins and ends is asked as two queries, not `MIN(seq), MAX(seq)` in
+  one: SQLite reads a whole index for that, a lookup for each alone.) A daemon ended half way
+  leaves the next start to go on from there; never from nothing, and the
+  history is never taken for read before its last step, which counts
+  pin changes written meanwhile into their runs (`fill_runs_after`) and
+  takes its keys away. Till then a list is empty and says how far
+  (`ActivityPage.reading`, "Reading Activity…" and its percent in the
+  app, a line from `oa activity`), and apps are told how far at most
+  once a second and as it ends (`ServerPush::ActivityRead`), when they
+  ask again. Made at the start in one transaction (as it first was), it
+  held the daemon's start up 11.9 s and 136 MB on 1.35 million events,
+  and nothing answered meanwhile: an update's new daemon listens only
+  once its database is open.
+- **A list costs what it lists, not what the tree has done.** The newest
+  5,000 of its items (`ACTIVITY_REACH`) are read by a partial index that
+  holds nothing else (`idx_events_act`, covering: no event's words), with
+  the person's marks; each pin's run, each top-level agent's newest
+  turn's end, and what is still asked by what it is about
+  (`idx_events_act_key`); the tree's agents, pins, decisions and files by
+  name and state, never their records. The counts are made from these;
+  only the page's events are read whole, and said. Each read takes the
+  database's lock alone, and words are made after it: a tree of a
+  million other events and 200 items is listed in a few milliseconds
+  (`a_list_costs_what_it_lists_not_what_the_tree_has_done`).
+- **How far it reaches:** those newest 5,000, and past them whatever is
+  still asked of the person or still there for them: a decision under
+  Decisions, an approval or a question its agent stands on, a file on
+  the host. The reach deletes nothing: events go by the tree's
+  retention alone, and each person's marks with them (a trigger on
+  `events`, whatever removes them).
+- **Pages:** the app asks for 100 items (as many as it has, asked
+  again: past a page's most, 500, the rest after it a page at a time, so
+  a list scrolled far down stays as it was), the rest as the list is
+  scrolled to its end; and, with
+  `news_after`, what is new since the event it last heard of, of every
+  kind whatever its filter shows (`ActivityPage.news`): its notes.
+- **Marks are a person's** (`activity_marks`: seen, archived; at most
+  `ACTIVITY_REACH` events a request, refused in words past it), by the
+  person the daemon knows the connection as: the one a bridge stamped
+  from the key it took them by, else, on the account's own socket, the
+  account. A name an app on that socket sends is never used. What a
+  person did themselves comes to them seen. An agent has no marks:
+  `ActivityMark` from one is refused.
+- **Who sees what:** a person and the lead, the whole tree; another
+  agent, what it and the agents below it did (`is_below`).
+- **A pin's changes, at most one event a minute**
+  (`PIN_CHANGES_EVERY`): the first is written at once, the rest are
+  counted and written as one `PinChanged` carrying its `count` when the
+  minute is up, by one thread that sleeps until then and is gone when
+  nothing is counted. **A pin's changes in a row** (nothing else of that
+  pin between them) **are one item**, seen or not: new while any is
+  unseen (those after the newest the person saw); its count of the
+  unseen ones while there are any, of all of them otherwise; its time
+  the newest's, "since" the oldest's. What is still counted is on it
+  too; a person who marks that item has their marks put on the events
+  the counted changes are written as, before any app hears of it
+  (`pin_changes_marked`): what they saw as one event, seen, and what
+  came after it as another, so a count they saw is no news to them and
+  the changes after it are, alone. A person's own changes come to them
+  seen, and a run of them with another's in it is not theirs alone
+  (`by_others_too`). Its line names one changer only where every change
+  it counts is theirs ("b-1 changed the pin “build” 12 times": `act_by`
+  from `act_by_from` on, and what is counted, `Pending.alone`); else
+  whose was the last ("The pin “build” was changed 2 times, last by
+  ben"): no one is given another's. Made new again, the whole run is.
+  Changes still counted when their minute has passed (the writer not
+  yet woken, or never started) are written before the next change,
+  which begins the next minute. A pin's place is no change;
+  its view, title or data are. What is counted is written as the daemon
+  hands itself over to its next build (`write_counted_pin_changes`);
+  **a daemon stopped any other way loses those counts** (the pins
+  themselves are kept), and none is held across.
+- **A tree's pins are pushed to the apps at most once a second**
+  (`PINS_PUSHED_EVERY`, `pins_pushed`): the first change at once, the
+  newest of the rest read and pushed when the second is up, by the same
+  thread. A pin changed ten times a second pushed every pin of its tree
+  to every app as often, and `broadcast` lets go of a subscriber whose
+  queue is full.
+- New event kinds reach only readers that say a wire level
+  (`read_by_every_build`), and an older daemon answers `ActivityList`
+  as unknown: the app asks only where `DaemonStatus.activity` says so.
+- **The app's Activity tab** (`apps/armada/src/activity_tab.rs`, the
+  seventh): a `ColumnListView`, newest first, of a dot for what is new,
+  the kind's icon (`icons::paint_grey`), What, Who (the agent, or the
+  person: `ActivityItem.person`) and When (Who, then When, go as it
+  narrows); a `MenuField` filter (All, Files, Pins, Wants
+  You, Agents & Jobs, Archived); the count right-aligned on the heading
+  ("3 new · 41": unseen, or seen since the tab was shown). Its footer: Save, Save All, Open, Show in Folder
+  (files, saved in Downloads ▸ Olo Agent Armada ▸ HOST, checked
+  against size and SHA-256, never runnable: `saving.rs`), Archive, and
+  Remove File… (asked once for all), then "Checked HH:MM" (in the
+  Deskbar clock's hours, as the app's every "Updated" is now:
+  `current_hhmm`). As the window narrows the footer drops Remove File…,
+  Show in Folder, Archive, Save All and Open in that order; a row's own
+  menu (a right click) has them all still. A row opened
+  saves or opens its file, or shows the rest where they are (an agent's
+  terminal, the Board, Agent Pins). The list is asked for when the tree
+  is shown and once more 400 ms after something that may change it: an
+  event that is an item (`activity_concerns`: a turn's end only of a
+  top-level agent, an exit only on a failure, a job only failed), an
+  answer to an approval or a question it lists open, a top-level agent no
+  longer waiting, an agent it lists stopped running again
+  (`activity_agent_changed`), a decision it lists open moved off
+  Decisions (`activity_board_changed`), a file removed, a pin it shows
+  seen whose changes, still counted (a minute at most before they are
+  one event), are news (`ServerPush::PinNews`, which the daemon sends
+  once as they become news to someone: the first counted, one by
+  another than the person who made the rest, one after a person saw the
+  row; a person's own are not news to them). Nothing is asked at rest. In front, what it lists is marked seen on
+  the host: the tab's slate count goes, and the rows keep their dot
+  until the tab is left. What comes while it isn't in front is said in
+  a desktop note (`arrivals.rs`), one for what comes within 1.2 s,
+  whatever the filter shows; none for what the person is looking at
+  already (an approval or a question of the agent selected on the Agent
+  tab, a pin with Agent Pins in front, a decision with the Board). An
+  older daemon's files are listed alone (`DeliveryList`), with a line
+  saying so.
+- **The message bar's Attach…** (`attachments.rs`) chooses files
+  (shown as Mail's composer shows them, each with its ✕); sent, they
+  are put in the agent's folder first by a paste's road
+  (`transfers::put_for_message`, all or none, its progress on the bar),
+  then named in `Send { files }`, and taken away again where the daemon
+  refuses it. Off, saying why, for a program or where
+  `DaemonStatus.message_files` is false. Files with no words are a
+  message too: Send is on for them, and the daemon says them by their
+  names where words would be (the event, a quiet line: `files_named`).
+
+**A person's message can carry files** (`Send { files }`), named bare
+(no `/`, not `.` or `..`, not empty, at most 20) in the agent's own
+folder, where the app has put them: the daemon makes each path itself
+and opens it without following a link (`files::message_files`). Only a
+person's message may; an agent's is refused in words (it sends files to
+its people with `oa file send`), as are files to several agents, to a
+command, or kept as a reminder. They are kept on the entry, and every
+road names them alike, in the daemon's own line under the message's
+words (`deliver::files_line`: "[Olo Agent Armada: files sent with this,
+in your own folder …: PATH (SIZE), …]"). A message with files is never
+given as a `/command`. The app sends them only where
+`DaemonStatus.message_files` says the daemon takes them: an older
+daemon reads no `files` and would give the words alone.
+
+From `oa`, a person sends files the same way: `oa send TREE HANDLE
+[TEXT] --attach PATH…` puts each in the agent's folder by a `FILES` put
+that confirms (`file_cmd::put_for_message`), names them as the host
+answered, and takes them away again where the `Send` is refused; where
+it is never answered they stay, and `oa` says the message may or may
+not have been taken, where its files are, and how to see which
+(`send_with_files`: taken away, an agent that had the message was told
+of files that weren't there). An
+agent's `oa` (its `OLO_ARMADA_AGENT` set) puts nothing and names them as
+given: the daemon's refusal, in its words, is what it sees. The live
+cases (`tools/dev/armada-live`: `files-by-wake`, `files-alone`,
+`files-at-tool-end`, `files-at-turn-end`, `files-typed` for Codex's mock
+and Antigravity, `agents-files-refused`) pass only where the agent says
+back a word only its file holds, made for the run.
+
+No permission rule is given Claude Code for the folder: measured on
+2.1.339 (2026-12-08, print mode, where a question becomes a recorded
+denial), a Read of `STATE/agents/ID/files/x` from the agent's own
+folder goes through unasked in `auto` mode, as with
+`--dangerously-skip-permissions`; `manual` asks, as it asks of every
+folder outside the agent's own, and a person who chose that answers.
+(`Read(//STATE/agents/ID/files/**)` would take the question away
+there, if it is ever wanted.) Measure again before adding one.
+
 ### One run of an agent at a time (item 26, 2026-12-08)
 
 A person's Stop came in while a rolling restart was between its stop
@@ -40149,7 +40360,10 @@ in it is a fixture, a demo or a painted stand-in):
     (`renameat2` with `RENAME_NOREPLACE`, through the folder's own fd:
     never a path followed), mode 0600. A run started before the daemon
     took files has no such folder shown, and a put to it says to
-    restart it; jobs show the folder where it is already there. Refused
+    restart it; an agent not running has the folder made by the put,
+    and its next run shows it (a message with files waits in the inbox
+    of one stopped, or never started, as words do); jobs show the
+    folder where it is already there. Refused
     for a read-only fork, past the folder's 4 GB, or below 2 GB free on
     the disk, before a byte. The app reads the clipboard in Rex's
     order (files copied that are files here, then text, then a picture

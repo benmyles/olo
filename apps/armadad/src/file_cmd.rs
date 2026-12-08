@@ -107,6 +107,70 @@ pub fn send_one(sock: &Path, path: &Path, note: &str) -> Result<Delivery, String
     }
 }
 
+/// A person's files `paths` (this computer's) put in agent `handle`'s own folder for a
+/// message that names them, as the app's message bar puts them: each read here and given
+/// to the daemon on its own socket `sock`, one after another. The names the host gave them
+/// there, or why not, those already put taken away again (all or none).
+pub fn put_for_message(sock: &Path, user: Option<&olo_armada_proto::UserIdentity>, tree_id: &str, handle: &str, paths: &[String]) -> Result<Vec<String>, String> {
+    let mut names = Vec::new();
+    for path in paths {
+        match put_one(sock, user, tree_id, handle, Path::new(path)) {
+            Ok(name) => names.push(name),
+            Err(why) => {
+                if !names.is_empty() {
+                    let caller = olo_armada_proto::CallerContext { user: user.cloned(), pid: Some(std::process::id()), ..Default::default() };
+                    let take = olo_armada_proto::RpcEnvelope { id: 3, caller, request: olo_armada_proto::Request::PastedRemove { tree_id: tree_id.to_owned(), handle: handle.to_owned(), names, all: false } };
+                    let _ = crate::server::unix_rpc(sock, &take);
+                }
+                return Err(format!("{path}: {why}"));
+            }
+        }
+    }
+    Ok(names)
+}
+
+/// The file at `path` put in `handle`'s own folder: its name there.
+fn put_one(sock: &Path, user: Option<&olo_armada_proto::UserIdentity>, tree_id: &str, handle: &str, path: &Path) -> Result<String, String> {
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(path)
+        .map_err(|e| e.to_string())?;
+    let meta = file.metadata().map_err(|e| e.to_string())?;
+    if !meta.is_file() {
+        return Err("not a file".into());
+    }
+    let size = meta.len();
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+    let mut stream = UnixStream::connect(sock).map_err(|e| format!("can't reach olo-armadad at {}: {e}", sock.display()))?;
+    let ask = FileAsk::Put { tree_id: tree_id.to_owned(), handle: handle.to_owned(), name, size, confirms: true };
+    let header = serde_json::to_string(&FileHeader { ask, user: user.cloned() }).map_err(|e| e.to_string())?;
+    stream.write_all(format!("{} {header}\n", f::FILES_HEADER).as_bytes()).map_err(|e| e.to_string())?;
+    let mut answers = BufReader::new(stream.try_clone().map_err(|e| e.to_string())?);
+    let first = answer(&mut answers)?;
+    if !first.ok {
+        return Err(first.why());
+    }
+    let copied = std::io::copy(&mut (&file).take(size), &mut stream).map_err(|e| e.to_string())?;
+    if copied != size {
+        return Err(format!("it changed as it was read: {} of {} came", size_said(copied), size_said(size)));
+    }
+    let last = answer(&mut answers)?;
+    if !last.ok {
+        return Err(last.why());
+    }
+    // (Kept once we say we have its path.)
+    if last.confirm {
+        stream.write_all(format!("{}\n", f::TAKEN).as_bytes()).map_err(|e| e.to_string())?;
+        let kept = answer(&mut answers)?;
+        if !kept.ok {
+            return Err(kept.why());
+        }
+    }
+    let there = last.path.ok_or("the host said no path")?;
+    Ok(Path::new(&there).file_name().map_or(there.clone(), |n| n.to_string_lossy().into_owned()))
+}
+
 fn answer(from: &mut BufReader<UnixStream>) -> Result<FileAnswer, String> {
     let mut line = String::new();
     from.by_ref().take(f::MAX_FILES_HEADER as u64).read_line(&mut line).map_err(|e| e.to_string())?;

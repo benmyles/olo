@@ -161,6 +161,7 @@ A picture of your own
 A port is a number from 1 to 65535.
 A port is forwarded from a host other than this computer, through a session there: connect to one and open a session first.
 A process needs at least one core.
+A program is given your words alone: files go with a message to an agent.
 A red dot beside a window’s or a tab’s name says something there is unread.
 A red dot beside a window’s or a tab’s name says something there is unread. It goes the moment you look.
 A red dot for an app with something unread in it
@@ -216,6 +217,7 @@ Action
 Activity
 Activity Monitor
 Activity Monitor doesn't change {}.
+Activity couldn’t be read: {}
 Actual Size
 Adapter:
 Adaptive
@@ -288,6 +290,7 @@ Again:
 Against Cloudflare’s speed test servers: four connections each way, eight seconds each.
 Agenda
 Agent
+Agent Pins
 Agent Screen
 Agent Screen Logs
 Agent Screen “{}” is waiting for a code
@@ -299,6 +302,7 @@ Agent Tab Titles
 Agent sessions
 Agent settings
 Agents
+Agents & Jobs
 Agents and settings in your account there.
 Agree
 AirPlay
@@ -407,6 +411,7 @@ An application is keeping the display awake.
 An error occurred while {}: {}
 An etched line
 An iPhone first: Bluetooth doesn’t yet present this computer as an iPhone expects, and the iPhone would offer it its notifications but not its contacts. Olo Doctor fixes it (Present as Hands-Free); then pair.
+An item archived leaves the list and the tab’s count, and is kept here till you bring it back.
 And I/O under
 And {n} More
 And {} more
@@ -466,8 +471,10 @@ Apps get the microphone's sound as it is.
 Archive
 Archive All
 Archive {} Chats
+Archived
 Archived Chats
 Archived Conversations
+Armada
 Arranging
 Arrived out of order
 As BeOS R5 drew its icons: flat faces in its 8-bit colours, black outlines.
@@ -546,6 +553,7 @@ Attach a file or a link
 Attach what's on the clipboard
 Attaching terminal stream…
 Attachments
+Attach…
 Authenticate
 Authentication
 Authentication:
@@ -592,6 +600,7 @@ Back to the Forecast
 Back to the Items
 Back to the List
 Back to the To-Dos
+Back to the list and its count.
 Back up this computer
 Back up to a disk or folder from now on; the backups in Google Drive stay as they are
 Back up to the Drive of:
@@ -815,6 +824,7 @@ Check for Updates
 Check the account name, and that one of your keys is in ~{}/.ssh/authorized_keys there.
 Check the backups chosen are whole, quickly: everything they need there, the store’s checksums compared with what was sent, and a few samples read back (as after each backup). What’s damaged is repaired as far as it can be.
 Checked
+Checked {}
 Checked {}.
 Checking for updates…
 Checking out {} of {} files
@@ -1109,6 +1119,7 @@ Couldn’t open that
 Couldn’t open the file.
 Couldn’t open the sign-in page: {}.
 Couldn’t open this item: {}
+Couldn’t open {}: {}.
 Couldn’t paste the picture.
 Couldn’t reach the login keyring: {}
 Couldn’t reach {}
@@ -1124,9 +1135,11 @@ Couldn’t reset: {}
 Couldn’t restore: {}.
 Couldn’t save the settings: {}
 Couldn’t save your passwords: {}
+Couldn’t save {}: {}.
 Couldn’t save “{}”: {}
 Couldn’t send it. {}
 Couldn’t send this account’s changes. {}
+Couldn’t show it: {}.
 Couldn’t sign out ({}).
 Couldn’t start
 Couldn’t sync this account. {}
@@ -1232,6 +1245,7 @@ Deleted the vault “{}” and its item.
 Deleted the vault “{}” and its {} items.
 Deleted the vault “{}”.
 Deleted:
+Deletes the selected files from the host, for everyone.
 Delete…
 Deleting a backup
 Deleting backups
@@ -1601,7 +1615,9 @@ File system:
 File watchers, linkers and large programs run into the kernel’s own ceilings.
 Files
 Files are being uploaded: wait for them, or stop them, before pasting more.
+Files to send with your message: each is put in the agent’s own folder, and the message tells it where.
 Files with these extensions are this kind wherever Olo looks at them, and open in its app. An extension another kind had is this one's now.
+Files your agents send, pins they make, and what they need from you appear here.
 File…
 Fill It In
 Filter
@@ -1728,6 +1744,7 @@ From its next start, {}’s requests go to {}’s Token Pool, which has no {} ac
 From the network
 From your next login, Passwords can be ssh’s agent here too.
 From {}
+From {} and {}
 From {} to {}
 From:
 Full Permissions (Skip Prompts)
@@ -2047,6 +2064,7 @@ It has no [repository] in it.
 It has the active window: never lowered while it does.
 It holds the connections to your hosts. Open it to connect to them.
 It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
+It is deleted from the host for everyone who uses it; what you saved on this computer stays. To keep it and have it out of the way, Archive it instead.
 It isn't a WireGuard configuration: {}.
 It lasts until it's turned off, the link goes away or the computer restarts. Changing it asks for an administrator's password once while this window is open.
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
@@ -2846,6 +2864,7 @@ Not paired
 Not recognised. Try again
 Not running under olo-session.
 Not running: Codex starts it with its first window.
+Not saved on this computer
 Not saved: {}
 Not sent: {}
 Not set
@@ -2865,7 +2884,10 @@ Not working: {}.
 Notes
 Notes:
 Nothing
+Nothing Archived
 Nothing Found
+Nothing Here
+Nothing Yet
 Nothing backed up yet.
 Nothing came from the microphone.
 Nothing can be installed on {} from here: it isn’t reached over SSH.
@@ -2886,6 +2908,7 @@ Nothing is pasted into {}.
 Nothing more today
 Nothing new
 Nothing new to learn
+Nothing of this kind has happened in this tree yet.
 Nothing of yours on {} was deleted.
 Nothing on this computer is granted to “{}”. To grant it something, see Preferences ▸ Olo Rex Client.
 Nothing on {} is changed yet.
@@ -3130,6 +3153,7 @@ Opening the backup…
 Opening the pool’s accounts…
 Opening…
 Opens in:
+Opens with this computer’s app for its kind; a program is never opened.
 Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.
 Opens {}’s sign-in page in your browser. The sign-in is this Token Pool’s own.
 Open…
@@ -3150,6 +3174,7 @@ Other…
 Out of date on {}
 Out of memory:
 Out of reach
+Out of the list and the tab’s count, for you alone: under Archived.
 Output
 Overdue
 Overview
@@ -3284,6 +3309,7 @@ Pin as Main
 Pin it as the main window, or let it go
 Pinch to zoom
 Pink
+Pins
 Pipe
 Place
 Places
@@ -3397,6 +3423,7 @@ Protect it with a password
 Protocol
 Protocol Buffers
 Provider:
+Providers
 Purple
 Put AppImages in ~/AppImages
 Put Back
@@ -3407,6 +3434,8 @@ Putting Olo’s helper on both hosts
 Putting it in place
 Putting {} back
 Putting {} back…
+Putting {} in the agent’s folder…
+Putting {} of {} in the agent’s folder: {}…
 Python
 Python bytecode and virtual environments
 QR code: {}
@@ -3447,6 +3476,7 @@ Read only
 Read {} h ago
 Read {} min ago
 Reading /etc/hosts…
+Reading Activity…
 Reading battery…
 Reading hardware…
 Reading power modes…
@@ -3534,6 +3564,9 @@ Remove
 Remove Account
 Remove All
 Remove All…
+Remove File
+Remove Files
+Remove File…
 Remove Graph
 Remove Host
 Remove Pasted Files…
@@ -3557,9 +3590,11 @@ Remove the bridge, skill and typing helper?
 Remove the files pasted into {}?
 Remove the {}? It will no longer unlock anything.
 Remove this reminder?
+Remove {n} files from the host?
 Remove {}
 Remove {} from the Collector
 Remove “{}” from Favorites
+Remove “{}” from the host?
 Removed.
 Remove…
 Removing
@@ -3724,6 +3759,7 @@ SSW
 SW
 Saturday
 Save
+Save All
 Save As
 Save As…
 Save File
@@ -3738,6 +3774,12 @@ Save as
 Save as GIF
 Save as:
 Save in:
+Save it first: it is opened from this computer.
+Save the {n} files of this list not saved yet.
+Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
+Save {n} Files
+Saved as {}
+Saved in {}.
 Saved the vault “{}”.
 Saved to /etc/hosts.
 Saved “{}”.
@@ -3750,6 +3792,9 @@ Save…
 Saving Power
 Saving Power slows the processors and turns turbo off, Balanced speeds them up for work (leaning to saving on battery), Fastest keeps them quick; Top speed caps them (Balanced's 75% leaves out their hottest quarter). A GPU's Cooler and Quieter caps its clocks (Custom: its own, on Graphics), an SSD's Cooler and Coolest the power it may draw (a SATA SSD's, how deeply its link may sleep between commands), the fans' Cool, Cooler and Coolest how early they speed up (Auto: the computer's own way). On battery, a row not As the Mode holds whatever the mode.
 Saving it with your settings…
+Saving stopped: what was saved before is kept.
+Saving {} of {}: {}…
+Saving {}…
 Saving…
 Scala
 Scan
@@ -3769,6 +3814,7 @@ Score {} of 2000
 Screen
 Screen Recordings
 Screen Saver
+Screens
 Screenshot
 Screenshot app
 Screenshot of an area
@@ -3810,6 +3856,7 @@ Select Last Output
 Select None
 Select a line to read it whole.
 Select a repository to see everything about it.
+Select a saved file to open it.
 Select a transaction to see what it did to each package.
 Select an update to read about it: its versions, why it came out, what changed.
 Select as you go: with any of these
@@ -3868,6 +3915,7 @@ Set Up Agent Screens on “{}” again to clear a screen’s history from here.
 Set Up Agent Screens on “{}” again to delete a screen from here.
 Set Up Agent Screens on “{}” again to stop a screen from here.
 Set Up Agent Screens on “{}” again to take control.
+Set Up This Host Again…
 Set Up This Host’s Account…
 Set Up by Hand…
 Set Up {}
@@ -3919,6 +3967,7 @@ Shortcuts
 Shorter
 Shortest
 Show
+Show Agent Tree
 Show All
 Show All Tabs
 Show Archived
@@ -3955,6 +4004,7 @@ Show banners for:
 Show icons in the Deskbar menu
 Show in Activity Monitor
 Show in Context
+Show in Folder
 Show in Tracker
 Show its name
 Show its value
@@ -4108,6 +4158,7 @@ Starts:
 State
 Stats
 Status
+Status Board
 Status:
 Stay Awake
 Stay awake (caffeinated)
@@ -4135,6 +4186,7 @@ Stop Screen…
 Stop Sharing
 Stop Upload
 Stop charging at {}% (and start again below {}%)
+Stop saving: what was saved is kept, the file being saved isn’t.
 Stop syncing with {}? Its items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 Stop syncing with {}? Their items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 Stop the upload: what came of it is taken away on the host.
@@ -4285,6 +4337,7 @@ Text messages
 Text messages to “{}”
 Text tool
 Text:
+That file has been removed from the host.
 That file isn’t a key Passwords can import: {}
 That host has no session to forward through. Connect to it and open a session first.
 That host’s Rex server can’t be looked after from here: it isn’t reached over SSH as an account.
@@ -4379,6 +4432,8 @@ The folder is a place under your home there (src/name).
 The hand-written ones: not fine-tuned yet
 The host didn’t answer
 The host didn’t say what it has.
+The host reads its history once after an update, to list it here: {}% read.
+The host’s answer wasn’t understood.
 The icons on the desktop (Tracker).
 The icons {} is drawn with, everywhere.
 The infrared camera couldn’t be opened (its shutter, or another program).
@@ -4568,6 +4623,8 @@ This folder was moved or deleted.
 This host isn’t reached over SSH.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
+This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
+This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 This is the recommended profile for this touchpad.
 This isn't an Olo backup.
@@ -4781,6 +4838,7 @@ Typing test:
 USB power management may put it to sleep, and then it loses the first movement when the hand moves again.
 USB receiver
 UV index
+Unarchive
 Unarchive All
 Unarchive All…
 Unarchive {} Chats
@@ -4988,6 +5046,7 @@ Waiting: {}
 Waits less than
 Wake the display when you come back
 Wallpaper
+Wants You
 Wants attention
 Warmer
 Warmth
@@ -5076,6 +5135,7 @@ While downloading
 While less is free than
 While sharing or recording the screen (errors wait too)
 While uploading
+Who
 Why
 Why misses missed
 Wi-Fi
@@ -5260,6 +5320,7 @@ and takes {} more disk space.
 and the {n} items in it
 and {n} more panes
 and {} more
+answered
 app_server's main thread: nice {}{}, {}
 applied
 as in 1Password's sidebar, or its UUID
@@ -5461,8 +5522,10 @@ quitting in {} s at most
 recommended for this touchpad
 reinstall {n} packages
 remove {n} packages
+removed
 restoring
 root, with sudo as {}
+running again
 sav, sv2
 scx_lavd, made for a computer someone is sitting at: what it judges is being waited for runs first, with builds and other long work around it. It gives a program's priority little weight, and under heavy work the window server waited for the processor three times as long as with the kernel's own. It is loaded over the kernel's own, which takes over again by itself if LAVD ever stops.
 signed in
@@ -5493,10 +5556,14 @@ the connection failed
 the desktop stays with its display
 the fans {}{}
 the host couldn’t be reached
+the host ended it
 the host ended the upload
 the host said nothing for {} seconds
+the host sent nothing for {} seconds
+the host stopped sending it ({} of {})
 the host took nothing for {} seconds
 the host’s answer wasn’t understood ({})
+the host’s copy isn’t what was sent (its size or its SHA-256 differs)
 the key in the keyring is damaged
 the key isn't in this computer's keyring: set DiskBackup up again, or put its key back from Passwords
 the keyring can't be read: {}
@@ -5556,6 +5623,7 @@ used the next time you connect
 validating
 visibility down to {}
 website
+what came isn’t what was sent (its SHA-256 differs)
 what holds it back
 when it yields
 when its turn ends
@@ -5586,6 +5654,7 @@ your own picture
 {n} backups
 {n} backups chosen.
 {n} can’t sign in
+{n} changes
 {n} cloned
 {n} coming up
 {n} conversations
@@ -5596,6 +5665,7 @@ your own picture
 {n} events
 {n} files
 {n} files couldn’t be read.
+{n} files removed from the host.
 {n} files removed from {}’s folder.
 {n} files to copy
 {n} films playing on AirPlay receivers. Click to pause or stop them.
@@ -5605,13 +5675,17 @@ your own picture
 {n} hours
 {n} hours ago
 {n} items
+{n} items archived: they are under Archived.
+{n} items back in Activity.
 {n} items found
 {n} items found so far
+{n} items in Activity you haven’t seen
 {n} items taken out.
 {n} kept
 {n} minutes
 {n} minutes ago
 {n} more waiting
+{n} new items in Activity
 {n} new notifications
 {n} not installed
 {n} notifications cleared
@@ -5764,6 +5838,7 @@ your own picture
 {} in {}, by the last backup.
 {} in {}.
 {} is Fedora’s own: it can be turned off, not removed.
+{} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
 {} is a read-only fork: nothing is pasted into it.
 {} is available.
 {} is back
@@ -5829,6 +5904,7 @@ your own picture
 {} needs your answer
 {} new examples, learned within a second
 {} new to the backup · {} sent, compressed and encrypted ({}/s{})
+{} new · {}
 {} now, {} suggested
 {} of Olo’s {} words are in {} so far; the rest stay in English.
 {} of each frame kept for drawing: a frame starts {} after the vblank
@@ -5877,6 +5953,8 @@ your own picture
 {} s
 {} s ago
 {} said:
+{} selected
+{} selected, {}
 {} sent to {}.
 {} sent “{}”
 {} sessions with {} are back on {}.
@@ -5884,6 +5962,7 @@ your own picture
 {} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
 {} signs in with the Token Pool, whose {} accounts are all paused: turn one on ({}) or choose Its own sign-in.
 {} since the computer started{}
+{} since {}
 {} starting in about {} minutes
 {} starts with its own sign-in.
 {} starts with these the next time it starts: it isn’t restarted for them.

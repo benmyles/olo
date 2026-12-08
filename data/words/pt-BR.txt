@@ -492,6 +492,9 @@ Uma porta é encaminhada de um host que não seja este computador, por uma sess�
 A process needs at least one core.
 O processo precisa de pelo menos um núcleo.
 
+A program is given your words alone: files go with a message to an agent.
+Um programa recebe só as suas palavras: os arquivos vão junto com uma mensagem para um agente.
+
 A red dot beside a window’s or a tab’s name says something there is unread.
 Um ponto vermelho ao lado do nome de uma janela ou de uma aba indica que há algo não lido ali.
 
@@ -658,6 +661,9 @@ Monitor de Atividade
 
 Activity Monitor doesn't change {}.
 O Monitor de Atividade não altera {}.
+
+Activity couldn’t be read: {}
+Não foi possível ler a atividade: {}
 
 Actual Size
 Tamanho real
@@ -877,6 +883,9 @@ Agenda
 Agent
 Agente
 
+Agent Pins
+Pins dos agentes
+
 Agent Screen
 Tela de agente
 
@@ -909,6 +918,9 @@ Configurações de agentes
 
 Agents
 Agentes
+
+Agents & Jobs
+Agentes e tarefas
 
 Agents and settings in your account there.
 Agentes e configurações na sua conta de lá.
@@ -1234,6 +1246,9 @@ Linha em baixo-relevo
 An iPhone first: Bluetooth doesn’t yet present this computer as an iPhone expects, and the iPhone would offer it its notifications but not its contacts. Olo Doctor fixes it (Present as Hands-Free); then pair.
 Antes de emparelhar um iPhone, escolha Apresentar como viva-voz no Olo Doctor. Do jeito que o Bluetooth anuncia este computador, o iPhone só oferece acesso às notificações, sem os contatos.
 
+An item archived leaves the list and the tab’s count, and is kept here till you bring it back.
+Um item arquivado sai da lista e da contagem da aba, e fica guardado aqui até você trazê-lo de volta.
+
 And I/O under
 E E/S abaixo de
 
@@ -1413,11 +1428,17 @@ Arquivar tudo
 Archive {} Chats
 Arquivar {} conversas
 
+Archived
+Arquivados
+
 Archived Chats
 Conversas arquivadas
 
 Archived Conversations
 Conversas arquivadas
+
+Armada
+Armada
 
 Arranging
 Organização
@@ -1653,6 +1674,9 @@ Conectando fluxo do terminal…
 Attachments
 Anexos
 
+Attach…
+Anexar…
+
 Authenticate
 Autenticar
 
@@ -1794,6 +1818,9 @@ Voltar à lista
 
 Back to the To-Dos
 Voltar às tarefas
+
+Back to the list and its count.
+De volta à lista e à contagem.
 
 Back up this computer
 Fazer backup deste computador
@@ -2464,6 +2491,9 @@ Verifique rapidamente a integridade dos backups selecionados. O Olo confere se t
 
 Checked
 Verificado
+
+Checked {}
+Verificado às {}
 
 Checked {}.
 Verificado {}.
@@ -3355,6 +3385,9 @@ Não foi possível abrir a página de entrada: {}.
 Couldn’t open this item: {}
 Não foi possível abrir este item: {}
 
+Couldn’t open {}: {}.
+Não foi possível abrir {}: {}.
+
 Couldn’t paste the picture.
 Não foi possível colar a imagem.
 
@@ -3400,6 +3433,9 @@ Não foi possível salvar as configurações: {}
 Couldn’t save your passwords: {}
 Não foi possível salvar suas senhas: {}
 
+Couldn’t save {}: {}.
+Não foi possível salvar {}: {}.
+
 Couldn’t save “{}”: {}
 Não foi possível salvar “{}”: {}
 
@@ -3408,6 +3444,9 @@ Não foi possível enviar. {}
 
 Couldn’t send this account’s changes. {}
 Não foi possível enviar as alterações desta conta. {}
+
+Couldn’t show it: {}.
+Não foi possível mostrar: {}.
 
 Couldn’t sign out ({}).
 Não foi possível sair da conta ({}).
@@ -3723,6 +3762,9 @@ O cofre “{}” foi excluído.
 
 Deleted:
 Excluído:
+
+Deletes the selected files from the host, for everyone.
+Apaga os arquivos selecionados do host, para todos.
 
 Delete…
 Excluir…
@@ -4839,8 +4881,14 @@ Arquivos
 Files are being uploaded: wait for them, or stop them, before pasting more.
 Há arquivos sendo enviados: aguarde que terminem, ou pare-os, antes de colar mais.
 
+Files to send with your message: each is put in the agent’s own folder, and the message tells it where.
+Arquivos para enviar com a sua mensagem: cada um vai para a pasta do próprio agente, e a mensagem diz onde.
+
 Files with these extensions are this kind wherever Olo looks at them, and open in its app. An extension another kind had is this one's now.
 O Olo identifica os arquivos com estas extensões como sendo deste tipo e os abre no app associado. As extensões antes associadas a outro tipo passam a pertencer a este.
+
+Files your agents send, pins they make, and what they need from you appear here.
+Os arquivos que seus agentes enviam, os pins que eles criam e o que precisam de você aparecem aqui.
 
 File…
 Arquivo…
@@ -5219,6 +5267,9 @@ A partir da próxima sessão, o Passwords também poderá atuar como agente SSH 
 
 From {}
 De {}
+
+From {} and {}
+De {} e {}
 
 From {} to {}
 De {} a {}
@@ -6179,6 +6230,9 @@ Ele mantém as conexões com seus hosts. Abra-o para se conectar a eles.
 
 It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
 Ele mantém as conexões com seus hosts. Abra-o para ver as portas encaminhadas para cá e para encaminhar uma.
+
+It is deleted from the host for everyone who uses it; what you saved on this computer stays. To keep it and have it out of the way, Archive it instead.
+Ele é apagado do host para todos que o usam; o que você salvou neste computador continua. Para mantê-lo e tirá-lo do caminho, arquive-o em vez disso.
 
 It isn't a WireGuard configuration: {}.
 Configuração do WireGuard inválida: {}.
@@ -8579,6 +8633,9 @@ Executado fora do olo-session.
 Not running: Codex starts it with its first window.
 Parado. O Codex o inicia ao abrir a primeira janela.
 
+Not saved on this computer
+Não salvo neste computador
+
 Not saved: {}
 Não foi possível salvar: {}
 
@@ -8636,8 +8693,17 @@ Notas:
 Nothing
 Nada
 
+Nothing Archived
+Nada arquivado
+
 Nothing Found
 Nada encontrado
+
+Nothing Here
+Nada aqui
+
+Nothing Yet
+Nada ainda
 
 Nothing backed up yet.
 Ainda não há backup.
@@ -8698,6 +8764,9 @@ Nada de novo
 
 Nothing new to learn
 Nada novo para aprender
+
+Nothing of this kind has happened in this tree yet.
+Nada desse tipo aconteceu nesta árvore ainda.
 
 Nothing of yours on {} was deleted.
 Nada seu em {} foi apagado.
@@ -9431,6 +9500,9 @@ Abrindo…
 Opens in:
 Abre em:
 
+Opens with this computer’s app for its kind; a program is never opened.
+Abre com o app deste computador para esse tipo; um programa nunca é aberto.
+
 Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.
 Abre a página de login de {} no seu navegador. O login vai para o Token Pool de {}.
 
@@ -9490,6 +9562,9 @@ Sem memória:
 
 Out of reach
 Fora de alcance
+
+Out of the list and the tab’s count, for you alone: under Archived.
+Fora da lista e da contagem da aba, só para você: em Arquivados.
 
 Output
 Saída
@@ -9895,6 +9970,9 @@ Juntar ou afastar os dedos para ampliar
 Pink
 Rosa
 
+Pins
+Pins
+
 Pipe
 Pipe
 
@@ -10234,6 +10312,9 @@ Protocol Buffers
 Provider:
 Provedor:
 
+Providers
+Provedores
+
 Purple
 Roxo
 
@@ -10263,6 +10344,12 @@ Restaurando {}
 
 Putting {} back…
 Restaurando {}…
+
+Putting {} in the agent’s folder…
+Colocando {} na pasta do agente…
+
+Putting {} of {} in the agent’s folder: {}…
+Colocando {} de {} na pasta do agente: {}…
 
 Python
 Python
@@ -10383,6 +10470,9 @@ Lido há {} min
 
 Reading /etc/hosts…
 Lendo /etc/hosts…
+
+Reading Activity…
+Lendo a atividade…
 
 Reading battery…
 Lendo dados da bateria…
@@ -10645,6 +10735,15 @@ Remover tudo
 Remove All…
 Remover tudo…
 
+Remove File
+Remover arquivo
+
+Remove Files
+Remover arquivos
+
+Remove File…
+Remover arquivo…
+
 Remove Graph
 Remover gráfico
 
@@ -10714,6 +10813,10 @@ Remover {}? Não será mais possível desbloquear nada com esse método.
 Remove this reminder?
 Remover este lembrete?
 
+Remove {n} files from the host?
+one: Remover {n} arquivo do host?
+other: Remover {n} arquivos do host?
+
 Remove {}
 Remover “{}”
 
@@ -10722,6 +10825,9 @@ Remover {} do coletor
 
 Remove “{}” from Favorites
 Remover “{}” dos favoritos
+
+Remove “{}” from the host?
+Remover “{}” do host?
 
 Removed.
 Removido.
@@ -11216,6 +11322,9 @@ Sábado
 Save
 Salvar
 
+Save All
+Salvar tudo
+
 Save As
 Salvar como
 
@@ -11258,6 +11367,26 @@ Salvar como:
 Save in:
 Salvar em:
 
+Save it first: it is opened from this computer.
+Salve primeiro: ele é aberto a partir deste computador.
+
+Save the {n} files of this list not saved yet.
+one: Salvar o {n} arquivo desta lista ainda não salvo.
+other: Salvar os {n} arquivos desta lista ainda não salvos.
+
+Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
+Salvar em Downloads ▸ Olo Agent Armada, conferido com o que o agente enviou.
+
+Save {n} Files
+one: Salvar {n} arquivo
+other: Salvar {n} arquivos
+
+Saved as {}
+Salvo como {}
+
+Saved in {}.
+Salvo em {}.
+
 Saved the vault “{}”.
 O cofre “{}” foi salvo.
 
@@ -11293,6 +11422,15 @@ Economia reduz a CPU e desliga o turbo. Equilibrado acelera sob carga e poupa ba
 
 Saving it with your settings…
 Salvando com suas configurações…
+
+Saving stopped: what was saved before is kept.
+Salvamento interrompido: o que foi salvo antes é mantido.
+
+Saving {} of {}: {}…
+Salvando {} de {}: {}…
+
+Saving {}…
+Salvando {}…
 
 Saving…
 Salvando…
@@ -11350,6 +11488,9 @@ Gravações de tela
 
 Screen Saver
 Protetor de tela
+
+Screens
+Telas
 
 Screenshot
 Captura de tela
@@ -11473,6 +11614,9 @@ Selecione uma linha para lê-la por inteiro.
 
 Select a repository to see everything about it.
 Selecione um repositório para ver os detalhes.
+
+Select a saved file to open it.
+Selecione um arquivo salvo para abri-lo.
 
 Select a transaction to see what it did to each package.
 Selecione uma transação para ver o que aconteceu com cada pacote.
@@ -11649,6 +11793,9 @@ Para parar uma tela daqui, escolha “Set Up Agent Screens” de novo para “{}
 Set Up Agent Screens on “{}” again to take control.
 Para assumir o controle, escolha “Set Up Agent Screens” de novo para “{}”.
 
+Set Up This Host Again…
+Configurar este host novamente…
+
 Set Up This Host’s Account…
 Configurar conta deste host…
 
@@ -11802,6 +11949,9 @@ O mais curto
 Show
 Mostrar
 
+Show Agent Tree
+Mostrar a árvore de agentes
+
 Show All
 Mostrar tudo
 
@@ -11909,6 +12059,9 @@ Mostrar no Monitor de Atividade
 
 Show in Context
 Mostrar no contexto
+
+Show in Folder
+Mostrar na pasta
 
 Show in Tracker
 Mostrar no Tracker
@@ -12371,6 +12524,9 @@ Estatísticas
 Status
 Status
 
+Status Board
+Quadro de status
+
 Status:
 Status:
 
@@ -12451,6 +12607,9 @@ Parar envio
 
 Stop charging at {}% (and start again below {}%)
 Parar de carregar em {}% (retomar abaixo de {}%)
+
+Stop saving: what was saved is kept, the file being saved isn’t.
+Parar de salvar: o que foi salvo é mantido, o arquivo sendo salvo não.
 
 Stop syncing with {}? Its items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 Parar de sincronizar com {}? Os itens e as alterações locais ainda não enviadas serão removidos deste computador. Os dados do 1Password serão preservados.
@@ -12902,6 +13061,9 @@ Ferramenta de texto
 Text:
 Texto:
 
+That file has been removed from the host.
+Esse arquivo foi removido do host.
+
 That file isn’t a key Passwords can import: {}
 Esse arquivo não é uma chave que o Passwords possa importar: {}
 
@@ -13183,6 +13345,12 @@ O host não respondeu
 
 The host didn’t say what it has.
 O host não informou o que tem.
+
+The host reads its history once after an update, to list it here: {}% read.
+O host lê seu histórico uma vez após uma atualização, para listá-lo aqui: {}% lido.
+
+The host’s answer wasn’t understood.
+A resposta do host não foi entendida.
 
 The icons on the desktop (Tracker).
 Os ícones na área de trabalho (Tracker).
@@ -13750,6 +13918,12 @@ Este host não é acessado via SSH: não é possível consultar nem alterar sua 
 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 Este host só exporta um intervalo contínuo de ações. Selecione ações adjacentes ou atualize o Olo no host para exportar um subconjunto filtrado.
+
+This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
+O Olo Agent Armada deste host é mais antigo: só os arquivos são mostrados. Para atualizá-lo, escolha {}.
+
+This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
+O Olo Agent Armada deste host é mais antigo: para enviar arquivos com uma mensagem, atualize-o com {}.
 
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 O olo-armadad deste host é mais antigo e não aceita arquivos: atualize-o (Hosts…, Update…) para colar arquivos.
@@ -14390,6 +14564,9 @@ Receptor USB
 UV index
 Índice UV
 
+Unarchive
+Desarquivar
+
 Unarchive All
 Desarquivar tudo
 
@@ -15011,6 +15188,9 @@ Reativar a tela quando você voltar
 Wallpaper
 Papel de parede
 
+Wants You
+Precisa de você
+
 Wants attention
 Requer atenção
 
@@ -15274,6 +15454,9 @@ Ao compartilhar ou gravar a tela (adiar os erros também)
 
 While uploading
 Durante o upload
+
+Who
+Quem
 
 Why
 Motivo
@@ -15830,6 +16013,9 @@ other: e mais {n} painéis
 
 and {} more
 e mais {}
+
+answered
+respondido
 
 app_server's main thread: nice {}{}, {}
 thread principal do app_server: nice {}{}, {}
@@ -16446,11 +16632,17 @@ remove {n} packages
 one: remover {n} pacote
 other: remover {n} pacotes
 
+removed
+removido
+
 restoring
 restaurando
 
 root, with sudo as {}
 root, com sudo como {}
+
+running again
+em execução de novo
 
 sav, sv2
 sav, sv2
@@ -16542,17 +16734,29 @@ as ventoinhas {}{}
 the host couldn’t be reached
 não foi possível alcançar o host
 
+the host ended it
+o host o encerrou
+
 the host ended the upload
 o host encerrou o envio
 
 the host said nothing for {} seconds
 o host não respondeu nada por {} segundos
 
+the host sent nothing for {} seconds
+o host não enviou nada por {} segundos
+
+the host stopped sending it ({} of {})
+o host parou de enviá-lo ({} de {})
+
 the host took nothing for {} seconds
 o host não aceitou nada por {} segundos
 
 the host’s answer wasn’t understood ({})
 a resposta do host não foi entendida ({})
+
+the host’s copy isn’t what was sent (its size or its SHA-256 differs)
+a cópia do host não é o que foi enviado (o tamanho ou o SHA-256 diferem)
 
 the key in the keyring is damaged
 a chave no chaveiro está danificada
@@ -16736,6 +16940,9 @@ visibilidade de até {}
 website
 site
 
+what came isn’t what was sent (its SHA-256 differs)
+o que chegou não é o que foi enviado (o SHA-256 difere)
+
 what holds it back
 o que limita o desempenho
 
@@ -16841,6 +17048,10 @@ other: {n} backups selecionados.
 one: {n} não consegue entrar
 other: {n} não conseguem entrar
 
+{n} changes
+one: {n} alteração
+other: {n} alterações
+
 {n} cloned
 one: {n} clonado
 other: {n} clonados
@@ -16881,6 +17092,10 @@ other: {n} arquivos
 one: Não foi possível ler {n} arquivo.
 other: Não foi possível ler {n} arquivos.
 
+{n} files removed from the host.
+one: {n} arquivo removido do host.
+other: {n} arquivos removidos do host.
+
 {n} files removed from {}’s folder.
 one: {n} arquivo removido da pasta de {}.
 other: {n} arquivos removidos da pasta de {}.
@@ -16917,6 +17132,14 @@ other: há {n} horas
 one: {n} item
 other: {n} itens
 
+{n} items archived: they are under Archived.
+one: {n} item arquivado: está em Arquivados.
+other: {n} itens arquivados: estão em Arquivados.
+
+{n} items back in Activity.
+one: {n} item de volta em Atividade.
+other: {n} itens de volta em Atividade.
+
 {n} items found
 one: {n} item encontrado
 other: {n} itens encontrados
@@ -16924,6 +17147,10 @@ other: {n} itens encontrados
 {n} items found so far
 one: {n} item encontrado até agora
 other: {n} itens encontrados até agora
+
+{n} items in Activity you haven’t seen
+one: {n} item em Atividade que você não viu
+other: {n} itens em Atividade que você não viu
 
 {n} items taken out.
 one: {n} item removido.
@@ -16944,6 +17171,10 @@ other: há {n} minutos
 {n} more waiting
 one: mais {n} aguardando
 other: mais {n} aguardando
+
+{n} new items in Activity
+one: {n} item novo em Atividade
+other: {n} itens novos em Atividade
 
 {n} new notifications
 one: {n} nova notificação
@@ -17435,6 +17666,9 @@ há {} horas
 {} is Fedora’s own: it can be turned off, not removed.
 {} pertence ao Fedora. Você só pode desativá-lo.
 
+{} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
+{} é um programa, e o Olo Agent Armada não abre programas: mostre-o na pasta e abra você mesmo se confiar nele.
+
 {} is a read-only fork: nothing is pasted into it.
 {} é uma bifurcação somente leitura: nada é colado nela.
 
@@ -17630,6 +17864,9 @@ há {} minutos
 {} new to the backup · {} sent, compressed and encrypted ({}/s{})
 {} novos no backup · {} enviados, compactados e criptografados ({}/s{})
 
+{} new · {}
+{} novos · {}
+
 {} now, {} suggested
 {} agora, {} sugerido
 
@@ -17774,6 +18011,12 @@ há {} s
 {} said:
 {} disse:
 
+{} selected
+Seleção: {}
+
+{} selected, {}
+Seleção: {}, {}
+
 {} sent to {}.
 {} enviado para {}.
 
@@ -17794,6 +18037,9 @@ há {} s
 
 {} since the computer started{}
 {} desde a inicialização{}
+
+{} since {}
+{} desde {}
 
 {} starting in about {} minutes
 {} começa em cerca de {} minutos

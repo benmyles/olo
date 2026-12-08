@@ -12,6 +12,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: a slot's size, any agent's, and the slots table fits it](2026-12-08/184054-armada-a-slot-s-size-any-agent-s-and-the-slots-t.png)
 
+### Armada: Activity while the host reads its history
+
+*17:33* — After an update, a host whose database is older reads its history once, in the background, before Activity lists anything from it. Meanwhile the tab says so and how far it has come, from the daemon's ActivityRead pushes, and lists the whole history the moment it ends; no part of it is ever listed as if it were all. Every other tab answers as usual.
+
+![Armada: Activity while the host reads its history](2026-12-08/173351-armada-activity-while-the-host-reads-its-history.png)
+
 ### Agent Armada: a message behind a person's screen says so
 
 *15:06* — A message sent to an agent standing at a screen that is a person's (its folder's trust, Codex's Command Center or lock) is kept, and the status line says 'pc-center waits on you at its terminal: it gets this once you’ve gone on from there.', not that it waits on an approval.
@@ -29,6 +35,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *15:06* — Codex's Command Center (where a no to its folder's trust leaves it) and its offer at the account's usage limit to switch model are named on the agent's row ('Command Center: unlock terminal', 'Account’s limit: asks to switch model'), where the first read 'idle' and a message's letters would have been its list's keys.
 
 ![Agent Armada: Codex's Command Center and its offer to switch model, a person's](2026-12-08/150642-agent-armada-codex-s-command-center-and-its-offe.png)
+
+### Armada: files with a message
+
+*14:23* — The message bar under a harness's terminal has Attach…: chosen files show above the field as Mail's composer shows them, each with its ✕, and go to the agent's own folder before the message names them. Files alone are a message too (Send is on for them), and an agent stopped or never started keeps them in its inbox as it keeps words.
+
+![Armada: files with a message](2026-12-08/142340-armada-files-with-a-message.png)
+
+### Armada: the Activity tab
+
+*14:23* — What an agent did that a person should know, in one list per tree: files sent (saved to Downloads ▸ Olo Agent Armada, checked against what was sent), pin changes counted into one row, decisions asked, jobs and agents that failed. New items are bold with a dot until the tab is left; the tab's slate count says how many are unseen. Filter, Archive (for you alone), Remove File… (for everyone, asked once), a row menu with every footer action for narrow tiles, Checked in the clock's hours.
+
+![Armada: the Activity tab](2026-12-08/142326-armada-the-activity-tab.png)
 
 ### Armada: a command Claude Code keeps for a person is counted down to No
 

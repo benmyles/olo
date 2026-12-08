@@ -54,11 +54,34 @@ while [ ! -S "$OLO_ARMADA_SOCK" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1));
 oa() { "$host/oa" "$@" >/dev/null 2>&1 || echo "armada-lint: failed: oa $*" >&2; }
 cwd="$HOME/src/website"
 work='n=0; while :; do n=$((n + 7)); printf "checked %s files\n" "$n"; sleep 30; done'
+# (Activity as agents make it, each by its own `oa` in its command: what the person does
+# themselves comes to them seen, no picture of news. b-api changes its pin three times once
+# the seed has made it (the same data: the Pins tab is as it was); rev-sec sends its review,
+# asks a decision, starts a job that fails, and stops on a failure of its own. Their
+# scripts are in their own folder: an agent's sandbox hides the daemon's.)
+seed="$cwd/.armada-lint"
+mkdir -p "$seed"
+cat >"$seed/b-api.sh" <<EOF
+i=0
+until "$host/oa" pin data website standup '{"done":14}' --merge >/dev/null 2>&1 || [ \$i -ge 100 ]; do i=\$((i + 1)); sleep 0.2; done
+"$host/oa" pin data website standup '{"done":14}' --merge >/dev/null 2>&1
+"$host/oa" pin data website standup '{"done":14}' --merge >/dev/null 2>&1
+$work
+EOF
+cat >"$seed/rev-sec.sh" <<EOF
+printf '# Security review: billing endpoints\n\nTwo findings, both in refunds.\n' >security-review.md
+"$host/oa" file send security-review.md --note "The billing endpoints' review: two findings, both in refunds" >/dev/null 2>&1
+"$host/oa" board add website decisions_for_owner "Hold the release for the refund findings?" >/dev/null 2>&1
+"$host/oa" job run website audit -- /bin/sh -c "echo 'audit: 2 findings' >&2; exit 3" >/dev/null 2>&1
+echo review written
+exit 2
+EOF
 oa agent add website lead --cli command --cwd "$cwd" --tag lead --start -- /bin/sh -c "$work"
-for h in b-api b-web b-docs; do
+oa agent add website b-api --cli command --cwd "$cwd" --parent lead --tag builder --start -- /bin/sh "$seed/b-api.sh"
+for h in b-web b-docs; do
   oa agent add website $h --cli command --cwd "$cwd" --parent lead --tag builder --start -- /bin/sh -c "$work"
 done
-oa agent add website rev-sec --cli command --cwd "$cwd" --parent lead --tag reviewer --start -- /bin/sh -c "echo review written"
+oa agent add website rev-sec --cli command --cwd "$cwd" --parent lead --tag reviewer --start -- /bin/sh "$seed/rev-sec.sh"
 oa agent add website qa --cli command --cwd "$cwd" --parent lead --tag qa
 # (And an agent of a harness, never started: the one with a message bar under its
 # terminal, which a shell has not. Pi's, which no Providers badge counts.)

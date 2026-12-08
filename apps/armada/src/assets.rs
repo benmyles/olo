@@ -23,6 +23,12 @@ static BUNDLED_ICONS: &[(&str, &[u8])] = &[
     ("folder", include_bytes!("../../../data/icons/svg/folder.svg")),
     ("preferences", include_bytes!("../../../data/icons/svg/preferences.svg")),
     ("screenshot", include_bytes!("../../../data/icons/svg/screenshot.svg")),
+    // (Activity's kinds: a file, a pin, what wants the person, a job; and its empty wells'.)
+    ("archive", include_bytes!("../../../data/icons/svg/archive.svg")),
+    ("document", include_bytes!("../../../data/icons/svg/document.svg")),
+    ("page-view", include_bytes!("../../../data/icons/svg/page-view.svg")),
+    ("notifications", include_bytes!("../../../data/icons/svg/notifications.svg")),
+    ("process", include_bytes!("../../../data/icons/svg/process.svg")),
 ];
 
 /// Register all embedded fonts and SVG icons for standalone operation.

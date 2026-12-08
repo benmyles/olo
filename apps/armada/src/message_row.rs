@@ -31,6 +31,7 @@
 //! is written, and the receipt after ("Given to builder as its own command.").
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use olo_armada_proto::{DeliveryStatus, KeptBecause, SendReceipt};
 use olo_kit::ScrollHandle;
@@ -100,6 +101,8 @@ pub struct MessageRow {
     attached: Attachments,
     /// Each agent's attached files but those of the draft in the field.
     parked: HashMap<String, Attachments>,
+    /// A message's files being put on the host as it goes: how far.
+    uploading: Option<crate::transfers::Progress>,
 }
 
 impl MessageRow {
@@ -111,7 +114,7 @@ impl MessageRow {
             TextFieldEvent::Entered => this.message(Msg::Message(MessageMsg::Send(from)), cx),
             TextFieldEvent::Changed | TextFieldEvent::Typed(_) => this.message(Msg::Message(MessageMsg::Typed(from)), cx),
         });
-        MessageRow { field, scroll, drafts, holds: None, said: None, attached: Attachments::default(), parked: HashMap::new() }
+        MessageRow { field, scroll, drafts, holds: None, said: None, attached: Attachments::default(), parked: HashMap::new(), uploading: None }
     }
 
     /// Every agent's draft, the one in the field too: what an in-place reload keeps.
@@ -178,6 +181,53 @@ impl ArmadaApp {
 
     /// The agent whose draft the field holds: the one the bar named (its hint) when it was
     /// last drawn, whoever is shown by the time a Send is handled.
+    /// Whose draft the bar holds (its key) and what that agent runs.
+    pub(crate) fn draft_owner_of(&self, from: MessageFrom) -> Option<(String, CliKind)> {
+        self.draft_owner(from).map(|to| (to.key(), to.cli))
+    }
+
+    /// What is attached to the draft in the bar.
+    pub(crate) fn message_attached(&self, from: MessageFrom) -> &Attachments {
+        &self.message_row(from).attached
+    }
+
+    /// `paths` attached to the draft of `key`: the bar's, where it holds that one; else
+    /// kept with it.
+    pub(crate) fn message_attach(&mut self, from: MessageFrom, key: &str, paths: Vec<PathBuf>) {
+        let row = self.message_row_mut(from);
+        if row.holds.as_deref() == Some(key) {
+            row.attached.add(paths);
+        } else {
+            row.parked.entry(key.to_owned()).or_default().add(paths);
+        }
+    }
+
+    /// The `i`th file attached to the draft in the bar, taken off.
+    pub(crate) fn message_detach(&mut self, from: MessageFrom, i: usize) {
+        let row = self.message_row_mut(from);
+        let mut files: Vec<PathBuf> = row.attached.take().files().to_vec();
+        if i < files.len() {
+            files.remove(i);
+        }
+        row.attached.add(files);
+    }
+
+    pub(crate) fn message_uploading(&self, from: MessageFrom) -> bool {
+        self.message_row(from).uploading.is_some()
+    }
+
+    pub(crate) fn message_upload_progress(&self, from: MessageFrom) -> Option<crate::transfers::Progress> {
+        self.message_row(from).uploading.clone()
+    }
+
+    pub(crate) fn message_upload_told(&mut self, from: MessageFrom, progress: crate::transfers::Progress) {
+        let row = self.message_row_mut(from);
+        // (Told only while it goes: a late word after its end isn't a new one.)
+        if row.uploading.is_some() {
+            row.uploading = Some(progress);
+        }
+    }
+
     fn draft_owner(&self, from: MessageFrom) -> Option<MessageTo> {
         let key = self.message_row(from).holds.clone()?;
         let mut parts = key.split('\u{1f}');
@@ -306,7 +356,9 @@ impl ArmadaApp {
                 me
             )
         };
-        let send = Button::new("Send").enabled(has_text).tip(tip).on_click(cx.msg(Msg::Message(MessageMsg::Send(from))));
+        // (Files alone are a message too: the agent is told whose they are and where.)
+        let has_files = !row.attached.files().is_empty() && row.uploading.is_none();
+        let send = Button::new("Send").enabled(has_text || has_files).tip(tip).on_click(cx.msg(Msg::Message(MessageMsg::Send(from))));
         let attachments = self.attachments_row(AttachFor::Bar(from), avail_w, cx);
         let line = div().flex().flex_row().items_end().gap(px(m::TIGHT)).w_full().children(attach.map(|(button, _)| button)).child(div().flex_1().min_w_0().h(px(field_h)).child(well)).child(send);
         div().flex().flex_col().gap(px(m::TIGHT)).w_full().flex_shrink_0().children(attachments).child(line).into_element()
@@ -327,6 +379,7 @@ impl ArmadaApp {
             }
             MessageMsg::Send(from) => self.send_message(from, cx),
             MessageMsg::Said(from, said, back) => {
+                self.message_row_mut(from).uploading = None;
                 if let Some(back) = back {
                     self.give_back(from, back, cx);
                 }
@@ -341,7 +394,7 @@ impl ArmadaApp {
     /// comes back from the daemon's receipt.
     fn send_message(&mut self, from: MessageFrom, cx: &mut Cx<Self>) {
         let text = self.message_row(from).field.read(cx).text().trim().to_owned();
-        if text.is_empty() {
+        if text.is_empty() && self.message_row(from).attached.files().is_empty() {
             return;
         }
         // (To the agent the bar named, whose draft it is: a row pressed and Send pressed
@@ -353,10 +406,16 @@ impl ArmadaApp {
             return;
         };
         self.message_row(from).field.update(cx, |f, cx| f.set_text("", cx));
-        // (What was attached goes with it, ARMADA-HOST-2 B putting it on the wire, and is
-        // kept with the words until the daemon has taken them.)
+        // (What was attached goes with it, put in the agent's folder first, and is kept with
+        // the words until the daemon has taken them.)
         let attached = self.message_row_mut(from).attached.take();
+        let files: Vec<PathBuf> = attached.files().to_vec();
+        if !files.is_empty() {
+            let name = files[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            self.message_row_mut(from).uploading = Some(crate::transfers::Progress { name, index: 1, count: files.len(), done: 0, total: 0 });
+        }
         let sending = Sending { key: to.key(), text: text.clone(), attached };
+        let (put_tree, put_handle) = (to.tree_id.clone(), to.handle.clone());
         let handle = to.handle.clone();
         let running = self.agents.iter().find(|a| a.tree_id == to.tree_id && a.handle == to.handle).is_some_and(|a| a.state.is_live());
         let user = UserIdentity {
@@ -371,17 +430,38 @@ impl ArmadaApp {
             envelope: MessageEnvelope::Human { user, place: None },
             pin: false,
             place: Some(from.place().to_owned()),
+            files: Vec::new(),
         };
         let (cli, tree) = (to.cli, self.active_tree.clone());
         let messenger = cx.messenger();
         let of = Arc::downgrade(&conn);
+        let told = cx.messenger();
         cx.work(
             move || {
+                let mut request = request;
+                // (Its files put in the agent's folder first, and named: one that can't be
+                // put sends nothing.)
+                let mut put: Vec<String> = Vec::new();
+                if !files.is_empty() {
+                    let stop = std::sync::atomic::AtomicBool::new(false);
+                    let up = crate::transfers::put_for_message(&conn, &put_tree, &put_handle, files, &stop, &|p| {
+                        told.send(Msg::Attach(crate::attachments::AttachMsg::Progress(crate::attachments::AttachFor::Bar(from), p)));
+                    });
+                    if let Some(why) = up.failed {
+                        return Outcome::Refused(why.trim_end_matches('.').to_owned());
+                    }
+                    put = up.paths.iter().filter_map(|p| std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned())).collect();
+                    if let Request::Send { files, .. } = &mut request {
+                        files.clone_from(&put);
+                    }
+                }
                 let reply = match conn.call_reply(request) {
                     Ok(reply) => reply,
                     Err(why) => return Outcome::NoAnswer(why),
                 };
                 if !reply.ok {
+                    // (Refused: its files, put for it alone, taken away again.)
+                    let _ = crate::transfers::take_away(&conn, &put_tree, &put_handle, put, crate::transfers::TAKE_AWAY_WITHIN);
                     return Outcome::Refused(reply.error.unwrap_or_else(|| "daemon error".into()));
                 }
                 if let Ok(snap) = fetch_snapshot(&conn, tree) {

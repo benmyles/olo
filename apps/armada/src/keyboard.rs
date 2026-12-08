@@ -30,6 +30,7 @@ impl ArmadaApp {
             }
             MainTab::Vault => self.vault_pane.main_list().focus(cx),
             MainTab::Screens => self.screens_pane.main_list().focus(cx),
+            MainTab::Activity => self.activity.list.focus(cx),
             MainTab::Pins | MainTab::TokenPool => {}
         }
     }

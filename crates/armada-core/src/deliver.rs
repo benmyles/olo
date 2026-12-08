@@ -174,7 +174,22 @@ pub fn sender_line(item: &InboxItem) -> String {
 /// One entry as it is handed over: its sender's line, then its words, any line of which
 /// that reads as the daemon's quoted.
 pub fn entry_text(item: &InboxItem) -> String {
-    format!("{}\n{}", sender_line(item), olo_armada_proto::quote_daemon_lines(&item.body))
+    // (Files sent with no words: the files' line under who sent them, no empty line between.)
+    let body = if item.body.is_empty() { String::new() } else { format!("\n{}", olo_armada_proto::quote_daemon_lines(&item.body)) };
+    format!("{}{body}{}", sender_line(item), files_line(&item.files))
+}
+
+/// The line under a message's words naming the files a person sent with it, where it has
+/// any: the daemon's own ([`olo_armada_proto::OPENS_ARMADA`]), so no words of the message
+/// can stand for it. Each by its path in the agent's own folder (quoted where a shell
+/// would need it) and its size. A pin's `attach` block names its files with this too.
+pub fn files_line(files: &[olo_armada_proto::EntryFile]) -> String {
+    if files.is_empty() {
+        return String::new();
+    }
+    let each: Vec<String> = files.iter().map(|f| format!("{} ({})", olo_armada_proto::files::sh_quote(&f.path), olo_armada_proto::files::size_said(f.size))).collect();
+    let what = if files.len() == 1 { "a file" } else { "files" };
+    format!("\n{}: {what} sent with this, in your own folder (read it there; copy it to change it): {}]", olo_armada_proto::OPENS_ARMADA, each.join(", "))
 }
 
 /// Entries handed over together: each with its own line, one after another, never merged
@@ -227,6 +242,7 @@ pub fn given_as_command(item: &InboxItem, cli: olo_armada_proto::CliKind) -> boo
         && !item.pinned
         && cli != olo_armada_proto::CliKind::Command
         && matches!(item.envelope, MessageEnvelope::Human { .. })
+        && item.files.is_empty()
         && olo_armada_proto::is_own_command(&item.body)
 }
 
@@ -240,8 +256,17 @@ pub(super) fn begins_a_turn(item: &InboxItem, cli: CliKind) -> bool {
 }
 
 /// Its first words, for a quiet line.
+/// (Files sent with no words: their names.)
 fn first_words(item: &InboxItem) -> String {
+    if item.body.trim().is_empty() && !item.files.is_empty() {
+        return super::hooks::one_line(&files_named(&item.files), 80);
+    }
     super::hooks::one_line(&item.body, 80)
+}
+
+/// The files' own names, as a person would say them: `a.md, b.png`.
+pub fn files_named(files: &[olo_armada_proto::EntryFile]) -> String {
+    files.iter().map(|f| f.path.rsplit('/').next().unwrap_or(&f.path)).collect::<Vec<_>>().join(", ")
 }
 
 /// What the typed road typed and waits to see taken.

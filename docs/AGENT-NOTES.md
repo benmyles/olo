@@ -6977,6 +6977,38 @@ above is of the days before). What met:
   `~/.claude/plugins/store/*.json` it reads as it starts (`utimensat`),
   and the live suite's HOME check took one made by another session for
   the run's (`tools/dev/armada-live`'s `OWN_STATE` has them now).
+- **Whether Claude Code would ask, measured without a terminal
+  (2026-12-08).** In print mode (`claude -p … --output-format json`) a tool
+  call that would ask is refused instead and listed in the result's
+  `permission_denials`, so a run of each mode shows what asks: on 2.1.339
+  a Read of a folder outside the working one went through in `auto` and
+  was refused in `manual` (and went through there with a `Read(//…/**)`
+  allow). Run it with `--no-session-persistence --setting-sources
+  project,local --model haiku`, and without this session's
+  `CLAUDE_CODE_*` variables (its messaging socket among them).
+- **What an app asks of a daemon, counted (2026-12-08).** Nothing logs a
+  daemon's requests, and the daemon can't be traced: `olo-armadad` makes
+  itself non-dumpable at its start (`PR_SET_DUMPABLE` 0), so strace can't
+  attach to it and its `/proc/PID/environ` is unreadable (`tsession stop`
+  finds it as a descendant of the session's processes, by `/proc/PID/stat`,
+  which stays readable). Trace the app's writes instead (`strace -f -tt -p APP -e
+  trace=write,writev,sendto,sendmsg -s 8192 -o FILE`; `ptrace_scope` is 0
+  here, so an app of your own is traced without starting it under strace)
+  and count `\"method\":\"NAME\"` in the escaped buffers. Find the app
+  by its executable (`/proc/PID/exe`), never `pgrep -f`.
+- **Where SQLite reads every row (2026-12-08).** It uses a partial index
+  only where the query repeats the index's `WHERE` term itself:
+  Activity's reach says `act IN (…)` in both, from one constant
+  (`db::LISTED`). `SELECT MIN(seq), MAX(seq)` in one query reads a whole
+  index of the table (`SCAN events USING COVERING INDEX …`: 2 s on a 1 GB
+  copy of this host's 1.35M events, cold); each in a query of its own is
+  a lookup (`SELECT (SELECT MIN(seq) …), (SELECT MAX(seq) …)`: `SEARCH`
+  in `EXPLAIN QUERY PLAN`). `CREATE
+  INDEX` reads every row even where its `WHERE` holds for none (a column
+  just added, all NULL): about 1 s on that copy, warm or cold. Made after
+  a daemon listens, under its database's lock, a request that took the
+  lock more than once waited for each (2.9 s for two): made at open, it
+  is refused meanwhile, as at every start (`db::init_schema`).
 - **A screen read mid-redraw has nothing on it (2026-12-08).** A
   program that redraws by clearing the screen and printing again (a
   test fake; Ink between frames) can be read between the two: a loop

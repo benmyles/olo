@@ -292,6 +292,17 @@ pub struct InboxItem {
     /// sender wasn't recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words_by: Option<crate::SetBy>,
+    /// A person's files sent with the words, in the agent's own folder: named under them
+    /// by a line of the daemon's own, on every road.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<EntryFile>,
+}
+
+/// A file sent with a message: where it is, and how big.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EntryFile {
+    pub path: String,
+    pub size: u64,
 }
 
 /// What an inbox entry is. Each kind is handed over with its own line first, saying whose
@@ -491,6 +502,15 @@ pub enum EventKind {
     DaemonNotice,
     /// An agent sent the people of its tree a file (`oa file send`).
     FileSent,
+    /// A pin made (`oa pin set` of a new name).
+    PinAdded,
+    /// A pin changed: its view, title, data or pictures. At most one a pin a minute, the
+    /// first at once, each saying in its payload how many changes it stands for (`count`).
+    PinChanged,
+    /// A pin removed.
+    PinRemoved,
+    /// An entry put under the Status Board's Decisions for Owner: asked of the person.
+    DecisionAsked,
     /// A kept message given to its agent: by which road, and its first words (one quiet
     /// line where a person looking at that agent sees its notices; nothing in its terminal).
     MessageGiven,

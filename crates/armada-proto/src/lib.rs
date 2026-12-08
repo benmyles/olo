@@ -4,6 +4,7 @@
 //! 100% platform-neutral (Linux + macOS) so both `olo-armadad` / `oa` and the
 //! cross-platform `olo-armada` desktop client share exact types.
 
+pub mod activity;
 pub mod events;
 pub mod fds;
 pub mod files;

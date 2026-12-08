@@ -4,13 +4,14 @@
 //! `olo-armadad` (never relying solely on a stale inherited env var).
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use olo_armada_proto::{
     AgentManifest, AgyLoginState, AuthLevel, BoardSection, CallerContext, CliKind, DEFAULT_HOST_USER, ENV_AGENT, ENV_SESSION, ENV_TREE, Effort, MessageEnvelope, Request, ResponseData, RpcEnvelope, RpcReply,
     TargetSelector, TreeManifest, UserIdentity, VaultFieldPayload, WaitState, new_id, now_ms,
 };
+use olo_armada_proto::activity::{ActivityKind, ActivityState};
 
 use crate::provision::{format_authorized_key, setup_host};
 use crate::quic_server::run_quic_bridge;
@@ -114,6 +115,9 @@ INBOX, MESSAGING & APPROVALS:
                                                  Send to one or tagged group with per-agent receipts
                                                  (--pin: kept as a reminder too). A person's one line
                                                  starting with “/” is given as the harness's own command
+  oa send TREE HANDLE [TEXT] --attach PATH…      A person's message with files: each put in the agent's
+                                                 own folder first, then named to it (no words: by their
+                                                 names). An agent sends files with `oa file send`
   oa tell TREE/HANDLE TEXT [--file PATH] [--reply-to SID] [--relayed-from PERSON]
                                                  A message by durable identity, marked as its sender's:
                                                  an agent's own, or a person's it passes on (--relayed-from,
@@ -162,6 +166,14 @@ AGENT PINS (small windows of an agent's own making, pinned in the app; the skill
                                                  Make a pin or set it again (what isn't given stays)
   oa pin data TREE NAME JSON|FILE|- [--merge]    Set what a pin shows (--merge: only the keys given)
   oa pin list TREE | oa pin rm TREE NAME
+
+ACTIVITY (what concerns the people of a tree: files sent, pins, what an agent asks of them,
+an agent stopped or out of quota, a failed job; the app's Activity tab):
+  oa activity TREE [--kind file|pin|wants|agent|job]… [--archived] [--before SEQ] [--limit N]
+                                                 Newest first (the lead: the tree's; an agent: its own
+        and its agents'); each item's SEQ, when, what, and answered or removed where it is now
+  oa activity TREE mark SEQ… --seen|--unseen|--archive|--unarchive
+                                                 A person's own marks (an agent has none)
 
 FILES BOTH WAYS (send a file to the person; a file the person pasted):
   oa file send PATH… [--note TEXT]               Send files to the people of your tree: kept on the
@@ -320,8 +332,31 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         asker: None,
     };
 
+    // (A person's message's files, put in the agent's own folder first, as the app puts
+    // them: the message names them as the host answered. An agent's are named as given,
+    // and the daemon refuses them in its words.)
+    let (req, put) = match req {
+        Request::Send { selector, text, envelope, pin, place, files } if !files.is_empty() => {
+            let as_agent = std::env::var(ENV_AGENT).is_ok_and(|a| !a.is_empty());
+            let handle = selector.handles.first().cloned().unwrap_or_default();
+            let names = if as_agent {
+                files.iter().map(|p| Path::new(p).file_name().map_or_else(|| p.clone(), |n| n.to_string_lossy().into_owned())).collect()
+            } else {
+                match crate::file_cmd::put_for_message(&sock, caller.user.as_ref(), &selector.tree_id, &handle, &files) {
+                    Ok(names) => names,
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return 1;
+                    }
+                }
+            };
+            let put = if as_agent { Vec::new() } else { names.clone() };
+            ((Request::Send { selector, text, envelope, pin, place, files: names }), put)
+        }
+        req => (req, Vec::new()),
+    };
     let env = RpcEnvelope { id: 1, caller, request: req };
-    match unix_rpc(&sock, &env) {
+    match send_with_files(&sock, &env, put) {
         Ok(reply) if reply.ok && clean.len() >= 4 && clean[0] == "agent" && clean[1] == "show" => show_agent(reply, &clean[2], &clean[3], json_out),
         Ok(reply) => {
             if json_out {
@@ -419,6 +454,31 @@ fn show_agent(reply: RpcReply, tree: &str, handle: &str, json_out: bool) -> i32 
         println!("  last said: {}", msg.lines().next().unwrap_or_default());
     }
     0
+}
+
+/// A request sent, a message whose files were `put` in its agent's own folder first: those
+/// taken away again where it is refused, and kept where no answer came, said so (the message
+/// may have been taken all the same, and them with it: taken away, its agent was told of
+/// files that weren't there).
+fn send_with_files(sock: &Path, env: &RpcEnvelope, put: Vec<String>) -> Result<olo_armada_proto::RpcReply, String> {
+    let reply = unix_rpc(sock, env);
+    let Request::Send { selector, .. } = &env.request else { return reply };
+    if put.is_empty() {
+        return reply;
+    }
+    let (tree, handle) = (selector.tree_id.clone(), selector.handles.first().cloned().unwrap_or_default());
+    match reply {
+        Ok(r) if !r.ok => {
+            let take = RpcEnvelope { id: 2, caller: env.caller.clone(), request: Request::PastedRemove { tree_id: tree, handle, names: put, all: false } };
+            let _ = unix_rpc(sock, &take);
+            Ok(r)
+        }
+        Err(e) => Err(format!(
+            "{e}\nthe message may or may not have been taken: its files are in {handle}'s folder ({}); `oa inbox {tree} {handle}` shows whether it was",
+            put.join(", ")
+        )),
+        ok => ok,
+    }
 }
 
 /// `oa hook HARNESS`: what a harness's hook says of its agent (its input, JSON), sent on
@@ -889,9 +949,13 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
             let mut tag: Option<String> = None;
             let mut pin = false;
             let mut positionals: Vec<String> = Vec::new();
+            let mut attach: Vec<String> = Vec::new();
             let mut i = 2;
             while i < args.len() {
-                if args[i] == "--tag" && i + 1 < args.len() {
+                if args[i] == "--attach" {
+                    attach.push(args.get(i + 1).filter(|p| !p.starts_with("--")).ok_or("--attach takes a file's PATH")?.clone());
+                    i += 2;
+                } else if args[i] == "--tag" && i + 1 < args.len() {
                     tag = Some(args[i + 1].clone());
                     i += 2;
                 } else if args[i] == "--pin" {
@@ -905,13 +969,26 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
                     i += 1;
                 }
             }
+            // (Files go to one agent, its words after its handle, if any: the files' local
+            // paths are put in its folder, and named by what the host answers, as `run` does.)
+            if !attach.is_empty() {
+                if tag.is_some() || pin || positionals.is_empty() || positionals.len() > 2 {
+                    return Err("usage: oa send TREE HANDLE [TEXT] --attach PATH… (to one agent, never pinned)".into());
+                }
+                let text = positionals.get(1).cloned().unwrap_or_default();
+                let uid = unsafe { libc::getuid() };
+                let user_h = std::env::var("USER").unwrap_or_else(|_| "operator".into());
+                let envelope = MessageEnvelope::Human { user: UserIdentity { handle: user_h.clone(), email: String::new(), display_name: user_h, auth_level: AuthLevel::LocalPeer { uid } }, place: None };
+                let selector = TargetSelector { tree_id, handles: vec![positionals[0].clone()], ..Default::default() };
+                return Ok(Request::Send { selector, text, envelope, pin: false, place: Some(OA_PLACE.into()), files: attach });
+            }
             let text = positionals.pop().ok_or("missing TEXT")?;
             let handles = if tag.is_some() { Vec::new() } else { positionals };
             let uid = unsafe { libc::getuid() };
             let user_h = std::env::var("USER").unwrap_or_else(|_| "operator".into());
             let envelope = MessageEnvelope::Human { user: UserIdentity { handle: user_h.clone(), email: String::new(), display_name: user_h, auth_level: AuthLevel::LocalPeer { uid } }, place: None };
             // (A person's said to the agent as sent from here; an agent's is its own.)
-            Ok(Request::Send { selector: TargetSelector { tree_id, handles, tag, ..Default::default() }, text, envelope, pin, place: Some(OA_PLACE.into()) })
+            Ok(Request::Send { selector: TargetSelector { tree_id, handles, tag, ..Default::default() }, text, envelope, pin, place: Some(OA_PLACE.into()), files: Vec::new() })
         }
         Some("tell") => {
             let target = a(1).ok_or("usage: oa tell TREE/HANDLE TEXT")?;
@@ -1071,6 +1148,46 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
                 }
                 _ => Err("usage: oa file send PATH… [--note TEXT] | oa file list TREE | oa file rm TREE ITEM… | oa file pasted TREE HANDLE [--rm NAME… | --all]".into()),
             }
+        }
+        Some("activity") => {
+            let tree_id = a(1).ok_or("usage: oa activity TREE [--kind K]… [--archived] | oa activity TREE mark SEQ… --seen|--unseen|--archive|--unarchive")?.to_owned();
+            let has = |flag: &str| args.iter().any(|x| x == flag);
+            if a(2) == Some("mark") {
+                let seqs = args[3..].iter().filter(|x| !x.starts_with("--")).map(|x| x.parse::<u64>().map_err(|_| format!("`{x}` isn't an item's SEQ"))).collect::<Result<Vec<_>, _>>()?;
+                let either = |yes: &str, no: &str| match (has(yes), has(no)) {
+                    (true, true) => Err(format!("{yes} or {no}, not both")),
+                    (y, n) => Ok((y || n).then_some(y)),
+                };
+                let seen = either("--seen", "--unseen")?;
+                let archived = either("--archive", "--unarchive")?;
+                if seqs.is_empty() || (seen.is_none() && archived.is_none()) {
+                    return Err("usage: oa activity TREE mark SEQ… --seen|--unseen|--archive|--unarchive".into());
+                }
+                return Ok(Request::ActivityMark { tree_id, seqs, seen, archived });
+            }
+            let kinds = args
+                .iter()
+                .enumerate()
+                .filter(|(_, x)| *x == "--kind")
+                .map(|(i, _)| match args.get(i + 1).map(String::as_str) {
+                    Some("file") => Ok(ActivityKind::File),
+                    Some("pin") => Ok(ActivityKind::Pin),
+                    Some("wants") => Ok(ActivityKind::WantsYou),
+                    Some("agent") => Ok(ActivityKind::Agent),
+                    Some("job") => Ok(ActivityKind::Job),
+                    Some(other) => Err(format!("no kind `{other}`: file, pin, wants, agent or job")),
+                    None => Err("--kind takes a kind: file, pin, wants, agent or job".to_owned()),
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let number = |flag: &str| flag_val(args, flag).map(|v| v.parse::<u64>().map_err(|_| format!("{flag} takes a number"))).transpose();
+            Ok(Request::ActivityList {
+                tree_id,
+                kinds,
+                archived: has("--archived"),
+                before_seq: number("--before")?,
+                limit: number("--limit")?.map_or(0, |n| n.min(u64::from(u32::MAX)) as u32),
+                news_after: None,
+            })
         }
         Some("pin") => {
             // (A file's JSON, `-` for what is piped in, or the JSON itself.)
@@ -1488,6 +1605,11 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
         ResponseData::Inbox(items) => {
             for it in items {
                 println!("{} {} {}", if it.pinned { "[REMINDER]" } else { "          " }, it.id, it.body);
+                // (The files a person sent with it, by their names: some messages are files alone.)
+                if !it.files.is_empty() {
+                    let each: Vec<String> = it.files.iter().map(|f| format!("{} ({})", f.path.rsplit('/').next().unwrap_or(&f.path), olo_armada_proto::files::size_said(f.size))).collect();
+                    println!("           files: {}", each.join(", "));
+                }
                 if it.pinned {
                     let given = it.last_given_at.map_or_else(|| "never given again".to_owned(), |at| format!("last given {}", ago(at)));
                     println!("           set by {} {} · {given}", olo_armada_proto::said_by(&it.envelope), ago(it.edited_at.unwrap_or(it.created_at)));
@@ -1551,6 +1673,42 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
             for s in slots {
                 println!("{:<16} held={}/{} queued={}", s.name, s.held_by.len(), s.capacity, s.queued.len());
             }
+        }
+        ResponseData::Activity(page) => {
+            if let Some(reading) = page.reading {
+                println!(
+                    "the host reads its history once after an update, to list it here: {}% read ({} of {} events); ask again in a moment",
+                    reading.percent(),
+                    reading.read,
+                    reading.of
+                );
+                return;
+            }
+            if page.items.is_empty() {
+                println!("nothing here (files sent, pins, what an agent asks of you, an agent stopped and a failed job are listed as they happen)");
+            }
+            for i in &page.items {
+                let kind = match i.kind {
+                    ActivityKind::File => "file",
+                    ActivityKind::Pin => "pin",
+                    ActivityKind::WantsYou => "wants",
+                    ActivityKind::Agent => "agent",
+                    ActivityKind::Job => "job",
+                    ActivityKind::Unknown => "?",
+                };
+                let now = match i.state {
+                    ActivityState::Answered => "  (answered)",
+                    ActivityState::Removed => "  (removed)",
+                    ActivityState::RunningAgain => "  (running again)",
+                    _ => "",
+                };
+                // (What is new is a person's: an agent has no marks.)
+                let new = if !page.marked || i.seen || i.archived { ' ' } else { '•' };
+                println!("{new} {:>7}  {:<11} {:<5}  {}{now}", i.seq, ago(i.at_ms), kind, i.line);
+            }
+            let more = if page.more { format!(" (older ones: --before {})", page.items.last().map_or(0, |i| i.seq)) } else { String::new() };
+            let unseen = if page.marked { format!(", {} not seen", page.unseen_here) } else { String::new() };
+            println!("{} listed of {}{unseen}{more}", page.items.len(), page.total);
         }
         ResponseData::Deliveries(items) => {
             if items.is_empty() {
@@ -2018,6 +2176,78 @@ mod tests {
         }
         for unread in [&["--kept-prompt", "maybe"][..], &["--keep-going-after", "soon"], &["--auto-approve-after", "-1"], &["--auto-approve", "on", "--kept-prompt", "no"]] {
             assert!(assist(unread).is_err(), "{unread:?} was taken");
+        }
+    }
+
+    /// `oa send … --attach`: the files put for a message are taken away again where the
+    /// daemon refuses it, and kept where no answer came (it may have been taken: taken away,
+    /// its agent was told of files that weren't there), and that is said.
+    #[test]
+    fn a_messages_files_are_taken_away_only_where_it_is_refused() {
+        use std::io::{BufRead as _, Write as _};
+        let dir = PathBuf::from(format!("/var/tmp/olo-oa-attach-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock = dir.join("d.sock");
+        let daemon = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        let ben = UserIdentity { handle: "ben".into(), email: String::new(), display_name: "ben".into(), auth_level: AuthLevel::LocalPeer { uid: 1000 } };
+        let send = RpcEnvelope {
+            id: 1,
+            caller: CallerContext::default(),
+            request: Request::Send {
+                selector: olo_armada_proto::TargetSelector { tree_id: "site".into(), handles: vec!["b-1".into()], ..Default::default() },
+                text: "Here.".into(),
+                envelope: olo_armada_proto::MessageEnvelope::Human { user: ben, place: None },
+                pin: false,
+                place: None,
+                files: vec!["plan.txt".into()],
+            },
+        };
+        // (The daemon: each request read, answered with `answer` where there is one, the
+        // connection closed where there is none; what it was asked, kept.)
+        let serve = |answers: Vec<Option<&'static str>>| {
+            let daemon = daemon.try_clone().unwrap();
+            std::thread::spawn(move || {
+                answers
+                    .into_iter()
+                    .map(|answer| {
+                        let (mut stream, _) = daemon.accept().unwrap();
+                        let mut line = String::new();
+                        std::io::BufReader::new(stream.try_clone().unwrap()).read_line(&mut line).unwrap();
+                        if let Some(answer) = answer {
+                            stream.write_all(format!("{answer}\n").as_bytes()).unwrap();
+                        }
+                        serde_json::from_str::<RpcEnvelope>(&line).unwrap().request
+                    })
+                    .collect::<Vec<_>>()
+            })
+        };
+        let asked = serve(vec![None]);
+        let said = send_with_files(&sock, &send, vec!["plan.txt".into()]).expect_err("no answer, taken for one");
+        assert!(said.contains("may or may not have been taken") && said.contains("b-1's folder (plan.txt)"), "{said}");
+        assert_eq!(asked.join().unwrap().len(), 1);
+        daemon.set_nonblocking(true).unwrap();
+        assert!(daemon.accept().is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock), "its files were taken away");
+        daemon.set_nonblocking(false).unwrap();
+
+        let asked = serve(vec![Some(r#"{"id":1,"ok":false,"error":"no","error_code":"refused"}"#), Some(r#"{"id":2,"ok":true}"#)]);
+        assert!(!send_with_files(&sock, &send, vec!["plan.txt".into()]).unwrap().ok);
+        match asked.join().unwrap().as_slice() {
+            [Request::Send { .. }, Request::PastedRemove { tree_id, handle, names, all: false }] => assert_eq!((tree_id.as_str(), handle.as_str(), names.as_slice()), ("site", "b-1", &["plan.txt".to_owned()][..])),
+            other => panic!("{other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `oa activity TREE --kind` with no kind is refused: it listed every kind, as if no
+    /// `--kind` had been given.
+    #[test]
+    fn activity_kind_with_no_kind_is_refused() {
+        let args = |rest: &[&str]| ["activity", "site"].iter().chain(rest).map(|s| (*s).to_owned()).collect::<Vec<String>>();
+        assert!(parse_request(&args(&["--archived", "--kind"])).is_err_and(|e| e.contains("--kind takes a kind")));
+        match parse_request(&args(&["--kind", "pin", "--archived"])) {
+            Ok(Request::ActivityList { kinds, archived, .. }) => assert_eq!((kinds, archived), (vec![ActivityKind::Pin], true)),
+            other => panic!("{other:?}"),
         }
     }
 }

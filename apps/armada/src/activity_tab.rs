@@ -1,0 +1,1124 @@
+//! The Activity tab: what concerns the person in the tree shown, newest first, as the host's
+//! daemon keeps it (`olo_armada_proto::activity`): files an agent sent, pins added, changed
+//! or removed, what an agent asks of them (an approval, a question, a decision), an agent
+//! stopped on a failure or out of quota, a failed job, a top-level agent waiting for them.
+//! Each item says where it stands now (answered, removed). What the person has seen and
+//! archived is kept by the host, theirs alone, so their other computers agree; where this
+//! app saved a file is this computer's own ([`Saved`]).
+//!
+//! The list is asked for when the tree is shown, and again (once, a moment after) when the
+//! daemon tells of something that may change it: nothing is asked while nothing happens.
+//! Shown in front, what it lists is seen: the tab's count goes, and the items new to the
+//! person keep their dot until they leave the tab. A host whose daemon is older has no
+//! Activity: its files are listed alone, by what it does have (`DeliveryList`), and a line
+//! says so.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Weak};
+use std::time::Duration;
+
+use olo_armada_proto::activity::{ACTIVITY_PAGE_MAX, ActivityItem, ActivityKind, ActivityPage, ActivityReading, ActivityState, ActivityTarget, act, activity_of};
+use olo_armada_proto::files::{Delivery, DeliveryKind, size_said};
+use olo_armada_proto::{Request, ResponseData};
+use olo_kit::widgets::{Button, Cell, Column, ColumnListView, ListModel, MenuField, StringView, button_row};
+use olo_kit::menu::Menu;
+use olo_kit::{Cx, Element, FontWeight, IntoElement as _, Painter, ParentElement as _, SharedString, Styled as _, View as _, div, metrics as m, px, style, theme};
+
+use crate::arrivals::Arrival;
+use crate::saving::{self, Progress, save_folder, save_items};
+use crate::transport::ArmadaConn;
+use crate::{AMBER_WARN, ArmadaApp, MainTab, Msg};
+
+/// How long after the daemon tells of something the list is asked for again: what comes
+/// together (a burst of a pin's data, an approval and its answer) is one asking.
+const GATHER: Duration = Duration::from_millis(400);
+
+/// A page of the list: more rows than a tall window shows; the rest are asked for as the
+/// list is scrolled to its end.
+const PAGE: u32 = 100;
+
+/// What the list shows: its filter's choices, in the menu's order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Filter {
+    #[default]
+    All,
+    Files,
+    Pins,
+    WantsYou,
+    AgentsAndJobs,
+    Archived,
+}
+
+impl Filter {
+    const ALL: [Filter; 6] = [Filter::All, Filter::Files, Filter::Pins, Filter::WantsYou, Filter::AgentsAndJobs, Filter::Archived];
+
+    fn label(self) -> &'static str {
+        match self {
+            Filter::All => "All",
+            Filter::Files => "Files",
+            Filter::Pins => "Pins",
+            Filter::WantsYou => "Wants You",
+            Filter::AgentsAndJobs => "Agents & Jobs",
+            Filter::Archived => "Archived",
+        }
+    }
+
+    /// The kinds the daemon is asked for (none: every kind).
+    fn kinds(self) -> Vec<ActivityKind> {
+        match self {
+            Filter::All | Filter::Archived => Vec::new(),
+            Filter::Files => vec![ActivityKind::File],
+            Filter::Pins => vec![ActivityKind::Pin],
+            Filter::WantsYou => vec![ActivityKind::WantsYou],
+            Filter::AgentsAndJobs => vec![ActivityKind::Agent, ActivityKind::Job],
+        }
+    }
+}
+
+/// The Activity tab's own state, kept by the window.
+pub struct ActivityPane {
+    /// The tree and host these items are of (the host as the app keys it).
+    pub tree_id: Option<String>,
+    pub host: String,
+    /// The items the filter shows, newest first, as the daemon last answered (older pages
+    /// put after); and the page's counts.
+    pub items: Vec<ActivityItem>,
+    pub unseen: u32,
+    pub total: u32,
+    pub more: bool,
+    /// Answered at least once for this tree.
+    pub listed: bool,
+    /// The newest event listed: what comes after it, unseen, is said in a note.
+    pub newest: u64,
+    pub filter: Filter,
+    pub list: ListModel,
+    /// What is selected, by item (its newest event's seq): the rows move as items come.
+    pub selected: BTreeSet<u64>,
+    /// Each name under Who, once (the column is as wide as the longest).
+    pub who_names: BTreeSet<String>,
+    /// Items unseen when the tab was last shown in front: drawn new until it is left.
+    pub fresh: BTreeSet<u64>,
+    /// An item to select once it is listed (a note pressed).
+    pub want: Option<u64>,
+    /// Remove File… asked of these files (their ids), waiting for the person's word.
+    pub confirm: Option<Vec<String>>,
+    pub saving: Option<Saving>,
+    pub saved: Saved,
+    /// When the list was last answered ("Checked 14:02").
+    pub checked: String,
+    /// A list asked for and not answered; another wanted once it is; one due to be asked.
+    pub asking: bool,
+    pub again: bool,
+    pub due: bool,
+    /// The host's daemon is older, with no Activity: its files listed alone.
+    pub older: bool,
+    /// The host is still reading its older history, once after an update: nothing is
+    /// listed till it has, and how far it has come is said.
+    pub reading: Option<ActivityReading>,
+}
+
+impl ActivityPane {
+    pub fn new() -> Self {
+        ActivityPane {
+            tree_id: None,
+            host: String::new(),
+            items: Vec::new(),
+            who_names: BTreeSet::new(),
+            unseen: 0,
+            total: 0,
+            more: false,
+            listed: false,
+            newest: 0,
+            filter: Filter::All,
+            list: ListModel::new(true),
+            selected: BTreeSet::new(),
+            fresh: BTreeSet::new(),
+            want: None,
+            confirm: None,
+            saving: None,
+            saved: Saved::load(),
+            checked: String::new(),
+            asking: false,
+            again: false,
+            due: false,
+            older: false,
+            reading: None,
+        }
+    }
+}
+
+/// Items being saved: how far, and the way to stop.
+pub struct Saving {
+    pub stop: Arc<AtomicBool>,
+    pub progress: Progress,
+}
+
+#[derive(Clone, Debug)]
+pub enum ActivityMsg {
+    /// The list asked for again now (its gathering's moment up).
+    Ask,
+    /// The daemon's answer, on the connection asked, for the tree and filter asked, older
+    /// ones put after those listed where `older_than`.
+    Listed(Weak<ArmadaConn>, String, Filter, Option<u64>, Result<ActivityPage, String>),
+    Filter(usize),
+    Picked,
+    /// A row opened (a double click, Return): a file saved, or opened once saved; anything
+    /// else shown where it is.
+    Opened(usize),
+    /// A row's own menu asked for (a right click), where.
+    Context(usize, olo_kit::Point<olo_kit::Pixels>),
+    Save,
+    SaveAll,
+    Open,
+    ShowInFolder,
+    Archive(bool),
+    RemoveFiles,
+    ConfirmRemove,
+    CancelRemove,
+    Progress(Progress),
+    Stop,
+    /// One file saved (its id, where), as the rest go on.
+    Saved(String, PathBuf),
+    /// Saving ended: why it stopped short, if it did, and whether the person stopped it.
+    SavingEnded(Option<String>, bool),
+    /// The host's answer to an archive or a removal, and what to say of it.
+    Done(Result<(), String>, String),
+}
+
+/// Where this app saved the files of each tree on each host: this computer's own.
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub struct Saved {
+    #[serde(default)]
+    hosts: BTreeMap<String, BTreeMap<String, BTreeMap<String, PathBuf>>>,
+}
+
+impl Saved {
+    fn path() -> PathBuf {
+        olo_kit::state_dir().join("armada").join("saved.json")
+    }
+
+    fn load() -> Saved {
+        std::fs::read(Self::path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+
+    /// Written whole beside the app's other state (a few KB: a moment).
+    fn keep(&self) {
+        let path = Self::path();
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(json) = serde_json::to_vec(self) {
+            let part = path.with_extension("json.part");
+            if std::fs::write(&part, json).is_ok() {
+                let _ = std::fs::rename(&part, &path);
+            }
+        }
+    }
+
+    fn get(&self, host: &str, tree: &str, item: &str) -> Option<&PathBuf> {
+        self.hosts.get(host)?.get(tree)?.get(item)
+    }
+}
+
+impl ArmadaApp {
+    /// The tree shown changed, or the host: its list asked for, the last one's let go.
+    pub(crate) fn activity_tree(&mut self, cx: &mut Cx<Self>) {
+        let host = self.host_key();
+        if self.activity.tree_id == self.active_tree && self.activity.host == host {
+            return;
+        }
+        self.activity.tree_id = self.active_tree.clone();
+        self.activity.host = host;
+        self.activity.items.clear();
+        self.activity.listed = false;
+        self.activity.newest = 0;
+        self.activity.unseen = 0;
+        self.activity.selected.clear();
+        self.activity.fresh.clear();
+        self.activity.confirm = None;
+        self.activity_sync_rows();
+        self.activity_ask(None, cx);
+    }
+
+    /// Whether event `ev` may change the Activity list: an event that is an item of it (a
+    /// turn's end only of a top-level agent, whose person it waits for; an exit only on a
+    /// failure; a job only failed), as the daemon itself decides ([`activity_of`]).
+    pub(crate) fn activity_concerns(&self, ev: &olo_armada_proto::ArmadaEvent) -> bool {
+        match activity_of(ev.kind, ev.handle.as_deref(), &ev.payload) {
+            Some((act::IDLE, handle)) => self.activity.tree_id.as_deref() == Some(ev.tree_id.as_str()) && self.agents.iter().any(|a| a.handle == handle && a.parent_handle.is_none()),
+            Some(_) => true,
+            None => false,
+        }
+    }
+
+    /// Whether agent `was`, now `now`, changes an item the list shows: the approval or the
+    /// question it stood on answered, a top-level agent no longer waiting for its person, a
+    /// stopped agent running again.
+    pub(crate) fn activity_agent_changed(&self, was: &olo_armada_proto::AgentView, now: &olo_armada_proto::AgentView) -> bool {
+        let listed = |of: &dyn Fn(&ActivityItem) -> bool| self.activity.items.iter().any(|i| i.state == ActivityState::Open && i.by.as_deref() == Some(now.handle.as_str()) && of(i));
+        let answered = was.state.needs_attention() && !now.state.needs_attention() && listed(&|i| i.kind == ActivityKind::WantsYou);
+        let waiting = |a: &olo_armada_proto::AgentView| a.parent_handle.is_none() && matches!(a.state, olo_armada_proto::AgentState::Idle) && a.wait_state == olo_armada_proto::WaitState::WaitingForLead;
+        // (Out of quota counts as live: its work going on again is running again too.)
+        let running = |s: &olo_armada_proto::AgentState| s.is_live() && !matches!(s, olo_armada_proto::AgentState::QuotaExhausted { .. });
+        let runs = !running(&was.state) && running(&now.state) && listed(&|i| i.kind == ActivityKind::Agent);
+        answered || (waiting(was) && !waiting(now)) || runs
+    }
+
+    /// Whether the board, now `entries`, answers a decision the list shows open.
+    pub(crate) fn activity_board_changed(&self, entries: &[olo_armada_proto::BoardEntry]) -> bool {
+        self.activity.items.iter().any(|i| {
+            matches!(&i.target, ActivityTarget::Decision { entry_id } if i.state == ActivityState::Open
+                && !entries.iter().any(|e| &e.id == entry_id && e.section == olo_armada_proto::BoardSection::DecisionsForOwner))
+        })
+    }
+
+    /// The daemon told of something that may change the list (an event of the tree shown,
+    /// a file removed, the board changed): asked for again a moment after, once.
+    /// Pin `name`'s counted changes are news (`ServerPush::PinNews`): asked again where its
+    /// changes' row is drawn seen. Once it is new, or drawn new while the tab is in front,
+    /// nothing more is asked for it. (That row is the pin's newest: its first change was
+    /// written at once, after the pin was made. Its "pinned" row is no reason to ask.)
+    pub(crate) fn activity_pin_news(&mut self, tree_id: &str, name: &str, cx: &mut Cx<Self>) {
+        let newest = self.activity.items.iter().find(|i| matches!(&i.target, ActivityTarget::Pin { name: n } if n == name));
+        if newest.is_some_and(|i| i.seen && !self.activity.fresh.contains(&i.seq) && i.state == ActivityState::Open) {
+            self.activity_poke(tree_id, cx);
+        }
+    }
+
+    /// How far the host has come reading its older history (`ServerPush::ActivityRead`):
+    /// said where the tab waits on it, and the list asked again as it ends.
+    pub(crate) fn activity_read(&mut self, read: u64, of: u64, cx: &mut Cx<Self>) {
+        if read >= of {
+            if let Some(tree) = self.activity.tree_id.clone() {
+                self.activity_poke(&tree, cx);
+            }
+        } else if let Some(reading) = self.activity.reading.as_mut() {
+            *reading = ActivityReading { read, of };
+            cx.invalidate();
+        }
+    }
+
+    pub(crate) fn activity_poke(&mut self, tree_id: &str, cx: &mut Cx<Self>) {
+        if self.activity.tree_id.as_deref() != Some(tree_id) || std::mem::replace(&mut self.activity.due, true) {
+            return;
+        }
+        cx.after(GATHER, Msg::Activity(ActivityMsg::Ask));
+    }
+
+    /// The list asked of the host on a worker: the newest page, or the one older than
+    /// `older_than`. One at a time: asked while one is out, it is asked again after.
+    fn activity_ask(&mut self, older_than: Option<u64>, cx: &mut Cx<Self>) {
+        let (Some(conn), Some(tree)) = (self.conn.clone(), self.activity.tree_id.clone()) else { return };
+        if self.activity.asking {
+            self.activity.again = true;
+            return;
+        }
+        self.activity.asking = true;
+        let filter = self.activity.filter;
+        // (Asked again, as many as are loaded, so a list scrolled down stays as it was: past a
+        // page's most, the rest after it, a page at a time.)
+        let loaded = self.activity.items.len() as u32;
+        let limit = if older_than.is_some() { PAGE } else { loaded.clamp(PAGE, ACTIVITY_PAGE_MAX) };
+        // (What is new since the last list, whatever the filter shows: its notes.)
+        let news_after = (self.activity.listed && older_than.is_none()).then_some(self.activity.newest);
+        let older = !self.status.as_ref().is_some_and(|s| s.activity);
+        let weak = Arc::downgrade(&conn);
+        let asked_tree = tree.clone();
+        cx.work(
+            move || {
+                if older {
+                    // (A daemon with no Activity: its files, as items, all of them seen.)
+                    return match conn.call(Request::DeliveryList { tree_id: tree }) {
+                        Ok(ResponseData::Deliveries(files)) => Ok(files_alone(files, filter)),
+                        Ok(_) => Err(olo_kit::tr!("The host’s answer wasn’t understood.").to_owned()),
+                        Err(e) => Err(olo_kit_base::words::of_said(&e).to_string()),
+                    };
+                }
+                let ask = |before_seq: Option<u64>, limit: u32, news_after: Option<u64>| {
+                    let request = Request::ActivityList { tree_id: tree.clone(), kinds: filter.kinds(), archived: filter == Filter::Archived, before_seq, limit, news_after };
+                    match conn.call(request) {
+                        Ok(ResponseData::Activity(page)) => Ok(page),
+                        Ok(_) => Err(olo_kit::tr!("The host’s answer wasn’t understood.").to_owned()),
+                        Err(e) => Err(olo_kit_base::words::of_said(&e).to_string()),
+                    }
+                };
+                let mut page = ask(older_than, limit, news_after)?;
+                while older_than.is_none() && page.more && (page.items.len() as u32) < loaded {
+                    let Some(last) = page.items.last().map(|i| i.seq) else { break };
+                    let rest = ask(Some(last), (loaded - page.items.len() as u32).min(ACTIVITY_PAGE_MAX), None)?;
+                    page.more = rest.more;
+                    page.items.extend(rest.items);
+                }
+                Ok(page)
+            },
+            move |page| Msg::Activity(ActivityMsg::Listed(weak, asked_tree, filter, older_than, page)),
+        );
+    }
+
+    fn activity_listed(&mut self, conn: Weak<ArmadaConn>, tree: String, filter: Filter, older_than: Option<u64>, page: Result<ActivityPage, String>, cx: &mut Cx<Self>) {
+        self.activity.asking = false;
+        let current = self.conn.as_ref().is_some_and(|c| Weak::ptr_eq(&Arc::downgrade(c), &conn));
+        if current && self.activity.tree_id.as_deref() == Some(tree.as_str()) && self.activity.filter == filter {
+            match page {
+                Ok(page) => self.activity_took(page, older_than.is_some(), cx),
+                // (Said where the list is; the last list stays.)
+                Err(why) => self.toast = Some((olo_kit::tr!("Activity couldn’t be read: {}", why), true)),
+            }
+        }
+        if std::mem::take(&mut self.activity.again) {
+            self.activity_ask(None, cx);
+        }
+        cx.invalidate();
+    }
+
+    /// A page taken: the list (or its older part), what is new said in a note, and, in
+    /// front, seen.
+    fn activity_took(&mut self, page: ActivityPage, older: bool, cx: &mut Cx<Self>) {
+        let pane = &mut self.activity;
+        pane.checked = crate::current_hhmm();
+        // (Nothing listed from part of the host's history, nor taken for listed: what was
+        // done while it was read is no burst of notes after.)
+        pane.reading = page.reading;
+        if page.reading.is_some() {
+            pane.items.clear();
+            pane.more = false;
+            pane.unseen = page.unseen;
+            self.activity_sync_rows();
+            return;
+        }
+        pane.older = !self.status.as_ref().is_some_and(|s| s.activity);
+        pane.more = page.more;
+        pane.total = page.total;
+        if older {
+            let have: BTreeSet<u64> = pane.items.iter().map(|i| i.seq).collect();
+            pane.items.extend(page.items.into_iter().filter(|i| !have.contains(&i.seq)));
+            self.activity_sync_rows();
+            return;
+        }
+        pane.unseen = page.unseen;
+        let was_listed = std::mem::replace(&mut pane.listed, true);
+        pane.newest = pane.newest.max(page.newest);
+        // (What came since the last list, unseen, of every kind whatever the filter shows:
+        // said. Not the first list of a tree: what waited for the person is the tab's count,
+        // not a burst of notes.)
+        let fresh: Vec<ActivityItem> = if was_listed { page.news } else { Vec::new() };
+        pane.items = page.items;
+        if let Some(seq) = pane.want
+            && pane.items.iter().any(|i| i.seq == seq)
+        {
+            pane.want = None;
+            self.activity_select(seq, cx);
+        }
+        let (host, tree) = (self.activity.host.clone(), self.activity.tree_id.clone().unwrap_or_default());
+        for item in fresh.into_iter().rev() {
+            // (Nor what the person is looking at already: the agent asking, selected on the
+            // Agent tab; a pin with Agent Pins in front; a decision with the Board.)
+            let also = match &item.target {
+                ActivityTarget::Approval { handle, .. } | ActivityTarget::Question { handle, .. } => Some((MainTab::Agent, Some(handle.clone()))),
+                ActivityTarget::Pin { .. } => Some((MainTab::Pins, None)),
+                ActivityTarget::Decision { .. } => Some((MainTab::Board, None)),
+                _ => None,
+            };
+            let arrival = Arrival {
+                host: host.clone(),
+                tree_id: tree.clone(),
+                tab: MainTab::Activity,
+                also,
+                item_id: item.seq.to_string(),
+                from: item.by.clone().unwrap_or_default(),
+                title: item.line.clone(),
+                body: tree.clone(),
+            };
+            self.arrived(arrival, many_new, cx);
+        }
+        self.activity_sync_rows();
+        self.activity_looked(cx);
+    }
+
+    /// The tab in front, in the window the person is using: what it lists is seen now,
+    /// and kept new on the rows until the tab is left.
+    pub(crate) fn activity_looked(&mut self, cx: &mut Cx<Self>) {
+        if self.tab != MainTab::Activity || !cx.is_window_active() || self.activity.older {
+            return;
+        }
+        let unseen: Vec<&ActivityItem> = self.activity.items.iter().filter(|i| !i.seen && !i.archived).collect();
+        if !unseen.is_empty() {
+            let seqs: Vec<u64> = unseen.iter().flat_map(|i| i.seqs.iter().copied()).collect();
+            let shown: Vec<u64> = unseen.iter().map(|i| i.seq).collect();
+            self.activity.fresh.extend(shown);
+            let n = self.activity.items.iter_mut().filter(|i| !i.seen && !i.archived).map(|i| i.seen = true).count() as u32;
+            self.activity.unseen = self.activity.unseen.saturating_sub(n);
+            self.activity_mark(seqs, Some(true), None, None, cx);
+        }
+        self.arrivals_seen(MainTab::Activity, cx);
+    }
+
+    /// The tab left: its items are no longer drawn new.
+    pub(crate) fn activity_left(&mut self) {
+        self.activity.fresh.clear();
+    }
+
+    /// The person's marks put on events `seqs` on a worker; said, where `said`.
+    fn activity_mark(&mut self, seqs: Vec<u64>, seen: Option<bool>, archived: Option<bool>, said: Option<String>, cx: &mut Cx<Self>) {
+        let (Some(conn), Some(tree)) = (self.conn.clone(), self.activity.tree_id.clone()) else { return };
+        cx.work(
+            move || match conn.call(Request::ActivityMark { tree_id: tree, seqs, seen, archived }) {
+                Ok(ResponseData::Ok) => Ok(()),
+                Ok(_) => Err(olo_kit::tr!("The host’s answer wasn’t understood.").to_owned()),
+                Err(e) => Err(olo_kit_base::words::of_said(&e).to_string()),
+            },
+            move |answer| Msg::Activity(ActivityMsg::Done(answer, said.unwrap_or_default())),
+        );
+    }
+
+    /// How many items the person hasn't seen (the tab's slate count).
+    pub(crate) fn activity_unseen(&self) -> u32 {
+        if self.activity.older { 0 } else { self.activity.unseen }
+    }
+
+    /// The item of event `seq` selected, alone (a note pressed).
+    pub(crate) fn activity_select(&mut self, seq: u64, cx: &mut Cx<Self>) {
+        let Some(row) = self.activity.items.iter().position(|i| i.seq == seq || i.seqs.contains(&seq)) else {
+            self.activity.want = Some(seq);
+            return;
+        };
+        self.activity.selected = BTreeSet::from([self.activity.items[row].seq]);
+        self.activity_sync_rows();
+        self.activity.list.reveal(cx, row);
+        cx.invalidate();
+    }
+
+    /// A row's own menu: what the footer's buttons do for the selection, there too where
+    /// the window is too narrow for them (a quarter has no Show in Folder or Remove File…).
+    /// A row not selected is selected alone first.
+    fn activity_context(&mut self, row: usize, at: olo_kit::Point<olo_kit::Pixels>, cx: &mut Cx<Self>) {
+        let Some(seq) = self.activity.items.get(row).map(|i| i.seq) else { return };
+        if !self.activity.selected.contains(&seq) {
+            self.activity.selected = BTreeSet::from([seq]);
+            self.activity_sync_rows();
+        }
+        let archived = self.activity.filter == Filter::Archived;
+        let idle = self.activity.saving.is_none() && self.activity.confirm.is_none() && self.conn.is_some();
+        let files = self.activity_chosen_files();
+        let saved = files.iter().filter(|f| self.activity_saved(&f.item_id).is_some()).count();
+        let (unsaved, files) = (files.len() - saved, files.len());
+        let menu = Menu::new("Item")
+            .item("Save", "save")
+            .enabled(unsaved > 0 && idle)
+            .item("Open", "open")
+            .enabled(saved > 0 && idle)
+            .item("Show in Folder", "show")
+            .enabled(saved > 0 && idle)
+            .separator()
+            .item(if archived { "Unarchive" } else { "Archive" }, "archive")
+            .enabled(idle && !self.activity.older)
+            .item("Remove File…", "remove")
+            .enabled(files > 0 && idle);
+        let view = cx.view_ref();
+        olo_kit::menu::context_menu(cx, menu, at, move |command, wcx| {
+            let msg = match command {
+                "save" => ActivityMsg::Save,
+                "open" => ActivityMsg::Open,
+                "show" => ActivityMsg::ShowInFolder,
+                "archive" => ActivityMsg::Archive(!archived),
+                "remove" => ActivityMsg::RemoveFiles,
+                _ => return,
+            };
+            view.send(wcx, Msg::Activity(msg));
+        });
+        cx.invalidate();
+    }
+
+    /// What is selected, as items, in the list's order.
+    fn activity_chosen(&self) -> Vec<&ActivityItem> {
+        self.activity.items.iter().filter(|i| self.activity.selected.contains(&i.seq)).collect()
+    }
+
+    /// The files of what is selected that are still on the host.
+    fn activity_chosen_files(&self) -> Vec<Delivery> {
+        self.activity_chosen().into_iter().filter_map(|i| i.file.clone()).collect()
+    }
+
+    /// The list's selection, from the items selected (the rows move as items come and go).
+    fn activity_sync_rows(&mut self) {
+        self.activity.who_names = self.activity.items.iter().filter_map(|i| who_of(i).map(str::to_owned)).collect();
+        let rows: Vec<u64> = self.activity.items.iter().map(|i| i.seq).collect();
+        let listed: std::collections::HashSet<u64> = rows.iter().copied().collect();
+        self.activity.selected.retain(|seq| listed.contains(seq));
+        let mut state = self.activity.list.state_mut();
+        state.selected = rows.iter().enumerate().filter(|(_, seq)| self.activity.selected.contains(*seq)).map(|(i, _)| i).collect();
+        if state.selected.is_empty() {
+            state.anchor = None;
+        }
+        if state.cursor.is_some_and(|c| c >= rows.len()) {
+            state.cursor = None;
+        }
+    }
+
+    /// Edit ▸ Select All, over the list.
+    pub(crate) fn activity_select_all(&mut self, cx: &mut Cx<Self>) {
+        self.activity.selected = self.activity.items.iter().map(|i| i.seq).collect();
+        self.activity_sync_rows();
+        cx.invalidate();
+    }
+
+    /// Where this computer saved file `item_id`, while it is there.
+    fn activity_saved(&self, item_id: &str) -> Option<PathBuf> {
+        let tree = self.activity.tree_id.as_deref()?;
+        self.activity.saved.get(&self.activity.host, tree, item_id).filter(|p| p.is_file()).cloned()
+    }
+
+    /// The host's name, as what is saved from it is filed under.
+    fn saves_under(&self) -> String {
+        self.host_label().filter(|l| !l.trim().is_empty()).unwrap_or_else(|| "olo-armadad".into())
+    }
+
+    /// Where pressing `item` goes: its file saved or opened; the rest shown where it is.
+    fn activity_show(&mut self, item: ActivityItem, cx: &mut Cx<Self>) {
+        let show_agent = |this: &mut Self, handle: String, cx: &mut Cx<Self>| {
+            this.selected_agent = Some(handle);
+            this.keep_agent_row();
+            this.sync_terminal_for_selected(cx);
+            this.message(Msg::SelectTab(MainTab::Agent.index()), cx);
+        };
+        match item.target {
+            ActivityTarget::File { item_id } => match (self.activity_saved(&item_id), item.file) {
+                (Some(path), file) => {
+                    let name = file.map(|f| f.name).or_else(|| path.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or(item_id);
+                    if let Err(why) = saving::open_saved(&path, &name) {
+                        self.toast = Some((why, true));
+                    }
+                }
+                (None, Some(file)) => self.activity_save(vec![file], cx),
+                (None, None) => self.toast = Some((olo_kit::tr!("That file has been removed from the host.").to_owned(), false)),
+            },
+            ActivityTarget::Pin { .. } => self.message(Msg::SelectTab(MainTab::Pins.index()), cx),
+            ActivityTarget::Approval { handle, .. } | ActivityTarget::Question { handle, .. } | ActivityTarget::Agent { handle } => show_agent(self, handle, cx),
+            ActivityTarget::Decision { entry_id } => {
+                self.board_pane.view = crate::board::BoardView::List;
+                self.selected_board_entry = Some(entry_id);
+                self.message(Msg::SelectTab(MainTab::Board.index()), cx);
+            }
+            ActivityTarget::Job { .. } => {
+                self.board_pane.view = crate::board::BoardView::List;
+                self.message(Msg::SelectTab(MainTab::Board.index()), cx);
+            }
+            ActivityTarget::Unknown => {}
+        }
+        cx.invalidate();
+    }
+
+    pub(crate) fn activity_message(&mut self, msg: ActivityMsg, cx: &mut Cx<Self>) {
+        let say = |this: &mut Self, said: String, error: bool, cx: &mut Cx<Self>| {
+            this.toast = Some((said, error));
+            cx.invalidate();
+        };
+        match msg {
+            ActivityMsg::Ask => {
+                self.activity.due = false;
+                self.activity_ask(None, cx);
+            }
+            ActivityMsg::Listed(conn, tree, filter, older_than, page) => self.activity_listed(conn, tree, filter, older_than, page, cx),
+            ActivityMsg::Filter(i) => {
+                let filter = Filter::ALL.get(i).copied().unwrap_or_default();
+                if self.activity.filter != filter {
+                    self.activity.filter = filter;
+                    self.activity.items.clear();
+                    self.activity.selected.clear();
+                    self.activity.confirm = None;
+                    self.activity_sync_rows();
+                    // (An answer for the last filter, still out, is let go when it comes.)
+                    self.activity.again = self.activity.asking;
+                    self.activity_ask(None, cx);
+                    cx.invalidate();
+                }
+            }
+            ActivityMsg::Context(row, at) => self.activity_context(row, at, cx),
+            ActivityMsg::Picked => {
+                let rows: Vec<u64> = self.activity.items.iter().map(|i| i.seq).collect();
+                let state = self.activity.list.state();
+                self.activity.selected = state.selected.iter().filter_map(|r| rows.get(*r).copied()).collect();
+                drop(state);
+                cx.invalidate();
+            }
+            ActivityMsg::Opened(row) => {
+                if let Some(item) = self.activity.items.get(row).cloned() {
+                    self.activity_show(item, cx);
+                }
+            }
+            ActivityMsg::Save => {
+                let files: Vec<Delivery> = self.activity_chosen_files().into_iter().filter(|f| self.activity_saved(&f.item_id).is_none()).collect();
+                self.activity_save(files, cx);
+            }
+            ActivityMsg::SaveAll => {
+                let files: Vec<Delivery> = self.activity.items.iter().filter_map(|i| i.file.clone()).filter(|f| self.activity_saved(&f.item_id).is_none()).collect();
+                self.activity_save(files, cx);
+            }
+            ActivityMsg::Open => {
+                for file in self.activity_chosen_files() {
+                    let Some(path) = self.activity_saved(&file.item_id) else { continue };
+                    if let Err(why) = saving::open_saved(&path, &file.name) {
+                        return say(self, why, true, cx);
+                    }
+                }
+            }
+            ActivityMsg::ShowInFolder => {
+                let Some(path) = self.activity_chosen_files().iter().find_map(|f| self.activity_saved(&f.item_id)) else { return };
+                if let Err(why) = saving::show_in_folder(&path) {
+                    say(self, why, true, cx);
+                }
+            }
+            ActivityMsg::Archive(archived) => {
+                let chosen = self.activity_chosen();
+                let n = chosen.len() as u64;
+                let seqs: Vec<u64> = chosen.iter().flat_map(|i| i.seqs.iter().copied()).collect();
+                let shown: BTreeSet<u64> = chosen.iter().map(|i| i.seq).collect();
+                let unseen_gone = chosen.iter().filter(|i| !i.seen).count() as u32;
+                let said = if archived {
+                    olo_kit::words::count(n, "1 item archived: it is under Archived.", "{n} items archived: they are under Archived.")
+                } else {
+                    olo_kit::words::count(n, "1 item back in Activity.", "{n} items back in Activity.")
+                };
+                // (Out of this list and its counts at once, marked seen; the host's next
+                // list agrees.)
+                self.activity.items.retain(|i| !shown.contains(&i.seq));
+                self.activity.total = self.activity.total.saturating_sub(shown.len() as u32);
+                self.activity.unseen = self.activity.unseen.saturating_sub(unseen_gone);
+                self.activity.selected.clear();
+                self.activity_sync_rows();
+                self.activity_mark(seqs, Some(true), Some(archived), Some(said), cx);
+                cx.invalidate();
+            }
+            ActivityMsg::RemoveFiles => {
+                let ids: Vec<String> = self.activity_chosen_files().into_iter().map(|f| f.item_id).collect();
+                if !ids.is_empty() {
+                    self.activity.confirm = Some(ids);
+                    cx.invalidate();
+                }
+            }
+            ActivityMsg::CancelRemove => {
+                self.activity.confirm = None;
+                cx.invalidate();
+            }
+            ActivityMsg::ConfirmRemove => {
+                let (Some(ids), Some(conn)) = (self.activity.confirm.take(), self.conn.clone()) else { return };
+                let said = olo_kit::words::count(ids.len() as u64, "1 file removed from the host.", "{n} files removed from the host.");
+                let tree_id = self.activity.tree_id.clone().unwrap_or_default();
+                cx.work(
+                    move || match conn.call(Request::DeliveryRemove { tree_id, item_ids: ids }) {
+                        Ok(_) => Ok(()),
+                        Err(e) => Err(olo_kit_base::words::of_said(&e).to_string()),
+                    },
+                    move |answer| Msg::Activity(ActivityMsg::Done(answer, said)),
+                );
+                cx.invalidate();
+            }
+            ActivityMsg::Stop => {
+                if let Some(saving) = &self.activity.saving {
+                    saving.stop.store(true, Ordering::Relaxed);
+                }
+            }
+            ActivityMsg::Progress(progress) => {
+                if let Some(saving) = &mut self.activity.saving {
+                    saving.progress = progress;
+                    cx.invalidate();
+                }
+            }
+            ActivityMsg::Saved(id, path) => {
+                if let Some(tree) = self.activity.tree_id.clone() {
+                    let host = self.activity.host.clone();
+                    self.activity.saved.hosts.entry(host).or_default().entry(tree).or_default().insert(id, path);
+                    self.activity.saved.keep();
+                }
+                cx.invalidate();
+            }
+            ActivityMsg::SavingEnded(failed, stopped) => {
+                self.activity.saving = None;
+                if let Some(why) = failed {
+                    say(self, why, true, cx);
+                } else if stopped {
+                    say(self, olo_kit::tr!("Saving stopped: what was saved before is kept.").to_owned(), false, cx);
+                } else {
+                    let folder = save_folder(&self.saves_under());
+                    say(self, olo_kit::tr!("Saved in {}.", folder.display()), false, cx);
+                }
+            }
+            ActivityMsg::Done(Ok(()), said) => {
+                if !said.is_empty() {
+                    say(self, said, false, cx);
+                }
+            }
+            ActivityMsg::Done(Err(why), _) => say(self, why, true, cx),
+        }
+    }
+
+    /// `files` saved from the host, one after another, on a thread of their own.
+    fn activity_save(&mut self, files: Vec<Delivery>, cx: &mut Cx<Self>) {
+        let files: Vec<Delivery> = files.into_iter().filter(|f| f.kind == DeliveryKind::File).collect();
+        let Some(conn) = self.conn.clone() else { return };
+        if files.is_empty() || self.activity.saving.is_some() {
+            return;
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let first = files[0].name.clone();
+        self.activity.saving = Some(Saving { stop: stop.clone(), progress: Progress { name: first, index: 1, count: files.len(), done: 0, total: files.iter().map(|f| f.size).sum() } });
+        let folder = save_folder(&self.saves_under());
+        let to = cx.messenger();
+        let _ = std::thread::Builder::new().name("armada-save".into()).spawn(move || {
+            let (told, saved_to) = (to.clone(), to.clone());
+            let failed = save_items(
+                &conn,
+                &files,
+                &folder,
+                &stop,
+                &mut |file, path| {
+                    saved_to.send(Msg::Activity(ActivityMsg::Saved(file.item_id.clone(), path)));
+                },
+                &mut |p| {
+                    told.send(Msg::Activity(ActivityMsg::Progress(p)));
+                },
+            );
+            to.send(Msg::Activity(ActivityMsg::SavingEnded(failed, stop.load(Ordering::Relaxed))));
+        });
+        cx.invalidate();
+    }
+
+    pub(crate) fn build_activity_tab(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
+        let p = theme::palette();
+        let rows = self.activity.items.len();
+        let archived = self.activity.filter == Filter::Archived;
+
+        // The heading: what this is, the filter, and the count, right-aligned.
+        let mut head = div().flex().flex_row().items_center().gap(px(m::SPACING)).w_full().flex_shrink_0();
+        if self.back_in_page() {
+            head = head.child(olo_kit::widgets::ArrowButton::back("Show Agent Tree").on_click(cx.msg(Msg::ShowSidebar)));
+        }
+        let filters: Vec<SharedString> = Filter::ALL.iter().map(|f| SharedString::from(f.label())).collect();
+        let chosen_filter = Filter::ALL.iter().position(|f| *f == self.activity.filter).unwrap_or(0);
+        let menu = MenuField::new("activity-filter", filters, chosen_filter).enabled(!self.activity.older && self.activity.saving.is_none()).on_change(cx.msg_with(|i: &usize| Msg::Activity(ActivityMsg::Filter(*i))));
+        head = head.child(div().flex_shrink_0().child(menu));
+        head = head.child(div().flex_1().min_w_0());
+        if self.activity.listed && rows > 0 {
+            let total = self.activity.total.max(rows as u32) as u64;
+            // (New as the rows draw it: unseen, or seen since the tab was shown.)
+            let new = self.activity.items.iter().filter(|i| !i.archived && (!i.seen || self.activity.fresh.contains(&i.seq))).count() as u64;
+            let count = if new > 0 && !archived { olo_kit::tr!("{} new · {}", new, total) } else { total.to_string() };
+            head = head.child(StringView::new(count).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW));
+        }
+
+        // The list: new, the kind's icon, what, who, when; who and when go as it narrows.
+        let inner_w = avail_w - 16.0;
+        let table_w = inner_w - 4.0 - olo_kit::widgets::SCROLL_BAR;
+        const NEW_W: f32 = 14.0;
+        const ICON_W: f32 = 24.0;
+        // (Who as wide as its longest name, within reason: an account's name is longer than
+        // an agent's handle. Measured over the names alone, once each.)
+        let longest = self.activity.who_names.iter().map(|n| f32::from(style::text_width(n.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL)))).fold(0.0, f32::max);
+        let who_w = (longest.ceil() + 2.0 * m::CELL_INSET).clamp(80.0, 150.0);
+        const WHEN_W: f32 = 88.0;
+        let fixed = NEW_W + ICON_W;
+        let cols: Vec<Column> = if table_w >= fixed + 220.0 + who_w + WHEN_W {
+            vec![Column::new("", NEW_W), Column::new("", ICON_W), Column::new("What", table_w - fixed - who_w - WHEN_W), Column::new("Who", who_w), Column::new("When", WHEN_W).right()]
+        } else if table_w >= fixed + 180.0 + WHEN_W {
+            vec![Column::new("", NEW_W), Column::new("", ICON_W), Column::new("What", table_w - fixed - WHEN_W), Column::new("When", WHEN_W).right()]
+        } else {
+            vec![Column::new("", NEW_W), Column::new("", ICON_W), Column::new("What", (table_w - fixed).max(120.0))]
+        };
+        let names: Vec<&'static str> = cols.iter().enumerate().map(|(i, c)| if i == 0 { "new" } else if i == 1 { "icon" } else { column_title(c) }).collect();
+        let table = ColumnListView::new(cx, "activity-items", &self.activity.list, cols, rows, move |this: &Self, cell: &mut Cell, g: &mut Painter| {
+            let Some(item) = this.activity.items.get(cell.row) else { return };
+            let p = theme::palette();
+            let quiet = if cell.selected { cell.text_color } else { style::secondary_text(&p) };
+            let new = !item.archived && (!item.seen || this.activity.fresh.contains(&item.seq));
+            match names.get(cell.column).copied().unwrap_or_default() {
+                "new" => {
+                    if new {
+                        let dot = if cell.selected { cell.text_color } else { style::c(slate(&p)) };
+                        style::dot(g, cell.bounds.center(), 6.0, dot);
+                    }
+                }
+                "icon" => {
+                    let at = style::snap_centred(g, cell.bounds.center(), 16.0, 16.0);
+                    olo_kit::icons::paint_grey(g, at, kind_icon(item.kind));
+                }
+                "What" => {
+                    let weight = if new { FontWeight::BOLD } else { FontWeight::NORMAL };
+                    let now = match item.state {
+                        ActivityState::Answered => Some(olo_kit::tr!("answered")),
+                        ActivityState::Removed => Some(olo_kit::tr!("removed")),
+                        ActivityState::RunningAgain => Some(olo_kit::tr!("running again")),
+                        _ => None,
+                    };
+                    let color = if now.is_some() { quiet } else { cell.text_color };
+                    let line = match now {
+                        Some(now) => format!("{} · {now}", item.line),
+                        None => item.line.clone(),
+                    };
+                    cell.text_with(g, line, style::ui_font(weight), color);
+                }
+                "Who" => cell.text_with(g, who_of(item).unwrap_or_default().to_owned(), style::ui_font(FontWeight::NORMAL), quiet),
+                "When" => cell.text_with(g, crate::board::said_when(item.at_ms), style::ui_font(FontWeight::NORMAL), quiet),
+                _ => {}
+            }
+        })
+        .type_select(|this: &Self, row| this.activity.items.get(row).map(|i| SharedString::from(i.line.clone())).unwrap_or_default())
+        .on_select(cx.msg(Msg::Activity(ActivityMsg::Picked)))
+        .on_open(cx.msg_with(|row: &usize| Msg::Activity(ActivityMsg::Opened(*row))))
+        .on_context(cx.msg_with(|(row, at): &(usize, olo_kit::Point<olo_kit::Pixels>)| Msg::Activity(ActivityMsg::Context(*row, *at))));
+
+        let list: Element = if let Some(reading) = self.activity.reading.filter(|_| self.conn.is_some()) {
+            let said = olo_kit::tr!("The host reads its history once after an update, to list it here: {}% read.", reading.percent());
+            crate::armada_empty_well_for("notifications", "Reading Activity…", &said, avail_h)
+        } else if self.conn.is_some() && !self.activity.listed {
+            crate::armada_empty_well_for("notifications", "Reading Activity…", "", avail_h)
+        } else if rows == 0 && archived {
+            crate::armada_empty_well_for("archive", "Nothing Archived", "An item archived leaves the list and the tab’s count, and is kept here till you bring it back.", avail_h)
+        } else if rows == 0 && self.activity.filter != Filter::All {
+            crate::armada_empty_well_for("notifications", "Nothing Here", "Nothing of this kind has happened in this tree yet.", avail_h)
+        } else if rows == 0 {
+            crate::armada_empty_well_for("notifications", "Nothing Yet", "Files your agents send, pins they make, and what they need from you appear here.", avail_h)
+        } else {
+            table.into_element()
+        };
+        // (Older ones asked for as the list's end comes into view.)
+        if rows > 0 && self.activity.more && !self.activity.asking && self.activity.list.at_end() {
+            let last = self.activity.items.last().map(|i| i.seq);
+            self.activity_ask(last, cx);
+        }
+
+        let mut page = div().size_full().flex().flex_col().gap(px(m::STACK)).child(head).child(div().flex_1().min_h_0().w_full().child(list));
+        if self.activity.older {
+            page = page.child(
+                StringView::new(olo_kit::tr!("This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.", olo_kit::words::menu_path(&["Armada", "Set Up This Host Again…"])))
+                    .small(true)
+                    .dim(true)
+                    .wrap(true),
+            );
+        }
+
+        // What is selected: one, said whole; several, how many.
+        let chosen: Vec<ActivityItem> = self.activity_chosen().into_iter().cloned().collect();
+        if !chosen.is_empty() && avail_h >= 300.0 {
+            page = page.child(self.activity_details(&chosen));
+        }
+        if let Some(saving) = &self.activity.saving {
+            let pr = &saving.progress;
+            let label = if pr.count > 1 { olo_kit::tr!("Saving {} of {}: {}…", pr.index, pr.count, pr.name) } else { olo_kit::tr!("Saving {}…", pr.name) };
+            let fraction = if pr.total > 0 { pr.done as f32 / pr.total as f32 } else { 0.0 };
+            let bar = olo_kit::widgets::StatusBar::new(fraction).label(label).trailing(olo_kit::tr!("{} of {}", size_said(pr.done), size_said(pr.total))).color(style::neutral_bar(&p)).bar_height(8.0);
+            let stop = Button::new("Stop").small().tip("Stop saving: what was saved is kept, the file being saved isn’t.").on_click(cx.msg(Msg::Activity(ActivityMsg::Stop)));
+            page = page.child(div().flex().flex_row().items_end().gap(px(m::SPACING)).w_full().flex_shrink_0().child(div().flex_1().min_w_0().child(bar)).child(div().flex_shrink_0().child(stop)));
+        }
+        if let Some(ids) = &self.activity.confirm {
+            let n = ids.len();
+            let named = self.activity.items.iter().filter_map(|i| i.file.as_ref()).find(|f| Some(&f.item_id) == ids.first()).map(|f| f.name.clone());
+            let title = match (n, named) {
+                (1, Some(name)) => olo_kit::tr!("Remove “{}” from the host?", name),
+                _ => olo_kit::words::count(n as u64, "Remove 1 file from the host?", "Remove {n} files from the host?"),
+            };
+            let detail = olo_kit::tr!("It is deleted from the host for everyone who uses it; what you saved on this computer stays. To keep it and have it out of the way, Archive it instead.");
+            let actions = button_row()
+                .child(Button::new("Cancel").on_click(cx.msg(Msg::Activity(ActivityMsg::CancelRemove))))
+                .child(Button::new(if n == 1 { "Remove File" } else { "Remove Files" }).default(true).on_click(cx.msg(Msg::Activity(ActivityMsg::ConfirmRemove))))
+                .into_element();
+            page = page.child(crate::beos_alert_card("activity-remove-alert", "warning", AMBER_WARN, title, vec![StringView::new(detail).small(true).dim(true).wrap(true).into_element()], actions));
+        }
+
+        // The footer, in the rules' order: what acts on the selection, then the time the
+        // list was checked.
+        let idle = self.activity.saving.is_none() && self.activity.confirm.is_none() && self.conn.is_some();
+        let any = !chosen.is_empty();
+        let files: Vec<&Delivery> = chosen.iter().filter_map(|i| i.file.as_ref()).collect();
+        let saved_any = files.iter().any(|f| self.activity_saved(&f.item_id).is_some());
+        let unsaved_files = files.iter().filter(|f| self.activity_saved(&f.item_id).is_none()).count();
+        let unsaved_all = self.activity.items.iter().filter_map(|i| i.file.as_ref()).filter(|f| self.activity_saved(&f.item_id).is_none()).count();
+        let mut footer = div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().flex_shrink_0();
+        let save_label = if unsaved_files > 1 { olo_kit::words::count(unsaved_files as u64, "Save {n} File", "Save {n} Files") } else { olo_kit::tr!("Save").to_owned() };
+        footer = footer.child(
+            Button::new(save_label)
+                .default(unsaved_files > 0 && idle)
+                .enabled(unsaved_files > 0 && idle)
+                .tip("Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.")
+                .on_click(cx.msg(Msg::Activity(ActivityMsg::Save))),
+        );
+        if avail_w >= 440.0 {
+            footer = footer.child(
+                Button::new("Save All")
+                    .enabled(unsaved_all > 0 && idle)
+                    .tip(olo_kit::words::count(unsaved_all as u64, "Save the 1 file of this list not saved yet.", "Save the {n} files of this list not saved yet."))
+                    .on_click(cx.msg(Msg::Activity(ActivityMsg::SaveAll))),
+            );
+        }
+        if avail_w >= 380.0 {
+            let open_tip = if files.is_empty() { "Select a saved file to open it." } else if !saved_any { "Save it first: it is opened from this computer." } else { "Opens with this computer’s app for its kind; a program is never opened." };
+            footer = footer.child(Button::new("Open").enabled(saved_any && idle).tip(open_tip).on_click(cx.msg(Msg::Activity(ActivityMsg::Open))));
+        }
+        if avail_w >= 600.0 {
+            footer = footer.child(Button::new("Show in Folder").enabled(saved_any && idle).on_click(cx.msg(Msg::Activity(ActivityMsg::ShowInFolder))));
+        }
+        if avail_w >= 520.0 {
+            let (label, tip) = if archived { ("Unarchive", "Back to the list and its count.") } else { ("Archive", "Out of the list and the tab’s count, for you alone: under Archived.") };
+            footer = footer.child(Button::new(label).enabled(any && idle && !self.activity.older).tip(tip).on_click(cx.msg(Msg::Activity(ActivityMsg::Archive(!archived)))));
+        }
+        if avail_w >= 680.0 {
+            footer = footer.child(
+                Button::new("Remove File…")
+                    .enabled(!files.is_empty() && idle)
+                    .tip("Deletes the selected files from the host, for everyone.")
+                    .on_click(cx.msg(Msg::Activity(ActivityMsg::RemoveFiles))),
+            );
+        }
+        footer = footer.child(div().flex_1().min_w_0());
+        if !self.activity.checked.is_empty() && avail_w >= 300.0 {
+            footer = footer.child(StringView::new(olo_kit::tr!("Checked {}", self.activity.checked)).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW));
+        }
+        page.child(footer).into_element()
+    }
+
+    /// Under the list: the item selected, whole (its line, by whom, when; a file's size,
+    /// its note, where it was saved); or how many are selected.
+    fn activity_details(&self, chosen: &[ActivityItem]) -> Element {
+        let mut col = div().flex().flex_col().gap(px(2.0)).w_full().flex_shrink_0();
+        match chosen {
+            [item] => {
+                // (In the Deskbar clock's hours, the day in the person's words.)
+                let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+                let now = olo_kit::when::now();
+                let when = olo_kit::when::day_at(item.at_ms / 1000, now, h24);
+                // (Its parts alone, the line the host's: no words of the app's to translate. A
+                // file's note is said below it, whole, so not in it too.)
+                let line = item
+                    .file
+                    .as_ref()
+                    .filter(|f| !f.note.trim().is_empty())
+                    .and_then(|f| {
+                        let size = format!(" ({})", size_said(f.size));
+                        item.line.find(&format!("{size}: ")).map(|at| &item.line[..at + size.len()])
+                    })
+                    .unwrap_or(&item.line);
+                // (Who, where the line doesn't begin by saying it: a job's.)
+                let by = who_of(item).filter(|b| !line.starts_with(*b)).map(|b| format!(" · {b}")).unwrap_or_default();
+                col = col.child(StringView::new(format!("{line}{by} · {when}")).small(true).cut(true).height(m::LABEL_ROW));
+                if item.count > 1 && item.since_ms != item.at_ms {
+                    let since = olo_kit::when::day_at(item.since_ms / 1000, now, h24);
+                    let changes = olo_kit::words::count(u64::from(item.count), "{n} change", "{n} changes");
+                    col = col.child(StringView::new(olo_kit::tr!("{} since {}", changes, since)).small(true).dim(true).height(m::LABEL_ROW));
+                }
+                if let Some(file) = &item.file {
+                    if !file.note.is_empty() {
+                        col = col.child(StringView::new(note_shown(&file.note)).small(true).dim(true).wrap(true));
+                    }
+                    let saved = match self.activity_saved(&file.item_id) {
+                        Some(path) => olo_kit::tr!("Saved as {}", path.display()),
+                        None => olo_kit::tr!("Not saved on this computer").to_owned(),
+                    };
+                    col = col.child(StringView::new(saved).small(true).dim(true).cut(true).height(m::LABEL_ROW));
+                }
+            }
+            many => {
+                let files = many.iter().filter(|i| i.file.is_some()).count() as u64;
+                let n = olo_kit::words::count(many.len() as u64, "1 item", "{n} items");
+                let said = if files > 0 { olo_kit::tr!("{} selected, {}", n, olo_kit::words::count(files, "1 file", "{n} files")) } else { olo_kit::tr!("{} selected", n) };
+                col = col.child(StringView::new(said).small(true).dim(true).height(m::LABEL_ROW));
+            }
+        }
+        col.into_element()
+    }
+}
+
+/// The neutral ink of what is new: slate, never a status colour.
+fn slate(p: &olo_theme::Palette) -> olo_theme::Rgba {
+    if p.mode == olo_theme::ThemeMode::Dark { [0x8C, 0x9D, 0xB3, 0xFF] } else { [0x5E, 0x6E, 0x84, 0xFF] }
+}
+
+/// The icon of an item's kind, drawn small and grey in the list.
+fn kind_icon(kind: ActivityKind) -> &'static str {
+    match kind {
+        ActivityKind::File => "document",
+        ActivityKind::Pin => "page-view",
+        ActivityKind::WantsYou => "notifications",
+        ActivityKind::Agent => "terminal",
+        ActivityKind::Job => "process",
+        ActivityKind::Unknown => "notifications",
+    }
+}
+
+/// Who made an item: its agent, or the person (a pin set, a decision put on the board).
+fn who_of(item: &ActivityItem) -> Option<&str> {
+    item.by.as_deref().or(item.person.as_deref())
+}
+
+/// A column's title, as given (each title once).
+fn column_title(c: &Column) -> &'static str {
+    ["What", "Who", "When"].into_iter().find(|t| c.title.as_ref() == *t).unwrap_or("")
+}
+
+/// A note as the details show it: its first three lines, at most 240 characters.
+fn note_shown(note: &str) -> String {
+    let lines: Vec<&str> = note.lines().filter(|l| !l.trim().is_empty()).collect();
+    let mut shown: String = lines.iter().take(3).copied().collect::<Vec<_>>().join("\n");
+    let cut = lines.len() > 3 || shown.chars().count() > 240;
+    if shown.chars().count() > 240 {
+        shown = shown.chars().take(239).collect();
+    }
+    if cut {
+        shown.push('…');
+    }
+    shown
+}
+
+/// A host's files as items, where its daemon has no Activity: newest first, each seen
+/// (the host keeps no marks to say otherwise), under All and Files alone.
+fn files_alone(files: Vec<Delivery>, filter: Filter) -> ActivityPage {
+    if !matches!(filter, Filter::All | Filter::Files) {
+        return ActivityPage::default();
+    }
+    let mut files: Vec<Delivery> = files.into_iter().filter(|f| f.owner.is_sent()).collect();
+    files.sort_by(|a, b| b.at_ms.cmp(&a.at_ms).then_with(|| b.item_id.cmp(&a.item_id)));
+    let n = files.len();
+    let items: Vec<ActivityItem> = files
+        .into_iter()
+        .enumerate()
+        .map(|(i, f)| {
+            // (Its place stands for its event: newest first, as the list goes.)
+            let seq = (n - i) as u64;
+            let note = f.note.lines().next().map(|l| format!(": {l}")).filter(|l| l.len() > 2).unwrap_or_default();
+            ActivityItem {
+                seq,
+                seqs: vec![seq],
+                at_ms: f.at_ms,
+                since_ms: f.at_ms,
+                kind: ActivityKind::File,
+                by: Some(f.from_handle.clone()),
+                person: None,
+                line: format!("{} sent {} ({}){note}", f.from_handle, f.name, size_said(f.size)),
+                target: ActivityTarget::File { item_id: f.item_id.clone() },
+                state: ActivityState::Open,
+                count: 1,
+                seen: true,
+                archived: false,
+                file: Some(f),
+            }
+        })
+        .collect();
+    ActivityPage { total: items.len() as u32, items, ..ActivityPage::default() }
+}
+
+/// What a note of several new items says.
+fn many_new(arrivals: &[Arrival]) -> (String, String) {
+    let mut from: Vec<&str> = Vec::new();
+    for a in arrivals {
+        if !a.from.is_empty() && !from.contains(&a.from.as_str()) {
+            from.push(&a.from);
+        }
+    }
+    let title = olo_kit::words::count(arrivals.len() as u64, "1 new item in Activity", "{n} new items in Activity");
+    let body = match from.as_slice() {
+        [] => arrivals[0].tree_id.clone(),
+        [one] => olo_kit::tr!("From {}", one),
+        [rest @ .., last] => olo_kit::tr!("From {} and {}", rest.join(", "), last),
+    };
+    (title, body)
+}

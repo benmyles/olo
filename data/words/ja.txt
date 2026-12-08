@@ -490,6 +490,9 @@ A port is forwarded from a host other than this computer, through a session ther
 A process needs at least one core.
 プロセスには少なくとも1つのコアが必要です。
 
+A program is given your words alone: files go with a message to an agent.
+プログラムには文章だけが渡されます。ファイルはエージェントへのメッセージに添えて送ります。
+
 A red dot beside a window’s or a tab’s name says something there is unread.
 ウインドウやタブの名前の横の赤いドットは、そこに未読のものがあることを示します。
 
@@ -654,6 +657,9 @@ Activity Monitor
 
 Activity Monitor doesn't change {}.
 アクティビティモニタでは{}を変更できません。
+
+Activity couldn’t be read: {}
+アクティビティを読み込めませんでした：{}
 
 Actual Size
 実際のサイズ
@@ -871,6 +877,9 @@ Agenda
 Agent
 エージェント
 
+Agent Pins
+エージェントのピン
+
 Agent Screen
 エージェントスクリーン
 
@@ -903,6 +912,9 @@ Agent settings
 
 Agents
 エージェント
+
+Agents & Jobs
+エージェントとジョブ
 
 Agents and settings in your account there.
 リモートアカウント上のエージェントと設定。
@@ -1228,6 +1240,9 @@ An etched line
 An iPhone first: Bluetooth doesn’t yet present this computer as an iPhone expects, and the iPhone would offer it its notifications but not its contacts. Olo Doctor fixes it (Present as Hands-Free); then pair.
 iPhoneとペアリングする前に、Olo Doctorで「ハンズフリー機器として通知」を選んでください。現在のBluetooth設定では、iPhoneは通知だけを共有し、連絡先は共有しません。
 
+An item archived leaves the list and the tab’s count, and is kept here till you bring it back.
+アーカイブした項目はリストとタブの件数から外れ、戻すまでここに保管されます。
+
 And I/O under
 かつI/Oが次の値未満
 
@@ -1405,11 +1420,17 @@ Archive All
 Archive {} Chats
 {}件のチャットをアーカイブ
 
+Archived
+アーカイブ済み
+
 Archived Chats
 アーカイブ済みのチャット
 
 Archived Conversations
 アーカイブ済みの会話
+
+Armada
+Armada
 
 Arranging
 配置
@@ -1645,6 +1666,9 @@ Attaching terminal stream…
 Attachments
 添付項目
 
+Attach…
+添付…
+
 Authenticate
 認証
 
@@ -1782,6 +1806,9 @@ Back to the List
 
 Back to the To-Dos
 タスクに戻る
+
+Back to the list and its count.
+リストと件数に戻します。
 
 Back up this computer
 このコンピューターをバックアップ
@@ -2451,6 +2478,9 @@ Check the backups chosen are whole, quickly: everything they need there, the sto
 
 Checked
 確認済み
+
+Checked {}
+{} に確認
 
 Checked {}.
 {}に確認しました。
@@ -3334,6 +3364,9 @@ Couldn’t open the sign-in page: {}.
 Couldn’t open this item: {}
 この項目を開けません：{}
 
+Couldn’t open {}: {}.
+{} を開けませんでした：{}。
+
 Couldn’t paste the picture.
 画像をペーストできませんでした。
 
@@ -3379,6 +3412,9 @@ Couldn’t save the settings: {}
 Couldn’t save your passwords: {}
 パスワードを保存できません：{}
 
+Couldn’t save {}: {}.
+{} を保存できませんでした：{}。
+
 Couldn’t save “{}”: {}
 「{}」を保存できません：{}
 
@@ -3387,6 +3423,9 @@ Couldn’t send it. {}
 
 Couldn’t send this account’s changes. {}
 このアカウントの変更を送信できませんでした。{}
+
+Couldn’t show it: {}.
+表示できませんでした：{}。
 
 Couldn’t sign out ({}).
 サインアウトできませんでした（{}）。
@@ -3702,6 +3741,9 @@ Deleted the vault “{}”.
 
 Deleted:
 削除日時:
+
+Deletes the selected files from the host, for everyone.
+選択したファイルをホストから削除します（全員に対して）。
 
 Delete…
 削除…
@@ -4810,8 +4852,14 @@ Files
 Files are being uploaded: wait for them, or stop them, before pasting more.
 ファイルをアップロード中です。さらに貼り付ける前に、完了を待つか停止してください。
 
+Files to send with your message: each is put in the agent’s own folder, and the message tells it where.
+メッセージと一緒に送るファイル：それぞれエージェント専用のフォルダーに置かれ、メッセージがその場所を伝えます。
+
 Files with these extensions are this kind wherever Olo looks at them, and open in its app. An extension another kind had is this one's now.
 Oloはこの拡張子を持つファイルを指定の種類として認識し、対応するアプリで開きます。ほかの種類で使っていた拡張子もこちらに割り当てます。
+
+Files your agents send, pins they make, and what they need from you appear here.
+エージェントが送ったファイル、作ったピン、あなたに求めていることがここに表示されます。
 
 File…
 ファイル…
@@ -5190,6 +5238,9 @@ From your next login, Passwords can be ssh’s agent here too.
 
 From {}
 {}から
+
+From {} and {}
+{} と {} から
 
 From {} to {}
 {}から{}まで
@@ -6147,6 +6198,9 @@ It holds the connections to your hosts. Open it to connect to them.
 
 It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
 ホストへの接続を保持するアプリです。開くと、ここに転送されたポートの確認やポートの転送ができます。
+
+It is deleted from the host for everyone who uses it; what you saved on this computer stays. To keep it and have it out of the way, Archive it instead.
+ホストを使う全員から削除されます。このコンピューターに保存したものは残ります。残したまま目の前から片付けるには、代わりにアーカイブしてください。
 
 It isn't a WireGuard configuration: {}.
 WireGuardの設定ではありません：{}。
@@ -8545,6 +8599,9 @@ olo-sessionの外で実行しています。
 Not running: Codex starts it with its first window.
 停止中です。Codexが最初のウィンドウを開くと起動します。
 
+Not saved on this computer
+このコンピューターには未保存
+
 Not saved: {}
 保存できません：{}
 
@@ -8602,8 +8659,17 @@ Notes:
 Nothing
 なし
 
+Nothing Archived
+アーカイブはありません
+
 Nothing Found
 見つかりませんでした
+
+Nothing Here
+ここには何もありません
+
+Nothing Yet
+まだ何もありません
 
 Nothing backed up yet.
 まだバックアップされていません。
@@ -8664,6 +8730,9 @@ Nothing new
 
 Nothing new to learn
 新しく学習する内容はありません
+
+Nothing of this kind has happened in this tree yet.
+このツリーでは、この種類のことはまだ起きていません。
 
 Nothing of yours on {} was deleted.
 {}のあなたのものは何も削除されていません。
@@ -9397,6 +9466,9 @@ Opening…
 Opens in:
 開くアプリ:
 
+Opens with this computer’s app for its kind; a program is never opened.
+このコンピューターでその種類に対応するアプリで開きます。プログラムは開きません。
+
 Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.
 {0}のサインインページをブラウザで開きます。サインインは{1}のToken Poolに渡されます。
 
@@ -9456,6 +9528,9 @@ Out of memory:
 
 Out of reach
 通信範囲外
+
+Out of the list and the tab’s count, for you alone: under Archived.
+リストとタブの件数から外します（あなただけ）。「アーカイブ済み」に入ります。
 
 Output
 出力
@@ -9859,6 +9934,9 @@ Pinch to zoom
 Pink
 ピンク
 
+Pins
+ピン
+
 Pipe
 パイプ
 
@@ -10198,6 +10276,9 @@ Protocol Buffers
 Provider:
 提供元:
 
+Providers
+プロバイダー
+
 Purple
 紫
 
@@ -10227,6 +10308,12 @@ Putting {} back
 
 Putting {} back…
 {}を元に戻しています…
+
+Putting {} in the agent’s folder…
+{} をエージェントのフォルダーに置いています…
+
+Putting {} of {} in the agent’s folder: {}…
+{1} 件中 {0} 件目をエージェントのフォルダーに置いています：{2}…
 
 Python
 Python
@@ -10347,6 +10434,9 @@ Read {} min ago
 
 Reading /etc/hosts…
 /etc/hostsを読み込み中…
+
+Reading Activity…
+アクティビティを読み込み中…
 
 Reading battery…
 バッテリー情報を取得中…
@@ -10609,6 +10699,15 @@ Remove All
 Remove All…
 すべて削除…
 
+Remove File
+ファイルを削除
+
+Remove Files
+ファイルを削除
+
+Remove File…
+ファイルを削除…
+
 Remove Graph
 グラフを削除
 
@@ -10678,6 +10777,9 @@ Remove the {}? It will no longer unlock anything.
 Remove this reminder?
 このリマインダーを削除しますか？
 
+Remove {n} files from the host?
+other: ホストから {n} 個のファイルを削除しますか？
+
 Remove {}
 「{}」を取り除く
 
@@ -10686,6 +10788,9 @@ Remove {} from the Collector
 
 Remove “{}” from Favorites
 「{}」をお気に入りから削除
+
+Remove “{}” from the host?
+ホストから「{}」を削除しますか？
 
 Removed.
 削除しました。
@@ -11179,6 +11284,9 @@ Saturday
 Save
 保存
 
+Save All
+すべて保存
+
 Save As
 名前を付けて保存
 
@@ -11221,6 +11329,24 @@ Save as:
 Save in:
 保存先:
 
+Save it first: it is opened from this computer.
+先に保存してください。このコンピューターから開きます。
+
+Save the {n} files of this list not saved yet.
+other: このリストでまだ保存していない {n} 個のファイルを保存します。
+
+Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
+ダウンロード ▸ Olo Agent Armada に保存し、エージェントが送ったものと照合します。
+
+Save {n} Files
+other: {n} 個のファイルを保存
+
+Saved as {}
+{} として保存済み
+
+Saved in {}.
+{} に保存しました。
+
 Saved the vault “{}”.
 保管庫「{}」を保存しました。
 
@@ -11256,6 +11382,15 @@ Saving Power slows the processors and turns turbo off, Balanced speeds them up f
 
 Saving it with your settings…
 設定と一緒に保存中…
+
+Saving stopped: what was saved before is kept.
+保存を停止しました。それまでに保存したものは残ります。
+
+Saving {} of {}: {}…
+{1} 件中 {0} 件目を保存中：{2}…
+
+Saving {}…
+{} を保存中…
 
 Saving…
 保存中…
@@ -11313,6 +11448,9 @@ Screen Recordings
 
 Screen Saver
 スクリーンセーバー
+
+Screens
+画面
 
 Screenshot
 スクリーンショット
@@ -11436,6 +11574,9 @@ Select a line to read it whole.
 
 Select a repository to see everything about it.
 リポジトリを選ぶと詳細が表示されます。
+
+Select a saved file to open it.
+開くには保存済みのファイルを選んでください。
 
 Select a transaction to see what it did to each package.
 トランザクションを選ぶと、各パッケージに行った操作を確認できます。
@@ -11611,6 +11752,9 @@ Set Up Agent Screens on “{}” again to stop a screen from here.
 Set Up Agent Screens on “{}” again to take control.
 操作を引き継ぐには、「{}」でもう一度「Set Up Agent Screens」を選んでください。
 
+Set Up This Host Again…
+このホストを再設定…
+
 Set Up This Host’s Account…
 このホストのアカウントを設定…
 
@@ -11764,6 +11908,9 @@ Shortest
 Show
 表示
 
+Show Agent Tree
+エージェントツリーを表示
+
 Show All
 すべてを表示
 
@@ -11871,6 +12018,9 @@ Show in Activity Monitor
 
 Show in Context
 前後の行を表示
+
+Show in Folder
+フォルダーで表示
 
 Show in Tracker
 Trackerで表示
@@ -12331,6 +12481,9 @@ Stats
 Status
 状態
 
+Status Board
+ステータスボード
+
 Status:
 状態:
 
@@ -12411,6 +12564,9 @@ Stop Upload
 
 Stop charging at {}% (and start again below {}%)
 {}%で充電を止める（{}%未満で再開）
+
+Stop saving: what was saved is kept, the file being saved isn’t.
+保存を停止します。保存済みのものは残り、保存中のファイルは残りません。
 
 Stop syncing with {}? Its items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 {}との同期を停止しますか？ このコンピューターから項目と未送信の変更を削除します。1Passwordの内容はそのままです。
@@ -12862,6 +13018,9 @@ Text tool
 Text:
 テキスト:
 
+That file has been removed from the host.
+そのファイルはホストから削除されています。
+
 That file isn’t a key Passwords can import: {}
 そのファイルはPasswordsでインポートできる鍵ではありません: {}
 
@@ -13143,6 +13302,12 @@ The host didn’t answer
 
 The host didn’t say what it has.
 ホストから構成情報が返されませんでした。
+
+The host reads its history once after an update, to list it here: {}% read.
+ホストは更新後に一度だけ履歴を読み込み、ここに一覧表示します: {}% 読み込み済み。
+
+The host’s answer wasn’t understood.
+ホストの応答を理解できませんでした。
 
 The icons on the desktop (Tracker).
 デスクトップ上のアイコン（Tracker）。
@@ -13710,6 +13875,12 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 このホストは連続した範囲のアクションしか書き出せません。隣り合うアクションを選択するか、絞り込んだ一部を書き出すにはホストの Olo をアップデートしてください。
+
+This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
+このホストの Olo Agent Armada は古いため、ファイルだけを表示しています。更新するには {} を選んでください。
+
+This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
+このホストの Olo Agent Armada は古いため、メッセージにファイルを添えて送るには {} で更新してください。
 
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 このホストの olo-armadad は古く、ファイルを受け付けません。ファイルを貼り付けるには更新してください（Hosts…、Update…）。
@@ -14350,6 +14521,9 @@ USBレシーバー
 UV index
 UV指数
 
+Unarchive
+アーカイブを解除
+
 Unarchive All
 すべてアーカイブから戻す
 
@@ -14971,6 +15145,9 @@ Wake the display when you come back
 Wallpaper
 壁紙
 
+Wants You
+あなた宛て
+
 Wants attention
 対応が必要
 
@@ -15234,6 +15411,9 @@ While sharing or recording the screen (errors wait too)
 
 While uploading
 アップロード中
+
+Who
+誰が
 
 Why
 理由
@@ -15786,6 +15966,9 @@ other: ほか{n}個のペイン
 
 and {} more
 ほか{}件
+
+answered
+回答済み
 
 app_server's main thread: nice {}{}, {}
 app_serverのメインスレッド：nice {}{}、{}
@@ -16390,11 +16573,17 @@ other: {n}個のパッケージを再インストール
 remove {n} packages
 other: {n}個のパッケージを削除
 
+removed
+削除済み
+
 restoring
 復元中
 
 root, with sudo as {}
 root（{} のsudo経由）
+
+running again
+再び実行中
 
 sav, sv2
 sav, sv2
@@ -16486,17 +16675,29 @@ the fans {}{}
 the host couldn’t be reached
 ホストに接続できませんでした
 
+the host ended it
+ホストが終了しました
+
 the host ended the upload
 ホストがアップロードを終了しました
 
 the host said nothing for {} seconds
 ホストが{}秒間何も応答しませんでした
 
+the host sent nothing for {} seconds
+ホストから {} 秒間何も届きませんでした
+
+the host stopped sending it ({} of {})
+ホストが送信を止めました（{1} 中 {0}）
+
 the host took nothing for {} seconds
 ホストが{}秒間何も受け取りませんでした
 
 the host’s answer wasn’t understood ({})
 ホストの応答を理解できませんでした（{}）
+
+the host’s copy isn’t what was sent (its size or its SHA-256 differs)
+ホストのコピーが送られたものと一致しません（サイズまたは SHA-256 が異なります）
 
 the key in the keyring is damaged
 キーリングの鍵が破損しています
@@ -16675,6 +16876,9 @@ visibility down to {}
 website
 Webサイト
 
+what came isn’t what was sent (its SHA-256 differs)
+届いたものが送られたものと一致しません（SHA-256 が異なります）
+
 what holds it back
 速度を制限している要因
 
@@ -16765,6 +16969,9 @@ other: {n}件のバックアップを選択しました。
 {n} can’t sign in
 other: サインインできない {n}件
 
+{n} changes
+other: {n} 件の変更
+
 {n} cloned
 other: {n}件クローン済み
 
@@ -16795,6 +17002,9 @@ other: {n}個のファイル
 {n} files couldn’t be read.
 other: {n}個のファイルを読み取れませんでした。
 
+{n} files removed from the host.
+other: ホストから {n} 個のファイルを削除しました。
+
 {n} files removed from {}’s folder.
 other: {} のフォルダーから {n} 個のファイルを削除しました。
 
@@ -16822,11 +17032,20 @@ other: {n}時間前
 {n} items
 other: {n}件
 
+{n} items archived: they are under Archived.
+other: {n} 件をアーカイブしました。「アーカイブ済み」にあります。
+
+{n} items back in Activity.
+other: {n} 件をアクティビティに戻しました。
+
 {n} items found
 other: {n}件見つかりました
 
 {n} items found so far
 other: これまでに{n}件見つかりました
+
+{n} items in Activity you haven’t seen
+other: アクティビティに未確認の項目が {n} 件あります
 
 {n} items taken out.
 other: {n}件取り除きました。
@@ -16842,6 +17061,9 @@ other: {n}分前
 
 {n} more waiting
 other: ほか{n}件待機中
+
+{n} new items in Activity
+other: アクティビティに新しい項目が {n} 件
 
 {n} new notifications
 other: 新着通知{n}件
@@ -17299,6 +17521,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} is Fedora’s own: it can be turned off, not removed.
 {}はFedora標準のリポジトリです。無効にはできますが削除はできません。
 
+{} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
+{} はプログラムです。Olo Agent Armada はプログラムを開きません。フォルダーで表示し、信頼できる場合はご自分で開いてください。
+
 {} is a read-only fork: nothing is pasted into it.
 {} は読み取り専用のフォークです。何も貼り付けられません。
 
@@ -17494,6 +17719,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} new to the backup · {} sent, compressed and encrypted ({}/s{})
 バックアップの新規データ{} · 圧縮・暗号化して{}送信済み（{}/秒{}）
 
+{} new · {}
+新着 {} · {}
+
 {} now, {} suggested
 現在：{}、推奨：{}
 
@@ -17638,6 +17866,12 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} said:
 {}の応答：
 
+{} selected
+{} を選択中
+
+{} selected, {}
+{} を選択中、{}
+
 {} sent to {}.
 {}を{}に送りました。
 
@@ -17658,6 +17892,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} since the computer started{}
 起動後{}{}
+
+{} since {}
+{1} 以降 {0}
 
 {} starting in about {} minutes
 約{1}分後から{0}

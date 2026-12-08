@@ -182,7 +182,11 @@ impl ArmadaApp {
         let needing = self.agents.iter().filter(|a| a.needs_someone()).count() as u64;
         let faults = self.provider_faults();
         let amber = |n: u64| (n > 0).then(|| (SharedString::from(n.to_string()), AMBER_WARN));
-        let badges = vec![amber(needing), None, None, None, amber(faults.len() as u64), None];
+        // (Activity's: what the person hasn't seen, in slate; gone when the tab is shown.)
+        let unseen = u64::from(self.activity_unseen());
+        let slate = if theme::palette().mode == olo_theme::ThemeMode::Dark { [0x8C, 0x9D, 0xB3, 0xFF] } else { [0x5E, 0x6E, 0x84, 0xFF] };
+        let new = (unseen > 0 && self.tab != MainTab::Activity).then(|| (SharedString::from(unseen.to_string()), slate));
+        let badges = vec![amber(needing), None, None, None, amber(faults.len() as u64), None, new.clone()];
         let tips = vec![
             (needing > 0).then(|| olo_kit::words::count(needing, "1 agent needs you: an approval, a question or a sign-in", "{n} agents need you: an approval, a question or a sign-in").into()),
             None,
@@ -190,6 +194,7 @@ impl ArmadaApp {
             None,
             providers_tip(&faults),
             None,
+            new.map(|_| olo_kit::words::count(unseen, "1 item in Activity you haven’t seen", "{n} items in Activity you haven’t seen").into()),
         ];
         (badges, tips)
     }

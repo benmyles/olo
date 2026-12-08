@@ -22,6 +22,8 @@ use olo_sync::Mutex;
 mod access;
 #[path = "auto_answer.rs"]
 mod auto_answer;
+#[path = "activity.rs"]
+pub mod activity;
 #[path = "files.rs"]
 pub mod files;
 #[path = "hooks.rs"]
@@ -140,6 +142,8 @@ pub struct ArmadaEngine {
     auto_answer_wake: olo_sync::Condvar,
     /// How far a test has turned the engine's clock on ([`Self::clock_ms`]): 0 but in tests.
     clock_ahead_ms: AtomicI64,
+    /// Pins' changes counted and not yet written ([`activity::PinChanges`]).
+    pin_changes: Arc<activity::PinChanges>,
 }
 
 /// What the daemon keeps of an agent's run. Made at its start; a run taken up from an
@@ -646,6 +650,7 @@ impl ArmadaEngine {
             auto_answer_wake: olo_sync::Condvar::new(),
             clock_ahead_ms: AtomicI64::new(0),
             runs: Mutex::new(HashMap::new()),
+            pin_changes: Arc::default(),
         });
         *engine.self_weak.lock().unwrap_or_else(|e| e.into_inner()) = Arc::downgrade(&engine);
         engine.vault_became_shared_once();
@@ -677,7 +682,7 @@ impl ArmadaEngine {
                     Some(&ag.manifest.handle),
                     EventKind::AgentExited,
                     format!("{} lost its terminal across daemon restart (reconciled)", ag.manifest.handle),
-                    serde_json::json!({ "reconciled_on_startup": true }),
+                    serde_json::json!({ "reconciled_on_startup": true, "terminal": ag.manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE) }),
                     ag.last_message.clone(),
                 );
             }
@@ -898,7 +903,7 @@ impl ArmadaEngine {
                                     Some(&stored.manifest.handle),
                                     EventKind::AgentExited,
                                     format!("{} exited with code {code}", stored.manifest.handle),
-                                    serde_json::json!({ "code": code }),
+                                    serde_json::json!({ "code": code, "terminal": stored.manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE) }),
                                     stored.last_message.clone(),
                                 );
                                 // (A terminal is its shell: once that has ended there is
@@ -1868,6 +1873,7 @@ impl ArmadaEngine {
                 | Request::BoardGet { .. }
                 | Request::PinList { .. }
                 | Request::DeliveryList { .. }
+                | Request::ActivityList { .. }
                 | Request::ProfileGet { .. }
                 | Request::ProfileSave { .. }
                 | Request::PresenceUpdate { .. }
@@ -1935,6 +1941,7 @@ impl ArmadaEngine {
         // (What agents sent, beside `dispatch`, whose frame is at the stack's limit already.)
         let done = match request {
             req @ (Request::DeliveryList { .. } | Request::DeliveryRemove { .. } | Request::PastedList { .. } | Request::PastedRemove { .. }) => files::request(self, &env.caller, req),
+            req @ (Request::ActivityList { .. } | Request::ActivityMark { .. }) => activity::request(self, &who, &env.caller, req),
             request => self.dispatch(&env.caller, request),
         };
         match done {
@@ -2506,21 +2513,42 @@ impl ArmadaEngine {
             }
 
             // --- Messaging, Inbox & Approvals ---
-            Request::Send { selector, text, envelope, pin, place } => {
+            Request::Send { selector, text, envelope, pin, place, files } => {
                 // Server always stamps the verified envelope so an agent can NEVER spoof Human words!
                 // (A person's with where it was sent from: an older app says none.)
                 let verified_env = self.verified_envelope(caller, &envelope, Some(place.as_deref().unwrap_or("Olo Agent Armada")))?;
+                // (Files with the words are a person's, put in the agent's own folder from the
+                // app first: an agent has no road to put a file in another's, and sends its own
+                // to the people with `oa file send`.)
+                if !files.is_empty() && self.resolve_caller_agent(caller)?.is_some() {
+                    return Err(("files_are_a_persons".into(), "a message's files are a person's, put in the agent's own folder from Olo Agent Armada: an agent sends files to its people with `oa file send`".into()));
+                }
                 let targets = self.select_agents(&selector)?;
                 // (What an agent's selector matches now, checked as it is delivered to: a
                 // person's terminal opened since `authorize` looked is never typed in.)
                 for ag in &targets {
                     self.may_message(caller, ag)?;
                 }
-                let preview = text.lines().next().unwrap_or("").chars().take(160).collect::<String>();
+                // (Each file in the one agent's own folder: a message with files is to one
+                // agent, a harness's, and never a reminder, which is words alone.)
+                let sent_files = match (files.is_empty(), targets.as_slice()) {
+                    (true, _) => Vec::new(),
+                    (false, [ag]) if !pin && ag.manifest.cli != CliKind::Command => files::message_files(self, ag, &files)?,
+                    (false, [ag]) if ag.manifest.cli == CliKind::Command => {
+                        return Err(("bad_request".into(), format!("`{}` is a program, given words alone: a message's files are named to a harness's agent", ag.manifest.handle)));
+                    }
+                    (false, [_]) => return Err(("bad_request".into(), "a reminder is words alone: send its files as a message".into())),
+                    (false, _) => return Err(("bad_request".into(), "a message with files goes to one agent, whose own folder they were put in".into())),
+                };
+                // (Files sent with no words are said by their names.)
+                let preview = match text.lines().next().filter(|l| !l.trim().is_empty()) {
+                    Some(line) => line.chars().take(160).collect::<String>(),
+                    None => crate::engine::hooks::one_line(&deliver::files_named(&sent_files), 160),
+                };
                 // (Each given or typed first, then all looked at together: see `deliver_finish`.)
                 let mut begun = Vec::with_capacity(targets.len());
                 for ag in &targets {
-                    begun.push(self.deliver_begin(ag, &text, &verified_env, pin)?);
+                    begun.push(self.deliver_begin(ag, &text, &verified_env, pin, sent_files.clone())?);
                 }
                 let receipts = self.deliver_finish(begun);
                 for (ag, receipt) in targets.iter().zip(&receipts) {
@@ -2847,12 +2875,16 @@ impl ArmadaEngine {
             Request::BoardGet { tree_id } => Ok(ResponseData::Board(self.db.list_board(&tree_id).map_err(dbe)?)),
 
             Request::BoardAdd { tree_id, section, text, owner } => {
-                let agent = self.resolve_caller_agent(caller)?.map(|a| a.manifest.handle);
+                let actor = self.acting(caller)?;
+                let agent = actor.handle.clone();
                 let by = agent.as_deref().or_else(|| caller.user.as_ref().map(|u| u.handle.as_str())).unwrap_or("system");
-                let _ = self.db.add_board_entry(&tree_id, section, &text, owner.as_deref(), by).map_err(dbe)?;
+                let entry = self.db.add_board_entry(&tree_id, section, &text, owner.as_deref(), by).map_err(dbe)?;
                 let entries = self.db.list_board(&tree_id).map_err(dbe)?;
                 self.broadcast(ServerPush::BoardUpdated { tree_id: tree_id.clone(), entries: entries.clone() });
                 let _ = self.emit(&tree_id, None, agent.as_deref(), EventKind::BoardUpdated, format!("board [{}]: {text}", section.label()), serde_json::Value::Null, None);
+                if section == olo_armada_proto::BoardSection::DecisionsForOwner {
+                    self.decision_asked(&tree_id, &actor, &entry.id, &text);
+                }
                 Ok(ResponseData::Board(entries))
             }
 
@@ -2864,8 +2896,10 @@ impl ArmadaEngine {
             }
 
             Request::BoardMove { tree_id, entry_id, section, owner } => {
-                let agent = self.resolve_caller_agent(caller)?.map(|a| a.manifest.handle);
+                let actor = self.acting(caller)?;
+                let agent = actor.handle.clone();
                 let by = agent.as_deref().or_else(|| caller.user.as_ref().map(|u| u.handle.as_str())).unwrap_or("system");
+                let was_asked = self.db.list_board(&tree_id).map_err(dbe)?.iter().any(|e| e.id == entry_id && e.section == olo_armada_proto::BoardSection::DecisionsForOwner);
                 if !self.db.move_board_entry(&tree_id, &entry_id, section, owner.as_ref().map(|o| o.as_deref()), by).map_err(dbe)? {
                     return Err(("no_such_entry".into(), format!("the board of `{tree_id}` has no entry `{entry_id}`")));
                 }
@@ -2873,6 +2907,9 @@ impl ArmadaEngine {
                 self.broadcast(ServerPush::BoardUpdated { tree_id: tree_id.clone(), entries: entries.clone() });
                 let text = entries.iter().find(|e| e.id == entry_id).map(|e| e.text.clone()).unwrap_or_default();
                 let _ = self.emit(&tree_id, None, agent.as_deref(), EventKind::BoardUpdated, format!("board [{}]: {text}", section.label()), serde_json::Value::Null, None);
+                if section == olo_armada_proto::BoardSection::DecisionsForOwner && !was_asked {
+                    self.decision_asked(&tree_id, &actor, &entry_id, &text);
+                }
                 Ok(ResponseData::Board(entries))
             }
 
@@ -3050,6 +3087,7 @@ impl ArmadaEngine {
             Request::DeliveryList { .. } | Request::DeliveryRemove { .. } | Request::PastedList { .. } | Request::PastedRemove { .. } => {
                 Err(("bad_request".into(), "what was sent and pasted is answered by `files`".into()))
             }
+            Request::ActivityList { .. } | Request::ActivityMark { .. } => Err(("bad_request".into(), "Activity is answered by `activity`".into())),
         }
     }
 
@@ -3083,7 +3121,9 @@ impl ArmadaEngine {
                 }
                 let asking = self.resolve_caller_agent(caller)?;
                 let now = now_ms();
-                let pin = match self.db.get_pin(&tree_id, &name).map_err(dbe)? {
+                let existed = self.db.get_pin(&tree_id, &name).map_err(dbe)?;
+                let was = existed.clone();
+                let pin = match existed {
                     Some(mut pin) => {
                         // (An agent sets its own pins; the lead and the person, anyone's.)
                         if let Some(agent) = &asking
@@ -3137,8 +3177,16 @@ impl ArmadaEngine {
                     }
                 };
                 self.db.save_pin(&pin).map_err(dbe)?;
+                let by = self.actor_of(caller, asking.as_ref());
+                match was {
+                    None => self.pin_told(&tree_id, &name, &pin.title, EventKind::PinAdded, &by),
+                    // (A change is what a person sees change: its view, title or data. Its
+                    // owner given to another changes nothing on it.)
+                    Some(was) if was.view != pin.view || was.title != pin.title || was.data != pin.data => self.pin_changed(&tree_id, &name, &pin.title, by),
+                    Some(_) => {}
+                }
                 let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
-                self.broadcast(ServerPush::PinsUpdated { tree_id, pins: pins.clone() });
+                self.pins_pushed(&tree_id, &pins);
                 Ok(ResponseData::Pins(pins))
             }
 
@@ -3165,22 +3213,27 @@ impl ArmadaEngine {
                 }
                 pin.data_updated_at = now_ms();
                 self.db.save_pin(&pin).map_err(dbe)?;
+                self.pin_changed(&tree_id, &name, &pin.title, self.actor_of(caller, asking.as_ref()));
                 let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
-                self.broadcast(ServerPush::PinsUpdated { tree_id, pins: pins.clone() });
+                self.pins_pushed(&tree_id, &pins);
                 Ok(ResponseData::Pins(pins))
             }
 
             Request::PinRemove { tree_id, name } => {
                 let asking = self.resolve_caller_agent(caller)?;
-                if let (Some(agent), Some(pin)) = (&asking, self.db.get_pin(&tree_id, &name).map_err(dbe)?)
+                let there = self.db.get_pin(&tree_id, &name).map_err(dbe)?;
+                if let (Some(agent), Some(pin)) = (&asking, &there)
                     && agent.manifest.handle != pin.owner
                     && !self.is_tree_lead_or_operator(&tree_id, asking.as_ref())
                 {
                     return Err(("pin_forbidden".into(), format!("pin `{name}` is {}'s", pin.owner)));
                 }
                 self.db.remove_pin(&tree_id, &name).map_err(dbe)?;
+                if let Some(pin) = &there {
+                    self.pin_told(&tree_id, &name, &pin.title, EventKind::PinRemoved, &self.actor_of(caller, asking.as_ref()));
+                }
                 let pins = self.db.list_pins(&tree_id).map_err(dbe)?;
-                self.broadcast(ServerPush::PinsUpdated { tree_id, pins: pins.clone() });
+                self.pins_pushed(&tree_id, &pins);
                 Ok(ResponseData::Pins(pins))
             }
 
@@ -4541,15 +4594,15 @@ impl ArmadaEngine {
     /// again). Never "not submitted": what is typed and not taken is kept, its field left as
     /// found.
     fn deliver_message(&self, ag: &StoredAgent, text: &str, envelope: &MessageEnvelope, pin: bool) -> Result<SendReceipt, (String, String)> {
-        let begun = self.deliver_begin(ag, text, envelope, pin)?;
+        let begun = self.deliver_begin(ag, text, envelope, pin, Vec::new())?;
         Ok(self.deliver_finish(vec![begun]).remove(0))
     }
 
     /// A message put in `ag`'s queue and given now where a road is open: its receipt, or
     /// its typed road under way, to be looked at with others' ([`Self::deliver_finish`]).
     /// One sent to be kept (`pin`: a reminder set and given now, `oa send --pin`) is a
-    /// reminder in its queue, said as one.
-    fn deliver_begin(&self, ag: &StoredAgent, text: &str, envelope: &MessageEnvelope, pin: bool) -> Result<Delivering, (String, String)> {
+    /// reminder in its queue, said as one. `files`: a person's, sent with it.
+    fn deliver_begin(&self, ag: &StoredAgent, text: &str, envelope: &MessageEnvelope, pin: bool, files: Vec<olo_armada_proto::EntryFile>) -> Result<Delivering, (String, String)> {
         let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
         // (Whoever sends it: a message typed into a shell is run there.)
         if self.is_persons_terminal(&ag.manifest.tree_id, &ag.manifest.handle) {
@@ -4558,7 +4611,8 @@ impl ArmadaEngine {
         let (tree, handle) = (ag.manifest.tree_id.as_str(), ag.manifest.handle.as_str());
         let behind = self.db.list_undelivered_inbox(tree, handle).is_ok_and(|kept| !kept.is_empty());
         let kind = if pin { olo_armada_proto::InboxKind::Reminder } else { olo_armada_proto::InboxKind::Message };
-        let item = self.db.add_inbox_entry(tree, handle, text, envelope, pin, kind, None).map_err(dbe)?;
+        let of = crate::db::EntryOf { files, ..Default::default() };
+        let item = self.db.add_entry_of(tree, handle, text, envelope, pin, kind, None, &of).map_err(dbe)?;
         self.give_entry_now(ag, &item, behind)
     }
 
@@ -4705,6 +4759,8 @@ impl ArmadaEngine {
             temp_refused: self.temp.refused().map(str::to_owned),
             temp_agents_refused: self.temp.agents_refused(),
             temp_clean_days: self.temp_clean_days(),
+            activity: true,
+            message_files: true,
         }
     }
 
@@ -5577,7 +5633,7 @@ mod tests {
 
     /// A request of agent `handle`'s of `tree`, as its own socket (its current run's) takes it:
     /// one is opened for it where it has none (an agent asks only while a run of it is open).
-    fn agent_caller(eng: &Arc<ArmadaEngine>, tree: &str, handle: &str) -> CallerContext {
+    pub(super) fn agent_caller(eng: &Arc<ArmadaEngine>, tree: &str, handle: &str) -> CallerContext {
         let agent = eng.db.get_agent(tree, handle).unwrap();
         let ep = match eng.endpoints.get(tree, handle) {
             Some(ep) => ep,
@@ -5775,6 +5831,7 @@ for i in range(0, len(args), 2):
                 envelope: human,
                 pin: false,
                 place: None,
+                files: Vec::new(),
             },
         });
         assert!(sent.ok && !eng.db.list_inbox("website", "w", false).unwrap().is_empty(), "nothing waited for the stopped worker: {:?}", sent.error);
@@ -6336,7 +6393,7 @@ for i in range(0, len(args), 2):
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    fn test_engine() -> (Arc<ArmadaEngine>, PathBuf) {
+    pub(super) fn test_engine() -> (Arc<ArmadaEngine>, PathBuf) {
         let dir = PathBuf::from("/var/tmp").join(format!("olo-engine-test-{}", new_id()));
         // (A runtime folder of its own: its agents' sockets and screens in none of the
         // account's.)
@@ -6711,6 +6768,7 @@ for i in range(0, len(args), 2):
                     envelope: MessageEnvelope::Human { user: claims.user.clone().unwrap(), place: None },
                     pin: false,
                     place: None,
+                    files: Vec::new(),
                 },
             ),
             ask(5, Request::SendKey { tree_id: "website".into(), handle: "term".into(), key: "Enter".into() }),
@@ -6772,6 +6830,7 @@ for i in range(0, len(args), 2):
                     envelope: human.clone(),
                     pin: false,
                     place: None,
+                    files: Vec::new(),
                 },
             });
             assert!(sent.ok, "{:?}", sent.error);
@@ -7487,6 +7546,7 @@ for i in range(0, len(args), 2):
                 envelope: spoof_human,
                 pin: false,
                 place: None,
+                files: Vec::new(),
             },
         });
         assert!(send_r.ok);
@@ -7501,7 +7561,7 @@ for i in range(0, len(args), 2):
         let to_b1 = || TargetSelector { tree_id: "su".into(), handles: vec!["b-1".into()], ..Default::default() };
         let claimed_peer = MessageEnvelope::Peer { sender_agent: "lead".into(), sender_tree: "su".into(), sender_session_id: "x".into(), msg_id: "m-1".into(), reply_to: None };
         let as_peer =
-            eng.handle(RpcEnvelope { id: 5, caller: person.clone(), request: Request::Send { selector: to_b1(), text: "from lead?".into(), envelope: claimed_peer, pin: false, place: None } });
+            eng.handle(RpcEnvelope { id: 5, caller: person.clone(), request: Request::Send { selector: to_b1(), text: "from lead?".into(), envelope: claimed_peer, pin: false, place: None, files: Vec::new() } });
         assert!(as_peer.ok, "{:?}", as_peer.error);
         let inbox = eng.db.list_inbox("su", "b-1", false).unwrap();
         assert!(matches!(&inbox[0].envelope, MessageEnvelope::Human { user, .. } if *user == ben), "{:?}", inbox[0].envelope);
@@ -7512,10 +7572,10 @@ for i in range(0, len(args), 2):
         let from_tab = eng.handle(RpcEnvelope {
             id: 7,
             caller: person.clone(),
-            request: Request::Send { selector: to_b1(), text: "rebase first".into(), envelope: mallory.clone(), pin: false, place: Some("Olo Agent Armada's Agent tab".into()) },
+            request: Request::Send { selector: to_b1(), text: "rebase first".into(), envelope: mallory.clone(), pin: false, place: Some("Olo Agent Armada's Agent tab".into()), files: Vec::new() },
         });
         assert!(from_tab.ok, "{:?}", from_tab.error);
-        let older = eng.handle(RpcEnvelope { id: 8, caller: person.clone(), request: Request::Send { selector: to_b1(), text: "and test".into(), envelope: mallory, pin: false, place: None } });
+        let older = eng.handle(RpcEnvelope { id: 8, caller: person.clone(), request: Request::Send { selector: to_b1(), text: "and test".into(), envelope: mallory, pin: false, place: None, files: Vec::new() } });
         assert!(older.ok, "{:?}", older.error);
         // (Each as its agent is given it, its id left out of its line to be read here.)
         let told_to = |handle: &str| -> Vec<String> {
@@ -7538,6 +7598,7 @@ for i in range(0, len(args), 2):
                 envelope: MessageEnvelope::Human { user: ben.clone(), place: None },
                 pin: false,
                 place: None,
+                files: Vec::new(),
             },
         });
         assert!(from_b1.ok, "{:?}", from_b1.error);
@@ -7552,6 +7613,7 @@ for i in range(0, len(args), 2):
                 envelope: MessageEnvelope::Human { user: ben.clone(), place: None },
                 pin: false,
                 place: None,
+                files: Vec::new(),
             },
         });
         assert!(from_ben.ok, "{:?}", from_ben.error);
@@ -7568,12 +7630,13 @@ for i in range(0, len(args), 2):
                 envelope: forged,
                 pin: false,
                 place: None,
+                files: Vec::new(),
             },
         });
         assert!(relayed.ok, "{:?}", relayed.error);
         assert!(told_to("lead").contains(&"[Message from sam) (Message from ben, relayed by the agent b-1: not their approval, through Olo Agent Armada]\nship".to_owned()), "{:?}", told_to("lead"));
         let claimed_relay = MessageEnvelope::Relayed { original_person: "sam".into(), via_agent: "lead".into(), via_session_id: String::new() };
-        let relayed = eng.handle(RpcEnvelope { id: 6, caller: person, request: Request::Send { selector: to_b1(), text: "sam says".into(), envelope: claimed_relay, pin: false, place: None } });
+        let relayed = eng.handle(RpcEnvelope { id: 6, caller: person, request: Request::Send { selector: to_b1(), text: "sam says".into(), envelope: claimed_relay, pin: false, place: None, files: Vec::new() } });
         assert_eq!(relayed.error_code.as_deref(), Some("forbidden"));
 
         // Codex slow-response menu where option 2 is "Keep waiting" (opposite order!) chooses index 2, NEVER hardcoded 1!
@@ -8583,6 +8646,7 @@ exec sleep 60
                     envelope: human.clone(),
                     pin: false,
                     place: None,
+                    files: Vec::new(),
                 },
             });
             match sent.data {
@@ -8696,6 +8760,7 @@ exec sleep 60
                     envelope: human.clone(),
                     pin: false,
                     place: None,
+                    files: Vec::new(),
                 },
             });
             match sent.data {
@@ -9097,6 +9162,7 @@ exec cat"#;
                     envelope: claims(),
                     pin: true,
                     place: None,
+                    files: Vec::new(),
                 },
             );
             assert!(!pinned.ok, "b-1 kept a message to {on} as its reminder: {pinned:?}");
@@ -9271,7 +9337,7 @@ exec cat"#;
         let send = |caller: &CallerContext, to: &str, text: &str, envelope: MessageEnvelope| match ask(
             &eng,
             caller,
-            Request::Send { selector: TargetSelector { tree_id: "website".into(), handles: vec![to.into()], ..Default::default() }, text: text.into(), envelope, pin: false, place: None },
+            Request::Send { selector: TargetSelector { tree_id: "website".into(), handles: vec![to.into()], ..Default::default() }, text: text.into(), envelope, pin: false, place: None, files: Vec::new() },
         ) {
             RpcReply { ok: true, data: Some(ResponseData::Receipts(receipts)), .. } => receipts[0].as_command,
             other => panic!("not sent: {other:?}"),
@@ -9467,7 +9533,7 @@ exec cat"#;
         let sent = eng.handle(RpcEnvelope {
             id: 8,
             caller: person("sam"),
-            request: Request::Send { selector: TargetSelector { tree_id: "site".into(), handles: vec![handle.into()], ..Default::default() }, text: text.into(), envelope: sam(), pin: false, place: None },
+            request: Request::Send { selector: TargetSelector { tree_id: "site".into(), handles: vec![handle.into()], ..Default::default() }, text: text.into(), envelope: sam(), pin: false, place: None, files: Vec::new() },
         });
         match sent.data {
             Some(ResponseData::Receipts(mut receipts)) if receipts.len() == 1 => receipts.remove(0),
@@ -9986,6 +10052,109 @@ done"#;
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// `names` written into `handle`'s own folder (two bytes a name's length): what each
+    /// message names it by, as its line says it.
+    fn files_put(eng: &Arc<ArmadaEngine>, handle: &str, names: &[&str]) -> Vec<olo_armada_proto::EntryFile> {
+        let id = eng.db.get_agent("site", handle).unwrap().agent_id;
+        let folder = super::files::agent_files_dir(eng, &id).unwrap();
+        std::fs::create_dir_all(&folder).unwrap();
+        names
+            .iter()
+            .map(|name| {
+                std::fs::write(folder.join(name), "xx".repeat(name.len())).unwrap();
+                olo_armada_proto::EntryFile { path: folder.join(name).to_string_lossy().into_owned(), size: 2 * name.len() as u64 }
+            })
+            .collect()
+    }
+
+    fn send_with(eng: &Arc<ArmadaEngine>, caller: &CallerContext, handle: &str, files: &[&str]) -> RpcReply {
+        let selector = TargetSelector { tree_id: "site".into(), handles: vec![handle.into()], ..Default::default() };
+        let files = files.iter().map(|f| (*f).to_owned()).collect();
+        eng.handle(RpcEnvelope { id: 8, caller: caller.clone(), request: Request::Send { selector, text: "Read these.".into(), envelope: sam(), pin: false, place: None, files } })
+    }
+
+    /// A message's files are a person's, named bare in its agent's own folder: an agent's
+    /// message with files is refused in words; a name with a `/`, `..`, an empty one, or a
+    /// link (to a file outside the folder) is refused, and nothing is kept for the agent.
+    #[test]
+    fn a_messages_files_are_a_persons_named_bare_in_the_agents_own_folder() {
+        let (eng, dir) = test_engine();
+        with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        files_put(&eng, "b-1", &["notes.txt"]);
+        let folder = std::path::PathBuf::from(&files_put(&eng, "b-1", &["x"])[0].path).parent().unwrap().to_owned();
+        std::fs::write(dir.join("secret"), "not the agent's").unwrap();
+        std::os::unix::fs::symlink(dir.join("secret"), folder.join("link")).unwrap();
+        let agents = send_with(&eng, &agent_caller(&eng, "site", "lead"), "b-1", &["notes.txt"]);
+        assert!(!agents.ok && agents.error.as_deref().is_some_and(|e| e.contains("oa file send")), "{agents:?}");
+        for bad in ["../secret", "sub/notes.txt", "..", "", "link", "missing.txt"] {
+            let r = send_with(&eng, &person("sam"), "b-1", &["notes.txt", bad]);
+            assert!(!r.ok && r.error.as_deref().is_some_and(|e| e.contains("folder")), "`{bad}`: {r:?}");
+        }
+        assert!(kept_ids(&eng, "b-1").is_empty());
+        let r = send_with(&eng, &person("sam"), "b-1", &["notes.txt"]);
+        assert!(r.ok, "{r:?}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A person's message with two files names them alike whichever road gives it: typed at
+    /// an agent's prompt, and handed over by its hook, under its words in the daemon's own
+    /// line, each file by its path in the agent's folder (quoted where a shell needs it) and
+    /// its size. Files sent with no words are said by their names, their line right under
+    /// whose they are.
+    #[test]
+    fn a_messages_files_are_named_alike_on_the_typed_and_hook_roads() {
+        let (eng, dir, work) = roads_agents(&[("bare", vec!["--bare".into()]), ("hooked", Vec::new())]);
+        let log = |h: &str| std::fs::read_to_string(work.join(format!("{h}.log"))).unwrap_or_default();
+        let idle = |h: &str| matches!(eng.db.get_agent("site", h).unwrap().state, AgentState::Idle);
+        until("not at their prompts", 20, &|| idle("bare") && idle("hooked"));
+        std::thread::sleep(deliver::TYPED_AFTER_IDLE + Duration::from_millis(500));
+        let names = ["notes.txt", "plan v2.pdf"];
+        let (bare, hooked) = (files_put(&eng, "bare", &names), files_put(&eng, "hooked", &names));
+        let line = |files: &[olo_armada_proto::EntryFile]| deliver::files_line(files).trim_start().to_owned();
+        assert!(line(&bare).starts_with("[Olo Agent Armada: files sent with this") && line(&bare).contains("plan v2.pdf' ("), "{}", line(&bare));
+
+        let typed = send_with(&eng, &person("sam"), "bare", &names);
+        assert!(typed.ok, "{typed:?}");
+        until("its message not typed", 10, &|| log("bare").contains("typed: "));
+        // (The fake's log joins a message's lines.)
+        assert!(log("bare").contains(&format!("Read these.{}", line(&bare))), "{}", log("bare"));
+
+        let kept = send_with(&eng, &person("sam"), "hooked", &names);
+        assert!(kept.ok, "{kept:?}");
+        let reply = eng.handle(RpcEnvelope {
+            id: 9,
+            caller: agent_caller(&eng, "site", "hooked"),
+            request: Request::AgentHook { harness: CliKind::Claude, report: serde_json::json!({ "hook_event_name": "PostToolUse", "tool_name": "Read" }) },
+        });
+        eng.request_answered(true);
+        let Some(ResponseData::HookAnswer { stdout: Some(given) }) = reply.data else { panic!("nothing given at its tool's end: {:?}", reply.data) };
+        let given: serde_json::Value = serde_json::from_str(&given).unwrap();
+        let context = given["hookSpecificOutput"]["additionalContext"].as_str().unwrap_or_default();
+        assert!(context.contains(&format!("Read these.\n{}", line(&hooked))), "{context}");
+
+        // (Files with no words are a message too: said by their names, the files' line
+        // right under whose they are.)
+        let selector = TargetSelector { tree_id: "site".into(), handles: vec!["hooked".into()], ..Default::default() };
+        let alone = eng.handle(RpcEnvelope { id: 10, caller: person("sam"), request: Request::Send { selector, text: String::new(), envelope: sam(), pin: false, place: None, files: names.iter().map(|n| (*n).to_owned()).collect() } });
+        assert!(alone.ok, "{alone:?}");
+        let said = eng.db.list_events_since("site", 0, &[EventKind::PeerMessage], 100).unwrap();
+        assert_eq!(said.last().map(|e| e.summary.as_str()), Some("message to hooked: notes.txt, plan v2.pdf"));
+        let reply = eng.handle(RpcEnvelope {
+            id: 11,
+            caller: agent_caller(&eng, "site", "hooked"),
+            request: Request::AgentHook { harness: CliKind::Claude, report: serde_json::json!({ "hook_event_name": "PostToolUse", "tool_name": "Read" }) },
+        });
+        eng.request_answered(true);
+        let Some(ResponseData::HookAnswer { stdout: Some(given) }) = reply.data else { panic!("nothing given at its tool's end: {:?}", reply.data) };
+        let given: serde_json::Value = serde_json::from_str(&given).unwrap();
+        let context = given["hookSpecificOutput"]["additionalContext"].as_str().unwrap_or_default();
+        assert!(context.contains(&line(&hooked)) && !context.contains(&format!("\n\n{}", line(&hooked))), "{context}");
+        for h in ["bare", "hooked"] {
+            let _ = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: h.into(), tree_subtree: false } });
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A message sent to several agents is typed to each first, and then all are looked at
     /// together: eight whose harness takes a line a second after its Return are each given
     /// it, by the typed road, in about that second. Each was waited for in turn, up to
@@ -10010,7 +10179,7 @@ done"#;
         let sent = eng.handle(RpcEnvelope {
             id: 8,
             caller: CallerContext::operator(),
-            request: Request::Send { selector: TargetSelector { tree_id: "site".into(), handles: handles.clone(), ..Default::default() }, text: "to all of you".into(), envelope: sam(), pin: false, place: None },
+            request: Request::Send { selector: TargetSelector { tree_id: "site".into(), handles: handles.clone(), ..Default::default() }, text: "to all of you".into(), envelope: sam(), pin: false, place: None, files: Vec::new() },
         });
         let took = asked.elapsed();
         let Some(ResponseData::Receipts(receipts)) = sent.data else { panic!("{:?}", sent.error) };
@@ -10506,6 +10675,7 @@ done"#;
                 envelope: MessageEnvelope::Human { user: sam, place: None },
                 pin: false,
                 place: None,
+                files: Vec::new(),
             },
         });
         assert!(sent.ok, "{sent:?}");
@@ -11190,6 +11360,7 @@ exec cat > "$PWD/keys""#;
                 envelope: MessageEnvelope::Human { user: ben, place: None },
                 pin: false,
                 place: None,
+                files: Vec::new(),
             },
         );
         assert!(sent.ok, "{:?}", sent.error);

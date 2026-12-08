@@ -169,6 +169,15 @@ pub struct DaemonStatus {
     /// person said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub temp_clean_days: Option<u32>,
+    /// It keeps a tree's Activity ([`crate::activity`]: `ActivityList`, `ActivityMark`).
+    /// (None from a daemon older: the app lists what was sent alone, `DeliveryList`.)
+    #[serde(default)]
+    pub activity: bool,
+    /// Its `Send` takes a person's files with the words (`files`, put in the agent's own
+    /// folder first). An older daemon reads no such field and would give the words alone:
+    /// the app attaches nothing to a message for one.
+    #[serde(default)]
+    pub message_files: bool,
 }
 
 /// The account's temporary folder: how much it holds, and what its cleaning does
@@ -520,6 +529,11 @@ pub enum Request {
         /// nothing of this; an older client sends none ("Olo Agent Armada").
         #[serde(default, skip_serializing_if = "Option::is_none")]
         place: Option<String>,
+        /// A person's files sent with the words: each the bare name its upload into the
+        /// agent's own folder answered ([`crate::files`]), never a path. Named to the agent
+        /// under the words; an agent's `Send` with any is refused.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<String>,
     },
     Tell {
         target_tree: String,
@@ -795,6 +809,35 @@ pub enum Request {
         names: Vec<String>,
         #[serde(default)]
         all: bool,
+    },
+    // --- A tree's Activity (`crate::activity`) ---
+    /// A page of the tree's Activity, newest first: of `kinds` (none: all), archived ones
+    /// alone where `archived` (a person's; an agent has no marks), older than `before_seq`
+    /// where given, at most `limit` ([`crate::activity::ACTIVITY_PAGE_MAX`]). Where
+    /// `news_after` is given, the page's `news` too: what is new since that event, of every
+    /// kind, whatever `kinds` asks (what the app's notes say).
+    ActivityList {
+        tree_id: String,
+        #[serde(default)]
+        kinds: Vec<crate::activity::ActivityKind>,
+        #[serde(default)]
+        archived: bool,
+        #[serde(default)]
+        before_seq: Option<u64>,
+        #[serde(default)]
+        limit: u32,
+        #[serde(default)]
+        news_after: Option<u64>,
+    },
+    /// The asking person's marks on items (by their events' `seqs`): seen or not, archived
+    /// or not, where given. A person's alone.
+    ActivityMark {
+        tree_id: String,
+        seqs: Vec<u64>,
+        #[serde(default)]
+        seen: Option<bool>,
+        #[serde(default)]
+        archived: Option<bool>,
     },
     /// Something pressed on a pin by a person: said to the agent that owns it, with what
     /// the pin's fields held (`values`, by each field's id).
@@ -1172,6 +1215,7 @@ pub enum ResponseData {
     VaultSnapshot(VaultSnapshot),
     VaultItem(VaultItemSummary),
     Pins(Vec<PinInfo>),
+    Activity(crate::activity::ActivityPage),
     Deliveries(Vec<crate::files::Delivery>),
     /// What people pasted into an agent's own folder, newest first, and how many days the
     /// tree keeps them (0: till removed).
@@ -1259,6 +1303,22 @@ pub enum ServerPush {
     DeliveriesUpdated {
         tree_id: String,
         items: Vec<crate::files::Delivery>,
+    },
+    /// Pin `name`'s changes, counted and not yet written as one event, are news to
+    /// someone its Activity row was seen by: an app showing that row seen asks its list
+    /// again. Sent once as they become news, not for each change. (An app older than it
+    /// skips it, and hears of them as they are written, a minute at most after.)
+    PinNews {
+        tree_id: String,
+        name: String,
+    },
+    /// How far the host has come reading its older history for Activity, once after an
+    /// update ([`crate::activity::ActivityReading`]): sent at most once a second while it
+    /// reads, and once as it ends (`read == of`), when an app asks its list again. (An app
+    /// older than it skips it.)
+    ActivityRead {
+        read: u64,
+        of: u64,
     },
     Notification(QueuedNotification),
     /// An agent's reminders changed (added, edited, removed, given): who shows them asks

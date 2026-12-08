@@ -496,6 +496,9 @@ A port is forwarded from a host other than this computer, through a session ther
 A process needs at least one core.
 Процессу нужно хотя бы одно ядро.
 
+A program is given your words alone: files go with a message to an agent.
+Программа получает только ваш текст: файлы отправляются вместе с сообщением агенту.
+
 A red dot beside a window’s or a tab’s name says something there is unread.
 Красная точка рядом с именем окна или вкладки говорит, что там есть непрочитанное.
 
@@ -666,6 +669,9 @@ Activity Monitor
 
 Activity Monitor doesn't change {}.
 Монитор активности не меняет {}.
+
+Activity couldn’t be read: {}
+Не удалось прочитать активность: {}
 
 Actual Size
 Фактический размер
@@ -889,6 +895,9 @@ Agenda
 Agent
 Агент
 
+Agent Pins
+Закрепы агентов
+
 Agent Screen
 Экран агента
 
@@ -921,6 +930,9 @@ Agent settings
 
 Agents
 Агенты
+
+Agents & Jobs
+Агенты и задания
 
 Agents and settings in your account there.
 Агенты и настройки вашей учётной записи на этом узле.
@@ -1246,6 +1258,9 @@ An etched line
 An iPhone first: Bluetooth doesn’t yet present this computer as an iPhone expects, and the iPhone would offer it its notifications but not its contacts. Olo Doctor fixes it (Present as Hands-Free); then pair.
 Перед сопряжением с iPhone измените, как компьютер представляется по Bluetooth. Сейчас iPhone может предоставить уведомления, но не контакты. В Olo Doctor выберите «Представляться гарнитурой», затем выполните сопряжение.
 
+An item archived leaves the list and the tab’s count, and is kept here till you bring it back.
+Архивированный элемент уходит из списка и счётчика вкладки и хранится здесь, пока вы его не вернёте.
+
 And I/O under
 И ввод-вывод ниже
 
@@ -1429,11 +1444,17 @@ Archive All
 Archive {} Chats
 Архивировать чаты ({})
 
+Archived
+В архиве
+
 Archived Chats
 Архивные чаты
 
 Archived Conversations
 Архивные беседы
+
+Armada
+Armada
 
 Arranging
 Расстановка
@@ -1669,6 +1690,9 @@ Attaching terminal stream…
 Attachments
 Вложения
 
+Attach…
+Прикрепить…
+
 Authenticate
 Подтвердить личность
 
@@ -1818,6 +1842,9 @@ Back to the List
 
 Back to the To-Dos
 Назад к задачам
+
+Back to the list and its count.
+Вернуть в список и его счётчик.
 
 Back up this computer
 Резервная копия компьютера
@@ -2490,6 +2517,9 @@ Check the backups chosen are whole, quickly: everything they need there, the sto
 
 Checked
 Проверено
+
+Checked {}
+Проверено в {}
 
 Checked {}.
 Проверено {}.
@@ -3397,6 +3427,9 @@ Couldn’t open the sign-in page: {}.
 Couldn’t open this item: {}
 Не удалось открыть запись: {}
 
+Couldn’t open {}: {}.
+Не удалось открыть {}: {}.
+
 Couldn’t paste the picture.
 Не удалось вставить изображение.
 
@@ -3442,6 +3475,9 @@ Couldn’t save the settings: {}
 Couldn’t save your passwords: {}
 Не удалось сохранить пароли: {}
 
+Couldn’t save {}: {}.
+Не удалось сохранить {}: {}.
+
 Couldn’t save “{}”: {}
 Не удалось сохранить «{}»: {}
 
@@ -3450,6 +3486,9 @@ Couldn’t send it. {}
 
 Couldn’t send this account’s changes. {}
 Не удалось отправить изменения этой учётной записи. {}
+
+Couldn’t show it: {}.
+Не удалось показать: {}.
 
 Couldn’t sign out ({}).
 Не удалось выйти ({}).
@@ -3765,6 +3804,9 @@ Deleted the vault “{}”.
 
 Deleted:
 Удалено:
+
+Deletes the selected files from the host, for everyone.
+Удаляет выбранные файлы с хоста для всех.
 
 Delete…
 Удалить…
@@ -4897,8 +4939,14 @@ Files
 Files are being uploaded: wait for them, or stop them, before pasting more.
 Идёт отправка файлов: дождитесь её окончания или остановите её, прежде чем вставлять ещё.
 
+Files to send with your message: each is put in the agent’s own folder, and the message tells it where.
+Файлы для отправки с сообщением: каждый кладётся в собственную папку агента, а сообщение говорит ему, где он.
+
 Files with these extensions are this kind wherever Olo looks at them, and open in its app. An extension another kind had is this one's now.
 Olo распознаёт файлы с этими расширениями как файлы этого типа и открывает их в выбранном приложении. Если расширение уже было назначено другому типу, оно перейдёт к этому.
+
+Files your agents send, pins they make, and what they need from you appear here.
+Здесь появляются файлы от ваших агентов, их закрепы и то, что им от вас нужно.
 
 File…
 Файл…
@@ -5277,6 +5325,9 @@ From your next login, Passwords can be ssh’s agent here too.
 
 From {}
 С {}
+
+From {} and {}
+От {} и {}
 
 From {} to {}
 С {} до {}
@@ -6243,6 +6294,9 @@ It holds the connections to your hosts. Open it to connect to them.
 
 It holds the connections to your hosts. Open it to see the ports forwarded here, and to forward one.
 Он держит подключения к вашим узлам. Откройте его, чтобы увидеть перенаправленные сюда порты и перенаправить ещё один.
+
+It is deleted from the host for everyone who uses it; what you saved on this computer stays. To keep it and have it out of the way, Archive it instead.
+Он удаляется с хоста для всех, кто им пользуется; то, что вы сохранили на этом компьютере, останется. Чтобы сохранить его и убрать с глаз, лучше архивируйте его.
 
 It isn't a WireGuard configuration: {}.
 Это не конфигурация WireGuard: {}.
@@ -8647,6 +8701,9 @@ Not running under olo-session.
 Not running: Codex starts it with its first window.
 Не запущено. Codex запустит службу вместе со своим первым окном.
 
+Not saved on this computer
+Не сохранено на этом компьютере
+
 Not saved: {}
 Не сохранено: {}
 
@@ -8704,8 +8761,17 @@ Notes:
 Nothing
 Ничего
 
+Nothing Archived
+В архиве пусто
+
 Nothing Found
 Ничего не найдено
+
+Nothing Here
+Здесь пусто
+
+Nothing Yet
+Пока ничего
 
 Nothing backed up yet.
 Пока ничего не скопировано.
@@ -8766,6 +8832,9 @@ Nothing new
 
 Nothing new to learn
 Новых примеров для обучения нет
+
+Nothing of this kind has happened in this tree yet.
+В этом дереве такого ещё не происходило.
 
 Nothing of yours on {} was deleted.
 Ничего вашего на {} не удалено.
@@ -9499,6 +9568,9 @@ Opening…
 Opens in:
 Открывать в:
 
+Opens with this computer’s app for its kind; a program is never opened.
+Открывается приложением этого компьютера для такого типа; программы не открываются никогда.
+
 Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.
 Открывает страницу входа {} в вашем браузере. Вход достанется Token Pool на {}.
 
@@ -9558,6 +9630,9 @@ Out of memory:
 
 Out of reach
 Вне зоны досягаемости
+
+Out of the list and the tab’s count, for you alone: under Archived.
+Убрать из списка и счётчика вкладки, только для вас: в «В архиве».
 
 Output
 Вывод
@@ -9967,6 +10042,9 @@ Pinch to zoom
 Pink
 Розовый
 
+Pins
+Закрепы
+
 Pipe
 Канал
 
@@ -10306,6 +10384,9 @@ Protocol Buffers
 Provider:
 Поставщик:
 
+Providers
+Провайдеры
+
 Purple
 Фиолетовый
 
@@ -10335,6 +10416,12 @@ Putting {} back
 
 Putting {} back…
 Возврат {} на место…
+
+Putting {} in the agent’s folder…
+{} помещается в папку агента…
+
+Putting {} of {} in the agent’s folder: {}…
+Файл {} из {} помещается в папку агента: {}…
 
 Python
 Python
@@ -10455,6 +10542,9 @@ Read {} min ago
 
 Reading /etc/hosts…
 Чтение /etc/hosts…
+
+Reading Activity…
+Чтение активности…
 
 Reading battery…
 Чтение данных батареи…
@@ -10717,6 +10807,15 @@ Remove All
 Remove All…
 Удалить всё…
 
+Remove File
+Удалить файл
+
+Remove Files
+Удалить файлы
+
+Remove File…
+Удалить файл…
+
 Remove Graph
 Убрать график
 
@@ -10786,6 +10885,12 @@ Remove the {}? It will no longer unlock anything.
 Remove this reminder?
 Удалить это напоминание?
 
+Remove {n} files from the host?
+one: Удалить {n} файл с хоста?
+few: Удалить {n} файла с хоста?
+many: Удалить {n} файлов с хоста?
+other: Удалить {n} файла с хоста?
+
 Remove {}
 Убрать «{}»
 
@@ -10794,6 +10899,9 @@ Remove {} from the Collector
 
 Remove “{}” from Favorites
 Убрать «{}» из избранного
+
+Remove “{}” from the host?
+Удалить «{}» с хоста?
 
 Removed.
 Удалено.
@@ -11290,6 +11398,9 @@ Saturday
 Save
 Сохранить
 
+Save All
+Сохранить все
+
 Save As
 Сохранить как
 
@@ -11332,6 +11443,30 @@ Save as:
 Save in:
 Сохранить в:
 
+Save it first: it is opened from this computer.
+Сначала сохраните его: он открывается с этого компьютера.
+
+Save the {n} files of this list not saved yet.
+one: Сохранить {n} ещё не сохранённый файл этого списка.
+few: Сохранить {n} ещё не сохранённых файла этого списка.
+many: Сохранить {n} ещё не сохранённых файлов этого списка.
+other: Сохранить {n} ещё не сохранённого файла этого списка.
+
+Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.
+Сохранить в Загрузки ▸ Olo Agent Armada со сверкой с тем, что отправил агент.
+
+Save {n} Files
+one: Сохранить {n} файл
+few: Сохранить {n} файла
+many: Сохранить {n} файлов
+other: Сохранить {n} файла
+
+Saved as {}
+Сохранено как {}
+
+Saved in {}.
+Сохранено в {}.
+
 Saved the vault “{}”.
 Сейф «{}» сохранён.
 
@@ -11367,6 +11502,15 @@ Saving Power slows the processors and turns turbo off, Balanced speeds them up f
 
 Saving it with your settings…
 Сохранение вместе с вашими настройками…
+
+Saving stopped: what was saved before is kept.
+Сохранение остановлено: сохранённое раньше остаётся.
+
+Saving {} of {}: {}…
+Сохранение {} из {}: {}…
+
+Saving {}…
+Сохранение {}…
 
 Saving…
 Сохранение…
@@ -11424,6 +11568,9 @@ Screen Recordings
 
 Screen Saver
 Заставка
+
+Screens
+Экраны
 
 Screenshot
 Снимок экрана
@@ -11547,6 +11694,9 @@ Select a line to read it whole.
 
 Select a repository to see everything about it.
 Выберите репозиторий для просмотра сведений.
+
+Select a saved file to open it.
+Выберите сохранённый файл, чтобы открыть его.
 
 Select a transaction to see what it did to each package.
 Выберите транзакцию, чтобы увидеть изменения по каждому пакету.
@@ -11725,6 +11875,9 @@ Set Up Agent Screens on “{}” again to stop a screen from here.
 Set Up Agent Screens on “{}” again to take control.
 Чтобы взять управление, снова выберите «Set Up Agent Screens» для «{}».
 
+Set Up This Host Again…
+Настроить этот хост заново…
+
 Set Up This Host’s Account…
 Настроить учётную запись этого узла…
 
@@ -11878,6 +12031,9 @@ Shortest
 Show
 Показать
 
+Show Agent Tree
+Показать дерево агентов
+
 Show All
 Показать все
 
@@ -11985,6 +12141,9 @@ Show in Activity Monitor
 
 Show in Context
 Показать в контексте
+
+Show in Folder
+Показать в папке
 
 Show in Tracker
 Показать в Tracker
@@ -12451,6 +12610,9 @@ Stats
 Status
 Состояние
 
+Status Board
+Доска состояния
+
 Status:
 Состояние:
 
@@ -12531,6 +12693,9 @@ Stop Upload
 
 Stop charging at {}% (and start again below {}%)
 Прекращать зарядку при {}% (возобновлять ниже {}%)
+
+Stop saving: what was saved is kept, the file being saved isn’t.
+Остановить сохранение: сохранённое останется, а файл, который сохраняется, — нет.
 
 Stop syncing with {}? Its items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 Отключить синхронизацию с {}? Записи и ещё не отправленные изменения будут удалены с этого компьютера. Данные в 1Password сохранятся.
@@ -12982,6 +13147,9 @@ Text tool
 Text:
 Текст:
 
+That file has been removed from the host.
+Этот файл удалён с хоста.
+
 That file isn’t a key Passwords can import: {}
 Этот файл — не ключ, который Passwords может импортировать: {}
 
@@ -13263,6 +13431,12 @@ The host didn’t answer
 
 The host didn’t say what it has.
 Узел не сообщил, что на нём установлено.
+
+The host reads its history once after an update, to list it here: {}% read.
+Хост один раз после обновления читает свою историю, чтобы показать её здесь: прочитано {}%.
+
+The host’s answer wasn’t understood.
+Ответ хоста не удалось понять.
 
 The icons on the desktop (Tracker).
 Значки на рабочем столе (Tracker).
@@ -13830,6 +14004,12 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 
 This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 Этот хост умеет экспортировать только непрерывный диапазон действий. Выберите соседние действия или обновите Olo на хосте, чтобы экспортировать отфильтрованную часть.
+
+This host’s Olo Agent Armada is older: only files are shown. To update it, choose {}.
+Olo Agent Armada на этом хосте старее: показаны только файлы. Чтобы обновить его, выберите {}.
+
+This host’s Olo Agent Armada is older: to send files with a message, update it with {}.
+Olo Agent Armada на этом хосте старее: чтобы отправлять файлы с сообщением, обновите его через {}.
 
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 olo-armadad на этом хосте старее и не принимает файлы: обновите его (Hosts…, Update…), чтобы вставлять файлы.
@@ -14470,6 +14650,9 @@ USB-приёмник
 UV index
 УФ-индекс
 
+Unarchive
+Вернуть из архива
+
 Unarchive All
 Вернуть всё из архива
 
@@ -15091,6 +15274,9 @@ Wake the display when you come back
 Wallpaper
 Обои
 
+Wants You
+Ждёт вас
+
 Wants attention
 Требует внимания
 
@@ -15354,6 +15540,9 @@ While sharing or recording the screen (errors wait too)
 
 While uploading
 При отправке
+
+Who
+Кто
 
 Why
 Причина
@@ -15918,6 +16107,9 @@ other: и ещё {n} панели
 
 and {} more
 и ещё {}
+
+answered
+отвечено
 
 app_server's main thread: nice {}{}, {}
 главный поток app_server: nice {}{}, {}
@@ -16558,11 +16750,17 @@ few: удалить {n} пакета
 many: удалить {n} пакетов
 other: удалить {n} пакета
 
+removed
+удалено
+
 restoring
 восстановление
 
 root, with sudo as {}
 root, через sudo от имени {}
+
+running again
+снова работает
 
 sav, sv2
 sav, sv2
@@ -16654,17 +16852,29 @@ the fans {}{}
 the host couldn’t be reached
 не удалось связаться с хостом
 
+the host ended it
+хост прервал его
+
 the host ended the upload
 хост прервал отправку
 
 the host said nothing for {} seconds
 хост ничего не отвечал {} секунд
 
+the host sent nothing for {} seconds
+хост ничего не присылал {} с
+
+the host stopped sending it ({} of {})
+хост перестал его отправлять ({} из {})
+
 the host took nothing for {} seconds
 хост ничего не принимал {} секунд
 
 the host’s answer wasn’t understood ({})
 ответ хоста не удалось понять ({})
+
+the host’s copy isn’t what was sent (its size or its SHA-256 differs)
+копия на хосте не совпадает с отправленной (отличается размер или SHA-256)
 
 the key in the keyring is damaged
 ключ в связке повреждён
@@ -16858,6 +17068,9 @@ visibility down to {}
 website
 сайт
 
+what came isn’t what was sent (its SHA-256 differs)
+полученное не совпадает с отправленным (отличается SHA-256)
+
 what holds it back
 что его замедляет
 
@@ -16993,6 +17206,12 @@ few: без входа: {n}
 many: без входа: {n}
 other: без входа: {n}
 
+{n} changes
+one: {n} изменение
+few: {n} изменения
+many: {n} изменений
+other: {n} изменения
+
 {n} cloned
 one: Клонировано: {n}
 few: Клонировано: {n}
@@ -17053,6 +17272,12 @@ few: Не удалось прочитать {n} файла.
 many: Не удалось прочитать {n} файлов.
 other: Не удалось прочитать {n} файла.
 
+{n} files removed from the host.
+one: С хоста удалён {n} файл.
+few: С хоста удалено {n} файла.
+many: С хоста удалено {n} файлов.
+other: С хоста удалено {n} файла.
+
 {n} files removed from {}’s folder.
 one: {n} файл удалён из папки {}.
 few: {n} файла удалены из папки {}.
@@ -17107,6 +17332,18 @@ few: {n} элемента
 many: {n} элементов
 other: {n} элемента
 
+{n} items archived: they are under Archived.
+one: {n} элемент в архиве: он в разделе «В архиве».
+few: {n} элемента в архиве: они в разделе «В архиве».
+many: {n} элементов в архиве: они в разделе «В архиве».
+other: {n} элемента в архиве: они в разделе «В архиве».
+
+{n} items back in Activity.
+one: {n} элемент снова в «Активности».
+few: {n} элемента снова в «Активности».
+many: {n} элементов снова в «Активности».
+other: {n} элемента снова в «Активности».
+
 {n} items found
 one: Найдено элементов: {n}
 few: Найдено элементов: {n}
@@ -17118,6 +17355,12 @@ one: Пока найдено элементов: {n}
 few: Пока найдено элементов: {n}
 many: Пока найдено элементов: {n}
 other: Пока найдено элементов: {n}
+
+{n} items in Activity you haven’t seen
+one: {n} непросмотренный элемент в «Активности»
+few: {n} непросмотренных элемента в «Активности»
+many: {n} непросмотренных элементов в «Активности»
+other: {n} непросмотренного элемента в «Активности»
 
 {n} items taken out.
 one: Удалено элементов: {n}.
@@ -17148,6 +17391,12 @@ one: Ещё в очереди: {n}
 few: Ещё в очереди: {n}
 many: Ещё в очереди: {n}
 other: Ещё в очереди: {n}
+
+{n} new items in Activity
+one: {n} новый элемент в «Активности»
+few: {n} новых элемента в «Активности»
+many: {n} новых элементов в «Активности»
+other: {n} нового элемента в «Активности»
 
 {n} new notifications
 one: {n} новое уведомление
@@ -17707,6 +17956,9 @@ other: {n} уже были там.
 {} is Fedora’s own: it can be turned off, not removed.
 {} входит в Fedora. Его можно отключить, но нельзя удалить.
 
+{} is a program, and Olo Agent Armada doesn’t open programs: Show in Folder, and open it yourself if you trust it.
+{} — программа, а Olo Agent Armada не открывает программы: покажите её в папке и откройте сами, если доверяете ей.
+
 {} is a read-only fork: nothing is pasted into it.
 {} — форк только для чтения: в него ничего не вставляется.
 
@@ -17902,6 +18154,9 @@ other: {n} уже были там.
 {} new to the backup · {} sent, compressed and encrypted ({}/s{})
 Новых данных: {} · отправлено после сжатия и шифрования: {} ({}/с{})
 
+{} new · {}
+новых: {} · {}
+
 {} now, {} suggested
 Сейчас {}, рекомендуется {}
 
@@ -18046,6 +18301,12 @@ other: {n} уже были там.
 {} said:
 {} ответил:
 
+{} selected
+Выбрано: {}
+
+{} selected, {}
+Выбрано: {}, {}
+
 {} sent to {}.
 {} отправлено {}.
 
@@ -18066,6 +18327,9 @@ other: {n} уже были там.
 
 {} since the computer started{}
 {} с запуска компьютера{}
+
+{} since {}
+{} с {}
 
 {} starting in about {} minutes
 {} начнётся примерно через {} мин

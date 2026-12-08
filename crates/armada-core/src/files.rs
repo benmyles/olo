@@ -97,6 +97,37 @@ pub fn files_dir_in(state: &Path, agent_id: &str) -> PathBuf {
     state.join("agents").join(agent_id).join(AGENT_FILES)
 }
 
+/// The most files one message carries.
+pub const MESSAGE_FILES_MAX: usize = 20;
+
+/// The files a person sends `agent` with a message (`Request::Send`'s `files`): each a
+/// bare name its upload into the agent's own folder answered, made a path here, a regular
+/// file there now and never one a link names. Refused in words where one isn't.
+pub fn message_files(engine: &ArmadaEngine, agent: &crate::db::StoredAgent, names: &[String]) -> Result<Vec<olo_armada_proto::EntryFile>, (String, String)> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    if names.len() > MESSAGE_FILES_MAX {
+        return Err(("too_many_files".into(), format!("a message carries at most {MESSAGE_FILES_MAX} files ({} given)", names.len())));
+    }
+    let refuse = |why: String| Err(("bad_file".to_owned(), why));
+    let Some(dir) = agent_files_dir(engine, &agent.agent_id) else {
+        return refuse(format!("{} has no folder of its own for files", agent.manifest.handle));
+    };
+    let mut out = Vec::with_capacity(names.len());
+    for name in names {
+        if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\0']) || name.starts_with(PART) {
+            return refuse(format!("`{name}` isn't a file's name in {}'s folder: a message names the files put there, by name alone", agent.manifest.handle));
+        }
+        let path = dir.join(name);
+        let opened = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC).open(&path);
+        let size = match opened.and_then(|f| f.metadata()) {
+            Ok(m) if m.is_file() => m.len(),
+            _ => return refuse(format!("{}'s folder has no file `{name}` (put it there first; a link is never followed)", agent.manifest.handle)),
+        };
+        out.push(olo_armada_proto::EntryFile { path: path.to_string_lossy().into_owned(), size });
+    }
+    Ok(out)
+}
+
 /// Agent `agent_id`'s folder of pasted files, gone with it (`oa prune`).
 pub fn forget_agent(engine: &ArmadaEngine, agent_id: &str) {
     if let Some(dir) = agent_files_dir(engine, agent_id) {
@@ -141,13 +172,22 @@ fn put(engine: &ArmadaEngine, tree_id: &str, handle: &str, name: &str, size: u64
     if agent.lineage.read_only_fork {
         return Some(FileAnswer::refused("fork_read_only", format!("{handle} is a read-only fork: nothing is pasted into it")));
     }
-    // (Made as each run starts: not there, this run began before the daemon took files, in
-    // a sandbox of an older build's that doesn't show the folder.)
-    let Some(dir) = agent_files_dir(engine, &agent.agent_id).filter(|d| d.is_dir()) else {
-        return Some(FileAnswer::refused(
-            "restart_to_paste",
-            format!("{handle} was started before Olo Agent Armada took files, and can’t see them: restart it (Stop, then Start) to paste files into it"),
-        ));
+    // (Made as each run starts: not there for a live one, its run began before the daemon
+    // took files, in a sandbox of an older build's that doesn't show the folder. One not
+    // running has it made now, and its next run shows it: a message with files to an agent
+    // stopped, or never started, waits in its inbox as words do.)
+    let dir = match agent_files_dir(engine, &agent.agent_id).filter(|d| d.is_dir()) {
+        Some(dir) => dir,
+        None if !agent.state.is_live() => match engine.agent_dir(&agent.agent_id, AGENT_FILES) {
+            Ok(dir) => dir,
+            Err(e) => return Some(FileAnswer::refused("files_folder", format!("{handle}’s folder of files: {e}"))),
+        },
+        None => {
+            return Some(FileAnswer::refused(
+                "restart_to_paste",
+                format!("{handle} was started before Olo Agent Armada took files, and can’t see them: restart it (Stop, then Start) to paste files into it"),
+            ));
+        }
     };
     let folder = match HeldDir::open(&dir) {
         Ok(folder) => folder,
@@ -819,11 +859,18 @@ mod tests {
     /// Nothing is put for a read-only fork, nor for a run that can't see its folder (one
     /// started before the daemon took files: it says to restart it), nor by an agent, nor
     /// past the folder's room; nor sent by a read-only fork. Each says why, before a byte.
+    /// An agent never started is put its file, in a folder made for its first run (it was
+    /// told to restart, so a message with files to it was never sent).
     #[test]
     fn files_are_refused_to_a_fork_an_old_run_an_agent_and_past_the_room() {
         let (eng, dir) = test_engine();
         let id = add(&eng, "w", None);
         let old = add(&eng, "old", Some("w"));
+        eng.db.update_agent("t", "old", |a| a.state = olo_armada_proto::AgentState::Working).unwrap();
+        let never = add(&eng, "never", Some("w"));
+        let first = put(&eng, "never", "a.txt", b"x");
+        assert!(first.ok, "{first:?}");
+        assert!(super::agent_files_dir(&eng, &never).is_some_and(|d| d.join("a.txt").is_file()), "an agent never started wasn't put its file");
         eng.agent_dir(&id, AGENT_FILES).unwrap();
         assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentFork { tree_id: "t".into(), handle: "w".into(), new_handle: Some("w-fork".into()) } }).ok);
         let fork_id = eng.db.get_agent("t", "w-fork").unwrap().agent_id;
