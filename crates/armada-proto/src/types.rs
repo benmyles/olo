@@ -914,4 +914,9 @@ pub struct ConversationInfo {
     /// Its harness's record of it is there.
     #[serde(default)]
     pub there: bool,
+    /// The one its harness said it is in, where that couldn't be proven its own (a `/branch`
+    /// of Claude Code's, whose report is a fork's, which may leave the agent where it was),
+    /// for a person to choose.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reported: bool,
 }

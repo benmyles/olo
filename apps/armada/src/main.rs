@@ -462,6 +462,9 @@ struct ArmadaApp {
     /// The Launch Lead Agent dialog to open once the host's first snapshot is in, with this
     /// harness chosen (`--open launch-lead-HARNESS`, for the lint and pictures).
     open_launch_lead: Option<CliKind>,
+    /// `--open conversation`: the `--agent`'s Advanced… window at Conversation, opened once
+    /// the host has said its agents.
+    open_conversation: bool,
     agents: Vec<AgentView>,
     selected_agent: Option<String>,
     board: Vec<BoardEntry>,
@@ -681,6 +684,7 @@ impl ArmadaApp {
             active_tree: saved.as_ref().and_then(|s| s.tree_id.clone()),
             open_vault_add: false,
             open_launch_lead: None,
+            open_conversation: false,
             agents: Vec::new(),
             selected_agent: saved.as_ref().and_then(|s| s.agent_handle.clone()),
             board: Vec::new(),
@@ -797,6 +801,12 @@ impl ArmadaApp {
                 // connected, which it needs.)
                 d if d.starts_with("launch-lead") => {
                     app.open_launch_lead = Some(d.strip_prefix("launch-lead-").and_then(CliKind::parse).unwrap_or(CliKind::Claude));
+                    None
+                }
+                // (An agent's Advanced… at Conversation (`--agent HANDLE`), which no tab leads
+                // to: for the lint and pictures.)
+                "conversation" => {
+                    app.open_conversation = true;
                     None
                 }
                 _ => None,
@@ -1216,6 +1226,12 @@ impl ArmadaApp {
         // can be put in order: another host's agent of the same id, restored from the same
         // database, was kept over this one's.)
         self.agents = if baseline || !self.views_ordered() { snap.agents } else { olo_armada_proto::newest_views(snap.agents, &self.agents) };
+        if self.current_agent().is_some() && std::mem::take(&mut self.open_conversation) {
+            self.open_advanced(cx);
+            if let Some(agent) = self.current_agent() {
+                self.tell_advanced(&agent.tree_id, &agent.handle, advanced::AdvancedMsg::Conversation(advanced::ConversationMsg::Show));
+            }
+        }
         self.counted.clear();
         for view in self.agents.clone() {
             self.note_countdown(&view);
@@ -5316,6 +5332,8 @@ fn agent_subline(agent: &AgentView) -> String {
         AgentState::ResumeMismatch { .. } => "Resumed another conversation".into(),
         // (A start waiting by the clock, for Codex to let go of its conversation: when.)
         AgentState::Starting if agent.start_waits.is_some() => agent.start_waits.as_ref().map(|wait| format!("Waits for Codex until {}", start_wait_time(wait))).unwrap_or_default(),
+        // (Stopped, its conversation unsure: a person's to choose before it starts again.)
+        state if !state.is_live() && agent.lineage.unsure.is_some() => olo_kit::tr!("Its conversation to choose").to_owned(),
         // (A terminal kept after it failed as it started: kept for that alone.)
         AgentState::Exited { code } if *code != 0 && agent.role.as_deref() == Some(TERMINAL_ROLE) && agent.has_pty => format!("Failed as it started (exit {code})"),
         AgentState::Exited { code } if *code != 0 => format!("Exited ({code})"),

@@ -576,6 +576,8 @@ fn print_conversations(list: &[olo_armada_proto::ConversationInfo]) {
     for c in list {
         let what = if c.current {
             "resumes at its next start".to_owned()
+        } else if c.reported {
+            "its harness says it is in this one, unproven: choose it or another".to_owned()
         } else if let (Some(by), Some(at)) = (c.left_by, c.left_at_ms) {
             format!("left by {} {}", by.said(), ago(at))
         } else {

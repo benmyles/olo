@@ -1945,6 +1945,12 @@ Before import {}.{}
 Begin
 시작
 
+Begun by /clear from one of these
+이 중 하나에서 /clear로 시작됨
+
+Begun from one of these
+이 중 하나에서 시작됨
+
 Behind
 뒤처짐
 
@@ -2592,6 +2598,9 @@ Chosen for the whole computer and kept across restarts. It’s the computer’s,
 
 Chosen outside dnf
 dnf 외부에서 선택됨
+
+Chosen: {} takes it up at its next start.
+선택됨: {}은(는) 다음 시작 시 이 대화를 이어갑니다.
 
 Chrome and Slack
 Chrome 및 Slack
@@ -6226,6 +6235,9 @@ It lasts until it's turned off, the link goes away or the computer restarts. Cha
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
 터치 {}회로 학습했지만 app_server가 결과를 저장하지 못했습니다. 환경설정보다 이전 버전일 수 있습니다. Deskbar 트레이에서 새 Olo 빌드로 업그레이드한 뒤 다시 학습하세요.
 
+It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
+기록된 대화가 아닌 다른 대화에 있을 수 있지만, 이를 증명할 수 없었습니다: {}.
+
 It needs at least three palms and three fingers among the touches it learns from. Train again and do each exercise as its film shows.
 학습용 터치에는 손바닥과 손가락이 각각 세 번 이상 필요합니다. 영상에 나온 대로 각 연습을 다시 진행하세요.
 
@@ -6271,6 +6283,9 @@ Italic
 Item
 항목
 
+Its Conversations Couldn’t Be Listed
+대화 목록을 가져올 수 없음
+
 Its Group to Another Window
 그룹을 다른 창으로
 
@@ -6292,6 +6307,12 @@ Its click is its own: a resting palm can't press.
 Its contacts haven’t come (Sync Contacts, on the phone)
 연락처가 아직 오지 않았습니다(휴대전화에서 연락처 동기화)
 
+Its conversation may have changed
+대화가 바뀌었을 수 있습니다
+
+Its conversation to choose
+대화를 선택해야 함
+
 Its decoder, on its battery preset (Power Modes), costs less than the processor's cores; off, the processor decodes on battery.
 전원 모드의 배터리용 설정에서는 이 디코더가 CPU보다 전력을 적게 씁니다. 끄면 배터리 사용 중 CPU로 디코딩합니다.
 
@@ -6304,6 +6325,9 @@ Its folder becomes {}, and its branch, {}, takes the new name too.
 Its folder becomes {}; its branch stays as it is.
 폴더 이름이 {}(으)로 바뀝니다. 브랜치 이름은 유지됩니다.
 
+Its harness says it is in this one
+프로그램이 이 대화에 있다고 합니다
+
 Its key is damaged.
 키가 손상되었습니다.
 
@@ -6312,6 +6336,9 @@ Its key isn't in this login keyring: it opens only on the computer that made it.
 
 Its name is too long.
 이름이 너무 깁니다.
+
+Its next start asks until you choose one below, or start afresh.
+아래에서 하나를 선택하거나 새로 시작할 때까지 다음 시작 시 묻습니다.
 
 Its own
 자체 설정
@@ -6787,6 +6814,24 @@ Left Third
 Left Two Thirds
 왼쪽 ⅔
 
+Left as a person chose another {}
+{} 다른 대화가 선택되어 떠남
+
+Left at /clear {}
+{} /clear로 떠남
+
+Left at /new {}
+{} /new로 떠남
+
+Left at /resume {}
+{} /resume로 떠남
+
+Left for a branch {}
+{} 분기로 떠남
+
+Left for an imported one {}
+{} 가져온 대화로 떠남
+
 Left half
 왼쪽 절반
 
@@ -6804,6 +6849,9 @@ Left to the firmware for now
 
 Left two thirds
 왼쪽 ⅔
+
+Left {}
+{} 떠남
 
 Left-handed (swap the buttons)
 왼손잡이용 (버튼 바꾸기)
@@ -8167,6 +8215,9 @@ No
 No Agent Screens
 에이전트 화면 없음
 
+No Conversation Yet
+아직 대화 없음
+
 No Due Date
 마감일 없음
 
@@ -8814,6 +8865,9 @@ Nothing to tune for its driver ({}) yet.
 
 Nothing to undo
 실행 취소할 항목 없음
+
+Nothing typed in it yet
+아직 입력된 내용 없음
 
 Nothing was changed on {}.
 {}에서 변경된 내용이 없습니다.
@@ -11077,6 +11131,12 @@ Resume Backups
 Resume Recording
 녹화 재개
 
+Resume This One
+이 대화 이어가기
+
+Resumes at its next start
+다음 시작 시 이어감
+
 Resuming the backup
 백업 재개 중
 
@@ -12424,6 +12484,9 @@ Start
 Start / Resume
 시작 / 재개
 
+Start Afresh
+새로 시작
+
 Start Olo over (Rescue stays on), log out, or restart the computer.
 Olo를 다시 시작하거나(복구 모드 유지), 로그아웃하거나, 컴퓨터를 재시작하세요.
 
@@ -12603,6 +12666,9 @@ Stop syncing with {}? Their items are removed from this computer, along with cha
 
 Stop the upload: what came of it is taken away on the host.
 업로드를 중지합니다. 이미 도착한 부분은 호스트에서 제거됩니다.
+
+Stop {} to choose its conversation.
+대화를 선택하려면 {}을(를) 중지하세요.
 
 Stopped
 중지됨
@@ -14719,6 +14785,9 @@ Update
 Update Interval
 갱신 간격
 
+Update Olo on {}
+{}의 Olo를 업데이트하세요
+
 Update Olo on {} to change these here.
 여기서 변경하려면 {}의 Olo를 업데이트하세요.
 
@@ -16285,6 +16354,9 @@ its disk has {}
 its ports: {}
 포트: {}
 
+its record isn’t there
+기록이 없음
+
 its session has ended.
 세션이 종료되었습니다.
 
@@ -16969,6 +17041,9 @@ without {}
 without {}, {} and {} more
 {}, {} 외 {}개 없음
 
+written {}
+{} 작성
+
 yes
 예
 
@@ -17394,6 +17469,12 @@ other: {n}개는 이미 있었습니다.
 
 {} backups and the unfinished one
 백업 {}개와 미완료 백업
+
+{} begins a new conversation at its next start.
+{}은(는) 다음 시작 시 새 대화를 시작합니다.
+
+{} begins a new conversation at its next start. Choose one of these to resume it instead, while it is stopped.
+{}은(는) 다음 시작 시 새 대화를 시작합니다. 멈춰 있는 동안 대신 이어 갈 대화를 이 중에서 고르세요.
 
 {} begun in the last minute (swipes, pinches, holds)
 지난 1분간 시작한 동작 {}회 (쓸기, 오므리기, 길게 누르기)
@@ -17947,6 +18028,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} requests today
 오늘 요청 {}건
 
+{} resumes the first of these at its next start. Choose another, or start afresh, while it is stopped.
+{}은(는) 다음 시작 시 이 중 첫 번째 대화를 이어갑니다. 중지된 동안 다른 대화를 선택하거나 새로 시작하세요.
+
 {} right first
 첫 제안 적중률 {}
 
@@ -18259,6 +18343,9 @@ RAM의 {}%
 {}. The next backup starts afresh.
 {}. 다음 백업은 처음부터 시작합니다.
 
+{}. Try again in a moment.
+{}. 잠시 후 다시 시도하세요.
+
 {}. Until then Token Pool asks {} to wait.
 {}. 그때까지 Token Pool이 {}에 대기를 요청합니다.
 
@@ -18360,6 +18447,9 @@ RAM의 {}%
 
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 {}의 Token Pool은 이전 Olo의 것입니다. 여기서 보고 관리하려면 업데이트하세요. 계정은 그대로 남고, 응답 중인 것은 끊기지 않습니다.
+
+{}’s conversation is chosen here once the host has this version of Olo Agent Armada.
+호스트에 이 버전의 Olo Agent Armada가 있으면 {}의 대화를 여기서 선택합니다.
 
 {}’s data centre
 {} 데이터 센터

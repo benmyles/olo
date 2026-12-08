@@ -1958,6 +1958,12 @@ Before import {}.{}
 Begin
 शुरू करें
 
+Begun by /clear from one of these
+इनमें से एक से /clear द्वारा शुरू हुई
+
+Begun from one of these
+इनमें से एक से शुरू हुई
+
 Behind
 पीछे
 
@@ -2607,6 +2613,9 @@ Chosen for the whole computer and kept across restarts. It’s the computer’s,
 
 Chosen outside dnf
 dnf के बाहर चुना गया
+
+Chosen: {} takes it up at its next start.
+चुनी गई: {} अपनी अगली शुरुआत पर इसे आगे बढ़ाएगा।
 
 Chrome and Slack
 Chrome और Slack
@@ -6259,6 +6268,9 @@ It lasts until it's turned off, the link goes away or the computer restarts. Cha
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
 आपके {} स्पर्श से प्रशिक्षण हुआ, लेकिन app_server ने इसे नहीं रखा। शायद वह वरीयताओं के इस संस्करण से पुराना है। Deskbar की ट्रे से Olo का नया बिल्ड लगाएँ, फिर प्रशिक्षण दें।
 
+It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
+हो सकता है यह दर्ज की गई बातचीत के बजाय किसी दूसरी बातचीत में हो, और यह साबित नहीं हो सका: {}।
+
 It needs at least three palms and three fingers among the touches it learns from. Train again and do each exercise as its film shows.
 प्रशिक्षण के लिए हथेली और उँगली, दोनों के कम से कम तीन-तीन स्पर्श चाहिए। फिर प्रशिक्षण दें और हर अभ्यास वीडियो की तरह करें।
 
@@ -6304,6 +6316,9 @@ Italic
 Item
 आइटम
 
+Its Conversations Couldn’t Be Listed
+इसकी बातचीत की सूची नहीं बन सकी
+
 Its Group to Another Window
 इसका समूह दूसरी विंडो में
 
@@ -6325,6 +6340,12 @@ Its click is its own: a resting palm can't press.
 Its contacts haven’t come (Sync Contacts, on the phone)
 इसके संपर्क नहीं आए (फ़ोन पर “संपर्क सिंक करें”)
 
+Its conversation may have changed
+इसकी बातचीत शायद बदल गई है
+
+Its conversation to choose
+इसकी बातचीत चुननी है
+
 Its decoder, on its battery preset (Power Modes), costs less than the processor's cores; off, the processor decodes on battery.
 पावर मोड में बैटरी की सेटिंग पर इसका डिकोडर CPU से कम बिजली लेता है। इसे बंद करने पर बैटरी के दौरान CPU डिकोड करेगा।
 
@@ -6337,6 +6358,9 @@ Its folder becomes {}, and its branch, {}, takes the new name too.
 Its folder becomes {}; its branch stays as it is.
 फ़ोल्डर का नाम {} होगा। शाखा का नाम वही रहेगा।
 
+Its harness says it is in this one
+इसका प्रोग्राम कहता है कि यह इसी में है
+
 Its key is damaged.
 इसकी कुंजी क्षतिग्रस्त है।
 
@@ -6345,6 +6369,9 @@ Its key isn't in this login keyring: it opens only on the computer that made it.
 
 Its name is too long.
 इसका नाम बहुत लंबा है।
+
+Its next start asks until you choose one below, or start afresh.
+जब तक आप नीचे से एक न चुनें या नए सिरे से शुरू न करें, इसकी अगली शुरुआत पूछती रहेगी।
 
 Its own
 इसका अपना
@@ -6822,6 +6849,24 @@ Left Third
 Left Two Thirds
 बायाँ दो तिहाई
 
+Left as a person chose another {}
+किसी व्यक्ति के दूसरी चुनने पर छोड़ी गई {}
+
+Left at /clear {}
+/clear पर छोड़ी गई {}
+
+Left at /new {}
+/new पर छोड़ी गई {}
+
+Left at /resume {}
+/resume पर छोड़ी गई {}
+
+Left for a branch {}
+एक शाखा के लिए छोड़ी गई {}
+
+Left for an imported one {}
+आयात की गई बातचीत के लिए छोड़ी गई {}
+
 Left half
 बायाँ आधा
 
@@ -6839,6 +6884,9 @@ Left to the firmware for now
 
 Left two thirds
 बायाँ दो तिहाई
+
+Left {}
+छोड़ी गई {}
 
 Left-handed (swap the buttons)
 बाएँ हाथ के लिए (बटन बदलें)
@@ -8202,6 +8250,9 @@ No
 No Agent Screens
 कोई एजेंट स्क्रीन नहीं
 
+No Conversation Yet
+अभी कोई बातचीत नहीं
+
 No Due Date
 कोई अंतिम तारीख नहीं
 
@@ -8849,6 +8900,9 @@ Nothing to tune for its driver ({}) yet.
 
 Nothing to undo
 पूर्ववत करने के लिए कुछ नहीं
+
+Nothing typed in it yet
+इसमें अभी कुछ टाइप नहीं किया गया
 
 Nothing was changed on {}.
 {} पर कुछ नहीं बदला गया।
@@ -11115,6 +11169,12 @@ Resume Backups
 Resume Recording
 रिकॉर्डिंग जारी रखें
 
+Resume This One
+यही फिर शुरू करें
+
+Resumes at its next start
+अगली शुरुआत पर फिर शुरू होगी
+
 Resuming the backup
 बैकअप फिर शुरू हो रहा है
 
@@ -12466,6 +12526,9 @@ Start
 Start / Resume
 शुरू करें / फिर से शुरू करें
 
+Start Afresh
+नए सिरे से शुरू करें
+
 Start Olo over (Rescue stays on), log out, or restart the computer.
 Olo फिर शुरू करें (बचाव मोड चालू रहेगा), लॉगआउट करें या कंप्यूटर रीस्टार्ट करें।
 
@@ -12647,6 +12710,9 @@ Stop syncing with {}? Their items are removed from this computer, along with cha
 
 Stop the upload: what came of it is taken away on the host.
 अपलोड रोकें: जो हिस्सा पहुँच चुका है, उसे होस्ट से हटा दिया जाता है।
+
+Stop {} to choose its conversation.
+इसकी बातचीत चुनने के लिए {} को रोकें।
 
 Stopped
 रुका हुआ
@@ -14763,6 +14829,9 @@ Update
 Update Interval
 अपडेट का अंतराल
 
+Update Olo on {}
+{} पर Olo अपडेट करें
+
 Update Olo on {} to change these here.
 इन्हें यहाँ बदलने के लिए {} पर Olo अपडेट करें।
 
@@ -16338,6 +16407,9 @@ its disk has {}
 its ports: {}
 इसके पोर्ट: {}
 
+its record isn’t there
+इसका रिकॉर्ड वहाँ नहीं है
+
 its session has ended.
 इसका सत्र समाप्त हो गया है।
 
@@ -17035,6 +17107,9 @@ without {}
 without {}, {} and {} more
 {}, {} और {} अन्य के बिना
 
+written {}
+लिखी गई {}
+
 yes
 हाँ
 
@@ -17542,6 +17617,12 @@ other: {n} पहले से वहाँ थे।
 
 {} backups and the unfinished one
 {} बैकअप और अधूरा बैकअप
+
+{} begins a new conversation at its next start.
+{} अपनी अगली शुरुआत पर नई बातचीत शुरू करता है।
+
+{} begins a new conversation at its next start. Choose one of these to resume it instead, while it is stopped.
+{} अगली बार शुरू होने पर नई बातचीत शुरू करेगा। रुके रहने तक, इसके बजाय इनमें से किसी एक को फिर से शुरू करने के लिए चुनें।
 
 {} begun in the last minute (swipes, pinches, holds)
 पिछले मिनट में {} जेस्चर शुरू हुए (स्वाइप, पिंच, दबाए रखना)
@@ -18095,6 +18176,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} requests today
 आज {} अनुरोध
 
+{} resumes the first of these at its next start. Choose another, or start afresh, while it is stopped.
+{} अपनी अगली शुरुआत पर इनमें से पहली को फिर शुरू करता है। रुके रहने तक कोई दूसरी चुनें, या नए सिरे से शुरू करें।
+
 {} right first
 पहला सुझाव {} सही
 
@@ -18407,6 +18491,9 @@ Tailscale पर, {}
 {}. The next backup starts afresh.
 {}। अगला बैकअप नए सिरे से शुरू होगा।
 
+{}. Try again in a moment.
+{}। थोड़ी देर में फिर कोशिश करें।
+
 {}. Until then Token Pool asks {} to wait.
 {}। तब तक Token Pool ने {} को रुकने को कहा है।
 
@@ -18508,6 +18595,9 @@ Tailscale पर, {}
 
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 {} का Token Pool पुराने Olo का है। उसे यहाँ देखने और प्रबंधित करने के लिए अपडेट करें: उसके खाते बने रहते हैं, और जिसका जवाब चल रहा है वह नहीं कटता।
+
+{}’s conversation is chosen here once the host has this version of Olo Agent Armada.
+होस्ट पर Olo Agent Armada का यह संस्करण आने के बाद {} की बातचीत यहाँ चुनी जाती है।
 
 {}’s data centre
 {} का डेटा सेंटर

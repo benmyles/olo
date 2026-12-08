@@ -606,6 +606,14 @@ impl ArmadaApp {
                 self.board_pane.view = crate::board::BoardView::List;
                 self.message(Msg::SelectTab(MainTab::Board.index()), cx);
             }
+            // (Its conversation to choose: its Advanced… window, at Conversation.)
+            ActivityTarget::Conversation { handle } => {
+                show_agent(self, handle.clone(), cx);
+                self.open_advanced(cx);
+                if let Some(agent) = self.current_agent().filter(|a| a.handle == handle) {
+                    self.tell_advanced(&agent.tree_id, &agent.handle, crate::advanced::AdvancedMsg::Conversation(crate::advanced::ConversationMsg::Show));
+                }
+            }
             ActivityTarget::Unknown => {}
         }
         cx.invalidate();

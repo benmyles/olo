@@ -53,6 +53,9 @@ pub enum ActivityTarget {
     Agent { handle: String },
     /// The Board's List view, this job shown.
     Job { job_id: String },
+    /// The agent's Advanced… window, its Conversation section: the conversation it resumes
+    /// to choose (ARMADA-HOST-20).
+    Conversation { handle: String },
     #[serde(other)]
     Unknown,
 }
@@ -175,7 +178,8 @@ pub mod act {
     pub const PIN: &str = "pin";
     /// A pin's changes (counted a minute at a time): its name. A run of them is one item.
     pub const PIN_CHANGED: &str = "pin_changed";
-    /// An approval, a question (their ids) or a decision (its entry's) asked of a person.
+    /// An approval, a question (their ids) or a decision (its entry's) asked of a person;
+    /// an agent's conversation to choose (`conversation:` and its handle).
     pub const WANTS: &str = "wants";
     /// An agent stopped on a failure, lost as the daemon restarted, out of quota, or cut off
     /// from the daemon (its sockets gone for good): its handle.
@@ -223,6 +227,11 @@ pub fn activity_of(kind: crate::EventKind, handle: Option<&str>, payload: &serde
         // A tree's notice of those cut off at once is theirs: each is its own item already.)
         K::CutOff => Some((act::AGENT, handle?.to_owned())),
         K::SocketsRemade | K::AgentsCutOff => None,
+        // (An agent's conversation to choose, a person's: the notice that marked it unsure,
+        // not the one a tree's start passing over it said.)
+        K::DaemonNotice if payload.get("conversation_to_choose").and_then(|v| v.as_bool()) == Some(true) && payload.get("passed_over").is_none() => {
+            Some((act::WANTS, format!("conversation:{}", handle?)))
+        }
         _ => None,
     }
 }

@@ -1958,6 +1958,12 @@ Antes da importação {}.{}
 Begin
 Começar
 
+Begun by /clear from one of these
+Iniciada com /clear a partir de uma destas
+
+Begun from one of these
+Iniciada a partir de uma destas
+
 Behind
 Atrasado
 
@@ -2607,6 +2613,9 @@ A escolha vale para todas as contas deste computador e é mantida após reinicia
 
 Chosen outside dnf
 Selecionado fora do dnf
+
+Chosen: {} takes it up at its next start.
+Escolhida: {} a retoma no próximo início.
 
 Chrome and Slack
 Chrome e Slack
@@ -6259,6 +6268,9 @@ Vale até você desativar, a conexão cair ou o computador reiniciar. A senha de
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
 O modelo aprendeu com {} dos seus toques, mas o app_server não o salvou. Ele provavelmente é anterior a estas Preferências. Atualize o Olo pela bandeja da Deskbar e refaça o treino.
 
+It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
+Pode estar em outra conversa que não a registrada, e isso não pôde ser comprovado: {}.
+
 It needs at least three palms and three fingers among the touches it learns from. Train again and do each exercise as its film shows.
 O treino exige pelo menos três toques com a palma e três com os dedos. Tente de novo, seguindo o vídeo de cada exercício.
 
@@ -6304,6 +6316,9 @@ Itálico
 Item
 Item
 
+Its Conversations Couldn’t Be Listed
+Não foi possível listar as conversas
+
 Its Group to Another Window
 Seu grupo para outra janela
 
@@ -6325,6 +6340,12 @@ O clique é independente. Apoiar a palma não aciona o botão.
 Its contacts haven’t come (Sync Contacts, on the phone)
 Os contatos dele não chegaram (Sincronizar contatos, no celular)
 
+Its conversation may have changed
+A conversa pode ter mudado
+
+Its conversation to choose
+Conversa a escolher
+
 Its decoder, on its battery preset (Power Modes), costs less than the processor's cores; off, the processor decodes on battery.
 No perfil de bateria (Modos de energia), o decodificador usa menos energia que a CPU. Com a opção desativada, a CPU decodifica ao usar a bateria.
 
@@ -6337,6 +6358,9 @@ A pasta passará a se chamar {} e o branch {} também receberá o novo nome.
 Its folder becomes {}; its branch stays as it is.
 A pasta passará a se chamar {}. O branch mantém o nome.
 
+Its harness says it is in this one
+O programa diz que está nesta
+
 Its key is damaged.
 A chave está danificada.
 
@@ -6345,6 +6369,9 @@ A chave não está neste chaveiro de sessão. Só é possível abrir no computad
 
 Its name is too long.
 O nome é longo demais.
+
+Its next start asks until you choose one below, or start afresh.
+O próximo início pergunta até você escolher uma abaixo ou começar do zero.
 
 Its own
 Próprio
@@ -6822,6 +6849,24 @@ Terço esquerdo
 Left Two Thirds
 Dois terços esquerdos
 
+Left as a person chose another {}
+Deixada quando alguém escolheu outra {}
+
+Left at /clear {}
+Deixada com /clear {}
+
+Left at /new {}
+Deixada com /new {}
+
+Left at /resume {}
+Deixada com /resume {}
+
+Left for a branch {}
+Deixada por um ramo {}
+
+Left for an imported one {}
+Deixada por uma importada {}
+
 Left half
 Metade esquerda
 
@@ -6839,6 +6884,9 @@ Por enquanto, a cargo do firmware
 
 Left two thirds
 Dois terços esquerdos
+
+Left {}
+Deixada {}
 
 Left-handed (swap the buttons)
 Para canhotos (inverter botões)
@@ -8202,6 +8250,9 @@ Não
 No Agent Screens
 Nenhuma tela de agente
 
+No Conversation Yet
+Nenhuma conversa ainda
+
 No Due Date
 Sem prazo
 
@@ -8849,6 +8900,9 @@ Ainda não há ajustes para este driver ({}).
 
 Nothing to undo
 Nada para desfazer
+
+Nothing typed in it yet
+Nada digitado ainda
 
 Nothing was changed on {}.
 Nada foi alterado em {}.
@@ -11115,6 +11169,12 @@ Retomar backups
 Resume Recording
 Retomar gravação
 
+Resume This One
+Retomar esta
+
+Resumes at its next start
+Retomada no próximo início
+
 Resuming the backup
 Retomando o backup
 
@@ -12466,6 +12526,9 @@ Iniciar
 Start / Resume
 Iniciar / Retomar
 
+Start Afresh
+Começar do zero
+
 Start Olo over (Rescue stays on), log out, or restart the computer.
 Reinicie o Olo mantendo o modo de recuperação, encerre a sessão ou reinicie o computador.
 
@@ -12647,6 +12710,9 @@ Parar de sincronizar com {}? Os itens dessas contas e as alterações locais ain
 
 Stop the upload: what came of it is taken away on the host.
 Parar o envio: o que já chegou é removido do host.
+
+Stop {} to choose its conversation.
+Pare {} para escolher a conversa.
 
 Stopped
 Parado
@@ -14763,6 +14829,9 @@ Atualizar
 Update Interval
 Intervalo de atualização
 
+Update Olo on {}
+Atualize o Olo em {}
+
 Update Olo on {} to change these here.
 Atualize o Olo em {} para alterar isto aqui.
 
@@ -16338,6 +16407,9 @@ o disco tem {}
 its ports: {}
 portas: {}
 
+its record isn’t there
+o registro não está lá
+
 its session has ended.
 sua sessão foi encerrada.
 
@@ -17035,6 +17107,9 @@ sem {}
 without {}, {} and {} more
 sem {}, {} e mais {}
 
+written {}
+escrita {}
+
 yes
 sim
 
@@ -17542,6 +17617,12 @@ Ficaram na lixeira: {} e mais {}.
 
 {} backups and the unfinished one
 {} backups e o incompleto
+
+{} begins a new conversation at its next start.
+{} começa uma nova conversa no próximo início.
+
+{} begins a new conversation at its next start. Choose one of these to resume it instead, while it is stopped.
+{} começa uma nova conversa no próximo início. Escolha uma destas para retomar em vez disso, enquanto estiver parado.
 
 {} begun in the last minute (swipes, pinches, holds)
 {} gestos iniciados no último minuto (deslizar, pinçar, segurar)
@@ -18095,6 +18176,9 @@ Perfil {} · sem efeito: {}
 {} requests today
 {} solicitações hoje
 
+{} resumes the first of these at its next start. Choose another, or start afresh, while it is stopped.
+{} retoma a primeira destas no próximo início. Escolha outra, ou comece do zero, enquanto estiver parado.
+
 {} right first
 {} de acerto na primeira sugestão
 
@@ -18407,6 +18491,9 @@ cota de {1} de {0}
 {}. The next backup starts afresh.
 {}. O próximo backup começará do zero.
 
+{}. Try again in a moment.
+{}. Tente novamente em instantes.
+
 {}. Until then Token Pool asks {} to wait.
 {}. Até lá, o Token Pool pede a {} que aguarde.
 
@@ -18508,6 +18595,9 @@ O Token Pool de {} é de um Olo mais antigo. Atualize-o para vê-lo e gerenciá-
 
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 O Token Pool de {} é de um Olo mais antigo. Atualize-o para vê-lo e gerenciá-lo aqui: as contas dele ficam, e nada do que ele está respondendo é cortado.
+
+{}’s conversation is chosen here once the host has this version of Olo Agent Armada.
+A conversa de {} é escolhida aqui quando o host tiver esta versão do Olo Agent Armada.
 
 {}’s data centre
 centro de dados de {}

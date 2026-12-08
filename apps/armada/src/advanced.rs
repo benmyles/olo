@@ -14,6 +14,8 @@
 //!   person after Auto Approve allowed it.
 //! - **At Next Start**: its model and the Token Pool, which take effect when it starts
 //!   again: it is never restarted for them, and says so until it is.
+//! - **Conversation**: which of its conversations its next start resumes, a person's to
+//!   choose ([`conversation_pane`]).
 //!
 //! One an agent: asked again, the one open comes to the front. It keeps nothing of its own
 //! but what is being written: the agent comes from the main window's pushes
@@ -35,6 +37,9 @@ use olo_kit::{
 
 use crate::launch_lead_dialog::model_presets;
 use crate::transport::ArmadaConn;
+
+mod conversation_pane;
+pub use conversation_pane::ConversationMsg;
 
 /// Where a reminder written here was said from, as the agent is told.
 const PLACE: &str = "Olo Agent Armada's Advanced window";
@@ -80,9 +85,10 @@ enum Section {
     KeepGoing,
     AutoApprove,
     NextStart,
+    Conversation,
 }
 
-const SECTIONS: [Section; 4] = [Section::Reminders, Section::KeepGoing, Section::AutoApprove, Section::NextStart];
+const SECTIONS: [Section; 5] = [Section::Reminders, Section::KeepGoing, Section::AutoApprove, Section::NextStart, Section::Conversation];
 
 /// What Keep It Going's menus offer, as Rex's in Preferences: the minutes of an agent's
 /// silence before it is nudged, and its times in a row.
@@ -144,6 +150,7 @@ impl Section {
             Section::KeepGoing => olo_kit::tr!("Keep It Going").to_owned(),
             Section::AutoApprove => olo_kit::tr!("Auto Approve").to_owned(),
             Section::NextStart => olo_kit::tr!("At Next Start").to_owned(),
+            Section::Conversation => olo_kit::tr!("Conversation").to_owned(),
         }
     }
 
@@ -153,6 +160,7 @@ impl Section {
             Section::KeepGoing => "stay-awake",
             Section::AutoApprove => "security",
             Section::NextStart => "power",
+            Section::Conversation => "logs",
         }
     }
 }
@@ -243,6 +251,8 @@ pub enum AdvancedMsg {
     OtherTyped,
     Pool(bool),
     PoolChosen(bool),
+    // Conversation
+    Conversation(ConversationMsg),
     Close,
 }
 
@@ -284,6 +294,7 @@ pub struct AdvancedWindow {
     /// What [`Self::said`] says of an unanswered call, and the transport's own words for it
     /// (its tip): said until the host answers again.
     said_tip: Option<(String, String)>,
+    conversation: conversation_pane::ConversationPane,
 }
 
 impl AdvancedWindow {
@@ -348,6 +359,7 @@ impl AdvancedWindow {
             older: false,
             said: None,
             said_tip: None,
+            conversation: Default::default(),
             agent,
         };
         me.model_from_agent(cx);
@@ -380,13 +392,16 @@ impl AdvancedWindow {
         cx.invalidate();
     }
 
-    /// The host answered, or told news: what was said of its silence goes (and only that).
-    fn host_heard(&mut self) {
-        if let Some((unanswered, _)) = self.said_tip.take()
-            && self.said.as_ref().is_some_and(|(said, _)| *said == unanswered)
-        {
+    /// The host answered, or told news: what was said of its silence goes (and only that), and
+    /// what it left unanswered of the agent's conversations is asked again.
+    fn host_heard(&mut self, cx: &mut Cx<Self>) {
+        let Some((unanswered, _)) = self.said_tip.take() else { return };
+        if self.said.as_ref().is_some_and(|(said, _)| *said == unanswered) {
             self.said = None;
         }
+        // (Its conversations, where listing them went unanswered, asked again now.)
+        self.conversation.ask_again();
+        self.conversation_shown(cx);
     }
 
     fn read_reminders(&mut self, cx: &mut Cx<Self>) {
@@ -948,16 +963,18 @@ impl View for AdvancedWindow {
             // window's line goes. It stayed red after the host had taken the request and
             // told the agent's new setting: the lead's live run, 2026-12-08.)
             AdvancedMsg::Agent(view) => {
-                self.host_heard();
+                // (The agent taken first: what was left unanswered is asked for it as it is.)
                 self.take_agent(*view, cx);
+                self.host_heard(cx);
+                self.conversation_shown(cx);
                 cx.invalidate();
             }
             AdvancedMsg::RemindersChanged => {
-                self.host_heard();
+                self.host_heard(cx);
                 self.read_reminders(cx);
             }
             AdvancedMsg::PoolChanged(told) => {
-                self.host_heard();
+                self.host_heard(cx);
                 (self.pool, self.providers) = *told;
                 cx.invalidate();
             }
@@ -967,6 +984,11 @@ impl View for AdvancedWindow {
                     self.said = None;
                     // (A question left is put away: what is being written is kept.)
                     self.removing = None;
+                    // (Shown again: a listing that failed is asked again.)
+                    if self.section == Section::Conversation {
+                        self.conversation.ask_again();
+                    }
+                    self.conversation_shown(cx);
                     cx.invalidate();
                 }
             }
@@ -975,7 +997,7 @@ impl View for AdvancedWindow {
                     self.busy = false;
                 }
                 if got.is_ok() {
-                    self.host_heard();
+                    self.host_heard(cx);
                 }
                 match (asked, got) {
                     (_, Err(Failure::Older)) => {
@@ -1227,6 +1249,7 @@ impl View for AdvancedWindow {
                 }
                 cx.invalidate();
             }
+            AdvancedMsg::Conversation(msg) => self.conversation_message(msg, cx),
             AdvancedMsg::Close => cx.close_window(),
         }
     }
@@ -1242,6 +1265,7 @@ impl View for AdvancedWindow {
             Section::KeepGoing => self.keep_going_pane(pane_w, cx),
             Section::AutoApprove => self.auto_approve_pane(pane_w, cx),
             Section::NextStart => self.next_start_pane(pane_w, cx),
+            Section::Conversation => self.conversation_pane(pane_w, cx),
         };
         let chosen = SECTIONS.iter().position(|s| *s == self.section).unwrap_or(0);
         let main = if side_by_side {

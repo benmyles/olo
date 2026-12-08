@@ -556,6 +556,8 @@ impl ArmadaEngine {
         // back it was: a decision under Decisions, an approval or a question its agent stands
         // on, a file. Past the reach, by what it is about.)
         if full {
+            // (An agent's conversation to choose, by its handle, as `activity_of` keys it.)
+            let choosing: Vec<String> = agents.values().filter(|a| a.unsure_at_ms.is_some()).map(|a| format!("conversation:{}", a.handle)).collect();
             let standing: Vec<&str> = agents
                 .values()
                 .filter_map(|a| match &a.state {
@@ -564,6 +566,7 @@ impl ArmadaEngine {
                     _ => None,
                 })
                 .chain(decisions.iter().map(String::as_str))
+                .chain(choosing.iter().map(String::as_str))
                 .filter(|k| !keys.contains(&(act::WANTS.to_owned(), (*k).to_owned())))
                 .collect();
             let files: Vec<&str> = file_ids.iter().map(String::as_str).filter(|k| !keys.contains(&(act::FILE.to_owned(), (*k).to_owned()))).collect();
@@ -906,6 +909,16 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
             // on: again only once started again, in a run not cut off.)
             let state = if runs_again(now.agents.get(&handle).map(|a| &a.state)) && !now.cut_off.contains(&handle) { ActivityState::RunningAgain } else { ActivityState::Open };
             Some(ActivityItem { line, target: ActivityTarget::Agent { handle }, state, ..base(ev, ActivityKind::Agent) })
+        }
+        // (An agent's conversation to choose: open while the marking it was raised by stands,
+        // answered once a person chose, or it is marked again.)
+        EventKind::DaemonNotice if ev.payload.get("conversation_to_choose").and_then(|v| v.as_bool()) == Some(true) && ev.payload.get("passed_over").is_none() => {
+            let handle = ev.handle.clone()?;
+            let at_ms = ev.payload.get("at_ms").and_then(|v| v.as_i64());
+            let stands = at_ms.is_some() && now.agents.get(&handle).and_then(|a| a.unsure_at_ms) == at_ms;
+            let state = if stands { ActivityState::Open } else { ActivityState::Answered };
+            let line = format!("{handle}’s conversation may have changed: choose the one it resumes");
+            Some(ActivityItem { line, target: ActivityTarget::Conversation { handle }, state, ..base(ev, ActivityKind::WantsYou) })
         }
         EventKind::JobFinished => {
             let job: olo_armada_proto::JobRecord = serde_json::from_value(ev.payload.clone()).ok()?;

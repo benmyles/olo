@@ -1945,6 +1945,12 @@ Before import {}.{}
 Begin
 开始
 
+Begun by /clear from one of these
+从其中之一经 /clear 开始
+
+Begun from one of these
+从其中之一开始
+
 Behind
 未同步
 
@@ -2592,6 +2598,9 @@ Chosen for the whole computer and kept across restarts. It’s the computer’s,
 
 Chosen outside dnf
 在 dnf 之外选择
+
+Chosen: {} takes it up at its next start.
+已选择：{} 下次启动时将继续它。
 
 Chrome and Slack
 Chrome 和 Slack
@@ -6226,6 +6235,9 @@ It lasts until it's turned off, the link goes away or the computer restarts. Cha
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
 已用您的 {} 次触摸完成训练，但 app_server 未保存结果。其版本可能早于当前的偏好设置。请在 Deskbar 托盘中升级 Olo，然后重新训练。
 
+It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
+它可能在记录之外的另一个对话中，但无法证明：{}。
+
 It needs at least three palms and three fingers among the touches it learns from. Train again and do each exercise as its film shows.
 训练样本中至少要有三次手掌触摸和三次手指触摸。请参照各项练习的演示重新训练。
 
@@ -6271,6 +6283,9 @@ Italic
 Item
 项目
 
+Its Conversations Couldn’t Be Listed
+无法列出它的对话
+
 Its Group to Another Window
 将其窗口组移至其他窗口
 
@@ -6292,6 +6307,12 @@ Its click is its own: a resting palm can't press.
 Its contacts haven’t come (Sync Contacts, on the phone)
 联系人尚未同步（请在手机上开启“同步联系人”）
 
+Its conversation may have changed
+它的对话可能已更改
+
+Its conversation to choose
+需选择它的对话
+
 Its decoder, on its battery preset (Power Modes), costs less than the processor's cores; off, the processor decodes on battery.
 使用电池预设（见“电源模式”）时，其解码器比 CPU 核心更省电。关闭此项后，电池供电时将使用 CPU 解码。
 
@@ -6304,6 +6325,9 @@ Its folder becomes {}, and its branch, {}, takes the new name too.
 Its folder becomes {}; its branch stays as it is.
 文件夹将改名为 {}，分支名保持不变。
 
+Its harness says it is in this one
+它的程序说它在这个对话中
+
 Its key is damaged.
 密钥已损坏。
 
@@ -6312,6 +6336,9 @@ Its key isn't in this login keyring: it opens only on the computer that made it.
 
 Its name is too long.
 名称过长。
+
+Its next start asks until you choose one below, or start afresh.
+在你从下面选择一个或重新开始之前，它下次启动时都会询问。
 
 Its own
 使用自身设置
@@ -6787,6 +6814,24 @@ Left Third
 Left Two Thirds
 左侧三分之二区域
 
+Left as a person chose another {}
+{}因有人选择了另一个而离开
+
+Left at /clear {}
+{}经 /clear 离开
+
+Left at /new {}
+{}经 /new 离开
+
+Left at /resume {}
+{}经 /resume 离开
+
+Left for a branch {}
+{}因分支离开
+
+Left for an imported one {}
+{}因导入的对话离开
+
 Left half
 左半部分
 
@@ -6804,6 +6849,9 @@ Left to the firmware for now
 
 Left two thirds
 左侧三分之二区域
+
+Left {}
+{}离开
 
 Left-handed (swap the buttons)
 左手使用（交换左右键）
@@ -8167,6 +8215,9 @@ No
 No Agent Screens
 没有智能体屏幕
 
+No Conversation Yet
+还没有对话
+
 No Due Date
 无截止日期
 
@@ -8814,6 +8865,9 @@ Nothing to tune for its driver ({}) yet.
 
 Nothing to undo
 没有可撤销的操作
+
+Nothing typed in it yet
+尚未输入任何内容
 
 Nothing was changed on {}.
 {} 上未做任何更改。
@@ -11077,6 +11131,12 @@ Resume Backups
 Resume Recording
 继续录制
 
+Resume This One
+继续这个
+
+Resumes at its next start
+下次启动时继续
+
 Resuming the backup
 正在继续备份
 
@@ -12424,6 +12484,9 @@ Start
 Start / Resume
 启动 / 恢复
 
+Start Afresh
+重新开始
+
 Start Olo over (Rescue stays on), log out, or restart the computer.
 重新启动 Olo（保持救援模式）、退出登录或重启电脑。
 
@@ -12603,6 +12666,9 @@ Stop syncing with {}? Their items are removed from this computer, along with cha
 
 Stop the upload: what came of it is taken away on the host.
 停止上传：已到达的部分会从主机上移除。
+
+Stop {} to choose its conversation.
+停止 {} 以选择它的对话。
 
 Stopped
 已停止
@@ -14719,6 +14785,9 @@ Update
 Update Interval
 更新间隔
 
+Update Olo on {}
+在 {} 上更新 Olo
+
 Update Olo on {} to change these here.
 在 {} 上更新 Olo 即可在此更改这些设置。
 
@@ -16285,6 +16354,9 @@ its disk has {}
 its ports: {}
 其端口：{}
 
+its record isn’t there
+它的记录不在
+
 its session has ended.
 其会话已结束。
 
@@ -16969,6 +17041,9 @@ without {}
 without {}, {} and {} more
 不含 {}、{} 及其他 {} 项
 
+written {}
+写入于{}
+
 yes
 是
 
@@ -17394,6 +17469,12 @@ other: {n} 个已在那里。
 
 {} backups and the unfinished one
 {} 份备份和未完成的备份
+
+{} begins a new conversation at its next start.
+{} 下次启动时开始新的对话。
+
+{} begins a new conversation at its next start. Choose one of these to resume it instead, while it is stopped.
+{} 下次启动时会开始新的对话。在它停止期间，可以改为从这些中选一个继续。
 
 {} begun in the last minute (swipes, pinches, holds)
 过去一分钟内开始了 {} 次手势（轻扫、双指开合或长按）
@@ -17947,6 +18028,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 {} requests today
 今日 {} 个请求
 
+{} resumes the first of these at its next start. Choose another, or start afresh, while it is stopped.
+{} 下次启动时继续其中第一个。在它停止期间，可选择另一个或重新开始。
+
 {} right first
 首选建议准确率 {}
 
@@ -18259,6 +18343,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 {}. The next backup starts afresh.
 {}。下次备份会重新开始。
 
+{}. Try again in a moment.
+{}。请稍后重试。
+
 {}. Until then Token Pool asks {} to wait.
 {}。在此之前 Token Pool 会请 {} 等待。
 
@@ -18360,6 +18447,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 {} 的 Token Pool 来自较旧的 Olo。请更新它，以便在这里查看和管理：它的账户会保留，正在应答的请求不会中断。
+
+{}’s conversation is chosen here once the host has this version of Olo Agent Armada.
+主机有此版本的 Olo Agent Armada 后，可在此选择 {} 的对话。
 
 {}’s data centre
 {} 的数据中心

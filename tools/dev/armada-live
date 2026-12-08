@@ -19,6 +19,8 @@ they should be tested live with claude/codex/agy".
                                                      cases made for it (no daemon, no harness)
 
   run's options: --bin DIR   olo-armadad and oa already built there (no build)
+                 --carried   the static daemon a release carries, as the tree built it
+                             (`jato build -p olo-armada`): what a host runs
                  --no-slot   build without the host's `build` slot
                  --keep      leave its daemon and folders running, for a look (end it after)
                  --times N   each case N times, each with agents and folders of its own
@@ -3975,6 +3977,13 @@ def branch_asks(c):
     told = notices(c, h, before, "conversation_to_choose")
     if len(told) != 1:
         raise Failed(f"told {len(told)} times: {[e['summary'] for e in told]}")
+    # (Where a person chooses, part 2: its list names the branch, and Activity asks once.)
+    listed = c.run.oa("session", "list", TREE, h)
+    if not any(reported in line and "unproven" in line for line in listed.splitlines()):
+        raise Failed(f"its conversations don't name {reported} as its harness's, unproven: {listed}")
+    asks = [line for line in c.run.oa("activity", TREE).splitlines() if f"{h}’s conversation may have changed" in line]
+    if len(asks) != 1 or "(answered)" in asks[0]:
+        raise Failed(f"Activity asks {len(asks)} times, or as answered: {asks}")
     stopped(c, h)
     # (Its refusal whole: `Run.oa`'s error is cut short, and the second id is past where it
     # cuts.)
@@ -3986,6 +3995,9 @@ def branch_asks(c):
         if named not in refused:
             raise Failed(f"its start's refusal doesn't name {named!r}: {refused}")
     c.run.oa("session", "use", TREE, h, reported)
+    asks = [line for line in c.run.oa("activity", TREE).splitlines() if f"{h}’s conversation may have changed" in line]
+    if len(asks) != 1 or "(answered)" not in asks[0]:
+        raise Failed(f"chosen, Activity's ask isn't answered: {asks}")
     c.run.oa("start", TREE, h)
     c.at_prompt(h)
     said = word_back(c, h, ASK_WORD)
@@ -4597,6 +4609,20 @@ def people_here(c):
 # --- the command ------------------------------------------------------------------------
 
 
+def carried_bin(root):
+    """The static (musl) daemon and `oa` a release carries, as tree `root` built them
+    (`jato build -p olo-armada`): what a host runs, whose libc differs from a build's own
+    (a glibc build's `Metadata::created()` gives a time, the static one's never did).
+    Refused in words where they aren't built."""
+    arch = os.uname().machine
+    triple = f"{arch}-unknown-linux-musl"
+    at = pathlib.Path(root) / "target/armadad" / triple / triple / "release"
+    missing = [exe for exe in ("olo-armadad", "oa") if not (at / exe).is_file()]
+    if missing:
+        raise SystemExit(f"armada-live: the static daemon a release carries isn't built here ({', '.join(missing)} not in {at}): `jato build -p olo-armada` builds it")
+    return str(at)
+
+
 def chosen(named, harness):
     """The cases a run runs: those `named`, or with none named every case but the probes;
     of `harness`'s where it is given."""
@@ -4633,7 +4659,9 @@ def run_cases(args):
     if HARNESSES["codex"]["flags"] and args.harness in (None, "codex"):
         say(f"Codex: started with flags of this run's own, as a person's would be given: {shlex.join(HARNESSES['codex']['flags'])}")
     (run.dir / "began").write_text(f"{time.time()}\n")
-    run.build(args.bin, slot=not args.no_slot)
+    if args.carried and args.bin:
+        raise SystemExit("armada-live: --carried is the tree's static daemon's --bin: give one of them")
+    run.build(carried_bin(REPO) if args.carried else args.bin, slot=not args.no_slot)
     # (The daemon alone first: nothing of its may change the account's HOME.)
     (written, unplaced), refused, others = run.daemon_alone()
     (run.dir / "daemon-alone.txt").write_text(
@@ -5147,6 +5175,21 @@ def self_test():
         say(f"{'ok  ' if ok else 'FAIL'} a probe runs only when named: {len(every)} cases with none named, claude-reports not among them; named, {named}")
         failed += not ok
         others += 1
+        # `--carried`: the tree's static daemon, refused in words where it isn't built.
+        tree = scratch / "carried"
+        try:
+            carried_bin(tree)
+            refused = None
+        except SystemExit as why:
+            refused = str(why)
+        made = tree / "target/armadad" / f"{os.uname().machine}-unknown-linux-musl" / f"{os.uname().machine}-unknown-linux-musl" / "release"
+        made.mkdir(parents=True)
+        for exe in ("olo-armadad", "oa"):
+            (made / exe).write_text("")
+        ok = bool(refused) and "jato build -p olo-armada" in refused and carried_bin(tree) == str(made)
+        say(f"{'ok  ' if ok else 'FAIL'} --carried: the tree's static daemon where it is built, refused in words where not ({refused})")
+        failed += not ok
+        others += 1
         started = []
 
         def made(outcome):
@@ -5204,6 +5247,8 @@ def main():
     r = sub.add_parser("run")
     r.add_argument("--harness", choices=sorted({h for _, hs, _, _ in CASES for h in hs} | {"codex", "agy"}))
     r.add_argument("--bin")
+    # (The static daemon a release carries, as this tree built it: `--bin` of it.)
+    r.add_argument("--carried", action="store_true")
     r.add_argument("--no-slot", action="store_true")
     # (Claude Code's model for the run's cases: what a model does with a message given in
     # the middle of its turn differs by model, Haiku's the default.)

@@ -745,24 +745,26 @@ impl Db {
     /// The tree's agents as a list of what happened needs them: each one's handle, its lead,
     /// its role, its state, what it waits for, its last words; never its whole record.
     pub fn agents_now(&self, tree_id: &str) -> Result<Vec<AgentNow>, DbError> {
-        type Raw = (String, Option<String>, Option<String>, String, String, Option<String>);
+        type Raw = (String, Option<String>, Option<String>, String, String, Option<String>, Option<i64>);
         let raw: Vec<Raw> = {
             let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
             let mut stmt = c.prepare_cached(
-                "SELECT handle, json_extract(manifest_json, '$.parent_handle'), json_extract(manifest_json, '$.role'), state_json, wait_state_json, last_message
+                "SELECT handle, json_extract(manifest_json, '$.parent_handle'), json_extract(manifest_json, '$.role'), state_json, wait_state_json, last_message,
+                        json_extract(lineage_json, '$.unsure.at_ms')
                  FROM agents WHERE tree_id = ?1 AND pruned = 0",
             )?;
-            stmt.query_map(params![tree_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect::<Result<Vec<_>, _>>()?
+            stmt.query_map(params![tree_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))?.collect::<Result<Vec<_>, _>>()?
         };
         Ok(raw
             .into_iter()
-            .map(|(handle, parent, role, state, wait, last_message)| AgentNow {
+            .map(|(handle, parent, role, state, wait, last_message, unsure_at_ms)| AgentNow {
                 handle,
                 parent,
                 role,
                 state: serde_json::from_str(&state).unwrap_or_default(),
                 wait_state: serde_json::from_str(&wait).unwrap_or_default(),
                 last_message,
+                unsure_at_ms,
             })
             .collect())
     }
@@ -1969,6 +1971,8 @@ pub struct AgentNow {
     pub state: AgentState,
     pub wait_state: WaitState,
     pub last_message: Option<String>,
+    /// When its conversation was marked unsure, while it is (ARMADA-HOST-20).
+    pub unsure_at_ms: Option<i64>,
 }
 
 fn init_tables(c: &Connection) -> Result<(), rusqlite::Error> {

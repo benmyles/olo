@@ -1945,6 +1945,12 @@ Before import {}.{}
 Begin
 開始
 
+Begun by /clear from one of these
+このいずれかから /clear で始まりました
+
+Begun from one of these
+このいずれかから始まりました
+
 Behind
 未同期
 
@@ -2592,6 +2598,9 @@ Chosen for the whole computer and kept across restarts. It’s the computer’s,
 
 Chosen outside dnf
 dnf以外から選択
+
+Chosen: {} takes it up at its next start.
+選択しました: {}は次回の起動時にこれを再開します。
 
 Chrome and Slack
 ChromeとSlack
@@ -6226,6 +6235,9 @@ It lasts until it's turned off, the link goes away or the computer restarts. Cha
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
 {}回のタッチで学習しましたが、app_serverが結果を保存できませんでした。環境設定より古いバージョンの可能性があります。DeskbarのトレイからOloを更新して再学習してください。
 
+It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
+記録された会話とは別の会話にいる可能性がありますが、それを証明できませんでした: {}。
+
 It needs at least three palms and three fingers among the touches it learns from. Train again and do each exercise as its film shows.
 学習には手のひらと指のタッチがそれぞれ3回以上必要です。各練習の動画に合わせてもう一度行ってください。
 
@@ -6271,6 +6283,9 @@ Italic
 Item
 項目
 
+Its Conversations Couldn’t Be Listed
+会話の一覧を取得できませんでした
+
 Its Group to Another Window
 グループをほかのウィンドウへ
 
@@ -6292,6 +6307,12 @@ Its click is its own: a resting palm can't press.
 Its contacts haven’t come (Sync Contacts, on the phone)
 連絡先がまだ届いていません（電話で「連絡先を同期」をオンに）
 
+Its conversation may have changed
+会話が変わった可能性があります
+
+Its conversation to choose
+会話の選択が必要
+
 Its decoder, on its battery preset (Power Modes), costs less than the processor's cores; off, the processor decodes on battery.
 バッテリー用の設定（電源モード）では、このデコーダーの方がCPUより低消費電力です。オフにするとバッテリー駆動時はCPUでデコードします。
 
@@ -6304,6 +6325,9 @@ Its folder becomes {}, and its branch, {}, takes the new name too.
 Its folder becomes {}; its branch stays as it is.
 フォルダー名を{}に変更します。ブランチ名はそのままです。
 
+Its harness says it is in this one
+プログラムはこの会話にいると伝えています
+
 Its key is damaged.
 鍵が破損しています。
 
@@ -6312,6 +6336,9 @@ Its key isn't in this login keyring: it opens only on the computer that made it.
 
 Its name is too long.
 名前が長すぎます。
+
+Its next start asks until you choose one below, or start afresh.
+下のいずれかを選ぶか、新しく始めるまで、次回の起動時に確認されます。
 
 Its own
 標準設定
@@ -6787,6 +6814,24 @@ Left Third
 Left Two Thirds
 左3分の2
 
+Left as a person chose another {}
+{}、別の会話が選ばれて離れました
+
+Left at /clear {}
+{}、/clear で離れました
+
+Left at /new {}
+{}、/new で離れました
+
+Left at /resume {}
+{}、/resume で離れました
+
+Left for a branch {}
+{}、分岐のため離れました
+
+Left for an imported one {}
+{}、インポートした会話のため離れました
+
 Left half
 左半分
 
@@ -6804,6 +6849,9 @@ Left to the firmware for now
 
 Left two thirds
 左3分の2
+
+Left {}
+{}に離れました
 
 Left-handed (swap the buttons)
 左利き用（左右のボタンを入れ替える）
@@ -8167,6 +8215,9 @@ No
 No Agent Screens
 エージェント画面はありません
 
+No Conversation Yet
+会話はまだありません
+
 No Due Date
 期限なし
 
@@ -8814,6 +8865,9 @@ Nothing to tune for its driver ({}) yet.
 
 Nothing to undo
 元に戻すものはありません
+
+Nothing typed in it yet
+まだ何も入力されていません
 
 Nothing was changed on {}.
 {}上では何も変更していません。
@@ -11077,6 +11131,12 @@ Resume Backups
 Resume Recording
 収録を再開
 
+Resume This One
+これを再開
+
+Resumes at its next start
+次回の起動時に再開
+
 Resuming the backup
 バックアップを再開中
 
@@ -12424,6 +12484,9 @@ Start
 Start / Resume
 開始／再開
 
+Start Afresh
+新しく始める
+
 Start Olo over (Rescue stays on), log out, or restart the computer.
 復旧モードのままOloを起動し直すか、ログアウトまたはコンピューターの再起動を選べます。
 
@@ -12603,6 +12666,9 @@ Stop syncing with {}? Their items are removed from this computer, along with cha
 
 Stop the upload: what came of it is taken away on the host.
 アップロードを停止します。届いた分はホストから取り除かれます。
+
+Stop {} to choose its conversation.
+会話を選ぶには{}を停止してください。
 
 Stopped
 停止中
@@ -14719,6 +14785,9 @@ Update
 Update Interval
 更新間隔
 
+Update Olo on {}
+{}の Olo を更新してください
+
 Update Olo on {} to change these here.
 ここで変更するには、{}の Olo を更新してください。
 
@@ -16285,6 +16354,9 @@ its disk has {}
 its ports: {}
 ポート：{}
 
+its record isn’t there
+記録がありません
+
 its session has ended.
 セッションが終了しました。
 
@@ -16969,6 +17041,9 @@ without {}
 without {}, {} and {} more
 {}、{}、ほか{}件なし
 
+written {}
+{}に書き込み
+
 yes
 はい
 
@@ -17394,6 +17469,12 @@ other: {n}個はすでにありました。
 
 {} backups and the unfinished one
 {}件のバックアップと未完了の1件
+
+{} begins a new conversation at its next start.
+{}は次回の起動時に新しい会話を始めます。
+
+{} begins a new conversation at its next start. Choose one of these to resume it instead, while it is stopped.
+{}は次回の起動時に新しい会話を始めます。停止している間に、代わりに再開する会話をこの中から選べます。
 
 {} begun in the last minute (swipes, pinches, holds)
 直近1分に開始したジェスチャー{}回（スワイプ、ピンチ、長押し）
@@ -17947,6 +18028,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} requests today
 今日のリクエスト {}件
 
+{} resumes the first of these at its next start. Choose another, or start afresh, while it is stopped.
+{}は次回の起動時にこの最初の会話を再開します。停止中に、別の会話を選ぶか、新しく始めることができます。
+
 {} right first
 先頭候補が正解：{}
 
@@ -18259,6 +18343,9 @@ Tailscale経由で{}
 {}. The next backup starts afresh.
 {}。次のバックアップは最初から開始します。
 
+{}. Try again in a moment.
+{}。しばらくしてからもう一度お試しください。
+
 {}. Until then Token Pool asks {} to wait.
 {}。それまではToken Poolが{}に待機を求めます。
 
@@ -18360,6 +18447,9 @@ Tailscale経由で{}
 
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 {}のToken Poolは古いOloのものです。ここで表示・管理するにはアップデートしてください。アカウントはそのまま残り、応答中のものは途切れません。
+
+{}’s conversation is chosen here once the host has this version of Olo Agent Armada.
+ホストにこのバージョンの Olo Agent Armada が入ると、{}の会話をここで選べます。
 
 {}’s data centre
 {}のデータセンター

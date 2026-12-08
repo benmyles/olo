@@ -1984,6 +1984,12 @@ Before import {}.{}
 Begin
 Начать
 
+Begun by /clear from one of these
+Начата через /clear из одной из этих
+
+Begun from one of these
+Начата из одной из этих
+
 Behind
 Отстаёт
 
@@ -2637,6 +2643,9 @@ Chosen for the whole computer and kept across restarts. It’s the computer’s,
 
 Chosen outside dnf
 Выбрано вне dnf
+
+Chosen: {} takes it up at its next start.
+Выбрано: {} продолжит её при следующем запуске.
 
 Chrome and Slack
 Chrome и Slack
@@ -6325,6 +6334,9 @@ It lasts until it's turned off, the link goes away or the computer restarts. Cha
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
 Модель обучена на ваших касаниях ({}), но app_server не сохранил её. Вероятно, он старее этой версии настроек. Обновите Olo через трей Deskbar и повторите обучение.
 
+It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
+Возможно, он в другой беседе, а не в записанной, и подтвердить это не удалось: {}.
+
 It needs at least three palms and three fingers among the touches it learns from. Train again and do each exercise as its film shows.
 В обучающей выборке должно быть хотя бы по три касания ладонью и пальцем. Повторите обучение, выполняя упражнения так, как показано в роликах.
 
@@ -6370,6 +6382,9 @@ Italic
 Item
 Элемент
 
+Its Conversations Couldn’t Be Listed
+Не удалось получить список бесед
+
 Its Group to Another Window
 Его группу в другое окно
 
@@ -6391,6 +6406,12 @@ Its click is its own: a resting palm can't press.
 Its contacts haven’t come (Sync Contacts, on the phone)
 Контакты не получены (включите на телефоне «Синхронизация контактов»)
 
+Its conversation may have changed
+Его беседа могла измениться
+
+Its conversation to choose
+Нужно выбрать беседу
+
 Its decoder, on its battery preset (Power Modes), costs less than the processor's cores; off, the processor decodes on battery.
 При питании от батареи её декодер с профилем из «Режимов питания» экономичнее процессора. Если отключить, на батарее будет декодировать процессор.
 
@@ -6403,6 +6424,9 @@ Its folder becomes {}, and its branch, {}, takes the new name too.
 Its folder becomes {}; its branch stays as it is.
 Новый путь к папке: {}. Имя ветки не изменится.
 
+Its harness says it is in this one
+Его программа сообщает, что находится в этой
+
 Its key is damaged.
 Ключ повреждён.
 
@@ -6411,6 +6435,9 @@ Its key isn't in this login keyring: it opens only on the computer that made it.
 
 Its name is too long.
 Слишком длинное имя.
+
+Its next start asks until you choose one below, or start afresh.
+При следующем запуске будет спрашиваться, пока вы не выберете одну ниже или не начнёте заново.
 
 Its own
 Собственные настройки
@@ -6892,6 +6919,24 @@ Left Third
 Left Two Thirds
 Левые две трети
 
+Left as a person chose another {}
+Оставлена, когда выбрали другую, {}
+
+Left at /clear {}
+Оставлена через /clear {}
+
+Left at /new {}
+Оставлена через /new {}
+
+Left at /resume {}
+Оставлена через /resume {}
+
+Left for a branch {}
+Оставлена ради ветки {}
+
+Left for an imported one {}
+Оставлена ради импортированной {}
+
 Left half
 Левая половина
 
@@ -6909,6 +6954,9 @@ Left to the firmware for now
 
 Left two thirds
 Левые две трети
+
+Left {}
+Оставлена {}
 
 Left-handed (swap the buttons)
 Для левшей (поменять кнопки местами)
@@ -8272,6 +8320,9 @@ No
 No Agent Screens
 Нет экранов агентов
 
+No Conversation Yet
+Беседы пока нет
+
 No Due Date
 Без срока
 
@@ -8919,6 +8970,9 @@ Nothing to tune for its driver ({}) yet.
 
 Nothing to undo
 Нечего отменять
+
+Nothing typed in it yet
+В ней пока ничего не набрано
 
 Nothing was changed on {}.
 На {} ничего не изменилось.
@@ -11191,6 +11245,12 @@ Resume Backups
 Resume Recording
 Возобновить запись
 
+Resume This One
+Продолжить эту
+
+Resumes at its next start
+Продолжится при следующем запуске
+
 Resuming the backup
 Возобновление копии
 
@@ -12550,6 +12610,9 @@ Start
 Start / Resume
 Запустить / Возобновить
 
+Start Afresh
+Начать заново
+
 Start Olo over (Rescue stays on), log out, or restart the computer.
 Перезапустите Olo (режим восстановления останется включён), выйдите из сеанса или перезапустите компьютер.
 
@@ -12735,6 +12798,9 @@ Stop syncing with {}? Their items are removed from this computer, along with cha
 
 Stop the upload: what came of it is taken away on the host.
 Остановить отправку: то, что уже пришло, удаляется с хоста.
+
+Stop {} to choose its conversation.
+Остановите {}, чтобы выбрать его беседу.
 
 Stopped
 Остановлено
@@ -14851,6 +14917,9 @@ Update
 Update Interval
 Интервал обновления
 
+Update Olo on {}
+Обновите Olo на {}
+
 Update Olo on {} to change these here.
 Обновите Olo на {}, чтобы менять это здесь.
 
@@ -16444,6 +16513,9 @@ its disk has {}
 its ports: {}
 порты: {}
 
+its record isn’t there
+её записи нет
+
 its session has ended.
 сеанс завершён.
 
@@ -17167,6 +17239,9 @@ without {}
 without {}, {} and {} more
 без {}, {} и ещё {}
 
+written {}
+записана {}
+
 yes
 да
 
@@ -17839,6 +17914,12 @@ other: {n} уже были там.
 {} backups and the unfinished one
 Резервных копий: {}, плюс одна незавершённая
 
+{} begins a new conversation at its next start.
+{} начнёт новую беседу при следующем запуске.
+
+{} begins a new conversation at its next start. Choose one of these to resume it instead, while it is stopped.
+{} начнёт новую беседу при следующем запуске. Пока он остановлен, можно вместо этого выбрать одну из этих, чтобы продолжить её.
+
 {} begun in the last minute (swipes, pinches, holds)
 Начато жестов за минуту: {} (смахивания, щипки, удержания)
 
@@ -18391,6 +18472,9 @@ other: {n} уже были там.
 {} requests today
 Запросов сегодня: {}
 
+{} resumes the first of these at its next start. Choose another, or start afresh, while it is stopped.
+{} продолжит первую из них при следующем запуске. Пока он остановлен, выберите другую или начните заново.
+
 {} right first
 {} верно с первой попытки
 
@@ -18703,6 +18787,9 @@ other: {n} уже были там.
 {}. The next backup starts afresh.
 {}. Следующая резервная копия начнётся с нуля.
 
+{}. Try again in a moment.
+{}. Попробуйте ещё раз чуть позже.
+
 {}. Until then Token Pool asks {} to wait.
 {}. До тех пор Token Pool попросит {} подождать.
 
@@ -18804,6 +18891,9 @@ Token Pool на {} — от более старого Olo. Обновите ег
 
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 Token Pool на {} — от более старого Olo. Обновите его, чтобы видеть его и управлять им здесь: его учётные записи остаются, и ничего из того, на что он отвечает, не обрывается.
+
+{}’s conversation is chosen here once the host has this version of Olo Agent Armada.
+Беседа {} выбирается здесь, когда на хосте будет эта версия Olo Agent Armada.
 
 {}’s data centre
 Центр обработки данных {}

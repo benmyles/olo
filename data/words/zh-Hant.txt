@@ -1945,6 +1945,12 @@ Before import {}.{}
 Begin
 開始
 
+Begun by /clear from one of these
+從其中之一經 /clear 開始
+
+Begun from one of these
+從其中之一開始
+
 Behind
 落後
 
@@ -2592,6 +2598,9 @@ Chosen for the whole computer and kept across restarts. It’s the computer’s,
 
 Chosen outside dnf
 在 dnf 之外選擇
+
+Chosen: {} takes it up at its next start.
+已選擇：{} 下次啟動時將繼續它。
 
 Chrome and Slack
 Chrome 和 Slack
@@ -6226,6 +6235,9 @@ It lasts until it's turned off, the link goes away or the computer restarts. Cha
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
 已用您的 {} 次觸碰完成訓練，但 app_server 未儲存結果。其版本可能早於目前的偏好設定。請在 Deskbar 系統匣中升級 Olo，然後重新訓練。
 
+It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
+它可能在記錄之外的另一個對話中，但無法證明：{}。
+
 It needs at least three palms and three fingers among the touches it learns from. Train again and do each exercise as its film shows.
 訓練樣本中至少要有三次手掌觸碰和三次手指觸碰。請參照各項練習的示範重新訓練。
 
@@ -6271,6 +6283,9 @@ Italic
 Item
 項目
 
+Its Conversations Couldn’t Be Listed
+無法列出它的對話
+
 Its Group to Another Window
 將其視窗群組移至其他視窗
 
@@ -6292,6 +6307,12 @@ Its click is its own: a resting palm can't press.
 Its contacts haven’t come (Sync Contacts, on the phone)
 聯絡人尚未同步（請在手機上開啟「同步聯絡人」）
 
+Its conversation may have changed
+它的對話可能已變更
+
+Its conversation to choose
+需選擇它的對話
+
 Its decoder, on its battery preset (Power Modes), costs less than the processor's cores; off, the processor decodes on battery.
 使用電池預設（見「電源模式」）時，其解碼器比 CPU 核心更省電。關閉此項後，電池供電時將使用 CPU 解碼。
 
@@ -6304,6 +6325,9 @@ Its folder becomes {}, and its branch, {}, takes the new name too.
 Its folder becomes {}; its branch stays as it is.
 資料夾將改名為 {}，分支名保持不變。
 
+Its harness says it is in this one
+它的程式說它在這個對話中
+
 Its key is damaged.
 金鑰已損壞。
 
@@ -6312,6 +6336,9 @@ Its key isn't in this login keyring: it opens only on the computer that made it.
 
 Its name is too long.
 名稱過長。
+
+Its next start asks until you choose one below, or start afresh.
+在你從下面選擇一個或重新開始之前，它下次啟動時都會詢問。
 
 Its own
 使用自身設定
@@ -6787,6 +6814,24 @@ Left Third
 Left Two Thirds
 左側三分之二區域
 
+Left as a person chose another {}
+{}因有人選擇了另一個而離開
+
+Left at /clear {}
+{}經 /clear 離開
+
+Left at /new {}
+{}經 /new 離開
+
+Left at /resume {}
+{}經 /resume 離開
+
+Left for a branch {}
+{}因分支離開
+
+Left for an imported one {}
+{}因匯入的對話離開
+
 Left half
 左半部分
 
@@ -6804,6 +6849,9 @@ Left to the firmware for now
 
 Left two thirds
 左側三分之二區域
+
+Left {}
+{}離開
 
 Left-handed (swap the buttons)
 左手使用（交換左右鍵）
@@ -8167,6 +8215,9 @@ No
 No Agent Screens
 沒有代理螢幕
 
+No Conversation Yet
+還沒有對話
+
 No Due Date
 無到期日
 
@@ -8814,6 +8865,9 @@ Nothing to tune for its driver ({}) yet.
 
 Nothing to undo
 沒有可復原的操作
+
+Nothing typed in it yet
+尚未輸入任何內容
 
 Nothing was changed on {}.
 {} 上未進行任何變更。
@@ -11077,6 +11131,12 @@ Resume Backups
 Resume Recording
 繼續錄製
 
+Resume This One
+繼續這個
+
+Resumes at its next start
+下次啟動時繼續
+
 Resuming the backup
 正在繼續備份
 
@@ -12424,6 +12484,9 @@ Start
 Start / Resume
 啟動 / 繼續
 
+Start Afresh
+重新開始
+
 Start Olo over (Rescue stays on), log out, or restart the computer.
 重新啟動 Olo（保持救援模式）、登出或重新啟動電腦。
 
@@ -12603,6 +12666,9 @@ Stop syncing with {}? Their items are removed from this computer, along with cha
 
 Stop the upload: what came of it is taken away on the host.
 停止上傳：已到達的部分會從主機上移除。
+
+Stop {} to choose its conversation.
+停止 {} 以選擇它的對話。
 
 Stopped
 已停止
@@ -14719,6 +14785,9 @@ Update
 Update Interval
 更新間隔
 
+Update Olo on {}
+在 {} 上更新 Olo
+
 Update Olo on {} to change these here.
 在 {} 上更新 Olo 即可在此變更這些設定。
 
@@ -16285,6 +16354,9 @@ its disk has {}
 its ports: {}
 其連接埠：{}
 
+its record isn’t there
+它的記錄不在
+
 its session has ended.
 其工作階段已結束。
 
@@ -16969,6 +17041,9 @@ without {}
 without {}, {} and {} more
 缺少 {}、{} 及另外 {} 項
 
+written {}
+寫入於{}
+
 yes
 是
 
@@ -17394,6 +17469,12 @@ other: {n} 個已在那裡。
 
 {} backups and the unfinished one
 {} 份備份和未完成的備份
+
+{} begins a new conversation at its next start.
+{} 下次啟動時開始新的對話。
+
+{} begins a new conversation at its next start. Choose one of these to resume it instead, while it is stopped.
+{} 下次啟動時會開始新的對話。在它停止期間，可以改為從這些中選一個繼續。
 
 {} begun in the last minute (swipes, pinches, holds)
 過去一分鐘內開始了 {} 次手勢（輕掃、雙指開合或長按）
@@ -17947,6 +18028,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {} requests today
 今日 {} 個請求
 
+{} resumes the first of these at its next start. Choose another, or start afresh, while it is stopped.
+{} 下次啟動時繼續其中第一個。在它停止期間，可選擇另一個或重新開始。
+
 {} right first
 首選建議準確率 {}
 
@@ -18259,6 +18343,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {}. The next backup starts afresh.
 {}。下次備份會重新開始。
 
+{}. Try again in a moment.
+{}。請稍後再試。
+
 {}. Until then Token Pool asks {} to wait.
 {}。在此之前 Token Pool 會請 {} 等待。
 
@@ -18360,6 +18447,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 {} 的 Token Pool 來自較舊的 Olo。請更新它，以便在這裡查看和管理：它的帳號會保留，正在回應的要求不會中斷。
+
+{}’s conversation is chosen here once the host has this version of Olo Agent Armada.
+主機有此版本的 Olo Agent Armada 後，可在此選擇 {} 的對話。
 
 {}’s data centre
 {} 的資料中心

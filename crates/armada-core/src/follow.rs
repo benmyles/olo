@@ -492,11 +492,12 @@ impl ArmadaEngine {
     /// for each conversation reported, to its events and its tree's people.
     pub(super) fn unsure(&self, me: &StoredAgent, reported: Option<&str>, why: &str) {
         let mut marked = false;
+        let at_ms = now_ms();
         let Ok(now) = self.db.update_agent(&me.manifest.tree_id, &me.manifest.handle, |now| {
             if now.lineage.unsure.as_ref().is_some_and(|u| u.reported.as_deref() == reported) || (reported.is_some() && now.lineage.conversation_id.as_deref() == reported) {
                 return;
             }
-            now.lineage.unsure = Some(ConversationUnsure { reported: reported.map(str::to_owned), at_ms: now_ms(), why: why.to_owned(), passed_over: false });
+            now.lineage.unsure = Some(ConversationUnsure { reported: reported.map(str::to_owned), at_ms, why: why.to_owned(), passed_over: false });
             marked = true;
         }) else {
             return;
@@ -516,7 +517,8 @@ impl ArmadaEngine {
             Some(handle),
             EventKind::DaemonNotice,
             summary.clone(),
-            json!({ "conversation_to_choose": true, "conversation_id": recorded, "reported": reported, "why": why }),
+            // (`at_ms`, its marking's: Activity's item stands while that marking does.)
+            json!({ "conversation_to_choose": true, "conversation_id": recorded, "reported": reported, "why": why, "at_ms": at_ms }),
             None,
         );
         self.notify_users(tree, Some(handle), &format!("{handle}'s conversation may have changed"), &summary, false);
@@ -676,8 +678,9 @@ impl ArmadaEngine {
         probe.transcript_path.ok_or_else(|| ("not_its_conversation".to_owned(), format!("{id}'s record wasn't found")))
     }
 
-    /// `oa session list`: `handle`'s conversations, the one it resumes first, then those it
-    /// left (the newest first), then those its harness's record says were begun from either.
+    /// `oa session list`: `handle`'s conversations, the one it resumes first, then the one its
+    /// harness said it is in where its conversation is unsure, then those it left (the newest
+    /// first), then those its harness's record says were begun from either.
     pub(super) fn session_list(&self, tree_id: &str, handle: &str) -> Result<ResponseData, (String, String)> {
         let stored = self.db.get_agent(tree_id, handle).map_err(|e| ("db_error".to_owned(), e.to_string()))?;
         let store = self.store_of(&stored.manifest);
@@ -697,14 +700,22 @@ impl ArmadaEngine {
                 last_written_ms: probe.found.then_some(probe.mtime_ms),
                 bytes: probe.bytes,
                 there: probe.found,
+                reported: false,
             }
         };
         let mut out = Vec::new();
         if let Some(id) = &stored.lineage.conversation_id {
             out.push(info(id, true, None));
         }
+        if let Some(reported) = stored.lineage.unsure.as_ref().and_then(|u| u.reported.as_deref())
+            && !out.iter().any(|i| i.id == reported)
+        {
+            out.push(ConversationInfo { reported: true, ..info(reported, false, stored.lineage.left.iter().find(|l| l.id == reported)) });
+        }
         for left in stored.lineage.left.iter().rev() {
-            out.push(info(&left.id, false, Some(left)));
+            if !out.iter().any(|i| i.id == left.id) {
+                out.push(info(&left.id, false, Some(left)));
+            }
         }
         if cli == CliKind::Claude {
             let known: Vec<String> = out.iter().map(|i| i.id.clone()).collect();

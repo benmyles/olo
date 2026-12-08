@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-08
 
+### Armada: an agent's Conversation, chosen by a person
+
+*20:35* — Advanced… has a Conversation section (ARMADA-HOST-20 part 2): the conversations an agent's next start may resume, the one it resumes first and bold, each with how it stands, when it was written and its size. Where the daemon couldn't prove which one it is in, an amber card says why and its next start asks until a person chooses one here, or starts afresh; Activity's item for it leads here. Both actions wait for the agent to be stopped.
+
+![Armada: an agent's Conversation, chosen by a person](2026-12-08/203529-armada-an-agent-s-conversation-chosen-by-a-perso.png)
+
 ### Armada: Launch Lead Agent says a Codex lead runs with no sandbox
 
 *20:28* — Codex agents start in Codex's auto mode with no sandbox (codex-no-sandbox; Ben: "codex agents shouldn't be sandboxed in the first place, no sandboxes!!"): -c approvals_reviewer="auto_review" -c approval_policy="on-request" -c sandbox_mode="danger-full-access", never --approve-for-me. The dialog's line says what that means: commands and edits run unasked, as the host's account, and Codex's reviewer is asked only about what Codex sends it, such as a forced rm (seen on the mock with Codex 0.174).

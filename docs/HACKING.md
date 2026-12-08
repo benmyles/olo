@@ -39299,8 +39299,10 @@ is proven, and asks a person where it isn't (`crates/armada-core/src/follow.rs`)
 - **A person's verbs** (refused while the agent runs; refused to an
   agent): `oa session use TREE HANDLE ID|--fresh` (a conversation of its
   folder's, by its harness's record, no other agent's present one),
-  `oa session list TREE HANDLE` (the one it resumes, those it left, those
-  begun from them, with their first words), and `oa session import`,
+  `oa session list TREE HANDLE` (the one it resumes, the one its harness
+  said it is in where that is unproven, `ConversationInfo::reported`,
+  those it left, those begun from them, with their first words), and
+  `oa session import`,
   which never changes a harness's record: from another home it is written
   whole, its home and folder rewritten, beside where it goes and linked
   into place (never over a file there, which is refused); onto the file
@@ -39308,6 +39310,31 @@ is proven, and asks a person where it isn't (`crates/armada-core/src/follow.rs`)
   (the lead's 478 MB conversation was read whole and written back over
   itself, 2026-12-08), and where its folder would have to be rewritten
   in it, refused.
+- **Where a person chooses** (part 2). In the app, the agent's
+  Advanced… window has a **Conversation** section
+  (`apps/armada/src/advanced/conversation_pane.rs`): `oa session list`'s
+  conversations as a list (first words, bold for the one it resumes;
+  below, how each stands, when it was written and its size), the
+  choice unsure said first in an amber card, and `Resume This One` and
+  `Start Afresh` (`SessionUse`), enabled only while the agent is
+  stopped; running, the footer says to stop it. With none current
+  (afresh chosen) it says the agent begins a new one. A host before this
+  version says "Update Olo on HOST". Listed when the section is shown
+  and when the agent's record of its conversations changes; a listing
+  that failed is said in the well, with Try Again, and asked again only
+  when that record changes, the section is shown again (Try Again shows
+  it), or the host answers again after silence
+  (`ConversationPane::asks_for`): never in a loop. Activity: a
+  `conversation_to_choose` notice is a `wants` item of its own
+  (`activity_of`, key `conversation:HANDLE`, `ActivityTarget::Conversation`),
+  open while the unsure mark it was said of (`unsure.at_ms`) stands and
+  answered once it goes (a choice made, or the agent started in one),
+  leading to that section; a tree's start passing it over and a resume
+  unproven add nothing, a conversation followed is no news. The agent's
+  row says "Its conversation to choose" while it is stopped so. The
+  layout lint opens it on the seeded tree's `b-plan` (two left, one
+  begun by `/clear`), `b-tests` (unsure) and `b-copy` (none yet):
+  `olo-armada --agent HANDLE --open conversation`.
 - **What it doesn't stop.** The agent's own shell can send a made-up
   report through `oa hook claude`: a process of its run reaching its
   harness through a shell, it is taken as its harness's. It can reach
@@ -39556,6 +39583,17 @@ isn't done until it has run against the real one:
   daemon's events, each agent's screen, view and transcript). Each
   bundle adds its own; the lead runs a bundle's before its commit, and
   all of them before a release.
+- **On the static daemon a release carries, too: `run --carried`**
+  (the tree's `target/armadad/ARCH-unknown-linux-musl/…/release`, as
+  `jato build -p olo-armada` makes it; refused in words where it isn't
+  built). A run's own build is glibc's; a host runs the static, musl
+  one, whose library differs where libc does (`Metadata::created()` is
+  never a time there: v2026.12.08.2 recorded no Codex or Antigravity
+  conversation, every case having passed on glibc). Before a release,
+  each harness's resume cases (`resume-proven`, `new-follows`,
+  `clear-follows`) run on it; and a bundle whose work reads the file
+  system, the clock, users or anything else libc gives runs its cases
+  on it once, said in its READY.
 - **Codex out of quota: `tools/dev/mock-openai`** (Ben, 2026-12-08: "fyi
   codex may run out of quota, if it does then test it with a mock openai
   server instead of the real thing but don't let it hold things up").

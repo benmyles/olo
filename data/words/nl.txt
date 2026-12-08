@@ -1958,6 +1958,12 @@ Voor de import {}.{}
 Begin
 Beginnen
 
+Begun by /clear from one of these
+Met /clear begonnen vanuit een hiervan
+
+Begun from one of these
+Begonnen vanuit een hiervan
+
 Behind
 Loopt achter
 
@@ -2607,6 +2613,9 @@ De keuze geldt voor de hele computer en blijft na herstarten bewaard. Om die te 
 
 Chosen outside dnf
 Buiten dnf gekozen
+
+Chosen: {} takes it up at its next start.
+Gekozen: {} pakt het bij de volgende start op.
 
 Chrome and Slack
 Chrome en Slack
@@ -6259,6 +6268,9 @@ Dit geldt totdat u de optie uitzet, de verbinding wegvalt of de computer herstar
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
 Het model heeft van {} aanrakingen geleerd, maar app_server heeft het niet bewaard. De server is waarschijnlijk ouder dan deze Voorkeuren. Werk Olo bij via de nieuwe build in het systeemvak van de Deskbar en train opnieuw.
 
+It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
+Het is misschien in een ander gesprek dan het vastgelegde, en dat kon niet worden aangetoond: {}.
+
 It needs at least three palms and three fingers among the touches it learns from. Train again and do each exercise as its film shows.
 De trainingsgegevens moeten minstens drie aanrakingen met de handpalm en drie met een vinger bevatten. Train opnieuw en volg de video bij elke oefening.
 
@@ -6304,6 +6316,9 @@ Cursief
 Item
 Onderdeel
 
+Its Conversations Couldn’t Be Listed
+De gesprekken konden niet worden weergegeven
+
 Its Group to Another Window
 Zijn groep naar een ander venster
 
@@ -6325,6 +6340,12 @@ Het klikken werkt onafhankelijk: een rustende handpalm kan geen klik geven.
 Its contacts haven’t come (Sync Contacts, on the phone)
 De contacten zijn niet gekomen (Contacten synchroniseren, op de telefoon)
 
+Its conversation may have changed
+Het gesprek is misschien veranderd
+
+Its conversation to choose
+Gesprek te kiezen
+
 Its decoder, on its battery preset (Power Modes), costs less than the processor's cores; off, the processor decodes on battery.
 In de accustand (Energiemodi) verbruikt de decoder minder dan de processorkernen. Schakelt u dit uit, dan decodeert de processor op accuvoeding.
 
@@ -6337,6 +6358,9 @@ De map krijgt de naam {} en de branch {} wordt ook hernoemd.
 Its folder becomes {}; its branch stays as it is.
 De map krijgt de naam {}. De branch houdt zijn naam.
 
+Its harness says it is in this one
+Het programma zegt dat het in dit gesprek is
+
 Its key is damaged.
 De sleutel is beschadigd.
 
@@ -6345,6 +6369,9 @@ De sleutel staat niet in deze aanmeldsleutelbos. Openen kan alleen op de compute
 
 Its name is too long.
 De naam is te lang.
+
+Its next start asks until you choose one below, or start afresh.
+Bij de volgende start wordt gevraagd tot u hieronder een kiest, of opnieuw begint.
 
 Its own
 Eigen instelling
@@ -6822,6 +6849,24 @@ Linker derde
 Left Two Thirds
 Linker twee derde
 
+Left as a person chose another {}
+Verlaten toen iemand een ander koos {}
+
+Left at /clear {}
+Verlaten bij /clear {}
+
+Left at /new {}
+Verlaten bij /new {}
+
+Left at /resume {}
+Verlaten bij /resume {}
+
+Left for a branch {}
+Verlaten voor een aftakking {}
+
+Left for an imported one {}
+Verlaten voor een geïmporteerd gesprek {}
+
 Left half
 Linkerhelft
 
@@ -6839,6 +6884,9 @@ Voorlopig door de firmware geregeld
 
 Left two thirds
 Linker twee derde
+
+Left {}
+Verlaten {}
 
 Left-handed (swap the buttons)
 Linkshandig (knoppen omwisselen)
@@ -8202,6 +8250,9 @@ Nee
 No Agent Screens
 Geen agentschermen
 
+No Conversation Yet
+Nog geen gesprek
+
 No Due Date
 Geen vervaldatum
 
@@ -8849,6 +8900,9 @@ Nog geen instellingen voor dit stuurprogramma ({}).
 
 Nothing to undo
 Niets om ongedaan te maken
+
+Nothing typed in it yet
+Er is nog niets in getypt
 
 Nothing was changed on {}.
 Op {} is niets gewijzigd.
@@ -11115,6 +11169,12 @@ Back-ups hervatten
 Resume Recording
 Opname hervatten
 
+Resume This One
+Dit hervatten
+
+Resumes at its next start
+Wordt hervat bij de volgende start
+
 Resuming the backup
 Back-up hervatten
 
@@ -12466,6 +12526,9 @@ Starten
 Start / Resume
 Starten / Hervatten
 
+Start Afresh
+Opnieuw beginnen
+
 Start Olo over (Rescue stays on), log out, or restart the computer.
 Start Olo opnieuw met behoud van de herstelmodus, meld u af of herstart de computer.
 
@@ -12647,6 +12710,9 @@ Synchronisatie met {} stoppen? De onderdelen van deze accounts en nog niet verzo
 
 Stop the upload: what came of it is taken away on the host.
 Upload stoppen: wat al is aangekomen, wordt van de host verwijderd.
+
+Stop {} to choose its conversation.
+Stop {} om het gesprek te kiezen.
 
 Stopped
 Gestopt
@@ -14763,6 +14829,9 @@ Bijwerken
 Update Interval
 Update-interval
 
+Update Olo on {}
+Werk Olo bij op {}
+
 Update Olo on {} to change these here.
 Werk Olo bij op {} om dit hier te wijzigen.
 
@@ -16338,6 +16407,9 @@ de schijf heeft {}
 its ports: {}
 poorten: {}
 
+its record isn’t there
+het verslag is er niet
+
 its session has ended.
 de sessie is beëindigd.
 
@@ -17035,6 +17107,9 @@ zonder {}
 without {}, {} and {} more
 zonder {}, {} en nog {}
 
+written {}
+geschreven {}
+
 yes
 ja
 
@@ -17542,6 +17617,12 @@ In de prullenbak gebleven: {} en {} meer.
 
 {} backups and the unfinished one
 {} back-ups en de onvoltooide back-up
+
+{} begins a new conversation at its next start.
+{} begint bij de volgende start een nieuw gesprek.
+
+{} begins a new conversation at its next start. Choose one of these to resume it instead, while it is stopped.
+{} begint bij de volgende start een nieuw gesprek. Kies in plaats daarvan een van deze om te hervatten, zolang het gestopt is.
 
 {} begun in the last minute (swipes, pinches, holds)
 {} gebaren begonnen in de afgelopen minuut (vegen, knijpen, vasthouden)
@@ -18095,6 +18176,9 @@ Profiel {} · niet actief: {}
 {} requests today
 {} verzoeken vandaag
 
+{} resumes the first of these at its next start. Choose another, or start afresh, while it is stopped.
+{} hervat bij de volgende start het eerste hiervan. Kies een ander, of begin opnieuw, zolang het gestopt is.
+
 {} right first
 {} direct goed
 
@@ -18407,6 +18491,9 @@ quotum {1} van {0}
 {}. The next backup starts afresh.
 {}. De volgende back-up begint opnieuw.
 
+{}. Try again in a moment.
+{}. Probeer het zo meteen opnieuw.
+
 {}. Until then Token Pool asks {} to wait.
 {}. Tot die tijd vraagt Token Pool {} te wachten.
 
@@ -18508,6 +18595,9 @@ De Token Pool van {} is van een oudere Olo. Werk hem bij om hem hier te zien en 
 
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 De Token Pool van {} is van een oudere Olo. Werk hem bij om hem hier te zien en te beheren: zijn accounts blijven, en niets wat hij beantwoordt wordt afgebroken.
+
+{}’s conversation is chosen here once the host has this version of Olo Agent Armada.
+Het gesprek van {} wordt hier gekozen zodra de host deze versie van Olo Agent Armada heeft.
 
 {}’s data centre
 datacentrum van {}

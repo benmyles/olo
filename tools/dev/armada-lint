@@ -47,9 +47,16 @@ if [ "${1:-}" = end ]; then
   exit 0
 fi
 rm -rf "$state"
-mkdir -p "$state" "$HOME/src/website"
+mkdir -p "$state" "$HOME/src/website/.armada-lint/bin"
+# (A stand-in for each harness, first on its daemon's PATH, where a start looks for one:
+# its agents of a harness are never started, and were one started, it is never the real
+# program the caller's PATH has, in a home with no sign-in.)
+for cli in claude codex agy pi; do
+  printf '#!/bin/sh\necho "a stand-in for %s (tools/dev/armada-lint): no harness runs here"\nwhile :; do sleep 3600; done\n' "$cli" >"$HOME/src/website/.armada-lint/bin/$cli"
+  chmod +x "$HOME/src/website/.armada-lint/bin/$cli"
+done
 # (In a session of its own: it outlives this script where only seeding was asked for.)
-setsid "$host/olo-armadad" daemon >"$state/daemon.log" 2>&1 </dev/null &
+PATH="$HOME/src/website/.armada-lint/bin:$PATH" setsid "$host/olo-armadad" daemon >"$state/daemon.log" 2>&1 </dev/null &
 daemon=$!
 if [ "${1:-}" != seed ]; then
   trap 'ended "$daemon"' EXIT
@@ -143,6 +150,36 @@ oa agent add website qa --cli command --cwd "$cwd" --parent lead --tag qa
 # (And an agent of a harness, never started: the one with a message bar under its
 # terminal, which a shell has not. Pi's, which no Providers badge counts.)
 oa agent add website b-copy --cli pi --cwd "$cwd" --parent lead --tag builder
+# (And two of Claude Code's, never started either, for Advanced…'s Conversation: their
+# conversations as Claude Code keeps them in the made-up home, chosen by a person. b-plan
+# has one it left and one begun from it by /clear; b-tests one begun by /clear after it was
+# chosen, which its start finds and asks a person about, refused before anything runs.
+# Made afresh at each seed, in a made-up home alone: a record left from the seed before
+# keeps the time it was made, so b-tests' /clear came before its choice and its start
+# asked nothing. The account's own ~/.claude is never written.)
+if [ "$HOME" = "$(getent passwd "$(id -un)" | cut -d: -f6)" ]; then
+  echo "armada-lint: HOME is the account's own, so no conversation is seeded (give it a made-up home)" >&2
+else
+project="$HOME/.claude/projects/$(printf '%s' "$cwd" | tr -c 'A-Za-z0-9' '-')"
+rm -rf "$project"
+mkdir -p "$project"
+said() {
+  { [ -n "${3:-}" ] && printf '{"type":"derived-from","sessions":[{"id":"%s","via":"clear"}]}\n' "$3"
+    printf '{"type":"user","cwd":"%s","sessionId":"%s","message":{"role":"user","content":"%s"}}\n' "$cwd" "$1" "$2"; } >"$project/$1.jsonl"
+}
+said 9a1c0000-0000-4000-8000-000000000001 "Plan the billing endpoints: what each takes and gives back"
+said 9a1c0000-0000-4000-8000-000000000002 "Write the refund endpoint's tests first, then the endpoint"
+said 9a1c0000-0000-4000-8000-000000000003 "Partial refunds: the case where the invoice was already split" 9a1c0000-0000-4000-8000-000000000002
+oa agent add website b-plan --cli claude --cwd "$cwd" --parent lead --tag planner
+oa session use website b-plan 9a1c0000-0000-4000-8000-000000000001
+oa session use website b-plan 9a1c0000-0000-4000-8000-000000000002
+said 7e57c000-0000-4000-8000-000000000001 "Load test the checkout at 2k requests a second"
+oa agent add website b-tests --cli claude --cwd "$cwd" --parent lead --tag qa
+oa session use website b-tests 7e57c000-0000-4000-8000-000000000001
+sleep 0.1
+said 7e57c000-0000-4000-8000-000000000002 "Load test: only the payment step, with the cache warm" 7e57c000-0000-4000-8000-000000000001
+"$host/oa" start website b-tests >/dev/null 2>&1
+fi
 oa status-note website b-api "billing endpoints: 14 of 22 done"
 oa status-note website b-web "checkout page, waiting on b-api"
 oa wait-state website b-web waiting-for-lane:b-api

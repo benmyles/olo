@@ -646,6 +646,8 @@ Be the SSH agent (ssh, git)
 Because
 Before import {}.{}
 Begin
+Begun by /clear from one of these
+Begun from one of these
 Behind
 Behind since {}
 Being installed…
@@ -862,6 +864,7 @@ Choose…
 Chosen by someone
 Chosen for the whole computer and kept across restarts. It’s the computer’s, not this account’s, so choosing asks for an administrator’s password.
 Chosen outside dnf
+Chosen: {} takes it up at its next start.
 Chrome and Slack
 Chrome blocked it.
 Chrome holds it, as it may be harmful: keep it or delete it in Chrome’s Downloads.
@@ -2073,6 +2076,7 @@ It is deleted from the host for everyone who uses it; what you saved on this com
 It isn't a WireGuard configuration: {}.
 It lasts until it's turned off, the link goes away or the computer restarts. Changing it asks for an administrator's password once while this window is open.
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
+It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 It needs at least three palms and three fingers among the touches it learns from. Train again and do each exercise as its film shows.
 It plays at a quarter of full volume, whatever yours is set to, and not while the sound is muted.
 It runs this computer’s Rex server. Open it to let your other devices reach these sessions.
@@ -2088,6 +2092,7 @@ It's in use now, in place of Olo's own.
 Italian
 Italic
 Item
+Its Conversations Couldn’t Be Listed
 Its Group to Another Window
 Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
 Its app password isn’t in the keyring: remove it and add it again.
@@ -2095,13 +2100,17 @@ Its check’s reason for the latest, below: {}. {} lists the rest.
 Its check’s reason: {}.
 Its click is its own: a resting palm can't press.
 Its contacts haven’t come (Sync Contacts, on the phone)
+Its conversation may have changed
+Its conversation to choose
 Its decoder, on its battery preset (Power Modes), costs less than the processor's cores; off, the processor decodes on battery.
 Its file, {}, is removed
 Its folder becomes {}, and its branch, {}, takes the new name too.
 Its folder becomes {}; its branch stays as it is.
+Its harness says it is in this one
 Its key is damaged.
 Its key isn't in this login keyring: it opens only on the computer that made it.
 Its name is too long.
+Its next start asks until you choose one below, or start afresh.
 Its own
 Its own sensor
 Its packager wrote nothing.
@@ -2260,12 +2269,19 @@ Left Arrow
 Left Half
 Left Third
 Left Two Thirds
+Left as a person chose another {}
+Left at /clear {}
+Left at /new {}
+Left at /resume {}
+Left for a branch {}
+Left for an imported one {}
 Left half
 Left out, as dnf wouldn’t take it: {}. ({})
 Left out, as dnf wouldn’t take them: {}. ({})
 Left third
 Left to the firmware for now
 Left two thirds
+Left {}
 Left-handed (swap the buttons)
 Length
 Less noise
@@ -2720,6 +2736,7 @@ Night Mode
 Nix
 No
 No Agent Screens
+No Conversation Yet
 No Due Date
 No Group
 No Groups
@@ -2936,6 +2953,7 @@ Nothing to show while the service isn’t running.
 Nothing to show yet
 Nothing to tune for its driver ({}) yet.
 Nothing to undo
+Nothing typed in it yet
 Nothing was changed on {}.
 Nothing was cleared
 Nothing was removed from {}’s folder: another host is connected now.
@@ -3690,6 +3708,8 @@ Result
 Resume
 Resume Backups
 Resume Recording
+Resume This One
+Resumes at its next start
 Resuming the backup
 Return
 Revert
@@ -4139,6 +4159,7 @@ Standard
 Standing By: {} Is in Use
 Start
 Start / Resume
+Start Afresh
 Start Olo over (Rescue stays on), log out, or restart the computer.
 Start Over
 Start Over…
@@ -4199,6 +4220,7 @@ Stop saving: what was saved is kept, the file being saved isn’t.
 Stop syncing with {}? Its items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 Stop syncing with {}? Their items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 Stop the upload: what came of it is taken away on the host.
+Stop {} to choose its conversation.
 Stopped
 Stopped after ending too often
 Stopped before step {} of {}
@@ -4904,6 +4926,7 @@ Up to date
 Upcoming
 Update
 Update Interval
+Update Olo on {}
 Update Olo on {} to change these here.
 Update Olo on “{}” to clear a screen’s history from here.
 Update Olo on “{}” to delete a screen from here.
@@ -5426,6 +5449,7 @@ its clock as the driver has it, up to {} MHz
 its clock up to {} MHz
 its disk has {}
 its ports: {}
+its record isn’t there
 its session has ended.
 its shells have all ended
 just now
@@ -5654,6 +5678,7 @@ with the {n} files changed in it and not committed
 with {}
 without {}
 without {}, {} and {} more
+written {}
 yes
 yes ({})
 yesterday
@@ -5796,6 +5821,8 @@ your own picture
 {} at {}
 {} backups
 {} backups and the unfinished one
+{} begins a new conversation at its next start.
+{} begins a new conversation at its next start. Choose one of these to resume it instead, while it is stopped.
 {} begun in the last minute (swipes, pinches, holds)
 {} bytes
 {} can use sudo there without a password, so Olo Rex Client signs in as {}@{} and runs these with sudo. Nothing is changed until sudo works.
@@ -5980,6 +6007,7 @@ your own picture
 {} repositories, {} on. Packages come from those that are on.
 {} requests running
 {} requests today
+{} resumes the first of these at its next start. Choose another, or start afresh, while it is stopped.
 {} right first
 {} running
 {} s
@@ -6084,6 +6112,7 @@ your own picture
 {}. Click to resume or stop.
 {}. Click to stop.
 {}. The next backup starts afresh.
+{}. Try again in a moment.
 {}. Until then Token Pool asks {} to wait.
 {}: 1 application. Click to show it.
 {}: Auto-Tiling, every window takes a tile. Click to choose a windowing mode.
@@ -6118,6 +6147,7 @@ your own picture
 {}–{}% performance range
 {}’s Token Pool is from an older Olo. Update it to see and manage it here.
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
+{}’s conversation is chosen here once the host has this version of Olo Agent Armada.
 {}’s data centre
 {}’s package manager checked Rex’s repository when this window opened.
 {}’s quota was reset.

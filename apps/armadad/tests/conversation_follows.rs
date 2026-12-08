@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use olo_armada_proto::activity::{ActivityKind, ActivityState, ActivityTarget};
 use olo_armada_proto::{AgentManifest, AgentView, AuthLevel, CallerContext, CliKind, ConversationChange, Request, ResponseData, RpcEnvelope, RpcReply, UserIdentity};
 use serde_json::{Value, json};
 
@@ -204,6 +205,21 @@ impl Daemon {
         assert!(sent.exists(), "the nested claude's report was never sent (`timeout 30 sh -c HOOK` failed)");
     }
 
+    /// What tree `t`'s Activity asks of its people of an agent's conversation, as a person
+    /// lists it: each item's line and how it stands, every one leading to agent `a`'s
+    /// Conversation section.
+    fn asked_to_choose(&self) -> Vec<(String, ActivityState)> {
+        let asked = Request::ActivityList { tree_id: "t".into(), kinds: vec![ActivityKind::WantsYou], archived: false, before_seq: None, limit: 0, news_after: None };
+        let Some(ResponseData::Activity(page)) = self.ok(asked).data else { panic!("no Activity") };
+        page.items
+            .into_iter()
+            .map(|i| {
+                assert_eq!(i.target, ActivityTarget::Conversation { handle: "a".into() });
+                (i.line, i.state)
+            })
+            .collect()
+    }
+
     /// Each start's (what it asked for, the id) as the fake was given them.
     fn starts(&self) -> Vec<String> {
         std::fs::read_to_string(self.dir.join("fake/argv.log")).unwrap_or_default().lines().map(str::to_owned).collect()
@@ -283,9 +299,11 @@ fn a_clear_is_followed_and_its_restart_resumes_where_it_is() {
     d.until("its resume proven", |a| a.lineage.resume_verified && a.lineage.conversation_id.as_deref() == Some("c1ea0000-0000-4000-8000-000000000001"));
 }
 
-/// What can't be proven its own (a fork or a branch: Claude Code reports both alike) leaves
-/// the record where it was, marked; its start is refused, naming both and the verb a person
-/// chooses with, and goes on once they have; a tree's start passes over it, said once.
+/// What can't be proven its own (a fork: Claude Code's `/branch`, whose report is a fork's,
+/// which may leave the agent where it was) leaves the record where it was, marked, and asks it of
+/// the tree's people in Activity; `oa session list` shows the one its harness named; its
+/// start is refused, naming both and the verb a person chooses with, and goes on once they
+/// have, Activity's item then answered; a tree's start passes over it, said once.
 #[test]
 fn an_unproven_change_is_a_persons_to_choose_in_one_step() {
     let d = Daemon::start();
@@ -295,12 +313,16 @@ fn an_unproven_change_is_a_persons_to_choose_in_one_step() {
     assert_eq!(d.starts(), ["resume c0ffee00-0000-4000-8000-000000000001"]);
     d.until("its resume proven", |a| a.lineage.resume_verified);
 
-    d.record("f0f00000-0000-4000-8000-000000000002", Some(("c0ffee00-0000-4000-8000-000000000001", "fork")), "fig");
+    d.record("f0f00000-0000-4000-8000-000000000002", None, "fig");
     d.says(session_start("f0f00000-0000-4000-8000-000000000002", "fork"));
     let a = d.until("unsure", |a| a.lineage.unsure.is_some());
     assert_eq!(a.lineage.conversation_id.as_deref(), Some("c0ffee00-0000-4000-8000-000000000001"));
     assert_eq!(a.lineage.unsure.as_ref().and_then(|u| u.reported.as_deref()), Some("f0f00000-0000-4000-8000-000000000002"));
     assert_eq!(d.events("conversation_to_choose").len(), 1);
+    assert_eq!(d.asked_to_choose(), [("a’s conversation may have changed: choose the one it resumes".to_owned(), ActivityState::Open)]);
+    let Some(ResponseData::Conversations(listed)) = d.ok(Request::SessionList { tree_id: "t".into(), handle: "a".into() }).data else { panic!("no list") };
+    let listed: Vec<(&str, bool, bool, Option<&str>)> = listed.iter().map(|c| (c.id.as_str(), c.current, c.reported, c.first_words.as_deref())).collect();
+    assert_eq!(listed, [("c0ffee00-0000-4000-8000-000000000001", true, false, Some("plum")), ("f0f00000-0000-4000-8000-000000000002", false, true, Some("fig"))]);
     // (Never chosen under a running harness, which goes on writing the one it is in.)
     let running = d.ask(Request::SessionUse { tree_id: "t".into(), handle: "a".into(), conversation_id: Some("f0f00000-0000-4000-8000-000000000002".into()) }).unwrap();
     assert_eq!(running.error_code.as_deref(), Some("running"), "{:?}", running.error);
@@ -329,6 +351,7 @@ fn an_unproven_change_is_a_persons_to_choose_in_one_step() {
     // (A person chooses: the one its harness named.)
     let a = d.use_conversation(Some("f0f00000-0000-4000-8000-000000000002"));
     assert!(a.lineage.unsure.is_none());
+    assert_eq!(d.asked_to_choose(), [("a’s conversation may have changed: choose the one it resumes".to_owned(), ActivityState::Answered)]);
     assert_eq!(left(&a), [("c0ffee00-0000-4000-8000-000000000001".to_owned(), ConversationChange::Person)]);
     d.start_agent();
     assert_eq!(d.starts().last().map(String::as_str), Some("resume f0f00000-0000-4000-8000-000000000002"));
