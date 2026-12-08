@@ -4929,6 +4929,56 @@ something nobody here has is in "Blocked", with what it waits for.
     questions stay a person's. **Not switched on for the lead by hand
     meanwhile** (`oa assist` would take it): the daemon running on
     this host is from before that fix.
+    **What he was asked, by the host's record (the lead, 08:00 UTC,
+    all 3311 events of the tree):** one real prompt, 07:14 UTC, raised
+    63 times in 62 seconds: Claude Code's own check of a shell command
+    ("Dangerous rm operation on possibly-empty variable path: $W/*.pid",
+    a command of the lead's), which it asks in every mode and blocks
+    itself after two minutes unanswered. The other 299 asks recorded
+    for the lead were the daemon misreading its screen (mended on
+    `main`, not on this host's daemon). builder-2 found the same in
+    Claude Code's documentation (Full Permissions skips `.git` and
+    `.claude` too; a short list is asked in every mode, and a hook's
+    allow doesn't skip it), and a hazard that exists without Full
+    Permissions: a box still standing after the hook allowed it is
+    matched to the hook and answered. Built so: such a box is the
+    harness's to keep for a person, and Auto Approve leaves it, in
+    every mode; one event for one standing box. **Decision A1, on
+    Ben's pin:** leave it (recommended, built meanwhile), answer No at
+    once, or answer Yes.
+  - [ ] **Auto Approve waits, and shows its countdown** (Ben,
+    2026-12-08, 08:05 UTC, request 67: "also for the auto approve
+    there should be a delay with a countdown thing like in rex
+    terminal and in advanced allow the delay to be customizable and
+    default to 10s"). Today the daemon answers a box 2.5 seconds
+    after it sees it, with nothing shown. Point 11 of ARMADA-HOST-4
+    B3, builder-2's: the agent's own delay (10 seconds as it comes,
+    set in Advanced… and by `oa assist`), the kit's countdown over the
+    terminal as Rex shows it (`agent_marks::auto_approve_countdown`,
+    with Stop, which makes the question the person's), the deadline
+    the daemon's so every app shows the same count.
+  - [ ] **ARMADA-HOST-4 B, the lead's live run of the rebased bundle
+    (07:48 to 07:57 UTC, a real Claude Code 2.1.339, the app through
+    its own controls): four faults, back as `FIX`.** (1) A real
+    compaction isn't seen, so reminders are never given again: the
+    screen reading (old, `48528d393`) looks for "conversation
+    compacted" in the bottom ten lines after marks Claude Code no
+    longer writes ("∷ Conversation compacted …", "⎿  Compacted …");
+    the harness's own `SessionStart` report says `compact` and is
+    ignored. (2) Save Reminder stays greyed about 5.5 seconds after
+    typing (the pane isn't told the field changed). (3) A request the
+    daemon doesn't answer shows nothing for 30 seconds, then the
+    transport's words ("Resource temporarily unavailable (os error
+    11)"), which stay after the host answers again. (4) At Next Start
+    says the Token Pool is used on a host whose pool isn't running.
+    With them: four files only re-wrapped put back, the Russian
+    sidebar's cut names, pictures retaken in a session big enough.
+    Passed: Keep It Going's one setting in three places and its words,
+    Give Now with "/clear" given as text, the lock both ways, Unlock's
+    alert. The lead's tests: 936 passed; the 34 failures are Rex's
+    `screens_sock` in an agent's session (item 31), none the bundle's
+    (`/var/tmp/olo-armada-lead/items/FIX-ARMADA-HOST-4-B-live2.md`,
+    record in `/var/tmp/olo-armada-lead/live-4b/record/`).
   - [ ] **A builder that ends its turn with nothing owed to it sits
     idle unseen.** builder-3 wrote "I'm starting ARMADA-HOST-16 now"
     and ended its turn at 06:34 UTC; the lead read that as going on;
