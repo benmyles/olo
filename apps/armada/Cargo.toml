@@ -35,6 +35,7 @@ olo-theme.workspace = true
 olo-xdg.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 base64 = "0.22"
+libc = "0.2"
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
 russh = { version = "0.65", default-features = false, features = ["aws-lc-rs", "flate2"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }

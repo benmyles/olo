@@ -88,24 +88,24 @@ fn ssh_file_kept(name: &str, text: &str) -> bool {
 
 /// A folder held by its descriptor: what is read, made or put in it is in it, whatever is
 /// done meanwhile to the path it was opened by, and nothing in it is followed through a link.
-struct HeldDir(std::os::fd::OwnedFd);
+pub(crate) struct HeldDir(pub(crate) std::os::fd::OwnedFd);
 
 impl HeldDir {
-    fn open(path: &Path) -> std::io::Result<HeldDir> {
+    pub(crate) fn open(path: &Path) -> std::io::Result<HeldDir> {
         use std::os::unix::fs::OpenOptionsExt as _;
         let dir = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC).open(path)?;
         Ok(HeldDir(dir.into()))
     }
 
     /// `name` as the kernel takes it: one name in this folder, never a path.
-    fn name(name: &str) -> std::io::Result<std::ffi::CString> {
+    pub(crate) fn name(name: &str) -> std::io::Result<std::ffi::CString> {
         if name.is_empty() || name == "." || name == ".." || name.contains('/') {
             return Err(std::io::ErrorKind::InvalidInput.into());
         }
         std::ffi::CString::new(name).map_err(|_| std::io::ErrorKind::InvalidInput.into())
     }
 
-    fn at(&self, name: &str, flags: libc::c_int, mode: libc::mode_t) -> std::io::Result<std::os::fd::OwnedFd> {
+    pub(crate) fn at(&self, name: &str, flags: libc::c_int, mode: libc::mode_t) -> std::io::Result<std::os::fd::OwnedFd> {
         use std::os::fd::{AsRawFd as _, FromRawFd as _};
         let c = Self::name(name)?;
         // SAFETY: a descriptor we hold, a name of ours; the descriptor returned is ours alone.
@@ -118,7 +118,7 @@ impl HeldDir {
     }
 
     /// The names in it.
-    fn names(&self) -> Vec<String> {
+    pub(crate) fn names(&self) -> Vec<String> {
         use std::os::fd::AsRawFd as _;
         // (Listed through its descriptor.)
         std::fs::read_dir(format!("/proc/self/fd/{}", self.0.as_raw_fd())).map(|entries| entries.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default()
@@ -130,7 +130,7 @@ impl HeldDir {
     }
 
     /// Its folder `name`, made where it isn't there, and private.
-    fn make_folder(&self, name: &str) -> std::io::Result<HeldDir> {
+    pub(crate) fn make_folder(&self, name: &str) -> std::io::Result<HeldDir> {
         use std::os::fd::AsRawFd as _;
         use std::os::unix::fs::PermissionsExt as _;
         let c = Self::name(name)?;
@@ -309,6 +309,10 @@ impl ArmadaEngine {
         let home = &self.home_dir;
         let screens = self.agent_dir(&agent.agent_id, "xdg-state/olo/screens")?;
         let jobs = self.agent_dir(&agent.agent_id, "jobs")?;
+        // (The files a person put for it, read-only: made as a run starts, so that a run
+        // started before the daemon took files, which doesn't show the folder, is told from
+        // one that does, by whether it is there. A job's shows it where it is.)
+        let files = if ep.is_some() { Some(self.agent_dir(&agent.agent_id, super::files::AGENT_FILES)?) } else { super::files::agent_files_dir(self, &agent.agent_id).filter(|d| d.is_dir()) };
         // (Where the account's screens keep theirs, as its programs find it: an
         // `XDG_STATE_HOME` of the account's own goes into every sandbox, and its agents'
         // screens all kept theirs there, together, where only `~/.local/state`'s was covered.)
@@ -346,6 +350,7 @@ impl ArmadaEngine {
             endpoints: ep.map(|ep| ep.dir.clone()),
             runtime: ep.map(|ep| ep.run.clone()),
             shown,
+            shown_read_only: files.map(|f| (f.clone(), f)).into_iter().collect(),
             ssh: Some(self.agent_ssh_dir(&agent.agent_id)?),
             protected: PROTECTED.iter().map(|p| home.join(p)).collect(),
             hidden,

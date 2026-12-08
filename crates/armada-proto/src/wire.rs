@@ -122,6 +122,11 @@ pub struct DaemonStatus {
     /// the time the agent was read at: a client keeps what it was told last.)
     #[serde(default)]
     pub ordered_views: bool,
+    /// It takes files both ways ([`crate::files`]): a person's put in an agent's folder,
+    /// and an agent's to the people of its tree. (None from a daemon older:
+    /// the app asks it for neither.)
+    #[serde(default)]
+    pub files: bool,
 }
 
 /// Caller context sent by `oa` or `olo-armada` on every request so the daemon
@@ -525,6 +530,34 @@ pub enum Request {
         tree_id: String,
         name: String,
     },
+
+    // --- What agents sent the people of their tree (the bytes: `files`) ---
+    /// The tree's items, newest first: every one for a person or the lead, what it sent
+    /// for another agent.
+    DeliveryList {
+        tree_id: String,
+    },
+    /// Items taken off the host: a person's, the lead's, or each one's sender's.
+    DeliveryRemove {
+        tree_id: String,
+        item_ids: Vec<String>,
+    },
+    /// What people pasted into agent `handle`'s own folder (`oa file pasted`): a person's
+    /// alone to ask.
+    PastedList {
+        tree_id: String,
+        handle: String,
+    },
+    /// Files of agent `handle`'s own folder removed (`oa file pasted --rm`): those `names`,
+    /// or every one where `all`. A person's alone: what they pasted is theirs.
+    PastedRemove {
+        tree_id: String,
+        handle: String,
+        #[serde(default)]
+        names: Vec<String>,
+        #[serde(default)]
+        all: bool,
+    },
     /// Something pressed on a pin by a person: said to the agent that owns it, with what
     /// the pin's fields held (`values`, by each field's id).
     PinAction {
@@ -761,6 +794,38 @@ pub struct RpcEnvelope {
     pub request: Request,
 }
 
+/// The level of the wire this build reads, said beside an envelope's fields (`"wire": 1`):
+/// a reader that says none (every build before this one) is sent nothing it would fail on
+/// ([`RpcReply::for_wire`]). 1: event kinds it doesn't know are read as
+/// [`EventKind::Unknown`].
+pub const WIRE_LEVEL: u32 = 1;
+
+impl RpcEnvelope {
+    /// This envelope as this build sends it: its fields, and the level of the wire it reads.
+    pub fn line(&self) -> Result<String, serde_json::Error> {
+        self.line_at(WIRE_LEVEL)
+    }
+
+    /// This envelope as sent for a reader of wire `level` (a bridge passes on its client's).
+    pub fn line_at(&self, level: u32) -> Result<String, serde_json::Error> {
+        let mut said = serde_json::to_value(self)?;
+        if let Some(fields) = said.as_object_mut() {
+            fields.insert("wire".into(), level.into());
+        }
+        serde_json::to_string(&said)
+    }
+}
+
+/// The level of the wire the sender of envelope `line` reads: 0 where it says none.
+pub fn wire_of(line: &str) -> u32 {
+    #[derive(Deserialize)]
+    struct Said {
+        #[serde(default)]
+        wire: u32,
+    }
+    serde_json::from_str::<Said>(line).map_or(0, |said| said.wire)
+}
+
 /// RPC response payload (`olo-armadad` → `olo-armada` / `oa`).
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -837,6 +902,13 @@ pub enum ResponseData {
     VaultSnapshot(VaultSnapshot),
     VaultItem(VaultItemSummary),
     Pins(Vec<PinInfo>),
+    Deliveries(Vec<crate::files::Delivery>),
+    /// What people pasted into an agent's own folder, newest first, and how many days the
+    /// tree keeps them (0: till removed).
+    Pasted {
+        files: Vec<crate::files::PastedFile>,
+        retention_days: u32,
+    },
     VaultGrant(VaultGrantInfo),
     VaultSecret(VaultSecretValue),
     VaultItemDetail(VaultItemDetail),
@@ -857,6 +929,18 @@ pub struct RpcReply {
 }
 
 impl RpcReply {
+    /// This reply as a reader of wire `level` reads it: to one that said no level, the
+    /// events of kinds it doesn't know left out ([`EventKind::read_by_every_build`]),
+    /// its cursor past them all the same.
+    pub fn for_wire(mut self, level: u32) -> Self {
+        if level == 0
+            && let Some(ResponseData::Events { events, .. }) = &mut self.data
+        {
+            events.retain(|e| e.kind.read_by_every_build());
+        }
+        self
+    }
+
     pub fn ok(id: u64, data: ResponseData) -> Self {
         Self { id, ok: true, error: None, error_code: None, data: Some(data) }
     }
@@ -883,5 +967,8 @@ pub enum ServerPush {
     ScreensUpdated(Vec<RemoteScreenInfo>),
     VaultUpdated(VaultSnapshot),
     PinsUpdated { tree_id: String, pins: Vec<PinInfo> },
+    /// What a tree's agents sent its people, as it is now ([`Request::DeliveryList`]'s
+    /// for a person).
+    DeliveriesUpdated { tree_id: String, items: Vec<crate::files::Delivery> },
     Notification(QueuedNotification),
 }

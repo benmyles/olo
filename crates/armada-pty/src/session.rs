@@ -1176,4 +1176,65 @@ mod tests {
         assert!(!text.contains("wrote-protected") && !text.contains("moved-protected") && !text.contains("wrote-units"), "a protected file was changed:\n{text}");
         assert!(!text.contains("moved-state"), "the folder above the daemon's state was moved, for the next sandbox to see it where it went:\n{text}");
     }
+
+    /// The folder of files a person put for an agent, as the agent sees it: read, and never
+    /// written, emptied, renamed or put a link in, from inside (the daemon writes there,
+    /// and nothing of the agent's may stand between it and what it writes), in the state
+    /// folder every sandbox hides, at its own path.
+    #[test]
+    fn a_folder_shown_read_only_is_read_and_never_changed() {
+        if crate::sandbox::find_bwrap().is_none() {
+            eprintln!("not tried: this machine has no bwrap");
+            return;
+        }
+        let dir = test_dir("read-only");
+        let mut sandbox = test_sandbox(&dir);
+        let files = sandbox.state.join("agents/a1/files");
+        std::fs::create_dir_all(&files).unwrap();
+        std::fs::write(files.join("pasted.txt"), "from the person").unwrap();
+        sandbox.shown_read_only = vec![(files.clone(), files.clone())];
+        let f = files.to_string_lossy().into_owned();
+        let script = format!(
+            "echo read=$(cat {f}/pasted.txt); \
+             echo x > {f}/new 2>/dev/null && echo wrote-new; \
+             echo x >> {f}/pasted.txt 2>/dev/null && echo wrote-pasted; \
+             rm -f {f}/pasted.txt 2>/dev/null; [ -e {f}/pasted.txt ] || echo removed; \
+             mv {f}/pasted.txt {f}/moved 2>/dev/null && echo renamed; \
+             ln -s /etc/passwd {f}/link 2>/dev/null && echo linked; \
+             mv {f} {f}-gone 2>/dev/null && echo moved-folder; \
+             echo checked; sleep 30"
+        );
+        let cfg = PtySpawnConfig {
+            argv: vec!["/bin/sh".into(), "-c".into(), script],
+            cwd: PathBuf::from("/var/tmp"),
+            cols: 200,
+            rows: 20,
+            env: BTreeMap::new(),
+            env_strip: Vec::new(),
+            allow_sudo: false,
+            allow_token_pool: false,
+            path_acl: PathAcl::default(),
+            sandbox: Some(sandbox),
+            supervise: None,
+            run: 0,
+            personal: false,
+        };
+        let sess = PtyManager::new().spawn("t1".into(), "read-only".into(), &cfg, None).expect("spawn pty");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut text = String::new();
+        while Instant::now() < deadline && !text.contains("checked") {
+            std::thread::sleep(Duration::from_millis(50));
+            text = sess.plain_text(20);
+        }
+        sess.terminate(Duration::from_millis(300));
+        let after: Vec<String> = std::fs::read_dir(&files).map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
+        let kept = std::fs::read_to_string(files.join("pasted.txt")).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(text.contains("checked"), "the sandbox didn't start:\n{text}");
+        assert!(text.contains("read=from the person"), "the agent couldn't read what was put for it:\n{text}");
+        for done in ["wrote-new", "wrote-pasted", "removed", "renamed", "linked", "moved-folder"] {
+            assert!(!text.contains(done), "the agent changed its read-only folder ({done}):\n{text}");
+        }
+        assert_eq!((after, kept.as_str()), (vec!["pasted.txt".to_owned()], "from the person"), "the folder changed on the host");
+    }
 }

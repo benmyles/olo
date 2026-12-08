@@ -252,6 +252,10 @@ pub struct Sandbox {
     /// Folders the daemon chose to show again writable after hiding what holds them (an
     /// agent's screens' data, a sign-in's staging folder): (the folder, where it is shown).
     pub shown: Vec<(PathBuf, PathBuf)>,
+    /// Folders the daemon shows again to be read and not changed (the files a person put
+    /// in an agent's own folder: the daemon's to write, and nothing of the agent's can be
+    /// put between the daemon and what it writes there): (the folder, where it is shown).
+    pub shown_read_only: Vec<(PathBuf, PathBuf)>,
     /// What the sandbox's `~/.ssh` is: the agent's own folder (its configuration and the
     /// hosts it knows), never the account's keys.
     pub ssh: Option<PathBuf>,
@@ -588,6 +592,9 @@ pub fn sandboxed(sb: &Sandbox, acl: &PathAcl, argv: &[String], env: &BTreeMap<St
     }
     for (from, to) in &sb.shown {
         push(&["--bind", &s(from), &s(&mount_point(to).unwrap_or_else(|| to.clone()))]);
+    }
+    for (from, to) in &sb.shown_read_only {
+        push(&["--ro-bind", &s(from), &s(&mount_point(to).unwrap_or_else(|| to.clone()))]);
     }
     // (In the sandbox's own `/tmp`, made for it above: beneath the account's screens'
     // runtime folder, a file put where that folder was to be kept every agent from starting.)

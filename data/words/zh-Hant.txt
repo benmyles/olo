@@ -3184,6 +3184,9 @@ Couldn’t reach {}
 Couldn’t read 1Password’s copy to compare, so yours wasn’t sent. {}
 無法讀取 1Password 中的副本進行比較，因此沒有傳送您的版本。{}
 
+Couldn’t read the files pasted into {}: {}.
+無法讀取貼上到 {} 的檔案：{}。
+
 Couldn’t read the key: {}
 無法讀取金鑰：{}
 
@@ -3192,6 +3195,9 @@ Couldn’t remove
 
 Couldn’t remove the account: {}
 無法移除帳號：{}
+
+Couldn’t remove the files pasted into {}: {}.
+無法移除貼上到 {} 的檔案：{}。
 
 Couldn’t remove the worktree in {}: {}
 無法移除 {} 中的工作樹：{}
@@ -3240,6 +3246,9 @@ Couldn’t turn on Tailscale: {}.
 
 Couldn’t update
 無法更新
+
+Couldn’t upload “{}”: {}.
+無法上傳「{}」：{}。
 
 Couldn’t use sudo as {}
 無法以 {} 身分使用 sudo
@@ -4614,6 +4623,9 @@ File watchers, linkers and large programs run into the kernel’s own ceilings.
 
 Files
 檔案
+
+Files are being uploaded: wait for them, or stop them, before pasting more.
+正在上傳檔案：請等待完成或停止上傳後再貼上更多。
 
 Files with these extensions are this kind wherever Olo looks at them, and open in its app. An extension another kind had is this one's now.
 Olo 會根據這些副檔名辨識檔案類型，並用相應應用程式開啟。如果某個副檔名已分配給其他類型，現在將改為此類型。
@@ -8116,6 +8128,9 @@ Not cloned
 Not connected
 未連線
 
+Not connected to olo-armadad.
+未連線到 olo-armadad。
+
 Not connected: only public repositories’ pull requests show.
 未連線：僅顯示公開版本庫的合併請求。
 
@@ -8284,6 +8299,9 @@ Nothing is backed up or sent until you resume. {}. {}.
 Nothing is changed until you choose something to do.
 在您選擇執行操作前，不會進行任何變更。
 
+Nothing is pasted into {}.
+{} 中沒有貼上任何內容。
+
 Nothing more today
 今天沒有其他行程
 
@@ -8343,6 +8361,9 @@ Nothing was changed on {}.
 
 Nothing was cleared
 未清除任何內容
+
+Nothing was removed from {}’s folder: another host is connected now.
+沒有從 {} 的資料夾中移除任何檔案：現在連線的是另一台主機。
 
 Nothing was synced to {}.
 沒有任何內容同步到 {}。
@@ -8793,6 +8814,9 @@ One an hour for:
 
 One differs from the next by
 相鄰兩項之差
+
+One file may still be in {}’s folder: Agent ▸ Remove Pasted Files… removes it.
+{} 的資料夾中可能還留有一個檔案：用 Agent ▸ 移除貼上的檔案… 移除它。
 
 One like it again from the same app (its title and text) takes the earlier one's place while that's still showing or unread.
 同一應用程式發來標題和正文均相同的通知時，會替換仍在顯示或尚未讀過的舊通知。
@@ -10204,6 +10228,9 @@ Remove Graph
 Remove Host
 移除主機
 
+Remove Pasted Files…
+移除貼上的檔案…
+
 Remove Place
 移除地點
 
@@ -10251,6 +10278,9 @@ Remove the VPN “{}”? Its settings and keys go with it.
 
 Remove the bridge, skill and typing helper?
 要移除橋接工具、代理程式技能與輸入輔助程式嗎？
+
+Remove the files pasted into {}?
+移除貼上到 {} 的檔案？
 
 Remove the {}? It will no longer unlock anything.
 移除{}嗎？此後將無法再用它解鎖。
@@ -11899,6 +11929,9 @@ Stop Screen…
 Stop Sharing
 停止共享
 
+Stop Upload
+停止上傳
+
 Stop charging at {}% (and start again below {}%)
 充到 {}% 時停止，低於 {}% 時恢復充電
 
@@ -11907,6 +11940,9 @@ Stop syncing with {}? Its items are removed from this computer, along with chang
 
 Stop syncing with {}? Their items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 停止與 {} 同步嗎？這些帳號的項目以及本機尚未傳送的更改都將從本機移除。1Password 中的內容不受影響。
+
+Stop the upload: what came of it is taken away on the host.
+停止上傳：已到達的部分會從主機上移除。
 
 Stopped
 已停止
@@ -11934,6 +11970,9 @@ Stopping after this step…
 
 Stopping the backup
 正在停止備份
+
+Stopping…
+正在停止…
 
 Store
 儲存區
@@ -13135,6 +13174,9 @@ This host isn’t reached over SSH.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 此主機並非透過 SSH 連線，因此無法從這裡查詢或變更其帳號狀態。
 
+This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
+此主機的 olo-armadad 版本較舊，不接收檔案：請更新它（Hosts…，Update…）以貼上檔案。
+
 This is the recommended profile for this touchpad.
 這是此觸控板的建議設定。
 
@@ -13966,8 +14008,20 @@ Upload
 Upload at most:
 最高上傳速度：
 
+Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
+上傳已停止，但 {} 已在 {} 的資料夾中，無法移除：用 Agent ▸ 移除貼上的檔案… 移除它們。
+
+Upload stopped: nothing of it is left on the host.
+上傳已停止：主機上沒有留下任何內容。
+
+Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
+已上傳到 {} 的資料夾（現在顯示的是另一個智慧代理，因此沒有輸入任何內容）：{}
+
 Uploading is backing up; downloading is restoring, and tidying. A limit holds at once, for a backup under way too.
 備份時上傳，還原和清理時下載。限速立即生效，正在進行的備份也會受到限制。
+
+Uploading {} of {}: {}…
+正在上傳第 {0} 個，共 {1} 個：{2}…
 
 Uploading {}…
 正在上傳 {}…
@@ -15304,6 +15358,9 @@ other: 安裝 {n} 個套件
 installing
 正在安裝
 
+it changed as it was read ({} of {})
+讀取時已變更（{0} / {1}）
+
 it couldn't be ended: {}
 無法結束：{}
 
@@ -15751,6 +15808,12 @@ Google Drive 的備份資料夾已在其他位置重新建立，現已切換到�
 the built-in display
 內建顯示器
 
+the connection ended
+連線已結束
+
+the connection ended ({})
+連線已結束（{}）
+
 the connection failed
 連線失敗
 
@@ -15759,6 +15822,21 @@ the desktop stays with its display
 
 the fans {}{}
 風扇{}{}
+
+the host couldn’t be reached
+無法連線到主機
+
+the host ended the upload
+主機結束了上傳
+
+the host said nothing for {} seconds
+主機 {} 秒內沒有任何回應
+
+the host took nothing for {} seconds
+主機 {} 秒內未接收任何內容
+
+the host’s answer wasn’t understood ({})
+無法理解主機的回覆（{}）
 
 the key in the keyring is damaged
 鑰匙圈中的金鑰已損壞
@@ -16044,6 +16122,9 @@ other: {n} 個檔案
 
 {n} files couldn’t be read.
 other: 有 {n} 個檔案無法讀取。
+
+{n} files removed from {}’s folder.
+other: 已從 {} 的資料夾中移除 {n} 個檔案。
 
 {n} files to copy
 other: 有 {n} 個檔案待複製
@@ -16423,6 +16504,9 @@ other: {n} 個已在那裡。
 {} extents
 {} 個分段
 
+{} files at once is more than Olo Agent Armada pastes ({} at most).
+一次 {} 個檔案超過了 Olo Agent Armada 可貼上的數量（最多 {} 個）。
+
 {} for each
 每個 {}
 
@@ -16516,6 +16600,9 @@ other: {n} 個已在那裡。
 {} is Fedora’s own: it can be turned off, not removed.
 {} 是 Fedora 內建的套件來源，可以停用，但不能移除。
 
+{} is a read-only fork: nothing is pasted into it.
+{} 是唯讀分支：不會向其中貼上任何內容。
+
 {} is available.
 {} 已推出。
 
@@ -16587,6 +16674,9 @@ other: {n} 個已在那裡。
 
 {} isn't there (a disk not plugged in?)
 找不到 {}（磁碟是否未連線？）
+
+{} isn’t running: start it to paste files into it.
+{} 未在執行：啟動它後才能貼上檔案。
 
 {} items in it, {} unpacked
 包含 {} 項，解壓後為 {}
@@ -17023,6 +17113,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {}, {}
 {} {}
 
+{}, {} in all, in {}’s folder on the host. Once they’re gone, {} can’t read them; nothing else of the agent’s is touched.
+{}，共 {}，在主機上 {} 的資料夾中。移除後 {} 將無法讀取它們；不會動該代理程式的其他任何內容。
+
 {}, {} new to the backup, {} sent so far.
 {}，本次備份新增 {}，目前已傳送 {}。
 
@@ -17287,6 +17380,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 “{}” hasn’t allowed this computer its messages yet.
 「{}」尚未允許此電腦存取其資訊。
 
+“{}” is a folder: Olo Agent Armada pastes files. Paste the files in it, or an archive of it.
+「{}」是資料夾：Olo Agent Armada 只貼上檔案。請貼上其中的檔案，或它的壓縮檔。
+
 “{}” is a folder: StyledEdit opens files.
 「{}」是資料夾。StyledEdit 只能開啟檔案。
 
@@ -17370,6 +17466,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 
 “{}” isn’t a day I can read: try tomorrow, Friday, Nov 21 or 2026-11-21.
 無法辨識日期「{}」。請試試 2026-11-21、tomorrow、Friday 或 Nov 21。
+
+“{}” isn’t a file: nothing was uploaded.
+「{}」不是檔案：未上傳任何內容。
 
 “{}” isn’t a setting.
 「{}」不是有效的設定。

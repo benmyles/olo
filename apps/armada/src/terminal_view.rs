@@ -46,6 +46,9 @@ pub type OnInput = Rc<dyn Fn(Vec<u8>, u64, &mut WindowCx)>;
 pub type OnResize = Rc<dyn Fn(u16, u16, &mut WindowCx)>;
 /// The colours the terminal is drawn in, for the host's terminal to answer with.
 pub type OnColors = Rc<dyn Fn(&TerminalTheme, &mut WindowCx)>;
+/// Files for the terminal's program: dropped on it (their paths), or offered by the
+/// clipboard to a paste (none: the window reads it), which the window puts on the host.
+pub type OnFiles = Rc<dyn Fn(Option<Vec<std::path::PathBuf>>, &mut WindowCx)>;
 
 /// The terminal and what is drawn of it: borrowed by a paint, which the renderer needs
 /// the terminal for (its history's place, as it scrolls).
@@ -98,6 +101,7 @@ pub struct TerminalView {
     on_input: Option<OnInput>,
     on_resize: Option<OnResize>,
     on_colors: Option<OnColors>,
+    on_files: Option<OnFiles>,
     /// Whether something is selected, said as it changes, for the window's Edit menu
     /// ([`TerminalView::selection_flag`]): its Copy is on by it, read while this view is
     /// in use (a key's shortcut looked up from here).
@@ -131,6 +135,7 @@ impl TerminalView {
             on_input,
             on_resize,
             on_colors: None,
+            on_files: None,
             selected: Rc::new(Cell::new(false)),
             command_chord: None,
         }
@@ -140,6 +145,17 @@ impl TerminalView {
     /// shown, and when they change.
     pub fn on_colors(&mut self, told: OnColors) {
         self.on_colors = Some(told);
+    }
+
+    /// What files pasted or dropped here are handed to (without it, only text pastes).
+    pub fn on_files(&mut self, told: OnFiles) {
+        self.on_files = Some(told);
+    }
+
+    /// Whether a paste here takes what the clipboard holds now: its text, or files or a
+    /// picture where they are taken.
+    fn can_paste(&self) -> bool {
+        !self.read_only_fork && (olo_kit::clipboard::has_text() || (self.on_files.is_some() && crate::transfers::offers_files()))
     }
 
     /// The person's choices for their terminals (the text's size, which of Olo's themes).
@@ -400,12 +416,22 @@ impl TerminalView {
     /// The clipboard's text, typed in (as the program asked a paste to be told: between
     /// its marks, mode 2004, so that a shell doesn't run what was pasted line by line).
     pub fn paste(&mut self, cx: &mut Cx<Self>) {
+        // (Files copied, or a picture: the window's, put on the host and their paths typed.)
+        if let Some(files) = self.on_files.clone().filter(|_| crate::transfers::offers_files()) {
+            files(None, cx);
+            return;
+        }
         let to = cx.messenger();
         olo_kit::clipboard::paste_item(move |item| {
             if let Some(text) = item.and_then(|i| i.text()).filter(|t| !t.is_empty()) {
                 to.send(TermMsg::Paste(text));
             }
         });
+    }
+
+    /// `text` typed in as a paste is (the paths of files put on the host).
+    pub fn paste_text(&mut self, text: String, cx: &mut Cx<Self>) {
+        self.message(TermMsg::Paste(text), cx);
     }
 
     pub fn has_selection(&self) -> bool {
@@ -495,7 +521,7 @@ impl TerminalView {
             .item("Copy", "copy")
             .enabled(self.has_selection())
             .item("Paste", "paste")
-            .enabled(!self.read_only_fork && olo_kit::clipboard::has_text())
+            .enabled(self.can_paste())
             .separator()
             .item("Select All", "select-all");
         let view = cx.view_ref();
@@ -726,6 +752,11 @@ impl View for TerminalView {
             .on_scroll_wheel(cx.listener(Self::wheel))
             .on_key_down(cx.listener(Self::key_down))
             .on_text_input(cx.text_input())
+            .on_drop(cx.listener(|this: &mut Self, paths: &olo_kit::ExternalPaths, cx| {
+                if let Some(files) = this.on_files.clone() {
+                    files(Some(paths.paths().to_vec()), cx);
+                }
+            }))
             .child(
                 cx.canvas(move |this, g, b| {
                     let (Some(theme), Some(metrics)) = (&this.theme, &this.metrics) else { return };

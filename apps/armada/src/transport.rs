@@ -263,7 +263,7 @@ impl ArmadaConn {
                 let env = RpcEnvelope { id, caller: CallerContext { user: Some(user.clone()), ..Default::default() }, request };
                 let mut stream = UnixStream::connect(sock_path).map_err(|e| format!("cannot connect to {}: {e}", sock_path.display()))?;
                 let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
-                let line = serde_json::to_string(&env).map_err(|e| e.to_string())?;
+                let line = env.line().map_err(|e| e.to_string())?;
                 stream.write_all(format!("{line}\n").as_bytes()).map_err(|e| e.to_string())?;
                 stream.flush().map_err(|e| e.to_string())?;
                 let mut reader = BufReader::new(stream);
@@ -278,7 +278,7 @@ impl ArmadaConn {
                 rt.block_on(async {
                     use tokio::io::{AsyncBufReadExt as _, BufReader as TokioBufReader};
                     let (mut send, recv) = conn.open_bi().await.map_err(|e| format!("QUIC open_bi: {e}"))?;
-                    let body = serde_json::to_string(&env).map_err(|e| e.to_string())?;
+                    let body = env.line().map_err(|e| e.to_string())?;
                     send.write_all(format!("AUTH {token} RPC\n{body}\n").as_bytes()).await.map_err(|e| format!("QUIC write: {e}"))?;
                     let _ = send.finish();
                     let mut reader = TokioBufReader::new(recv);
@@ -291,7 +291,7 @@ impl ArmadaConn {
             Self::RemoteSshStdio { rt, ssh, user, key_fp, next_id } => {
                 let id = next_id.fetch_add(1, Ordering::Relaxed);
                 let env = RpcEnvelope { id, caller: CallerContext { user: Some(user.clone()), ..Default::default() }, request };
-                let body = serde_json::to_string(&env).map_err(|e| e.to_string())?;
+                let body = env.line().map_err(|e| e.to_string())?;
                 let cmd = stdio_bridge_cmd("rpc", user, key_fp.as_deref());
                 let out = rt.block_on(ssh_exec(ssh, &cmd, Some(format!("{body}\n").as_bytes()), Duration::from_secs(35), |_| {}))?;
                 let line = out.stdout.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
@@ -322,76 +322,31 @@ impl ArmadaConn {
     /// it, a socket that reads the daemon's lines and takes the answers. Shut down, the
     /// channel closes on the host too.
     pub fn open_keys(&self, writer: &str) -> Result<std::os::unix::net::UnixStream, String> {
-        use std::os::unix::net::UnixStream;
+        let keys = olo_armada_proto::keys::KEYS_HEADER;
         match self {
             #[cfg(unix)]
-            Self::LocalUnix { sock_path, .. } => {
-                let mut stream = UnixStream::connect(sock_path).map_err(|e| format!("{}: {e}", sock_path.display()))?;
-                stream.write_all(format!("{} {writer}\n", olo_armada_proto::keys::KEYS_HEADER).as_bytes()).map_err(|e| e.to_string())?;
-                Ok(stream)
-            }
-            Self::RemoteQuic { rt, conn, token, .. } => {
-                let (ours, theirs) = UnixStream::pair().map_err(|e| e.to_string())?;
-                theirs.set_nonblocking(true).map_err(|e| e.to_string())?;
-                let (conn, header) = (conn.clone(), format!("AUTH {token} {} {writer}\n", olo_armada_proto::keys::KEYS_HEADER));
-                rt.spawn(async move {
-                    use tokio::io::AsyncWriteExt as _;
-                    let Ok(theirs) = tokio::net::UnixStream::from_std(theirs) else { return };
-                    let Ok((mut send, mut recv)) = conn.open_bi().await else { return };
-                    if send.write_all(header.as_bytes()).await.is_err() {
-                        return;
-                    }
-                    let (mut from_app, mut to_app) = theirs.into_split();
-                    // (Either way ending ends both: the app let go, or the host closed it.)
-                    tokio::select! {
-                        _ = tokio::io::copy(&mut recv, &mut to_app) => {}
-                        _ = tokio::io::copy(&mut from_app, &mut send) => {}
-                    }
-                    let _ = send.finish();
-                    let _ = to_app.shutdown().await;
-                });
-                Ok(ours)
-            }
-            Self::RemoteSshStdio { rt, ssh, .. } => {
-                let (ours, theirs) = UnixStream::pair().map_err(|e| e.to_string())?;
-                theirs.set_nonblocking(true).map_err(|e| e.to_string())?;
-                let (ssh, cmd) = (ssh.clone(), armadad_cmd(&format!("stdio-bridge --mode keys --writer '{}'", sh_escape(writer))));
-                rt.spawn(async move {
-                    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-                    let Ok(theirs) = tokio::net::UnixStream::from_std(theirs) else { return };
-                    let Ok(mut channel) = ssh.channel_open_session().await else { return };
-                    if channel.exec(true, cmd).await.is_err() {
-                        return;
-                    }
-                    let (mut from_app, mut to_app) = theirs.into_split();
-                    let mut buf = vec![0u8; 16 << 10];
-                    loop {
-                        tokio::select! {
-                            said = channel.wait() => match said {
-                                Some(russh::ChannelMsg::Data { data }) => {
-                                    if to_app.write_all(&data).await.is_err() {
-                                        break;
-                                    }
-                                }
-                                Some(russh::ChannelMsg::Eof | russh::ChannelMsg::Close) | None => break,
-                                Some(_) => {}
-                            },
-                            read = from_app.read(&mut buf) => match read {
-                                Ok(0) | Err(_) => break,
-                                Ok(n) => {
-                                    if channel.data(&buf[..n]).await.is_err() {
-                                        break;
-                                    }
-                                }
-                            },
-                        }
-                    }
-                    let _ = channel.eof().await;
-                    let _ = channel.close().await;
-                    let _ = to_app.shutdown().await;
-                });
-                Ok(ours)
-            }
+            Self::LocalUnix { sock_path, .. } => local_stream(sock_path, format!("{keys} {writer}\n")),
+            Self::RemoteQuic { rt, conn, token, .. } => quic_stream(rt, conn, format!("AUTH {token} {keys} {writer}\n")),
+            Self::RemoteSshStdio { rt, ssh, .. } => ssh_stream(rt, ssh, armadad_cmd(&format!("stdio-bridge --mode keys --writer '{}'", sh_escape(writer))), Vec::new()),
+        }
+    }
+
+    /// A file's stream (`olo_armada_proto::files`), asking `ask`: this app's end of it,
+    /// where the daemon's answers are read and the bytes go. Let go, it ends on the host
+    /// too (a file being put is taken away there).
+    pub fn open_files(&self, ask: olo_armada_proto::files::FileAsk) -> Result<std::os::unix::net::UnixStream, String> {
+        use olo_armada_proto::files::{FILES_HEADER, FileHeader};
+        let user = match self {
+            #[cfg(unix)]
+            Self::LocalUnix { user, .. } => user,
+            Self::RemoteQuic { user, .. } | Self::RemoteSshStdio { user, .. } => user,
+        };
+        let header = serde_json::to_string(&FileHeader { ask, user: Some(user.clone()) }).map_err(|e| e.to_string())?;
+        match self {
+            #[cfg(unix)]
+            Self::LocalUnix { sock_path, .. } => local_stream(sock_path, format!("{FILES_HEADER} {header}\n")),
+            Self::RemoteQuic { rt, conn, token, .. } => quic_stream(rt, conn, format!("AUTH {token} {FILES_HEADER}\n{header}\n")),
+            Self::RemoteSshStdio { rt, ssh, user, key_fp, .. } => ssh_stream(rt, ssh, stdio_bridge_cmd("files", user, key_fp.as_deref()), format!("{header}\n").into_bytes()),
         }
     }
 
@@ -514,6 +469,83 @@ pub(crate) fn why_quic_failed(place: &str) -> Option<String> {
     quic_failures().lock().unwrap_or_else(|e| e.into_inner()).get(place).map(|(_, why)| why.clone())
 }
 
+/// A stream to the daemon's socket that says `first` before anything else.
+#[cfg(unix)]
+fn local_stream(sock_path: &std::path::Path, first: String) -> Result<std::os::unix::net::UnixStream, String> {
+    let mut stream = std::os::unix::net::UnixStream::connect(sock_path).map_err(|e| format!("{}: {e}", sock_path.display()))?;
+    stream.write_all(first.as_bytes()).map_err(|e| e.to_string())?;
+    Ok(stream)
+}
+
+/// A stream of the QUIC connection that says `header` first, as this app's end of a
+/// socket: either way ending ends both (the app let go, or the host closed it).
+fn quic_stream(rt: &tokio::runtime::Runtime, conn: &quinn::Connection, header: String) -> Result<std::os::unix::net::UnixStream, String> {
+    let (ours, theirs) = std::os::unix::net::UnixStream::pair().map_err(|e| e.to_string())?;
+    theirs.set_nonblocking(true).map_err(|e| e.to_string())?;
+    let conn = conn.clone();
+    rt.spawn(async move {
+        use tokio::io::AsyncWriteExt as _;
+        let Ok(theirs) = tokio::net::UnixStream::from_std(theirs) else { return };
+        let Ok((mut send, mut recv)) = conn.open_bi().await else { return };
+        if send.write_all(header.as_bytes()).await.is_err() {
+            return;
+        }
+        let (mut from_app, mut to_app) = theirs.into_split();
+        tokio::select! {
+            _ = tokio::io::copy(&mut recv, &mut to_app) => {}
+            _ = tokio::io::copy(&mut from_app, &mut send) => {}
+        }
+        let _ = send.finish();
+        let _ = to_app.shutdown().await;
+    });
+    Ok(ours)
+}
+
+/// `cmd` run on the host over SSH, `first` its first input, as this app's end of a socket.
+fn ssh_stream(rt: &tokio::runtime::Runtime, ssh: &Arc<russh::client::Handle<SshClientHandler>>, cmd: String, first: Vec<u8>) -> Result<std::os::unix::net::UnixStream, String> {
+    let (ours, theirs) = std::os::unix::net::UnixStream::pair().map_err(|e| e.to_string())?;
+    theirs.set_nonblocking(true).map_err(|e| e.to_string())?;
+    let ssh = ssh.clone();
+    rt.spawn(async move {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let Ok(theirs) = tokio::net::UnixStream::from_std(theirs) else { return };
+        let Ok(mut channel) = ssh.channel_open_session().await else { return };
+        if channel.exec(true, cmd).await.is_err() {
+            return;
+        }
+        if !first.is_empty() && channel.data(&first[..]).await.is_err() {
+            return;
+        }
+        let (mut from_app, mut to_app) = theirs.into_split();
+        let mut buf = vec![0u8; 16 << 10];
+        loop {
+            tokio::select! {
+                said = channel.wait() => match said {
+                    Some(russh::ChannelMsg::Data { data }) => {
+                        if to_app.write_all(&data).await.is_err() {
+                            break;
+                        }
+                    }
+                    Some(russh::ChannelMsg::Eof | russh::ChannelMsg::Close) | None => break,
+                    Some(_) => {}
+                },
+                read = from_app.read(&mut buf) => match read {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        if channel.data(&buf[..n]).await.is_err() {
+                            break;
+                        }
+                    }
+                },
+            }
+        }
+        let _ = channel.eof().await;
+        let _ = channel.close().await;
+        let _ = to_app.shutdown().await;
+    });
+    Ok(ours)
+}
+
 /// [`ArmadaConn::ordered`].
 pub struct OrderedLink {
     conn: Arc<ArmadaConn>,
@@ -537,7 +569,7 @@ impl OrderedLink {
         };
         let id = next_id.fetch_add(1, Ordering::Relaxed);
         let env = RpcEnvelope { id, caller: CallerContext { user: Some(user.clone()), ..Default::default() }, request };
-        let body = serde_json::to_string(&env).map_err(|e| e.to_string())?;
+        let body = env.line().map_err(|e| e.to_string())?;
         let (channel, pending) = (&mut self.channel, &mut self.pending);
         let asked = rt.block_on(async {
             if channel.is_none() {

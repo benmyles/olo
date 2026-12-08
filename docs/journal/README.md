@@ -18,6 +18,24 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: a repository's trust stays the person's when the app opens](2026-12-08/031318-armada-a-repository-s-trust-stays-the-person-s-w.png)
 
+### Olo Agent Armada: Stopping…
+
+*02:44* — Stop Upload says so at once: the bar reads Stopping… and the button is off while what arrived is taken away, all of it within ten seconds; a host that stays quiet past them is named in the words after (here a made-up tree whose daemon was paused as the first file landed).
+
+![Olo Agent Armada: Stopping…](2026-12-08/024402-olo-agent-armada-stopping.png)
+
+### Olo Agent Armada: Remove Pasted Files…
+
+*01:56* — Agent ▸ Remove Pasted Files… (on for any agent that takes files: what is there is read as it is chosen, and only that is removed) asks first in a BeOS alert: how many, how much, that the agent can't read them after; Cancel the default and Escape's. A stopped paste now leaves nothing on the host, and the folder's 'full' refusal says where room is made.
+
+![Olo Agent Armada: Remove Pasted Files…](2026-12-08/015653-olo-agent-armada-remove-pasted-files.png)
+
+### Olo Agent Armada: files pasted into an agent's terminal
+
+*00:50* — Files copied on the desktop (or a picture) pasted or dropped on an agent's terminal are uploaded to the agent's own read-only folder on the host, with a neutral bar, how far it is and Stop Upload; their paths are typed at its prompt, quoted. Tested live: Claude Code, Codex and Antigravity each read a pasted file at the path typed.
+
+![Olo Agent Armada: files pasted into an agent's terminal](2026-12-08/005055-olo-agent-armada-files-pasted-into-an-agent-s-te.png)
+
 ### Olo Agent Armada: a folder to trust, raised to the person
 
 *00:44* — Claude Code 2.1.339's first start in a folder within the repository /var/tmp: not answered by the daemon (a repository others write in), raised as "Trust this folder?" with what saying yes trusts, the folder in the well, and the dialog's own two answers. The tree row says "Asks to trust its folder".

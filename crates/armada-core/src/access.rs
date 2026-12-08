@@ -355,6 +355,8 @@ impl ArmadaEngine {
             }
 
             Request::PinList { tree_id } | Request::PinSet { tree_id, .. } | Request::PinData { tree_id, .. } | Request::PinRemove { tree_id, .. } | Request::PinAction { tree_id, .. } => own(tree_id),
+            // (Its lead every item; another agent what it sent: `files::request`.)
+            Request::DeliveryList { tree_id } | Request::DeliveryRemove { tree_id, .. } => own(tree_id),
             Request::BoardGet { tree_id } | Request::BoardAdd { tree_id, .. } | Request::BoardRemove { tree_id, .. } | Request::BoardMove { tree_id, .. } => own(tree_id),
 
             Request::ScreenCreate { assign_agent, .. } => {
@@ -395,8 +397,10 @@ impl ArmadaEngine {
 
             // A person's alone: signing in, the pool, profiles and presence, the host's
             // folders, terminals' input and colours, making trees and handing them over,
-            // importing sessions from anywhere on the host.
+            // importing sessions from anywhere on the host, what people pasted into agents.
             Request::Hello { .. }
+            | Request::PastedList { .. }
+            | Request::PastedRemove { .. }
             | Request::FsList { .. }
             | Request::TreeCreate { .. }
             | Request::TreeAdopt { .. }

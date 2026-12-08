@@ -16,7 +16,7 @@ use std::path::PathBuf;
 
 use olo_armada_proto::{AuthLevel, RpcEnvelope, RpcReply, UserIdentity};
 
-use crate::server::{unix_rpc, unix_subscribe_push};
+use crate::server::{unix_rpc_at, unix_subscribe_push};
 
 /// The app run's keys channel (`--mode keys --writer ID`): the daemon's lines out, the
 /// app's answers in, till either ends.
@@ -119,6 +119,28 @@ fn relay(mut daemon: std::os::unix::net::UnixStream) -> Result<(), String> {
     Ok(())
 }
 
+/// A file's bytes (`--mode files`, [`olo_armada_proto::files`]): the header this program
+/// reads first, the person in it the one this bridge was started as, whatever the app
+/// said; then the bytes both ways.
+fn files_channel(sock_path: &std::path::Path, identity: UserIdentity) -> Result<(), String> {
+    use std::io::{BufRead as _, Read as _};
+    let said = {
+        let mut input = io::stdin().lock();
+        let mut line = Vec::new();
+        input.by_ref().take(olo_armada_proto::files::MAX_FILES_HEADER as u64 + 1).read_until(b'\n', &mut line).map_err(|e| e.to_string())?;
+        line
+    };
+    if said.len() > olo_armada_proto::files::MAX_FILES_HEADER || !said.ends_with(b"\n") {
+        return Err("no file's header".into());
+    }
+    let mut header: olo_armada_proto::files::FileHeader = serde_json::from_slice(&said).map_err(|e| format!("not a file's header: {e}"))?;
+    header.user = Some(identity);
+    let mut daemon = std::os::unix::net::UnixStream::connect(sock_path).map_err(|e| format!("{}: {e}", sock_path.display()))?;
+    let json = serde_json::to_string(&header).map_err(|e| e.to_string())?;
+    daemon.write_all(format!("{} {json}\n", olo_armada_proto::files::FILES_HEADER).as_bytes()).map_err(|e| e.to_string())?;
+    relay(daemon)
+}
+
 pub fn run_stdio_bridge(sock_path: PathBuf, mode: &str, user_handle: String, user_email: String, display_name: String, key_fingerprint: Option<String>, writer: Option<String>) -> Result<(), String> {
     let env_fp = std::env::var("OLO_ARMADA_KEY_FP").ok().filter(|s| !s.is_empty());
     let auth_level = match key_fingerprint.or(env_fp) {
@@ -157,7 +179,8 @@ pub fn run_stdio_bridge(sock_path: PathBuf, mode: &str, user_handle: String, use
                 let reply = match serde_json::from_str::<RpcEnvelope>(trimmed) {
                     Ok(mut env) => {
                         env.caller.user = Some(identity.clone());
-                        unix_rpc(&sock_path, &env).unwrap_or_else(|e| RpcReply::err(env.id, "daemon_unreachable", e))
+                        // (The level of the wire the app reads, passed on as it said it.)
+                        unix_rpc_at(&sock_path, &env, olo_armada_proto::wire_of(trimmed)).unwrap_or_else(|e| RpcReply::err(env.id, "daemon_unreachable", e))
                     }
                     Err(e) => RpcReply::err(0, "invalid_json", e.to_string()),
                 };
@@ -170,6 +193,7 @@ pub fn run_stdio_bridge(sock_path: PathBuf, mode: &str, user_handle: String, use
             Ok(())
         }
         "keys" => keys_channel(&sock_path, writer.as_deref().unwrap_or_default()),
-        other => Err(format!("unknown stdio-bridge mode `{other}` (expected `rpc`, `push` or `keys`)")),
+        "files" => files_channel(&sock_path, identity),
+        other => Err(format!("unknown stdio-bridge mode `{other}` (expected `rpc`, `push`, `keys` or `files`)")),
     }
 }

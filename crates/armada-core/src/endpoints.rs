@@ -742,6 +742,12 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
             }
             return;
         }
+        // (A file's bytes, one way or the other: `files`.)
+        if let Some(header) = trimmed.strip_prefix(olo_armada_proto::files::FILES_HEADER).and_then(|rest| rest.strip_prefix(' ')) {
+            hello.release();
+            crate::engine::files::serve(engine, header, reader, out, &principal, people);
+            return;
+        }
         if let Some(writer) = trimmed.strip_prefix(olo_armada_proto::keys::KEYS_HEADER).and_then(|rest| rest.strip_prefix(' ')) {
             hello.release();
             if people && olo_armada_proto::keys::writer_ok(writer) {
@@ -749,6 +755,8 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
             }
             return;
         }
+        // (What its sender reads: a build from before levels is sent nothing it would fail on.)
+        let wire = olo_armada_proto::wire_of(trimmed);
         let reply = match serde_json::from_str::<RpcEnvelope>(trimmed) {
             Ok(mut env) => {
                 env.caller = CallerContext { principal: principal.clone(), hello_before: hello.held.clone(), ..env.caller };
@@ -763,7 +771,7 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
                 {
                     hello.took(handle, at);
                 }
-                reply
+                reply.for_wire(wire)
             }
             Err(e) => RpcReply::err(0, "invalid_json", format!("malformed RPC envelope: {e}")),
         };

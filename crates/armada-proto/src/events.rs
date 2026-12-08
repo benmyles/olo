@@ -127,10 +127,49 @@ pub enum EventKind {
     Escalation,
     HeldMessageStale,
     DaemonNotice,
+    /// An agent sent the people of its tree a file (`oa file send`).
+    FileSent,
     /// A kind this build doesn't know, from a newer daemon: read as this, never raised
     /// (2026-12-07: without it, one new kind made an older app's whole watch fail).
     #[serde(other)]
     Unknown,
+}
+
+impl EventKind {
+    /// Whether every build reads this kind: those it had before readers said the level of
+    /// the wire they read ([`crate::WIRE_LEVEL`]), and none since (a reader that says no
+    /// level is sent no other: one it doesn't know fails its whole reply). Written once:
+    /// a reader that says a level reads every kind, an unknown one as [`EventKind::Unknown`].
+    pub fn read_by_every_build(self) -> bool {
+        matches!(
+            self,
+            Self::AgentStarted
+                | Self::StateChanged
+                | Self::ApprovalNeeded
+                | Self::ApprovalReraised
+                | Self::ApprovalResolved
+                | Self::QuestionNeeded
+                | Self::Compacted
+                | Self::AgentIdle
+                | Self::AgentDone
+                | Self::AgentExited
+                | Self::DrainRequested
+                | Self::DrainAcked
+                | Self::ForkDetected
+                | Self::PeerMessage
+                | Self::RelayedMessage
+                | Self::MessageConsumed
+                | Self::JobStarted
+                | Self::JobFinished
+                | Self::SlotAcquired
+                | Self::SlotReleased
+                | Self::BoardUpdated
+                | Self::ResumeMismatch
+                | Self::Escalation
+                | Self::HeldMessageStale
+                | Self::DaemonNotice
+        )
+    }
 }
 
 /// One immutable record in the SQLite monotonic event log.

@@ -6,6 +6,7 @@
 
 pub mod events;
 pub mod fds;
+pub mod files;
 pub mod keys;
 pub mod op_cli;
 pub mod state;

@@ -3199,6 +3199,9 @@ Couldn’t reach {}
 Couldn’t read 1Password’s copy to compare, so yours wasn’t sent. {}
 Die Kopie in 1Password konnte zum Vergleich nicht gelesen werden, daher wurde Ihre nicht gesendet. {}
 
+Couldn’t read the files pasted into {}: {}.
+Die in {} eingefügten Dateien konnten nicht gelesen werden: {}.
+
 Couldn’t read the key: {}
 Der Schlüssel konnte nicht gelesen werden: {}
 
@@ -3207,6 +3210,9 @@ Entfernen fehlgeschlagen
 
 Couldn’t remove the account: {}
 Das Konto konnte nicht entfernt werden: {}
+
+Couldn’t remove the files pasted into {}: {}.
+Die in {} eingefügten Dateien konnten nicht entfernt werden: {}.
 
 Couldn’t remove the worktree in {}: {}
 Der Worktree in {} konnte nicht entfernt werden: {}
@@ -3255,6 +3261,9 @@ Tailscale konnte nicht eingeschaltet werden: {}.
 
 Couldn’t update
 Aktualisierung fehlgeschlagen
+
+Couldn’t upload “{}”: {}.
+„{}“ konnte nicht hochgeladen werden: {}.
 
 Couldn’t use sudo as {}
 sudo als {} fehlgeschlagen
@@ -4637,6 +4646,9 @@ Dateiüberwachung, Linker und große Programme stoßen an die Grenzen des Kernel
 
 Files
 Dateien
+
+Files are being uploaded: wait for them, or stop them, before pasting more.
+Dateien werden hochgeladen: Warten Sie, bis sie fertig sind, oder halten Sie sie an, bevor Sie mehr einfügen.
 
 Files with these extensions are this kind wherever Olo looks at them, and open in its app. An extension another kind had is this one's now.
 Dateien mit diesen Endungen gehören überall in Olo zu dieser Art und öffnen sich in ihrer App. Eine Endung, die eine andere Art hatte, gehört jetzt zu dieser.
@@ -8144,6 +8156,9 @@ Nicht geklont
 Not connected
 Nicht verbunden
 
+Not connected to olo-armadad.
+Nicht mit olo-armadad verbunden.
+
 Not connected: only public repositories’ pull requests show.
 Nicht verbunden: Nur Pull Requests öffentlicher Repositorys werden gezeigt.
 
@@ -8312,6 +8327,9 @@ Nichts wird gesichert oder gesendet, bis Sie fortsetzen. {}. {}.
 Nothing is changed until you choose something to do.
 Es wird nichts geändert, bis Sie eine Aktion wählen.
 
+Nothing is pasted into {}.
+In {} ist nichts eingefügt.
+
 Nothing more today
 Heute nichts mehr
 
@@ -8371,6 +8389,9 @@ Auf {} wurde nichts geändert.
 
 Nothing was cleared
 Nichts wurde gelöscht
+
+Nothing was removed from {}’s folder: another host is connected now.
+Aus dem Ordner von {} wurde nichts entfernt: Jetzt ist ein anderer Host verbunden.
 
 Nothing was synced to {}.
 Nichts wurde mit {} synchronisiert.
@@ -8821,6 +8842,9 @@ Eines pro Stunde für:
 
 One differs from the next by
 Schwankt von einer zur nächsten um
+
+One file may still be in {}’s folder: Agent ▸ Remove Pasted Files… removes it.
+Eine Datei ist vielleicht noch im Ordner von {}: Agent ▸ Eingefügte Dateien entfernen… entfernt sie.
 
 One like it again from the same app (its title and text) takes the earlier one's place while that's still showing or unread.
 Eine gleiche derselben App (Titel und Text) ersetzt die frühere, solange diese noch zu sehen oder ungelesen ist.
@@ -10234,6 +10258,9 @@ Graph entfernen
 Remove Host
 Host entfernen
 
+Remove Pasted Files…
+Eingefügte Dateien entfernen…
+
 Remove Place
 Ort entfernen
 
@@ -10281,6 +10308,9 @@ Das VPN „{}“ entfernen? Seine Einstellungen und Schlüssel gehen mit.
 
 Remove the bridge, skill and typing helper?
 Brücke, Skill und Tipphilfe entfernen?
+
+Remove the files pasted into {}?
+Die in {} eingefügten Dateien entfernen?
 
 Remove the {}? It will no longer unlock anything.
 {} entfernen? Er entsperrt dann nichts mehr.
@@ -11933,6 +11963,9 @@ Bildschirm stoppen …
 Stop Sharing
 Teilen beenden
 
+Stop Upload
+Hochladen stoppen
+
 Stop charging at {}% (and start again below {}%)
 Laden bei {} % beenden (und unter {} % wieder beginnen)
 
@@ -11941,6 +11974,9 @@ Die Synchronisierung mit {} beenden? Seine Einträge werden von diesem Computer 
 
 Stop syncing with {}? Their items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 Die Synchronisierung mit {} beenden? Ihre Einträge werden von diesem Computer entfernt, zusammen mit hier gemachten und noch nicht gesendeten Änderungen. In 1Password ändert sich nichts.
+
+Stop the upload: what came of it is taken away on the host.
+Hochladen anhalten: Was davon schon angekommen ist, wird auf dem Host entfernt.
 
 Stopped
 Gestoppt
@@ -11968,6 +12004,9 @@ Stoppt nach diesem Schritt …
 
 Stopping the backup
 Sicherung wird angehalten
+
+Stopping…
+Wird angehalten…
 
 Store
 Speicher
@@ -13169,6 +13208,9 @@ Dieser Host ist nicht über SSH erreichbar.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 Dieser Host ist nicht über SSH erreichbar: Sein Konto kann von hier aus weder abgefragt noch geändert werden.
 
+This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
+Das olo-armadad dieses Hosts ist älter und nimmt keine Dateien an: Aktualisieren Sie es (Hosts…, Update…), um Dateien einzufügen.
+
 This is the recommended profile for this touchpad.
 Dies ist das empfohlene Profil für dieses Touchpad.
 
@@ -14000,8 +14042,20 @@ Upload
 Upload at most:
 Höchstens hochladen:
 
+Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
+Hochladen angehalten, aber {}, schon im Ordner von {}, konnten nicht entfernt werden: Agent ▸ Eingefügte Dateien entfernen… entfernt sie.
+
+Upload stopped: nothing of it is left on the host.
+Hochladen angehalten: Nichts davon bleibt auf dem Host.
+
+Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
+In den Ordner von {} hochgeladen (jetzt wird ein anderer Agent gezeigt, daher wurde nichts eingetippt): {}
+
 Uploading is backing up; downloading is restoring, and tidying. A limit holds at once, for a backup under way too.
 Hochladen ist Sichern; Herunterladen ist Wiederherstellen und Aufräumen. Ein Limit gilt sofort, auch für ein laufendes Backup.
+
+Uploading {} of {}: {}…
+{} von {} wird hochgeladen: {}…
 
 Uploading {}…
 {} wird hochgeladen…
@@ -15346,6 +15400,9 @@ other: {n} Pakete installieren
 installing
 wird installiert
 
+it changed as it was read ({} of {})
+sie hat sich beim Lesen geändert ({} von {})
+
 it couldn't be ended: {}
 er konnte nicht beendet werden: {}
 
@@ -15800,6 +15857,12 @@ der Sicherungsordner in Google Drive wurde anderswo neu angelegt: es folgt ihm d
 the built-in display
 den integrierten Bildschirm
 
+the connection ended
+die Verbindung wurde beendet
+
+the connection ended ({})
+die Verbindung wurde beendet ({})
+
 the connection failed
 die Verbindung ist fehlgeschlagen
 
@@ -15808,6 +15871,21 @@ der Schreibtisch bleibt bei seinem Bildschirm
 
 the fans {}{}
 die Lüfter {}{}
+
+the host couldn’t be reached
+der Host war nicht erreichbar
+
+the host ended the upload
+der Host hat das Hochladen beendet
+
+the host said nothing for {} seconds
+der Host hat {} Sekunden lang nichts gesagt
+
+the host took nothing for {} seconds
+der Host hat {} Sekunden lang nichts angenommen
+
+the host’s answer wasn’t understood ({})
+die Antwort des Hosts wurde nicht verstanden ({})
 
 the key in the keyring is damaged
 der Schlüssel im Schlüsselbund ist beschädigt
@@ -16119,6 +16197,10 @@ other: {n} Dateien
 {n} files couldn’t be read.
 one: {n} unlesbare Datei.
 other: {n} unlesbare Dateien.
+
+{n} files removed from {}’s folder.
+one: {n} Datei aus dem Ordner von {} entfernt.
+other: {n} Dateien aus dem Ordner von {} entfernt.
 
 {n} files to copy
 one: {n} Datei zu kopieren
@@ -16543,6 +16625,9 @@ vor {} Tagen
 {} extents
 {} Extents
 
+{} files at once is more than Olo Agent Armada pastes ({} at most).
+{} Dateien auf einmal sind mehr, als Olo Agent Armada einfügt (höchstens {}).
+
 {} for each
 {} für jedes
 
@@ -16636,6 +16721,9 @@ vor {} Stunden
 {} is Fedora’s own: it can be turned off, not removed.
 {} gehört zu Fedora selbst: Es kann ausgeschaltet, aber nicht entfernt werden.
 
+{} is a read-only fork: nothing is pasted into it.
+{} ist ein schreibgeschützter Fork: Es wird nichts darin eingefügt.
+
 {} is available.
 {} ist verfügbar.
 
@@ -16707,6 +16795,9 @@ vor {} Stunden
 
 {} isn't there (a disk not plugged in?)
 {} ist nicht da (ein nicht angeschlossener Datenträger?)
+
+{} isn’t running: start it to paste files into it.
+{} läuft nicht: Starten Sie es, um Dateien einzufügen.
 
 {} items in it, {} unpacked
 {} Objekte darin, {} entpackt
@@ -17143,6 +17234,9 @@ Kontingent von {}
 {}, {}
 {}, {}
 
+{}, {} in all, in {}’s folder on the host. Once they’re gone, {} can’t read them; nothing else of the agent’s is touched.
+{}, insgesamt {}, im Ordner von {} auf dem Host. Danach kann {} sie nicht mehr lesen; sonst wird nichts des Agenten angerührt.
+
 {}, {} new to the backup, {} sent so far.
 {}, {} neu für die Sicherung, bisher {} gesendet.
 
@@ -17409,6 +17503,9 @@ other: „{}“ und {n} weitere Programme laufen noch in diesem Fenster. Trotzde
 “{}” hasn’t allowed this computer its messages yet.
 „{}“ hat diesem Computer seine Nachrichten noch nicht erlaubt.
 
+“{}” is a folder: Olo Agent Armada pastes files. Paste the files in it, or an archive of it.
+„{}“ ist ein Ordner: Olo Agent Armada fügt Dateien ein. Fügen Sie die Dateien darin ein oder ein Archiv davon.
+
 “{}” is a folder: StyledEdit opens files.
 „{}“ ist ein Ordner: StyledEdit öffnet Dateien.
 
@@ -17492,6 +17589,9 @@ other: „{}“ und {n} weitere Programme laufen noch in diesem Fenster. Trotzde
 
 “{}” isn’t a day I can read: try tomorrow, Friday, Nov 21 or 2026-11-21.
 „{}“ ist kein gültiges Datum. Versuchen Sie 2026-11-21, tomorrow, Friday oder Nov 21.
+
+“{}” isn’t a file: nothing was uploaded.
+„{}“ ist keine Datei: Es wurde nichts hochgeladen.
 
 “{}” isn’t a setting.
 „{}“ ist keine Einstellung.

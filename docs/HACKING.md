@@ -38592,6 +38592,98 @@ in it is a fixture, a demo or a painted stand-in):
   block with the kit's controls and sends a press to the pin's owner as
   the person's message. The blocks are in the `olo-agent-armada` skill;
   one the app doesn't know is said where it would be.
+- **Files both ways** (`olo_armada_proto::files`; the daemon's
+  `files.rs`; the app's `transfers.rs`; `oa file`). The bytes go on a
+  stream of their own beside the RPC's: a connection to the daemon's
+  socket (or an agent's own) that says `FILES {header}` first, over QUIC
+  `AUTH TOKEN FILES` and the header, over SSH `stdio-bridge --mode
+  files`; the bridges put the person they know in the header. The
+  daemon answers a line, the bytes follow (exactly the size said, their
+  SHA-256 taken), and a last line says where they went.
+  - *Put* (a person's paste or drop on an agent's terminal): the file
+    goes to `agents/ID/files/` under the state
+    folder, which the agent's sandbox shows read-only at the same path
+    (`Sandbox::shown_read_only`); its name is made safe (its last part,
+    no hidden marks, 255 bytes) and numbered " 2" where taken
+    (`renameat2` with `RENAME_NOREPLACE`, through the folder's own fd:
+    never a path followed), mode 0600. A run started before the daemon
+    took files has no such folder shown, and a put to it says to
+    restart it; jobs show the folder where it is already there. Refused
+    for a read-only fork, past the folder's 4 GB, or below 2 GB free on
+    the disk, before a byte. The app reads the clipboard in Rex's
+    order (files copied that are files here, then text, then a picture
+    of its own kind, `pasted-STAMP.EXT`), uploads on a thread of its
+    own with a neutral bar and Stop Upload under the terminal (the
+    button centred on the bar, a window's inset from the bottom of a
+    short window), and types the
+    paths through the terminal's own paste (between bracketed-paste
+    marks where the program asked) only if the same agent's same run
+    is still shown. Where files given to the terminal go is chosen in
+    one place, `ArmadaApp::terminal_files` (the terminal's lock turns
+    it: a locked agent's terminal gives them to the message bar). A
+    write or read that waits on the host does so a quarter second at a
+    time (an answer's line read on from where a timed-out read left it),
+    so Stop is heard while a host takes nothing or says nothing, and 90
+    seconds of nothing is a failure. Stop shows at once by the window's
+    own state ("Stopping…", the button off) till the worker ends. A
+    stopped paste leaves nothing: what of it had arrived is taken away
+    by name, the one under way by the daemon, and the words say so.
+    Names are taken away by one helper, `transfers::take_away`: those
+    of them still there (`PastedRemove` by names; where one already
+    went, `PastedList` and the rest), all of it within
+    `TAKE_AWAY_WITHIN` (ten seconds), after which what is left is named
+    (`Uploaded::left`) and said. Stop's clean-up uses it, Remove Pasted
+    Files… does, and so does a paste that failed after `taken` was said
+    and before the daemon said it kept the file. The daemon keeps a
+    put only once the app has its path: an app that says `confirms` in
+    the header is answered with the path and `confirm`, says `taken` on
+    a line, and is told it was kept; a stream that ends before `taken`
+    (Stop as the answer was on its way, over a network or from a host
+    that paused) has the file taken away (an older app, which doesn't
+    say `confirms`, is answered as before). A path pasted is
+    opened `O_NONBLOCK` and looked at first, as `oa file send` opens
+    one: a pipe's open waits for a writer.
+  - *What was pasted* is a person's to list and remove, never an
+    agent's: `PastedList` / `PastedRemove` (`oa file pasted TREE HANDLE
+    [--rm NAME… | --all]`; Agent ▸ Remove Pasted Files…, on for any
+    agent that takes files and not while a paste is under way: chosen,
+    it reads the list then, says so where there is nothing, and
+    otherwise asks in an alert saying how many and how much, Cancel the
+    default; Remove takes the names the alert counted, never what was
+    pasted since, through `take_away`, and on the host it was read on
+    alone: another connected meanwhile, nothing is asked of it. Nothing
+    is read as an agent is shown). Names are of the folder only,
+    each unlinked through its descriptor; a name not there refuses the
+    whole call. The folder's `full` refusal says both ways to make
+    room. Pasted files go once older than the tree's `retention_days`
+    (the skill tells the agent to copy what it needs longer).
+  - *Send* (`oa file send`): the agent's own `oa` opens and reads each
+    file in its sandbox; the daemon never opens a path an agent names.
+    It keeps the bytes in `deliveries/ID` and the item in the
+    `deliveries` table, tells a `file_sent` event and every app
+    (`DeliveriesUpdated`). Limits in `files.rs`'s constants; what the
+    limits hold is reserved in memory as a transfer starts, so two at
+    once count against each other; a store whose rows can't be read
+    refuses (`db_error`), never counted as empty. Its note and name are
+    kept as they can be shown (`shown_note`, `shown_name`: control
+    characters but a line's end, and the marks that turn or hide text,
+    zero-width ones and the byte-order mark among them, made `�`).
+  - *Older readers* (an `oa` a run started with, an app not updated)
+    fail on an event kind they don't know. Every envelope a build of
+    now writes says its level beside its fields (`"wire": 1`,
+    `RpcEnvelope::line`), and the bridges pass the level they were sent
+    on; to a reader that said none, the daemon's reply leaves out every
+    event whose kind isn't on the list every build reads
+    (`EventKind::read_by_every_build`, `RpcReply::for_wire`), the
+    cursor past them all the same. A kind added from now on is read as
+    `Unknown` by builds that don't know it.
+  - At start the daemon sweeps (a thread of its own): parts left by a
+    transfer cut off, files with no row and rows with no file, items
+    past the tree's `retention_days`, and the folders of agents no
+    longer kept. It runs as the daemon serves, so nothing written in
+    the last `PART_LEFT` (two minutes: a live transfer writes at least
+    once a `STALL`) is taken, each file is checked against its row by
+    id as it goes, and a database that can't be read sweeps nothing.
 - **Agent Screens** (`screens_tab.rs`, `screens_host.rs`; the daemon's
   `screens.rs`). A host's screens are Olo's real Agent Screens. The app
   puts Olo's helper for hosts under the account (`crates/rex-link-carried`

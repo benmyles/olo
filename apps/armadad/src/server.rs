@@ -74,9 +74,14 @@ pub fn default_socket_path() -> PathBuf {
 
 /// Send one RPC request over the local Unix socket and read its reply.
 pub fn unix_rpc(sock_path: &Path, env: &RpcEnvelope) -> Result<RpcReply, String> {
+    unix_rpc_at(sock_path, env, olo_armada_proto::WIRE_LEVEL)
+}
+
+/// [`unix_rpc`] for a reader of wire `level`: a bridge's for its client, as the client said it.
+pub fn unix_rpc_at(sock_path: &Path, env: &RpcEnvelope, level: u32) -> Result<RpcReply, String> {
     let mut stream = UnixStream::connect(sock_path).map_err(|e| format!("cannot connect to `olo-armadad` at {}: {e}", sock_path.display()))?;
     let _ = stream.set_read_timeout(Some(Duration::from_secs(130)));
-    let line = serde_json::to_string(env).map_err(|e| e.to_string())?;
+    let line = env.line_at(level).map_err(|e| e.to_string())?;
     stream.write_all(format!("{line}\n").as_bytes()).map_err(|e| e.to_string())?;
     stream.flush().map_err(|e| e.to_string())?;
     let mut reader = BufReader::new(stream);
@@ -178,6 +183,12 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     }
     // Reconcile any persisted agents whose terminal did not survive a crash/restart.
     engine.reconcile_after_adopt();
+    // (Files left half written as the daemon before ended, and what is older than its tree
+    // keeps: on a thread of its own, holding nothing up.)
+    {
+        let engine = engine.clone();
+        let _ = std::thread::Builder::new().name("files-sweep".into()).spawn(move || olo_armada_core::engine::files::sweep_at_start(&engine));
+    }
 
     if let Some(parent) = sock_path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;

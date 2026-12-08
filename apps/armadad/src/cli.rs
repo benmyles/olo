@@ -96,6 +96,18 @@ AGENT PINS (small windows of an agent's own making, pinned in the app; the skill
   oa pin data TREE NAME JSON|FILE|- [--merge]    Set what a pin shows (--merge: only the keys given)
   oa pin list TREE | oa pin rm TREE NAME
 
+FILES BOTH WAYS (send a file to the person; a file the person pasted):
+  oa file send PATH… [--note TEXT]               Send files to the people of your tree: kept on the
+        host for them, shown in Olo Agent Armada, till removed (1 GB a file, 4 GB a tree); each
+        says its item's id
+  oa file list TREE | oa file rm TREE ITEM…      What was sent (the lead: all; an agent: its own)
+        A file the person pasted or dropped into your terminal is in your own folder, read-only,
+        its path typed at your prompt (…/agents/ID/files/NAME): read it there, copy it to change it;
+        it goes once older than the tree's retention_days, so copy what you need longer than that
+  oa file pasted TREE HANDLE [--rm NAME… | --all]
+                                                 A person's: what was pasted into an agent (name,
+        size, when), and removing it (the folder holds 4 GB)
+
 REMOTE TOKEN POOL & AGENT SCREENS:
   oa pool status                                 The host's Token Pool: accounts, quota left, use
   oa pool enable ID | oa pool disable ID | oa pool rm ID
@@ -191,6 +203,9 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
             return 2;
         };
         return run_interactive_provider_login(cli);
+    }
+    if clean[0] == "file" && clean.get(1).map(String::as_str) == Some("send") {
+        return crate::file_cmd::send(&clean[2..], json_out);
     }
     if clean[0] == "slot" && clean.get(1).map(String::as_str) == Some("exec") {
         return run_slot_exec(&clean[2..]);
@@ -652,6 +667,26 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
             Some("set") => Ok(Request::SlotConfigure { name: a(2).ok_or("missing NAME")?.into(), capacity: a(3).and_then(|s| s.parse().ok()).ok_or("missing CAPACITY")? }),
             _ => Err("usage: oa slot list|set NAME CAPACITY".into()),
         },
+        Some("file") => {
+            let tree_id = a(2).map(str::to_owned).ok_or("missing TREE")?;
+            match a(1) {
+                Some("list" | "ls") => Ok(Request::DeliveryList { tree_id }),
+                Some("rm") if args.len() > 3 => Ok(Request::DeliveryRemove { tree_id, item_ids: args[3..].to_vec() }),
+                Some("pasted") => {
+                    let handle = a(3).filter(|h| !h.starts_with("--")).map(str::to_owned).ok_or("missing HANDLE")?;
+                    let all = args.iter().any(|x| x == "--all");
+                    let names: Vec<String> = args.iter().skip_while(|x| *x != "--rm").skip(1).take_while(|x| !x.starts_with("--")).cloned().collect();
+                    let rm = args.iter().any(|x| x == "--rm");
+                    match (rm, all) {
+                        (false, false) => Ok(Request::PastedList { tree_id, handle }),
+                        (true, false) if !names.is_empty() => Ok(Request::PastedRemove { tree_id, handle, names, all: false }),
+                        (false, true) => Ok(Request::PastedRemove { tree_id, handle, names: Vec::new(), all: true }),
+                        _ => Err("usage: oa file pasted TREE HANDLE [--rm NAME… | --all]".into()),
+                    }
+                }
+                _ => Err("usage: oa file send PATH… [--note TEXT] | oa file list TREE | oa file rm TREE ITEM… | oa file pasted TREE HANDLE [--rm NAME… | --all]".into()),
+            }
+        }
         Some("pin") => {
             // (A file's JSON, `-` for what is piped in, or the JSON itself.)
             let json = |what: &str, said: Option<String>| -> Result<Option<serde_json::Value>, String> {
@@ -1009,6 +1044,37 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
         ResponseData::Slots(slots) => {
             for s in slots {
                 println!("{:<16} held={}/{} queued={}", s.name, s.held_by.len(), s.capacity, s.queued.len());
+            }
+        }
+        ResponseData::Deliveries(items) => {
+            if items.is_empty() {
+                println!("nothing sent (an agent sends a file to the person with: oa file send PATH --note TEXT)");
+            }
+            for d in items {
+                let note = if d.note.is_empty() { String::new() } else { format!(" — {}", d.note.lines().next().unwrap_or_default()) };
+                println!("{}  {:<28} {:>10}  from {}{note}", d.item_id, d.name, olo_armada_proto::files::size_said(d.size), d.from_handle);
+            }
+        }
+        ResponseData::Pasted { files, retention_days } => {
+            if files.is_empty() {
+                println!("nothing pasted (a person pastes or drops files on an agent's terminal in Olo Agent Armada)");
+            }
+            let now = olo_armada_proto::now_ms();
+            for p in files {
+                let mins = (now - p.at_ms).max(0) / 60_000;
+                let ago = match mins {
+                    0 => "just now".to_owned(),
+                    1..=59 => format!("{mins} min ago"),
+                    60..=2879 => format!("{} h ago", mins / 60),
+                    _ => format!("{} days ago", mins / 1440),
+                };
+                println!("{:<40} {:>10}  {ago}", p.name, olo_armada_proto::files::size_said(p.size));
+            }
+            if !files.is_empty() {
+                match *retention_days {
+                    0 => println!("Kept till a person removes them (the tree's retention_days is 0)."),
+                    days => println!("Each goes once it is {days} days old (the tree's retention_days): copy what is needed longer than that."),
+                }
             }
         }
         ResponseData::Pins(pins) => {

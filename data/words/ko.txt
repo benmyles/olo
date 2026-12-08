@@ -3184,6 +3184,9 @@ Couldn’t reach {}
 Couldn’t read 1Password’s copy to compare, so yours wasn’t sent. {}
 비교할 1Password 사본을 읽을 수 없어 이쪽 사본을 전송하지 않았습니다. {}
 
+Couldn’t read the files pasted into {}: {}.
+{}에 붙여넣은 파일을 읽을 수 없습니다: {}.
+
 Couldn’t read the key: {}
 키를 읽을 수 없습니다: {}
 
@@ -3192,6 +3195,9 @@ Couldn’t remove
 
 Couldn’t remove the account: {}
 계정을 제거할 수 없습니다: {}
+
+Couldn’t remove the files pasted into {}: {}.
+{}에 붙여넣은 파일을 제거할 수 없습니다: {}.
 
 Couldn’t remove the worktree in {}: {}
 {}의 작업 트리를 제거할 수 없습니다: {}
@@ -3240,6 +3246,9 @@ Tailscale을 켤 수 없습니다: {}.
 
 Couldn’t update
 업데이트할 수 없음
+
+Couldn’t upload “{}”: {}.
+‘{}’을(를) 업로드할 수 없습니다: {}.
 
 Couldn’t use sudo as {}
 {} 계정으로 sudo를 쓸 수 없음
@@ -4614,6 +4623,9 @@ File watchers, linkers and large programs run into the kernel’s own ceilings.
 
 Files
 파일
+
+Files are being uploaded: wait for them, or stop them, before pasting more.
+파일을 업로드하는 중입니다. 더 붙여넣기 전에 끝날 때까지 기다리거나 중지하세요.
 
 Files with these extensions are this kind wherever Olo looks at them, and open in its app. An extension another kind had is this one's now.
 Olo는 이 확장자를 가진 파일을 어디서든 이 종류로 인식하고 지정된 앱에서 엽니다. 다른 종류에 있던 확장자는 이쪽으로 옮겨집니다.
@@ -8116,6 +8128,9 @@ Not cloned
 Not connected
 연결되지 않음
 
+Not connected to olo-armadad.
+olo-armadad에 연결되지 않았습니다.
+
 Not connected: only public repositories’ pull requests show.
 연결되지 않음: 공개 저장소의 풀 리퀘스트만 표시합니다.
 
@@ -8284,6 +8299,9 @@ Nothing is backed up or sent until you resume. {}. {}.
 Nothing is changed until you choose something to do.
 작업을 선택하기 전까지는 아무것도 변경되지 않습니다.
 
+Nothing is pasted into {}.
+{}에 붙여넣은 것이 없습니다.
+
 Nothing more today
 오늘 남은 일정 없음
 
@@ -8343,6 +8361,9 @@ Nothing was changed on {}.
 
 Nothing was cleared
 지워진 항목 없음
+
+Nothing was removed from {}’s folder: another host is connected now.
+{} 폴더에서 아무것도 제거하지 않았습니다. 지금은 다른 호스트에 연결되어 있습니다.
 
 Nothing was synced to {}.
 {}에 동기화된 것이 없습니다.
@@ -8793,6 +8814,9 @@ One an hour for:
 
 One differs from the next by
 인접한 두 값의 차이
+
+One file may still be in {}’s folder: Agent ▸ Remove Pasted Files… removes it.
+{} 폴더에 파일 하나가 아직 남아 있을 수 있습니다. Agent ▸ 붙여넣은 파일 제거…로 제거할 수 있습니다.
 
 One like it again from the same app (its title and text) takes the earlier one's place while that's still showing or unread.
 같은 앱에서 제목과 내용이 같으면 표시 중이거나 읽지 않은 알림을 교체합니다.
@@ -10204,6 +10228,9 @@ Remove Graph
 Remove Host
 호스트 제거
 
+Remove Pasted Files…
+붙여넣은 파일 제거…
+
 Remove Place
 장소 제거
 
@@ -10251,6 +10278,9 @@ Remove the VPN “{}”? Its settings and keys go with it.
 
 Remove the bridge, skill and typing helper?
 브리지, 스킬 및 입력 도우미를 제거할까요?
+
+Remove the files pasted into {}?
+{}에 붙여넣은 파일을 제거할까요?
 
 Remove the {}? It will no longer unlock anything.
 {} 등록을 해제할까요? 이후에는 이 수단으로 잠금을 해제할 수 없습니다.
@@ -11899,6 +11929,9 @@ Stop Screen…
 Stop Sharing
 공유 중지
 
+Stop Upload
+업로드 중지
+
 Stop charging at {}% (and start again below {}%)
 {}%에서 충전 중지 ({}% 미만에서 재개)
 
@@ -11907,6 +11940,9 @@ Stop syncing with {}? Its items are removed from this computer, along with chang
 
 Stop syncing with {}? Their items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 {} 계정과의 동기화를 중지할까요? 이 컴퓨터에서 해당 계정의 항목과 아직 전송하지 않은 변경 사항이 지워집니다. 1Password의 내용은 그대로 유지됩니다.
+
+Stop the upload: what came of it is taken away on the host.
+업로드를 중지합니다. 이미 도착한 부분은 호스트에서 제거됩니다.
 
 Stopped
 중지됨
@@ -11934,6 +11970,9 @@ Stopping after this step…
 
 Stopping the backup
 백업 중지 중
+
+Stopping…
+중지하는 중…
 
 Store
 저장소
@@ -13135,6 +13174,9 @@ This host isn’t reached over SSH.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 이 호스트는 SSH로 연결되지 않아 여기서 계정 상태를 확인하거나 변경할 수 없습니다.
 
+This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
+이 호스트의 olo-armadad는 이전 버전이라 파일을 받지 않습니다. 파일을 붙여넣으려면 업데이트하세요(Hosts…, Update…).
+
 This is the recommended profile for this touchpad.
 이 터치패드에 권장하는 프로필입니다.
 
@@ -13966,8 +14008,20 @@ Upload
 Upload at most:
 최대 업로드 속도:
 
+Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
+업로드를 중지했지만 {}이(가) {} 폴더에 남아 제거하지 못했습니다. Agent ▸ 붙여넣은 파일 제거…로 제거할 수 있습니다.
+
+Upload stopped: nothing of it is left on the host.
+업로드를 중지했습니다. 호스트에 남은 것은 없습니다.
+
+Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
+{} 폴더에 업로드했습니다(지금은 다른 에이전트가 표시되어 있어 아무것도 입력하지 않았습니다): {}
+
 Uploading is backing up; downloading is restoring, and tidying. A limit holds at once, for a backup under way too.
 백업할 때 업로드하고 복원하거나 정리할 때 다운로드합니다. 제한은 진행 중인 백업에도 즉시 적용됩니다.
+
+Uploading {} of {}: {}…
+{1}개 중 {0}번째 업로드 중: {2}…
 
 Uploading {}…
 {} 업로드 중…
@@ -15304,6 +15358,9 @@ other: 패키지 {n}개 설치
 installing
 설치 중
 
+it changed as it was read ({} of {})
+읽는 중에 바뀌었습니다({1} 중 {0})
+
 it couldn't be ended: {}
 종료할 수 없음: {}
 
@@ -15751,6 +15808,12 @@ Google Drive에서 백업 폴더가 다른 위치에 다시 만들어져 새 위
 the built-in display
 내장 디스플레이
 
+the connection ended
+연결이 끊어졌습니다
+
+the connection ended ({})
+연결이 끝났습니다({})
+
 the connection failed
 연결 실패
 
@@ -15759,6 +15822,21 @@ the desktop stays with its display
 
 the fans {}{}
 팬 {}{}
+
+the host couldn’t be reached
+호스트에 연결할 수 없습니다
+
+the host ended the upload
+호스트가 업로드를 끝냈습니다
+
+the host said nothing for {} seconds
+호스트가 {}초 동안 아무 응답도 하지 않았습니다
+
+the host took nothing for {} seconds
+호스트가 {}초 동안 아무것도 받지 않았습니다
+
+the host’s answer wasn’t understood ({})
+호스트의 응답을 이해할 수 없습니다({})
 
 the key in the keyring is damaged
 키 모음에 있는 키가 손상됨
@@ -16044,6 +16122,9 @@ other: 파일 {n}개
 
 {n} files couldn’t be read.
 other: 파일 {n}개를 읽을 수 없습니다.
+
+{n} files removed from {}’s folder.
+other: {} 폴더에서 파일 {n}개를 제거했습니다.
 
 {n} files to copy
 other: 복사할 파일 {n}개
@@ -16423,6 +16504,9 @@ other: {n}개는 이미 있었습니다.
 {} extents
 {} 익스텐트
 
+{} files at once is more than Olo Agent Armada pastes ({} at most).
+한 번에 {}개 파일은 Olo Agent Armada가 붙여넣는 수(최대 {}개)보다 많습니다.
+
 {} for each
 각각 {}
 
@@ -16516,6 +16600,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 {} is Fedora’s own: it can be turned off, not removed.
 {} 항목은 Fedora 기본 저장소입니다. 끌 수 있지만 제거할 수는 없습니다.
 
+{} is a read-only fork: nothing is pasted into it.
+{}은(는) 읽기 전용 포크입니다. 아무것도 붙여넣지 않습니다.
+
 {} is available.
 {} 버전을 사용할 수 있습니다.
 
@@ -16587,6 +16674,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 
 {} isn't there (a disk not plugged in?)
 {} 위치를 찾을 수 없습니다. 디스크가 연결되어 있는지 확인하세요
+
+{} isn’t running: start it to paste files into it.
+{}이(가) 실행 중이 아닙니다. 파일을 붙여넣으려면 시작하세요.
 
 {} items in it, {} unpacked
 항목 {}개, 압축 해제 후 {}
@@ -17023,6 +17113,9 @@ RAM의 {}%
 {}, {}
 {} {}
 
+{}, {} in all, in {}’s folder on the host. Once they’re gone, {} can’t read them; nothing else of the agent’s is touched.
+{}, 모두 {}, 호스트의 {} 폴더에 있습니다. 제거하면 {}은(는) 더 이상 읽을 수 없습니다. 에이전트의 다른 것은 건드리지 않습니다.
+
 {}, {} new to the backup, {} sent so far.
 {}, 새 백업 데이터 {}, 지금까지 {} 전송.
 
@@ -17287,6 +17380,9 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 “{}” hasn’t allowed this computer its messages yet.
 ‘{}’에서 아직 이 컴퓨터의 메시지 접근을 허용하지 않았습니다.
 
+“{}” is a folder: Olo Agent Armada pastes files. Paste the files in it, or an archive of it.
+‘{}’은(는) 폴더입니다. Olo Agent Armada는 파일을 붙여넣습니다. 그 안의 파일이나 그 압축 파일을 붙여넣으세요.
+
 “{}” is a folder: StyledEdit opens files.
 ‘{}’ 항목은 폴더입니다. StyledEdit는 파일을 엽니다.
 
@@ -17370,6 +17466,9 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 
 “{}” isn’t a day I can read: try tomorrow, Friday, Nov 21 or 2026-11-21.
 입력한 날짜 ‘{}’: 알아볼 수 없는 형식입니다. 2026-11-21, tomorrow, Friday 또는 Nov 21처럼 입력하세요.
+
+“{}” isn’t a file: nothing was uploaded.
+‘{}’은(는) 파일이 아닙니다. 아무것도 업로드하지 않았습니다.
 
 “{}” isn’t a setting.
 ‘{}’ 값은 설정이 아닙니다.

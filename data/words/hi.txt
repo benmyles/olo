@@ -3199,6 +3199,9 @@ Couldn’t reach {}
 Couldn’t read 1Password’s copy to compare, so yours wasn’t sent. {}
 तुलना के लिए 1Password की प्रति नहीं पढ़ सके, इसलिए आपकी प्रति नहीं भेजी गई। {}
 
+Couldn’t read the files pasted into {}: {}.
+{} में चिपकाई गई फ़ाइलें पढ़ी नहीं जा सकीं: {}।
+
 Couldn’t read the key: {}
 कुंजी नहीं पढ़ सके: {}
 
@@ -3207,6 +3210,9 @@ Couldn’t remove
 
 Couldn’t remove the account: {}
 खाता नहीं हटा सके: {}
+
+Couldn’t remove the files pasted into {}: {}.
+{} में चिपकाई गई फ़ाइलें हटाई नहीं जा सकीं: {}।
 
 Couldn’t remove the worktree in {}: {}
 {} की वर्कट्री नहीं हटा सके: {}
@@ -3255,6 +3261,9 @@ Tailscale चालू नहीं कर सके: {}।
 
 Couldn’t update
 अपडेट नहीं हो सका
+
+Couldn’t upload “{}”: {}.
+“{}” अपलोड नहीं हो सका: {}।
 
 Couldn’t use sudo as {}
 {} के रूप में sudo इस्तेमाल नहीं कर सके
@@ -4637,6 +4646,9 @@ File watchers, linkers and large programs run into the kernel’s own ceilings.
 
 Files
 फ़ाइलें
+
+Files are being uploaded: wait for them, or stop them, before pasting more.
+फ़ाइलें अपलोड हो रही हैं: और चिपकाने से पहले उनके पूरा होने की प्रतीक्षा करें, या उन्हें रोकें।
 
 Files with these extensions are this kind wherever Olo looks at them, and open in its app. An extension another kind had is this one's now.
 इन एक्सटेंशन वाली फ़ाइलें पूरे Olo में इस प्रकार की मानी जाएँगी और इसके ऐप में खुलेंगी। कोई एक्सटेंशन पहले दूसरे प्रकार का हो तो अब यहाँ जुड़ जाएगा।
@@ -8144,6 +8156,9 @@ Not cloned
 Not connected
 कनेक्ट नहीं है
 
+Not connected to olo-armadad.
+olo-armadad से कनेक्ट नहीं है।
+
 Not connected: only public repositories’ pull requests show.
 कनेक्ट नहीं है: केवल सार्वजनिक रिपॉज़िटरी के पुल अनुरोध दिखेंगे।
 
@@ -8312,6 +8327,9 @@ Nothing is backed up or sent until you resume. {}. {}.
 Nothing is changed until you choose something to do.
 जब तक आप कोई कार्रवाई नहीं चुनते, कुछ नहीं बदलता।
 
+Nothing is pasted into {}.
+{} में कुछ भी चिपकाया नहीं गया है।
+
 Nothing more today
 आज और कुछ नहीं
 
@@ -8371,6 +8389,9 @@ Nothing was changed on {}.
 
 Nothing was cleared
 कुछ भी साफ़ नहीं किया गया
+
+Nothing was removed from {}’s folder: another host is connected now.
+{} के फ़ोल्डर से कुछ नहीं हटाया गया: अब कोई दूसरा होस्ट जुड़ा है।
 
 Nothing was synced to {}.
 {} के साथ कुछ सिंक नहीं हुआ।
@@ -8821,6 +8842,9 @@ One an hour for:
 
 One differs from the next by
 अगले से अंतर
+
+One file may still be in {}’s folder: Agent ▸ Remove Pasted Files… removes it.
+एक फ़ाइल शायद अब भी {} के फ़ोल्डर में है: Agent ▸ चिपकाई गई फ़ाइलें हटाएँ… उसे हटाता है।
 
 One like it again from the same app (its title and text) takes the earlier one's place while that's still showing or unread.
 उसी ऐप की समान शीर्षक और टेक्स्ट वाली सूचना, पुरानी सूचना की जगह लेगी अगर वह अभी दिख रही है या अपठित है।
@@ -10234,6 +10258,9 @@ Remove Graph
 Remove Host
 होस्ट हटाएँ
 
+Remove Pasted Files…
+चिपकाई गई फ़ाइलें हटाएँ…
+
 Remove Place
 स्थान हटाएँ
 
@@ -10281,6 +10308,9 @@ Remove the VPN “{}”? Its settings and keys go with it.
 
 Remove the bridge, skill and typing helper?
 ब्रिज, कौशल और टाइपिंग सहायक हटाएँ?
+
+Remove the files pasted into {}?
+{} में चिपकाई गई फ़ाइलें हटाएँ?
 
 Remove the {}? It will no longer unlock anything.
 {} हटाएँ? फिर इससे ताला नहीं खोल सकेंगे।
@@ -11933,6 +11963,9 @@ Stop Screen…
 Stop Sharing
 साझा करना बंद करें
 
+Stop Upload
+अपलोड रोकें
+
 Stop charging at {}% (and start again below {}%)
 {}% पर चार्जिंग रोकें ({}% से कम होने पर फिर शुरू करें)
 
@@ -11941,6 +11974,9 @@ Stop syncing with {}? Its items are removed from this computer, along with chang
 
 Stop syncing with {}? Their items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 {} से सिंक बंद करें? इन खातों के आइटम और यहाँ के वे बदलाव जो अभी भेजे नहीं गए हैं, इस कंप्यूटर से हट जाएँगे। 1Password में कुछ नहीं बदलेगा।
+
+Stop the upload: what came of it is taken away on the host.
+अपलोड रोकें: जो हिस्सा पहुँच चुका है, उसे होस्ट से हटा दिया जाता है।
 
 Stopped
 रुका हुआ
@@ -11968,6 +12004,9 @@ Stopping after this step…
 
 Stopping the backup
 बैकअप रोका जा रहा है
+
+Stopping…
+रोका जा रहा है…
 
 Store
 भंडार
@@ -13169,6 +13208,9 @@ This host isn’t reached over SSH.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 इस होस्ट तक SSH से पहुँच नहीं है: यहाँ से इसके खाते की स्थिति नहीं पूछी जा सकती और न ही बदली जा सकती है।
 
+This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
+इस होस्ट का olo-armadad पुराना है और फ़ाइलें नहीं लेता: फ़ाइलें चिपकाने के लिए इसे अपडेट करें (Hosts…, Update…)।
+
 This is the recommended profile for this touchpad.
 इस टचपैड के लिए यही प्रोफ़ाइल सुझाई गई है।
 
@@ -14000,8 +14042,20 @@ Upload
 Upload at most:
 अधिकतम अपलोड:
 
+Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
+अपलोड रोका गया, पर {} जो पहले से {} के फ़ोल्डर में थीं, हटाई नहीं जा सकीं: Agent ▸ चिपकाई गई फ़ाइलें हटाएँ… उन्हें हटाता है।
+
+Upload stopped: nothing of it is left on the host.
+अपलोड रोका गया: होस्ट पर इसका कुछ भी नहीं बचा।
+
+Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
+{} के फ़ोल्डर में अपलोड किया गया (अब कोई दूसरा एजेंट दिख रहा है, इसलिए कुछ टाइप नहीं हुआ): {}
+
 Uploading is backing up; downloading is restoring, and tidying. A limit holds at once, for a backup under way too.
 बैकअप लेते समय अपलोड होता है। बहाली और सफ़ाई में डाउनलोड होता है। सीमा तुरंत लागू होती है, जारी बैकअप पर भी।
+
+Uploading {} of {}: {}…
+{} में से {} अपलोड हो रही है: {}…
 
 Uploading {}…
 {} अपलोड हो रहा है…
@@ -15346,6 +15400,9 @@ other: {n} पैकेज इंस्टॉल करें
 installing
 इंस्टॉल हो रहा है
 
+it changed as it was read ({} of {})
+पढ़ते समय यह बदल गई ({} में से {})
+
 it couldn't be ended: {}
 इसे समाप्त नहीं कर सके: {}
 
@@ -15800,6 +15857,12 @@ Google Drive में बैकअप फ़ोल्डर दूसरी ज
 the built-in display
 बिल्ट-इन डिस्प्ले
 
+the connection ended
+कनेक्शन समाप्त हो गया
+
+the connection ended ({})
+कनेक्शन समाप्त हो गया ({})
+
 the connection failed
 कनेक्शन विफल
 
@@ -15808,6 +15871,21 @@ the desktop stays with its display
 
 the fans {}{}
 पंखे {}{}
+
+the host couldn’t be reached
+होस्ट तक नहीं पहुँचा जा सका
+
+the host ended the upload
+होस्ट ने अपलोड समाप्त कर दिया
+
+the host said nothing for {} seconds
+होस्ट ने {} सेकंड तक कुछ नहीं कहा
+
+the host took nothing for {} seconds
+होस्ट ने {} सेकंड तक कुछ नहीं लिया
+
+the host’s answer wasn’t understood ({})
+होस्ट का उत्तर समझ नहीं आया ({})
 
 the key in the keyring is damaged
 कीरिंग में रखी कुंजी क्षतिग्रस्त है
@@ -16119,6 +16197,10 @@ other: {n} फ़ाइलें
 {n} files couldn’t be read.
 one: {n} फ़ाइल पढ़ी नहीं जा सकी।
 other: {n} फ़ाइलें पढ़ी नहीं जा सकीं।
+
+{n} files removed from {}’s folder.
+one: {} के फ़ोल्डर से {n} फ़ाइल हटाई गई।
+other: {} के फ़ोल्डर से {n} फ़ाइलें हटाई गईं।
 
 {n} files to copy
 one: {n} फ़ाइल कॉपी करनी है
@@ -16543,6 +16625,9 @@ other: {n} पहले से वहाँ थे।
 {} extents
 {} एक्सटेंट
 
+{} files at once is more than Olo Agent Armada pastes ({} at most).
+एक साथ {} फ़ाइलें Olo Agent Armada की सीमा से ज़्यादा हैं (अधिकतम {})।
+
 {} for each
 हर एक के लिए {}
 
@@ -16636,6 +16721,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} is Fedora’s own: it can be turned off, not removed.
 {} Fedora का अपना स्रोत है। इसे बंद कर सकते हैं, हटा नहीं सकते।
 
+{} is a read-only fork: nothing is pasted into it.
+{} केवल-पढ़ने वाला फ़ोर्क है: इसमें कुछ नहीं चिपकाया जाता।
+
 {} is available.
 {} उपलब्ध है।
 
@@ -16707,6 +16795,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} isn't there (a disk not plugged in?)
 {} नहीं मिला (क्या डिस्क जुड़ी है?)
+
+{} isn’t running: start it to paste files into it.
+{} चल नहीं रहा है: इसमें फ़ाइलें चिपकाने के लिए इसे शुरू करें।
 
 {} items in it, {} unpacked
 इसमें {} आइटम, खोलने पर {}
@@ -17143,6 +17234,9 @@ Tailscale पर, {}
 {}, {}
 {}, {}
 
+{}, {} in all, in {}’s folder on the host. Once they’re gone, {} can’t read them; nothing else of the agent’s is touched.
+{}, कुल {}, होस्ट पर {} के फ़ोल्डर में। हटने के बाद {} इन्हें पढ़ नहीं पाएगा; एजेंट का और कुछ नहीं छुआ जाता।
+
 {}, {} new to the backup, {} sent so far.
 {}, बैकअप में {} नया, अब तक {} भेजा।
 
@@ -17409,6 +17503,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 “{}” hasn’t allowed this computer its messages yet.
 “{}” ने इस कंप्यूटर को अभी संदेश पढ़ने की अनुमति नहीं दी है।
 
+“{}” is a folder: Olo Agent Armada pastes files. Paste the files in it, or an archive of it.
+“{}” एक फ़ोल्डर है: Olo Agent Armada फ़ाइलें चिपकाता है। इसके अंदर की फ़ाइलें चिपकाएँ, या इसका एक आर्काइव।
+
 “{}” is a folder: StyledEdit opens files.
 “{}” एक फ़ोल्डर है। StyledEdit फ़ाइलें खोलता है।
 
@@ -17492,6 +17589,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 
 “{}” isn’t a day I can read: try tomorrow, Friday, Nov 21 or 2026-11-21.
 “{}” तारीख समझ में नहीं आई। 2026-11-21, tomorrow, Friday या Nov 21 आज़माएँ।
+
+“{}” isn’t a file: nothing was uploaded.
+“{}” फ़ाइल नहीं है: कुछ भी अपलोड नहीं हुआ।
 
 “{}” isn’t a setting.
 “{}” कोई सेटिंग नहीं है।

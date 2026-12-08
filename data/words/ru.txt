@@ -3229,6 +3229,9 @@ Couldn’t reach {}
 Couldn’t read 1Password’s copy to compare, so yours wasn’t sent. {}
 Не удалось прочитать копию из 1Password для сравнения, поэтому ваша версия не отправлена. {}
 
+Couldn’t read the files pasted into {}: {}.
+Не удалось прочитать файлы, вставленные в {}: {}.
+
 Couldn’t read the key: {}
 Не удалось прочитать ключ: {}
 
@@ -3237,6 +3240,9 @@ Couldn’t remove
 
 Couldn’t remove the account: {}
 Не удалось удалить учётную запись: {}
+
+Couldn’t remove the files pasted into {}: {}.
+Не удалось удалить файлы, вставленные в {}: {}.
 
 Couldn’t remove the worktree in {}: {}
 Не удалось удалить рабочее дерево в {}: {}
@@ -3285,6 +3291,9 @@ Couldn’t turn on Tailscale: {}.
 
 Couldn’t update
 Не удалось обновить
+
+Couldn’t upload “{}”: {}.
+Не удалось отправить «{}»: {}.
 
 Couldn’t use sudo as {}
 Не удалось использовать sudo как {}
@@ -4683,6 +4692,9 @@ File watchers, linkers and large programs run into the kernel’s own ceilings.
 
 Files
 Файлы
+
+Files are being uploaded: wait for them, or stop them, before pasting more.
+Идёт отправка файлов: дождитесь её окончания или остановите её, прежде чем вставлять ещё.
 
 Files with these extensions are this kind wherever Olo looks at them, and open in its app. An extension another kind had is this one's now.
 Olo распознаёт файлы с этими расширениями как файлы этого типа и открывает их в выбранном приложении. Если расширение уже было назначено другому типу, оно перейдёт к этому.
@@ -8200,6 +8212,9 @@ Not cloned
 Not connected
 Не подключено
 
+Not connected to olo-armadad.
+Нет подключения к olo-armadad.
+
 Not connected: only public repositories’ pull requests show.
 Нет подключения: видны только запросы на слияние из открытых репозиториев.
 
@@ -8368,6 +8383,9 @@ Nothing is backed up or sent until you resume. {}. {}.
 Nothing is changed until you choose something to do.
 Ничего не изменится, пока вы не выберете действие.
 
+Nothing is pasted into {}.
+В {} ничего не вставлено.
+
 Nothing more today
 На сегодня больше ничего
 
@@ -8427,6 +8445,9 @@ Nothing was changed on {}.
 
 Nothing was cleared
 Ничего не очищено
+
+Nothing was removed from {}’s folder: another host is connected now.
+Из папки {} ничего не удалено: сейчас подключён другой хост.
 
 Nothing was synced to {}.
 С {} ничего не синхронизировано.
@@ -8877,6 +8898,9 @@ One an hour for:
 
 One differs from the next by
 Разница между соседними:
+
+One file may still be in {}’s folder: Agent ▸ Remove Pasted Files… removes it.
+Один файл, возможно, остался в папке {}: Agent ▸ Удалить вставленные файлы… удалит его.
 
 One like it again from the same app (its title and text) takes the earlier one's place while that's still showing or unread.
 Если уведомление видно или не прочитано, такое же (приложение, заголовок и текст) заменит его.
@@ -10294,6 +10318,9 @@ Remove Graph
 Remove Host
 Удалить узел
 
+Remove Pasted Files…
+Удалить вставленные файлы…
+
 Remove Place
 Удалить место
 
@@ -10341,6 +10368,9 @@ Remove the VPN “{}”? Its settings and keys go with it.
 
 Remove the bridge, skill and typing helper?
 Удалить мост, навык и помощник ввода?
+
+Remove the files pasted into {}?
+Удалить файлы, вставленные в {}?
 
 Remove the {}? It will no longer unlock anything.
 Удалить {}? После этого такой способ разблокировки больше не будет доступен.
@@ -12001,6 +12031,9 @@ Stop Screen…
 Stop Sharing
 Прекратить общий доступ
 
+Stop Upload
+Остановить отправку
+
 Stop charging at {}% (and start again below {}%)
 Прекращать зарядку при {}% (возобновлять ниже {}%)
 
@@ -12009,6 +12042,9 @@ Stop syncing with {}? Its items are removed from this computer, along with chang
 
 Stop syncing with {}? Their items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 Отключить синхронизацию с {}? Записи этих аккаунтов и ещё не отправленные изменения будут удалены с этого компьютера. Данные в 1Password сохранятся.
+
+Stop the upload: what came of it is taken away on the host.
+Остановить отправку: то, что уже пришло, удаляется с хоста.
 
 Stopped
 Остановлено
@@ -12036,6 +12072,9 @@ Stopping after this step…
 
 Stopping the backup
 Остановка копирования
+
+Stopping…
+Остановка…
 
 Store
 Хранилище
@@ -13237,6 +13276,9 @@ This host isn’t reached over SSH.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 Этот узел подключён не по SSH: проверить или изменить его учётную запись отсюда нельзя.
 
+This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
+olo-armadad на этом хосте старее и не принимает файлы: обновите его (Hosts…, Update…), чтобы вставлять файлы.
+
 This is the recommended profile for this touchpad.
 Рекомендуемый профиль для этой сенсорной панели.
 
@@ -14068,8 +14110,20 @@ Upload
 Upload at most:
 Скорость отдачи до:
 
+Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
+Отправка остановлена, но {} уже в папке {} удалить не удалось: Agent ▸ Удалить вставленные файлы… удалит их.
+
+Upload stopped: nothing of it is left on the host.
+Отправка остановлена: на хосте от неё ничего не осталось.
+
+Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
+Отправлено в папку {} (сейчас показан другой агент, поэтому ничего не введено): {}
+
 Uploading is backing up; downloading is restoring, and tidying. A limit holds at once, for a backup under way too.
 Резервное копирование отправляет данные, восстановление и очистка — загружают их. Ограничение действует сразу, в том числе во время копирования.
+
+Uploading {} of {}: {}…
+Отправка {} из {}: {}…
 
 Uploading {}…
 Отправка {}…
@@ -15430,6 +15484,9 @@ other: установить {n} пакета
 installing
 установка
 
+it changed as it was read ({} of {})
+он изменился во время чтения ({} из {})
+
 it couldn't be ended: {}
 не удалось завершить: {}
 
@@ -15898,6 +15955,12 @@ the backups' folder in Google Drive was made again elsewhere: following it there
 the built-in display
 встроенный экран
 
+the connection ended
+соединение прервано
+
+the connection ended ({})
+соединение прервалось ({})
+
 the connection failed
 сбой соединения
 
@@ -15906,6 +15969,21 @@ the desktop stays with its display
 
 the fans {}{}
 вентиляторы {}{}
+
+the host couldn’t be reached
+не удалось связаться с хостом
+
+the host ended the upload
+хост прервал отправку
+
+the host said nothing for {} seconds
+хост ничего не отвечал {} секунд
+
+the host took nothing for {} seconds
+хост ничего не принимал {} секунд
+
+the host’s answer wasn’t understood ({})
+ответ хоста не удалось понять ({})
 
 the key in the keyring is damaged
 ключ в связке повреждён
@@ -16269,6 +16347,12 @@ one: Не удалось прочитать {n} файл.
 few: Не удалось прочитать {n} файла.
 many: Не удалось прочитать {n} файлов.
 other: Не удалось прочитать {n} файла.
+
+{n} files removed from {}’s folder.
+one: {n} файл удалён из папки {}.
+few: {n} файла удалены из папки {}.
+many: {n} файлов удалено из папки {}.
+other: {n} файла удалено из папки {}.
 
 {n} files to copy
 one: {n} файл к копированию
@@ -16783,6 +16867,9 @@ other: {n} уже были там.
 {} extents
 {} экстентов
 
+{} files at once is more than Olo Agent Armada pastes ({} at most).
+{} файлов за раз — больше, чем вставляет Olo Agent Armada (не больше {}).
+
 {} for each
 по {} на каждый
 
@@ -16876,6 +16963,9 @@ other: {n} уже были там.
 {} is Fedora’s own: it can be turned off, not removed.
 {} входит в Fedora. Его можно отключить, но нельзя удалить.
 
+{} is a read-only fork: nothing is pasted into it.
+{} — форк только для чтения: в него ничего не вставляется.
+
 {} is available.
 Доступна версия {}.
 
@@ -16947,6 +17037,9 @@ other: {n} уже были там.
 
 {} isn't there (a disk not plugged in?)
 {} недоступно (возможно, диск не подключён)
+
+{} isn’t running: start it to paste files into it.
+{} не запущен: запустите его, чтобы вставлять файлы.
 
 {} items in it, {} unpacked
 Элементов: {}, после распаковки — {}
@@ -17383,6 +17476,9 @@ other: {n} уже были там.
 {}, {}
 {}, {}
 
+{}, {} in all, in {}’s folder on the host. Once they’re gone, {} can’t read them; nothing else of the agent’s is touched.
+{}, всего {}, в папке {} на хосте. После удаления {} не сможет их прочитать; больше ничего у агента не затрагивается.
+
 {}, {} new to the backup, {} sent so far.
 {}, новых данных для копии: {}, уже отправлено: {}.
 
@@ -17653,6 +17749,9 @@ other: В этом окне работают «{}» и ещё {n} програм
 “{}” hasn’t allowed this computer its messages yet.
 «{}» ещё не разрешает этому компьютеру читать сообщения.
 
+“{}” is a folder: Olo Agent Armada pastes files. Paste the files in it, or an archive of it.
+«{}» — это папка: Olo Agent Armada вставляет файлы. Вставьте файлы из неё или её архив.
+
 “{}” is a folder: StyledEdit opens files.
 «{}» — папка. StyledEdit открывает файлы.
 
@@ -17736,6 +17835,9 @@ StyledEdit не может прочитать изображение «{}».
 
 “{}” isn’t a day I can read: try tomorrow, Friday, Nov 21 or 2026-11-21.
 Не удалось распознать дату «{}». Попробуйте 2026-11-21, tomorrow, Friday или Nov 21.
+
+“{}” isn’t a file: nothing was uploaded.
+«{}» — не файл: ничего не отправлено.
 
 “{}” isn’t a setting.
 Неизвестная настройка «{}».

@@ -1087,9 +1087,11 @@ Couldn’t paste the picture.
 Couldn’t reach the login keyring: {}
 Couldn’t reach {}
 Couldn’t read 1Password’s copy to compare, so yours wasn’t sent. {}
+Couldn’t read the files pasted into {}: {}.
 Couldn’t read the key: {}
 Couldn’t remove
 Couldn’t remove the account: {}
+Couldn’t remove the files pasted into {}: {}.
 Couldn’t remove the worktree in {}: {}
 Couldn’t rename “{}”: {}
 Couldn’t reset: {}
@@ -1106,6 +1108,7 @@ Couldn’t take the approval back: {}
 Couldn’t turn off Tailscale: {}.
 Couldn’t turn on Tailscale: {}.
 Couldn’t update
+Couldn’t upload “{}”: {}.
 Couldn’t use sudo as {}
 Couldn’t write the shared copy: {}
 Couldn’t {}
@@ -1567,6 +1570,7 @@ File
 File system:
 File watchers, linkers and large programs run into the kernel’s own ceilings.
 Files
+Files are being uploaded: wait for them, or stop them, before pasting more.
 Files with these extensions are this kind wherever Olo looks at them, and open in its app. An extension another kind had is this one's now.
 File…
 Fill It In
@@ -2766,6 +2770,7 @@ Not checked ({}).
 Not checked yet: Validate reads it back and checks it’s whole.
 Not cloned
 Not connected
+Not connected to olo-armadad.
 Not connected: only public repositories’ pull requests show.
 Not connected: {}.
 Not copied from /var/tmp: {}.
@@ -2826,6 +2831,7 @@ Nothing in the history yet.
 Nothing is backed up or sent until you resume. {}. {}.
 Nothing is changed until you choose something to do.
 Nothing is changed yet.
+Nothing is pasted into {}.
 Nothing more today
 Nothing new
 Nothing new to learn
@@ -2850,6 +2856,7 @@ Nothing to tune for its driver ({}) yet.
 Nothing to undo
 Nothing was changed on {}.
 Nothing was cleared
+Nothing was removed from {}’s folder: another host is connected now.
 Nothing was synced to {}.
 Nothing was written in that time.
 Notification
@@ -3003,6 +3010,7 @@ One a week for:
 One account connected wasn’t allowed Google Drive: sign in again there, and allow it.
 One an hour for:
 One differs from the next by
+One file may still be in {}’s folder: Agent ▸ Remove Pasted Files… removes it.
 One like it again from the same app (its title and text) takes the earlier one's place while that's still showing or unread.
 One of the colours things are told apart by: tags, graphs, a tab group's colour, Terminal's {}.
 One of {}'s quotas
@@ -3476,6 +3484,7 @@ Remove All
 Remove All…
 Remove Graph
 Remove Host
+Remove Pasted Files…
 Remove Place
 Remove Pool
 Remove Repository
@@ -3492,6 +3501,7 @@ Remove the Token Pool from {}?
 Remove the Token Pool from {}? Claude Code and Codex there go back to their own sign-ins. Its accounts’ sign-ins are taken back to this computer first.
 Remove the VPN “{}”? Its settings and keys go with it.
 Remove the bridge, skill and typing helper?
+Remove the files pasted into {}?
 Remove the {}? It will no longer unlock anything.
 Remove {}
 Remove {} from the Collector
@@ -4053,9 +4063,11 @@ Stop Scanning
 Stop Screen
 Stop Screen…
 Stop Sharing
+Stop Upload
 Stop charging at {}% (and start again below {}%)
 Stop syncing with {}? Its items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 Stop syncing with {}? Their items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
+Stop the upload: what came of it is taken away on the host.
 Stopped
 Stopped after ending too often
 Stopped before step {} of {}
@@ -4068,6 +4080,7 @@ Stopped: what was restored so far is there.
 Stopping after this step…
 Stopping everything on {}
 Stopping the backup
+Stopping…
 Store
 Stretch the charge and keep everyday work responsive.
 Stretch the remaining charge while keeping everyday work responsive.
@@ -4482,6 +4495,7 @@ This event
 This folder was moved or deleted.
 This host isn’t reached over SSH.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
+This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 This is the recommended profile for this touchpad.
 This isn't an Olo backup.
 This isn't the session at the computer, so the computer isn't restarted.
@@ -4766,7 +4780,11 @@ Upgrading
 Upgrading downloads every package of Fedora {} now, while you work, then installs them as the computer restarts: that takes a while, and the computer can’t be used meanwhile. Your files, settings and apps stay. Update to the newest of this release first, and have a backup.
 Upload
 Upload at most:
+Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
+Upload stopped: nothing of it is left on the host.
+Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
 Uploading is backing up; downloading is restoring, and tidying. A limit holds at once, for a backup under way too.
+Uploading {} of {}: {}…
 Uploading {}…
 Uploading: {}
 Uploading…
@@ -5223,6 +5241,7 @@ in {n} minutes
 in {}
 install {n} packages
 installing
+it changed as it was read ({} of {})
 it couldn't be ended: {}
 it didn’t say why
 it is a socket or a device, which can’t be copied
@@ -5372,9 +5391,16 @@ the agent didn’t start: {}
 the backup isn't open
 the backups' folder in Google Drive was made again elsewhere: following it there
 the built-in display
+the connection ended
+the connection ended ({})
 the connection failed
 the desktop stays with its display
 the fans {}{}
+the host couldn’t be reached
+the host ended the upload
+the host said nothing for {} seconds
+the host took nothing for {} seconds
+the host’s answer wasn’t understood ({})
 the key in the keyring is damaged
 the key isn't in this computer's keyring: set DiskBackup up again, or put its key back from Passwords
 the keyring can't be read: {}
@@ -5473,6 +5499,7 @@ your own picture
 {n} events
 {n} files
 {n} files couldn’t be read.
+{n} files removed from {}’s folder.
 {n} files to copy
 {n} films playing on AirPlay receivers. Click to pause or stop them.
 {n} folders couldn’t be read
@@ -5605,6 +5632,7 @@ your own picture
 {} different commands, of {} run
 {} dpi as it comes
 {} extents
+{} files at once is more than Olo Agent Armada pastes ({} at most).
 {} for each
 {} for the next hour
 {} for the next {} hours
@@ -5638,6 +5666,7 @@ your own picture
 {} in {}, by the last backup.
 {} in {}.
 {} is Fedora’s own: it can be turned off, not removed.
+{} is a read-only fork: nothing is pasted into it.
 {} is as it was
 {} is as it was: its services, Rex’s server there and its crontab started again.
 {} is available.
@@ -5669,6 +5698,7 @@ your own picture
 {} isn't paired with.
 {} isn't shaped.
 {} isn't there (a disk not plugged in?)
+{} isn’t running: start it to paste files into it.
 {} items in it, {} unpacked
 {} joined the pool; {} still isn’t signed in.
 {} keeps working meanwhile.
@@ -5827,6 +5857,7 @@ your own picture
 {}, started again
 {}, until {}
 {}, {}
+{}, {} in all, in {}’s folder on the host. Once they’re gone, {} can’t read them; nothing else of the agent’s is touched.
 {}, {} new to the backup, {} sent so far.
 {}, {} on {}
 {}, {} shown in this Terminal.
@@ -5921,6 +5952,7 @@ your own picture
 “{}” has no {}.
 “{}” has nothing to refer to.
 “{}” hasn’t allowed this computer its messages yet.
+“{}” is a folder: Olo Agent Armada pastes files. Paste the files in it, or an archive of it.
 “{}” is a folder: StyledEdit opens files.
 “{}” is an enterprise network.
 “{}” is asking something else to pair.
@@ -5949,6 +5981,7 @@ your own picture
 “{}” isn’t a day I can read for when it starts: try Nov 20, 2026-11-20 or Friday.
 “{}” isn’t a day I can read for when it stops repeating: leave it empty to go on for good.
 “{}” isn’t a day I can read: try tomorrow, Friday, Nov 21 or 2026-11-21.
+“{}” isn’t a file: nothing was uploaded.
 “{}” isn’t a setting.
 “{}” isn’t a time I can read for when it ends: try 14:30 or 2:30 PM.
 “{}” isn’t a time I can read for when it starts: try 14:30 or 2:30 PM.

@@ -20,6 +20,8 @@ use olo_sync::Mutex;
 
 #[path = "access.rs"]
 mod access;
+#[path = "files.rs"]
+pub mod files;
 #[path = "hooks.rs"]
 pub mod hooks;
 #[path = "sandboxes.rs"]
@@ -52,6 +54,8 @@ pub struct ArmadaEngine {
     pub endpoints: crate::endpoints::Endpoints,
     /// The people's app runs' keys channels.
     pub keys: crate::keys::KeysRegistry,
+    /// The room the files under way have taken ([`files`]).
+    pub(crate) files: files::Files,
     pub state_dir: PathBuf,
     /// The state folder's device and inode as the daemon opened it (see `agent_sandbox`).
     pub(crate) state_identity: Option<(u64, u64)>,
@@ -284,6 +288,7 @@ impl ArmadaEngine {
             vault_crypto,
             endpoints,
             keys: crate::keys::KeysRegistry::default(),
+            files: files::Files::default(),
             state_identity: std::fs::metadata(&state_dir).ok().map(|m| (std::os::unix::fs::MetadataExt::dev(&m), std::os::unix::fs::MetadataExt::ino(&m))),
             state_dir,
             socket_path,
@@ -1231,6 +1236,7 @@ impl ArmadaEngine {
                 | Request::SlotList
                 | Request::BoardGet { .. }
                 | Request::PinList { .. }
+                | Request::DeliveryList { .. }
                 | Request::ProfileGet { .. }
                 | Request::ProfileSave { .. }
                 | Request::PresenceUpdate { .. }
@@ -1294,7 +1300,12 @@ impl ArmadaEngine {
         if let Err((code, msg)) = self.authorize(&who, &mut request) {
             return RpcReply::err(id, code, msg);
         }
-        match self.dispatch(&env.caller, request) {
+        // (What agents sent, beside `dispatch`, whose frame is at the stack's limit already.)
+        let done = match request {
+            req @ (Request::DeliveryList { .. } | Request::DeliveryRemove { .. } | Request::PastedList { .. } | Request::PastedRemove { .. }) => files::request(self, &env.caller, req),
+            request => self.dispatch(&env.caller, request),
+        };
+        match done {
             Ok(mut data) => {
                 self.narrow(&who, &mut data);
                 RpcReply::ok(id, data)
@@ -1704,7 +1715,12 @@ impl ArmadaEngine {
                     return Err(("still_running".into(), format!("stop `{handle}` before pruning")));
                 }
                 self.endpoints.retire(&tree_id, &handle);
+                let agent_id = files::agent_id_of(self, &tree_id, &handle);
                 self.db.prune_agent(&tree_id, &handle).map_err(dbe)?;
+                // (The files a person put for it go with it.)
+                if let Some(agent_id) = agent_id {
+                    files::forget_agent(self, &agent_id);
+                }
                 let _ = self.db.record_audit(caller.user.as_ref(), "agent_prune", &format!("{tree_id}/{handle}"), serde_json::Value::Null);
                 Ok(ResponseData::Ok)
             }
@@ -2545,6 +2561,10 @@ impl ArmadaEngine {
             req @ (Request::VaultList { .. } | Request::VaultImport { .. } | Request::VaultRemove { .. } | Request::VaultGrant { .. } | Request::VaultRevoke { .. } | Request::VaultRead { .. }) => {
                 self.vault_request(caller, req)
             }
+            // (Answered before this, by `handle`: `files::request`.)
+            Request::DeliveryList { .. } | Request::DeliveryRemove { .. } | Request::PastedList { .. } | Request::PastedRemove { .. } => {
+                Err(("bad_request".into(), "what was sent and pasted is answered by `files`".into()))
+            }
         }
     }
 
@@ -3275,6 +3295,7 @@ impl ArmadaEngine {
             monitor_heartbeat_ms: self.monitor_heartbeat_ms.load(Ordering::Relaxed),
             monitor_at_rest: self.monitor_at_rest.load(Ordering::Relaxed),
             ordered_views: true,
+            files: true,
         }
     }
 

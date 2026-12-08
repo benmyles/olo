@@ -690,6 +690,77 @@ impl Db {
         Ok(c.execute("DELETE FROM pins WHERE tree_id = ?1 AND name = ?2", params![tree_id, name])? > 0)
     }
 
+    // ---- What agents sent the people of their tree (`crate::files`) ----
+
+    pub fn save_delivery(&self, d: &olo_armada_proto::files::Delivery) -> Result<(), DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        c.execute(
+            "INSERT INTO deliveries(item_id, tree_id, at_ms, size, delivery_json) VALUES(?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(item_id) DO UPDATE SET delivery_json = excluded.delivery_json",
+            params![d.item_id, d.tree_id, d.at_ms, d.size as i64, serde_json::to_string(d)?],
+        )?;
+        Ok(())
+    }
+
+    /// A tree's items, newest first; every tree's where `tree_id` is none.
+    pub fn list_deliveries(&self, tree_id: Option<&str>) -> Result<Vec<olo_armada_proto::files::Delivery>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let rows = match tree_id {
+            Some(tree_id) => {
+                let mut stmt = c.prepare("SELECT delivery_json FROM deliveries WHERE tree_id = ?1 ORDER BY at_ms DESC, item_id DESC")?;
+                stmt.query_map(params![tree_id], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?
+            }
+            None => {
+                let mut stmt = c.prepare("SELECT delivery_json FROM deliveries ORDER BY at_ms DESC, item_id DESC")?;
+                stmt.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?
+            }
+        };
+        Ok(rows.iter().filter_map(|json| serde_json::from_str(json).ok()).collect())
+    }
+
+    /// Whether item `item_id` has a row, whether this build reads it or not (one of a newer
+    /// build's is still an item: its bytes are kept).
+    pub fn delivery_kept(&self, item_id: &str) -> Result<bool, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        Ok(c.query_row("SELECT 1 FROM deliveries WHERE item_id = ?1", params![item_id], |_| Ok(())).optional()?.is_some())
+    }
+
+    /// Every item's id and tree, whether this build reads its row or not.
+    pub fn delivery_ids(&self) -> Result<Vec<(String, String)>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare("SELECT item_id, tree_id FROM deliveries")?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    /// How many items a tree has, and their bytes, every row counted (a newer build's too).
+    pub fn delivery_room(&self, tree_id: &str) -> Result<(usize, u64), DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let (n, bytes): (i64, i64) = c.query_row("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM deliveries WHERE tree_id = ?1", params![tree_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok((usize::try_from(n).unwrap_or(0), u64::try_from(bytes).unwrap_or(0)))
+    }
+
+    /// The tree of agent `agent_id` where it is kept (not pruned); none where it isn't.
+    pub fn agent_tree(&self, agent_id: &str) -> Result<Option<String>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        Ok(c.query_row("SELECT tree_id FROM agents WHERE agent_id = ?1 AND pruned = 0", params![agent_id], |r| r.get(0)).optional()?)
+    }
+
+    pub fn get_delivery(&self, tree_id: &str, item_id: &str) -> Result<Option<olo_armada_proto::files::Delivery>, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = c.prepare("SELECT delivery_json FROM deliveries WHERE tree_id = ?1 AND item_id = ?2")?;
+        let mut rows = stmt.query_map(params![tree_id, item_id], |r| r.get::<_, String>(0))?;
+        Ok(match rows.next() {
+            Some(json) => serde_json::from_str(&json?).ok(),
+            None => None,
+        })
+    }
+
+    pub fn remove_delivery(&self, item_id: &str) -> Result<bool, DbError> {
+        let c = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        Ok(c.execute("DELETE FROM deliveries WHERE item_id = ?1", params![item_id])? > 0)
+    }
+
     // ---- Jobs & Resource Slots ----
 
     pub fn save_job(&self, job: &JobRecord) -> Result<(), DbError> {
@@ -1217,6 +1288,14 @@ fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
             created_at INTEGER NOT NULL,
             PRIMARY KEY (tree_id, name)
         );
+        CREATE TABLE IF NOT EXISTS deliveries (
+            item_id TEXT PRIMARY KEY,
+            tree_id TEXT NOT NULL,
+            at_ms INTEGER NOT NULL,
+            size INTEGER NOT NULL,
+            delivery_json TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_deliveries_tree ON deliveries(tree_id, at_ms);
         CREATE TABLE IF NOT EXISTS board (
             id TEXT PRIMARY KEY,
             tree_id TEXT NOT NULL,

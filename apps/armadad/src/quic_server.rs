@@ -19,7 +19,7 @@ use std::time::Duration;
 use olo_armada_proto::{AuthLevel, QUIC_ALPN, RpcEnvelope, RpcReply, UserIdentity, new_id};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 
-use crate::server::{unix_rpc, unix_subscribe_push};
+use crate::server::{unix_rpc_at, unix_subscribe_push};
 
 /// Run the CNSA 2.0 QUIC bridge over stdout handshake -> UDP QUIC -> local `olo-armadad`.
 ///
@@ -155,6 +155,43 @@ async fn serve(endpoint: quinn::Endpoint, token: String, identity: UserIdentity,
                         tokio::join!(inward, outward);
                         return;
                     }
+                    // (A file's bytes: its header on the next line, the person in it this
+                    // bridge's, whatever the app said; then the bytes both ways.)
+                    if mode == olo_armada_proto::files::FILES_HEADER {
+                        let mut said = String::new();
+                        if !matches!(
+                            tokio::time::timeout(AUTH_WAIT, bounded_line(&mut reader, olo_armada_proto::files::MAX_FILES_HEADER as u64, &mut said)).await,
+                            Ok(Some(()))
+                        ) {
+                            let _ = send.finish();
+                            return;
+                        }
+                        let Ok(mut header) = serde_json::from_str::<olo_armada_proto::files::FileHeader>(said.trim()) else {
+                            let _ = send.finish();
+                            return;
+                        };
+                        header.user = Some(ident.clone());
+                        let (Ok(mut daemon), Ok(json)) = (tokio::net::UnixStream::connect(&sock).await, serde_json::to_string(&header)) else {
+                            let _ = send.finish();
+                            return;
+                        };
+                        if daemon.write_all(format!("{} {json}\n", olo_armada_proto::files::FILES_HEADER).as_bytes()).await.is_err() {
+                            let _ = send.finish();
+                            return;
+                        }
+                        let (mut from_daemon, mut to_daemon) = daemon.into_split();
+                        let mut from_app = reader;
+                        let inward = async {
+                            let _ = tokio::io::copy(&mut from_app, &mut to_daemon).await;
+                            let _ = to_daemon.shutdown().await;
+                        };
+                        let outward = async {
+                            let _ = tokio::io::copy(&mut from_daemon, &mut send).await;
+                            let _ = send.finish();
+                        };
+                        tokio::join!(inward, outward);
+                        return;
+                    }
                     if mode == "PUSH" {
                         let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(128);
                         std::thread::spawn(move || {
@@ -191,7 +228,9 @@ async fn serve(endpoint: quinn::Endpoint, token: String, identity: UserIdentity,
                                 // Stamp daemon-verified user identity onto every RPC!
                                 env.caller.user = Some(ident.clone());
                                 let s = sock.clone();
-                                tokio::task::spawn_blocking(move || unix_rpc(&s, &env)).await.unwrap_or_else(|e| Err(e.to_string())).unwrap_or_else(|e| RpcReply::err(0, "daemon_unreachable", e))
+                                // (The level of the wire the app reads, passed on as it said it.)
+                                let wire = olo_armada_proto::wire_of(trimmed);
+                                tokio::task::spawn_blocking(move || unix_rpc_at(&s, &env, wire)).await.unwrap_or_else(|e| Err(e.to_string())).unwrap_or_else(|e| RpcReply::err(0, "daemon_unreachable", e))
                             }
                             Err(e) => RpcReply::err(0, "invalid_json", e.to_string()),
                         };

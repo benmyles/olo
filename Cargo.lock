@@ -7340,6 +7340,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "image",
+ "libc",
  "olo-armada-proto",
  "olo-armadad-carried",
  "olo-crash",

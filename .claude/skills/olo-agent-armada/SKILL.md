@@ -114,6 +114,33 @@ Sections: `doing`, `next`, `blocked_on`, `decisions_for_owner`. In the app the b
 Board of four columns (items dragged between them) and the Fleet (each agent a ship, what it is
 `doing` under its name: keep yours current, it is what the person reads at a glance).
 
+### Files both ways: what the person pastes you, and what you send them
+**A file the person pastes or drops into your terminal** (⌘V or Edit ▸ Paste of files copied in
+Tracker, a screenshot, or a drop) is put in your own folder on the host, and its path is typed at
+your prompt, quoted for a shell: `'/home/…/agents/ID/files/Q3 report.pdf' `. A picture is named
+`pasted-2026-12-07-221503.png` (UTC). The folder is **read-only to you**: read the file there (a
+picture with your harness's own reading of images), and copy it elsewhere to change it. A name
+that was taken gets " 2" before its ending; nothing is ever replaced. **It goes once it is older
+than the tree's `retention_days` (30), or when the person removes it** (`oa file pasted` is
+theirs): copy what you need longer than that into your work folder.
+
+**To give the person a file** (a report, a build, a picture of what you made), send it: it is kept
+on the host for the people of your tree, and Olo Agent Armada shows them who sent it, when and
+your note; they save it to their own computer from there.
+```bash
+oa file send report.pdf build.log --note "Q3 numbers, as asked"   # each file read by your own oa
+oa file send dist/app.tar.gz --json                                # the items kept, as JSON
+oa file list <TREE_ID>             # what was sent: the lead sees all, an agent its own
+oa file rm <TREE_ID> <ITEM_ID>…    # the lead, or the agent that sent it
+```
+A file is 1 GB at most, and what a tree's agents sent 4 GB and 500 items: a send past that is refused before a
+byte goes, saying how much there is (`oa file rm` what the person has saved). A folder isn't sent:
+send its files, or one archive of it. Items are kept till removed, or till the tree's
+`retention_days` (30) pass. Don't send what the person can read in your answer, and never a
+secret: what is sent is kept on the host as it is. If `oa file` is an unknown command, you were
+started before this host's Armada had it (a run keeps the `oa` it started with): ask the person to
+restart you (the agent's Stop, then Start, in the app).
+
 ### Agent Pins: a small panel of your own, pinned in the app
 When the person asks for something they will look at again (a standup, a burn-down, a checklist,
 the state of a deploy), **pin it** instead of printing it: a pin stays in the app's Agent Pins tab,

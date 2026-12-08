@@ -23,6 +23,7 @@ mod remote_folder_dialog;
 mod screens_host;
 mod screens_tab;
 mod terminal_view;
+mod transfers;
 mod transport;
 mod vault_import_dialog;
 mod vault_tab;
@@ -70,6 +71,8 @@ const SIDEBAR_MIN: f32 = 204.0;
 const REST_MIN: f32 = 470.0;
 const GUTTER: f32 = 20.0;
 const AMBER_WARN: Rgba = [0xE3, 0xA0, 0x08, 0xFF];
+/// A window shorter than this is tight: its pages 4 pt from its bottom edge, no status line.
+pub(crate) const TIGHT_WINDOW_H: f32 = 270.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -244,6 +247,7 @@ enum Msg {
     PoolStood(String, Result<olo_pool_ui::remote::PoolStands, String>),
     PoolInstalled(String, Result<(), String>),
     Screens(crate::screens_tab::ScreensMsg),
+    Files(crate::transfers::FilesMsg),
     OpenSheet(InlineSheet),
     CloseSheet,
     SubmitSheet,
@@ -340,6 +344,8 @@ struct ArmadaApp {
     reconnect_try: u32,
     connection_error: Option<String>,
     toast: Option<(String, bool)>,
+    /// Files being put on the host, from a paste or a drop (`transfers.rs`).
+    upload: Option<crate::transfers::Upload>,
     last_updated: String,
 
     status: Option<DaemonStatus>,
@@ -470,9 +476,11 @@ impl ArmadaApp {
         });
         let terminal_look = config.terminal.clone();
         let view_ref_colors = cx.view_ref();
+        let view_ref_files = cx.view_ref();
         let terminal = cx.new_view(move |cx| {
             let mut view = TerminalView::new(Some(on_input), Some(on_resize));
             view.set_look(terminal_look, cx);
+            view.on_files(Rc::new(move |dropped, wcx| view_ref_files.send(wcx, Msg::Files(crate::transfers::FilesMsg::Offered(dropped)))));
             view.on_colors(Rc::new(move |theme, wcx| {
                 let rgb = |c: olo_rex_vt::Rgb| [c.r, c.g, c.b];
                 view_ref_colors.send(
@@ -542,6 +550,7 @@ impl ArmadaApp {
             reconnect_try: 0,
             connection_error: None,
             toast: None,
+            upload: None,
             last_updated: String::new(),
             status: None,
             profile: None,
@@ -1118,7 +1127,8 @@ impl ArmadaApp {
         let on_terminal = self.tab == MainTab::Agent && has_agent;
         let (copy, paste, select_all) = match self.edit_field(cx).map(|field| field.read(cx)) {
             Some(field) => (!field.selection().is_empty(), olo_kit::clipboard::has_text(), !field.text().is_empty()),
-            None => (on_terminal && self.term_selected.get(), on_terminal && !is_ro_fork, on_terminal),
+            // (Paste as the terminal's own menu has it: on for text, files or a picture.)
+            None => (on_terminal && self.term_selected.get(), on_terminal && !is_ro_fork && (olo_kit::clipboard::has_text() || crate::transfers::offers_files()), on_terminal),
         };
         let edit_menu = Menu::new("Edit")
             .item("Copy", "terminal.copy")
@@ -1183,7 +1193,12 @@ impl ArmadaApp {
             .separator()
             .item("Compact Context", "agent.compact")
             .enabled(has_agent)
-            .submenu(effort_sub);
+            .submenu(effort_sub)
+            .separator()
+            // (On for any agent that takes files: what is there is read as it is chosen.
+            // Not while a paste is under way, whose files it would take as they arrive.)
+            .item("Remove Pasted Files…", "agent.remove_pasted")
+            .enabled(has_agent && !is_ro_fork && self.upload.is_none() && self.status.as_ref().is_some_and(|s| s.files));
 
         let mut view_menu = Menu::new("View")
             .item(sidebar_label, "sidebar")
@@ -1703,6 +1718,9 @@ impl ArmadaApp {
 
         let term_min_h = if has_alert && compact_h { 36.0 } else { 44.0 };
         col = col.child(div().flex_1().min_h(px(term_min_h)).w_full().child(self.terminal.element()));
+        if let Some(strip) = self.upload_strip(compact_h, cx) {
+            col = col.child(strip);
+        }
         if is_shell {
             return col.into_element();
         }
@@ -2152,6 +2170,7 @@ impl View for ArmadaApp {
             "agent.stop" => self.message(Msg::StopAgent, cx),
             "agent.fork" => self.message(Msg::ForkAgent, cx),
             "agent.compact" => self.message(Msg::CompactAgent, cx),
+            "agent.remove_pasted" => self.message(Msg::Files(crate::transfers::FilesMsg::RemovePasted), cx),
             "agent.keep_going" => {
                 let next = !self.current_agent().is_some_and(|a| a.keep_going);
                 self.message(Msg::ToggleAgentKeepGoing(next), cx);
@@ -2215,7 +2234,7 @@ impl View for ArmadaApp {
         };
 
         let show_status_bar = win_h >= 270.0;
-        let tight_v = win_h < 270.0;
+        let tight_v = win_h < TIGHT_WINDOW_H;
         // (Six tabs' names need about 430 points; in less (a third of the smallest screen's
         // width) the widest were cut short, "Provi…", "Scre…". There the tabs fold into a
         // pop-up over the page, which names where the window is and has the others.)
@@ -2280,7 +2299,10 @@ impl View for ArmadaApp {
 
         // Full-width compact BeOS status strip (22pt); omitted on ultra-short horizontal thirds (<270pt)
         // so 1280×800 horizontal-third tiles keep full readable terminal rows even with alerts open.
-        let status_bar = show_status_bar.then(|| self.build_bottom_status_bar(win_w));
+        // (Its words on the page's own edge where nothing is beside the page: the page's text,
+        // an upload's above it, and the status line's start at one place.)
+        let status_inset = if matches!(panes, Panes::Rest) { m::SPACING } else { m::WINDOW_INSET };
+        let status_bar = show_status_bar.then(|| self.build_bottom_status_bar(win_w, status_inset));
 
         let mut root = div().relative().flex().flex_col().size_full();
         if self.standalone_csd {
@@ -3151,6 +3173,8 @@ impl ArmadaApp {
                     }
                 }
                 ServerPush::PtyExited { .. } => {}
+                // (What the tree's agents sent: ARMADA-HOST-2 B's Activity.)
+                ServerPush::DeliveriesUpdated { .. } => {}
             },
             Msg::PtyBytes(bytes, typed) => {
                 if let Some(agent) = self.current_agent() {
@@ -3313,6 +3337,7 @@ impl ArmadaApp {
             Msg::PoolStood(host_id, stood) => self.pool_stood(host_id, stood, cx),
             Msg::PoolInstalled(host_id, done) => self.pool_installed(host_id, done, cx),
             Msg::Screens(msg) => self.screens_message(msg, cx),
+            Msg::Files(msg) => self.files_message(msg, cx),
             Msg::OpenSheet(sheet) => {
                 self.sheet = sheet;
                 self.sheet_field_a.update(cx, |f, cx| {
@@ -3594,7 +3619,7 @@ impl ArmadaApp {
         Some(beos_alert_card("inline-confirm-alert", "warning", AMBER_WARN, title, vec![StringView::new(detail).small(true).dim(true).wrap(true).into_element()], actions))
     }
 
-    fn build_bottom_status_bar(&self, win_w: f32) -> Element {
+    fn build_bottom_status_bar(&self, win_w: f32, inset: f32) -> Element {
         let p = theme::palette();
         let left_text = if self.is_disconnected() {
             "Not connected".into()
@@ -3639,7 +3664,7 @@ impl ArmadaApp {
         let mut row = div()
             .relative()
             .w_full()
-            .px(px(m::WINDOW_INSET))
+            .px(px(inset))
             .py(px(3.0))
             .flex()
             .flex_row()
@@ -3653,7 +3678,7 @@ impl ArmadaApp {
             // (As wide as it is, to three fifths of the row, then cut where a word ends, its
             // whole in a tip: a long one, an error the host's shell said, ran off the
             // window's edge, the host's line squeezed to "…" beside it.)
-            let room = (win_w - 2.0 * m::WINDOW_INSET - m::SPACING).max(0.0);
+            let room = (win_w - 2.0 * inset - m::SPACING).max(0.0);
             let natural = f32::from(style::text_width(right_text.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))) + 1.0;
             let shown = StringView::new(right_text).small(true).color(right_color).cut_words(true).right(true).height(16.0);
             row = row.child(div().flex_shrink_0().w(px(natural.min(room * 0.6))).child(shown));

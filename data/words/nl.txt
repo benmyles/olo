@@ -3199,6 +3199,9 @@ Couldn’t reach {}
 Couldn’t read 1Password’s copy to compare, so yours wasn’t sent. {}
 De kopie in 1Password kon niet worden vergeleken. Uw versie is niet verzonden. {}
 
+Couldn’t read the files pasted into {}: {}.
+De in {} geplakte bestanden konden niet worden gelezen: {}.
+
 Couldn’t read the key: {}
 Sleutel lezen mislukt: {}
 
@@ -3207,6 +3210,9 @@ Verwijderen mislukt
 
 Couldn’t remove the account: {}
 Account verwijderen mislukt: {}
+
+Couldn’t remove the files pasted into {}: {}.
+De in {} geplakte bestanden konden niet worden verwijderd: {}.
 
 Couldn’t remove the worktree in {}: {}
 Werkboom in {} verwijderen mislukt: {}
@@ -3255,6 +3261,9 @@ Tailscale inschakelen mislukt: {}.
 
 Couldn’t update
 Kon niet bijwerken
+
+Couldn’t upload “{}”: {}.
+‘{}’ kon niet worden geüpload: {}.
 
 Couldn’t use sudo as {}
 Kon sudo niet gebruiken als {}
@@ -4637,6 +4646,9 @@ Bestandsbewakers, linkers en grote programma’s lopen tegen de kernellimieten a
 
 Files
 Bestanden
+
+Files are being uploaded: wait for them, or stop them, before pasting more.
+Er worden bestanden geüpload: wacht tot ze klaar zijn, of stop ze, voordat je meer plakt.
 
 Files with these extensions are this kind wherever Olo looks at them, and open in its app. An extension another kind had is this one's now.
 Olo herkent bestanden met deze extensies als dit type en opent ze in de bijbehorende app. Extensies die al bij een ander type hoorden, horen voortaan bij dit type.
@@ -8144,6 +8156,9 @@ Niet gekloond
 Not connected
 Niet verbonden
 
+Not connected to olo-armadad.
+Niet verbonden met olo-armadad.
+
 Not connected: only public repositories’ pull requests show.
 Niet verbonden. Alleen pull requests van openbare repository’s zijn zichtbaar.
 
@@ -8312,6 +8327,9 @@ Back-ups en verzendingen blijven gepauzeerd totdat u hervat. {}. {}.
 Nothing is changed until you choose something to do.
 Er wordt niets gewijzigd totdat u een actie kiest.
 
+Nothing is pasted into {}.
+Er is niets in {} geplakt.
+
 Nothing more today
 Verder niets vandaag
 
@@ -8371,6 +8389,9 @@ Op {} is niets gewijzigd.
 
 Nothing was cleared
 Er is niets gewist
+
+Nothing was removed from {}’s folder: another host is connected now.
+Er is niets uit de map van {} verwijderd: er is nu een andere host verbonden.
 
 Nothing was synced to {}.
 Er is niets met {} gesynchroniseerd.
@@ -8821,6 +8842,9 @@ Eén per uur gedurende:
 
 One differs from the next by
 Verschil tussen opeenvolgende waarden
+
+One file may still be in {}’s folder: Agent ▸ Remove Pasted Files… removes it.
+Misschien staat er nog een bestand in de map van {}: Agent ▸ Geplakte bestanden verwijderen… verwijdert het.
 
 One like it again from the same app (its title and text) takes the earlier one's place while that's still showing or unread.
 Bij dezelfde app, titel en tekst vervangt de nieuwe melding de vorige als die nog zichtbaar of ongelezen is.
@@ -10234,6 +10258,9 @@ Grafiek verwijderen
 Remove Host
 Host verwijderen
 
+Remove Pasted Files…
+Geplakte bestanden verwijderen…
+
 Remove Place
 Locatie verwijderen
 
@@ -10281,6 +10308,9 @@ VPN ‘{}’ verwijderen? De instellingen en sleutels worden ook verwijderd.
 
 Remove the bridge, skill and typing helper?
 De bridge, skill en typhulp verwijderen?
+
+Remove the files pasted into {}?
+De in {} geplakte bestanden verwijderen?
 
 Remove the {}? It will no longer unlock anything.
 {} verwijderen? U kunt dit daarna niet meer gebruiken om iets te ontgrendelen.
@@ -11933,6 +11963,9 @@ Scherm stoppen…
 Stop Sharing
 Delen stoppen
 
+Stop Upload
+Uploaden stoppen
+
 Stop charging at {}% (and start again below {}%)
 Opladen stoppen bij {}% (hervatten onder {}%)
 
@@ -11941,6 +11974,9 @@ Synchronisatie met {} stoppen? De onderdelen van dit account en nog niet verzond
 
 Stop syncing with {}? Their items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 Synchronisatie met {} stoppen? De onderdelen van deze accounts en nog niet verzonden lokale wijzigingen worden van deze computer verwijderd. In 1Password blijven de gegevens bewaard.
+
+Stop the upload: what came of it is taken away on the host.
+Upload stoppen: wat al is aangekomen, wordt van de host verwijderd.
 
 Stopped
 Gestopt
@@ -11968,6 +12004,9 @@ Stopt na deze stap…
 
 Stopping the backup
 Back-up stoppen
+
+Stopping…
+Stoppen…
 
 Store
 Opslag
@@ -13169,6 +13208,9 @@ Deze host is niet via SSH bereikbaar.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 Deze host is niet via SSH bereikbaar: de accountstatus kan vanaf hier niet worden opgevraagd of gewijzigd.
 
+This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
+De olo-armadad van deze host is ouder en neemt geen bestanden aan: werk hem bij (Hosts…, Update…) om bestanden te plakken.
+
 This is the recommended profile for this touchpad.
 Dit is het aanbevolen profiel voor dit touchpad.
 
@@ -14000,8 +14042,20 @@ Upload
 Upload at most:
 Uploadlimiet:
 
+Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
+Upload gestopt, maar {} al in de map van {} konden niet worden weggehaald: Agent ▸ Geplakte bestanden verwijderen… verwijdert ze.
+
+Upload stopped: nothing of it is left on the host.
+Upload gestopt: er blijft niets van over op de host.
+
+Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
+Geüpload naar de map van {} (er wordt nu een andere agent getoond, dus er is niets getypt): {}
+
 Uploading is backing up; downloading is restoring, and tidying. A limit holds at once, for a backup under way too.
 Een back-up maken gebruikt uploadverkeer. Herstellen en opruimen gebruiken downloadverkeer. Limieten gelden meteen, ook tijdens een back-up.
+
+Uploading {} of {}: {}…
+{} van {} uploaden: {}…
 
 Uploading {}…
 {} uploaden…
@@ -15346,6 +15400,9 @@ other: {n} pakketten installeren
 installing
 installeren
 
+it changed as it was read ({} of {})
+het veranderde tijdens het lezen ({} van {})
+
 it couldn't be ended: {}
 beëindigen mislukt: {}
 
@@ -15800,6 +15857,12 @@ de back-upmap op Google Drive is elders opnieuw gemaakt. Olo gebruikt nu die loc
 the built-in display
 het ingebouwde scherm
 
+the connection ended
+de verbinding is verbroken
+
+the connection ended ({})
+de verbinding is verbroken ({})
+
 the connection failed
 verbinden is mislukt
 
@@ -15808,6 +15871,21 @@ het bureaublad blijft bij het eigen scherm
 
 the fans {}{}
 de ventilatoren {}{}
+
+the host couldn’t be reached
+de host was niet bereikbaar
+
+the host ended the upload
+de host heeft de upload beëindigd
+
+the host said nothing for {} seconds
+de host zei {} seconden lang niets
+
+the host took nothing for {} seconds
+de host nam {} seconden lang niets aan
+
+the host’s answer wasn’t understood ({})
+het antwoord van de host werd niet begrepen ({})
 
 the key in the keyring is damaged
 de sleutel in de sleutelbos is beschadigd
@@ -16119,6 +16197,10 @@ other: {n} bestanden
 {n} files couldn’t be read.
 one: {n} bestand kon niet worden gelezen.
 other: {n} bestanden konden niet worden gelezen.
+
+{n} files removed from {}’s folder.
+one: {n} bestand uit de map van {} verwijderd.
+other: {n} bestanden uit de map van {} verwijderd.
 
 {n} files to copy
 one: {n} bestand te kopiëren
@@ -16543,6 +16625,9 @@ standaard {} dpi
 {} extents
 {} extents
 
+{} files at once is more than Olo Agent Armada pastes ({} at most).
+{} bestanden tegelijk is meer dan Olo Agent Armada plakt (hooguit {}).
+
 {} for each
 {} per stuk
 
@@ -16636,6 +16721,9 @@ standaard {} dpi
 {} is Fedora’s own: it can be turned off, not removed.
 {} hoort bij Fedora. U kunt de bron uitschakelen, maar niet verwijderen.
 
+{} is a read-only fork: nothing is pasted into it.
+{} is een alleen-lezen fork: er wordt niets in geplakt.
+
 {} is available.
 {} is beschikbaar.
 
@@ -16707,6 +16795,9 @@ Het quotum voor {} is bij alle accounts op
 
 {} isn't there (a disk not plugged in?)
 {} is niet beschikbaar (is de schijf aangesloten?)
+
+{} isn’t running: start it to paste files into it.
+{} draait niet: start hem om er bestanden in te plakken.
 
 {} items in it, {} unpacked
 {} onderdelen, {} uitgepakt
@@ -17143,6 +17234,9 @@ quotum {1} van {0}
 {}, {}
 {}, {}
 
+{}, {} in all, in {}’s folder on the host. Once they’re gone, {} can’t read them; nothing else of the agent’s is touched.
+{}, samen {}, in de map van {} op de host. Daarna kan {} ze niet meer lezen; verder wordt er niets van de agent aangeraakt.
+
 {}, {} new to the backup, {} sent so far.
 {}, {} nieuw in de back-up, {} tot nu toe verzonden.
 
@@ -17409,6 +17503,9 @@ other: ‘{}’ en nog {n} programma’s zijn actief in dit venster. Toch sluite
 “{}” hasn’t allowed this computer its messages yet.
 ‘{}’ heeft deze computer nog geen toegang tot berichten gegeven.
 
+“{}” is a folder: Olo Agent Armada pastes files. Paste the files in it, or an archive of it.
+‘{}’ is een map: Olo Agent Armada plakt bestanden. Plak de bestanden erin, of een archief ervan.
+
 “{}” is a folder: StyledEdit opens files.
 ‘{}’ is een map. StyledEdit opent bestanden.
 
@@ -17492,6 +17589,9 @@ Ongeldige begindatum ‘{}’. Probeer 20/11, 2026-11-20 of een Engelse dagnaam 
 
 “{}” isn’t a day I can read: try tomorrow, Friday, Nov 21 or 2026-11-21.
 ‘{}’ is geen herkenbare datum. Probeer 2026-11-21, tomorrow, Friday of Nov 21.
+
+“{}” isn’t a file: nothing was uploaded.
+‘{}’ is geen bestand: er is niets geüpload.
 
 “{}” isn’t a setting.
 ‘{}’ is geen instelling.

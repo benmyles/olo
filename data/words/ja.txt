@@ -3184,6 +3184,9 @@ Couldn’t reach {}
 Couldn’t read 1Password’s copy to compare, so yours wasn’t sent. {}
 1Password側のコピーを読み取って比較できなかったため、手元の変更は送信していません。{}
 
+Couldn’t read the files pasted into {}: {}.
+{} に貼り付けたファイルを読み取れませんでした：{}。
+
 Couldn’t read the key: {}
 鍵を読み込めません：{}
 
@@ -3192,6 +3195,9 @@ Couldn’t remove
 
 Couldn’t remove the account: {}
 アカウントを削除できません：{}
+
+Couldn’t remove the files pasted into {}: {}.
+{} に貼り付けたファイルを削除できませんでした：{}。
 
 Couldn’t remove the worktree in {}: {}
 {}のワークツリーを削除できません：{}
@@ -3240,6 +3246,9 @@ Tailscaleをオンにできませんでした：{}。
 
 Couldn’t update
 アップデートできませんでした
+
+Couldn’t upload “{}”: {}.
+「{}」をアップロードできませんでした：{}。
 
 Couldn’t use sudo as {}
 {} としてsudoを使えませんでした
@@ -4614,6 +4623,9 @@ File watchers, linkers and large programs run into the kernel’s own ceilings.
 
 Files
 ファイル
+
+Files are being uploaded: wait for them, or stop them, before pasting more.
+ファイルをアップロード中です。さらに貼り付ける前に、完了を待つか停止してください。
 
 Files with these extensions are this kind wherever Olo looks at them, and open in its app. An extension another kind had is this one's now.
 Oloはこの拡張子を持つファイルを指定の種類として認識し、対応するアプリで開きます。ほかの種類で使っていた拡張子もこちらに割り当てます。
@@ -8116,6 +8128,9 @@ Not cloned
 Not connected
 接続していません
 
+Not connected to olo-armadad.
+olo-armadad に接続されていません。
+
 Not connected: only public repositories’ pull requests show.
 未接続です。公開リポジトリのプルリクエストだけを表示します。
 
@@ -8284,6 +8299,9 @@ Nothing is backed up or sent until you resume. {}. {}.
 Nothing is changed until you choose something to do.
 操作を選ぶまで何も変更されません。
 
+Nothing is pasted into {}.
+{} には何も貼り付けられていません。
+
 Nothing more today
 今日の予定は以上です
 
@@ -8343,6 +8361,9 @@ Nothing was changed on {}.
 
 Nothing was cleared
 何も消去されませんでした
+
+Nothing was removed from {}’s folder: another host is connected now.
+{} のフォルダーからは何も削除されませんでした。現在は別のホストに接続しています。
 
 Nothing was synced to {}.
 {}には何も同期されませんでした。
@@ -8793,6 +8814,9 @@ One an hour for:
 
 One differs from the next by
 隣り合う値の差
+
+One file may still be in {}’s folder: Agent ▸ Remove Pasted Files… removes it.
+{} のフォルダーにファイルが 1 つ残っているかもしれません。Agent ▸ 貼り付けたファイルを削除… で削除できます。
 
 One like it again from the same app (its title and text) takes the earlier one's place while that's still showing or unread.
 同じアプリでタイトルと本文が同じなら、表示中・未読の通知を置き換えます。
@@ -10204,6 +10228,9 @@ Remove Graph
 Remove Host
 ホストを削除
 
+Remove Pasted Files…
+貼り付けたファイルを削除…
+
 Remove Place
 場所を削除
 
@@ -10251,6 +10278,9 @@ VPN「{}」を削除しますか？ 設定と鍵も削除します。
 
 Remove the bridge, skill and typing helper?
 ブリッジ、スキル、入力ヘルパーを削除しますか？
+
+Remove the files pasted into {}?
+{} に貼り付けたファイルを削除しますか？
 
 Remove the {}? It will no longer unlock anything.
 {}を削除しますか？ 以後はロック解除に使えません。
@@ -11899,6 +11929,9 @@ Stop Screen…
 Stop Sharing
 共有を停止
 
+Stop Upload
+アップロードを停止
+
 Stop charging at {}% (and start again below {}%)
 {}%で充電を止める（{}%未満で再開）
 
@@ -11907,6 +11940,9 @@ Stop syncing with {}? Its items are removed from this computer, along with chang
 
 Stop syncing with {}? Their items are removed from this computer, along with changes made here and not yet sent. Nothing in 1Password changes.
 {}との同期を停止しますか？ 対象アカウントの項目と未送信の変更をこのコンピューターから削除します。1Passwordの内容はそのままです。
+
+Stop the upload: what came of it is taken away on the host.
+アップロードを停止します。届いた分はホストから取り除かれます。
 
 Stopped
 停止中
@@ -11934,6 +11970,9 @@ Stopping after this step…
 
 Stopping the backup
 バックアップを停止中
+
+Stopping…
+停止しています…
 
 Store
 保存領域
@@ -13135,6 +13174,9 @@ This host isn’t reached over SSH.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 このホストにはSSHで接続していないため、ここからアカウントの状態確認や変更はできません。
 
+This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
+このホストの olo-armadad は古く、ファイルを受け付けません。ファイルを貼り付けるには更新してください（Hosts…、Update…）。
+
 This is the recommended profile for this touchpad.
 このタッチパッドに推奨されるプロファイルです。
 
@@ -13966,8 +14008,20 @@ Upload
 Upload at most:
 アップロード上限:
 
+Upload stopped, but {} already in {}’s folder couldn’t be taken away: Agent ▸ Remove Pasted Files… removes them.
+アップロードを停止しましたが、{} が {} のフォルダーに残り、削除できませんでした。Agent ▸ 貼り付けたファイルを削除… で削除できます。
+
+Upload stopped: nothing of it is left on the host.
+アップロードを停止しました。ホストには何も残っていません。
+
+Uploaded to {}’s folder (another agent is shown now, so nothing was typed): {}
+{} のフォルダーにアップロードしました（いまは別のエージェントが表示されているため、何も入力していません）：{}
+
 Uploading is backing up; downloading is restoring, and tidying. A limit holds at once, for a backup under way too.
 バックアップではアップロード、復元と整理ではダウンロードを使います。速度制限は実行中のバックアップにもすぐに適用されます。
+
+Uploading {} of {}: {}…
+{1} 件中 {0} 件目をアップロード中：{2}…
 
 Uploading {}…
 {}をアップロード中…
@@ -15304,6 +15358,9 @@ other: {n}個のパッケージをインストール
 installing
 インストール中
 
+it changed as it was read ({} of {})
+読み取り中に変更されました（{1} 中 {0}）
+
 it couldn't be ended: {}
 終了できませんでした：{}
 
@@ -15751,6 +15808,12 @@ Google Driveのバックアップフォルダーが別の場所に作成し直�
 the built-in display
 内蔵ディスプレイ
 
+the connection ended
+接続が終了しました
+
+the connection ended ({})
+接続が終了しました（{}）
+
 the connection failed
 接続に失敗しました
 
@@ -15759,6 +15822,21 @@ the desktop stays with its display
 
 the fans {}{}
 ファン {}{}
+
+the host couldn’t be reached
+ホストに接続できませんでした
+
+the host ended the upload
+ホストがアップロードを終了しました
+
+the host said nothing for {} seconds
+ホストが{}秒間何も応答しませんでした
+
+the host took nothing for {} seconds
+ホストが{}秒間何も受け取りませんでした
+
+the host’s answer wasn’t understood ({})
+ホストの応答を理解できませんでした（{}）
 
 the key in the keyring is damaged
 キーリングの鍵が破損しています
@@ -16044,6 +16122,9 @@ other: {n}個のファイル
 
 {n} files couldn’t be read.
 other: {n}個のファイルを読み取れませんでした。
+
+{n} files removed from {}’s folder.
+other: {} のフォルダーから {n} 個のファイルを削除しました。
 
 {n} files to copy
 other: コピー対象 {n}ファイル
@@ -16423,6 +16504,9 @@ other: {n}個はすでにありました。
 {} extents
 {} エクステント
 
+{} files at once is more than Olo Agent Armada pastes ({} at most).
+一度に {} 個のファイルは、Olo Agent Armada が貼り付けられる数（最大 {} 個）を超えています。
+
 {} for each
 それぞれ{}
 
@@ -16516,6 +16600,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} is Fedora’s own: it can be turned off, not removed.
 {}はFedora標準のリポジトリです。無効にはできますが削除はできません。
 
+{} is a read-only fork: nothing is pasted into it.
+{} は読み取り専用のフォークです。何も貼り付けられません。
+
 {} is available.
 {}が利用できます。
 
@@ -16587,6 +16674,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} isn't there (a disk not plugged in?)
 {}が見つかりません（ディスクが外れていませんか？）
+
+{} isn’t running: start it to paste files into it.
+{} は実行されていません。ファイルを貼り付けるには起動してください。
 
 {} items in it, {} unpacked
 全{}項目、展開後{}
@@ -17023,6 +17113,9 @@ Tailscale経由で{}
 {}, {}
 {} {}
 
+{}, {} in all, in {}’s folder on the host. Once they’re gone, {} can’t read them; nothing else of the agent’s is touched.
+{}、合計 {}、ホスト上の {} のフォルダーにあります。削除すると {} はそれらを読めなくなります。エージェントのほかのものには触れません。
+
 {}, {} new to the backup, {} sent so far.
 {}、バックアップの新規データ{}、これまでに{}送信。
 
@@ -17287,6 +17380,9 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 “{}” hasn’t allowed this computer its messages yet.
 「{}」はまだ、このコンピューターにメッセージへのアクセスを許可していません。
 
+“{}” is a folder: Olo Agent Armada pastes files. Paste the files in it, or an archive of it.
+「{}」はフォルダーです。Olo Agent Armada が貼り付けるのはファイルです。中のファイルか、そのアーカイブを貼り付けてください。
+
 “{}” is a folder: StyledEdit opens files.
 「{}」はフォルダーです。StyledEditではファイルを開いてください。
 
@@ -17370,6 +17466,9 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 
 “{}” isn’t a day I can read: try tomorrow, Friday, Nov 21 or 2026-11-21.
 「{}」を日付として読み取れません。2026-11-21、tomorrow、Friday、Nov 21 などと入力してください。
+
+“{}” isn’t a file: nothing was uploaded.
+「{}」はファイルではありません。何もアップロードしていません。
 
 “{}” isn’t a setting.
 「{}」は設定項目ではありません。
