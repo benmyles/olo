@@ -3299,6 +3299,12 @@ mod tests {
         let codex = "• Running touch /var/tmp/kig/work/codex-approved\n\n\n  Would you like to run the following command?\n\n  Environment: local\n\n  Reason: Do you want to mark the test approved?\n\n  $ touch /var/tmp/kig/work/codex-approved\n\n\n› 1. Yes, proceed (y)\n  2. Yes, and don't ask again for commands that start with `touch /var/tmp/kig/\n     work/codex-approved` (p)\n  3. No, and tell Codex what to do differently (esc)\n\n  Press enter to confirm or esc to cancel\n";
         assert_eq!(approvable(codex).map(|a| a.question), Some("Would you like to run the following command?".into()));
         assert_eq!(classify(Agent::Codex, codex), State::Blocked);
+        // Codex 0.174's edit to approve, as it drew it against tools/dev/mock-openai
+        // (2026-12-08; only the folder's name is another): no command of its own, the
+        // file under "Destination", and a choice that changes the mode.
+        let edit = "› Write notes.txt.\n\n\n• Added notes.txt (+1 -0)\n    1 +A line written by the mock, once approved.\n    + Show details\n\n\n  Would you like to make the following edits?\n\n  Description: Apply proposed file edits\n  Destination: /home/sam/work/notes.txt\n\n\n› 1. Yes, proceed (y)\n  2. Yes, and don't ask again for these files (a)\n  3. No, and tell Codex what to do differently (esc)\n\n  Press enter to confirm or esc to cancel\n";
+        assert_eq!(approvable_for(Agent::Codex, edit).map(|a| a.question), Some("Would you like to make the following edits?".into()));
+        assert_eq!(classify(Agent::Codex, edit), State::Blocked);
         assert!(approvable(" Edit file\n src/main.rs\n Do you want to make this edit to main.rs?\n ❯ 1. Yes\n   2. Yes, allow all edits during this session (shift+tab)\n   3. No\n").is_some());
         assert!(approvable("Would you like to run the following command?\n  $ cargo test\n› 1. Yes, proceed (y)\n  2. No (esc)\n").is_some());
         assert_ne!(approvable(&claude("1:50").replace("tail -15", "tail -16x")).map(|b| b.key), Some(a.key));

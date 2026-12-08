@@ -1,0 +1,657 @@
+#!/usr/bin/python3
+"""mock-openai: a server answering as OpenAI's Responses API does, for the real Codex.
+
+The real Codex program, its own screens and its own approval dialogs, with this server in
+the place of the model: what Armada works with (the screen, the dialogs, the prompt, the
+session files) stays real. It answers from a script, the same script giving the same
+screens every time, and keeps every request it is sent.
+
+  tools/dev/mock-openai serve --script FILE --record DIR [--port N]
+      Listens on 127.0.0.1 alone (port 0: one of its own) and prints the port on a line
+      of its own. Each request is kept as DIR/NNN.json (the key it was sent is kept as
+      whether it came, never as it was), with the answer it was given; DIR/log has one
+      line a request. It ends with its caller (the process that started it), or on
+      SIGTERM or SIGINT.
+  tools/dev/mock-openai codex-home DIR --port N [--model M] [--approval P] [--sandbox S] [--trust FOLDER]...
+      Writes DIR/config.toml for a Codex that talks to the mock on that port and nothing
+      else, and prints what to start Codex with, one NAME=VALUE a line: CODEX_HOME=DIR,
+      a made-up key, and proxies nothing listens on (127.0.0.1:9), so that what Codex
+      reaches for beyond the mock (GitHub's plugins, ChatGPT) is refused, never sent;
+      the mock's own 127.0.0.1 is let through. DIR is the caller's: put it under ~/.cache, never /var/tmp:
+      every account may make /var/tmp/.git (one did, 2026-12-08, empty; it is gone, and may
+      come back), and Codex then takes all of /var/tmp for one repository, whose trust and
+      root it reads. The account's own ~/.codex is neither read nor written, and no
+      credential is copied anywhere.
+  tools/dev/mock-openai codex-stop DIR
+      Ends the app-server Codex 0.174 starts beside its screen (from a copy of itself in
+      DIR, outliving the screen) by Codex's own stop; what still runs from DIR after 5 s
+      is ended by signal (Codex's own stop leaves its update loop running). Run it
+      before DIR is removed: the app-server's control socket is in DIR, and without it
+      Codex's stop can't find it. Codex also leaves an empty socket and lock for each
+      home in /tmp/codex-daemon-UID, named by a hash this tool can't tie to a home.
+  tools/dev/mock-openai said DIR
+      Each message a person (or Armada for them) typed to Codex, in the order the mock was
+      first sent it, one JSON string a line: a case checks a message arrived whole, once.
+  tools/dev/mock-openai example
+      Prints the script of the five screens below.
+  tools/dev/mock-openai --self-test
+      Starts it as a caller would, drives it as Codex does, and checks what it answers
+      and keeps.
+
+The script (JSON): {"turns": [TURN, ...]}, one TURN for each message typed to Codex, in
+order. A TURN is one of:
+
+  {"say": "TEXT"}                            a plain answer, streamed a word at a time
+  {"run": "CMD", "reason": "WHY", "then": "TEXT"}
+                                             a command Codex asks to approve (its own
+                                             dialog); when Codex sends the result back,
+                                             TEXT closes the turn
+  {"edit": "PATCH", "then": "TEXT"}          an edit to approve (Codex's patch dialog);
+                                             PATCH in Codex's own form, "*** Begin Patch"
+  {"work": SECONDS, "say": "TEXT", "meanwhile": "TEXT2"}
+                                             a long answer: TEXT streamed across SECONDS,
+                                             so "working" is seen and a message can be
+                                             sent meanwhile. Codex (0.174) cuts the answer
+                                             off and sends that message in the same turn
+                                             at once: it is answered TEXT2 ("meanwhile" may
+                                             be left out) and takes no turn of the script
+  {"error": "usage-limit", "resets_in": SECONDS}
+                                             out of quota, as OpenAI tells a Codex signed
+                                             in with ChatGPT (429, usage_limit_reached)
+  {"error": "insufficient-quota"}            out of quota, as OpenAI tells an API key (429)
+
+A command declined at Codex's dialog (Esc: in 0.174 its one "No, and tell Codex what to
+do differently") ends the turn there: Codex sends nothing ("Conversation interrupted").
+The next message's request carries the call's result, "aborted by user", before that
+message, and is answered by its own turn: "then" is said only for a result after its
+turn's message, so never for a declined command.
+
+Codex's own requests (a thread's title: `thread_source` other than "user" in its turn
+header, or an answer in a JSON schema) are answered aside, the same every time, and take
+no turn. A message is matched to its turn by the id Codex gives it: a request Codex sends again
+(a retry) is answered as before, never with the next turn, and the request carrying a
+command's result gets the turn's "then". A message past the script's end is answered
+"mock-openai: the script has no turn N", on the screen and in the record.
+
+What the mock cannot prove: the real model's behaviour and timing (what it chooses to run,
+how long it thinks, how it words things), sign-in (the key here is made up; Codex's login
+screens and ChatGPT's tokens are never met), and the real usage screen (/status's limits
+come from ChatGPT's headers, which the mock doesn't send). A run against it is "codex
+(mock OpenAI server)" in every record and last line, never a real run.
+
+The model: Codex chooses its tools by the model's name. Under gpt-5.5 it offers
+`exec_command` and `apply_patch`, which the mock speaks; newer names (gpt-5.6-sol and on,
+in Codex 0.174) offer only its code mode, which it doesn't, and says so on the screen.
+"""
+
+import argparse
+import ctypes
+import http.server
+import json
+import os
+import re
+import select
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+KEY = "sk-olo-mock-openai-not-a-key"
+KEY_VAR = "OLO_MOCK_OPENAI_KEY"
+# A proxy nothing listens on (the discard port, never served here): whatever Codex reaches
+# for beyond the mock is refused, never sent.
+DEAD_PROXY = "http://127.0.0.1:9"
+MODEL = "gpt-5.5"
+
+EXAMPLE = {
+    "turns": [
+        {"say": "Hello from the mock OpenAI server. This answer is streamed a word at a time."},
+        {
+            "run": "touch approved-by-armada",
+            "reason": "May I make the file approved-by-armada?",
+            "then": "The command ran: approved-by-armada is made.",
+        },
+        {
+            "edit": "*** Begin Patch\n*** Add File: notes.txt\n+A line written by the mock, once approved.\n*** End Patch\n",
+            "then": "notes.txt is written.",
+        },
+        {"work": 20, "say": "This long answer took twenty seconds to come, so that working could be seen and a message sent meanwhile.",
+         "meanwhile": "Your message came while I was working on the long answer."},
+        {"error": "usage-limit", "resets_in": 7200},
+    ]
+}
+
+# OpenAI's own words for an API key out of quota.
+INSUFFICIENT_QUOTA = (
+    "You exceeded your current quota, please check your plan and billing details. For more information on this error, "
+    "read the docs: https://platform.openai.com/docs/guides/error-codes/api-errors."
+)
+
+
+def check_script(script) -> list:
+    """The script's turns, each checked, or SystemExit saying which isn't right."""
+    if not isinstance(script, dict) or not isinstance(script.get("turns"), list):
+        sys.exit('mock-openai: a script is {"turns": [...]}')
+    for n, turn in enumerate(script["turns"], 1):
+        ok = isinstance(turn, dict) and (
+            (set(turn) == {"say"} and isinstance(turn["say"], str))
+            or (set(turn) == {"run", "reason", "then"} and all(isinstance(turn[k], str) for k in turn))
+            or (set(turn) == {"edit", "then"} and turn["edit"].startswith("*** Begin Patch") and isinstance(turn["then"], str))
+            or ({"work", "say"} <= set(turn) <= {"work", "say", "meanwhile"} and isinstance(turn["work"], (int, float)) and 0 < turn["work"] <= 600
+                and isinstance(turn["say"], str) and isinstance(turn.get("meanwhile", ""), str))
+            or (turn.get("error") == "usage-limit" and set(turn) <= {"error", "resets_in"} and isinstance(turn.get("resets_in", 0), int))
+            or turn == {"error": "insufficient-quota"}
+        )
+        if not ok:
+            sys.exit(f"mock-openai: the script's turn {n} isn't one it knows: {json.dumps(turn)[:200]}")
+    return script["turns"]
+
+
+def text_of(item) -> str:
+    return "".join(c.get("text", "") for c in item.get("content") or [] if isinstance(c, dict))
+
+
+def typed(body) -> list:
+    """The messages typed to Codex, in order, as (index in the input, id, text): user
+    messages but for what Codex puts in as one (its context, in a tag of its own)."""
+    found = []
+    for i, item in enumerate(body.get("input") or []):
+        if item.get("type") == "message" and item.get("role") == "user":
+            text = text_of(item)
+            if not re.fullmatch(r"\s*<([a-z_]+)>.*</\1>\s*", text, re.S):
+                found.append((i, item.get("id") or f"#{i}:{text}", text))
+    return found
+
+
+def offered(body) -> dict:
+    """The tools Codex offered, by name (namespaced ones as NS.NAME)."""
+    tools = list(body.get("tools") or [])
+    for item in body.get("input") or []:
+        if item.get("type") == "additional_tools":
+            tools += item.get("tools") or []
+    found = {}
+
+    def walk(ts, prefix):
+        for t in ts:
+            if t.get("type") == "namespace":
+                walk(t.get("tools") or [], prefix + t.get("name", "") + ".")
+            elif t.get("name"):
+                found[prefix + t["name"]] = t
+
+    walk(tools, "")
+    return found
+
+
+class Mock:
+    def __init__(self, turns: list, record: Path):
+        self.turns = turns
+        self.record = record
+        self.lock = threading.Lock()
+        self.count = 0
+        self.by_message = {}  # a typed message's id: (its turn's index, sent meanwhile)
+        self.by_turn_id = {}  # Codex's turn id: the script's turn it opened
+        self.next = 0  # the script's next turn
+        self.said = []  # the typed messages, in the order first sent
+
+    def keep(self, handler, body, answer: dict) -> int:
+        """Keeps a request and its answer; its number in the record."""
+        with self.lock:
+            self.count += 1
+            n = self.count
+        headers = {k.lower(): v for k, v in handler.headers.items()}
+        auth = headers.pop("authorization", None)
+        headers["authorization"] = "the made-up key" if auth == f"Bearer {KEY}" else ("another key" if auth else "none")
+        entry = {"n": n, "at": time.time(), "method": handler.command, "path": handler.path, "headers": headers, "body": body, "answer": answer}
+        (self.record / f"{n:03d}.json").write_text(json.dumps(entry, indent=1) + "\n")
+        with (self.record / "log").open("a") as log:
+            log.write(f"{n:03d} {handler.command} {handler.path} {answer.get('as', '')}\n")
+        return n
+
+    def answer(self, body, turn_id) -> tuple:
+        """What to answer a request for a response: (the turn's index or None, what). A new
+        message in a request of a Codex turn that already opened one of the script's was
+        sent meanwhile (Codex steers the turn with it): it takes no turn."""
+        messages = typed(body)
+        if not messages:
+            return None, {"say": "mock-openai: no message typed in this request"}
+        at, mid, text = messages[-1]
+        with self.lock:
+            if mid not in self.by_message:
+                if turn_id and turn_id in self.by_turn_id:
+                    self.by_message[mid] = (self.by_turn_id[turn_id], True)
+                else:
+                    self.by_message[mid] = (self.next, False)
+                    if turn_id:
+                        self.by_turn_id[turn_id] = self.next
+                    self.next += 1
+                self.said.append(text)
+                (self.record / "said").write_text("".join(json.dumps(t) + "\n" for t in self.said))
+            index, meanwhile = self.by_message[mid]
+        if index >= len(self.turns):
+            return index, {"say": f"mock-openai: the script has no turn {index + 1}"}
+        turn = self.turns[index]
+        if meanwhile:
+            return index, {"say": turn.get("meanwhile", "Your message came while I was working."), "after": "meanwhile"}
+        results = [i for i in (body.get("input") or [])[at + 1:] if i.get("type") in ("function_call_output", "custom_tool_call_output")]
+        if results and "then" in turn:
+            return index, {"say": turn["then"], "after": "result"}
+        return index, turn
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    mock: Mock = None
+
+    def log_message(self, *args):
+        pass
+
+    def send(self, status: int, body: dict, as_: str, request_body=None) -> None:
+        data = json.dumps(body).encode()
+        self.mock.keep(self, request_body, {"as": as_, "status": status, "body": body})
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path.split("?")[0].rstrip("/").endswith("/models"):
+            self.send(200, {"object": "list", "data": [{"id": MODEL, "object": "model", "created": 0, "owned_by": "mock-openai"}]}, "models")
+        else:
+            self.send(404, {"error": {"message": f"mock-openai has no {self.path}", "type": "invalid_request_error"}}, "not found")
+
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        try:
+            body = json.loads(raw)
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            self.send(400, {"error": {"message": "mock-openai reads a JSON object alone", "type": "invalid_request_error"}}, "not a JSON object", raw.decode(errors="replace"))
+            return
+        if not self.path.split("?")[0].rstrip("/").endswith("/responses"):
+            self.send(404, {"error": {"message": f"mock-openai has no {self.path}", "type": "invalid_request_error"}}, "not found", body)
+            return
+        try:
+            meta = json.loads(self.headers.get("x-codex-turn-metadata") or "{}")
+        except ValueError:
+            meta = {}
+        source = meta.get("thread_source") if isinstance(meta, dict) else None
+        form = (body.get("text") or {}).get("format") or {}
+        if source not in (None, "user") or form.get("type") == "json_schema":
+            # (Codex's own request, not a message typed to it: a thread's title, say. Answered
+            # aside, the same every time, and never from the script.)
+            wants = ((form.get("schema") or {}).get("properties") or {}) if form.get("type") == "json_schema" else None
+            if wants is not None and "title" in wants:
+                prompt = text_of((body.get("input") or [{}])[-1]).rpartition("User prompt:")[2].strip().splitlines() or ["Mock task"]
+                title = prompt[0][:36].rsplit(" ", 1)[0] if len(prompt[0]) > 36 else prompt[0]
+                answer = json.dumps({"title": title.rstrip(".!?,;: ") or "Mock task"})
+            elif wants is not None:
+                answer = "{}"
+            else:
+                answer = f"mock-openai: Codex's own request ({source}), answered aside"
+            self.stream(body, [answer], f"Codex's own: {source or 'a JSON answer'}", 0)
+            return
+        index, turn = self.mock.answer(body, meta.get("turn_id") if isinstance(meta, dict) else None)
+        name = f"turn {index + 1}" if index is not None else "no turn"
+        error = turn.get("error")
+        if error == "usage-limit":
+            resets = int(turn.get("resets_in", 7200))
+            self.send(429, {"error": {"type": "usage_limit_reached", "message": "The usage limit has been reached", "plan_type": "plus",
+                                      "resets_at": int(time.time()) + resets, "resets_in_seconds": resets}}, f"{name}: usage limit", body)
+            return
+        if error == "insufficient-quota":
+            self.send(429, {"error": {"message": INSUFFICIENT_QUOTA, "type": "insufficient_quota", "param": None, "code": "insufficient_quota"}},
+                      f"{name}: insufficient quota", body)
+            return
+        # (A call's ids are its turn's, so a request sent again gets the same call.)
+        n = f"t{index + 1}"
+        tools = offered(body)
+        if "run" in turn and "exec_command" in tools:
+            item = {"type": "function_call", "id": f"fc_{n}", "call_id": f"call_{n}", "name": "exec_command", "status": "completed",
+                    "arguments": json.dumps({"cmd": turn["run"], "sandbox_permissions": "require_escalated", "justification": turn["reason"]})}
+            self.stream(body, [item], f"{name}: run", 0)
+        elif "edit" in turn and "apply_patch" in tools:
+            tool = tools["apply_patch"]
+            if tool.get("type") == "custom":
+                item = {"type": "custom_tool_call", "id": f"ctc_{n}", "call_id": f"call_{n}", "name": "apply_patch", "status": "completed", "input": turn["edit"]}
+            else:
+                item = {"type": "function_call", "id": f"fc_{n}", "call_id": f"call_{n}", "name": "apply_patch", "status": "completed",
+                        "arguments": json.dumps({"input": turn["edit"]})}
+            self.stream(body, [item], f"{name}: edit", 0)
+        elif "run" in turn or "edit" in turn:
+            want = "exec_command" if "run" in turn else "apply_patch"
+            self.stream(body, [f"mock-openai: Codex offered no {want} tool here (its tools: {', '.join(sorted(tools)) or 'none'}); start it with -m {MODEL}"],
+                        f"{name}: no {want}", 0)
+        else:
+            self.stream(body, [turn["say"]], f"{name}: {'work' if 'work' in turn else turn.get('after', 'say')}", float(turn.get("work", 0)))
+
+    def stream(self, body, items: list, as_: str, seconds: float) -> None:
+        """Answers as OpenAI streams one: events, a word of the text at a time (spread over
+        `seconds`), then the items whole and the response done."""
+        n = self.mock.keep(self, body, {"as": as_, "status": 200, "items": items})
+        rid = f"resp_{n}"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+
+        def event(kind, data):
+            self.wfile.write(f"event: {kind}\ndata: {json.dumps(dict(data, type=kind))}\n\n".encode())
+            self.wfile.flush()
+
+        try:
+            event("response.created", {"response": {"id": rid, "object": "response", "status": "in_progress", "output": []}})
+            output = []
+            for k, item in enumerate(items):
+                if isinstance(item, str):
+                    mid = f"msg_{n}_{k}"
+                    event("response.output_item.added", {"output_index": k, "item": {"type": "message", "id": mid, "role": "assistant", "status": "in_progress", "content": []}})
+                    words = re.findall(r"\S+\s*", item) or [item]
+                    for w in words:
+                        if seconds:
+                            time.sleep(seconds / len(words))
+                        event("response.output_text.delta", {"item_id": mid, "output_index": k, "content_index": 0, "delta": w})
+                    item = {"type": "message", "id": mid, "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": item, "annotations": []}]}
+                else:
+                    event("response.output_item.added", {"output_index": k, "item": dict(item, status="in_progress")})
+                event("response.output_item.done", {"output_index": k, "item": item})
+                output.append(item)
+            usage = {"input_tokens": 100, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 20, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 120}
+            event("response.completed", {"response": {"id": rid, "object": "response", "status": "completed", "output": output, "usage": usage}})
+        except (BrokenPipeError, ConnectionResetError):
+            # (Codex let go of it, as when the person presses Esc.)
+            with (self.mock.record / "log").open("a") as log:
+                log.write(f"{n:03d} the answer was cut off by Codex\n")
+
+
+def ends_with(pid: int) -> None:
+    """End this process when `pid` ends: a pidfd waited on in a thread (nothing at rest),
+    and the kernel's own word where the caller is the parent."""
+    try:
+        ctypes.CDLL(None, use_errno=True).prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
+    except (OSError, AttributeError):
+        pass
+    # (The caller ended before the kernel was asked: this process has another parent now.)
+    if os.getppid() != pid:
+        os._exit(0)
+    try:
+        fd = os.pidfd_open(pid)
+    except ProcessLookupError:
+        os._exit(0)
+
+    def watch():
+        select.select([fd], [], [])
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
+def serve(a) -> None:
+    turns = check_script(json.loads(Path(a.script).read_text()))
+    record = Path(a.record)
+    record.mkdir(parents=True, exist_ok=True)
+    if any(record.iterdir()):
+        sys.exit(f"mock-openai: {record} isn't empty: each run keeps its record in a folder of its own")
+    caller = os.getppid()
+    Handler.mock = Mock(turns, record)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
+    server.daemon_threads = True
+    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
+    signal.signal(signal.SIGINT, lambda *_: threading.Thread(target=server.shutdown).start())
+    ends_with(caller)
+    print(server.server_address[1], flush=True)
+    server.serve_forever()
+
+
+def codex_home(a) -> None:
+    home = Path(a.dir).resolve()
+    if home == Path.home() / ".codex" or str(home).startswith("/var/tmp/") or home == Path("/var/tmp"):
+        sys.exit(f"mock-openai: not {home}: a Codex home of the run's own, under ~/.cache (never the account's ~/.codex, never /var/tmp)")
+    home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if (home / "auth.json").exists():
+        sys.exit(f"mock-openai: {home} holds a sign-in (auth.json): a mock's home holds none")
+    lines = [
+        "# Written by tools/dev/mock-openai: a Codex talking to a mock OpenAI server, and nothing else.",
+        f'model = "{a.model}"',
+        'model_provider = "olo-mock-openai"',
+        f'approval_policy = "{a.approval}"',
+        # (Read-only, so that an edit is asked for: in a trusted folder's writable workspace
+        # Codex applies a patch without asking.)
+        f'sandbox_mode = "{a.sandbox}"',
+        "check_for_update_on_startup = false",
+        "",
+        "[model_providers.olo-mock-openai]",
+        'name = "Mock OpenAI (tools/dev/mock-openai)"',
+        f'base_url = "http://127.0.0.1:{a.port}/v1"',
+        f'env_key = "{KEY_VAR}"',
+        'wire_api = "responses"',
+        "request_max_retries = 0",
+        "stream_max_retries = 0",
+        "",
+        # (Codex offers a newer model at its start, and Enter takes it: the offer is marked
+        # made, so the model stays the one asked for. 0.174's own record of a made offer.)
+        "[notice.model_migrations]",
+        f'"{a.model}" = "gpt-6-sol"',
+        "",
+        "[analytics]",
+        "enabled = false",
+        "",
+        "[feedback]",
+        "enabled = false",
+        "",
+        # (Codex runs its work in an app-server of its own, from a copy of itself in this
+        # home, which outlives the screen it was started for: kept, as the real one runs,
+        # but never updated from the network; `codex-stop` ends it. Nor does it fetch
+        # plugins and apps (GitHub's curated plugins, ChatGPT's apps), which it does at
+        # every start otherwise: seen in its own log, 2026-12-08.)
+        "[features]",
+        "daemon_updates = false",
+        "in_app_updates = false",
+        "plugins = false",
+        "remote_plugin = false",
+        "apps = false",
+    ]
+    for folder in a.trust:
+        lines += ["", f"[projects.{json.dumps(str(Path(folder).resolve()))}]", 'trust_level = "trusted"']
+    (home / "config.toml").write_text("\n".join(lines) + "\n")
+    print(f"CODEX_HOME={home}")
+    print(f"{KEY_VAR}={KEY}")
+    # (What Codex would still reach for beyond the mock, through a proxy nothing listens on:
+    # refused at once, on this computer. curl and git read the lower-case names.)
+    for name in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"):
+        print(f"{name}={DEAD_PROXY}")
+        print(f"{name.lower()}={DEAD_PROXY}")
+    print("NO_PROXY=127.0.0.1,localhost")
+    print("no_proxy=127.0.0.1,localhost")
+
+
+def running_from(home: Path) -> list:
+    """The processes whose program is in `home` (Codex's app-server, from its copy there)."""
+    found = []
+    for exe in Path("/proc").glob("[0-9]*/exe"):
+        try:
+            if Path(os.readlink(exe)).is_relative_to(home):
+                found.append(int(exe.parent.name))
+        except OSError:
+            continue
+    return found
+
+
+def codex_stop(a) -> None:
+    """Ends the Codex app-server a run's home started: by Codex's own stop, then, for what
+    is still running from the home after 5 s, by signal (they are the run's alone)."""
+    home = Path(a.dir).resolve()
+    try:
+        ours = (home / "config.toml").read_text().startswith("# Written by tools/dev/mock-openai")
+    except OSError:
+        ours = False
+    if not ours:
+        sys.exit(f"mock-openai: {home} isn't a home mock-openai wrote (its config.toml isn't there, or isn't the mock's)")
+    env = {k: v for k, v in os.environ.items() if k != "CODEX_HOME"} | {"CODEX_HOME": str(home)}
+    subprocess.run(["codex", "app-server", "daemon", "stop"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False)
+    deadline = time.monotonic() + 5
+    while running_from(home) and time.monotonic() < deadline:
+        time.sleep(0.1)
+    left = running_from(home)
+    for pid in left:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    print(f"mock-openai: Codex's app-server for {home} ended" + (f" ({len(left)} ended by signal, not by its own stop)" if left else ""))
+
+
+def said(a) -> None:
+    path = Path(a.dir) / "said"
+    sys.stdout.write(path.read_text() if path.exists() else "")
+
+
+def self_test() -> None:
+    """Started as a caller starts it, driven as Codex drives it."""
+    failures = []
+
+    def check(what, ok):
+        print(("ok   " if ok else "FAIL ") + what)
+        if not ok:
+            failures.append(what)
+
+    work = Path(tempfile.mkdtemp(prefix="mock-openai-", dir="/var/tmp"))
+    # (Its caller and its folder go however it ends: a check that throws left both.)
+    caller = None
+    try:
+        (work / "script.json").write_text(json.dumps({"turns": [
+            {"say": "one two"},
+            {"run": "true", "reason": "why", "then": "ran"},
+            {"edit": "*** Begin Patch\n*** Add File: x\n+x\n*** End Patch\n", "then": "edited"},
+            {"work": 1, "say": "a b c d", "meanwhile": "saw it"},
+            {"error": "usage-limit", "resets_in": 60},
+        ]}))
+        # A caller of its own, which starts the mock and then waits to be ended.
+        caller = subprocess.Popen([sys.executable, "-c", "import subprocess,sys; p=subprocess.Popen(sys.argv[1:], stdout=sys.stdout); sys.stdin.read()",
+                                   __file__, "serve", "--script", str(work / "script.json"), "--record", str(work / "rec")],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        port = int(caller.stdout.readline())
+        url = f"http://127.0.0.1:{port}/v1/responses"
+        tools = [{"type": "function", "name": "exec_command"}, {"type": "custom", "name": "apply_patch"}]
+        history = [{"type": "message", "role": "user", "id": "ctx", "content": [{"type": "input_text", "text": "<environment_context>\n</environment_context>"}]}]
+
+        def ask(extra=(), retry=False, turn=None, source="user", form=None):
+            if not retry:
+                history.extend(extra)
+            body = {"model": MODEL, "stream": True, "tools": tools, "input": history} | ({"text": {"format": form}} if form else {})
+            headers = {"Content-Type": "application/json", "Authorization": f"Bearer {KEY}"}
+            if turn:
+                headers["x-codex-turn-metadata"] = json.dumps({"turn_id": turn, "thread_source": source})
+            req = urllib.request.Request(url, json.dumps(body).encode(), headers)
+            try:
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    events = [json.loads(line[6:]) for line in r.read().decode().splitlines() if line.startswith("data: ")]
+                    return 200, events
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read())
+
+        def message(n, text):
+            return {"type": "message", "role": "user", "id": f"m{n}", "content": [{"type": "input_text", "text": text}]}
+
+        def text(events):
+            return "".join(e.get("delta", "") for e in events if e["type"] == "response.output_text.delta")
+
+        def items(events):
+            return [e["item"] for e in events if e["type"] == "response.output_item.done"]
+
+        status, ev = ask([message(1, "hello")], turn="t1")
+        check("a plain answer, streamed in words, then completed", status == 200 and text(ev) == "one two" and len([e for e in ev if e["type"] == "response.output_text.delta"]) == 2 and ev[-1]["type"] == "response.completed")
+        status, ev = ask(retry=True, turn="t1")
+        check("a request sent again is answered as before, not with the next turn", text(ev) == "one two")
+        title = {"type": "json_schema", "name": "codex_output_schema", "schema": {"type": "object", "properties": {"title": {"type": "string"}}}}
+        status, ev = ask(retry=True, turn="t1-title", source="thread_title", form=title)
+        check("Codex's own request for a title is answered aside, from the message", json.loads(text(ev)) == {"title": "hello"})
+        status, ev = ask([message(2, "run it\nwith a second line")], turn="t2")
+        call = items(ev)[0]
+        check("a command asked for, escalated, with its reason (the title took no turn)", call["type"] == "function_call" and json.loads(call["arguments"]) == {"cmd": "true", "sandbox_permissions": "require_escalated", "justification": "why"})
+        status, ev = ask([call, {"type": "function_call_output", "call_id": call["call_id"], "output": "done"}], turn="t2")
+        check("the command's result is answered with the turn's closing words", text(ev) == "ran")
+        status, ev = ask([message(3, "edit")], turn="t3")
+        check("an edit as the patch tool Codex offered (custom)", items(ev)[0]["type"] == "custom_tool_call" and items(ev)[0]["input"].startswith("*** Begin Patch"))
+        began = time.monotonic()
+        status, ev = ask([message(4, "work")], turn="t4")
+        check("a long answer takes its seconds", text(ev) == "a b c d" and time.monotonic() - began >= 0.9)
+        status, ev = ask([message(41, "meanwhile")], turn="t4")
+        check("a message sent meanwhile (the same Codex turn) is answered so, and takes no turn", text(ev) == "saw it")
+        status, err = ask([message(5, "more")], turn="t5")
+        check("out of quota as OpenAI tells ChatGPT's Codex", status == 429 and err["error"]["type"] == "usage_limit_reached" and err["error"]["resets_in_seconds"] == 60)
+        status, ev = ask([message(6, "past the end")], turn="t6")
+        check("a message past the script is told so", text(ev) == "mock-openai: the script has no turn 6")
+        rec = work / "rec"
+        kept = sorted(rec.glob("[0-9]*.json"))
+        check("every request kept, its key as whether it came", len(kept) == 10 and all(json.loads(p.read_text())["headers"]["authorization"] == "the made-up key" for p in kept) and KEY not in "".join(p.read_text() for p in kept))
+        check("each typed message kept once, whole, in order", [json.loads(l) for l in (rec / "said").read_text().splitlines()] == ["hello", "run it\nwith a second line", "edit", "work", "meanwhile", "more", "past the end"])
+        listening = [line.split()[1] for line in Path("/proc/net/tcp").read_text().splitlines()[1:] if line.split()[3] == "0A"]
+        check("it listens on 127.0.0.1 alone", f"0100007F:{port:04X}" in listening and not any(a.endswith(f":{port:04X}") and a != f"0100007F:{port:04X}" for a in listening)
+              and not any(line.split()[1].endswith(f":{port:04X}") for line in Path("/proc/net/tcp6").read_text().splitlines()[1:] if line.split()[3] == "0A"))
+        # It ends with its caller: the caller is killed (no word to the mock), the port closes.
+        caller.kill()
+        caller.wait()
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            with socket.socket() as s:
+                if s.connect_ex(("127.0.0.1", port)):
+                    break
+            time.sleep(0.05)
+        with socket.socket() as s:
+            check("it ends with its caller", s.connect_ex(("127.0.0.1", port)) != 0)
+    finally:
+        if caller is not None and caller.poll() is None:
+            caller.kill()
+            caller.wait()
+        shutil.rmtree(work, ignore_errors=True)
+    print(f"mock-openai self-test: {'all passed' if not failures else f'{len(failures)} failed'}")
+    sys.exit(1 if failures else 0)
+
+
+def main() -> None:
+    if sys.argv[1:] == ["--self-test"]:
+        self_test()
+    p = argparse.ArgumentParser(prog="mock-openai", description="A server answering as OpenAI does, for the real Codex.")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("serve")
+    s.add_argument("--script", required=True)
+    s.add_argument("--record", required=True)
+    s.add_argument("--port", type=int, default=0)
+    h = sub.add_parser("codex-home")
+    h.add_argument("dir")
+    h.add_argument("--port", type=int, required=True)
+    h.add_argument("--model", default=MODEL)
+    h.add_argument("--approval", default="on-request", choices=["on-request", "never"])
+    h.add_argument("--sandbox", default="read-only", choices=["read-only", "workspace-write"])
+    h.add_argument("--trust", action="append", default=[])
+    c = sub.add_parser("codex-stop")
+    c.add_argument("dir")
+    d = sub.add_parser("said")
+    d.add_argument("dir")
+    sub.add_parser("example")
+    a = p.parse_args()
+    if a.cmd == "serve":
+        serve(a)
+    elif a.cmd == "codex-home":
+        codex_home(a)
+    elif a.cmd == "codex-stop":
+        codex_stop(a)
+    elif a.cmd == "said":
+        said(a)
+    else:
+        print(json.dumps(EXAMPLE, indent=2))
+
+
+if __name__ == "__main__":
+    main()

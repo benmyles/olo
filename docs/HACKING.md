@@ -38148,6 +38148,41 @@ isn't done until it has run against the real one:
   daemon's events, each agent's screen, view and transcript). Each
   bundle adds its own; the lead runs a bundle's before its commit, and
   all of them before a release.
+- **Codex out of quota: `tools/dev/mock-openai`** (Ben, 2026-12-08: "fyi
+  codex may run out of quota, if it does then test it with a mock openai
+  server instead of the real thing but don't let it hold things up").
+  The real Codex program, its own screens and approval dialogs, with a
+  server of ours in the model's place: it answers as OpenAI's Responses
+  API does, from a script (an answer streamed a word at a time; a
+  command to approve; an edit to approve; a long answer, during which a
+  message can be sent; out of quota, as OpenAI tells a Codex signed in
+  with ChatGPT and one with an API key), on 127.0.0.1 alone, and keeps
+  every request it is sent. The real Codex stays the first choice: the
+  mock is for a Codex case the account is out of quota for, and a run
+  against it is "codex (mock OpenAI server)" in every record and last
+  line, never a real run. Its five commands: `serve --script FILE
+  --record DIR` (prints its port; ends with the process that started
+  it), `codex-home DIR --port N` (a `config.toml` for a Codex that talks
+  to the mock and nothing else, and what to start it with: a
+  `CODEX_HOME` of the run's own, a made-up key, and proxies nothing
+  listens on, so what Codex reaches for beyond the mock is refused,
+  never sent; the account's `~/.codex` is neither read nor written),
+  `codex-stop DIR` (the app-server Codex 0.174 leaves running from that
+  home, ended), `said DIR` (each message typed to Codex, in order: a
+  case checks one arrived whole, once) and `example` (the script of its
+  five screens). A run's home goes under `~/.cache`, never `/var/tmp`,
+  for the reason a case's folders do (above): with a `.git` in
+  `/var/tmp`, Codex takes all of it for one repository, whose trust and
+  root it reads. What it cannot prove: the real model (what it chooses
+  to run, how long it thinks, its words), sign-in (the key is made up;
+  Codex's login screens and ChatGPT's tokens are never met) and the real
+  usage screen (`/status`'s limits come from ChatGPT's headers, which it
+  doesn't send). A command declined at Codex's dialog ends the turn with
+  nothing sent to the model (seen in a record), so the mock has nothing
+  to answer it with. `tools/dev/mock-openai --self-test` starts it as a
+  caller would, drives it as Codex does and checks what it answers and
+  keeps (14 checks): run it after changing the mock. `armada-live`'s
+  Codex cases are to use it (ARMADA-HOST-1 C2).
 
 What the app is made of, since it was made real (AF-REAL, 2026-12-04; nothing
 in it is a fixture, a demo or a painted stand-in):
