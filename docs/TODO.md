@@ -4705,6 +4705,19 @@ something nobody here has is in "Blocked", with what it waits for.
   (`/var/tmp/olo-builder-3/rel2/clone`), so the rebase in builder-3's
   checkout changed nothing under it. Both land when the run has passed
   and the rebased tree's tests have run.
+  **The dry run of `9194bf7c8` ended at 10:19 UTC, exit 1 at step
+  1b.** The suite ran in the machine in 186.1 s of the 300 allowed
+  (113.9 s to spare; 4,385 tests after 1,087 s of building; the tune
+  test 112.4 s of it). One test failed, `the_sandbox_is_sealed`
+  (`crates/fuzz/tests/sandbox.rs`): it lets only `src`, `.cache`,
+  `.local` and `homes` of HOME into its sandbox and expects a checkout
+  at `~/src/NAME`; the machine's copy at `~/olo-release/src` showed
+  `olo-release` there as a leak. Mended in 1b itself (amended,
+  `1a3f782b0`, read by the lead: the copy is at `/home/sam/src/olo`,
+  seven lines of the script and its message). The second dry run, of
+  `1a3f782b0` (ARMADA-HOST-16 under it), was queued at 10:21 and
+  starts when it has all four places of the build slot. No release is
+  started until it ends.
   - [ ] **The tune test fails on a busy machine**
     (`tune::tests::rex_server_limits_scripts_refusals_and_rollback_against_fixtures`:
     54 s alone and idle, 510 s beside 24 busy cores, "Couldn't apply
@@ -5198,9 +5211,10 @@ something nobody here has is in "Blocked", with what it waits for.
     and says NotSubmitted when any of the screen's bottom four lines,
     prompt marks trimmed, equals the message's first line; a short
     message the harness has just echoed as its own transcript line
-    ("❯ TEXT" over the empty prompt) matches. The first builder's,
-    with its delivery work: judged by the field's own line, not by
-    the lines above it.
+    ("❯ TEXT" over the empty prompt) matches. ARMADA-HOST-1 D takes
+    the check away on every road (read by the lead, 10:24: a receipt
+    says the road or why it is kept, never "not submitted"), so it
+    ends when D lands.
     Check on `main` once ARMADA-HOST-1 D has landed (Claude Code no
     longer takes the typed road); if the typed road still says so for
     Codex, mend its look after Return.
@@ -5514,6 +5528,41 @@ something nobody here has is in "Blocked", with what it waits for.
     one start and must say so; reminders, Keep It Going's words and
     compaction reconciled with ARMADA-HOST-4, which lands first.
     Item 26 is built on top meanwhile.
+    **Rebased over `49ed44b84` with item 26 and FIX D, and read whole
+    by the lead ahead of READY (10:18 to 10:24 UTC, a snapshot of the
+    builder's tree, `05014ce89`: 47 files, +4649 −557).** The earlier
+    faults are mended as asked (one quoting for every body; a hook's
+    hand-over kept inside Claude Code's 10,000 UTF-16 units, a longer
+    entry by its line and a file of its own in the agent's folder; the
+    connectors' setting wherever the agent's settings can be read, the
+    start saying so where they can't; reminders and Keep It Going as
+    queue entries; a hand-over cut by the daemon's end put back by the
+    next). Item 26: one run of an agent at a time (`hold_run`), a Stop
+    that waited says so, Claude Code ended by a SIGTERM of its own
+    first (the copies of `~/.claude.json` a stop left in HOME: its
+    sandbox ended above it mid-save). `oa send`'s false NotSubmitted
+    is gone with the check itself. Sent back before its build
+    (`FIX-builder-26-D-ahead-of-READY.md`): the fixed line typed again
+    and again, a paid turn each time, where no hook's road can hand
+    the queue's head (a kind unknown, a long text its folder can't
+    take); an agent's fork carrying the account's connectors on; Stop
+    saying nothing against an older host; both journal pictures taken
+    before ARMADA-HOST-4 B's bar; and, if cheap, the waiting hook's
+    30 s look for its parent. Its build, tests and live suite run once
+    for all of it; READY names what changed after 10:18.
+    **Where D meets ARMADA-HOST-15 (told to both builders, 10:25):**
+    after D a person's message reaches Claude Code as a hook's
+    context, which its session's words say is not the approval of the
+    person at its keyboard; builder-4's run that cleared an auto-mode
+    refusal with a person's message was on code before D, where it
+    was typed as a prompt. Whether it still clears one is unknown:
+    the live case (refused; told by a person through `oa send`; the
+    same typed in its terminal) is run when both are on one tree, by
+    whoever lands second, and decision L1 says so. Both answer
+    `SessionStart` with `additionalContext` (D's words, HOST-15's
+    rules): one answer, joined, inside the 10,000. `end_run`'s and the
+    notes' account of bwrap above Claude Code is put right at
+    builder-4's rebase.
   - [ ] **What a person sees of a message given at a tool's end or by
     a wake** (nothing is written in the agent's terminal, by design;
     at a turn's end Claude Code draws "Stop hook says: …"): the pane
