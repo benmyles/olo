@@ -4505,6 +4505,24 @@ something nobody here has is in "Blocked", with what it waits for.
     as passed. The machine tests need `OLO_ARMADA_VM_ROOT` (from 1b on
     `main`): at `49ed44b84` they read `/var/tmp/olo-armada-vm/key`,
     another's folder.
+    **builder-4's answer (11:50): it had never run**, anywhere; its
+    one `ok` was the early return. Mended as `a97bddc52` on the
+    rebased branch, read whole by the lead (12:02), right: the test
+    (now `a_host_on_a_release_is_updated_from_what_that_release_left`)
+    takes any release's daemon, says which (the file's SHA-256 read on
+    the host: every release says 0.1.0) and what it left (its runs'
+    mark, the keys link), and checks this build against that: a run
+    marked 3 (from `v2026.12.07`) is taken up as it is, answers, and
+    starts again under this build's init; one unmarked
+    (`v2026.12.05.5`) is ended and started again. `test-changed` runs
+    the live tests with `--show-output` and counts each that said `not
+    tried:` as not tried, named with its reason, never as passed.
+    **`host-15` rebased onto `ef09388c1`** (six commits to
+    `a2e511286`, the same patches by `git range-diff`, main's Vault
+    taken in; `a97bddc52` on top). The lead's own run of it is queued
+    behind the release: `test-changed`, the build, every `host_setup`
+    live test in a Fedora 44 machine, then the update from each
+    release.
   **What builder-4 saw for C, with the harnesses as installed
   (`/var/tmp/olo-builder-4/h15/c-seen.md`, read by the lead).**
   Antigravity 1.5.26, a real run: the rules in an `AGENTS.md` of a
@@ -4537,6 +4555,34 @@ something nobody here has is in "Blocked", with what it waits for.
     person's own Codex uses. The screen's reading goes with
     ARMADA-HOST-1 C2 (which reads Codex's screens); one function
     builds Codex's `-c` list, from how the conversation began.
+  **C read by the lead ahead of its build (12:00 to 12:10, a
+  snapshot of builder-4's tree: 13 files, +873 −46).** As built: the
+  rules gain two lines (refused by your harness: tell your lead with
+  `oa tell`, say what and why, wait; never another way round); Claude
+  Code is told them by `SessionStart`, Codex as developer instructions
+  at its conversation's first start (`harness::codex_settings`, the
+  one list; the mark `begun_with_rules` in its record), Antigravity by
+  a rules folder of the daemon's added with `--add-dir` and written
+  again at each start, Pi and a Claude Code with no hooks with the
+  first prompt the daemon types in a run; what Claude Code's auto mode
+  refuses is heard by its `PermissionDenied` hook, never answered,
+  kept for the turn in the agent's record (a column of its own), one
+  `auto_mode_refused` event a turn, a card over the agent's terminal,
+  its row, the Fleet, `oa list` and a new `oa agent show`. Sent back
+  before the build (`FIX-builder-4-15C-ahead-of-READY.md`): the mark
+  must follow the conversation (an adopted one begun on Codex's shared
+  server would be resumed with `-c`, into the lock screen); a person's
+  own `-c developer_instructions` in the agent's flags silently
+  replaces the rules; the live case must not fail when Claude Code's
+  check lets the command through (could not run, never a pass);
+  `oa agent show --json` in every command's shape; one well for a
+  call, drawn once; the card's words in the catalogs. Its rebase meets
+  D in the five places it types a prompt, and `SessionStart` then
+  says D's words and the rules together: tested against the 10,000
+  units together. builder-3's answer for later: `conversations::
+  names()` already returns every folder a record names, so an
+  Antigravity record naming the agent's own rules folder can be its
+  second witness (one filter in `find`, one match in `owner`).
   **What each harness's auto mode does, watched by builder-4 on
   scratch agents (10:03 UTC, `/var/tmp/olo-builder-4/h15/live-auto-modes.md`,
   its `tell` steps read by the lead).** Claude Code 2.1.339: what its
@@ -4979,6 +5025,26 @@ something nobody here has is in "Blocked", with what it waits for.
     stops to ask is known and shown.
   The item is `/var/tmp/olo-armada-lead/items/ARMADA-HOST-8.md` on
   that host; for builder-3 between the parts of ARMADA-HOST-2.
+  **Part A is builder-3's now (2026-12-08 12:01 UTC, after
+  ARMADA-HOST-17)**, its GO of 03:45 standing, coded on `host-2` with
+  no build until it is whole. What changed since, agreed
+  (`ANSWER-PLAN-JATO-OBSERVE-and-GO-8A.md`, `ANSWER-PLAN-DELTA-8A.md`):
+  no job's sandbox to lean on (ARMADA-HOST-15 B); a hold lives on its
+  `oa`'s own connection, its close giving the places back at once
+  (then `/var/tmp/olo-armada-lead/slot-run`, today's work-round, is
+  not needed); **one request takes N places or none** (`--places N`,
+  strictly in the order asked: the release takes the whole slot by
+  nesting four `slot exec`s today, and two such callers can each hold
+  two and wait for good); **an agent's job outlives a daemon's
+  update, as its run does** (the lead's answer: one hunk in 15's
+  `agent-init`, after 15 lands; if it isn't small, A lands saying
+  "ended as the daemon was updated" and the adoption comes with part
+  B); the asker told when its job ends, by D's road, last.
+  Jato's observing (why a test that starts hundreds of programs pays
+  3× when observed; cargo's freshness check run twice) has its plan
+  read and agreed in outline: measured first, with one place of the
+  slot and only when the queue is through, the machine not until the
+  lead says. Ben's items come before it.
 - **ARMADA-HOST-7: the people in the app** (Ben, 2026-12-08: "i should
   also be able to see any other human users that are logged in to the
   agent armada app. in the left sidebar for any row/item where there
@@ -5945,6 +6011,18 @@ something nobody here has is in "Blocked", with what it waits for.
     imports, `armada-live`'s `start()`, the journal's two), then the
     lead's own build, tests and live suite of the rebased bundle, the
     one build of it, when the release frees the slot; then COMMIT.
+    **`REBASED ef09388c1`, 12:02 (tree `68a85955891f`: 48 files,
+    +4987 −582); the lead's snapshot is that tree, and the range-diff
+    against what it read is the same bundle** with the places that met
+    settled as said. The lead's run is queued behind the release.
+    For C2's proofs with the real Antigravity the lead's limits
+    (`ANSWER-REBASED-26-D-and-agy-proofs.md`): as a live case runs;
+    what Antigravity writes for itself in `~/.gemini` is its own and
+    nothing there is written, edited or removed by a builder or the
+    daemon; hooks only by a setting for the one run or its two
+    variables, no `hooks.json` anywhere; **a start with its bypass
+    flag waits on decision F1**, which the lead reads as every
+    harness's (said on the pin).
   - [ ] **A message a model doubts can be checked, not argued**
     (2026-12-08, from `mid-turn` above): a message handed over at a
     tool's end stands beside the tool's result, and a careful model
@@ -5956,6 +6034,10 @@ something nobody here has is in "Blocked", with what it waits for.
     to tell. Small, the first builder's after D (`deliver.rs`); try
     it on Haiku, where the doubt was seen, and on Opus, which the
     fleet's builders run.
+    The builder's shape for it (12:02): `oa inbox TREE ME --id ID`
+    answers that one entry (its sender, its words, when it was given)
+    or nothing; the words are the check, for a planted line can copy
+    a real id (`oa inbox --json` gives only the newest 200, whole).
   - [ ] **A long message's file read by a shell command asks a
     person** (seen 2026-12-08, `long-by-wake`): the daemon's rule
     answers the one Read of that one file; an agent in manual mode
