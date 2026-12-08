@@ -4060,6 +4060,29 @@ something nobody here has is in "Blocked", with what it waits for.
   `tools/dev/pair self-test` and `tools/dev/follow` (`--quiet astra-`)
   still know of a reviewer, `/var/tmp/olo-reviews` in the docs, and
   the retired `olo-agents` skill's pages that describe review rounds.
+- **ARMADA-HOST-7: the people in the app** (Ben, 2026-12-08: "i should
+  also be able to see any other human users that are logged in to the
+  agent armada app. in the left sidebar for any row/item where there
+  is currently users on that terminal/agent there should be an avatar
+  there (just use their handle's first letter as the avatar with the
+  circle like that standard pattern, and if i hover over it show the
+  full info in a popover/tooltip thing). and then in the activity menu
+  if activity relates to a user then it should have their avatar and
+  details in there too. basically permeate the whole multi-user thing
+  through the app."). The daemon keeps presence already
+  (`PresenceEntry`, `PresenceUpdate { focused_agent }`,
+  `PresenceUpdated`) and the app shows a count of "others" and nothing
+  more. Wanted: an avatar in the kit (the handle's first letter in a
+  circle, with a tip that says who, what they may do, since when and
+  what they have in front of them); on each agent's and terminal's row
+  in the sidebar, the people who have it in front of them, and on a
+  tree's row who is in it; one place that lists everyone connected;
+  presence that also says the tree, the tab and "typing"; who did it
+  on every Activity item and wherever a person acts (a message, a
+  pin's press, an approval, an agent started or stopped, a setting
+  changed, a terminal unlocked); `oa who TREE` for a lead. For
+  builder-3, after ARMADA-HOST-2; the item is
+  `/var/tmp/olo-armada-lead/items/ARMADA-HOST-7.md` on that host.
 - **ARMADA-HOST-6: what the lead and its builders meet using Armada, a
   running list that is ours to add to and work off** (Ben, 2026-12-07:
   "if you or your agents hit any other armada bugs or find anything
