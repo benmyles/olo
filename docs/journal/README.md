@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-08
 
+### Armada: a slot's size, any agent's, and the slots table fits it
+
+*18:40* — Any agent may set a slot's size now (Ben, request 69), and every tree is told. The Status Board's slots table measures its figure from the widest it shows: at a fixed 40 pt, "12 of 32" and "0 of 1000" ran into the Slot column.
+
+![Armada: a slot's size, any agent's, and the slots table fits it](2026-12-08/184054-armada-a-slot-s-size-any-agent-s-and-the-slots-t.png)
+
 ### Agent Armada: a message behind a person's screen says so
 
 *15:06* — A message sent to an agent standing at a screen that is a person's (its folder's trust, Codex's Command Center or lock) is kept, and the status line says 'pc-center waits on you at its terminal: it gets this once you’ve gone on from there.', not that it waits on an approval.

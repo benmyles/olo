@@ -321,6 +321,10 @@ impl ArmadaEngine {
                 }
                 Ok(())
             }
+            // (A slot's size is any agent's to set, and a person's terminal's: told in every
+            // tree, `slot_size`. Ben, 2026-12-08: "make it so that agents can change the
+            // slots we're not trying to "lock it down" we trust agents for stuff like that".)
+            Request::SlotConfigure { .. } => Ok(()),
 
             Request::PinList { tree_id } | Request::PinSet { tree_id, .. } | Request::PinData { tree_id, .. } | Request::PinRemove { tree_id, .. } | Request::PinAction { tree_id, .. } => own(tree_id),
             // (Its lead every item; another agent what it sent: `files::request`.)
@@ -373,7 +377,6 @@ impl ArmadaEngine {
             | Request::TempClean { .. }
             | Request::TreeAdopt { .. }
             | Request::SessionImport { .. }
-            | Request::SlotConfigure { .. }
             | Request::ProfileGet { .. }
             | Request::ProfileSave { .. }
             | Request::PresenceUpdate { .. }
@@ -394,7 +397,14 @@ impl ArmadaEngine {
             | Request::AgyLoginStart
             | Request::AgyLoginPoll { .. }
             | Request::AgyLoginSubmitCode { .. }
-            | Request::AgyLoginCancel { .. } => Err(refuse(format!("`{handle}` is an agent, and this is a person’s to do"))),
+            | Request::AgyLoginCancel { .. } => Err(refuse(if self.is_persons_terminal(&tree, &handle) {
+                // (Ben ran `oa` in his terminal in the app and was told it was an agent.)
+                format!(
+                    "`{handle}` is a terminal inside Olo Agent Armada, and what runs in it asks as that terminal, not as you: this is a person’s to do, in the Olo Agent Armada app or with `oa` in a terminal outside Armada (your own login, or ssh to this host)"
+                )
+            } else {
+                format!("`{handle}` is an agent, and this is a person’s to do")
+            })),
         }
     }
 

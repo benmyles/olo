@@ -39502,6 +39502,32 @@ in it is a fixture, a demo or a painted stand-in):
   account could make first; the account's screens' runtime fallback
   `/var/tmp/olo-runtime-UID` is used only where it is the account's own,
   else `STATE/runtime`.
+- **A slot's size is any agent's to set** (Ben, 2026-12-08, request 69:
+  "make it so that agents can change the slots we're not trying to "lock
+  it down" we trust agents for stuff like that"; ARMADA-HOST-18,
+  `slot_size.rs`). A slot's places are how many may hold it at once, a
+  place being one heavy thing (one build, one test run, one machine).
+  Any agent sets one (`oa slot set NAME PLACES`), a person's terminal
+  too; a read-only fork may not (a size is a change, which its guard
+  refuses). A slot is the host's, so a change is told once in every tree
+  (`slot_set`: the slot, from what to what, how many hold it, and who:
+  the agent's or terminal's handle in its own tree alone, "an agent of
+  another tree" elsewhere, a person only as "a person", never their
+  name); a size set again to what it is tells nothing. The app's slots
+  table is asked again at it, and the Fleet's list says it. Sense, not
+  walls: no places is refused (a slot of none lets nobody in), and so
+  are more than `MOST_SLOT_PLACES` (1000: past it a slot limits nothing,
+  and "999 of 1000" is the widest the table shows), and a name of any
+  form but 1 to 64 letters, digits, `-`, `_` and `.`
+  (`slot_name_refused`: every tree reads it, so no agent puts text of
+  its choosing in another tree's events); a size below what is held is
+  taken, its holders keeping their places and nobody new entering till
+  fewer hold. `build` starts, where nobody has set it, at one place for
+  two processors but no more than one for 4 GiB, one at least
+  (`jobs::first_build_places`: 32 on a host of 64 and 251 GiB); a size
+  set is saved, the same one too, so it stays whatever the computer
+  becomes. Nothing gives a number to copy: the skill and `oa --help` say
+  how to choose one, by processors, memory and what one holder uses.
 - **Every agent starts in its harness's auto mode** (Ben, 2026-12-08:
   "every agent just has access to all the same stuff that the lead has,
   and runs in auto mode so the lead can approve anything it flags";

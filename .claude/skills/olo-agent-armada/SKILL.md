@@ -169,7 +169,7 @@ An `approval_needed` event says what the box asks in its own words ("builder ask
 ### Daemon-Owned Jobs & Counted Resource Slots
 Jobs run under `olo-armadad` (surviving `/fork`, compaction, and agent restarts) with named exclusive locks, counted resource slots, live stdout/stderr streaming to `$STATE_DIR/jobs/`, real process-group cancellation, and `job_finished` events delivered to the tree's inbox:
 ```bash
-oa slot set build 4
+oa slot set build PLACES
 oa slot list --json
 oa slot exec build -- jato test -p billing         # Acquire/hold slot around a foreground command (waits up to --timeout S, 3600 by default; its place is given back however its `oa` ends, killed too)
 oa job run <TREE_ID> landing-gate --lock landing-gate --slot build --cwd /repo --retry-on-capacity -- tools/land-batch 4
@@ -177,6 +177,7 @@ oa job wait <JOB_ID> [--timeout 300]                       # Block until job fin
 oa job list <TREE_ID> --json
 oa job cancel <JOB_ID>
 ```
+A slot's places are how many may hold it at once, each place one heavy thing (one build, one test run, one machine). Any agent may change a slot's size, yours too (`oa slot set NAME PLACES`, 1 to 1000; a name of 1 to 64 letters, digits, `-`, `_` and `.`), and every tree is told (`slot_set`: from what to what, and who). Choose PLACES by the host's processors and memory over what one holder uses (a build that takes eight processors and 6 GiB, on a host of 64 and 128 GiB: eight); `build` starts at one place for two processors, but no more than one for 4 GiB. Lowered below what is held, its holders keep their places and nobody new enters till fewer hold.
 
 ### Built-In Tree Status Board
 ```bash

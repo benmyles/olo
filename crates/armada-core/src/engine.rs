@@ -32,6 +32,8 @@ pub mod deliver;
 mod keep_going;
 #[path = "runs.rs"]
 pub mod runs;
+#[path = "slot_size.rs"]
+mod slot_size;
 #[path = "vault_keys.rs"]
 mod vault_keys;
 
@@ -2823,11 +2825,8 @@ impl ArmadaEngine {
                 Ok(ResponseData::Job(rec))
             }
 
-            Request::SlotConfigure { name, capacity } => {
-                self.require_lead_or_operator(None, caller, "slot_configure")?;
-                self.jobs.configure_slot(&name, capacity);
-                Ok(ResponseData::Slots(self.jobs.list_slots()))
-            }
+            // (Anyone's: `slot_size`.)
+            Request::SlotConfigure { name, capacity } => self.set_slot_size(caller, &name, capacity),
 
             Request::SlotList => Ok(ResponseData::Slots(self.jobs.list_slots())),
 

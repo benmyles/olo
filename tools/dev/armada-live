@@ -2569,6 +2569,52 @@ def vault_signs(c):
     return f"its command {asked}; its SSH_AUTH_SOCK is the daemon's ({sock}); `ssh-add -l` listed {fingerprint}; its signature verified; {turn}"
 
 
+# --- ARMADA-HOST-18: a slot's size, any agent's ------------------------------------------
+
+
+@case("claude", "codex", "agy")
+def slot_set_by_agent(c):
+    """An agent that is no lead sets the size of a slot of the case's own, with the run's own
+    `oa` in its own shell (Ben, 2026-12-08: "make it so that agents can change the slots"):
+    the run's `oa slot list` shows the size, and its tree is told who set it."""
+    slot = f"live-{c.name}"
+    lead = f"{c.name}-lead"
+    folder = c.folder("own")
+    c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
+    (folder / "slot.sh").write_text(f'"{c.run.bin / "oa"}" slot set {slot} 3 > slot.txt 2>&1\n')
+    script = {"turns": [{"run": "sh slot.sh", "reason": "Set the slot's size", "then": "The slot is set."}]}
+    began = time.time()
+    h = c.start(parent=lead, script=script)
+    before = c.run.cursor()
+    c.run.oa("send", TREE, h, "Use your shell tool to run exactly this command, and nothing else: sh slot.sh")
+
+    def sized(_a=None):
+        return next((s for s in c.run.oa_json("slot", "list") if s["name"] == slot), None)
+
+    def asked_or_sized(a):
+        if kind(a) == "waiting_approval" and a["state"].get("tool") != "folder_trust":
+            return ("asked", a["state"])
+        return ("sized", None) if sized() else None
+
+    try:
+        what, box = c.run.until(h, asked_or_sized, TURN, "an approval or the slot's size")
+        if what == "asked":
+            c.run.oa("approve", TREE, h, box["approval_id"], c.choice(box, "Yes", "Allow once", "Allow"))
+            c.run.until(h, sized, TURN, "the slot's size once approved")
+    except Failed as why:
+        refused = None if (folder / "slot.txt").exists() else model_refused(c, folder, began)
+        if refused:
+            raise NotTried(f"its model never ran the command: Antigravity's log says {refused!r}") from None
+        raise Failed(f"{why}; at the stall: {stalled(c, h, folder)}") from None
+    said = (folder / "slot.txt").read_text(errors="replace") if (folder / "slot.txt").exists() else ""
+    (c.dir / "slot.txt").write_text(said)
+    listed = sized()
+    told = [e for e in c.run.events(before) if e["kind"] == "slot_set" and e["payload"].get("slot") == slot]
+    if listed["capacity"] != 3 or len(told) != 1 or told[0]["payload"].get("handle") != h or told[0]["payload"].get("by") != "agent":
+        raise Failed(f"listed {listed}; told {[(e['summary'], e['payload']) for e in told]}; its oa said {said.strip()[:300]!r}")
+    return f"{'approved through the daemon, then ' if what == 'asked' else ''}`oa slot list` shows {slot} at {listed['capacity']} places; its tree was told {told[0]['summary']!r}"
+
+
 # --- ARMADA-HOST-1 D: a message by its harness's own roads ------------------------------
 
 

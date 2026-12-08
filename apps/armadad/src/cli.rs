@@ -145,7 +145,15 @@ UNIFIED VERBS:
 DAEMON JOB RUNNER, RESOURCE SLOTS & STATUS BOARD:
   oa job run TREE NAME [--lock L] [--slot S] [--cwd DIR] [--out FILE] [--retry-on-capacity] -- CMD...
   oa job list TREE | oa job wait JOB_ID [--timeout S] | oa job cancel JOB_ID
-  oa slot list | oa slot set NAME CAPACITY | oa slot exec NAME [--timeout S] -- CMD...
+  oa slot list | oa slot exec NAME [--timeout S] -- CMD...
+  oa slot set NAME PLACES                        A slot's size: how many may hold it at once, a place
+                                                 being one heavy thing (one build, one test run, one
+                                                 machine). Any agent may change it, and every tree is
+                                                 told. Choose PLACES by the host's processors and memory
+                                                 over what one holder uses (1 to 1000). `build` starts
+                                                 at one place for two processors, and no more than one
+                                                 for 4 GiB of memory. NAME: 1 to 64 letters, digits,
+                                                 `-`, `_` and `.`
   oa board get TREE | oa board add TREE SECTION TEXT [--owner H] | oa board rm TREE ENTRY_ID
   oa board move TREE ENTRY_ID SECTION [--owner H]
 
@@ -1035,8 +1043,14 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
         },
         Some("slot") => match a(1) {
             Some("list") => Ok(Request::SlotList),
-            Some("set") => Ok(Request::SlotConfigure { name: a(2).ok_or("missing NAME")?.into(), capacity: a(3).and_then(|s| s.parse().ok()).ok_or("missing CAPACITY")? }),
-            _ => Err("usage: oa slot list|set NAME CAPACITY".into()),
+            Some("set") => {
+                let name = a(2).ok_or("usage: oa slot set NAME PLACES")?;
+                if let Some(why) = olo_armada_proto::slot_name_refused(name) {
+                    return Err(why);
+                }
+                Ok(Request::SlotConfigure { name: name.into(), capacity: slot_places(a(3))? })
+            }
+            _ => Err("usage: oa slot list | oa slot set NAME PLACES | oa slot exec NAME -- CMD...".into()),
         },
         Some("file") => {
             let tree_id = a(2).map(str::to_owned).ok_or("missing TREE")?;
@@ -1722,6 +1736,19 @@ fn day_of(ms: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
+/// `oa slot set`'s PLACES, refused in words where it is none, too many or no number (one
+/// that didn't parse was "missing CAPACITY", and 0 became 1 without a word).
+fn slot_places(given: Option<&str>) -> Result<u32, String> {
+    let most = olo_armada_proto::MOST_SLOT_PLACES;
+    let given = given.ok_or("usage: oa slot set NAME PLACES (how many at once: choose by the host's processors and memory over what one holder uses)")?;
+    match given.parse::<u64>() {
+        Ok(0) => Err("a slot of no places lets nobody in: give 1 or more".into()),
+        Ok(n) if n > u64::from(most) => Err(format!("{n} places is more than a slot may have ({most}): a place is one heavy thing at once, and past that a slot limits nothing")),
+        Ok(n) => Ok(n as u32),
+        Err(_) => Err(format!("`{given}` isn't a number of places: give a whole number from 1 to {most}")),
+    }
+}
+
 /// Run a command in the caller's own process while holding a counted daemon resource slot
 /// (`oa slot exec NAME [--timeout S] -- CMD...`), always releasing the slot on exit.
 fn run_slot_exec(args: &[String]) -> i32 {
@@ -1946,6 +1973,27 @@ mod tests {
         assert!(said.contains("--file PATH"), "{said}");
         let edit: Vec<String> = ["reminder", "edit", "website", "b-1", "item-1", "--now", "New words."].iter().map(|s| (*s).to_owned()).collect();
         assert!(parse_request(&edit).is_err(), "an edit took --now, which it can't do");
+    }
+
+    /// `oa slot set NAME PLACES`: a size that is none, too many or no number, or a name of
+    /// another form, is refused here in words naming it, never sent (a word was "missing
+    /// CAPACITY", and 0 became 1).
+    #[test]
+    fn a_slots_size_is_a_number_of_places() {
+        let set = |places: &str| parse_request(&["slot", "set", "build", places].map(str::to_owned));
+        match set("32") {
+            Ok(Request::SlotConfigure { name, capacity }) => assert_eq!((name.as_str(), capacity), ("build", 32)),
+            other => panic!("{other:?}"),
+        }
+        for (given, said) in [("abc", "`abc` isn't a number"), ("-1", "`-1` isn't a number"), ("0", "no places"), ("1001", "more than a slot may have"), ("99999999999", "more than a slot may have")] {
+            let refused = set(given).expect_err(given);
+            assert!(refused.contains(said), "{given}: {refused}");
+        }
+        // (A name every tree would read: of its form, or refused here.)
+        for name in ["gpu box", "gpu\nstop"] {
+            let refused = parse_request(&["slot", "set", name, "2"].map(str::to_owned)).expect_err(name);
+            assert!(refused.contains("a slot's name is"), "{name:?}: {refused}");
+        }
     }
 
     /// `oa assist`'s settings of Keep It Going and Auto Approve go as the Advanced window's

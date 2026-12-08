@@ -59,8 +59,8 @@ pub struct JobRunner {
 impl JobRunner {
     pub fn new(db: Arc<Db>, state_dir: PathBuf, push_tx: Arc<olo_sync::Mutex<Vec<SyncSender<ServerPush>>>>) -> Self {
         let mut state = CoordState::default();
-        // Default build slot (configurable via `oa slot set build 4`).
-        state.slots.insert("build".into(), (4, Vec::new(), VecDeque::new()));
+        // (`build`, sized by the computer till anyone sets it: `oa slot set build N`.)
+        state.slots.insert("build".into(), (build_places_here(), Vec::new(), VecDeque::new()));
         if let Ok(saved) = db.list_slots() {
             for s in saved {
                 state.slots.insert(s.name, (s.capacity.max(1), Vec::new(), VecDeque::new()));
@@ -69,18 +69,26 @@ impl JobRunner {
         Self { db, state_dir, coord: Arc::new((StdMutex::new(state), Condvar::new())), push_tx }
     }
 
-    pub fn configure_slot(&self, name: &str, capacity: u32) -> SlotInfo {
+    /// Slot `name` given `capacity` places, made where there was none, and saved; its holders
+    /// keep theirs, and nobody new enters while as many hold as it has. What it had before
+    /// (none, where it was made), read under the same lock, and what it is now.
+    pub fn configure_slot(&self, name: &str, capacity: u32) -> (Option<u32>, SlotInfo) {
         let cap = capacity.max(1);
         let (lock, cv) = &*self.coord;
-        let info = {
+        let (from, info) = {
             let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
+            let from = st.slots.get(name).map(|(cap, _, _)| *cap);
             let entry = st.slots.entry(name.to_owned()).or_insert_with(|| (cap, Vec::new(), VecDeque::new()));
             entry.0 = cap;
-            SlotInfo { name: name.to_owned(), capacity: entry.0, held_by: entry.1.clone(), queued: entry.2.iter().cloned().collect() }
+            (from, SlotInfo { name: name.to_owned(), capacity: entry.0, held_by: entry.1.clone(), queued: entry.2.iter().cloned().collect() })
         };
-        cv.notify_all();
+        // (Saved even where it is what it was: `build`'s first size is the computer's, kept
+        // in memory alone till someone sets it, and set, it stays.)
         let _ = self.db.save_slot(&info);
-        info
+        if from != Some(cap) {
+            cv.notify_all();
+        }
+        (from, info)
     }
 
     pub fn list_slots(&self) -> Vec<SlotInfo> {
@@ -665,6 +673,23 @@ fn end_group(coord: &Arc<(StdMutex<CoordState>, Condvar)>, job_id: &str, pgid: l
             }
         }
     });
+}
+
+/// The places `build` starts with on a computer of `processors` and `memory` bytes: one
+/// for two processors, but no more than one for 4 GiB, and one at least (a slot of none
+/// lets nobody in: every build on a small host would wait for ever).
+pub(crate) fn first_build_places(processors: usize, memory: u64) -> u32 {
+    let by_processors = (processors / 2) as u64;
+    let by_memory = memory / (4 << 30);
+    by_processors.min(by_memory).clamp(1, olo_armada_proto::MOST_SLOT_PLACES.into()) as u32
+}
+
+/// [`first_build_places`] of this computer, as its processors are this process's to use.
+fn build_places_here() -> u32 {
+    let processors = std::thread::available_parallelism().map_or(1, usize::from);
+    // SAFETY: sysconf reads two of the system's numbers; nothing is passed to it.
+    let (pages, page) = unsafe { (libc::sysconf(libc::_SC_PHYS_PAGES), libc::sysconf(libc::_SC_PAGESIZE)) };
+    first_build_places(processors, (pages.max(0) as u64).saturating_mul(page.max(0) as u64))
 }
 
 #[cfg(test)]

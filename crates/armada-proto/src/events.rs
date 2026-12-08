@@ -479,6 +479,11 @@ pub enum EventKind {
     JobFinished,
     SlotAcquired,
     SlotReleased,
+    /// A slot's size set by anyone (`oa slot set`): told in every tree, a slot being the
+    /// host's. (`payload`: `slot`, `from` (none for a slot made by it), `to`, `held`, `by`:
+    /// `agent`, `terminal` or `person`, and `handle` in the setter's own tree alone, never
+    /// a person's.)
+    SlotSet,
     BoardUpdated,
     ResumeMismatch,
     Escalation,
@@ -686,13 +691,31 @@ pub struct JobRecord {
     pub finished_at: Option<i64>,
 }
 
-/// Live state of a counted resource slot (e.g. `build`, max 4 concurrent).
+/// Live state of a counted resource slot (`build`, say): how many places it has
+/// (`capacity`), each for one heavy thing at once (a build, a test run, a machine).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SlotInfo {
     pub name: String,
     pub capacity: u32,
     pub held_by: Vec<String>,
     pub queued: Vec<String>,
+}
+
+/// The most places a slot may have (`oa slot set`). A place is one heavy thing at once, so
+/// past a thousand a slot limits nothing on any machine; and "999 of 1000" is the widest
+/// the Status Board's slots table shows. (The wire's `u32` would take four thousand million.)
+pub const MOST_SLOT_PLACES: u32 = 1000;
+
+/// A slot's name as one may be set (`oa slot set`), checked by the daemon and by `oa`: 1 to
+/// 64 letters, digits, `-`, `_` and `.`, or the words that say so. Its change is told in every
+/// tree, so no name puts text of its setter's choosing (a new line, a thousand characters,
+/// words dressed as a message) into another tree's events.
+pub fn slot_name_refused(name: &str) -> Option<String> {
+    let ok = (1..=64).contains(&name.len()) && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+    (!ok).then(|| {
+        let shown: String = name.chars().take(40).collect();
+        format!("a slot's name is 1 to 64 letters, digits, `-`, `_` or `.`, and {shown:?}{} isn't", if name.chars().count() > 40 { "…" } else { "" })
+    })
 }
 
 /// Per-user personalized UI view settings persisted on the host (`user_profiles/<handle>`).

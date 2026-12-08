@@ -530,10 +530,18 @@ impl ArmadaApp {
         let mut slots_col: Option<Element> = None;
         if with_slots {
             let stable_w = slots_w - 4.0 - olo_kit::widgets::SCROLL_BAR;
-            let slot_cols = if stable_w >= 250.0 {
-                vec![Column::new("Slot", (stable_w - 190.0).max(60.0)), Column::new("In Use", 110.0), Column::new("Waiting", 80.0).right().fits_title()]
+            // (The figure's part as wide as the widest shown, 40 at least, and its column wider
+            // to keep a meter beside it: "12 of 32" was cut at 40, and a slot may have 1000.)
+            let figure_w = self
+                .slots
+                .iter()
+                .map(|s| f32::from(style::text_width(format!("{} of {}", s.held_by.len(), s.capacity), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))).ceil())
+                .fold(40.0, f32::max);
+            let in_use_w = (figure_w + 52.0 + 2.0 * m::CELL_INSET).max(110.0);
+            let slot_cols = if stable_w >= 140.0 + in_use_w {
+                vec![Column::new("Slot", (stable_w - 80.0 - in_use_w).max(60.0)), Column::new("In Use", in_use_w), Column::new("Waiting", 80.0).right().fits_title()]
             } else {
-                vec![Column::new("Slot", (stable_w - 110.0).max(56.0)), Column::new("In Use", 110.0)]
+                vec![Column::new("Slot", (stable_w - in_use_w).max(56.0)), Column::new("In Use", in_use_w)]
             };
             let slots = ColumnListView::new(cx, "slots-list", &self.board_pane.slots, slot_cols, self.slots.len(), move |this: &Self, cell: &mut Cell, g: &mut Painter| {
                 let Some(slot) = this.slots.get(cell.row) else { return };
@@ -547,10 +555,10 @@ impl ArmadaApp {
                         let figure = format!("{held} of {}", slot.capacity);
                         // (The figure right-aligned in a column of its own, the meter after it.)
                         let left = cell.bounds.left() + px(m::CELL_INSET);
-                        style::label(g, left + px(40.0), cell.bounds.center().y, style::Align::Right, figure.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), cell.text_color);
+                        style::label(g, left + px(figure_w), cell.bounds.center().y, style::Align::Right, figure.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), cell.text_color);
                         let bar = style::snap(
                             g,
-                            Bounds::from_corners(point(left + px(46.0), cell.bounds.center().y - px(4.0)), point(cell.bounds.right() - px(m::CELL_INSET), cell.bounds.center().y + px(4.0))),
+                            Bounds::from_corners(point(left + px(figure_w + 6.0), cell.bounds.center().y - px(4.0)), point(cell.bounds.right() - px(m::CELL_INSET), cell.bounds.center().y + px(4.0))),
                         );
                         if bar.size.width > px(16.0) {
                             let fraction = if slot.capacity == 0 { 0.0 } else { held as f32 / slot.capacity as f32 };
