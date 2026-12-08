@@ -6611,6 +6611,31 @@ something nobody here has is in "Blocked", with what it waits for.
     `approval_policy` of another kind passed as it stands or said;
     the subfolder proof as a live case; the pictures of the final
     build.
+    **`READY C2` again, 15:10 UTC (after the FIX; the lead's snapshot
+    `8d8d84f23`, tree `40652f2599bb`): the 2,084 lines since the first
+    snapshot read whole, the new sentence in all 12 catalogs (5,971
+    pairs each, none lost or changed), every picture cut again by the
+    lead at 1×, 1.5× and 2×, light beside dark.** Each must is answered
+    in the code: a start that waits is answered at once and goes on
+    without its requester (`start_after_shared_server`; the row says
+    "Waits for Codex until 2:56:00", Stop withdraws it); the record is
+    read under a lock of its own, 4 MiB a look; Codex's Command Center
+    and its rate-limit switch are each a person's dialog, never typed
+    into (a message behind one says "waits on you at its terminal");
+    Codex's hooks take and answer nothing while off; readiness by the
+    status line's folder or "← for agents", never the model's name;
+    the five permission keys passed as the account has them; the
+    subfolder proof is the live case `codex-subfolder-trusted-alone`.
+    The lead's run: `test-changed` exit 0 (agent-screen 46, the app 38,
+    armada-core 114), the build, and the whole live suite, 41 passed, 0
+    failed, 0 could not run (`1208-151600`; HOME as found but for
+    its sessions).
+    **`COMMIT` sent 15:28.** Three small things go with its next round
+    (the fold over HOST-15 C): `TurnRecord::read_on` passes over a
+    short line lying across a look's end after a long one (modelled by
+    the lead: a `task_started` never read); a start asked again while
+    one waits puts back `starting` if it then fails; "2% CPU" beside a
+    start that waits.
   - [ ] **Every live run with Antigravity leaves a trusted folder in
     the account's `~/.gemini/antigravity-cli/settings.json`**
     (Antigravity's own write after the daemon answers its question
