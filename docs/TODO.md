@@ -5550,6 +5550,26 @@ something nobody here has is in "Blocked", with what it waits for.
     before the case; a run in separate folders is not a pass. (The
     lead's own line above, "in two folders", was wrong: the item says
     one, and one is what a person has.)
+    **`READY ARMADA-HOST-17`, 11:51 UTC, one commit (`1b13c41ec` on
+    `ef09388c1`).** The Must done: every agent of a case shares its
+    one folder, and its Codexes one home and one mock server (the mock
+    already served several). `own-conversation` (run `1208-114900`)
+    passed for both: started 0.0 s and 0.2 s apart; the first asked
+    and working while the second stood unasked with the first's new
+    conversation in its folder (5.4 s for Antigravity, 8.3 s for
+    Codex), not taken; neither recorded with the other's nor with any
+    of the 27 there before; each made by a process or thread of its
+    own and held by its own alone; started again, each resumed its
+    own. Seen with it: Codex 0.174 and Antigravity 1.5.26 make a
+    conversation at its first prompt (0.1 s to 3 s after), never as
+    they start. Read whole by the lead against its snapshot of 11:13
+    (816 lines of diff: `Owner::Another` naming every folder; the HOME
+    judge by the folder each traced thread worked in, with a self-test
+    of three traces): right. The lead's own tests, build and live run
+    of the commit are queued for the build slot behind the release.
+    Lands after ARMADA-HOST-1 D, whose `engine.rs` it meets. Later,
+    with ARMADA-HOST-15 C: an Antigravity record naming the agent's
+    own rules folder is a stronger witness than its working folder.
   - [ ] **A Codex agent is said idle at its start screen, and a Return
     typed then is lost** (seen by builder-3, 2026-12-08, in
     `own-conversation`: the daemon said Codex idle 0.7 s after its
@@ -5560,6 +5580,19 @@ something nobody here has is in "Blocked", with what it waits for.
     stand in the field until a person pressed Return. With
     ARMADA-HOST-1 C2 (Codex's first start): when Codex is ready to be
     typed into, read from its screen, and a case that sends at once.
+    builder-3's account, with the screens and times:
+    `/var/tmp/olo-builder-3/h17/codex-first-return.md` (the same
+    build's `oa send` 0.86 s after a start got through, one run).
+  - [ ] **A turn shorter than the daemon's look is never seen** (seen
+    by builder-3, 2026-12-08, on the mock, which answers within a
+    second): for a harness read from its screen (Codex, Antigravity),
+    a turn begun and ended between two looks (600 ms) raises no
+    `agent_working` and no `agent_idle`, so whoever waits for the
+    turn's end (`oa watch`, a lead, Keep It Going) waits for nothing.
+    A real model's turn is longer, mostly. With ARMADA-HOST-1 C2:
+    Codex's own hooks would say a turn's end as Claude Code's do
+    (decision H1); else the look reads that a new answer stands since
+    the message was given.
     Its Pi part joins the item below; the rules a Pi agent is told at
     its start (ARMADA-HOST-15 C) reach it with its first message,
     unseen on a real Pi.
