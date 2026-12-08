@@ -5260,6 +5260,39 @@ something nobody here has is in "Blocked", with what it waits for.
     each records its own, judged by the trace. The live suite's HOME
     verdict took the daemon's word for whose session was whose: to be
     judged by the trace.
+    **Read whole by the lead ahead of READY (10:31 to 10:36 UTC, a
+    snapshot of builder-3's tree over `1a3f782b0`; ten files).** The
+    design is as agreed. Sent back before its build
+    (`FIX-builder-3-17-ahead-of-READY.md`): (1) for Claude Code the
+    check takes a transcript's first `cwd` line for the conversation's
+    folder, and that field follows the shell (4,631 of 9,219 lines of
+    the lead's own transcript name another folder): a file begun while
+    the shell stood elsewhere would be judged another's and the
+    agent's conversation forgotten at its next start; the project
+    folder Claude Code keeps it under decides. (2) Its new test passes
+    only where access times aren't kept (it compares folders' access
+    times after listing them; `/var/tmp` here is `noatime`), so it
+    would fail in the release's machine. (3) The copies of
+    Antigravity's databases are made 0644 in 0755 folders: private
+    (0600 in 0700), and a leftover removed. (4) Given up for the whole
+    run at the first turn's end, where the item asked to go on looking;
+    and looked for at every pass while an agent stands unprompted:
+    looked for at a turn's end instead, said once, found later said
+    too. (5) A run taken up from an earlier daemon is never looked for
+    (its start is kept in memory alone), with an untrue reason said.
+  - [ ] **Pi has never met Armada on this host** (the lead, reading
+    ARMADA-HOST-17, 2026-12-08): no `pi` is installed here and no
+    `~/.pi` exists, so nothing of Armada's Pi support (its start and
+    resume flags, `--session-id`; where its sessions are; its screen's
+    reading) is proved against a real Pi, and from ARMADA-HOST-17 on a
+    Pi agent's conversation isn't recorded at all, so it starts afresh
+    at every start (said by the daemon; before, it was recorded by the
+    same guess that was wrong for Antigravity). An item of its own: a
+    Pi installed under a scratch prefix, talking to the mock OpenAI
+    server with an agent folder of its own (`PI_CODING_AGENT_DIR`);
+    told its session at a fresh start if it takes one (`--session`),
+    else found as Codex's is; `armada-live`'s cases for it. Until
+    then the README and the app don't call Pi tested.
   - [ ] **An alert stays where it opened when its window moves under
     it** (builder-2, picturing ARMADA-HOST-4 B's Unlock alert): it
     opens centred over its parent, and isn't set over it again when
@@ -5333,8 +5366,15 @@ something nobody here has is in "Blocked", with what it waits for.
     account's, and leave it alone; rest-check says what tsession said
     and exits 2 where nothing was measured, and the hook tells that
     from a finding. Two points back (an uncaught exception still exits
-    1; a line to wrap). It runs when the build slot is free; then the
-    push. The other checks that name a desktop with no account in it
+    1; a line to wrap). Both mended (`aa71e5870`), and a third cause
+    found by its run at 10:19 and mended (`f0140c685`: Deskbar's
+    widgets were looked for in the shell's `XDG_RUNTIME_DIR`, which in
+    an Armada agent's shell is the agent's own folder, not the test
+    desktop's). Its run through the build slot from the lead's push
+    tree: exit 0. Read by the lead and on `main` since 10:31 UTC
+    (`4c622b098`, `4a9c108c4`, `16f28ffb6`), not pushed: the push runs
+    the check whole from the lead's session, after builder-3's release
+    trial lets go of the slot. The other checks that name a desktop with no account in it
     (`brightness-check`, `bench`, `rescue-check`, `hdr-check`,
     `key-repeat-check`, `cursor-replay-check`, `readme-shots`) now
     stop with that refusal where the name is taken: name each by the
