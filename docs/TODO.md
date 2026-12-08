@@ -75,7 +75,30 @@ something nobody here has is in "Blocked", with what it waits for.
     agent is busy waits and says so), and what is sent from it tells
     the agent who sent it and from where, in a line the daemon adds
     from the connection's own identity. The same bar is on the Agent
-    Pins tab and the Status Board (ARMADA-HOST-3 B).
+    Pins tab and the Status Board (ARMADA-HOST-3 B). And it is a
+    proper editor ("the send message bar also needs to support
+    multiline input. it should expand up to 5 rows high when needed
+    and any more than that give it a scrollable area with scroll bar.
+    and also make sure i can attach files with an attach button on it
+    and by drag and drop"): five rows, then the kit's scroll bar; an
+    Attach button, files dropped on it or pasted into it, shown with
+    name, size and progress and sent with the message (the upload is
+    ARMADA-HOST-2's).
+  - [ ] **An agent's terminal is read-only until it is unlocked**
+    (Ben, 2026-12-08: "let's make it so that the terminal TUIs are
+    read-only by default -- maybe with a little "Unlock Terminal"
+    button up top somewhere and when clicking it show a warning modal
+    that the user should use the message bar but that it can be
+    unlocked if needed. and then a way to lock it again. however even
+    when i locked i must still be able to scroll, copy/paste stuff,
+    ctrl+click links and so on"). Locked, a harness's terminal scrolls,
+    selects, copies and opens links, and sends the program nothing a
+    person wrote: keys, Paste and dropped files go to the message bar,
+    which has the keyboard. Unlock Terminal in the tab's head asks
+    first; Lock Terminal goes back. A person's own terminal is never
+    locked. What needed keys and no message (interrupting, a harness's
+    own commands) gets a way that needs no unlock. Planned with
+    "Advanced…" (`PLAN ARMADA-HOST-4 B`).
   - [ ] **"Advanced…" on an agent: its own settings, reminders first**
     ("for configuring reminders that are sent post compaction have
     that be like an "Advanced..." settings link or something in the
