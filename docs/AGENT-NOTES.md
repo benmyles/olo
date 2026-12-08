@@ -5143,16 +5143,38 @@ their host's"):
   its record's first lines: `{"type":"derived-from","sessions":[{"id":…,
   "via":"clear"}]}` after `/clear`, `"via":"subprocess"` (with
   `started`) for a nested `claude -p`, the only two on this host. A
-  subagent's turns are kept under `PROJECT/SESSION/subagents/`. By
-  Claude Code's docs, not seen (the run met the account's weekly limit
-  before `/fork`): `source` is `startup`, `resume`, `clear`, `compact`
-  or `fork`, and `fork` covers `--fork-session`, `/fork` (the session
-  stays where it was, the copy goes to the background), `/branch` (it
-  goes into the branch) and a conversation sent to the background
-  alike; a subagent's or teammate's hook carries `agent_id` and
-  `agent_type`. A test's fake `claude` (`exec -a claude /bin/sh`) has a
-  shell for its `exe`: a nested fake must be another program (the
-  daemon test's is perl), or it is taken for the agent's own.
+  subagent's turns are kept under `PROJECT/SESSION/subagents/`. Seen in
+  run 1208-190541 (`claude-reports`, through the Token Pool), each
+  change's reports in order: `/clear`, `SessionEnd` then
+  `SessionStart(clear)` under a new id; `/resume ID` in a session,
+  `SessionEnd` then `SessionStart(resume)` under that id (its record
+  gains `derived-from … "via":"resume"` lines in its middle); `/compact`,
+  `PreCompact` then `SessionStart(compact)` under the same id;
+  `/branch`, `SessionEnd` then `SessionStart(fork)` under the branch's
+  id, the agent in the branch (the branch's record has no
+  `derived-from`; each line carries `forkedFrom`); `/rewind`, nothing;
+  `/fork`, nothing: it refused ("Can't fork: this session was started
+  with launch flags (safe or bare mode, a custom system prompt, a tool
+  allowlist, or restricted settings)"), the agent started with the
+  daemon's `--settings` and the run's `--setting-sources project,local`
+  and `--strict-mcp-config`; which of them it counts isn't said. Claude
+  Code made `~/.claude/plans` (empty) at that `/fork`. By Claude Code's
+  docs alone, not seen: `fork` is also `--fork-session` and a
+  conversation sent to the background, and a subagent's or teammate's
+  hook carries `agent_id` and `agent_type`. A test's fake `claude`
+  (`exec -a claude /bin/sh`) has a shell for its `exe`: a nested fake
+  must be another program (the daemon test's is coreutils' `timeout`,
+  which every host has), or it is taken for the agent's own.
+- **A static build has no time a file was made from the library.** Rust's
+  `Metadata::created()` reads a file's birth time only through glibc's
+  `statx` (`library/std/src/sys/fs/unix.rs`, `cfg_has_statx!`, `target_env
+  = "gnu"`); elsewhere it is `Unsupported` on every file system. The
+  daemon a release carries is static and musl (`crates/armadad-carried`),
+  while tests and live cases run a glibc build: a `created()` passes them
+  all and says none on the host. Ask the kernel with
+  `armada_core::temp::made_at` (the `statx` call itself; ARMADA-HOST-17's
+  Codex and Antigravity candidates, and the follow of Codex's `/new`, went
+  by `created()` until 2026-12-08).
 - **An Armada test's tree has no lead when its lead is a plain
   program** (`access.rs`'s `tree_owner`: the tree's owner is a harness
   agent, never `--cli command`, so a fixture whose lead is a

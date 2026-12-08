@@ -247,14 +247,16 @@ pub struct CallerContext {
     pub tree_hint: Option<String>,
     #[serde(default)]
     pub pid: Option<u32>,
-    /// Peer PID read from kernel `SO_PEERCRED` on the Unix socket (never trusted from client JSON).
-    #[serde(default)]
+    /// The asking process's pid, as the kernel said it when it connected (`SO_PEERCRED`),
+    /// set by the daemon's Unix listener: never read from a request (no client can say it),
+    /// and none until a listener sets it.
+    #[serde(skip)]
     pub peer_pid: Option<u32>,
-    /// Peer UID read from kernel `SO_PEERCRED` on the Unix socket.
-    #[serde(default)]
+    /// The asking process's user, by the same word.
+    #[serde(skip)]
     pub peer_uid: Option<u32>,
-    /// True when `peer_pid`/`peer_uid` were stamped by the daemon's Unix listener.
-    #[serde(default)]
+    /// Whether `peer_pid` and `peer_uid` are the listener's.
+    #[serde(skip)]
     pub verified_from_socket: bool,
     /// Optional per-screen vault token supplied by `<screen_dir>/bin/op`. Never believed:
     /// a screen's program asks through its agent's own socket.

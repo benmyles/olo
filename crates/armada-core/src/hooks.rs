@@ -563,7 +563,7 @@ fn plain_id(id: &str) -> bool {
 
 impl ArmadaEngine {
     /// What agent `me`'s hook reported, taken in: what it is to print, if anything.
-    pub(super) fn agent_hook(&self, me: &StoredAgent, harness: CliKind, report: &Value, asker: Option<&olo_armada_proto::Asker>) -> Option<String> {
+    pub(super) fn agent_hook(&self, me: &StoredAgent, harness: CliKind, report: &Value, sender: Option<i32>) -> Option<String> {
         let codex = harness == CliKind::Codex && me.manifest.cli == CliKind::Codex;
         if !codex && (harness != CliKind::Claude || me.manifest.cli != CliKind::Claude) {
             return None;
@@ -602,7 +602,7 @@ impl ArmadaEngine {
             "SessionStart" => {
                 self.hook_began(me, report);
                 // (Another conversation, where its harness began one: `follow`.)
-                self.conversation_reported(me, report, asker);
+                self.conversation_reported(me, report, sender);
                 // (Its session begun again after a compaction, manual or automatic: Claude
                 // Code's own word that it compacted, once a compaction. Its screen's line
                 // wasn't read in 2.1.339, and its reminders were never given again.)
@@ -643,7 +643,7 @@ impl ArmadaEngine {
             }
             "Stop" => {
                 self.hook_began(me, report);
-                self.conversation_reported(me, report, asker);
+                self.conversation_reported(me, report, sender);
                 self.turn_end_handed(me)
             }
             // (Auto mode's check refused a call. Nothing is answered, whatever it was: the
@@ -660,7 +660,7 @@ impl ArmadaEngine {
             // what auto mode refused in the last is put away; with the fixed line, by what it
             // hands, as every road's hand-over is (`given`).)
             "UserPromptSubmit" => {
-                self.conversation_reported(me, report, asker);
+                self.conversation_reported(me, report, sender);
                 let typists = self.typists.lock().unwrap_or_else(|e| e.into_inner()).remove(&key).unwrap_or_default();
                 let prompt = report.get("prompt").and_then(Value::as_str).unwrap_or_default();
                 if prompt.trim() != super::deliver::FIXED_LINE {
@@ -737,7 +737,7 @@ impl ArmadaEngine {
         let Some(me) = self.resolve_caller_agent(caller)? else {
             return Err(("forbidden".into(), "a hook speaks for the agent whose run it is in: a person sends none".into()));
         };
-        Ok(ResponseData::HookAnswer { stdout: self.agent_hook(&me, harness, report, caller.asker.as_ref()) })
+        Ok(ResponseData::HookAnswer { stdout: self.agent_hook(&me, harness, report, super::follow::sender_of(caller)) })
     }
 
     /// The answer to Claude Code's waiting hook, `Request::AgentHookWait`, once it is no

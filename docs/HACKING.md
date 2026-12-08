@@ -39120,7 +39120,10 @@ is proven, and asks a person where it isn't (`crates/armada-core/src/follow.rs`)
 
 - **Whose report.** A hook's report is the agent's own harness's where
   the process that sent it (known by its pidfd, `SO_PEERPIDFD`, on the
-  agent's own socket) reaches the run's harness (`claude`, by its first
+  agent's own socket; on a kernel before Linux 6.5, which has none
+  (Debian 12's 6.1, Ubuntu 22.04's 5.15, RHEL 9's 5.14), by the pid the
+  listener reads for the connection, `SO_PEERCRED`, never a number a
+  request carries) reaches the run's harness (`claude`, by its first
   argument, below the run's init) through at most two shells. Claude
   Code runs a hook by `sh -c`, which runs a simple command in its own
   place: the hook's parent is `claude` itself (2.1.339, seen). A
@@ -39141,9 +39144,15 @@ is proven, and asks a person where it isn't (`crates/armada-core/src/follow.rs`)
   `daemon_notice`, with `from`, `to` and `via`), and the one left is
   kept in the record (`lineage.left`, the last 16, and
   `prior_session_ids`, by which replies to it still find the agent).
-- **What can't be proven is a person's to choose.** `fork` (Claude Code
-  reports `/fork`, which leaves the agent where it was, and `/branch`,
-  which doesn't, alike), another source, a report whose process couldn't
+- **What can't be proven is a person's to choose.** `fork` (seen with
+  Claude Code 2.1.339, `armada-live`'s run 1208-190541: `/branch` says
+  `SessionEnd` of the conversation it was in, then `SessionStart`
+  `source: fork` under the branch's id, and the agent is in the branch;
+  `/fork` refused to fork that agent, started with launch flags (the
+  daemon's `--settings`, the run's `--setting-sources` and
+  `--strict-mcp-config`; which of them it counts isn't said), and said
+  nothing; by Claude Code's docs alone, `fork` is also `--fork-session`
+  and a conversation sent to the background), another source, a report whose process couldn't
   be read, another agent's present conversation: the record stays and is
   marked (`lineage.unsure`, `[CONVERSATION UNSURE]` in `oa list`), said
   once a conversation reported (`conversation_to_choose`, to its events

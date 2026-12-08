@@ -276,14 +276,14 @@ pub fn process_began(pid: u32) -> Option<SystemTime> {
 }
 
 /// Whether `path` was made at `since` or after: `Err` where its file system gives no time of
-/// making, and nothing can be told made since anything. Told by where it fails, not by the
-/// error's kind (the library has called "no time of making" more than one kind): a file
-/// gone meanwhile wasn't made since; one there whose making isn't said is no time of making.
+/// making, and nothing can be told made since anything; a file gone meanwhile wasn't made
+/// since. Asked of the kernel ([`crate::temp::made_at`]): a static build's
+/// `Metadata::created()` says none on every file system.
 fn born_since(path: &Path, since: SystemTime, harness: &str) -> Result<bool, String> {
-    let Ok(meta) = fs::metadata(path) else { return Ok(false) };
-    match meta.created() {
-        Ok(at) => Ok(at >= since),
-        Err(_) => Err(format!("the file system {harness} keeps its conversations on gives no time a file was made")),
+    match crate::temp::made_at(path) {
+        Some(at) => Ok(at >= since),
+        None if fs::metadata(path).is_err() => Ok(false),
+        None => Err(format!("the file system {harness} keeps its conversations on gives no time a file was made")),
     }
 }
 

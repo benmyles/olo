@@ -397,6 +397,7 @@ fn held(folder: &HeldDir, name: &str, make: bool, within: bool) -> std::io::Resu
 /// which may have no wrapper for either call (a static build's). `statx`'s attribute of the
 /// root of a mount, the type asked for, and `openat2`'s refusal to cross into another mount.
 const STATX_TYPE: libc::c_uint = 0x1;
+const STATX_BTIME: libc::c_uint = 0x800;
 const STATX_ATTR_MOUNT_ROOT: u64 = 0x2000;
 const RESOLVE_NO_XDEV: u64 = 0x01;
 
@@ -425,7 +426,40 @@ struct Statx {
     size: u64,
     blocks: u64,
     attributes_mask: u64,
-    rest: [u64; 24],
+    atime: StatxTime,
+    btime: StatxTime,
+    rest: [u64; 20],
+}
+
+/// `statx`'s `struct statx_timestamp`.
+#[repr(C)]
+#[allow(dead_code, reason = "the kernel's layout, read here only in part")]
+struct StatxTime {
+    sec: i64,
+    nsec: u32,
+    reserved: i32,
+}
+
+/// When `path` was made, where its file system keeps that (`statx`'s birth time), asked of
+/// the kernel itself: Rust's library reads it only through glibc's `statx`, so a static
+/// (musl) build, the daemon a release carries, gets none from `Metadata::created()` on any
+/// file system. `None` where the file is gone or its file system doesn't say.
+pub(crate) fn made_at(path: &Path) -> Option<std::time::SystemTime> {
+    use std::os::unix::ffi::OsStrExt as _;
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut stx = std::mem::MaybeUninit::<Statx>::zeroed();
+    // SAFETY: a path of ours, a buffer of the kernel's size for it.
+    let asked = unsafe { libc::syscall(libc::SYS_statx, libc::AT_FDCWD, c.as_ptr(), 0, STATX_BTIME, stx.as_mut_ptr()) };
+    if asked != 0 {
+        return None;
+    }
+    // SAFETY: zeroed, then filled by the kernel.
+    let stx = unsafe { stx.assume_init() };
+    if stx.mask & STATX_BTIME == 0 {
+        return None;
+    }
+    let at = std::time::Duration::new(u64::try_from(stx.btime.sec).ok()?, stx.btime.nsec);
+    std::time::UNIX_EPOCH.checked_add(at)
 }
 
 /// `name` in `folder`, opened only where that crosses into no other mount: `openat2`'s
@@ -672,6 +706,34 @@ mod tests {
         let c = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
         // SAFETY: a path of ours, two times.
         assert_eq!(unsafe { libc::utimensat(libc::AT_FDCWD, c.as_ptr(), [then, then].as_ptr(), libc::AT_SYMLINK_NOFOLLOW) }, 0);
+    }
+
+    /// When a file was made, as the daemon a release carries reads it ([`made_at`], what
+    /// follows a Codex agent's `/new` and finds its conversation): the time the kernel keeps,
+    /// the library's own where it gives one (a glibc build: a musl one gives none), never the
+    /// time it was read or written; none for a file that isn't there.
+    #[test]
+    fn a_files_making_is_the_kernels_word() {
+        let dir = scratch("made");
+        // (Its folder removed, passed or failed.)
+        struct Gone(PathBuf);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _gone = Gone(dir.clone());
+        let file = dir.join("rollout.jsonl");
+        std::fs::write(&file, "{}\n").unwrap();
+        used_at(&file, 1_000_000_000);
+        let made = made_at(&file);
+        if let Ok(by_library) = std::fs::metadata(&file).and_then(|m| m.created()) {
+            assert_eq!(made, Some(by_library), "not the library's time of making");
+        }
+        if let Some(made) = made {
+            assert!(made > std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_001), "read as its use: {made:?}");
+        }
+        assert_eq!(made_at(&dir.join("gone")), None);
     }
 
     /// Cleaning by age (Ben, 2026-12-08: "yes clean ~/tmp by age"), as a person meets it: in

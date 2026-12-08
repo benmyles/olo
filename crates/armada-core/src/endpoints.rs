@@ -651,6 +651,18 @@ pub fn peer_pidfd(stream: &UnixStream) -> Option<olo_armada_proto::Asker> {
     (r == 0 && fd >= 0).then(|| olo_armada_proto::Asker(Arc::new(unsafe { OwnedFd::from_raw_fd(fd) })))
 }
 
+/// The process at the other end of `stream` and its user, as the kernel says them for its
+/// connection (`SO_PEERCRED`): its pid in the daemon's own pid namespace. Every kernel says
+/// it; a pid can be taken again once its process has ended, where a pidfd ([`peer_pidfd`])
+/// can't.
+pub fn peer_cred(stream: &UnixStream) -> Option<(u32, u32)> {
+    let mut cred = libc::ucred { pid: 0, uid: 0, gid: 0 };
+    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    // SAFETY: SO_PEERCRED into a ucred of ours, its length given.
+    let r = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&raw mut cred).cast(), &mut len) };
+    (r == 0 && cred.pid > 0).then_some((cred.pid as u32, cred.uid))
+}
+
 /// Whose a process asking on one of the daemon's sockets is: what the daemon started that
 /// it is below ([`olo_armada_pty::tree::below`]). A run's init is its child subreaper, so
 /// nothing a run starts leaves it, a program that forks twice and calls `setsid` included;
@@ -902,8 +914,20 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
                 // once it has ended, whether it was waiting or holding. And the process a
                 // hook's report came from: whose it is, its harness's own or another
                 // program's in its run, `follow`.)
+                // (Its pid and user too, which every kernel says: a hook's sender where the
+                // kernel gives no pidfd, before Linux 6.5.)
                 let asker = matches!(env.request, olo_armada_proto::Request::SlotAcquire { .. } | olo_armada_proto::Request::AgentHook { .. }).then(|| peer_pidfd(&out)).flatten();
-                env.caller = CallerContext { principal: principal.clone(), hello_before: hello.held.clone(), wire: Some(wire), asker, ..env.caller };
+                let cred = peer_cred(&out);
+                env.caller = CallerContext {
+                    principal: principal.clone(),
+                    hello_before: hello.held.clone(),
+                    wire: Some(wire),
+                    asker,
+                    peer_pid: cred.map(|c| c.0),
+                    peer_uid: cred.map(|c| c.1),
+                    verified_from_socket: cred.is_some(),
+                    ..env.caller
+                };
                 let said = match env.request {
                     olo_armada_proto::Request::Hello { ref user, .. } => Some(user.handle.clone()),
                     _ => None,

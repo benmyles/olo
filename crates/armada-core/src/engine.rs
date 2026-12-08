@@ -2043,7 +2043,15 @@ impl ArmadaEngine {
         // agent's among them, are dropped, so nothing it does is put down to anyone else.
         // What the listener knows of the socket stays: who, and the wire it reads.)
         if !matches!(env.caller.principal, olo_armada_proto::Principal::Operator) {
-            env.caller = CallerContext { principal: std::mem::take(&mut env.caller.principal), wire: env.caller.wire, asker: env.caller.asker.take(), ..Default::default() };
+            env.caller = CallerContext {
+                principal: std::mem::take(&mut env.caller.principal),
+                wire: env.caller.wire,
+                asker: env.caller.asker.take(),
+                peer_pid: env.caller.peer_pid,
+                peer_uid: env.caller.peer_uid,
+                verified_from_socket: env.caller.verified_from_socket,
+                ..Default::default()
+            };
         }
         let mut request = env.request;
         let who = match self.who(&env.caller) {
@@ -7937,6 +7945,51 @@ for i in range(0, len(args), 2):
             until("its runs' end", 10, &|| beating() == 0);
             let _ = std::fs::remove_dir_all(dir);
         }
+    }
+
+    /// On a kernel that gives no pidfd for a socket's peer (`SO_PEERPIDFD`, Linux 6.5:
+    /// Debian 12's 6.1, Ubuntu 22.04's 5.15, RHEL 9's 5.14), a hook's report is known by the
+    /// pid the listener read for it (`SO_PEERCRED`): Claude Code's `/clear`, said by the
+    /// agent's own harness, is followed there too. Before, every report there read as of
+    /// nobody known, every `/clear` marked its agent unsure, and its next start was refused.
+    /// A pid a request's own words carry is never taken for it.
+    #[test]
+    fn a_report_with_no_pidfd_is_known_by_the_pid_its_listener_read() {
+        let (eng, dir) = test_engine();
+        let quit = dir.join("quit");
+        // (Its fake let go and its folder removed, passed or failed.)
+        struct Gone(PathBuf);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                let _ = std::fs::write(self.0.join("quit"), "");
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _gone = Gone(dir.clone());
+        let script = format!("[ -n \"$OLO_FAKE_AS\" ] || OLO_FAKE_AS=1 exec -a claude /bin/sh \"$0\" \"$@\"\nwhile [ ! -e {} ]; do sleep 0.05; done", quit.display());
+        with_fake_claude(&eng, &dir, &script, Default::default(), Vec::new());
+        let start = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() } });
+        assert!(start.ok, "{:?}", start.error);
+        let key = ("site".to_owned(), "b-1".to_owned());
+        until("its start saved", 10, &|| eng.with_run(&key, |m| m.saved));
+        let harness = || eng.ptys.get("site", "b-1").and_then(|s| process_below(s.pid, "claude"));
+        until("its harness running", 10, &|| harness().is_some());
+        let recorded = eng.db.get_agent("site", "b-1").unwrap().lineage.conversation_id.expect("a conversation recorded at its start");
+        let cleared = "c1ea4ed0-0000-4000-8000-000000000001";
+        let report = serde_json::json!({ "hook_event_name": "SessionStart", "source": "clear", "session_id": cleared });
+        // (A pid in a request's words is none of the listener's.)
+        let claimed: CallerContext = serde_json::from_value(serde_json::json!({ "peer_pid": harness().unwrap(), "peer_uid": 0, "verified_from_socket": true })).unwrap();
+        assert_eq!((claimed.peer_pid, claimed.peer_uid, claimed.verified_from_socket), (None, None, false));
+        // (No pidfd: the listener's word for its pid.)
+        let caller = CallerContext { peer_pid: harness(), verified_from_socket: true, ..agent_caller(&eng, "site", "b-1") };
+        assert!(caller.asker.is_none());
+        let reply = eng.handle(RpcEnvelope { id: 9, caller, request: Request::AgentHook { harness: CliKind::Claude, report } });
+        assert!(reply.ok, "{:?}", reply.error);
+        let lineage = eng.db.get_agent("site", "b-1").unwrap().lineage;
+        assert_eq!(lineage.conversation_id.as_deref(), Some(cleared), "unsure: {:?}", lineage.unsure);
+        assert!(lineage.unsure.is_none() && lineage.left.iter().any(|l| l.id == recorded && l.via == olo_armada_proto::ConversationChange::Clear), "{lineage:?}");
+        let _ = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false } });
     }
 
     /// What `b-1`'s hook is answered for `report`, sent on its own socket.

@@ -191,6 +191,46 @@ fn each_socket_answers_only_its_own() {
     check(&daemon, 2);
 }
 
+/// Choosing the conversation an agent resumes, reading the first words of each, and importing
+/// one are a person's alone (ARMADA-HOST-20): asked by an agent on its own socket, the tree's
+/// lead (a harness's agent: a plain program leads no tree) as much as any other, each is
+/// refused.
+#[test]
+fn an_agent_is_refused_a_persons_conversation_verbs() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let daemon = Daemon::start("verbs", false);
+    let d = daemon.dir.clone();
+    let verbs = |who: &str| {
+        [
+            format!("PATH={}:$PATH", d.join("bin").display()),
+            oa_into(&d, &format!("{who}-use"), "session use t b --fresh"),
+            oa_into(&d, &format!("{who}-list"), "session list t b"),
+            oa_into(&d, &format!("{who}-import"), &format!("session import t b --cli claude --from-home {h} --id 0a0a0a0a-0000-4000-8000-000000000001 --cwd {h}", h = daemon.home.display())),
+        ]
+        .join("; ")
+    };
+    // (The lead's Claude Code: a fake where the daemon looks for it, asking the verbs.)
+    let fake = daemon.home.join(".local/bin/claude");
+    std::fs::create_dir_all(fake.parent().unwrap()).unwrap();
+    std::fs::write(&fake, format!("#!/bin/sh\n{}; exec sleep 600\n", verbs("lead"))).unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut lead = AgentManifest::minimal("t", "lead", CliKind::Claude, d.to_str().unwrap());
+    lead.role = Some("lead".into());
+    lead.policy.allow_token_pool = false;
+    let made = daemon.ask(Request::AgentUpsert { manifest: lead, start_now: true }).expect("the daemon answers");
+    assert!(made.ok, "the lead didn't start: {:?}", made.error);
+    daemon.run("b", &format!("{}; sleep 600", verbs("b")), false);
+    for who in ["lead", "b"] {
+        for verb in ["use", "list", "import"] {
+            let said = daemon.said(&format!("{who}-{verb}"));
+            assert!(said.contains("is an agent, and this is a person’s to do") && !said.contains("exit=0"), "{who}'s `oa session {verb}` wasn't refused:\n{said}");
+        }
+    }
+    // (It is the tree's lead: made the tree, and a harness's.)
+    let Some(olo_armada_proto::ResponseData::TreeManifest(tree)) = daemon.ask(Request::TreeGet { tree_id: "t".into() }).and_then(|r| r.data) else { panic!("no tree") };
+    assert_eq!(tree.owner_role_handle.as_deref(), Some("lead"), "the lead isn't the tree's");
+}
+
 /// Another account is kept out by the folders' modes, as before there was no sandbox: the
 /// state folder (the people's socket is in it), the socket, and every folder from a run's own
 /// sockets up to the folder of all agents' are the account's alone, a state folder made open

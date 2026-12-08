@@ -19,9 +19,12 @@
 //!   `derived-from` back to the recorded one through `/clear`s alone (a `SessionStart`
 //!   missed, or an agent taken up from a build before this with `/clear`s behind it).
 //! - **Unsure.** Where its harness says it is in another conversation that can't be proven
-//!   its (a `fork`, a `/branch`: Claude Code reports both alike, and after `/fork` the agent
-//!   stays where it was, after `/branch` it doesn't), the record stays, is marked unsure, and
-//!   its next start asks a person which (`oa session use`): never resumed by a guess.
+//!   its (a `fork`: Claude Code 2.1.339's `/branch`, seen in `armada-live`'s run
+//!   1208-190541, says `SessionEnd` of the one it was in, then `SessionStart` `source: fork`
+//!   under the branch's id, and the agent is in the branch; its `/fork` there refused to fork
+//!   a session started with launch flags, and said nothing), the record stays, is marked
+//!   unsure, and its next start asks a person which (`oa session use`): never resumed by a
+//!   guess.
 //! - **History.** The one left is kept in the record (`SessionLineage::left`) and in its
 //!   events (`conversation_changed`), and replies to it still find the agent.
 //!
@@ -87,6 +90,16 @@ pub(super) fn asker_pid(asker: &Asker) -> Option<i32> {
     info.lines().find_map(|l| l.strip_prefix("Pid:")).and_then(|p| p.trim().parse::<i32>().ok()).filter(|p| *p > 0)
 }
 
+/// The process a hook's report came from: its pidfd's, or, only where the kernel gave none
+/// (before Linux 6.5: `SO_PEERPIDFD`), its pid as the listener read it (`SO_PEERCRED`),
+/// never a number a client sent. A pidfd whose process has ended is none.
+pub(super) fn sender_of(caller: &CallerContext) -> Option<i32> {
+    match &caller.asker {
+        Some(asker) => asker_pid(asker),
+        None => caller.peer_pid.filter(|_| caller.verified_from_socket).and_then(|p| i32::try_from(p).ok()),
+    }
+}
+
 /// The name of the program process `pid` runs (its `exe`'s), None where it can't be read.
 fn program_of(pid: i32) -> Option<String> {
     let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
@@ -149,7 +162,7 @@ fn begun_from(project: &Path, from: &[String], since_ms: Option<i64>) -> Vec<(St
         .filter_map(|e| {
             let meta = e.metadata().ok()?;
             let written = ms(meta.modified()).unwrap_or(0);
-            Some((ms(meta.created()).unwrap_or(written), written, e.path()))
+            Some((crate::temp::made_at(&e.path()).and_then(|t| ms(Ok(t))).unwrap_or(written), written, e.path()))
         })
         .filter(|(made, _, _)| since_ms.is_none_or(|since| *made + MADE_SLACK_MS >= since))
         .collect();
@@ -211,9 +224,10 @@ fn first_words(cli: CliKind, record: &Path) -> Option<String> {
 }
 
 impl ArmadaEngine {
-    /// Whether a hook's report came from `me`'s harness itself ([`Own`]): `asker`, the
-    /// process that sent it, reaches the run's harness through nothing but shells.
-    pub(super) fn report_is_own(&self, me: &StoredAgent, asker: Option<&Asker>) -> Own {
+    /// Whether a hook's report came from `me`'s harness itself ([`Own`]): `sender`, the
+    /// process that sent it ([`sender_of`]), reaches the run's harness through nothing but
+    /// shells.
+    pub(super) fn report_is_own(&self, me: &StoredAgent, sender: Option<i32>) -> Own {
         let Some(sess) = self.ptys.get(&me.manifest.tree_id, &me.manifest.handle).filter(|s| s.is_alive()) else {
             return Own::Unknown("its run isn't running here".into());
         };
@@ -223,7 +237,7 @@ impl ArmadaEngine {
         let Some(harness) = process_below(sess.pid, program).and_then(|p| i32::try_from(p).ok()) else {
             return Own::Unknown(format!("its harness's own process ({program}) wasn't found in its run"));
         };
-        let Some(pid) = asker.and_then(asker_pid) else {
+        let Some(pid) = sender else {
             return Own::Unknown("the process that reported couldn't be known".into());
         };
         if pid == harness {
@@ -247,10 +261,10 @@ impl ArmadaEngine {
     }
 
     /// What a hook of `me`'s run (Claude Code's `SessionStart`, `Stop`, `UserPromptSubmit`)
-    /// says of the conversation it is in, `asker` the process that sent it: see the module.
+    /// says of the conversation it is in, `sender` the process that sent it: see the module.
     /// A `SessionStart` that comes before its start has saved the record is kept, with whose
     /// it is, and taken as the start saves ([`Self::start_saved`]).
-    pub(super) fn conversation_reported(&self, me: &StoredAgent, report: &Value, asker: Option<&Asker>) {
+    pub(super) fn conversation_reported(&self, me: &StoredAgent, report: &Value, sender: Option<i32>) {
         let Some(said) = session_of(report) else { return };
         // (No run of it here: no harness of its to have said it.)
         if self.ptys.get(&me.manifest.tree_id, &me.manifest.handle).is_none_or(|s| !s.is_alive()) {
@@ -263,7 +277,7 @@ impl ArmadaEngine {
         let key = key_of(me);
         let began = report.get("hook_event_name").and_then(Value::as_str) == Some("SessionStart");
         if began {
-            let own = self.report_is_own(me, asker);
+            let own = self.report_is_own(me, sender);
             let kept = self.with_run(&key, |m| {
                 if m.saved {
                     return false;
@@ -288,7 +302,7 @@ impl ArmadaEngine {
         if !self.with_run(&key, |m| m.saved) {
             return;
         }
-        let own = self.report_is_own(me, asker);
+        let own = self.report_is_own(me, sender);
         self.follow_report(me, report, own);
     }
 
@@ -520,7 +534,7 @@ impl ArmadaEngine {
         {
             let project = self.home_dir.join(".claude/projects").join(claude_project_key(&stored.manifest.cwd));
             let since = stored.lineage.conversation_since_ms.or_else(|| {
-                std::fs::metadata(project.join(format!("{recorded}.jsonl"))).and_then(|m| m.created()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64)
+                crate::temp::made_at(&project.join(format!("{recorded}.jsonl"))).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64)
             });
             if let Some((id, _, _)) = begun_from(&project, std::slice::from_ref(&recorded), since).into_iter().find(|(_, _, how)| how == "clear") {
                 self.unsure(stored, Some(&id), &format!("its harness's record says {id} was begun from it by /clear, unheard by the daemon"));
@@ -825,7 +839,7 @@ impl ArmadaEngine {
                     self.unsure(stored, Some(only), &format!("it is {other}'s conversation now"));
                 } else {
                     let record = probe(only).transcript_path;
-                    let born = |path: Option<&Path>| path.and_then(|p| std::fs::metadata(p).ok()).and_then(|m| m.created().ok());
+                    let born = |path: Option<&Path>| path.and_then(crate::temp::made_at);
                     let via = if asked.is_some() {
                         ConversationChange::Resume
                     } else if matches!((born(record.as_deref()), born(probe(recorded).transcript_path.as_deref())), (Some(it), Some(left)) if it > left) {

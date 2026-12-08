@@ -67,9 +67,13 @@ done
 "#;
 
 impl Daemon {
-    fn start(name: &str) -> Daemon {
+    fn start() -> Daemon {
         use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
-        let dir = PathBuf::from(format!("/var/tmp/olo-armadad-follows-{}-{name}", std::process::id()));
+        // (A short folder of its own: a run's sockets are made under `rt/olo-armada`, whose
+        // path ARMADA-HOST-19 bounds at 59 bytes.)
+        let mut random = [0u8; 6];
+        std::io::Read::read_exact(&mut std::fs::File::open("/dev/urandom").unwrap(), &mut random).unwrap();
+        let dir = PathBuf::from(format!("/var/tmp/olo-cf-{}", random.iter().map(|b| format!("{b:02x}")).collect::<String>()));
         let _ = std::fs::remove_dir_all(&dir);
         let home = dir.join("home");
         let (state, runtime, bin, work) = (home.join(".local/state/olo-armada"), dir.join("rt"), home.join(".local/bin"), dir.join("work"));
@@ -188,10 +192,16 @@ impl Daemon {
         self.harness_does(&format!("say '{report}'\n"));
     }
 
-    /// A `claude` the agent runs inside its run (a nested one: a process of its own, no
-    /// shell between it and its hook) reports `report`.
+    /// A `claude` the agent runs inside its run (a nested one) reports `report`: under that
+    /// name, a program of its own between its hook and the agent's harness that isn't a shell
+    /// (coreutils' `timeout`, which every host has: it forks the hook and waits for it). The
+    /// hook's return is the proof it was sent: where the program can't be run, nothing is
+    /// reported, and "nothing moved" would pass for "nothing sent".
     fn nested_says(&self, report: Value) {
-        self.harness_does(&format!("printf '%s' '{report}' > \"$D/nested.json\"\n(exec -a claude /usr/bin/perl -e 'system(\"sh\", \"-c\", $ARGV[0])' \"$HOOK\") < \"$D/nested.json\"\n"));
+        let sent = self.dir.join("fake/nested.sent");
+        let _ = std::fs::remove_file(&sent);
+        self.harness_does(&format!("printf '%s' '{report}' > \"$D/nested.json\"\n(exec -a claude timeout 30 sh -c \"$HOOK\") < \"$D/nested.json\" > /dev/null && : > \"$D/nested.sent\"\n"));
+        assert!(sent.exists(), "the nested claude's report was never sent (`timeout 30 sh -c HOOK` failed)");
     }
 
     /// Each start's (what it asked for, the id) as the fake was given them.
@@ -241,7 +251,7 @@ fn left(a: &AgentView) -> Vec<(String, ConversationChange)> {
 /// runs itself changes nothing, and is said nowhere.
 #[test]
 fn a_clear_is_followed_and_its_restart_resumes_where_it_is() {
-    let d = Daemon::start("clear");
+    let d = Daemon::start();
     let a = d.start_agent();
     let first = a.lineage.conversation_id.clone().expect("a fresh conversation's id");
     assert_eq!(d.starts(), [format!("startup {first}")]);
@@ -278,7 +288,7 @@ fn a_clear_is_followed_and_its_restart_resumes_where_it_is() {
 /// chooses with, and goes on once they have; a tree's start passes over it, said once.
 #[test]
 fn an_unproven_change_is_a_persons_to_choose_in_one_step() {
-    let d = Daemon::start("unsure");
+    let d = Daemon::start();
     d.record("c0ffee00-0000-4000-8000-000000000001", None, "plum");
     d.use_conversation(Some("c0ffee00-0000-4000-8000-000000000001"));
     d.start_agent();
@@ -331,7 +341,7 @@ fn an_unproven_change_is_a_persons_to_choose_in_one_step() {
 /// stopped agent's start asks.
 #[test]
 fn a_new_id_is_followed_on_its_records_word_alone() {
-    let d = Daemon::start("records");
+    let d = Daemon::start();
     d.record("a5ced000-0000-4000-8000-000000000001", None, "plum");
     d.use_conversation(Some("a5ced000-0000-4000-8000-000000000001"));
     d.record("9e0e0000-0000-4000-8000-000000000002", Some(("a5ced000-0000-4000-8000-000000000001", "resume")), "plum again");
