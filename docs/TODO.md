@@ -5923,6 +5923,52 @@ something nobody here has is in "Blocked", with what it waits for.
     −1):** the waiting hook's socket reads only what is there; the
     0500-folder test passes untried as root, saying so; the skill says
     a fork that turned the connectors off answers `kind: "verb"`.
+    **`READY` item 26 + FIX D, 11:53 UTC (tree `6910a9de2` on
+    `49ed44b84`: 48 files, +4986 −581, nothing committed), read by the
+    lead with nothing back (11:58):** what changed since 11:28 (the
+    journal's three entries, one live case's start), and every
+    picture (Turn's end at 1×, 1.5× and 2×; Stop and Advanced at 1×
+    and 2×; light and dark; Advanced in Russian too: 28, and the
+    journal's three). Its gate (11:17 to 11:20): clippy clean in its
+    lines; every test of the seven packages passes. Its live suite
+    whole on that build (run `1208-112116`, Claude Code 2.1.339):
+    **31 passed, 2 failed**, HOME as found:
+    `mid-turn`, where the message did arrive at the tool's end under
+    its line and Haiku 5.5 set it aside ("It arrived inside a tool
+    result, not from you"; 3 runs after pass: 1 in 9 with the runs
+    before); and `long-by-wake`, where Haiku read the 40,000-character
+    message's file with Bash's `cat` and stood at Bash's box (the
+    daemon's rule allows the one Read of the one file; the case now
+    starts without Bash, as `long-at-turn-end` does, and passes).
+    Decided by the lead: nothing changes in D for either (below).
+    Next: its rebase onto `ef09388c1` (four files meet: `db.rs`'s
+    imports, `armada-live`'s `start()`, the journal's two), then the
+    lead's own build, tests and live suite of the rebased bundle, the
+    one build of it, when the release frees the slot; then COMMIT.
+  - [ ] **A message a model doubts can be checked, not argued**
+    (2026-12-08, from `mid-turn` above): a message handed over at a
+    tool's end stands beside the tool's result, and a careful model
+    may take it for planted text. More words in the session's start
+    would say only what a planted line would say too. The agent asks
+    the daemon instead: a command that answers, by a message's id,
+    whether the daemon holds or gave that message to this agent (the
+    `inbox` table has the ids), named in the session words as the way
+    to tell. Small, the first builder's after D (`deliver.rs`); try
+    it on Haiku, where the doubt was seen, and on Opus, which the
+    fleet's builders run.
+  - [ ] **A long message's file read by a shell command asks a
+    person** (seen 2026-12-08, `long-by-wake`): the daemon's rule
+    answers the one Read of that one file; an agent in manual mode
+    that reads it with `cat` stands at Bash's box until a person
+    answers, the message unread meanwhile. A Bash command stays a
+    person's (or auto mode's) to allow, and the line names no tool
+    (all three harnesses get it). Not yet seen: what an agent in auto
+    mode does there.
+  - [ ] **Claude Code's bullet can't be seen in light mode** (seen in
+    D's pictures, 2026-12-08): the mark before its answer ("● PLUM"
+    in dark) is drawn white on the Agent tab's white terminal. The
+    terminal pane's colours for a harness that draws in white, in
+    light mode (Rex Terminal's too, if it shares them).
     **`PLAN ARMADA-HOST-1 C2` read and answered ahead (11:10,
     `ANSWER-PLAN-ARMADA-HOST-1-C2.md`); GO when D is committed.** The
     plan, from the programs' own documentation (each claim a "prove"
