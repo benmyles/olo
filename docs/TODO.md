@@ -4088,6 +4088,52 @@ something nobody here has is in "Blocked", with what it waits for.
   build is put there. The rule is
   `/var/tmp/olo-armada-lead/items/LIVE-TESTS.md` on that host; the
   first builder makes the tool with ARMADA-HOST-1 C.
+- **ARMADA-HOST-11: a host's temp folder is its user's own, `~/tmp`**
+  (Ben, 2026-12-08, request 54: "have armada server
+  provisioning/setup setup everything to use $HOME/tmp (and create
+  that dir if it doesn't exist) as the temp dir, not /var/tmp or /tmp.
+  it should export all the appropriate envs to make that work as well
+  as configuring anything else that will help enforce it"). Set Up
+  makes `~/tmp` (0700, the account's own); the daemon, every agent,
+  job, terminal and helper has it as `TMPDIR`, `TMP`, `TEMP`,
+  `TEMPDIR` and what each harness and common tool reads besides, made
+  in one place; the account's own logins too; inside an agent's
+  sandbox `/tmp` and `/var/tmp` are that folder, so a program that
+  names either lands there and sees nothing of other accounts'; the
+  daemon's fallbacks to `/tmp` go (ARMADA-HOST-6 item 39); the tree's
+  own tools take `$TMPDIR` where it is set. Cleaning by age is
+  proposed, not built, until Ben says (it deletes). Live on real
+  hosts set up from nothing (`tools/dev/armada-vm`). The item is
+  `/var/tmp/olo-armada-lead/items/ARMADA-HOST-11.md`.
+- **ARMADA-HOST-10: a file manager in the app, and the three icons
+  that start things** (Ben, 2026-12-08, requests 52 and 53: "in the
+  left sidemnu there should be an icon to launch a new terminal and to
+  launch a new lead agent and also a third one to launch a file
+  manager, and in the file manager it should be a multi-column tracker
+  style view of the remote home dir for the host user and i should be
+  able to click through stuff and do all the usual things i can do in
+  tracker like copy/paste, create/delete, drag and drop, in both
+  directions up and down. it should also have Find and the remote olo
+  armada daemon should keep an optimized index like it does on olo
+  dekstop and it should handle providing the results. centralize and
+  reuse / DRY as much of the code between olo dekstop tracker and this
+  embedded file manager as possible (and, just to be clear it should
+  be embedded, like it should show where the terminal shows for a
+  terminal one)"; "in the Armada menu there should be New File Manager
+  option above the New Terminal option"; "the remote file manager
+  should be scoped to the olo armada host user's home dir"). Read by
+  the lead: Tracker already shows files that are not on this computer
+  (`rex.rs`, `rex://HOST/PATH`), which is the seam's first tenant; the
+  desktop's index is the palette's (`apps/palette/src/sources.rs`,
+  walked once, then kept by following folders); the daemon lists a
+  folder already (`FsList`, cut at 4,000). In four stages, each
+  committed apart: the seam with Tracker on it unchanged; browsing,
+  with the icons and the menu item; changing (new, rename, Trash,
+  copy, move, both ways with the desktop, undo); Find, the shared
+  index kept by the daemon. These requests are a person's alone, never
+  an agent's, and answer for nothing outside the host user's home
+  (links resolved on the host at each act). The item is
+  `/var/tmp/olo-armada-lead/items/ARMADA-HOST-10.md`.
 - **ARMADA-HOST-3, point 14: a pin fed by a script** (Ben, 2026-12-08:
   "the agent pins should support script-backed pins too, i.e. so that
   you can write a little script program that does something and then
