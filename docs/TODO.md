@@ -4821,6 +4821,19 @@ something nobody here has is in "Blocked", with what it waits for.
     of its own, `~/src/olo-main`, where `docs/TODO.md` is committed
     and pushes are made. Before that the first builder had `main`
     checked out, and nothing could land while its tree was mid-bundle.
+  - **On `main` and on GitHub, 2026-12-08 06:35 UTC: `68650b9e4`**
+    (`27a6bb4fe` ARMADA-HOST-2 A, files into an agent's terminal and
+    `oa file send`; `619cb5c43` ARMADA-HOST-9 stage 1, `armada-vm` and
+    a release built in a machine; `68650b9e4` ARMADA-LIVE-MOCK).
+    Landed by the lead from `host-2` after its own run of the six
+    changed packages' tests (176 passed, 0 failed) and clippy with
+    `-D warnings` on the six alone (clean; as dependencies
+    `olo-rex-vt` and `crates/interface/build.rs` still fail it, not
+    ours here); builder-3's run of the same agreed. The push's gate:
+    release build 264 s, live lint 0 errors, tiled 0 errors. Not yet
+    in a release: that waits on stage 1b's second run (a dry run of
+    the whole release script with the suite in its machine, started
+    06:33) or on Ben running `tools/publish-release.sh`.
   - **Pushing and releasing** (Ben, 2026-12-08: "push and release when
     done: yes"): the lead pushes `main` and publishes a release, in
     the background, when a bundle is landed, read and run live. This
