@@ -5082,13 +5082,13 @@ their host's"):
   leaving it alone (it failed as "app_server failed to start" before),
   so a check names its session by the account (`armfocus-UID`,
   `armcopy-UID`, `restcheck-UID`: another account's `restcheck` of
-  2026-12-07 stopped every push's rest check here on 2026-12-08). A check run from an
-  agent's sandbox finds the session's sockets by `tsession env NAME`'s
-  `XDG_RUNTIME_DIR`, never by its own (the sandbox's). And a window
-  first comes up `settling`, its content not yet sized, then moves
-  to fit the screen: a check waits for `settling` to be false and
-  reads the window's place again at each click (one read once missed
-  every click of a run, 2026-12-08).
+  2026-12-07 stopped every push's rest check here on 2026-12-08). A
+  check run from an agent's sandbox finds the session's sockets by
+  `tsession env NAME`'s `XDG_RUNTIME_DIR`, never by its own (the
+  sandbox's). And a window first comes up `settling`, its content not
+  yet sized, then moves to fit the screen: a check waits for
+  `settling` to be false and reads the window's place again at each
+  click (one read once missed every click of a run, 2026-12-08).
 - **A static program for Rex hosts with C in it** (the pool's:
   aws-lc, zstd) is built with zig as the C compiler: a wrapper for
   each target (`zig cc -target ARCH-linux-musl -fno-sanitize=undefined`,

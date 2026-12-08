@@ -44,6 +44,7 @@ import struct
 import subprocess
 import sys
 import time
+import traceback
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TS = ["/usr/bin/python3", os.path.join(ROOT, "tools/dev/tsession")]
@@ -307,4 +308,13 @@ def main():
     sys.exit(1 if wrong else 0)
 
 
-main()
+try:
+    main()
+except SystemExit:
+    raise
+except BaseException as e:
+    # (Exit 1 is a finding and nothing else: an error of its own, or a stop, ended Python
+    # with exit 1, which the push took for a desktop that didn't stay at rest. The desktop
+    # was stopped and its scratch home removed on the way out: `main`'s own.)
+    traceback.print_exc()
+    couldnt(f"it stopped on {'a stop (Ctrl-C)' if isinstance(e, KeyboardInterrupt) else f'an error of its own, {type(e).__name__}'} (above); nothing was measured")
