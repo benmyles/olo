@@ -13,6 +13,77 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **19:07 to 19:19 UTC, 2026-12-08 (newer than the entry below it where
+  they differ).**
+  - **Ben, 19:18, typed to the lead, his answer to O1, verbatim: "codex
+    agents shouldn't be sandboxed in the first place, no sandboxes!!"**
+    Taken as: Codex's own sandbox is off for every Codex agent Armada
+    starts (and no harness's own sandbox is kept round an agent's
+    commands). It voids the lead's rule "no sandbox or network key is
+    passed to Codex" exactly that far. O1's four options, each of which
+    kept Codex's sandbox, were the wrong question; the pin says his
+    words. **Item `codex-no-sandbox` to the first builder at 19:19**
+    (`/var/tmp/olo-armada-lead/items/ITEM-codex-no-sandbox.md`), first
+    after B's rebase and before ARMADA-HOST-21 part 0:
+    `sandbox_mode="danger-full-access"` by the start's own keys at a
+    start and a resume, whatever the account's `config.toml` says (today
+    `policy.sandbox`, else the account's, else `workspace-write`);
+    approvals as C1 decided, with what Codex's own review still looks at
+    once the sandbox is off said plainly and proven on the mock (if it
+    is never asked, that is for the lead to tell Ben); `oa` from a Codex
+    agent's own commands plain, in two cases on the mock; whether
+    anything puts a Claude Code or Antigravity agent's commands in a
+    sandbox of the harness's own, said; ARMADA-HOST-21's question of
+    `oa` from inside the sandbox, proof C7 and choice (c) fall away.
+    What stays: nothing written to `~/.codex/config.toml`; Codex's own
+    review not worked round; its dialogs a person's.
+  - **ARMADA-HOST-2 B is on `main` (`7c4b69f91`, `c5ab6fc57`,
+    `ee8d25863`, `a87a68556`, 19:17): Activity, a person's files with a
+    message, saving what agents send.** builder-3's `REBASED fd5f17eca`
+    at 19:10 (four commits on `fc8ce5c4f`; `git range-diff` against
+    `a4f48c876`'s: commits 2 to 4 the same, the first differing in the
+    journal's two files alone, both entries kept). The lead's run of it
+    as it landed (tree `293de94cf`, which `main` equals but for this
+    file): `test-changed fc8ce5c4f` 496 passed, 0 failed, 27 ignored;
+    the build; `words missing` 0 in all twelve; `self-test` 17 of 17;
+    **Claude Code's five through the pool, all PASS** (`files-by-wake`,
+    `files-alone`, `files-at-tool-end`, `files-at-turn-end`, `agents-
+    files-refused`; run `1208-191501`, in 44 + cache 699,320, out 5,187
+    tokens); `files-typed` PASS with Codex (mock) and Antigravity; and
+    before the rebase the update test from four releases. `MAIN
+    a87a68556` to all ten at 19:17 with what each meets (what an event
+    is to Activity is written with the event; a schema step comes after
+    2 B's). The next release's draft has its two lines, and Known's
+    "files an agent sends are not shown in the app" is out. Requests 7,
+    25, 37, 41 done.
+  - **`READY ARMADA-HOST-1 B R2 b6841b0b0` at 19:16** (one commit on
+    `fc8ce5c4f`, tree `31eb876fd`; `/var/tmp/olo-builder/READY-ARMADA-
+    HOST-1-B-R2.md`). The QUIC copy test's folder is its own and short
+    (`/var/tmp/olo-qc-` and 12 hex digits, 0700), passing from a runner
+    state folder of 92 bytes; the LINK-shell pictures retaken at 1×,
+    1.5× and 2× (its script had used 1× coordinates); rex-after's
+    missing icons were the picture's own (a copy of `olo-rex` with no
+    `data/` beside it), retaken; `tools/dev/words merge` now takes a
+    translation whose forms are named as a counting entry (it refused
+    B's one counting word, whose number is `{1}`, in eight languages);
+    `newline-key` and `ctrl-enter` PASS with Claude Code through the
+    pool (run `1208-190341`); 695 passed, 43 failed, all the known
+    `screens_sock` 34 and `host_setup` 9. Asked at 19:17 to rebase onto
+    2 B (now `a87a68556`) so that it picks clean; the lead reads what
+    changed since tree `066dd97fd` and runs the rebased commit.
+  - builder-3's fold for ARMADA-HOST-8 A, agreed at 19:11: any agent of
+    a tree sets that tree's own slot (`oa slot set NAME N --tree TREE`),
+    another tree's agents still refused, HOST-18's name check and limit,
+    one `slot_set` in that tree alone and only on a change. Its four
+    live cases for the lead are written (`slot-held-across-update`,
+    `slot-holder-killed`, `slot-shared-by-two`, `job-end-told`).
+  - builder-10 (people, part 1) at 19:09: coded and rebased, 21 words, a
+    live case `people-here` on the mock through the real SSH bridge; its
+    tests on a second run, pictures next. builder-7 (ARMADA-HOST-10
+    stage 1): staged, pictures being compared.
+  - Saved to the lead's memory (`no-sandboxes-for-agents`): no sandbox-
+    keeping option is put to Ben again.
+
 - **19:00 to 19:06 UTC, 2026-12-08 (newer than the entry below it where
   they differ).**
   - **19:08, the build tool's crash (the entry below): it ends with the
