@@ -13,6 +13,94 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **18:36 to 18:50 UTC, 2026-12-08 (newer than the entry below it where
+  they differ).**
+  - **ARMADA-HOST-2 B is `a4f48c876`: four commits on `504d9b0b2`**
+    (`cb0c67453`, `6e09082a5`, `c70af5715`, and the live tool's
+    `a4f48c876`). `REBASED c70af5715` at 18:40 is the tree the lead ran
+    plus the one line part 0's test lacked. The lead's run of it: 492
+    passed, 1 failed, and that one is main's timed
+    `auto_approve_types_only_into_the_box_its_hook_reported` under a
+    load of 70 (builder-2's mend of the timed tests covers it); the
+    build; `words missing` 0 in all twelve; `files-typed` passed with
+    Antigravity. **Found by the lead's live run, twice: `files-typed`
+    failed with Codex** ("the turn's end: not within 120 s"). The
+    feature did its part (the message named the file, Codex ran `cat`,
+    the word came back to the mock); the case waited for an `agent_idle`
+    that never came: since ARMADA-HOST-15 C a Codex agent starts in its
+    own auto mode, no box is raised, the mock's turn is over in under a
+    second, and the daemon, which has no hooks for Codex yet, never saw
+    it working. Mended by builder-3 at 18:45 (`a4f48c876`, the tool
+    alone: it waits for the word at the mock), read, and passed on the
+    lead's build. The round-3 pictures ("Reading Activity…" in three
+    themes, three scales and five tiles) are looked at: nothing found.
+    Going: the update-in-place machine test from each of the four
+    releases at hand. **Owed, then it lands: Claude Code's five file
+    cases**, once `live-pool` is on `main`.
+  - **ARMADA-HOST-18: `READY 0c6fc1b34` at 18:41 (builder-6, one commit
+    on `4a63efaed`), read whole and run by the lead.** As planned:
+    `SlotConfigure` is any agent's and a person's terminal's (a
+    read-only fork is still refused, by the fork guard); one `slot_set`
+    event a tree a change and none for the same size, the setter's
+    handle in its own tree alone, a person only "a person"; 0 and more
+    than 1,000 refused in words by the daemon and by `oa`; holders kept
+    when a size is lowered; `build` starts at one place for two
+    processors, no more than one for 4 GiB, one at least; the Slots
+    table's figure is as wide as it needs ("0 of 1000" ran into the Slot
+    column). The lead's run: 208 passed, `armada-live self-test` 8 of 8,
+    `slot-set-by-agent` passed with Codex (the mock) and Antigravity;
+    the pictures are right. **Sent back 18:45 with one must**
+    (`items/FIX-ARMADA-HOST-18.md`): a slot's name is now told in every
+    tree and has no form, so any agent could put text of its choosing (a
+    new line, a thousand characters, words dressed as a message) into
+    every other tree's events: held to 1 to 64 letters, digits, `-`,
+    `_`, `.`. Small: a size set to what the slot has is saved as before
+    (else `oa slot set build 32` pins nothing where 32 is what the
+    computer gives); the skill's paragraph after its code block. Claude
+    Code's case is owed.
+  - **ARMADA-HOST-19, read ahead again at 18:45** (the app's half, 879
+    lines, HACKING, the live case; `review-19/ahead-notes-app.md`). One
+    point sent before its READY (`items/NOTE-builder-4-long-root.md`):
+    the lead's GO asked for a refusal where the sockets' root is too
+    long, counted by the longest name the daemon makes; that name is a
+    screen's, so a root over 59 bytes (a home over about 31) started no
+    agent at all, where before only a screen failed. Each socket is to
+    be held to the bound where it is made: an agent starts where its own
+    two fit (a home up to about 53), a screen is refused when opened
+    where its own doesn't. For READY: that the machine tests' host is
+    never this computer; whether removal's turning the kept account's
+    lingering off leaves a service that lives by it; pictures of the two
+    host warnings and a cut-off row.
+  - **ARMADA-HOST-1 B: sent back 18:35** (above); its three journal
+    pictures looked at since (the copy's notice, a link's tip, Rex's
+    dashes before and after): right. **ARMADA-HOST-10 stage 1
+    (builder-7):** not ready; it found that the workspace's feature
+    unification put Find's `ignore` and grep crates into all 76 binaries
+    once `olo-files` had a `find` feature, and made Find's engine and
+    the index crates of their own (`olo-find`, `olo-file-index`). **W
+    (builder-2):** rebased onto `504d9b0b2` (tree `e667aadc4`, its 26
+    words back by `words merge`), `REBASED` to come after its words
+    test; its mend of the timed Auto Approve tests now holds the clock
+    in four more of them.
+  - **Found, to root-cause (jato): a test run of the lead's stopped at
+    18:42 with "Fatal glibc error: pthread_mutex_lock.c:426
+    (__pthread_mutex_lock_full): assertion failed: e != ESRCH ||
+    !robust"** while compiling, under a load of 70 with eleven holders
+    of the build slot; run again at once, it passed. The mutex is
+    libmdbx's (jato's store, `third_party/libmdbx`: robust, shared
+    between processes): the assertion is glibc's where the kernel says
+    the mutex's owner doesn't exist, which is an owner in another PID
+    namespace (a container or a machine sharing the store) or one that
+    went without its lock being marked. Not seen before in the lead's
+    logs. Until it is found: a run that dies so is run again and said.
+  - For the running list (ARMADA-HOST-6): 46, a turn of a harness with
+    no hooks that is quicker than the daemon's look at its screen leaves
+    no working and no idle event (Codex until ARMADA-HOST-21); 47, event
+    summaries begin lower-case (builder-6). For Olo's tools: `tsession
+    stop` leaves the session's folder and logs though its help says it
+    removes what is left (builder-6).
+  - Pushing since 18:42: `4a63efaed` (the catalogs fix, part 0, the
+    TODO), its pre-push checks running.
 - **18:03 to 18:36 UTC, 2026-12-08, in order of weight (the entries
   below this one are older where they differ).**
   - **Released v2026.12.08.2 at 18:32** (of `4057fd9c7`; its suite 4,452
