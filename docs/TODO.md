@@ -4941,6 +4941,18 @@ something nobody here has is in "Blocked", with what it waits for.
   build slot; its own checkout of the commit taken at 11:35:43. It
   names itself `v2026.12.08`. `MAIN ef09388c1` sent to the four
   builders at 11:35.
+  **Published 12:25:12 UTC as `v2026.12.08`, exit 0, 49 min 34 s,
+  every step passing:** the suite in the machine 11:45:56 to 12:06:41
+  (4,410 tests, 179.7 s to run of the 300 allowed, 1,064 s to build);
+  the release build to 12:20:52; the files, the helper Rex carries,
+  unpacked as Setup does, every program's libraries on Fedora 44 and
+  45; published and its sizes checked; the older releases pruned (one
+  deleted, `v2026.12.05.4`; three kept: this, `v2026.12.07`,
+  `v2026.12.05.5`); this host left as it is
+  (`OLO_NO_HOST_UPGRADE=1`). The first release made from an agent's
+  session, in a machine. Its daemon fetched for the update test
+  (`/var/tmp/olo-armada-lead/released/v2026.12.08/`, its SHA-256 the
+  published one, kept non-executable, never run on this host).
   - [ ] **The tune test fails on a busy machine**
     (`tune::tests::rex_server_limits_scripts_refusals_and_rollback_against_fixtures`:
     54 s alone and idle, 510 s beside 24 busy cores, "Couldn't apply
