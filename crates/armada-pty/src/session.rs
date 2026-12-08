@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::io::{self, Read};
 use std::os::fd::AsRawFd;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Weak, mpsc};
 use std::time::{Duration, Instant};
 
@@ -84,11 +84,21 @@ impl std::fmt::Debug for CopySlot {
     }
 }
 
+/// A look at a session's screen just before the Return of what the daemon typed
+/// ([`PtySession::write_message_and_submit_looking`]): its text and its text without what is
+/// drawn faint, as [`PtySession::screen_since_typed`] reads them, and whether it was drawn
+/// since the words were written.
+pub type ScreenLook<'a> = &'a dyn Fn(&str, &str, bool);
+
 /// What the thread that writes a terminal's input is sent.
 enum Input {
     Bytes(Vec<u8>),
     /// Told once everything sent before it has been written.
     Written(mpsc::Sender<()>),
+    /// What the daemon typed ([`PtySession::write_message_and_submit`]) so far has all
+    /// been written: the screen's count now is its mark ([`PtySession::screen_since_typed`]).
+    /// Sent once its words are queued, and again just before its Return.
+    TypedWritten,
 }
 
 /// One live PTY session with its own `GhosttyTerminal` and strictly ordered writer.
@@ -133,6 +143,13 @@ pub struct PtySession {
     /// (Measured where it ends, not where it is looked at: a busy look 6 s on took a shell
     /// that failed in 1 for one that had run.)
     lived: Arc<Mutex<Option<Duration>>>,
+    /// How many of its program's writes are on its screen: counted as each is put there,
+    /// under the screen's lock.
+    drawn: Arc<AtomicU64>,
+    /// [`Self::drawn`] when what the daemon last typed had been written to its program: its
+    /// words, then its Return ([`Self::write_message_and_submit_looking`]); `u64::MAX` till
+    /// its words have been.
+    typed_drawn: Arc<AtomicU64>,
 }
 
 impl PtySession {
@@ -187,6 +204,8 @@ impl PtySession {
         let typist = Arc::new(Mutex::new((None, 0)));
         let copy: Arc<Mutex<Option<Kept>>> = Arc::new(Mutex::new(None));
         let handing_over = Arc::new((Mutex::new(false), Condvar::new()));
+        let drawn = Arc::new(AtomicU64::new(0));
+        let typed_drawn = Arc::new(AtomicU64::new(0));
         let alive = Arc::new(AtomicBool::new(true));
         let exit_code = Arc::new(Mutex::new(None));
         let lived = Arc::new(Mutex::new(None));
@@ -197,6 +216,7 @@ impl PtySession {
         let write_fd = pty.master.as_raw_fd();
         let writer_alive = alive.clone();
         let writer_pty = pty.clone();
+        let (writer_drawn, writer_typed) = (drawn.clone(), typed_drawn.clone());
         std::thread::Builder::new()
             .name(format!("pty-wr-{}", &pty_id[..8.min(pty_id.len())]))
             .spawn(move || {
@@ -206,6 +226,10 @@ impl PtySession {
                         // (Everything asked before this has been written.)
                         Input::Written(told) => {
                             let _ = told.send(());
+                            continue;
+                        }
+                        Input::TypedWritten => {
+                            writer_typed.store(writer_drawn.load(Ordering::Acquire), Ordering::Release);
                             continue;
                         }
                     };
@@ -246,6 +270,7 @@ impl PtySession {
         let reader_answers = input_tx.clone();
         let reader_handing_over = handing_over.clone();
         let (reader_typist, reader_copy) = (typist.clone(), copy.clone());
+        let reader_drawn = drawn.clone();
         let (r_id, r_tree, r_handle) = (pty_id.clone(), tree_id.clone(), handle.clone());
         std::thread::Builder::new()
             .name(format!("pty-rd-{}", &pty_id[..8.min(pty_id.len())]))
@@ -294,9 +319,14 @@ impl PtySession {
                             // What it copies is kept here, for a person's app to take: never
                             // sent to the clients as it is (every client that listens would
                             // have it, whatever terminal it shows), and nothing of a
-                            // person's clipboard is ever told the program.
+                            // person's clipboard is ever told the program. (Counted as
+                            // drawn under the screen's lock: `screen_since_typed`.)
                             let answered = match reader_term.lock() {
-                                Ok(mut t) => t.vt_write_answering(&chunk, PTY_COPY_MOST),
+                                Ok(mut t) => {
+                                    let answered = t.vt_write_answering(&chunk, PTY_COPY_MOST);
+                                    reader_drawn.fetch_add(1, Ordering::AcqRel);
+                                    answered
+                                }
                                 Err(_) => Default::default(),
                             };
                             if !answered.answers.is_empty() {
@@ -369,6 +399,8 @@ impl PtySession {
             copy,
             size: Mutex::new((cols, rows, 0, 0)),
             lived,
+            drawn,
+            typed_drawn,
         }))
     }
 
@@ -591,6 +623,20 @@ impl PtySession {
         t.active_bottom_text_unfaint(rows)
     }
 
+    /// [`Self::active_bottom_text_unfaint`], and whether that screen was drawn after what
+    /// the daemon last typed (`write_message_and_submit`) had reached its program (its words,
+    /// for a look before its Return; its Return, for one after): some write of the program's
+    /// put on it since. A screen from before can't say what was done with what was typed:
+    /// its field drawn empty there is the field as it was.
+    pub fn screen_since_typed(&self, rows: u16) -> (String, String, bool) {
+        let Ok(t) = self.term.lock() else { return (String::new(), String::new(), false) };
+        let (plain, unfaint) = t.active_bottom_text_unfaint(rows);
+        // (Read under the screen's lock, which the count is made under: the screen read and
+        // its count are one.)
+        let mark = self.typed_drawn.load(Ordering::Acquire);
+        (plain, unfaint, mark != u64::MAX && self.drawn.load(Ordering::Acquire) > mark)
+    }
+
     /// Live terminal input mode flags (kitty keyboard, mouse tracking, bracketed paste).
     pub fn input_modes(&self) -> (u8, bool, bool) {
         let Ok(t) = self.term.lock() else { return (0, false, false) };
@@ -600,12 +646,37 @@ impl PtySession {
     /// Write a prompt/message using bracketed paste when the terminal has mode 2004 on,
     /// followed by Enter (`\r`) as a separate write so TUIs never swallow Enter as a paste newline.
     pub fn write_message_and_submit(&self, text: &str) -> io::Result<()> {
+        self.type_and_submit(text, None)
+    }
+
+    /// [`Self::write_message_and_submit`], its screen looked at once just before its Return
+    /// is queued: `look` is given it as [`Self::screen_since_typed`] reads it, drawn since its
+    /// words were written or not, to judge before anything its Return makes can be drawn.
+    pub fn write_message_and_submit_looking(&self, text: &str, look: ScreenLook<'_>) -> io::Result<()> {
+        self.type_and_submit(text, Some(look))
+    }
+
+    fn type_and_submit(&self, text: &str, look: Option<ScreenLook<'_>>) -> io::Result<()> {
         let _one_at_a_time = self.typing.lock().unwrap_or_else(|e| e.into_inner());
         let (_, _, bracketed_paste) = self.input_modes();
         let clean = text.trim_end_matches(['\r', '\n']);
         let body_bytes = if bracketed_paste { format!("\x1b[200~{clean}\x1b[201~").into_bytes() } else { clean.as_bytes().to_vec() };
+        // (Its marks are taken by the one writer, in order, as it writes: once its words
+        // are written, for the look just before its Return; and again just before its Return
+        // is written, for every look after. A mark stored after the Return was written
+        // missed what the reader drew between that write and the storing: a harness that
+        // answers a Return with one draw and rests was never drawn since, and a line it took
+        // was said left as typed (the lead's review, 2026-12-08). Drawn after the Return,
+        // nothing is counted before its mark.)
+        self.typed_drawn.store(u64::MAX, Ordering::Release);
         self.write_input(body_bytes)?;
+        let _ = self.input_tx.send(Input::TypedWritten);
         std::thread::sleep(Duration::from_millis(80));
+        if let Some(look) = look {
+            let (plain, unfaint, since) = self.screen_since_typed(u16::MAX);
+            look(&plain, &unfaint, since);
+        }
+        let _ = self.input_tx.send(Input::TypedWritten);
         self.write_input(b"\r".to_vec())
     }
 

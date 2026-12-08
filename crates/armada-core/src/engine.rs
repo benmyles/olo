@@ -1588,7 +1588,7 @@ impl ArmadaEngine {
                                 // lines begins as the daemon's own. Its run's rules before
                                 // it, where they go by what is first typed.)
                                 let (text, rules) = eng.with_rules_due(&key, &stored.agent_id, olo_armada_proto::quote_daemon_lines(&brief_text).into_owned());
-                                if eng.submit(&sess, &text).is_err() && rules {
+                                if eng.submit(&sess, &text, None).is_err() && rules {
                                     eng.rules_due_again(&key);
                                 }
                                 next_state = AgentState::Working;
@@ -1611,8 +1611,8 @@ impl ArmadaEngine {
                             // the top of a screen drawn from its top.)
                             let now_read = || sess.active_bottom_text_unfaint(u16::MAX);
                             if eng.with_run(&key, |m| m.typed.is_some()) {
-                                let (screen, unfaint) = now_read();
-                                eng.look_typed(&stored, &sess, &screen, &unfaint, matches!(next_state, AgentState::Working));
+                                let (screen, unfaint, drawn_since) = sess.screen_since_typed(u16::MAX);
+                                eng.look_typed(&stored, &sess, &screen, &unfaint, drawn_since, matches!(next_state, AgentState::Working));
                             } else if !kept().is_empty() {
                                 let (screen, unfaint) = now_read();
                                 let why = eng.type_kept(&stored, &next_state, &sess, &screen, &unfaint);
@@ -2918,7 +2918,7 @@ impl ArmadaEngine {
                         let _ = sess.write_input(b"\x1b[1;2D".to_vec());
                         std::thread::sleep(Duration::from_millis(200));
                     }
-                    let _ = self.submit(&sess, &answer);
+                    let _ = self.submit(&sess, &answer, None);
                 }
                 ag.state = AgentState::Working;
                 self.db.save_agent(&mut ag).map_err(dbe)?;
@@ -5146,9 +5146,9 @@ impl ArmadaEngine {
             }
             std::thread::sleep(Duration::from_millis(100));
             for (ag, sess) in typing {
-                let (screen, unfaint) = sess.active_bottom_text_unfaint(u16::MAX);
+                let (screen, unfaint, drawn_since) = sess.screen_since_typed(u16::MAX);
                 let working = crate::harness::screen_agent(ag.manifest.cli).is_some_and(|agent| olo_agent_screen::classify(agent, &screen) == olo_agent_screen::State::Working);
-                self.look_typed(ag, sess, &screen, &unfaint, working);
+                self.look_typed(ag, sess, &screen, &unfaint, drawn_since, working);
             }
         }
         begun
@@ -9054,7 +9054,7 @@ for i in range(0, len(args), 2):
 
         typed("ben", b"half a thought");
         let sess = eng.ptys.get("site", "b-1").unwrap();
-        eng.submit(&sess, "[Message from lead]: carry on").unwrap();
+        eng.submit(&sess, "[Message from lead]: carry on", None).unwrap();
         assert_eq!(prompt(), None, "a message the daemon sent is nobody's typing");
 
         let lead_keys = eng.handle(RpcEnvelope { id: 3, caller: agent_caller(&eng, "site", "lead"), request: Request::SendKey { tree_id: "site".into(), handle: "b-1".into(), key: "enter".into() } });
@@ -9233,13 +9233,42 @@ for i in range(0, len(args), 2):
             // there; its arguments, whole before they are read; and what it is typed.)
             let fake = dir.join(format!("fake-{}", cli.as_str()));
             let rule = "─".repeat(60);
-            let prompt = match cli {
-                CliKind::Codex => "› Ask Codex to do anything\\r\\n\\r\\n  ? for shortcuts\\r\\n".to_owned(),
-                CliKind::Antigravity => format!("● Done.\\r\\n{rule}\\r\\n> \\r\\n{rule}\\r\\n? for shortcuts        accept-edits · gemini-4-neon\\r\\n"),
-                CliKind::Claude => format!("● Ready.\\r\\n\\r\\n{rule}\\r\\n❯ \\r\\n{rule}\\r\\n  ? for shortcuts\\r\\n"),
-                _ => "ready\\r\\n".to_owned(),
+            // (What is typed drawn in its field, and the field drawn empty again at its Return,
+            // as its harness draws them: drawn once and never again, the typed road could tell
+            // none of its lines taken, gave each at `TAKEN_WITHIN` and said it left in its
+            // field, 2026-12-08. What it is typed is written to its file a line at its Return,
+            // as a terminal's line discipline gave it to a `cat` before.)
+            let (head, field, hint, tail) = match cli {
+                CliKind::Codex => (String::new(), "› ", "Ask Codex to do anything", "\\r\\n  ? for shortcuts\\r\\n".to_owned()),
+                CliKind::Antigravity => (format!("● Done.\\r\\n{rule}\\r\\n"), "> ", "", format!("{rule}\\r\\n? for shortcuts        accept-edits · gemini-4-neon\\r\\n")),
+                CliKind::Claude => (format!("● Ready.\\r\\n\\r\\n{rule}\\r\\n"), "❯\\302\\240", "", format!("{rule}\\r\\n  ? for shortcuts\\r\\n")),
+                _ => ("ready\\r\\n".to_owned(), "", "", String::new()),
             };
-            std::fs::write(&fake, format!("#!/bin/sh\nstty -echo\nprintf '\\033[2J\\033[H{prompt}'\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > \"$OLO_ARMADA_AGENT-argv.part\"\nmv \"$OLO_ARMADA_AGENT-argv.part\" \"$OLO_ARMADA_AGENT-argv\"\nexec cat >> \"$OLO_ARMADA_AGENT-typed\"\n")).unwrap();
+            let script = r#"#!/bin/sh
+for a in "$@"; do printf '%s\n' "$a"; done > "$OLO_ARMADA_AGENT-argv.part"
+mv "$OLO_ARMADA_AGENT-argv.part" "$OLO_ARMADA_AGENT-argv"
+cr=$(printf '\r')
+draw() {
+  printf '\033[2J\033[H@HEAD@'
+  if [ -n "$line" ]; then printf '@FIELD@%.40s\r\n' "$(printf '%s' "$line" | tr -d '\n')"; else printf '@FIELD@@HINT@\r\n'; fi
+  printf '@TAIL@'
+}
+stty raw -echo
+line=
+draw
+while :; do
+  chunk=$(dd bs=4096 count=1 2>/dev/null; printf x); chunk=${chunk%x}
+  [ -n "$chunk" ] || exit 0
+  while [ -n "$chunk" ]; do
+    case "$chunk" in
+      *"$cr"*) printf '%s\n' "$line${chunk%%"$cr"*}" >> "$OLO_ARMADA_AGENT-typed"; line=; chunk=${chunk#*"$cr"} ;;
+      *) line="$line$chunk"; chunk= ;;
+    esac
+  done
+  draw
+done
+"#;
+            std::fs::write(&fake, script.replace("@HEAD@", &head).replace("@FIELD@", field).replace("@HINT@", hint).replace("@TAIL@", &tail)).unwrap();
             std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
             eng.agy_auth.override_cli(cli, fake);
             let mut manifest = AgentManifest::minimal("site", handle, cli, work.to_string_lossy());
@@ -11172,8 +11201,13 @@ done"#;
     /// A lead (a harness agent, never started) and, under it, Claude Codes of [`ROADS_FAKE`]
     /// started in one folder, each with `flags` of its own: the engine, its folder, and theirs.
     fn roads_agents(agents: &[(&str, Vec<String>)]) -> (Arc<ArmadaEngine>, TestDir, PathBuf) {
+        roads_agents_of(ROADS_FAKE, agents)
+    }
+
+    /// [`roads_agents`], of the fake Claude Code `fake`.
+    fn roads_agents_of(fake: &str, agents: &[(&str, Vec<String>)]) -> (Arc<ArmadaEngine>, TestDir, PathBuf) {
         let (eng, dir) = test_engine();
-        let work = with_fake_claude(&eng, &dir, ROADS_FAKE, Default::default(), Vec::new());
+        let work = with_fake_claude(&eng, &dir, fake, Default::default(), Vec::new());
         for (handle, flags) in agents {
             let mut agent = AgentManifest::minimal("site", *handle, CliKind::Claude, work.to_string_lossy());
             agent.parent_handle = Some("lead".into());
@@ -11259,15 +11293,30 @@ done"#;
 
         // (A person types the hint's own words: theirs, said as theirs, and nothing is typed
         // over them.)
+        let keys_at = Instant::now();
         person_types("bare", br#"Try "fix lint errors""#);
-        // (All its words drawn, and the screen under them: the stand-in draws its screen again
-        // from a clear one at each key, and a screen read mid-draw is no prompt.)
-        until("the person's words not drawn", 5, &|| {
-            let shown = screen("bare");
-            shown.contains("Try \"fix lint errors\"") && shown.contains("? for shortcuts")
-        });
+        // (All its words drawn as a person's, plain, and the frame they are in drawn to its
+        // end: the stand-in draws its screen again from a clear one at each key, and a screen
+        // read mid-draw is no prompt. Its own hint is those words drawn faint, so a wait on
+        // the plain text passed on the screen from before any key, and under load the send
+        // read one mid-draw: "no prompt", builder-3, 2026-12-08.)
+        // (The whole screen, as `screen` reads it: the stand-in draws from its top, and its
+        // last rows are blank.)
+        let drawn = || eng.ptys.get("site", "bare").map(|s| s.active_bottom_text_unfaint(u16::MAX)).unwrap_or_default();
+        let end = Instant::now() + Duration::from_secs(10);
+        while !{
+            let (plain, unfaint) = drawn();
+            unfaint.contains("Try \"fix lint errors\"") && plain.contains("? for shortcuts")
+        } {
+            assert!(Instant::now() < end, "the person's words not drawn as theirs in 10 s: {:?}; its log: {:?}", drawn(), log("bare"));
+            std::thread::sleep(Duration::from_millis(100));
+        }
         let r = send_to(&eng, "bare", "second");
-        assert_eq!((r.status, r.kept_because), (DeliveryStatus::StoredInInbox, Some(olo_armada_proto::KeptBecause::PersonTyping)));
+        // (Sent within two seconds of their keys, it is kept as they are typing; later, as
+        // it may be under load, behind their words, the draft.)
+        let typing = keys_at.elapsed() < super::deliver::PERSON_TYPING;
+        let why = if typing { olo_armada_proto::KeptBecause::PersonTyping } else { olo_armada_proto::KeptBecause::PersonsDraft };
+        assert_eq!((r.status, r.kept_because), (DeliveryStatus::StoredInInbox, Some(why)), "sent {:?} after their keys; its screen: {}", keys_at.elapsed(), screen("bare"));
         std::thread::sleep(Duration::from_secs(3));
         let r = send_to(&eng, "bare", "third");
         assert_eq!((r.status, r.kept_because), (DeliveryStatus::StoredInInbox, Some(olo_armada_proto::KeptBecause::PersonsDraft)));
@@ -11465,6 +11514,42 @@ done"#;
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// What the typed road typed is taken by what its harness draws after it has read it,
+    /// never by a screen from before, whose field drawn empty is the field as it was. A Claude
+    /// Code with no hooks that draws each line at once and again a second later: a message it
+    /// takes is given once taken; one whose Return it lost, typed as its late drawing of the
+    /// line before (an empty field) is still to come, is said left in its field. That one was
+    /// given by that late empty field, and nothing said it was left there (2026-12-08).
+    #[test]
+    fn what_was_typed_is_taken_only_on_a_screen_drawn_after_it() {
+        // (Each read drawn at once and again a second later; the Return of a line holding
+        // DROP lost.)
+        let late = ROADS_FAKE.replace("  done\n  draw\ndone", "  done\n  draw; sleep 1; draw\ndone").replace(
+            r#"then echo "typed: $line" >> "$at.log"; line=; draw"#,
+            r#"then case "$line" in *DROP*) ;; *) echo "typed: $line" >> "$at.log"; line=; draw;; esac"#,
+        );
+        assert!(late.contains("draw; sleep 1; draw") && late.contains("*DROP*"));
+        let (eng, dir, work) = roads_agents_of(&late, &[("late", vec!["--bare".into()])]);
+        let log = || std::fs::read_to_string(work.join("late.log")).unwrap_or_default();
+        let screen = || eng.ptys.get("site", "late").map(|s| s.active_bottom_text(8)).unwrap_or_default();
+        until("not at its prompt", 20, &|| matches!(eng.db.get_agent("site", "late").unwrap().state, AgentState::Idle));
+        let left = |id: &str| {
+            events_of(&eng, EventKind::DaemonNotice).into_iter().filter(|e| e.payload["not_taken"] == true && e.payload["msg_ids"].as_array().is_some_and(|ids| ids.iter().any(|i| i == id))).count()
+        };
+        // (Taken late: given once taken, nothing said of it left. Seen holding it at the look
+        // before its Return, where the fake has drawn it (else at its second drawing, a
+        // second on); given as its Return empties the field, a second on.)
+        let r = send_to(&eng, "late", "first words");
+        assert_eq!((r.status.clone(), r.via), (DeliveryStatus::Delivered, Some(olo_armada_proto::DeliveryRoad::Typed)), "{r:?}; {}; its screen: {}", log(), screen());
+        assert!(log().contains("first words") && left(&r.msg_id) == 0, "told delivered before it was taken: {}; its screen: {}", log(), screen());
+        // (Its Return lost: said left in its field as typed.)
+        let r = send_to(&eng, "late", "DROP these words");
+        assert_eq!(left(&r.msg_id), 1, "told delivered, said nothing of it left in its field: {r:?}; {}; its screen: {}", log(), screen());
+        assert!(!log().contains("DROP") && screen().contains("DROP these words"), "{}; its screen: {}", log(), screen());
+        let _ = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "late".into(), tree_subtree: false } });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A message sent to several agents is typed to each first, and then all are looked at
     /// together: eight whose harness takes a line a second after its Return are each given
     /// it, by the typed road, in about that second. Each was waited for in turn, up to
@@ -11494,7 +11579,12 @@ done"#;
         let took = asked.elapsed();
         let Some(ResponseData::Receipts(receipts)) = sent.data else { panic!("{:?}", sent.error) };
         assert!(receipts.len() == 8 && receipts.iter().all(|r| r.status == DeliveryStatus::Delivered && r.via == Some(olo_armada_proto::DeliveryRoad::Typed)), "{receipts:?}");
-        assert!(took < Duration::from_secs(4), "a send to eight took {took:?}");
+        // (Each given as its harness empties its field: the eight typed one after another,
+        // 80 ms each, then the fake's own second, then a look: 1.69 to 1.72 s alone and beside
+        // the core suite, as on main (1.69 to 2.05). Given at `TAKEN_WITHIN` instead, the
+        // field never seen holding what was typed, the last typed is answered 3 s after its
+        // typing at the soonest: 3.62 to 3.81 s, which a bound of 4 s let pass, 2026-12-08.)
+        assert!(took < super::deliver::TAKEN_WITHIN, "a send to eight took {took:?}: answered at its bound, not as they took it");
         for h in &handles {
             let _ = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: h.clone(), tree_subtree: false } });
         }

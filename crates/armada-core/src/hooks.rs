@@ -796,10 +796,14 @@ impl ArmadaEngine {
     }
 
     /// Sends `text` into `sess` as a prompt of the daemon's own (a message, a brief, an
-    /// answer): whoever typed there before isn't its typist.
-    pub(super) fn submit(&self, sess: &olo_armada_pty::PtySession, text: &str) -> std::io::Result<()> {
+    /// answer): whoever typed there before isn't its typist. `look`, where given, is shown
+    /// its screen once just before its Return ([`olo_armada_pty::PtySession::write_message_and_submit_looking`]).
+    pub(super) fn submit(&self, sess: &olo_armada_pty::PtySession, text: &str, look: Option<olo_armada_pty::ScreenLook<'_>>) -> std::io::Result<()> {
         self.typists.lock().unwrap_or_else(|e| e.into_inner()).remove(&(sess.tree_id.clone(), sess.handle.clone()));
-        sess.write_message_and_submit(text)
+        match look {
+            Some(look) => sess.write_message_and_submit_looking(text, look),
+            None => sess.write_message_and_submit(text),
+        }
     }
 
     /// A `PermissionRequest` hook of `me`'s run: the whole text of a message for it read,

@@ -333,6 +333,14 @@ SIGN_INS = {
     "claude": [r"\.claude/\.credentials\.json(\.(lock|tmp)[^/]*)?"],
     "agy": [r"\.gemini/antigravity-cli/antigravity-oauth-token"],
 }
+# The cache of a program a harness runs of its own: Claude Code runs the account's `gh` in a
+# folder, which wrote ~/.cache/gh/… (run 1208-223323, 2026-12-08), as `~/.cache/claude-cli-
+# nodejs` is its own. Passes, named, only where every process that wrote it worked in the
+# run's cases' folders, as the trace says (`harnesses_alone`): written from anywhere else
+# (a daemon, a tool), it fails.
+PROGRAM_CACHES = {
+    "claude": [r"\.cache/gh(/.*)?"],
+}
 # Another session's database a harness opens as it starts, read-write as SQLite opens any,
 # its -shm and -wal made and removed: passes where the database is as it was before the run
 # (its time older than the run's start), and named. (Antigravity 1.5.26 opens the account's
@@ -379,11 +387,16 @@ CASES = []
 PROBES = set()
 
 
-def case(*harnesses, probe=False):
-    """A live case, for these harnesses; `probe`: run only when named."""
+def case(*harnesses, probe=False, asks_model=True):
+    """A live case, for these harnesses; `probe`: run only when named. `asks_model=False`:
+    its Claude Code's model is never asked (a bare one, not signed in), so in a run through
+    the Token Pool it passes with no connection to the pool's proxy, and one is said, never
+    failed (`judge_way`). Said where the case is declared, from its own code: nothing of its
+    run is read for it."""
 
     def take(fn):
         name = fn.__name__.replace("_", "-")
+        fn.asks_model = asks_model
         CASES.append((name, harnesses, fn, " ".join(fn.__doc__.split())))
         if probe:
             PROBES.add(name)
@@ -1004,7 +1017,7 @@ def judge_home(run, writes, read=first_line):
         pids = changers.get(re.sub(r"-(shm|wal|journal)$", "", path), set())
         return bool(pids) and all(worked_in.get(p) and all(any(w == f or w.startswith(f + "/") for f in folders) for w in worked_in[p]) for p in pids)
 
-    seen = {"its case's own folder": set(), "a harness's record of a session it ran": set(), "a harness's own state, written at every start": set(), "a harness's sign-in, renewed by itself": set(), "else": set()}
+    seen = {"its case's own folder": set(), "a harness's record of a session it ran": set(), "a harness's own state, written at every start": set(), "a harness's sign-in, renewed by itself": set(), "a program its harness ran, its cache": set(), "else": set()}
     for _pid, _call, path in writes:
         rel = os.path.relpath(path, HOME)
         project = re.match(r"(?:\.claude/projects|\.cache/claude-cli-nodejs)/([^/]+)(/|$)", rel)
@@ -1018,6 +1031,8 @@ def judge_home(run, writes, read=first_line):
             seen["a harness's record of a session it ran"].add(f"{rel} (Claude Code's paste of a long text the daemon typed: {line.strip()[:48]}…)")
         elif any(re.fullmatch(pat, rel) for pats in SIGN_INS.values() for pat in pats) and harnesses_alone(path):
             seen["a harness's sign-in, renewed by itself"].add(f"{rel} (written by the run's harnesses alone, in its cases' folders)")
+        elif any(re.fullmatch(pat, rel) for pats in PROGRAM_CACHES.values() for pat in pats) and harnesses_alone(path):
+            seen["a program its harness ran, its cache"].add(rel)
         elif any(re.fullmatch(pat, rel) for pats in OWN_STATE.values() for pat in pats):
             seen["a harness's own state, written at every start"].add(rel)
         elif any(re.fullmatch(pat, rel) for pats in OPENED_UNCHANGED.values() for pat in pats) and unchanged(path):
@@ -2881,7 +2896,7 @@ def mcp_none(c):
     return f"off: {built_in or 'none'}; on: claude.ai's listed"
 
 
-@case("claude")
+@case("claude", asks_model=False)
 def typed_at_empty_field(c):
     """A Claude Code with no hooks (`--bare`) at its prompt, its own hint drawn faint in its
     field: a message is typed there (its sender's line, then its words), taken (its field
@@ -4726,12 +4741,16 @@ def tally(name, results, skipped, ends):
     return counts, f"armada-live {name}: {counts['PASS']} passed, {counts['FAIL']} failed, {counts['NOT-TRIED']} could not be tried, {counts['COULD-NOT-RUN']} could not run (never a pass){'; ' + skips if skips else ''}"
 
 
-def judge_way(run, harness, verdict, said, talk, connects):
+def judge_way(run, harness, verdict, said, talk, connects, asks_model=True):
     """A case's verdict and words with which way it went: its processes' connections to the
     pool's ports (`talk`, seen; `connects`, begun, by its trace). A Claude Code case of a
     run that goes through the Token Pool must have some to its proxy, said in its record;
-    one that has none, where it passed, fails, and is said so where it didn't. Any other
-    case, and any connection to the pool's other ports, fails it, as before."""
+    one that has none, where it passed, fails, and is said so where it didn't. One whose
+    model is never asked (`asks_model`, its case's word) needs none: its verdict stands and
+    is said so, and its connections to the proxy are said, never failed. A program its
+    harness runs goes through the proxy too: Claude Code ran the account's `gh`, whose one
+    connection failed such a case that had asked nothing (run 1208-223323, 2026-12-08). Any
+    other case, and any connection to the pool's other ports, fails it, as before."""
     way = run.claude_way
     proxy = way.port if harness == "claude" and way and way.env else None
     wrong = sorted({(pid, port) for pid, port in list(talk) + list(connects) if port in run.pool_ports() and port != proxy})
@@ -4740,6 +4759,11 @@ def judge_way(run, harness, verdict, said, talk, connects):
     if proxy is None:
         return verdict, said
     mine = [pid for pid, port in connects if port == proxy]
+    if not asks_model:
+        if not mine:
+            return verdict, f"{said} (its model is never asked: no connection to the Token Pool's proxy, as it should be)"
+        n, by = len(mine), len(set(mine))
+        return verdict, f"{said} (its model is never asked, its case says; {n} connection{'s' * (n != 1)} to the Token Pool's proxy, 127.0.0.1:{proxy}, by {by} of its processes: said, never failed, as a program it runs goes through it too)"
     if mine:
         n, by = len(mine), len(set(mine))
         return verdict, f"{said} (through the Token Pool: {n} connection{'s' * (n != 1)} to its proxy, 127.0.0.1:{proxy}, by {by} of its process{'es' * (by != 1)})"
@@ -4822,7 +4846,7 @@ def run_jobs(run, jobs, several, make_case=None):
             at += 1
             continue
         run.sniff_pool()
-        verdict, said = judge_way(run, harness, verdict, said, run.pool_talk[talk_before:], run.connects_since(mark))
+        verdict, said = judge_way(run, harness, verdict, said, run.pool_talk[talk_before:], run.connects_since(mark), getattr(fn, "asks_model", True))
         try:
             spent = c.keep()
         except (Failed, subprocess.TimeoutExpired) as why:
@@ -4882,7 +4906,10 @@ def say_home(run, partly=False):
     signs = judged["a harness's sign-in, renewed by itself"]
     kept = "; its daemon kept, so the trace isn't whole yet (`end` judges it again)" if partly else ""
     renewed = f"; a sign-in renewed by its harness: {', '.join(signs)}" if signs else ""
-    say(f"the account's HOME: {len(records)} records of the sessions it ran, {len(folders)} in its cases' folders; the harnesses' own state: {', '.join(own) or 'nothing'}{renewed} ({run.dir / 'home-changes.txt'}{kept})")
+    cached = judged["a program its harness ran, its cache"]
+    tops = sorted({"/".join(p.split("/")[:2]) for p in cached})
+    ran = f"; a program its harness ran, its cache: {', '.join('~/' + t for t in tops)} ({len(cached)} written, by the run's processes alone, in its cases' folders)" if cached else ""
+    say(f"the account's HOME: {len(records)} records of the sessions it ran, {len(folders)} in its cases' folders; the harnesses' own state: {', '.join(own) or 'nothing'}{renewed}{ran} ({run.dir / 'home-changes.txt'}{kept})")
     if judged["else"]:
         say(f"FAIL home: the run changed what isn't a harness's record of a session it ran: {', '.join(judged['else'])[:800]}")
     run.home_else = bool(judged["else"])
@@ -5015,11 +5042,16 @@ def self_test_ways(scratch):
         started.append(name)
         return types.SimpleNamespace(name=name, dir=scratch / "ways" / name, keep=lambda: {}, stop_all=lambda: None, cleanups=[])
 
-    def judged(claude_way, connects):
+    def unasked(c):
+        return "ran"
+
+    unasked.asks_model = False
+
+    def judged(claude_way, connects, marked=()):
         run = types.SimpleNamespace(dir=scratch, tracer_ended=lambda: None, pool_talk=[], sniff_pool=lambda: None, claude_way=claude_way, pool_ports=lambda: set(POOL_PORTS) | {17894})
         run.trace_mark = lambda: None
         run.connects_since = lambda mark: connects[started[-1]]
-        jobs = [(name, "codex" if name.startswith("codex") else "claude", lambda c: "ran") for name in connects]
+        jobs = [(name, "codex" if name.startswith("codex") else "claude", unasked if name in marked else lambda c: "ran") for name in connects]
         results, _, _ = run_jobs(run, jobs, set(), case_of)
         return {n: (v, said) for n, _, v, said, _ in results}
 
@@ -5032,6 +5064,20 @@ def self_test_ways(scratch):
         and got["claude-to-gateway"][0] == "FAIL" and "(403, 17891)" in got["claude-to-gateway"][1]
         and got["codex-to-proxy"][0] == "FAIL" and "went through the Token Pool: [(501, 17894)]" in got["codex-to-proxy"][1],
     ))
+    # A case that says its model is never asked (a bare Claude Code, `typed-at-empty-field`):
+    # with no connection its verdict stands, said so; one to the pool's gateway fails it, as
+    # any case's; one to the proxy is said and its verdict stands (Claude Code's `gh`, run
+    # 1208-223323); and a case beside it not so marked, with none, fails as before.
+    started = []
+    got = judged(
+        way(pool),
+        {"unasked": [], "unasked-to-gateway": [(406, 17891)], "unasked-to-proxy": [(407, 17894)], "asked-beside-it": []},
+        marked={"unasked", "unasked-to-gateway", "unasked-to-proxy"},
+    )
+    out.append((f"its model never asked, no connection: its verdict stands, said so ({got['unasked']})", got["unasked"][0] == "PASS" and "its model is never asked: no connection to the Token Pool's proxy, as it should be" in got["unasked"][1]))
+    out.append((f"its model never asked, a connection to the pool's gateway: it fails, as any case does ({got['unasked-to-gateway']})", got["unasked-to-gateway"][0] == "FAIL" and "went through the Token Pool: [(406, 17891)]" in got["unasked-to-gateway"][1]))
+    out.append((f"its model never asked, a connection to the proxy: said, its verdict standing ({got['unasked-to-proxy']})", got["unasked-to-proxy"][0] == "PASS" and "1 connection to the Token Pool's proxy, 127.0.0.1:17894, by 1 of its processes: said, never failed" in got["unasked-to-proxy"][1]))
+    out.append((f"a case beside them not so marked, with no connection: it fails, as before ({got['asked-beside-it']})", got["asked-beside-it"][0] == "FAIL" and "it did not go through the Token Pool, as this run said it would" in got["asked-beside-it"][1]))
     started = []
     got = judged(way(pool, listening=False), {"claude-first": [], "claude-then": [], "codex-after": []})
     out.append((f"its proxy not there: Claude Code's cases could not run, none started; another harness's ran ({got}; started {started})", got["claude-first"][0] == got["claude-then"][0] == "COULD-NOT-RUN" and got["codex-after"][0] == "PASS" and started == ["codex-after"]))
@@ -5123,6 +5169,12 @@ def self_test():
             f'201 openat(AT_FDCWD<{case}>, "{token}", O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0600) = 31<{token}>',
             f'202 openat(AT_FDCWD<{case}>, "{token}", O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0600) = 32<{token}>',
         ]
+        gh = HOME / ".cache/gh/b2/05/d22758db02b93a10fa116b76119b86a3c270eb337f800c2e70f270c027a3"
+        ran_gh = [  # (The `gh` Claude Code ran, writing its cache: run 1208-223323.)
+            f'301 mkdirat(AT_FDCWD<{case}>, "{gh.parent.parent}", 0755) = 0',
+            f'301 mkdirat(AT_FDCWD<{case}>, "{gh.parent}", 0755) = 0',
+            f'302 openat(AT_FDCWD<{case}>, "{gh}", O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0644) = 7<{gh}>',
+        ]
         what_db = "a conversation of the account's"
         trials = [
             (what_db, db, "changed by the agents' threads alone, in the case's folder", folded, True),
@@ -5130,6 +5182,8 @@ def self_test():
             (what_db, db, "and once by a process whose folder the trace never says", folded + [f'104 unlink("{db}-journal") = 0'], False),
             ("Antigravity's sign-in", token, "written by the case's harnesses alone, in its folder", renewed, True),
             ("Antigravity's sign-in", token, "and once by a process working elsewhere", renewed + [f'203 openat(AT_FDCWD<{HOME}>, "{token}", O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0600) = 7<{token}>'], False),
+            ("gh's cache", gh, "written by the `gh` the case's Claude Code ran, in its folder", ran_gh, True),
+            ("gh's cache", gh, "and once by a process working elsewhere", ran_gh + [f'303 openat(AT_FDCWD<{HOME}>, "{gh}", O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0644) = 8<{gh}>'], False),
         ]
         failed = 0
         for n, (whose, db, what, lines, passes) in enumerate(trials):
@@ -5140,7 +5194,7 @@ def self_test():
             writes, _ = written_under_home(run.dir / "cases.trace")
             judged = judge_home(run, writes)
             ok = not judged["else"] if passes else bool(judged["else"]) and all(str(db.relative_to(HOME)) in p for p in judged["else"])
-            named = [p for k in ("a harness's own state, written at every start", "a harness's sign-in, renewed by itself") for p in judged[k] if db.name in p]
+            named = [p for k in ("a harness's own state, written at every start", "a harness's sign-in, renewed by itself", "a program its harness ran, its cache") for p in judged[k] if db.name in p]
             if passes and not named:
                 ok = False
             say(f"{'ok  ' if ok else 'FAIL'} {whose} {what}: {'passes, named' if passes else 'fails'} ({'else: ' + ', '.join(judged['else']) if judged['else'] else 'named: ' + '; '.join(named)})")
@@ -5294,8 +5348,8 @@ def main():
             return 0
         return subprocess.run([str(run.bin / "oa"), *args.args], env=run.env()).returncode
     if args.cmd == "list":
-        for name, harnesses, _, doc in CASES:
-            say(f"{name:24} {','.join(harnesses):8} {'(a probe: run only when named) ' if name in PROBES else ''}{doc}")
+        for name, harnesses, fn, doc in CASES:
+            say(f"{name:24} {','.join(harnesses):8} {'(a probe: run only when named) ' if name in PROBES else ''}{'(its model never asked) ' if not fn.asks_model else ''}{doc}")
         return 0
     if args.cmd == "end":
         end_run(args.run)

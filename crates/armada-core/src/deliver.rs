@@ -27,8 +27,10 @@
 //! interrupted), the typed road: only into an empty field, as it is drawn, never within
 //! [`PERSON_TYPING`] of a person's key, under the one rule for what the daemon types
 //! (`daemon_may_type`); for Claude Code with hooks a fixed line ([`FIXED_LINE`]) whose prompt
-//! hook gives the messages, never the message itself. Taken is the harness's word; what
-//! isn't taken in [`TAKEN_WITHIN`] is kept, its field left as found.
+//! hook gives the messages, never the message itself. Taken is the harness's word: its field
+//! empty again after it was seen holding what was typed, or, past [`TAKEN_WITHIN`], empty on
+//! a screen it drew since what was typed reached it; what isn't taken in [`TAKEN_WITHIN`] is
+//! kept, its field left as found.
 //!
 //! [`Db::take_kept`]: crate::db::Db::take_kept
 
@@ -290,9 +292,21 @@ pub struct Typed {
     /// When its Return was pressed once more, its words still in the field as typed
     /// (Codex's: see [`ArmadaEngine::look_typed`]).
     pub pressed_again: Option<Instant>,
+    /// Its field was seen holding something, at its prompt, on a screen drawn since what was
+    /// typed reached its harness ([`holds_typed`]): looked at once just before its Return,
+    /// and at each look after. The harness had read it then (it is typed only into an empty
+    /// field), and a screen never goes back, so its field empty after is it taken
+    /// ([`ArmadaEngine::look_typed`]).
+    pub seen_holding: bool,
     /// The agent's rules went with it ([`ArmadaEngine::with_rules_due`]): due again where it
     /// is put back.
     pub rules: bool,
+}
+
+/// Whether `agent`'s field, drawn on `screen`, holds something at its prompt: what the typed
+/// road typed there, on a screen drawn since (it types only into an empty field).
+pub(crate) fn holds_typed(agent: olo_agent_screen::Agent, screen: &str, unfaint: &str) -> bool {
+    olo_agent_screen::at_prompt(agent, screen) && !olo_agent_screen::field_empty_drawn(agent, screen, unfaint)
 }
 
 /// How a waiting hook is ended.
@@ -903,11 +917,28 @@ impl ArmadaEngine {
         };
         // (Where no reader can see it taken, Pi's and a command's, given once written, as
         // before.)
-        let seen = crate::harness::screen_agent(stored.manifest.cli).is_some();
+        let agent = crate::harness::screen_agent(stored.manifest.cli);
+        let seen = agent.is_some();
+        let at = Instant::now();
         if seen {
-            self.with_run(&key, |m| m.typed = Some(Typed { at: Instant::now(), ids: ids.clone(), text: text.clone(), fixed, taken: false, pressed_again: None, rules }));
+            self.with_run(&key, |m| m.typed = Some(Typed { at, ids: ids.clone(), text: text.clone(), fixed, taken: false, pressed_again: None, seen_holding: false, rules }));
         }
-        if self.submit(sess, &text).is_err() {
+        // (Its field looked at once before its Return, set before the Return is queued: a
+        // harness draws a paste at once, so its field holding it is seen there, and its
+        // emptying of it at the first look after is it taken. Seen only after the Return,
+        // a harness that drew the line and its emptying before any look was never seen
+        // holding, and a line it took and rested on was given at 3 s, not 0.2 (the lead's
+        // review, 2026-12-08).)
+        let look = |plain: &str, unfaint: &str, since: bool| {
+            if since && agent.is_some_and(|a| holds_typed(a, plain, unfaint)) {
+                self.with_run(&key, |m| {
+                    if let Some(t) = m.typed.as_mut().filter(|t| t.at == at) {
+                        t.seen_holding = true;
+                    }
+                });
+            }
+        };
+        if self.submit(sess, &text, seen.then_some(&look as olo_armada_pty::ScreenLook<'_>)).is_err() {
             let _ = self.db.put_back(&ids);
             self.with_run(&key, |m| m.typed = None);
             if rules {
@@ -924,12 +955,15 @@ impl ArmadaEngine {
     }
 
     /// What the typed road typed, looked at again on `screen`: taken (its prompt hook's
-    /// word, for the fixed line; for the message itself, its field empty again or its agent
-    /// at work), or, not taken in [`TAKEN_WITHIN`], its field cleared where it holds exactly
-    /// the one line typed, and what it gave kept again. A fixed line its prompt hook said
-    /// nothing of is typed no more this run until a hook of its answers again (the model has
-    /// a prompt with nothing behind it, which [`session_words`] told it the meaning of).
-    pub(super) fn look_typed(&self, stored: &StoredAgent, sess: &olo_armada_pty::PtySession, screen: &str, unfaint: &str, working: bool) {
+    /// word, for the fixed line; for the message itself, its agent at work, or its field
+    /// empty again on a screen drawn since what was typed reached it (`drawn_since`,
+    /// [`olo_armada_pty::PtySession::screen_since_typed`]) after it was seen holding it,
+    /// or past [`TAKEN_WITHIN`]), or, not taken in [`TAKEN_WITHIN`], its field cleared where
+    /// it holds exactly the one line typed, and what it gave kept again. A fixed line its
+    /// prompt hook said nothing of is typed no more this run until a hook of its answers
+    /// again (the model has a prompt with nothing behind it, which [`session_words`] told it
+    /// the meaning of).
+    pub(super) fn look_typed(&self, stored: &StoredAgent, sess: &olo_armada_pty::PtySession, screen: &str, unfaint: &str, drawn_since: bool, working: bool) {
         let (tree, handle) = (stored.manifest.tree_id.as_str(), stored.manifest.handle.as_str());
         let key = (tree.to_owned(), handle.to_owned());
         let Some(typed) = self.with_run(&key, |m| m.typed.clone()) else { return };
@@ -943,15 +977,35 @@ impl ArmadaEngine {
             mine
         });
         let agent = crate::harness::screen_agent(stored.manifest.cli);
-        let empty = agent.is_some_and(|a| olo_agent_screen::field_empty_drawn(a, screen, unfaint));
-        if typed.taken || (!typed.fixed && (working || empty)) {
+        // (Its field as drawn since what was typed reached its harness: empty, or holding
+        // something at its prompt, which is what was typed, read: it is typed only into an
+        // empty field. A screen from before is the field as it was before the typing: its
+        // harness slow to draw a paste, the first look, 100 ms on, took that for taken, said
+        // it given, and the check below that says a text left in its field never ran (182 ms,
+        // a fake that drew late, 2026-12-08). A screen drawn since can still be from before
+        // the harness read it: its draw of the line before, late, came after this one was
+        // typed. So empty is taken once the field was seen holding it (looked at once before
+        // its Return, where a harness at rest has drawn the paste, and at each look after:
+        // the early answer at the first empty after), or past [`TAKEN_WITHIN`], by when its
+        // own drawing of it has come: never the first empty drawn.)
+        let empty = drawn_since && agent.is_some_and(|a| olo_agent_screen::field_empty_drawn(a, screen, unfaint));
+        let held = drawn_since && agent.is_some_and(|a| holds_typed(a, screen, unfaint));
+        if held && !typed.seen_holding {
+            self.with_run(&key, |m| {
+                if let Some(t) = m.typed.as_mut().filter(|t| t.at == typed.at) {
+                    t.seen_holding = true;
+                }
+            });
+        }
+        let late = typed.pressed_again.unwrap_or(typed.at).elapsed() >= TAKEN_WITHIN;
+        if typed.taken || (!typed.fixed && (working || (empty && (typed.seen_holding || late)))) {
             if resolve(false) && !typed.fixed {
                 let items = self.db.list_inbox_ids(&typed.ids).unwrap_or_default();
                 self.given(tree, handle, DeliveryRoad::Typed, &items);
             }
             return;
         }
-        if typed.pressed_again.unwrap_or(typed.at).elapsed() < TAKEN_WITHIN {
+        if !late {
             return;
         }
         // (Cleared only where its field holds exactly the one line typed, by Claude Code's own

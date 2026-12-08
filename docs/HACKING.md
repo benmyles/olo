@@ -38734,7 +38734,28 @@ typed road is what is left where none is open
   Code with hooks it types a fixed line (`deliver::FIXED_LINE`), never
   the message: its `UserPromptSubmit` hook gives the messages with it.
   Taken is the harness's word (that hook; for the message itself, its
-  field empty again or its turn begun) within 3 s, the field read by its
+  field empty again or its turn begun) within 3 s. Empty again counts
+  only on a screen drawn since what was typed reached it (the session
+  counts what its program draws, and its one writer marks the count as
+  it writes: once the words are written, and again just before their
+  Return; `PtySession::screen_since_typed`), and then only once the
+  field was seen holding something at its prompt on such a screen
+  (`Typed::seen_holding`: it is typed only into an empty field, so the
+  harness had read it), or at 3 s, by when its own drawing of it has
+  come. The field is looked at once just before the Return is queued
+  (`PtySession::write_message_and_submit_looking`), where a harness at
+  rest has drawn the paste, so the early answer comes at the first look
+  that finds it emptied, as before (a fifth of a second for a bare
+  Claude Code). A screen from before shows the field as it was, empty:
+  a harness slow to draw a paste was taken at the first look 100 ms on,
+  given, and never said left in its field. And one drawn since can be
+  from before too: a harness's late drawing of the line before, its
+  field empty, came after the next was typed. No look is sure to see
+  the field holding (a harness that draws it and its emptying in one
+  write shows neither), so it can only make the early answer, never
+  the 3 s one. A mark stored after the Return had been written would
+  miss what was drawn between the two, and a line a harness took with
+  one draw be said left as typed. The field is read by its
   own rows alone, never the history above it, where a harness echoes
   what it took (main's send read the screen's last four rows, found a
   short message's echo over an empty prompt, and said it wasn't sent:
@@ -39653,7 +39674,12 @@ isn't done until it has run against the real one:
   no proxy of the pool's: then it runs as before). The daemon's trace
   has `connect` too: a Claude Code case says in its record how many
   connections it made to the proxy, and one with none fails (never a
-  silent pass). Codex and Antigravity stay off the pool: its variables
+  silent pass). A case whose model is never asked (a bare Claude Code,
+  not signed in: `typed-at-empty-field`, marked so where it is declared,
+  `@case("claude", asks_model=False)`) passes with none, said so; its
+  connections to the proxy are said, never failed: Claude Code runs the
+  account's `gh` in a folder, and `gh` goes through the run's
+  `HTTPS_PROXY` too (run 1208-223323). Codex and Antigravity stay off the pool: its variables
   are out of the daemon's environment, and a connection of theirs to
   the pool's ports (its proxy's among them) fails the case.
 - **The real programs, signed in in place**: the account's own HOME,
@@ -39689,7 +39715,9 @@ isn't done until it has run against the real one:
   Antigravity's `antigravity-oauth-token`), passes, named, only where
   every process the trace has writing it worked in the run's cases'
   folders: by its path alone it fails, since a daemon or a tool writing
-  a sign-in is what the check is for. A copy a harness made to save its
+  a sign-in is what the check is for. The cache of a program a harness
+  runs (`~/.cache/gh`: Claude Code runs the account's `gh` in a folder)
+  passes, named, by the same rule. A copy a harness made to save its
   own state and never renamed (it ended between the two: Claude Code
   stopped as it saved `~/.claude.json` left a `.claude.json.tmp.*` of
   300 KB) fails the run too, and is moved out of HOME into
