@@ -4104,6 +4104,19 @@ something nobody here has is in "Blocked", with what it waits for.
   with terminals is a project like another. builder-4's, after
   ARMADA-HOST-11 and before ARMADA-HOST-10. The item is
   `/var/tmp/olo-armada-lead/items/ARMADA-HOST-12.md`.
+- **ARMADA-HOST-13: a working agent's mark turns** (Ben, 2026-12-08,
+  request 58: "the status icons for the agents in agent tree should
+  have a little spinner animation when the agents are working like the
+  ones in the rex terminal do"). Today `state_mark`
+  (`apps/armada/src/main.rs`) gives a working agent and one at rest
+  the same green dot, and a starting one a ring that never turns.
+  Rex's turning ring (`apps/rex/src/activity_marks.rs`,
+  `Badge::Working`: a turn in 1.2 s, drawn again a tenth of a second
+  on, it alone) moves to the kit and both use it; wherever Armada
+  draws an agent's state. Nothing drawn again unless a turning mark is
+  on screen; only its own rectangle damaged; measured. builder-2's,
+  after ARMADA-HOST-4 C's plan. The item is
+  `/var/tmp/olo-armada-lead/items/ARMADA-HOST-13.md`.
 - **ARMADA-HOST-4 C: a terminal that isn't drawn right until the
   window is resized** (Ben, 2026-12-08, request 56: "there seems to be
   a redraw bug for the armada terminal where sometimes it doesn't
