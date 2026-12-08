@@ -5528,8 +5528,20 @@ something nobody here has is in "Blocked", with what it waits for.
     the product held its answer 5.04 s (the agent's own record), but
     the case's wait sleeps in `oa watch` for 5 s while nothing is an
     event (rightly), and sees the box 0.6 s before its end; it has
-    passed nowhere on record. The lead ran the 22 by name on the same
-    build (below, when they end).
+    passed nowhere on record. **The lead ran the 22 by name on the
+    same build (13:28 to 13:38,
+    `/var/tmp/olo-armada-live/1208-132828`): 23 passed** (every road
+    of message delivery with B3 under it, `question`, `states`,
+    `resume`, both `typed-by`, `mcp-none`, `settings-file`, the three
+    `vault-signs`), **1 failed, the product's, found by the live case
+    alone** (`FIX-builder-2-B3-live-suite-2.md`): (3)
+    `keep-going-rests`: the agent's view says Keep It Going rests from
+    the moment the last allowed nudge is given (`Count::rested()` is
+    true at once), a whole wait before the rest is so and its event
+    told (two minutes as it comes): the head's line and `oa list`'s
+    `[KEEP RESTED N]` say it while the agent may be working for that
+    nudge, and take it back if it does. The count and the event's time
+    are right. `kept-prompt-no` waits on F1.
   - [ ] **Auto Approve with Full Permissions on, for a lead too**
     (Ben, 2026-12-08, 07:18 UTC, request 66: "also the auto approve
     should work for the lead agent too even with full permissions on
