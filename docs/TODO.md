@@ -13,6 +13,51 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **Ten builders since 17:53 UTC, 2026-12-08 (Ben, 17:47: "btw if adding
+  more builders can get all this done quicker please add more builders
+  as needed (up to 10)").** Six started by the lead as the fourth was
+  (`oa agent add olo builder-N --cli claude --model claude-opus-5-5
+  --effort xhigh … --start -- --permission-mode auto --settings
+  '{"autoMemoryEnabled":false}'`), each in a worktree and on a branch of
+  its own from `main` at `85761c161`, with a standing brief
+  (`/var/tmp/olo-armada-lead/builder-N-brief.md`, made by
+  `newb/make-briefs.py` from the fourth's with what changed since: no
+  sandbox on `main` but still one on this host, the slot through
+  `slot-run`, a scratch daemon's own `XDG_RUNTIME_DIR`, no test changes
+  the computer it runs on) and a start note
+  (`items/START-builder-N.md`); all six had their note at 17:53 and are
+  reading. The items they got were written earlier today and waited for
+  a builder: each PLAN says where its item no longer fits `main`. The
+  lead stays the only reviewer and lands in the order work is handed
+  over; `wait-any` follows all ten.
+  - `builder-5`, `~/src/olo-b5`, `host-20`: ARMADA-HOST-20 (request 71:
+    a restarted agent comes back in its conversation; the daemon follows
+    `/clear`). Was the first builder's next.
+  - `builder-6`, `~/src/olo-b6`, `host-18`: first `FIX catalogs-behind`
+    (builder-3's find at 17:39: the catalogs other than `en.txt` lack
+    161 words, so `tools/dev/words merge` refuses on every branch; no
+    PLAN), then ARMADA-HOST-18 (request 69: any agent sets a slot's
+    size; was builder-3's next), then ARMADA-HOST-13 (request 58: a
+    working agent's mark turns; was builder-2's).
+  - `builder-7`, `~/src/olo-b7`, `host-10`: ARMADA-HOST-10 (requests 52,
+    53: a file manager in the app, the side list's icons). Was
+    builder-4's.
+  - `builder-8`, `~/src/olo-b8`, `host-12`: ARMADA-HOST-12 (request 57:
+    projects). Was builder-4's. It and 10 meet in the side list: each
+    PLAN says where and which lands first.
+  - `builder-9`, `~/src/olo-b9`, `host-5`: ARMADA-HOST-5 (request 19: a
+    lead waits for its agents with `oa`); its PLAN says first what D
+    already gives.
+  - `builder-10`, `~/src/olo-b10`, `host-7`: ARMADA-HOST-7 (request 42:
+    the people in the app); planned against the Activity tab's branch,
+    built once that is on `main`.
+  - The first four go on as they are: `builder` ARMADA-HOST-1 B, then
+    ARMADA-HOST-21 (above: hooks for Codex and Antigravity, an agent's
+    folder always trusted) and F1's two proofs, then 1 A (skills);
+    `builder-2` W, the timed test's mend, F1's `kept-prompt-no`,
+    ARMADA-HOST-4 B4 and C, then pins (ARMADA-HOST-3); `builder-3` 2 B,
+    then 8 A and 9 R; `builder-4` ARMADA-HOST-19, `look_typed` with the
+    typed road's flaky test, the `long-at-turn-end` PLAN, request 73.
 - **ARMADA-HOST-15 A + B + C (the agent sandbox removed; requests 61 and
   54) is on `main`, 17:42 UTC, 2026-12-08: `1ded8696a` to `56b87a428`,
   nine commits, tree `b4f42782dba6`.** `READY ARMADA-HOST-15 C` came at
@@ -6630,6 +6675,76 @@ something nobody here has is in "Blocked", with what it waits for.
     own decision (whether a person's message to a refused agent is
     typed into its terminal for them). **Seven open now: P1, C1, F1,
     H1, R1, G1, T1.**
+    **All seven answered by Ben, 2026-12-08, 17:43:17 to 17:45:18 UTC,
+    each by a press on the decisions pin (a person's envelope, a
+    verified key, each read in the daemon's record before it was acted
+    on). None is open.**
+    - **P1 = "Type in Its Terminal"** (17:43:17; recommended).
+      Delivery stays as D made it; a person's go-ahead to a refused
+      Claude Code agent is typed in that agent's terminal. To build,
+      small: the refused card and the message bar say where to type
+      (request 73; builder-4, after ARMADA-HOST-19, with L1's words
+      for a lead). Nothing types a person's message into a refused
+      agent's terminal.
+    - **C1 = "Codex's Auto Review"** (17:43:42; recommended). Codex
+      agents start in Codex's own auto mode (`--approve-for-me`), as
+      ARMADA-HOST-15 built it. Nothing to change.
+    - **F1 = "Yes, Scratch Agent Only"** (17:44:01; recommended). A
+      live test may start a real agent with its harness's permissions
+      off, only as the tests' own scratch agent under a scratch
+      daemon, the setting on that agent's command line, nothing
+      written to the account's settings, one harmless command; if the
+      setting doesn't work as believed nothing is accepted (Claude
+      Code's warning is answered "No, exit") and it comes back to the
+      lead. Taken for Antigravity's and Codex's own flags too, as the
+      pin said. Three proofs waited (request 74): `kept-prompt-no`
+      with the real Claude Code (builder-2), Antigravity's flag and
+      Codex's (the first builder).
+    - **H1 = "Armada Skips the Check"** (17:44:22; not the lead's
+      recommendation, and his to choose). Armada passes
+      `--dangerously-bypass-hook-trust` to the Codex agents it starts,
+      so its hooks work from the first start; Codex's check of hooks
+      is off for those agents. This lifts the lead's rule that the
+      flag is never passed, for the agents Armada starts and no
+      further: the daemon still writes nothing into Codex's own record
+      of a person's yes, and passes the flag to nothing it didn't
+      start. The plan must say what else the flag lets run (a trusted
+      folder's own hooks) and the agent's start must name it (R1).
+    - **R1 = "Always Trust the Agent's Folder"** (17:44:52; not the
+      lead's recommendation, and his to choose). Both harnesses:
+      Armada trusts an agent's own folder whatever it brings, and the
+      agent's start says what the folder's settings will run. Claude
+      Code stays as shipped; the lead's strict ruling for Codex (trust
+      only where there is nothing at `<folder>/.codex`) is void. What
+      stays a person's: a trust wider than the agent's own folder.
+      New: the line at an agent's start naming the programs its
+      folder's settings run (hooks in `.claude/settings.json`,
+      `.codex/config.toml`, `.agents/hooks.json`).
+    - **G1 = "In the Agent's Folder"** (17:45:09; not the lead's
+      recommendation, and his to choose). Armada writes
+      `.agents/hooks.json` in each Antigravity agent's own folder,
+      kept out of git by Armada, and nothing in `~/.gemini`. The plan
+      must say how it is kept out of git without changing a file the
+      repository tracks, what happens to a `hooks.json` the folder
+      already has (never overwritten), and what is taken away when the
+      agent is pruned.
+    - **T1 = "Remove Them"** (17:45:18; recommended). **Done by the
+      lead, 17:46:30:** the 48 entries under `/var/tmp/olo-…` and
+      `~/.cache/olo-armada-live/…` taken out of `trustedWorkspaces` in
+      the account's `~/.gemini/antigravity-cli/settings.json`, once,
+      by a new file renamed over the old (the file unchanged between
+      reading and writing, its layout and mode kept); 3 entries kept
+      (the account's home, and two folders of ours under `~/.cache`
+      that were not among the 48 and that no other account can write);
+      a copy of the file as it was and the list removed are in
+      `/var/tmp/olo-armada-lead/t1/` (mode 0600). No Antigravity of
+      ours was running. Nothing of ours writes that file again.
+    H1, G1 and R1 are one item, **ARMADA-HOST-21** (request 72), a
+    PLAN first, for the first builder, which made the proofs they rest
+    on (ARMADA-HOST-1 C2). Together H1 and R1 mean a repository's own
+    Codex hooks run in an agent with nobody having looked at them: the
+    start's line (R1) is what tells a person, so it is part of the
+    same item and not after it.
   - **What Claude Code 2.1.339 does while a `PermissionRequest` hook's
     answer is held** (builder-2's six live runs, 2026-12-08, for
     requests 66 to 68): it shows its ordinary box meanwhile and a
