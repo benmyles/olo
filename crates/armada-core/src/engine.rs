@@ -9111,7 +9111,9 @@ done"#;
         use std::os::unix::fs::PermissionsExt;
         let (eng, dir) = test_engine();
         let fake = dir.join("fake-claude");
-        std::fs::write(&fake, "#!/bin/sh\nprintf '%s\\n' \"$@\" > argv.log\nexec sleep 60\n").unwrap();
+        // (Its argv written whole, then named: read at its first line, a run of it once gave
+        // `["--permission-mode"]` alone.)
+        std::fs::write(&fake, "#!/bin/sh\nprintf '%s\\n' \"$@\" > argv.part\nmv argv.part argv.log\nexec sleep 60\n").unwrap();
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
         eng.agy_auth.override_cli(CliKind::Claude, fake);
         let mut lead = AgentManifest::minimal("site", "lead", CliKind::Codex, dir.to_string_lossy());
@@ -10586,15 +10588,20 @@ exec cat"#;
     /// of its hints with no `<placeholder>` in it, which its words alone can't tell from a
     /// person's), what is typed drawn plain in its field, Return logged (`typed: …`) and the
     /// field emptied, Ctrl-U logged (`cleared: …`); what it was started with in `HANDLE.argv`
-    /// and `HANDLE.env`. A box once `HANDLE.box` is there; blanked a moment once
+    /// and `HANDLE.env`, each written whole and then named, `HANDLE.env` last: a test that
+    /// waits for `HANDLE.env` reads both whole (`env` writes through a 4 KB buffer: an
+    /// environment larger than that comes in two writes, and a read between them would find
+    /// only the first). A box once `HANDLE.box` is there; blanked a moment once
     /// `HANDLE.blink` is, then drawn again; blank for good once `HANDLE.blank` is. What has
     /// come is taken in one read and drawn at once, as Claude Code takes a paste: read a
     /// byte at a time, each drawn, a run's rules and first message (~1,700 bytes since they
     /// name the agent's own folder) took it more than `TAKEN_WITHIN`, and the daemon rightly
     /// gave them as left in its field, before any was logged (2026-12-08).
     const ROADS_FAKE: &str = r#"at="$PWD/$OLO_ARMADA_AGENT"
-for a in "$@"; do printf '%s\n' "$a"; done > "$at.argv"
-env > "$at.env"
+for a in "$@"; do printf '%s\n' "$a"; done > "$at.argv.part"
+mv "$at.argv.part" "$at.argv"
+env > "$at.env.part"
+mv "$at.env.part" "$at.env"
 cr=$(printf '\r'); kill=$(printf '\025')
 rule='────────────────────────────────────────'
 draw() {

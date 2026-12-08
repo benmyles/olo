@@ -38215,7 +38215,13 @@ first, and from its screen where it says nothing:
   (`monitor_at_rest`): its first look, finding nothing alive, tells
   every allowance window at once. A stand-in harness draws each screen
   in one write (`show`): cleared by one command and drawn by the
-  next, a read between them was blank.
+  next, a read between them was blank. **A file a stand-in writes
+  while it runs, and a test reads, is written whole under another name
+  and then named** (`mv`; what it was started with, `argv.log`,
+  `HANDLE.argv`, `HANDLE.env` last): a test that waits for the file
+  then finds all of it or none. Written as it went, a line or a 4 KB
+  buffer at a time, a test that waited for its first line once read
+  `--permission-mode` alone (2026-12-08).
   **Every answer typed on a screen goes only into the box its own
   hook reported for that same request, read again just before the
   keys** (`box_still`: the same box, `same_box`, and for Claude Code

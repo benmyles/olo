@@ -6171,6 +6171,38 @@ above is of the days before). What met:
   agent has the report. A `test-changed` that fails with every test
   passed and only that line is this.
 
+**jato ends with "Fatal glibc error: pthread_mutex_lock.c:426 … e != ESRCH || !robust" (exit 134) while another agent's jato holds its store** (2026-12-08):
+- jato keeps its store in libmdbx (`~/.cache/jato/index-v3.mdbx`), one
+  for every agent on this host. Its lock file (`index-v3.mdbx-lck`)
+  holds robust mutexes with priority inheritance
+  (`third_party/libmdbx/mdbx.c`: `PTHREAD_PRIO_INHERIT` unless
+  `MDBX_SAFE4QEMU`, which jato's `build.rs` doesn't define).
+- Each agent's shell here runs in a PID namespace of its own (a
+  builder's sees its own 7 processes). A jato that waits for the lock
+  asks the kernel to lend its priority to the lock's owner, named by
+  its thread id; when the owner is another agent's jato, that id names
+  nobody in the waiter's namespace, the kernel answers ESRCH, and
+  glibc's assertion ends the process.
+- So it comes with how busy the store is: now and then while one other
+  agent builds, and at once, four commands in a row, while several did
+  (20:05 that day). It is not the change being built, nor a lock left
+  behind: `jato --version`, which takes no lock, runs.
+  `tools/dev/test-changed` dies of it too: its fast tests "failed" in
+  seconds, with no test named and that line in its log.
+- It ends in a second form too, at the end of a command that did its
+  work (a clippy whose warnings were all printed, that evening):
+  "ipc-unlock() failed … err 1" and "jato: mdbx:0: panic: Assertion
+  `lck_rdt_unlock() failed: err 1'", exit 134: an unlock refused
+  (EPERM), the same lock word across the same namespaces.
+- A command that ends so is run again: the lead's and the builders'
+  scripts try it up to 6 times, 30 s apart, while its log has either
+  line (`pthread_mutex_lock.c:426` or `lck_rdt_unlock() failed`).
+  The mend is jato's (libmdbx built without priority inheritance, with
+  a test of two lockers in two PID namespaces), and every jato on the
+  host is stopped for the switch, as old and new must not share a lock
+  word. A jato put on this host is Ben's to say; the namespaces go when
+  this host runs the build without the sandbox.
+
 **One `jato test` for all the packages** (2026-12-01):
 - `tools/dev/test-changed` ran `jato test -p PACKAGE` once a package.
   Each such run resolves features for that package alone, so what the
