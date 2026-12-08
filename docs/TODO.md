@@ -5013,6 +5013,66 @@ something nobody here has is in "Blocked", with what it waits for.
     `screens_sock` in an agent's session (item 31), none the bundle's
     (`/var/tmp/olo-armada-lead/items/FIX-ARMADA-HOST-4-B-live2.md`,
     record in `/var/tmp/olo-armada-lead/live-4b/record/`).
+    **All seven mended and handed over 09:04 UTC (tree `51f31e4f`);
+    read, tested and run live by the lead, 09:13 UTC**: every changed
+    line and the 66 pictures read; the changed packages' tests pass;
+    `armada-live run compaction auto-compaction` (`1208-090857`, the
+    real Claude Code 2.1.339) both pass (one `compacted` event by its
+    hook, the reminders given once, for a `/compact` and for a
+    compaction it makes by itself); in the app against a scratch
+    daemon, Save Reminder enables as words are typed and saves, At
+    Next Start says the pool isn't running, and a stopped daemon gives
+    "Waiting for This Computer…" at 1.2 s, "This Computer didn’t
+    answer" at 30.7 s, gone within a second of its running again.
+    Five small mends before its commit
+    (`/var/tmp/olo-armada-lead/items/FIX-ARMADA-HOST-4-B-last.md`):
+    the Advanced window's footer keeps "… didn’t answer" after the
+    host is back and has done what was asked (it clears on the host's
+    news, as the main window's line does); a doc comment over the
+    wrong function; `active_bottom_text`'s doc; the new engine test
+    waits for what it asserts, not fixed times; a kit test for
+    `sidebar::width`. Then `host-4` lands (the message bar and B).
+  - [ ] **The build slot fills with holds nobody has** (builder-2 and
+    the lead, 2026-12-08). `oa slot exec` reads the daemon's answer
+    with the socket's usual limit (30 s installed, 130 s in the tree)
+    while `acquire_external_slot` waits up to the acquire's timeout
+    (an hour): `oa` gives up with "Resource temporarily unavailable
+    (os error 11)", the daemon goes on waiting, and when a place frees
+    it is granted to a command that has gone; nothing releases it
+    (`jobs.rs`, `cli.rs` `slot exec`). Seen: `build` 4/4 with two of
+    builder-2's dead holds and waiters behind them; an agent can
+    release only its own (`access.rs` names a holder `HANDLE:PID`,
+    and a pid means nothing outside its agent's namespace). Done: the
+    read waits as long as the acquire; the daemon drops a waiter or a
+    hold whose asker's connection has gone (and a hold whose holder's
+    process has); `oa slot release NAME HOLDER` for a person. With
+    ARMADA-HOST-8 A (a slot freed when its holder dies), builder-3's.
+    Until the host's `oa` is updated the builders build through
+    `/var/tmp/olo-armada-lead/slot-run`, which releases its agent's
+    own dead holds and asks only when a place is free.
+  - [ ] **`data/words/en.txt` has 161 words no catalog has** (from
+    Rex's move: "Moving Rex over", …; builder-2, 2026-12-08), and
+    `tools/dev/words merge` refuses while they're missing, so new
+    words go into each catalog by script. Translate them in the
+    thirteen catalogs.
+  - [ ] **`PtySession::active_bottom_text(rows)` reads the whole
+    screen** whatever `rows` asks (its `enough` never says yes; main
+    since 2026-12-05; builder-2, 2026-12-08). Every classifier leans
+    on it now and its doc says so after ARMADA-HOST-4 B; either it
+    reads only the foot and each reader says how far up it needs, or
+    its name changes. Cheap at 40 rows; a 200-row terminal pays each
+    tick.
+  - [ ] **No Cancel for an action that waits on its host** (the
+    status line says "Waiting for build-box…" after a second and
+    nothing stops it for the transport's 30 s): with ARMADA-HOST-6's
+    running list.
+  - [ ] **`oa tell`'s receipt said `not_submitted` for a message that
+    was submitted** (the lead to builder-2, 2026-12-08 09:08, the
+    installed daemon's typed road: builder-2 was reading the message
+    seconds later). The lead sent it again, so it arrived twice.
+    Check on `main` once ARMADA-HOST-1 D has landed (Claude Code no
+    longer takes the typed road); if the typed road still says so for
+    Codex, mend its look after Return.
   - [ ] **ARMADA-HOST-17: an agent's conversation is known, never
     guessed** (builder-3, 2026-12-08 08:04 UTC, found by its live run
     of ARMADA-HOST-16; read against `main` by the lead and confirmed).
