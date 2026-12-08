@@ -13,6 +13,86 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 21:32 to 21:39 UTC, 2026-12-08: the journal joins, on main; the conversation chooser's run passed; a test mend landed; the push checks' pipes; people part 1's rebase sent back for one thing
+
+- **journal-joins (builder-8): ON LOCAL MAIN by fast-forward,
+  `dbe7bbfca` (21:34), not on GitHub yet.** Committed with the two
+  things asked: the push's check (`tools/hooks/prepush-checks` asks
+  `tools/journal.py check` of the pushed commit alone, where the range
+  changed the journal) and HACKING's sentence on how a landing goes.
+  - Read by its difference from the READY the lead had read
+    (`a8d93e564`): only those two and their words. The entries checked
+    again by the lead: main's 1,061 before and after parse equal, in
+    order; README.md unchanged.
+  - The lead's own proof (`/var/tmp/olo-armada-lead/jj/proof.sh`, a
+    scratch clone): two branches each add an entry; both cherry-picked
+    onto the commit with no conflict; `check` then says README.md is out
+    of order; `redo` changes README.md alone; `check` passes. As the
+    builder said. (The script's first run failed by its own fault: its
+    sparse tree left the new pictures out.)
+  - test-changed on main with it: its journal check passes; nothing in a
+    package.
+  - MAIN sent to all ten with the one line for an item whose entry was
+    made before (`/usr/bin/python3 tools/journal.py redo`, then amend
+    its own journal files), and who rebases now, each once: builder-5,
+    builder-6, builder-10, builder-8, builder-2, builder-4 at its
+    COMMIT. They land in the order their REBASED arrives and passes.
+- **ARMADA-HOST-20 part 2 (builder-5, `3cd678b70`): the lead's run
+  passed** (`review-20b/r1`): test-changed (348 passed), the build, both
+  lints 0 errors on fifteen Armada entries, `branch-asks` with Claude
+  Code PASS on the test build and on the static daemon, `armada-live
+  self-test` 20 of 20 with its `--carried` line. It lands after its one
+  rebase.
+- **Claude Code's `/background` (builder-5's QUESTION): answered (a), no
+  live `/background` by anyone**; the probe the lead had named is
+  withdrawn. `CLAUDE_CODE_DISABLE_AGENT_VIEW=1` for every Claude Code
+  agent is not built: Ben's to say (a note on the work pin).
+- **W (builder-2, `fb03897a5`): FIXED read, right; told. It rebases once
+  onto `dbe7bbfca`; the lead's run then is every app's two lints (kit
+  changed).**
+- **argv-whole (builder-2, `b0f023b68` on `982d21449`): READY read whole
+  (101 lines), right; landed.** Tests only: each stand-in harness a test
+  reads while it runs writes its file under another name and then names
+  it (`argv.log`; `ROADS_FAKE`'s `HANDLE.argv`, then `HANDLE.env`), so a
+  test never reads half. The fault seen again by the builder in main's
+  binary (1 run in 200 at a load of 132) and not in the mend's (0 in
+  200). AGENT-NOTES gains why jato ends with exit 134 while another
+  agent's jato holds its store, in both forms. **ON LOCAL MAIN,
+  `0e7586f8b` (21:37)**: put on main's head by cherry-pick in the lead's
+  run tree with no conflict (the same patch by patch-id), test-changed
+  run there by the lead (170 passed, the four mended tests among them),
+  then main moved to it by fast-forward. MAIN sent to all ten.
+  - Left as it is, the lead's word:
+    `a_codex_resume_waits_out_the_shared_servers_hold_by_the_clock`
+    judges by the real clock in four places; none of 400 runs failed at
+    that load. One to move onto the engine's clock if it ever fails.
+- **push-pipes (builder-8, ITEM, no PLAN): found by builder-8, confirmed
+  by the lead.** `tools/hooks/prepush-checks` runs under `pipefail`, and
+  its three `echo "$changed" | grep -qE …` tests can be read wrong where
+  the changed list is longer than a pipe holds (about a thousand files):
+  the first then says no UI changed, and the script says "passed"
+  without the layout lint. The range waiting to be pushed is 60 files
+  (1,752 bytes): not met now. To be mended with here-strings, the same
+  shape looked for in `pre-push`, `push`, `test-changed` and `ui-lint`,
+  with a proof in a scratch clone. After its HOST-12 rebase.
+- **ARMADA-HOST-12 (builder-8, `113e06504`): the lead's run passed on
+  both daemons (`lead-in-a-project`); its machine tests are going**
+  (`review-12/vm1`).
+- **People part 1 (builder-10): rebased onto `dbe7bbfca` as `2d50be83f`;
+  read by the lead against `ec25a9e28` before its REBASED came: every
+  file's changed lines the same set but one; FIX sent.** In
+  `access.rs`'s `narrow`, the commit had moved the three arms that
+  narrow a person (`Events`, `Inbox`, `InboxEntry | Reminder`) out of
+  the agent's match into one for anyone, and removed them and their
+  comment from the agent's; the rebase lost the removal (HOST-5's
+  `Waited | Last` arm had come in under them), so they stand in both
+  places with the old comment "profiles and presence are refused to it",
+  untrue since W1. No harm when run (told twice is told once); sent back
+  because it is the one place an agent's view of a person is decided.
+  How it was found: the file-by-file comparison of changed lines as
+  sets, after the difference of the two differences showed git had only
+  moved a removed test's lines about in `engine.rs`.
+
 ### 21:06 to 21:32 UTC, 2026-12-08: sockets and lingering, then Codex with no sandbox, on main; the journal's conflict being ended; five more read as mended
 
 - **ARMADA-HOST-19, sockets and lingering: ON LOCAL MAIN, `7ed4be2e4`
