@@ -13,6 +13,41 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **FOUND, 17:07 UTC, 2026-12-08: our own unit test turns this host's
+  lingering off, at every run of the app's tests. That is what took the
+  fleet down at 16:38.**
+  `host_setup::tests::remove_dedicated_user_script_fails_when_userdel_fails`
+  (`apps/armada/src/host_setup.rs`) runs the real remove-the-account
+  script for `olo-agent-armada` with `/bin/sh`, its fakes (`id`,
+  `pkill`, `sleep`, `userdel`) first in PATH and none for `loginctl`;
+  the script's first line is `loginctl disable-linger 'olo-agent-armada'
+  2>/dev/null || true`; logind lets an account turn its own lingering
+  off without a password; and on this host the tests run as that very
+  account. Seen: Ben turned lingering on at 16:45; its file was gone at
+  17:00:11, two seconds into builder-4's `test-changed` (the app's test
+  binary is its first; builder-4's NOTE of 17:03 raised it and had ruled
+  its own run out); the lead turned it on again at 17:04:23 (`loginctl
+  enable-linger olo-agent-armada`, no root needed) and it was gone again
+  at 17:06:28, as builder-3's run of the app's tests ended. So Set Up's
+  step of 2026-12-05 was not at fault (this answers what the entry below
+  left open, and Ben's "why didn't that linger command happen as part of
+  provisioning?": it did; every test run since undid it), and every
+  pre-push check, every builder's test run and every release on this
+  host has switched the fleet's lingering off. **Held meanwhile:** a
+  guard in the lead's session turns it back on within two seconds
+  (`/var/tmp/olo-armada-lead/linger-guard.log`; it ends with the lead's
+  session). **The mend:** builder-4, FIX NOW at 17:07
+  (`items/FIX-NOW-builder-4-linger-test.md`), one commit of its own on
+  `main`: the test's script runs with a PATH of the test's fakes alone,
+  every other test that executes a script looked at and given the same,
+  a rule in HACKING (a unit test never changes the computer it runs on).
+  The lead reads it, runs it, lands it, `MAIN` to all. All four builders
+  told (17:07, `items/NOTE-all-linger-test-1707.md`). ARMADA-HOST-19
+  keeps the rest: lingering can be turned off by anything the account
+  runs, so Set Up and the daemon must see it and say it, and the daemon
+  must not depend on it. The release's Known line was corrected before
+  the notes were read (Set Up does turn it on).
+
 - **The fleet lost the daemon at 16:38:17 UTC, 2026-12-08: every agent's
   sockets went with `/run/user/1002`** (found by the lead when its push
   ended `Permission denied (publickey)` after its checks had passed, 547
