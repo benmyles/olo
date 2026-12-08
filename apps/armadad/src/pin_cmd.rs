@@ -291,6 +291,7 @@ mod tests {
                     lingers: None,
                     cut_off: 0,
                     presence_channel: false,
+                    projects: false,
                     pins: 0,
                 };
                 let reply = RpcReply::ok(env.id, ResponseData::DaemonStatus(status));

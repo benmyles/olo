@@ -91,6 +91,9 @@ other: 另有 {n} 项
 1 minute
 1 分钟
 
+1 needs you
+1 个需要你处理
+
 1 request running
 1 个请求运行中
 
@@ -400,6 +403,9 @@ A finger ({} so far)
 A finger on the fingerprint sensor can stand for your password. Fingers enrolled for {}:
 将手指放在指纹传感器上即可代替输入密码。{} 已录入的手指：
 
+A folder on the host, e.g. ~/src/website
+主机上的文件夹，例如 ~/src/website
+
 A frame dropped in the last minute
 过去一分钟丢了 1 帧
 
@@ -492,6 +498,9 @@ A process needs at least one core.
 
 A program is given your words alone: files go with a message to an agent.
 程序只会收到您的文字：文件需随发给智能体的消息一起发送。
+
+A project needs a folder on the host.
+项目需要主机上的一个文件夹。
 
 A red dot beside a window’s or a tab’s name says something there is unread.
 窗口或标签页名称旁的红点表示那里有未读内容。
@@ -918,6 +927,9 @@ Agents
 
 Agents & Jobs
 智能体与任务
+
+Agents Sidebar
+代理侧边栏
 
 Agents and settings in your account there.
 远程账户中的智能体和设置。
@@ -2575,6 +2587,9 @@ Choose a to-do to see its details.
 Choose a widget to change it, or add one.
 选择要更改的小组件，也可以添加新的。
 
+Choose an agent from the list on the left, or launch the project’s lead to get started.
+从左侧列表中选择一个代理，或启动项目的主导代理以开始。
+
 Choose every update
 选取所有更新
 
@@ -3009,6 +3024,9 @@ Connect Remote Host…
 
 Connect automatically when you put them in near this computer
 在此电脑附近戴上时自动连接
+
+Connect to a host before making a project.
+请先连接主机，再创建项目。
 
 Connect when Olo Rex Client starts
 Olo Rex Client 启动时自动连接
@@ -3523,8 +3541,17 @@ Create Link Here
 Create Partition…
 创建分区…
 
+Create Project
+创建项目
+
+Create a project first: Project ▸ New Project…
+请先创建项目：项目 ▸ 新建项目…
+
 Create…
 创建…
+
+Creating…
+正在创建…
 
 Credit Card
 信用卡
@@ -4096,6 +4123,9 @@ Done {}
 Done: {}
 已完成：{}
 
+Don’t Make It
+不创建
+
 Don’t Trust
 不信任
 
@@ -4167,6 +4197,9 @@ Drag with:
 
 Dragging a Window
 拖移窗口
+
+Drain Project
+排空项目
 
 Draw
 绘制
@@ -4572,6 +4605,9 @@ Every Weekday
 
 Every Year
 每年
+
+Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
+每个代理和终端都属于一个项目。创建一个项目并指定其在主机上的文件夹，即可在那里启动主导代理或打开终端。
 
 Every backup from the last hour, then {} and {}.
 保留过去一小时的每个备份，更早的按以下方式保留：{}、{}。
@@ -5599,6 +5635,9 @@ Hardware Address: {}
 Hardware address:
 硬件地址：
 
+Harness:
+程序：
+
 Has failed
 出错时
 
@@ -6352,6 +6391,15 @@ Its folder becomes {}; its branch stays as it is.
 Its harness says it is in this one
 它的程序说它在这个对话中
 
+Its id, for oa, is made from its name.
+其在 oa 中的 ID 由名称生成。
+
+Its id, for oa, stays {}.
+其在 oa 中的 ID 仍为 {}。
+
+Its id, for oa: {}
+其在 oa 中的 ID：{}
+
 Its key is damaged.
 密钥已损坏。
 
@@ -6616,6 +6664,9 @@ Keeps read latency bounded when heavy synchronous writes or discards flood an NV
 Keeps typing quick over a slow link.
 在慢速连接上也能保持键入流畅。
 
+Keeps your olo-armadad user daemon and its projects’ agents running across SSH disconnects and reboots.
+让你的 olo-armadad 用户守护进程及其项目的代理在 SSH 断开和重启后继续运行。
+
 Kept
 已保留
 
@@ -6790,8 +6841,20 @@ Latency
 Later: until more is waiting
 稍后：等待更多项目
 
+Launch Lead Agent…
+启动主导代理…
+
+Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
+启动项目的主导代理或打开一个终端，这里就会绘出它的舰队：谁在做什么，以及它们之间传递了什么。
+
 Layout:
 布局：
+
+Lead Handle and Working Directory are required.
+需要填写主导代理名称和工作目录。
+
+Lead Handle:
+主导代理名称：
 
 Leaking memory
 内存泄漏
@@ -7279,6 +7342,9 @@ Made here now, and in 1Password ({}) at the next sync, once you’ve reviewed it
 Made room for newer ones
 已腾出空间存放较新的项目
 
+Made the project “{}”, in {}. Its id, for oa: {}
+已在 {1} 中创建项目“{0}”。其在 oa 中的 ID：{2}
+
 Made the vault “{}”.
 已创建保险库“{}”。
 
@@ -7336,8 +7402,17 @@ Main window:
 Make
 创建
 
+Make Folder
+创建文件夹
+
+Make It the Lead
+设为主导代理
+
 Make Main
 设为主窗口
+
+Make This Fork the Lead
+将此分叉设为主导代理
 
 Make Unlimited
 设为不限
@@ -7356,6 +7431,9 @@ Make it the main window
 
 Make one at my.telegram.org ▸ API development tools (sign in there with your phone number), then copy its App api_id and api_hash here.
 请用手机号登录 my.telegram.org，在“API development tools”中创建应用，再将 App api_id 和 api_hash 复制到这里。
+
+Make the folder {}?
+创建文件夹 {}？
 
 Make the main windows bigger
 放大主窗口
@@ -8065,6 +8143,12 @@ New Message
 New Partition Table…
 新建分区表…
 
+New Project
+新建项目
+
+New Project…
+新建项目…
+
 New Reminder
 新提醒
 
@@ -8245,6 +8329,9 @@ No
 No Agent Screens
 没有智能体屏幕
 
+No Agent Selected
+未选择代理
+
 No Conversation Yet
 还没有对话
 
@@ -8265,6 +8352,12 @@ No Keypad
 
 No Other Windows
 没有其他窗口
+
+No Project
+无项目
+
+No Projects Yet
+还没有项目
 
 No Pull Request
 没有拉取请求
@@ -8298,6 +8391,12 @@ No account is listed: nobody can sign in through the login server.
 
 No active SSH authentication request.
 当前没有活动的 SSH 身份验证请求。
+
+No agents
+没有代理
+
+No agents in this project.
+此项目中没有代理。
 
 No answer came for the message to {} ({}): it may not have been sent, and what you wrote is back in its draft.
 发给 {} 的消息没有收到回应（{}）：它可能没有发出，您写的内容已放回它的草稿。
@@ -8443,6 +8542,9 @@ No processes match.
 No programs in the panes are listening on ports, and none is forwarded here.
 各窗格中没有程序在监听端口，也没有转发到此处的端口。
 
+No projects yet.
+还没有项目。
+
 No repositories yet.
 尚无仓库。
 
@@ -8457,6 +8559,9 @@ No sessions running
 
 No space around an auto-tiled window alone
 只有一个自动平铺窗口时不留边距
+
+No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
+未打开终端：选择文件夹期间连接或项目发生了变化。请重新选择。
 
 No to-dos
 没有任务
@@ -8817,6 +8922,9 @@ Nothing found by that name or address.
 
 Nothing has changed yet.
 尚未进行任何更改。
+
+Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen.
+自显示此项目以来没有任何动静。消息、作业和问题一发生就会显示在这里。
 
 Nothing in the history yet.
 暂无历史记录。
@@ -9964,6 +10072,9 @@ Pause
 Pause Backups
 暂停备份
 
+Pause Project
+暂停项目
+
 Pause Recording
 暂停录制
 
@@ -10380,6 +10491,24 @@ Programs’ secrets are locked: {}.
 
 Project
 项目
+
+Project Folder…
+项目文件夹…
+
+Project draining.
+正在排空项目。
+
+Project paused.
+项目已暂停。
+
+Project restored.
+项目已恢复。
+
+Project started.
+项目已启动。
+
+Project:
+项目：
 
 Projects
 项目
@@ -10942,6 +11071,12 @@ Rename List…
 Rename Place…
 重命名地点…
 
+Rename Project
+重命名项目
+
+Rename Project…
+重命名项目…
+
 Rename Section
 重命名分组
 
@@ -10954,11 +11089,17 @@ Rename Tab…
 Rename Worktree…
 重命名工作树…
 
+Renamed the project “{}”.
+已将项目重命名为“{}”。
+
 Renames it “{}”.
 将其重命名为“{}”。
 
 Rename…
 重命名…
+
+Renaming…
+正在重命名…
 
 Reopen Closed Tab
 重新打开关闭的标签页
@@ -11133,6 +11274,9 @@ Restore Defaults
 
 Restore Files…
 恢复文件…
+
+Restore Project
+恢复项目
 
 Restore To…
 恢复到…
@@ -12040,6 +12184,9 @@ Show
 Show Agent Tree
 显示智能体树
 
+Show Agents
+显示代理
+
 Show All
 显示全部
 
@@ -12096,6 +12243,9 @@ Show Hidden Files
 
 Show Idle Panes in Activity
 在活动中显示空闲窗格
+
+Show Lead
+显示主导代理
 
 Show Log
 显示日志
@@ -12537,6 +12687,9 @@ Start Over
 
 Start Over…
 重新开始…
+
+Start Project (Up)
+启动项目（Up）
 
 Start Terminal Here
 在此启动终端
@@ -13432,6 +13585,9 @@ The folder is a place under your home there (src/name).
 The hand-written ones: not fine-tuned yet
 手写规则：尚未微调
 
+The host answered something else than the project.
+主机返回的不是项目。
+
 The host didn’t answer
 主机没有应答
 
@@ -13696,6 +13852,9 @@ CPU（OpenH264）
 The program in this pane is asking for a password.
 此窗格中的程序正在请求密码。
 
+The project’s folder wasn’t changed: {}
+项目文件夹未更改：{}
+
 The repository has a worktree called {} already.
 此仓库已有名为 {} 的工作树。
 
@@ -13879,8 +14038,17 @@ There's no Wi-Fi adapter.
 There: {} <{}>  ·  Here: {} <{}>
 远程：{} <{}>  ·  本机：{} <{}>
 
+There’s already a project named “{}” on this host. Choose another name.
+此主机上已有名为“{}”的项目。请换一个名称。
+
 There’s no fingerprint sensor, or fprintd isn’t running.
 没有指纹传感器，或 fprintd 未运行。
+
+There’s no folder {} on this host, and its Olo Agent Armada is older than this app: it can’t make one. Make the folder there, or update the host (Armada ▸ Set Up This Host Again…).
+此主机上没有文件夹 {}，且其 Olo Agent Armada 比本应用旧，无法创建文件夹。请在主机上创建该文件夹，或更新主机（Armada ▸ Set Up This Host Again…）。
+
+There’s no folder {} on {} yet. It is made, with any folders above it, and the project works there.
+{1} 上还没有文件夹 {0}。它会连同上级文件夹一起创建，项目将在那里工作。
 
 There’s no infrared camera.
 没有红外摄像头。
@@ -14008,6 +14176,9 @@ This event
 This folder was moved or deleted.
 此文件夹已被移动或删除。
 
+This fork is the project’s lead now.
+此分叉现已成为项目的主导代理。
+
 This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
 其中含有从右向左书写的文字，此处显示的顺序与复制的顺序不同：不提供复制。
 
@@ -14070,6 +14241,12 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 无法显示此图片：{}。
+
+This removes the saved host from this computer. The remote daemon and its projects’ agents keep running.
+这会从这台电脑中移除已保存的主机。远程守护进程及其项目的代理会继续运行。
+
+This removes the saved host from your list. The local daemon and its projects’ agents keep running.
+这会从列表中移除已保存的主机。本地守护进程及其项目的代理会继续运行。
 
 This screen’s own bus, for the programs on it.
 此屏幕专用的消息总线，供其上的程序使用。
@@ -15388,6 +15565,9 @@ What You Did
 What belongs to another user can’t be removed.
 属于其他用户的内容无法移除。
 
+What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
+更改项目的操作及其代理的回复仍会发给 {}。将此分叉设为主导代理会把项目交给它，并使 {} 变为只读。
+
 What does my week look like?
 这周有什么安排？
 
@@ -15753,6 +15933,9 @@ Word 文档…
 
 Working
 工作中
+
+Working Dir:
+工作目录：
 
 Working on the key…
 正在准备密钥…
@@ -16267,6 +16450,9 @@ driving {}
 due {}
 {}到期
 
+e.g. Website
+例如：网站
+
 ending one gives its slots back to the pool
 结束一个测试会将其插槽归还到池中
 
@@ -16546,6 +16732,9 @@ no
 no SSH keys
 无 SSH 密钥
 
+no agents
+没有代理
+
 no display ports
 无显示接口
 
@@ -16569,6 +16758,9 @@ node_modules, .next, .turbo, .parcel-cache, ~/.npm
 
 none
 无
+
+none running
+均未运行
 
 not given again yet
 尚未再次提供
@@ -17085,6 +17277,9 @@ up to {} dpi
 
 up to {} today
 今天最高 {}
+
+update the host first
+请先更新主机
 
 update {n} packages
 other: 更新 {n} 个软件包
@@ -17974,6 +18169,9 @@ other: {n} 个已在那里。
 {} ms
 {} 毫秒
 
+{} need you
+{} 个需要你处理
+
 {} needs full access.
 {} 需要完全访问权限。
 
@@ -17994,6 +18192,9 @@ other: {n} 个已在那里。
 
 {} now, {} suggested
 当前 {}，建议 {}
+
+{} of 1 agent running
+1 个代理中有 {} 个在运行
 
 {} of Olo’s {} words are in {} so far; the rest stay in English.
 Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
@@ -18028,6 +18229,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 {} of {} Events Found
 找到 {} 个日程，共 {} 个
 
+{} of {} agents running
+{1} 个代理中有 {0} 个在运行
+
 {} of {} cloned
 已克隆 {} / {}
 
@@ -18057,6 +18261,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {} of {} ready
 已就绪 {} / {}
+
+{} of {} running
+{1} 个中 {0} 个在运行
 
 {} of {} selected
 已选择 {} 项，共 {} 项
@@ -18376,6 +18583,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 {}, in the folder “{}”
 {}，位于“{}”文件夹
 
+{}, in {}. Its id, for oa: {}
+{}，位于 {}。其在 oa 中的 ID：{}
+
 {}, in “{}”
 {}，在“{}”中
 
@@ -18625,6 +18835,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 “{}”
 “{}”
 
+“{}” already has a lead, {}: a project has one. For another lead, make another project.
+“{}”已有主导代理 {}：一个项目只有一个。如需另一个主导代理，请再创建一个项目。
+
 “{}” and {n} more are still running in them, and stop.
 other: “{}”和另外 {n} 个程序仍在运行，关闭后将停止。
 
@@ -18831,6 +19044,9 @@ other: “{}”和另外 {n} 个程序仍在此窗口中运行。仍要关闭吗
 
 “{}”, made {}{}. What's checked comes back:
 “{}”，创建于 {}{}。将恢复勾选的内容：
+
+“{}”’s folder is now {}. Agents already running stay where they are.
+“{}”的文件夹现在是 {}。已在运行的代理保持原位。
 
 ↑↓ choose an app.
 按 ↑↓ 选择应用。

@@ -1,4 +1,4 @@
-//! Native BeOS dialog for launching a Lead Agent on a host tree with any of the
+//! Native BeOS dialog for launching a project's Lead Agent on a host with any of the
 //! 4 first-class harnesses (`claude`, `codex`, `agy`, `pi`), full-permissions
 //! skip-all-prompts mode, Rex-style Auto Approve, Keep It Going, and optional sudo.
 
@@ -43,7 +43,10 @@ pub(crate) fn model_presets(cli: CliKind) -> &'static [(&'static str, Option<&'s
 pub struct LaunchLeadDialog {
     conn: Arc<ArmadaConn>,
     host_label: String,
-    tree_id: Child<TextField>,
+    /// The project it is launched in (its id, its name): the one the window shows. (Every
+    /// agent is in a project, made first: ARMADA-HOST-12.)
+    tree_id: String,
+    project: String,
     handle: Child<TextField>,
     cwd: Child<TextField>,
     model: Child<TextField>,
@@ -75,33 +78,35 @@ pub enum LaunchLeadMsg {
 }
 
 impl LaunchLeadDialog {
-    /// `default_tree`: the tree showing (empty on a host with none: the person names the
-    /// first); `default_cwd`: that tree's folder, or the daemon's account's home.
-    pub fn open(conn: Arc<ArmadaConn>, host_label: String, default_tree: String, default_cwd: String, cli: Option<CliKind>, on_launched: OnLeadLaunched) {
+    /// `tree_id` and `project`: the project shown, by its id and its name; `default_cwd`:
+    /// its folder; `cli`: the harness chosen at first, where one is asked for (the first's
+    /// else).
+    pub fn open(conn: Arc<ArmadaConn>, host_label: String, tree_id: String, project: String, default_cwd: String, cli: Option<CliKind>, on_launched: OnLeadLaunched) {
         // (Fixed: it follows what it shows down as well as up, a model of the person's own
         // being one more row.)
         let opts = WindowOptions { fixed: true, ..WindowOptions::new("Launch Lead Agent", 560.0, 320.0).dialog().child() };
-        open_window(opts, move |cx| Self::new(conn, host_label, default_tree, default_cwd, cli, on_launched, cx));
+        open_window(opts, move |cx| Self::new(conn, host_label, tree_id, project, default_cwd, cli, on_launched, cx));
     }
 
-    fn new(conn: Arc<ArmadaConn>, host_label: String, default_tree: String, default_cwd: String, cli: Option<CliKind>, on_launched: OnLeadLaunched, cx: &mut Cx<Self>) -> Self {
-        let tree_id = cx.new_view(|_| TextField::new().name("Tree ID").hint("A short name for the project, e.g. website").with_text(default_tree));
+    #[allow(clippy::too_many_arguments)]
+    fn new(conn: Arc<ArmadaConn>, host_label: String, tree_id: String, project: String, default_cwd: String, cli: Option<CliKind>, on_launched: OnLeadLaunched, cx: &mut Cx<Self>) -> Self {
         let handle = cx.new_view(|_| TextField::new().name("Lead Handle").hint("lead").with_text("lead"));
         let cwd = cx.new_view(|_| TextField::new().name("Working Directory").hint("A folder on the host").with_text(default_cwd));
         let model = cx.new_view(|_| TextField::new().name("Custom Model").hint("As its harness names it"));
 
-        for f in [&tree_id, &handle, &cwd, &model] {
+        for f in [&handle, &cwd, &model] {
             cx.subscribe(f, |this, ev: &TextFieldEvent, cx| match ev {
                 TextFieldEvent::Changed | TextFieldEvent::Typed(_) => this.message(LaunchLeadMsg::Changed, cx),
                 TextFieldEvent::Entered => this.message(LaunchLeadMsg::Launch, cx),
             });
         }
-        tree_id.focus(cx);
+        handle.focus(cx);
 
         Self {
             conn,
             host_label,
             tree_id,
+            project,
             handle,
             cwd,
             model,
@@ -156,12 +161,12 @@ impl LaunchLeadDialog {
     }
 
     fn submit(&mut self, cx: &mut Cx<Self>) {
-        let tree_id = self.tree_id.read(cx).text().trim().to_owned();
+        let tree_id = self.tree_id.clone();
         let handle = self.handle.read(cx).text().trim().to_owned();
         let cwd = self.cwd.read(cx).text().trim().to_owned();
         let model = self.resolved_model(cx);
-        if tree_id.is_empty() || handle.is_empty() || cwd.is_empty() {
-            self.error = Some("Tree ID, Lead Handle, and Working Directory are required.".into());
+        if handle.is_empty() || cwd.is_empty() {
+            self.error = Some(olo_kit::words::tr("Lead Handle and Working Directory are required.").to_owned());
             cx.invalidate();
             return;
         }
@@ -267,7 +272,7 @@ impl View for LaunchLeadDialog {
 
     fn body(&mut self, cx: &mut Cx<Self>) -> Element {
         let p = theme::palette();
-        let div_x = divider_for(&["Tree ID:", "Lead Handle:", "Working Dir:", "Harness:", "Model:"]);
+        let div_x = divider_for(&["Project:", "Lead Handle:", "Working Dir:", "Harness:", "Model:"]);
         let cli = self.selected_cli();
         let cli_opts: Vec<SharedString> = HARNESSES.iter().map(|(_, lbl)| SharedString::from(*lbl)).collect();
         let eff_opts: Vec<SharedString> = EFFORTS.iter().map(|(_, lbl)| SharedString::from(*lbl)).collect();
@@ -287,8 +292,18 @@ impl View for LaunchLeadDialog {
             .child(div().flex_1().min_w_0().child(TextControl::new(cx, &self.cwd).label("Working Dir:").divider(div_x)))
             .child(Button::new("Choose…").height(m::CONTROL_HEIGHT).on_click(cx.msg(LaunchLeadMsg::ChooseCwd)));
 
+        // (The project as a fact, where its id was a field: the lead goes in the project
+        // shown, which is made first. Its words in line with the fields' below.)
+        let project_row = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .h(px(m::CONTROL_HEIGHT))
+            .w_full()
+            .child(div().w(px(div_x)).flex_shrink_0().child(StringView::new("Project:").height(m::LABEL_ROW)))
+            .child(div().flex_1().min_w_0().pl(px(m::TEXT_INSET)).child(StringView::new(self.project.clone()).bold(true).cut(true).height(m::LABEL_ROW)));
         let mut agent_box = BBox::new("Lead Agent Configuration")
-            .child(TextControl::new(cx, &self.tree_id).label("Tree ID:").divider(div_x))
+            .child(project_row)
             .child(TextControl::new(cx, &self.handle).label("Lead Handle:").divider(div_x))
             .child(cwd_row)
             .child(

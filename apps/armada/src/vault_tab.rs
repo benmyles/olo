@@ -354,7 +354,7 @@ impl ArmadaApp {
                 .gap(px(m::TIGHT))
                 .w_full()
                 .flex_shrink_0()
-                .child(ArrowButton::back("Show Agent Tree").on_click(cx.msg(Msg::ShowSidebar)))
+                .child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)))
                 .child(div().flex_1().min_w_0().child(heading))
                 .into_element()
         } else {

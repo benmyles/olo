@@ -145,6 +145,9 @@ fn only_the_accounts_own_daemon_asks_the_accounts_pool() {
         assert_eq!((said.ok, said.error_code.as_deref()), (false, Some("pool_error")), "{said:?}");
     }
     assert!(!elsewhere.claude_pooled(), "Claude Code is told it goes through a pool this daemon hasn't");
+    // (In a project: every agent is in one.)
+    let project = elsewhere.ask(Request::ProjectCreate { name: "t".into(), root_cwd: d.to_string_lossy().into_owned(), make_folder: false }).expect("the daemon answers");
+    assert!(project.ok, "{:?}", project.error);
     let b = AgentManifest::minimal("t", "b", CliKind::Claude, d.to_str().unwrap());
     assert!(b.policy.allow_token_pool, "the pool isn't allowed by default");
     let made = elsewhere.ask(Request::AgentUpsert { manifest: b, start_now: true }).expect("the daemon answers");

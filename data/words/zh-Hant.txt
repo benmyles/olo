@@ -91,6 +91,9 @@ other: 另有 {n} 項
 1 minute
 1 分鐘
 
+1 needs you
+1 個需要你處理
+
 1 request running
 1 個請求執行中
 
@@ -400,6 +403,9 @@ A finger ({} so far)
 A finger on the fingerprint sensor can stand for your password. Fingers enrolled for {}:
 將手指放在指紋感測器上即可代替輸入密碼。{} 已登錄的手指：
 
+A folder on the host, e.g. ~/src/website
+主機上的資料夾，例如 ~/src/website
+
 A frame dropped in the last minute
 過去一分鐘掉了 1 格
 
@@ -492,6 +498,9 @@ A process needs at least one core.
 
 A program is given your words alone: files go with a message to an agent.
 程式只會收到您的文字：檔案需隨傳給代理程式的訊息一起送出。
+
+A project needs a folder on the host.
+專案需要主機上的一個資料夾。
 
 A red dot beside a window’s or a tab’s name says something there is unread.
 視窗或分頁名稱旁的紅點表示那裡有未讀內容。
@@ -918,6 +927,9 @@ Agents
 
 Agents & Jobs
 代理程式與工作
+
+Agents Sidebar
+代理側邊欄
 
 Agents and settings in your account there.
 該主機帳號中的代理程式與設定。
@@ -2575,6 +2587,9 @@ Choose a to-do to see its details.
 Choose a widget to change it, or add one.
 選擇要更改的小工具，也可以新增新的。
 
+Choose an agent from the list on the left, or launch the project’s lead to get started.
+從左側清單中選擇一個代理，或啟動專案的主導代理以開始。
+
 Choose every update
 選取所有更新項目
 
@@ -3009,6 +3024,9 @@ Connect Remote Host…
 
 Connect automatically when you put them in near this computer
 在此電腦附近戴上時自動連線
+
+Connect to a host before making a project.
+請先連線到主機，再建立專案。
 
 Connect when Olo Rex Client starts
 啟動 Olo Rex Client 時自動連線
@@ -3523,8 +3541,17 @@ Create Link Here
 Create Partition…
 建立分割區…
 
+Create Project
+建立專案
+
+Create a project first: Project ▸ New Project…
+請先建立專案：專案 ▸ 新增專案…
+
 Create…
 建立…
+
+Creating…
+正在建立…
 
 Credit Card
 信用卡
@@ -4096,6 +4123,9 @@ Done {}
 Done: {}
 已完成：{}
 
+Don’t Make It
+不建立
+
 Don’t Trust
 不信任
 
@@ -4167,6 +4197,9 @@ Drag with:
 
 Dragging a Window
 拖移視窗
+
+Drain Project
+排空專案
 
 Draw
 繪圖
@@ -4572,6 +4605,9 @@ Every Weekday
 
 Every Year
 每年
+
+Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
+每個代理和終端機都屬於一個專案。建立一個專案並指定其在主機上的資料夾，即可在那裡啟動主導代理或開啟終端機。
 
 Every backup from the last hour, then {} and {}.
 保留過去一小時的每份備份，更早的按以下方式保留：{}、{}。
@@ -5599,6 +5635,9 @@ Hardware Address: {}
 Hardware address:
 硬體位址：
 
+Harness:
+程式：
+
 Has failed
 發生失敗時
 
@@ -6352,6 +6391,15 @@ Its folder becomes {}; its branch stays as it is.
 Its harness says it is in this one
 它的程式說它在這個對話中
 
+Its id, for oa, is made from its name.
+其在 oa 中的 ID 由名稱產生。
+
+Its id, for oa, stays {}.
+其在 oa 中的 ID 仍為 {}。
+
+Its id, for oa: {}
+其在 oa 中的 ID：{}
+
 Its key is damaged.
 金鑰已損壞。
 
@@ -6616,6 +6664,9 @@ Keeps read latency bounded when heavy synchronous writes or discards flood an NV
 Keeps typing quick over a slow link.
 在慢速連線上也能保持輸入流暢。
 
+Keeps your olo-armadad user daemon and its projects’ agents running across SSH disconnects and reboots.
+讓你的 olo-armadad 使用者常駐程式及其專案的代理在 SSH 中斷和重新開機後繼續執行。
+
 Kept
 已保留
 
@@ -6790,8 +6841,20 @@ Latency
 Later: until more is waiting
 稍後：等待更多項目
 
+Launch Lead Agent…
+啟動主導代理…
+
+Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
+啟動專案的主導代理或開啟一個終端機，這裡就會繪出它的艦隊：誰在做什麼，以及它們之間傳遞了什麼。
+
 Layout:
 配置：
+
+Lead Handle and Working Directory are required.
+需要填寫主導代理名稱和工作目錄。
+
+Lead Handle:
+主導代理名稱：
 
 Leaking memory
 記憶體流失
@@ -7279,6 +7342,9 @@ Made here now, and in 1Password ({}) at the next sync, once you’ve reviewed it
 Made room for newer ones
 已騰出空間存放較新的項目
 
+Made the project “{}”, in {}. Its id, for oa: {}
+已在 {1} 中建立專案「{0}」。其在 oa 中的 ID：{2}
+
 Made the vault “{}”.
 已建立保險庫「{}」。
 
@@ -7336,8 +7402,17 @@ Main window:
 Make
 建立
 
+Make Folder
+建立資料夾
+
+Make It the Lead
+設為主導代理
+
 Make Main
 設為主視窗
+
+Make This Fork the Lead
+將此分叉設為主導代理
 
 Make Unlimited
 設為不限
@@ -7356,6 +7431,9 @@ Make it the main window
 
 Make one at my.telegram.org ▸ API development tools (sign in there with your phone number), then copy its App api_id and api_hash here.
 請用手機號登入 my.telegram.org，在「API development tools」中建立應用程式，再將 App api_id 和 api_hash 複製到這裡。
+
+Make the folder {}?
+建立資料夾 {}？
 
 Make the main windows bigger
 放大主視窗
@@ -8065,6 +8143,12 @@ New Message
 New Partition Table…
 新增分割表…
 
+New Project
+新增專案
+
+New Project…
+新增專案…
+
 New Reminder
 新提醒
 
@@ -8245,6 +8329,9 @@ No
 No Agent Screens
 沒有代理螢幕
 
+No Agent Selected
+未選擇代理
+
 No Conversation Yet
 還沒有對話
 
@@ -8265,6 +8352,12 @@ No Keypad
 
 No Other Windows
 沒有其他視窗
+
+No Project
+無專案
+
+No Projects Yet
+還沒有專案
 
 No Pull Request
 沒有合併請求
@@ -8298,6 +8391,12 @@ No account is listed: nobody can sign in through the login server.
 
 No active SSH authentication request.
 目前沒有作用中的 SSH 驗證要求。
+
+No agents
+沒有代理
+
+No agents in this project.
+此專案中沒有代理。
 
 No answer came for the message to {} ({}): it may not have been sent, and what you wrote is back in its draft.
 傳給 {} 的訊息沒有收到回應（{}）：它可能沒有送出，您寫的內容已放回它的草稿。
@@ -8443,6 +8542,9 @@ No processes match.
 No programs in the panes are listening on ports, and none is forwarded here.
 窗格中沒有程式在監聽連接埠，也沒有轉送到此處的連接埠。
 
+No projects yet.
+還沒有專案。
+
 No repositories yet.
 尚無版本庫。
 
@@ -8457,6 +8559,9 @@ No sessions running
 
 No space around an auto-tiled window alone
 只有一個自動平鋪視窗時不留邊距
+
+No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
+未開啟終端機：選擇資料夾期間連線或專案發生了變化。請重新選擇。
 
 No to-dos
 沒有待辦事項
@@ -8817,6 +8922,9 @@ Nothing found by that name or address.
 
 Nothing has changed yet.
 尚未做任何變更。
+
+Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen.
+自顯示此專案以來沒有任何動靜。訊息、工作和問題一發生就會顯示在這裡。
 
 Nothing in the history yet.
 目前沒有歷史記錄。
@@ -9964,6 +10072,9 @@ Pause
 Pause Backups
 暫停備份
 
+Pause Project
+暫停專案
+
 Pause Recording
 暫停錄製
 
@@ -10380,6 +10491,24 @@ Programs’ secrets are locked: {}.
 
 Project
 專案
+
+Project Folder…
+專案資料夾…
+
+Project draining.
+正在排空專案。
+
+Project paused.
+專案已暫停。
+
+Project restored.
+專案已還原。
+
+Project started.
+專案已啟動。
+
+Project:
+專案：
 
 Projects
 專案
@@ -10942,6 +11071,12 @@ Rename List…
 Rename Place…
 重新命名地點…
 
+Rename Project
+重新命名專案
+
+Rename Project…
+重新命名專案…
+
 Rename Section
 重新命名區段
 
@@ -10954,11 +11089,17 @@ Rename Tab…
 Rename Worktree…
 重新命名工作樹…
 
+Renamed the project “{}”.
+已將專案重新命名為「{}」。
+
 Renames it “{}”.
 將其重新命名為「{}」。
 
 Rename…
 重新命名…
+
+Renaming…
+正在重新命名…
 
 Reopen Closed Tab
 重新開啟已關閉的分頁
@@ -11133,6 +11274,9 @@ Restore Defaults
 
 Restore Files…
 還原檔案…
+
+Restore Project
+還原專案
 
 Restore To…
 還原到…
@@ -12040,6 +12184,9 @@ Show
 Show Agent Tree
 顯示代理程式樹
 
+Show Agents
+顯示代理
+
 Show All
 顯示全部
 
@@ -12096,6 +12243,9 @@ Show Hidden Files
 
 Show Idle Panes in Activity
 在活動中顯示閒置窗格
+
+Show Lead
+顯示主導代理
 
 Show Log
 顯示日誌
@@ -12537,6 +12687,9 @@ Start Over
 
 Start Over…
 重新開始…
+
+Start Project (Up)
+啟動專案（Up）
 
 Start Terminal Here
 在此啟動終端機
@@ -13432,6 +13585,9 @@ The folder is a place under your home there (src/name).
 The hand-written ones: not fine-tuned yet
 手寫規則：尚未微調
 
+The host answered something else than the project.
+主機傳回的不是專案。
+
 The host didn’t answer
 主機沒有回應
 
@@ -13696,6 +13852,9 @@ CPU（OpenH264）
 The program in this pane is asking for a password.
 此窗格中的程式正在要求輸入密碼。
 
+The project’s folder wasn’t changed: {}
+專案資料夾未變更：{}
+
 The repository has a worktree called {} already.
 此版本庫已有名為 {} 的工作樹。
 
@@ -13879,8 +14038,17 @@ There's no Wi-Fi adapter.
 There: {} <{}>  ·  Here: {} <{}>
 遠端：{} <{}>  ·  本機：{} <{}>
 
+There’s already a project named “{}” on this host. Choose another name.
+此主機上已有名為「{}」的專案。請換一個名稱。
+
 There’s no fingerprint sensor, or fprintd isn’t running.
 沒有指紋感測器，或 fprintd 未執行。
+
+There’s no folder {} on this host, and its Olo Agent Armada is older than this app: it can’t make one. Make the folder there, or update the host (Armada ▸ Set Up This Host Again…).
+此主機上沒有資料夾 {}，且其 Olo Agent Armada 比本應用程式舊，無法建立資料夾。請在主機上建立該資料夾，或更新主機（Armada ▸ Set Up This Host Again…）。
+
+There’s no folder {} on {} yet. It is made, with any folders above it, and the project works there.
+{1} 上還沒有資料夾 {0}。它會連同上層資料夾一起建立，專案將在那裡工作。
 
 There’s no infrared camera.
 沒有紅外線攝影機。
@@ -14008,6 +14176,9 @@ This event
 This folder was moved or deleted.
 此資料夾已被移動或刪除。
 
+This fork is the project’s lead now.
+此分叉現已成為專案的主導代理。
+
 This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
 其中含有從右向左書寫的文字，此處顯示的順序與複製的順序不同：不提供複製。
 
@@ -14070,6 +14241,12 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 無法顯示此圖片：{}。
+
+This removes the saved host from this computer. The remote daemon and its projects’ agents keep running.
+這會從這台電腦移除已儲存的主機。遠端常駐程式及其專案的代理會繼續執行。
+
+This removes the saved host from your list. The local daemon and its projects’ agents keep running.
+這會從清單中移除已儲存的主機。本機常駐程式及其專案的代理會繼續執行。
 
 This screen’s own bus, for the programs on it.
 此螢幕專屬的匯流排，供其上的程式使用。
@@ -15388,6 +15565,9 @@ What You Did
 What belongs to another user can’t be removed.
 屬於其他使用者的內容無法移除。
 
+What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
+變更專案的操作及其代理的回覆仍會傳給 {}。將此分叉設為主導代理會把專案交給它，並使 {} 變為唯讀。
+
 What does my week look like?
 這週有什麼安排？
 
@@ -15753,6 +15933,9 @@ Word 文件…
 
 Working
 工作中
+
+Working Dir:
+工作目錄：
 
 Working on the key…
 正在準備金鑰…
@@ -16267,6 +16450,9 @@ driving {}
 due {}
 {}到期
 
+e.g. Website
+例如：網站
+
 ending one gives its slots back to the pool
 結束一個測試會將其插槽歸還到池中
 
@@ -16546,6 +16732,9 @@ no
 no SSH keys
 沒有 SSH 金鑰
 
+no agents
+沒有代理
+
 no display ports
 無顯示介面
 
@@ -16569,6 +16758,9 @@ node_modules, .next, .turbo, .parcel-cache, ~/.npm
 
 none
 無
+
+none running
+均未執行
 
 not given again yet
 尚未再次提供
@@ -17085,6 +17277,9 @@ up to {} dpi
 
 up to {} today
 今天最高 {}
+
+update the host first
+請先更新主機
 
 update {n} packages
 other: 更新 {n} 個套件
@@ -17974,6 +18169,9 @@ other: {n} 個已在那裡。
 {} ms
 {} 毫秒
 
+{} need you
+{} 個需要你處理
+
 {} needs full access.
 {} 需要完全存取權限。
 
@@ -17994,6 +18192,9 @@ other: {n} 個已在那裡。
 
 {} now, {} suggested
 目前 {}，建議 {}
+
+{} of 1 agent running
+1 個代理中有 {} 個在執行
 
 {} of Olo’s {} words are in {} so far; the rest stay in English.
 Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
@@ -18028,6 +18229,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {} of {} Events Found
 找到 {} 個行程，共 {} 個
 
+{} of {} agents running
+{1} 個代理中有 {0} 個在執行
+
 {} of {} cloned
 已複製 {0}/{1} 個
 
@@ -18057,6 +18261,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {} of {} ready
 已就緒 {0}/{1} 項
+
+{} of {} running
+{1} 個中 {0} 個在執行
 
 {} of {} selected
 已選擇 {} 項，共 {} 項
@@ -18376,6 +18583,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {}, in the folder “{}”
 {}，位於「{}」資料夾
 
+{}, in {}. Its id, for oa: {}
+{}，位於 {}。其在 oa 中的 ID：{}
+
 {}, in “{}”
 {}，在「{}」中
 
@@ -18625,6 +18835,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 “{}”
 「{}」
 
+“{}” already has a lead, {}: a project has one. For another lead, make another project.
+「{}」已有主導代理 {}：一個專案只有一個。如需另一個主導代理，請再建立一個專案。
+
 “{}” and {n} more are still running in them, and stop.
 other: 「{}」和另外 {n} 個程式仍在執行，關閉後將停止。
 
@@ -18831,6 +19044,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 
 “{}”, made {}{}. What's checked comes back:
 「{}」，建立於 {}{}。將恢復勾選的內容：
+
+“{}”’s folder is now {}. Agents already running stay where they are.
+「{}」的資料夾現在是 {}。已在執行的代理保持原位。
 
 ↑↓ choose an app.
 按 ↑↓ 選擇應用程式。

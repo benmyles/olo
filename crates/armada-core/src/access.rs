@@ -60,6 +60,15 @@ pub enum Who {
     Agent(Box<StoredAgent>),
 }
 
+/// Of `agents`, project `tree`'s, the one its record names as its lead, where that one can
+/// lead: a harness agent, not a read-only fork (a fork made the lead too, whatever its
+/// parent). The daemon's first word on who leads a project ([`ArmadaEngine::tree_owner`],
+/// and one lead a project's).
+pub(crate) fn named_lead<'a>(tree: &olo_armada_proto::TreeManifest, agents: &'a [crate::db::StoredAgent]) -> Option<&'a crate::db::StoredAgent> {
+    let owner = tree.owner_role_handle.as_deref()?;
+    agents.iter().find(|a| a.manifest.handle == owner && a.manifest.cli != CliKind::Command && !a.lineage.read_only_fork)
+}
+
 impl ArmadaEngine {
     /// Who `caller` is: a person, or the agent whose socket it came in on (if that agent is
     /// still kept, and that run is its current one and still open). Nobody (a request no
@@ -86,10 +95,8 @@ impl ArmadaEngine {
     pub(crate) fn tree_owner(&self, tree_id: &str) -> Option<String> {
         let tree = self.db.get_tree(tree_id).ok()?;
         let agents = self.db.list_stored_agents(Some(tree_id)).ok()?;
-        if let Some(owner) = tree.owner_role_handle
-            && agents.iter().any(|a| a.manifest.handle == owner && a.manifest.cli != CliKind::Command && !a.lineage.read_only_fork)
-        {
-            return Some(owner);
+        if let Some(owner) = named_lead(&tree, &agents) {
+            return Some(owner.manifest.handle.clone());
         }
         let mut leads = agents.iter().filter(|a| a.manifest.parent_handle.is_none() && a.manifest.cli != CliKind::Command && !a.lineage.is_fork);
         let lead = leads.next()?;
@@ -166,8 +173,8 @@ impl ArmadaEngine {
         let tree = me.manifest.tree_id.clone();
         let handle = me.manifest.handle.clone();
         let lead = self.tree_owner(&tree).as_deref() == Some(handle.as_str());
-        let own = |t: &str| if t == tree { Ok(()) } else { Err(refuse(format!("`{handle}` may act only in its own tree, `{tree}`"))) };
-        let lead_only = |what: &str| if lead { Ok(()) } else { Err(refuse(format!("only the tree’s lead may {what}"))) };
+        let own = |t: &str| if t == tree { Ok(()) } else { Err(refuse(format!("`{handle}` may act only in its own project, `{tree}`"))) };
+        let lead_only = |what: &str| if lead { Ok(()) } else { Err(refuse(format!("only the project’s lead may {what}"))) };
         let on = |h: &str| if self.may_act_on(me, h) { Ok(()) } else { Err(refuse(format!("`{handle}` may not act on `{h}`"))) };
         // (Its own prompts are a person's, or its lead's, to answer.)
         let on_other = |h: &str| if h == handle { Err(refuse("an agent can’t answer its own prompts")) } else { on(h) };
@@ -185,8 +192,8 @@ impl ArmadaEngine {
             Request::DaemonHold { .. } => lead_only("hold the daemon’s updates"),
 
             Request::TreeGet { tree_id } | Request::TreeExport { tree_id } => own(tree_id),
-            Request::TreeUp { tree_id, .. } => own(tree_id).and(lead_only("start the whole tree")),
-            Request::TreeDrain { selector, .. } | Request::TreeRestore { selector, .. } => own(&selector.tree_id).and(lead_only("drain or restore the tree")),
+            Request::TreeUp { tree_id, .. } => own(tree_id).and(lead_only("start the whole project")),
+            Request::TreeDrain { selector, .. } | Request::TreeRestore { selector, .. } => own(&selector.tree_id).and(lead_only("drain or restore the project")),
 
             Request::AgentList { tree_id, .. } => {
                 if tree_id.is_none() {
@@ -431,6 +438,8 @@ impl ArmadaEngine {
             | Request::PastedRemove { .. }
             | Request::FsList { .. }
             | Request::TreeCreate { .. }
+            | Request::ProjectCreate { .. }
+            | Request::ProjectEdit { .. }
             | Request::PathLimitsRemove
             | Request::TempClean { .. }
             | Request::TreeAdopt { .. }

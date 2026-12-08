@@ -31,6 +31,18 @@ pub enum DbError {
     Exists(String),
 }
 
+/// What [`Db::settle_old_terminals`] did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OldTerminals {
+    /// There was none as the app made it, or it is a project of its own already.
+    None,
+    /// It held terminals (or what a person keeps), and is named "Terminals" now.
+    Named,
+    /// It held nothing and is gone: its record and `cursors` cursors; the events and queued
+    /// notices it had are left where they are, for retention to take.
+    Gone { cursors: usize, events_left: i64, notices_left: i64 },
+}
+
 pub struct Db {
     path: PathBuf,
     conn: Mutex<Connection>,
@@ -238,6 +250,105 @@ impl Db {
             params![manifest.tree_id, manifest.name, manifest.root_cwd, json, now],
         )?;
         Ok(())
+    }
+
+    /// A project made, named `name` (as [`olo_armada_proto::project::checked_name`] kept
+    /// it) in `root_cwd`, its id made from its name ([`olo_armada_proto::project::project_id`])
+    /// among the ids there: looked at and written under one lock, so two made at once can't
+    /// take one name or one id. Its id; [`DbError::Exists`] where another has its name.
+    pub fn create_project(&self, name: &str, root_cwd: &str) -> Result<String, DbError> {
+        let now = now_ms();
+        let c = self.conn.lock().unwrap();
+        let there: Vec<(String, String)> = c.prepare("SELECT tree_id, name FROM trees")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+        let key = olo_armada_proto::project::name_key(name);
+        if let Some((_, other)) = there.iter().find(|(_, n)| olo_armada_proto::project::name_key(n) == key) {
+            return Err(DbError::Exists(other.clone()));
+        }
+        // (Nor an id anything still names: a project made with the id of one gone (the old
+        // terminals, whose events are kept) would have its history shown as its own.)
+        // (Read once, every id named anywhere: an error is said, never taken as every id
+        // used, which would look for a free one for good.)
+        let named = ["trees", "agents", "events", "notifications", "inbox", "pins", "deliveries", "board", "jobs", "vault_items", "vault_grants", "vault_became_shared", "cursors", "activity_marks"].map(|table| format!("SELECT tree_id FROM {table}")).join(" UNION ");
+        let used: std::collections::HashSet<String> = c.prepare(&named)?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        let tree_id = olo_armada_proto::project::project_id(name, |id| used.contains(id));
+        let manifest: TreeManifest = serde_json::from_value(serde_json::json!({ "tree_id": tree_id, "name": name, "root_cwd": root_cwd }))?;
+        c.execute(
+            "INSERT INTO trees(tree_id, name, root_cwd, manifest_json, updated_at) VALUES(?1, ?2, ?3, ?4, ?5)",
+            params![tree_id, name, root_cwd, serde_json::to_string(&manifest)?, now],
+        )?;
+        Ok(tree_id)
+    }
+
+    /// Tree `tree_id`'s record changed by `change` (its name, folder, owner), read and written
+    /// under one lock: never a manifest read before and saved over what was changed meanwhile.
+    /// A name it is given that another tree has is refused ([`DbError::Exists`]), as
+    /// [`Self::create_project`] refuses it. What it is now.
+    pub fn update_tree(&self, tree_id: &str, change: impl FnOnce(&mut TreeManifest)) -> Result<TreeManifest, DbError> {
+        let now = now_ms();
+        let c = self.conn.lock().unwrap();
+        let json: Option<String> = c.query_row("SELECT manifest_json FROM trees WHERE tree_id = ?1", params![tree_id], |r| r.get(0)).optional()?;
+        let mut tree: TreeManifest = serde_json::from_str(&json.ok_or_else(|| DbError::NotFound(format!("tree `{tree_id}`")))?)?;
+        let name_before = tree.name.clone();
+        change(&mut tree);
+        tree.tree_id = tree_id.to_owned();
+        if tree.name != name_before {
+            let key = olo_armada_proto::project::name_key(&tree.name);
+            let others: Vec<String> = c.prepare("SELECT name FROM trees WHERE tree_id != ?1")?.query_map(params![tree_id], |r| r.get(0))?.collect::<Result<_, _>>()?;
+            if let Some(other) = others.into_iter().find(|n| olo_armada_proto::project::name_key(n) == key) {
+                return Err(DbError::Exists(other));
+            }
+        }
+        // (Its agents are the agents table's: a manifest read with them, as `get_tree` reads
+        // it, is never what is written back.)
+        tree.agents.clear();
+        c.execute(
+            "UPDATE trees SET name = ?2, root_cwd = ?3, manifest_json = ?4, updated_at = ?5 WHERE tree_id = ?1",
+            params![tree_id, tree.name, tree.root_cwd, serde_json::to_string(&tree)?, now],
+        )?;
+        Ok(tree)
+    }
+
+    /// Whether another tree than `tree_id` is named `name` ([`olo_armada_proto::project::name_key`]).
+    pub fn tree_name_taken(&self, name: &str, tree_id: &str) -> Result<Option<String>, DbError> {
+        let key = olo_armada_proto::project::name_key(name);
+        let c = self.conn.lock().unwrap();
+        let others: Vec<String> = c.prepare("SELECT name FROM trees WHERE tree_id != ?1")?.query_map(params![tree_id], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        Ok(others.into_iter().find(|n| olo_armada_proto::project::name_key(n) == key))
+    }
+
+    /// The tree the app made for terminals opened with no project
+    /// ([`olo_armada_proto::project::OLD_TERMINALS`]), where it is still as the app made it
+    /// (its name unchanged): taken away where it holds nothing (no agent, Vault item, pin,
+    /// board line, job or delivery), and then only its own record and its cursors (its events
+    /// and queued notices stay in their tables, for retention to take); named "Terminals"
+    /// where it holds terminals. Any other tree, or one that holds something, is left as it
+    /// is, whoever asks. Under one lock, looked at and changed together.
+    pub fn settle_old_terminals(&self) -> Result<OldTerminals, DbError> {
+        use olo_armada_proto::project::{OLD_TERMINALS, OLD_TERMINALS_NAME};
+        let mut c = self.conn.lock().unwrap();
+        let tx = c.transaction()?;
+        let name: Option<String> = tx.query_row("SELECT name FROM trees WHERE tree_id = ?1", params![OLD_TERMINALS], |r| r.get(0)).optional()?;
+        let Some(name) = name.filter(|n| n == OLD_TERMINALS || n == OLD_TERMINALS_NAME) else { return Ok(OldTerminals::None) };
+        let count = |table: &str| -> Result<i64, DbError> { Ok(tx.query_row(&format!("SELECT COUNT(*) FROM {table} WHERE tree_id = ?1"), params![OLD_TERMINALS], |r| r.get(0))?) };
+        let agents = count("agents")?;
+        let kept = count("vault_items")? + count("pins")? + count("board")? + count("jobs")? + count("deliveries")?;
+        if agents > 0 || kept > 0 {
+            if name != OLD_TERMINALS_NAME {
+                let json: String = tx.query_row("SELECT manifest_json FROM trees WHERE tree_id = ?1", params![OLD_TERMINALS], |r| r.get(0))?;
+                let mut tree: TreeManifest = serde_json::from_str(&json)?;
+                tree.name = OLD_TERMINALS_NAME.to_owned();
+                tx.execute("UPDATE trees SET name = ?2, manifest_json = ?3, updated_at = ?4 WHERE tree_id = ?1", params![OLD_TERMINALS, tree.name, serde_json::to_string(&tree)?, now_ms()])?;
+                tx.commit()?;
+                return Ok(OldTerminals::Named);
+            }
+            return Ok(OldTerminals::None);
+        }
+        let events_left = count("events")?;
+        let notices_left = count("notifications")?;
+        tx.execute("DELETE FROM trees WHERE tree_id = ?1", params![OLD_TERMINALS])?;
+        let cursors = tx.execute("DELETE FROM cursors WHERE tree_id = ?1", params![OLD_TERMINALS])?;
+        tx.commit()?;
+        Ok(OldTerminals::Gone { cursors, events_left, notices_left })
     }
 
     pub fn get_tree(&self, tree_id: &str) -> Result<TreeManifest, DbError> {

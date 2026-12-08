@@ -2,6 +2,12 @@
 //! choice; a click opens the choices as a menu with the current one over
 //! the field (as BeOS and macOS do), and choosing one changes it.
 //!
+//! Its menu can say something of each choice at its right ([`MenuField::details`]:
+//! "3 of 5 running"), and end with commands of its own after a line
+//! ([`MenuField::actions`]: "New Project…"), as a BeOS pop-up's menu could
+//! hold any item; with no choices it says what there is instead
+//! ([`MenuField::empty`]: "No Project"), and opens on its commands alone.
+//!
 //! Or several choices ([`MenuField::many`]): the field says those chosen
 //! ("Weekly, Weekly Fable", cut short with "…"), and its menu opens under
 //! it with what none chosen means first, then each choice checked or not;
@@ -15,6 +21,7 @@ use olo_interface::{Bounds, ContentMask, Corner, Element, FontWeight, Hsla, Into
 use olo_kit_base::metrics as m;
 
 use super::control::control;
+use crate::menu::DetailText;
 use crate::{Menu, menu, style, theme};
 
 /// Where the controls of a column of labelled ones begin: the widest of
@@ -42,6 +49,7 @@ pub fn line_up(fields: Vec<MenuField>, least: f32) -> Vec<MenuField> {
 }
 
 type OnChange = Rc<dyn Fn(&usize, &mut WindowCx)>;
+type OnCommand = Rc<dyn Fn(&str, &mut WindowCx)>;
 
 pub struct MenuField {
     id: SharedString,
@@ -61,6 +69,13 @@ pub struct MenuField {
     on_change: Option<OnChange>,
     /// Several chosen ([`MenuField::many`]): which, and what none means.
     many: Option<(Vec<bool>, SharedString)>,
+    /// What its menu says at each choice's right ([`MenuField::details`]).
+    details: Vec<Option<DetailText>>,
+    /// Commands after its choices ([`MenuField::actions`]), and what gets them.
+    actions: Option<(Menu, OnCommand)>,
+    /// What it says with no choices ([`MenuField::empty`]).
+    empty: Option<SharedString>,
+    tip: Option<SharedString>,
 }
 
 /// What a field of several hands its `on_change` for its first item:
@@ -80,7 +95,24 @@ impl MenuField {
         } else {
             options.into_iter().map(crate::words::of).collect()
         };
-        MenuField { id: id.into(), label: None, name: None, quiet: false, divider: None, options, selected, width: None, room: Vec::new(), enabled: true, on_change: None, many: None }
+        MenuField {
+            id: id.into(),
+            label: None,
+            name: None,
+            quiet: false,
+            divider: None,
+            options,
+            selected,
+            width: None,
+            room: Vec::new(),
+            enabled: true,
+            on_change: None,
+            many: None,
+            details: Vec::new(),
+            actions: None,
+            empty: None,
+            tip: None,
+        }
     }
 
     /// A field of several choices, those `chosen` on (one for each of
@@ -146,13 +178,52 @@ impl MenuField {
         self.on_change = Some(Rc::new(f));
         self
     }
+
+    /// What its menu says at the right of each choice, one for each
+    /// (in order; none for a choice with nothing to say): quiet, its
+    /// last word in a tone where it has one ("3 of 5 running · 2 need
+    /// you"). The field shows the choice alone.
+    pub fn details(mut self, details: Vec<Option<DetailText>>) -> Self {
+        self.details = details;
+        self
+    }
+
+    /// Commands its menu ends with, after a line under its choices (a
+    /// pop-up of projects' "New Project…", "Rename Project…"): `menu`'s
+    /// items, each with its own command (never a bare number: those are
+    /// its choices'), which `on_command` gets. Agents read them in the
+    /// menu, as they read the choices.
+    pub fn actions(mut self, menu: Menu, on_command: impl Fn(&str, &mut WindowCx) + 'static) -> Self {
+        self.actions = Some((menu, Rc::new(on_command)));
+        self
+    }
+
+    /// What it says, dimmed, with no choices ("No Project"); its menu
+    /// then holds its [`Self::actions`] alone.
+    pub fn empty(mut self, text: impl Into<SharedString>) -> Self {
+        self.empty = Some(crate::words::of(text));
+        self
+    }
+
+    /// A tip, once the pointer rests on it (what its choice stands for,
+    /// in more words than fit).
+    pub fn tip(mut self, text: impl Into<SharedString>) -> Self {
+        self.tip = Some(text.into());
+        self
+    }
 }
 
 impl IntoElement for MenuField {
     fn into_element(self) -> Element {
         let font = style::ui_font(FontWeight::NORMAL);
-        let widest =
-            self.options.iter().chain(self.many.as_ref().map(|(_, none)| none)).chain(&self.room).map(|o| f32::from(style::text_width(o.clone(), style::PLAIN_SIZE, font.clone()))).fold(0.0, f32::max);
+        let widest = self
+            .options
+            .iter()
+            .chain(self.many.as_ref().map(|(_, none)| none))
+            .chain(&self.room)
+            .chain(&self.empty)
+            .map(|o| f32::from(style::text_width(o.clone(), style::PLAIN_SIZE, font.clone())))
+            .fold(0.0, f32::max);
         // (A divider given is where the field starts at the least: a
         // label wider than it, as a translation can be, pushes the field
         // over rather than being drawn under it.)
@@ -169,8 +240,11 @@ impl IntoElement for MenuField {
                 let on: Vec<&str> = self.options.iter().zip(chosen).filter(|(_, c)| **c).map(|(o, _)| o.as_ref()).collect();
                 if on.is_empty() { none.clone() } else { SharedString::from(on.join(", ")) }
             }
-            None => self.options.get(self.selected).cloned().unwrap_or_default(),
+            None => self.options.get(self.selected).cloned().or_else(|| self.empty.clone()).unwrap_or_default(),
         };
+        // (Its empty text dimmed, as a field's hint is: no choice is shown.)
+        let unchosen = self.many.is_none() && self.options.get(self.selected).is_none() && self.empty.is_some();
+        let (details, actions, tip) = (self.details.clone(), self.actions.clone(), self.tip.clone());
         let many = self.many.clone();
         let label = self.label.clone();
         let name = self.label.clone().map(|l| SharedString::from(l.trim_end_matches(':').to_string())).or_else(|| self.name.clone()).unwrap_or_default();
@@ -178,10 +252,11 @@ impl IntoElement for MenuField {
         let id = self.id.clone();
         let shown = current.clone();
         let quiet = self.quiet;
-        control(self.id.clone(), width, m::CONTROL_HEIGHT, move |g, r, s| {
+        let field = control(self.id.clone(), width, m::CONTROL_HEIGHT, move |g, r, s| {
             let p = theme::palette();
             let color = if s.enabled { style::c(p.panel_text) } else { style::disabled_text(&p) };
             let label_color = if quiet || !s.enabled { style::disabled_text(&p) } else { color };
+            let value_color = if unchosen { style::disabled_text(&p) } else { color };
             let named = label.as_ref().map(|l| style::label(g, r.left(), r.center().y, style::Align::Left, l.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), label_color));
             let field = field_bounds(r, label_w);
             let inside = paint_field(g, field, color, &p);
@@ -194,7 +269,7 @@ impl IntoElement for MenuField {
             let left = style::snap_coord(g, inside.left()) + px(m::TEXT_INSET);
             let room = inside.right() - left;
             let value = g.with_content_mask(Some(ContentMask { bounds: inside }), |g| {
-                style::label_fit(g, left, field.center().y, style::Align::Left, shown.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), color, room)
+                style::label_fit(g, left, field.center().y, style::Align::Left, shown.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), value_color, room)
             });
             // With the keyboard: its label underlined (the choice, when
             // it has none).
@@ -202,7 +277,7 @@ impl IntoElement for MenuField {
                 super::buttons::focus_underline(g, named.unwrap_or(value), &p);
             }
         })
-        .look((&self.label, &current, quiet, label_w.to_bits()))
+        .look((&self.label, &current, quiet, label_w.to_bits(), unchosen))
         .enabled(self.enabled)
         .shrinks()
         .focusable()
@@ -226,21 +301,47 @@ impl IntoElement for MenuField {
                 return;
             }
             // Opened from the click: the choices, the current one over
-            // the field.
+            // the field, each with what it says at its right; then its
+            // commands after a line.
             let mut menu = Menu::new(id.to_string());
             for (i, o) in options.iter().enumerate() {
                 menu = menu.item(o.to_string(), i.to_string()).checked(i == selected);
+                if let Some(Some(detail)) = details.get(i) {
+                    menu = match &detail.status {
+                        Some((status, tone)) => menu.detail_status(detail.prefix.clone(), status.clone(), *tone),
+                        None => menu.detail(detail.prefix.clone()),
+                    };
+                }
+            }
+            if let Some((extra, _)) = &actions {
+                if !options.is_empty() {
+                    menu = menu.separator();
+                }
+                menu.items.extend(extra.items.iter().cloned());
             }
             let on_change = on_change.clone();
-            menu::popup_over(cx, menu, field, selected, move |command, cx| {
-                if let (Ok(i), Some(f)) = (command.parse::<usize>(), &on_change)
-                    && i != selected
-                {
-                    f(&i, cx);
+            let on_command = actions.as_ref().map(|(_, f)| f.clone());
+            menu::popup_over(cx, menu, field, selected.min(options.len().saturating_sub(1)), move |command, cx| {
+                match command.parse::<usize>() {
+                    Ok(i) => {
+                        if let Some(f) = &on_change
+                            && i != selected
+                        {
+                            f(&i, cx);
+                        }
+                    }
+                    Err(_) => {
+                        if let Some(f) = &on_command {
+                            f(command, cx);
+                        }
+                    }
                 }
             });
-        })
-        .into_element()
+        });
+        match tip {
+            Some(tip) => field.tip(tip).into_element(),
+            None => field.into_element(),
+        }
     }
 }
 

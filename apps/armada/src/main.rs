@@ -28,6 +28,8 @@ mod pin_pictures;
 mod pins;
 mod provider_login_dialog;
 mod providers;
+mod project_dialog;
+mod projects;
 mod remote_folder_dialog;
 mod saving;
 mod screens_host;
@@ -74,10 +76,9 @@ use crate::vault_import_dialog::VaultImportDialog;
 
 const APP_ID: &str = "olo.armada";
 
-/// What a terminal (a shell the daemon keeps on the host) is told apart from an agent by,
-/// and the tree terminals are in on a host with no tree of a project's.
+/// What a terminal (a shell the daemon keeps on the host) is told apart from an agent by.
+/// (Every terminal is in a project, as every agent is: ARMADA-HOST-12.)
 use olo_armada_proto::TERMINAL_ROLE;
-const TERMINALS_TREE: &str = "terminals";
 /// How long the status line says what became of something the person did: a success long
 /// enough to see, a failure long enough to read a sentence the host said. Neither for good.
 const SAID_FOR: std::time::Duration = std::time::Duration::from_secs(6);
@@ -192,6 +193,8 @@ enum Msg {
     SelectHost(usize),
     SelectTree(usize),
     SelectAgentRow,
+    /// The project shown's agent of this handle, shown (Show Lead).
+    ShowAgent(String),
     /// An agent's row pressed, or opened (Return, a double click): its terminal takes the
     /// keyboard. (The arrow keys walking the tree select without either.)
     AgentRowChosen,
@@ -214,11 +217,21 @@ enum Msg {
     SetProviderPool(CliKind, bool),
     /// The Launch Lead Agent dialog, its harness chosen where one is given.
     OpenLaunchLeadDialog(Option<CliKind>),
+    /// New Project…, Rename Project…, Project Folder… (the project shown's).
+    OpenNewProject,
+    OpenRenameProject,
+    ChooseProjectFolder,
+    /// A folder chosen for project `.1`, on that connection.
+    ProjectFolderChosen(std::sync::Weak<ArmadaConn>, String, String),
+    /// A project made (`.3`) or renamed on a connection: its id, and the host's projects.
+    ProjectMade(std::sync::Weak<ArmadaConn>, String, Vec<TreeSummary>, bool),
+    /// Project `.1` given another folder, or not: the host's projects, or its words.
+    ProjectMoved(std::sync::Weak<ArmadaConn>, String, Result<Vec<TreeSummary>, String>),
     /// A lead launched on a connection (taken only while it is still the app's).
     LeadLaunched(std::sync::Weak<ArmadaConn>, Box<AgentView>),
-    /// A terminal on the host, in the folder given (the tree's, or the account's home).
+    /// A terminal on the host, in the project shown, in the folder given (else the project's).
     NewTerminal(Option<String>),
-    /// A folder chosen for a new terminal, with the connection and the tree it was chosen
+    /// A folder chosen for a new terminal, with the connection and the project it was chosen
     /// in: by then another host's, a terminal opened there, in a folder of the same name.
     NewTerminalIn(std::sync::Weak<ArmadaConn>, String, String),
     ChooseTerminalFolder,
@@ -459,12 +472,17 @@ struct ArmadaApp {
     status: Option<DaemonStatus>,
     profile: Option<UserProfile>,
     trees: Vec<TreeSummary>,
+    /// The project shown (its id: the tree's, as the daemon and `oa` call it).
     active_tree: Option<String>,
+    /// The host the window was last shown, as it was saved: its project is asked for there
+    /// again, and only there.
+    restored_host: Option<String>,
     /// `--open vault-add`: the Add dialog, opened once the host has said its project.
     open_vault_add: bool,
-    /// The Launch Lead Agent dialog to open once the host's first snapshot is in, with this
-    /// harness chosen (`--open launch-lead-HARNESS`, for the lint and pictures).
-    open_launch_lead: Option<CliKind>,
+    /// `--open new-project`, `rename-project` or `launch-lead-HARNESS` (`launch-lead-codex`,
+    /// that harness chosen): opened once the host has said its projects (the last two only
+    /// with one shown).
+    open_after: Option<Msg>,
     /// `--open conversation`: the `--agent`'s Advanced… window at Conversation, opened once
     /// the host has said its agents.
     open_conversation: bool,
@@ -685,8 +703,9 @@ impl ArmadaApp {
             profile: None,
             trees: Vec::new(),
             active_tree: saved.as_ref().and_then(|s| s.tree_id.clone()),
+            restored_host: saved.as_ref().and_then(|s| s.host_id.clone()),
+            open_after: None,
             open_vault_add: false,
-            open_launch_lead: None,
             open_conversation: false,
             agents: Vec::new(),
             selected_agent: saved.as_ref().and_then(|s| s.agent_handle.clone()),
@@ -800,10 +819,15 @@ impl ArmadaApp {
                     app.open_vault_add = true;
                     None
                 }
-                // (Launch Lead Agent, its harness chosen, `launch-lead-codex`: once a host is
-                // connected, which it needs.)
-                d if d.starts_with("launch-lead") => {
-                    app.open_launch_lead = Some(d.strip_prefix("launch-lead-").and_then(CliKind::parse).unwrap_or(CliKind::Claude));
+                // (A project's dialogs, and Launch Lead Agent with its harness chosen
+                // (`launch-lead-codex`), for the lint and pictures: once the host has said its
+                // projects.)
+                d if d == "new-project" || d == "rename-project" || d.starts_with("launch-lead") => {
+                    app.open_after = Some(match d {
+                        "new-project" => Msg::OpenNewProject,
+                        "rename-project" => Msg::OpenRenameProject,
+                        _ => Msg::OpenLaunchLeadDialog(Some(d.strip_prefix("launch-lead-").and_then(CliKind::parse).unwrap_or(CliKind::Claude))),
+                    });
                     None
                 }
                 // (An agent's Advanced… at Conversation (`--agent HANDLE`), which no tab leads
@@ -1056,7 +1080,12 @@ impl ArmadaApp {
         self.connection_error = None;
         self.call_trouble = None;
         let user = self.config.user.clone();
-        let active_tree = self.active_tree.clone();
+        // (The window's project asked for on the host it was shown on, and only there:
+        // another host's of the same id is another project, and that host keeps the
+        // person's own choice there, in their profile. Asked of every host, a project left
+        // on one was shown on the next where an id matched, "terminals" on every one.)
+        let shown_on = self.connected_host_id.as_deref().or(self.restored_host.as_deref());
+        let active_tree = self.active_tree.clone().filter(|_| shown_on == Some(host.id.as_str()));
         let hid = host.id.clone();
         self.connect_generation += 1;
         let generation = self.connect_generation;
@@ -1091,15 +1120,18 @@ impl ArmadaApp {
     }
 
     /// Opens a terminal, a shell the daemon keeps (it is there again after this app closes,
-    /// as an agent is): in the tree showing, or one of its own on a host with none; in
-    /// `folder`, or the tree's own.
+    /// as an agent is): in the project shown, never with none; in `folder`, or the
+    /// project's own.
     fn open_terminal(&mut self, folder: Option<String>, cx: &mut Cx<Self>) {
         let Some(conn) = self.conn.clone() else {
             self.say("Connect to a host before opening a terminal.".into(), true, cx);
             cx.invalidate();
             return;
         };
-        let tree = self.active_tree.clone().unwrap_or_else(|| TERMINALS_TREE.to_owned());
+        let Some(tree) = self.shown_project().map(|t| t.tree_id.clone()) else {
+            self.say(projects::no_project(), true, cx);
+            return;
+        };
         let cwd = folder.or_else(|| self.trees.iter().find(|t| t.tree_id == tree).map(|t| t.root_cwd.clone())).filter(|f| !f.is_empty()).unwrap_or_else(|| self.host_home());
         let taken: HashSet<&str> = self.agents.iter().filter(|a| a.tree_id == tree).map(|a| a.handle.as_str()).collect();
         let handle = (1..).map(|n| format!("term-{n}")).find(|h| !taken.contains(h.as_str())).unwrap_or_default();
@@ -1189,6 +1221,101 @@ impl ArmadaApp {
         self.active_tree = tree;
     }
 
+    /// New Project… (`new`), or Rename Project… of the project shown.
+    fn open_project_dialog(&mut self, new: bool, cx: &mut Cx<Self>) {
+        let Some(conn) = self.conn.clone() else {
+            self.say(olo_kit::words::tr("Connect to a host before making a project.").to_owned(), true, cx);
+            return;
+        };
+        let ask = if new {
+            crate::project_dialog::ProjectAsk::New
+        } else {
+            let Some(project) = self.shown_project() else { return };
+            crate::project_dialog::ProjectAsk::Rename { tree_id: project.tree_id.clone(), name: projects::name(project).to_owned() }
+        };
+        let messenger = cx.messenger();
+        let from = Arc::downgrade(&conn);
+        crate::project_dialog::ProjectDialog::open(
+            conn,
+            self.active_host_label(),
+            self.host_home(),
+            ask,
+            self.host_makes_projects(),
+            self.trees.clone(),
+            Arc::new(move |tree_id, trees| {
+                messenger.send(Msg::ProjectMade(from.clone(), tree_id, trees, new));
+            }),
+        );
+    }
+
+    /// The project's own commands, as the Project menu and the picker's menu end with them:
+    /// a project made from nothing, and the one shown renamed or given another folder (by a
+    /// daemon that knows projects: one from before can't).
+    fn project_actions(&self) -> Menu {
+        let shown = self.conn.is_some() && self.shown_project().is_some();
+        let changes = shown && self.host_makes_projects();
+        let mut menu = Menu::new("Project")
+            .item("New Project…", "project.new")
+            .shortcut(olo_kit_base::keys::Shortcut { key: olo_kit::keys::evdev("n"), shift: false, command: true, alt: true })
+            .enabled(self.conn.is_some())
+            .item("Rename Project…", "project.rename")
+            .enabled(changes);
+        // (Why not, where the host's daemon is from before projects: said once, at the
+        // second, as a menu says it.)
+        menu = menu.item("Project Folder…", "project.folder").enabled(changes);
+        if shown && !changes {
+            menu = menu.detail(projects::update_first());
+        }
+        menu
+    }
+
+    /// The project shown, where there is one.
+    fn shown_project(&self) -> Option<&TreeSummary> {
+        let id = self.active_tree.as_deref()?;
+        self.shown_projects().find(|t| t.tree_id == id)
+    }
+
+    /// The lead of the project shown, where it has one, as the daemon says who leads: the
+    /// agent the project names, where it can lead (a harness agent, not a read-only fork: a
+    /// fork made the lead too, whatever its parent); else an agent there with no parent, of a
+    /// harness, not a fork, a lead by its role (one lead a project).
+    fn project_lead(&self) -> Option<&AgentView> {
+        let project = self.shown_project()?;
+        let here = |a: &&AgentView| a.tree_id == project.tree_id && a.cli != CliKind::Command;
+        let named = project.owner_role_handle.as_deref().and_then(|owner| self.agents.iter().filter(here).find(|a| a.handle == owner && !a.lineage.read_only_fork));
+        named.or_else(|| self.agents.iter().filter(here).find(|a| a.parent_handle.is_none() && !a.lineage.is_fork && a.role.as_deref() == Some("lead")))
+    }
+
+    /// The host's projects as it has just said them (an answer, its news): the project
+    /// shown kept where it still is, else the first (none where there is none), and what
+    /// is shown read again where that changed.
+    fn trees_told(&mut self, trees: Vec<TreeSummary>, cx: &mut Cx<Self>) {
+        self.trees = trees;
+        // (Who is in which, read again with them.)
+        self.people_changed();
+        let kept = self.active_tree.as_deref().is_some_and(|id| self.shown_projects().any(|t| t.tree_id == id));
+        if !kept {
+            let first = self.shown_projects().next().map(|t| t.tree_id.clone());
+            if first != self.active_tree {
+                self.set_active_tree(first, cx);
+                self.persist_profile();
+                self.refresh_live(cx);
+            }
+        }
+        cx.invalidate();
+    }
+
+    /// Whether the host's daemon makes projects (one from before makes them as trees, and
+    /// can't rename one or give it another folder).
+    fn host_makes_projects(&self) -> bool {
+        self.status.as_ref().is_some_and(|s| s.projects)
+    }
+
+    /// The host's projects as the window shows them ([`projects::shown`], by its daemon).
+    fn shown_projects(&self) -> impl Iterator<Item = &TreeSummary> {
+        projects::shown(&self.trees, self.host_makes_projects())
+    }
+
     /// Whether the daemon's agent views can be put in order by their times
     /// ([`DaemonStatus::ordered_views`]).
     fn views_ordered(&self) -> bool {
@@ -1222,8 +1349,8 @@ impl ArmadaApp {
         if self.active_tree.is_some() && std::mem::take(&mut self.open_vault_add) {
             cx.messenger().send(Msg::OpenVaultAddDialog);
         }
-        if let Some(cli) = self.open_launch_lead.take() {
-            cx.messenger().send(Msg::OpenLaunchLeadDialog(Some(cli)));
+        if let Some(open) = self.open_after.take_if(|open| matches!(open, Msg::OpenNewProject) || self.active_tree.is_some()) {
+            cx.messenger().send(open);
         }
         // (Merged only with what this connection was told, and only by a daemon whose views
         // can be put in order: another host's agent of the same id, restored from the same
@@ -1647,6 +1774,7 @@ impl ArmadaApp {
         let has_agent = cur.is_some();
         let is_ro_fork = cur.as_ref().is_some_and(|a| a.lineage.read_only_fork);
         let sidebar_label = if self.side_pane.showing() { "Hide Sidebar" } else { "Show Sidebar" };
+        let has_project = self.conn.is_some() && self.shown_project().is_some();
 
         let armada_menu = Menu::new("Armada")
             .app_items(None)
@@ -1656,9 +1784,12 @@ impl ArmadaApp {
             .item("Set Up This Host Again…", "host.update")
             .item("Deprovision Host…", "host.deprovision")
             .separator()
+            // (In the project shown: with none, there is nowhere to open one.)
             .item("New Terminal", "terminal.new")
             .key("t")
+            .enabled(has_project)
             .item("New Terminal in Folder…", "terminal.new_in")
+            .enabled(has_project)
             .separator()
             .item("Manage Token Pool…", "pool.manage")
             .item("Add to the Vault…", "vault.add")
@@ -1695,17 +1826,26 @@ impl ArmadaApp {
 
         let selected_board_item = self.selected_board_entry.as_deref().and_then(|id| self.board.iter().find(|e| e.id == id));
         let board_action_label = "Complete Item";
-        let tree_menu = Menu::new("Tree")
-            .item("Launch Lead Agent…", "lead.launch")
+        // (The project's own commands first, as the picker's menu ends with them; New
+        // Project… on ⌥⌘N, ⌘N being New File Manager's on this desktop.)
+        let tree_menu = self
+            .project_actions()
             .separator()
-            .item("Start Tree (Up)", "tree.up")
-            .item("Pause Tree", "tree.pause")
-            .item("Drain Tree", "tree.drain")
-            .item("Restore Tree", "tree.restore")
+            .item("Launch Lead Agent…", "lead.launch")
+            .enabled(has_project && self.project_lead().is_none())
+            .separator()
+            .item("Start Project (Up)", "tree.up")
+            .enabled(has_project)
+            .item("Pause Project", "tree.pause")
+            .enabled(has_project)
+            .item("Drain Project", "tree.drain")
+            .enabled(has_project)
+            .item("Restore Project", "tree.restore")
+            .enabled(has_project)
             .separator()
             .item(board_action_label, "board.complete")
             .enabled(selected_board_item.is_some())
-            .item("Adopt Tree from Fork", "tree.adopt")
+            .item("Make This Fork the Lead", "tree.adopt")
             .enabled(is_ro_fork);
 
         let agent_menu = self.agent_menu(cx);
@@ -1817,7 +1957,12 @@ impl ArmadaApp {
         };
 
         let edge = if tight_v { 4.0 } else { m::SPACING };
-        let mut col = div().flex().flex_col().gap(px(m::STACK)).px(px(m::SPACING)).pt(px(edge)).pb(px(edge + foot)).size_full().child(host_bar);
+        // (Its rows closer in a short window, as its edges are: a horizontal third at 2×, 226
+        // points, with the host's two warnings and the project picker, left the agents' list
+        // less than two rows. As the tree picker, shown wherever a host had trees, did on any
+        // host with agents.)
+        let gap = if tight_v { m::TIGHT } else { m::STACK };
+        let mut col = div().flex().flex_col().gap(px(gap)).px(px(m::SPACING)).pt(px(edge)).pb(px(edge + foot)).size_full().child(host_bar);
         // (Who the app acts as on the host is said in the window's status line: a lone
         // name under the host's pop-up was a row of the agents' list, unexplained.)
         let _ = user_summary;
@@ -1895,23 +2040,23 @@ impl ArmadaApp {
             // sidebar (a horizontal third, a half of a small screen) each is a line cut where
             // a word ends, its whole in a tip and to agents: in full, a third at 1.5× left
             // the list 10 points and at 2× none, HOST-19's pictures.)
-            let pad = if tight_v { 4.0 } else { m::SPACING };
-            let mut others = 2.0 * pad + foot + m::CONTROL_HEIGHT + m::STACK + SIDEBAR_LIST_LEAST;
+            let mut others = 2.0 * edge + foot + m::CONTROL_HEIGHT + gap + SIDEBAR_LIST_LEAST;
             if self.daemon_behind {
-                others += m::CONTROL_HEIGHT + m::STACK;
+                others += m::CONTROL_HEIGHT + gap;
             }
             if self.status.as_ref().is_some_and(|s| !s.path_limits_unkept.is_empty()) {
-                others += 2.0 * style::SMALL_SIZE * style::LINE_HEIGHT + m::STACK;
+                others += 2.0 * style::SMALL_SIZE * style::LINE_HEIGHT + gap;
             }
-            if !self.trees.is_empty() {
-                others += m::CONTROL_HEIGHT + m::STACK;
+            // (The project picker, shown with no project too.)
+            if !self.is_disconnected() && !self.connecting {
+                others += m::CONTROL_HEIGHT + gap;
             }
             let wide = (width - 2.0 * m::SPACING).max(1.0);
             let font = style::ui_font(FontWeight::NORMAL);
             let wrapped: f32 = said
                 .iter()
                 // (Lines as wrapped at words: a tenth more than the width alone says.)
-                .map(|t| (style::text_width_app(t, style::SMALL_SIZE, &font) * 1.1 / wide).ceil() * style::SMALL_SIZE * style::LINE_HEIGHT + m::STACK)
+                .map(|t| (style::text_width_app(t, style::SMALL_SIZE, &font) * 1.1 / wide).ceil() * style::SMALL_SIZE * style::LINE_HEIGHT + gap)
                 .sum();
             let in_full = others + wrapped <= height;
             for said in said {
@@ -1920,16 +2065,32 @@ impl ArmadaApp {
             }
         }
 
-        if !self.trees.is_empty() {
-            let tree_labels: Vec<SharedString> = self.trees.iter().map(|t| SharedString::from(format!("{} ({}/{})", t.name, t.live_agents, t.total_agents))).collect();
-            let tree_idx = self.active_tree.as_deref().and_then(|id| self.trees.iter().position(|t| t.tree_id == id)).unwrap_or(0);
+        // (The host's projects, and how to make one: every agent and terminal is in one.
+        // Its menu says how many of each one's agents run, and ends with the project's own
+        // commands, as the Project menu has them. Who else is in the project shown, beside
+        // it: in what room the picker leaves past its least, its label and 120 points,
+        // giving way before it.)
+        if !self.is_disconnected() && !self.connecting {
+            let shown: Vec<&TreeSummary> = self.shown_projects().collect();
+            let labels: Vec<SharedString> = shown.iter().map(|t| SharedString::from(projects::name(t).to_owned())).collect();
+            let details = shown.iter().map(|t| Some(projects::running(t))).collect();
+            let idx = self.active_tree.as_deref().and_then(|id| shown.iter().position(|t| t.tree_id == id)).unwrap_or(0);
+            let view = cx.view_ref();
             let picker_w = (width - 2.0 * m::SPACING).max(120.0);
-            // (Who else is in the tree shown, beside its name: in what room the picker leaves
-            // past its least, giving way before it.)
             let in_tree = self.active_tree.as_deref().map(|t| self.people.in_tree(t).to_vec()).unwrap_or_default();
-            let fit = olo_kit::person::stack_fit(in_tree.len(), olo_kit::person::MARK_ROW, picker_w - 120.0 - m::TIGHT);
+            let least = olo_kit::widgets::divider_for(&["Project:"]) + 120.0;
+            let fit = olo_kit::person::stack_fit(in_tree.len(), olo_kit::person::MARK_ROW, picker_w - least - m::TIGHT);
             let marks_w = if fit.is_empty() { 0.0 } else { olo_kit::person::stack_width(fit, olo_kit::person::MARK_ROW) };
-            let picker = MenuField::new("tree-picker", tree_labels, tree_idx).width(if fit.is_empty() { picker_w } else { picker_w - marks_w - m::TIGHT }).on_change(cx.msg_with(|i: &usize| Msg::SelectTree(*i)));
+            let mut picker = MenuField::new("project-picker", labels, idx)
+                .label("Project:")
+                .width(if fit.is_empty() { picker_w } else { picker_w - marks_w - m::TIGHT })
+                .details(details)
+                .actions(self.project_actions(), move |command, wcx| view.send(wcx, Msg::RunCommand(command.to_owned())))
+                .empty("No Project")
+                .on_change(cx.msg_with(|i: &usize| Msg::SelectTree(*i)));
+            if let Some(project) = self.shown_project() {
+                picker = picker.tip(projects::tip(project));
+            }
             col = col.child(if fit.is_empty() {
                 picker.into_element()
             } else {
@@ -2026,7 +2187,7 @@ impl ArmadaApp {
         } else if self.is_disconnected() {
             "Not connected"
         } else {
-            "No agents in this tree."
+            if self.shown_project().is_none() { "No projects yet." } else { "No agents in this project." }
         })
         .on_select(cx.msg(Msg::SelectAgentRow))
         // (A press gives the terminal the keyboard after the list took it, and leaves the
@@ -2050,18 +2211,31 @@ impl ArmadaApp {
     fn build_agent_tab(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
         let p = theme::palette();
         let Some(agent) = self.current_agent() else {
-            let empty_well =
-                armada_empty_well("agent-armada", "No Agent Selected", "Choose an agent from the tree on the left, or launch a lead agent to get started.", avail_w < 460.0 || avail_h < 280.0);
-            let footer = div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_end()
-                .gap(px(m::SPACING))
-                .w_full()
-                .flex_shrink_0()
-                .child(Button::new("New Terminal").on_click(cx.msg(Msg::NewTerminal(None))))
-                .child(Button::new("Launch Lead Agent…").default(true).on_click(cx.msg(Msg::OpenLaunchLeadDialog(None))));
+            let compact = avail_w < 460.0 || avail_h < 280.0;
+            let footer = div().flex().flex_row().items_center().justify_end().gap(px(m::SPACING)).w_full().flex_shrink_0();
+            // (With no project, the one thing to do: every agent and terminal is in one.)
+            if self.conn.is_some() && self.shown_project().is_none() {
+                let empty_well = armada_empty_well(
+                    "agent-armada",
+                    olo_kit::words::tr("No Projects Yet"),
+                    olo_kit::words::tr("Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there."),
+                    compact,
+                );
+                let footer = footer.child(Button::new("New Project…").default(true).on_click(cx.msg(Msg::OpenNewProject)));
+                return div().flex().flex_col().gap(px(m::STACK)).size_full().child(empty_well).child(footer).into_element();
+            }
+            let empty_well = armada_empty_well(
+                "agent-armada",
+                olo_kit::words::tr("No Agent Selected"),
+                olo_kit::words::tr("Choose an agent from the list on the left, or launch the project’s lead to get started."),
+                compact,
+            );
+            // (One lead a project: where it has one, the way to it, never a second.)
+            let lead = match self.project_lead() {
+                Some(lead) => Button::new("Show Lead").default(true).on_click(cx.msg(Msg::ShowAgent(lead.handle.clone()))),
+                None => Button::new("Launch Lead Agent…").default(true).on_click(cx.msg(Msg::OpenLaunchLeadDialog(None))),
+            };
+            let footer = footer.child(Button::new("New Terminal").on_click(cx.msg(Msg::NewTerminal(None)))).child(lead);
             return div().flex().flex_col().gap(px(m::STACK)).size_full().child(empty_well).child(footer).into_element();
         };
 
@@ -2098,7 +2272,7 @@ impl ArmadaApp {
         // Line 1: status mark, handle, unified harness pill, and single Start/Stop toggle aligned top-right.
         let mut title_left = div().flex().flex_row().items_center().gap(px(m::TIGHT)).flex_1().min_w_0();
         if self.back_in_page() {
-            title_left = title_left.child(ArrowButton::back("Show Agent Tree").on_click(cx.msg(Msg::ShowSidebar)));
+            title_left = title_left.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
         }
         title_left = title_left.child(status_mark_el(state_mark(&agent.state), p.panel_background)).child(StringView::new(agent.handle.clone()).bold(true).height(m::LABEL_ROW)).child(armada_pill(
             program_word(&agent),
@@ -2253,7 +2427,7 @@ impl ArmadaApp {
                                 .child(status_mark_el(StatusMark::Warning, p.panel_background))
                                 .child(StringView::new(format!("Read-only fork of {parent_id} · writes stay routed to {parent_owner}")).small(true).cut_words(true).height(m::LABEL_ROW)),
                         )
-                        .child(Button::new("Adopt Tree").small().default(true).on_click(cx.msg(Msg::AdoptFork))),
+                        .child(Button::new("Make It the Lead").small().default(true).on_click(cx.msg(Msg::AdoptFork))),
                 )
             } else {
                 beos_alert_card(
@@ -2262,13 +2436,13 @@ impl ArmadaApp {
                     AMBER_WARN,
                     format!("Read-Only Fork of Session {parent_id}"),
                     vec![
-                        StringView::new(format!("Tree writes and peer replies stay routed to {parent_owner}. Adopting promotes this fork to own the tree and switches {parent_owner} to read-only."))
+                        StringView::new(olo_kit::tr!("What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.", parent_owner, parent_owner))
                             .small(true)
                             .dim(true)
                             .wrap(true)
                             .into_element(),
                     ],
-                    button_row().child(Button::new("Adopt Tree").default(true).on_click(cx.msg(Msg::AdoptFork))),
+                    button_row().child(Button::new("Make It the Lead").default(true).on_click(cx.msg(Msg::AdoptFork))),
                 )
             };
             col = col.child(fork_alert);
@@ -2664,7 +2838,9 @@ impl View for ArmadaApp {
     fn save_state(&mut self, cx: &mut Cx<Self>) -> Option<String> {
         let saved = SavedWindowState {
             host_id: self.config.active_host_id.clone(),
-            tree_id: self.active_tree.clone(),
+            // (The project shown, of the host it was shown on: none while another is being
+            // connected to, whose projects aren't that one's.)
+            tree_id: self.active_tree.clone().filter(|_| self.connected_host_id.is_some() && self.connected_host_id == self.config.active_host_id),
             agent_handle: self.selected_agent.clone(),
             tab: self.tab,
             sidebar_width: Some(self.side_pane.width()),
@@ -2689,6 +2865,9 @@ impl View for ArmadaApp {
             "vault.add" => self.message(Msg::OpenVaultAddDialog, cx),
             "vault.import" => self.message(Msg::OpenVaultImportDialog, cx),
             "lead.launch" => self.message(Msg::OpenLaunchLeadDialog(None), cx),
+            "project.new" => self.message(Msg::OpenNewProject, cx),
+            "project.rename" => self.message(Msg::OpenRenameProject, cx),
+            "project.folder" => self.message(Msg::ChooseProjectFolder, cx),
             "terminal.new" => self.message(Msg::NewTerminal(None), cx),
             "terminal.new_in" => self.message(Msg::ChooseTerminalFolder, cx),
             "terminal.copy" if let Some(field) = self.edit_field(cx) => field.update(cx, |f, _| f.copy_to_clipboard()),
@@ -2726,25 +2905,25 @@ impl View for ArmadaApp {
             "theme.dark" => self.message(Msg::ToggleStandaloneTheme(ThemeMode::Dark), cx),
             "tree.up" => {
                 if let Some(tid) = self.active_tree.clone() {
-                    self.run_daemon_action(Request::TreeUp { tree_id: tid, tag: None, stagger_ms: Some(2_000) }, "Tree started.", cx);
+                    self.run_daemon_action(Request::TreeUp { tree_id: tid, tag: None, stagger_ms: Some(2_000) }, olo_kit::words::tr("Project started."), cx);
                 }
             }
             "tree.pause" => {
                 if let Some(tid) = self.active_tree.clone() {
                     let selector = TargetSelector { tree_id: tid, ..Default::default() };
-                    self.run_daemon_action(Request::TreeDrain { selector, pause_only: true, timeout_secs: 60, message: None }, "Tree paused.", cx);
+                    self.run_daemon_action(Request::TreeDrain { selector, pause_only: true, timeout_secs: 60, message: None }, olo_kit::words::tr("Project paused."), cx);
                 }
             }
             "tree.drain" => {
                 if let Some(tid) = self.active_tree.clone() {
                     let selector = TargetSelector { tree_id: tid, ..Default::default() };
-                    self.run_daemon_action(Request::TreeDrain { selector, pause_only: false, timeout_secs: 60, message: None }, "Tree draining.", cx);
+                    self.run_daemon_action(Request::TreeDrain { selector, pause_only: false, timeout_secs: 60, message: None }, olo_kit::words::tr("Project draining."), cx);
                 }
             }
             "tree.restore" => {
                 if let Some(tid) = self.active_tree.clone() {
                     let selector = TargetSelector { tree_id: tid, ..Default::default() };
-                    self.run_daemon_action(Request::TreeRestore { selector, swap_account: BTreeMap::new(), stagger_ms: Some(2_000), message: None }, "Tree restored.", cx);
+                    self.run_daemon_action(Request::TreeRestore { selector, swap_account: BTreeMap::new(), stagger_ms: Some(2_000), message: None }, olo_kit::words::tr("Project restored."), cx);
                 }
             }
             "board.complete" => self.message(Msg::CompleteSelectedBoardEntry, cx),
@@ -2860,7 +3039,7 @@ impl View for ArmadaApp {
                 .collect();
             let mut head = div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().flex_shrink_0();
             if self.side_pane.alone() {
-                head = head.child(ArrowButton::back("Show Agent Tree").on_click(cx.msg(Msg::ShowSidebar)));
+                head = head.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
             }
             head = head.child(MenuField::new("armada-section", names, self.tab.index()).name("Section").on_change(cx.msg_with(|i: &usize| Msg::SelectTab(*i))));
             right_workspace.flex().flex_col().gap(px(m::STACK)).child(head).child(div().flex_1().min_h_0().w_full().child(active_page))
@@ -2873,7 +3052,7 @@ impl View for ArmadaApp {
         let main_row: Element = match panes {
             Panes::Both(sw) => {
                 let sidebar = div().w(px(sw)).flex_shrink_0().h_full().child(self.build_sidebar(cx, sw, main_h, tight_v, foot));
-                let divider = side_divider_within(&self.side_pane, sw, "Agent Tree Sidebar", cx.msg(Msg::PaneMoved));
+                let divider = side_divider_within(&self.side_pane, sw, "Agents Sidebar", cx.msg(Msg::PaneMoved));
                 div().relative().flex_1().min_h_0().w_full().flex().flex_row().child(sidebar).child(right_workspace).child(divider).into_element()
             }
             Panes::Pane => div().flex_1().min_h_0().w_full().child(self.build_sidebar(cx, win_w, main_h, tight_v, foot)).into_element(),
@@ -2952,8 +3131,9 @@ impl ArmadaApp {
                 }
             }
             Msg::SelectTree(i) => {
-                if let Some(t) = self.trees.get(i).cloned() {
-                    self.set_active_tree(Some(t.tree_id), cx);
+                let chosen = self.shown_projects().nth(i).map(|t| t.tree_id.clone());
+                if let Some(tree_id) = chosen {
+                    self.set_active_tree(Some(tree_id), cx);
                     self.persist_profile();
                     self.refresh_live(cx);
                 }
@@ -3035,6 +3215,14 @@ impl ArmadaApp {
                 if self.tab == MainTab::TokenPool {
                     self.show_first_fault(cx);
                 }
+                cx.invalidate();
+            }
+            Msg::ShowAgent(handle) => {
+                self.selected_agent = Some(handle);
+                self.tab = MainTab::Agent;
+                self.side_pane.show_rest();
+                self.sync_terminal_for_selected(cx);
+                self.give_agent_keyboard(cx);
                 cx.invalidate();
             }
             Msg::AgentRowChosen => {
@@ -3230,16 +3418,25 @@ impl ArmadaApp {
                     cx.invalidate();
                     return;
                 };
-                // (On a host with no tree yet the person names the first; its folder starts
-                // at the daemon's account's home.)
-                let tree = self.active_tree.clone().filter(|t| t != TERMINALS_TREE).unwrap_or_default();
-                let cwd = self.trees.iter().find(|t| t.tree_id == tree).map(|t| t.root_cwd.clone()).unwrap_or_else(|| self.host_home());
+                // (In the project shown, in its folder: none is launched with no project.)
+                let Some(project) = self.shown_project().cloned() else {
+                    self.say(projects::no_project(), true, cx);
+                    return;
+                };
+                // (One lead a project: the one there shown, as the daemon would refuse another.)
+                if let Some(lead) = self.project_lead().map(|a| a.handle.clone()) {
+                    self.handle(Msg::ShowAgent(lead.clone()), cx);
+                    self.say(olo_kit::tr!("“{}” already has a lead, {}: a project has one. For another lead, make another project.", projects::name(&project), lead), false, cx);
+                    return;
+                }
+                let cwd = Some(project.root_cwd.clone()).filter(|c| !c.is_empty()).unwrap_or_else(|| self.host_home());
                 let messenger = cx.messenger();
                 let from = Arc::downgrade(&conn);
                 LaunchLeadDialog::open(
                     conn,
                     self.active_host_label(),
-                    tree,
+                    project.tree_id.clone(),
+                    projects::name(&project).to_owned(),
                     cwd,
                     chosen,
                     Arc::new(move |view| {
@@ -3262,28 +3459,98 @@ impl ArmadaApp {
                 self.refresh_live(cx);
             }
             Msg::NewTerminalIn(from, tree, folder) => {
-                // (On the host and in the tree it was chosen in, as they are now: in another
-                // tree, its names were those of a tree not read, and "term-1" taken there had
-                // its folder changed.)
-                let tree_now = self.active_tree.clone().unwrap_or_else(|| TERMINALS_TREE.to_owned());
-                if !self.still_connected_by(&from) || tree_now != tree {
+                // (On the host and in the project it was chosen in, as they are now: in
+                // another, its names were those of a project not read, and "term-1" taken
+                // there had its folder changed.)
+                if !self.still_connected_by(&from) || self.active_tree.as_deref() != Some(tree.as_str()) {
                     // (Outcome first, and true after a reconnect to the same host too: "another
                     // host was shown" was not, there.)
-                    self.say("No terminal was opened: the connection or the tree changed while the folder was chosen. Choose it again.".into(), true, cx);
+                    self.say(olo_kit::words::tr("No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.").to_owned(), true, cx);
                     cx.invalidate();
                     return;
                 }
                 self.open_terminal(Some(folder), cx);
             }
             Msg::NewTerminal(folder) => self.open_terminal(folder, cx),
+            Msg::OpenNewProject => self.open_project_dialog(true, cx),
+            Msg::OpenRenameProject => self.open_project_dialog(false, cx),
+            Msg::ChooseProjectFolder => {
+                let (Some(conn), Some(project)) = (self.conn.clone(), self.shown_project().cloned()) else { return };
+                let messenger = cx.messenger();
+                let from = Arc::downgrade(&conn);
+                let tree = project.tree_id.clone();
+                RemoteFolderDialog::open(
+                    conn,
+                    self.active_host_label(),
+                    project.root_cwd,
+                    Arc::new(move |folder| {
+                        messenger.send(Msg::ProjectFolderChosen(from.clone(), tree.clone(), folder));
+                    }),
+                );
+            }
+            Msg::ProjectFolderChosen(from, tree_id, folder) => {
+                let Some(conn) = self.conn.clone().filter(|_| self.still_connected_by(&from)) else { return };
+                let messenger = cx.messenger();
+                let from_conn = Arc::downgrade(&conn);
+                let tree = tree_id.clone();
+                cx.work(
+                    move || match conn.call_reply(Request::ProjectEdit { tree_id: tree, name: None, root_cwd: Some(folder), make_folder: false }) {
+                        Ok(reply) if reply.ok => match reply.data {
+                            Some(ResponseData::Project { trees, .. }) => Ok(trees),
+                            _ => Err(olo_kit::words::tr("The host answered something else than the project.").to_owned()),
+                        },
+                        Ok(reply) => Err(reply.error.unwrap_or_else(|| "daemon error".into())),
+                        Err(trouble) => {
+                            messenger.send(Msg::CallTrouble(from_conn, trouble.clone()));
+                            Err(trouble)
+                        }
+                    },
+                    move |moved| Msg::ProjectMoved(from, tree_id, moved),
+                );
+            }
+            Msg::ProjectMade(from, ..) | Msg::ProjectMoved(from, ..) if !self.still_connected_by(&from) => {}
+            Msg::ProjectMade(_, tree_id, trees, new) => {
+                // (The project made is the one shown, before the projects are told, which
+                // keep it: what is launched or opened next is in it, read once.)
+                let shown_before = self.active_tree.clone();
+                if new {
+                    self.set_active_tree(Some(tree_id.clone()), cx);
+                    self.selected_agent = None;
+                    self.tab = MainTab::Agent;
+                }
+                let chosen = self.active_tree.clone();
+                self.trees_told(trees, cx);
+                // (Read again here only where the projects told didn't change it, and read it.)
+                if self.active_tree == chosen && chosen != shown_before {
+                    self.persist_profile();
+                    self.refresh_live(cx);
+                }
+                let said = self.shown_projects().find(|t| t.tree_id == tree_id).map(|t| (projects::name(t).to_owned(), t.root_cwd.clone()));
+                let (name, folder) = said.unwrap_or((tree_id.clone(), String::new()));
+                let text = if new { olo_kit::tr!("Made the project “{}”, in {}. Its id, for oa: {}", name, folder, tree_id) } else { olo_kit::tr!("Renamed the project “{}”.", name) };
+                self.say(text, false, cx);
+            }
+            Msg::ProjectMoved(_, tree_id, Ok(trees)) => {
+                self.trees_told(trees, cx);
+                let said = self.shown_projects()
+                    .find(|t| t.tree_id == tree_id)
+                    .map(|project| olo_kit::tr!("“{}”’s folder is now {}. Agents already running stay where they are.", projects::name(project), project.root_cwd));
+                if let Some(text) = said {
+                    self.say(text, false, cx);
+                }
+            }
+            Msg::ProjectMoved(_, _, Err(e)) => self.say(olo_kit::tr!("The project’s folder wasn’t changed: {}", e), true, cx),
             Msg::ChooseTerminalFolder => {
                 let Some(conn) = self.conn.clone() else {
                     self.say("Connect to a host before opening a terminal.".into(), true, cx);
                     cx.invalidate();
                     return;
                 };
-                let tree = self.active_tree.clone().unwrap_or_else(|| TERMINALS_TREE.to_owned());
-                let start = self.trees.iter().find(|t| t.tree_id == tree).map(|t| t.root_cwd.clone()).unwrap_or_else(|| self.host_home());
+                let Some((tree, start)) = self.shown_project().map(|t| (t.tree_id.clone(), t.root_cwd.clone())) else {
+                    self.say(projects::no_project(), true, cx);
+                    return;
+                };
+                let start = Some(start).filter(|s| !s.is_empty()).unwrap_or_else(|| self.host_home());
                 let messenger = cx.messenger();
                 let from = Arc::downgrade(&conn);
                 RemoteFolderDialog::open(
@@ -3668,9 +3935,7 @@ impl ArmadaApp {
                 if let Some((status, trees)) = loaded {
                     self.call_trouble = None;
                     self.status = Some(status);
-                    self.trees = trees;
-                    self.people_changed();
-                    cx.invalidate();
+                    self.trees_told(trees, cx);
                 }
                 if std::mem::take(&mut self.status_ask_again) {
                     self.ask_status(cx);
@@ -3896,6 +4161,9 @@ impl ArmadaApp {
                 }
                 ServerPush::RemindersChanged { tree_id, handle } => self.tell_advanced(&tree_id, &handle, advanced::AdvancedMsg::RemindersChanged),
                 ServerPush::PtyExited { .. } => {}
+                // (A project made, renamed, given another folder or a lead, or taken away:
+                // by whoever did it, on any computer.)
+                ServerPush::TreesUpdated(trees) => self.trees_told(trees, cx),
                 ServerPush::PtyCopied { tree_id, handle, pty_id, id, bytes, too_long, typist } => self.copy_offered(tree_id, handle, pty_id, id, bytes, too_long, typist, cx),
                 // (A file sent or removed: its item, as it stands.)
                 ServerPush::DeliveriesUpdated { tree_id, .. } => self.activity_poke(&tree_id, cx),
@@ -4042,7 +4310,7 @@ impl ArmadaApp {
             Msg::AdoptFork => {
                 if let Some(a) = self.current_agent() {
                     {
-                        self.run_daemon_action(Request::TreeAdopt { tree_id: a.tree_id, new_owner_handle: a.handle, from_fork: true }, "Tree adopted from fork.", cx);
+                        self.run_daemon_action(Request::TreeAdopt { tree_id: a.tree_id, new_owner_handle: a.handle, from_fork: true }, olo_kit::words::tr("This fork is the project’s lead now."), cx);
                     }
                 }
             }
@@ -5186,11 +5454,25 @@ fn fetch_snapshot(conn: &Arc<ArmadaConn>, requested_tree: Option<String>) -> Res
         ResponseData::Trees(t) => t,
         _ => Vec::new(),
     };
-    let active_tree = requested_tree.filter(|id| trees.iter().any(|t| &t.tree_id == id)).or_else(|| trees.first().map(|t| t.tree_id.clone()));
+    // (Read before the project is chosen: which are shown is the daemon's to say, whether it
+    // makes projects.)
+    let status = match call(Request::DaemonStatus) {
+        Ok(ResponseData::DaemonStatus(status)) => Some(status),
+        _ => None,
+    };
+    let makes_projects = status.as_ref().is_some_and(|s| s.projects);
+    // (A project shown, or none: never every tree's agents at once, as asking with no tree
+    // lists them.)
+    let active_tree = requested_tree
+        .filter(|id| projects::is_shown(&trees, id, makes_projects))
+        .or_else(|| projects::shown(&trees, makes_projects).next().map(|t| t.tree_id.clone()));
 
-    let agents = match call(Request::AgentList { tree_id: active_tree.clone(), tag: None })? {
-        ResponseData::Agents(a) => a,
-        _ => Vec::new(),
+    let agents = match active_tree.clone() {
+        Some(tree_id) => match call(Request::AgentList { tree_id: Some(tree_id), tag: None })? {
+            ResponseData::Agents(a) => a,
+            _ => Vec::new(),
+        },
+        None => Vec::new(),
     };
     let board = if let Some(tid) = active_tree.clone() {
         match call(Request::BoardGet { tree_id: tid }) {
@@ -5244,10 +5526,6 @@ fn fetch_snapshot(conn: &Arc<ArmadaConn>, requested_tree: Option<String>) -> Res
     let pins = match active_tree.clone().map(|tree_id| call(Request::PinList { tree_id })) {
         Some(Ok(ResponseData::Pins(pins))) => pins,
         _ => Vec::new(),
-    };
-    let status = match call(Request::DaemonStatus) {
-        Ok(ResponseData::DaemonStatus(status)) => Some(status),
-        _ => None,
     };
     Ok(FullSnapshot { trees, agents, board, jobs, slots, pool, providers, agy_auth, vault, screens, presence, pins, active_tree, status })
 }
@@ -6036,6 +6314,8 @@ mod tree_rows {
                             Request::AgentStop { .. } => ResponseData::Agents(vec![agent("a", AgentState::Stopped)]),
                             Request::AgentList { .. } if listed.lock().unwrap().is_some() => ResponseData::Agents(listed.lock().unwrap().clone().unwrap_or_default()),
                             Request::DaemonStatus if listed.lock().unwrap().is_some() => ResponseData::DaemonStatus(ordered_status()),
+                            // (Its agents' project: a window with none lists no agents.)
+                            Request::TreeList if listed.lock().unwrap().is_some() => ResponseData::Trees(vec![crate::projects::test_host::project("t", "t", 1)]),
                             _ => ResponseData::Ok,
                         };
                         let _ = tx.send(env.request);
@@ -6120,6 +6400,16 @@ mod tree_rows {
         while !named_node(&advanced, "Button", "Add Reminder…").is_some_and(|b| b.enabled) {
             assert!(std::time::Instant::now() < until, "Add Reminder… never enabled");
             std::thread::sleep(Duration::from_millis(20));
+        }
+        // (The window's probe, an empty setting sent from a worker as it opens, waited for:
+        // under a whole run's load it reached the host after the drain below, and was taken
+        // for the first of a test's settings, the last of them left unread.)
+        loop {
+            match asked.recv_timeout(WAIT) {
+                Ok(request) if advanced_sets(&request).is_some_and(|set| set.is_empty()) => break,
+                Ok(_) => {}
+                Err(_) => panic!("the Advanced window's probe never reached the host"),
+            }
         }
         while asked.try_recv().is_ok() {}
         (window, advanced, dir, asked)
@@ -6534,6 +6824,184 @@ mod tree_rows {
             }
         };
         assert_eq!(said, ("Agent stopped.".to_owned(), false));
+        window.close();
+    }
+}
+
+/// The window's projects (ARMADA-HOST-12): every agent and terminal is in one, made first.
+#[cfg(test)]
+mod projects_shown {
+    use super::*;
+    use crate::projects::test_host::{WAIT, ask, comes_to_show, drained, project, scratch, serve, shows, status};
+    use olo_kit::WindowHandle;
+    use std::sync::Mutex;
+
+    fn local_host(id: &str, sock: &std::path::Path) -> HostEntry {
+        HostEntry {
+            id: id.into(),
+            label: id.into(),
+            address: "local".into(),
+            ssh_key_op_ref: None,
+            ssh_auth: crate::config::SshAuth::Auto,
+            socket_path: Some(sock.to_string_lossy().into_owned()),
+            admin_address: None,
+            setup_mode: None,
+            ssh_keys: false,
+        }
+    }
+
+    /// A host whose projects are `trees` (as the test changes them) and whose daemon makes
+    /// projects or is from before; the person's profile there kept as the app saves it.
+    fn host(sock: &std::path::Path, trees: Arc<Mutex<Vec<TreeSummary>>>, projects: bool, profile: Option<String>) -> std::sync::mpsc::Receiver<Request> {
+        host_of(sock, trees, Vec::new(), projects, profile)
+    }
+
+    /// [`host`], its projects holding `agents`.
+    fn host_of(sock: &std::path::Path, trees: Arc<Mutex<Vec<TreeSummary>>>, agents: Vec<AgentView>, projects: bool, profile: Option<String>) -> std::sync::mpsc::Receiver<Request> {
+        let kept = Arc::new(Mutex::new(UserProfile { handle: "ben".into(), active_tree: profile, ..Default::default() }));
+        serve(sock, move |request| {
+            let listed = trees.lock().unwrap().clone();
+            Ok(match request {
+                Request::Hello { .. } => ResponseData::Hello { status: status(projects), profile: kept.lock().unwrap().clone(), trees: listed, presence: Vec::new(), queued_notifications: Vec::new() },
+                Request::DaemonStatus => ResponseData::DaemonStatus(status(projects)),
+                Request::TreeList => ResponseData::Trees(listed),
+                Request::AgentList { tree_id, .. } => ResponseData::Agents(agents.iter().filter(|a| tree_id.as_ref().is_none_or(|t| *t == a.tree_id)).cloned().collect()),
+                Request::ProfileSave { profile } => {
+                    *kept.lock().unwrap() = profile.clone();
+                    ResponseData::Ok
+                }
+                Request::AgentUpsert { manifest, .. } => ResponseData::Agent(
+                    serde_json::from_value(serde_json::json!({ "agent_id": manifest.handle, "handle": manifest.handle, "tree_id": manifest.tree_id, "cli": manifest.cli, "cwd": manifest.cwd, "state": AgentState::Starting, "updated_at": 0 }))
+                        .unwrap(),
+                ),
+                _ => ResponseData::Ok,
+            })
+        })
+    }
+
+    fn window_on(hosts: Vec<HostEntry>, saved: Option<SavedWindowState>) -> WindowHandle<ArmadaApp> {
+        let config = ClientConfig { active_host_id: hosts.first().map(|h| h.id.clone()), hosts, ..Default::default() };
+        olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(saved, config, cx))
+    }
+
+    /// Whether the window comes to show `host`'s project `tree`, connected there, in time.
+    fn comes_to(window: &WindowHandle<ArmadaApp>, host: &str, tree: Option<&str>) -> bool {
+        let until = std::time::Instant::now() + WAIT;
+        let (host, tree) = (host.to_owned(), tree.map(str::to_owned));
+        while std::time::Instant::now() < until {
+            let (host, tree) = (host.clone(), tree.clone());
+            if ask(window, move |app, _| !app.connecting && app.connected_host_id.as_deref() == Some(host.as_str()) && app.active_tree == tree) {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        false
+    }
+
+    fn opened(asked: &std::sync::mpsc::Receiver<Request>) -> Vec<(String, String)> {
+        drained(asked)
+            .into_iter()
+            .filter_map(|r| match r {
+                Request::AgentUpsert { manifest, .. } => Some((manifest.tree_id, manifest.cwd)),
+                Request::FsList { path, .. } => Some(("listed".into(), path.unwrap_or_default())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// No terminal is opened and no lead launched with no project, the window saying what
+    /// to do first (and offering it), on a host whose daemon is from before too, where the
+    /// tree an older app made for terminals, empty, is no project; once one is made, a
+    /// terminal opens in it, in its folder. (A terminal opened with no tree went into one
+    /// the app made, "terminals", on every host.) On a daemon that makes projects, the
+    /// "Terminals" it keeps with no agents is a project like any.
+    #[test]
+    fn no_terminal_or_lead_starts_without_a_project() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = scratch("no-project");
+        let sock = dir.join("d.sock");
+        let trees = Arc::new(Mutex::new(vec![project("terminals", "terminals", 0)]));
+        let asked = host(&sock, trees.clone(), false, None);
+        let window = window_on(vec![local_host("box", &sock)], None);
+        assert!(comes_to(&window, "box", None), "the window isn't on the host, with no project");
+        assert!(shows(&window, "No Projects Yet") && shows(&window, "New Project…"), "the window doesn't say to make a project first");
+        assert!(shows(&window, "No Project"), "the empty tree of terminals is listed as a project");
+        for command in ["terminal.new", "lead.launch", "terminal.new_in"] {
+            ask(&window, move |app, cx| app.command(command, cx));
+            assert!(comes_to_show(&window, "Create a project first: Project ▸ New Project…"), "{command} with no project said nothing");
+            ask(&window, |app, _| app.toast = None);
+        }
+        assert_eq!(opened(&asked), [], "something was opened with no project");
+
+        // A project made (by whoever, wherever): the window shows it, and a terminal opens there.
+        *trees.lock().unwrap() = vec![project("site", "Site", 0)];
+        ask(&window, |app, cx| app.message(Msg::Push(Box::new(ServerPush::TreesUpdated(vec![project("site", "Site", 0)]))), cx));
+        assert!(comes_to(&window, "box", Some("site")));
+        assert!(comes_to_show(&window, "Site") && comes_to_show(&window, "Launch Lead Agent…"));
+        ask(&window, |app, cx| app.command("terminal.new", cx));
+        let until = std::time::Instant::now() + WAIT;
+        let mut seen = Vec::new();
+        while seen.is_empty() && std::time::Instant::now() < until {
+            seen = opened(&asked);
+        }
+        assert_eq!(seen, [("site".to_owned(), "/home/ben/src/site".to_owned())]);
+        window.close();
+
+        // On a daemon that makes projects: a fork made the lead (Make This Fork the Lead) is
+        // the one Launch Lead Agent… shows, as the daemon says who leads (the lead it forked
+        // was shown, and with that one pruned, a second was offered).
+        let kept_sock = dir.join("kept.sock");
+        let site = TreeSummary { owner_role_handle: Some("lead-fork".into()), ..project("site", "Site", 2) };
+        let in_site = |handle: &str, parent: Option<&str>| -> AgentView {
+            serde_json::from_value(serde_json::json!({ "agent_id": handle, "handle": handle, "tree_id": "site", "cli": CliKind::Claude, "cwd": "/var/tmp", "state": AgentState::Idle, "updated_at": 0, "role": "lead", "parent_handle": parent, "lineage": { "is_fork": parent.is_some() } })).unwrap()
+        };
+        let _kept = host_of(&kept_sock, Arc::new(Mutex::new(vec![site, project("terminals", "Terminals", 0)])), vec![in_site("lead", None), in_site("lead-fork", Some("lead"))], true, None);
+        let window = window_on(vec![local_host("kept", &kept_sock)], None);
+        assert!(comes_to(&window, "kept", Some("site")));
+        let until = std::time::Instant::now() + WAIT;
+        while ask(&window, |app, _| app.agents.len()) < 2 && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        ask(&window, |app, cx| {
+            app.selected_agent = None;
+            app.command("lead.launch", cx);
+        });
+        assert!(comes_to_show(&window, "“Site” already has a lead, lead-fork: a project has one. For another lead, make another project."), "Launch Lead Agent… didn't show the fork made the lead");
+        assert_eq!(ask(&window, |app, _| app.selected_agent.clone()).as_deref(), Some("lead-fork"));
+
+        // And "Terminals" with no agents, listed only where the daemon kept it for what a
+        // person keeps there (a Vault item, a pin): shown, and chosen. (It was left out on
+        // every host, its Vault items out of the app's reach.)
+        ask(&window, |app, cx| app.message(Msg::SelectTree(1), cx));
+        assert!(comes_to(&window, "kept", Some("terminals")), "the Terminals its daemon kept can't be chosen");
+        assert!(comes_to_show(&window, "Terminals"));
+        window.close();
+    }
+
+    /// The project shown is the host's own: chosen on one host, never asked of another
+    /// (which shows the one its person chose there), and back where it was chosen on
+    /// returning, and after the window is saved and restored. (The window's last project
+    /// was asked of every host it went to, and shown wherever an id matched.)
+    #[test]
+    fn the_project_chosen_is_kept_per_host_and_across_a_reload() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = scratch("per-host");
+        let (sock_a, sock_b) = (dir.join("a.sock"), dir.join("b.sock"));
+        let _a = host(&sock_a, Arc::new(Mutex::new(vec![project("shared", "Shared", 0), project("x", "X", 0)])), true, None);
+        let _b = host(&sock_b, Arc::new(Mutex::new(vec![project("shared", "Shared", 0), project("y", "Y", 0)])), true, Some("y".into()));
+        let hosts = vec![local_host("a", &sock_a), local_host("b", &sock_b)];
+        let window = window_on(hosts.clone(), None);
+        assert!(comes_to(&window, "a", Some("shared")), "a's first project isn't shown");
+        ask(&window, |app, cx| app.message(Msg::SelectTree(1), cx));
+        assert!(comes_to(&window, "a", Some("x")));
+        ask(&window, |app, cx| app.message(Msg::SelectHost(1), cx));
+        assert!(comes_to(&window, "b", Some("y")), "b shows a's project, not the one chosen there");
+        ask(&window, |app, cx| app.message(Msg::SelectHost(0), cx));
+        assert!(comes_to(&window, "a", Some("x")), "back on a, its project chosen there isn't shown");
+        let saved: SavedWindowState = ask(&window, |app, cx| serde_json::from_str(&app.save_state(cx).unwrap()).unwrap());
+        window.close();
+        let window = window_on(hosts, Some(saved));
+        assert!(comes_to(&window, "a", Some("x")), "the project shown isn't kept as the window is restored");
         window.close();
     }
 }

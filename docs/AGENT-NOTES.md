@@ -6682,6 +6682,19 @@ above is of the days before). What met:
   (`terminate`) leaves its run folder (25 were left in a day). A daemon
   removes those no agent of its own has at its start
   (`Endpoints::remove_stale`).
+- **An engine dropped lives on and writes (2026-12-08, ARMADA-HOST-12).**
+  A test that opens a second engine on a state ends the first with the
+  engine tests' `ended(eng)`, never `drop(eng)` alone. Dropped, it ran on
+  up to 0.7 s: its monitor holds it through a look and the sleep after
+  one while a terminal lives, and its first look at a terminal just
+  started was saved then (29 of 40 drops at load 97, 39 of 40 beside two
+  copies of the core suite). The second engine's settle of the old tree
+  of terminals, a read and then a write, was refused at once: SQLite never
+  waits to make a read transaction a write one (`SQLITE_BUSY`, or
+  `SQLITE_BUSY_SNAPSHOT` where the other committed since the read), and
+  the busy timeout doesn't apply. A daemon can't meet it (an update execs
+  in its own process; a second start gives up at the socket before it
+  opens the state).
 - **bwrap can't mount onto a link (2026-12-06).** A bind whose
   destination is a symbolic link fails the whole sandbox: the host's
   `~/.local/bin/oa`, a link to the daemon, failed

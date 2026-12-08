@@ -93,6 +93,9 @@ other: +{n} और
 1 minute
 1 मिनट
 
+1 needs you
+1 को आपकी ज़रूरत है
+
 1 request running
 1 अनुरोध चल रहा है
 
@@ -402,6 +405,9 @@ A finger ({} so far)
 A finger on the fingerprint sensor can stand for your password. Fingers enrolled for {}:
 पासवर्ड की जगह फ़िंगरप्रिंट सेंसर पर उँगली रख सकते हैं। {} के लिए दर्ज उँगलियाँ:
 
+A folder on the host, e.g. ~/src/website
+होस्ट पर एक फ़ोल्डर, जैसे ~/src/website
+
 A frame dropped in the last minute
 पिछले मिनट में एक फ़्रेम छूटा
 
@@ -494,6 +500,9 @@ A process needs at least one core.
 
 A program is given your words alone: files go with a message to an agent.
 प्रोग्राम को सिर्फ़ आपके शब्द मिलते हैं: फ़ाइलें किसी एजेंट को भेजे गए संदेश के साथ जाती हैं।
+
+A project needs a folder on the host.
+प्रोजेक्ट के लिए होस्ट पर एक फ़ोल्डर चाहिए।
 
 A red dot beside a window’s or a tab’s name says something there is unread.
 किसी विंडो या टैब के नाम के पास लाल बिंदु बताता है कि वहाँ कुछ अपठित है।
@@ -924,6 +933,9 @@ Agents
 
 Agents & Jobs
 एजेंट और जॉब
+
+Agents Sidebar
+एजेंट साइडबार
 
 Agents and settings in your account there.
 वहाँ आपके खाते के एजेंट और सेटिंग।
@@ -2590,6 +2602,9 @@ Choose a to-do to see its details.
 Choose a widget to change it, or add one.
 बदलने के लिए विजेट चुनें या नया जोड़ें।
 
+Choose an agent from the list on the left, or launch the project’s lead to get started.
+बाईं सूची से कोई एजेंट चुनें, या शुरू करने के लिए प्रोजेक्ट का लीड एजेंट चलाएँ।
+
 Choose every update
 सभी अपडेट चुनें
 
@@ -3027,6 +3042,9 @@ Connect Remote Host…
 
 Connect automatically when you put them in near this computer
 इस कंप्यूटर के पास कान में लगाने पर अपने आप जोड़ें
+
+Connect to a host before making a project.
+प्रोजेक्ट बनाने से पहले किसी होस्ट से कनेक्ट करें।
 
 Connect when Olo Rex Client starts
 Olo Rex Client शुरू होने पर जुड़ें
@@ -3545,8 +3563,17 @@ Create Link Here
 Create Partition…
 पार्टिशन बनाएँ…
 
+Create Project
+प्रोजेक्ट बनाएँ
+
+Create a project first: Project ▸ New Project…
+पहले एक प्रोजेक्ट बनाएँ: प्रोजेक्ट ▸ नया प्रोजेक्ट…
+
 Create…
 बनाएँ…
+
+Creating…
+बन रहा है…
 
 Credit Card
 क्रेडिट कार्ड
@@ -4119,6 +4146,9 @@ Done {}
 Done: {}
 पूरा हुआ: {}
 
+Don’t Make It
+न बनाएँ
+
 Don’t Trust
 भरोसा न करें
 
@@ -4190,6 +4220,9 @@ Drag with:
 
 Dragging a Window
 विंडो खींचना
+
+Drain Project
+प्रोजेक्ट खाली करें
 
 Draw
 चित्र बनाएँ
@@ -4595,6 +4628,9 @@ Every Weekday
 
 Every Year
 हर साल
+
+Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
+हर एजेंट और टर्मिनल किसी प्रोजेक्ट में होता है। होस्ट पर उसके फ़ोल्डर के साथ एक प्रोजेक्ट बनाएँ, फिर उसका लीड एजेंट चलाएँ या वहाँ टर्मिनल खोलें।
 
 Every backup from the last hour, then {} and {}.
 पिछले घंटे के सभी बैकअप, फिर {} और {}।
@@ -5629,6 +5665,9 @@ Hardware Address: {}
 Hardware address:
 हार्डवेयर पता:
 
+Harness:
+प्रोग्राम:
+
 Has failed
 विफल हुआ हो
 
@@ -6385,6 +6424,15 @@ Its folder becomes {}; its branch stays as it is.
 Its harness says it is in this one
 इसका प्रोग्राम कहता है कि यह इसी में है
 
+Its id, for oa, is made from its name.
+oa के लिए इसकी id इसके नाम से बनती है।
+
+Its id, for oa, stays {}.
+oa के लिए इसकी id {} ही रहेगी।
+
+Its id, for oa: {}
+oa के लिए इसकी id: {}
+
 Its key is damaged.
 इसकी कुंजी क्षतिग्रस्त है।
 
@@ -6651,6 +6699,9 @@ Keeps read latency bounded when heavy synchronous writes or discards flood an NV
 Keeps typing quick over a slow link.
 धीमे कनेक्शन पर भी टाइपिंग तेज़ रखता है।
 
+Keeps your olo-armadad user daemon and its projects’ agents running across SSH disconnects and reboots.
+SSH कनेक्शन टूटने और रीबूट होने पर भी आपका olo-armadad यूज़र डेमन और उसके प्रोजेक्ट्स के एजेंट चलते रहते हैं।
+
 Kept
 रखा गया
 
@@ -6825,8 +6876,20 @@ Latency
 Later: until more is waiting
 बाद में: और आइटम आने तक
 
+Launch Lead Agent…
+लीड एजेंट शुरू करें…
+
+Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
+प्रोजेक्ट का लीड एजेंट चलाएँ या टर्मिनल खोलें, फिर उसका बेड़ा यहाँ दिखेगा: कौन किस पर काम कर रहा है, और उनके बीच क्या आ-जा रहा है।
+
 Layout:
 व्यवस्था:
+
+Lead Handle and Working Directory are required.
+लीड हैंडल और वर्किंग डायरेक्टरी दोनों ज़रूरी हैं।
+
+Lead Handle:
+लीड हैंडल:
 
 Leaking memory
 मेमोरी रिसाव
@@ -7314,6 +7377,9 @@ Made here now, and in 1Password ({}) at the next sync, once you’ve reviewed it
 Made room for newer ones
 नए आइटम के लिए जगह खाली की गई
 
+Made the project “{}”, in {}. Its id, for oa: {}
+प्रोजेक्ट “{}” {} में बनाया गया। oa के लिए इसकी id: {}
+
 Made the vault “{}”.
 “{}” तिजोरी बनाई गई।
 
@@ -7371,8 +7437,17 @@ Main window:
 Make
 बनाएँ
 
+Make Folder
+फ़ोल्डर बनाएँ
+
+Make It the Lead
+इसे लीड बनाएँ
+
 Make Main
 मुख्य बनाएँ
+
+Make This Fork the Lead
+इस फ़ोर्क को लीड बनाएँ
 
 Make Unlimited
 सीमा हटाएँ
@@ -7391,6 +7466,9 @@ Make it the main window
 
 Make one at my.telegram.org ▸ API development tools (sign in there with your phone number), then copy its App api_id and api_hash here.
 my.telegram.org पर फ़ोन नंबर से लॉगिन करें। API development tools में ऐप बनाएँ और यहाँ उसका App api_id और api_hash कॉपी करें।
+
+Make the folder {}?
+फ़ोल्डर {} बनाएँ?
 
 Make the main windows bigger
 मुख्य विंडो बड़ी करें
@@ -8100,6 +8178,12 @@ New Message
 New Partition Table…
 नई पार्टिशन तालिका…
 
+New Project
+नया प्रोजेक्ट
+
+New Project…
+नया प्रोजेक्ट…
+
 New Reminder
 नया रिमाइंडर
 
@@ -8280,6 +8364,9 @@ No
 No Agent Screens
 कोई एजेंट स्क्रीन नहीं
 
+No Agent Selected
+कोई एजेंट नहीं चुना गया
+
 No Conversation Yet
 अभी कोई बातचीत नहीं
 
@@ -8300,6 +8387,12 @@ No Keypad
 
 No Other Windows
 कोई और विंडो नहीं
+
+No Project
+कोई प्रोजेक्ट नहीं
+
+No Projects Yet
+अभी कोई प्रोजेक्ट नहीं
 
 No Pull Request
 कोई पुल अनुरोध नहीं
@@ -8333,6 +8426,12 @@ No account is listed: nobody can sign in through the login server.
 
 No active SSH authentication request.
 कोई सक्रिय SSH प्रमाणीकरण अनुरोध नहीं।
+
+No agents
+कोई एजेंट नहीं
+
+No agents in this project.
+इस प्रोजेक्ट में कोई एजेंट नहीं है।
 
 No answer came for the message to {} ({}): it may not have been sent, and what you wrote is back in its draft.
 {} को भेजे संदेश का कोई जवाब नहीं आया ({}): हो सकता है वह भेजा न गया हो, और आपने जो लिखा था वह उसके ड्राफ़्ट में वापस है।
@@ -8478,6 +8577,9 @@ No processes match.
 No programs in the panes are listening on ports, and none is forwarded here.
 पैनल का कोई भी प्रोग्राम किसी पोर्ट पर सुन नहीं रहा, और यहाँ कोई पोर्ट फ़ॉरवर्ड नहीं है।
 
+No projects yet.
+अभी कोई प्रोजेक्ट नहीं है।
+
 No repositories yet.
 अभी कोई रिपॉज़िटरी नहीं।
 
@@ -8492,6 +8594,9 @@ No sessions running
 
 No space around an auto-tiled window alone
 अकेली टाइल वाली विंडो के चारों ओर जगह न छोड़ें
+
+No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
+कोई टर्मिनल नहीं खुला: फ़ोल्डर चुनते समय कनेक्शन या प्रोजेक्ट बदल गया। उसे फिर से चुनें।
 
 No to-dos
 कोई कार्य नहीं
@@ -8852,6 +8957,9 @@ Nothing found by that name or address.
 
 Nothing has changed yet.
 अभी कुछ नहीं बदला है।
+
+Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen.
+यह प्रोजेक्ट दिखाए जाने के बाद से कुछ नहीं हुआ। संदेश, जॉब और सवाल होते ही यहाँ दिखेंगे।
 
 Nothing in the history yet.
 अभी कोई इतिहास नहीं है।
@@ -9999,6 +10107,9 @@ Pause
 Pause Backups
 बैकअप थामें
 
+Pause Project
+प्रोजेक्ट रोकें
+
 Pause Recording
 रिकॉर्डिंग थामें
 
@@ -10417,6 +10528,24 @@ Programs’ secrets are locked: {}.
 
 Project
 प्रोजेक्ट
+
+Project Folder…
+प्रोजेक्ट फ़ोल्डर…
+
+Project draining.
+प्रोजेक्ट खाली हो रहा है।
+
+Project paused.
+प्रोजेक्ट रोका गया।
+
+Project restored.
+प्रोजेक्ट बहाल किया गया।
+
+Project started.
+प्रोजेक्ट शुरू हुआ।
+
+Project:
+प्रोजेक्ट:
 
 Projects
 प्रोजेक्ट
@@ -10980,6 +11109,12 @@ Rename List…
 Rename Place…
 स्थान का नाम बदलें…
 
+Rename Project
+प्रोजेक्ट का नाम बदलें
+
+Rename Project…
+प्रोजेक्ट का नाम बदलें…
+
 Rename Section
 खंड का नाम बदलें
 
@@ -10992,11 +11127,17 @@ Rename Tab…
 Rename Worktree…
 वर्कट्री का नाम बदलें…
 
+Renamed the project “{}”.
+प्रोजेक्ट का नाम बदलकर “{}” किया गया।
+
 Renames it “{}”.
 इसका नाम “{}” रखता है।
 
 Rename…
 नाम बदलें…
+
+Renaming…
+नाम बदला जा रहा है…
 
 Reopen Closed Tab
 बंद टैब फिर खोलें
@@ -11171,6 +11312,9 @@ Restore Defaults
 
 Restore Files…
 फ़ाइलें बहाल करें…
+
+Restore Project
+प्रोजेक्ट बहाल करें
 
 Restore To…
 यहाँ बहाल करें…
@@ -12082,6 +12226,9 @@ Show
 Show Agent Tree
 एजेंट ट्री दिखाएँ
 
+Show Agents
+एजेंट दिखाएँ
+
 Show All
 सभी दिखाएँ
 
@@ -12138,6 +12285,9 @@ Show Hidden Files
 
 Show Idle Panes in Activity
 गतिविधि में निष्क्रिय पैनल दिखाएँ
+
+Show Lead
+लीड दिखाएँ
 
 Show Log
 लॉग दिखाएँ
@@ -12579,6 +12729,9 @@ Start Over
 
 Start Over…
 नए सिरे से शुरू करें…
+
+Start Project (Up)
+प्रोजेक्ट शुरू करें (Up)
 
 Start Terminal Here
 यहाँ टर्मिनल शुरू करें
@@ -13476,6 +13629,9 @@ The folder is a place under your home there (src/name).
 The hand-written ones: not fine-tuned yet
 हाथ से लिखे नियम: अभी अतिरिक्त प्रशिक्षण नहीं हुआ
 
+The host answered something else than the project.
+होस्ट ने प्रोजेक्ट के बजाय कुछ और लौटाया।
+
 The host didn’t answer
 होस्ट ने जवाब नहीं दिया
 
@@ -13740,6 +13896,9 @@ The processor (OpenH264)
 The program in this pane is asking for a password.
 इस पैनल का प्रोग्राम पासवर्ड पूछ रहा है।
 
+The project’s folder wasn’t changed: {}
+प्रोजेक्ट का फ़ोल्डर नहीं बदला: {}
+
 The repository has a worktree called {} already.
 रिपॉज़िटरी में {} नाम की वर्कट्री पहले से है।
 
@@ -13923,8 +14082,17 @@ Wi-Fi अडैप्टर नहीं है।
 There: {} <{}>  ·  Here: {} <{}>
 वहाँ: {} <{}>  ·  यहाँ: {} <{}>
 
+There’s already a project named “{}” on this host. Choose another name.
+इस होस्ट पर “{}” नाम का प्रोजेक्ट पहले से है। कोई दूसरा नाम चुनें।
+
 There’s no fingerprint sensor, or fprintd isn’t running.
 फ़िंगरप्रिंट सेंसर नहीं है या fprintd नहीं चल रहा।
+
+There’s no folder {} on this host, and its Olo Agent Armada is older than this app: it can’t make one. Make the folder there, or update the host (Armada ▸ Set Up This Host Again…).
+इस होस्ट पर {} फ़ोल्डर नहीं है, और उसका Olo Agent Armada इस ऐप से पुराना है: वह फ़ोल्डर नहीं बना सकता। वहाँ फ़ोल्डर बनाएँ, या होस्ट अपडेट करें (Armada ▸ Set Up This Host Again…)।
+
+There’s no folder {} on {} yet. It is made, with any folders above it, and the project works there.
+{1} पर अभी {0} फ़ोल्डर नहीं है। इसे ऊपर के फ़ोल्डरों सहित बनाया जाएगा, और प्रोजेक्ट वहीं काम करेगा।
 
 There’s no infrared camera.
 इन्फ़्रारेड कैमरा नहीं है।
@@ -14052,6 +14220,9 @@ This event
 This folder was moved or deleted.
 यह फ़ोल्डर हटा दिया गया है या कहीं और चला गया है।
 
+This fork is the project’s lead now.
+यह फ़ोर्क अब प्रोजेक्ट का लीड एजेंट है।
+
 This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
 इसमें दाएँ से बाएँ लिखे शब्द हैं, जो यहाँ उस क्रम में नहीं दिखाए जाते जिसमें वे कॉपी होंगे: इसे कॉपी करने के लिए नहीं दिया जाता।
 
@@ -14114,6 +14285,12 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 यह चित्र दिखाया नहीं जा सकता: {}।
+
+This removes the saved host from this computer. The remote daemon and its projects’ agents keep running.
+इससे सहेजा गया होस्ट इस कंप्यूटर से हट जाएगा। रिमोट डेमन और उसके प्रोजेक्ट्स के एजेंट चलते रहेंगे।
+
+This removes the saved host from your list. The local daemon and its projects’ agents keep running.
+इससे सहेजा गया होस्ट आपकी सूची से हट जाएगा। लोकल डेमन और उसके प्रोजेक्ट्स के एजेंट चलते रहेंगे।
 
 This screen’s own bus, for the programs on it.
 इस स्क्रीन की अपनी बस, इस पर चल रहे प्रोग्राम के लिए।
@@ -15432,6 +15609,9 @@ What You Did
 What belongs to another user can’t be removed.
 जो किसी दूसरे उपयोगकर्ता का है उसे हटाया नहीं जा सकता।
 
+What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
+प्रोजेक्ट को बदलने वाली चीज़ें और उसके एजेंटों के जवाब अब भी {} को जाते हैं। इस फ़ोर्क को लीड बनाने पर प्रोजेक्ट इसे मिल जाएगा और {} केवल-पढ़ने योग्य हो जाएगा।
+
 What does my week look like?
 इस हफ़्ते मेरा क्या कार्यक्रम है?
 
@@ -15797,6 +15977,9 @@ Word दस्तावेज़…
 
 Working
 काम चल रहा है
+
+Working Dir:
+वर्किंग डायरेक्टरी:
 
 Working on the key…
 कुंजी तैयार हो रही है…
@@ -16317,6 +16500,9 @@ driving {}
 due {}
 समय सीमा: {}
 
+e.g. Website
+जैसे वेबसाइट
+
 ending one gives its slots back to the pool
 परीक्षण बंद करने से उसके स्लॉट पूल को लौटेंगे
 
@@ -16600,6 +16786,9 @@ no
 no SSH keys
 कोई SSH कुंजी नहीं
 
+no agents
+कोई एजेंट नहीं
+
 no display ports
 कोई डिस्प्ले पोर्ट नहीं
 
@@ -16623,6 +16812,9 @@ node_modules, .next, .turbo, .parcel-cache, ~/.npm
 
 none
 कोई नहीं
+
+none running
+कोई नहीं चल रहा
 
 not given again yet
 अभी फिर से नहीं दिया गया
@@ -17150,6 +17342,9 @@ up to {} dpi
 
 up to {} today
 आज अधिकतम {}
+
+update the host first
+पहले होस्ट अपडेट करें
 
 update {n} packages
 one: {n} पैकेज अपडेट करें
@@ -18124,6 +18319,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} ms
 {} ms
 
+{} need you
+{} को आपकी ज़रूरत है
+
 {} needs full access.
 {} को पूरी पहुँच चाहिए।
 
@@ -18144,6 +18342,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} now, {} suggested
 अभी {}, सुझाया गया {}
+
+{} of 1 agent running
+1 में से {} एजेंट चल रहा है
 
 {} of Olo’s {} words are in {} so far; the rest stay in English.
 Olo के {1} संदेशों में से {0} अभी {2} में हैं। बाकी अंग्रेज़ी में दिखेंगे।
@@ -18178,6 +18379,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} of {} Events Found
 {1} में से {0} कार्यक्रम मिले
 
+{} of {} agents running
+{1} में से {0} एजेंट चल रहे हैं
+
 {} of {} cloned
 {1} में से {0} क्लोन हुए
 
@@ -18207,6 +18411,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} of {} ready
 {1} में से {0} तैयार
+
+{} of {} running
+{1} में से {0} चल रहे हैं
 
 {} of {} selected
 {1} में से {0} चुने गए
@@ -18526,6 +18733,9 @@ RAM का {}%
 {}, in the folder “{}”
 {}, “{}” फ़ोल्डर में
 
+{}, in {}. Its id, for oa: {}
+{}, {} में। oa के लिए इसकी id: {}
+
 {}, in “{}”
 {}, “{}” में
 
@@ -18775,6 +18985,9 @@ Tailscale पर, {}
 “{}”
 “{}”
 
+“{}” already has a lead, {}: a project has one. For another lead, make another project.
+“{}” का लीड पहले से है, {}: एक प्रोजेक्ट में एक ही लीड होता है। दूसरे लीड के लिए दूसरा प्रोजेक्ट बनाएँ।
+
 “{}” and {n} more are still running in them, and stop.
 one: “{}” और {n} अन्य प्रोग्राम अब भी उनमें चल रहे हैं और बंद हो जाएँगे।
 other: “{}” और {n} अन्य प्रोग्राम अब भी उनमें चल रहे हैं और बंद हो जाएँगे।
@@ -18983,6 +19196,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 
 “{}”, made {}{}. What's checked comes back:
 “{}”, बना {}{}। चुने हुए आइटम बहाल होंगे:
+
+“{}”’s folder is now {}. Agents already running stay where they are.
+“{}” का फ़ोल्डर अब {} है। पहले से चल रहे एजेंट जहाँ हैं वहीं रहेंगे।
 
 ↑↓ choose an app.
 ↑↓ से ऐप चुनें।

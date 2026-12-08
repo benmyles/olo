@@ -93,6 +93,9 @@ other: +{n}
 1 minute
 1 minuut
 
+1 needs you
+1 heeft u nodig
+
 1 request running
 1 actief verzoek
 
@@ -402,6 +405,9 @@ Een vinger ({} tot nu toe)
 A finger on the fingerprint sensor can stand for your password. Fingers enrolled for {}:
 Met een vinger op de sensor kunt u uw wachtwoord vervangen. Geregistreerde vingerafdrukken voor {}:
 
+A folder on the host, e.g. ~/src/website
+Een map op de host, bijv. ~/src/website
+
 A frame dropped in the last minute
 In de afgelopen minuut is een frame overgeslagen
 
@@ -494,6 +500,9 @@ Een proces heeft minstens één kern nodig.
 
 A program is given your words alone: files go with a message to an agent.
 Een programma krijgt alleen uw woorden: bestanden gaan mee met een bericht aan een agent.
+
+A project needs a folder on the host.
+Een project heeft een map op de host nodig.
 
 A red dot beside a window’s or a tab’s name says something there is unread.
 Een rode stip naast de naam van een venster of tabblad zegt dat daar iets ongelezen is.
@@ -924,6 +933,9 @@ Agents
 
 Agents & Jobs
 Agents en taken
+
+Agents Sidebar
+Zijbalk met agents
 
 Agents and settings in your account there.
 Agents en instellingen in uw account daar.
@@ -2590,6 +2602,9 @@ Selecteer een taak om de details te bekijken.
 Choose a widget to change it, or add one.
 Kies een widget om die te wijzigen of voeg er een toe.
 
+Choose an agent from the list on the left, or launch the project’s lead to get started.
+Kies links een agent, of start de hoofdagent van het project om te beginnen.
+
 Choose every update
 Kies alle updates
 
@@ -3027,6 +3042,9 @@ Externe host verbinden…
 
 Connect automatically when you put them in near this computer
 Verbinden bij indoen in de buurt van deze computer
+
+Connect to a host before making a project.
+Maak verbinding met een host voordat u een project maakt.
 
 Connect when Olo Rex Client starts
 Verbinden wanneer Olo Rex Client start
@@ -3545,8 +3563,17 @@ Hier een koppeling maken
 Create Partition…
 Partitie maken…
 
+Create Project
+Project maken
+
+Create a project first: Project ▸ New Project…
+Maak eerst een project: Project ▸ Nieuw project…
+
 Create…
 Maken…
+
+Creating…
+Bezig met maken…
 
 Credit Card
 Creditcard
@@ -4119,6 +4146,9 @@ Afgerond: {}
 Done: {}
 Afgerond: {}
 
+Don’t Make It
+Niet maken
+
 Don’t Trust
 Niet vertrouwen
 
@@ -4190,6 +4220,9 @@ Slepen met:
 
 Dragging a Window
 Een venster slepen
+
+Drain Project
+Project leegmaken
 
 Draw
 Tekenen
@@ -4595,6 +4628,9 @@ Elke werkdag
 
 Every Year
 Elk jaar
+
+Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
+Elke agent en elke terminal hoort bij een project. Maak er een, met een map op de host, om daar de hoofdagent te starten of een terminal te openen.
 
 Every backup from the last hour, then {} and {}.
 Alle back-ups van het afgelopen uur, daarna {} en {}.
@@ -5629,6 +5665,9 @@ Hardwareadres: {}
 Hardware address:
 Hardwareadres:
 
+Harness:
+Programma:
+
 Has failed
 Is mislukt
 
@@ -6385,6 +6424,15 @@ De map krijgt de naam {}. De branch houdt zijn naam.
 Its harness says it is in this one
 Het programma zegt dat het in dit gesprek is
 
+Its id, for oa, is made from its name.
+De id voor oa wordt uit de naam gemaakt.
+
+Its id, for oa, stays {}.
+De id voor oa blijft {}.
+
+Its id, for oa: {}
+De id voor oa: {}
+
 Its key is damaged.
 De sleutel is beschadigd.
 
@@ -6651,6 +6699,9 @@ Houdt de leeslatentie begrensd als zware synchrone schrijfacties of discards een
 Keeps typing quick over a slow link.
 Houdt typen vlot over een trage verbinding.
 
+Keeps your olo-armadad user daemon and its projects’ agents running across SSH disconnects and reboots.
+Houdt uw olo-armadad-gebruikersdaemon en de agents van zijn projecten actief bij SSH-onderbrekingen en herstarts.
+
 Kept
 Bewaard
 
@@ -6825,8 +6876,20 @@ Latentie
 Later: until more is waiting
 Later, zodra er meer wacht
 
+Launch Lead Agent…
+Hoofdagent starten…
+
+Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
+Start de hoofdagent van het project of open een terminal, dan wordt de vloot hier getoond: wie waaraan werkt en wat er tussen hen heen en weer gaat.
+
 Layout:
 Indeling:
+
+Lead Handle and Working Directory are required.
+Handle van de hoofdagent en werkmap zijn verplicht.
+
+Lead Handle:
+Handle van de hoofdagent:
 
 Leaking memory
 Geheugenlek
@@ -7314,6 +7377,9 @@ Hier aangemaakt. Na uw controle wordt het bij de volgende synchronisatie ook in 
 Made room for newer ones
 Vervallen om plaats te maken voor nieuwere
 
+Made the project “{}”, in {}. Its id, for oa: {}
+Project ‘{}’ gemaakt in {}. De id voor oa: {}
+
 Made the vault “{}”.
 Kluis ‘{}’ aangemaakt.
 
@@ -7371,8 +7437,17 @@ Hoofdvenster:
 Make
 Aanmaken
 
+Make Folder
+Map maken
+
+Make It the Lead
+Tot hoofdagent maken
+
 Make Main
 Als hoofdvenster instellen
+
+Make This Fork the Lead
+Deze fork tot hoofdagent maken
 
 Make Unlimited
 Limiet opheffen
@@ -7391,6 +7466,9 @@ Tot hoofdvenster maken
 
 Make one at my.telegram.org ▸ API development tools (sign in there with your phone number), then copy its App api_id and api_hash here.
 Meld u met uw telefoonnummer aan op my.telegram.org. Maak een app onder API development tools en kopieer de App api_id en api_hash hierheen.
+
+Make the folder {}?
+De map {} maken?
 
 Make the main windows bigger
 Hoofdvensters groter maken
@@ -8100,6 +8178,12 @@ Nieuw bericht
 New Partition Table…
 Nieuwe partitietabel…
 
+New Project
+Nieuw project
+
+New Project…
+Nieuw project…
+
 New Reminder
 Nieuwe herinnering
 
@@ -8280,6 +8364,9 @@ Nee
 No Agent Screens
 Geen agentschermen
 
+No Agent Selected
+Geen agent geselecteerd
+
 No Conversation Yet
 Nog geen gesprek
 
@@ -8300,6 +8387,12 @@ Geen toetsenblok
 
 No Other Windows
 Geen andere vensters
+
+No Project
+Geen project
+
+No Projects Yet
+Nog geen projecten
 
 No Pull Request
 Geen pull request
@@ -8333,6 +8426,12 @@ Er staat geen account op de lijst: niemand kan zich via de aanmeldserver aanmeld
 
 No active SSH authentication request.
 Geen actief SSH-authenticatieverzoek.
+
+No agents
+Geen agents
+
+No agents in this project.
+Geen agents in dit project.
 
 No answer came for the message to {} ({}): it may not have been sent, and what you wrote is back in its draft.
 Er kwam geen antwoord op het bericht aan {} ({}): het is misschien niet verzonden, en wat u schreef staat weer in zijn concept.
@@ -8478,6 +8577,9 @@ Geen overeenkomende processen.
 No programs in the panes are listening on ports, and none is forwarded here.
 Geen enkel programma in de panelen luistert op een poort en er wordt geen poort hierheen doorgestuurd.
 
+No projects yet.
+Nog geen projecten.
+
 No repositories yet.
 Nog geen repositories.
 
@@ -8492,6 +8594,9 @@ Geen sessies actief
 
 No space around an auto-tiled window alone
 Geen marge rond een enkele tegel
+
+No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
+Er is geen terminal geopend: de verbinding of het project veranderde terwijl de map werd gekozen. Kies hem opnieuw.
 
 No to-dos
 Geen taken
@@ -8852,6 +8957,9 @@ Niets gevonden met die naam of dat adres.
 
 Nothing has changed yet.
 Er is nog niets veranderd.
+
+Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen.
+Er is niets gebeurd sinds dit project wordt getoond. Berichten, jobs en vragen verschijnen hier zodra ze gebeuren.
 
 Nothing in the history yet.
 De geschiedenis is nog leeg.
@@ -9999,6 +10107,9 @@ Pauzeren
 Pause Backups
 Back-ups pauzeren
 
+Pause Project
+Project pauzeren
+
 Pause Recording
 Opname pauzeren
 
@@ -10417,6 +10528,24 @@ De geheimen van programma’s zijn vergrendeld: {}.
 
 Project
 Project
+
+Project Folder…
+Projectmap…
+
+Project draining.
+Project wordt leeggemaakt.
+
+Project paused.
+Project gepauzeerd.
+
+Project restored.
+Project hersteld.
+
+Project started.
+Project gestart.
+
+Project:
+Project:
 
 Projects
 Projecten
@@ -10980,6 +11109,12 @@ Lijst hernoemen…
 Rename Place…
 Locatie hernoemen…
 
+Rename Project
+Project hernoemen
+
+Rename Project…
+Project hernoemen…
+
 Rename Section
 Onderdeel hernoemen
 
@@ -10992,11 +11127,17 @@ Tabblad hernoemen…
 Rename Worktree…
 Werkboom hernoemen…
 
+Renamed the project “{}”.
+Project hernoemd tot ‘{}’.
+
 Renames it “{}”.
 Geeft het de naam ‘{}’.
 
 Rename…
 Hernoemen…
+
+Renaming…
+Bezig met hernoemen…
 
 Reopen Closed Tab
 Gesloten tabblad opnieuw openen
@@ -11171,6 +11312,9 @@ Standaard herstellen
 
 Restore Files…
 Bestanden herstellen…
+
+Restore Project
+Project herstellen
 
 Restore To…
 Herstellen naar…
@@ -12082,6 +12226,9 @@ Tonen
 Show Agent Tree
 Agentboom tonen
 
+Show Agents
+Agents tonen
+
 Show All
 Alles tonen
 
@@ -12138,6 +12285,9 @@ Verborgen bestanden tonen
 
 Show Idle Panes in Activity
 Inactieve panelen in Activiteit tonen
+
+Show Lead
+Hoofdagent tonen
 
 Show Log
 Logboek tonen
@@ -12579,6 +12729,9 @@ Opnieuw beginnen
 
 Start Over…
 Opnieuw beginnen…
+
+Start Project (Up)
+Project starten (Up)
 
 Start Terminal Here
 Terminal hier starten
@@ -13476,6 +13629,9 @@ De map is een locatie in uw persoonlijke map daar (src/naam).
 The hand-written ones: not fine-tuned yet
 Handgeschreven regels, nog niet bijgetraind
 
+The host answered something else than the project.
+De host antwoordde met iets anders dan het project.
+
 The host didn’t answer
 De host antwoordde niet
 
@@ -13740,6 +13896,9 @@ De processor (OpenH264)
 The program in this pane is asking for a password.
 Het programma in dit paneel vraagt om een wachtwoord.
 
+The project’s folder wasn’t changed: {}
+De map van het project is niet gewijzigd: {}
+
 The repository has a worktree called {} already.
 De repository bevat al een werkboom met de naam {}.
 
@@ -13923,8 +14082,17 @@ Geen wifiadapter.
 There: {} <{}>  ·  Here: {} <{}>
 Daar: {} <{}>  ·  Hier: {} <{}>
 
+There’s already a project named “{}” on this host. Choose another name.
+Er is al een project met de naam ‘{}’ op deze host. Kies een andere naam.
+
 There’s no fingerprint sensor, or fprintd isn’t running.
 Geen vingerafdruksensor gevonden, of fprintd is niet actief.
+
+There’s no folder {} on this host, and its Olo Agent Armada is older than this app: it can’t make one. Make the folder there, or update the host (Armada ▸ Set Up This Host Again…).
+Er is geen map {} op deze host, en zijn Olo Agent Armada is ouder dan deze app: die kan er geen maken. Maak de map daar, of werk de host bij (Armada ▸ Set Up This Host Again…).
+
+There’s no folder {} on {} yet. It is made, with any folders above it, and the project works there.
+Er is nog geen map {} op {}. Die wordt gemaakt, met de mappen erboven, en het project werkt daar.
 
 There’s no infrared camera.
 Geen infraroodcamera gevonden.
@@ -14052,6 +14220,9 @@ Deze afspraak
 This folder was moved or deleted.
 Deze map is verplaatst of verwijderd.
 
+This fork is the project’s lead now.
+Deze fork is nu de hoofdagent van het project.
+
 This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
 Dit bevat woorden die van rechts naar links worden geschreven en hier niet worden getoond in de volgorde waarin ze gekopieerd zouden worden: het wordt niet aangeboden om te kopiëren.
 
@@ -14114,6 +14285,12 @@ Deze pagina toont een eenmalige code voor {}. Aan welke login wilt u die toevoeg
 
 This picture can’t be shown: {}.
 Deze afbeelding kan niet worden getoond: {}.
+
+This removes the saved host from this computer. The remote daemon and its projects’ agents keep running.
+Hiermee wordt de opgeslagen host van deze computer verwijderd. De externe daemon en de agents van zijn projecten blijven actief.
+
+This removes the saved host from your list. The local daemon and its projects’ agents keep running.
+Hiermee wordt de opgeslagen host uit uw lijst verwijderd. De lokale daemon en de agents van zijn projecten blijven actief.
 
 This screen’s own bus, for the programs on it.
 De eigen bus van dit scherm, voor de programma’s erop.
@@ -15432,6 +15609,9 @@ Uw handelingen
 What belongs to another user can’t be removed.
 Wat van een andere gebruiker is, kan niet worden verwijderd.
 
+What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
+Wat het project wijzigt, en antwoorden van zijn agents, gaan nog steeds naar {}. Als u deze fork tot hoofdagent maakt, krijgt die het project en wordt {} alleen-lezen.
+
 What does my week look like?
 Hoe ziet mijn week eruit?
 
@@ -15797,6 +15977,9 @@ Word-document…
 
 Working
 Bezig
+
+Working Dir:
+Werkmap:
 
 Working on the key…
 Sleutel wordt voorbereid…
@@ -16317,6 +16500,9 @@ stuurt {} aan
 due {}
 uiterlijk: {}
 
+e.g. Website
+bijv. Website
+
 ending one gives its slots back to the pool
 een test beëindigen geeft de bezette plaatsen terug aan de pool
 
@@ -16600,6 +16786,9 @@ nee
 no SSH keys
 geen SSH-sleutels
 
+no agents
+geen agents
+
 no display ports
 geen beeldschermpoorten
 
@@ -16623,6 +16812,9 @@ node_modules, .next, .turbo, .parcel-cache, ~/.npm
 
 none
 geen
+
+none running
+geen actief
 
 not given again yet
 nog niet opnieuw gegeven
@@ -17150,6 +17342,9 @@ tot {} dpi
 
 up to {} today
 vandaag tot {}
+
+update the host first
+werk eerst de host bij
 
 update {n} packages
 one: {n} pakket bijwerken
@@ -18124,6 +18319,9 @@ nog {}
 {} ms
 {} ms
 
+{} need you
+{} hebben u nodig
+
 {} needs full access.
 {} vereist volledige toegang.
 
@@ -18144,6 +18342,9 @@ Meld u opnieuw aan bij {}
 
 {} now, {} suggested
 nu {}, voorgesteld {}
+
+{} of 1 agent running
+{} van 1 agent actief
 
 {} of Olo’s {} words are in {} so far; the rest stay in English.
 {} van de {} teksten van Olo zijn vertaald naar {}. De overige verschijnen in het Engels.
@@ -18178,6 +18379,9 @@ Van elk frame is {} beschikbaar om te tekenen. Een frame begint {} na de vertica
 {} of {} Events Found
 {} van {} afspraken gevonden
 
+{} of {} agents running
+{} van {} agents actief
+
 {} of {} cloned
 {} van {} gekloond
 
@@ -18207,6 +18411,9 @@ Van elk frame is {} beschikbaar om te tekenen. Een frame begint {} na de vertica
 
 {} of {} ready
 {} van {} gereed
+
+{} of {} running
+{} van {} actief
 
 {} of {} selected
 {} van {} geselecteerd
@@ -18526,6 +18733,9 @@ quotum {1} van {0}
 {}, in the folder “{}”
 {}, in de map ‘{}’
 
+{}, in {}. Its id, for oa: {}
+{}, in {}. De id voor oa: {}
+
 {}, in “{}”
 {}, in ‘{}’
 
@@ -18775,6 +18985,9 @@ Terminal van {}, ontgrendeld
 “{}”
 ‘{}’
 
+“{}” already has a lead, {}: a project has one. For another lead, make another project.
+‘{}’ heeft al een hoofdagent, {}: een project heeft er één. Maak voor een andere hoofdagent een ander project.
+
 “{}” and {n} more are still running in them, and stop.
 one: ‘{}’ en nog {n} programma zijn daarin actief en worden gestopt.
 other: ‘{}’ en nog {n} programma’s zijn daarin actief en worden gestopt.
@@ -18983,6 +19196,9 @@ Ongeldige begintijd ‘{}’. Probeer 14:30 of 2:30 PM.
 
 “{}”, made {}{}. What's checked comes back:
 ‘{}’, gemaakt {}{}. Aangevinkte onderdelen worden teruggezet:
+
+“{}”’s folder is now {}. Agents already running stay where they are.
+De map van ‘{}’ is nu {}. Agents die al actief zijn, blijven waar ze zijn.
 
 ↑↓ choose an app.
 Kies een app met ↑↓.

@@ -326,9 +326,9 @@ impl ManageHostsDialog {
                 .child(Button::new("Cancel").on_click(cx.msg(ManageHostsMsg::CancelRemove)))
                 .child(Button::new("Remove Host").default(true).on_click(cx.msg(ManageHostsMsg::ConfirmRemove)));
             let keep_msg = if target.is_local() {
-                "This removes the saved host from your list. The local daemon and agent trees keep running."
+                "This removes the saved host from your list. The local daemon and its projects’ agents keep running."
             } else {
-                "This removes the saved host from this computer. The remote daemon and agent trees keep running."
+                "This removes the saved host from this computer. The remote daemon and its projects’ agents keep running."
             };
             let alert = crate::beos_alert_card(
                 "manage-hosts-rm-confirm",

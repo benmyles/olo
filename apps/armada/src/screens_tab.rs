@@ -768,7 +768,7 @@ impl ArmadaApp {
         let running = self.screens_pane.screens.iter().filter(|s| s.state == HostScreenState::Running).count();
         let mut head = div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().flex_shrink_0();
         if self.back_in_page() {
-            head = head.child(ArrowButton::back("Show Agent Tree").on_click(cx.msg(Msg::ShowSidebar)));
+            head = head.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
         }
         head = head.child(StringView::new(format!("Screens on {host}")).bold(true).cut(true).height(m::LABEL_ROW)).child(div().flex_1().min_w_0());
         // (Counted once the host can draw them: a host that isn't set up may still tell

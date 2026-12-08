@@ -1655,7 +1655,7 @@ impl ArmadaApp {
             return armada_empty_well(
                 "agent-armada",
                 "No Ships at Sea",
-                "Launch a lead agent or open a terminal, and the tree’s fleet is charted here: who works on what, and what passes between them.",
+                olo_kit::words::tr("Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them."),
                 avail_h < 330.0,
             );
         }
@@ -1694,7 +1694,7 @@ impl ArmadaApp {
             let mut log = div().flex().flex_col().w_full().flex_shrink_0().h(px(lines as f32 * m::LABEL_ROW));
             if fleet.signals.is_empty() {
                 log = log.child(
-                    StringView::new(if avail_w >= 620.0 { "Nothing has passed since this tree was shown. Messages, jobs and questions show here as they happen." } else { "Nothing has passed yet." })
+                    StringView::new(if avail_w >= 620.0 { "Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen." } else { "Nothing has passed yet." })
                         .small(true)
                         .dim(true)
                         .cut(true)

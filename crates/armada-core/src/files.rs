@@ -184,9 +184,9 @@ pub fn serve(engine: &ArmadaEngine, said: &str, mut reader: BufReader<UnixStream
             // person at the host has none of their own to send for.)
             (FileAsk::Send { pin: Some(_), .. }, _) => Some(FileAnswer::refused(
                 "forbidden",
-                "a pin’s pictures are sent by an agent, with `oa pin set … --picture` where it runs: a person sets a pin’s view and data, and asks its agent or the tree’s lead for its pictures",
+                "a pin’s pictures are sent by an agent, with `oa pin set … --picture` where it runs: a person sets a pin’s view and data, and asks its agent or the project’s lead for its pictures",
             )),
-            (FileAsk::Send { .. }, _) => Some(FileAnswer::refused("forbidden", "only an agent sends a file to the people of its tree, with `oa file send` where it runs")),
+            (FileAsk::Send { .. }, _) => Some(FileAnswer::refused("forbidden", "only an agent sends a file to the people of its project, with `oa file send` where it runs")),
             _ => Some(FileAnswer::refused("forbidden", "a person’s to do, by the daemon’s own socket")),
         },
     };
@@ -301,14 +301,14 @@ fn send(engine: &ArmadaEngine, principal: &Principal, name: &str, size: u64, not
     let caller = CallerContext { principal: principal.clone(), ..CallerContext::default() };
     let agent = match engine.who(&caller) {
         Ok(Who::Agent(agent)) => *agent,
-        Ok(Who::Person) => return FileAnswer::refused("forbidden", "only an agent sends a file to the people of its tree"),
+        Ok(Who::Person) => return FileAnswer::refused("forbidden", "only an agent sends a file to the people of its project"),
         Err((code, why)) => return FileAnswer::refused(code, why),
     };
     let (tree_id, handle) = (agent.manifest.tree_id.clone(), agent.manifest.handle.clone());
     if agent.lineage.is_fork && agent.lineage.read_only_fork {
         return FileAnswer::refused(
             "fork_read_only",
-            format!("`{handle}` is a read-only fork: it sends nothing until a person hands it the tree (`oa tree adopt {tree_id} {handle} --from-fork`)"),
+            format!("`{handle}` is a read-only fork: it sends nothing until a person makes it its project’s lead (`oa tree adopt {tree_id} {handle} --from-fork`)"),
         );
     }
     if let Some(pin) = pin {
@@ -331,18 +331,18 @@ fn send(engine: &ArmadaEngine, principal: &Principal, name: &str, size: u64, not
     });
     let (count, there) = match room {
         Ok(room) => room,
-        Err(e) => return FileAnswer::refused("db_error", format!("the tree’s sent files couldn’t be read: {e}")),
+        Err(e) => return FileAnswer::refused("db_error", format!("the project’s sent files couldn’t be read: {e}")),
     };
     let rm = format!("remove some (`oa file rm {tree_id} ITEM`), or ask the person to");
     if count >= f::DELIVERY_TREE_ITEMS {
-        return FileAnswer::refused("files_full", format!("the tree’s sent files are {count} items, its most: {rm}"));
+        return FileAnswer::refused("files_full", format!("the project’s sent files are {count} items, its most: {rm}"));
     }
     let _held = match engine.files.hold(format!("tree:{tree_id}"), there, size, f::DELIVERY_TREE_MAX) {
         Ok(held) => held,
         Err(used) => {
             return FileAnswer::refused(
                 "files_full",
-                format!("the tree’s sent files come to {} of {}, and {} more doesn’t fit: {rm}", size_said(used), size_said(f::DELIVERY_TREE_MAX), size_said(size)),
+                format!("the project’s sent files come to {} of {}, and {} more doesn’t fit: {rm}", size_said(used), size_said(f::DELIVERY_TREE_MAX), size_said(size)),
             );
         }
     };
@@ -387,7 +387,7 @@ fn send(engine: &ArmadaEngine, principal: &Principal, name: &str, size: u64, not
         Some(&agent.agent_id),
         Some(&handle),
         EventKind::FileSent,
-        format!("{handle} sent {} ({}) to the people of the tree", item.name, size_said(size)),
+        format!("{handle} sent {} ({}) to the people of the project", item.name, size_said(size)),
         serde_json::json!({ "item_id": item_id, "name": item.name, "size": size }),
         None,
     );
@@ -415,7 +415,7 @@ fn send_picture(engine: &ArmadaEngine, agent: &crate::db::StoredAgent, pin: &str
     // (Its own pin, or any for the tree's lead: as `PinSet` allows.)
     match engine.db.get_pin(&tree_id, pin) {
         Ok(Some(there)) if there.owner != handle && !engine.is_tree_lead_or_operator(&tree_id, Some(agent)) => {
-            return FileAnswer::refused("pin_forbidden", format!("pin `{pin}` is {}'s: only it, the tree's lead or the person can set it", there.owner));
+            return FileAnswer::refused("pin_forbidden", format!("pin `{pin}` is {}'s: only it, the project’s lead or the person can set it", there.owner));
         }
         Ok(_) => {}
         Err(e) => return FileAnswer::refused("db_error", e.to_string()),
@@ -426,7 +426,7 @@ fn send_picture(engine: &ArmadaEngine, agent: &crate::db::StoredAgent, pin: &str
     sweep_tree(engine, &tree_id);
     let items = match engine.db.list_deliveries(Some(&tree_id)) {
         Ok(items) => items,
-        Err(e) => return FileAnswer::refused("db_error", format!("the tree’s pins’ pictures couldn’t be read: {e}")),
+        Err(e) => return FileAnswer::refused("db_error", format!("the project’s pins’ pictures couldn’t be read: {e}")),
     };
     let of_pin = |d: &&Delivery| matches!(&d.owner, DeliveryOwner::Pin { name } if name == pin);
     // (Its pictures shown, and a set of new ones on its way to replace them.)
@@ -955,6 +955,8 @@ mod tests {
         let run = dir.join("run");
         std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(&run).unwrap();
         let eng = ArmadaEngine::open_in(dir.join("state"), dir.join("armadad.sock"), dir.join("home"), "olo-agent-armada".into(), run).unwrap();
+        // (Every agent is in a project: these tests' are `t`'s.)
+        eng.db.upsert_tree(&serde_json::from_value(serde_json::json!({ "tree_id": "t", "name": "t", "root_cwd": "/srv/t" })).unwrap()).unwrap();
         (eng, dir)
     }
 

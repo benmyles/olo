@@ -29,6 +29,12 @@
 # what a host is given; with this computer's own build the app offers "Daemon update
 # ready" in every picture, as it does for a host set up by an earlier release). What runs the app gives it
 # OLO_ARMADA_STATE_DIR and OLO_ARMADA_SOCK (tools/dev/ui-lint's "Armada" does).
+#
+# ARMADA_LINT_SEED says what the host holds: `full` (the default: the project Website,
+# its agents, board, jobs, vault and pins), `empty` (no project yet: what a host just set
+# up shows), or `terminals` (Website, and the tree an app from before ARMADA-HOST-12 made
+# for terminals opened with no project, holding one: the project "Terminals" of a host
+# updated since).
 set -u
 bin=${ARMADA_BIN:-$(dirname "$(command -v olo-armada)")}
 host="$bin"
@@ -125,6 +131,19 @@ if [ ! -S "$OLO_ARMADA_SOCK" ]; then
 fi
 oa() { "$host/oa" "$@" >/dev/null 2>&1 || echo "armada-lint: failed: oa $*" >&2; }
 cwd="$HOME/src/website"
+holds=${ARMADA_LINT_SEED:-full}
+if [ "$holds" = empty ]; then
+  [ "${1:-}" = seed ] && { echo "$daemon"; exit 0; }
+  "$bin/olo-armada" "$@"
+  exit $?
+fi
+# (Every agent and terminal is in a project, made first.)
+oa project create Website --folder "$cwd"
+if [ "$holds" = terminals ]; then
+  printf '{"tree_id":"terminals","name":"terminals","root_cwd":"%s"}\n' "$HOME" >"$state/terminals.json"
+  oa tree create "$state/terminals.json"
+  oa agent add terminals term-1 --cli command --cwd "$HOME" --role terminal --tag terminal --start
+fi
 work='n=0; while :; do n=$((n + 7)); printf "checked %s files\n" "$n"; sleep 30; done'
 # (Activity as agents make it, each by its own `oa` in its command: what the person does
 # themselves comes to them seen, no picture of news. b-api changes its pin three times once

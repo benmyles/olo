@@ -536,6 +536,14 @@ class Run:
         if self.daemon is None:
             raise SystemExit("armada-live: its daemon is not under its tracer")
         (self.dir / "daemon.pid").write_text(str(self.daemon))
+        if not home_read_only:
+            # (Every agent is in a project, made first (ARMADA-HOST-12): the run's, `live`,
+            # kept in its state, so a daemon started again for the cases left has it.)
+            try:
+                self.oa("project", "create", TREE, "--folder", self.dir)
+            except Failed as why:
+                if "already a project" not in str(why):
+                    raise SystemExit(f"armada-live: its project wasn't made: {why}")
 
     def tracer_ended(self):
         """Why its tracer has ended, in strace's own words, where it has; else None. (With
@@ -1203,7 +1211,7 @@ class Case:
             subprocess.run(["git", "init", "-q", str(path.parent)], check=True)
         return path
 
-    def start(self, where="own", auto_approve=False, at_prompt=True, handle=None, full_permissions=False, parent=None, script=None, env=None, flags=None, trust=True, model=None, warning_skipped=False, ask=()):
+    def start(self, where="own", auto_approve=False, at_prompt=True, handle=None, full_permissions=False, parent=None, script=None, env=None, flags=None, trust=True, model=None, warning_skipped=False, ask=(), role=None):
         """`handle` started in the case's folder (`where`), below `parent` where one is named,
         with variables of its own (`env`). Codex talks to a mock server answering from
         `script` (tools/dev/mock-openai), from a home that trusts its folder unless `trust`
@@ -1221,7 +1229,8 @@ class Case:
         an agent Armada starts for a person still meets its warning as theirs to answer.
         `ask`: Claude Code permission rules that make it ask (`permissions.ask`, which no
         mode answers by itself, Full Permissions' too), in the same settings: they only
-        make it ask more."""
+        make it ask more. `role`: its role (`lead`, as the app launches a
+        project's lead)."""
         handle = handle or self.name
         cfg = dict(HARNESSES[self.harness])
         if flags is not None:
@@ -1259,6 +1268,8 @@ class Case:
             manifest = {"handle": handle, "tree_id": TREE, "cli": self.harness, "cwd": str(folder), "model": cfg["model"], "flags": cfg["flags"], "env": env, "parent_handle": parent}
             if auto_approve or full_permissions:
                 manifest["policy"] = {"auto_approve": auto_approve, "full_permissions": full_permissions}
+            if role:
+                manifest["role"] = role
             self.run.rpc("agent_upsert", {"manifest": manifest, "start_now": True}, PERSON)
         else:
             args = ["agent", "add", TREE, handle, "--cli", self.harness, "--cwd", folder, "--model", cfg["model"], "--start"]
@@ -1268,6 +1279,8 @@ class Case:
                 args.append("--auto-approve")
             if full_permissions:
                 args.append("--full-permissions")
+            if role:
+                args += ["--role", role]
             self.run.oa(*args, "--", *cfg["flags"])
         self.handles.append(handle)
         # (Its session, known from its start: what the harness keeps by its id is its.)
@@ -4966,6 +4979,49 @@ def people_here(c):
         ben.end()
         older.end()
     return f"each told the other on {h}, an older app's stream too; sam by SSH as sam (the app's “mallory” not taken), typing in its bar; {'approved through the daemon, ' if what == 'asked' else ''}the agent's own `oa who` read who and what, nothing of how; sam's message and stop in the account's Activity as sam's, by a shared key, counted for no one; sam gone in {gone:.2f} s"
+
+
+@case("claude")
+def lead_in_a_project(c):
+    """Every agent is in a project (ARMADA-HOST-12): a lead for a project that isn't there is
+    refused, in words that say a project is made first, and nothing is made or started;
+    launched in the run's project as the app launches one (its role `lead`), the real Claude
+    Code is at its prompt and the project names it its lead; a second lead there is refused,
+    naming the first. (Its lead is taken away after, so no later case's agent is under it.)"""
+    folder = c.folder("own")
+    try:
+        c.run.oa("agent", "add", "no-such-project", "lead", "--cli", "claude", "--cwd", folder, "--role", "lead", "--start")
+    except Failed as why:
+        if "no_project" not in str(why) or "every agent and terminal is in a project" not in str(why):
+            raise Failed(f"refused, but not for want of a project: {why}")
+    else:
+        raise Failed("a lead was started in a project that isn't there")
+    if any(t["tree_id"] == "no-such-project" for t in c.run.oa_json("project", "list")):
+        raise Failed("a project was made for the lead")
+    h = c.start("own", role="lead")
+
+    def taken_away():
+        try:
+            c.run.oa("stop", TREE, h, timeout=30)
+        except Failed:
+            pass
+        try:
+            c.run.oa("prune", TREE, h, timeout=30)
+        except Failed as why:
+            say(f"  ({h} wasn't taken away: {why})")
+
+    c.cleanups.append(taken_away)
+    owner = next((t.get("owner_role_handle") for t in c.run.oa_json("project", "list") if t["tree_id"] == TREE), None)
+    if owner != h:
+        raise Failed(f"the project names {owner!r} its lead, not {h}")
+    try:
+        c.run.oa("agent", "add", TREE, f"{h}-2", "--cli", "claude", "--cwd", folder, "--role", "lead")
+    except Failed as why:
+        if "one_lead" not in str(why) or f"`{h}`" not in str(why):
+            raise Failed(f"a second lead refused, but not as one: {why}")
+    else:
+        raise Failed("a second lead was added to a project with one")
+    return f"no project: refused, nothing made; {h} at its prompt, the project's lead; a second lead refused"
 
 
 # --- the command ------------------------------------------------------------------------

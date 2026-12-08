@@ -192,6 +192,13 @@ def apps(home):
             (f"Armada's Conversation{said}", ["olo-armada", "--agent", handle, "--open", "conversation"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False)
             for handle, said in (("b-plan", ""), ("b-tests", ", Unsure"), ("b-copy", ", None Yet"))
         ],
+        # (And a project's dialogs, on the made-up project; and a host with no project yet,
+        # as one just set up shows it: "@armada" names armada-lint's ARMADA_LINT_SEED.)
+        *[
+            (f"Armada's {what}", ["olo-armada", "--open", dialog], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False)
+            for what, dialog in (("New Project", "new-project"), ("Rename Project", "rename-project"))
+        ],
+        ("Armada's No Project", ["olo-armada"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "empty"}, False),
         ("Rex", ["olo-rex"], {"OLO_REX_DEMO": "1", "REX_SERVER_SOCKET": os.path.join(home, ".rex-demo.sock"), "OLO_REX_DEMO_HOSTS": "states"}, False),
         ("Terminal", ["olo-terminal"], {}, False),
         ("Tracker", ["olo-tracker", home], {}, False),
@@ -826,15 +833,16 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
             except Exception:
                 time.sleep(0.5)
         if env.get("@armada"):
-            # ("cut-off": one of its agents cut off from the daemon, armada-lint's
-            # ARMADA_LINT_CUT_OFF.)
-            cut_off = {"ARMADA_LINT_CUT_OFF": "1"} if env["@armada"] == "cut-off" else {}
+            # (What armada-lint seeds: "1" its full host; "cut-off" that host, one of its agents
+            # cut off from the daemon (ARMADA_LINT_CUT_OFF); any other its ARMADA_LINT_SEED.)
+            seed = env["@armada"]
+            cut_off = {"ARMADA_LINT_CUT_OFF": "1"} if seed == "cut-off" else {}
             env = {k: v for k, v in env.items() if k != "@armada"}
             # (Its daemon, seeded, before the app asks for it: ended with the app.)
             # (ARMADA_LINT_FOLLOW: it ends with this lint, killed too.)
             seeded = subprocess.run(
                 [os.path.join(ROOT, "tools/dev/armada-lint"), "seed"],
-                env={**os.environ, "HOME": home, "ARMADA_BIN": os.path.join(TARGET, PROFILE), "ARMADA_LINT_FOLLOW": str(os.getpid()), **cut_off},
+                env={**os.environ, "HOME": home, "ARMADA_BIN": os.path.join(TARGET, PROFILE), "ARMADA_LINT_FOLLOW": str(os.getpid()), **cut_off, **({"ARMADA_LINT_SEED": seed} if seed not in ("1", "cut-off") else {})},
                 capture_output=True,
                 text=True,
                 timeout=300,

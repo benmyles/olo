@@ -114,6 +114,8 @@ impl Daemon {
             assert!(daemon.child.try_wait().unwrap().is_none(), "the daemon ended");
             std::thread::sleep(Duration::from_millis(50));
         }
+        // (In project `t`: every agent is in one, ARMADA-HOST-12.)
+        assert!(daemon.ask(Request::ProjectCreate { name: "t".into(), root_cwd: daemon.work.to_string_lossy().into_owned(), make_folder: false }).is_some_and(|r| r.ok));
         // (Agent `a`, Claude Code in `work`, not started: never the Token Pool.)
         let mut lead = AgentManifest::minimal("t", "lead", CliKind::Command, daemon.work.to_string_lossy());
         lead.role = Some("lead".into());

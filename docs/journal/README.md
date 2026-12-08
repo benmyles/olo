@@ -60,6 +60,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: an agent at Claude Code's usage limit](2026-12-08/201548-armada-an-agent-at-claude-code-s-usage-limit.png)
 
+### Armada: projects in place of trees, and nothing starts outside one
+
+*20:11* — Ben: "change this so that it is projects list instead, and require a project being created/selected before i can start lead or open terminal so everything should be in a project". The Project: picker lists each project with what runs in it, and holds New Project… (⌥⌘N), Rename Project… and Project Folder…; a project is made from a name in any script and a folder on the host, its id for oa shown as the name is typed. With none, the window says No Projects Yet and offers New Project…; one lead a project, Show Lead where there is one.
+
+![Armada: projects in place of trees, and nothing starts outside one](2026-12-08/201108-armada-projects-in-place-of-trees-and-nothing-st.png)
+
 ### Olo Agent Armada: who is here
 
 *20:01* — Others connected to the host are shown where they are: their marks on the row of the agent whose terminal they have in front of them, by the tree's name, at the agent's head, and 'Zoe is typing in the message bar…' over the message bar as someone writes to the same agent. The status line's marks list everyone and what each has in front of them (right, dark); chosen, it is shown here too. Each mark is the handle's letter on a hue of its own, in one ink a look; three at most and '+N'. Alone, the window is as it was. (Made-up people on a scratch daemon.)

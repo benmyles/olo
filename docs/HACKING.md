@@ -3368,7 +3368,17 @@ it.
   first, then each option checked or not; `on_change` gets the option
   turned, or `NONE_CHOSEN`. Use it, not a row of check boxes, wherever
   the options come from data: names a person or a service makes run
-  past any window that holds them as boxes),
+  past any window that holds them as boxes; `details(vec)`: what its
+  menu says at each choice's right, quiet, its last word in a tone
+  where it has one (`menu::DetailText`: "2 of 3 running · 1 needs
+  you"), the field showing the choice alone; `actions(menu,
+  on_command)`: commands its menu ends with, under a line (a pop-up of
+  projects' New Project…, Rename Project…), each with a command of its
+  own (never a bare number: those are its choices'), read by agents in
+  the menu as its choices are; `empty(text)`: what it says, dimmed as a
+  hint is, with no choices ("No Project"), its menu then its actions
+  alone; `tip(text)`: what its choice stands for, in more words than
+  fit),
   `TextControl` (label, divider,
   the sunken well around a `TextField`), `StringView` (`dim`, `bold`;
   `line(height)` a label beside a paragraph, on its first line's
@@ -38140,6 +38150,116 @@ touching it:
   `oa-linux-{x86_64,aarch64}`). There is no macOS client: the workflow
   that should build one (`.github/workflows/agent-armada-release.yml`)
   has never passed (docs/TODO.md, AF-REAL).
+
+### Projects (ARMADA-HOST-12, 2026-12-08)
+
+Ben, 2026-12-08: "change this so that it is projects list instead, and
+require a project being created/selected before i can start lead or
+open terminal so everything should be in a project". A **project** is
+what the daemon, the wire and `oa` call a tree (`tree_id`, `TREE`): the
+words a person reads say project; commands, the environment
+(`OLO_ARMADA_TREE`) and error codes keep tree. Every agent is told so
+once, in the rules it gets as it starts (`hooks::agent_rules`), and the
+skill says it once.
+
+- **Made by a person, from a name and a folder**
+  (`Request::ProjectCreate`; `oa project create NAME --folder DIR
+  [--make-folder]`; Project ▸ New Project…, ⌥⌘N, ⌘N being New File
+  Manager's). The name is kept as typed in any script, in NFC, its
+  spaces collapsed, at most 80 letters, never a second of the same name
+  without case (`project::checked_name`, `name_key`; `name_taken`, also
+  where `oa tree create FILE` brings a name other than the one stored:
+  one written back with its own name passes). Its id is the
+  daemon's, from the name (`project::project_id`): its letters, digits
+  and the marks on them, lower case, NFC, each run of anything else one
+  `-`, at most 40 letters, `-2`, `-3`… where an id is taken or still
+  named anywhere in the database, and never `terminals` (below). A
+  folder that isn't there is refused (`folder_missing`) unless the
+  request says to make it: the app asks the person first ("Make the
+  folder …?"). Renamed or given another folder by `Request::ProjectEdit`
+  (`oa project rename`, `oa project folder`; Rename Project…, Project
+  Folder…): its id never changes, and agents already running stay where
+  they are. All of it is a person's: an agent's request is refused, in
+  `access` and again in the engine where a folder may be made.
+- **Nothing outside a project.** A person's agent or terminal
+  (`AgentUpsert`, `SessionImport`) for a project that isn't there is
+  refused, `no_project`, saying how to make one (Olo on a computer with
+  an older app makes projects once it is updated there); it is never
+  made with it. The app offers no New Terminal and no Launch Lead Agent…
+  with no project: its empty state is "No Projects Yet" with New
+  Project…, and a command that gets through says "Create a project
+  first: Project ▸ New Project…".
+- **One lead a project** (`refuse_second_lead`, `projects.rs`): a new agent
+  with no parent and the role `lead`, in a project with a lead, is
+  refused, `one_lead`, saying how to put a new lead in the old one's
+  place. Its lead is the one the daemon says leads it (`tree_owner`):
+  the agent the project names, where it can lead (`access::named_lead`:
+  a harness agent, not a read-only fork; a fork made the lead has a
+  parent and still leads); else an agent there with no parent, of a
+  harness, not a fork, a lead by its role. One already there never is
+  refused: a host with two leads keeps both, and each starts and changes
+  as before. The first lead made in a project naming none that can lead
+  is its named owner (`name_first_lead`). The app asks the same of its
+  list (`project_lead`): Show Lead, and Launch Lead Agent… greyed, go to
+  that one.
+- **The news**: every app of the people's is told the projects again
+  (`ServerPush::TreesUpdated`) when one is made, renamed, given another
+  folder or a lead, or taken away; an older app skips the push. An
+  agent saved and not started (`oa agent add` without `--start`, another
+  desktop) is told to every app as one started is (`AgentUpdated`): it
+  wasn't, and a lead added so was in no window, which offered Launch
+  Lead Agent… for a second the daemon refused. A
+  daemon that knows projects says so (`DaemonStatus::projects`): on one
+  from before, the app makes a project as that daemon makes a tree
+  (`TreeCreate`, the id from the name, the folder one `FsList` finds),
+  and Rename Project… and Project Folder… are disabled ("update the host
+  first").
+- **The tree an older app made for terminals** opened with no project
+  (`project::OLD_TERMINALS`, `terminals`) is settled as the daemon
+  starts and as a terminal of it closes (`Db::settle_old_terminals`):
+  holding any agent, Vault item, pin, board line, job or delivery, it is
+  the project "Terminals"; holding none, its own row and its cursors go,
+  and nothing else (its events and queued notices stay for retention;
+  the audit's `project_swept` says what went and how many events were
+  left). The app leaves it out only while it holds no agent on a daemon
+  from before (`projects::shown`, asked with the daemon's `projects`):
+  one that makes projects lists every one it keeps, "Terminals" with no
+  agents among them, for what a person keeps there. No project made
+  since takes its id. Updated from a release whose runs this build
+  takes up (v2026.12.07 on), its terminals run on in "Terminals". From
+  one before, whose runs it can't take up, the update ends their shells
+  (`handoff::sweep_legacy`): the tree is "Terminals" as the daemon
+  starts, then each terminal goes as a closed one does, its record
+  pruned, and the last takes the tree. `reconcile_after_adopt`, run
+  after the sweep, marks `Exited` only a live record whose terminal is
+  gone; one the monitor has pruned meanwhile it can't bring back (its
+  save is an `UPDATE` of a row no longer there), so no terminal is left
+  in a tree that has gone, where nobody could see or remove it. Such a
+  release's hand-over names no start (`HandoffEntry::started_ns` 0), so
+  its terminals are never "failed at once" and kept
+  (`a_terminal_an_update_ends_takes_the_old_tree_of_terminals_with_it`;
+  the host test of each release, `a_host_on_a_release_is_updated_from_what_that_release_left`).
+- **Where an id goes**: each agent's and terminal's environment
+  (`OLO_ARMADA_TREE`), the database's text, words (refusals' `oa …`
+  lines, audit targets, the SSH agent's label `TREE/HANDLE`), and the
+  app's own keys. Never a path, a socket's name or a URL: agents'
+  folders are by their agent's id, endpoints by their run's name. At
+  most 40 letters of at most four bytes: 160 bytes (120 in a three-byte
+  script).
+- **The window's project is its host's own**: asked for again only of
+  the host it was shown on (`make_connection`), another host showing the
+  one its person chose there (their profile's `active_tree`); saved
+  with the window only while connected to that host.
+- **Tested** by `test_engine()`, which begins with the project `t`
+  (`project(&eng, NAME)` makes another), the daemon's and the window's
+  tests of each point above, and for real by `tools/dev/armada-live`,
+  which makes its run's project `live` as its daemon starts, and whose
+  `lead-in-a-project` launches Claude Code as a project's lead. The
+  layout lint and pictures seed a host with no project
+  (`ARMADA_LINT_SEED=empty`), or with the old tree of terminals
+  (`terminals`); `ui-lint` has "Armada's No Project" and the New
+  Project, Rename Project and Launch Lead dialogs (`--open
+  new-project`, `rename-project`, `launch-lead`).
 
 ### What a harness says of itself, and its boxes (2026-12-07)
 

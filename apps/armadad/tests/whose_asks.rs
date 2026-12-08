@@ -100,9 +100,16 @@ impl Daemon {
         olo_armadad::server::unix_rpc(&self.sock, &RpcEnvelope { id: 1, caller: CallerContext { user: Some(user), ..Default::default() }, request }).ok()
     }
 
+    /// Project `t`, where this daemon's agents are: every agent is in a project. (Asked
+    /// again, its name is taken, and it is there.)
+    fn in_project(&self) {
+        let _ = self.ask(Request::ProjectCreate { name: "t".into(), root_cwd: self.dir.to_string_lossy().into_owned(), make_folder: false });
+    }
+
     /// A command agent `handle` of tree `t`, running `script`, started (a person's terminal,
     /// `terminal`, as the app opens one).
     fn run(&self, handle: &str, script: &str, terminal: bool) {
+        self.in_project();
         let mut m = AgentManifest::minimal("t", handle, CliKind::Command, self.dir.to_str().unwrap());
         m.flags = vec!["/bin/sh".into(), "-c".into(), script.into()];
         m.env.insert("PATH".into(), format!("{}:/usr/bin:/bin", self.dir.join("bin").display()));
@@ -232,6 +239,8 @@ fn an_agent_is_refused_a_persons_conversation_verbs() {
     std::fs::create_dir_all(fake.parent().unwrap()).unwrap();
     std::fs::write(&fake, format!("#!/bin/sh\n{}; exec sleep 600\n", verbs("lead"))).unwrap();
     std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // (Its project first: every agent is in one, ARMADA-HOST-12.)
+    assert!(daemon.ask(Request::ProjectCreate { name: "t".into(), root_cwd: d.to_string_lossy().into_owned(), make_folder: false }).is_some_and(|r| r.ok));
     let mut lead = AgentManifest::minimal("t", "lead", CliKind::Claude, d.to_str().unwrap());
     lead.role = Some("lead".into());
     lead.policy.allow_token_pool = false;
@@ -503,6 +512,7 @@ fn a_folder_too_long_for_an_agents_sockets_starts_no_agent_in_words() {
 
     let state = base.join(format!("state-{}", "y".repeat(82usize.saturating_sub(base.as_os_str().len() + 11))));
     let long = Daemon::start_in("edge82", false, Some(state), Some(runtime_of(&base, 82)));
+    long.in_project();
     let mut m = AgentManifest::minimal("t", "a", CliKind::Command, long.dir.to_str().unwrap());
     m.flags = vec!["/bin/sh".into(), "-c".into(), "sleep 600".into()];
     let made = long.ask(Request::AgentUpsert { manifest: m, start_now: true }).expect("the daemon answers");
@@ -523,6 +533,7 @@ fn a_screen_whose_sockets_dont_fit_isnt_opened_and_its_agent_runs_on() {
     let _gone = Gone(base.clone());
     for (len, fits) in [(59, true), (60, false)] {
         let daemon = Daemon::start_in(&format!("screen{len}"), false, None, Some(runtime_of(&base, len)));
+        daemon.in_project();
         let mut m = AgentManifest::minimal("t", "a", CliKind::Command, daemon.dir.to_str().unwrap());
         m.flags = vec!["/bin/sh".into(), "-c".into(), "sleep 600".into()];
         m.policy.max_screens = 1;

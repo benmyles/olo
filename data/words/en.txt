@@ -28,6 +28,7 @@
 1 hour
 1 hour before
 1 minute
+1 needs you
 1 request running
 1 request today
 1 second
@@ -131,6 +132,7 @@ A disk of its own, or a folder on one: your backups kept apart from this compute
 A dotted line
 A finger ({} so far)
 A finger on the fingerprint sensor can stand for your password. Fingers enrolled for {}:
+A folder on the host, e.g. ~/src/website
 A frame dropped in the last minute
 A host isn’t reached
 A host isn’t reached over SSH.
@@ -162,6 +164,7 @@ A port is a number from 1 to 65535.
 A port is forwarded from a host other than this computer, through a session there: connect to one and open a session first.
 A process needs at least one core.
 A program is given your words alone: files go with a message to an agent.
+A project needs a folder on the host.
 A red dot beside a window’s or a tab’s name says something there is unread.
 A red dot beside a window’s or a tab’s name says something there is unread. It goes the moment you look.
 A red dot for an app with something unread in it
@@ -304,6 +307,7 @@ Agent sessions
 Agent settings
 Agents
 Agents & Jobs
+Agents Sidebar
 Agents and settings in your account there.
 Agree
 AirPlay
@@ -856,6 +860,7 @@ Choose a port to open it, or a forward to stop or keep it.
 Choose a setting, then play the original or its sound: switching goes on from the same place.
 Choose a to-do to see its details.
 Choose a widget to change it, or add one.
+Choose an agent from the list on the left, or launch the project’s lead to get started.
 Choose every update
 Choose how these alerts look and sound in Notifications.
 Choose how they look and sound in Notifications.
@@ -1001,6 +1006,7 @@ Connect GitHub for Pull Requests…
 Connect Google Drive…
 Connect Remote Host…
 Connect automatically when you put them in near this computer
+Connect to a host before making a project.
 Connect when Olo Rex Client starts
 Connect with a Token…
 Connect your phone
@@ -1172,7 +1178,10 @@ Crate
 Create Link
 Create Link Here
 Create Partition…
+Create Project
+Create a project first: Project ▸ New Project…
 Create…
+Creating…
 Credit Card
 Crop
 Cropped to {} × {}
@@ -1363,6 +1372,7 @@ Done Editing
 Done with the exercises
 Done {}
 Done: {}
+Don’t Make It
 Don’t Trust
 Double-press speed
 Down
@@ -1387,6 +1397,7 @@ Downloads ▸ Rex ▸ {} ▸ {}
 Drag a window by its tab and let go in a place, or press its letter, to put it there. Let go in another window's place to swap the two. Escape puts it all back.
 Drag with:
 Dragging a Window
+Drain Project
 Draw
 Draw tool
 Drawing
@@ -1522,6 +1533,7 @@ Every Month
 Every Week
 Every Weekday
 Every Year
+Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
 Every backup from the last hour, then {} and {}.
 Every backup from the last hour, then {}.
 Every backup from the last hour; older ones go.
@@ -1864,6 +1876,7 @@ Hard
 Hardware
 Hardware Address: {}
 Hardware address:
+Harness:
 Has failed
 Has finished
 Haskell
@@ -2115,6 +2128,9 @@ Its file, {}, is removed
 Its folder becomes {}, and its branch, {}, takes the new name too.
 Its folder becomes {}; its branch stays as it is.
 Its harness says it is in this one
+Its id, for oa, is made from its name.
+Its id, for oa, stays {}.
+Its id, for oa: {}
 Its key is damaged.
 Its key isn't in this login keyring: it opens only on the computer that made it.
 Its menu needs you: out of quota
@@ -2203,6 +2219,7 @@ Keeps background work from slowing what you use.
 Keeps other apps’ passwords, unlocked as you log in.
 Keeps read latency bounded when heavy synchronous writes or discards flood an NVMe drive, whereas Linux’s default "none" only throttles background writeback (queue/scheduler).
 Keeps typing quick over a slow link.
+Keeps your olo-armadad user daemon and its projects’ agents running across SSH disconnects and reboots.
 Kept
 Kept Core
 Kept after restart
@@ -2261,7 +2278,11 @@ Last: {}, {} new or changed, {} new, took {}.
 Lately
 Latency
 Later: until more is waiting
+Launch Lead Agent…
+Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
 Layout:
+Lead Handle and Working Directory are required.
+Lead Handle:
 Leaking memory
 Learn Spelling
 Learned {} from {} examples in {}, but did no better on your newest commands, so it kept what it had: its first suggestion right {} of the time.
@@ -2424,6 +2445,7 @@ Made a new {} key.
 Made by
 Made here now, and in 1Password ({}) at the next sync, once you’ve reviewed it.
 Made room for newer ones
+Made the project “{}”, in {}. Its id, for oa: {}
 Made the vault “{}”.
 Made {}
 Magenta
@@ -2443,13 +2465,17 @@ Main and Stack, Main Elsewhere
 Main display: the desktop is here.
 Main window:
 Make
+Make Folder
+Make It the Lead
 Make Main
+Make This Fork the Lead
 Make Unlimited
 Make a Token…
 Make an App Password…
 Make an app password for Olo in Fastmail (Settings ▸ Privacy & Security ▸ Manage app passwords and access) with access to mail and calendars. It’s kept in your login keyring.
 Make it the main window
 Make one at my.telegram.org ▸ API development tools (sign in there with your phone number), then copy its App api_id and api_hash here.
+Make the folder {}?
 Make the main windows bigger
 Make the main windows smaller
 Make this the main display
@@ -2686,6 +2712,8 @@ New List…
 New Login
 New Message
 New Partition Table…
+New Project
+New Project…
 New Reminder
 New Screen
 New Screenshot
@@ -2746,6 +2774,7 @@ Night Mode
 Nix
 No
 No Agent Screens
+No Agent Selected
 No Conversation Yet
 No Due Date
 No Group
@@ -2753,6 +2782,8 @@ No Groups
 No Guesses Found
 No Keypad
 No Other Windows
+No Project
+No Projects Yet
 No Pull Request
 No Receivers Paired
 No Reminders
@@ -2764,6 +2795,8 @@ No To-Do Chosen
 No VPNs. Import a WireGuard configuration, or add one with its maker's app.
 No account is listed: nobody can sign in through the login server.
 No active SSH authentication request.
+No agents
+No agents in this project.
 No answer came for the message to {} ({}): it may not have been sent, and what you wrote is back in its draft.
 No app may have an item without asking. When one asks for an item, Approve Always allows it for good, and it’s listed here to take back.
 No app opens these
@@ -2812,11 +2845,13 @@ No precipitation this hour
 No process uses much of it now
 No processes match.
 No programs in the panes are listening on ports, and none is forwarded here.
+No projects yet.
 No repositories yet.
 No screen recordings yet. Record one with ⌘⇧6.
 No sessions
 No sessions running
 No space around an auto-tiled window alone
+No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
 No to-dos
 No touches in the last minute
 No touchpad found. These settings are used when one is connected.
@@ -2937,6 +2972,7 @@ Nothing else was changed.
 Nothing found
 Nothing found by that name or address.
 Nothing has changed yet.
+Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen.
 Nothing in the history yet.
 Nothing is backed up or sent until you resume. {}. {}.
 Nothing is changed until you choose something to do.
@@ -3319,6 +3355,7 @@ Pasted Picture
 Pasted Picture.{}
 Pause
 Pause Backups
+Pause Project
 Pause Recording
 Paused
 Paused: {}
@@ -3458,6 +3495,12 @@ Programs on “{}” may use this computer through Olo Rex Client, as its permis
 Programs’ Secrets
 Programs’ secrets are locked: {}.
 Project
+Project Folder…
+Project draining.
+Project paused.
+Project restored.
+Project started.
+Project:
 Projects
 Protect it with a password
 Protocol
@@ -3645,12 +3688,16 @@ Rename Group…
 Rename List
 Rename List…
 Rename Place…
+Rename Project
+Rename Project…
 Rename Section
 Rename Session…
 Rename Tab…
 Rename Worktree…
+Renamed the project “{}”.
 Renames it “{}”.
 Rename…
+Renaming…
 Reopen Closed Tab
 Repeat rate
 Repeats:
@@ -3709,6 +3756,7 @@ Restore
 Restore Copy-on-Write on index.db
 Restore Defaults
 Restore Files…
+Restore Project
 Restore To…
 Restore copy-on-write
 Restored as {}.
@@ -4011,6 +4059,7 @@ Shorter
 Shortest
 Show
 Show Agent Tree
+Show Agents
 Show All
 Show All Tabs
 Show Archived
@@ -4030,6 +4079,7 @@ Show File in Tracker
 Show Folder
 Show Hidden Files
 Show Idle Panes in Activity
+Show Lead
 Show Log
 Show Notifications
 Show Only {}
@@ -4177,6 +4227,7 @@ Start Afresh
 Start Olo over (Rescue stays on), log out, or restart the computer.
 Start Over
 Start Over…
+Start Project (Up)
 Start Terminal Here
 Start Test
 Start or end of the document
@@ -4475,6 +4526,7 @@ The first look is two minutes after it starts.
 The folder can’t be written to.
 The folder is a place under your home there (src/name).
 The hand-written ones: not fine-tuned yet
+The host answered something else than the project.
 The host didn’t answer
 The host didn’t say what it has.
 The host reads its history once after an update, to list it here: {}% read.
@@ -4563,6 +4615,7 @@ The process has quit.
 The processor
 The processor (OpenH264)
 The program in this pane is asking for a password.
+The project’s folder wasn’t changed: {}
 The repository has a worktree called {} already.
 The rest of this host’s page (its Rex server, Olo’s integration, its files, screens and tweaks) shows in a wider window.
 The right edge
@@ -4624,7 +4677,10 @@ There's no Bluetooth adapter.
 There's no Ethernet adapter. A USB or Thunderbolt one shows here once it's plugged in.
 There's no Wi-Fi adapter.
 There: {} <{}>  ·  Here: {} <{}>
+There’s already a project named “{}” on this host. Choose another name.
 There’s no fingerprint sensor, or fprintd isn’t running.
+There’s no folder {} on this host, and its Olo Agent Armada is older than this app: it can’t make one. Make the folder there, or update the host (Armada ▸ Set Up This Host Again…).
+There’s no folder {} on {} yet. It is made, with any folders above it, and the project works there.
 There’s no infrared camera.
 These apps may have these items whenever they ask. Take one back and the app is asked again the next time.
 These didn’t start on {}: {}.
@@ -4667,6 +4723,7 @@ This computer’s kernel can’t load another scheduler (sched_ext: Linux 6.12 a
 This display reports no modes.
 This event
 This folder was moved or deleted.
+This fork is the project’s lead now.
 This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
 This holds {}, which doesn’t show: it isn’t offered to copy.
 This holds {}, which don’t show: it isn’t offered to copy.
@@ -4688,6 +4745,8 @@ This keyboard has no backlight.
 This page is from a sign-in that is no longer waited for. Close it, and begin again in Token Pool.
 This page shows a one-time code for {}. Add it to which login?
 This picture can’t be shown: {}.
+This removes the saved host from this computer. The remote daemon and its projects’ agents keep running.
+This removes the saved host from your list. The local daemon and its projects’ agents keep running.
 This screen’s own bus, for the programs on it.
 This step is done
 This touchpad doesn't report pressure, so it is left to libinput.
@@ -5127,6 +5186,7 @@ What
 What Each Mode Sets
 What You Did
 What belongs to another user can’t be removed.
+What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
 What does my week look like?
 What follows them is from an older Olo: Apply to bring it up to date (an administrator's password is asked).
 What is in use can’t be removed yet.
@@ -5249,6 +5309,7 @@ With this on, a program woken while the processors are busy runs at once instead
 Withdrawn by {}
 Word Document…
 Working
+Working Dir:
 Working on the key…
 Working out what it comes to: every package it needs, and what it replaces…
 Working…
@@ -5420,6 +5481,7 @@ downgrade {n} packages
 downloading
 driving {}
 due {}
+e.g. Website
 ending one gives its slots back to the pool
 erasing
 erasing every backup didn't finish: {}
@@ -5513,6 +5575,7 @@ misses, the last 24 hours
 ms
 no
 no SSH keys
+no agents
 no display ports
 no limit
 no limit to its space
@@ -5521,6 +5584,7 @@ no sessions open
 no wired network: it waits for one
 node_modules, .next, .turbo, .parcel-cache, ~/.npm
 none
+none running
 not given again yet
 not in the running kernel
 not limited
@@ -5693,6 +5757,7 @@ up to
 up to date
 up to {} dpi
 up to {} today
+update the host first
 update {n} packages
 use . for decimals
 used the next time you connect
@@ -5989,6 +6054,7 @@ your own picture
 {} minutes ago
 {} minutes before
 {} ms
+{} need you
 {} needs full access.
 {} needs signing in again
 {} needs your answer
@@ -5996,6 +6062,7 @@ your own picture
 {} new to the backup · {} sent, compressed and encrypted ({}/s{})
 {} new · {}
 {} now, {} suggested
+{} of 1 agent running
 {} of Olo’s {} words are in {} so far; the rest stay in English.
 {} of each frame kept for drawing: a frame starts {} after the vblank
 {} of memory
@@ -6007,6 +6074,7 @@ your own picture
 {} of your newest commands, kept back to test it ({} hand-written)
 {} of {}
 {} of {} Events Found
+{} of {} agents running
 {} of {} cloned
 {} of {} connected.
 {} of {} connections
@@ -6017,6 +6085,7 @@ your own picture
 {} of {} processes, {} threads · {} CPU
 {} of {} read back
 {} of {} ready
+{} of {} running
 {} of {} selected
 {} of {} sent
 {} of {} slots
@@ -6123,6 +6192,7 @@ your own picture
 {}, and {} is stopped
 {}, in place of its code
 {}, in the folder “{}”
+{}, in {}. Its id, for oa: {}
 {}, in “{}”
 {}, no limit
 {}, on set days
@@ -6206,6 +6276,7 @@ your own picture
 —
 “[{}]” isn’t a repository’s id.
 “{}”
+“{}” already has a lead, {}: a project has one. For another lead, make another project.
 “{}” and {n} more are still running in them, and stop.
 “{}” and {n} other programs are still running in this window. Close it anyway?
 “{}” can't be found.
@@ -6275,6 +6346,7 @@ your own picture
 “{}” wasn’t closed: the list changed since you opened the menu. Try again.
 “{}” wasn’t closed: {}.
 “{}”, made {}{}. What's checked comes back:
+“{}”’s folder is now {}. Agents already running stay where they are.
 ↑↓ choose an app.
 ⌘ Command (the Super key)
 ✓ {}: told {}

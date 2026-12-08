@@ -45,7 +45,7 @@ AN AGENT'S RULES (there is no sandbox):
     do what was refused.
 
 DAEMON & IDENTITY:
-  oa status                                      Show daemon status, hold, trees & users
+  oa status                                      Show daemon status, hold, projects & users
   oa whoami                                      Resolve live agent identity & fork status
   oa who TREE                                    The people connected now, and what each has in front of
                                                  them in TREE (an agent's terminal; typing in it or in its
@@ -67,12 +67,20 @@ DAEMON & IDENTITY:
                                                  of ~/tmp (0 keeps it), and clean it now (an agent's own
                                                  folder is cleaned after {RUNS_DAYS} days whatever N is)
 
-PERSISTENT AGENT TREE:
-  oa tree list                                   List project trees
-  oa tree create FILE.toml|json                  Create/update a tree from manifest file
+PROJECTS (every agent and terminal is in one; `oa` calls a project a tree, and TREE is its id):
+  oa project list                                The host's projects: name, id, agents running, folder
+  oa project create NAME --folder DIR [--make-folder]
+                                                 Make a project (a person's alone): its id is made from
+                                                 its name; --make-folder makes a folder that isn't there
+  oa project rename TREE NAME                    Rename a project
+  oa project folder TREE DIR [--make-folder]     Give a project another folder (what runs stays where it is)
+
+PERSISTENT AGENT TREE (a project by its manifest):
+  oa tree list                                   List projects as trees (id, name, counts, folder)
+  oa tree create FILE.toml|json                  Create/update a project from a manifest file
   oa tree export TREE [--toml|--json]            Export tree manifest
   oa tree up TREE [--tag TAG] [--stagger-ms N]   Idempotent start/restore with staggering
-  oa tree adopt TREE HANDLE [--from-fork]        Adopt tree ownership
+  oa tree adopt TREE HANDLE [--from-fork]        Make HANDLE the project's lead
   oa tree pause TREE [--tag T] [--provider P] [--message TEXT]
                                                  Pause agents with safe-point acks
   oa tree drain TREE [--tag T] [--provider P] [--message TEXT]
@@ -397,6 +405,10 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         reply
     }) {
         Ok(reply) if reply.ok && clean.len() >= 4 && clean[0] == "agent" && clean[1] == "show" => show_agent(reply, &clean[2], &clean[3], json_out),
+        Ok(reply) if reply.ok && !json_out && clean.first().map(String::as_str) == Some("project") => {
+            show_projects(reply.data);
+            0
+        }
         Ok(reply) => {
             if json_out {
                 println!("{}", serde_json::to_string_pretty(&reply).unwrap_or_default());
@@ -451,6 +463,35 @@ fn codex_sandbox_said(a: &olo_armada_proto::AgentView) -> String {
         (None, false, Some(false)) => "none".to_owned(),
         // (A daemon from before, which says neither: its Codex agents had `--approve-for-me`'s.)
         (None, false, None) => "not told by this host's daemon, which is from before Codex ran with none".to_owned(),
+    }
+}
+
+/// `oa project …`'s answer: the project made or changed, then every project, a line each
+/// (its name, its id, its agents in words, its folder).
+fn show_projects(data: Option<ResponseData>) {
+    let (made, trees) = match data {
+        Some(ResponseData::Project { tree_id, trees }) => (Some(tree_id), trees),
+        Some(ResponseData::Trees(trees)) => (None, trees),
+        _ => return,
+    };
+    if let Some(t) = made.as_ref().and_then(|id| trees.iter().find(|t| &t.tree_id == id)) {
+        println!("project “{}”: its id, for oa, is {}; its folder {}", t.name, t.tree_id, t.root_cwd);
+        return;
+    }
+    if trees.is_empty() {
+        println!("no projects yet: make one with oa project create NAME --folder DIR");
+    }
+    let name_w = trees.iter().map(|t| t.name.chars().count()).max().unwrap_or(0).max(4);
+    let id_w = trees.iter().map(|t| t.tree_id.chars().count()).max().unwrap_or(0).max(2);
+    for t in &trees {
+        let running = match (t.live_agents, t.total_agents) {
+            (_, 0) => "no agents".to_owned(),
+            (0, _) => "none running".to_owned(),
+            (live, total) if live == total => format!("{live} running"),
+            (live, total) => format!("{live} of {total} running"),
+        };
+        let need = if t.attention_count > 0 { format!(", {} need you", t.attention_count) } else { String::new() };
+        println!("{:<name_w$}  {:<id_w$}  {:<16} {}", t.name, t.tree_id, format!("{running}{need}"), t.root_cwd);
     }
 }
 
@@ -914,6 +955,18 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
             Some("unhold") => Ok(Request::DaemonHold { until_epoch_ms: None, reason: None }),
             _ => Err("usage: oa daemon start|status|hold|unhold|setup-host".into()),
         },
+        Some("project") => {
+            const USAGE: &str = "usage: oa project list | create NAME --folder DIR [--make-folder] | rename TREE NAME | folder TREE DIR [--make-folder]";
+            let named = |i: usize| a(i).filter(|w| !w.starts_with("--")).map(str::to_owned).ok_or(USAGE);
+            let make_folder = args.iter().any(|x| x == "--make-folder");
+            match a(1) {
+                Some("list") | None => Ok(Request::TreeList),
+                Some("create") => Ok(Request::ProjectCreate { name: named(2)?, root_cwd: flag_val(args, "--folder").ok_or(USAGE)?, make_folder }),
+                Some("rename") => Ok(Request::ProjectEdit { tree_id: named(2)?, name: Some(named(3)?), root_cwd: None, make_folder: false }),
+                Some("folder") => Ok(Request::ProjectEdit { tree_id: named(2)?, name: None, root_cwd: Some(named(3)?), make_folder }),
+                _ => Err(USAGE.into()),
+            }
+        }
         Some("tree") => match a(1) {
             Some("list") => Ok(Request::TreeList),
             Some("create") => {

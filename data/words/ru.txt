@@ -97,6 +97,9 @@ other: Ещё {n}
 1 minute
 1 минута
 
+1 needs you
+1 ждёт вас
+
 1 request running
 1 запрос выполняется
 
@@ -406,6 +409,9 @@ A finger ({} so far)
 A finger on the fingerprint sensor can stand for your password. Fingers enrolled for {}:
 Вместо ввода пароля можно приложить палец к сканеру. Зарегистрированные отпечатки для {}:
 
+A folder on the host, e.g. ~/src/website
+Папка на хосте, например ~/src/website
+
 A frame dropped in the last minute
 За последнюю минуту пропущен один кадр
 
@@ -498,6 +504,9 @@ A process needs at least one core.
 
 A program is given your words alone: files go with a message to an agent.
 Программа получает только ваш текст: файлы отправляются вместе с сообщением агенту.
+
+A project needs a folder on the host.
+Проекту нужна папка на хосте.
 
 A red dot beside a window’s or a tab’s name says something there is unread.
 Красная точка рядом с именем окна или вкладки говорит, что там есть непрочитанное.
@@ -936,6 +945,9 @@ Agents
 
 Agents & Jobs
 Агенты и задания
+
+Agents Sidebar
+Боковая панель агентов
 
 Agents and settings in your account there.
 Агенты и настройки вашей учётной записи на этом узле.
@@ -2620,6 +2632,9 @@ Choose a to-do to see its details.
 Choose a widget to change it, or add one.
 Выберите виджет для настройки или добавьте новый.
 
+Choose an agent from the list on the left, or launch the project’s lead to get started.
+Выберите агента в списке слева или запустите ведущего агента проекта, чтобы начать.
+
 Choose every update
 Выбрать все обновления
 
@@ -3063,6 +3078,9 @@ Connect Remote Host…
 
 Connect automatically when you put them in near this computer
 Подключать при надевании рядом с компьютером
+
+Connect to a host before making a project.
+Подключитесь к хосту, прежде чем создавать проект.
 
 Connect when Olo Rex Client starts
 Подключаться при запуске Olo Rex Client
@@ -3589,8 +3607,17 @@ Create Link Here
 Create Partition…
 Создать раздел…
 
+Create Project
+Создать проект
+
+Create a project first: Project ▸ New Project…
+Сначала создайте проект: Проект ▸ Новый проект…
+
 Create…
 Создать…
+
+Creating…
+Создание…
 
 Credit Card
 Кредитная карта
@@ -4165,6 +4192,9 @@ Done {}
 Done: {}
 Выполнено: {}
 
+Don’t Make It
+Не создавать
+
 Don’t Trust
 Не доверять
 
@@ -4236,6 +4266,9 @@ Drag with:
 
 Dragging a Window
 Перетаскивание окна
+
+Drain Project
+Завершить работу проекта
 
 Draw
 Рисовать
@@ -4641,6 +4674,9 @@ Every Weekday
 
 Every Year
 Каждый год
+
+Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
+Каждый агент и каждый терминал находятся в проекте. Создайте проект с папкой на хосте, чтобы запустить в нём ведущего агента или открыть терминал.
 
 Every backup from the last hour, then {} and {}.
 Все копии за последний час, более ранние — {} и {}.
@@ -5689,6 +5725,9 @@ Hardware Address: {}
 Hardware address:
 Аппаратный адрес:
 
+Harness:
+Программа:
+
 Has failed
 Завершился с ошибкой
 
@@ -6451,6 +6490,15 @@ Its folder becomes {}; its branch stays as it is.
 Its harness says it is in this one
 Его программа сообщает, что находится в этой
 
+Its id, for oa, is made from its name.
+Его id для oa образуется из названия.
+
+Its id, for oa, stays {}.
+Его id для oa остаётся {}.
+
+Its id, for oa: {}
+Его id для oa: {}
+
 Its key is damaged.
 Ключ повреждён.
 
@@ -6721,6 +6769,9 @@ Keeps read latency bounded when heavy synchronous writes or discards flood an NV
 Keeps typing quick over a slow link.
 Ускоряет ввод по медленному каналу.
 
+Keeps your olo-armadad user daemon and its projects’ agents running across SSH disconnects and reboots.
+Сохраняет работу вашего пользовательского демона olo-armadad и агентов его проектов при разрывах SSH и перезагрузках.
+
 Kept
 Сохранено
 
@@ -6895,8 +6946,20 @@ Latency
 Later: until more is waiting
 Позже, когда появятся новые
 
+Launch Lead Agent…
+Запустить ведущего агента…
+
+Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
+Запустите ведущего агента проекта или откройте терминал, и здесь появится его флот: кто над чем работает и что передаётся между ними.
+
 Layout:
 Раскладка:
+
+Lead Handle and Working Directory are required.
+Нужны имя ведущего агента и рабочая папка.
+
+Lead Handle:
+Имя ведущего агента:
 
 Leaking memory
 Утечка памяти
@@ -7384,6 +7447,9 @@ Made here now, and in 1Password ({}) at the next sync, once you’ve reviewed it
 Made room for newer ones
 Освобождено место для новых
 
+Made the project “{}”, in {}. Its id, for oa: {}
+Проект «{}» создан в {}. Его id для oa: {}
+
 Made the vault “{}”.
 Сейф «{}» создан.
 
@@ -7441,8 +7507,17 @@ Main window:
 Make
 Создать
 
+Make Folder
+Создать папку
+
+Make It the Lead
+Сделать ведущим
+
 Make Main
 Сделать главным
+
+Make This Fork the Lead
+Сделать этот форк ведущим
 
 Make Unlimited
 Снять ограничение
@@ -7461,6 +7536,9 @@ Make it the main window
 
 Make one at my.telegram.org ▸ API development tools (sign in there with your phone number), then copy its App api_id and api_hash here.
 Войдите по номеру телефона на my.telegram.org и откройте «API development tools». Создайте приложение и скопируйте сюда его App api_id и api_hash.
+
+Make the folder {}?
+Создать папку {}?
 
 Make the main windows bigger
 Увеличить главные окна
@@ -8170,6 +8248,12 @@ New Message
 New Partition Table…
 Новая таблица разделов…
 
+New Project
+Новый проект
+
+New Project…
+Новый проект…
+
 New Reminder
 Новое напоминание
 
@@ -8350,6 +8434,9 @@ No
 No Agent Screens
 Нет экранов агентов
 
+No Agent Selected
+Агент не выбран
+
 No Conversation Yet
 Беседы пока нет
 
@@ -8370,6 +8457,12 @@ No Keypad
 
 No Other Windows
 Нет других окон
+
+No Project
+Нет проекта
+
+No Projects Yet
+Проектов пока нет
 
 No Pull Request
 Нет запроса на слияние
@@ -8403,6 +8496,12 @@ No account is listed: nobody can sign in through the login server.
 
 No active SSH authentication request.
 Нет активных запросов аутентификации SSH.
+
+No agents
+Нет агентов
+
+No agents in this project.
+В этом проекте нет агентов.
 
 No answer came for the message to {} ({}): it may not have been sent, and what you wrote is back in its draft.
 На сообщение для {} не пришёл ответ ({}): возможно, оно не отправлено, а написанное вами снова в его черновике.
@@ -8548,6 +8647,9 @@ No processes match.
 No programs in the panes are listening on ports, and none is forwarded here.
 Программы в панелях не слушают порты, и ни один порт сюда не перенаправлен.
 
+No projects yet.
+Проектов пока нет.
+
 No repositories yet.
 Репозиториев пока нет.
 
@@ -8562,6 +8664,9 @@ No sessions running
 
 No space around an auto-tiled window alone
 Без отступов, если в мозаике одно окно
+
+No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
+Терминал не открыт: соединение или проект изменились, пока выбиралась папка. Выберите её снова.
 
 No to-dos
 Нет задач
@@ -8922,6 +9027,9 @@ Nothing found by that name or address.
 
 Nothing has changed yet.
 Пока ничего не изменилось.
+
+Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen.
+С тех пор как показан этот проект, ничего не произошло. Сообщения, задания и вопросы появляются здесь по мере поступления.
 
 Nothing in the history yet.
 История пока пуста.
@@ -10069,6 +10177,9 @@ Pause
 Pause Backups
 Приостановить копирование
 
+Pause Project
+Приостановить проект
+
 Pause Recording
 Приостановить запись
 
@@ -10491,6 +10602,24 @@ Programs’ secrets are locked: {}.
 
 Project
 Проект
+
+Project Folder…
+Папка проекта…
+
+Project draining.
+Работа проекта завершается.
+
+Project paused.
+Проект приостановлен.
+
+Project restored.
+Проект восстановлен.
+
+Project started.
+Проект запущен.
+
+Project:
+Проект:
 
 Projects
 Проекты
@@ -11056,6 +11185,12 @@ Rename List…
 Rename Place…
 Переименовать место…
 
+Rename Project
+Переименовать проект
+
+Rename Project…
+Переименовать проект…
+
 Rename Section
 Переименовать раздел
 
@@ -11068,11 +11203,17 @@ Rename Tab…
 Rename Worktree…
 Переименовать рабочее дерево…
 
+Renamed the project “{}”.
+Проект переименован в «{}».
+
 Renames it “{}”.
 Переименовывает в «{}».
 
 Rename…
 Переименовать…
+
+Renaming…
+Переименование…
 
 Reopen Closed Tab
 Открыть закрытую вкладку
@@ -11247,6 +11388,9 @@ Restore Defaults
 
 Restore Files…
 Восстановить файлы…
+
+Restore Project
+Восстановить проект
 
 Restore To…
 Восстановить в…
@@ -12166,6 +12310,9 @@ Show
 Show Agent Tree
 Показать дерево агентов
 
+Show Agents
+Показать агентов
+
 Show All
 Показать все
 
@@ -12222,6 +12369,9 @@ Show Hidden Files
 
 Show Idle Panes in Activity
 Показывать неактивные панели в «Активности»
+
+Show Lead
+Показать ведущего
 
 Show Log
 Показать журнал
@@ -12663,6 +12813,9 @@ Start Over
 
 Start Over…
 Начать заново…
+
+Start Project (Up)
+Запустить проект (Up)
 
 Start Terminal Here
 Открыть терминал здесь
@@ -13564,6 +13717,9 @@ The folder is a place under your home there (src/name).
 The hand-written ones: not fine-tuned yet
 Ручные правила, без дообучения
 
+The host answered something else than the project.
+Хост ответил не проектом, а чем-то другим.
+
 The host didn’t answer
 Хост не ответил
 
@@ -13828,6 +13984,9 @@ The processor (OpenH264)
 The program in this pane is asking for a password.
 Программа в этой панели запрашивает пароль.
 
+The project’s folder wasn’t changed: {}
+Папка проекта не изменена: {}
+
 The repository has a worktree called {} already.
 В репозитории уже есть рабочее дерево с именем {}.
 
@@ -14011,8 +14170,17 @@ There's no Wi-Fi adapter.
 There: {} <{}>  ·  Here: {} <{}>
 Там: {} <{}>  ·  Здесь: {} <{}>
 
+There’s already a project named “{}” on this host. Choose another name.
+На этом хосте уже есть проект «{}». Выберите другое название.
+
 There’s no fingerprint sensor, or fprintd isn’t running.
 Нет сканера отпечатков или не запущена служба fprintd.
+
+There’s no folder {} on this host, and its Olo Agent Armada is older than this app: it can’t make one. Make the folder there, or update the host (Armada ▸ Set Up This Host Again…).
+На этом хосте нет папки {}, а его Olo Agent Armada старше этого приложения и не может её создать. Создайте папку там или обновите хост (Armada ▸ Set Up This Host Again…).
+
+There’s no folder {} on {} yet. It is made, with any folders above it, and the project works there.
+На {1} пока нет папки {0}. Она будет создана вместе с папками выше, и проект будет работать в ней.
 
 There’s no infrared camera.
 Нет инфракрасной камеры.
@@ -14140,6 +14308,9 @@ This event
 This folder was moved or deleted.
 Эта папка перемещена или удалена.
 
+This fork is the project’s lead now.
+Теперь этот форк — ведущий агент проекта.
+
 This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
 Здесь есть слова, которые пишутся справа налево и показаны здесь не в том порядке, в каком были бы скопированы: копировать не предлагается.
 
@@ -14202,6 +14373,12 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 Это изображение нельзя показать: {}.
+
+This removes the saved host from this computer. The remote daemon and its projects’ agents keep running.
+Сохранённый хост будет удалён с этого компьютера. Удалённый демон и агенты его проектов продолжат работу.
+
+This removes the saved host from your list. The local daemon and its projects’ agents keep running.
+Сохранённый хост будет удалён из вашего списка. Локальный демон и агенты его проектов продолжат работу.
 
 This screen’s own bus, for the programs on it.
 Собственная шина этого экрана для запущенных на нём программ.
@@ -15520,6 +15697,9 @@ What You Did
 What belongs to another user can’t be removed.
 То, что принадлежит другому пользователю, удалить нельзя.
 
+What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
+То, что меняет проект, и ответы его агентов по-прежнему идут к {}. Если сделать этот форк ведущим, проект перейдёт к нему, а {} станет доступен только для чтения.
+
 What does my week look like?
 Что у меня на этой неделе?
 
@@ -15885,6 +16065,9 @@ Word Document…
 
 Working
 Работает
+
+Working Dir:
+Рабочая папка:
 
 Working on the key…
 Готовим ключ…
@@ -16417,6 +16600,9 @@ driving {}
 due {}
 срок: {}
 
+e.g. Website
+например, Сайт
+
 ending one gives its slots back to the pool
 при завершении теста его слоты вернутся в пул
 
@@ -16708,6 +16894,9 @@ no
 no SSH keys
 нет ключей SSH
 
+no agents
+нет агентов
+
 no display ports
 нет видеовыходов
 
@@ -16731,6 +16920,9 @@ node_modules, .next, .turbo, .parcel-cache, ~/.npm
 
 none
 нет
+
+none running
+ни один не запущен
 
 not given again yet
 ещё не давалось снова
@@ -17280,6 +17472,9 @@ up to {} dpi
 
 up to {} today
 сегодня до {}
+
+update the host first
+сначала обновите хост
 
 update {n} packages
 one: обновить {n} пакет
@@ -18424,6 +18619,9 @@ other: {n} уже были там.
 {} ms
 {} мс
 
+{} need you
+{} ждут вас
+
 {} needs full access.
 Для {} нужен полный доступ.
 
@@ -18444,6 +18642,9 @@ other: {n} уже были там.
 
 {} now, {} suggested
 Сейчас {}, рекомендуется {}
+
+{} of 1 agent running
+Запущено {} из 1 агента
 
 {} of Olo’s {} words are in {} so far; the rest stay in English.
 На языке «{2}» доступно {0} из {1} строк Olo. Остальные пока на английском.
@@ -18478,6 +18679,9 @@ other: {n} уже были там.
 {} of {} Events Found
 Найдено событий: {} из {}
 
+{} of {} agents running
+Запущено {} из {} агентов
+
 {} of {} cloned
 Клонировано: {} из {}
 
@@ -18507,6 +18711,9 @@ other: {n} уже были там.
 
 {} of {} ready
 Готово: {} из {}
+
+{} of {} running
+запущено {} из {}
 
 {} of {} selected
 Выбрано {} из {}
@@ -18826,6 +19033,9 @@ other: {n} уже были там.
 {}, in the folder “{}”
 {}, в папке «{}»
 
+{}, in {}. Its id, for oa: {}
+{}, в {}. Его id для oa: {}
+
 {}, in “{}”
 {}, в «{}»
 
@@ -19075,6 +19285,9 @@ Token Pool на {} — от более старого Olo. Обновите ег
 “{}”
 «{}»
 
+“{}” already has a lead, {}: a project has one. For another lead, make another project.
+У «{}» уже есть ведущий агент, {}: у проекта он один. Для другого ведущего создайте другой проект.
+
 “{}” and {n} more are still running in them, and stop.
 one: «{}» и ещё {n} программа продолжают работу. Они будут остановлены.
 few: «{}» и ещё {n} программы продолжают работу. Они будут остановлены.
@@ -19287,6 +19500,9 @@ StyledEdit не может прочитать изображение «{}».
 
 “{}”, made {}{}. What's checked comes back:
 «{}», создано {}{}. Будут восстановлены отмеченные данные:
+
+“{}”’s folder is now {}. Agents already running stay where they are.
+Папка «{}» теперь {}. Уже запущенные агенты остаются на месте.
 
 ↑↓ choose an app.
 ↑↓ выбрать приложение.

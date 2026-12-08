@@ -44,7 +44,7 @@ pub struct TargetSelector {
     pub parent_handle: Option<String>,
 }
 
-/// Summary of a project tree on the host.
+/// A project on the host (a tree, as the wire and `oa` call it).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TreeSummary {
     pub tree_id: String,
@@ -150,6 +150,13 @@ pub struct DaemonStatus {
     /// (Told a person, never an agent.)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub old_sandboxes: Vec<String>,
+    /// It keeps projects as a person makes them: it makes them from a name and a folder
+    /// ([`Request::ProjectCreate`]), changes them ([`Request::ProjectEdit`]), says when one is
+    /// made or changed ([`ServerPush::TreesUpdated`]), and starts no agent or terminal outside
+    /// one (ARMADA-HOST-12). (None from a daemon older: the app makes a project with
+    /// [`Request::TreeCreate`] there, in a folder that is there, and changes none.)
+    #[serde(default)]
+    pub projects: bool,
     /// The account's temporary folder, the `TMPDIR` of everything the daemon starts (an
     /// agent's a folder of its own in it): `~/tmp` (said so); else, a test's or a scratch
     /// daemon's, or where `~/tmp` couldn't be used, the folder used. (A daemon from before
@@ -503,6 +510,33 @@ pub enum Request {
         show_hidden: bool,
         #[serde(default)]
         with_files: bool,
+    },
+
+    // --- Projects (trees, as a person calls them) ---
+    /// A project made, named `name` (a person's words, in any script: [`crate::project::checked_name`]),
+    /// in folder `root_cwd` on the host (from `/`, or `~` for the account's home), which is
+    /// made first, with the folders above it, where `make_folder` (else a folder that isn't
+    /// there is refused, `folder_missing`, and nothing is made). Its id is the daemon's, from
+    /// its name ([`crate::project::project_id`]); a name another project has is refused
+    /// (`name_taken`). A person's alone. Answered [`ResponseData::Project`]. (A daemon from
+    /// before refuses it: [`DaemonStatus::projects`].)
+    ProjectCreate {
+        name: String,
+        root_cwd: String,
+        #[serde(default)]
+        make_folder: bool,
+    },
+    /// Project `tree_id` renamed (`name`) or given another folder (`root_cwd`, made as
+    /// [`Request::ProjectCreate`] makes one): what runs in it stays where it is. A person's
+    /// alone. Answered [`ResponseData::Project`]. (A daemon from before refuses it.)
+    ProjectEdit {
+        tree_id: String,
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        root_cwd: Option<String>,
+        #[serde(default)]
+        make_folder: bool,
     },
 
     // --- Trees & Manifests ---
@@ -1398,6 +1432,12 @@ pub enum ResponseData {
         read_only: bool,
     },
     Trees(Vec<TreeSummary>),
+    /// A project made or changed ([`Request::ProjectCreate`], [`Request::ProjectEdit`]): its
+    /// id, and every project as they now are.
+    Project {
+        tree_id: String,
+        trees: Vec<TreeSummary>,
+    },
     TreeManifest(TreeManifest),
     Agents(Vec<AgentView>),
     Agent(AgentView),
@@ -1564,6 +1604,10 @@ pub enum ServerPush {
         typist: Option<String>,
     },
     PoolUpdated(PoolStatus),
+    /// The host's projects, as they are now that one was made, renamed, given another
+    /// folder or taken away (never for a count that changed: those are asked for). An app
+    /// from before skips it.
+    TreesUpdated(Vec<TreeSummary>),
     ProvidersUpdated(Vec<ProviderConfigInfo>),
     ScreensUpdated(Vec<RemoteScreenInfo>),
     VaultUpdated(VaultSnapshot),

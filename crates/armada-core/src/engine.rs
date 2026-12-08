@@ -19,7 +19,7 @@ use olo_armada_pty::{PtyEvent, PtyManager, PtySpawnConfig};
 use olo_sync::Mutex;
 
 #[path = "access.rs"]
-mod access;
+pub(crate) mod access;
 #[path = "auto_answer.rs"]
 mod auto_answer;
 #[path = "activity.rs"]
@@ -36,6 +36,8 @@ pub mod deliver;
 mod keep_going;
 #[path = "presence.rs"]
 mod presence;
+#[path = "projects.rs"]
+mod projects;
 #[path = "runs.rs"]
 pub mod runs;
 #[path = "slot_size.rs"]
@@ -804,6 +806,7 @@ impl ArmadaEngine {
         let waits = Arc::clone(&engine.waits);
         engine.db.on_appended(move |tree, agent| waits.wake(tree, agent));
         engine.vault_became_shared_once();
+        engine.settle_old_terminals(true);
         engine.start_pty_monitor_thread();
         Ok(engine)
     }
@@ -1189,6 +1192,11 @@ impl ArmadaEngine {
                                     // under its name.)
                                     if eng.ptys.remove_this(&stored.manifest.tree_id, &stored.manifest.handle, &sess.pty_id).is_some() {
                                         let _ = eng.db.prune_agent(&stored.manifest.tree_id, &stored.manifest.handle);
+                                        // (The last of the old tree of terminals opened with no
+                                        // project takes the tree.)
+                                        if stored.manifest.tree_id == olo_armada_proto::project::OLD_TERMINALS {
+                                            eng.settle_old_terminals(false);
+                                        }
                                     }
                                 }
                                 let view = eng.view_of(&stored);
@@ -2226,7 +2234,7 @@ impl ArmadaEngine {
         };
         if !allowed {
             let who = caller_agent.map(|a| a.manifest.handle).unwrap_or_else(|| "unknown".into());
-            return Err(("forbidden".into(), format!("subagent `{who}` is not authorized to perform `{action}` (operator or tree lead only)")));
+            return Err(("forbidden".into(), format!("subagent `{who}` is not authorized to perform `{action}` (a person or the project’s lead only)")));
         }
         Ok(())
     }
@@ -2288,7 +2296,7 @@ impl ArmadaEngine {
             return Err((
                 "fork_read_only".into(),
                 format!(
-                    "caller `{}` is a read-only fork; mutating tree commands are refused unless explicitly handed over with `oa tree adopt {} --from-fork`",
+                    "caller `{0}` is a read-only fork; what changes its project is refused until a person makes it the lead (`oa tree adopt {1} {0} --from-fork`)",
                     agent.manifest.handle, agent.manifest.tree_id
                 ),
             ));
@@ -2388,6 +2396,9 @@ impl ArmadaEngine {
         if !is_terminal {
             self.person_acted(tree_id, handle, &self.acting(caller)?, None, &format!("removed {handle}"), serde_json::json!({ "did": "removed" }));
         }
+        if tree_id == olo_armada_proto::project::OLD_TERMINALS {
+            self.settle_old_terminals(false);
+        }
         if !left.is_empty() {
             // (A part left undone is said as an error, which every build of `oa` and the
             // app reads, words and all, and `oa prune` exits non-zero: an answer of a
@@ -2463,6 +2474,9 @@ impl ArmadaEngine {
 
             Request::TreeList => Ok(ResponseData::Trees(self.db.list_trees().map_err(dbe)?)),
 
+            Request::ProjectCreate { name, root_cwd, make_folder } => self.project_create(caller, &name, &root_cwd, make_folder),
+            Request::ProjectEdit { tree_id, name, root_cwd, make_folder } => self.project_edit(caller, &tree_id, name.as_deref(), root_cwd.as_deref(), make_folder),
+
             Request::TreeCreate { mut manifest } => {
                 for tpl in &manifest.templates {
                     if let Some(policy) = tpl.policy.as_ref() {
@@ -2486,11 +2500,23 @@ impl ArmadaEngine {
                     check_handle(&agent.handle)?;
                     settle_model(&mut agent.model)?;
                 }
+                // (A name another project has is refused, as a project made or renamed by name
+                // is: two of one name can't be told apart in a list of names. Checked where the
+                // name is new, a project's made or changed (`oa tree create FILE` renamed one to
+                // another's); one written back with its own name passes, two of a name from
+                // before too.)
+                let stored = self.db.get_tree(&manifest.tree_id).ok().map(|t| t.name);
+                if stored.as_deref() != Some(manifest.name.as_str())
+                    && let Some(other) = self.db.tree_name_taken(&manifest.name, &manifest.tree_id).map_err(dbe)?
+                {
+                    return Err(projects::name_taken(&other));
+                }
                 self.db.upsert_tree(&manifest).map_err(dbe)?;
                 for agent in &manifest.agents {
                     self.db.upsert_agent(agent).map_err(dbe)?;
                 }
                 let _ = self.db.record_audit(caller.user.as_ref(), "tree_create", &manifest.tree_id, serde_json::json!({ "agents": manifest.agents.len() }));
+                self.projects_changed();
                 Ok(ResponseData::TreeManifest(self.db.get_tree(&manifest.tree_id).map_err(dbe)?))
             }
 
@@ -2550,13 +2576,14 @@ impl ArmadaEngine {
             }
 
             Request::TreeAdopt { tree_id, new_owner_handle, from_fork } => {
-                let mut tree = self.db.get_tree(&tree_id).map_err(dbe)?;
+                self.db.get_tree(&tree_id).map_err(dbe)?;
                 let owner = self.db.get_agent(&tree_id, &new_owner_handle).map_err(dbe)?;
                 if owner.manifest.cli == CliKind::Command {
-                    return Err(("not_an_owner".into(), format!("`{new_owner_handle}` is a terminal, and a tree’s lead is an agent")));
+                    return Err(("not_an_owner".into(), format!("`{new_owner_handle}` is a terminal, and a project’s lead is an agent")));
                 }
-                tree.owner_role_handle = Some(new_owner_handle.clone());
-                self.db.upsert_tree(&tree).map_err(dbe)?;
+                // (Its owner alone changed, under the lock it is read under.)
+                let named = new_owner_handle.clone();
+                self.db.update_tree(&tree_id, |t| t.owner_role_handle = Some(named)).map_err(dbe)?;
                 if from_fork && let Ok(mut ag) = self.db.get_agent(&tree_id, &new_owner_handle) {
                     ag.lineage.read_only_fork = false;
                     self.db.save_agent(&mut ag).map_err(dbe)?;
@@ -2567,11 +2594,12 @@ impl ArmadaEngine {
                     None,
                     Some(&new_owner_handle),
                     EventKind::DaemonNotice,
-                    format!("tree `{tree_id}` adopted by `{new_owner_handle}`"),
+                    format!("`{new_owner_handle}` is project `{tree_id}`’s lead now"),
                     serde_json::json!({ "from_fork": from_fork }),
                     None,
                 );
-                Ok(ResponseData::TreeManifest(tree))
+                self.projects_changed();
+                Ok(ResponseData::TreeManifest(self.db.get_tree(&tree_id).map_err(dbe)?))
             }
 
             Request::TreeDrain { selector, pause_only, timeout_secs, message } => {
@@ -2581,9 +2609,9 @@ impl ArmadaEngine {
                 let now = now_ms();
                 let mut views = Vec::new();
                 let default_msg = if pause_only {
-                    "[Olo Agent Armada] Tree pause requested. Reach a safe point and run `oa ack-drain`."
+                    "[Olo Agent Armada] Project pause requested. Reach a safe point and run `oa ack-drain`."
                 } else {
-                    "[Olo Agent Armada] Tree drain requested. Reach a safe point, commit/save state, and run `oa ack-drain`."
+                    "[Olo Agent Armada] Project drain requested. Reach a safe point, commit/save state, and run `oa ack-drain`."
                 };
                 let body = message.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or(default_msg);
                 let env = self.verified_envelope(
@@ -2714,16 +2742,14 @@ impl ArmadaEngine {
                 if let Some(me) = maker.as_ref() {
                     access::narrow_to_maker(&mut manifest, me);
                 }
-                // An agent added to a tree nobody declared makes the tree: a lead launched
-                // on a new host is its first, and what a tree has (its board, jobs and vault,
-                // its place in every client's list) is found through the tree's own record.
+                // Every agent and terminal is in a project (ARMADA-HOST-12): one for a project
+                // that isn't there is refused, never made with it (an agent added to a tree
+                // nobody declared made the tree, a typo's too, named by its id), and a second
+                // lead is refused in a project that has one.
                 if matches!(self.db.get_tree(&manifest.tree_id), Err(crate::db::DbError::NotFound(_))) {
-                    let is_lead = manifest.parent_handle.is_none() && manifest.role.as_deref() == Some("lead");
-                    let mut tree: olo_armada_proto::TreeManifest = serde_json::from_value(serde_json::json!({ "tree_id": manifest.tree_id, "name": manifest.tree_id, "root_cwd": manifest.cwd }))
-                        .map_err(|e| ("internal".to_owned(), e.to_string()))?;
-                    tree.owner_role_handle = is_lead.then(|| manifest.handle.clone());
-                    self.db.upsert_tree(&tree).map_err(dbe)?;
+                    return Err(projects::no_project(&manifest.tree_id));
                 }
+                self.refuse_second_lead(&manifest)?;
                 // (A brief named by a person is read now, as theirs: the daemon reads no file an
                 // agent names; an agent reads its own.)
                 let person = matches!(caller.principal, olo_armada_proto::Principal::Operator);
@@ -2757,13 +2783,16 @@ impl ArmadaEngine {
                     },
                     None => self.db.upsert_agent_made(&manifest, opened_by_person).map_err(dbe)?,
                 };
+                self.name_first_lead(&manifest);
                 if start_now {
                     return match self.start_agent_internal(&manifest.tree_id, &manifest.handle, caller) {
                         Err((code, why)) if code == "already_running" => Err((code, format!("saved, not started: {why}"))),
                         started => Ok(ResponseData::Agent(started?)),
                     };
                 }
-                Ok(ResponseData::Agent(self.view_of(&stored)))
+                // (Saved, not started: told the people's apps too. Added by `oa` or another
+                // desktop, a project's lead was in no window, which offered to launch one.)
+                Ok(ResponseData::Agent(self.told(&stored)))
             }
 
             Request::AgentStart { tree_id, handle } => Ok(ResponseData::Agent(self.start_agent_internal(&tree_id, &handle, caller)?)),
@@ -2811,9 +2840,13 @@ impl ArmadaEngine {
                         ag.state = AgentState::Stopped;
                         self.db.save_agent(&mut ag).map_err(dbe)?;
                         // (A terminal stopped is a terminal closed: see the monitor. A person's
-                        // own, never an item of People; an agent stopped by a person is.)
+                        // own, never an item of People; an agent stopped by a person is. The last
+                        // of the old tree of terminals opened with no project takes the tree.)
                         if ag.manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE) {
                             self.db.prune_agent(&tree_id, &h).map_err(dbe)?;
+                            if tree_id == olo_armada_proto::project::OLD_TERMINALS {
+                                self.settle_old_terminals(false);
+                            }
                         } else {
                             self.person_acted(&tree_id, &h, &by, None, &format!("stopped {h}"), serde_json::json!({ "did": "stopped" }));
                         }
@@ -2881,6 +2914,11 @@ impl ArmadaEngine {
             }
 
             Request::SessionImport { tree_id, handle, cli, source_home, conversation_id, source_cwd, target_cwd } => {
+                // (Into a project that is there: an agent made with no tree's record was in no
+                // list, its project's nowhere.)
+                if matches!(self.db.get_tree(&tree_id), Err(crate::db::DbError::NotFound(_))) {
+                    return Err(projects::no_project(&tree_id));
+                }
                 self.session_import(caller, &tree_id, &handle, cli, &source_home, &conversation_id, &source_cwd, target_cwd)
             }
             Request::SessionUse { tree_id, handle, conversation_id } => self.session_use(caller, &tree_id, &handle, conversation_id),
@@ -3568,7 +3606,7 @@ impl ArmadaEngine {
                             && agent.manifest.handle != pin.owner
                             && !self.is_tree_lead_or_operator(&tree_id, asking.as_ref())
                         {
-                            return Err(("pin_forbidden".into(), format!("pin `{name}` is {}'s: only it, the tree's lead or the person can set it", pin.owner)));
+                            return Err(("pin_forbidden".into(), format!("pin `{name}` is {}'s: only it, the project's lead or the person can set it", pin.owner)));
                         }
                         if let Some(title) = title {
                             pin.title = title;
@@ -3596,7 +3634,7 @@ impl ArmadaEngine {
                             }
                         };
                         if self.db.get_agent(&tree_id, &owner).is_err() {
-                            return Err(("no_such_agent".into(), format!("tree `{tree_id}` has no agent `{owner}` to own the pin")));
+                            return Err(("no_such_agent".into(), format!("project `{tree_id}` has no agent `{owner}` to own the pin")));
                         }
                         let Some(view) = view else {
                             return Err(("invalid_request".into(), format!("pin `{name}` is new: it needs a view (see the skill's Agent Pins)")));
@@ -3692,7 +3730,7 @@ impl ArmadaEngine {
 
             Request::PinData { tree_id, name, data, merge } => {
                 let Some(mut pin) = self.db.get_pin(&tree_id, &name).map_err(dbe)? else {
-                    return Err(("no_such_pin".into(), format!("tree `{tree_id}` has no pin `{name}` (make it with: oa pin set)")));
+                    return Err(("no_such_pin".into(), format!("project `{tree_id}` has no pin `{name}` (make it with: oa pin set)")));
                 };
                 let asking = self.resolve_caller_agent(caller)?;
                 if let Some(agent) = &asking
@@ -3741,14 +3779,14 @@ impl ArmadaEngine {
 
             Request::PinAction { tree_id, name, action, values } => {
                 let Some(pin) = self.db.get_pin(&tree_id, &name).map_err(dbe)? else {
-                    return Err(("no_such_pin".into(), format!("tree `{tree_id}` has no pin `{name}`")));
+                    return Err(("no_such_pin".into(), format!("project `{tree_id}` has no pin `{name}`")));
                 };
                 // (Pressed by a person, never by an agent for another: an agent that could
                 // press would be writing to its peer in the person's name.)
                 if self.resolve_caller_agent(caller)?.is_some() {
                     return Err(("pin_forbidden".into(), "a pin is pressed by a person, in the app".into()));
                 }
-                let owner = self.db.get_agent(&tree_id, &pin.owner).map_err(|_| ("no_such_agent".to_owned(), format!("{}, who owns pin `{name}`, is no longer in the tree", pin.owner)))?;
+                let owner = self.db.get_agent(&tree_id, &pin.owner).map_err(|_| ("no_such_agent".to_owned(), format!("{}, who owns pin `{name}`, is no longer in the project", pin.owner)))?;
                 let action: String = action.chars().filter(|c| !c.is_control()).take(120).collect();
                 let mut text = format!("Your pin “{}” ({name}): “{action}” was pressed.", pin.title);
                 if values.as_object().is_some_and(|v| !v.is_empty()) {
@@ -5029,7 +5067,7 @@ impl ArmadaEngine {
     fn may_message(&self, caller: &CallerContext, ag: &StoredAgent) -> Result<(), (String, String)> {
         let Some(me) = self.resolve_caller_agent(caller)? else { return Ok(()) };
         if ag.manifest.tree_id != me.manifest.tree_id {
-            return Err(("forbidden".into(), format!("`{}` may message only its own tree, `{}`", me.manifest.handle, me.manifest.tree_id)));
+            return Err(("forbidden".into(), format!("`{}` may message only its own project, `{}`", me.manifest.handle, me.manifest.tree_id)));
         }
         if self.is_persons_terminal(&ag.manifest.tree_id, &ag.manifest.handle) {
             return Err(("forbidden".into(), format!("`{}` is a person’s terminal: no agent types in it", ag.manifest.handle)));
@@ -5390,6 +5428,7 @@ impl ArmadaEngine {
             monitor_at_rest: self.monitor_at_rest.load(Ordering::Relaxed),
             ordered_views: true,
             files: true,
+            projects: true,
             path_limits_unkept: Vec::new(),
             old_ssh_folders: Vec::new(),
             account_secrets: Vec::new(),
@@ -5760,7 +5799,7 @@ impl ArmadaEngine {
     fn running_agent(&self, whose: &str, caller: &CallerContext) -> Result<Arc<crate::endpoints::Endpoint>, (String, String)> {
         // (An agent's is of its own tree, whatever it names: a person may name any.)
         let (tree, handle) = match (whose.split_once('/'), self.resolve_caller_agent(caller)?) {
-            (Some((t, _)), Some(me)) if t != me.manifest.tree_id => return Err(("forbidden".into(), format!("`{}` may act only in its own tree, `{}`", me.manifest.handle, me.manifest.tree_id))),
+            (Some((t, _)), Some(me)) if t != me.manifest.tree_id => return Err(("forbidden".into(), format!("`{}` may act only in its own project, `{}`", me.manifest.handle, me.manifest.tree_id))),
             (Some((t, h)), _) => (Some(t.to_owned()), h.to_owned()),
             (None, me) => (me.map(|a| a.manifest.tree_id), whose.to_owned()),
         };
@@ -6688,6 +6727,7 @@ for i in range(0, len(args), 2):
             return;
         }
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let mut term = AgentManifest::minimal("website", "term", CliKind::Command, dir.join("home").to_str().unwrap());
         term.flags = vec!["/bin/sh".into(), "-c".into(), "echo \"keys:[${ANTHROPIC_API_KEY}|${OPENAI_API_KEY}]\"; exec cat > /dev/null".into()];
@@ -6714,6 +6754,7 @@ for i in range(0, len(args), 2):
     #[test]
     fn a_name_and_its_mark_are_an_agents_own() {
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let cwd = dir.join("home").to_str().unwrap().to_owned();
         let upsert = |m: AgentManifest| eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: false } });
@@ -7139,6 +7180,7 @@ for i in range(0, len(args), 2):
         let (eng, dir) = test_engine();
         _removed = Removed(dir.clone());
         with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        project(&eng, "other");
         let mut other = AgentManifest::minimal("other", "secret-agent", CliKind::Command, dir.to_string_lossy());
         other.role = Some("lead".into());
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: other, start_now: false } }).ok);
@@ -7230,6 +7272,7 @@ for i in range(0, len(args), 2):
     #[test]
     fn a_request_of_a_run_that_has_ended_is_refused() {
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let cwd = dir.join("home").to_str().unwrap().to_owned();
         let lead = AgentManifest::minimal("website", "lead", CliKind::Command, &cwd);
@@ -7254,6 +7297,7 @@ for i in range(0, len(args), 2):
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let cwd = dir.join("home").to_str().unwrap().to_owned();
         for tree in ["website", "billing"] {
+            project(&eng, tree);
             let lead = AgentManifest::minimal(tree, "lead", CliKind::Claude, &cwd);
             assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
         }
@@ -7277,6 +7321,7 @@ for i in range(0, len(args), 2):
         // (Leads of a harness, which a worker may tell: the refusal is the session's, found
         // in another tree, and not of whom it named.)
         for tree in ["website", "billing"] {
+            project(&eng, tree);
             let lead = AgentManifest::minimal(tree, "lead", CliKind::Claude, &cwd);
             assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
         }
@@ -7309,6 +7354,7 @@ for i in range(0, len(args), 2):
     #[test]
     fn a_fork_never_takes_the_place_of_an_agent() {
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let cwd = dir.join("home").to_str().unwrap().to_owned();
         let lead = AgentManifest::minimal("website", "lead", CliKind::Claude, &cwd);
@@ -7341,6 +7387,7 @@ for i in range(0, len(args), 2):
     #[test]
     fn an_agent_never_has_a_password_reference_read_for_it() {
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let lead = AgentManifest::minimal("website", "lead", CliKind::Command, dir.join("home").to_str().unwrap());
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
@@ -7361,6 +7408,7 @@ for i in range(0, len(args), 2):
     fn a_run_handed_over_by_a_build_that_didnt_say_its_run_is_its_agents() {
         use std::io::{BufRead as _, Write as _};
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let lead = AgentManifest::minimal("website", "lead", CliKind::Command, dir.join("home").to_str().unwrap());
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
@@ -7398,6 +7446,7 @@ for i in range(0, len(args), 2):
     fn an_agents_calls_leave_no_descriptor_open() {
         use std::io::{BufRead as _, Write as _};
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let lead = AgentManifest::minimal("website", "lead", CliKind::Command, dir.join("home").to_str().unwrap());
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
@@ -7433,6 +7482,7 @@ for i in range(0, len(args), 2):
     #[test]
     fn an_agent_pruned_by_a_build_from_before_leaves_nothing_to_its_name() {
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let cwd = dir.join("home").to_str().unwrap().to_owned();
         let lead = AgentManifest::minimal("website", "lead", CliKind::Command, &cwd);
@@ -7457,6 +7507,7 @@ for i in range(0, len(args), 2):
     #[test]
     fn a_wait_on_a_job_no_one_follows_answers_at_once() {
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let cwd = dir.join("home").to_str().unwrap().to_owned();
         let lead = AgentManifest::minimal("website", "lead", CliKind::Command, &cwd);
@@ -7811,25 +7862,286 @@ for i in range(0, len(args), 2):
         let run = dir.join("run");
         std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(&run).unwrap();
         let eng = ArmadaEngine::open_in(dir.join("state"), dir.join("armadad.sock"), dir.join("home"), "olo-agent-armada".into(), run).unwrap();
+        // (Every agent and terminal is in a project: tests add theirs to `t`.)
+        project(&eng, "t");
         (eng, dir)
     }
 
-    /// The first agent of a tree nobody declared makes the tree (a lead launched from the
-    /// app on a new host): without its record no client lists the tree, and its board, jobs
-    /// and vault are nowhere to be found. A tree that is there is left as it is.
-    #[test]
-    fn an_agent_added_to_an_undeclared_tree_makes_the_tree() {
-        let (eng, dir) = test_engine();
-        let mut lead = AgentManifest::minimal("website", "lead", CliKind::Command, "/srv/website");
-        lead.role = Some("lead".into());
-        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
-        let helper = AgentManifest::minimal("website", "b-1", CliKind::Command, "/srv/elsewhere");
-        assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: helper, start_now: false } }).ok);
+    /// Project `tree` made (named as its id, in `/var/tmp`), for a test's agents to be added
+    /// to: every agent and terminal is in a project.
+    pub(super) fn project(eng: &Arc<ArmadaEngine>, tree: &str) {
+        eng.db.upsert_tree(&serde_json::from_value(serde_json::json!({ "tree_id": tree, "name": tree, "root_cwd": "/var/tmp" })).unwrap()).unwrap();
+    }
 
-        let Some(ResponseData::Trees(trees)) = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::TreeList }).data else { panic!("no trees") };
-        assert_eq!(trees.len(), 1, "{trees:?}");
-        assert_eq!((trees[0].tree_id.as_str(), trees[0].root_cwd.as_str(), trees[0].owner_role_handle.as_deref(), trees[0].total_agents), ("website", "/srv/website", Some("lead"), 2));
-        let _ = std::fs::remove_dir_all(dir);
+    /// Every agent and terminal is in a project (Ben, 2026-12-08: "require a project being
+    /// created/selected before i can start lead or open terminal so everything should be in
+    /// a project"): a person's terminal or lead for a project that isn't there is refused, in
+    /// words that say how to make one (an app from before reads them as "The terminal didn’t
+    /// open: …"), and nothing is made. (An agent added to a tree nobody declared made the
+    /// tree, named by its id: a mistyped name's too, and an app from before made `terminals`
+    /// so for every terminal opened with no tree.) A conversation imported likewise: it was
+    /// kept as an agent of no project's, in no list.
+    #[test]
+    fn nothing_is_started_outside_a_project() {
+        let (eng, _dir) = test_engine();
+        let ask = |request| eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request });
+        let mut term = AgentManifest::minimal("terminals", "term-1", CliKind::Command, "/var/tmp");
+        term.role = Some(olo_armada_proto::TERMINAL_ROLE.into());
+        let mut lead = AgentManifest::minimal("website", "lead", CliKind::Claude, "/var/tmp");
+        lead.role = Some("lead".into());
+        for manifest in [term, lead] {
+            let refused = ask(Request::AgentUpsert { manifest, start_now: true });
+            assert_eq!(refused.error_code.as_deref(), Some("no_project"), "{:?}", refused.error);
+            let words = refused.error.unwrap_or_default();
+            assert!(words.contains("Project ▸ New Project…") && words.contains("once Olo is updated there") && words.contains("`oa project create NAME --folder DIR`"), "{words}");
+        }
+        let imported = ask(Request::SessionImport {
+            tree_id: "website".into(),
+            handle: "old".into(),
+            cli: CliKind::Claude,
+            source_home: "/var/tmp".into(),
+            conversation_id: "c-1".into(),
+            source_cwd: "/var/tmp".into(),
+            target_cwd: None,
+        });
+        assert_eq!(imported.error_code.as_deref(), Some("no_project"));
+        let Some(ResponseData::Trees(trees)) = ask(Request::TreeList).data else { panic!("no projects listed") };
+        assert_eq!(trees.iter().map(|t| t.tree_id.as_str()).collect::<Vec<_>>(), ["t"], "a project was made for an agent");
+        assert!(eng.db.list_stored_agents(None).unwrap().is_empty(), "an agent was kept with no project");
+    }
+
+    /// A project is made as a person makes one: a name in any script (its id the daemon's),
+    /// and a folder, made only when they say so; never two of one name, however written;
+    /// never by an agent. Renamed and given another folder the same way. Its first lead is
+    /// its lead whatever else comes (made empty, it named none, and its lead, found as the
+    /// one agent with no parent, lost the right to add agents when a second came). Every
+    /// change is told to the people's apps at once. A project written back whole by its
+    /// file takes no other's name.
+    #[test]
+    fn a_project_is_made_from_its_name_and_its_folder() {
+        let (eng, dir) = test_engine();
+        let home = dir.join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let pushed = eng.subscribe_push();
+        let ask = |caller: &CallerContext, request| eng.handle(RpcEnvelope { id: 1, caller: caller.clone(), request });
+        let op = CallerContext::operator();
+        let create = |name: &str, folder: &str, make_folder: bool| ask(&op, Request::ProjectCreate { name: name.into(), root_cwd: folder.into(), make_folder });
+
+        let missing = create("Été 2026", "~/projects/été", false);
+        assert_eq!((missing.error_code.as_deref(), missing.error.as_deref()), (Some("folder_missing"), Some("There’s no folder ~/projects/été on this host.")));
+        assert!(!home.join("projects").exists(), "a folder was made unasked");
+        let made = create("Été 2026", "~/projects/été", true);
+        let Some(ResponseData::Project { tree_id, trees }) = made.data else { panic!("not made: {:?}", made.error) };
+        assert_eq!(tree_id, "été-2026");
+        let folder = home.join("projects/été").canonicalize().unwrap();
+        let shown = trees.iter().find(|t| t.tree_id == tree_id).map(|t| (t.name.clone(), t.root_cwd.clone()));
+        assert_eq!(shown, Some(("Été 2026".to_owned(), folder.to_string_lossy().into_owned())));
+
+        let again = create("  été   2026 ", "~", false);
+        assert_eq!(again.error_code.as_deref(), Some("name_taken"));
+        assert_eq!(again.error.as_deref(), Some("There’s already a project named “Été 2026” on this host. Choose another name."));
+        let shop = create("Shop", "~", false);
+        assert!(shop.ok, "{:?}", shop.error);
+        let renamed = ask(&op, Request::ProjectEdit { tree_id: "shop".into(), name: Some("ÉTÉ 2026".into()), root_cwd: None, make_folder: false });
+        assert_eq!(renamed.error_code.as_deref(), Some("name_taken"), "renamed to another's name");
+        let moved = ask(&op, Request::ProjectEdit { tree_id: "shop".into(), name: Some("Shop Front".into()), root_cwd: Some("~/shop".into()), make_folder: true });
+        let Some(ResponseData::Project { trees, .. }) = moved.data else { panic!("not changed: {:?}", moved.error) };
+        let shop = trees.iter().find(|t| t.tree_id == "shop").unwrap();
+        assert_eq!((shop.name.as_str(), home.join("shop").is_dir()), ("Shop Front", true));
+
+        // Its first lead is its lead: a second agent with no parent takes nothing from it.
+        let mut lead = AgentManifest::minimal(&tree_id, "lead", CliKind::Claude, folder.to_str().unwrap());
+        lead.role = Some("lead".into());
+        assert!(ask(&op, Request::AgentUpsert { manifest: lead, start_now: false }).ok);
+        let scout = AgentManifest::minimal(&tree_id, "scout", CliKind::Codex, folder.to_str().unwrap());
+        assert!(ask(&op, Request::AgentUpsert { manifest: scout, start_now: false }).ok);
+        let mut helper = AgentManifest::minimal(&tree_id, "b-1", CliKind::Codex, folder.to_str().unwrap());
+        helper.parent_handle = Some("lead".into());
+        let by_lead = ask(&agent_caller(&eng, &tree_id, "lead"), Request::AgentUpsert { manifest: helper, start_now: false });
+        assert!(by_lead.ok, "the lead may no longer add to its project: {:?}", by_lead.error);
+
+        // An agent makes and changes no project.
+        let lead = agent_caller(&eng, &tree_id, "lead");
+        for request in [
+            Request::ProjectCreate { name: "Mine".into(), root_cwd: "~/mine".into(), make_folder: true },
+            Request::ProjectEdit { tree_id: tree_id.clone(), name: Some("Mine".into()), root_cwd: None, make_folder: false },
+        ] {
+            assert_eq!(ask(&lead, request).error_code.as_deref(), Some("forbidden"));
+        }
+        assert!(!home.join("mine").exists());
+
+        let told: Vec<Vec<olo_armada_proto::TreeSummary>> = pushed.try_iter().filter_map(|p| if let ServerPush::TreesUpdated(trees) = p { Some(trees) } else { None }).collect();
+        assert_eq!(told.len(), 4, "made, made, changed, its lead named: {told:?}");
+        assert!(told.last().unwrap().iter().any(|t| t.tree_id == tree_id && t.owner_role_handle.as_deref() == Some("lead")));
+
+        // Written back whole (`oa tree create FILE`), a project keeps its name or takes one no
+        // other has, never another's (it took it unasked); two of a name from before are
+        // each written back as they are.
+        let mut shop = eng.db.get_tree("shop").unwrap();
+        assert!(ask(&op, Request::TreeCreate { manifest: shop.clone() }).ok, "written back with its own name, refused");
+        shop.name = "été 2026".into();
+        assert_eq!(ask(&op, Request::TreeCreate { manifest: shop }).error_code.as_deref(), Some("name_taken"), "renamed to another's name by its file");
+        eng.db.upsert_tree(&serde_json::from_value(serde_json::json!({ "tree_id": "twin", "name": "Shop Front", "root_cwd": "/var/tmp" })).unwrap()).unwrap();
+        let twin = eng.db.get_tree("twin").unwrap();
+        assert!(ask(&op, Request::TreeCreate { manifest: twin }).ok, "one of two of a name from before, written back as it was, refused");
+    }
+
+    /// One lead a project: a second is refused while the first is there, stopped too, in
+    /// words that say what to do instead; an agent under it and a terminal still go in. A
+    /// host whose project has two leads from before keeps both, each still changed. A lead
+    /// saved and not started is told to the people's apps (it wasn't: a lead added by `oa`
+    /// was in no window, which offered a second the daemon refused). A fork made the lead is
+    /// the one a second is refused by.
+    #[test]
+    fn a_project_has_one_lead() {
+        let (eng, _dir) = test_engine();
+        project(&eng, "website");
+        let pushed = eng.subscribe_push();
+        let ask = |request| eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request });
+        let lead = |handle: &str| {
+            let mut m = AgentManifest::minimal("website", handle, CliKind::Claude, "/var/tmp");
+            m.role = Some("lead".into());
+            m
+        };
+        assert!(ask(Request::AgentUpsert { manifest: lead("lead"), start_now: false }).ok);
+        // (Saved and not started, the lead is told to every app, which shows it and offers no
+        // second.)
+        assert!(pushed.try_iter().any(|p| matches!(p, ServerPush::AgentUpdated(v) if v.handle == "lead")), "a lead saved elsewhere wasn't told to the apps");
+        let second = ask(Request::AgentUpsert { manifest: lead("lead-2"), start_now: false });
+        assert_eq!(second.error_code.as_deref(), Some("one_lead"));
+        assert_eq!(
+            second.error.as_deref(),
+            Some(
+                "“website” already has a lead, `lead` (not running: start it to go on): a project has one. For a second lead, make another project. To put a new lead in `lead`’s place, stop it and remove it first (`oa stop website lead`, then `oa prune website lead`)."
+            )
+        );
+        let mut builder = AgentManifest::minimal("website", "b-1", CliKind::Codex, "/var/tmp");
+        builder.parent_handle = Some("lead".into());
+        let mut term = AgentManifest::minimal("website", "term-1", CliKind::Command, "/var/tmp");
+        term.role = Some(olo_armada_proto::TERMINAL_ROLE.into());
+        for manifest in [builder, term] {
+            let added = ask(Request::AgentUpsert { manifest, start_now: false });
+            assert!(added.ok, "{:?}", added.error);
+        }
+        // Two leads from before: each is kept, and changed.
+        eng.db.upsert_agent(&lead("old-lead")).unwrap();
+        let mut changed = lead("old-lead");
+        changed.tags = vec!["kept".into()];
+        let kept = ask(Request::AgentUpsert { manifest: changed, start_now: false });
+        assert!(kept.ok, "a lead already there was refused: {:?}", kept.error);
+        assert_eq!(eng.db.get_agent("website", "old-lead").unwrap().manifest.tags, ["kept"]);
+
+        // A fork made the lead (Make This Fork the Lead) leads, as the daemon says who leads,
+        // though it has a parent: with the lead it forked pruned, a new lead is refused,
+        // naming the fork. (It was let in, the fork left named, and the new one led nothing.)
+        project(&eng, "shop");
+        let in_shop = |handle: &str| AgentManifest { tree_id: "shop".into(), ..lead(handle) };
+        assert!(ask(Request::AgentUpsert { manifest: in_shop("lead"), start_now: false }).ok);
+        let forked = ask(Request::AgentFork { tree_id: "shop".into(), handle: "lead".into(), new_handle: Some("lead-fork".into()) });
+        assert!(forked.ok, "{:?}", forked.error);
+        assert!(ask(Request::TreeAdopt { tree_id: "shop".into(), new_owner_handle: "lead-fork".into(), from_fork: true }).ok);
+        let pruned = ask(Request::AgentPrune { tree_id: "shop".into(), handle: "lead".into() });
+        assert!(pruned.ok, "{:?}", pruned.error);
+        let next = ask(Request::AgentUpsert { manifest: in_shop("lead-3"), start_now: false });
+        assert_eq!(next.error_code.as_deref(), Some("one_lead"), "a second lead came in under a fork made the lead");
+        assert!(next.error.as_deref().is_some_and(|words| words.starts_with("“shop” already has a lead, `lead-fork`")), "{:?}", next.error);
+    }
+
+    /// The tree an app from before made for terminals opened with no project, on a host
+    /// updated to projects: holding nothing (every terminal closed), it is gone from the
+    /// list as the daemon starts, its own record and cursors alone (its events stay, for
+    /// retention to take), said in the audit; holding a terminal, it is the project
+    /// "Terminals", the terminal in it; holding what a person keeps (a Vault item), it stays.
+    #[test]
+    fn an_updated_host_keeps_no_empty_terminals() {
+        let dir = short_test_dir("eu");
+        let open = |name: &str, before: &dyn Fn(&crate::db::Db)| -> Arc<ArmadaEngine> {
+            let state = dir.join(name).join("state");
+            {
+                let db = crate::db::Db::open(state.join("armada.db")).unwrap();
+                db.upsert_tree(&serde_json::from_value(serde_json::json!({ "tree_id": "terminals", "name": "terminals", "root_cwd": "/var/tmp" })).unwrap()).unwrap();
+                before(&db);
+            }
+            let run = dir.join(name).join("run");
+            std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(&run).unwrap();
+            ArmadaEngine::open_in(state, dir.join(name).join("armadad.sock"), dir.join(name).join("home"), "olo-agent-armada".into(), run).unwrap()
+        };
+        let projects = |eng: &Arc<ArmadaEngine>| eng.db.list_trees().unwrap().into_iter().map(|t| (t.tree_id, t.name)).collect::<Vec<_>>();
+        let events = |eng: &Arc<ArmadaEngine>| eng.db.list_events_since("terminals", 0, &[], 100).unwrap().len();
+
+        let eng = open("closed", &|db| {
+            for n in 0..3 {
+                db.append_event("terminals", None, Some("term-1"), EventKind::AgentExited, format!("term-1 exited {n}"), serde_json::Value::Null, None).unwrap();
+            }
+            db.set_role_cursor("terminals", "ben", 3).unwrap();
+        });
+        assert_eq!(projects(&eng), Vec::<(String, String)>::new(), "an empty tree of terminals is still listed");
+        assert_eq!(events(&eng), 3, "its events went with it");
+        assert_eq!(eng.db.get_role_cursor("terminals", "ben").unwrap(), 0, "its cursor stayed");
+        let audit = eng.db.audit_details("project_swept");
+        assert_eq!(audit.len(), 1);
+        assert_eq!((&audit[0]["went"], &audit[0]["left_for_retention"]["events"]), (&serde_json::json!({ "tree_record": 1, "cursors": 1 }), &serde_json::json!(3)));
+
+        let eng = open("open", &|db| {
+            let mut term = AgentManifest::minimal("terminals", "term-1", CliKind::Command, "/var/tmp");
+            term.role = Some(olo_armada_proto::TERMINAL_ROLE.into());
+            db.upsert_agent(&term).unwrap();
+        });
+        assert_eq!(projects(&eng), [("terminals".to_owned(), "Terminals".to_owned())]);
+        assert!(eng.db.get_agent("terminals", "term-1").is_ok());
+
+        let eng = open("kept", &|db| {
+            db.upsert_vault_item("vi-1", "terminals", "Staging", "LOGIN", None, None, None, &["password".to_owned()], b"sealed", ("Ben", None)).unwrap();
+        });
+        assert_eq!(projects(&eng), [("terminals".to_owned(), "Terminals".to_owned())], "a tree holding a Vault item was taken away");
+        drop(eng);
+    }
+
+    /// A terminal of that tree, on a host updated from a release whose runs this build can't
+    /// take up (before v2026.12.07: its runs unmarked, its hand-over naming no start): as the
+    /// daemon starts, the tree is the project "Terminals", the terminal in it; then the
+    /// update ends its shell (`handoff::sweep_legacy`), and the terminal's record goes as
+    /// any closed terminal's does, the tree with it. Nothing of it is left, listed or not:
+    /// no row in a tree no list shows. (The lead's machine run of ARMADA-HOST-12 found
+    /// "Terminals" gone after the update from v2026.12.05.5, and asked which it was.)
+    #[test]
+    fn a_terminal_an_update_ends_takes_the_old_tree_of_terminals_with_it() {
+        let (eng, dir) = test_engine();
+        // (The tree as the release's app made it, named by its id.)
+        project(&eng, "terminals");
+        let mut term = AgentManifest::minimal("terminals", "term-1", CliKind::Command, dir.to_string_lossy());
+        term.role = Some(olo_armada_proto::TERMINAL_ROLE.into());
+        term.flags = vec!["/bin/sh".into(), "-c".into(), "exec sleep 60".into()];
+        let opened = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: term, start_now: true } });
+        assert!(opened.ok, "{:?}", opened.error);
+        until("the terminal never started", 10, &|| eng.ptys.get("terminals", "term-1").is_some_and(|s| s.pid > 0));
+
+        // The hand-over, as such a release makes it: the terminal passed on with no start.
+        let mut entries = eng.ptys.prepare_all_handoffs(&dir.join("state"));
+        assert_eq!(entries.len(), 1);
+        for entry in &mut entries {
+            entry.master_fd = unsafe { libc::dup(entry.master_fd) };
+            entry.started_ns = 0;
+            eng.ptys.remove(&entry.tree_id, &entry.handle);
+        }
+        let shell = entries[0].pid as libc::pid_t;
+        ended(eng);
+        let next = ArmadaEngine::open_in(dir.join("state"), dir.join("armadad.sock"), dir.join("home"), "olo-agent-armada".into(), dir.join("run")).unwrap();
+        let projects = |eng: &Arc<ArmadaEngine>| {
+            let mut listed = eng.db.list_trees().unwrap().into_iter().map(|t| (t.tree_id, t.name)).collect::<Vec<_>>();
+            listed.sort();
+            listed
+        };
+        assert_eq!(projects(&next), [("t".to_owned(), "t".to_owned()), ("terminals".to_owned(), "Terminals".to_owned())], "holding its terminal as the daemon starts");
+        assert_eq!(unsafe { next.adopt_handoff(&entries) }, 1);
+        // (In the daemon's order: what it can't take up ended, then the records reconciled.)
+        // SAFETY: the test's own child, the terminal's shell.
+        assert_eq!(unsafe { libc::kill(shell, libc::SIGKILL) }, 0);
+        next.reconcile_after_adopt();
+        until("the ended terminal's record stayed", 10, &|| next.db.get_agent("terminals", "term-1").is_err());
+        until("the tree of terminals stayed, its terminal gone", 10, &|| projects(&next) == [("t".to_owned(), "t".to_owned())]);
+        assert!(next.db.list_stored_agents(None).unwrap().is_empty(), "something of the release's terminal is left");
+        assert_eq!(next.db.audit_details("project_swept").len(), 1, "its going not said");
     }
 
     /// Passwords added one after another are each kept. (Their ids were the first digits of
@@ -7838,6 +8150,7 @@ for i in range(0, len(args), 2):
     #[test]
     fn passwords_added_in_the_same_minute_are_all_kept() {
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         let mut lead = AgentManifest::minimal("website", "lead", CliKind::Command, "/srv/website");
         lead.role = Some("lead".into());
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
@@ -7880,6 +8193,7 @@ for i in range(0, len(args), 2):
     #[test]
     fn a_pin_is_its_owners_and_what_is_pressed_on_it_reaches_the_owner() {
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let mut lead = AgentManifest::minimal("website", "lead", CliKind::Command, dir.join("home").to_str().unwrap());
         lead.role = Some("lead".into());
@@ -7960,7 +8274,7 @@ for i in range(0, len(args), 2):
         let (eng, dir) = test_engine();
         std::fs::create_dir_all(dir.join("home")).unwrap();
         for (handle, script) in [("broken", "echo its shell could not be started; exit 1"), ("done", "exit 0")] {
-            let mut term = AgentManifest::minimal("terminals", handle, CliKind::Command, dir.join("home").to_str().unwrap());
+            let mut term = AgentManifest::minimal("t", handle, CliKind::Command, dir.join("home").to_str().unwrap());
             term.role = Some(olo_armada_proto::TERMINAL_ROLE.into());
             term.flags = vec!["/bin/sh".into(), "-c".into(), script.into()];
             let started = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: term, start_now: true } });
@@ -7968,15 +8282,15 @@ for i in range(0, len(args), 2):
         }
         let deadline = std::time::Instant::now() + Duration::from_secs(15);
         loop {
-            let broken = eng.db.get_agent("terminals", "broken").map(|a| a.state);
-            let done = eng.db.get_agent("terminals", "done").is_ok();
+            let broken = eng.db.get_agent("t", "broken").map(|a| a.state);
+            let done = eng.db.get_agent("t", "done").is_ok();
             if matches!(broken, Ok(AgentState::Exited { .. })) && !done {
                 break;
             }
             assert!(std::time::Instant::now() < deadline, "the broken terminal: {broken:?}; the one that ended well still kept: {done}");
             std::thread::sleep(Duration::from_millis(100));
         }
-        let read = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentRead { tree_id: "terminals".into(), handle: "broken".into(), lines: 10, raw: true } });
+        let read = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentRead { tree_id: "t".into(), handle: "broken".into(), lines: 10, raw: true } });
         let Some(ResponseData::ReadOutput { text, .. }) = read.data else { panic!("its screen wasn't read: {:?}", read.error) };
         assert!(text.contains("its shell could not be started"), "its screen doesn't say why:\n{text}");
         let _ = std::fs::remove_dir_all(dir);
@@ -7997,6 +8311,7 @@ for i in range(0, len(args), 2):
         use std::os::unix::net::UnixStream;
 
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let mut term = AgentManifest::minimal("website", "term", CliKind::Command, dir.join("home").to_str().unwrap());
         term.role = Some(olo_armada_proto::TERMINAL_ROLE.into());
@@ -8126,6 +8441,7 @@ for i in range(0, len(args), 2):
     #[test]
     fn an_agent_is_who_its_socket_says_and_stays_out_of_a_persons_terminal() {
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let lead = AgentManifest::minimal("website", "lead", CliKind::Claude, "/var/tmp");
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
@@ -8225,6 +8541,7 @@ for i in range(0, len(args), 2):
     #[test]
     fn a_message_sent_to_an_agent_is_typed_once() {
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let mut reader = AgentManifest::minimal("website", "reader", CliKind::Command, dir.join("home").to_str().unwrap());
         reader.flags = vec!["/bin/sh".into(), "-c".into(), "while IFS= read -r line; do echo \"got<$line>\"; done".into()];
@@ -8271,6 +8588,7 @@ for i in range(0, len(args), 2):
     #[test]
     fn the_watch_rests_while_nothing_lives_and_wakes_for_an_agent() {
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let until = |what: &dyn Fn() -> bool| {
             let end = Instant::now() + Duration::from_secs(30);
@@ -8300,6 +8618,7 @@ for i in range(0, len(args), 2):
     #[test]
     fn a_pause_a_restore_and_a_stop_are_told_to_the_desktops_as_they_are_made() {
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let mut builder = AgentManifest::minimal("website", "b-api", CliKind::Command, dir.join("home").to_str().unwrap());
         builder.flags = vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()];
@@ -8334,6 +8653,7 @@ for i in range(0, len(args), 2):
     #[test]
     fn a_look_of_the_watch_does_not_undo_a_pause_made_while_it_looked() {
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let mut builder = AgentManifest::minimal("website", "b-api", CliKind::Command, dir.join("home").to_str().unwrap());
         builder.flags = vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()];
@@ -8362,6 +8682,7 @@ for i in range(0, len(args), 2):
     #[test]
     fn a_look_of_the_watch_does_not_make_a_stop_an_exit() {
         let (eng, dir) = test_engine();
+        project(&eng, "big");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let mut builder = AgentManifest::minimal("big", "w29", CliKind::Command, dir.join("home").to_str().unwrap());
         builder.flags = vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()];
@@ -9089,6 +9410,7 @@ for i in range(0, len(args), 2):
     /// program is a fake (`script`, run for `claude`: never the real one on the PATH), in a
     /// folder of its own. Gives that folder.
     pub(super) fn with_fake_claude(eng: &Arc<ArmadaEngine>, dir: &std::path::Path, script: &str, policy: olo_armada_proto::AgentPolicy, flags: Vec<String>) -> PathBuf {
+        project(eng, "site");
         use std::os::unix::fs::PermissionsExt;
         let work = dir.join("work");
         std::fs::create_dir_all(&work).unwrap();
@@ -9480,6 +9802,7 @@ for i in range(0, len(args), 2):
     fn each_harness_is_told_its_rules_at_its_start_its_own_way() {
         use std::os::unix::fs::PermissionsExt as _;
         let (eng, dir) = test_engine();
+        project(&eng, "site");
         // (A start here never waits for Codex's shared server: one with a conversation
         // imported, its agent's last run just ended, would wait out the minute. That is C2's,
         // with a test of its own.)
@@ -9914,6 +10237,7 @@ done"#;
     fn trust_agents_with(modes: &[&str], flags: &[&str]) -> (Arc<ArmadaEngine>, TestDir, PathBuf) {
         use std::os::unix::fs::PermissionsExt;
         let (eng, dir) = test_engine();
+        project(&eng, "site");
         let fake = dir.join("fake-claude");
         std::fs::write(&fake, format!("#!/bin/sh\n{TRUST_FAKE}\n")).unwrap();
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -9945,6 +10269,7 @@ done"#;
     fn a_conversation_recorded_under_another_folder_is_never_resumed() {
         use std::os::unix::fs::PermissionsExt;
         let (eng, dir) = test_engine();
+        project(&eng, "site");
         let fake = dir.join("fake-claude");
         // (Its argv written whole, then named: read at its first line, a run of it once gave
         // `["--permission-mode"]` alone.)
@@ -10011,6 +10336,7 @@ done"#;
     fn a_run_taken_up_from_an_earlier_daemon_still_has_its_conversation_found() {
         use std::os::unix::fs::PermissionsExt;
         let (eng, dir) = test_engine();
+        project(&eng, "site");
         let folder = dir.join("site");
         std::fs::create_dir_all(&folder).unwrap();
         // (Codex as the daemon sees it: once told to go on, it makes its rollout in its own
@@ -10052,7 +10378,7 @@ exec sleep 60
             entry.master_fd = unsafe { libc::dup(entry.master_fd) };
             eng.ptys.remove(&entry.tree_id, &entry.handle);
         }
-        drop(eng);
+        ended(eng);
         let next = ArmadaEngine::open_in(dir.join("state"), dir.join("armadad.sock"), dir.join("home"), "olo-agent-armada".into(), dir.join("run")).unwrap();
         next.agy_auth.override_cli(CliKind::Codex, fake);
         assert_eq!(unsafe { next.adopt_handoff(&entries) }, 1);
@@ -10099,6 +10425,7 @@ exec sleep 60
         std::fs::write(&fake, script).unwrap();
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
         eng.agy_auth.override_cli(CliKind::Codex, fake);
+        project(&eng, "site");
         let mut lead = AgentManifest::minimal("site", "lead", CliKind::Command, dir.to_string_lossy());
         lead.role = Some("lead".into());
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
@@ -10454,6 +10781,7 @@ exec sleep 60
     #[test]
     fn what_the_hook_declined_the_screen_never_presses() {
         let (eng, dir) = test_engine();
+        project(&eng, "site");
         // (Its clock held: each bound passes as the test turns it, never while it takes a step.)
         eng.hold_clock();
         let policy = olo_armada_proto::AgentPolicy { auto_approve: true, ..Default::default() };
@@ -10588,7 +10916,7 @@ exec cat"#;
         let told: serde_json::Value = serde_json::from_str(&told).unwrap();
         let words = told["hookSpecificOutput"]["additionalContext"].as_str().unwrap_or_default().to_owned();
         assert!(told["hookSpecificOutput"]["hookEventName"] == "SessionStart", "{told}");
-        assert!(words.starts_with("[Olo Agent Armada] You are the agent site/b-1 of a tree of Olo Agent Armada; your lead is the agent site/lead.") && words.contains("A message from a person, or from your lead, directs your work") && words.contains(deliver::FIXED_LINE), "{words}");
+        assert!(words.starts_with("[Olo Agent Armada] You are the agent site/b-1 of a project of Olo Agent Armada; your lead is the agent site/lead.") && words.contains("A message from a person, or from your lead, directs your work") && words.contains(deliver::FIXED_LINE), "{words}");
         assert!(words.contains("no sandbox") && words.contains("pkill"), "{words}");
         let state = || eng.db.get_agent("site", "b-1").unwrap().state;
         let until = |what: &str, test: &dyn Fn(&AgentState) -> bool| {
@@ -10682,6 +11010,7 @@ exec cat"#;
     #[test]
     fn a_persons_reminder_is_changed_only_by_a_person() {
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         let cwd = lead_and_helper(&eng, &dir, CliKind::Command);
         let mut peer = AgentManifest::minimal("website", "b-2", CliKind::Command, &cwd);
         peer.parent_handle = Some("lead".into());
@@ -10783,6 +11112,7 @@ exec cat"#;
     #[test]
     fn a_reminder_held_over_a_box_is_given_once() {
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         let cwd = lead_and_helper(&eng, &dir, CliKind::Command);
         let mut reader = AgentManifest::minimal("website", "reader", CliKind::Command, &cwd);
         reader.flags = vec!["/bin/sh".into(), "-c".into(), "while IFS= read -r line; do echo \"got<$line>\"; done".into()];
@@ -10833,6 +11163,7 @@ exec cat"#;
     #[test]
     fn a_compaction_gives_the_reminders_again_once() {
         let (eng, dir) = test_engine();
+        project(&eng, "site");
         let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/../agent-screen/tests/fixtures/");
         // (Each shows the compaction once the test has made `go`: after Claude Code's first
         // report, and Codex's terminal made tall. Then it says what it was given.)
@@ -10911,6 +11242,7 @@ exec cat"#;
     #[test]
     fn only_a_persons_slash_line_is_given_as_the_harness_command() {
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         let cwd = lead_and_helper(&eng, &dir, CliKind::Claude);
         let plain = AgentManifest::minimal("website", "c-1", CliKind::Command, &cwd);
         assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: plain, start_now: false }).ok);
@@ -11028,6 +11360,7 @@ exec cat"#;
     #[test]
     fn next_start_settings_wait_for_it_and_the_pool_is_a_persons_to_lend() {
         let (eng, dir) = test_engine();
+        project(&eng, "website");
         let cwd = lead_and_helper(&eng, &dir, CliKind::Command);
         let mut runs = AgentManifest::minimal("website", "b-2", CliKind::Command, &cwd);
         runs.parent_handle = Some("lead".into());
@@ -11577,6 +11910,7 @@ done"#;
     /// [`roads_agents`], of the fake Claude Code `fake`.
     fn roads_agents_of(fake: &str, agents: &[(&str, Vec<String>)]) -> (Arc<ArmadaEngine>, TestDir, PathBuf) {
         let (eng, dir) = test_engine();
+        project(&eng, "site");
         let work = with_fake_claude(&eng, &dir, fake, Default::default(), Vec::new());
         for (handle, flags) in agents {
             let mut agent = AgentManifest::minimal("site", *handle, CliKind::Claude, work.to_string_lossy());
@@ -11587,6 +11921,22 @@ done"#;
             assert!(made.ok, "{:?}", made.error);
         }
         (eng, dir, work)
+    }
+
+    /// `eng` ended as an update ends a daemon, before another engine opens on its state: its
+    /// last handle dropped, and waited for until nothing holds it and its database is closed.
+    /// (Dropped and no more, it lived on up to 0.7 s, its monitor holding it through a look
+    /// and the sleep after one while a terminal lives, and the first look at a terminal just
+    /// started was saved then. A second engine opened meanwhile met that write: its settle of
+    /// the old tree of terminals, a read then a write, was refused at once, as SQLite never
+    /// waits to make a read a write, and the tree stayed "terminals" (the lead's run of
+    /// ARMADA-HOST-12, under load). A daemon can't meet it: an update execs the next build
+    /// in its own process, every thread of the one before ending there, and a daemon started
+    /// while another answers gives up before it opens the state.)
+    pub(super) fn ended(eng: Arc<ArmadaEngine>) {
+        let (engine, db) = (Arc::downgrade(&eng), Arc::downgrade(&eng.db));
+        drop(eng);
+        until("the engine before still runs", 20, &|| engine.upgrade().is_none() && db.upgrade().is_none());
     }
 
     pub(super) fn until(what: &str, secs: u64, done: &dyn Fn() -> bool) {
@@ -11928,6 +12278,7 @@ done"#;
     #[test]
     fn a_message_to_eight_agents_is_typed_to_all_before_any_is_waited_for() {
         let (eng, dir) = test_engine();
+        project(&eng, "site");
         let slow = ROADS_FAKE.replace(r#"then echo "typed: $line" >> "$at.log"; line=; draw"#, r#"then sleep 1; echo "typed: $line" >> "$at.log"; line=; draw"#);
         assert_ne!(slow, ROADS_FAKE);
         let work = with_fake_claude(&eng, &dir, &slow, Default::default(), Vec::new());
@@ -11967,6 +12318,7 @@ done"#;
     #[test]
     fn a_command_agent_gets_each_messages_words_alone() {
         let (eng, dir) = test_engine();
+        project(&eng, "site");
         let work = with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
         let mut cmd = AgentManifest::minimal("site", "cmd", CliKind::Command, work.to_string_lossy());
         cmd.parent_handle = Some("lead".into());
@@ -12062,6 +12414,7 @@ done"#;
     #[test]
     fn the_accounts_connectors_are_off_whatever_an_agents_flags_say_and_on_by_a_person_alone() {
         let (eng, dir) = test_engine();
+        project(&eng, "site");
         let work = with_fake_claude(&eng, &dir, ROADS_FAKE, Default::default(), Vec::new());
         let lead = agent_caller(&eng, "site", "lead");
         let assist = |caller: &CallerContext, on: bool| {
@@ -12180,6 +12533,7 @@ done"#;
 
     /// [`started_argv`], made by `caller`.
     fn started_argv_by(eng: &Arc<ArmadaEngine>, caller: CallerContext, handle: &str, cli: CliKind, folder: &std::path::Path, edit: impl FnOnce(&mut AgentManifest)) -> Vec<String> {
+        project(eng, "site");
         let mut m = AgentManifest::minimal("site", handle, cli, folder.to_string_lossy());
         m.parent_handle = Some("lead".into());
         m.policy.allow_token_pool = false;
@@ -12323,6 +12677,7 @@ done"#;
     fn a_start_that_ends_at_once_is_told_in_its_harnesss_own_words() {
         use std::os::unix::fs::PermissionsExt;
         let (eng, dir) = test_engine();
+        project(&eng, "site");
         let home = dir.join("home");
         std::fs::create_dir_all(&home).unwrap();
         let refused = "Error loading configuration: approval_policy = \"untrusted\" is no longer supported; remove this setting";
@@ -12357,6 +12712,7 @@ done"#;
     #[test]
     fn a_codex_resume_waits_out_the_shared_servers_hold_by_the_clock() {
         let (eng, dir) = test_engine();
+        project(&eng, "site");
         let work = with_fake_claude(&eng, &dir, ROADS_FAKE, Default::default(), Vec::new());
         fake_harness(&eng, &dir, CliKind::Codex);
         eng.codex_server_hold_ms.store(3000, Ordering::Relaxed);
@@ -12457,6 +12813,7 @@ done"#;
     #[test]
     fn codexs_hooks_take_its_conversation_and_auto_approves_allow() {
         let (eng, dir) = test_engine();
+        project(&eng, "site");
         let _work = with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
         let codex_home = dir.join("codex-home");
         let folder = dir.join("work");
@@ -12896,6 +13253,7 @@ exec cat > "$PWD/keys""#;
     #[test]
     fn auto_approve_answers_neither_of_codexs_persons_screens() {
         let (eng, dir) = test_engine();
+        project(&eng, "site");
         // (Its clock held: each bound passes as the test turns it, never while it takes a step.)
         eng.hold_clock();
         with_fake_claude(&eng, &dir, SHOWS, Default::default(), Vec::new());
@@ -13675,6 +14033,7 @@ exec cat > "$PWD/keys""#;
     #[test]
     fn a_key_is_put_as_its_program_asked_and_a_bad_span_leaves_the_bytes_as_they_came() {
         let (eng, dir) = test_engine();
+        project(&eng, "site");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         // (Each shows what it is given, ESC as `^[` and a Return as `^M`.)
         for (handle, flags) in [("kitty", "\\033[>5u"), ("plain", "")] {
@@ -13803,6 +14162,7 @@ exec cat > "$PWD/keys""#;
     #[test]
     fn a_copy_is_kept_once_a_terminal_offered_without_its_text_and_taken_by_a_person() {
         let (eng, dir) = test_engine();
+        project(&eng, "site");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let mut program = AgentManifest::minimal("site", "copier", CliKind::Command, dir.join("home").to_str().unwrap());
         // ("copy" a thousand times less one, then "last", once a person has typed there.)

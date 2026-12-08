@@ -1121,12 +1121,13 @@ mod tests {
     use olo_armada_proto::files::Delivery;
     use olo_armada_proto::{AgentManifest, ApprovalBox, AuthLevel, BoardSection, CliKind, JobRecord, JobStatus, MessageEnvelope, QuestionBox, RpcEnvelope, TargetSelector, UserIdentity};
 
-    use super::super::tests::{agent_caller, test_engine};
+    use super::super::tests::{agent_caller, project, test_engine};
     use super::*;
 
-    /// Tree `site`: `lead` (Claude Code, the tree's lead), `b-1` below it, `b-2` below
+    /// Project `site`: `lead` (Claude Code, the project's lead), `b-1` below it, `b-2` below
     /// `b-1`, and `c-1` below the lead beside `b-1`.
     fn site(eng: &Arc<ArmadaEngine>) {
+        project(eng, "site");
         for (handle, parent, cli) in [("lead", None, CliKind::Claude), ("b-1", Some("lead"), CliKind::Command), ("b-2", Some("b-1"), CliKind::Command), ("c-1", Some("lead"), CliKind::Command)] {
             let mut m = AgentManifest::minimal("site", handle, cli, "/srv/site");
             m.parent_handle = parent.map(Into::into);

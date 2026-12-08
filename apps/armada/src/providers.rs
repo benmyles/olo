@@ -365,7 +365,7 @@ impl ArmadaApp {
         let programs_said = crate::badges::faults_counted(&program_faults, true).unwrap_or_else(|| olo_kit::words::count(PROGRAMS.len() as u64, "1 program", "{n} programs"));
         let mut programs_head = div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().flex_shrink_0();
         if self.back_in_page() {
-            programs_head = programs_head.child(ArrowButton::back("Show Agent Tree").on_click(cx.msg(Msg::ShowSidebar)));
+            programs_head = programs_head.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
         }
         programs_head = programs_head.child(div().flex_1().min_w_0().child(Self::table_heading("Agent Programs", programs_said)));
         let mut programs_box = div().flex().flex_col().gap(px(m::TIGHT)).w_full().min_w_0().child(programs_head);

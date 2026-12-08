@@ -91,6 +91,9 @@ SSH鍵 1個
 1 minute
 1分
 
+1 needs you
+1 件の対応待ち
+
 1 request running
 実行中のリクエスト 1件
 
@@ -400,6 +403,9 @@ A finger ({} so far)
 A finger on the fingerprint sensor can stand for your password. Fingers enrolled for {}:
 指紋センサーに指を当てると、パスワードの代わりになります。{}に登録された指紋：
 
+A folder on the host, e.g. ~/src/website
+ホスト上のフォルダー（例：~/src/website）
+
 A frame dropped in the last minute
 直近1分にフレーム落ちあり
 
@@ -492,6 +498,9 @@ A process needs at least one core.
 
 A program is given your words alone: files go with a message to an agent.
 プログラムには文章だけが渡されます。ファイルはエージェントへのメッセージに添えて送ります。
+
+A project needs a folder on the host.
+プロジェクトにはホスト上のフォルダーが必要です。
 
 A red dot beside a window’s or a tab’s name says something there is unread.
 ウインドウやタブの名前の横の赤いドットは、そこに未読のものがあることを示します。
@@ -918,6 +927,9 @@ Agents
 
 Agents & Jobs
 エージェントとジョブ
+
+Agents Sidebar
+エージェントのサイドバー
 
 Agents and settings in your account there.
 リモートアカウント上のエージェントと設定。
@@ -2575,6 +2587,9 @@ Choose a to-do to see its details.
 Choose a widget to change it, or add one.
 変更するウィジェットを選ぶか、新しく追加してください。
 
+Choose an agent from the list on the left, or launch the project’s lead to get started.
+左のリストからエージェントを選ぶか、プロジェクトのリードを起動して始めます。
+
 Choose every update
 すべてのアップデートを選択
 
@@ -3009,6 +3024,9 @@ Connect Remote Host…
 
 Connect automatically when you put them in near this computer
 このコンピューターの近くで装着したら自動接続
+
+Connect to a host before making a project.
+プロジェクトを作成する前にホストに接続してください。
 
 Connect when Olo Rex Client starts
 Olo Rex Clientの起動時に接続する
@@ -3523,8 +3541,17 @@ Create Link Here
 Create Partition…
 パーティションを作成…
 
+Create Project
+プロジェクトを作成
+
+Create a project first: Project ▸ New Project…
+先にプロジェクトを作成してください：プロジェクト ▸ 新規プロジェクト…
+
 Create…
 作成…
+
+Creating…
+作成中…
 
 Credit Card
 クレジットカード
@@ -4096,6 +4123,9 @@ Done {}
 Done: {}
 完了：{}
 
+Don’t Make It
+作成しない
+
 Don’t Trust
 信頼しない
 
@@ -4167,6 +4197,9 @@ Drag with:
 
 Dragging a Window
 ウィンドウのドラッグ
+
+Drain Project
+プロジェクトを停止に向けて終える
 
 Draw
 描画
@@ -4572,6 +4605,9 @@ Every Weekday
 
 Every Year
 毎年
+
+Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
+エージェントとターミナルはすべてプロジェクトに属します。ホスト上のフォルダーを指定してプロジェクトを作成すると、そこでリードを起動したりターミナルを開いたりできます。
 
 Every backup from the last hour, then {} and {}.
 直近1時間のすべてのバックアップ、その後は{}と{}。
@@ -5599,6 +5635,9 @@ Hardware Address: {}
 Hardware address:
 ハードウェアアドレス:
 
+Harness:
+プログラム:
+
 Has failed
 失敗したとき
 
@@ -6352,6 +6391,15 @@ Its folder becomes {}; its branch stays as it is.
 Its harness says it is in this one
 プログラムはこの会話にいると伝えています
 
+Its id, for oa, is made from its name.
+oa で使う ID は名前から作られます。
+
+Its id, for oa, stays {}.
+oa で使う ID は {} のままです。
+
+Its id, for oa: {}
+oa で使う ID：{}
+
 Its key is damaged.
 鍵が破損しています。
 
@@ -6616,6 +6664,9 @@ Keeps read latency bounded when heavy synchronous writes or discards flood an NV
 Keeps typing quick over a slow link.
 遅い回線でも入力を素早く保ちます。
 
+Keeps your olo-armadad user daemon and its projects’ agents running across SSH disconnects and reboots.
+SSH の切断や再起動のあとも、olo-armadad のユーザーデーモンとそのプロジェクトのエージェントを動かし続けます。
+
 Kept
 保持
 
@@ -6790,8 +6841,20 @@ Latency
 Later: until more is waiting
 保留：次の項目が届くまで
 
+Launch Lead Agent…
+リードエージェントを起動…
+
+Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
+プロジェクトのリードを起動するかターミナルを開くと、ここにフリートが表示されます。誰が何に取り組み、何がやり取りされているかがわかります。
+
 Layout:
 配置:
+
+Lead Handle and Working Directory are required.
+リードのハンドルと作業ディレクトリが必要です。
+
+Lead Handle:
+リードのハンドル:
 
 Leaking memory
 メモリリーク
@@ -7279,6 +7342,9 @@ Made here now, and in 1Password ({}) at the next sync, once you’ve reviewed it
 Made room for newer ones
 新しいもののために空きを確保
 
+Made the project “{}”, in {}. Its id, for oa: {}
+プロジェクト「{}」を {} に作成しました。oa で使う ID：{}
+
 Made the vault “{}”.
 保管庫「{}」を作成しました。
 
@@ -7336,8 +7402,17 @@ Main window:
 Make
 作成
 
+Make Folder
+フォルダーを作成
+
+Make It the Lead
+リードにする
+
 Make Main
 メインにする
+
+Make This Fork the Lead
+このフォークをリードにする
 
 Make Unlimited
 制限を解除
@@ -7356,6 +7431,9 @@ Make it the main window
 
 Make one at my.telegram.org ▸ API development tools (sign in there with your phone number), then copy its App api_id and api_hash here.
 電話番号でmy.telegram.orgにサインインし、「API development tools」でアプリを作成します。App api_idとapi_hashをここにコピーしてください。
+
+Make the folder {}?
+フォルダー {} を作成しますか？
 
 Make the main windows bigger
 メインウィンドウを大きくする
@@ -8065,6 +8143,12 @@ New Message
 New Partition Table…
 新しいパーティションテーブル…
 
+New Project
+新規プロジェクト
+
+New Project…
+新規プロジェクト…
+
 New Reminder
 新規リマインダー
 
@@ -8245,6 +8329,9 @@ No
 No Agent Screens
 エージェント画面はありません
 
+No Agent Selected
+エージェントが選択されていません
+
 No Conversation Yet
 会話はまだありません
 
@@ -8265,6 +8352,12 @@ No Keypad
 
 No Other Windows
 ほかのウィンドウはありません
+
+No Project
+プロジェクトなし
+
+No Projects Yet
+プロジェクトはまだありません
 
 No Pull Request
 プルリクエストなし
@@ -8298,6 +8391,12 @@ No account is listed: nobody can sign in through the login server.
 
 No active SSH authentication request.
 処理待ちのSSH認証要求はありません。
+
+No agents
+エージェントなし
+
+No agents in this project.
+このプロジェクトにエージェントはいません。
 
 No answer came for the message to {} ({}): it may not have been sent, and what you wrote is back in its draft.
 {} へのメッセージに応答がありませんでした（{}）。送信されていない可能性があります。書いた内容は下書きに戻してあります。
@@ -8443,6 +8542,9 @@ No processes match.
 No programs in the panes are listening on ports, and none is forwarded here.
 ペイン内でポートを待ち受けているプログラムはなく、ここに転送中のポートもありません。
 
+No projects yet.
+プロジェクトはまだありません。
+
 No repositories yet.
 リポジトリはまだありません。
 
@@ -8457,6 +8559,9 @@ No sessions running
 
 No space around an auto-tiled window alone
 タイルが1枚のときは余白なし
+
+No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
+ターミナルは開かれませんでした。フォルダーを選んでいる間に接続またはプロジェクトが変わりました。もう一度選んでください。
 
 No to-dos
 タスクなし
@@ -8817,6 +8922,9 @@ Nothing found by that name or address.
 
 Nothing has changed yet.
 まだ何も変更されていません。
+
+Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen.
+このプロジェクトを表示してから、まだ何も起きていません。メッセージ、ジョブ、質問は発生するとここに表示されます。
 
 Nothing in the history yet.
 履歴はまだありません。
@@ -9964,6 +10072,9 @@ Pause
 Pause Backups
 バックアップを一時停止
 
+Pause Project
+プロジェクトを一時停止
+
 Pause Recording
 収録を一時停止
 
@@ -10380,6 +10491,24 @@ Programs’ secrets are locked: {}.
 
 Project
 プロジェクト
+
+Project Folder…
+プロジェクトのフォルダー…
+
+Project draining.
+プロジェクトを終了処理中です。
+
+Project paused.
+プロジェクトを一時停止しました。
+
+Project restored.
+プロジェクトを復元しました。
+
+Project started.
+プロジェクトを開始しました。
+
+Project:
+プロジェクト：
 
 Projects
 プロジェクト
@@ -10942,6 +11071,12 @@ Rename List…
 Rename Place…
 場所の名前を変更…
 
+Rename Project
+プロジェクト名を変更
+
+Rename Project…
+プロジェクト名を変更…
+
 Rename Section
 セクション名を変更
 
@@ -10954,11 +11089,17 @@ Rename Tab…
 Rename Worktree…
 ワークツリー名を変更…
 
+Renamed the project “{}”.
+プロジェクト名を「{}」に変更しました。
+
 Renames it “{}”.
 名前を「{}」に変更します。
 
 Rename…
 名前を変更…
+
+Renaming…
+名前を変更中…
 
 Reopen Closed Tab
 閉じたタブを開く
@@ -11133,6 +11274,9 @@ Restore Defaults
 
 Restore Files…
 ファイルを復元…
+
+Restore Project
+プロジェクトを復元
 
 Restore To…
 復元先…
@@ -12040,6 +12184,9 @@ Show
 Show Agent Tree
 エージェントツリーを表示
 
+Show Agents
+エージェントを表示
+
 Show All
 すべてを表示
 
@@ -12096,6 +12243,9 @@ Show Hidden Files
 
 Show Idle Panes in Activity
 待機中のペインをアクティビティに表示
+
+Show Lead
+リードを表示
 
 Show Log
 ログを表示
@@ -12537,6 +12687,9 @@ Start Over
 
 Start Over…
 やり直し…
+
+Start Project (Up)
+プロジェクトを開始（Up）
 
 Start Terminal Here
 ここで端末を起動
@@ -13432,6 +13585,9 @@ The folder is a place under your home there (src/name).
 The hand-written ones: not fine-tuned yet
 手書きの初期設定（未調整）
 
+The host answered something else than the project.
+ホストがプロジェクト以外のものを返しました。
+
 The host didn’t answer
 ホストから応答がありませんでした
 
@@ -13696,6 +13852,9 @@ CPU（OpenH264）
 The program in this pane is asking for a password.
 このペインのプログラムがパスワードを求めています。
 
+The project’s folder wasn’t changed: {}
+プロジェクトのフォルダーは変更されませんでした：{}
+
 The repository has a worktree called {} already.
 このリポジトリには「{}」というワークツリーがすでにあります。
 
@@ -13879,8 +14038,17 @@ Wi-Fiアダプターがありません。
 There: {} <{}>  ·  Here: {} <{}>
 ホスト側：{} <{}>  ·  こちら：{} <{}>
 
+There’s already a project named “{}” on this host. Choose another name.
+このホストには「{}」という名前のプロジェクトがすでにあります。別の名前を選んでください。
+
 There’s no fingerprint sensor, or fprintd isn’t running.
 指紋センサーがないか、fprintdが動作していません。
+
+There’s no folder {} on this host, and its Olo Agent Armada is older than this app: it can’t make one. Make the folder there, or update the host (Armada ▸ Set Up This Host Again…).
+このホストにはフォルダー {} がなく、ホストの Olo Agent Armada はこのアプリより古いため作成できません。ホストでフォルダーを作成するか、ホストを更新してください（Armada ▸ Set Up This Host Again…）。
+
+There’s no folder {} on {} yet. It is made, with any folders above it, and the project works there.
+{1} にはまだフォルダー {0} がありません。上位のフォルダーとともに作成され、プロジェクトはそこで作業します。
 
 There’s no infrared camera.
 赤外線カメラがありません。
@@ -14008,6 +14176,9 @@ This event
 This folder was moved or deleted.
 このフォルダーは移動または削除されました。
 
+This fork is the project’s lead now.
+このフォークがプロジェクトのリードになりました。
+
 This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
 右から左へ書く言葉が含まれており、ここではコピーされる順に表示されません。コピーはできません。
 
@@ -14070,6 +14241,12 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 この画像は表示できません：{}。
+
+This removes the saved host from this computer. The remote daemon and its projects’ agents keep running.
+保存したホストをこのコンピューターから削除します。リモートのデーモンとそのプロジェクトのエージェントは動き続けます。
+
+This removes the saved host from your list. The local daemon and its projects’ agents keep running.
+保存したホストを一覧から削除します。ローカルのデーモンとそのプロジェクトのエージェントは動き続けます。
 
 This screen’s own bus, for the programs on it.
 この画面上のプログラム専用のバス。
@@ -15388,6 +15565,9 @@ What You Did
 What belongs to another user can’t be removed.
 ほかのユーザーのものは削除できません。
 
+What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
+プロジェクトへの変更とそのエージェントからの返信は、引き続き {} に届きます。このフォークをリードにすると、プロジェクトはこのフォークのものになり、{} は読み取り専用になります。
+
 What does my week look like?
 今週の予定は？
 
@@ -15753,6 +15933,9 @@ Word文書…
 
 Working
 作業中
+
+Working Dir:
+作業ディレクトリ:
 
 Working on the key…
 鍵を準備しています…
@@ -16267,6 +16450,9 @@ driving {}
 due {}
 期限：{}
 
+e.g. Website
+例：ウェブサイト
+
 ending one gives its slots back to the pool
 終了すると使用中の枠をプールに戻します
 
@@ -16546,6 +16732,9 @@ no
 no SSH keys
 SSH鍵なし
 
+no agents
+エージェントなし
+
 no display ports
 映像出力ポートなし
 
@@ -16569,6 +16758,9 @@ node_modules, .next, .turbo, .parcel-cache, ~/.npm
 
 none
 なし
+
+none running
+実行中なし
 
 not given again yet
 まだ再送されていません
@@ -17085,6 +17277,9 @@ up to {} dpi
 
 up to {} today
 今日は最大{}
+
+update the host first
+先にホストを更新
 
 update {n} packages
 other: {n}個のパッケージを更新
@@ -17974,6 +18169,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} ms
 {} ms
 
+{} need you
+{} 件の対応待ち
+
 {} needs full access.
 {}にはフルアクセスが必要です。
 
@@ -17994,6 +18192,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} now, {} suggested
 現在：{}、推奨：{}
+
+{} of 1 agent running
+エージェント 1 個中 {} 個が実行中
 
 {} of Olo’s {} words are in {} so far; the rest stay in English.
 Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英語で表示されます。
@@ -18028,6 +18229,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} of {} Events Found
 {1}件中{0}件の予定が見つかりました
 
+{} of {} agents running
+エージェント {1} 個中 {0} 個が実行中
+
 {} of {} cloned
 {1}件中{0}件クローン済み
 
@@ -18057,6 +18261,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} of {} ready
 {1}件中{0}件準備完了
+
+{} of {} running
+{1} 個中 {0} 個が実行中
 
 {} of {} selected
 選択 {} / {}
@@ -18376,6 +18583,9 @@ RAMの{}%
 {}, in the folder “{}”
 {}、「{}」フォルダー内
 
+{}, in {}. Its id, for oa: {}
+{}、{}。oa で使う ID：{}
+
 {}, in “{}”
 {}、「{}」内
 
@@ -18625,6 +18835,9 @@ Tailscale経由で{}
 “{}”
 「{}」
 
+“{}” already has a lead, {}: a project has one. For another lead, make another project.
+「{}」にはすでにリード {} がいます。リードは 1 プロジェクトに 1 つです。別のリードには別のプロジェクトを作成してください。
+
 “{}” and {n} more are still running in them, and stop.
 other: 「{}」とほか{n}個のプログラムがまだ実行中です。閉じると終了します。
 
@@ -18831,6 +19044,9 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 
 “{}”, made {}{}. What's checked comes back:
 「{}」（作成：{}{}）。チェックした項目を復元します：
+
+“{}”’s folder is now {}. Agents already running stay where they are.
+「{}」のフォルダーは {} になりました。すでに実行中のエージェントは今の場所のままです。
 
 ↑↓ choose an app.
 ↑↓でアプリを選択します。

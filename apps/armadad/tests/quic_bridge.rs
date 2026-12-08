@@ -97,6 +97,11 @@ fn the_largest_copy_a_terminal_keeps_reaches_an_app_over_the_socket_and_quic() {
         // output faster than the daemon writes them, and a reader 128 pushes behind is
         // dropped, this one before the offer came (ARMADA-HOST-1 B, told the lead).
         let program = r#"printf '\033]5522;type=write\033\\'; i=0; while [ $i -lt 64 ]; do printf '\033]5522;type=wdata:mime=dGV4dC9wbGFpbg==;'; head -c 131072 /dev/zero | tr '\0' x | base64 -w0; printf '\033\\'; sleep 0.05; i=$((i + 1)); done; printf '\033]5522;type=wdata\033\\'; exec sleep 600"#;
+        // (Its project first: every agent is in one, ARMADA-HOST-12.)
+        let mut made = Command::new(env!("CARGO_BIN_EXE_oa"));
+        ours(made.args(["project", "create", "site", "--folder"]).arg(&dir));
+        let made = made.output().unwrap();
+        assert!(made.status.success(), "oa project create: {}", String::from_utf8_lossy(&made.stderr));
         let mut add = Command::new(env!("CARGO_BIN_EXE_oa"));
         ours(add.args(["agent", "add", "site", "copier", "--cli", "command", "--cwd"]).arg(&dir).args(["--start", "--", "/bin/sh", "-c", program]));
         let added = add.output().unwrap();

@@ -278,7 +278,7 @@ impl ArmadaApp {
         let one_row = avail_h < 200.0 && avail_w >= 700.0 && view != BoardView::Fleet;
         let mut head = div().flex().flex_row().items_center().gap(px(m::SPACING)).w_full().flex_shrink_0();
         if self.back_in_page() {
-            head = head.child(ArrowButton::back("Show Agent Tree").on_click(cx.msg(Msg::ShowSidebar)));
+            head = head.child(ArrowButton::back("Show Agents").on_click(cx.msg(Msg::ShowSidebar)));
         }
         head = head.child(SegmentedControl::new("board-view", ["List", "Board", "Fleet"], view.index()).on_choose(cx.msg_with(|i: &usize| Msg::Board(BoardMsg::View(*i)))));
         if one_row {

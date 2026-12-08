@@ -128,6 +128,10 @@ mod tests {
         let (eng, dir) = test_engine();
         let cwd = dir.join("home").to_string_lossy().into_owned();
         let person = CallerContext::operator();
+        // (Every agent is in a project, made first: ARMADA-HOST-12.)
+        for name in ["Website", "Billing"] {
+            assert!(ask(&eng, &person, Request::ProjectCreate { name: name.into(), root_cwd: cwd.clone(), make_folder: false }).ok);
+        }
         for (tree, handle, parent) in [("website", "lead", None), ("website", "b-1", Some("lead")), ("billing", "lead", None)] {
             let mut m = AgentManifest::minimal(tree, handle, CliKind::Command, &cwd);
             m.parent_handle = parent.map(str::to_owned);

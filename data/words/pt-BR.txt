@@ -93,6 +93,9 @@ Não foi possível ler /etc/hosts: {}
 1 minute
 1 minuto
 
+1 needs you
+1 precisa de você
+
 1 request running
 1 solicitação em andamento
 
@@ -402,6 +405,9 @@ Um dedo ({} até agora)
 A finger on the fingerprint sensor can stand for your password. Fingers enrolled for {}:
 Você pode usar a impressão digital no lugar da senha. Digitais cadastradas para {}:
 
+A folder on the host, e.g. ~/src/website
+Uma pasta no host, ex.: ~/src/website
+
 A frame dropped in the last minute
 Houve perda de quadro no último minuto
 
@@ -494,6 +500,9 @@ O processo precisa de pelo menos um núcleo.
 
 A program is given your words alone: files go with a message to an agent.
 Um programa recebe só as suas palavras: os arquivos vão junto com uma mensagem para um agente.
+
+A project needs a folder on the host.
+Um projeto precisa de uma pasta no host.
 
 A red dot beside a window’s or a tab’s name says something there is unread.
 Um ponto vermelho ao lado do nome de uma janela ou de uma aba indica que há algo não lido ali.
@@ -924,6 +933,9 @@ Agentes
 
 Agents & Jobs
 Agentes e tarefas
+
+Agents Sidebar
+Barra lateral de agentes
 
 Agents and settings in your account there.
 Agentes e configurações na sua conta de lá.
@@ -2590,6 +2602,9 @@ Selecione uma tarefa para ver os detalhes.
 Choose a widget to change it, or add one.
 Escolha um widget para editá-lo ou adicione um novo.
 
+Choose an agent from the list on the left, or launch the project’s lead to get started.
+Escolha um agente na lista à esquerda ou inicie o agente líder do projeto para começar.
+
 Choose every update
 Escolher todas as atualizações
 
@@ -3027,6 +3042,9 @@ Conectar host remoto…
 
 Connect automatically when you put them in near this computer
 Conectar ao pôr os AirPods nos ouvidos perto deste computador
+
+Connect to a host before making a project.
+Conecte-se a um host antes de criar um projeto.
 
 Connect when Olo Rex Client starts
 Conectar ao iniciar o Olo Rex Client
@@ -3545,8 +3563,17 @@ Criar link aqui
 Create Partition…
 Criar partição…
 
+Create Project
+Criar projeto
+
+Create a project first: Project ▸ New Project…
+Crie um projeto primeiro: Projeto ▸ Novo projeto…
+
 Create…
 Criar…
+
+Creating…
+Criando…
 
 Credit Card
 Cartão de crédito
@@ -4119,6 +4146,9 @@ Concluída: {}
 Done: {}
 Concluída: {}
 
+Don’t Make It
+Não criar
+
 Don’t Trust
 Não confiar
 
@@ -4190,6 +4220,9 @@ Arrastar com:
 
 Dragging a Window
 Ao arrastar uma janela
+
+Drain Project
+Esvaziar projeto
 
 Draw
 Desenhar
@@ -4595,6 +4628,9 @@ Todos os dias úteis
 
 Every Year
 Todo ano
+
+Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
+Todo agente e todo terminal fica em um projeto. Crie um, com sua pasta no host, para iniciar o agente líder ou abrir um terminal ali.
 
 Every backup from the last hour, then {} and {}.
 Todos os backups da última hora, depois {} e {}.
@@ -5629,6 +5665,9 @@ Endereço de hardware: {}
 Hardware address:
 Endereço de hardware:
 
+Harness:
+Programa:
+
 Has failed
 Falhar
 
@@ -6385,6 +6424,15 @@ A pasta passará a se chamar {}. O branch mantém o nome.
 Its harness says it is in this one
 O programa diz que está nesta
 
+Its id, for oa, is made from its name.
+O id para o oa é formado a partir do nome.
+
+Its id, for oa, stays {}.
+O id para o oa continua {}.
+
+Its id, for oa: {}
+O id para o oa: {}
+
 Its key is damaged.
 A chave está danificada.
 
@@ -6651,6 +6699,9 @@ Mantém a latência de leitura controlada quando gravações síncronas ou desca
 Keeps typing quick over a slow link.
 Mantém a digitação rápida em uma conexão lenta.
 
+Keeps your olo-armadad user daemon and its projects’ agents running across SSH disconnects and reboots.
+Mantém seu daemon de usuário olo-armadad e os agentes dos projetos dele em execução apesar de desconexões SSH e reinicializações.
+
 Kept
 Mantidos
 
@@ -6825,8 +6876,20 @@ Latência
 Later: until more is waiting
 Adiar até haver mais itens pendentes
 
+Launch Lead Agent…
+Iniciar agente líder…
+
+Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
+Inicie o agente líder do projeto ou abra um terminal, e a frota aparece aqui: quem trabalha em quê e o que passa entre eles.
+
 Layout:
 Disposição:
+
+Lead Handle and Working Directory are required.
+O identificador do líder e o diretório de trabalho são obrigatórios.
+
+Lead Handle:
+Identificador do líder:
 
 Leaking memory
 Vazamento de memória
@@ -7314,6 +7377,9 @@ Criado aqui. Após sua revisão, será criado no 1Password ({}) na próxima sinc
 Made room for newer ones
 Removido para dar espaço aos mais recentes
 
+Made the project “{}”, in {}. Its id, for oa: {}
+Projeto “{}” criado em {}. O id para o oa: {}
+
 Made the vault “{}”.
 O cofre “{}” foi criado.
 
@@ -7371,8 +7437,17 @@ Janela principal:
 Make
 Criar
 
+Make Folder
+Criar pasta
+
+Make It the Lead
+Torná-lo o líder
+
 Make Main
 Tornar principal
+
+Make This Fork the Lead
+Tornar este fork o líder
 
 Make Unlimited
 Remover limite
@@ -7391,6 +7466,9 @@ Tornar a janela principal
 
 Make one at my.telegram.org ▸ API development tools (sign in there with your phone number), then copy its App api_id and api_hash here.
 Entre com seu número de telefone em my.telegram.org ▸ API development tools, crie um app e copie o App api_id e o api_hash para cá.
+
+Make the folder {}?
+Criar a pasta {}?
 
 Make the main windows bigger
 Aumentar as janelas principais
@@ -8100,6 +8178,12 @@ Nova mensagem
 New Partition Table…
 Nova tabela de partições…
 
+New Project
+Novo projeto
+
+New Project…
+Novo projeto…
+
 New Reminder
 Novo lembrete
 
@@ -8280,6 +8364,9 @@ Não
 No Agent Screens
 Nenhuma tela de agente
 
+No Agent Selected
+Nenhum agente selecionado
+
 No Conversation Yet
 Nenhuma conversa ainda
 
@@ -8300,6 +8387,12 @@ Sem teclado numérico
 
 No Other Windows
 Nenhuma outra janela
+
+No Project
+Nenhum projeto
+
+No Projects Yet
+Ainda não há projetos
 
 No Pull Request
 Sem pull request
@@ -8333,6 +8426,12 @@ Nenhuma conta listada: ninguém pode entrar pelo servidor de login.
 
 No active SSH authentication request.
 Nenhuma solicitação ativa de autenticação SSH.
+
+No agents
+Nenhum agente
+
+No agents in this project.
+Nenhum agente neste projeto.
 
 No answer came for the message to {} ({}): it may not have been sent, and what you wrote is back in its draft.
 Não veio resposta para a mensagem a {} ({}): talvez ela não tenha sido enviada, e o que você escreveu está de volta no rascunho.
@@ -8478,6 +8577,9 @@ Nenhum processo correspondente.
 No programs in the panes are listening on ports, and none is forwarded here.
 Nenhum programa nos painéis está escutando portas, e nenhuma porta está encaminhada aqui.
 
+No projects yet.
+Ainda não há projetos.
+
 No repositories yet.
 Nenhum repositório ainda.
 
@@ -8492,6 +8594,9 @@ Nenhuma sessão em execução
 
 No space around an auto-tiled window alone
 Sem margens para janela única no mosaico
+
+No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
+Nenhum terminal foi aberto: a conexão ou o projeto mudou enquanto a pasta era escolhida. Escolha-a de novo.
 
 No to-dos
 Nenhuma tarefa
@@ -8852,6 +8957,9 @@ Nenhum resultado com esse nome ou endereço.
 
 Nothing has changed yet.
 Nada mudou ainda.
+
+Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen.
+Nada aconteceu desde que este projeto foi exibido. Mensagens, jobs e perguntas aparecem aqui conforme acontecem.
 
 Nothing in the history yet.
 O histórico ainda está vazio.
@@ -9999,6 +10107,9 @@ Pausar
 Pause Backups
 Pausar backups
 
+Pause Project
+Pausar projeto
+
 Pause Recording
 Pausar gravação
 
@@ -10417,6 +10528,24 @@ Os segredos dos programas estão bloqueados: {}.
 
 Project
 Projeto
+
+Project Folder…
+Pasta do projeto…
+
+Project draining.
+Esvaziando o projeto.
+
+Project paused.
+Projeto pausado.
+
+Project restored.
+Projeto restaurado.
+
+Project started.
+Projeto iniciado.
+
+Project:
+Projeto:
 
 Projects
 Projetos
@@ -10980,6 +11109,12 @@ Renomear lista…
 Rename Place…
 Renomear local…
 
+Rename Project
+Renomear projeto
+
+Rename Project…
+Renomear projeto…
+
 Rename Section
 Renomear seção
 
@@ -10992,11 +11127,17 @@ Renomear aba…
 Rename Worktree…
 Renomear árvore de trabalho…
 
+Renamed the project “{}”.
+Projeto renomeado para “{}”.
+
 Renames it “{}”.
 Renomeia para “{}”.
 
 Rename…
 Renomear…
+
+Renaming…
+Renomeando…
 
 Reopen Closed Tab
 Reabrir aba fechada
@@ -11171,6 +11312,9 @@ Restaurar padrões
 
 Restore Files…
 Restaurar arquivos…
+
+Restore Project
+Restaurar projeto
 
 Restore To…
 Restaurar em…
@@ -12082,6 +12226,9 @@ Mostrar
 Show Agent Tree
 Mostrar a árvore de agentes
 
+Show Agents
+Mostrar agentes
+
 Show All
 Mostrar tudo
 
@@ -12138,6 +12285,9 @@ Mostrar arquivos ocultos
 
 Show Idle Panes in Activity
 Mostrar painéis ociosos em Atividade
+
+Show Lead
+Mostrar líder
 
 Show Log
 Mostrar registro
@@ -12579,6 +12729,9 @@ Recomeçar
 
 Start Over…
 Recomeçar…
+
+Start Project (Up)
+Iniciar projeto (Up)
 
 Start Terminal Here
 Abrir terminal aqui
@@ -13476,6 +13629,9 @@ A pasta fica dentro da sua pasta pessoal lá (src/name).
 The hand-written ones: not fine-tuned yet
 Os definidos à mão, ainda sem ajuste fino
 
+The host answered something else than the project.
+O host respondeu algo diferente do projeto.
+
 The host didn’t answer
 O host não respondeu
 
@@ -13740,6 +13896,9 @@ O processador (OpenH264)
 The program in this pane is asking for a password.
 O programa neste painel está pedindo uma senha.
 
+The project’s folder wasn’t changed: {}
+A pasta do projeto não foi alterada: {}
+
 The repository has a worktree called {} already.
 O repositório já tem uma árvore de trabalho chamada {}.
 
@@ -13923,8 +14082,17 @@ Nenhum adaptador Wi-Fi.
 There: {} <{}>  ·  Here: {} <{}>
 Lá: {} <{}>  ·  Aqui: {} <{}>
 
+There’s already a project named “{}” on this host. Choose another name.
+Já existe um projeto chamado “{}” neste host. Escolha outro nome.
+
 There’s no fingerprint sensor, or fprintd isn’t running.
 O sensor de impressão digital não foi encontrado ou o fprintd está parado.
+
+There’s no folder {} on this host, and its Olo Agent Armada is older than this app: it can’t make one. Make the folder there, or update the host (Armada ▸ Set Up This Host Again…).
+Não há pasta {} neste host, e o Olo Agent Armada dele é mais antigo que este app: não consegue criá-la. Crie a pasta lá ou atualize o host (Armada ▸ Set Up This Host Again…).
+
+There’s no folder {} on {} yet. It is made, with any folders above it, and the project works there.
+Ainda não há pasta {} em {}. Ela é criada, com as pastas acima dela, e o projeto trabalha ali.
 
 There’s no infrared camera.
 Não há câmera infravermelha.
@@ -14052,6 +14220,9 @@ Este evento
 This folder was moved or deleted.
 Esta pasta foi movida ou excluída.
 
+This fork is the project’s lead now.
+Este fork agora é o agente líder do projeto.
+
 This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
 Contém palavras escritas da direita para a esquerda, que aqui não aparecem na ordem em que seriam copiadas: não é oferecido para copiar.
 
@@ -14114,6 +14285,12 @@ Esta página mostra um código de uso único para {}. A qual login quer adicion�
 
 This picture can’t be shown: {}.
 Esta imagem não pode ser exibida: {}.
+
+This removes the saved host from this computer. The remote daemon and its projects’ agents keep running.
+Isso remove o host salvo deste computador. O daemon remoto e os agentes dos projetos dele continuam em execução.
+
+This removes the saved host from your list. The local daemon and its projects’ agents keep running.
+Isso remove o host salvo da sua lista. O daemon local e os agentes dos projetos dele continuam em execução.
 
 This screen’s own bus, for the programs on it.
 O barramento próprio desta tela, para os programas nela.
@@ -15432,6 +15609,9 @@ Suas ações
 What belongs to another user can’t be removed.
 O que pertence a outro usuário não pode ser removido.
 
+What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
+O que altera o projeto e as respostas dos agentes dele ainda vão para {}. Tornar este fork o líder dá o projeto a ele e deixa {} somente leitura.
+
 What does my week look like?
 Como está minha semana?
 
@@ -15797,6 +15977,9 @@ Documento do Word…
 
 Working
 Trabalhando
+
+Working Dir:
+Diretório de trabalho:
 
 Working on the key…
 Preparando a chave…
@@ -16317,6 +16500,9 @@ controlando {}
 due {}
 prazo: {}
 
+e.g. Website
+ex.: Site
+
 ending one gives its slots back to the pool
 encerrar um teste libera as vagas dele no pool
 
@@ -16600,6 +16786,9 @@ não
 no SSH keys
 nenhuma chave SSH
 
+no agents
+nenhum agente
+
 no display ports
 sem portas de vídeo
 
@@ -16623,6 +16812,9 @@ node_modules, .next, .turbo, .parcel-cache, ~/.npm
 
 none
 nenhum
+
+none running
+nenhum em execução
 
 not given again yet
 ainda não dado de novo
@@ -17150,6 +17342,9 @@ até {} dpi
 
 up to {} today
 até {} hoje
+
+update the host first
+atualize o host primeiro
 
 update {n} packages
 one: atualizar {n} pacote
@@ -18124,6 +18319,9 @@ há {} minutos
 {} ms
 {} ms
 
+{} need you
+{} precisam de você
+
 {} needs full access.
 {} precisa de acesso total.
 
@@ -18144,6 +18342,9 @@ há {} minutos
 
 {} now, {} suggested
 {} agora, {} sugerido
+
+{} of 1 agent running
+{} de 1 agente em execução
 
 {} of Olo’s {} words are in {} so far; the rest stay in English.
 {} das {} palavras do Olo já estão em {}. As demais aparecem em inglês.
@@ -18178,6 +18379,9 @@ há {} minutos
 {} of {} Events Found
 {} de {} eventos encontrados
 
+{} of {} agents running
+{} de {} agentes em execução
+
 {} of {} cloned
 {} de {} clonados
 
@@ -18207,6 +18411,9 @@ há {} minutos
 
 {} of {} ready
 {} de {} prontos
+
+{} of {} running
+{} de {} em execução
 
 {} of {} selected
 {} de {} selecionados
@@ -18526,6 +18733,9 @@ cota de {1} de {0}
 {}, in the folder “{}”
 {}, na pasta “{}”
 
+{}, in {}. Its id, for oa: {}
+{}, em {}. O id para o oa: {}
+
 {}, in “{}”
 {}, em “{}”
 
@@ -18775,6 +18985,9 @@ Terminal de {}, desbloqueado
 “{}”
 “{}”
 
+“{}” already has a lead, {}: a project has one. For another lead, make another project.
+“{}” já tem um agente líder, {}: um projeto tem um só. Para outro líder, crie outro projeto.
+
 “{}” and {n} more are still running in them, and stop.
 one: “{}” e mais {n} programa ainda estão em execução nessas abas e serão encerrados.
 other: “{}” e mais {n} programas ainda estão em execução nessas abas e serão encerrados.
@@ -18983,6 +19196,9 @@ Entre em “{}” para poder navegar. Clique para abrir a página de login da re
 
 “{}”, made {}{}. What's checked comes back:
 “{}”, criado em {}{}. Os itens marcados serão restaurados:
+
+“{}”’s folder is now {}. Agents already running stay where they are.
+A pasta de “{}” agora é {}. Os agentes já em execução continuam onde estão.
 
 ↑↓ choose an app.
 ↑↓ para escolher um app.

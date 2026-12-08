@@ -11,6 +11,7 @@ pub mod files;
 pub mod keys;
 pub mod op_cli;
 pub mod presence;
+pub mod project;
 pub mod state;
 pub mod types;
 pub mod wait;

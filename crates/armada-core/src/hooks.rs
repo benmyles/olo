@@ -80,6 +80,7 @@ pub const REFUSED_CALL_CAP: usize = 600;
 pub fn agent_rules(state: &std::path::Path, agent_id: &str) -> String {
     format!(
         "Rules for you, an agent Olo Agent Armada runs:\n\
+         - You work in a project: what `oa` calls a tree, whose id is the TREE its commands take ($OLO_ARMADA_TREE). Projects are a person's to make.\n\
          - There is no sandbox: you run as the host's account and can do whatever it can.\n\
          - You share that account with every other agent and with the daemon (olo-armadad): their files, processes and sign-ins are in your reach. Leave them alone.\n\
          - Never end a process by its name (pkill, killall, kill $(pgrep …)): end only processes you started, by their PID. A name matches other agents' processes and the daemon's.\n\

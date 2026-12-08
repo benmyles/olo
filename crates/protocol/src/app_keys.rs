@@ -455,6 +455,8 @@ pub const APP_KEYS: &[AppKey] = &[
     // too: Ctrl+Shift under the Windows keys, where Ctrl alone is the
     // program's in the terminal (Ctrl+W a word gone, Ctrl+R its history).
     k("armada.new-terminal", Some("olo.armada"), "terminal.new", "New Terminal", &["Cmd+T"], &["Ctrl+Shift+T"], &["Alt+T"]),
+    // (Project ▸ New Project…, ARMADA-HOST-12: ⌥⌘N, ⌘N being New File Manager's.)
+    k("armada.new-project", Some("olo.armada"), "project.new", "New Project", &["Alt+Cmd+N"], &["Ctrl+Shift+N"], &["Alt+N"]),
     k("armada.close", Some("olo.armada"), "close", "Close", &["Cmd+W"], &["Ctrl+Shift+W"], &["Alt+W"]),
     k("armada.quit", Some("olo.armada"), "quit", "Quit", &["Cmd+Q"], &["Ctrl+Shift+Q"], &["Alt+Q"]),
     k("armada.refresh", Some("olo.armada"), "refresh", "Refresh", &["Cmd+R"], &["Ctrl+Shift+R"], &["Alt+R"]),

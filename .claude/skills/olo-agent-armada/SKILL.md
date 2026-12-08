@@ -69,6 +69,16 @@ oa who <TREE_ID> [--json]
 ```
 The people connected to the host now, each once, and what each of their apps has in front of it in your tree: an agent's terminal (`agent`), typing in it or in its message bar (`typing`: `terminal` or `bar`), or another tab. A person showing another tree, or nothing, is listed as connected and no more. Use it to leave an agent alone while a person is at its terminal (typing to it, or it in front of them), and to know nobody is there to answer a question before you wait on one. It is a look, not a lock: people come and go, nobody is told as they do, and you are never told when they do (ask again). You read a person's handle and name only: never how the host knows them, since when, or how they came.
 
+### Projects: every agent and terminal is in one
+A **project** is what `oa` calls a tree: a project's id is the `TREE` (`<TREE_ID>`) its commands take, and the `$OLO_ARMADA_TREE` an agent of it is given. A person makes one from a name and a folder on the host (Olo Agent Armada's Project ▸ New Project…, or `oa project create`), and the daemon makes its id from the name ("Été 2026" is `été-2026`; `-2` where taken). An agent or a terminal for a project that isn't there is refused (`no_project`), never made with it; a project has one lead (a second refused, `one_lead`: one already there never is). Making, renaming or moving a project is a person's to do: an agent's request is refused.
+```bash
+oa project list                                            # Name, id, how many run, folder
+oa project create NAME --folder DIR [--make-folder]        # Its id said; --make-folder makes DIR
+oa project rename <TREE_ID> NAME
+oa project folder <TREE_ID> DIR [--make-folder]            # Agents already running stay where they are
+```
+On a host updated from before projects, the tree the app made for terminals opened with no project (`terminals`) is the project "Terminals" while it holds terminals, and gone once it holds nothing (its events stay for retention). Updated from a release before v2026.12.07, whose runs the update ends, its terminals go with their shells, and the tree with the last.
+
 ### Persistent Agent Trees & Lifecycle
 ```bash
 oa tree list --json

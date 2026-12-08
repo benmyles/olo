@@ -91,6 +91,9 @@ SSH 키 1개
 1 minute
 1분
 
+1 needs you
+1개가 응답을 기다림
+
 1 request running
 실행 중인 요청 1건
 
@@ -400,6 +403,9 @@ A finger ({} so far)
 A finger on the fingerprint sensor can stand for your password. Fingers enrolled for {}:
 암호 대신 지문 센서에 손가락을 대세요. {} 계정에 등록된 손가락:
 
+A folder on the host, e.g. ~/src/website
+호스트의 폴더(예: ~/src/website)
+
 A frame dropped in the last minute
 지난 1분간 프레임 1개 누락
 
@@ -492,6 +498,9 @@ A process needs at least one core.
 
 A program is given your words alone: files go with a message to an agent.
 프로그램에는 글만 전달됩니다. 파일은 에이전트에게 보내는 메시지와 함께 보냅니다.
+
+A project needs a folder on the host.
+프로젝트에는 호스트의 폴더가 필요합니다.
 
 A red dot beside a window’s or a tab’s name says something there is unread.
 윈도우나 탭 이름 옆의 빨간 점은 거기에 읽지 않은 것이 있음을 알립니다.
@@ -918,6 +927,9 @@ Agents
 
 Agents & Jobs
 에이전트와 작업
+
+Agents Sidebar
+에이전트 사이드바
 
 Agents and settings in your account there.
 호스트 계정의 에이전트와 설정입니다.
@@ -2575,6 +2587,9 @@ Choose a to-do to see its details.
 Choose a widget to change it, or add one.
 변경할 위젯을 선택하거나 새 위젯을 추가하세요.
 
+Choose an agent from the list on the left, or launch the project’s lead to get started.
+왼쪽 목록에서 에이전트를 선택하거나, 프로젝트의 리드를 실행해 시작하세요.
+
 Choose every update
 모든 업데이트 선택
 
@@ -3009,6 +3024,9 @@ Connect Remote Host…
 
 Connect automatically when you put them in near this computer
 이 컴퓨터 근처에서 착용하면 자동 연결
+
+Connect to a host before making a project.
+프로젝트를 만들기 전에 호스트에 연결하세요.
 
 Connect when Olo Rex Client starts
 Olo Rex Client 시작 시 연결
@@ -3523,8 +3541,17 @@ Create Link Here
 Create Partition…
 파티션 만들기…
 
+Create Project
+프로젝트 만들기
+
+Create a project first: Project ▸ New Project…
+먼저 프로젝트를 만드세요: 프로젝트 ▸ 새 프로젝트…
+
 Create…
 만들기…
+
+Creating…
+만드는 중…
 
 Credit Card
 신용카드
@@ -4096,6 +4123,9 @@ Done {}
 Done: {}
 완료: {}
 
+Don’t Make It
+만들지 않음
+
 Don’t Trust
 신뢰하지 않음
 
@@ -4167,6 +4197,9 @@ Drag with:
 
 Dragging a Window
 창 드래그
+
+Drain Project
+프로젝트 정리
 
 Draw
 그리기
@@ -4572,6 +4605,9 @@ Every Weekday
 
 Every Year
 매년
+
+Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
+모든 에이전트와 터미널은 프로젝트 안에 있습니다. 호스트의 폴더를 지정해 프로젝트를 만들면 그곳에서 리드를 실행하거나 터미널을 열 수 있습니다.
 
 Every backup from the last hour, then {} and {}.
 지난 1시간의 백업을 모두 보관하고, 그 이전에는 {} 및 {} 백업을 보관합니다.
@@ -5599,6 +5635,9 @@ Hardware Address: {}
 Hardware address:
 하드웨어 주소:
 
+Harness:
+프로그램:
+
 Has failed
 오류가 발생했을 때
 
@@ -6352,6 +6391,15 @@ Its folder becomes {}; its branch stays as it is.
 Its harness says it is in this one
 프로그램이 이 대화에 있다고 합니다
 
+Its id, for oa, is made from its name.
+oa에서 쓰는 ID는 이름으로 만들어집니다.
+
+Its id, for oa, stays {}.
+oa에서 쓰는 ID는 {}(으)로 유지됩니다.
+
+Its id, for oa: {}
+oa에서 쓰는 ID: {}
+
 Its key is damaged.
 키가 손상되었습니다.
 
@@ -6616,6 +6664,9 @@ Keeps read latency bounded when heavy synchronous writes or discards flood an NV
 Keeps typing quick over a slow link.
 느린 연결에서도 입력을 빠르게 유지합니다.
 
+Keeps your olo-armadad user daemon and its projects’ agents running across SSH disconnects and reboots.
+SSH 연결이 끊기거나 재부팅되어도 olo-armadad 사용자 데몬과 그 프로젝트의 에이전트가 계속 실행됩니다.
+
 Kept
 보관됨
 
@@ -6790,8 +6841,20 @@ Latency
 Later: until more is waiting
 나중에: 대기 항목이 더 생길 때까지
 
+Launch Lead Agent…
+리드 에이전트 시작…
+
+Launch the project’s lead or open a terminal, and its fleet is charted here: who works on what, and what passes between them.
+프로젝트의 리드를 실행하거나 터미널을 열면 여기에 함대가 표시됩니다. 누가 무엇을 하고 있고 서로 무엇을 주고받는지 볼 수 있습니다.
+
 Layout:
 배치:
+
+Lead Handle and Working Directory are required.
+리드 핸들과 작업 디렉터리가 필요합니다.
+
+Lead Handle:
+리드 핸들:
 
 Leaking memory
 메모리 누수
@@ -7279,6 +7342,9 @@ Made here now, and in 1Password ({}) at the next sync, once you’ve reviewed it
 Made room for newer ones
 새 항목을 위해 공간을 비웠습니다
 
+Made the project “{}”, in {}. Its id, for oa: {}
+프로젝트 “{}”을(를) {}에 만들었습니다. oa에서 쓰는 ID: {}
+
 Made the vault “{}”.
 ‘{}’ 금고를 만들었습니다.
 
@@ -7336,8 +7402,17 @@ Main window:
 Make
 만들기
 
+Make Folder
+폴더 만들기
+
+Make It the Lead
+리드로 지정
+
 Make Main
 기본 창으로 설정
+
+Make This Fork the Lead
+이 포크를 리드로 지정
 
 Make Unlimited
 무제한으로 설정
@@ -7356,6 +7431,9 @@ Make it the main window
 
 Make one at my.telegram.org ▸ API development tools (sign in there with your phone number), then copy its App api_id and api_hash here.
 my.telegram.org에서 전화번호로 로그인한 뒤 API development tools에서 앱을 만드세요. App api_id와 api_hash를 여기에 복사하세요.
+
+Make the folder {}?
+폴더 {}을(를) 만들까요?
 
 Make the main windows bigger
 기본 창 크게
@@ -8065,6 +8143,12 @@ New Message
 New Partition Table…
 새 파티션 테이블…
 
+New Project
+새 프로젝트
+
+New Project…
+새 프로젝트…
+
 New Reminder
 새 리마인더
 
@@ -8245,6 +8329,9 @@ No
 No Agent Screens
 에이전트 화면 없음
 
+No Agent Selected
+선택된 에이전트 없음
+
 No Conversation Yet
 아직 대화 없음
 
@@ -8265,6 +8352,12 @@ No Keypad
 
 No Other Windows
 다른 창 없음
+
+No Project
+프로젝트 없음
+
+No Projects Yet
+아직 프로젝트 없음
 
 No Pull Request
 풀 리퀘스트 없음
@@ -8298,6 +8391,12 @@ No account is listed: nobody can sign in through the login server.
 
 No active SSH authentication request.
 진행 중인 SSH 인증 요청이 없습니다.
+
+No agents
+에이전트 없음
+
+No agents in this project.
+이 프로젝트에 에이전트가 없습니다.
 
 No answer came for the message to {} ({}): it may not have been sent, and what you wrote is back in its draft.
 {}에게 보낸 메시지에 응답이 없었습니다({}). 전송되지 않았을 수 있으며, 작성한 내용은 초안으로 돌려 두었습니다.
@@ -8443,6 +8542,9 @@ No processes match.
 No programs in the panes are listening on ports, and none is forwarded here.
 패널에서 포트를 수신 대기 중인 프로그램이 없으며 여기에 포워딩된 포트도 없습니다.
 
+No projects yet.
+아직 프로젝트가 없습니다.
+
 No repositories yet.
 저장소가 아직 없습니다.
 
@@ -8457,6 +8559,9 @@ No sessions running
 
 No space around an auto-tiled window alone
 자동 타일 창이 하나면 여백 없애기
+
+No terminal was opened: the connection or the project changed while the folder was chosen. Choose it again.
+터미널을 열지 않았습니다. 폴더를 고르는 동안 연결이나 프로젝트가 바뀌었습니다. 다시 선택하세요.
 
 No to-dos
 할 일 없음
@@ -8817,6 +8922,9 @@ Nothing found by that name or address.
 
 Nothing has changed yet.
 아직 아무것도 바뀌지 않았습니다.
+
+Nothing has passed since this project was shown. Messages, jobs and questions show here as they happen.
+이 프로젝트를 표시한 뒤로 아무 일도 없었습니다. 메시지, 작업, 질문이 생기는 대로 여기에 표시됩니다.
 
 Nothing in the history yet.
 아직 기록이 없습니다.
@@ -9964,6 +10072,9 @@ Pause
 Pause Backups
 백업 일시 정지
 
+Pause Project
+프로젝트 일시 정지
+
 Pause Recording
 녹화 일시 정지
 
@@ -10380,6 +10491,24 @@ Programs’ secrets are locked: {}.
 
 Project
 프로젝트
+
+Project Folder…
+프로젝트 폴더…
+
+Project draining.
+프로젝트를 정리하는 중입니다.
+
+Project paused.
+프로젝트를 일시 정지했습니다.
+
+Project restored.
+프로젝트를 복원했습니다.
+
+Project started.
+프로젝트를 시작했습니다.
+
+Project:
+프로젝트:
 
 Projects
 프로젝트
@@ -10942,6 +11071,12 @@ Rename List…
 Rename Place…
 장소 이름 변경…
 
+Rename Project
+프로젝트 이름 변경
+
+Rename Project…
+프로젝트 이름 변경…
+
 Rename Section
 섹션 이름 변경
 
@@ -10954,11 +11089,17 @@ Rename Tab…
 Rename Worktree…
 작업 트리 이름 변경…
 
+Renamed the project “{}”.
+프로젝트 이름을 “{}”(으)로 바꿨습니다.
+
 Renames it “{}”.
 이름을 ‘{}’(으)로 바꿉니다.
 
 Rename…
 이름 바꾸기…
+
+Renaming…
+이름 바꾸는 중…
 
 Reopen Closed Tab
 닫은 탭 다시 열기
@@ -11133,6 +11274,9 @@ Restore Defaults
 
 Restore Files…
 파일 복원…
+
+Restore Project
+프로젝트 복원
 
 Restore To…
 다른 위치에 복원…
@@ -12040,6 +12184,9 @@ Show
 Show Agent Tree
 에이전트 트리 보기
 
+Show Agents
+에이전트 보기
+
 Show All
 모두 표시
 
@@ -12096,6 +12243,9 @@ Show Hidden Files
 
 Show Idle Panes in Activity
 활동에 유휴 패널 표시
+
+Show Lead
+리드 보기
 
 Show Log
 로그 보기
@@ -12537,6 +12687,9 @@ Start Over
 
 Start Over…
 처음부터 다시…
+
+Start Project (Up)
+프로젝트 시작(Up)
 
 Start Terminal Here
 여기서 터미널 시작
@@ -13432,6 +13585,9 @@ The folder is a place under your home there (src/name).
 The hand-written ones: not fine-tuned yet
 수작업 규칙: 아직 추가 학습 전
 
+The host answered something else than the project.
+호스트가 프로젝트가 아닌 다른 응답을 보냈습니다.
+
 The host didn’t answer
 호스트가 응답하지 않았습니다
 
@@ -13696,6 +13852,9 @@ CPU (OpenH264)
 The program in this pane is asking for a password.
 이 패널의 프로그램이 암호를 요청하고 있습니다.
 
+The project’s folder wasn’t changed: {}
+프로젝트 폴더를 바꾸지 못했습니다: {}
+
 The repository has a worktree called {} already.
 저장소에 {} 이름의 작업 트리가 이미 있습니다.
 
@@ -13879,8 +14038,17 @@ Wi-Fi 어댑터가 없습니다.
 There: {} <{}>  ·  Here: {} <{}>
 호스트: {} <{}>  ·  여기: {} <{}>
 
+There’s already a project named “{}” on this host. Choose another name.
+이 호스트에 “{}”(이)라는 프로젝트가 이미 있습니다. 다른 이름을 고르세요.
+
 There’s no fingerprint sensor, or fprintd isn’t running.
 지문 센서가 없거나 fprintd가 실행 중이지 않습니다.
+
+There’s no folder {} on this host, and its Olo Agent Armada is older than this app: it can’t make one. Make the folder there, or update the host (Armada ▸ Set Up This Host Again…).
+이 호스트에 {} 폴더가 없고, 호스트의 Olo Agent Armada가 이 앱보다 오래되어 폴더를 만들 수 없습니다. 그곳에서 폴더를 만들거나 호스트를 업데이트하세요(Armada ▸ Set Up This Host Again…).
+
+There’s no folder {} on {} yet. It is made, with any folders above it, and the project works there.
+{1}에 아직 {0} 폴더가 없습니다. 상위 폴더와 함께 만들어지고, 프로젝트는 그곳에서 작업합니다.
 
 There’s no infrared camera.
 적외선 카메라가 없습니다.
@@ -14008,6 +14176,9 @@ This event
 This folder was moved or deleted.
 이 폴더가 이동되었거나 삭제되었습니다.
 
+This fork is the project’s lead now.
+이제 이 포크가 프로젝트의 리드입니다.
+
 This holds words written right to left, which aren’t drawn here in the order they’d be copied: it isn’t offered to copy.
 오른쪽에서 왼쪽으로 쓰는 단어가 들어 있어, 여기서는 복사될 순서대로 표시되지 않습니다: 복사할 수 없습니다.
 
@@ -14070,6 +14241,12 @@ This page shows a one-time code for {}. Add it to which login?
 
 This picture can’t be shown: {}.
 이 그림을 표시할 수 없습니다: {}.
+
+This removes the saved host from this computer. The remote daemon and its projects’ agents keep running.
+저장된 호스트를 이 컴퓨터에서 제거합니다. 원격 데몬과 그 프로젝트의 에이전트는 계속 실행됩니다.
+
+This removes the saved host from your list. The local daemon and its projects’ agents keep running.
+저장된 호스트를 목록에서 제거합니다. 로컬 데몬과 그 프로젝트의 에이전트는 계속 실행됩니다.
 
 This screen’s own bus, for the programs on it.
 이 화면의 프로그램이 사용하는 전용 버스입니다.
@@ -15388,6 +15565,9 @@ What You Did
 What belongs to another user can’t be removed.
 다른 사용자의 항목은 제거할 수 없습니다.
 
+What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.
+프로젝트를 바꾸는 요청과 그 에이전트의 답장은 여전히 {}(으)로 갑니다. 이 포크를 리드로 지정하면 프로젝트가 이 포크로 넘어오고 {}은(는) 읽기 전용이 됩니다.
+
 What does my week look like?
 이번 주 일정은 어떻게 되나요?
 
@@ -15753,6 +15933,9 @@ Word 문서…
 
 Working
 작업 중
+
+Working Dir:
+작업 디렉터리:
 
 Working on the key…
 키를 준비하는 중…
@@ -16267,6 +16450,9 @@ driving {}
 due {}
 마감: {}
 
+e.g. Website
+예: 웹사이트
+
 ending one gives its slots back to the pool
 테스트를 끝내면 슬롯을 풀에 반환
 
@@ -16546,6 +16732,9 @@ no
 no SSH keys
 SSH 키 없음
 
+no agents
+에이전트 없음
+
 no display ports
 디스플레이 포트 없음
 
@@ -16569,6 +16758,9 @@ node_modules, .next, .turbo, .parcel-cache, ~/.npm
 
 none
 없음
+
+none running
+실행 중 없음
 
 not given again yet
 아직 다시 전달되지 않음
@@ -17085,6 +17277,9 @@ up to {} dpi
 
 up to {} today
 오늘 최고 {}
+
+update the host first
+먼저 호스트 업데이트
 
 update {n} packages
 other: 패키지 {n}개 업데이트
@@ -17974,6 +18169,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 {} ms
 {}ms
 
+{} need you
+{}개가 응답을 기다림
+
 {} needs full access.
 {} 앱에 전체 접근 권한이 필요합니다.
 
@@ -17994,6 +18192,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 
 {} now, {} suggested
 현재 {}, 권장 {}
+
+{} of 1 agent running
+에이전트 1개 중 {}개 실행 중
 
 {} of Olo’s {} words are in {} so far; the rest stay in English.
 Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어로 표시됩니다.
@@ -18028,6 +18229,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 {} of {} Events Found
 일정 {1}개 중 {0}개 찾음
 
+{} of {} agents running
+에이전트 {1}개 중 {0}개 실행 중
+
 {} of {} cloned
 {1}개 중 {0}개 복제됨
 
@@ -18057,6 +18261,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} of {} ready
 {1}개 중 {0}개 준비됨
+
+{} of {} running
+{1}개 중 {0}개 실행 중
 
 {} of {} selected
 선택 {} / {}
@@ -18376,6 +18583,9 @@ RAM의 {}%
 {}, in the folder “{}”
 {}, ‘{}’ 폴더 안
 
+{}, in {}. Its id, for oa: {}
+{}, {}. oa에서 쓰는 ID: {}
+
 {}, in “{}”
 {}, ‘{}’ 안
 
@@ -18625,6 +18835,9 @@ RAM의 {}%
 “{}”
 ‘{}’
 
+“{}” already has a lead, {}: a project has one. For another lead, make another project.
+“{}”에는 이미 리드 {}이(가) 있습니다. 프로젝트에는 리드가 하나뿐입니다. 다른 리드가 필요하면 프로젝트를 하나 더 만드세요.
+
 “{}” and {n} more are still running in them, and stop.
 other: ‘{}’ 외 {n}개가 아직 실행 중이며 중지됩니다.
 
@@ -18831,6 +19044,9 @@ Tracker에서 ‘{}’ 항목을 표시할 수 없습니다. {}
 
 “{}”, made {}{}. What's checked comes back:
 ‘{}’, 생성: {}{}. 선택한 항목을 복원합니다:
+
+“{}”’s folder is now {}. Agents already running stay where they are.
+“{}”의 폴더가 이제 {}입니다. 이미 실행 중인 에이전트는 그대로 있습니다.
 
 ↑↓ choose an app.
 ↑↓ 키로 앱을 선택하세요.

@@ -63,6 +63,9 @@ impl Daemon {
         std::fs::set_permissions(dir.join("bin/claude"), std::fs::Permissions::from_mode(0o755)).unwrap();
         let mut daemon = Daemon { child: Command::new("/bin/true").spawn().unwrap(), dir };
         daemon.restart();
+        // (In project `t`: every agent is in one, ARMADA-HOST-12.)
+        let root_cwd = daemon.dir.join("home").to_string_lossy().into_owned();
+        assert!(daemon.ask(Request::ProjectCreate { name: "t".into(), root_cwd, make_folder: false }).is_some_and(|r| r.ok), "project t wasn't made");
         daemon
     }
 

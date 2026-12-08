@@ -630,7 +630,7 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
                 steps.push(SetupStep {
                     id: "enable-linger",
                     title: format!("Enable systemd lingering for {target_user}"),
-                    detail: "Keeps your olo-armadad user daemon and agent trees running across SSH disconnects and reboots.".into(),
+                    detail: olo_kit::words::tr("Keeps your olo-armadad user daemon and its projects’ agents running across SSH disconnects and reboots.").to_owned(),
                     needs_root: true,
                     preview_cmd: render_step_script(&action, probe.is_local, true),
                     action,
@@ -3320,8 +3320,14 @@ mod tests {
                     &self.port.to_string(),
                     "-o",
                     "StrictHostKeyChecking=no",
+                    // (Its key known in the test host's own folder, made fresh as it starts and
+                    // removed with it. A file in the machines' root, never emptied, held every
+                    // machine's key ever started, each at its port: a new machine given one
+                    // of those ports met ssh's warning of a changed key, on standard error,
+                    // which came back with what the command said, then no JSON. The lead's
+                    // machine run of ARMADA-HOST-12: 95 keys.)
                     "-o",
-                    format!("UserKnownHostsFile={}", Self::vm_root().join("known_hosts").display()).as_str(),
+                    format!("UserKnownHostsFile={}", self.dir.join("known_hosts").display()).as_str(),
                     "-o",
                     "LogLevel=ERROR",
                     "-o",
@@ -3376,6 +3382,13 @@ mod tests {
         /// Runs `oa ARGS` as the daemon's account.
         fn oa(&self, args: &str) -> (bool, String) {
             self.sh(&format!("cd /home/olo-agent-armada && runuser -u olo-agent-armada -- /usr/local/bin/oa {args}"))
+        }
+
+        /// Project `name` made (its id the name itself), in the account's home: every agent
+        /// and terminal is in a project.
+        fn project(&self, name: &str) {
+            let (ok, out) = self.oa(&format!("project create {name} --folder /home/olo-agent-armada"));
+            assert!(ok, "project {name} wasn't made:\n{out}");
         }
 
         /// Sets the host up as the wizard does for a remote host and a dedicated account: sign in
@@ -3556,6 +3569,7 @@ mod tests {
 
         // What the host is for: an agent starts on it (the image has no bubblewrap, which no
         // agent needs).
+        host.project("scratch");
         let (started, out) = host.oa("agent add scratch shell --cli command --cwd /home/olo-agent-armada --start");
         assert!(started, "no agent could be started on the host just set up:\n{out}");
 
@@ -3600,6 +3614,7 @@ mod tests {
         assert!(drawn, "setting up left the Debian host without what a screen draws with: {lacking}");
         host.assert_agents_account_lingers();
         host.assert_nothing_is_left_to_do(&carried);
+        host.project("scratch");
         let (started, out) = host.oa("agent add scratch shell --cli command --cwd /home/olo-agent-armada --start");
         assert!(started, "no agent could be started on the host just set up:\n{out}");
         let (_, shell) = host.sh("getent passwd olo-agent-armada | cut -d: -f7");
@@ -3625,6 +3640,7 @@ mod tests {
         let carried = carried_daemon_file_in(&host.dir.join("daemon"), "x86_64").expect("the app carries a daemon for x86_64 hosts");
         host.set_up_with(&tree_daemon()).unwrap_or_else(|f| panic!("setting the host up failed:\n{}", said(&f)));
         let old_build = host.daemon_status().and_then(|s| s["build_sha256"].as_str().map(str::to_owned)).expect("the daemon says its build");
+        host.project("scratch");
         let (started, out) = host.oa("agent add scratch shell --cli command --cwd /home/olo-agent-armada --start");
         assert!(started, "{out}");
         let shell_pid = |host: &TestHost| -> Option<u64> {
@@ -3776,8 +3792,12 @@ mod tests {
         let alice_keys = KeysChannel::open(alice_app.clone(), "alice-desk", alice.answerer(), |_| ()).unwrap_or_else(|e| panic!("no keys channel for Alice: {e}"));
         let _bob_keys = KeysChannel::open(bob_app.clone(), "bob-desk", bob.answerer(), |_| ()).unwrap_or_else(|e| panic!("no keys channel for Bob: {e}"));
 
-        // A terminal, opened as the app opens one.
-        let mut manifest = olo_armada_proto::AgentManifest::minimal("terminals", "term-1", olo_armada_proto::CliKind::Command, "/home/olo-agent-armada");
+        // A terminal, opened as the app opens one: in a project (its id its name, `project`
+        // wherever the test names it: the terminal was read from another once).
+        let project = "work";
+        let made = alice_app.call(Request::ProjectCreate { name: project.into(), root_cwd: "/home/olo-agent-armada".into(), make_folder: false });
+        assert!(matches!(made, Ok(ResponseData::Project { .. })), "no project: {made:?}");
+        let mut manifest = olo_armada_proto::AgentManifest::minimal(project, "term-1", olo_armada_proto::CliKind::Command, "/home/olo-agent-armada");
         manifest.role = Some(olo_armada_proto::TERMINAL_ROLE.into());
         manifest.tags = vec![olo_armada_proto::TERMINAL_ROLE.into()];
         let opened = alice_app.call(Request::AgentUpsert { manifest, start_now: true });
@@ -3786,7 +3806,7 @@ mod tests {
         let type_in = |app: &ArmadaConn, writer: &str, keys: &str| {
             seq.set(seq.get() + 1);
             let typed = app.call(Request::PtyInput {
-                tree_id: "terminals".into(),
+                tree_id: project.into(),
                 handle: "term-1".into(),
                 bytes: keys.as_bytes().to_vec(),
                 writer: Some(writer.into()),
@@ -3800,7 +3820,7 @@ mod tests {
         let shows = |text: &str| {
             let deadline = std::time::Instant::now() + Duration::from_secs(40);
             loop {
-                let (_, screen) = host.oa("read terminals term-1 --lines 100 --raw");
+                let (_, screen) = host.oa(&format!("read {project} term-1 --lines 100 --raw"));
                 if screen.contains(text) {
                     return screen;
                 }
@@ -3944,6 +3964,7 @@ esac
         // A command `oa` adds without it is an agent of the tree's, a worker. The lead and its
         // child both Codex's stand-in: [`CODEX_STAND_IN`].)
         for add in [
+            "project create work --folder /home/olo-agent-armada",
             "agent add work lead --cli codex --cwd /home/olo-agent-armada --start",
             "agent add work helper --cli codex --cwd /home/olo-agent-armada --parent lead --start",
             "agent add work term-1 --cli command --cwd /home/olo-agent-armada --role terminal --tag terminal --start",
@@ -4222,6 +4243,7 @@ esac
         let (ok, out) = host.sh("systemctl restart olo-armadad");
         assert!(ok, "{out}");
         assert!(waited("cd /home/olo-agent-armada && runuser -u olo-agent-armada -- /usr/local/bin/oa list"), "the daemon didn't answer once started again");
+        host.project("work");
         let (ok, out) = host.oa("agent add work term-1 --cli command --cwd /home/olo-agent-armada --start");
         assert!(ok, "`oa agent add` failed:\n{out}");
         let find = "for p in /proc/[0-9]*; do e=$(tr '\\0' '\\n' < $p/environ); case \"$e\" in *OLO_ARMADA_AGENT=term-1*) printf '%s\\n' \"$e\" | sed -n 's/^SSH_AUTH_SOCK=//p'; break;; esac; done 2>/dev/null\n";
@@ -4308,6 +4330,8 @@ esac
         let host = TestHost::start("gone");
         let carried = carried_daemon_file_in(&host.dir.join("daemon"), "x86_64").expect("the app carries a daemon for x86_64 hosts");
         host.set_up_as_released(&released).unwrap_or_else(|f| panic!("setting the host up as the release did failed:\n{}", said(&f)));
+        // (The release makes `work` for its first agent, no project made first: under this
+        // build, `work` is a project for being there.)
         for handle in ["one", "two"] {
             let (ok, out) = host.oa(&format!("agent add work {handle} --cli command --cwd /home/olo-agent-armada --start"));
             assert!(ok, "{out}");
@@ -4358,6 +4382,7 @@ esac
         let host = TestHost::start("unlinger");
         let carried = carried_daemon_file_in(&host.dir.join("daemon"), "x86_64").expect("the app carries a daemon for x86_64 hosts");
         host.set_up_as_released(&released).unwrap_or_else(|f| panic!("setting the host up as the release did failed:\n{}", said(&f)));
+        // (The release makes `work` for its first agent, as above.)
         let (ok, out) = host.oa("agent add work old --cli command --cwd /home/olo-agent-armada --start");
         assert!(ok, "{out}");
         if !agent_var(&host, "old", "OLO_ARMADA_SOCK").starts_with("/run/user/") {
@@ -4491,6 +4516,7 @@ esac
         }
         let host = TestHost::start_container(Image::Fedora, "confined", false);
         host.set_up().unwrap_or_else(|f| panic!("a host in a confined container wasn't set up:\n{}", said(&f)));
+        host.project("scratch");
         let (started, out) = host.oa("agent add scratch shell --cli command --cwd /home/olo-agent-armada --start");
         assert!(started, "no agent could be started in a confined container:\n{out}");
     }
@@ -4506,6 +4532,10 @@ esac
     /// - the keys link an older app made (`~/.local/state/olo-armada-keys`, and the ssh
     ///   configuration that named it): one from v2026.12.07 on removes it as it starts, one
     ///   from before leaves it; this build removes it, the person's own ssh configuration kept.
+    /// - the tree its app made for terminals opened with no tree (`terminals`): holding a
+    ///   terminal whose run this build takes up, the project "Terminals", the terminal in
+    ///   it, gone once that terminal is closed; one whose run it can't take up (a release
+    ///   before v2026.12.07), gone with the terminal the update ended (ARMADA-HOST-12).
     ///
     /// What it ran against is said on standard error: the file's SHA-256 read on the host,
     /// every release saying its version is 0.1.0, and what that release left. Where no
@@ -4556,8 +4586,13 @@ esac
             if leaves_link { "the keys link" } else { "no keys link (removed as it started)" }
         );
 
+        // (The release makes a tree for its first agent: no project is made first.)
         let (started, out) = host.oa("agent add scratch shell --cli command --cwd /home/olo-agent-armada --start");
         assert!(started, "{out}");
+        // A terminal opened as the release's app opened one with no tree chosen: in the tree
+        // it made for it, `terminals`.
+        let (opened, out) = host.oa("agent add terminals term-1 --cli command --cwd /home/olo-agent-armada --role terminal --tag terminal --start");
+        assert!(opened, "{out}");
         let shell_pid = |host: &TestHost| -> Option<u64> {
             let (ok, out) = host.oa("list --tree scratch --json");
             let reply: serde_json::Value = serde_json::from_str(&out).ok().filter(|_| ok)?;
@@ -4582,6 +4617,34 @@ esac
         // build's `oa`: the days are the daemon's now.)
         let (_, status) = host.oa("status --json");
         assert!(status.replace(' ', "").contains(&format!("\"temp_clean_days\":{TEMP_DAYS}")), "the update didn't give ~/tmp its days:\n{status}");
+        // That tree of terminals. Its terminal's run taken up, it is the project "Terminals",
+        // the terminal in it, gone once that is closed. Not taken up, the update ended the
+        // terminal's shell, and the terminal went as a closed one does, the tree with it.
+        // Either way nothing of it is left: in the projects, or in the agents of every
+        // project, where a person or `oa` finds what there is (no row in a tree that no list
+        // shows: `a_terminal_an_update_ends_takes_the_old_tree_of_terminals_with_it`).
+        if taken_up {
+            let (ok, projects) = host.oa("project list");
+            assert!(ok && projects.lines().any(|l| l.starts_with("Terminals ") && l.contains(" terminals ")), "the release's terminals aren't the project Terminals:\n{projects}");
+            let (ok, out) = host.oa("stop terminals term-1");
+            assert!(ok, "the release's terminal couldn't be closed:\n{out}");
+        }
+        let left = |host: &TestHost| -> Option<String> {
+            let (ok, projects) = host.oa("project list");
+            let (listed, agents) = host.oa("list --json");
+            let every: Option<serde_json::Value> = serde_json::from_str(&agents).ok().filter(|_| listed);
+            let none = every.as_ref().and_then(|r| r["data"]["data"].as_array()).is_some_and(|all| all.iter().all(|a| a["tree_id"] != "terminals"));
+            (!ok || projects.contains("Terminals") || !none).then(|| format!("projects:\n{projects}\nagents:\n{agents}"))
+        };
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        while let Some(said) = left(&host) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the release's terminal ({}) is left in 30 s:\n{said}",
+                if taken_up { "closed" } else { "ended by the update" }
+            );
+            std::thread::sleep(Duration::from_millis(300));
+        }
         if taken_up {
             assert!(host.sh(&format!("kill -0 {old}")).0, "a run the release marked and handed over was ended");
             assert_eq!(shell_pid(&host), Some(old), "the run the release handed over isn't the agent's");
@@ -4615,6 +4678,7 @@ esac
     fn armada_removed_from_a_host_leaves_it_as_it_was_found() {
         let host = TestHost::start("remove");
         host.set_up().unwrap_or_else(|f| panic!("setting the host up failed:\n{}", said(&f)));
+        host.project("scratch");
         let (started, out) = host.oa("agent add scratch shell --cli command --cwd /home/olo-agent-armada --start");
         assert!(started, "{out}");
 
