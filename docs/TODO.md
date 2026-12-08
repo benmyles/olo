@@ -13,6 +13,132 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **19:20 to 19:30 UTC, 2026-12-08 (newer than the entry below it where
+  they differ).**
+  - **ARMADA-HOST-1 B is on `main` (`7f172dba9`, 19:29): an agent's
+    terminal keys, copies, pastes, scrolls and opens links as Rex's
+    does; dashed box lines drawn.** The first builder's `REBASED
+    510c740e4` at 19:20 (one commit on `a87a68556`, tree `8575d6bf1`;
+    against `b6841b0b0` its own lines the same in every file: the app's
+    push match keeps B's `PtyCopied` arm beside Activity's three,
+    `armada-live` both sets of cases, no name defined twice; the
+    catalogs gain exactly B's 8 words, `en.txt` in byte order, the
+    translations as before). The lead's read of what changed since tree
+    `066dd97fd` (the QUIC copy test's own short folder, `words merge`'s
+    counting entry, two notes), the six retaken LINK-shell pictures (the
+    hand and the accent underline under the whole address at 1×, 1.5×,
+    2×, light and dark) and rex-after's icons. The lead's run as it
+    landed: `test-changed a87a68556` from a state folder of 95 bytes,
+    712 passed, 43 failed, all the known (`screens_sock` 34,
+    `host_setup` 9), the QUIC copy test ok and no `/var/tmp/olo-qc-*`
+    left; the build; `words missing` 0 in all twelve; `self-test` 17 of
+    17; **`newline-key` and `ctrl-enter` PASS with Claude Code through
+    the pool** (run `1208-192527`), `newline-key` PASS with Codex (mock)
+    and Antigravity. `MAIN 7f172dba9` to all ten at 19:29. Requests 3,
+    4, 5, 21 done; the next release's draft has its line and the dashed
+    lines'. **To tell Ben: in Claude Code, Shift+Enter is the new line
+    and Ctrl+Enter sends.**
+  - B's own list of what it leaves, for later items (its READY, "For
+    docs/TODO.md"): an address of the host's own, forwarded; a path
+    shown in the folder browser; the bell; focus reports (`?1004`); OSC
+    9, 99 and 777; OSC 133; the OSC 0/2 title; under kitty flag 8,
+    letters go as text; no key's release is sent (flag 2); with flags 0,
+    the legacy bytes come from the mirror; a copy over libghostty's
+    bound vanishes unsaid. And two it found: the daemon's push queue
+    (128) drops every app's reader during a burst, and a copy's offer
+    with it; about 8 MiB a terminal keeps after a long OSC 52, until it
+    ends. Outside B: the approval card's warning icon sits at the top of
+    its 88-px band where `tsession review` would centre it (a BeOS
+    alert's icon is top-aligned: perhaps the review's to learn).
+  - **`READY ARMADA-HOST-20 part 1` at 19:23 (builder-5; committed at
+    the lead's word as `2289fbf8e`, tree `9e0c097fe`, and `35c2050db` on
+    top).** The conversation an agent is in, followed: `follow.rs`
+    (whose report: the hook's process reaches the run's own `claude`
+    through at most two shells; what moves the record: its own
+    `SessionStart` by `clear` or a `resume` of its folder's, or a turn's
+    hook on the record's own `derived-from` through `/clear`s alone;
+    what can't be proven marks it unsure, and its start is refused
+    naming `oa session use TREE HANDLE ID|--fresh`), `oa session use`
+    and `list` (a person's), an import that never writes a harness's
+    record, backups cloned and the newest two kept, a resume proven by
+    the harness's own word, nothing read whole. Its live cases with the
+    real Claude Code through the pool, once each: `claude-reports`,
+    `resume`, `clear-follows`, `branch-asks`, `nested-claude`, `import-
+    same-file`, all PASS (run `1208-190541`; `branch-asks` once more
+    after a fault in the case); `new-follows` and `resume-proven` on the
+    mock and with Antigravity. **Read whole by the lead (every line of
+    the 13 files, `follow.rs`, `conversation_follows.rs`); `FIX` sent at
+    19:27, six points:** (1) a kernel before Linux 6.5 has no
+    `SO_PEERPIDFD`, so there every `/clear` marks the agent unsure and
+    refuses its start: the listener's own `SO_PEERCRED` pid where no
+    pidfd is given; (2) the test's nested `claude` is `/usr/bin/perl`,
+    and where perl is missing "nothing moved" passes for "nothing sent";
+    (3) an agent refused the three verbs, tested; (4) `claude-reports`
+    is a probe, run only when named; (5) AGENT-NOTES, HACKING and
+    `follow.rs` still say `/fork` and `/branch` are reported alike,
+    where 2.1.339 was seen to report nothing at `/fork` and `SessionEnd`
+    then `SessionStart(fork)` at `/branch`; (6) the test's folder a byte
+    under ARMADA-HOST-19's bound, what the static daemon gets from a
+    file's time of making, a background copy's hooks. The lead's
+    answers: `conversation_to_choose` is Activity's `wants`, built with
+    part 2; following `/branch` is its own small item after part 1
+    lands; `~/.claude/plans` (made empty by Claude Code itself at
+    `/fork` in the probe, caught by the tool's home check) is left, and
+    the tool counts it as the harness's own, named in the run's last
+    line (`35c2050db`, read: its self-test writes nothing in the home).
+  - **`READY ARMADA-HOST-10 stage 1` at 19:24 (builder-7; tree
+    `25113d7e2`, 51 files, staged):** Tracker on the new seam unchanged,
+    five crates (`olo-files`, `olo-find`, `olo-file-index`, `olo-watch`,
+    `olo-folder-view`); 72 pictures each before and after, 23 the same
+    pixel for pixel and the other 49 differing only in the free-space
+    figure or one caret's blink; 282 tests before, 283 after, by name.
+    Asked at 19:24 to commit it; `GO` stage 2 on top. Second in the
+    lead's reading.
+  - **`READY kept-box-test ad159b851` at 19:27 (builder-2; one commit on
+    `a87a68556`, tree `0eda5747c`).** Every bound Auto Approve and the
+    watch judge a box by is the engine's clock (`clock_ms`, `clock_at`,
+    `pause_on_clock`), which a test holds and turns, turning past a
+    bound only once the code has set its deadline (`clock_wait_set`,
+    `turn_past`); the stand-in draws each screen in one write; the
+    allowance-window tests wait for the watch's rest. Loaded proof:
+    main's binary failed 5 of 200 runs, the mend's 0 of 200 (load 74.6
+    on average on 64 cores). **Read whole by the lead: on a host nothing
+    changes** (`clock_at()` is `Instant::now()` there, `turn_clock` and
+    `hold_clock` are test only, `pause_on_clock` is one sleep of 300 ms
+    where `pause(300)` was the same sleep; the bounds are as they were).
+    The lead's run of `test-changed` on it is going; it lands when that
+    passes.
+  - builder-2's W is rebased onto `a87a68556` (tree `7e9bfbe65`): a
+    pin's pictures alone changed is a change told to Activity, where it
+    sits tells none. `argv-whole`'s cause shown: `/bin/sh` here is bash,
+    whose `printf` wrote a 6-line `argv.log` in 6 writes.
+  - Read ahead while runs went: builder-6's limit-menu (its tree at
+    19:22, every line but the catalogs: sound; two points sent at 19:23:
+    by the choices alone the menu is named only where two of its own are
+    among them or one with the limit's line above, so a model's own
+    question offering "Switch to Opus" isn't told as "ran out of quota";
+    past its reset with its line still over its prompt it reads idle);
+    builder-4's ARMADA-HOST-19 since 19:06 (`CutOff` is an Activity item
+    of an agent, open till it is started again in a run not cut off; the
+    sidebar's host warnings one line each where the agents' list would
+    be left under three rows).
+  - The first builder sat stopped from 19:20 to 19:28 with its next item
+    unstarted (its turn ended saying it would start): told to go on with
+    `PLAN codex-no-sandbox`.
+  - The push of Activity (`169de85d3`) began at 19:20 and was in its
+    checks at 19:29 (it pushes the commit it checked); the terminal work
+    goes with the next.
+  - **Running list.** 50: `CallerContext.peer_pid`, `peer_uid` and
+    `verified_from_socket` (`wire.rs`) are documented as the listener's
+    and set by nobody (builder-5; `peer_pid` read by nothing, `peer_uid`
+    only a label): mended or removed with ARMADA-HOST-20's FIX 1. 51:
+    `tools/dev/words gather`'s fixed scratch folder `/var/tmp/olo-words`
+    is owned by `nobody` on this host, so it can't run for a builder
+    (builder-7). 52: the real Codex is owed for `new-follows` and
+    `resume-proven`. 53: before this host is updated, `du -sh` of the
+    live daemon's `backups` folder (one whole copy of a conversation a
+    start, until HOST-20).
+
 - **19:07 to 19:19 UTC, 2026-12-08 (newer than the entry below it where
   they differ).**
   - **Ben, 19:18, typed to the lead, his answer to O1, verbatim: "codex
