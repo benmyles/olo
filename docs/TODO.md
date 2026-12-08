@@ -4297,9 +4297,11 @@ something nobody here has is in "Blocked", with what it waits for.
   still be its agent's by tree and handle, or an update from such a
   build locks every agent out of its own socket. For B: whether the
   start's sweep of an older build's agents stays (its reason is gone);
-  `server.rs`'s "every agent's sandbox hides" words. Seen, not yet
-  checked against `main`: stopping an agent raises no event of its
-  own. Not seen live, read only: no-new-privileges no longer set (the
+  `server.rs`'s "every agent's sandbox hides" words. Seen, and read on
+  `main` as older than A (`Request::AgentStop` writes an audit record
+  and pushes the view): stopping an agent raises no event, so a lead
+  following its tree by `oa watch` never learns one of its agents was
+  stopped by someone else (ARMADA-HOST-6's list). Not seen live, read only: no-new-privileges no longer set (the
   lead's own session has it, so every run here inherits it). A is
   committed once the seven are in (the lead reads the diff from the
   trees it read), and reaches `main` after the waiting release.
