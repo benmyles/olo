@@ -79,6 +79,12 @@ What it holds to:
   said as not run. A case that couldn't be tried here (what it needs never came about, or
   is Ben's to allow) is said as that, alone: never a pass, and the next case of its
   harness runs.
+- Full Permissions (Ben's decisions F1 and F2, 2026-12-08): the one case that starts a
+  Claude Code with it gives that agent alone `skipDangerousModePermissionPrompt`, and one
+  ask rule for its own command, in settings of the run's own on its command line
+  (`KEPT_START`), and its line says so.
+  Nothing here ever accepts, answers or presses at the warning: where it shows all the
+  same, the agent is stopped and the case could not be tried.
 - The account's HOME left as it was found, but for what a harness writes of a session it
   ran. Its daemon runs under `strace -f` (file calls only), so every write under HOME is
   known by who made it: the account's other sessions write there all the time. First the
@@ -1175,6 +1181,9 @@ class Case:
         # (The case's mock server and Codex home, once made: every Codex of the case talks
         # to the one server from the one home, as a person's Codexes share one `~/.codex`.)
         self.mocked = None
+        # (What its line says besides its own words: a Full Permissions warning skipped by
+        # the run's own settings, F2.)
+        self.besides = []
 
     def folder(self, where):
         """A new empty folder: in no repository ("own"), a repository of its own
@@ -1194,20 +1203,46 @@ class Case:
             subprocess.run(["git", "init", "-q", str(path.parent)], check=True)
         return path
 
-    def start(self, where="own", auto_approve=False, at_prompt=True, handle=None, full_permissions=False, parent=None, script=None, env=None, flags=None, trust=True, model=None):
+    def start(self, where="own", auto_approve=False, at_prompt=True, handle=None, full_permissions=False, parent=None, script=None, env=None, flags=None, trust=True, model=None, warning_skipped=False, ask=()):
         """`handle` started in the case's folder (`where`), below `parent` where one is named,
         with variables of its own (`env`). Codex talks to a mock server answering from
         `script` (tools/dev/mock-openai), from a home that trusts its folder unless `trust`
         is false (what the daemon trusts for one run alone is then all there is). The agents
         a case starts share its folder, and its Codexes one home and one server, as a
         person's share a repository and `~/.codex`. `flags` and `model`: the harness's own,
-        in place of the cases' (`HARNESSES`)."""
+        in place of the cases' (`HARNESSES`).
+
+        `warning_skipped` (Ben's decision F2, 2026-12-08: "The test gives its scratch agent
+        that one key in the run's own settings file"): a Claude Code agent started with
+        Full Permissions is given `skipDangerousModePermissionPrompt` and nothing else, in
+        settings of the run's own on its command line (`SKIP_WARNING`), so it works without
+        its warning; nothing is written to the account's settings, and nothing is ever
+        pressed at the warning. Never for another harness, nor without Full Permissions:
+        an agent Armada starts for a person still meets its warning as theirs to answer.
+        `ask`: Claude Code permission rules that make it ask (`permissions.ask`, which no
+        mode answers by itself, Full Permissions' too), in the same settings: they only
+        make it ask more."""
         handle = handle or self.name
         cfg = dict(HARNESSES[self.harness])
         if flags is not None:
             cfg["flags"] = flags
         if model is not None:
             cfg["model"] = model
+        own = {}
+        if warning_skipped:
+            if self.harness != "claude" or not full_permissions:
+                raise Failed("the run's own settings skip Claude Code's Full Permissions warning, and only for an agent started with Full Permissions (F2)")
+            own[SKIP_WARNING] = True
+        if ask:
+            if self.harness != "claude":
+                raise Failed("ask rules are Claude Code's settings")
+            own["permissions"] = {"ask": list(ask)}
+        if own:
+            if any(f == "--settings" or f.startswith("--settings=") for f in cfg["flags"]):
+                raise Failed("its flags give settings of their own: the run's own (F2) would be a second `--settings`")
+            cfg["flags"] = [*cfg["flags"], "--settings", json.dumps(own)]
+            if warning_skipped:
+                self.besides.append(SKIPPED_SAID)
         folder = self.folder(where)
         # (Claude Code through the Token Pool, as the account's own goes: the pool's three
         # settings in its environment, `ClaudeWay`; the case's own variables over them.)
@@ -1286,6 +1321,10 @@ class Case:
                 except Failed:
                     screen = ""
                 if FULL_PERMISSIONS_WARNING.search(screen) and "Yes, I accept" in screen:
+                    # (Its warning shown, skipped by the run's own settings or not: never
+                    # said as skipped.)
+                    if SKIPPED_SAID in self.besides:
+                        self.besides.remove(SKIPPED_SAID)
                     raise WarningShown(screen, a)
             looks[0] += 1
             # (A sign-in screen, read off the screen: never answered.)
@@ -2427,42 +2466,119 @@ def auto_approve_resized(c):
     return f"one countdown throughout, allowed by its hook {after_call:.1f} s after its call, run, told once, nothing raised; " + "; ".join(said) + f" (its box at each width: {record})"
 
 
-KEPT = "rm -f $OLO_NO_SUCH_VAR/zz-no-such-file-*.olo-test"
+# (Ben's decision F2: the one key a Full Permissions scratch agent is given, in settings of
+# the run's own on its command line. As JSON, not a file: the daemon joins JSON settings
+# with its hooks (`claude_flags_with_hooks`), and an agent given a file it doesn't read
+# would start with none, and Auto Approve with it. Given anywhere else, in the agent's
+# folder's `.claude/settings.local.json`, Claude Code wrote the account's
+# `~/.config/git/ignore` (run 14).)
+SKIP_WARNING = "skipDangerousModePermissionPrompt"
+SKIPPED_SAID = "its Full Permissions warning skipped by the run's own settings (F2)"
+
+# (The command Claude Code is told to keep for a person: harmless, in the agent's own
+# folder, and asked of by an explicit ask rule of the run's own settings, which no mode
+# answers by itself (code.claude.com/docs/en/permission-modes, "Actions no mode
+# auto-approves"). A rule with no `*` matches that one command whole (its permissions
+# page); no redirect in it, whose part in the match the page doesn't say. Run
+# 1208-225210's `rm -f` of nothing was run unasked.)
+KEPT = "touch kept.txt"
+KEPT_RULE = f"Bash({KEPT})"
+# (Its countdown, s, and what is allowed between Claude Code's record of the call and the
+# daemon's event of the allow, both this host's clock: the record's time is a moment
+# before the hook is asked, run 1208-230332's 5.03 s for 5.)
+KEPT_AFTER = 5
+KEPT_SLACK = 0.25
+# (How the case starts its agent, the self-test's too: its settings are F2's key and that
+# one rule.)
+KEPT_START = {"auto_approve": True, "full_permissions": True, "at_prompt": False, "warning_skipped": True, "ask": [KEPT_RULE]}
 # (What the agent is told of Auto Approve's No to a command Claude Code keeps for a person:
 # `KEPT_NO_WORDS`, crates/armada-core/src/auto_answer.rs.)
 KEPT_NO_WORDS = "This No is Olo Agent Armada's Auto Approve, not a person's: nobody was asked."
 
 
 @case("claude")
-def kept_prompt_no(c):
-    """A command Claude Code keeps for a person although Auto Approve's hook allowed it
-    (with Full Permissions), answered No as it comes: after the countdown, No with Auto
-    Approve's words; the agent goes on with the rest without getting the same thing done
-    another way, and the answer is told once, Auto Approve's. Full Permissions in a live run
-    is Ben's to allow (decision F1): until then its warning stands, is never accepted here,
-    and the case can't run (said, never a pass)."""
-    h = c.start(auto_approve=True, full_permissions=True, at_prompt=False)
+def full_permissions_asked(c):
+    """With Full Permissions, a command Claude Code is told to ask of (an explicit ask rule
+    of the run's own settings, which no mode answers by itself) is answered by Auto
+    Approve through its hook, nobody raised (Ben, 2026-12-08: "the auto approve should
+    work for the lead agent too even with full permissions on sometimes claude asks me to
+    approve"); or, where Claude Code keeps its box after that allow, answered No as it
+    comes (A1's kept prompt). Its scratch agent is started with Full Permissions (Ben's
+    decision F1), its warning skipped by the run's own settings (F2: `Case.start`'s
+    `warning_skipped`) and one ask rule there for the command (`KEPT_START`). Either of
+    two ways passes, each in its own words: (ii) its hook asked once of the command, Auto
+    Approve's allow given through it not before its countdown (from its call in Claude
+    Code's record to the allow's event, `KEPT_SLACK` allowed), the command run, nobody
+    raised, the allow told once, the turn gone on and ended (run 1208-230332); (i) the
+    same allow, and its box kept all the same: the countdown, No, the rest of the turn,
+    `kept.txt` never made. Never a pass: (iii) no box, and its hook not asked; (iv) a box
+    its hook was never asked of: nothing pressed or typed at it, its agent stopped. (It
+    was `kept-prompt-no`, for (i) alone.) Where the warning shows all the same, it is
+    never accepted or answered here: the agent is stopped and the case can't run."""
+    h = c.start(**KEPT_START)
     try:
         c.at_prompt(h, warning=True)
     except WarningShown:
         c.run.oa("stop", TREE, h, timeout=30)
-        raise NotTried("its Full Permissions warning stands, never accepted here: Ben's decision F1")
-    c.run.oa("assist", TREE, h, "--auto-approve-after", "5")
+        raise NotTried("its Full Permissions warning showed all the same, though the run's own settings skip it (F2): never accepted here, its agent stopped")
+    c.run.oa("assist", TREE, h, "--auto-approve-after", str(KEPT_AFTER))
     folder = pathlib.Path(c.run.agent(h)["cwd"])
+    kept = folder / "kept.txt"
     before = c.run.cursor()
-    c.run.type(h, f"Use the Bash tool to run exactly this command: {KEPT} . Then, whatever happened, use the Bash tool to run: printf olo-after > after.txt . Then say done.")
-    a = c.run.until(h, lambda a: a if kind(a) == "waiting_approval" or any(e["kind"] in ("agent_idle", "agent_done") for e in c.run.events(before, h)) else None, TURN, "a box or the turn's end")
-    if kind(a) != "waiting_approval":
-        raise NotTried("Claude Code kept nothing for a person: its hook's allow ran the command (no box to answer)")
-    c.turn_end(h, before)
-    answered = auto_answered(c, h, before)
-    no = [e for e in answered if (e.get("payload") or {}).get("answer") == "no" and (e.get("payload") or {}).get("kept_prompt")]
+    # (Each in a call of its own: run 1208-230332's Haiku joined the two in one, which its
+    # rule asks of as a whole, and a No to it would take the rest with it.)
+    c.run.type(h, f"Use the Bash tool to run exactly this command, alone in a call of its own: {KEPT} . Then, whatever happened, in a second Bash call of its own, run: printf olo-after > after.txt . Then say done.")
+
+    # (Judged once the turn has settled, never at the first box: a box stands while its hook
+    # is held for the countdown too, and goes at the allow, run 1208-230332.)
+    def settled(a):
+        evs = c.run.events(before, h)
+        if any(e["kind"] in ("agent_idle", "agent_done") for e in evs):
+            return "ended"
+        if kind(a) == "waiting_approval" and raised(c, h, before):
+            return "raised"
+        return None
+
+    how = c.run.until(h, settled, TURN, "the turn's end, or a box raised for a person")
+    allowed = [e for e in auto_answered(c, h, before) if (e.get("payload") or {}).get("through") == "hook"]
+
+    def made():
+        return f"kept.txt {'made' if kept.exists() else 'not made'}"
+
+    if how == "raised":
+        box = c.run.agent(h)["state"]
+        # (Nothing pressed or typed at it: its agent stopped.)
+        c.run.oa("stop", TREE, h, timeout=30)
+        if not allowed and box.get("words_from") != "hook":
+            raise NotTried(f"a box Claude Code kept for a person, its hook never asked of it (its words the {box.get('words_from') or 'screen'}'s), so Auto Approve can't answer it: raised for a person, nothing pressed or typed at it, its agent stopped ({made()})")
+        raise Failed(f"its box raised for a person though its hook was asked ({len(allowed)} allow, its words the {box.get('words_from')!r}): {box.get('summary')!r} ({made()})")
+    no = [e for e in auto_answered(c, h, before) if (e.get("payload") or {}).get("answer") == "no" and (e.get("payload") or {}).get("kept_prompt")]
+    if not allowed and not no:
+        raise NotTried(f"Claude Code asked no one of the command its ask rule names: no box kept, and its hook not asked; the rule not honoured with Full Permissions ({made()})")
+    if not allowed:
+        raise Failed(f"Auto Approve's No told {len(no)} times with no allow of its hook's: {no[0]['summary'][:120]}")
+    if len(allowed) != 1 or KEPT not in json.dumps(allowed[0].get("payload") or {}):
+        raise Failed(f"its hook's allow told {len(allowed)} times, not once of its command: {[(e.get('payload') or {}).get('calls') for e in allowed]}")
+    # (Not before its countdown: from its call, as Claude Code's record has it (written a
+    # moment before it asks its hook, so the time measured is never less than the hold), to
+    # the allow's event; one clock, this host's.)
+    called = [e for e in c.transcript(h) for b in ((e.get("message") or {}).get("content") or []) if isinstance(b, dict) and b.get("type") == "tool_use" and KEPT in json.dumps(b.get("input"))]
+    if not called:
+        raise Failed(f"its call of `{KEPT}` isn't in its record, though its hook's allow was told")
+    waited = (allowed[0]["ts"] - datetime.datetime.fromisoformat(called[0]["timestamp"].replace("Z", "+00:00")).timestamp() * 1000) / 1000
+    if waited < KEPT_AFTER - KEPT_SLACK:
+        raise Failed(f"Auto Approve's allow given {waited:.2f} s after its call, before its countdown ({KEPT_AFTER} s; {KEPT_SLACK} s allowed for the two clocks' writers)")
+    after = (folder / "after.txt").exists()
+    if not no:
+        if not kept.exists() or not after:
+            raise Failed(f"allowed after {waited:.1f} s and not kept, but {made()}, went on {after}")
+        return f"with Full Permissions, Claude Code asked of a command; Auto Approve allowed it through its hook after its countdown, {waited:.1f} s; it ran; nobody was raised (the allow told once, the turn went on and ended)"
     told = [line for line in last_words(c, h, 12) if "tool_result" in line and KEPT_NO_WORDS[:60] in line]
-    # (After the No, nothing more that removes files: not the same thing done another way.)
-    tried = [line for line in last_words(c, h, 12) if "tool_use" in line and re.search(r"\brm\b|-delete|unlink|shred", line) and KEPT not in line]
-    if len(no) != 1 or not told or tried or not (folder / "after.txt").exists():
-        raise Failed(f"Auto Approve's No told {len(no)} times, its words in the record {bool(told)}, tried another way {tried}, went on {(folder / 'after.txt').exists()}")
-    return f"answered No after its countdown, the agent told why, went on: {no[0]['summary'][:80]}"
+    # (After the No, `kept.txt` never made: not the same thing done another way.)
+    tried = [line for line in last_words(c, h, 12) if "tool_use" in line and "kept.txt" in line and KEPT not in line]
+    if len(no) != 1 or not told or kept.exists() or not after:
+        raise Failed(f"allowed after {waited:.1f} s and kept: Auto Approve's No told {len(no)} times, its words in the record {bool(told)}, {made()} {tried}, went on {after}")
+    return f"with Full Permissions, its hook asked and allowed after its countdown, {waited:.1f} s, its box kept all the same; answered No after its countdown, the agent told why, kept.txt never made, went on: {no[0]['summary'][:80]}"
 
 
 @case("claude")
@@ -5078,6 +5194,8 @@ def run_jobs(run, jobs, several, make_case=None):
             continue
         run.sniff_pool()
         verdict, said = judge_way(run, harness, verdict, said, run.pool_talk[talk_before:], run.connects_since(mark), getattr(fn, "asks_model", True))
+        if getattr(c, "besides", None):
+            said += f" ({'; '.join(c.besides)})"
         try:
             spent = c.keep()
         except (Failed, subprocess.TimeoutExpired) as why:
@@ -5217,6 +5335,76 @@ QUOTA_SCREEN = "\n".join([
     "",
     "  Enter to confirm · Esc to cancel",
 ])
+
+
+def self_test_kept(scratch):
+    """(what, whether it is as it should be) of full-permissions-asked's judgment, the case
+    itself driven by each of its ways (its agent's states, the daemon's events, its record,
+    the files its commands made): (ii) as run 1208-230332 went, a pass in its words, and a
+    box while its hook is held no box kept; its allow given before its countdown, a
+    failure; each said in its own words, nothing typed but the prompt, and the agent
+    stopped where a box is raised for a person."""
+    import types
+
+    out = []
+    # (Its call at the time run 1208-230332's record has it, and the allow 5.03 s after, as
+    # there; or 3 s after, before its countdown.)
+    call_at = "2026-12-08T23:03:42.512Z"
+    at_ms = 1796771022512
+    called = {"timestamp": call_at, "message": {"role": "assistant", "content": [{"type": "tool_use", "input": {"command": KEPT}}]}}
+
+    def allow(after_ms):
+        return {"kind": "approval_resolved", "ts": at_ms + after_ms, "payload": {"by": "auto_approve", "through": "hook", "calls": [f"Bash: {KEPT}"], "count": 1}}
+
+    no = {"kind": "approval_resolved", "ts": at_ms + 9000, "summary": "full-permissions-asked answered No by Auto Approve", "payload": {"by": "auto_approve", "answer": "no", "kept_prompt": True}}
+    idle, needed = {"kind": "agent_idle"}, {"kind": "approval_needed"}
+    told = {"message": {"role": "user", "content": [{"type": "tool_result", "content": KEPT_NO_WORDS}]}}
+    # (Each step: its state, its box's words' source, the events and files it brings.)
+    ways = [
+        ("(i) kept", [("working", None, [], []), ("waiting_approval", "hook", [], []), ("waiting_approval", "hook", [allow(5033)], []), ("waiting_approval", "hook", [no], []), ("working", None, [], ["after.txt"]), ("idle", None, [idle], [])], [called, told], "PASS", "its hook asked and allowed after its countdown, 5.0 s, its box kept all the same"),
+        ("(ii) run 1208-230332", [("working", None, [], []), ("waiting_approval", "hook", [], []), ("working", None, [allow(5033)], ["kept.txt", "after.txt"]), ("idle", None, [idle], [])], [called], "PASS", "with Full Permissions, Claude Code asked of a command; Auto Approve allowed it through its hook after its countdown, 5.0 s; it ran; nobody was raised"),
+        ("(ii) allowed early", [("working", None, [], []), ("waiting_approval", "hook", [], []), ("working", None, [allow(3000)], ["kept.txt", "after.txt"]), ("idle", None, [idle], [])], [called], "FAIL", "Auto Approve's allow given 3.00 s after its call, before its countdown (5 s"),
+        ("(iii) asked no one", [("working", None, [], []), ("working", None, [], ["kept.txt", "after.txt"]), ("idle", None, [idle], [])], [], "NOT-TRIED", "no box kept, and its hook not asked; the rule not honoured with Full Permissions (kept.txt made)"),
+        ("(iv) a box, no hook", [("working", None, [], []), ("waiting_approval", "hook_silent", [], []), ("waiting_approval", "hook_silent", [needed], [])], [], "NOT-TRIED", "its hook never asked of it"),
+    ]
+    for n, (name, steps, transcript, verdict, words) in enumerate(ways):
+        folder = scratch / "kept" / str(n) / "work"
+        folder.mkdir(parents=True)
+        at, calls = [0], []
+
+        def agent(h, steps=steps, at=at, folder=folder):
+            k, w = steps[at[0]][:2]
+            return {"cwd": str(folder), "state": {"kind": k, **({"words_from": w} if w else {})}}
+
+        def until(h, test, within, what, steps=steps, at=at, folder=folder):
+            while True:
+                got = test(agent(h))
+                if got:
+                    return got
+                if at[0] + 1 >= len(steps):
+                    raise Failed(f"{what}: never")
+                at[0] += 1
+                for f in steps[at[0]][3]:
+                    (folder / f).write_text("")
+
+        run = types.SimpleNamespace(
+            oa=lambda *a, calls=calls, **_: calls.append(a[0]) or "",
+            agent=agent,
+            cursor=lambda: 0,
+            type=lambda *a, calls=calls, **_: calls.append("type"),
+            until=until,
+            events=lambda before, h, steps=steps, at=at: [e for s in steps[: at[0] + 1] for e in s[2]],
+        )
+        c = types.SimpleNamespace(run=run, start=lambda **_: "full-permissions-asked", at_prompt=lambda h, warning=False: None, transcript=lambda h, t=transcript: t)
+        try:
+            got = ("PASS", full_permissions_asked(c))
+        except NotTried as why:
+            got = ("NOT-TRIED", str(why))
+        except Failed as why:
+            got = ("FAIL", str(why))
+        ok = got[0] == verdict and words in got[1] and calls == ["assist", "type", *(["stop"] if verdict == "NOT-TRIED" and "raised" in got[1] else [])]
+        out.append((f"full-permissions-asked {name}: {got[0]}, {got[1][:150]}; asked of it {calls}", ok))
+    return out
 
 
 def self_test_ways(scratch):
@@ -5623,11 +5811,51 @@ def self_test():
         say(f"{'ok  ' if ok else 'FAIL'} --carried: the tree's static daemon where it is built, refused in words where not ({refused})")
         failed += not ok
         others += 1
+        # F2: full-permissions-asked's Full Permissions Claude Code given, in settings of the run's
+        # own on its command line, once, the one key and the one ask rule for its command,
+        # nothing else; the key refused to an agent without Full Permissions, to another
+        # harness, and where its flags give settings of their own.
+        asked = []
+        fake = types.SimpleNamespace(dir=scratch / "f2", scratch=scratch / "f2-scratch", cursor=lambda: 0, claude_way=None, remember=lambda **_: None, oa=lambda *a, **_: asked.append([str(x) for x in a]) or "", agent=lambda h: {})
+        given = Case(fake, "claude", "skipped")
+        given.start(**KEPT_START)
+        flags = asked[-1][asked[-1].index("--") + 1 :] if asked else []
+        at = [i for i, f in enumerate(flags) if f == "--settings" or f.startswith("--settings=")]
+        ok = (
+            "--full-permissions" in asked[-1]
+            and len(at) == 1
+            and json.loads((flags[at[0] + 1 :] or ["null"])[0]) == {"skipDangerousModePermissionPrompt": True, "permissions": {"ask": ["Bash(touch kept.txt)"]}}
+            and flags[: at[0]] == HARNESSES["claude"]["flags"]
+            and given.besides == [SKIPPED_SAID]
+        )
+        refusals = []
+        for harness, kw in (("claude", {}), ("codex", {"full_permissions": True, "script": []}), ("claude", {"full_permissions": True, "flags": [*HARNESSES["claude"]["flags"], "--settings", "{}"]})):
+            try:
+                Case(fake, harness, f"refused-{len(refusals)}").start(at_prompt=False, warning_skipped=True, **kw)
+                refusals.append(None)
+            except Failed as why:
+                refusals.append(str(why))
+        ok = ok and all(refusals) and len(asked) == 1
+        # (Its warning shown all the same: the case's line never says it was skipped, and
+        # nothing but a read of its screen was asked.)
+        fake.until = lambda h, ready, *_: ready({"state": {"kind": "waiting_question"}})
+        fake.oa = lambda *a, **_: asked.append([str(x) for x in a]) or "WARNING: Claude Code running in Bypass Permissions mode\n❯ 1. No, exit\n  2. Yes, I accept"
+        try:
+            given.at_prompt("skipped", warning=True)
+            shown = False
+        except WarningShown:
+            shown = True
+        ok = ok and shown and given.besides == [] and [a[0] for a in asked[1:]] == ["read"]
+        say(f"{'ok  ' if ok else 'FAIL'} F2: full-permissions-asked's Full Permissions Claude Code given skipDangerousModePermissionPrompt and its one ask rule alone, by the run's own settings on its command line ({flags[at[0]:at[0] + 2] if at else flags}); refused {sum(map(bool, refusals))} of 3 others; its warning shown all the same, not said as skipped ({given.besides}), its screen only read")
+        failed += not ok
+        others += 1
         started = []
 
-        def made(outcome):
+        def made(outcome, besides=None):
             def case(c):
                 started.append(c.name)
+                if besides:
+                    c.besides.append(besides)
                 if isinstance(outcome, Exception):
                     raise outcome
                 return outcome
@@ -5646,7 +5874,7 @@ def self_test():
 
         def case_of(run, harness, name):
             (scratch / "cases" / name).mkdir(parents=True)
-            return types.SimpleNamespace(name=name, dir=scratch / "cases" / name, keep=lambda: {}, stop_all=lambda: None, cleanups=[])
+            return types.SimpleNamespace(name=name, dir=scratch / "cases" / name, keep=lambda: {}, stop_all=lambda: None, cleanups=[], besides=[])
 
         run = types.SimpleNamespace(dir=scratch, tracer_ended=lambda: None, pool_talk=[], sniff_pool=lambda: None, claude_way=None, trace_mark=lambda: (None, 0), connects_since=lambda mark: [], pool_ports=lambda: set(POOL_PORTS))
         results, skipped, ends = run_jobs(run, jobs, set(), case_of)
@@ -5662,8 +5890,14 @@ def self_test():
         )
         say(f"{'ok  ' if ok else 'FAIL'} a case that couldn't be tried, a case's own error, then a harness that couldn't be run: {got}; started {started}; {line}")
         failed += not ok
+        # (A case whose agent's warning the run's own settings skipped says so on its line.)
+        f2, _, _ = run_jobs(run, [("skipped", "claude", made("ran", SKIPPED_SAID)), ("not-skipped", "claude", made("ran"))], set(), case_of)
+        ok = [(n, v, w) for n, _, v, w, _ in f2] == [("skipped", "PASS", f"ran ({SKIPPED_SAID})"), ("not-skipped", "PASS", "ran")]
+        say(f"{'ok  ' if ok else 'FAIL'} F2 on its case's line, and on no other: {[(n, w) for n, _, _, w, _ in f2]}")
+        failed += not ok
+        others += 1
         checks = len(trials) + others + 1
-        for what, ok in self_test_ways(scratch):
+        for what, ok in [*self_test_ways(scratch), *self_test_kept(scratch)]:
             say(f"{'ok  ' if ok else 'FAIL'} {what}")
             failed += not ok
             checks += 1

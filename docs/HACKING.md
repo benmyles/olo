@@ -38360,13 +38360,28 @@ first, and from its screen where it says nothing:
   `approval_resolved` event, `by: "auto_approve"`, with the answer,
   the `kept_prompt` and the countdown, the No's told once its keys
   are typed. With Full Permissions both boxes are kept as set: Claude
-  Code still asks of the commands it keeps. **Whether its hook is
-  asked of those with Full Permissions is unproven** until decision
-  F1's live run (`armada-live kept-prompt-no`, which can't run until
-  Ben allows Full Permissions there): if it isn't, nothing is
-  answered, since Auto Approve answers a Claude Code box only where
-  that hook reported it. The head's and Launch Lead's tips say only
-  what is true either way. An older daemon's agent (its view without
+  Code still asks of the commands it keeps. **With Full Permissions
+  its hook is asked, and its allow taken**: decision F1's live runs
+  (`armada-live full-permissions-asked`, `kept-prompt-no` before, its
+  warning skipped by F2, Claude Code 2.1.340) found an `rm -f` of
+  nothing run with no box and its hook not asked (run 1208-225210),
+  and a command an explicit ask rule of its settings names (`touch
+  kept.txt`; no mode answers those by itself) asked of its hook,
+  allowed by Auto Approve 5.03 s after its call on a 5 s countdown,
+  and run, nobody raised (run 1208-230332). So Auto Approve answers a
+  Full Permissions agent as Ben asked ("the auto approve should work
+  for the lead agent too even with full permissions on"), and the case
+  passes on that way. A1's No at a box Claude Code keeps after its
+  hook's allow is held by the engine's tests on a stand-in alone, and
+  has not been seen with the real Claude Code: the only commands its
+  documentation says it keeps from a hook's allow are removals of
+  paths that matter, and no test asks a Full Permissions agent for
+  one, whatever answer is expected (the lead's ruling, 2026-12-08);
+  the case passes on that way too, where it meets it. If the hook
+  isn't asked of a command Claude Code keeps, nothing is answered,
+  since Auto Approve answers a Claude Code box only where that hook
+  reported it. The head's and Launch Lead's tips say only what is true
+  either way. An older daemon's agent (its view without
   `auto_approve_after_secs`) gets the menu off, with what it does:
   2.5 s after it sees a box, no countdown.
 - **Who typed a prompt.** Every key a person sends to an agent's
@@ -39870,6 +39885,29 @@ isn't done until it has run against the real one:
   `HTTPS_PROXY` too (run 1208-223323). Codex and Antigravity stay off the pool: its variables
   are out of the daemon's environment, and a connection of theirs to
   the pool's ports (its proxy's among them) fails the case.
+- **Full Permissions: decisions F1 and F2** (Ben, 2026-12-08). A
+  case's scratch Claude Code may be started with Full Permissions
+  (F1), and only `full-permissions-asked`'s is (`kept-prompt-no`
+  before). Its warning is never answered here: accepting it writes the
+  account's `~/.claude/settings.json` (run 11), and the same answer in
+  the folder's own `.claude/settings.local.json` had Claude Code write
+  the account's `~/.config/git/ignore` (run 14). So that agent alone
+  is given one key, `skipDangerousModePermissionPrompt: true`, in
+  settings of the run's own (F2: "The test gives its scratch agent
+  that one key in the run's own settings file"), with one
+  `permissions.ask` rule for the case's own command, `Bash(touch
+  kept.txt)`, which only makes it ask more: JSON on its `--settings`,
+  which the daemon joins with its hooks as it does any agent's (a file
+  named there it doesn't read, and the agent would start with no
+  hooks, Auto Approve's road among them). Nothing is written to the
+  account's home, and its judge proves it. `Case.start`'s
+  `warning_skipped` refuses the key to an agent without Full
+  Permissions, to another harness and beside settings of a case's own;
+  the case's line says "its Full Permissions warning skipped by the
+  run's own settings (F2)". Where the warning shows all the same,
+  nothing is pressed at it: the agent is stopped and the case could
+  not be tried. An agent Armada starts for a person still meets the
+  warning as theirs to answer: the daemon gives no such key.
 - **The real programs, signed in in place**: the account's own HOME,
   nothing of a sign-in copied anywhere. One not signed in (its sign-in
   expired, a sign-in screen) **could not run**, said in the last line,
