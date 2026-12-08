@@ -4080,6 +4080,22 @@ something nobody here has is in "Blocked", with what it waits for.
   build is put there. The rule is
   `/var/tmp/olo-armada-lead/items/LIVE-TESTS.md` on that host; the
   first builder makes the tool with ARMADA-HOST-1 C.
+- **ARMADA-HOST-3, point 14: a pin fed by a script** (Ben, 2026-12-08:
+  "the agent pins should support script-backed pins too, i.e. so that
+  you can write a little script program that does something and then
+  connect it to the pin as a data source that updates every n seconds
+  and then populate stuff from it (e.g. imagine i asked you to give me
+  a pin showing the latest changed file/line count or something)").
+  Not there today: a pin's data changes only when its agent runs `oa
+  pin data`. Wanted: a source on the pin (`oa pin source TREE NAME
+  --every SECONDS -- CMD…`) that the daemon runs in the owner agent's
+  own sandbox and no wider (a job that comes round, ARMADA-HOST-8),
+  whose JSON output is the pin's data; bounded (least period, a
+  deadline, never two runs at once, the most it prints); resting when
+  nobody looks at the pin; a failure leaves the data and marks the pin
+  in words; a person can see the source, pause it and run it now; the
+  skill's worked example is Ben's (files changed, lines added and
+  removed). In part C of ARMADA-HOST-3, builder-2's.
 - **ARMADA-HOST-8: jobs, locks and slots that an agent can rely on,
   said so in the skill, with a Jobs view** (Ben, 2026-12-08: "does the
   jobs/slots/build stuff make sense to you? is it properly explained
