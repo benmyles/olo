@@ -6647,6 +6647,16 @@ something nobody here has is in "Blocked", with what it waits for.
     agent's terminal is locked until unlocked). Part A (the skills)
     waits for HOST-15: its install "in the account's sandbox" has no
     sandbox then, and is planned again.
+    **B's plan read and agreed, `GO` 15:41** (`items/GO-ARMADA-HOST-1-B.md`,
+    nine points). Musts: a program's copy (OSC 52) is one slot a
+    terminal at the daemon, offered by a small push and taken by a
+    person's request, never its text broadcast (128 queued clones of
+    8 MiB a subscriber otherwise, and every app got every copy); a
+    locked terminal's program copies nothing; a key's span is checked
+    by the daemon; live cases for Claude Code, Codex and Antigravity.
+    Listed by the builder for later, each with what it takes: a
+    forward for the host's own addresses, a path shown in the folder
+    browser, the bell, focus reports, OSC 133 marks.
   - [x] **Every live run with Antigravity leaves a trusted folder in
     the account's `~/.gemini/antigravity-cli/settings.json`**
     (Antigravity's own write after the daemon answers its question
