@@ -5683,7 +5683,7 @@ something nobody here has is in "Blocked", with what it waits for.
     together in one folder (run `1208-122725`); the suite's self-test
     3 of 3; the daemon alone wrote nothing in a read-only HOME. The
     fix stands; it lands after ARMADA-HOST-1 D.
-  - [ ] **Antigravity renewing its own sign-in fails the live suite's
+  - [x] **Antigravity renewing its own sign-in fails the live suite's
     home check** (the lead's run `1208-122725`: `else: 1`,
     `.gemini/antigravity-cli/antigravity-oauth-token`, opened
     `O_WRONLY|O_CREAT|O_TRUNC` by the case's two Antigravity
@@ -5696,6 +5696,15 @@ something nobody here has is in "Blocked", with what it waits for.
     today); a fourth self-test trace; a line in AGENT-NOTES on two
     Antigravity processes rewriting the one token file together, with
     no temporary file.
+    **Mended as `96c010b8c` on `host-2` (12:31), read whole by the
+    lead:** a `SIGN_INS` list (Claude Code's `.credentials.json`,
+    Antigravity's token) judged by `harnesses_alone`, named under a
+    heading of its own, HACKING's line that said a sign-in "refreshed
+    in place" passes put right. Run by the lead from its own copy:
+    self-test 5 of 5; run `1208-122725` judged again, nothing else,
+    the token named. Not yet met by a real trace: Claude Code renewing
+    its own (the first run that does is read, not waved through).
+    Lands with `1b13c41ec`, after ARMADA-HOST-1 D.
   - [ ] **A turn shorter than the daemon's look is never seen** (seen
     by builder-3, 2026-12-08, on the mock, which answers within a
     second): for a harness read from its screen (Codex, Antigravity),
