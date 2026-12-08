@@ -4196,6 +4196,38 @@ something nobody here has is in "Blocked", with what it waits for.
   `~/.local/share/user-tmpfiles.d` were open to agents, whose lines
   systemd applies outside every sandbox at the user manager's next
   start) is read, run by the lead and told to commit on `host-11`.
+- **ARMADA-HOST-15: the agent sandbox, removed or made real (Ben,
+  2026-12-08, 06:06 UTC, request 61; his decision S1 is open).** His
+  words: "ok so the whole agent sandbox thing is getting out of
+  control. we should either give them a proper container-based sandbox
+  or just get rid of the sandbox crap altogether"; "and for now i'm
+  leaning towards just get rid of it and we can consider adding again
+  properly in the future"; "so every agent just has access to all the
+  same stuff that the lead has, and runs in auto mode so the lead can
+  approve anything it flags, and we just instruct the subagents to do
+  what we want and align them". The lead agrees and told him what it
+  means, read from the code: an agent is "the agent whose socket it
+  came in on" (`access.rs`, `who`), and the sandbox is what keeps the
+  person's socket from it, so without one every "a person's alone" and
+  "the lead's alone" is a rule and not a wall; every agent reads
+  everything in the account (other agents' folders, the Vault's stored
+  items, the account's SSH keys and sign-ins); each agent's own
+  `~/.ssh` and the per-agent path limits go; the boundary is the host
+  account (Set Up's dedicated one). A lead may already approve what
+  its agents flag (`Request::Approve`: one below it). What it gives
+  back: ARMADA-HOST-14 and decisions E1 to E4 fall away, harnesses
+  update themselves, and (to be proved on a scratch run) agents run
+  rootless containers, so a release builds as before. **Until he
+  presses S1 on the decisions pin:** ARMADA-HOST-14 and the sandbox
+  half of ARMADA-HOST-11 are stopped (builder-4, 06:07; nothing
+  reverted), builder-4 plans the removal by reading only (`PLAN
+  ARMADA-HOST-15`: every place it is made or assumed, what a run
+  still gets, who is asking, what it gives back, agents running at an
+  update, landed work, the order, and what a real one would want
+  kept), and builder-3 starts neither stage 2 nor 3 of ARMADA-HOST-9
+  (S2: `oa machine` for every agent, or rootless containers set up by
+  host setup). The item is
+  `/var/tmp/olo-armada-lead/items/STOP-sandbox-and-PLAN-ARMADA-HOST-15.md`.
 - **ARMADA-HOST-14: what the account's login and its user manager run
   that an agent can write** (found 2026-12-08 by builder-4 with part a
   above, and by the lead reading `armada-pty/src/sandbox.rs` after
@@ -4234,6 +4266,8 @@ something nobody here has is in "Blocked", with what it waits for.
   rewrite it; whether the daemon may make the missing start files in
   a person's own account or only on that person's yes;
   `SANDBOX_VERSION`.
+  **Stopped 2026-12-08 06:07 UTC**, with nothing reverted, until Ben
+  decides whether the sandbox stays at all (ARMADA-HOST-15, above).
 - **ARMADA-HOST-10: a file manager in the app, and the three icons
   that start things** (Ben, 2026-12-08, requests 52 and 53: "in the
   left sidemnu there should be an icon to launch a new terminal and to
@@ -4626,6 +4660,13 @@ something nobody here has is in "Blocked", with what it waits for.
     out of its box; a press leaves no mark. ARMADA-HOST-3 W, pulled
     forward out of ARMADA-HOST-3 for builder-2 after ARMADA-HOST-4 B
     (`/var/tmp/olo-armada-lead/items/ARMADA-HOST-3-W.md`).
+  - **Where `main` is** (the lead, 2026-12-08): every builder works on
+    a branch of its own (`host-1` in `~/src/olo`, `host-4` in
+    `~/src/olo-b2`, `host-2` in `~/src/olo-b3`, `host-11` in
+    `~/src/olo-b4`), and the lead lands each on `main` from a checkout
+    of its own, `~/src/olo-main`, where `docs/TODO.md` is committed
+    and pushes are made. Before that the first builder had `main`
+    checked out, and nothing could land while its tree was mid-bundle.
   - **Pushing and releasing** (Ben, 2026-12-08: "push and release when
     done: yes"): the lead pushes `main` and publishes a release, in
     the background, when a bundle is landed, read and run live. This
