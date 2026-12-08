@@ -6800,6 +6800,15 @@ something nobody here has is in "Blocked", with what it waits for.
     over W a pin's pictures set are a change. Placed: Agent Pins'
     "23 points" and "Sprint 12" sit 1 px off level, at every scale
     (builder-3's find; builder-2's, with the pins work).
+    **The lead's whole live suite of that tree (run `1208-143944`,
+    ended 14:56): 36 passed, 2 failed, HOME as found; neither
+    failure the change's.** `long-at-tool-end` at 9,800: the real
+    Claude Code (Haiku 5.5) said the message "arrived inside tool
+    output rather than from you" and did not act on it; run again
+    three times on the same build, it passed three times (the
+    model's doubt of a hook-given message, one time in four today:
+    the first seen on the `tool_end` road since D). The other is the
+    Codex mock's known one (`own-conversation`).
 
 - **Armada: importing an item again adds another of the same title**
   (Import from Passwords…; Opus's eighth look of the SSH keys bundle,
