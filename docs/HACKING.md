@@ -39413,8 +39413,23 @@ in it is a fixture, a demo or a painted stand-in):
   `--dangerously-skip-permissions`; Codex `-a`, `-s`, `--sandbox`,
   `--full-auto`, a `-c` of `approval_policy`, `sandbox_mode` or
   `approvals_reviewer`, or a manifest sandbox; Antigravity `--mode`):
-  those stand. What the harness flags waits as an approval for a person or
-  the agent's lead (`Request::Approve`). A harness too old for its auto
+  those stand. What each does with what it flags differs, as seen here
+  (2026-12-08: Claude Code 2.1.339, Codex 0.174.0 and its source,
+  Antigravity 1.5.26). Claude Code's classifier and Codex's review
+  refuse it: the agent stops and asks in words (an `agent_idle` whose
+  last message asks, no box), and a message from a person or its lead
+  naming the action is its permission. Codex keeps its workspace-write
+  sandbox; its review is a second model at the agent's own provider,
+  sent the conversation and the exact command, with read-only tools of
+  its own, and what it finds risky is refused, not put to anyone (Codex's
+  own box comes only where the review reaches no verdict at all). The
+  review's verdict, without the command, goes to chatgpt.com as
+  analytics where Codex is signed in with ChatGPT, unless its config has
+  `[analytics] enabled = false`. Antigravity runs edits and the commands
+  it judges safe in a sandbox of its own (the workspace writable, the
+  rest read-only); a command it doesn't clear (one outside that sandbox)
+  waits as an approval for a person or the agent's lead
+  (`Request::Approve`). A harness too old for its auto
   mode ends at once naming the option; the daemon says so in words a
   person acts on, as the agent's last message
   (`harness::too_old_for_auto`). A lead still can't answer two things,

@@ -139,17 +139,17 @@ impl LaunchLeadDialog {
     }
 
     /// What the agent is started with: Full Permissions' flag (`full`), else its harness's auto
-    /// mode (`olo_armada_core`'s `harness::auto_mode`), whose flagged calls wait for a person
-    /// or its lead.
+    /// mode (`olo_armada_core`'s `harness::auto_mode`), and what that mode does with what it
+    /// flags, as each was seen to do (HACKING, "Every agent starts in its harness's auto mode").
     fn full_perm_flag_desc(cli: CliKind, full: bool) -> &'static str {
         match (cli, full) {
             (CliKind::Claude, true) => "Launches with --dangerously-skip-permissions.",
             (CliKind::Codex, true) => "Launches with --dangerously-bypass-approvals-and-sandbox.",
             (CliKind::Antigravity, true) => "Launches with --dangerously-skip-permissions.",
             (CliKind::Pi, true) => "Launches with --approve (trusts project tools without prompts).",
-            (CliKind::Claude, false) => "Otherwise it starts in auto mode (--permission-mode auto): what Claude Code flags as risky waits for you.",
-            (CliKind::Codex, false) => "Otherwise it starts with --approve-for-me: Codex reviews what its sandbox would stop, and what it flags as risky waits for you.",
-            (CliKind::Antigravity, false) => "Otherwise it starts in auto mode (--mode auto): what Antigravity flags as risky waits for you.",
+            (CliKind::Claude, false) => "Otherwise it starts in auto mode (--permission-mode auto): what Claude Code\u{2019}s check blocks is refused. The agent stops and asks, and your message naming the action is its permission.",
+            (CliKind::Codex, false) => "Otherwise it starts with --approve-for-me: Codex keeps its workspace sandbox, and a second model at the same provider judges a command that needs more. What it finds risky is refused, not put to you: the agent stops and asks, and your message saying to run it is its permission.",
+            (CliKind::Antigravity, false) => "Otherwise it starts in auto mode (--mode auto): Antigravity runs edits and the commands it judges safe in a sandbox of its own. A command it doesn\u{2019}t clear, such as one outside that sandbox, waits for you as an approval.",
             (CliKind::Pi, false) => "Otherwise Pi asks as it always does: it has no auto mode.",
             (CliKind::Command, _) => "Runs command directly.",
         }

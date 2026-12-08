@@ -69,6 +69,11 @@ AGENTS:
   oa assist TREE HANDLE [--auto-approve on|off] [--keep-going on|off] [--full-permissions on|off]
                [--account-mcp on|off]            The account's MCP connectors (Slack, Calendar, its servers), from
                                                  its next start: off by default; on is a person's alone
+                                                 Without Full Permissions an agent starts in its harness's
+                                                 auto mode. What Claude Code's or Codex's flags is refused:
+                                                 the agent asks in words, and a message naming the action
+                                                 (oa send) is its permission. What Antigravity's flags waits
+                                                 as an approval (oa approve). Pi has none.
   oa assist TREE HANDLE [--message TEXT] [--model ID|default] [--token-pool on|off]
              [--keep-going-after MINUTES] [--keep-going-row N]
              [--auto-approve-after SECONDS] [--kept-prompt no|yes|leave]

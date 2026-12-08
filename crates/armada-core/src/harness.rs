@@ -34,9 +34,12 @@ fn login_shell() -> String {
 /// Each harness's auto mode, which an agent starts in (Ben, 2026-12-08: "every agent ... runs
 /// in auto mode so the lead can approve anything it flags"): Claude Code's classifier
 /// (`--permission-mode auto`), Codex's automatic review of what its own sandbox would stop
-/// (`--approve-for-me`), Antigravity's (`--mode auto`). Pi has none. Not where a person chose
-/// Full Permissions, nor where the manifest's own flags (or, Codex's, its sandbox) name a mode:
-/// a person's `--permission-mode plan`, Codex's `-a` or `-s`, stand as they are.
+/// (`--approve-for-me`), Antigravity's (`--mode auto`). Pi has none. What each does with what
+/// it flags differs: Claude Code's and Codex's refuse it and the agent asks in words;
+/// Antigravity's waits as an approval (HACKING, "Every agent starts in its harness's auto
+/// mode"). Not where a person chose Full Permissions, nor where the manifest's own flags (or,
+/// Codex's, its sandbox) name a mode: a person's `--permission-mode plan`, Codex's `-a` or
+/// `-s`, stand as they are.
 pub fn auto_mode(manifest: &AgentManifest) -> Option<&'static [&'static str]> {
     if manifest.policy.full_permissions || names_a_mode(manifest) {
         return None;
@@ -1884,11 +1887,11 @@ pub(crate) fn collect_files_with_ext(root: &Path, ext: &str) -> Vec<PathBuf> {
 mod tests {
     use super::*;
 
-    /// Every agent starts in its harness's auto mode, so that what the harness flags reaches
-    /// its lead (Ben, 2026-12-08), save where a person chose otherwise: Full Permissions, or a
-    /// mode the manifest's own flags (or Codex's sandbox) name, which stands as it is. Pi has
-    /// none. A harness too old for its auto mode fails its start in words a person acts on,
-    /// from what it says (the words below are each program's own, from this host).
+    /// Every agent starts in its harness's auto mode, so that what the harness flags is refused
+    /// or put to its lead (Ben, 2026-12-08), save where a person chose otherwise: Full
+    /// Permissions, or a mode the manifest's own flags (or Codex's sandbox) name, which stands as
+    /// it is. Pi has none. A harness too old for its auto mode fails its start in words a person
+    /// acts on, from what it says (the words below are each program's own, from this host).
     #[test]
     fn agents_start_in_auto_mode_unless_a_person_chose_otherwise() {
         let argv = |cli: CliKind, flags: &[&str], change: fn(&mut AgentManifest)| {
