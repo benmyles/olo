@@ -723,7 +723,7 @@ fn is_below(agents: &HashMap<String, AgentNow>, handle: &str, ancestor: &str) ->
 /// it can always be seen and marked.
 fn item_of(r: &Row, events: &HashMap<u64, ArmadaEvent>, now: &Now) -> Option<ActivityItem> {
     let ev = events.get(&r.seq)?;
-    let item = said_now(r, ev, events, now).unwrap_or_else(|| as_it_stood(ev, r));
+    let item = said_now(r, ev, events, now).unwrap_or_else(|| as_it_stood(ev, r, now));
     Some(ActivityItem { seen: r.seen, archived: r.archived, ..item })
 }
 
@@ -757,12 +757,30 @@ fn said_now(r: &Row, ev: &ArmadaEvent, events: &HashMap<u64, ArmadaEvent>, now: 
 
 /// Row `r`, of event `ev` whose payload today's types can't read (an older build's, which
 /// they have since gained fields over; or none at all), said as the event itself keeps it:
-/// its summary, agent, time and kind, as it stood, offering only its agent.
-fn as_it_stood(ev: &ArmadaEvent, r: &Row) -> ActivityItem {
+/// its summary, agent, time and kind, offering only its agent. How it stands now is said
+/// where that can be told without today's type, as a readable one's is: an approval or a
+/// question its agent no longer stands on (its id is one field) is answered, an agent's
+/// stop is "running again" once it runs. The rest, and one its agent still stands on, is
+/// "as it stood".
+fn as_it_stood(ev: &ArmadaEvent, r: &Row, now: &Now) -> ActivityItem {
     let item = base(ev, r.kind);
     let target = match item.by.clone() {
         Some(handle) => ActivityTarget::Agent { handle },
         None => ActivityTarget::Unknown,
+    };
+    let standing = item.by.as_deref().and_then(|h| now.agents.get(h)).map(|a| &a.state);
+    let id = |key: &str| ev.payload.get(key).and_then(|v| v.as_str()).filter(|v| !v.is_empty());
+    let state = match (r.kind, &r.of) {
+        (ActivityKind::WantsYou, Of::Event) => {
+            let still = match (id("approval_id"), id("question_id")) {
+                (Some(a), _) => matches!(standing, Some(AgentState::WaitingApproval(s)) if s.approval_id == a),
+                (None, Some(q)) => matches!(standing, Some(AgentState::WaitingQuestion(s) | AgentState::QueuedQuestion(s)) if s.question_id == q),
+                (None, None) => true,
+            };
+            if still { ActivityState::AsItStood } else { ActivityState::Answered }
+        }
+        (ActivityKind::Agent, Of::Event) if runs_again(standing) => ActivityState::RunningAgain,
+        _ => ActivityState::AsItStood,
     };
     let count = match r.of {
         Of::Run { count, .. } => count.clamp(1, u64::from(u32::MAX)) as u32,
@@ -781,7 +799,12 @@ fn as_it_stood(ev: &ArmadaEvent, r: &Row) -> ActivityItem {
     } else {
         crate::engine::hooks::one_line(&ev.summary, 200)
     };
-    ActivityItem { line, target, state: ActivityState::AsItStood, count, ..item }
+    ActivityItem { line, target, state, count, ..item }
+}
+
+/// Whether an agent whose state is `standing` runs again (after a stop, or its quota run out).
+fn runs_again(standing: Option<&AgentState>) -> bool {
+    standing.is_some_and(|s| s.is_live() && !matches!(s, AgentState::QuotaExhausted { .. } | AgentState::Unknown { .. }))
 }
 
 /// What every item of event `ev` starts as.
@@ -866,8 +889,7 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
                 },
             };
             // (Its agent runs again now: said so, as an answered approval is.)
-            let again = now.agents.get(&handle).is_some_and(|a| a.state.is_live() && !matches!(a.state, AgentState::QuotaExhausted { .. } | AgentState::Unknown { .. }));
-            let state = if again { ActivityState::RunningAgain } else { ActivityState::Open };
+            let state = if runs_again(now.agents.get(&handle).map(|a| &a.state)) { ActivityState::RunningAgain } else { ActivityState::Open };
             Some(ActivityItem { line, target: ActivityTarget::Agent { handle }, state, ..base(ev, ActivityKind::Agent) })
         }
         EventKind::JobFinished => {
@@ -1407,16 +1429,33 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// A row the list counts is always said, so it can be seen and marked: an approval as an
-    /// older build wrote it (no `choices`, which today's type needs) and a job's end whose
-    /// payload can't be read at all are each listed once, as their events put them, offering
-    /// their agent alone; marked seen by a person, nothing is left unseen.
+    /// A row the list counts is always said, so it can be seen and marked: two approvals as
+    /// an older build wrote them (no `choices`, which today's type needs) and a job's end
+    /// whose payload can't be read at all are each listed once, as their events put them,
+    /// offering their agent alone. Where it stands is said where it can be told: the
+    /// approval its agent no longer stands on is answered, the one it still stands on is "as
+    /// it stood". Marked seen by a person, nothing is left unseen.
     #[test]
     fn what_an_older_build_wrote_is_said_and_can_be_marked_seen() {
         let (eng, dir) = test_engine();
         site(&eng);
-        let asked = serde_json::json!({ "kind": "waiting_approval", "approval_id": "a-old", "summary": "Run make?", "raw_box": "", "raised_at": 1 });
-        let older = event(&eng, "b-1", EventKind::ApprovalNeeded, "b-1 needs approval: Run make?", asked);
+        let older = |id: &str| serde_json::json!({ "kind": "waiting_approval", "approval_id": id, "summary": "Run make?", "raw_box": "", "raised_at": 1 });
+        let answered = event(&eng, "b-1", EventKind::ApprovalNeeded, "b-1 needs approval: Run make?", older("a-old"));
+        let standing = event(&eng, "b-2", EventKind::ApprovalNeeded, "b-2 needs approval: Run make?", older("a-now"));
+        let stands = ApprovalBox {
+            approval_id: "a-now".into(),
+            tool: None,
+            command: None,
+            summary: "Run make?".into(),
+            choices: Vec::new(),
+            raw_box: String::new(),
+            raised_at: 1,
+            reraise_count: 0,
+            screen_key: String::new(),
+            words_from: String::new(),
+            shown_whole: true,
+        };
+        state(&eng, "b-2", AgentState::WaitingApproval(stands));
         let unread = event(&eng, "c-1", EventKind::JobFinished, "job `build` failed (exit 2)", serde_json::json!({ "job_id": "j-1", "status": "failed" }));
         eng.db.with_conn(|c| c.execute("UPDATE events SET payload_json = '{\"job_id\": \"j-1\", ' WHERE seq = ?1", [unread as i64]).unwrap());
         let ana = person("ana");
@@ -1427,13 +1466,14 @@ mod tests {
             said,
             vec![
                 (unread, ActivityKind::Job, "job `build` failed (exit 2)", ActivityState::AsItStood, agent("c-1")),
-                (older, ActivityKind::WantsYou, "b-1 needs approval: Run make?", ActivityState::AsItStood, agent("b-1")),
+                (standing, ActivityKind::WantsYou, "b-2 needs approval: Run make?", ActivityState::AsItStood, agent("b-2")),
+                (answered, ActivityKind::WantsYou, "b-1 needs approval: Run make?", ActivityState::Answered, agent("b-1")),
             ]
         );
-        assert_eq!((page.total, page.unseen), (2, 2));
-        ask(&eng, &ana, Request::ActivityMark { tree_id: "site".into(), seqs: vec![older, unread], seen: Some(true), archived: None }).unwrap();
+        assert_eq!((page.total, page.unseen), (3, 3));
+        ask(&eng, &ana, Request::ActivityMark { tree_id: "site".into(), seqs: vec![answered, standing, unread], seen: Some(true), archived: None }).unwrap();
         let page = list(&eng, &ana, &[], false);
-        assert_eq!((page.total, page.items.len(), page.unseen), (2, 2, 0));
+        assert_eq!((page.total, page.items.len(), page.unseen), (3, 3, 0));
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -38654,9 +38654,12 @@ waiting for its person (one item while it waits, from its state now).
   (`item_of` is None only where its event is gone): an event whose
   payload today's types can't read (an older build's, which they have
   since gained fields over) is said as the event put it, its summary,
-  agent and time, "as it stood" (`ActivityState::AsItStood`), offering
-  its agent alone. Dropped, it was counted and unseen for good: a badge
-  nobody could clear.
+  agent and time, offering its agent alone; answered where its agent no
+  longer stands on its approval's or question's id (one field, read
+  without the type), "running again" where a stopped agent runs, and
+  else "as it stood" (`ActivityState::AsItStood`). Dropped, it was
+  counted and unseen for good: a badge nobody could clear; said with no
+  state, every ask from before an update read as open.
 - **What an event is to Activity is written with it** (`events.act`,
   `act_key`: `olo_armada_proto::activity::activity_of`, which the app
   reads too to know which events may change its list): a file (its
