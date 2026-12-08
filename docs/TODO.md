@@ -4088,6 +4088,38 @@ something nobody here has is in "Blocked", with what it waits for.
   build is put there. The rule is
   `/var/tmp/olo-armada-lead/items/LIVE-TESTS.md` on that host; the
   first builder makes the tool with ARMADA-HOST-1 C.
+- **ARMADA-HOST-4 C: a terminal that isn't drawn right until the
+  window is resized** (Ben, 2026-12-08, request 56: "there seems to be
+  a redraw bug for the armada terminal where sometimes it doesn't
+  redraw properly and things are a little messed up visually until i
+  resize it"). The cause first, with a case that fails every time.
+  Suspects read by the lead (`apps/armada/src/main.rs`,
+  `terminal_view.rs`): output pushed between the host's snapshot and
+  the app loading it is lost (nothing ties a snapshot to a place in the
+  output); a terminal shown is not attached again after the connection
+  comes back; an attach before the first layout sends no size; the
+  renderer's cached rows. The app's copy is compared cell by cell with
+  a reference fed the same bytes. builder-2's, after ARMADA-HOST-4 B.
+  The item is `/var/tmp/olo-armada-lead/items/ARMADA-HOST-4C.md`.
+- **A test daemon ended builder-2 too (2026-12-08 04:37, exit 137)**:
+  it ran a copy of the installed release's `olo-armadad` for a picture
+  of an older daemon, and that release is from before `fcc526d35`
+  (ARMADA-HOST-0). Its own log: "ended what the daemon's builds from
+  before started … ended=7". Started again, nothing lost. Until a
+  release with the fix is installed here, no agent runs the installed
+  daemon from its session (in every builder's brief; a line for
+  AGENT-NOTES in builder-2's commit).
+- **The lead's pin counts and charts the work** (Ben, 2026-12-08,
+  request 55: "add a burndown chart to agent pins (if you can add
+  charts) or at least something that tells me a count for total items,
+  total done, in flight, and metrics on done in last 1h, 3h, 12h,
+  24h"): done by the lead with the pin's own `stat` and `chart` blocks,
+  from one dated list of the requests
+  (`/var/tmp/olo-armada-lead/pin/requests.json`, set by
+  `make-work-pin`). What it shows it for is ARMADA-HOST-3's: the
+  windows are counted when the pin is set, so they age between
+  settings until a pin can be fed by a script (point 14), and the lead
+  cannot see its own pin (request 13).
 - **ARMADA-HOST-11: a host's temp folder is its user's own, `~/tmp`**
   (Ben, 2026-12-08, request 54: "have armada server
   provisioning/setup setup everything to use $HOME/tmp (and create
@@ -4101,8 +4133,10 @@ something nobody here has is in "Blocked", with what it waits for.
   sandbox `/tmp` and `/var/tmp` are that folder, so a program that
   names either lands there and sees nothing of other accounts'; the
   daemon's fallbacks to `/tmp` go (ARMADA-HOST-6 item 39); the tree's
-  own tools take `$TMPDIR` where it is set. Cleaning by age is
-  proposed, not built, until Ben says (it deletes). Live on real
+  own tools take `$TMPDIR` where it is set. Cleaned by age, 30 days
+  (Ben, asked: "yes clean ~/tmp by age"), by systemd's own user
+  tmpfiles where that works, not a timer of ours. builder-4's (Ben:
+  "yes start a fourth builder"; `~/src/olo-b4`, `host-11`). Live on real
   hosts set up from nothing (`tools/dev/armada-vm`). The item is
   `/var/tmp/olo-armada-lead/items/ARMADA-HOST-11.md`.
 - **ARMADA-HOST-10: a file manager in the app, and the three icons
