@@ -63,6 +63,12 @@ oa fork <TREE_ID> <HANDLE> [--as <NEW_HANDLE>]
 ```
 Its answer is the fork's view (`--json`: `kind: "agent"`). Where it turned the account's connectors off (your fork of an agent a person switched them on for), it is words instead: `kind: "verb"`, the fork's handle in its `message`.
 
+### Who is here (`oa who`)
+```bash
+oa who <TREE_ID> [--json]
+```
+The people connected to the host now, each once, and what each of their apps has in front of it in your tree: an agent's terminal (`agent`), typing in it or in its message bar (`typing`: `terminal` or `bar`), or another tab. A person showing another tree, or nothing, is listed as connected and no more. Use it to leave an agent alone while a person is at its terminal (typing to it, or it in front of them), and to know nobody is there to answer a question before you wait on one. It is a look, not a lock: people come and go, nobody is told as they do, and you are never told when they do (ask again). You read a person's handle and name only: never how the host knows them, since when, or how they came.
+
 ### Persistent Agent Trees & Lifecycle
 ```bash
 oa tree list --json
@@ -459,4 +465,4 @@ oa status --json
 ```
 
 ## Multi-User Connections (`op://`)
-Operators connect from `Olo Agent Armada` (on Olo Desktop or any Linux Wayland x86_64 desktop) by adding a host (`olo-agent-armada@host`), pasting an `op://VAULT/ITEM` SSH key reference (resolved in memory via `op`, never written to disk), and entering their handle and email. The client bootstraps a post-quantum **CNSA 2.0 QUIC** tunnel (ML-DSA-87 SHA-384 pinned) over SSH. Shared team keys record claimed handles; optional per-user keys show as `verified key` in audit logs and presence.
+Operators connect from `Olo Agent Armada` (on Olo Desktop or any Linux Wayland x86_64 desktop) by adding a host (`olo-agent-armada@host`), pasting an `op://VAULT/ITEM` SSH key reference (resolved in memory via `op`, never written to disk), and entering their handle and email. The client bootstraps a post-quantum **CNSA 2.0 QUIC** tunnel (ML-DSA-87 SHA-384 pinned) over SSH. Shared team keys record claimed handles; optional per-user keys show as `verified key` in audit logs and in each person's tip in the app, where everyone connected is shown on the agent they have in front of them (and `oa who` gives it to agents).

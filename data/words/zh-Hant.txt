@@ -1105,6 +1105,9 @@ Also for subagents watched by a minder
 Also from the Deskbar: click the cup.
 也可以點按 Deskbar 上的杯子。
 
+Also here: {}
+也在這裡：{}
+
 Also leave out:
 同時排除：
 
@@ -3015,6 +3018,9 @@ Connected to “{}”
 
 Connected to “{}”: {}
 已連線到「{}」：{}
+
+Connected {}
+連線於{}
 
 Connected {}, but its sign-in wasn’t allowed {}: Sign In Again and allow everything it asks.
 已連線 {}，但登入時未授予{}權限。請重新登入並允許所要求的全部權限。
@@ -6648,6 +6654,12 @@ Kitty 影像：
 
 Knots
 節
+
+Known by a shared SSH key: the name is their own word
+透過共用的 SSH 金鑰識別：名字由本人自稱
+
+Known by their own SSH key
+透過本人的 SSH 金鑰識別
 
 Knows
 已學會
@@ -13870,6 +13882,9 @@ This computer's sensor sees when someone is in front of it.
 This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
 這台電腦的 Token Pool 沒有可同步的帳號。請先在 Token Pool 中加入。
 
+This computer’s account: the name is their own word
+這台電腦的帳號：名字由本人自稱
+
 This computer’s git doesn’t say who you are.
 這台電腦的 git 未設定您的身分資訊。
 
@@ -15442,6 +15457,12 @@ While uploading
 Who
 誰
 
+Who’s Here
+誰在這裡
+
+Who’s Here: {}
+誰在這裡：{}
+
 Why
 原因
 
@@ -15696,6 +15717,9 @@ Yesterday
 
 Yesterday {}
 昨天 {}
+
+You
+你
 
 You can keep using {} meanwhile.
 在此期間您可以繼續使用 {}。
@@ -16480,6 +16504,9 @@ on battery
 on battery: it waits for power
 電池供電中：等待接通電源
 
+on this computer
+在這台電腦上
+
 on this kernel’s build, {}
 適用於目前核心版本 {}
 
@@ -16816,6 +16843,12 @@ this event
 this site
 此網站
 
+through QUIC
+透過 QUIC
+
+through SSH
+透過 SSH
+
 tidying
 正在清理
 
@@ -16863,6 +16896,12 @@ turned off
 
 turned off for every host
 已對所有主機關閉
+
+typing in {}’s message bar
+正在 {} 的訊息列中輸入
+
+typing in {}’s terminal
+正在 {} 的終端機中輸入
 
 under a minute
 不到一分鐘
@@ -16920,6 +16959,9 @@ where the scheduler puts it
 
 with the {n} files changed in it and not committed
 other: 包含 {n} 個已修改但未提交的檔案
+
+with {}
+與 {} 一起
 
 without {}
 缺少 {}
@@ -17209,6 +17251,9 @@ other: {n} 個已在那裡。
 {} (AV1 and VP9)
 {}（AV1 和 VP9）
 
+{} (and {} more)
+{}（另有 {} 則）
+
 {} (as it comes)
 {}（預設）
 
@@ -17334,6 +17379,9 @@ other: {n} 個已在那裡。
 
 {} applications are keeping the display awake.
 有 {} 個應用程式正在讓顯示器保持開啟。
+
+{} are typing…
+{} 正在輸入…
 
 {} asked for, none waited for
 請求 {} 個，皆未等待
@@ -17631,6 +17679,15 @@ other: {n} 個已在那裡。
 
 {} is too big a picture
 圖片 {} 太大
+
+{} is typing in the message bar…
+{} 正在訊息列中輸入…
+
+{} is typing in this terminal…
+{} 正在此終端機中輸入…
+
+{} is typing…
+{} 正在輸入…
 
 {} is undefined there
 {} 在這裡無定義
@@ -18313,8 +18370,14 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {}’s quota was reset.
 已重設 {} 的配額。
 
+{}’s terminal
+{} 的終端機
+
 {}’s terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 {} 的終端機複製了 {}：超過終端機複製的上限（{}），因此剪貼簿維持不變。
+
+{}’s terminal, unlocked
+{} 的終端機，已解鎖
 
 {}″ ({} × {} mm), {} pixels per inch
 {} 英吋（{} × {} 公釐），每英吋 {} 像素

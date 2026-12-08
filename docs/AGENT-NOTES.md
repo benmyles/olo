@@ -7234,3 +7234,21 @@ above is of the days before). What met:
   run. A secrets line needs stand-ins in the scratch HOME (a
   `~/.gnupg` folder, a `~/.ssh` file starting with an
   `-----BEGIN … PRIVATE KEY-----` line and no key).
+- **A rebase's autostash that meets a conflict stays in the shared
+  stash (2026-12-08).** `git rebase --autostash main` with changes that
+  conflict with what main brings rebases, applies the stash with
+  conflict marks, and keeps the entry ("Created autostash: HASH"). The
+  stash list is every worktree's: once the conflicts are resolved, drop
+  that entry by its hash (`git stash list --format='%H %gd'`, the `%gd`
+  of the line whose hash begins with it), never `stash@{0}` unread nor a
+  bare `git stash drop`. Two sections appended at one file's end both
+  ways (a test, a live case) conflict as one hunk, and may split an
+  `impl` or a function at its last brace: keep both, and read the join.
+- **Two apps as two people on one scratch daemon, headless
+  (2026-12-08).** On a daemon's own socket the person is the app's word
+  (`LocalUserConfig`, from `$USER` with no hosts file): two `tsession`s,
+  each app run with its own `USER=` (`tsession run NAME USER=jo …`) and
+  the same `OLO_ARMADA_STATE_DIR`/`OLO_ARMADA_SOCK`, are two people
+  (`tools/dev/armada-lint` starts the first and its daemon,
+  `ARMADA_PEOPLE=` for nobody made up). Rows, tips and typing are read
+  from each app's tree (`{"tree": true}` on its `olo-menus-PID.sock`).

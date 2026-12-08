@@ -1,5 +1,6 @@
-//! The QUIC bridge an app starts over SSH: it ends with that SSH channel, and the largest
-//! reply a person's app is sent crosses it whole.
+//! The bridges an app starts over SSH: the QUIC bridge ends with that SSH channel, and the
+//! largest reply a person's app is sent crosses it whole; a person's presence channel is the
+//! SSH account's person whatever the app says.
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::PathBuf;
@@ -237,4 +238,63 @@ impl rustls::client::danger::ServerCertVerifier for Pinned {
     fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
         olo_pqc::tls::strict_provider().signature_verification_algorithms.supported_schemes()
     }
+}
+
+/// A person's app's presence channel over SSH (`stdio-bridge --mode present`) makes
+/// present the person the bridge was started as, by SSH, whatever the app's header says
+/// of who it is and how it came; of that header only the channel it replaces passes. Then
+/// the daemon's pushes reach the app, and where the app says it is reaches the daemon.
+#[test]
+fn a_presence_channel_over_ssh_is_the_bridges_person() {
+    use olo_armada_proto::presence::{PresenceVia, Presenting};
+    /// Its folder, removed however the test ends: a panic too.
+    struct Removed(PathBuf);
+    impl Drop for Removed {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let dir = PathBuf::from("/var/tmp").join(format!("olo-present-bridge-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let _removed = Removed(dir.clone());
+    let sock = dir.join("d.sock");
+    let daemon = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+    let mut bridge = Command::new(env!("CARGO_BIN_EXE_olo-armadad"))
+        .args(["stdio-bridge", "--mode", "present", "--user", "sam", "--email", "sam@example.com", "--name", "Sam"])
+        .arg("--sock")
+        .arg(&sock)
+        .env("HOME", &dir)
+        .env_remove("OLO_ARMADA_KEY_FP")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut app = bridge.stdin.take().unwrap();
+    let ben = olo_armada_proto::UserIdentity { handle: "ben".into(), email: "ben@example.com".into(), display_name: "Ben".into(), auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: 0 } };
+    let claimed = Presenting { user: Some(ben), via: Some(PresenceVia::Local), replaces: Some(9) };
+    writeln!(app, "{}", serde_json::to_string(&claimed).unwrap()).unwrap();
+    let (mut held, _) = daemon.accept().unwrap();
+    held.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let mut from_bridge = BufReader::new(held.try_clone().unwrap());
+    let mut first = String::new();
+    from_bridge.read_line(&mut first).unwrap();
+    let said: Presenting = serde_json::from_str(first.strip_prefix("PRESENT ").expect("a presence header")).unwrap();
+    let user = said.user.expect("who is present");
+    assert_eq!((user.handle.as_str(), user.display_name.as_str(), said.via, said.replaces), ("sam", "Sam", Some(PresenceVia::Ssh), Some(9)), "{first}");
+
+    writeln!(held, "{{\"push\":\"present\",\"data\":{{\"conn\":4}}}}").unwrap();
+    let mut out = BufReader::new(bridge.stdout.take().unwrap());
+    let mut pushed = String::new();
+    out.read_line(&mut pushed).unwrap();
+    assert!(pushed.contains("\"conn\":4"), "the daemon's push didn't reach the app: {pushed}");
+    writeln!(app, "{{\"says\":\"place\",\"place\":{{\"tree_id\":\"site\"}}}}").unwrap();
+    let mut place = String::new();
+    from_bridge.read_line(&mut place).unwrap();
+    assert!(place.contains("\"site\""), "where the app is didn't reach the daemon: {place}");
+
+    drop(app);
+    let _ = bridge.kill();
+    let _ = bridge.wait();
 }

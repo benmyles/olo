@@ -4413,6 +4413,187 @@ def codex_resumed_without_sandbox(c):
     return f"begun under --approve-for-me, its `workspace-write` won over the `-c`: the file outside not made; resumed ({conversation}) with the sandbox off, the same `touch` landed, nobody asked (transcript: {c.dir / 'transcript.txt'})"
 
 
+# --- who is here (ARMADA-HOST-7) ---------------------------------------------------------
+
+
+class PresenceChannel:
+    """A person's app's presence channel on the run's daemon, made as an app makes it: on the
+    people's socket (`PRESENT`), or through the real SSH bridge (`olo-armadad stdio-bridge
+    --mode present`, run as SSH runs it, without SSH), whose header says `claim` of who it
+    is; or an older app's push stream (`older`: `SUBSCRIBE_PUSH`, which makes no one
+    present). What it is pushed is read on a thread of its own."""
+
+    def __init__(self, run, person, bridge=False, claim=None, older=False):
+        import queue
+
+        said = claim or person
+        header = {"user": {"handle": said, "email": f"{said}@live.invalid", "display_name": said.title(), "auth_level": {"kind": "local_peer", "uid": os.getuid()}}}
+        self.pushes = queue.Queue()
+        self.person = person
+        if bridge:
+            cmd = [str(run.bin / "olo-armadad"), "stdio-bridge", "--mode", "present", "--sock", str(run.sock), "--user", person, "--email", f"{person}@live.invalid", "--name", person.title()]
+            self.proc = subprocess.Popen(cmd, env=run.env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            self.proc.stdin.write(json.dumps(header) + "\n")
+            self.proc.stdin.flush()
+            out = self.proc.stdout
+            self.sock = None
+        else:
+            self.proc = None
+            self.sock = socket.socket(socket.AF_UNIX)
+            self.sock.settimeout(30)
+            self.sock.connect(str(run.sock))
+            self.sock.sendall(b"SUBSCRIBE_PUSH\n" if older else f"PRESENT {json.dumps(header)}\n".encode())
+            out = self.sock.makefile("r")
+
+        def read():
+            try:
+                for line in out:
+                    try:
+                        self.pushes.put(json.loads(line))
+                    except ValueError:
+                        pass
+            except (OSError, ValueError):
+                pass
+            self.pushes.put(None)
+
+        threading.Thread(target=read, daemon=True).start()
+        if older:
+            self.conn = None
+            return
+        first = self.next(10)
+        if not first or first.get("push") != "present":
+            self.end()
+            raise Failed(f"{person}'s presence channel: its first push not `present`: {first}")
+        self.conn = first["data"]["conn"]
+
+    def next(self, within):
+        import queue
+
+        try:
+            return self.pushes.get(timeout=max(within, 0.01))
+        except queue.Empty:
+            return None
+
+    def at(self, place):
+        """Says `place`, as the app does when what it has in front of it changes."""
+        line = json.dumps({"says": "place", "place": place}) + "\n"
+        if self.proc is not None:
+            self.proc.stdin.write(line)
+            self.proc.stdin.flush()
+        else:
+            self.sock.sendall(line.encode())
+
+    def until(self, test, within, what):
+        """Who is here as pushed, till `test(people)` says something: that; at most `within`
+        seconds."""
+        end = time.time() + within
+        last = None
+        while time.time() < end:
+            push = self.next(end - time.time())
+            if push is None:
+                break
+            if push.get("push") == "presence_updated":
+                last = push["data"]
+                found = test(last)
+                if found:
+                    return found
+        raise Failed(f"{self.person} wasn't told {what} within {within} s (last told: {json.dumps(last)[:400]})")
+
+    def end(self):
+        if self.proc is not None and self.proc.poll() is None:
+            try:
+                self.proc.stdin.close()
+                self.proc.wait(timeout=10)
+            except (OSError, subprocess.TimeoutExpired):
+                self.proc.kill()
+                self.proc.wait(timeout=10)
+        if self.sock is not None:
+            try:
+                self.sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            self.sock.close()
+
+
+@case("codex")
+def people_here(c):
+    """Two people connected as their apps connect: ben on the people's socket, sam through
+    the real SSH bridge (`stdio-bridge --mode present`), whose app's header says it is
+    "mallory". Each is told the other on the agent in front of them, sam as sam, by SSH,
+    typing in its bar; a person's `oa who` gives all of it, and the agent's own (on its own
+    socket) who and what of its tree and nothing of how they came or are known; sam's bridge
+    ended, ben is told sam is gone at once. An older app's push stream is told it too (the
+    agent of each person's latest move, `focused_agent`), and is no one. (No model: the agent
+    is Codex on the mock, which has it run `oa who` in its own shell, as an agent asks.)"""
+    folder = c.folder("own")
+    (folder / "who.sh").write_text(f'"{c.run.bin / "oa"}" who {TREE} --json > who.part 2>&1; mv who.part who.txt\n')
+    h = c.start("own", script={"turns": [{"run": "sh who.sh", "reason": "Ask who is here", "then": "Asked."}]})
+    ben = PresenceChannel(c.run, "ben")
+    older = PresenceChannel(c.run, "an older app", older=True)
+    sam = None
+    try:
+        sam = PresenceChannel(c.run, "sam", bridge=True, claim="mallory")
+        ben.at({"tree_id": TREE, "tab": "agent", "agent": h})
+        sam.at({"tree_id": TREE, "tab": "agent", "agent": h, "typing": "bar"})
+
+        def sams(people):
+            if any(p["handle"] == "mallory" for p in people):
+                raise Failed("the app's own word was taken: mallory is here")
+            p = next((p for p in people if p["handle"] == "sam"), None)
+            places = (p or {}).get("places") or []
+            return p if len(places) == 1 and places[0].get("via") == "ssh" and places[0]["place"].get("agent") == h and places[0]["place"].get("typing") == "bar" else None
+
+        ben.until(sams, 10, "sam on the agent, by SSH, typing in its bar")
+        older.until(lambda people: any(p["handle"] == "sam" and p.get("focused_agent") == h for p in people) and {p["handle"] for p in people} == {"ben", "sam"}, 10, "sam on the agent, and no one for itself")
+        sam.until(lambda people: any(p["handle"] == "ben" and any(pl["place"].get("agent") == h for pl in p.get("places") or []) for p in people), 10, "ben on the agent")
+
+        told = c.run.oa_json("who", TREE)
+        theirs = next((p for p in told if p["handle"] == "sam"), None)
+        showing = [{"tab": "agent", "agent": h, "typing": "bar"}]
+        if not theirs or theirs.get("showing") != showing or theirs.get("ways_in") != ["ssh"] or (theirs.get("known_by") or {}).get("kind") != "claimed_handle":
+            raise Failed(f"a person's `oa who` said of sam: {theirs}")
+
+        # (The agent's own `oa who`, from its own shell on its own socket, which answers
+        # its processes alone.)
+        c.run.oa("send", TREE, h, "Use your shell tool to run exactly this command, and nothing else: sh who.sh")
+        written = folder / "who.txt"
+
+        def asked_or_read(a):
+            if kind(a) == "waiting_approval" and a["state"].get("tool") != "folder_trust":
+                return ("asked", a["state"])
+            return ("read", None) if written.exists() else None
+
+        what, box = c.run.until(h, asked_or_read, TURN, "an approval or the agent's `oa who`")
+        if what == "asked":
+            c.run.oa("approve", TREE, h, box["approval_id"], c.choice(box, "Yes", "Allow once", "Allow"))
+            c.run.until(h, lambda _a: written.exists() or None, TURN, "the agent's `oa who` once approved")
+        said = written.read_text(errors="replace")
+        (c.dir / "who.txt").write_text(said)
+        try:
+            out = json.loads(said)
+        except ValueError:
+            raise Failed(f"the agent's `oa who` said: {said.strip()[:300]!r}") from None
+        if not out.get("ok"):
+            raise Failed(f"the agent's `oa who`: {out.get('error')}")
+        for forbidden in ("known_by", "connected_at", "ways_in", "ssh", "live.invalid", "claimed_handle", "local_peer", "since"):
+            if forbidden in said:
+                raise Failed(f"the agent read {forbidden!r}: {said[:400]}")
+        agents = next((p for p in out["data"]["data"] if p["handle"] == "sam"), None)
+        if not agents or agents.get("showing") != showing:
+            raise Failed(f"the agent's `oa who` said of sam: {agents}")
+
+        began = time.time()
+        sam.end()
+        ben.until(lambda people: all(p["handle"] != "sam" for p in people) or None, 5, "sam gone")
+        gone = time.time() - began
+    finally:
+        if sam is not None:
+            sam.end()
+        ben.end()
+        older.end()
+    return f"each told the other on {h}, an older app's stream too; sam by SSH as sam (the app's “mallory” not taken), typing in its bar; {'approved through the daemon, ' if what == 'asked' else ''}the agent's own `oa who` read who and what, nothing of how; sam gone in {gone:.2f} s"
+
+
 # --- the command ------------------------------------------------------------------------
 
 

@@ -1111,6 +1111,9 @@ Also for subagents watched by a minder
 Also from the Deskbar: click the cup.
 Deskbar में कप पर क्लिक करके भी खोल सकते हैं।
 
+Also here: {}
+यहाँ ये भी हैं: {}
+
 Also leave out:
 इन्हें भी छोड़ें:
 
@@ -3033,6 +3036,9 @@ Connected to “{}”
 
 Connected to “{}”: {}
 “{}” से जुड़ा है: {}
+
+Connected {}
+{} कनेक्ट हुए
 
 Connected {}, but its sign-in wasn’t allowed {}: Sign In Again and allow everything it asks.
 {} जुड़ा है, लेकिन लॉगिन को {} की अनुमति नहीं मिली। फिर लॉगिन करें और सभी अनुरोधित अनुमतियाँ दें।
@@ -6683,6 +6689,12 @@ Kitty चित्र:
 
 Knots
 नॉट
+
+Known by a shared SSH key: the name is their own word
+साझा SSH कुंजी से पहचाने गए: नाम उनका अपना बताया हुआ है
+
+Known by their own SSH key
+अपनी SSH कुंजी से पहचाने गए
 
 Knows
 सीखी गई कमांड
@@ -13914,6 +13926,9 @@ This computer's sensor sees when someone is in front of it.
 This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
 इस कंप्यूटर के Token Pool में सिंक करने के लिए कोई खाता नहीं है। पहले उन्हें Token Pool में जोड़ें।
 
+This computer’s account: the name is their own word
+इस कंप्यूटर का खाता: नाम उनका अपना बताया हुआ है
+
 This computer’s git doesn’t say who you are.
 इस कंप्यूटर के git में आपकी पहचान दर्ज नहीं है।
 
@@ -15486,6 +15501,12 @@ While uploading
 Who
 किसने
 
+Who’s Here
+कौन यहाँ है
+
+Who’s Here: {}
+कौन यहाँ है: {}
+
 Why
 कारण
 
@@ -15740,6 +15761,9 @@ Yesterday
 
 Yesterday {}
 कल {}
+
+You
+आप
 
 You can keep using {} meanwhile.
 तब तक आप {} का इस्तेमाल करते रह सकते हैं।
@@ -16534,6 +16558,9 @@ on battery
 on battery: it waits for power
 बैटरी पर: बिजली जुड़ने की प्रतीक्षा
 
+on this computer
+इस कंप्यूटर पर
+
 on this kernel’s build, {}
 इस कर्नेल बिल्ड ({}) पर
 
@@ -16880,6 +16907,12 @@ this event
 this site
 यह साइट
 
+through QUIC
+QUIC से
+
+through SSH
+SSH से
+
 tidying
 सफ़ाई जारी
 
@@ -16927,6 +16960,12 @@ turned off
 
 turned off for every host
 हर होस्ट के लिए बंद
+
+typing in {}’s message bar
+{} के संदेश बार में टाइप कर रहे हैं
+
+typing in {}’s terminal
+{} के टर्मिनल में टाइप कर रहे हैं
 
 under a minute
 एक मिनट से कम
@@ -16986,6 +17025,9 @@ where the scheduler puts it
 with the {n} files changed in it and not committed
 one: इसमें बदली और कमिट न हुई {n} फ़ाइल सहित
 other: इसमें बदली और कमिट न हुई {n} फ़ाइलों सहित
+
+with {}
+{} के साथ
 
 without {}
 {} के बिना
@@ -17357,6 +17399,9 @@ other: {n} पहले से वहाँ थे।
 {} (AV1 and VP9)
 {} (AV1 और VP9)
 
+{} (and {} more)
+{} (और {} अन्य)
+
 {} (as it comes)
 {} (मूल रूप में)
 
@@ -17482,6 +17527,9 @@ other: {n} पहले से वहाँ थे।
 
 {} applications are keeping the display awake.
 {} ऐप डिस्प्ले को जागता रख रहे हैं।
+
+{} are typing…
+{} टाइप कर रहे हैं…
 
 {} asked for, none waited for
 {} माँगे गए, किसी का इंतज़ार नहीं
@@ -17779,6 +17827,15 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} is too big a picture
 {} तस्वीर बहुत बड़ी है
+
+{} is typing in the message bar…
+{} संदेश बार में टाइप कर रहे हैं…
+
+{} is typing in this terminal…
+{} इस टर्मिनल में टाइप कर रहे हैं…
+
+{} is typing…
+{} टाइप कर रहे हैं…
 
 {} is undefined there
 इस मान पर {} परिभाषित नहीं है
@@ -18461,8 +18518,14 @@ Tailscale पर, {}
 {}’s quota was reset.
 {} का कोटा रीसेट हुआ।
 
+{}’s terminal
+{} का टर्मिनल
+
 {}’s terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 {} के टर्मिनल ने {} कॉपी किया: यह टर्मिनल की कॉपी की सीमा ({}) से अधिक है, इसलिए आपका क्लिपबोर्ड पहले जैसा है।
+
+{}’s terminal, unlocked
+{} का टर्मिनल, अनलॉक
 
 {}″ ({} × {} mm), {} pixels per inch
 {} इंच ({} × {} mm), {} पिक्सेल प्रति इंच

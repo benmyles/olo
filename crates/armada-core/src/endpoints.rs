@@ -1366,21 +1366,13 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
     let Ok(read) = stream.try_clone() else { return };
     let mut reader = BufReader::new(read);
     let mut out = stream;
-    // (The person this connection said hello as, and when: theirs to take away as it closes,
-    // however it closes, and not a later connection's of theirs.)
-    let mut hello = Hello { engine, held: None };
     while let Some(line) = read_line_bounded(&mut reader, MAX_REQUEST_LINE) {
         let text = String::from_utf8_lossy(&line);
         let trimmed = text.trim();
         if trimmed.is_empty() {
             continue;
         }
-        // (A connection turned to a stream, a screen or a keys channel is no one's presence
-        // from then: what it said hello as goes as it turns, not when the stream ends, which
-        // for a push stream is at the first push after its peer has gone. Only as it turns:
-        // at a line that only began like one, its RPCs went on with its person gone.)
         if people && trimmed == "SUBSCRIBE_PUSH" {
-            hello.release();
             let rx = engine.subscribe_push();
             while let Ok(push) = rx.recv() {
                 let Ok(json) = serde_json::to_string(&push) else { continue };
@@ -1394,7 +1386,6 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
         // this connection. Asked once, with nothing sent after it until it is answered.)
         let once = trimmed.strip_prefix(SCREEN_ONCE_HEADER).and_then(|rest| rest.strip_prefix(' '));
         if let Some(asked) = once.or_else(|| trimmed.strip_prefix(SCREEN_HEADER).and_then(|rest| rest.strip_prefix(' '))) {
-            hello.release();
             if people && reader.buffer().is_empty() {
                 engine.screen_relay(asked, out, once.is_some());
             }
@@ -1402,12 +1393,21 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
         }
         // (A file's bytes, one way or the other: `files`.)
         if let Some(header) = trimmed.strip_prefix(olo_armada_proto::files::FILES_HEADER).and_then(|rest| rest.strip_prefix(' ')) {
-            hello.release();
             crate::engine::files::serve(engine, header, reader, out, &principal, people);
             return;
         }
+        // (A person's app here: who is here while it is open, pushes as a push stream's.
+        // An agent's socket opens none: an agent asks who is here, `oa who`.)
+        if let Some(header) = trimmed.strip_prefix(olo_armada_proto::presence::PRESENT_HEADER).filter(|rest| rest.is_empty() || rest.starts_with(' ')) {
+            if people {
+                engine.serve_presence(header.trim_start(), reader, out);
+            } else {
+                let refused = RpcReply::err(0, "forbidden", "a presence channel is a person’s alone: an agent asks who is here with `oa who`");
+                let _ = serde_json::to_string(&refused).map(|json| out.write_all(format!("{json}\n").as_bytes()));
+            }
+            return;
+        }
         if let Some(writer) = trimmed.strip_prefix(olo_armada_proto::keys::KEYS_HEADER).and_then(|rest| rest.strip_prefix(' ')) {
-            hello.release();
             if people && olo_armada_proto::keys::writer_ok(writer) {
                 engine.keys.serve(writer, out, reader);
             }
@@ -1428,7 +1428,6 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
                 let cred = peer_cred(&out);
                 env.caller = CallerContext {
                     principal: principal.clone(),
-                    hello_before: hello.held.clone(),
                     wire: Some(wire),
                     asker,
                     peer_pid: cred.map(|c| c.0),
@@ -1436,18 +1435,7 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
                     verified_from_socket: cred.is_some(),
                     ..env.caller
                 };
-                let said = match env.request {
-                    olo_armada_proto::Request::Hello { ref user, .. } => Some(user.handle.clone()),
-                    _ => None,
-                };
-                let reply = engine.handle(env);
-                // (A hello refused, an agent's, took the person of that name off the list.)
-                if let (Some(handle), Some(olo_armada_proto::ResponseData::Hello { presence, .. })) = (said, reply.data.as_ref().filter(|_| reply.ok))
-                    && let Some(at) = presence.iter().find(|p| p.handle == handle).map(|p| p.connected_at)
-                {
-                    hello.took(handle, at);
-                }
-                reply.for_wire(wire)
+                engine.handle(env).for_wire(wire)
             }
             Err(e) => RpcReply::err(0, "invalid_json", format!("malformed RPC envelope: {e}")),
         };
@@ -1465,32 +1453,3 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
     }
 }
 
-/// The hello a connection has said, released as it closes, whichever way it ends.
-struct Hello<'a> {
-    engine: &'a ArmadaEngine,
-    held: Option<(String, i64)>,
-}
-
-impl Hello<'_> {
-    /// A hello as `handle` taken at `at`: a connection is one person's presence, the hello it
-    /// said before released by this one as it was taken, as it listed who is here
-    /// ([`CallerContext::hello_before`]). (Each kept, a connection saying hello again and
-    /// again, or as one person after another, kept a stamp for each. Released here again,
-    /// it could take another connection's: one that said hello as that person in the same
-    /// millisecond, given the stamp the first had let go.)
-    fn took(&mut self, handle: String, at: i64) {
-        self.held = Some((handle, at));
-    }
-
-    fn release(&mut self) {
-        if let Some((user, since)) = self.held.take() {
-            self.engine.disconnect_user(&user, since);
-        }
-    }
-}
-
-impl Drop for Hello<'_> {
-    fn drop(&mut self) {
-        self.release();
-    }
-}

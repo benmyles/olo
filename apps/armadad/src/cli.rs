@@ -46,6 +46,12 @@ AN AGENT'S RULES (there is no sandbox):
 DAEMON & IDENTITY:
   oa status                                      Show daemon status, hold, trees & users
   oa whoami                                      Resolve live agent identity & fork status
+  oa who TREE                                    The people connected now, and what each has in front of
+                                                 them in TREE (an agent's terminal; typing in it or in its
+                                                 message bar). An agent may ask too: to leave an agent alone
+                                                 while a person is at its terminal, or to know nobody is
+                                                 there to answer. A look, not a lock: people come and go,
+                                                 and nobody is told as they do
   oa daemon start [--state-dir DIR] [--sock P]   Run olo-armadad in foreground
   oa daemon hold --until MS [--reason TEXT]      Hold daemon upgrades until epoch ms
   oa daemon unhold                               Clear daemon upgrade hold
@@ -351,7 +357,6 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         verified_from_socket: false,
         screen_token: std::env::var("OLO_ARMADA_SCREEN_TOKEN").ok().filter(|s| !s.is_empty()),
         principal: Default::default(),
-        hello_before: None,
         // (The daemon's listener says it, from the envelope.)
         wire: None,
         asker: None,
@@ -867,6 +872,10 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
         Some("path-limits") => match a(1) {
             Some("remove") => Ok(Request::PathLimitsRemove),
             _ => Err("usage: oa path-limits remove".into()),
+        },
+        Some("who") => match (a(1), a(2)) {
+            (Some(tree), None) if !tree.starts_with('-') => Ok(Request::PeopleHere { tree_id: tree.into() }),
+            _ => Err("usage: oa who TREE [--json]".into()),
         },
         Some("whoami") => Ok(Request::WhoAmI { harness_session_id: std::env::var(ENV_SESSION).ok(), pid: Some(std::process::id()), agent_hint: std::env::var(ENV_AGENT).ok() }),
         Some("daemon") => match a(1) {
@@ -1513,6 +1522,23 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
 }
 
 /// How long ago `at_ms` was, as a reminder's line says it.
+/// What one app of a person's has in front of it, as `oa who` says it.
+fn showing_said(s: &olo_armada_proto::presence::Showing) -> String {
+    use olo_armada_proto::presence::{PlaceTab, TypingInto};
+    match (s.tab, s.agent.as_deref(), s.typing) {
+        (_, Some(agent), Some(TypingInto::Bar)) => format!("typing in {agent}'s message bar"),
+        (_, Some(agent), Some(TypingInto::Terminal)) => format!("typing in {agent}'s terminal"),
+        (_, Some(agent), None) => format!("{agent}'s terminal in front of them"),
+        (Some(PlaceTab::Activity), ..) => "the Activity tab".into(),
+        (Some(PlaceTab::Board), ..) => "the Status Board".into(),
+        (Some(PlaceTab::Pins), ..) => "the Agent Pins".into(),
+        (Some(PlaceTab::Vault), ..) => "the Vault".into(),
+        (Some(PlaceTab::TokenPool), ..) => "the Token Pool".into(),
+        (Some(PlaceTab::Screens), ..) => "the Agent Screens".into(),
+        _ => "this tree".into(),
+    }
+}
+
 fn ago(at_ms: i64) -> String {
     match now_ms().saturating_sub(at_ms).max(0) / 1000 {
         s if s < 60 => "just now".to_owned(),
@@ -1686,6 +1712,46 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
         }
         ResponseData::PathLimitsRemoved { named } if named.is_empty() => println!("no manifest or kind names folders to keep from or to"),
         ResponseData::PathLimitsRemoved { named } => println!("folders to keep from or to (path_acl) taken out of {}", named.join(", ")),
+        ResponseData::PeopleHere(people) => {
+            if people.is_empty() {
+                println!("nobody is connected");
+            }
+            for p in people {
+                let name = if p.display_name.is_empty() || p.display_name == p.handle { p.handle.clone() } else { format!("{} ({})", p.display_name, p.handle) };
+                let shows: Vec<String> = p.showing.iter().map(showing_said).collect();
+                let shows = if shows.is_empty() { "connected, nothing of this tree in front of them".to_owned() } else { shows.join("; ") };
+                println!("{name}: {shows}");
+                // (A person's to read: how the host knows them, since when, and how they came.)
+                let mut how = Vec::new();
+                if let Some(level) = &p.known_by {
+                    how.push(match level {
+                        olo_armada_proto::AuthLevel::VerifiedKey { .. } => "known by their own SSH key",
+                        olo_armada_proto::AuthLevel::ClaimedHandle { .. } => "by a shared SSH key (the name is their own word)",
+                        olo_armada_proto::AuthLevel::LocalPeer { .. } => "by this computer's account (the name is their own word)",
+                    }
+                    .to_owned());
+                }
+                if let Some(at) = p.connected_at {
+                    how.push(format!("connected {}", ago(at)));
+                }
+                if !p.ways_in.is_empty() {
+                    let ways: Vec<&str> = p
+                        .ways_in
+                        .iter()
+                        .map(|w| match w {
+                            olo_armada_proto::presence::PresenceVia::Local => "on this computer",
+                            olo_armada_proto::presence::PresenceVia::Ssh => "through SSH",
+                            olo_armada_proto::presence::PresenceVia::Quic => "through QUIC",
+                            olo_armada_proto::presence::PresenceVia::Other => "another way",
+                        })
+                        .collect();
+                    how.push(ways.join(" and "));
+                }
+                if !how.is_empty() {
+                    println!("  {}", how.join(", "));
+                }
+            }
+        }
         ResponseData::WhoAmI { agent, is_fork, read_only } => match agent {
             Some(a) => {
                 println!("{}/{} ({}, state={}{}{})", a.tree_id, a.handle, a.cli.as_str(), a.state.short_label(), if *is_fork { ", FORK" } else { "" }, if *read_only { ", READ-ONLY" } else { "" })
@@ -2166,7 +2232,6 @@ fn run_interactive_provider_login(cli: CliKind) -> i32 {
         verified_from_socket: false,
         screen_token: None,
         principal: Default::default(),
-        hello_before: None,
         // (The daemon's listener says it, from the envelope.)
         wire: None,
         asker: None,

@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use olo_armada_proto::{
     AgentManifest, AgentState, AgentView, AgyLoginState, ArmadaEvent, CallerContext, CliKind, DaemonStatus, DeliveryStatus, ENV_AGENT, ENV_SESSION, ENV_SOCK, ENV_TREE, EventKind, InboxItem,
-    MessageEnvelope, PROTOCOL_VERSION, PoolStatus, PresenceEntry, ProviderConfigInfo, Request, ResponseData, RpcEnvelope, RpcReply, SendReceipt, ServerPush, SessionLineage, TargetSelector,
+    MessageEnvelope, PROTOCOL_VERSION, PoolStatus, ProviderConfigInfo, Request, ResponseData, RpcEnvelope, RpcReply, SendReceipt, ServerPush, SessionLineage, TargetSelector,
     VaultItemDetail, VaultSecretValue, VaultSnapshot, VerbResult, WaitState, new_id, now_ms,
 };
 use olo_armada_pty::{PtyEvent, PtyManager, PtySpawnConfig};
@@ -34,6 +34,8 @@ pub mod hooks;
 pub mod deliver;
 #[path = "keep_going.rs"]
 mod keep_going;
+#[path = "presence.rs"]
+mod presence;
 #[path = "runs.rs"]
 pub mod runs;
 #[path = "slot_size.rs"]
@@ -87,11 +89,8 @@ pub struct ArmadaEngine {
     /// The watch is asleep: nothing lives for it to watch.
     monitor_at_rest: std::sync::atomic::AtomicBool,
     push_subs: Arc<Mutex<Vec<mpsc::SyncSender<ServerPush>>>>,
-    presence: Mutex<HashMap<String, PresenceEntry>>,
-    /// Each person's connections open now, by the time each said hello (locked after
-    /// `presence`): they are listed while any is. (By the newest's alone, its closing first
-    /// took them off the list with another still open, their notifications queued.)
-    presence_conns: Mutex<HashMap<String, Vec<i64>>>,
+    /// Who is here: each person's apps' presence channels (`presence`).
+    people: presence::People,
     /// Per-provider last launch timestamp (for per-provider start staggering).
     last_provider_start: Mutex<HashMap<String, Instant>>,
     /// Login IDs whose completion has already triggered a seamless rolling restart.
@@ -656,6 +655,7 @@ impl ArmadaEngine {
         let agy_auth = Arc::new(AgyAuthManager::new(state_dir.clone(), home_dir.clone()));
         let vault_crypto = Arc::new(VaultCrypto::open(&state_dir).map_err(std::io::Error::other)?);
         let endpoints = crate::endpoints::Endpoints::new(&agents, &state_dir);
+        let people = presence::People::new(push_subs.clone());
 
         let engine = Arc::new(Self {
             db,
@@ -677,8 +677,7 @@ impl ArmadaEngine {
             monitor_heartbeat_ms: AtomicI64::new(now_ms()),
             monitor_at_rest: std::sync::atomic::AtomicBool::new(false),
             push_subs,
-            presence: Mutex::new(HashMap::new()),
-            presence_conns: Mutex::new(HashMap::new()),
+            people,
             last_provider_start: Mutex::new(HashMap::new()),
             restarted_logins: Mutex::new(HashSet::new()),
             pending_restarts: Mutex::new(HashMap::new()),
@@ -917,24 +916,6 @@ impl ArmadaEngine {
         let view = self.view_of(ag);
         self.broadcast(ServerPush::AgentUpdated(view.clone()));
         view
-    }
-
-    /// Person `handle`'s connection of `since` closed: they are gone where it was their last.
-    pub fn disconnect_user(&self, handle: &str, since: i64) {
-        let mut p = self.presence.lock().unwrap_or_else(|e| e.into_inner());
-        let mut conns = self.presence_conns.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(open) = conns.get_mut(handle) else { return };
-        let Some(at) = open.iter().position(|s| *s == since) else { return };
-        open.swap_remove(at);
-        if !open.is_empty() {
-            return;
-        }
-        conns.remove(handle);
-        drop(conns);
-        p.remove(handle);
-        let list: Vec<PresenceEntry> = p.values().cloned().collect();
-        drop(p);
-        self.broadcast(ServerPush::PresenceUpdated(list));
     }
 
     /// Background watcher that samples live PTY screens & `/proc` stats when active,
@@ -1979,22 +1960,25 @@ impl ArmadaEngine {
     }
 
     /// Notify connected users immediately and queue notifications for offline users.
+    /// Tells every person of `title` and `body` (of `tree_id`, and agent `handle`): each
+    /// app of theirs that is here now, once, on its own presence channel; a person with none
+    /// here has it kept for them (`NotificationsDrain`). (Sent to every push stream for
+    /// each person here, every app had it once a person: none did, as nobody was listed.)
     fn notify_users(&self, tree_id: &str, handle: Option<&str>, title: &str, body: &str, urgent: bool) {
-        let connected: std::collections::HashSet<String> = self.presence.lock().unwrap().keys().cloned().collect();
-        let known = self.db.list_known_user_handles().unwrap_or_default();
-        for user in known {
-            if connected.contains(&user) {
-                let n = olo_armada_proto::QueuedNotification {
-                    id: 0,
-                    ts: now_ms(),
-                    tree_id: tree_id.to_owned(),
-                    handle: handle.map(str::to_owned),
-                    title: title.to_owned(),
-                    body: body.to_owned(),
-                    urgent,
-                };
-                self.broadcast(ServerPush::Notification(n));
-            } else {
+        let n = olo_armada_proto::QueuedNotification {
+            id: 0,
+            ts: now_ms(),
+            tree_id: tree_id.to_owned(),
+            handle: handle.map(str::to_owned),
+            title: title.to_owned(),
+            body: body.to_owned(),
+            urgent,
+        };
+        let push = ServerPush::Notification(n);
+        let mut people: std::collections::BTreeSet<String> = self.db.list_known_user_handles().unwrap_or_default().into_iter().collect();
+        people.extend(self.people.entries().into_iter().map(|p| p.handle));
+        for user in people {
+            if !self.people.tell(&user, &push) {
                 let _ = self.db.queue_notification(&user, tree_id, handle, title, body, urgent);
             }
         }
@@ -2075,6 +2059,7 @@ impl ArmadaEngine {
                 | Request::ProfileSave { .. }
                 | Request::PresenceUpdate { .. }
                 | Request::PresenceList
+                | Request::PeopleHere { .. }
                 | Request::NotificationsDrain { .. }
                 | Request::PoolStatus
                 | Request::ScreenList
@@ -2228,46 +2213,11 @@ impl ArmadaEngine {
                     return Err(("protocol_mismatch".into(), format!("expected protocol {PROTOCOL_VERSION}, got {protocol_version}")));
                 }
                 let profile = self.db.get_or_create_profile(&user).map_err(dbe)?;
-                // (What can fail read before the person is listed: listed and then refused, no
-                // connection had their stamp to take them off with, and they stayed.)
                 let trees = self.db.list_trees().map_err(dbe)?;
-                // (Its time its own, later than the one it replaces, and the list read with it:
-                // two hellos in one millisecond had one time, and the list read apart had the
-                // other's, which each connection took for its own, and the first to close took
-                // the other off.)
-                let presence: Vec<PresenceEntry> = {
-                    let mut p = self.presence.lock().unwrap_or_else(|e| e.into_inner());
-                    let mut conns = self.presence_conns.lock().unwrap_or_else(|e| e.into_inner());
-                    let open = conns.entry(user.handle.clone()).or_default();
-                    let now = now_ms();
-                    let latest = open.iter().copied().chain(p.get(&user.handle).map(|was| was.connected_at)).max();
-                    let connected_at = latest.map_or(now, |was| now.max(was + 1));
-                    open.push(connected_at);
-                    // (What this connection's last Hello made, let go with the same locks
-                    // held, as this one is in: let go after the reply, the person it replaced
-                    // was listed in it, and counted.)
-                    if let Some((before, since)) = &caller.hello_before
-                        && let Some(theirs) = conns.get_mut(before)
-                        && let Some(at) = theirs.iter().position(|s| s == since)
-                    {
-                        theirs.swap_remove(at);
-                        if theirs.is_empty() {
-                            conns.remove(before);
-                            p.remove(before);
-                        }
-                    }
-                    drop(conns);
-                    let entry = PresenceEntry {
-                        handle: user.handle.clone(),
-                        display_name: if user.display_name.is_empty() { user.handle.clone() } else { user.display_name.clone() },
-                        focused_agent: None,
-                        auth_level: user.auth_level.clone(),
-                        connected_at,
-                    };
-                    p.insert(user.handle.clone(), entry);
-                    p.values().cloned().collect()
-                };
-                self.broadcast(ServerPush::PresenceUpdated(presence.clone()));
+                // (Who is here: the people whose apps hold a presence channel, `presence`. A
+                // hello lists nobody: each request is a connection of its own, and a person it
+                // listed was gone with its reply.)
+                let presence = self.people.entries();
                 let queued_notifications = self.db.drain_notifications(&user.handle).unwrap_or_default();
                 // (Its count the list's: read again, one who joined meanwhile was counted and
                 // not listed.)
@@ -3149,30 +3099,33 @@ impl ArmadaEngine {
 
             // --- Profiles, Presence & Notifications ---
             Request::ProfileGet { handle } => {
-                let p = self.db.get_profile(&handle).map_err(dbe)?.unwrap_or_else(|| olo_armada_proto::UserProfile { handle, ..Default::default() });
+                let mut p = self.db.get_profile(&handle).map_err(dbe)?.unwrap_or_else(|| olo_armada_proto::UserProfile { handle, ..Default::default() });
+                // (Another person's address is theirs: never shown to anyone else.)
+                if caller.user.as_ref().is_none_or(|me| me.handle != p.handle) {
+                    p.email.clear();
+                }
                 Ok(ResponseData::Profile(p))
             }
 
             Request::ProfileSave { profile } => {
+                // (Their own alone, as their connection says who they are: over QUIC and SSH,
+                // the bridge's word. Saved under another's handle, a person rewrote another's.)
+                if caller.user.as_ref().is_none_or(|me| me.handle != profile.handle) {
+                    return Err(("forbidden".into(), "a person saves their own profile, no one else’s".into()));
+                }
                 self.db.save_profile(&profile).map_err(dbe)?;
                 Ok(ResponseData::Profile(profile))
             }
 
-            Request::PresenceUpdate { focused_agent } => {
-                if let Some(ref u) = caller.user {
-                    let mut p = self.presence.lock().unwrap();
-                    if let Some(entry) = p.get_mut(&u.handle) {
-                        entry.focused_agent = focused_agent;
-                    }
-                    let list: Vec<PresenceEntry> = p.values().cloned().collect();
-                    drop(p);
-                    self.broadcast(ServerPush::PresenceUpdated(list.clone()));
-                    return Ok(ResponseData::Presence(list));
-                }
-                Ok(ResponseData::Presence(self.presence.lock().unwrap().values().cloned().collect()))
+            Request::PresenceUpdate { focused_agent: _ } => Ok(ResponseData::Presence(self.people.entries())),
+
+            Request::PeopleHere { tree_id } => {
+                self.db.get_tree(&tree_id).map_err(dbe)?;
+                Ok(ResponseData::PeopleHere(self.people.here(&tree_id)))
             }
 
-            Request::PresenceList => Ok(ResponseData::Presence(self.presence.lock().unwrap().values().cloned().collect())),
+            // (Who is here as a person asks it: everyone, each app's place.)
+            Request::PresenceList => Ok(ResponseData::Presence(self.people.entries())),
 
             Request::NotificationsDrain { user_handle } => Ok(ResponseData::Notifications(self.db.drain_notifications(&user_handle).map_err(dbe)?)),
 
@@ -5044,7 +4997,7 @@ impl ArmadaEngine {
             upgrade_hold_reason: hold_reason,
             trees: trees.len(),
             live_agents,
-            connected_users: self.presence.lock().unwrap_or_else(|e| e.into_inner()).len(),
+            connected_users: self.people.entries().len(),
             monitor_heartbeat_ms: self.monitor_heartbeat_ms.load(Ordering::Relaxed),
             monitor_at_rest: self.monitor_at_rest.load(Ordering::Relaxed),
             ordered_views: true,
@@ -5063,6 +5016,7 @@ impl ArmadaEngine {
             sockets_in_logins,
             lingers: crate::screens::account_lingers(),
             cut_off,
+            presence_channel: true,
         }
     }
 
@@ -5999,7 +5953,7 @@ fn provider_keys_for(cli: olo_armada_proto::CliKind) -> &'static [&'static str] 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use olo_armada_proto::{AuthLevel, BoardSection, CliKind, Effort, TreeManifest, UserIdentity, UserProfile, WaitState};
+    use olo_armada_proto::{AuthLevel, BoardSection, CliKind, Effort, PresenceEntry, TreeManifest, UserIdentity, UserProfile, WaitState};
 
     /// A request of agent `handle`'s of `tree`, as its own socket (its current run's) takes it:
     /// one is opened for it where it has none (an agent asks only while a run of it is open).
@@ -6330,120 +6284,434 @@ for i in range(0, len(args), 2):
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// A hello refused, an agent's on its own socket in a person's name, takes that person
-    /// off no list: its connection closing took them off, and their notifications were
-    /// queued as if they had gone. And a person's connection is theirs to close alone.
-    #[test]
-    fn a_refused_hello_takes_no_one_away() {
-        use std::io::{BufRead as _, Write as _};
-        let (eng, dir) = test_engine();
-        std::fs::create_dir_all(dir.join("home")).unwrap();
-        let cwd = dir.join("home").to_str().unwrap().to_owned();
-        let lead = AgentManifest::minimal("website", "lead", CliKind::Command, &cwd);
-        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
-        let sam = UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: AuthLevel::LocalPeer { uid: 1000 } };
-        let hello = || Request::Hello { protocol_version: PROTOCOL_VERSION, client_name: "test".into(), user: sam.clone() };
-        let listed = |eng: &Arc<ArmadaEngine>| eng.presence.lock().unwrap().contains_key("sam");
-        let connect = || {
-            let (mut person, served) = std::os::unix::net::UnixStream::pair().unwrap();
-            // (Every read with a deadline: a daemon that stopped answering failed the test at
-            // the request it stalled on, not at the harness's.)
-            person.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    /// A test's folder, removed when it is let go: when the test ends, by a panic too.
+    struct Removed(PathBuf);
+
+    impl Drop for Removed {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// A person's app's presence channel on the person's own socket, as its header says
+    /// (`user`: a bridge's word over QUIC and SSH), replacing `replaces`: what it reads, with
+    /// a deadline on every read, and the daemon's number for it.
+    struct Present {
+        stream: std::os::unix::net::UnixStream,
+        reader: std::io::BufReader<std::os::unix::net::UnixStream>,
+        conn: u64,
+        served: std::thread::JoinHandle<()>,
+    }
+
+    impl Present {
+        fn open(eng: &Arc<ArmadaEngine>, user: &UserIdentity, via: Option<olo_armada_proto::presence::PresenceVia>, replaces: Option<u64>) -> Present {
+            use std::io::Write as _;
+            let (mut stream, served) = std::os::unix::net::UnixStream::pair().unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
             let eng = eng.clone();
-            let serving = std::thread::spawn(move || crate::endpoints::serve_rpc(&eng, served, olo_armada_proto::Principal::Operator, true));
-            let asked = serde_json::to_string(&RpcEnvelope { id: 4, caller: CallerContext::default(), request: hello() }).unwrap();
-            person.write_all(format!("{asked}\n").as_bytes()).unwrap();
-            let mut reply = String::new();
-            std::io::BufReader::new(person.try_clone().unwrap()).read_line(&mut reply).unwrap();
-            assert!(serde_json::from_str::<RpcReply>(&reply).unwrap().ok, "{reply}");
-            (person, serving)
+            let served = std::thread::spawn(move || crate::endpoints::serve_rpc(&eng, served, olo_armada_proto::Principal::Operator, true));
+            let header = olo_armada_proto::presence::Presenting { user: Some(user.clone()), via, replaces };
+            stream.write_all(format!("PRESENT {}\n", serde_json::to_string(&header).unwrap()).as_bytes()).unwrap();
+            let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
+            let conn = match next_push(&mut reader) {
+                Some(ServerPush::Present { conn }) => conn,
+                other => panic!("a channel's first push: {other:?}"),
+            };
+            Present { stream, reader, conn, served }
+        }
+
+        fn says(&mut self, place: olo_armada_proto::presence::Place) {
+            use std::io::Write as _;
+            let line = serde_json::to_string(&olo_armada_proto::presence::PresenceSays::Place { place }).unwrap();
+            self.stream.write_all(format!("{line}\n").as_bytes()).unwrap();
+        }
+
+        /// The pushes of who is here, read till one in which `holds`: that one.
+        fn until(&mut self, what: &str, holds: impl Fn(&[PresenceEntry]) -> bool) -> Vec<PresenceEntry> {
+            loop {
+                match next_push(&mut self.reader) {
+                    Some(ServerPush::PresenceUpdated(list)) if holds(&list) => return list,
+                    Some(_) => {}
+                    None => panic!("{what}: its stream ended, or said nothing in 5 s"),
+                }
+            }
+        }
+
+        /// Its app gone: closed, and its serving ended.
+        fn close(self) {
+            drop(self.reader);
+            drop(self.stream);
+            self.served.join().unwrap();
+        }
+    }
+
+    fn next_push(reader: &mut impl std::io::BufRead) -> Option<ServerPush> {
+        let mut line = String::new();
+        match reader.read_line(&mut line) {
+            Ok(0) | Err(_) => None,
+            Ok(_) => Some(serde_json::from_str(&line).unwrap_or_else(|e| panic!("{e}: {line}"))),
+        }
+    }
+
+    fn at(tree: &str, tab: olo_armada_proto::presence::PlaceTab, agent: Option<&str>) -> olo_armada_proto::presence::Place {
+        olo_armada_proto::presence::Place { tree_id: Some(tree.into()), tab: Some(tab), agent: agent.map(str::to_owned), ..Default::default() }
+    }
+
+    /// Where `handle` is in `list`: the agent each app of theirs has in front of it.
+    fn on_agents(list: &[PresenceEntry], handle: &str) -> Option<Vec<Option<String>>> {
+        list.iter().find(|p| p.handle == handle).map(|p| p.places.iter().map(|pl| pl.place.agent.clone()).collect())
+    }
+
+    /// Two people on one tree each see the other, on the agent they have in front of them,
+    /// and it moves as they do; a person on two apps is one person in two places; an app
+    /// that closes takes its place with it at once, and its person with their last. What is
+    /// pushed of a person is who and how the host knows them, never their address or key.
+    /// An older app's push stream hears it all and lists nobody, as a hello does. None of it
+    /// is an event.
+    #[test]
+    fn people_see_each_other_on_the_agents_in_front_of_them() {
+        use olo_armada_proto::presence::PlaceTab;
+        // (Its folder removed however it ends: a panic too. Declared first, it goes last.)
+        let _removed: Removed;
+        let (eng, dir) = test_engine();
+        _removed = Removed(dir.clone());
+        with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        let sam = UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let jo = UserIdentity {
+            handle: "jo".into(),
+            email: "jo@example.com".into(),
+            display_name: "Jo".into(),
+            auth_level: AuthLevel::VerifiedKey { fingerprint: "SHA256:jos-own-key".into() },
         };
-        let (first, first_served) = connect();
-        assert!(listed(&eng));
-        let principal = agent_caller(&eng, "website", "lead").principal;
+        // (An older app: its push stream, and nothing else.)
+        let (mut older, older_served) = std::os::unix::net::UnixStream::pair().unwrap();
+        older.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let older_serving = {
+            let eng = eng.clone();
+            std::thread::spawn(move || crate::endpoints::serve_rpc(&eng, older_served, olo_armada_proto::Principal::Operator, true))
+        };
+        std::io::Write::write_all(&mut older, b"SUBSCRIBE_PUSH\n").unwrap();
+        let mut older_reads = std::io::BufReader::new(older.try_clone().unwrap());
+
+        let mut sams = Present::open(&eng, &sam, None, None);
+        let mut jos = Present::open(&eng, &jo, Some(olo_armada_proto::presence::PresenceVia::Ssh), None);
+        let both = sams.until("jo seen by sam", |l| l.len() == 2);
+        let pushed = serde_json::to_string(&both).unwrap();
+        assert!(!pushed.contains("jo@example.com") && !pushed.contains("jos-own-key"), "{pushed}");
+        let seen_jo = both.iter().find(|p| p.handle == "jo").unwrap();
+        assert_eq!((seen_jo.display_name.as_str(), &seen_jo.auth_level), ("Jo", &AuthLevel::VerifiedKey { fingerprint: String::new() }));
+        assert_eq!(seen_jo.places[0].via, olo_armada_proto::presence::PresenceVia::Ssh);
+        jos.until("sam seen by jo", |l| l.len() == 2);
+
+        // Sam looks at b-1's terminal, then at the lead's: jo sees each.
+        sams.says(at("site", PlaceTab::Agent, Some("b-1")));
+        jos.until("sam on b-1", |l| on_agents(l, "sam") == Some(vec![Some("b-1".into())]));
+        sams.says(at("site", PlaceTab::Agent, Some("lead")));
+        let moved = jos.until("sam on the lead", |l| on_agents(l, "sam") == Some(vec![Some("lead".into())]));
+        assert_eq!(moved.iter().find(|p| p.handle == "sam").unwrap().focused_agent.as_deref(), Some("lead"), "what an older app reads");
+        // (An older app's stream hears who is here.)
+        loop {
+            match next_push(&mut older_reads) {
+                Some(ServerPush::PresenceUpdated(l)) if on_agents(&l, "sam") == Some(vec![Some("lead".into())]) => break,
+                Some(_) => {}
+                None => panic!("an older app's push stream heard nothing of who is here"),
+            }
+        }
+
+        // Sam's second app, on the board: one person, two places.
+        let mut sams_other = Present::open(&eng, &sam, None, None);
+        sams_other.says(at("site", PlaceTab::Board, None));
+        let two = jos.until("sam in two places", |l| l.iter().find(|p| p.handle == "sam").is_some_and(|p| p.places.iter().map(|x| x.place.tab).collect::<Vec<_>>() == [Some(PlaceTab::Agent), Some(PlaceTab::Board)]));
+        assert_eq!(two.len(), 2, "a person on two apps is one person: {two:?}");
+        assert_eq!(two.iter().find(|p| p.handle == "sam").unwrap().places.iter().map(|p| p.place.tab).collect::<Vec<_>>(), [Some(PlaceTab::Agent), Some(PlaceTab::Board)]);
+
+        // A hello lists nobody it says hello as: each request is a connection of its own.
+        let kim = UserIdentity { handle: "kim".into(), email: String::new(), display_name: "Kim".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let hello = eng.handle(RpcEnvelope { id: 2, caller: person("kim"), request: Request::Hello { protocol_version: PROTOCOL_VERSION, client_name: "test".into(), user: kim } });
+        let Some(ResponseData::Hello { presence, status, .. }) = hello.data else { panic!("{hello:?}") };
+        assert_eq!((presence.iter().map(|p| p.handle.as_str()).collect::<Vec<_>>(), status.connected_users), (vec!["jo", "sam"], 2));
+        assert!(status.presence_channel);
+
+        // Sam's first app closes: sam stays, in one place, at once.
+        let closed = std::time::Instant::now();
+        sams.close();
+        jos.until("sam's first app gone", |l| on_agents(l, "sam") == Some(vec![None]));
+        // Their last: sam goes.
+        sams_other.close();
+        let gone = jos.until("sam gone", |l| l.iter().all(|p| p.handle != "sam"));
+        assert_eq!(gone.len(), 1);
+        assert!(closed.elapsed() < Duration::from_secs(4), "an app's closing pushed late: {:?}", closed.elapsed());
+        jos.close();
+        // (Presence is no event: of who came, looked, moved and went, the tree's log has
+        // nothing.)
+        let logged = serde_json::to_string(&eng.db.list_events_since("site", 0, &[], 10_000).unwrap()).unwrap();
+        assert!(!logged.contains("\"sam\"") && !logged.contains("\"jo\"") && !logged.contains("\"kim\""), "who is here was logged: {logged}");
+        drop(older_reads);
+        drop(older);
+        // (A push stream ends at its first push after its peer has gone: one more.)
+        Present::open(&eng, &sam, None, None).close();
+        older_serving.join().unwrap();
+    }
+
+    /// A presence channel is bounded by the daemon, whatever its app does: a line past its
+    /// bound closes it (its person gone at once); a tree or an agent it doesn't have is
+    /// taken as none; places are pushed at most every quarter second, the latest winning; a
+    /// reconnect lets go of the channel it replaces where that is the same person's, and of
+    /// no one else's. And it is a person's alone: an agent's socket refuses it, in words.
+    #[test]
+    fn a_presence_channel_is_bounded_and_a_persons_alone() {
+        use olo_armada_proto::presence::PlaceTab;
+        // (Its folder removed however it ends: a panic too. Declared first, it goes last.)
+        let _removed: Removed;
+        let (eng, dir) = test_engine();
+        _removed = Removed(dir.clone());
+        with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        let sam = UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let jo = UserIdentity { handle: "jo".into(), email: String::new(), display_name: "Jo".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let mut jos = Present::open(&eng, &jo, None, None);
+        let mut sams = Present::open(&eng, &sam, None, None);
+        jos.until("sam here", |l| l.len() == 2);
+
+        // (What it doesn't have, as none.)
+        sams.says(at("elsewhere", PlaceTab::Agent, Some("b-1")));
+        sams.says(at("site", PlaceTab::Agent, Some("nobody")));
+        sams.says(at("site", PlaceTab::Board, Some("b-1")));
+        let none = jos.until("sam's last place", |l| l.iter().any(|p| p.handle == "sam" && p.places[0].place.tab == Some(PlaceTab::Board)));
+        let kept = &none.iter().find(|p| p.handle == "sam").unwrap().places[0].place;
+        assert_eq!((kept.tree_id.as_deref(), kept.agent.as_deref()), (Some("site"), None), "an agent kept off the Agent tab, or one the tree hasn't");
+
+        // Twenty moves at once: a few pushes, the last of them with the last move.
+        for i in 0..20 {
+            sams.says(at("site", PlaceTab::Agent, Some(if i % 2 == 0 { "b-1" } else { "lead" })));
+        }
+        // (Read till a second passes with nothing more.)
+        let quiet = Duration::from_secs(1);
+        jos.stream.set_read_timeout(Some(quiet)).unwrap();
+        let began = std::time::Instant::now();
+        let (mut pushes, mut last) = (0, Vec::new());
+        while let Some(push) = next_push(&mut jos.reader) {
+            if let ServerPush::PresenceUpdated(l) = push {
+                pushes += 1;
+                last = l;
+            }
+        }
+        jos.stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        assert_eq!(on_agents(&last, "sam"), Some(vec![Some("lead".into())]), "the last move lost");
+        let most = ((began.elapsed() - quiet).as_millis() / u128::from(olo_armada_proto::presence::PLACES_PUSHED_EVERY_MS)) as usize + 2;
+        assert!(pushes <= most, "{pushes} pushes in {:?}", began.elapsed() - quiet);
+
+        // A reconnect of jo's names sam's channel: sam stays. One of sam's names sam's: it goes.
+        let jos_again = Present::open(&eng, &jo, None, Some(sams.conn));
+        let l = jos.until("jo's second app", |l| l.iter().any(|p| p.handle == "jo" && p.places.len() == 2));
+        assert!(l.iter().any(|p| p.handle == "sam"), "another person's reconnect let sam's channel go");
+        let mut sams_again = Present::open(&eng, &sam, None, Some(sams.conn));
+        let l = jos.until("sam's reconnect", |l| l.iter().any(|p| p.handle == "sam" && p.places.iter().all(|pl| pl.conn == sams_again.conn)));
+        assert_eq!(l.iter().find(|p| p.handle == "sam").unwrap().places.len(), 1, "a reconnect was a second place: {l:?}");
+        sams.close();
+        jos_again.close();
+
+        // A line past its bound: the channel closes, and sam is gone at once.
+        let long = format!("{{\"says\":\"place\",\"place\":{{\"tree_id\":\"{}\"}}}}\n", "x".repeat(olo_armada_proto::presence::SAYS_LINE_MOST));
+        std::io::Write::write_all(&mut sams_again.stream, long.as_bytes()).unwrap();
+        jos.until("sam gone", |l| l.iter().all(|p| p.handle != "sam"));
+        let ended = loop {
+            let mut line = String::new();
+            match std::io::BufRead::read_line(&mut sams_again.reader, &mut line) {
+                Ok(0) => break true,
+                Ok(_) => {}
+                Err(_) => break false,
+            }
+        };
+        assert!(ended, "the channel went on past a line beyond its bound");
+        sams_again.close();
+
+        // An agent's socket: refused, in words.
+        let principal = agent_caller(&eng, "site", "lead").principal;
         let (mut agent, served) = std::os::unix::net::UnixStream::pair().unwrap();
-        agent.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        agent.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         let serving = {
             let eng = eng.clone();
             std::thread::spawn(move || crate::endpoints::serve_rpc(&eng, served, principal, false))
         };
-        let asked = serde_json::to_string(&RpcEnvelope { id: 3, caller: CallerContext::default(), request: hello() }).unwrap();
-        agent.write_all(format!("{asked}\n").as_bytes()).unwrap();
-        let mut reply = String::new();
-        std::io::BufReader::new(agent.try_clone().unwrap()).read_line(&mut reply).unwrap();
-        assert!(!serde_json::from_str::<RpcReply>(&reply).unwrap().ok, "an agent said hello as a person: {reply}");
-        drop(agent);
+        let header = serde_json::to_string(&olo_armada_proto::presence::Presenting { user: Some(sam.clone()), via: None, replaces: None }).unwrap();
+        std::io::Write::write_all(&mut agent, format!("PRESENT {header}\n").as_bytes()).unwrap();
+        let mut refused = String::new();
+        std::io::BufRead::read_line(&mut std::io::BufReader::new(agent.try_clone().unwrap()), &mut refused).unwrap();
+        let refused: RpcReply = serde_json::from_str(&refused).unwrap();
+        assert!(!refused.ok && refused.error.as_deref().is_some_and(|e| e.contains("person’s alone")), "{refused:?}");
         serving.join().unwrap();
-        assert!(listed(&eng), "a refused hello took the person off the list");
-        // Three connections of theirs, one at once after another: they are listed till the
-        // last closes, whichever order they close in (in one millisecond, two had one time,
-        // and the first's closing took both; and the newest's closing first took them off).
-        let (second, second_served) = connect();
-        let (third, third_served) = connect();
-        drop(third);
-        third_served.join().unwrap();
-        assert!(listed(&eng), "a person's newest connection closing took the others off the list");
-        drop(first);
-        first_served.join().unwrap();
-        assert!(listed(&eng), "a person's first connection closing took their second off the list");
-        drop(second);
-        second_served.join().unwrap();
-        assert!(!listed(&eng), "a person whose connections have all closed is still listed");
-        // One connection that says hello twice: one stamp of theirs while it is open (each
-        // kept, a connection saying hello again and again held one for each), none once it
-        // has closed.
-        let stamps = |eng: &Arc<ArmadaEngine>| eng.presence_conns.lock().unwrap().get("sam").map_or(0, Vec::len);
-        let ask = |stream: &mut std::os::unix::net::UnixStream, line: String| {
-            stream.write_all(format!("{line}\n").as_bytes()).unwrap();
-            let mut reply = String::new();
-            std::io::BufReader::new(stream.try_clone().unwrap()).read_line(&mut reply).unwrap();
-            serde_json::from_str::<RpcReply>(&reply).unwrap()
+        assert!(eng.people.entries().iter().all(|p| p.handle != "sam"), "an agent's socket made a person present");
+
+        // An app whose person has no name yet: told every push, as a push stream, and
+        // nobody present (refused, it heard nothing and connected again and again).
+        let (mut nameless, served) = std::os::unix::net::UnixStream::pair().unwrap();
+        nameless.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
+        let serving = {
+            let eng = eng.clone();
+            std::thread::spawn(move || crate::endpoints::serve_rpc(&eng, served, olo_armada_proto::Principal::Operator, true))
         };
-        let (mut twice, twice_served) = connect();
-        assert!(ask(&mut twice, serde_json::to_string(&RpcEnvelope { id: 5, caller: CallerContext::default(), request: hello() }).unwrap()).ok);
-        assert!(listed(&eng), "a person who said hello again was taken off the list");
-        assert_eq!(stamps(&eng), 1, "a connection that said hello twice held a stamp for each");
-        // A line that only begins like a screen's is answered as an RPC, and its connection
-        // is still its person's (taken for a screen, it went on with its person gone).
-        assert!(!ask(&mut twice, "SCREEN".into()).ok);
-        assert!(listed(&eng), "a line that only began like a screen's took its connection's person off the list");
-        drop(twice);
-        twice_served.join().unwrap();
-        assert!(!listed(&eng), "a connection's first hello was left open by its second");
-        // One that says hello as one person and then as another: its answer lists the second
-        // alone (the first was let go after the answer was made, which listed both).
-        let (mut changed, changed_served) = connect();
-        let jo = UserIdentity { handle: "jo".into(), email: String::new(), display_name: "Jo".into(), auth_level: AuthLevel::LocalPeer { uid: 1000 } };
-        let as_jo = ask(
-            &mut changed,
-            serde_json::to_string(&RpcEnvelope { id: 6, caller: CallerContext::default(), request: Request::Hello { protocol_version: PROTOCOL_VERSION, client_name: "test".into(), user: jo } })
-                .unwrap(),
+        let header = serde_json::to_string(&olo_armada_proto::presence::Presenting { user: Some(UserIdentity { handle: String::new(), display_name: String::new(), ..sam.clone() }), via: None, replaces: None }).unwrap();
+        std::io::Write::write_all(&mut nameless, format!("PRESENT {header}\n").as_bytes()).unwrap();
+        let mut nameless_reads = std::io::BufReader::new(nameless.try_clone().unwrap());
+        let began = std::time::Instant::now();
+        let heard = loop {
+            // (Someone comes and goes till it hears of it: it may not be listening yet.)
+            Present::open(&eng, &sam, None, None).close();
+            match next_push(&mut nameless_reads) {
+                Some(ServerPush::PresenceUpdated(l)) => break l,
+                Some(ServerPush::Present { .. }) => panic!("a nameless app was made present"),
+                _ if began.elapsed() > Duration::from_secs(5) => panic!("a nameless app heard no push"),
+                _ => {}
+            }
+        };
+        assert!(heard.iter().chain(&eng.people.entries()).all(|p| !p.handle.is_empty()), "nobody named was listed: {heard:?}");
+        drop(nameless_reads);
+        drop(nameless);
+        Present::open(&eng, &sam, None, None).close();
+        serving.join().unwrap();
+        jos.close();
+    }
+
+    /// A notification reaches each app of a person who is here, once each, on its own
+    /// channel (never every app once for every person), and waits for one who isn't; an
+    /// older app's push stream, which is no one's, has none.
+    #[test]
+    fn a_notification_reaches_each_app_of_each_person_once() {
+        // (Its folder removed however it ends: a panic too. Declared first, it goes last.)
+        let _removed: Removed;
+        let (eng, dir) = test_engine();
+        _removed = Removed(dir.clone());
+        with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        let sam = UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let jo = UserIdentity { handle: "jo".into(), email: String::new(), display_name: "Jo".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        // (Jo has been here: a profile, and so a person to keep it for.)
+        eng.db.get_or_create_profile(&jo).unwrap();
+        let mut first = Present::open(&eng, &sam, None, None);
+        let mut second = Present::open(&eng, &sam, None, None);
+        let kim = UserIdentity { handle: "kim".into(), ..sam.clone() };
+        let mut kims = Present::open(&eng, &kim, None, None);
+        eng.notify_users("site", Some("b-1"), "b-1 needs attention", "b-1 asks: Allow ls?", true);
+        // (A mark after it, on every stream: what came before it is all there is.)
+        eng.broadcast(ServerPush::RemindersChanged { tree_id: "site".into(), handle: "end".into() });
+        let told = |present: &mut Present| {
+            let mut told = 0;
+            loop {
+                match next_push(&mut present.reader) {
+                    Some(ServerPush::Notification(n)) => {
+                        assert_eq!((n.title.as_str(), n.handle.as_deref()), ("b-1 needs attention", Some("b-1")));
+                        told += 1;
+                    }
+                    Some(ServerPush::RemindersChanged { handle, .. }) if handle == "end" => return told,
+                    Some(_) => {}
+                    None => panic!("no end mark"),
+                }
+            }
+        };
+        assert_eq!((told(&mut first), told(&mut second), told(&mut kims)), (1, 1, 1), "each app once");
+        let kept = eng.db.drain_notifications("jo").unwrap();
+        assert_eq!(kept.iter().map(|n| n.title.as_str()).collect::<Vec<_>>(), ["b-1 needs attention"], "kept for the one not here");
+        assert!(eng.db.drain_notifications("sam").unwrap().is_empty(), "kept for one who was told");
+        first.close();
+        second.close();
+        kims.close();
+    }
+
+    /// `oa who`: any agent of a tree reads who is connected, and what each has in front of
+    /// them in its own tree (Ben, 2026-12-08); never what they have in front of them in
+    /// another tree, their address, key or the level's detail, the way they came in, or since
+    /// when. A person reads all of that but the address and key. Another tree's, to an
+    /// agent: refused; the presence channel's list and the channel: a person's alone.
+    #[test]
+    fn an_agent_reads_who_is_here_in_its_own_tree_and_no_more() {
+        use olo_armada_proto::presence::{PersonHere, PlaceTab, PresenceVia, TypingInto};
+        // (Its folder removed however it ends: a panic too. Declared first, it goes last.)
+        let _removed: Removed;
+        let (eng, dir) = test_engine();
+        _removed = Removed(dir.clone());
+        with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        let mut other = AgentManifest::minimal("other", "secret-agent", CliKind::Command, dir.to_string_lossy());
+        other.role = Some("lead".into());
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: other, start_now: false } }).ok);
+        let sam = UserIdentity {
+            handle: "sam".into(),
+            email: "sam@example.com".into(),
+            display_name: "Sam".into(),
+            auth_level: AuthLevel::VerifiedKey { fingerprint: "SHA256:sams-own-key".into() },
+        };
+        let jo = UserIdentity { handle: "jo".into(), email: "jo@example.com".into(), display_name: "Jo".into(), auth_level: AuthLevel::ClaimedHandle { handle: "jo".into(), email: "jo@example.com".into() } };
+        let mut sams = Present::open(&eng, &sam, Some(PresenceVia::Quic), None);
+        let mut jos = Present::open(&eng, &jo, Some(PresenceVia::Ssh), None);
+        sams.says(olo_armada_proto::presence::Place { typing: Some(TypingInto::Bar), ..at("site", PlaceTab::Agent, Some("b-1")) });
+        jos.says(at("other", PlaceTab::Agent, Some("secret-agent")));
+        sams.until("both placed", |l| {
+            on_agents(l, "sam") == Some(vec![Some("b-1".into())]) && on_agents(l, "jo") == Some(vec![Some("secret-agent".into())])
+        });
+
+        let ask = |caller: CallerContext, tree: &str| eng.handle(RpcEnvelope { id: 3, caller, request: Request::PeopleHere { tree_id: tree.into() } });
+        let answer = ask(agent_caller(&eng, "site", "b-1"), "site");
+        let Some(ResponseData::PeopleHere(people)) = &answer.data else { panic!("{answer:?}") };
+        let said = serde_json::to_string(&answer.data).unwrap();
+        assert_eq!(
+            people,
+            &vec![
+                PersonHere { handle: "jo".into(), display_name: "Jo".into(), showing: Vec::new(), known_by: None, connected_at: None, ways_in: Vec::new() },
+                PersonHere {
+                    handle: "sam".into(),
+                    display_name: "Sam".into(),
+                    showing: vec![olo_armada_proto::presence::Showing { tab: Some(PlaceTab::Agent), agent: Some("b-1".into()), typing: Some(TypingInto::Bar) }],
+                    known_by: None,
+                    connected_at: None,
+                    ways_in: Vec::new(),
+                },
+            ],
+            "{said}"
         );
-        let Some(ResponseData::Hello { presence, .. }) = as_jo.data else { panic!("a hello as another person was refused: {:?}", as_jo.error) };
-        assert_eq!(presence.iter().map(|p| p.handle.as_str()).collect::<Vec<_>>(), ["jo"], "a hello as another person listed the one it replaced");
-        assert!(!listed(&eng), "a hello as another person left the first listed");
-        drop(changed);
-        changed_served.join().unwrap();
-        // One that says hello and then becomes a push stream: no one's presence from then,
-        // while it is still open (its hello was held till a push came after its peer had
-        // gone, its person listed after they'd left).
-        let (mut streamed, streamed_served) = connect();
-        streamed.write_all(b"SUBSCRIBE_PUSH\n").unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while listed(&eng) && std::time::Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
+        for never in ["example.com", "own-key", "fingerprint", "verified_key", "claimed_handle", "quic", "ssh", "local", "since", "connected", "other", "secret-agent", "conn"] {
+            assert!(!said.contains(never), "an agent read {never:?}: {said}");
         }
-        assert!(!listed(&eng), "a connection turned to a push stream kept its person listed");
-        // (Its stream ends at a push to its gone peer: woken until it has, before the
-        // engine's folder goes.)
-        drop(streamed);
-        while !streamed_served.is_finished() && std::time::Instant::now() < deadline + Duration::from_secs(5) {
-            eng.broadcast(ServerPush::PresenceUpdated(Vec::new()));
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert!(streamed_served.is_finished(), "a push stream went on after its peer had gone");
-        streamed_served.join().unwrap();
-        let _ = std::fs::remove_dir_all(dir);
+        // A person reads how the host knows them, since when and how they came; not their address.
+        let theirs = ask(person("ben"), "site");
+        let Some(ResponseData::PeopleHere(people)) = &theirs.data else { panic!("{theirs:?}") };
+        let sams_here = people.iter().find(|p| p.handle == "sam").unwrap();
+        assert_eq!((&sams_here.known_by, sams_here.ways_in.as_slice()), (&Some(AuthLevel::VerifiedKey { fingerprint: String::new() }), &[PresenceVia::Quic][..]));
+        assert!(sams_here.connected_at.is_some());
+        let said = serde_json::to_string(&theirs.data).unwrap();
+        assert!(!said.contains("example.com") && !said.contains("own-key"), "{said}");
+        // (Refused: another tree's, to an agent; the list and the channel's way in, to an agent.)
+        assert!(!ask(agent_caller(&eng, "site", "b-1"), "other").ok);
+        assert!(!eng.handle(RpcEnvelope { id: 4, caller: agent_caller(&eng, "site", "lead"), request: Request::PresenceList }).ok);
+        sams.close();
+        jos.close();
+    }
+
+    /// A person's profile is theirs: another person saving one under their handle is refused,
+    /// and reads it without their address; they read their own whole.
+    #[test]
+    fn a_person_saves_their_own_profile_and_reads_no_one_elses_address() {
+        // (Its folder removed however it ends: a panic too. Declared first, it goes last.)
+        let _removed: Removed;
+        let (eng, dir) = test_engine();
+        _removed = Removed(dir.clone());
+        let jo = UserIdentity { handle: "jo".into(), email: "jo@example.com".into(), display_name: "Jo".into(), auth_level: AuthLevel::LocalPeer { uid: 1000 } };
+        eng.db.get_or_create_profile(&jo).unwrap();
+        let ask = |caller: CallerContext, request: Request| eng.handle(RpcEnvelope { id: 2, caller, request });
+        let mut forged = eng.db.get_profile("jo").unwrap().unwrap();
+        forged.display_name = "Not Jo".into();
+        forged.email = "sam@example.com".into();
+        let saved = ask(person("sam"), Request::ProfileSave { profile: forged.clone() });
+        assert!(!saved.ok && saved.error_code.as_deref() == Some("forbidden"), "{saved:?}");
+        let got = |caller| match ask(caller, Request::ProfileGet { handle: "jo".into() }).data {
+            Some(ResponseData::Profile(p)) => p,
+            other => panic!("{other:?}"),
+        };
+        let as_sam = got(person("sam"));
+        assert_eq!((as_sam.display_name.as_str(), as_sam.email.as_str()), ("Jo", ""), "sam read jo's address, or rewrote jo");
+        assert_eq!(got(CallerContext { user: Some(jo.clone()), ..CallerContext::operator() }).email, "jo@example.com", "jo's own, whole");
+        // (Their own saves.)
+        let mut own = forged;
+        own.display_name = "Jo B".into();
+        own.email = "jo@example.com".into();
+        assert!(ask(CallerContext { user: Some(jo), ..CallerContext::operator() }, Request::ProfileSave { profile: own }).ok);
     }
 
     /// A request that comes in on a run of an agent's that has ended is refused: it is
@@ -7771,8 +8039,10 @@ for i in range(0, len(args), 2):
         // Multi-user profile isolation, status board, and Remote Screen + paste-secret!
         let p_alice = UserProfile { handle: "alice".into(), email: "a@x.com".into(), theme: Some("dark".into()), ..Default::default() };
         let p_bob = UserProfile { handle: "bob".into(), email: "b@x.com".into(), theme: Some("light".into()), ..Default::default() };
-        assert!(eng.handle(RpcEnvelope { id: 9, caller: caller.clone(), request: Request::ProfileSave { profile: p_alice } }).ok);
-        assert!(eng.handle(RpcEnvelope { id: 10, caller: caller.clone(), request: Request::ProfileSave { profile: p_bob } }).ok);
+        // (Each saved by its own person: a profile is its person's alone.)
+        let as_person = |handle: &str| CallerContext { user: Some(UserIdentity { handle: handle.into(), ..user.clone() }), ..CallerContext::operator() };
+        assert!(eng.handle(RpcEnvelope { id: 9, caller: as_person("alice"), request: Request::ProfileSave { profile: p_alice } }).ok);
+        assert!(eng.handle(RpcEnvelope { id: 10, caller: as_person("bob"), request: Request::ProfileSave { profile: p_bob } }).ok);
         let Some(ResponseData::Profile(got_a)) = eng.handle(RpcEnvelope { id: 11, caller: caller.clone(), request: Request::ProfileGet { handle: "alice".into() } }).data else { panic!() };
         assert_eq!(got_a.theme.as_deref(), Some("dark"));
 
@@ -11500,7 +11770,7 @@ done"#;
     /// words are a person's, their handle, their name and how the host knows them (their own
     /// key, a shared key), by which a lead tells a person's word from an agent's; never their
     /// email or their key's fingerprint, in what is written now or in what an older daemon
-    /// kept whole. And what is written now keeps no address for anyone.
+    /// kept whole. What is written now keeps no address, and a person reads none either.
     #[test]
     fn an_agent_reads_who_a_person_is_and_never_their_address() {
         let (eng, dir) = test_engine();
@@ -11565,12 +11835,17 @@ done"#;
             assert_eq!(found, [("jo", "Jo", "claimed_handle"), ("sam", "Sam", "verified_key")].map(|(h, n, k)| (h.to_owned(), n.to_owned(), k.to_owned())), "{said}");
         }
 
-        // A person reading what was written now reads no address in it either.
+        // What was written now keeps no address; and a person reads none, of old or new.
         let now = eng.db.list_events_since("site", 0, &[EventKind::PeerMessage], 100).unwrap().into_iter().filter(|e| e.payload["envelope"]["user"]["handle"] == "sam").collect::<Vec<_>>();
         let kept = eng.db.list_inbox("site", "b-1", false).unwrap().into_iter().filter(|i| i.body == "from now").collect::<Vec<_>>();
         assert_eq!((now.len(), kept.len()), (1, 1));
         let written = format!("{} {}", serde_json::to_string(&now).unwrap(), serde_json::to_string(&kept).unwrap());
         assert!(!written.contains(addresses[0]) && !written.contains(addresses[1]), "kept with an address: {written}");
+        for said in [ask(person("ben"), watch()), ask(person("ben"), inbox())] {
+            for address in addresses {
+                assert!(!said.contains(address), "a person read {address}: {said}");
+            }
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

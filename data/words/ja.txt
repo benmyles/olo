@@ -1105,6 +1105,9 @@ Also for subagents watched by a minder
 Also from the Deskbar: click the cup.
 Deskbarのカップをクリックしても操作できます。
 
+Also here: {}
+ほかにも: {}
+
 Also leave out:
 追加の除外項目:
 
@@ -3015,6 +3018,9 @@ Connected to “{}”
 
 Connected to “{}”: {}
 「{}」に接続済み：{}
+
+Connected {}
+{}に接続
 
 Connected {}, but its sign-in wasn’t allowed {}: Sign In Again and allow everything it asks.
 {}に接続しましたが、{}の利用が許可されていません。「再サインイン」を選び、必要な権限をすべて許可してください。
@@ -6648,6 +6654,12 @@ Kitty画像:
 
 Knots
 ノット
+
+Known by a shared SSH key: the name is their own word
+共有の SSH 鍵で接続: 名前は本人の申告
+
+Known by their own SSH key
+本人の SSH 鍵で確認済み
 
 Knows
 学習済み
@@ -13870,6 +13882,9 @@ This computer's sensor sees when someone is in front of it.
 This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
 このコンピューターのToken Poolには同期するアカウントがありません。先にToken Poolで追加してください。
 
+This computer’s account: the name is their own word
+このコンピュータのアカウント: 名前は本人の申告
+
 This computer’s git doesn’t say who you are.
 このコンピューターのGitにユーザー情報が設定されていません。
 
@@ -15442,6 +15457,12 @@ While uploading
 Who
 誰が
 
+Who’s Here
+ここにいる人
+
+Who’s Here: {}
+ここにいる人: {}
+
 Why
 理由
 
@@ -15696,6 +15717,9 @@ Yesterday
 
 Yesterday {}
 昨日 {}
+
+You
+あなた
 
 You can keep using {} meanwhile.
 その間も{}は使い続けられます。
@@ -16480,6 +16504,9 @@ on battery
 on battery: it waits for power
 バッテリー駆動中：電源接続待ち
 
+on this computer
+このコンピュータで
+
 on this kernel’s build, {}
 このカーネルのビルド（{}）
 
@@ -16816,6 +16843,12 @@ this event
 this site
 このサイト
 
+through QUIC
+QUIC 経由
+
+through SSH
+SSH 経由
+
 tidying
 整理中
 
@@ -16863,6 +16896,12 @@ turned off
 
 turned off for every host
 すべてのホストでオフ
+
+typing in {}’s message bar
+{}のメッセージバーに入力中
+
+typing in {}’s terminal
+{}のターミナルに入力中
 
 under a minute
 1分未満
@@ -16920,6 +16959,9 @@ where the scheduler puts it
 
 with the {n} files changed in it and not committed
 other: 未コミットの変更があるファイル{n}個を含む
+
+with {}
+{}と一緒
 
 without {}
 {}なし
@@ -17209,6 +17251,9 @@ other: {n}個はすでにありました。
 {} (AV1 and VP9)
 {}（AV1とVP9）
 
+{} (and {} more)
+{} (ほか {} 件)
+
 {} (as it comes)
 {}（標準）
 
@@ -17334,6 +17379,9 @@ other: {n}個はすでにありました。
 
 {} applications are keeping the display awake.
 {}個のアプリがディスプレイのスリープを妨げています。
+
+{} are typing…
+{}が入力中…
 
 {} asked for, none waited for
 {} 件を要求、待ちなし
@@ -17631,6 +17679,15 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} is too big a picture
 画像「{}」は大きすぎます
+
+{} is typing in the message bar…
+{}がメッセージバーに入力中…
+
+{} is typing in this terminal…
+{}がこのターミナルに入力中…
+
+{} is typing…
+{}が入力中…
 
 {} is undefined there
 この値では{}は定義されません
@@ -18313,8 +18370,14 @@ Tailscale経由で{}
 {}’s quota was reset.
 {}のクォータをリセットしました。
 
+{}’s terminal
+{}のターミナル
+
 {}’s terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 {}のターミナルが{}をコピーしました。ターミナルのコピーの上限（{}）を超えているため、クリップボードは変わっていません。
+
+{}’s terminal, unlocked
+{}のターミナル (ロック解除中)
 
 {}″ ({} × {} mm), {} pixels per inch
 {}インチ（{} × {} mm）、{} ppi

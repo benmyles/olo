@@ -2222,7 +2222,40 @@ colour of their own, round; `person::nobody` a head and shoulders for
 someone with no name known (a number); `person::color(id, dark)` the
 colour (seven, bright for fills, with an ink to write their name in);
 `person::id_of(words)` an id from a number or an address, the same
-every time. `when::short` is a list row's time (today's a time, this
+every time. Where who is here matters more than a picture (Agent
+Armada's people on its agents), `person::mark` is a person's **mark**:
+the first letter or digit of their handle, a capital, on a hue of the
+look's own, round, `MARK_ROW` (16 pt: a list's row, an item),
+`MARK_HEAD` (20: a head) or `MARK_LIST` (24) across, on the 4-point
+grid so it lands on whole device pixels at 1.25× and 1.75× too. Its hue
+is the handle's (`hue_of`: the same on every host and in every look),
+one of the palette's that never means a state (teal, blue, purple,
+pink, brown: red, orange, yellow and green say failure, warning and
+health beside it, and grey is what's neutral); a hue each rather than
+one neutral, since three slate "B"s in a stack can't be told apart.
+Every letter is in one ink a look (white by day; at night the panel
+deepened, as a label's) and each hue is deepened or lightened till it
+reads on it (4:1): by each hue's own best ink a teal's letter was dark
+beside a blue's white one in the same stack. It is centred by the glyph's own ink to the device pixel
+(`typographic_bounds`, not the line's box: a capital stood high), and
+it is ringed a point (whole device pixels) in the colour it is drawn on,
+so marks that overlap stay apart on a selected row too. Its tip, and
+what agents read of it (an `Image` named by it), is `Someone::tip`, the
+person's name first. `person::stack` overlaps several (each the next
+`size − 4` along), the first on top, three at most and "+N" after in a
+neutral slate pill whose tip names the rest ("Also here: …"); it gives
+way by the room it is given (`stack_fit`: three, two, one and "+N",
+"+N" alone, nothing), so a row passes it the room its name leaves and
+the name is never cut for it; "+N" reaches under the last mark as a
+mark does, its words set in what shows of it. A box made `stack_width`
+wide is a fraction less where it lands on device pixels (58 points are
+57.7 at 1.75×), so `stack` allows it a device pixel: it lost a mark at
+1.25× and 1.75×, the box's end left bare. `person::StackButton` is a
+stack pressed for the list of them (a status line's who is here): flat,
+a quiet face under the pointer, focusable, a button to agents named by
+its label; its face reaches `STACK_BUTTON_PAD` past its marks, so what
+holds it sets it out by that where its marks meet an edge.
+`when::short` is a list row's time (today's a time, this
 week's a day, then a date), `when::day` a conversation's day heading
 ("Today", "Yesterday", "Monday", "October 12") in the person's words
 (`when::day_en` in English, for a conversation copied as text or an
@@ -40042,15 +40075,9 @@ in it is a fixture, a demo or a painted stand-in):
   person's is its shell's word as well as its record's
   (`is_persons_terminal`) wherever a tree's requests pass it by. A
   vault field is read or typed by its key first, then by a label only
-  one field has (`vault_keys::field_named`). A person is listed while
-  any connection of theirs is open (`presence_conns`); a connection is
-  one person's presence, and a Hello on it as another (or the same)
-  lets go of the last one's as it lists who is here, under the same
-  locks, and counts them from that list (`CallerContext::hello_before`,
-  set by the listener and never read from a request: let go after the
-  answer was made, the answer listed the person replaced, and counted
-  them; let go again by the connection's guard, it could take the stamp
-  of another connection that said hello as them in that millisecond). In the
+  one field has (`vault_keys::field_named`). Who is here is the
+  people whose apps hold a presence channel (below); a Hello lists
+  nobody, and makes no one present. In the
   app, the fill sheet's menus
   give the ids they showed, and nothing is typed while what was chosen
   is gone; a keys channel that fails before it is ready is tried again
@@ -40060,12 +40087,7 @@ in it is a fixture, a demo or a painted stand-in):
   host stayed offered, and Type It was refused); an alert's title wraps;
   a removal says an SSH key in the item stops signing at once. And from the lead's last pass: the terminals file's identity
   (`FileId`: device, inode, change time) is read from the open file
-  before it is removed, since removing it changes its change time. A
-  connection's hello is held by a guard (`Hello`): a connection is one
-  person's presence (a later hello, as anyone, replaces the one before),
-  released as the connection closes however it ends, and as it turns to
-  a push stream, a screen or a keys channel (only then: a line that only
-  begins like one is an RPC, and the connection is still its person's).
+  before it is removed, since removing it changes its change time.
   A field set alone (an agent's wait, its note) is read and written in
   one (`Db::update_agent`): read, changed and saved whole, two set at
   once each undid the other. An
@@ -40675,8 +40697,69 @@ in it is a fixture, a demo or a painted stand-in):
   events and the inbox, and narrowed so in what an agent reads of them
   (`access::narrow`: `Events`, `Inbox`, `InboxEntry`, `Reminder`; the
   only answers that carry a person to an agent), in what an older daemon
-  kept whole too. The audit log keeps the identity whole, and a
-  person's own profile their email; neither is an agent's to read.
+  kept whole too; and so in what a person reads of them, whoever wrote
+  them. The audit log keeps the identity whole, and a person's own
+  profile their email: another person reading it (`ProfileGet`) gets
+  no address, and a profile is saved by its own person alone
+  (`ProfileSave` of another's handle is refused, "a person saves their
+  own profile, no one else’s"); none of it is an agent's to read.
+  **Who is here** (`olo_armada_proto::presence`, the daemon's
+  `presence.rs`; ARMADA-HOST-7). Each of a person's apps holds one
+  presence channel while it is connected, which is its push stream too:
+  `PRESENT {Presenting}` on the people's socket (refused on an agent's,
+  in words), `AUTH TOKEN PRESENT` over QUIC and `stdio-bridge --mode
+  present` over SSH, where the bridge writes the header with its own
+  word for who came and how, whatever the app said (only the channel it
+  replaces is the app's). The daemon's first push on it is `Present {
+  conn }`, its number for the channel (numbered on from the daemon's
+  start, so a number an earlier daemon told is never one of this
+  one's); an app connecting again says it as `replaces`, and the daemon
+  lets that one go at once where it is the same person's (a dead network
+  held it for minutes, a second place). The app writes a
+  `PresenceSays::Place` line when what it has in front of it changes:
+  the tree, the tab, the agent shown on the Agent tab, typing to it (its
+  terminal, its message bar: said as it starts and after
+  `TYPING_QUIET_MS` of quiet, never a key), its terminal unlocked;
+  never as the pointer moves, at most one each `PLACES_PUSHED_EVERY_MS`,
+  the latest. The daemon bounds the channel: a line past
+  `SAYS_LINE_MOST` closes it, a name past `PLACE_NAME_MOST` and an
+  unknown tree or agent are no place. It keeps it in memory, never as an
+  event: a person is listed once (`PresenceEntry`), with each app of
+  theirs a place of its own (`places`, an older app reading
+  `focused_agent`), pushed to people's apps as `PresenceUpdated` (an
+  arrival or a leaving at once, a move at most each 250 ms, by a short
+  thread that ends, so nothing runs at rest), and a channel that closes
+  takes its place with it. A daemon that has channels says so
+  (`DaemonStatus::presence_channel`); an app opens one only there, and an
+  older daemon's `SUBSCRIBE_PUSH` otherwise, whose list it shows nobody
+  of. A notification for a person (`notify_users`: an agent needing
+  attention, auto mode's refusal) goes to each app of theirs here once,
+  on its own channel, and is queued for them where none is; the app
+  says it in its status line, but never one about the agent in front of
+  the person (its banner says it), and a burst once, as more of the
+  first ("… (and 19 more)": twenty agents ending at once). An agent
+  reads who is here by asking (`oa who TREE`, `Request::PeopleHere`, its
+  own tree's agents and people): each person's handle, name, and what
+  each of their apps has in front of it in that tree (the tab, the
+  agent, typing); `access::narrow` takes out how the host knows them,
+  since when and the ways in, and a person in another tree is listed as
+  connected and no more. No push tells an agent, and it is a look, not a
+  lock. **In the app** (`people.rs`), others only (a person knows where
+  they are; their other app is no one else): on the row of each agent
+  whose terminal they have in front of them, a stack of their marks
+  before the program's word, in the room the name leaves ("with Sam" to
+  agents), and "Sam is typing…" on its second line (what stops the
+  agent first); beside the tree picker, who is in the tree; at the
+  Agent tab's head, who has its terminal in front of them; over its
+  message bar, who is typing to it and where (in a tile too short for
+  that line, at the head, in the place of the agent's facts while it
+  lasts: the person's own message bar keeps its room); at the status line's end,
+  everyone else connected, pressed for the list ("You" first; chosen,
+  what they have in front of them now: the agent, or the tab, and the
+  tree). Each mark's tip says who, how the
+  host knows them, since when and how they came, and what each app of
+  theirs shows; no address. Alone, the window is as it was. Worked out
+  once a push (`People::rebuild`), never a frame.
   **The tree's rows are those drawn** (`agent_rows`): a press, and the
   list's selection, are of the rows the person sees, never of an order
   news has made since and not yet drawn (an agent turned working or
@@ -41383,7 +41466,14 @@ sidebar's line and its Activity item. (The sidebar's other warning,
 sockets in a login's folder, no daemon here can make: picture it
 through a proxy that says it.)
 The lint steps through tabs, not through the Status Board's three views:
-picture Board and Fleet yourself, in every layout.
+picture Board and Fleet yourself, in every layout. The seed holds made-up
+people present on that daemon too (`tools/dev/armada-people`: on the
+lead, typing in its terminal; six on b-api, one through the real SSH
+bridge; three on b-web; one typing in b-copy's message bar), so the
+lint lays out who is here on rows, the tree picker, the head, the
+typing lines and the status line as a person sees them; they go with
+the daemon. `ARMADA_PEOPLE` puts others (its WHOs, "~" through the
+bridge: `"sam@b-api:bar jo~@b-api kim#board"`), and empty, nobody.
 
 The macOS client (`.github/workflows/agent-armada-release.yml`) has not
 been built since the app took on the shared screen pane, which is

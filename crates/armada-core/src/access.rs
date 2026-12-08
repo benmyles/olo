@@ -308,6 +308,9 @@ impl ArmadaEngine {
             Request::InboxList { tree_id, handle: h, .. } | Request::InboxUnpin { tree_id, handle: h, .. } => own(tree_id).and(on(h)),
             // (Its own entries alone: the daemon answers any other as never there.)
             Request::InboxGet { tree_id, .. } => own(tree_id),
+            // (Who is connected, and what each has in front of them in its own tree: any agent
+            // of the tree may ask, Ben's word of 2026-12-08; what it is given is narrowed.)
+            Request::PeopleHere { tree_id } => own(tree_id),
             // (A reminder set by those who direct its agent, as `Send { pin }` sets one;
             // changed or removed by whoever set it, or one above its agent, never a
             // person's but by a person: the engine's `may_change_reminder`; given again as
@@ -473,6 +476,15 @@ impl ArmadaEngine {
     /// What an agent is answered, narrowed to what it may see: its own tree alone, and no
     /// other agent's environment.
     pub(crate) fn narrow(&self, who: &Who, data: &mut ResponseData) {
+        // (A person, to anyone, is who and how the host knows them: never their email or
+        // their key's fingerprint, in what an older daemon kept whole too. The audit log keeps
+        // them; a person's own profile their email, `ProfileGet`.)
+        match data {
+            ResponseData::Events { events, .. } => events.iter_mut().for_each(|e| olo_armada_proto::people_as_told(&mut e.payload)),
+            ResponseData::Inbox(items) => items.iter_mut().for_each(|i| i.envelope = i.envelope.as_told()),
+            ResponseData::InboxEntry(item) | ResponseData::Reminder { item, .. } => item.envelope = item.envelope.as_told(),
+            _ => {}
+        }
         let Who::Agent(me) = who else { return };
         let tree = me.manifest.tree_id.as_str();
         match data {
@@ -494,17 +506,21 @@ impl ArmadaEngine {
             }
             ResponseData::Agents(agents) => agents.retain(|a| a.tree_id == tree),
             ResponseData::Screens(screens) => screens.retain(|s| self.screen_is_for(me, &s.screen_id).is_ok()),
-            // (A person, to an agent, is who and how the host knows them: never their email or
-            // their key's fingerprint, in what an older daemon kept too. The answers that
-            // carry a person to an agent are these; profiles and presence are refused to it,
-            // and the push stream is a person's alone.)
-            ResponseData::Events { events, .. } => events.iter_mut().for_each(|e| olo_armada_proto::people_as_told(&mut e.payload)),
-            ResponseData::Inbox(items) => items.iter_mut().for_each(|i| i.envelope = i.envelope.as_told()),
-            ResponseData::InboxEntry(item) | ResponseData::Reminder { item, .. } => item.envelope = item.envelope.as_told(),
             // (A wait's happenings are typed from an event, never its payload: who ended, its
             // words, its box or refused call, its state. Nothing of them is a person's; a field
             // that could hold one is narrowed here.)
             ResponseData::Waited(_) | ResponseData::Last(_) => {}
+            // (Who is connected, to an agent: who, and what they have in front of them in its
+            // own tree (`presence::People::here` gives no other's). How the host knows them,
+            // since when and by which way in are a person's to read. Presence, profiles and
+            // the push stream are refused to it; it is told nothing as people come and go.)
+            ResponseData::PeopleHere(people) => {
+                for person in people {
+                    person.known_by = None;
+                    person.connected_at = None;
+                    person.ways_in.clear();
+                }
+            }
             _ => {}
         }
     }

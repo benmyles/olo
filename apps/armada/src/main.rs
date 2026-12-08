@@ -23,6 +23,7 @@ mod keyboard;
 mod keys_channel;
 mod launch_lead_dialog;
 mod message_row;
+mod people;
 mod pins;
 mod provider_login_dialog;
 mod providers;
@@ -180,6 +181,11 @@ impl<T: Into<String>> From<T> for ActionSaid {
 
 #[derive(Clone)]
 enum Msg {
+    /// The status line's people pressed, where they are: the list of who is here.
+    WhosHere(Bounds<Pixels>),
+    /// A person chosen from that list (their handle): what they have in front of them now,
+    /// shown here too (the agent, or the tab, and the tree).
+    GoToPerson(String),
     SelectHost(usize),
     SelectTree(usize),
     SelectAgentRow,
@@ -468,6 +474,19 @@ struct ArmadaApp {
     vault: VaultSnapshot,
     screens: Vec<RemoteScreenInfo>,
     presence: Vec<PresenceEntry>,
+    /// Who else is here, and where (`people`): from the daemon's pushes.
+    people: people::People,
+    /// Where this app says what it has in front of it (a daemon with a presence channel).
+    presence_out: Option<transport::PresenceOut>,
+    /// What it said last there.
+    place_said: Option<olo_armada_proto::presence::Place>,
+    /// The notifications said together now: the first's words, how many more came while
+    /// they were said, whether any is urgent, and the line said of them.
+    notices: Option<(String, usize, bool, String)>,
+    /// Typing to an agent (its handle), where, and when the last key was.
+    typing_now: Option<(olo_armada_proto::presence::TypingInto, String, std::time::Instant)>,
+    /// What says the typing stopped, while it lasts.
+    typing_timer: Option<olo_kit::TimerId>,
 
     tab: MainTab,
     side_pane: SidePane,
@@ -674,6 +693,12 @@ impl ArmadaApp {
             vault: VaultSnapshot::default(),
             screens: Vec::new(),
             presence: Vec::new(),
+            people: people::People::default(),
+            presence_out: None,
+            place_said: None,
+            notices: None,
+            typing_now: None,
+            typing_timer: None,
             tab: saved_tab,
             side_pane,
             tabs_folded: false,
@@ -815,6 +840,100 @@ impl ArmadaApp {
     /// The connection changed: what is typed goes through the new one, and the host's
     /// terminals ask this desktop for SSH keys through it (where the host's entry allows
     /// it), the last connection's keys channel closed.
+    /// Who else is here, worked out again from what the daemon said (once a push, and as
+    /// the trees' names change). Only a daemon with presence channels says it: an older
+    /// one listed each app's requests for an instant, and nobody is shown of that.
+    fn people_changed(&mut self) {
+        if !self.status.as_ref().is_some_and(|s| s.presence_channel) {
+            self.people.gone();
+        }
+        self.people.rebuild(&self.config.user.handle, &self.trees);
+    }
+
+    /// What this app has in front of it now, as its presence channel says it: the tree, the
+    /// tab, the agent shown on the Agent tab, typing to it, its terminal unlocked.
+    fn place_now(&self, cx: &Cx<Self>) -> olo_armada_proto::presence::Place {
+        use olo_armada_proto::presence::{Place, PlaceTab};
+        let Some(tree) = self.active_tree.clone() else { return Place::default() };
+        let tab = match self.tab {
+            MainTab::Agent => PlaceTab::Agent,
+            MainTab::Board => PlaceTab::Board,
+            MainTab::Pins => PlaceTab::Pins,
+            MainTab::Vault => PlaceTab::Vault,
+            MainTab::TokenPool => PlaceTab::TokenPool,
+            MainTab::Screens => PlaceTab::Screens,
+            MainTab::Activity => PlaceTab::Activity,
+        };
+        let agent = if self.tab == MainTab::Agent { self.selected_agent.clone() } else { None };
+        let typing = self.typing_now.as_ref().filter(|(_, on, _)| Some(on) == agent.as_ref()).map(|(into, ..)| *into);
+        let unlocked = agent.is_some() && matches!(self.terminal.read(cx).lock(), Lock::Unlocked(_));
+        Place { tree_id: Some(tree), tab: Some(tab), agent, typing, unlocked }
+    }
+
+    /// What this app has in front of it, said on its presence channel when it changed (a
+    /// comparison of a few words after each message; nothing sent otherwise).
+    fn say_where(&mut self, cx: &Cx<Self>) {
+        let Some(out) = &self.presence_out else { return };
+        let place = self.place_now(cx);
+        if self.place_said.as_ref() != Some(&place) {
+            out.say(place.clone());
+            self.place_said = Some(place);
+        }
+    }
+
+    /// A key typed to the agent shown, `into` its terminal or its message bar: typing is
+    /// said as it starts, and as it stops, [`TYPING_QUIET`] after the last key (one timer
+    /// while it lasts, never one a key).
+    fn typed(&mut self, into: olo_armada_proto::presence::TypingInto, cx: &mut Cx<Self>) {
+        let (Some(_), Some(agent)) = (&self.presence_out, self.selected_agent.clone()) else { return };
+        self.typing_now = Some((into, agent, std::time::Instant::now()));
+        if self.typing_timer.is_none() {
+            self.typing_timer = Some(cx.after_do(TYPING_QUIET, |app: &mut Self, cx| app.typing_quiet(cx)));
+        }
+    }
+
+    /// The typing timer's time: stopped where no key came since, else looked at again when
+    /// the last key's quiet ends.
+    fn typing_quiet(&mut self, cx: &mut Cx<Self>) {
+        self.typing_timer = None;
+        let Some((.., at)) = &self.typing_now else { return };
+        let left = TYPING_QUIET.saturating_sub(at.elapsed());
+        if left.is_zero() {
+            self.stopped_typing(cx);
+        } else {
+            self.typing_timer = Some(cx.after_do(left, |app: &mut Self, cx| app.typing_quiet(cx)));
+        }
+    }
+
+    /// Typing said to have stopped: quiet for a while, or its message sent.
+    fn stopped_typing(&mut self, cx: &mut Cx<Self>) {
+        self.typing_now = None;
+        if let Some(timer) = self.typing_timer.take() {
+            cx.cancel(timer);
+        }
+        self.say_where(cx);
+    }
+
+    /// A notification for this app's person (`notify_users`, on their own channel): said in
+    /// the status line, but never one about the agent in front of them (its own banner and
+    /// card say it), and a burst said once, as more of the first ("… (and 19 more)"), never
+    /// one line over another as twenty agents end at once.
+    fn notified(&mut self, n: olo_armada_proto::QueuedNotification, cx: &mut Cx<Self>) {
+        let in_front = self.tab == MainTab::Agent && self.active_tree.as_deref() == Some(n.tree_id.as_str()) && n.handle.is_some() && n.handle == self.selected_agent;
+        if in_front {
+            return;
+        }
+        let words = format!("{}: {}", n.title, n.body);
+        let said_still = |line: &str| self.toast.as_ref().is_some_and(|(text, _)| text == line);
+        let (first, more, urgent) = match self.notices.take() {
+            Some((first, more, urgent, line)) if said_still(&line) => (first, more + 1, urgent || n.urgent),
+            _ => (words, 0, n.urgent),
+        };
+        let line = if more == 0 { first.clone() } else { olo_kit::tr!("{} (and {} more)", first, more).to_owned() };
+        self.say(line.clone(), urgent, cx);
+        self.notices = Some((first, more, urgent, line));
+    }
+
     fn typing_through_conn(&mut self) {
         let (slot, changed) = &*self.typing_conn;
         *slot.lock().unwrap_or_else(|e| e.into_inner()) = self.conn.clone().map(|conn| (conn, self.host_key()));
@@ -1129,6 +1248,8 @@ impl ArmadaApp {
             self.activity_poke(&tree, cx);
         }
         self.presence = snap.presence;
+        self.people.told(self.presence.clone());
+        self.people_changed();
         self.pins = snap.pins;
 
         // (The agent shown stays, while it is there; its row is lit where the tree is next
@@ -1783,7 +1904,18 @@ impl ArmadaApp {
         if !self.trees.is_empty() {
             let tree_labels: Vec<SharedString> = self.trees.iter().map(|t| SharedString::from(format!("{} ({}/{})", t.name, t.live_agents, t.total_agents))).collect();
             let tree_idx = self.active_tree.as_deref().and_then(|id| self.trees.iter().position(|t| t.tree_id == id)).unwrap_or(0);
-            col = col.child(MenuField::new("tree-picker", tree_labels, tree_idx).width((width - 2.0 * m::SPACING).max(120.0)).on_change(cx.msg_with(|i: &usize| Msg::SelectTree(*i))));
+            let picker_w = (width - 2.0 * m::SPACING).max(120.0);
+            // (Who else is in the tree shown, beside its name: in what room the picker leaves
+            // past its least, giving way before it.)
+            let in_tree = self.active_tree.as_deref().map(|t| self.people.in_tree(t).to_vec()).unwrap_or_default();
+            let fit = olo_kit::person::stack_fit(in_tree.len(), olo_kit::person::MARK_ROW, picker_w - 120.0 - m::TIGHT);
+            let marks_w = if fit.is_empty() { 0.0 } else { olo_kit::person::stack_width(fit, olo_kit::person::MARK_ROW) };
+            let picker = MenuField::new("tree-picker", tree_labels, tree_idx).width(if fit.is_empty() { picker_w } else { picker_w - marks_w - m::TIGHT }).on_change(cx.msg_with(|i: &usize| Msg::SelectTree(*i)));
+            col = col.child(if fit.is_empty() {
+                picker.into_element()
+            } else {
+                div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().child(picker).child(people_marks(in_tree, olo_kit::person::MARK_ROW, style::Align::Left, Some(marks_w))).into_element()
+            });
         }
 
         let agent_cols = vec![Column::new("Agent", (width - 2.0 * m::SPACING - 18.0).max(120.0))];
@@ -1824,15 +1956,30 @@ impl ArmadaApp {
             // went to plain ink and the row seen read as another kind of row.)
             let failed = matches!(agent.state, AgentState::AuthExpired { .. } | AgentState::ResumeMismatch { .. }) || matches!(agent.state, AgentState::Exited { code } if code != 0);
             let name_color = if failed { style::c(olo_theme::readable(p.failure, if cell.selected { p.list_selected_background } else { p.document_background }, 4.5)) } else { cell.text_color };
-            let name_max = (badge_bounds.left() - text_x - px(6.0)).max(px(20.0));
+            // (Who else has its terminal in front of them, before the program's word: in the
+            // room the name leaves, giving way before the name does.)
+            let here = this.people.on_agent(&agent.tree_id, &agent.handle);
+            let end = badge_bounds.left() - px(6.0);
+            let mut name_end = end;
+            if !here.is_empty() {
+                let name_w = style::text_width(agent.handle.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD));
+                let room = f32::from(end - text_x - name_w) - m::TIGHT;
+                let ground = if cell.selected { p.list_selected_background } else { p.document_background };
+                if let Some(shown) = olo_kit::person::stack(g, end, y1, style::Align::Right, olo_kit::person::MARK_ROW, here, room, ground) {
+                    name_end = shown.left() - px(m::TIGHT);
+                }
+            }
+            let name_max = (name_end - text_x).max(px(20.0));
             style::label_fit(g, text_x, y1, style::Align::Left, agent.handle.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), name_color, name_max);
 
             let y2 = b.top() + px(28.0);
-            let sub = agent_subline(agent);
             let is_warn = matches!(
                 agent.state,
                 AgentState::WaitingApproval(_) | AgentState::WaitingQuestion(_) | AgentState::QueuedQuestion(_) | AgentState::ProviderCapacity { .. } | AgentState::QuotaExhausted { .. }
             );
+            // (Someone else typing to it, on its second line: what stops it, first.)
+            let typing = if is_warn || failed { None } else { people::typing_said(this.people.typing(&agent.tree_id, &agent.handle)) };
+            let sub = typing.unwrap_or_else(|| agent_subline(agent));
             // (What stopped it in error ink, as its name is: only the mark was red.)
             let is_error = failed;
             let sub_color = if is_warn {
@@ -1850,7 +1997,8 @@ impl ArmadaApp {
             let sub_max = (right - text_x).max(px(20.0));
             style::label_fit_words(g, text_x, y2, style::Align::Left, sub.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL), sub_color, sub_max);
 
-            cell.say(format!("{} {} {}", agent.handle, badge_text, sub));
+            let with = if here.is_empty() { String::new() } else { format!(" {}", olo_kit::tr!("with {}", here.iter().map(|s| s.name.as_ref()).collect::<Vec<&str>>().join(", "))) };
+            cell.say(format!("{} {} {}{with}", agent.handle, badge_text, sub));
         })
         .no_header()
         .row_height(40.0)
@@ -1944,9 +2092,24 @@ impl ArmadaApp {
         if matches!(self.terminal.read(cx).lock(), Lock::Unlocked(_)) {
             title_left = title_left.child(caution_state(olo_kit::tr!("Terminal Unlocked")));
         }
-        if compact_h && avail_w >= 540.0 {
-            title_left =
-                title_left.child(div().flex_1().min_w_0().pl(px(4.0)).child(StringView::new(meta.clone()).small(true).beside(style::PLAIN_SIZE).dim(true).cut_words(true).height(m::LABEL_ROW)));
+        // (Who else has its terminal in front of them, at the line's end before its buttons:
+        // in the room the name and its pills leave, giving way before them; beside the
+        // agent's facts, where those share the line, as wide as it is.)
+        let here = self.people.on_agent(&agent.tree_id, &agent.handle).to_vec();
+        let head = olo_kit::person::MARK_HEAD;
+        // (Someone else typing to it, in a tile too short for a line of its own under the
+        // terminal: said on this line, in the facts' place while it lasts, their mark at its
+        // end. The person's own message bar keeps its room.)
+        let typing_said = if compact_h { people::typing_here(self.people.typing(&agent.tree_id, &agent.handle)) } else { None };
+        let on_line = if avail_w >= 540.0 { typing_said.or_else(|| Some(meta.clone())) } else { typing_said };
+        if let Some(said) = on_line.filter(|_| compact_h) {
+            title_left = title_left.child(div().flex_1().min_w_0().pl(px(4.0)).child(StringView::new(said).small(true).beside(style::PLAIN_SIZE).dim(true).cut_words(true).height(m::LABEL_ROW)));
+            if !here.is_empty() {
+                let w = olo_kit::person::stack_width(olo_kit::person::stack_fit(here.len(), head, f32::MAX), head);
+                title_left = title_left.child(people_marks(here, head, style::Align::Right, Some(w)));
+            }
+        } else if !here.is_empty() {
+            title_left = title_left.child(people_marks(here, head, style::Align::Right, None));
         }
 
         let toggle_btn = if is_running { Button::new("Stop").small().on_click(cx.msg(Msg::StopAgent)) } else { Button::new("Start").small().on_click(cx.msg(Msg::StartAgent)) };
@@ -2221,6 +2384,25 @@ impl ArmadaApp {
         col = col.child(div().relative().flex_1().min_h(px(term_min_h)).w_full().child(self.terminal.element()).children(countdown));
         if let Some(strip) = self.upload_strip(compact_h, cx) {
             col = col.child(strip);
+        }
+        // (Someone else typing to this agent, said with their mark by where they type: two
+        // people writing to one agent at once see each other first. In a short tile, at the
+        // head instead: above.)
+        let typing = self.people.typing(&agent.tree_id, &agent.handle);
+        if let Some(said) = people::typing_here(typing).filter(|_| !compact_h) {
+            let who: Vec<olo_kit::person::Someone> = typing.iter().map(|(s, _)| s.clone()).collect();
+            let w = olo_kit::person::stack_width(olo_kit::person::stack_fit(who.len(), olo_kit::person::MARK_ROW, f32::MAX), olo_kit::person::MARK_ROW);
+            col = col.child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(m::TIGHT))
+                    .w_full()
+                    .flex_shrink_0()
+                    .child(people_marks(who, olo_kit::person::MARK_ROW, style::Align::Left, Some(w)))
+                    .child(div().flex_1().min_w_0().child(StringView::new(said).small(true).dim(true).cut_words(true).height(m::LABEL_ROW))),
+            );
         }
         // The message bar, under every agent's terminal, always (Ben, 2026-12-08: "let's
         // just always show the send message bar"); a shell is a person's terminal, and
@@ -2709,6 +2891,7 @@ impl View for ArmadaApp {
         self.handle(msg, cx);
         self.keyboard_after(asked, cx);
         self.tell_hosts_dialog();
+        self.say_where(cx);
     }
 }
 
@@ -2767,6 +2950,56 @@ impl ArmadaApp {
                     self.terminal.update(cx, |t, cx| t.take_keyboard_if_none(cx));
                     cx.invalidate();
                 }
+            }
+            Msg::WhosHere(anchor) => {
+                // (Everyone connected: this app's person first, then each other with what they
+                // have in front of them; chosen, what they have in front of them then.)
+                let mut menu = Menu::new(olo_kit::words::tr("Who’s Here")).item(olo_kit::words::tr("You"), "who.you").enabled(false);
+                for other in self.people.others() {
+                    menu = menu.item(other.someone.name.clone(), format!("who.go:{}", other.someone.handle)).enabled(other.at.is_some());
+                    if !other.where_said.is_empty() {
+                        menu = menu.detail(other.where_said.clone());
+                    }
+                }
+                let view = cx.view_ref();
+                olo_kit::menu::popup(cx, menu, anchor, olo_kit::Corner::BottomLeft, move |command, wcx| {
+                    if let Some(handle) = command.strip_prefix("who.go:") {
+                        view.send(wcx, Msg::GoToPerson(handle.to_owned()));
+                    }
+                });
+            }
+            Msg::GoToPerson(handle) => {
+                use olo_armada_proto::presence::PlaceTab;
+                // (Where they are now: they may have moved while the menu was open.)
+                let Some(place) = self.people.other(&handle).and_then(|o| o.at.clone()) else { return };
+                let Some(tree) = place.tree_id else { return };
+                let tab = match (place.tab, &place.agent) {
+                    (_, Some(_)) | (Some(PlaceTab::Agent), None) => Some(MainTab::Agent),
+                    (Some(PlaceTab::Board), _) => Some(MainTab::Board),
+                    (Some(PlaceTab::Pins), _) => Some(MainTab::Pins),
+                    (Some(PlaceTab::Vault), _) => Some(MainTab::Vault),
+                    (Some(PlaceTab::TokenPool), _) => Some(MainTab::TokenPool),
+                    (Some(PlaceTab::Screens), _) => Some(MainTab::Screens),
+                    (Some(PlaceTab::Activity), _) => Some(MainTab::Activity),
+                    // (A tab this app hasn't: their tree, on the tab shown.)
+                    (Some(PlaceTab::Other), _) | (None, None) => None,
+                };
+                if let Some(agent) = place.agent {
+                    self.selected_agent = Some(agent);
+                }
+                if let Some(tab) = tab.filter(|t| *t != self.tab) {
+                    self.handle(Msg::SelectTab(tab.index()), cx);
+                }
+                if self.active_tree.as_deref() == Some(tree.as_str()) {
+                    self.keep_agent_row();
+                    self.sync_terminal_for_selected(cx);
+                } else {
+                    self.set_active_tree(Some(tree), cx);
+                    self.persist_profile();
+                    self.refresh_live(cx);
+                }
+                self.side_pane.show_rest();
+                cx.invalidate();
             }
             Msg::SelectTab(i) => {
                 let was = std::mem::replace(&mut self.tab, MainTab::from_index(i));
@@ -3233,6 +3466,10 @@ impl ArmadaApp {
                 match res {
                     Ok(payload) => {
                         let payload = *payload;
+                        // (This app's presence channel on the last connection, said to the
+                        // same host for it to let go: another host never had it.)
+                        let replaces = self.people.mine().filter(|_| self.connected_host_id.as_deref() == Some(payload.host_id.as_str()));
+                        self.people = people::People::default();
                         self.connected_host_id = Some(payload.host_id);
                         // (An address of the host's own opens here where the host is this
                         // computer, and nowhere else: `terminal_view::links`.)
@@ -3251,7 +3488,13 @@ impl ArmadaApp {
                         let messenger = cx.messenger();
                         let ended = cx.messenger();
                         let which = Arc::as_ptr(&payload.conn) as usize;
-                        payload.conn.spawn_push_listener(
+                        // (Its pushes on this app's presence channel, which makes its person
+                        // present and says what the app has in front of it; on an older
+                        // daemon's push stream where it has none.)
+                        let presence_channel = self.status.as_ref().is_some_and(|s| s.presence_channel);
+                        self.presence_out = payload.conn.listen(
+                            presence_channel,
+                            replaces,
                             move |push| {
                                 messenger.send(Msg::Push(Box::new(push)));
                             },
@@ -3259,6 +3502,7 @@ impl ArmadaApp {
                                 ended.send(Msg::PushEnded(which));
                             },
                         );
+                        self.place_said = None;
                         self.reconnect_try = 0;
                         // (A question open was of the last connection's host: confirmed, it
                         // removed the item of the same id from this one's. So was a fill
@@ -3377,6 +3621,12 @@ impl ArmadaApp {
                 // or updated, the network gone): connected again, to hear on and to show
                 // things as they are now. One that was replaced meanwhile is nobody's.
                 if self.conn.as_ref().is_some_and(|c| Arc::as_ptr(c) as usize == which) && !self.connecting {
+                    // (Who was here is no longer known to be: the next connection says.)
+                    self.presence_out = None;
+                    self.place_said = None;
+                    self.people.gone();
+                    self.people_changed();
+                    cx.invalidate();
                     self.reconnect_try = 1;
                     cx.after(std::time::Duration::from_millis(300), Msg::AutoReconnect);
                 }
@@ -3397,6 +3647,7 @@ impl ArmadaApp {
                     self.call_trouble = None;
                     self.status = Some(status);
                     self.trees = trees;
+                    self.people_changed();
                     cx.invalidate();
                 }
                 if std::mem::take(&mut self.status_ask_again) {
@@ -3569,8 +3820,15 @@ impl ArmadaApp {
                         cx.invalidate();
                     }
                 }
+                ServerPush::Present { conn } => {
+                    self.people.present(conn);
+                    self.people_changed();
+                    cx.invalidate();
+                }
                 ServerPush::PresenceUpdated(p) => {
+                    self.people.told(p.clone());
                     self.presence = p;
+                    self.people_changed();
                     cx.invalidate();
                 }
                 ServerPush::PoolUpdated(pool) => {
@@ -3601,10 +3859,7 @@ impl ArmadaApp {
                         self.ask_fill_items(false, cx);
                     }
                 }
-                ServerPush::Notification(n) => {
-                    self.say(format!("{}: {}", n.title, n.body), n.urgent, cx);
-                    cx.invalidate();
-                }
+                ServerPush::Notification(n) => self.notified(n, cx),
                 ServerPush::Event(ev) => {
                     if self.activity_concerns(&ev) {
                         self.activity_poke(&ev.tree_id, cx);
@@ -3626,6 +3881,11 @@ impl ArmadaApp {
                 ServerPush::ActivityRead { read, of } => self.activity_read(read, of, cx),
             },
             Msg::PtyBytes(bytes, typed) => {
+                // (Keys typed, which are numbered: a mouse's report or the wheel's arrows,
+                // numbered 0, are no one typing.)
+                if typed != 0 {
+                    self.typed(olo_armada_proto::presence::TypingInto::Terminal, cx);
+                }
                 if let Some(agent) = self.current_agent() {
                     let _ = self.pty_tx.send(PtyWrite { tree_id: agent.tree_id, handle: agent.handle, bytes, typed, pty_id: agent.pty_id, host: self.host_key(), keys: Vec::new() });
                 }
@@ -4032,13 +4292,8 @@ impl ArmadaApp {
             // connection lost", "Resource temporarily unavailable (os error 11)".)
             (trouble_said(self.host_label().as_deref(), trouble), failure_ink, Some(trouble.clone()), !self.connecting)
         } else {
-            let others = self.presence.len().saturating_sub(1);
-            let txt = match others {
-                0 => String::new(),
-                1 => "1 other client online".to_owned(),
-                n => format!("{n} other clients online"),
-            };
-            (txt, style::secondary_text(&p), None, false)
+            // (Who else is here is their marks, at the line's end: below.)
+            (String::new(), style::secondary_text(&p), None, false)
         };
         // (Too narrow for both, a vertical third: what is said now takes the line, and the
         // count and version come back when it goes. The line said nothing there of a host
@@ -4076,13 +4331,29 @@ impl ArmadaApp {
             .flex_shrink_0()
             .child(bg)
             .child(div().flex_1().min_w_0().child(said(left_text, left_color, false, left_tip)));
+        // (Who else is connected: their marks at the line's end, pressed for the list of
+        // them, each mark's tip the person. Alone, nothing: the line as it was.)
+        let marks = if self.conn.is_some() { self.people.marks() } else { &[] };
+        let who_w = if marks.is_empty() { 0.0 } else { olo_kit::person::StackButton::width(marks.len()) + m::SPACING };
         if !right_text.is_empty() && !narrow {
             // (As wide as it is, to three fifths of the row, then cut where a word ends, its
             // whole in a tip: a long one, an error the host's shell said, ran off the
             // window's edge, the host's line squeezed to "…" beside it.)
-            let room = (win_w - 2.0 * inset - m::SPACING).max(0.0);
+            let room = (win_w - 2.0 * inset - m::SPACING - who_w).max(0.0);
             let natural = f32::from(style::text_width(right_text.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))) + 1.0;
             row = row.child(div().flex_shrink_0().w(px(natural.min(room * 0.6))).child(said(right_text, right_color, true, right_tip)));
+        }
+        if !marks.is_empty() {
+            let names: Vec<&str> = marks.iter().map(|s| s.name.as_ref()).collect();
+            let label = olo_kit::tr!("Who’s Here: {}", names.join(", ")).to_owned();
+            let view = cx.view_ref();
+            let who = olo_kit::person::StackButton::new("armada-who", label, marks.to_vec()).on_click(move |_, wcx| {
+                let at = wcx.listener_bounds();
+                view.send(wcx, Msg::WhosHere(at));
+            });
+            // (Its marks at the line's inset, as its words are at the other end: the face
+            // reaches past them.)
+            row = row.child(div().flex_shrink_0().mr(px(-olo_kit::person::STACK_BUTTON_PAD)).child(who));
         }
         row.into_element()
     }
@@ -4992,6 +5263,24 @@ fn cli_short(cli: CliKind) -> &'static str {
 
 /// When a start waiting by the clock runs, as this computer's clock says it: "2:47:10"
 /// (a wait of a minute at most).
+/// How long after a person's last key their typing is said to have stopped.
+const TYPING_QUIET: std::time::Duration = std::time::Duration::from_millis(olo_armada_proto::presence::TYPING_QUIET_MS);
+
+/// A stack of `people`'s marks `size` across, on the panel: `width` wide (else in the room
+/// left it, giving way), at its start or its end (`align`).
+fn people_marks(people: Vec<olo_kit::person::Someone>, size: f32, align: style::Align, width: Option<f32>) -> Element {
+    let painted = canvas(move |g, b| {
+        let p = theme::palette();
+        let x = if matches!(align, style::Align::Right) { b.right() } else { b.left() };
+        olo_kit::person::stack(g, x, b.center().y, align, size, &people, f32::from(b.size.width), p.panel_background);
+    })
+    .h(px(size));
+    match width {
+        Some(w) => painted.w(px(w)).flex_shrink_0().into_element(),
+        None => painted.flex_1().min_w_0().into_element(),
+    }
+}
+
 fn start_wait_time(wait: &olo_armada_proto::StartWait) -> String {
     let at = olo_kit::clock::local(wait.at_ms.div_euclid(1000));
     format!("{}:{:02}", at.time(), at.second)
@@ -5468,6 +5757,136 @@ mod tree_rows {
     /// asked, as asked.
     fn one_agent_host(sock: &std::path::Path) -> mpsc::Receiver<Request> {
         agent_host(sock, Arc::default())
+    }
+
+    /// Someone connected, as the daemon pushes them: `apps`, each app's channel and the
+    /// agent of tree t it has in front of it (none: another tab), typing to it or not.
+    fn someone(handle: &str, name: &str, apps: &[(u64, Option<&str>, bool)]) -> PresenceEntry {
+        use olo_armada_proto::presence::{Place, PlaceTab, PresencePlace, PresenceVia, TypingInto};
+        let places = apps
+            .iter()
+            .map(|&(conn, agent, typing)| PresencePlace {
+                conn,
+                since_ms: 0,
+                via: PresenceVia::Ssh,
+                place: Place {
+                    tree_id: Some("t".into()),
+                    tab: Some(if agent.is_some() { PlaceTab::Agent } else { PlaceTab::Board }),
+                    agent: agent.map(str::to_owned),
+                    typing: typing.then_some(TypingInto::Bar),
+                    unlocked: false,
+                },
+                typing_since_ms: None,
+                changed_ms: conn as i64,
+            })
+            .collect();
+        PresenceEntry { handle: handle.into(), display_name: name.into(), focused_agent: None, auth_level: AuthLevel::ClaimedHandle { handle: handle.into(), email: String::new() }, connected_at: 0, places }
+    }
+
+    /// Another person is shown where they are, and only there: on the row of the agent
+    /// whose terminal they have in front of them (said with them to agents: "with Sam"),
+    /// their mark named by its tip, typing said on that row; moved, there; gone, nowhere.
+    /// This app's person on another app of theirs is no one else, and alone the window
+    /// shows nobody, and no "who is here". Five others are three marks and "+2" wherever
+    /// a stack is, the same at every scale.
+    #[test]
+    fn another_person_is_on_the_row_of_the_agent_in_front_of_them() {
+        let _lint = olo_kit::lint::Lint::new();
+        let mut config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        config.user.handle = "ben".into();
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| {
+            let mut app = ArmadaApp::with_config(None, config, cx);
+            let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+            app.conn = Some(Arc::new(ArmadaConn::LocalUnix { sock_path: "/nonexistent/armadad.sock".into(), user, next_id: Default::default() }));
+            let mut status = ordered_status();
+            status.presence_channel = true;
+            app.status = Some(status);
+            app.active_tree = Some("t".into());
+            app.trees = vec![TreeSummary { tree_id: "t".into(), name: "website".into(), root_cwd: "/var/tmp".into(), owner_role_handle: None, total_agents: 3, live_agents: 3, attention_count: 0 }];
+            app.agents = ["a", "b", "c"].iter().map(|h| agent(h, AgentState::Idle)).collect();
+            app.selected_agent = Some("a".into());
+            app
+        });
+        let push = |p: ServerPush| {
+            ask(&window, move |app, cx| app.message(Msg::Push(Box::new(p)), cx));
+            ask(&window, |_, _| ());
+            olo_kit::lint::nodes(&window)
+        };
+        let row_of = |nodes: &[olo_kit::commands::UiNode], handle: &str| nodes.iter().find(|n| n.role == "Row" && n.name.as_deref().is_some_and(|name| name.split(' ').next() == Some(handle))).and_then(|n| n.name.clone()).unwrap_or_default();
+        let marked = |nodes: &[olo_kit::commands::UiNode]| nodes.iter().any(|n| n.role == "Image" && n.name.as_deref().is_some_and(|name| name.starts_with("Sam (sam)\n")));
+        let who_is_here = |nodes: &[olo_kit::commands::UiNode]| nodes.iter().any(|n| n.name.as_deref().is_some_and(|name| name.starts_with("Who’s Here")));
+        let me = |apps: &[(u64, Option<&str>, bool)]| someone("ben", "Ben", apps);
+
+        push(ServerPush::Present { conn: 1 });
+        let nodes = push(ServerPush::PresenceUpdated(vec![me(&[(1, Some("a"), false), (2, Some("c"), false)]), someone("sam", "Sam", &[(3, Some("b"), true)])]));
+        assert!(row_of(&nodes, "b").ends_with(" with Sam"), "sam not on b's row: {:?}", row_of(&nodes, "b"));
+        assert!(row_of(&nodes, "b").contains("Sam is typing…"), "sam's typing not on b's row");
+        assert!(!row_of(&nodes, "a").contains("with") && !row_of(&nodes, "c").contains("with"), "this app's person shown as another: {:?}", row_of(&nodes, "c"));
+        assert!(marked(&nodes) && who_is_here(&nodes), "sam's mark, or who is here, not shown");
+
+        let nodes = push(ServerPush::PresenceUpdated(vec![me(&[(1, Some("a"), false)]), someone("sam", "Sam", &[(3, Some("c"), false)])]));
+        assert!(row_of(&nodes, "c").ends_with(" with Sam") && !row_of(&nodes, "b").contains("with"), "sam didn't move: {:?}", row_of(&nodes, "b"));
+
+        let nodes = push(ServerPush::PresenceUpdated(vec![me(&[(1, Some("a"), false), (2, None, false)])]));
+        assert!(["a", "b", "c"].iter().all(|h| !row_of(&nodes, h).contains("with")), "sam stayed on a row");
+        assert!(!marked(&nodes) && !who_is_here(&nodes), "alone, someone was shown");
+
+        // (A stack's box snapped to the device pixel, 57.7 points of 58 at 1.75×, lost a mark.)
+        let also = |nodes: &[olo_kit::commands::UiNode]| {
+            let mut also: Vec<String> = nodes.iter().filter(|n| n.role == "Image").filter_map(|n| n.name.clone().filter(|name| name.starts_with("Also here: "))).collect();
+            also.sort();
+            also
+        };
+        let mut five = vec![me(&[(1, Some("a"), false)])];
+        five.extend(["sam", "jo", "kim", "lee", "max"].iter().zip(10..).map(|(h, conn)| someone(h, h, &[(conn, Some("a"), false)])));
+        let at_one = also(&push(ServerPush::PresenceUpdated(five)));
+        assert_eq!(at_one.len(), 4, "the tree's, the head's, the row's and the status line's \"+2\": {at_one:?}");
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+            ask(&window, move |_, cx| cx.set_headless_scale(scale));
+            let began = std::time::Instant::now();
+            while ask(&window, |_, cx| cx.scale_factor()) != scale && began.elapsed() < WAIT {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            ask(&window, |_, _| ());
+            assert_eq!(also(&olo_kit::lint::nodes(&window)), at_one, "at {scale}×");
+        }
+        window.close();
+    }
+
+    /// Twenty agents ending at once are one line in the status line, not twenty said one
+    /// over another; and one about the agent in front of the person is not said at all (its
+    /// banner says it).
+    #[test]
+    fn a_burst_of_notifications_is_said_once_and_none_of_the_agent_in_front() {
+        let _lint = olo_kit::lint::Lint::new();
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| {
+            let mut app = ArmadaApp::with_config(None, config, cx);
+            app.connecting = true;
+            app.active_tree = Some("t".into());
+            app.agents = vec![agent("a", AgentState::Idle)];
+            app.selected_agent = Some("a".into());
+            app
+        });
+        let notice = |handle: &str| olo_armada_proto::QueuedNotification {
+            id: 0,
+            ts: 0,
+            tree_id: "t".into(),
+            handle: Some(handle.into()),
+            title: format!("{handle} needs attention"),
+            body: "it exited (code 1)".into(),
+            urgent: true,
+        };
+        let toast = || ask(&window, |app, _| app.toast.clone().map(|(text, _)| text));
+        let n = notice("a");
+        ask(&window, move |app, cx| app.message(Msg::Push(Box::new(ServerPush::Notification(n))), cx));
+        assert_eq!(toast(), None, "the agent in front was said again");
+        for i in 0..20 {
+            let n = notice(&format!("b-{i}"));
+            ask(&window, move |app, cx| app.message(Msg::Push(Box::new(ServerPush::Notification(n))), cx));
+        }
+        assert_eq!(toast().as_deref(), Some("b-0 needs attention: it exited (code 1) (and 19 more)"));
+        window.close();
     }
 
     /// A daemon's status as today's says it: its views ordered, so what the app reads

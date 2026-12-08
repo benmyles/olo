@@ -10,6 +10,7 @@ pub mod fds;
 pub mod files;
 pub mod keys;
 pub mod op_cli;
+pub mod presence;
 pub mod state;
 pub mod types;
 pub mod wait;

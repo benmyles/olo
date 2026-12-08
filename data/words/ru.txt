@@ -1123,6 +1123,9 @@ Also for subagents watched by a minder
 Also from the Deskbar: click the cup.
 Можно также нажать на чашку в Deskbar.
 
+Also here: {}
+Также здесь: {}
+
 Also leave out:
 Также исключить:
 
@@ -3069,6 +3072,9 @@ Connected to “{}”
 
 Connected to “{}”: {}
 Подключено к «{}»: {}
+
+Connected {}
+Подключён {}
 
 Connected {}, but its sign-in wasn’t allowed {}: Sign In Again and allow everything it asks.
 Аккаунт {0} подключён, но при входе не получено разрешение на {1}. Войдите снова и предоставьте запрошенные права.
@@ -6753,6 +6759,12 @@ Kitty images:
 
 Knots
 Узлы
+
+Known by a shared SSH key: the name is their own word
+Опознан по общему ключу SSH: имя указано им самим
+
+Known by their own SSH key
+Опознан по собственному ключу SSH
 
 Knows
 Знакомые команды
@@ -14002,6 +14014,9 @@ This computer's sensor sees when someone is in front of it.
 This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
 В Token Pool этого компьютера нет учётных записей для синхронизации. Сначала добавьте их в Token Pool.
 
+This computer’s account: the name is their own word
+Учётная запись этого компьютера: имя указано им самим
+
 This computer’s git doesn’t say who you are.
 В настройках git на этом компьютере не указано ваше имя.
 
@@ -15574,6 +15589,12 @@ While uploading
 Who
 Кто
 
+Who’s Here
+Кто здесь
+
+Who’s Here: {}
+Кто здесь: {}
+
 Why
 Причина
 
@@ -15828,6 +15849,9 @@ Yesterday
 
 Yesterday {}
 Вчера {}
+
+You
+Вы
 
 You can keep using {} meanwhile.
 Тем временем можно продолжать работать на {}.
@@ -16642,6 +16666,9 @@ on battery
 on battery: it waits for power
 питание от батареи: ожидание сети питания
 
+on this computer
+на этом компьютере
+
 on this kernel’s build, {}
 на этой сборке ядра ({})
 
@@ -17008,6 +17035,12 @@ this event
 this site
 этот сайт
 
+through QUIC
+через QUIC
+
+through SSH
+через SSH
+
 tidying
 очистка
 
@@ -17055,6 +17088,12 @@ turned off
 
 turned off for every host
 выключено для всех узлов
+
+typing in {}’s message bar
+печатает в строке сообщения {}
+
+typing in {}’s terminal
+печатает в терминале {}
 
 under a minute
 меньше минуты
@@ -17118,6 +17157,9 @@ one: изменения в файлах ещё не зафиксированы (
 few: изменения в файлах ещё не зафиксированы ({n})
 many: изменения в файлах ещё не зафиксированы ({n})
 other: изменения в файлах ещё не зафиксированы ({n})
+
+with {}
+вместе с {}
 
 without {}
 без {}
@@ -17653,6 +17695,9 @@ other: {n} уже были там.
 {} (AV1 and VP9)
 {} (AV1 и VP9)
 
+{} (and {} more)
+{} (и ещё {})
+
 {} (as it comes)
 {} (заводское значение)
 
@@ -17778,6 +17823,9 @@ other: {n} уже были там.
 
 {} applications are keeping the display awake.
 Приложения не дают экрану погаснуть: {}.
+
+{} are typing…
+{} печатают…
 
 {} asked for, none waited for
 запрошено {}, не ждали
@@ -18075,6 +18123,15 @@ other: {n} уже были там.
 
 {} is too big a picture
 Изображение {} слишком большое
+
+{} is typing in the message bar…
+{} печатает в строке сообщения…
+
+{} is typing in this terminal…
+{} печатает в этом терминале…
+
+{} is typing…
+{} печатает…
 
 {} is undefined there
 {} здесь не определена
@@ -18757,8 +18814,14 @@ Token Pool на {} — от более старого Olo. Обновите ег
 {}’s quota was reset.
 Квота {} сброшена.
 
+{}’s terminal
+Терминал {}
+
 {}’s terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 Терминал {} скопировал {}: больше, чем может быть копия из терминала ({}), поэтому буфер обмена не изменился.
+
+{}’s terminal, unlocked
+Терминал {}, разблокирован
 
 {}″ ({} × {} mm), {} pixels per inch
 {}″ ({} × {} мм), {} пикселей на дюйм

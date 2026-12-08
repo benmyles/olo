@@ -1111,6 +1111,9 @@ Aussi pour les sous-agents suivis par un minder
 Also from the Deskbar: click the cup.
 Aussi depuis la Deskbar : cliquez sur la tasse.
 
+Also here: {}
+Aussi là : {}
+
 Also leave out:
 Exclure aussi :
 
@@ -3033,6 +3036,9 @@ Connecté à « {} »
 
 Connected to “{}”: {}
 Connecté à « {} » : {}
+
+Connected {}
+Connecté {}
 
 Connected {}, but its sign-in wasn’t allowed {}: Sign In Again and allow everything it asks.
 Connecté {}, mais sa connexion n’a pas été autorisée {} : reconnectez-vous et autorisez tout ce qu’il demande.
@@ -6683,6 +6689,12 @@ Images Kitty :
 
 Knots
 Nœuds
+
+Known by a shared SSH key: the name is their own word
+Connu par une clé SSH partagée : le nom est le sien, sur parole
+
+Known by their own SSH key
+Connu par sa propre clé SSH
 
 Knows
 Connaît
@@ -13914,6 +13926,9 @@ Le capteur de cet ordinateur voit quand quelqu’un est devant.
 This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
 Le Token Pool de cet ordinateur n’a aucun compte à synchroniser. Ajoutez-les d’abord dans Token Pool.
 
+This computer’s account: the name is their own word
+Compte de cet ordinateur : le nom est le sien, sur parole
+
 This computer’s git doesn’t say who you are.
 Le git de cet ordinateur n’indique pas qui vous êtes.
 
@@ -15486,6 +15501,12 @@ Pendant l’envoi
 Who
 Qui
 
+Who’s Here
+Qui est là
+
+Who’s Here: {}
+Qui est là : {}
+
 Why
 Pourquoi
 
@@ -15740,6 +15761,9 @@ Hier
 
 Yesterday {}
 Hier {}
+
+You
+Vous
 
 You can keep using {} meanwhile.
 Vous pouvez continuer à utiliser {} entre-temps.
@@ -16534,6 +16558,9 @@ sur batterie
 on battery: it waits for power
 sur batterie : il attend le courant
 
+on this computer
+sur cet ordinateur
+
 on this kernel’s build, {}
 sur cette version du noyau, {}
 
@@ -16880,6 +16907,12 @@ cet événement
 this site
 ce site
 
+through QUIC
+par QUIC
+
+through SSH
+par SSH
+
 tidying
 range
 
@@ -16927,6 +16960,12 @@ désactivé
 
 turned off for every host
 désactivé pour tous les hôtes
+
+typing in {}’s message bar
+écrit dans la barre de message de {}
+
+typing in {}’s terminal
+écrit dans le terminal de {}
 
 under a minute
 moins d’une minute
@@ -16986,6 +17025,9 @@ là où l’ordonnanceur le place
 with the {n} files changed in it and not committed
 one: avec le fichier modifié dedans et non validé
 other: avec les {n} fichiers modifiés dedans et non validés
+
+with {}
+avec {}
 
 without {}
 sans {}
@@ -17357,6 +17399,9 @@ other: {n} y étaient déjà.
 {} (AV1 and VP9)
 {} (AV1 et VP9)
 
+{} (and {} more)
+{} (et {} de plus)
+
 {} (as it comes)
 {} (d’origine)
 
@@ -17482,6 +17527,9 @@ Restés dans la corbeille : {}, et {} de plus.
 
 {} applications are keeping the display awake.
 {} applications gardent l’écran allumé.
+
+{} are typing…
+{} écrivent…
 
 {} asked for, none waited for
 {} demandés, sans attente
@@ -17779,6 +17827,15 @@ Installation de {} ({}, {} %). Olo y passe une fois terminé : vos fenêtres r
 
 {} is too big a picture
 {} est une image trop grande
+
+{} is typing in the message bar…
+{} écrit dans la barre de message…
+
+{} is typing in this terminal…
+{} écrit dans ce terminal…
+
+{} is typing…
+{} écrit…
 
 {} is undefined there
 {} n’est pas définie à cet endroit
@@ -18461,8 +18518,14 @@ Le gestionnaire de paquets de {} a interrogé le dépôt de Rex à l’ouverture
 {}’s quota was reset.
 Le quota de {} a été réinitialisé.
 
+{}’s terminal
+Terminal de {}
+
 {}’s terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 Le terminal de {} a copié {} : plus que ce que peut contenir une copie de terminal ({}), votre presse-papiers est donc inchangé.
+
+{}’s terminal, unlocked
+Terminal de {}, déverrouillé
 
 {}″ ({} × {} mm), {} pixels per inch
 {}″ ({} × {} mm), {} pixels par pouce

@@ -367,6 +367,9 @@ impl ArmadaApp {
     pub(crate) fn message_msg(&mut self, msg: MessageMsg, cx: &mut Cx<Self>) {
         match msg {
             MessageMsg::Typed(from) => {
+                if from == MessageFrom::Agent {
+                    self.typed(olo_armada_proto::presence::TypingInto::Bar, cx);
+                }
                 // (What became of the last message goes as the person types again.)
                 if let Some(said) = self.message_row_mut(from).said.take()
                     && self.toast.as_ref().is_some_and(|(text, _)| *text == said)
@@ -377,7 +380,12 @@ impl ArmadaApp {
                 // [`Self::command_hint`].)
                 cx.invalidate();
             }
-            MessageMsg::Send(from) => self.send_message(from, cx),
+            MessageMsg::Send(from) => {
+                if from == MessageFrom::Agent && self.typing_now.as_ref().is_some_and(|(into, ..)| *into == olo_armada_proto::presence::TypingInto::Bar) {
+                    self.stopped_typing(cx);
+                }
+                self.send_message(from, cx);
+            }
             MessageMsg::Said(from, said, back) => {
                 self.message_row_mut(from).uploading = None;
                 if let Some(back) = back {

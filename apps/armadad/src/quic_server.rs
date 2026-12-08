@@ -192,6 +192,39 @@ async fn serve(endpoint: quinn::Endpoint, token: String, identity: UserIdentity,
                         tokio::join!(inward, outward);
                         return;
                     }
+                    // (A person's app's presence channel: its header on the next line, of
+                    // which only the channel it replaces is the app's; who is present is this
+                    // bridge's person, come by QUIC. Then pushes out, where it is in.)
+                    if mode == olo_armada_proto::presence::PRESENT_HEADER {
+                        use olo_armada_proto::presence::{PRESENT_HEADER, PresenceVia, Presenting};
+                        let mut said = String::new();
+                        if !matches!(tokio::time::timeout(AUTH_WAIT, bounded_line(&mut reader, MAX_HEADER, &mut said)).await, Ok(Some(()))) {
+                            let _ = send.finish();
+                            return;
+                        }
+                        let app: Presenting = serde_json::from_str(said.trim()).unwrap_or_default();
+                        let header = Presenting { user: Some(ident.clone()), via: Some(PresenceVia::Quic), replaces: app.replaces };
+                        let (Ok(mut daemon), Ok(json)) = (tokio::net::UnixStream::connect(&sock).await, serde_json::to_string(&header)) else {
+                            let _ = send.finish();
+                            return;
+                        };
+                        if daemon.write_all(format!("{PRESENT_HEADER} {json}\n").as_bytes()).await.is_err() {
+                            let _ = send.finish();
+                            return;
+                        }
+                        let (mut from_daemon, mut to_daemon) = daemon.into_split();
+                        let mut from_app = reader;
+                        let inward = async {
+                            let _ = tokio::io::copy(&mut from_app, &mut to_daemon).await;
+                            let _ = to_daemon.shutdown().await;
+                        };
+                        let outward = async {
+                            let _ = tokio::io::copy(&mut from_daemon, &mut send).await;
+                            let _ = send.finish();
+                        };
+                        tokio::join!(inward, outward);
+                        return;
+                    }
                     if mode == "PUSH" {
                         let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(128);
                         std::thread::spawn(move || {

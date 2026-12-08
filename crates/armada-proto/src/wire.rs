@@ -194,6 +194,10 @@ pub struct DaemonStatus {
     /// where they look for them ([`crate::AgentView::cut_off`]).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub cut_off: usize,
+    /// Whether a person's app may hold a presence channel (`presence::PRESENT_HEADER`); a
+    /// daemon from before has none, and its app's push stream is `SUBSCRIBE_PUSH`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub presence_channel: bool,
 }
 
 /// The line that turns lingering on for the account that runs it, from a login or from a
@@ -317,11 +321,6 @@ pub struct CallerContext {
     /// sets it.
     #[serde(skip)]
     pub principal: Principal,
-    /// The presence its connection's last Hello made (the person, and when), which another
-    /// Hello on it replaces: set by the daemon's listener, never read from a request.
-    /// (Released after the reply was made, the reply listed the person replaced.)
-    #[serde(skip)]
-    pub hello_before: Option<(String, i64)>,
     /// The level of the wire its sender reads ([`WIRE_LEVEL`]), as the envelope said it
     /// (0: said none): set by the daemon's listener, never read from a request's fields.
     /// None for a request that came in by no socket (the daemon's own).
@@ -1049,6 +1048,13 @@ pub enum Request {
         focused_agent: Option<String>,
     },
     PresenceList,
+    /// Who is connected now, and what each has in front of them in `tree_id` (`oa who`): a
+    /// person is given all of it; an agent of the tree, who and what in its own tree, and
+    /// no more ([`crate::presence::PersonHere`]). An agent isn't told as people come and go:
+    /// it asks.
+    PeopleHere {
+        tree_id: String,
+    },
     NotificationsDrain {
         user_handle: String,
     },
@@ -1390,6 +1396,8 @@ pub enum ResponseData {
     Board(Vec<BoardEntry>),
     Profile(UserProfile),
     Presence(Vec<PresenceEntry>),
+    /// [`Request::PeopleHere`]'s.
+    PeopleHere(Vec<crate::presence::PersonHere>),
     Notifications(Vec<QueuedNotification>),
     PtyAttached {
         pty_id: String,
@@ -1549,6 +1557,11 @@ pub enum ServerPush {
         of: u64,
     },
     Notification(QueuedNotification),
+    /// The first push on a presence channel: the daemon's number for it, which its app says
+    /// as `replaces` when it connects again (`presence::Presenting`). An older app skips it.
+    Present {
+        conn: u64,
+    },
     /// An agent's reminders changed (added, edited, removed, given): who shows them asks
     /// again (`InboxList { pinned_only: true }`), as its access lets it.
     RemindersChanged {

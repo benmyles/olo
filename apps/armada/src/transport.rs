@@ -350,6 +350,72 @@ impl ArmadaConn {
         }
     }
 
+    /// This app's presence channel ([`olo_armada_proto::presence`]), where the daemon has one
+    /// (`DaemonStatus::presence_channel`; an older one's push stream is
+    /// [`ArmadaConn::spawn_push_listener`]): the host's pushes passed to `on_push` on a
+    /// thread of its own, and `on_end` called once when they stop, as that one's are; and
+    /// what this app has in front of it said through what it gives back, while it is held.
+    /// Let go, the channel closes and the person's place here goes with it. `replaces`: this
+    /// app's channel on its last connection (`ServerPush::Present`), let go at once by the
+    /// daemon where its network still held it.
+    ///
+    /// Not opened, `on_end` is called at once, as a push stream that ends.
+    pub fn spawn_presence(&self, replaces: Option<u64>, on_push: impl Fn(ServerPush) + Send + 'static, on_end: impl FnOnce() + Send + 'static) -> Option<PresenceOut> {
+        let ended = Ended(Some(on_end));
+        let (stream, reader) = match self.open_presence(replaces) {
+            Ok(both) => both,
+            Err(e) => {
+                tracing::debug!("presence channel not opened: {e}");
+                return None;
+            }
+        };
+        let read = std::thread::Builder::new().name("armada-present".into()).spawn(move || {
+            let _ended = ended;
+            for line in BufReader::new(reader).lines().map_while(Result::ok) {
+                if let Ok(push) = serde_json::from_str::<ServerPush>(&line) {
+                    on_push(push);
+                }
+            }
+        });
+        let (tx, rx) = std::sync::mpsc::channel::<olo_armada_proto::presence::Place>();
+        let write = std::thread::Builder::new().name("armada-present-out".into()).spawn(move || say_places(stream, &rx));
+        (read.is_ok() && write.is_ok()).then_some(PresenceOut { tx })
+    }
+
+    /// The host's pushes on this connection, to `on_push` till they stop (`on_end`): on
+    /// the presence channel where the daemon has one (`presence`, its status's
+    /// `presence_channel`), which makes this app's person present and gives back where the
+    /// app says what it has in front of it; else on an older daemon's push stream, as
+    /// before, whose apps are listed by nobody.
+    pub fn listen(&self, presence: bool, replaces: Option<u64>, on_push: impl Fn(ServerPush) + Send + 'static, on_end: impl FnOnce() + Send + 'static) -> Option<PresenceOut> {
+        if presence {
+            return self.spawn_presence(replaces, on_push, on_end);
+        }
+        self.spawn_push_listener(on_push, on_end);
+        None
+    }
+
+    /// [`ArmadaConn::spawn_presence`]'s channel, opened: its two ends, to write and to read.
+    fn open_presence(&self, replaces: Option<u64>) -> Result<(std::os::unix::net::UnixStream, std::os::unix::net::UnixStream), String> {
+        use olo_armada_proto::presence::{PRESENT_HEADER, Presenting};
+        let user = match self {
+            #[cfg(unix)]
+            Self::LocalUnix { user, .. } => user,
+            Self::RemoteQuic { user, .. } | Self::RemoteSshStdio { user, .. } => user,
+        };
+        // (Who is present is the bridge's word, over QUIC and SSH: the app says only which
+        // channel of its own this one replaces.)
+        let header = serde_json::to_string(&Presenting { user: Some(user.clone()), via: None, replaces }).map_err(|e| e.to_string())?;
+        let stream = match self {
+            #[cfg(unix)]
+            Self::LocalUnix { sock_path, .. } => local_stream(sock_path, format!("{PRESENT_HEADER} {header}\n"))?,
+            Self::RemoteQuic { rt, conn, token, .. } => quic_stream(rt, conn, format!("AUTH {token} {PRESENT_HEADER}\n{header}\n"))?,
+            Self::RemoteSshStdio { rt, ssh, user, key_fp, .. } => ssh_stream(rt, ssh, stdio_bridge_cmd("present", user, key_fp.as_deref()), format!("{header}\n").into_bytes())?,
+        };
+        let reader = stream.try_clone().map_err(|e| e.to_string())?;
+        Ok((stream, reader))
+    }
+
     /// Start streaming [`ServerPush`] messages to `on_push` on a background thread.
     /// What the host tells of as it happens (a terminal's output, an agent's state) is
     /// passed to `on_push`, on a thread of its own, until the host stops telling: its daemon
@@ -358,15 +424,6 @@ impl ArmadaConn {
     /// and the caller connects again to hear on. (It ended in silence: after the daemon's
     /// update the app's terminals stood still while its requests went on working.)
     pub fn spawn_push_listener(&self, on_push: impl Fn(ServerPush) + Send + 'static, on_end: impl FnOnce() + Send + 'static) {
-        /// Calls what it holds when the listener's thread ends, however it ends.
-        struct Ended<F: FnOnce()>(Option<F>);
-        impl<F: FnOnce()> Drop for Ended<F> {
-            fn drop(&mut self) {
-                if let Some(end) = self.0.take() {
-                    end();
-                }
-            }
-        }
         let ended = Ended(Some(on_end));
         match self {
             #[cfg(unix)]
@@ -439,6 +496,66 @@ impl ArmadaConn {
             }
         }
     }
+}
+
+/// Calls what it holds when it is dropped (a listener's thread ended, however it ended,
+/// or was never started).
+struct Ended<F: FnOnce()>(Option<F>);
+
+impl<F: FnOnce()> Drop for Ended<F> {
+    fn drop(&mut self) {
+        if let Some(end) = self.0.take() {
+            end();
+        }
+    }
+}
+
+/// Where this app says what it has in front of it, on its presence channel
+/// ([`ArmadaConn::spawn_presence`]). Let go, the channel closes.
+pub struct PresenceOut {
+    tx: std::sync::mpsc::Sender<olo_armada_proto::presence::Place>,
+}
+
+impl PresenceOut {
+    /// Says `place`, at most one every [`olo_armada_proto::presence::PLACES_PUSHED_EVERY_MS`]:
+    /// what comes between, the latest. Never waits.
+    pub fn say(&self, place: olo_armada_proto::presence::Place) {
+        let _ = self.tx.send(place);
+    }
+}
+
+/// Writes each place `rx` gives on `stream`, the latest of those within the least time
+/// between two; at rest, waits on `rx` alone. Ends when the app lets go, closing the
+/// channel (its reader ends with it), or when the host does.
+fn say_places(mut stream: std::os::unix::net::UnixStream, rx: &std::sync::mpsc::Receiver<olo_armada_proto::presence::Place>) {
+    use olo_armada_proto::presence::{PLACES_PUSHED_EVERY_MS, PresenceSays};
+    let every = Duration::from_millis(PLACES_PUSHED_EVERY_MS);
+    let mut last: Option<std::time::Instant> = None;
+    while let Ok(mut place) = rx.recv() {
+        // (Within the least time of the last: what else comes till then, the latest.)
+        if let Some(due) = last.map(|at| at + every) {
+            loop {
+                let left = due.saturating_duration_since(std::time::Instant::now());
+                if left.is_zero() {
+                    break;
+                }
+                match rx.recv_timeout(left) {
+                    Ok(newer) => place = newer,
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => break,
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                        let _ = stream.shutdown(std::net::Shutdown::Both);
+                        return;
+                    }
+                }
+            }
+        }
+        let Ok(line) = serde_json::to_string(&PresenceSays::Place { place }) else { continue };
+        if stream.write_all(format!("{line}\n").as_bytes()).is_err() {
+            break;
+        }
+        last = Some(std::time::Instant::now());
+    }
+    let _ = stream.shutdown(std::net::Shutdown::Both);
 }
 
 /// How long a host that QUIC didn't reach is connected to without trying it again.
@@ -1233,5 +1350,67 @@ mod tests {
         assert_eq!(default_host_label("ssh://sam@build.example:2222"), "build");
         assert_eq!(default_host_label("sam@203.0.113.7"), "203.0.113.7");
         assert_eq!(default_host_label("local"), "This Computer");
+    }
+
+    /// The app speaks to each daemon in what it knows: to one with a presence channel,
+    /// that channel, saying which of its own it replaces and then where it is; to an older
+    /// one, its push stream (which reads "PRESENT" as no request at all: the app heard
+    /// nothing from it again). Either way the host's pushes reach the app, and its end is
+    /// told when the host closes it.
+    #[test]
+    fn the_app_hears_an_older_daemon_and_a_newer_one() {
+        use olo_armada_proto::presence::{Place, PresenceSays, Presenting};
+        /// Its folder, removed however the test ends: a panic too.
+        struct Removed(PathBuf);
+        impl Drop for Removed {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let dir = PathBuf::from("/var/tmp").join(format!("armada-presence-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let _removed = Removed(dir.clone());
+        let sock = dir.join("d.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        let user = UserIdentity { handle: "jo".into(), email: String::new(), display_name: "Jo".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let conn = ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() };
+        for presence in [false, true] {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let ended = tx.clone();
+            let out = conn.listen(
+                presence,
+                Some(7),
+                move |push| {
+                    let _ = tx.send(Some(push));
+                },
+                move || {
+                    let _ = ended.send(None);
+                },
+            );
+            let (mut daemon, _) = listener.accept().unwrap();
+            daemon.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let mut said = BufReader::new(daemon.try_clone().unwrap());
+            let mut first = String::new();
+            said.read_line(&mut first).unwrap();
+            if presence {
+                let header: Presenting = serde_json::from_str(first.strip_prefix("PRESENT ").expect("a presence channel")).unwrap();
+                assert_eq!((header.user.map(|u| u.handle), header.replaces), (Some("jo".into()), Some(7)));
+                let here = Place { tree_id: Some("site".into()), ..Default::default() };
+                out.as_ref().expect("where the app is said").say(here.clone());
+                let mut line = String::new();
+                said.read_line(&mut line).unwrap();
+                assert_eq!(serde_json::from_str::<PresenceSays>(&line).unwrap(), PresenceSays::Place { place: here });
+            } else {
+                assert_eq!(first, "SUBSCRIBE_PUSH\n", "an older daemon asked for what it hasn't");
+                assert!(out.is_none());
+            }
+            let push = serde_json::to_string(&ServerPush::PresenceUpdated(Vec::new())).unwrap();
+            daemon.write_all(format!("{push}\n").as_bytes()).unwrap();
+            assert!(matches!(rx.recv_timeout(Duration::from_secs(5)), Ok(Some(ServerPush::PresenceUpdated(_)))), "a push lost");
+            drop(said);
+            daemon.shutdown(std::net::Shutdown::Both).unwrap();
+            assert!(matches!(rx.recv_timeout(Duration::from_secs(5)), Ok(None)), "its end untold");
+        }
     }
 }

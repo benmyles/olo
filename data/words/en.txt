@@ -366,6 +366,7 @@ Also copy your {} folders in /var/tmp ({})
 Also copy ~/.cache (rebuilt as it’s used)
 Also for subagents watched by a minder
 Also from the Deskbar: click the cup.
+Also here: {}
 Also leave out:
 Also used by
 Also when running on battery
@@ -1003,6 +1004,7 @@ Connected as {}, through {}.
 Connected to Tailscale.
 Connected to “{}”
 Connected to “{}”: {}
+Connected {}
 Connected {}, but its sign-in wasn’t allowed {}: Sign In Again and allow everything it asks.
 Connected, {}%
 Connected.
@@ -2214,6 +2216,8 @@ Kind
 Kind:
 Kitty images:
 Knots
+Known by a shared SSH key: the name is their own word
+Known by their own SSH key
 Knows
 Kotlin
 LAVD
@@ -4621,6 +4625,7 @@ This computer is “{}”.
 This computer runs Fedora {}.
 This computer's sensor sees when someone is in front of it.
 This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
+This computer’s account: the name is their own word
 This computer’s git doesn’t say who you are.
 This computer’s kernel can’t load another scheduler (sched_ext: Linux 6.12 and later have it), so the kernel’s own schedules.
 This display reports no modes.
@@ -5145,6 +5150,8 @@ While less is free than
 While sharing or recording the screen (errors wait too)
 While uploading
 Who
+Who’s Here
+Who’s Here: {}
 Why
 Why misses missed
 Wi-Fi
@@ -5230,6 +5237,7 @@ Yes in {} s
 Yes is a person’s to choose: an agent can’t set it.
 Yesterday
 Yesterday {}
+You
 You can keep using {} meanwhile.
 You can keep using {} while your files are copied. Then it stops for good, after a last copy of what changed; its files are kept.
 You don't have permission to see inside this folder.
@@ -5491,6 +5499,7 @@ on
 on a fast core at a high clock
 on battery
 on battery: it waits for power
+on this computer
 on this kernel’s build, {}
 on {}
 on {} at {}
@@ -5603,6 +5612,8 @@ these {n} backups need
 this connection still uses it
 this event
 this site
+through QUIC
+through SSH
 tidying
 today
 today at {}
@@ -5619,6 +5630,8 @@ tomorrow.io’s answer wasn’t a forecast.
 tomorrow.io’s limit for your key is reached for now{}
 turned off
 turned off for every host
+typing in {}’s message bar
+typing in {}’s terminal
 under a minute
 under a second
 unpacking
@@ -5638,6 +5651,7 @@ when it yields
 when its turn ends
 where the scheduler puts it
 with the {n} files changed in it and not committed
+with {}
 without {}
 without {}, {} and {} more
 yes
@@ -5734,6 +5748,7 @@ your own picture
 {}  ·  Set up with nothing
 {}  ·  Set up with {}
 {} (AV1 and VP9)
+{} (and {} more)
 {} (as it comes)
 {} (every video)
 {} (in use)
@@ -5776,6 +5791,7 @@ your own picture
 {} answered {} (not a speed test server?)
 {} answering now
 {} applications are keeping the display awake.
+{} are typing…
 {} asked for, none waited for
 {} at {}
 {} backups
@@ -5875,6 +5891,9 @@ your own picture
 {} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its step if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
 {} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its turn if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
 {} is too big a picture
+{} is typing in the message bar…
+{} is typing in this terminal…
+{} is typing…
 {} is undefined there
 {} is used up on every account
 {} is waiting for a login.
@@ -6102,7 +6121,9 @@ your own picture
 {}’s data centre
 {}’s package manager checked Rex’s repository when this window opened.
 {}’s quota was reset.
+{}’s terminal
 {}’s terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
+{}’s terminal, unlocked
 {}″ ({} × {} mm), {} pixels per inch
 ~/.cache, browsers’ caches, thumbnails
 ~/.gradle, ~/.m2/repository, a project’s .gradle

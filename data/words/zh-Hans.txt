@@ -1105,6 +1105,9 @@ Also for subagents watched by a minder
 Also from the Deskbar: click the cup.
 也可以点击 Deskbar 上的杯子。
 
+Also here: {}
+也在这里：{}
+
 Also leave out:
 同时排除：
 
@@ -3015,6 +3018,9 @@ Connected to “{}”
 
 Connected to “{}”: {}
 已连接到“{}”：{}
+
+Connected {}
+连接于{}
 
 Connected {}, but its sign-in wasn’t allowed {}: Sign In Again and allow everything it asks.
 已连接 {}，但登录时未授予{}权限。请重新登录并允许所请求的全部权限。
@@ -6648,6 +6654,12 @@ Kitty 图像：
 
 Knots
 节
+
+Known by a shared SSH key: the name is their own word
+通过共享的 SSH 密钥识别：名字由本人自称
+
+Known by their own SSH key
+通过本人的 SSH 密钥识别
 
 Knows
 已学会
@@ -13870,6 +13882,9 @@ This computer's sensor sees when someone is in front of it.
 This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
 这台电脑的 Token Pool 没有可同步的账户。请先在 Token Pool 中添加。
 
+This computer’s account: the name is their own word
+这台电脑的账户：名字由本人自称
+
 This computer’s git doesn’t say who you are.
 本机的 git 未配置用户信息。
 
@@ -15442,6 +15457,12 @@ While uploading
 Who
 谁
 
+Who’s Here
+谁在这里
+
+Who’s Here: {}
+谁在这里：{}
+
 Why
 原因
 
@@ -15696,6 +15717,9 @@ Yesterday
 
 Yesterday {}
 昨天 {}
+
+You
+你
 
 You can keep using {} meanwhile.
 在此期间您可以继续使用 {}。
@@ -16480,6 +16504,9 @@ on battery
 on battery: it waits for power
 电池供电中：等待接通电源
 
+on this computer
+在这台电脑上
+
 on this kernel’s build, {}
 适用于当前内核版本 {}
 
@@ -16816,6 +16843,12 @@ this event
 this site
 此网站
 
+through QUIC
+通过 QUIC
+
+through SSH
+通过 SSH
+
 tidying
 正在清理
 
@@ -16863,6 +16896,12 @@ turned off
 
 turned off for every host
 已对所有主机关闭
+
+typing in {}’s message bar
+正在 {} 的消息栏中输入
+
+typing in {}’s terminal
+正在 {} 的终端中输入
 
 under a minute
 不到一分钟
@@ -16920,6 +16959,9 @@ where the scheduler puts it
 
 with the {n} files changed in it and not committed
 other: 包含 {n} 个已修改但未提交的文件
+
+with {}
+与 {} 一起
 
 without {}
 不含 {}
@@ -17209,6 +17251,9 @@ other: {n} 个已在那里。
 {} (AV1 and VP9)
 {}（AV1 和 VP9）
 
+{} (and {} more)
+{}（另有 {} 条）
+
 {} (as it comes)
 {}（默认）
 
@@ -17334,6 +17379,9 @@ other: {n} 个已在那里。
 
 {} applications are keeping the display awake.
 有 {} 个应用正在阻止显示器休眠。
+
+{} are typing…
+{} 正在输入…
 
 {} asked for, none waited for
 请求 {} 个，均未等待
@@ -17631,6 +17679,15 @@ other: {n} 个已在那里。
 
 {} is too big a picture
 图片 {} 太大
+
+{} is typing in the message bar…
+{} 正在消息栏中输入…
+
+{} is typing in this terminal…
+{} 正在此终端中输入…
+
+{} is typing…
+{} 正在输入…
 
 {} is undefined there
 {} 在此处无定义
@@ -18313,8 +18370,14 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 {}’s quota was reset.
 已重置 {} 的配额。
 
+{}’s terminal
+{} 的终端
+
 {}’s terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 {} 的终端复制了 {}：超过了终端复制的上限（{}），因此剪贴板保持不变。
+
+{}’s terminal, unlocked
+{} 的终端，已解锁
 
 {}″ ({} × {} mm), {} pixels per inch
 {} 英寸（{} × {} 毫米），每英寸 {} 像素

@@ -1,0 +1,112 @@
+#!/usr/bin/python3
+"""Made-up people on a scratch Olo Agent Armada daemon, for pictures and the layout lint:
+each person's app holds a presence channel (`olo_armada_proto::presence`), as an app does,
+and says what it has in front of it, till this is ended. Never the person's own daemon:
+OLO_ARMADA_SOCK names the scratch one (tools/dev/armada-lint gives it).
+
+  armada-people TREE WHO…      each WHO a person's app, held present till ended:
+                               HANDLE[~][@AGENT[:bar|:terminal]] or HANDLE[~][#TAB]
+                               "~": come through the SSH bridge (olo-armadad
+                               stdio-bridge --mode present, run as SSH runs it), so known
+                               by a shared key; else on this computer's socket.
+                               @AGENT: that agent's terminal in front of them, typing in
+                               its message bar or its terminal; #TAB: board, pins, vault,
+                               token_pool or screens. A handle named twice is one person
+                               on two apps.
+
+The bridge is ARMADA_BIN's olo-armadad, else the one on the PATH. Each person's name is
+their handle, capitalized; their address is made up (example.invalid).
+"""
+
+import json
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import threading
+
+
+def header(handle):
+    return {"user": {"handle": handle, "email": f"{handle}@example.invalid", "display_name": handle.capitalize(), "auth_level": {"kind": "local_peer", "uid": os.getuid()}}}
+
+
+def place(tree, who):
+    rest = who.split("@", 1)[1] if "@" in who else None
+    tab = who.split("#", 1)[1] if "#" in who else None
+    if rest is not None:
+        agent, _, typing = rest.partition(":")
+        out = {"tree_id": tree, "tab": "agent", "agent": agent}
+        if typing:
+            out["typing"] = typing
+        return out
+    return {"tree_id": tree, "tab": tab or "board"}
+
+
+def handle_of(who):
+    return who.split("@", 1)[0].split("#", 1)[0].rstrip("~")
+
+
+def main():
+    if len(sys.argv) < 3 or sys.argv[1] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0 if len(sys.argv) > 1 else 2
+    sock = os.environ.get("OLO_ARMADA_SOCK")
+    if not sock or not os.path.exists(sock):
+        print("armada-people: OLO_ARMADA_SOCK names no daemon's socket", file=sys.stderr)
+        return 1
+    tree, whos = sys.argv[1], sys.argv[2:]
+    bin_dir = os.environ.get("ARMADA_BIN")
+    daemon = os.path.join(bin_dir, "olo-armadad") if bin_dir else shutil.which("olo-armadad")
+    held = []
+    done = threading.Event()
+    open_ = [len(whos)]
+    lock = threading.Lock()
+
+    def read(f):
+        # (What it is pushed, read and let go: a channel nobody reads is let go by the
+        # daemon. All ended, the daemon is gone: so is this.)
+        for _ in f:
+            pass
+        with lock:
+            open_[0] -= 1
+            if open_[0] == 0:
+                done.set()
+
+    for who in whos:
+        handle = handle_of(who)
+        said = json.dumps({"says": "place", "place": place(tree, who)}) + "\n"
+        if "~" in who.split("@", 1)[0].split("#", 1)[0]:
+            if not daemon:
+                print("armada-people: no olo-armadad for the SSH bridge", file=sys.stderr)
+                return 1
+            cmd = [daemon, "stdio-bridge", "--mode", "present", "--sock", sock, "--user", handle, "--email", f"{handle}@example.invalid", "--name", handle.capitalize()]
+            env = {k: v for k, v in os.environ.items() if k != "OLO_ARMADA_KEY_FP"}
+            proc = subprocess.Popen(cmd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            proc.stdin.write((json.dumps(header(handle)) + "\n" + said).encode())
+            proc.stdin.flush()
+            out = proc.stdout
+            held.append(proc)
+        else:
+            s = socket.socket(socket.AF_UNIX)
+            s.connect(sock)
+            s.sendall(f"PRESENT {json.dumps(header(handle))}\n{said}".encode())
+            out = s.makefile("rb")
+            held.append(s)
+        threading.Thread(target=read, args=(out,), daemon=True).start()
+    print(f"armada-people: {len(held)} app{'s' if len(held) != 1 else ''} present on {tree}", file=sys.stderr)
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, lambda *_: done.set())
+    done.wait()
+    for h in held:
+        if isinstance(h, socket.socket):
+            h.close()
+        else:
+            h.stdin.close()
+            h.wait(timeout=10)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

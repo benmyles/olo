@@ -10,6 +10,8 @@
 //!   to stdout.
 //! - `--mode push`: subscribes to the local daemon's live `ServerPush` stream
 //!   and writes newline-delimited `ServerPush` JSON to stdout until EOF.
+//! - `--mode present`: a person's app's presence channel (a push stream that
+//!   makes them present, `olo_armada_proto::presence`), as this bridge's person.
 
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -141,6 +143,21 @@ fn files_channel(sock_path: &std::path::Path, identity: UserIdentity) -> Result<
     relay(daemon)
 }
 
+/// A person's app's presence channel (`--mode present`, [`olo_armada_proto::presence`]):
+/// the header this program reads first, as the app wrote it, of which only the channel it
+/// replaces is the app's to say; who is present is the person this bridge was started as,
+/// come by SSH, whatever the app said. Then pushes out and where it is in, till either ends.
+fn present_channel(sock_path: &std::path::Path, identity: UserIdentity) -> Result<(), String> {
+    use olo_armada_proto::presence::{PRESENT_HEADER, PresenceVia, Presenting};
+    let said = olo_armada_core::endpoints::read_line_bounded(&mut io::stdin().lock(), 4096).ok_or("no presence header")?;
+    let app: Presenting = serde_json::from_slice(&said).unwrap_or_default();
+    let header = Presenting { user: Some(identity), via: Some(PresenceVia::Ssh), replaces: app.replaces };
+    let json = serde_json::to_string(&header).map_err(|e| e.to_string())?;
+    let mut daemon = std::os::unix::net::UnixStream::connect(sock_path).map_err(|e| format!("cannot reach the daemon at {}: {e}", sock_path.display()))?;
+    daemon.write_all(format!("{PRESENT_HEADER} {json}\n").as_bytes()).map_err(|e| e.to_string())?;
+    relay(daemon)
+}
+
 pub fn run_stdio_bridge(sock_path: PathBuf, mode: &str, user_handle: String, user_email: String, display_name: String, key_fingerprint: Option<String>, writer: Option<String>) -> Result<(), String> {
     let env_fp = std::env::var("OLO_ARMADA_KEY_FP").ok().filter(|s| !s.is_empty());
     let auth_level = match key_fingerprint.or(env_fp) {
@@ -194,6 +211,7 @@ pub fn run_stdio_bridge(sock_path: PathBuf, mode: &str, user_handle: String, use
         }
         "keys" => keys_channel(&sock_path, writer.as_deref().unwrap_or_default()),
         "files" => files_channel(&sock_path, identity),
-        other => Err(format!("unknown stdio-bridge mode `{other}` (expected `rpc`, `push`, `keys` or `files`)")),
+        "present" => present_channel(&sock_path, identity),
+        other => Err(format!("unknown stdio-bridge mode `{other}` (expected `rpc`, `push`, `present`, `keys` or `files`)")),
     }
 }

@@ -12,6 +12,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: Launch Lead Agent says a Codex lead runs with no sandbox](2026-12-08/202803-armada-launch-lead-agent-says-a-codex-lead-runs-.png)
 
+### Olo Agent Armada: who is here
+
+*20:01* — Others connected to the host are shown where they are: their marks on the row of the agent whose terminal they have in front of them, by the tree's name, at the agent's head, and 'Zoe is typing in the message bar…' over the message bar as someone writes to the same agent. The status line's marks list everyone and what each has in front of them (right, dark); chosen, it is shown here too. Each mark is the handle's letter on a hue of its own, in one ink a look; three at most and '+N'. Alone, the window is as it was. (Made-up people on a scratch daemon.)
+
+![Olo Agent Armada: who is here](2026-12-08/200126-olo-agent-armada-who-is-here.png)
+
 ### Olo Agent Armada: a folded page ends a section above the status line
 
 *19:59* — In a vertical third Olo Agent Armada's tabs fold into a pop-up and no panel is round the page, so a page's footer sat 19 pt over the window's status line (left: the Activity tab's Save, which the layout lint holds to a section under it). The page now keeps a section's room under it there, the agent tree beside it too (right). Both at 2×, light.

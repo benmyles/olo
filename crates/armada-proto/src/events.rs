@@ -778,15 +778,21 @@ pub struct UserProfile {
     pub updated_at: i64,
 }
 
-/// Live presence of one connected human client.
+/// A person connected now, once however many apps of theirs are (`presence`): who (as
+/// told: no address or key, [`UserIdentity::as_told`]), since when, and each app's place.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PresenceEntry {
     pub handle: String,
     pub display_name: String,
+    /// The agent the app that changed last has in front of it (an older app reads this).
     #[serde(default)]
     pub focused_agent: Option<String>,
     pub auth_level: AuthLevel,
+    /// Since when the first of their apps here now has been.
     pub connected_at: i64,
+    /// Each app of theirs, the first first (none from a daemon from before).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub places: Vec<crate::presence::PresencePlace>,
 }
 
 /// Offline desktop notification queued per user until reconnect.

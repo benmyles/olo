@@ -1111,6 +1111,9 @@ Ook voor subagenten onder toezicht van een minder
 Also from the Deskbar: click the cup.
 Ook via de Deskbar: klik op het kopje.
 
+Also here: {}
+Ook hier: {}
+
 Also leave out:
 Ook uitsluiten:
 
@@ -3033,6 +3036,9 @@ Verbonden met ‘{}’
 
 Connected to “{}”: {}
 Verbonden met ‘{}’: {}
+
+Connected {}
+Verbonden {}
 
 Connected {}, but its sign-in wasn’t allowed {}: Sign In Again and allow everything it asks.
 {} is gekoppeld, maar heeft geen toegang tot {}. Kies Opnieuw aanmelden en geef alle gevraagde toestemmingen.
@@ -6683,6 +6689,12 @@ Kitty-afbeeldingen:
 
 Knots
 Knopen
+
+Known by a shared SSH key: the name is their own word
+Bekend aan een gedeelde SSH-sleutel: de naam is wat ze zelf zeggen
+
+Known by their own SSH key
+Bekend aan de eigen SSH-sleutel
 
 Knows
 Kent
@@ -13914,6 +13926,9 @@ De sensor van deze computer detecteert of er iemand voor het scherm zit.
 This computer’s Token Pool has no accounts to sync. Add them in Token Pool first.
 De Token Pool van deze computer heeft geen accounts om te synchroniseren. Voeg ze eerst toe in Token Pool.
 
+This computer’s account: the name is their own word
+Account van deze computer: de naam is wat ze zelf zeggen
+
 This computer’s git doesn’t say who you are.
 Git op deze computer weet niet wie u bent.
 
@@ -15486,6 +15501,12 @@ Tijdens uploaden
 Who
 Wie
 
+Who’s Here
+Wie is er
+
+Who’s Here: {}
+Wie is er: {}
+
 Why
 Reden
 
@@ -15740,6 +15761,9 @@ Gisteren
 
 Yesterday {}
 Gisteren {}
+
+You
+Jij
 
 You can keep using {} meanwhile.
 U kunt {} intussen blijven gebruiken.
@@ -16534,6 +16558,9 @@ op accu
 on battery: it waits for power
 op accuvoeding: wacht op netvoeding
 
+on this computer
+op deze computer
+
 on this kernel’s build, {}
 op deze kernelbuild, {}
 
@@ -16880,6 +16907,12 @@ deze afspraak
 this site
 deze site
 
+through QUIC
+via QUIC
+
+through SSH
+via SSH
+
 tidying
 opruimen
 
@@ -16927,6 +16960,12 @@ uitgeschakeld
 
 turned off for every host
 uit voor elke host
+
+typing in {}’s message bar
+typt in de berichtenbalk van {}
+
+typing in {}’s terminal
+typt in de terminal van {}
 
 under a minute
 minder dan een minuut
@@ -16986,6 +17025,9 @@ waar de scheduler het plaatst
 with the {n} files changed in it and not committed
 one: met {n} gewijzigd bestand dat nog niet is vastgelegd
 other: met {n} gewijzigde bestanden die nog niet zijn vastgelegd
+
+with {}
+met {}
 
 without {}
 zonder {}
@@ -17357,6 +17399,9 @@ other: {n} stonden er al.
 {} (AV1 and VP9)
 {} (AV1 en VP9)
 
+{} (and {} more)
+{} (en nog {})
+
 {} (as it comes)
 {} (standaard)
 
@@ -17482,6 +17527,9 @@ In de prullenbak gebleven: {} en {} meer.
 
 {} applications are keeping the display awake.
 {} apps houden het scherm wakker.
+
+{} are typing…
+{} typen…
 
 {} asked for, none waited for
 {} gevraagd, zonder wachten
@@ -17779,6 +17827,15 @@ standaard {} dpi
 
 {} is too big a picture
 De afbeelding {} is te groot
+
+{} is typing in the message bar…
+{} typt in de berichtenbalk…
+
+{} is typing in this terminal…
+{} typt in deze terminal…
+
+{} is typing…
+{} typt…
 
 {} is undefined there
 {} is daar niet gedefinieerd
@@ -18461,8 +18518,14 @@ De pakketbeheerder van {} controleerde de pakketbron van Rex toen dit venster op
 {}’s quota was reset.
 Het quotum van {} is opnieuw ingesteld.
 
+{}’s terminal
+Terminal van {}
+
 {}’s terminal copied {}: more than a terminal’s copy can be ({}), so your clipboard is as it was.
 De terminal van {} kopieerde {}: meer dan een kopie uit een terminal kan zijn ({}), dus uw klembord is ongewijzigd.
+
+{}’s terminal, unlocked
+Terminal van {}, ontgrendeld
 
 {}″ ({} × {} mm), {} pixels per inch
 {}″ ({} × {} mm), {} pixels per inch

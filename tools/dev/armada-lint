@@ -9,6 +9,13 @@
 #                                                     running; its process id is said
 #   tools/dev/armada-lint end PID                     that daemon and its agents ended
 #
+# Made-up people are on the tree as well, each a person's app held present
+# (tools/dev/armada-people), so the lint sees who is here as a person does: one on the
+# lead, typing in its terminal, and on the board too; six on b-api (one through the real
+# SSH bridge); three on b-web; one typing in b-copy's message bar. They go with the
+# daemon. ARMADA_PEOPLE puts others instead (armada-people's WHOs: "sam@b-api:bar
+# jo~@b-api kim#board"); empty, nobody.
+#
 # The daemon keeps its state under $HOME/.armada-lint (the lint's made-up home, or any
 # scratch home: never the person's own daemon, whose socket is elsewhere); its agents are
 # shells that print a line now and then. The programs (olo-armada, olo-armadad and oa:
@@ -159,6 +166,12 @@ oa job run website unit-tests --slot build -- /bin/sh -c "sleep 600"
 oa job run website lint --slot build -- /bin/sh -c "echo clean"
 printf 'not-a-real-one' | "$host/oa" vault add website "Staging Stripe" --username qa@example.com --password-stdin --url https://staging.example.com --category login >/dev/null 2>&1
 printf 'not-a-real-one' | "$host/oa" vault add website "Deploy token" --password-stdin --category token >/dev/null 2>&1
+people=${ARMADA_PEOPLE-"kim@lead:terminal kim#board sam@b-api jo~@b-api ana@b-api lee@b-api max@b-api tom@b-api ivy~@b-web:terminal ray@b-web eve@b-web zoe@b-copy:bar"}
+if [ -n "$people" ]; then
+  # (Split into its WHOs, as given.)
+  # shellcheck disable=SC2086
+  ARMADA_BIN="$host" setsid "$(dirname "$0")/armada-people" website $people >"$state/people.log" 2>&1 </dev/null &
+fi
 oa pin set website standup --title "Standup: b-api" --owner b-api \
   --view '{"type":"column","children":[{"type":"row","children":[{"type":"stat","label":"Done","value":"{{done}}"},{"type":"stat","label":"In progress","value":"{{doing}}"},{"type":"stat","label":"Blocked","value":"{{blocked}}"}]},{"type":"progress","label":"Billing endpoints","value":"{{done}}","max":"{{total}}"},{"type":"heading","text":"Today"},{"type":"list","items":"{{today}}"},{"type":"divider"},{"type":"field","id":"note","label":"Note for b-api","placeholder":"Anything it should know…"},{"type":"row","align":"end","children":[{"type":"checkbox","id":"urgent","label":"Urgent"},{"type":"button","label":"Ask for an Update","action":"update"},{"type":"button","label":"Send Note","action":"note","default":true}]}]}' \
   --data '{"done":14,"doing":3,"blocked":1,"total":22,"today":[{"text":"Subscriptions: upgrade and downgrade","mark":"doing"},{"text":"EU cards: waiting on the Stripe or Adyen decision","mark":"blocked"},{"text":"Tax lines on invoices","mark":"todo"}]}'
