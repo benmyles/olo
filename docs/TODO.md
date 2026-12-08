@@ -4239,7 +4239,19 @@ something nobody here has is in "Blocked", with what it waits for.
   ask a person's open terminal's key socket to sign with that
   person's own SSH keys, up to what their desktop asks; a check by
   ancestry is built for it, and Manage Hosts says what the option
-  means now. How it came about, his
+  means now. **Decision K1, open on Ben's pin since 06:21 UTC:** what
+  becomes of "Let this host sign in to other hosts with your SSH
+  keys". Read by the lead: it is on for every new host
+  (`config.rs`, `host_wizard.rs`); Olo Passwords asks once a host
+  ("Allow the terminals you type in on …", `allow_host_message`) and
+  then allows it until it locks or 10 minutes after the last use; its
+  words promise what the sandbox kept. The lead's recommendation: off
+  for new hosts, hosts a person has keep their setting, the words say
+  "programs on the host, its agents included". Nothing of it is built
+  until he answers. Added to the GO at 06:22 (points 13, 14): every
+  run's own `d.sock` and `k.sock` answer only that run, by the same
+  ancestry (builder-3 found that any agent could be any other, the
+  lead included). How it came about, his
   words: "ok so the whole agent sandbox thing is getting out of
   control. we should either give them a proper container-based sandbox
   or just get rid of the sandbox crap altogether"; "and for now i'm
@@ -4429,6 +4441,32 @@ something nobody here has is in "Blocked", with what it waits for.
     unticked. builder-3's, after stage 1b.
   - [ ] **Stage 3, decided by Ben (the same answer, D3)**: Allow Host
     Sudo taken away (it does nothing, and inside a sandbox it cannot).
+  **Stage 1b's first whole run (builder-3, 2026-12-08, 05:32 to 06:15
+  UTC): failed at 1b, 676 s against the suite's 300 s; 4352 tests, 0
+  failed, and the 38 that fail in an agent's session all passed in
+  the machine.** The timed phase rebuilt the workspace (1313
+  "Compiling" lines; jato's last compile at +466 s, so the tests took
+  about 210 s): the machine's fresh `CARGO_HOME` fetched crates, so
+  jato did not store the build ("miss: not stored: it used the
+  network") and then rechecked every unit; and the machine's new jato
+  cache had the default budget (a tenth of the disk, 20 GiB), smaller
+  than the whole test build (1261 "evicted for cache capacity"). The
+  lead's answer (06:22): mend it and run once more, since until this
+  host runs a build with no sandbox no release can be made from an
+  agent's session, and the release that removes the sandbox must be
+  made somewhere: the registry stage 1 already copies in, both phases
+  offline, `JATO_MAX_SIZE` for the machine's cache, nothing changed
+  in `tools/dev/test-budget`, one whole run on the passt tool (also
+  the proof for this computer's loopback), then `READY ARMADA-HOST-9
+  1b`. Rule: where the build goes, the suite goes.
+  - [ ] **Jato: a test run straight after its own `--no-run` build
+    distrusts that build when it fetched** ("Cargo used a pre-existing
+    freshness record … without a verified compilation; rechecking the
+    selected units", `recheck_target_units` in jato's `command.rs`),
+    and **a new cache's default budget (a tenth of the file system)
+    can evict a build's results within the same build**. Met in the
+    release's machine; would show on any computer with a cold
+    registry. An item of its own in `~/src/jato`, after ARMADA-HOST-9.
 - **ARMADA-HOST-8: jobs, locks and slots that an agent can rely on,
   said so in the skill, with a Jobs view** (Ben, 2026-12-08: "does the
   jobs/slots/build stuff make sense to you? is it properly explained
@@ -4719,6 +4757,18 @@ something nobody here has is in "Blocked", with what it waits for.
     out of its box; a press leaves no mark. ARMADA-HOST-3 W, pulled
     forward out of ARMADA-HOST-3 for builder-2 after ARMADA-HOST-4 B
     (`/var/tmp/olo-armada-lead/items/ARMADA-HOST-3-W.md`).
+  - [ ] **Pictures of the builders' UI changes on Agent Pins** (Ben,
+    2026-12-08, request 63: "if putting images on the agent pins tab
+    is alredy supported can you also start adding the screenshots
+    you're getting from the agents on there so i can see their ui
+    changes too"). Not supported: `pins.rs` has no picture block. Added
+    to ARMADA-HOST-3 W as points 7 to 11 (a picture block from a file
+    on the host, kept by the daemon with the pin and sent to the app
+    by content hash only when in view; several at once, a before and
+    after pair side by side; PNG and JPEG alone, with caps refused at
+    `oa pin set`; a click opens one large; and a block for a command a
+    person copies whole). When it lands the lead keeps a `pictures`
+    pin: each READY's pictures as it reads them.
   - [x] **`/etc/profile.d/00-tmpdir.sh` ended any shell that read it
     with `set -e` on** (its last line, `[ -n "${ZSH_VERSION:-}" ] &&
     …`, ends false; found by builder-4, reproduced by the lead five
