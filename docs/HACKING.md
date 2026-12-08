@@ -8293,6 +8293,15 @@ amending nobody's. The lead never writes `entries.json`: where `redo`
 would change it (a clash, an old form run together), the item goes back
 to its builder, who runs `redo` at its rebase.
 
+The push's checks read their list of changed files as a here-string,
+`grep -q PATTERN <<< "$changed"`, never `echo "$changed" | grep -q`:
+under `set -o pipefail`, `grep -q` leaving at its first match kills a
+writer with more to write than a pipe holds (64 KiB, a thousand-odd
+names), and the test reads that as no match. On such a push the test
+for UI code would have said "no UI change", passed it, and run no lint
+(found by reading, push-pipes). Any shell script under pipefail tests a
+long list the same way.
+
 The whole journal as one page to share (every image embedded, 69 MB) is
 built when it is wanted, `tools/journal_html.py [OUT.html] [--last N]`,
 and is not in the repository: kept there, a whole new copy went to Git
