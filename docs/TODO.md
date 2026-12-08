@@ -5699,6 +5699,35 @@ something nobody here has is in "Blocked", with what it waits for.
     `oa pin set`; a click opens one large; and a block for a command a
     person copies whole). When it lands the lead keeps a `pictures`
     pin: each READY's pictures as it reads them.
+    **Coded whole by builder-2 (`~/src/olo-b2w`, `host-3w`), unbuilt;
+    read ahead of its build by the lead on 2026-12-08 at 12:17 UTC**
+    (35 files, +2387 −93: a `grid` block on a new kit `WrapTable`, a
+    pin's own `wide` with the person's Full Width kept by the daemon,
+    pictures as items of the pin that the daemon reads by header and
+    never decodes, a `command` block). Sent back before it builds
+    (`items/FIX-builder-2-3W-ahead-of-READY.md`), six musts: a press
+    was marked "told" before the daemon answered; every row's buttons
+    shared one id (a button's id is its label); the skill's example
+    made Approve the default in every row, so a stray Return answered
+    a decision as the person's word; a command's Copy gave lines it
+    didn't show (past 200) and characters that don't show (an
+    override, a bare CR); the app kept every picture's whole RGBA
+    while a pin named it (146 MB for twelve shots); a resize made
+    every picture again at every step and blinked each to its box.
+    Smaller: a tree's sent-files limit counts its pins' pictures; a
+    picture that can't be shown is fetched again at every pin's
+    change; no test of an older daemon. Its own two finds, mended
+    before I wrote: a camera's JPEG refused (the frame header past
+    64 KiB), and a view set again losing pictures it names through
+    its data. Builds after ARMADA-HOST-4 B3.
+  - [ ] **Nothing found that removes a tree's kept files when the
+    tree goes** (no delete of a tree's `deliveries` rows; met reading
+    W). Asked of builder-2 for its READY; if so, it is the deletion
+    item's, with a pin's pictures.
+  - [ ] **main's Vault lines aren't rustfmt-clean** (`cli.rs` about
+    1268, `events.rs` 815 and 918, lines of `engine.rs` and
+    `files.rs`; builder-2, rebasing). Formatted with whatever next
+    touches them, not a commit of its own.
   - [x] **`/etc/profile.d/00-tmpdir.sh` ended any shell that read it
     with `set -e` on** (its last line, `[ -n "${ZSH_VERSION:-}" ] &&
     …`, ends false; found by builder-4, reproduced by the lead five
