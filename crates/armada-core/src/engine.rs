@@ -228,6 +228,12 @@ struct RunMarks {
     /// A fixed line typed and its prompt hook said nothing of it: none is typed again until
     /// a hook of this run answers.
     hook_silent: bool,
+    /// Its turn ended at its account's rate limit, by Claude Code's own word
+    /// (`StopFailure`, `rate_limit`), while its screen still read working: a person's own
+    /// messages alone are handed over by its hooks, till the first look that reads it
+    /// otherwise (out of quota then carries it by its state) or its run's end
+    /// (quota-hook-exact).
+    limit_met: bool,
     /// Messages kept behind a person's draft since.
     draft_kept: Option<Instant>,
     /// That said, once a run.
@@ -295,6 +301,7 @@ impl RunMarks {
             person_typed_at: None,
             typed: None,
             hook_silent: false,
+            limit_met: false,
             draft_kept: None,
             draft_told: false,
             stuck_told: None,
@@ -1411,7 +1418,15 @@ impl ArmadaEngine {
                         if matches!(next_state, AgentState::Idle) && eng.with_run(&key, |m| m.blocked_stop_at.is_some_and(|at| at.elapsed() < STOP_HELD_FOR)) {
                             next_state = AgentState::Working;
                         }
-                        eng.with_run(&key, |m| m.idle_since = if matches!(next_state, AgentState::Idle) { m.idle_since.or(Some(Instant::now())) } else { None });
+                        // (Its turn's end at its limit, by its hook, passed once its screen reads
+                        // anything but work: out of quota, its state says so from here; else it
+                        // is no longer. A blank screen, read mid-redraw, reads nothing.)
+                        let read_past_work = !matches!(next_state, AgentState::Working)
+                            && (!matches!(next_state, AgentState::Idle) || crate::harness::screen_agent(stored.manifest.cli).is_some_and(|agent| olo_agent_screen::at_prompt(agent, &bottom)));
+                        eng.with_run(&key, |m| {
+                            m.idle_since = if matches!(next_state, AgentState::Idle) { m.idle_since.or(Some(Instant::now())) } else { None };
+                            m.limit_met &= !read_past_work;
+                        });
                         if matches!(next_state, AgentState::Starting) && crate::harness::screen_agent(stored.manifest.cli).is_some() && eng.prompt_unseen_to_tell(&key) {
                             let kept = eng.db.list_undelivered_inbox(&stored.manifest.tree_id, &stored.manifest.handle).map(|held| held.len()).unwrap_or(0);
                             let _ = eng.emit(
@@ -10074,7 +10089,7 @@ done
         assert_eq!(settings.len(), 1, "{first:?}");
         let settings: serde_json::Value = serde_json::from_str(settings[0]).unwrap();
         assert_eq!(settings["autoMemoryEnabled"], false);
-        for event in ["SessionStart", "PermissionRequest", "UserPromptSubmit", "Stop"] {
+        for event in ["SessionStart", "PermissionRequest", "UserPromptSubmit", "Stop", "StopFailure"] {
             assert!(settings["hooks"][event][0]["hooks"][0]["command"].as_str().is_some_and(|c| c.ends_with(" hook claude")), "{event}: {settings}");
         }
         let id_after = |argv: &[String], flag: &str| argv.iter().position(|a| a == flag).map(|i| argv[i + 1].clone());
@@ -13463,6 +13478,145 @@ exec cat > "$PWD/keys""#;
         let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The stand-in of limit-menu's tests, started hooked as Claude Code is, with an agent
+    /// (b-2) to send from; and its usage limit's line over its prompt, as 2.1.339 left it
+    /// with no menu up (its reset three days on by the engine's clock), and its field alone.
+    fn at_limit_stand_in(eng: &Arc<ArmadaEngine>, dir: &std::path::Path) -> (PathBuf, String, String, &'static str) {
+        let work = with_fake_claude(eng, dir, SHOWS, olo_armada_proto::AgentPolicy::default(), Vec::new());
+        let mut b2 = AgentManifest::minimal("site", "b-2", CliKind::Codex, work.to_string_lossy());
+        b2.parent_handle = Some("lead".into());
+        assert!(ask(eng, &CallerContext::operator(), Request::AgentUpsert { manifest: b2, start_now: false }).ok);
+        let started = ask(eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: "b-1".into() });
+        assert!(started.ok, "{:?}", started.error);
+        let utc = jiff::tz::TimeZone::UTC;
+        let day = jiff::Timestamp::from_millisecond(eng.clock_ms() + 3 * 86_400_000).unwrap().to_zoned(utc).date();
+        let month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][day.month() as usize - 1];
+        let fixture = std::fs::read_to_string(format!("{}/../agent-screen/tests/fixtures/claude-2.1.339-rate-limit-options.txt", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let head = fixture.replace("Dec 14", &format!("{month} {}", day.day())).lines().take(7).map(|l| format!("{l}\n")).collect::<String>();
+        let field = "\n────────────────────────────────────────\n❯ \n────────────────────────────────────────\n  ? for shortcuts\n";
+        let line = format!("{head}{field}");
+        (work, head, line, field)
+    }
+
+    /// `text` sent to b-1 by `caller` (a person's own message, or b-2's): its receipt.
+    fn send_b1(eng: &Arc<ArmadaEngine>, caller: &CallerContext, text: &str) -> (DeliveryStatus, Option<olo_armada_proto::KeptBecause>) {
+        let envelope = match &caller.user {
+            Some(user) => MessageEnvelope::Human { user: user.clone(), place: None },
+            None => MessageEnvelope::Peer { sender_agent: "b-2".into(), sender_tree: "site".into(), msg_id: new_id(), reply_to: None, sender_session_id: String::new() },
+        };
+        match ask(eng, caller, Request::Send { selector: TargetSelector { tree_id: "site".into(), handles: vec!["b-1".into()], ..Default::default() }, text: text.into(), envelope, pin: false, place: None, files: Vec::new() }) {
+            RpcReply { ok: true, data: Some(ResponseData::Receipts(r)), .. } => (r[0].status.clone(), r[0].kept_because),
+            other => panic!("not sent: {other:?}"),
+        }
+    }
+
+    /// A hooked Claude Code at its usage limit's line, the fixed line typed for a person's
+    /// message: its prompt hook hands what the line was typed for, though its reader had it
+    /// working by the time the hook asked (Claude Code takes the line from its screen the
+    /// moment it is submitted, and draws its turn). An agent's message kept before it stays
+    /// kept; a person's that came between the line's Return and the hook's ask is not handed
+    /// by that ask, and goes by the next line, alone (quota-hook-exact).
+    #[test]
+    fn claude_codes_prompt_hook_hands_what_its_line_was_typed_for() {
+        use olo_armada_proto::KeptBecause;
+        let (eng, dir) = test_engine();
+        let (work, head, line, field) = at_limit_stand_in(&eng, &dir);
+        let state = || eng.db.get_agent("site", "b-1").unwrap().state;
+        let keys = || std::fs::read_to_string(work.join("keys")).unwrap_or_default();
+        let kept = || eng.db.list_undelivered_inbox("site", "b-1").unwrap().into_iter().filter(|i| !i.pinned).map(|i| i.body).collect::<Vec<_>>();
+        let lines_typed = || keys().matches(deliver::FIXED_LINE).count();
+        let given = || hook(&eng, serde_json::json!({ "hook_event_name": "UserPromptSubmit", "prompt": deliver::FIXED_LINE })).unwrap_or_default();
+        let (other, sam) = (agent_caller(&eng, "site", "b-2"), person("sam"));
+
+        show(&work, 0, &line);
+        until("its line read: out of quota", 30, &|| matches!(state(), AgentState::QuotaExhausted { dialog: None, .. }));
+        assert_eq!(send_b1(&eng, &other, "an agent's, at its line"), (DeliveryStatus::StoredInInbox, Some(KeptBecause::OutOfQuota)));
+        // A person's message: its line typed for it. Before its prompt hook asks, the line is
+        // gone from its screen and its turn drawn, read as working; and another of a person's
+        // comes then.
+        std::thread::scope(|s| {
+            let first = s.spawn(|| send_b1(&eng, &sam, "sam's first, at its line"));
+            until("its line typed for sam's", 15, &|| lines_typed() == 1);
+            show(&work, 1, &format!("{head}\n❯ {}\n\n✶ Thinking… (1s · esc to interrupt){field}", deliver::FIXED_LINE));
+            until("read as working before its hook asks", 10, &|| state() == AgentState::Working);
+            send_b1(&eng, &sam, "sam's second, between its Return and its hook");
+            let got = given();
+            assert!(got.contains("sam's first, at its line"), "{got}");
+            assert!(!got.contains("an agent's, at its line"), "an agent's handed with a person's, out of quota: {got}");
+            assert!(!got.contains("sam's second"), "handed what came after its Return: {got}");
+            first.join().unwrap();
+        });
+        assert_eq!(kept(), ["an agent's, at its line", "sam's second, between its Return and its hook"]);
+        // The next line, at its line again: sam's second, alone; the agent's waits.
+        show(&work, 2, &line);
+        until("its line typed again, for sam's second", 15, &|| lines_typed() == 2);
+        let got = given();
+        assert!(got.contains("sam's second, between its Return and its hook") && !got.contains("an agent's, at its line"), "{got}");
+        assert_eq!(kept(), ["an agent's, at its line"]);
+        let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
+    }
+
+    /// Claude Code's `StopFailure` hook, run in place of `Stop` where a turn ends on an API
+    /// error, of a hooked stand-in. At `rate_limit`, its screen still read working, an
+    /// agent's message and a person's kept: nothing handed, its run marked, said in an
+    /// event; the next road (a tool's end) hands the person's alone. Then its line drawn
+    /// alone, as a turn at its limit leaves it with no menu up (limit-menu's kept text):
+    /// read out of quota, never idle, and nothing typed for the agent's. A turn under its
+    /// line hands the agent's (the mark gone with that reading). At `server_error`: said,
+    /// and nothing marked (quota-hook-exact).
+    #[test]
+    fn claude_codes_turn_ended_at_its_limit_hands_a_persons_alone() {
+        let (eng, dir) = test_engine();
+        let (work, _, line, field) = at_limit_stand_in(&eng, &dir);
+        let state = || eng.db.get_agent("site", "b-1").unwrap().state;
+        let keys = || std::fs::read_to_string(work.join("keys")).unwrap_or_default();
+        let kept = || eng.db.list_undelivered_inbox("site", "b-1").unwrap().into_iter().filter(|i| !i.pinned).map(|i| i.body).collect::<Vec<_>>();
+        let tool_end = || hook(&eng, serde_json::json!({ "hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": { "command": "true" } })).unwrap_or_default();
+        let failed = |kind: &str, details: &str| hook(&eng, serde_json::json!({ "hook_event_name": "StopFailure", "error": kind, "error_details": details }));
+        let told = || events_of(&eng, EventKind::DaemonNotice).into_iter().filter(|e| e.payload.get("stop_failure").is_some()).collect::<Vec<_>>();
+        let (other, sam) = (agent_caller(&eng, "site", "b-2"), person("sam"));
+        let working = format!("● On it.\n\n✶ Thinking… (2s · esc to interrupt){field}");
+
+        show(&work, 0, &working);
+        until("at work", 30, &|| state() == AgentState::Working);
+        send_b1(&eng, &other, "an agent's, as its turn ends");
+        send_b1(&eng, &sam, "sam's, as its turn ends");
+        // Its turn ends at its limit, its screen not read since: nothing handed, said.
+        assert_eq!(failed("rate_limit", "429 Too Many Requests"), None);
+        assert_eq!(kept().len(), 2, "{:?}", kept());
+        let said = told();
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!((said[0].payload["stop_failure"].as_str(), said[0].payload["limit_met"].as_bool()), (Some("rate_limit"), Some(true)));
+        assert!(said[0].summary.starts_with("b-1's turn ended at its account's rate limit (429 Too Many Requests)"), "{}", said[0].summary);
+        // The next road, its screen still read working: a person's own message alone.
+        let got = tool_end();
+        assert!(got.contains("sam's, as its turn ends") && !got.contains("an agent's"), "{got}");
+        assert_eq!(kept(), ["an agent's, as its turn ends"]);
+
+        // Its line alone, its menu never up: out of quota, not idle; nothing typed for it.
+        show(&work, 1, &line);
+        until("its line alone read out of quota", 30, &|| matches!(state(), AgentState::QuotaExhausted { dialog: None, .. }));
+        std::thread::sleep(Duration::from_secs(1));
+        assert!(matches!(state(), AgentState::QuotaExhausted { dialog: None, .. }), "{:?}", state());
+        assert_eq!(keys(), "", "typed for an agent's at its line");
+        // A turn under its line: no longer out of quota, and no longer marked.
+        show(&work, 2, &working);
+        until("at work again", 30, &|| state() == AgentState::Working);
+        let got = tool_end();
+        assert!(got.contains("an agent's, as its turn ends"), "{got}");
+        assert!(kept().is_empty(), "{:?}", kept());
+
+        // Another API error ends a turn: said, nothing marked.
+        send_b1(&eng, &other, "an agent's, as its turn fails otherwise");
+        assert_eq!(failed("server_error", "529 Overloaded"), None);
+        let said = told();
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert_eq!((said[1].payload["stop_failure"].as_str(), said[1].payload["limit_met"].as_bool()), (Some("server_error"), Some(false)));
+        assert_eq!(said[1].summary, "b-1's turn ended on an API error: server_error (529 Overloaded)");
+        assert!(tool_end().contains("an agent's, as its turn fails otherwise"));
+        let _ = ask(&eng, &CallerContext::operator(), Request::AgentStop { tree_id: "site".into(), handle: "b-1".into(), tree_subtree: false });
     }
 
     /// Antigravity out of quota, a stand-in drawing its screen as 1.5.26 drew it at 20:33

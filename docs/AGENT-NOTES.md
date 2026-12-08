@@ -7067,6 +7067,30 @@ above is of the days before). What met:
   answered as the earlier (give each its own id). Woken over and over
   by words with no sender, the model said "These notifications aren't
   from you" and stopped acting on them: say whose they are.
+- **Claude Code at its usage limit: what it writes, and its
+  `StopFailure` hook (2.1.339 and 2.1.340, 2026-12-08;
+  quota-hook-exact).** Its transcript's record of a turn ended at the
+  account's weekly limit (runs 1208-181649 and 1208-181747, kept in
+  `/var/tmp/olo-armada-live`) is an `assistant` record, the last of
+  the file, `"isApiErrorMessage": true`, `"error": "rate_limit"`,
+  `"apiError": "usage_limit_reached"`, `"apiErrorStatus": 429`,
+  `"apiErrorType": "rate_limit_error"`, `apiErrorParams` and
+  `quotaLimits` (`resetsAt` in seconds, `rateLimitType`), its
+  `message.model` `<synthetic>` and its text the line it draws
+  ("You've hit your weekly limit · resets Dec 14, 12am (UTC)"). Both
+  versions' own text name a `StopFailure` hook event beside `Stop` and
+  `SubagentStop`, and every kind Claude Code's hooks reference gives
+  its `error` (as `api_error:KIND`: `rate_limit`, `billing_error`,
+  `authentication_failed`, `oauth_org_not_allowed`, `account_on_hold`,
+  `model_not_found`, `cloud_credential_error`, …) and
+  `error_details`. That reference says it runs in place of `Stop` when
+  a turn ends on an API error, and that its answer is ignored. Neither
+  run kept which hook ran (its reports weren't kept). An unknown hook
+  event in `--settings` is passed over with a note ("Unknown hook
+  event … was ignored", in both versions' text); what one older than
+  2.1.339 does isn't known here. The transcript is written
+  asynchronously and may lag the hook that names it: read nothing
+  of the turn's end from it at the hook.
 - **Claude Code draws its input field's hint faint (SGR 2) and a
   person's words plain (2.1.339).** `Try "how does <filepath> work?"`
   typed by a person is theirs, and reads the same as the hint as text:

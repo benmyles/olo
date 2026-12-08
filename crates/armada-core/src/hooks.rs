@@ -62,7 +62,7 @@ pub fn may_hold(hook_secs: u64, secs: u32) -> bool {
     Duration::from_secs(u64::from(secs)) < HOOK_HELD_DEADLINE && HOOK_HELD_DEADLINE < Duration::from_secs(hook_secs)
 }
 /// The fields of a report the daemon reads (a report sent on has only these).
-pub const REPORT_FIELDS: &[&str] = &["hook_event_name", "session_id", "transcript_path", "source", "tool_name", "tool_input", "prompt", "reason", "agent_id", "agent_type"];
+pub const REPORT_FIELDS: &[&str] = &["hook_event_name", "session_id", "transcript_path", "source", "tool_name", "tool_input", "prompt", "reason", "agent_id", "agent_type", "error", "error_details"];
 /// The most of a prompt `oa hook` sends (`UserPromptSubmit`): enough to know the typed
 /// road's fixed line.
 pub const PROMPT_MAX: usize = 256;
@@ -225,7 +225,10 @@ pub fn claude_flags_with_hooks(flags: &[String], hook_cmd: &str, account_mcp: bo
 /// for messages (`deliver`): `PostToolUse` at every tool's end, a shell's test and nothing
 /// more while nothing is kept; the waiting hook, held by the daemon while it is at rest,
 /// begun at its session's start and at each turn's end. And `SessionEnd`, answered with
-/// nothing (it can't block): one half of a `/branch` (`follow`).
+/// nothing (it can't block): one half of a `/branch` (`follow`). And `StopFailure`, which
+/// Claude Code runs in place of `Stop` where a turn ends on an API error, its kind in
+/// `error`, its answer ignored: at its account's rate limit, its agent is given a person's
+/// own messages alone till its screen is read (quota-hook-exact).
 fn claude_hooks(hook_cmd: &str) -> Value {
     let command = |cmd: &str| json!({ "type": "command", "command": cmd, "timeout": CLAUDE_HOOK_TIMEOUT_SECS });
     let run = |matcher: Option<&str>| {
@@ -257,6 +260,7 @@ fn claude_hooks(hook_cmd: &str) -> Value {
         "PostToolUse": [{ "matcher": "*", "hooks": [command(&super::deliver::post_tool_use_command(hook_cmd))] }],
         "UserPromptSubmit": [run(None)],
         "Stop": [{ "hooks": [command(hook_cmd), wait] }],
+        "StopFailure": [run(None)],
         "SessionEnd": [run(None)],
     })
 }
@@ -656,6 +660,15 @@ impl ArmadaEngine {
                 self.hook_began(me, report);
                 self.conversation_reported(me, report, sender);
                 self.turn_end_handed(me)
+            }
+            // (Its turn ended on an API error, in place of `Stop`: nothing to hand over, and
+            // its answer ignored. At its account's rate limit, a person's own messages alone
+            // till its screen is read.)
+            "StopFailure" => {
+                self.hook_began(me, report);
+                self.conversation_reported(me, report, sender);
+                self.turn_failed(me, report);
+                None
             }
             // (A conversation's end: `/clear`, `/resume`, `/branch`, its exit. Nothing by
             // itself; half a `/branch`, `follow`.)

@@ -39557,6 +39557,41 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   out of quota till …", in the same order. A lead may stop it, or
   start it again: a start gives what was kept. What its "Wait here,
   then continue automatically" draws while it waits hasn't been seen.
+- **A hooked Claude Code at its limit: decided as it is typed, and
+  told by its `StopFailure`** (quota-hook-exact). The fixed line typed
+  at an agent out of quota carries the ids of the person's own
+  messages kept then (`Typed::only`), and its prompt hook hands those
+  and nothing else, whatever the agent's state is when the hook asks:
+  Claude Code takes the line from its screen the moment it is
+  submitted and draws its turn, so the reader can have it working by
+  then, and everything kept went with the person's message. A
+  person's message that comes after the line's Return waits for the
+  next line. The mark goes with the line (taken, or put back as not
+  taken) and with the run. Claude Code runs `StopFailure` in place of
+  `Stop` when a turn ends on an API error, its answer ignored (its
+  hooks reference; 2.1.339's and 2.1.340's own text name the event),
+  its kind in `error` (`rate_limit`, which is what its transcript
+  says of a turn ended at the account's weekly limit; `server_error`,
+  `billing_error`, …) and `error_details` ("429 Too Many Requests"),
+  both kept of its report (`REPORT_FIELDS`). The daemon registers it
+  for every Claude Code it starts. Any kind is said in an event
+  (`daemon_notice`, its payload's `stop_failure`, `details` and
+  `limit_met`). At `rate_limit`, where the agent's screen still reads
+  working, its run is marked (`limit_met`): every hook's hand-over
+  takes a person's own messages alone till the first look that reads
+  it as anything but working (a blank screen reads nothing), or its
+  run's end. Its line drawn alone, its menu never up, reads as out
+  of quota (`claude_limit_line`), never idle, so from that look its
+  state carries it. Nothing is handed or typed by the hook. Before
+  it, a turn that ran into its limit handed nothing (no `Stop`, no
+  waiter begun), and the screen decided once read; the mark covers a
+  road that hands while the screen still reads working. Its transcript
+  isn't read for it: Claude Code writes it asynchronously, and it may
+  not hold the turn's last record when a hook asks. Codex and
+  Antigravity hand nothing at a turn's end (Codex's hooks road is off
+  until H1; Antigravity has none): their typed road is decided by
+  each look's screen. Claude Code's `Notification` hook, whose
+  `quota_auto_resume_*` kinds tell a limit's pause, isn't registered.
 - **Antigravity's line at its usage limit is a line, never a menu**
   (agy-quota; run 1208-203322, both of its cases, 20:33). 1.5.26 at
   its account's limit says, at its left edge, "⚠ Individual quota

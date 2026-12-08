@@ -301,6 +301,11 @@ pub struct Typed {
     /// The agent's rules went with it ([`ArmadaEngine::with_rules_due`]): due again where it
     /// is put back.
     pub rules: bool,
+    /// The fixed line typed at an agent out of quota: the person's own messages it was typed
+    /// for, kept then. Its prompt hook hands those and nothing else, whatever the agent's
+    /// state has become by the time it asks: its reader moves it to working the moment
+    /// Claude Code takes the line from its screen (quota-hook-exact).
+    pub only: Option<Vec<String>>,
 }
 
 /// Whether `agent`'s field, drawn on `screen`, holds something at its prompt: what the typed
@@ -526,7 +531,13 @@ impl ArmadaEngine {
     /// What `road` gives `tree`/`handle` now, taken from its queue: on a hook's answer, for
     /// its connection to say whether it was written.
     fn hand(&self, tree: &str, handle: &str, road: DeliveryRoad) -> Option<String> {
-        let (items, text) = self.take_for(tree, handle, road);
+        self.hand_of(tree, handle, road, None)
+    }
+
+    /// [`Self::hand`], of `only` where it names what may go (the fixed line's own mark,
+    /// [`Typed::only`]).
+    fn hand_of(&self, tree: &str, handle: &str, road: DeliveryRoad, only: Option<&[String]>) -> Option<String> {
+        let (items, text) = self.take_for(tree, handle, road, only);
         self.mark_kept(tree, handle);
         if items.is_empty() {
             return None;
@@ -539,17 +550,24 @@ impl ArmadaEngine {
     /// far as the road carries whole ([`HOOK_CONTEXT_MAX`], [`WAKE_MAX`]), and its words. An
     /// entry longer than that by itself has its whole text put in its agent's own folder
     /// first ([`super::files::write_message`]), and is handed as its line and where that is;
-    /// where it can't be put there, it and what is behind it wait.
-    fn take_for(&self, tree: &str, handle: &str, road: DeliveryRoad) -> (Vec<InboxItem>, String) {
+    /// where it can't be put there, it and what is behind it wait. `only`: the entries it may
+    /// take, where the fixed line was typed for them ([`Typed::only`]), else as its agent is
+    /// now.
+    fn take_for(&self, tree: &str, handle: &str, road: DeliveryRoad, only: Option<&[String]>) -> (Vec<InboxItem>, String) {
         let max = if road == DeliveryRoad::IdleWake { WAKE_MAX } else { HOOK_CONTEXT_MAX };
         let Ok(agent) = self.db.get_agent(tree, handle) else { return (Vec::new(), String::new()) };
         let agent_id = agent.agent_id;
-        // (Out of quota, its reset to come: a person's own messages alone, as the typed road
+        // (Out of quota, its reset to come, or its last turn ended at its account's rate limit
+        // and its screen not read since: a person's own messages alone, as the typed road
         // gives them ([`Self::type_kept`]); what else waits stays.)
-        let persons_only = self.out_of_quota(&agent.state);
+        let persons_only = self.out_of_quota(&agent.state) || self.with_run(&(tree.to_owned(), handle.to_owned()), |m| m.limit_met);
         let file_of = |item: &InboxItem| super::files::message_path(self, &agent_id, &item.id);
         let total = std::cell::Cell::new(0);
-        let mut items = self.db.take_kept_of(tree, handle, road, |item| !persons_only || persons_message(item), hook_may(&total, max, file_of)).unwrap_or_default();
+        let of = |item: &InboxItem| match only {
+            Some(ids) => ids.contains(&item.id),
+            None => !persons_only || persons_message(item),
+        };
+        let mut items = self.db.take_kept_of(tree, handle, road, of, hook_may(&total, max, file_of)).unwrap_or_default();
         if let Some(at) = items.iter().position(|item| units(&entry_text(item)) > max && super::files::write_message(self, &agent_id, &item.id, &entry_text(item)).inspect_err(|e| tracing::warn!(agent = handle, error = %e, "a long message's text couldn't be put in its agent's folder: it waits")).is_err()) {
             let _ = self.db.put_back(&items.drain(at..).map(|i| i.id).collect::<Vec<_>>());
         }
@@ -676,6 +694,39 @@ impl ArmadaEngine {
         None
     }
 
+    /// Claude Code's `StopFailure` hook (`report`): its turn ended on an API error, of the
+    /// kind its `error` names, and no `Stop` comes. Said in an event, whatever the kind. At
+    /// its account's rate limit (`rate_limit`: what its transcript says of a turn ended at
+    /// its weekly limit, 2.1.339), where its screen still reads working, its run is marked
+    /// (its `limit_met`): its hooks hand a person's own messages alone till a look reads it
+    /// otherwise. Read otherwise already, its state says it: out of quota, or no longer at
+    /// its limit.
+    /// Nothing is handed or typed here: Claude Code ignores this hook's answer.
+    pub(super) fn turn_failed(&self, me: &StoredAgent, report: &serde_json::Value) {
+        let (tree, handle) = (me.manifest.tree_id.as_str(), me.manifest.handle.as_str());
+        // (Its kind as Claude Code names them, a word of `[a-z0-9_]`; anything else, unknown.)
+        let kind = report
+            .get("error")
+            .and_then(serde_json::Value::as_str)
+            .filter(|k| !k.is_empty() && k.len() <= 64 && k.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
+            .unwrap_or("unknown");
+        let details = report.get("error_details").and_then(serde_json::Value::as_str).map(|d| super::hooks::one_line(d, 120)).filter(|d| !d.is_empty());
+        let working = self.db.get_agent(tree, handle).is_ok_and(|now| matches!(now.state, olo_armada_proto::AgentState::Working));
+        let marked = kind == "rate_limit" && working;
+        if marked {
+            self.with_run(&(tree.to_owned(), handle.to_owned()), |m| m.limit_met = true);
+        }
+        let said = details.as_deref().map(|d| format!(" ({d})")).unwrap_or_default();
+        let summary = if marked {
+            format!("{handle}'s turn ended at its account's rate limit{said}: until its screen is read, only a person's own message is given to it")
+        } else if kind == "rate_limit" {
+            format!("{handle}'s turn ended at its account's rate limit{said}")
+        } else {
+            format!("{handle}'s turn ended on an API error: {kind}{said}")
+        };
+        let _ = self.emit(tree, Some(&me.agent_id), Some(handle), EventKind::DaemonNotice, summary, json!({ "stop_failure": kind, "details": details, "limit_met": marked }), None);
+    }
+
     /// Claude Code's `UserPromptSubmit` hook, of its messages: a turn begins (its waiting
     /// hook ended with nothing, its stops counted afresh); where the prompt is the fixed
     /// line the typed road typed, what is kept, given with it.
@@ -693,12 +744,15 @@ impl ArmadaEngine {
         if prompt.trim() != FIXED_LINE {
             return None;
         }
-        self.with_run(&key, |m| {
-            if let Some(t) = m.typed.as_mut().filter(|t| t.fixed) {
+        // (What it was typed for, where it was typed at an agent out of quota: that, whatever
+        // its state is now.)
+        let only = self.with_run(&key, |m| {
+            m.typed.as_mut().filter(|t| t.fixed).and_then(|t| {
                 t.taken = true;
-            }
+                t.only.clone()
+            })
         });
-        Some(self.hand(&key.0, &key.1, DeliveryRoad::Typed).unwrap_or_else(|| {
+        Some(self.hand_of(&key.0, &key.1, DeliveryRoad::Typed, only.as_deref()).unwrap_or_else(|| {
             if self.db.list_undelivered_inbox(&key.0, &key.1).is_ok_and(|kept| !kept.is_empty()) {
                 "[Olo Agent Armada: what is kept for you couldn't come with this line; it comes by another road, and there is nothing to look for.]".to_owned()
             } else {
@@ -762,7 +816,7 @@ impl ArmadaEngine {
             if slot.is_none() {
                 return false;
             }
-            let (items, text) = self.take_for(tree, handle, DeliveryRoad::IdleWake);
+            let (items, text) = self.take_for(tree, handle, DeliveryRoad::IdleWake, None);
             if items.is_empty() {
                 return false;
             }
@@ -911,15 +965,19 @@ impl ArmadaEngine {
         {
             return Some(why);
         }
-        let (text, ids, fixed, rules) = if command || stored.manifest.cli == CliKind::Command {
+        let (text, ids, fixed, rules, only) = if command || stored.manifest.cli == CliKind::Command {
             // (A person's command, as it is, alone. And a command agent's input, its words
             // alone, one at a time, as before: a program reading its input, not a model, would
             // take a sender's line for input too.)
             let items = self.db.take_kept_of(tree, handle, DeliveryRoad::Typed, |i| i.id == head.id, |_| true).unwrap_or_default();
             let text = if command { head.body.trim() } else { head.body.as_str() };
-            (text.to_owned(), items.into_iter().map(|i| i.id).collect(), false, false)
+            (text.to_owned(), items.into_iter().map(|i| i.id).collect(), false, false, None)
         } else if hooked {
-            (FIXED_LINE.to_owned(), Vec::new(), true, false)
+            // (Out of quota: the person's own messages kept now are what it is typed for, and
+            // all its prompt hook hands, whatever its state when it asks. One that comes
+            // after waits for the next line.)
+            let only = out_of_quota.then(|| kept.iter().filter(|item| persons_message(item)).map(|item| item.id.clone()).collect());
+            (FIXED_LINE.to_owned(), Vec::new(), true, false, only)
         } else {
             let total = std::cell::Cell::new(0);
             let items = self.db.take_kept_of(tree, handle, DeliveryRoad::Typed, of, hook_may(&total, TYPED_MAX, |_| None)).unwrap_or_default();
@@ -929,7 +987,7 @@ impl ArmadaEngine {
             // (Its rules before them, where its harness was given them no other way as it
             // started and they haven't gone yet this run; out of quota, not: they wait too.)
             let (text, rules) = if out_of_quota { (handed_over(&items), false) } else { self.with_rules_due(&key, &stored.agent_id, handed_over(&items)) };
-            (text, items.into_iter().map(|i| i.id).collect(), false, rules)
+            (text, items.into_iter().map(|i| i.id).collect(), false, rules, None)
         };
         // (Where no reader can see it taken, Pi's and a command's, given once written, as
         // before.)
@@ -937,7 +995,7 @@ impl ArmadaEngine {
         let seen = agent.is_some();
         let at = Instant::now();
         if seen {
-            self.with_run(&key, |m| m.typed = Some(Typed { at, ids: ids.clone(), text: text.clone(), fixed, taken: false, pressed_again: None, seen_holding: false, rules }));
+            self.with_run(&key, |m| m.typed = Some(Typed { at, ids: ids.clone(), text: text.clone(), fixed, taken: false, pressed_again: None, seen_holding: false, rules, only }));
         }
         // (Its field looked at once before its Return, set before the Return is queued: a
         // harness draws a paste at once, so its field holding it is seen there, and its
