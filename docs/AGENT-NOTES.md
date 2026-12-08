@@ -6712,6 +6712,40 @@ above is of the days before). What met:
   test that must leave the account's HOME as found answers "No, exit"
   (writes nothing) and doesn't test a Full Permissions agent at work
   there (`tools/dev/armada-live`'s `full-permissions`).
+- **This account's Claude Code reaches the Token Pool by its user
+  settings alone (2026-12-08).** The pool's switch writes three keys
+  into `~/.claude/settings.json`'s `env` (crates/pool's `clients.rs`,
+  `claude_env_in`): `HTTPS_PROXY` (`http://127.0.0.1:PORT`, 17894 on
+  this host, not the intercept's default 17892, which
+  `armada-live`'s `POOL_PORTS` names), `NODE_EXTRA_CA_CERTS`
+  (`~/.config/olo/pool-ca.pem`) and `NO_PROXY`. A Claude Code's own
+  start environment has none of them: it puts its settings' `env` into
+  its process, so what it runs (your shell) has them. So a Claude Code
+  under `--setting-sources project,local` goes direct, on the account's
+  own sign-in, unless they are given in its environment
+  (`armada-live`'s `ClaudeWay`, since Ben's word that day; the account's
+  own sign-in had hit its weekly limit at 18:17). An agent's manifest
+  `env` reaches it whatever the daemon's pool switch: `pty.rs` strips
+  the pool's variables from the daemon's own environment, then puts the
+  manifest's in.
+- **Claude Code out of quota is a question with a costly third choice
+  (2.1.339, run 1208-181649).** "⎿ You've hit your weekly limit ·
+  resets Dec 14, 12am (UTC)", then `/rate-limit-options`'s menu: "1.
+  Stop and wait for limit to reset", "2. Wait here, then continue
+  automatically at …", "3. Switch to usage credits" (Ben's money),
+  "Enter to confirm · Esc to cancel"; its agent's state is
+  `waiting_question` with those words. Never type or press there: a key
+  sent for a case's own question (`oa answer`, `approve`, Enter) lands
+  in that menu. `armada-live` reads the screen before whatever it types
+  or presses, and ends the case as could not run; the daemon stops a
+  Claude Code by SIGTERM, never a key.
+- **strace writes each line of its `-o` file at once (7.3),** so a
+  case's slice of a live trace is its own (`armada-live`'s
+  `trace_mark`). Its `connect` lines (`-y`) read `PID connect(FD<socket:
+  [INODE]>, {sa_family=AF_INET, sin_port=htons(PORT), sin_addr=
+  inet_addr("127.0.0.1")}, 16) = -1 EINPROGRESS (…)`, and an AF_UNIX one
+  carries its socket's path in quotes: a reader of the trace for files
+  changed must skip `connect`, or a socket under HOME reads as a write.
 - **Claude Code 2.1.339's own roads for words that aren't a prompt
   (ARMADA-HOST-1 D's probes, 2026-12-08, the real program on a scratch
   daemon; `/var/tmp/olo-builder/probes/prove-d.py`).** Each of these

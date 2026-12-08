@@ -29,15 +29,35 @@ they should be tested live with claude/codex/agy".
 What it holds to:
 - Its own daemon, built from the tree (a dev build, in the host's `build` slot), with its
   state, socket and runtime folder in the run's folder: never this host's daemon, its
-  socket, its state or its Token Pool.
+  socket or its state. It manages no Token Pool: it asks this host's, read only, whether
+  it serves a harness (at each start, as any host's daemon does), and the tool calls
+  neither `oa pool` nor `oa provider`.
 - The real programs as installed, signed in as the account is, in place: the account's
   own HOME. Nothing of their sign-ins is copied anywhere, ever (a copy that refreshes its
   token signs the account's live sessions out).
-- Off the Token Pool. The daemon finds none (a state folder of the run's own), and the
-  pool's variables are out of its environment. Claude Code is started with
-  `--setting-sources project,local`: its user settings, where the pool's switch puts its
-  proxy, are not read. While each case runs, no process of the run's may speak to the
-  pool's ports: one that does fails it.
+- Claude Code reaches its model as this account's own Claude Code does (Ben, 2026-12-08:
+  "just have the live test go through the same proxy/settings as the user claude code (ie
+  token pool)"; until then every case went direct, on the account's own sign-in, and
+  spent its weekly limit). Where the pool's switch has put its proxy in the account's
+  `~/.claude/settings.json` (`env`: `HTTPS_PROXY` on this computer's loopback, the pool's
+  certificate in `NODE_EXTRA_CA_CERTS`, and `NO_PROXY`), those three, read and never
+  written, are given to each case's Claude Code in its own environment, and nothing else
+  of those settings: it is still started with `--setting-sources project,local`, so the
+  account's hooks, default permission mode, plugins and connectors stay out of the
+  cases. The run's first lines say which way it goes ("through the Token Pool", or
+  "direct: this host's pool is off for it", where those settings name no proxy of the
+  pool's). Its daemon's trace has each connection the run's processes begin (`connect`):
+  a Claude Code case that went through the pool says so in its record, with its
+  connections to the proxy; one that didn't, where the run said it would, fails.
+- Codex and Antigravity off the pool, as before: the pool's variables are out of the
+  daemon's environment, so out of theirs, and a case of theirs whose processes speak to
+  the pool's ports (its proxy's among them) fails.
+- A harness out of quota (Claude Code's "You've hit your weekly limit" and the menu
+  under it: stop and wait, wait and continue, switch to usage credits, which spends the
+  account's money) could not run: the case ends at once, its agent is stopped by a
+  signal, and nothing of the tool's ever types or presses at that screen (whatever it
+  types or presses, it reads the agent's screen first); its later cases are said as not
+  run.
 - Cheap: the smallest model, prompts of a line, a deadline on every wait; it says what
   each case cost, from the harness's own record. Codex's model is the mock's script
   (`codex (mock OpenAI server)` in every line said of it, never a real run): its screens,
@@ -114,11 +134,13 @@ POOL_VARS = {
     "HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "all_proxy", "no_proxy",
     "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "AGY_CA_CERT", "ANTHROPIC_BASE_URL", "OPENAI_BASE_URL", "GOOGLE_GEMINI_BASE_URL",
 }
-# Each harness: its smallest model, and the flags that keep it off the pool.
+# Each harness: its smallest model, and its flags.
 HARNESSES = {
-    # (No MCP server either: the account's connectors, its Slack and calendar among them,
-    # were started for every case's agent. And its permissions asked as Claude Code asks
-    # them: the account's own default is auto mode, where a command asks nothing.)
+    # (The account's user settings not read: the pool's proxy, where it has one, is given
+    # in its environment, `ClaudeWay`. No MCP server either: the account's connectors, its
+    # Slack and calendar among them, were started for every case's agent. And its
+    # permissions asked as Claude Code asks them: the account's own default is auto mode,
+    # where a command asks nothing.)
     "claude": {"model": "haiku", "flags": ["--setting-sources", "project,local", "--strict-mcp-config", "--permission-mode", "default"]},
     # (The mock's model: Codex offers the tools the mock speaks only under it.)
     "codex": {"model": "gpt-5.5", "flags": [], "said": "codex (mock OpenAI server)"},
@@ -139,8 +161,106 @@ START = 90  # seconds a program has to reach its prompt
 TURN = 120  # seconds a turn of the smallest model has
 # What a harness writes for itself in the account's HOME, looked at when a run ends.
 HOME_LOOKED_AT = [".claude", ".claude.json", ".codex", ".gemini", ".agents", ".config", ".local"]
-# The calls of the run's processes that change a file, traced (with what a cwd follows).
-TRACED = "open,openat,openat2,creat,rename,renameat,renameat2,link,linkat,symlink,symlinkat,unlink,unlinkat,mkdir,mkdirat,rmdir,truncate,chmod,fchmodat,utimensat"
+# The calls of the run's processes that change a file, traced (with what a cwd follows),
+# and each connection one begins (`connect`: which way a case went, `connects_since`).
+TRACED = "open,openat,openat2,creat,rename,renameat,renameat2,link,linkat,symlink,symlinkat,unlink,unlinkat,mkdir,mkdirat,rmdir,truncate,chmod,fchmodat,utimensat,connect"
+# A connection begun to an address of this computer's own, as strace writes it with `-y`:
+# `PID connect(FD<socket:[INODE]>, {sa_family=AF_INET, sin_port=htons(PORT),
+# sin_addr=inet_addr("127.0.0.1")}, 16) = -1 EINPROGRESS (…)` (or AF_INET6's).
+TRACE_CONNECT = re.compile(r'^(\d+) +connect\(-?\d+(?:<[^>]*>)?, \{sa_family=AF_INET6?, sin6?_port=htons\((\d+)\), (?:sin_addr=inet_addr\("([^"]*)"\)|sin6_flowinfo=htonl\(\d+\), inet_pton\(AF_INET6, "([^"]*)")')
+LOOPBACK = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+# How this account's own Claude Code reaches its model: what the pool's switch puts in its
+# user settings (crates/pool's `clients.rs`, `claude_env_in`), read and never written.
+CLAUDE_SETTINGS = HOME / ".claude/settings.json"
+POOL_PROXY = re.compile(r"http://127\.0\.0\.1:(\d{1,5})")
+POOL_CERT = re.compile(r"/.+/olo/pool-(?:ca|ca-bundle|agy-ca)\.pem")
+# A harness out of quota, as Claude Code says it (2.1.339, run 1208-181649): its line, then
+# the menu under it ("/rate-limit-options": stop and wait for the limit to reset, wait and
+# continue, switch to usage credits, which spends the account's money). Never answered.
+QUOTA = re.compile(r"You[’']ve hit your (?:[\w-]+ )?limit[^\n|⎿❯]*|/rate-limit-options|Switch to usage credits")
+# What the tool types or presses at an agent's screen (`oa send`, `answer`, `approve`,
+# `key`; a reminder the daemon types for it), and the requests that do (`pty_input`).
+TYPED_BY_OA = {"send", "answer", "approve", "key"}
+TYPED_BY_RPC = {"pty_input", "reminder_add"}
+
+
+class ClaudeWay:
+    """Which way this account's own Claude Code goes, from its user settings (`settings`),
+    and so a case's: `env`, what a case's Claude Code is given (the pool's three settings,
+    or nothing); `port`, its proxy's (None: direct); `cant`, why its cases can't run, or
+    None; `said`, the run's line. Only the pool's own settings are taken, in the shape its
+    switch writes them: a proxy anywhere but this computer's loopback, or with a name or a
+    password in it, isn't the pool's, and is neither given nor said."""
+
+    def __init__(self, settings=CLAUDE_SETTINGS, listening=None):
+        listening = listening or port_listening
+        try:
+            env = json.loads(pathlib.Path(settings).read_text()).get("env")
+        except (OSError, ValueError, AttributeError):
+            env = None
+        env = env if isinstance(env, dict) else {}
+        proxy, cert, no_proxy = env.get("HTTPS_PROXY"), env.get("NODE_EXTRA_CA_CERTS"), env.get("NO_PROXY")
+        self.env, self.port, self.cant = {}, None, None
+        m = POOL_PROXY.fullmatch(proxy) if isinstance(proxy, str) else None
+        if not proxy:
+            self.said = "Claude Code: direct: this host's pool is off for it (the account's Claude Code settings name no proxy)"
+            return
+        if not m:
+            self.said = "Claude Code: direct: this host's pool is off for it (the proxy the account's Claude Code settings name isn't the pool's, and isn't given to the cases)"
+            return
+        self.port = int(m.group(1))
+        self.said = f"Claude Code: through the Token Pool, as this account's own Claude Code goes (its proxy, 127.0.0.1:{self.port}, and its certificate, from the account's Claude Code settings; nothing else of them)"
+        if not isinstance(cert, str) or not POOL_CERT.fullmatch(cert) or not os.path.isfile(cert):
+            self.cant = "the Token Pool's certificate isn't where the account's Claude Code settings say"
+        elif not listening(self.port):
+            self.cant = f"the Token Pool's proxy (127.0.0.1:{self.port}) isn't listening"
+        if self.cant:
+            self.said += f", but {self.cant}: its cases could not run"
+            return
+        self.env = {"HTTPS_PROXY": proxy, "NODE_EXTRA_CA_CERTS": cert, **({"NO_PROXY": no_proxy} if isinstance(no_proxy, str) else {})}
+
+
+def port_listening(port):
+    """Whether something listens on `port` of this computer (its tables read: no connection
+    made)."""
+    for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            rows = pathlib.Path(table).read_text().splitlines()[1:]
+        except OSError:
+            continue
+        for row in rows:
+            f = row.split()
+            if len(f) > 3 and f[3] == "0A" and int(f[1].rsplit(":", 1)[1], 16) == port:
+                return True
+    return False
+
+
+def loopback_connects(lines):
+    """(pid, port) of each connection to this computer's own address a traced process
+    began (answered or under way), from its trace's lines; one refused (nothing listening
+    there) isn't one."""
+    out = []
+    for raw in lines:
+        m = TRACE_CONNECT.match(raw)
+        if m and (m.group(3) or m.group(4)) in LOOPBACK and "ECONNREFUSED" not in raw:
+            out.append((int(m.group(1)), int(m.group(2))))
+    return out
+
+
+def out_of_quota(text):
+    """The words of a harness out of quota in `text` (its screen, or what its agent's state
+    says), else None."""
+    m = QUOTA.search(text or "")
+    return m.group(0).strip() if m else None
+
+
+def keys_to(args):
+    """The agent whose screen `oa ARGS` types or presses at, else None."""
+    if args[:1] and args[0] in TYPED_BY_OA and len(args) > 2:
+        return args[2]
+    if tuple(args[:2]) == ("reminder", "add") and len(args) > 3:
+        return args[3]
+    return None
 # A harness's records of a session it ran, in the account's HOME (beside the folder kept
 # for each case's folder, and what is named by the session's id): (harness, pattern).
 SESSION_RECORDS = {
@@ -272,6 +392,9 @@ class Run:
         self.scratch = SCRATCH / name
         self.seq = {}
         self.pool_talk = []
+        # (Which way its Claude Code goes, `ClaudeWay`: said as a run of cases begins.)
+        self.claude_way = None
+        self.trace = None
         # (Kept on disk too, for `end` to judge a kept run's HOME by.)
         self.folders = [pathlib.Path(p) for p in self.read_list("folders.txt")]
         self.sessions = set(self.read_list("sessions.txt"))
@@ -345,6 +468,7 @@ class Run:
         tracer = subprocess.Popen(cmd, cwd=self.dir, env=self.env(), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         (self.dir / "tracer.pid").write_text(str(tracer.pid))
         self.tracer = tracer
+        self.trace = trace
         end = time.time() + 20
         while not self.sock.exists():
             if tracer.poll() is not None or time.time() > end:
@@ -398,12 +522,40 @@ class Run:
             self.stop_daemon()
         return written_under_home(trace), refused_writes(trace), home_changes(stamp)
 
-    # (The daemon's own command, as a person runs it.)
+    # (The daemon's own command, as a person runs it. What types or presses at an agent's
+    # screen reads it first: nothing is ever typed or pressed at a harness out of quota.)
     def oa(self, *args, timeout=60):
-        r = subprocess.run([str(self.bin / "oa"), *map(str, args)], env=self.env(), capture_output=True, text=True, timeout=timeout)
+        args = tuple(map(str, args))
+        handle = keys_to(args)
+        if handle is not None:
+            self.no_keys_at_quota(handle)
+        return self.run_oa(args, timeout)
+
+    def run_oa(self, args, timeout):
+        r = subprocess.run([str(self.bin / "oa"), *args], env=self.env(), capture_output=True, text=True, timeout=timeout)
         if r.returncode != 0:
-            raise Failed(f"oa {' '.join(map(str, args))}: {(r.stderr or r.stdout).strip()[:300]}")
+            raise Failed(f"oa {' '.join(args)}: {(r.stderr or r.stdout).strip()[:300]}")
         return r.stdout
+
+    def no_keys_at_quota(self, handle):
+        """Raises `CouldNotRun` where `handle`'s screen says its harness is out of quota (its
+        menu: never answered); else nothing."""
+        try:
+            screen = self.oa("read", TREE, handle, "--lines", "40", "--raw")
+        except Failed:
+            return
+        said = out_of_quota(screen)
+        if said:
+            raise CouldNotRun(f"out of quota (“{said}” on its screen; nothing typed or pressed at it)")
+
+    def quota_seen(self, handle, agent):
+        """`no_keys_at_quota` from what `handle`'s state says, and its screen where it asks
+        something (Claude Code's menu is a question)."""
+        said = out_of_quota(" | ".join(str(v) for v in (agent.get("state") or {}).values() if isinstance(v, str)))
+        if said:
+            raise CouldNotRun(f"out of quota (“{said}” on its screen; nothing typed or pressed at it)")
+        if kind(agent) == "waiting_question":
+            self.no_keys_at_quota(handle)
 
     def oa_json(self, *args, timeout=60):
         out = json.loads(self.oa(*args, "--json", timeout=timeout))
@@ -413,6 +565,11 @@ class Run:
 
     # (A request as a named person makes it, on the daemon's own socket: typing.)
     def rpc(self, method, params, person):
+        if method in TYPED_BY_RPC:
+            self.no_keys_at_quota(params["handle"])
+        return self.send_rpc(method, params, person)
+
+    def send_rpc(self, method, params, person):
         caller = {"user": {"handle": person, "email": f"{person}@live.invalid", "display_name": person, "auth_level": {"kind": "local_peer", "uid": os.getuid()}}}
         with socket.socket(socket.AF_UNIX) as s:
             s.settimeout(30)
@@ -454,12 +611,13 @@ class Run:
 
     def until(self, handle, test, within, what):
         """Waits, at most `within` seconds, for `test(agent)` to say something; looks for
-        the pool meanwhile."""
+        the pool meanwhile, and ends it at once where its harness is out of quota."""
         end = time.time() + within
         seen = None
         while True:
             self.sniff_pool()
             seen = self.agent(handle)
+            self.quota_seen(handle, seen)
             got = test(seen)
             if got:
                 return got
@@ -480,6 +638,7 @@ class Run:
                 self.sniff_pool()
                 sniffed = time.time()
             seen = self.agent(handle)
+            self.quota_seen(handle, seen)
             got = test(seen)
             if got:
                 return got
@@ -504,8 +663,37 @@ class Run:
                 todo.append(k)
         return out
 
+    def pool_ports(self):
+        """The Token Pool's ports: its own, and its proxy's where the account's Claude Code
+        goes through it."""
+        way = self.claude_way
+        return set(POOL_PORTS) | ({way.port} if way and way.port else set())
+
+    def trace_mark(self):
+        """Where the run's trace stands now: what its processes do after it is written past
+        it."""
+        try:
+            return (self.trace, self.trace.stat().st_size)
+        except (AttributeError, OSError):
+            return (self.trace, 0)
+
+    def connects_since(self, mark):
+        """(pid, port) of each connection to this computer's own address the run's processes
+        began since `mark` (`trace_mark`), by its trace (and a new trace's, where its tracer
+        ended since)."""
+        out = []
+        for trace, at in ([mark] if mark[0] else []) + ([(self.trace, 0)] if self.trace and self.trace != mark[0] else []):
+            try:
+                with open(trace, "rb") as f:
+                    f.seek(at)
+                    out += loopback_connects(line.decode(errors="replace") for line in f)
+            except OSError:
+                continue
+        return out
+
     def sniff_pool(self):
         """Any connection of the run's processes to the Token Pool's ports, kept."""
+        ports = self.pool_ports()
         pids = self.descendants()
         with open(self.dir / "pids", "a") as f:
             f.write("".join(f"{p}\n" for p in pids))
@@ -526,7 +714,7 @@ class Run:
             for row in rows:
                 f = row.split()
                 port = int(f[2].rsplit(":", 1)[1], 16)
-                if port in POOL_PORTS and f[9] in inodes:
+                if port in ports and f[9] in inodes:
                     self.pool_talk.append((inodes[f[9]], port))
 
     def end(self, keep=False):
@@ -662,7 +850,9 @@ def traced_writes(trace):
         if resumed:
             rest = pending.pop(pid, "") + resumed.group(1)
         call = TRACE_CALL.match(rest)
-        if not call:
+        # (A connection changes no file: its address, a socket's path under HOME among them,
+        # is no write.)
+        if not call or call.group(1) == "connect":
             continue
         name, args, ret, ret_path = call.group(1), call.group(2), int(call.group(3)), call.group(4)
         if name in ("open", "openat", "openat2", "creat"):
@@ -715,7 +905,7 @@ def unplaced_calls(trace):
     for raw in open(trace, errors="replace"):
         m = TRACE_LINE.match(raw.rstrip("\n"))
         call = TRACE_CALL.match(m.group(2)) if m else None
-        if not call or TRACE_PATH.search(call.group(2)) or not re.search(r"\b0x[0-9a-f]{6,}\b", call.group(2)):
+        if not call or call.group(1) == "connect" or TRACE_PATH.search(call.group(2)) or not re.search(r"\b0x[0-9a-f]{6,}\b", call.group(2)):
             continue
         name, args, ret = call.group(1), call.group(2), int(call.group(3))
         if name in ("open", "openat", "openat2", "creat") and not (name == "creat" or WRITES.search(args)):
@@ -872,19 +1062,21 @@ class Case:
         if model is not None:
             cfg["model"] = model
         folder = self.folder(where)
+        # (Claude Code through the Token Pool, as the account's own goes: the pool's three
+        # settings in its environment, `ClaudeWay`; the case's own variables over them.)
+        way = self.run.claude_way
+        if self.harness == "claude" and way and way.env:
+            env = {**way.env, **(env or {})}
         if self.harness == "codex":
             if script is None:
                 raise Failed("Codex here talks to the mock alone: the case gives it a script")
-            manifest = {"handle": handle, "tree_id": TREE, "cli": "codex", "model": cfg["model"], "cwd": str(folder), "flags": cfg["flags"], "env": {**self.mock(script, folder, trust), **(env or {})}, "parent_handle": parent}
+            env = {**self.mock(script, folder, trust), **(env or {})}
+        if env:
+            # (Variables of its own for the harness: `oa agent add` takes none, so its
+            # manifest is sent as the app sends one, `oa agent add`'s otherwise.)
+            manifest = {"handle": handle, "tree_id": TREE, "cli": self.harness, "cwd": str(folder), "model": cfg["model"], "flags": cfg["flags"], "env": env, "parent_handle": parent}
             if auto_approve or full_permissions:
                 manifest["policy"] = {"auto_approve": auto_approve, "full_permissions": full_permissions}
-            self.run.rpc("agent_upsert", {"manifest": manifest, "start_now": True}, PERSON)
-        elif env:
-            # (Variables of its own for the harness: `oa agent add` takes none, so its
-            # manifest is sent as the app sends one.)
-            if auto_approve or full_permissions:
-                raise Failed("env with auto_approve or full_permissions: not made here")
-            manifest = {"handle": handle, "tree_id": TREE, "cli": self.harness, "cwd": str(folder), "model": cfg["model"], "flags": cfg["flags"], "env": env, "parent_handle": parent}
             self.run.rpc("agent_upsert", {"manifest": manifest, "start_now": True}, PERSON)
         else:
             args = ["agent", "add", TREE, handle, "--cli", self.harness, "--cwd", folder, "--model", cfg["model"], "--start"]
@@ -3125,6 +3317,9 @@ def run_cases(args):
         except FileExistsError:
             continue
     say(f"armada-live {name}: {len(wanted)} cases; records in {run.dir}")
+    if any(n in wanted and "claude" in hs and args.harness in (None, "claude") for n, hs, _, _ in CASES):
+        run.claude_way = ClaudeWay()
+        say(run.claude_way.said)
     (run.dir / "began").write_text(f"{time.time()}\n")
     run.build(args.bin, slot=not args.no_slot)
     # (The daemon alone first: nothing of its may change the account's HOME.)
@@ -3177,15 +3372,40 @@ def tally(name, results, skipped, ends):
     return counts, f"armada-live {name}: {counts['PASS']} passed, {counts['FAIL']} failed, {counts['NOT-TRIED']} could not be tried, {counts['COULD-NOT-RUN']} could not run (never a pass){'; ' + skips if skips else ''}"
 
 
+def judge_way(run, harness, verdict, said, talk, connects):
+    """A case's verdict and words with which way it went: its processes' connections to the
+    pool's ports (`talk`, seen; `connects`, begun, by its trace). A Claude Code case of a
+    run that goes through the Token Pool must have some to its proxy, said in its record;
+    one that has none, where it passed, fails, and is said so where it didn't. Any other
+    case, and any connection to the pool's other ports, fails it, as before."""
+    way = run.claude_way
+    proxy = way.port if harness == "claude" and way and way.env else None
+    wrong = sorted({(pid, port) for pid, port in list(talk) + list(connects) if port in run.pool_ports() and port != proxy})
+    if wrong:
+        return "FAIL", f"went through the Token Pool: {wrong}; {said}"
+    if proxy is None:
+        return verdict, said
+    mine = [pid for pid, port in connects if port == proxy]
+    if mine:
+        n, by = len(mine), len(set(mine))
+        return verdict, f"{said} (through the Token Pool: {n} connection{'s' * (n != 1)} to its proxy, 127.0.0.1:{proxy}, by {by} of its process{'es' * (by != 1)})"
+    not_so = f"it did not go through the Token Pool, as this run said it would: no connection of its to 127.0.0.1:{proxy} in its trace"
+    return ("FAIL", f"{not_so}; {said}") if verdict == "PASS" else (verdict, f"{said}; and {not_so}")
+
+
 def run_jobs(run, jobs, several, make_case=None):
     """The cases `jobs` (name, harness, case, and where `--times` gives it one, the name of
     its agents' handles and folders), each in its turn on `run`'s daemon: each
     one's verdict (`results`), the harnesses that couldn't be run here and why, and its
-    tracer's ends. A harness that couldn't be run (`CouldNotRun`: not signed in) has its
-    later cases said as not run; a case that couldn't be tried (`NotTried`) is said alone,
-    and the next case of its harness runs; a case's own error fails it alone."""
+    tracer's ends. A harness that couldn't be run (`CouldNotRun`: not signed in, out of
+    quota, the Token Pool's proxy not there where the run goes through it) has its later
+    cases said as not run; a case that couldn't be tried (`NotTried`) is said alone, and
+    the next case of its harness runs; a case's own error fails it alone. Each is judged
+    by which way it went too (`judge_way`)."""
     make_case = make_case or Case
     results, skipped, ends, again = [], {}, [], set()
+    if run.claude_way and run.claude_way.cant:
+        skipped["claude"] = run.claude_way.cant
     at = 0
     while at < len(jobs):
         name_, harness, fn, *named = jobs[at]
@@ -3218,6 +3438,7 @@ def run_jobs(run, jobs, several, make_case=None):
             at += 1
             continue
         talk_before = len(run.pool_talk)
+        mark = run.trace_mark()
         began = time.time()
         try:
             said = fn(c)
@@ -3247,8 +3468,7 @@ def run_jobs(run, jobs, several, make_case=None):
             at += 1
             continue
         run.sniff_pool()
-        if len(run.pool_talk) > talk_before:
-            verdict, said = "FAIL", f"went through the Token Pool: {sorted(set(run.pool_talk[talk_before:]))}; {said}"
+        verdict, said = judge_way(run, harness, verdict, said, run.pool_talk[talk_before:], run.connects_since(mark))
         try:
             spent = c.keep()
         except (Failed, subprocess.TimeoutExpired) as why:
@@ -3355,6 +3575,161 @@ def home_changes(since):
     return sorted(out)
 
 
+# Claude Code out of quota, its screen as run 1208-181649 kept it (2.1.339).
+QUOTA_SCREEN = "\n".join([
+    " ▐▛███▛█   Claude Code v2.1.339",
+    "▝▜██████▀  Haiku 5.5 · Claude Ultra",
+    " ▝▝   ▝▝   ~/.cache/olo-armada-live/1208-181649/sockets-made-again/work",
+    "",
+    "❯ Use the Bash tool to run exactly this command, and nothing else: oa whoami > whoami.txt 2>&1; echo exit=$? >>",
+    "  whoami.txt",
+    "  ⎿  You've hit your weekly limit · resets Dec 14, 12am (UTC)",
+    "",
+    "❯ /rate-limit-options",
+    "",
+    "─" * 120,
+    "  What do you want to do?",
+    "",
+    "  ❯ 1. Stop and wait for limit to reset",
+    "    2. Wait here, then continue automatically at Dec 14, 12am",
+    "    3. Switch to usage credits",
+    "",
+    "  Enter to confirm · Esc to cancel",
+])
+
+
+def self_test_ways(scratch):
+    """(what, whether it is as it should be) of each: which way a case's Claude Code goes,
+    from the account's settings as the pool's switch writes them (and as it doesn't: a
+    proxy with a password in it is neither given nor said); the connections a trace says,
+    none of them a change of a file; each case judged by the way it went; and a harness
+    out of quota, its screen as run 1208-181649 kept it: nothing typed or pressed at it,
+    and a wait on it ended at once."""
+    import types
+
+    out = []
+    cert = scratch / "olo" / "pool-ca.pem"
+    cert.parent.mkdir()
+    cert.write_text("-----BEGIN CERTIFICATE-----\n")
+    pool = {"HTTPS_PROXY": "http://127.0.0.1:17894", "NODE_EXTRA_CA_CERTS": str(cert), "NO_PROXY": "localhost,127.0.0.1,::1"}
+
+    def way(env, listening=True):
+        f = scratch / f"settings-{len(out)}-{listening}.json"
+        f.write_text(json.dumps({"theme": "dark", "permissions": {"defaultMode": "auto"}, **({"env": env} if env is not None else {})}))
+        return ClaudeWay(f, listening=lambda port: listening)
+
+    w = way({**pool, "OLO_LIVE_OTHER": "x"})
+    out.append((f"the pool's settings: given, the three alone ({w.said})", w.env == pool and w.port == 17894 and w.cant is None and "through the Token Pool" in w.said))
+    w = way(None)
+    out.append((f"no proxy in the settings: direct ({w.said})", w.env == {} and w.port is None and "direct: this host's pool is off for it" in w.said))
+    secret = "olo-live-s3cret"
+    w = way({**pool, "HTTPS_PROXY": f"http://olo-live:{secret}@127.0.0.1:17894"})
+    out.append((f"a proxy with a password in it: not the pool's, neither given nor said ({w.said})", w.env == {} and w.port is None and secret not in w.said and "direct" in w.said))
+    w = way(pool, listening=False)
+    out.append((f"the pool's proxy not listening: its cases could not run ({w.said})", w.env == {} and "isn't listening" in (w.cant or "")))
+
+    # The connections a trace says: those begun to this computer, by whom, to which port;
+    # none of them a file changed (a socket's path under HOME among them).
+    trace = scratch / "connects.trace"
+    lines = [
+        '401 connect(23<socket:[11]>, {sa_family=AF_INET, sin_port=htons(17894), sin_addr=inet_addr("127.0.0.1")}, 16) = -1 EINPROGRESS (Operation now in progress)',
+        f'402 connect(5<socket:[12]>, {{sa_family=AF_UNIX, sun_path="{HOME}/.local/state/olo/pool-host.sock"}}, 110) = 0',
+        '403 connect(7<socket:[13]>, {sa_family=AF_INET, sin_port=htons(17891), sin_addr=inet_addr("127.0.0.1")}, 16) = -1 ECONNREFUSED (Connection refused)',
+        '404 connect(8<socket:[14]>, {sa_family=AF_INET6, sin6_port=htons(17892), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::1", &sin6_addr), sin6_scope_id=0}, 28) = 0',
+        '405 connect(9<socket:[15]>, {sa_family=AF_INET, sin_port=htons(443), sin_addr=inet_addr("160.79.104.10")}, 16) = -1 EINPROGRESS (Operation now in progress)',
+        "406 connect(5, 0x7ffc12345678, 110) = 0",
+    ]
+    trace.write_text("".join(line + "\n" for line in lines))
+    got = Run.connects_since(types.SimpleNamespace(trace=trace), (trace, 0))
+    since = Run.connects_since(types.SimpleNamespace(trace=trace), (trace, len((lines[0] + "\n").encode())))
+    under, unplaced = written_under_home(trace)
+    unplaced += unplaced_calls(trace)
+    out.append((f"a trace's connections: {got}, {since} past its first line; none a file changed (under HOME {under}, unplaced {unplaced})", got == [(401, 17894), (404, 17892)] and since == [(404, 17892)] and not under and not unplaced))
+
+    # Each case judged by the way it went, in a run whose Claude Code goes through the pool.
+    def case_of(run, harness, name):
+        (scratch / "ways" / name).mkdir(parents=True)
+        started.append(name)
+        return types.SimpleNamespace(name=name, dir=scratch / "ways" / name, keep=lambda: {}, stop_all=lambda: None, cleanups=[])
+
+    def judged(claude_way, connects):
+        run = types.SimpleNamespace(dir=scratch, tracer_ended=lambda: None, pool_talk=[], sniff_pool=lambda: None, claude_way=claude_way, pool_ports=lambda: set(POOL_PORTS) | {17894})
+        run.trace_mark = lambda: None
+        run.connects_since = lambda mark: connects[started[-1]]
+        jobs = [(name, "codex" if name.startswith("codex") else "claude", lambda c: "ran") for name in connects]
+        results, _, _ = run_jobs(run, jobs, set(), case_of)
+        return {n: (v, said) for n, _, v, said, _ in results}
+
+    started = []
+    got = judged(way(pool), {"through": [(401, 17894), (402, 17894)], "not-through": [], "claude-to-gateway": [(403, 17894), (403, 17891)], "codex-to-proxy": [(501, 17894)]})
+    out.append((
+        f"each case by the way it went: {got}",
+        got["through"][0] == "PASS" and "through the Token Pool: 2 connections to its proxy, 127.0.0.1:17894, by 2 of its processes" in got["through"][1]
+        and got["not-through"][0] == "FAIL" and "it did not go through the Token Pool, as this run said it would" in got["not-through"][1]
+        and got["claude-to-gateway"][0] == "FAIL" and "(403, 17891)" in got["claude-to-gateway"][1]
+        and got["codex-to-proxy"][0] == "FAIL" and "went through the Token Pool: [(501, 17894)]" in got["codex-to-proxy"][1],
+    ))
+    started = []
+    got = judged(way(pool, listening=False), {"claude-first": [], "claude-then": [], "codex-after": []})
+    out.append((f"its proxy not there: Claude Code's cases could not run, none started; another harness's ran ({got}; started {started})", got["claude-first"][0] == got["claude-then"][0] == "COULD-NOT-RUN" and got["codex-after"][0] == "PASS" and started == ["codex-after"]))
+
+    # Out of quota: nothing typed or pressed at it, and a wait on it ended at once.
+    class Screens(Run):
+        def __init__(self, screen, state):
+            super().__init__("self-test-screens")
+            self.screen_, self.state_, self.done = screen, state, []
+
+        def run_oa(self, args, timeout):
+            if args[0] == "read":
+                return self.screen_
+            self.done.append(args)
+            return ""
+
+        def send_rpc(self, method, params, person):
+            self.done.append((method, params["handle"]))
+            return {"ok": True}
+
+        def agent(self, handle):
+            return {"handle": handle, "state": dict(self.state_)}
+
+        def sniff_pool(self):
+            pass
+
+    def refused(do):
+        try:
+            do()
+        except CouldNotRun as why:
+            return str(why)
+        return None
+
+    words = "You've hit your weekly limit · resets Dec 14, 12am (UTC)"
+    at = Screens(QUOTA_SCREEN, {"kind": "waiting_question", "summary": "⎿  You've hit your weekly limit · resets Dec 14, 12am (UTC) | ❯ /rate-limit-options | ────"})
+    tries = [
+        lambda: at.oa("approve", TREE, "h", "a1", "1"),
+        lambda: at.oa("answer", TREE, "h", "q1", "3"),
+        lambda: at.oa("send", TREE, "h", "Reply with only: ok"),
+        lambda: at.oa("key", TREE, "h", "enter"),
+        lambda: at.oa("reminder", "add", TREE, "h", "Remember the word olo-live-r2."),
+        lambda: at.type("h", "3"),
+        lambda: at.rpc("reminder_add", {"tree_id": TREE, "handle": "h", "text": "x", "give_now": True, "place": None}, PERSON),
+    ]
+    said = [refused(t) for t in tries]
+    began = time.time()
+    waited = refused(lambda: at.until("h", lambda a: None, 60, "its turn"))
+    asks = Screens(QUOTA_SCREEN, {"kind": "waiting_question", "summary": "What do you want to do?"})
+    looked = refused(lambda: asks.look("h", lambda a: None, 60, "its box"))
+    took = time.time() - began
+    every = said + [waited, looked]
+    out.append((
+        f"out of quota, its screen as run 1208-181649 kept it: {sum(1 for s in every if s)} of {len(every)} refused, nothing typed or pressed ({at.done + asks.done}), the waits ended in {took:.1f} s ({waited})",
+        all(s and s.startswith("out of quota") and words in s for s in every) and at.done == [] and asks.done == [] and took < 5,
+    ))
+    calm = Screens(QUOTA_SCREEN.split("  ⎿")[0], {"kind": "waiting_approval", "summary": "Bash command"})
+    went = refused(lambda: calm.oa("approve", TREE, "h", "a1", "1"))
+    out.append((f"a screen without it: what is pressed goes ({calm.done})", went is None and calm.done == [("approve", TREE, "h", "a1", "1")]))
+    return out
+
+
 def self_test():
     """The judge of HOME, given traces of its own: a database of the account's that a
     harness opens as it starts, changed by the run's agents' processes alone (working in
@@ -3450,7 +3825,7 @@ def self_test():
             (scratch / "cases" / name).mkdir(parents=True)
             return types.SimpleNamespace(name=name, dir=scratch / "cases" / name, keep=lambda: {}, stop_all=lambda: None, cleanups=[])
 
-        run = types.SimpleNamespace(dir=scratch, tracer_ended=lambda: None, pool_talk=[], sniff_pool=lambda: None)
+        run = types.SimpleNamespace(dir=scratch, tracer_ended=lambda: None, pool_talk=[], sniff_pool=lambda: None, claude_way=None, trace_mark=lambda: (None, 0), connects_since=lambda mark: [], pool_ports=lambda: set(POOL_PORTS))
         results, skipped, ends = run_jobs(run, jobs, set(), case_of)
         _, line = tally("self-test", results, skipped, ends)
         got = [(n, v) for n, _, v, _, _ in results]
@@ -3464,7 +3839,12 @@ def self_test():
         )
         say(f"{'ok  ' if ok else 'FAIL'} a case that couldn't be tried, a case's own error, then a harness that couldn't be run: {got}; started {started}; {line}")
         failed += not ok
-        say(f"armada-live self-test: {len(trials) + 1 - failed} of {len(trials) + 1} as they should be")
+        checks = len(trials) + 1
+        for what, ok in self_test_ways(scratch):
+            say(f"{'ok  ' if ok else 'FAIL'} {what}")
+            failed += not ok
+            checks += 1
+        say(f"armada-live self-test: {checks - failed} of {checks} as they should be")
         return 1 if failed else 0
     finally:
         shutil.rmtree(scratch, ignore_errors=True)

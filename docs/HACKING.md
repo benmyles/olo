@@ -38839,15 +38839,39 @@ isn't done until it has run against the real one:
   slot), its state, socket, runtime folder and temporary folder (`t`,
   short, so each agent is given a folder of its own in it: one in
   `state/tmp` left a socket made there too little room) under
-  `/var/tmp/olo-armada-live/RUN/`; never the host's daemon or its Token
-  Pool (none found, the pool's variables out of its environment,
-  Claude Code started with `--setting-sources project,local` so its
-  user settings, where the pool's switch puts its proxy, aren't read;
-  a connection of the run's to the pool's ports fails the case).
+  `/var/tmp/olo-armada-live/RUN/`; never the host's daemon. It manages
+  no Token Pool: it asks the host's, read only, whether it serves a
+  harness (at each start, as any daemon does), and the tool calls
+  neither `oa pool` nor `oa provider`.
+- **Claude Code through the Token Pool, as the account's own goes**
+  (Ben, 2026-12-08: "just have the live test go through the same
+  proxy/settings as the user claude code (ie token pool)"; until then
+  it went direct, on the account's own sign-in, and spent its weekly
+  limit). Where the pool's switch has put its proxy in the account's
+  `~/.claude/settings.json` (`env`'s `HTTPS_PROXY` on the loopback,
+  `NODE_EXTRA_CA_CERTS`, the pool's certificate, and `NO_PROXY`: no
+  secret in any), those three alone, read and never written, are given
+  to each case's Claude Code in its manifest's `env`; it is still
+  started with `--setting-sources project,local`, so the account's
+  hooks, default permission mode, plugins and connectors stay out. The
+  run's first lines say which way it goes ("through the Token Pool", or
+  "direct: this host's pool is off for it", where those settings name
+  no proxy of the pool's: then it runs as before). The daemon's trace
+  has `connect` too: a Claude Code case says in its record how many
+  connections it made to the proxy, and one with none fails (never a
+  silent pass). Codex and Antigravity stay off the pool: its variables
+  are out of the daemon's environment, and a connection of theirs to
+  the pool's ports (its proxy's among them) fails the case.
 - **The real programs, signed in in place**: the account's own HOME,
   nothing of a sign-in copied anywhere. One not signed in (its sign-in
   expired, a sign-in screen) **could not run**, said in the last line,
   never answered and never a pass, and its later cases aren't started.
+  One **out of quota** the same (Claude Code's "You've hit your weekly
+  limit" and its menu, whose third choice, usage credits, spends the
+  account's money): the case ends at once, and nothing of the tool's
+  ever types or presses at that screen (whatever it types or presses at
+  an agent, it reads its screen first; `self-test` has the screen as a
+  run kept it).
   A case that **could not be tried** here (what it needs never came
   about, or is Ben's to allow) is said as that case's alone, never a
   pass, and the next case of its harness runs; a case's own error (the
