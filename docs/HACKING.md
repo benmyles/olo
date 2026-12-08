@@ -7951,7 +7951,15 @@ dimmed; its month keeps a least row height and scrolls its weeks; its
 week's day headings say "W 18", or the number alone, where "Wed 18"
 doesn't fit. A pop-up a short window folds its tabs into isn't stepped
 through by `--tiles` (it clicks tabs): picture each of its choices there
-(`{"invoke": "mode:week"}` on the app's socket chooses one).
+(`{"invoke": "mode:week"}` on the app's socket chooses one). The lint
+looks at each window from the tab it opened on, chooses each other tab
+in turn and then that one again, so where the tabs fold only the tab
+an entry opens on is seen: give each page that matters there an entry
+of its own (`--tab`, as "Armada's Activity" is Olo Agent Armada's in a
+vertical third). Before, the last tab clicked stayed in front, and
+which page a folded layout showed was an accident of the clicks before
+it. A tab with another window over it (a dialog over its parent's
+tabs) isn't clicked, as the click would be the dialog's.
 
 A list's Choose links go over its row where they don't fit beside its
 button (`chosen::bar_within`); Doctor's summary wraps in a narrow
@@ -8063,7 +8071,9 @@ points), a made-up home from `fixture-home`, its own D-Bus,
 demo data where the app has it), every window and every tab of its tab
 views reviewed at 1, 1.5 and 2×, light and dark, through its socket:
 the same checks on the real app. Errors fail it; `--review` lists the
-review findings too. Release builds (`cargo build --release
+review findings too. An app named picks its other looks with it
+(`armada`: "Armada", "Armada's Hosts" and the rest), as the pre-push
+names an app by its folder. Release builds (`cargo build --release
 --workspace` first). Preferences' panels run one by one
 (`prefs:touchpad`), and so does each section of each app's pane
 (`prefs:rex`, its first; `prefs:rex:appearance`: `PANES` there, which a
@@ -40971,9 +40981,14 @@ for it, least needed first to go:
   (`back_in_page`). Under 435 points six tabs' names don't fit whole
   ("Provi…", "Scre…"): the tabs **fold into a pop-up** over the page
   (`MenuField` named "Section", `tabs_folded`), the way back beside it
-  and "Providers (3)" where a tab had a count. `--tiles` clicks tabs, so
-  it sees only the page shown there: picture the others by their
-  commands (`{"invoke": "tab.board"}` … on the app's socket).
+  and "Providers (3)" where a tab had a count. With no panel round it the
+  page keeps a section's room under it (`foot`, `metrics::SECTION` to the
+  status line's top, the agents' column beside it too), as the panel's
+  foot gave it: Activity's footer, its Save first, was 19 pt over the
+  status line. `--tiles` clicks tabs, so it sees only the page an entry
+  opens on there ("Armada", the Agent tab; "Armada's Activity"): picture
+  the others by their commands (`{"invoke": "tab.board"}` … on the app's
+  socket).
 - *Short* (a tile half the screen high, `tab_h` about 250): tables keep
   their place and lose rows; the slots' table goes beside the jobs'
   (three tables abreast) where the tile is wide, and gives way where it

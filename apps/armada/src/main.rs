@@ -1620,7 +1620,9 @@ impl ArmadaApp {
 
     // ---- Sidebar -----------------------------------------------------------
 
-    fn build_sidebar(&mut self, cx: &mut Cx<Self>, width: f32, tight_v: bool) -> Element {
+    /// The agent tree's column, `foot` more under it than over it (the page beside it
+    /// has as much: [`Self::body`]).
+    fn build_sidebar(&mut self, cx: &mut Cx<Self>, width: f32, tight_v: bool, foot: f32) -> Element {
         let ordered = self.ordered_agents();
         // (The rows as they are drawn now: the list's selection and presses are of these.)
         self.agent_rows = ordered.iter().map(|(a, depth)| (a.handle.clone(), *depth)).collect();
@@ -1655,7 +1657,8 @@ impl ArmadaApp {
             None => self.config.user.handle.clone(),
         };
 
-        let mut col = div().flex().flex_col().gap(px(m::STACK)).px(px(m::SPACING)).py(px(if tight_v { 4.0 } else { m::SPACING })).size_full().child(host_bar);
+        let edge = if tight_v { 4.0 } else { m::SPACING };
+        let mut col = div().flex().flex_col().gap(px(m::STACK)).px(px(m::SPACING)).pt(px(edge)).pb(px(edge + foot)).size_full().child(host_bar);
         // (Who the app acts as on the host is said in the window's status line: a lone
         // name under the host's pop-up was a row of the agents' list, unexplained.)
         let _ = user_summary;
@@ -2532,9 +2535,16 @@ impl View for ArmadaApp {
         // names where the window is and has the others.)
         let folded = rest_w < 500.0;
         self.tabs_folded = folded;
+        // (Folded, no panel is round the page; in one, the panel's foot puts the page's
+        // last row (a footer's buttons, the Activity tab's Save) a section and more above
+        // the status line. So folded, the page keeps a section's room under it, and the
+        // agent tree beside it too, their feet level. Without it Activity's footer was
+        // 19 pt over the status line in a vertical third, where the layout lint asks a
+        // section under a Save.)
+        let foot = if folded && show_status_bar { m::SECTION - m::SPACING } else { 0.0 };
         // (Over the page: the menu bar, the status line, the room round the tabs, and the
         // tabs' strip with their panel's insets; folded, the pop-up's row in their place.)
-        let chrome_h = 24.0 + if show_status_bar { 22.0 } else { 0.0 } + if tight_v { 8.0 } else { 2.0 * m::SPACING - 8.0 } + if folded { m::CONTROL_HEIGHT + m::STACK + 8.0 } else { 46.0 };
+        let chrome_h = 24.0 + if show_status_bar { 22.0 } else { 0.0 } + if tight_v { 8.0 } else { 2.0 * m::SPACING - 8.0 } + if folded { m::CONTROL_HEIGHT + m::STACK + 8.0 } else { 46.0 } + foot;
         let tab_h = (win_h - chrome_h).max(120.0);
         // (A page is told its tab view's width, of which the panel's insets take
         // [`PAGE_INSETS`]; with no panel it has those too.)
@@ -2559,7 +2569,8 @@ impl View for ArmadaApp {
             ["Agent", "Board", "Pins", "Vault", "Providers", "Screens", "Activity"].map(SharedString::from).to_vec()
         };
 
-        let right_workspace = div().flex_1().min_w_0().h_full().px(px(m::SPACING)).py(px(if tight_v { 4.0 } else { m::SPACING }));
+        let edge = if tight_v { 4.0 } else { m::SPACING };
+        let right_workspace = div().flex_1().min_w_0().h_full().px(px(m::SPACING)).pt(px(edge)).pb(px(edge + foot));
         let right_workspace = if folded {
             // (What needs the person is said in the pop-up too: "Providers (3)".)
             let names: Vec<SharedString> = ["Agent", "Status Board", "Agent Pins", "Vault", "Providers", "Agent Screens", "Activity"]
@@ -2583,11 +2594,11 @@ impl View for ArmadaApp {
 
         let main_row: Element = match panes {
             Panes::Both(sw) => {
-                let sidebar = div().w(px(sw)).flex_shrink_0().h_full().child(self.build_sidebar(cx, sw, tight_v));
+                let sidebar = div().w(px(sw)).flex_shrink_0().h_full().child(self.build_sidebar(cx, sw, tight_v, foot));
                 let divider = side_divider_within(&self.side_pane, sw, "Agent Tree Sidebar", cx.msg(Msg::PaneMoved));
                 div().relative().flex_1().min_h_0().w_full().flex().flex_row().child(sidebar).child(right_workspace).child(divider).into_element()
             }
-            Panes::Pane => div().flex_1().min_h_0().w_full().child(self.build_sidebar(cx, win_w, tight_v)).into_element(),
+            Panes::Pane => div().flex_1().min_h_0().w_full().child(self.build_sidebar(cx, win_w, tight_v, foot)).into_element(),
             Panes::Rest => div().flex_1().min_h_0().w_full().flex().flex_row().child(right_workspace).into_element(),
         };
 

@@ -68,6 +68,43 @@ until "$host/oa" pin data website standup '{"done":14}' --merge >/dev/null 2>&1 
 "$host/oa" pin data website standup '{"done":14}' --merge >/dev/null 2>&1
 $work
 EOF
+# (And enough to fill the Activity tab's list, which the lint's "Armada's Activity" opens on,
+# scrolled: b-docs sends its pages, two at once once, three at once once, and asks a
+# decision; b-web its reports, three jobs that fail and a decision. Then each works on as
+# the others do.)
+cat >"$seed/b-docs.sh" <<EOF
+mkdir -p docs
+for page in getting-started authentication api-reference webhooks errors rate-limits pagination changelog quickstart sdks testing migration-guide glossary; do
+  printf '# %s\n\nA first draft of this page of the billing API docs.\n' "\$page" >"docs/\$page.md"
+done
+"$host/oa" file send docs/getting-started.md docs/authentication.md --note "The first two pages of the new API's docs, for review" >/dev/null 2>&1
+"$host/oa" file send docs/api-reference.md --note "Every endpoint, generated from the OpenAPI file" >/dev/null 2>&1
+"$host/oa" file send docs/webhooks.md docs/errors.md docs/rate-limits.md --note "Webhooks, errors and rate limits" >/dev/null 2>&1
+"$host/oa" file send docs/pagination.md >/dev/null 2>&1
+"$host/oa" file send docs/changelog.md --note "What changed since v1" >/dev/null 2>&1
+for page in quickstart sdks testing migration-guide glossary; do
+  "$host/oa" file send "docs/\$page.md" >/dev/null 2>&1
+done
+"$host/oa" board add website decisions_for_owner "Publish the docs before the API ships?" >/dev/null 2>&1
+$work
+EOF
+cat >"$seed/b-web.sh" <<EOF
+printf 'page,lcp_ms,cls\ncheckout,1840,0.02\ncart,1210,0.01\n' >lighthouse.csv
+printf '{"violations": 3, "pages": 4}\n' >a11y-audit.json
+printf 'checkout: 2 screens differ from the last release\n' >visual-diff.txt
+printf '# Checkout page\n\nWhat is done, and what waits on the billing endpoints.\n' >checkout-status.md
+printf '# Performance budget\n\nLCP under 2 s on a mid-range phone.\n' >perf-budget.md
+printf 'browser,version,passes\nChrome,131,yes\nFirefox,133,yes\nSafari,18,no\n' >browser-matrix.csv
+printf 'checkout-step-1\ncheckout-step-2\ncheckout-done\n' >screens.txt
+for f in lighthouse.csv a11y-audit.json visual-diff.txt checkout-status.md perf-budget.md browser-matrix.csv screens.txt; do
+  "$host/oa" file send "\$f" >/dev/null 2>&1
+done
+"$host/oa" job run website e2e-checkout -- /bin/sh -c "echo '3 of 41 checkout tests failed' >&2; exit 1" >/dev/null 2>&1
+"$host/oa" job run website visual-regression -- /bin/sh -c "echo '2 screens differ' >&2; exit 1" >/dev/null 2>&1
+"$host/oa" job run website smoke-eu -- /bin/sh -c "echo 'EU cards: 402 from the sandbox' >&2; exit 1" >/dev/null 2>&1
+"$host/oa" board add website decisions_for_owner "Ship the checkout page behind a flag?" >/dev/null 2>&1
+$work
+EOF
 cat >"$seed/rev-sec.sh" <<EOF
 printf '# Security review: billing endpoints\n\nTwo findings, both in refunds.\n' >security-review.md
 "$host/oa" file send security-review.md --note "The billing endpoints' review: two findings, both in refunds" >/dev/null 2>&1
@@ -79,7 +116,7 @@ EOF
 oa agent add website lead --cli command --cwd "$cwd" --tag lead --start -- /bin/sh -c "$work"
 oa agent add website b-api --cli command --cwd "$cwd" --parent lead --tag builder --start -- /bin/sh "$seed/b-api.sh"
 for h in b-web b-docs; do
-  oa agent add website $h --cli command --cwd "$cwd" --parent lead --tag builder --start -- /bin/sh -c "$work"
+  oa agent add website $h --cli command --cwd "$cwd" --parent lead --tag builder --start -- /bin/sh "$seed/$h.sh"
 done
 oa agent add website rev-sec --cli command --cwd "$cwd" --parent lead --tag reviewer --start -- /bin/sh "$seed/rev-sec.sh"
 oa agent add website qa --cli command --cwd "$cwd" --parent lead --tag qa

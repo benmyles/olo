@@ -6340,5 +6340,11 @@
   "title": "Armada: a slot's size, any agent's, and the slots table fits it",
   "caption": "Any agent may set a slot's size now (Ben, request 69), and every tree is told. The Status Board's slots table measures its figure from the widest it shows: at a fixed 40 pt, \"12 of 32\" and \"0 of 1000\" ran into the Slot column.",
   "image": "2026-12-08/184054-armada-a-slot-s-size-any-agent-s-and-the-slots-t.png"
+ },
+ {
+  "time": "2026-12-08T19:59:10",
+  "title": "Olo Agent Armada: a folded page ends a section above the status line",
+  "caption": "In a vertical third Olo Agent Armada's tabs fold into a pop-up and no panel is round the page, so a page's footer sat 19 pt over the window's status line (left: the Activity tab's Save, which the layout lint holds to a section under it). The page now keeps a section's room under it there, the agent tree beside it too (right). Both at 2\u00d7, light.",
+  "image": "2026-12-08/195910-olo-agent-armada-a-folded-page-ends-a-section-ab.png"
  }
 ]

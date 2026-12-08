@@ -50,7 +50,9 @@ tsession's and fixture-home's text; the screen, scales and --review). An
 app that had errors always runs. --no-cache runs every one.
 
 APP picks some (by name, as listed with --list, or its directory in apps/
-as "disk-usage", or "prefs:PANEL"; case and spaces don't count). It
+as "disk-usage", or "prefs:PANEL"; case and spaces don't count), an
+app's name its other looks too ("armada": "Armada", "Armada's Hosts" and
+the rest, as the pre-push names an app that changed). It
 runs release builds: `cargo build --release --workspace` first. Run by
 the pre-push hook when UI code changed (tools/hooks), and by
 tools/install-session.sh. See "The layout lint" in docs/HACKING.md.
@@ -154,6 +156,11 @@ def apps(home):
         # (And opened on the Status Board's fleet, which no tab leads to: the lint steps
         # through tabs, and the fleet is the one view the app draws itself.)
         ("Armada's Fleet", ["olo-armada", "--tab", "board", "--board", "fleet"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
+        # (And on Activity, filled, its footer under it: in a vertical third the tabs fold
+        # into a pop-up and only the page in front is seen, so each page that matters
+        # there is an entry's own. Its Save was 19 pt over the status line there, seen
+        # only when the clicks before left Activity in front, 2026-12-08.)
+        ("Armada's Activity", ["olo-armada", "--tab", "activity"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
         # (And on an agent of a harness, whose terminal has the message bar under it: the
         # tree's first agent is a shell's, which has none.)
         # (And with three, five and twelve lines written in it: it grows to five, then
@@ -315,21 +322,68 @@ def review(pid, layers):
     return found
 
 
-def tabs(name, pid):
-    """Each window's tabs not shown: (window title, tab name, x, y) in
-    global logical coordinates, to click."""
-    out = []
-    wins = {w["title"]: w for w in windows_of(name, pid)}
-    for tree in ask_app(pid, {"tree": True}) or []:
+def window_tabs(name, pid, title):
+    """Window `title`'s tabs: (tab name, x, y, shown), x and y its middle
+    in global logical coordinates, to click."""
+    w = next((w for w in windows_of(name, pid) if w["title"] == title), None)
+    for tree in (ask_app(pid, {"tree": True}) or []) if w else []:
         nodes = tree.get("nodes", [])
-        title = nodes[0].get("name") if nodes else None
-        w = wins.get(title)
-        if not w:
+        if nodes and nodes[0].get("name") == title:
+            return [(n.get("name"), w["content"]["x"] + n["x"] + n["width"] / 2, w["content"]["y"] + n["y"] + n["height"] / 2, bool(n.get("selected")))
+                    for n in nodes if n.get("role") == "Tab" and (n.get("selected") or n.get("clickable"))]
+    return []
+
+
+def covered(name, pid, title, x, y):
+    """Whether another window is over (x, y) of window `title`: a click
+    there is that window's (a dialog over its parent's tabs)."""
+    wins = ipc(name, {"type": "list_windows"}).get("windows", [])
+    me = next((w for w in wins if w.get("pid") == pid and w.get("title") == title), None)
+    if me is None or me.get("stack") is None:
+        return False
+    for w in wins:
+        f = w.get("frame")
+        if w is me or not f or w.get("minimized") or w.get("stack") is None or w["stack"] >= me["stack"]:
             continue
-        for n in nodes:
-            if n.get("role") == "Tab" and not n.get("selected") and n.get("clickable"):
-                out.append((title, n.get("name"), w["content"]["x"] + n["x"] + n["width"] / 2, w["content"]["y"] + n["y"] + n["height"] / 2))
-    return out
+        if f["x"] <= x < f["x"] + f["width"] and f["y"] <= y < f["y"] + f["height"]:
+            return True
+    return False
+
+
+def reach(name, pid, title, tab, x, y):
+    """Tab `tab` of window `title` clicked, and again where it is now if
+    that didn't choose it: whether it is the one shown."""
+    click(name, x, y)
+    if chosen(pid, tab):
+        return True
+    fresh = next(((nx, ny) for t, nx, ny, _ in window_tabs(name, pid, title) if t == tab), (x, y))
+    click(name, *fresh)
+    return chosen(pid, tab)
+
+
+def each_tab(name, pid, title, look):
+    """Window `title`'s other tabs chosen in turn, `look(tab)` at each,
+    then the tab it was on chosen again: so each look at a window starts on
+    the tab it opened on, the one a layout that folds its tabs into a
+    pop-up shows alone (Olo Agent Armada's in a vertical third). Before,
+    the last tab clicked stayed, and which page such a layout showed was an
+    accident of how many clicks came first. A tab with another window over
+    it isn't clicked (the click is that window's, and the look would be of
+    the page still shown, under the tab's name); a window whose own tab
+    has one over it, none of them, as it couldn't be put back."""
+    tabs = window_tabs(name, pid, title)
+    first = next((t for t in tabs if t[3]), None)
+    if first is None or covered(name, pid, title, first[1], first[2]):
+        return
+    moved = False
+    for tab, x, y, shown in tabs:
+        if shown or covered(name, pid, title, x, y):
+            continue
+        if reach(name, pid, title, tab, x, y):
+            moved = True
+            look(tab)
+    if moved:
+        reach(name, pid, title, first[0], first[1], first[2])
 
 
 # (One for each place builds are: another's results neither taken nor
@@ -758,10 +812,8 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
             for scale in scales:
                 set_look(name, theme, scale, look)
                 looks = [(None, drawn(pid, layers, scale, theme != "light", server=server))]
-                for title, tab, x, y in tabs(name, pid):
-                    click(name, x, y)
-                    chosen(pid, tab)
-                    looks.append((tab, drawn(pid, layers, scale, theme != "light", server=server)))
+                for w in windows_of(name, pid):
+                    each_tab(name, pid, w["title"], lambda tab: looks.append((tab, drawn(pid, layers, scale, theme != "light", server=server))))
                 for tab, found in looks:
                     if found is None:
                         raise RuntimeError(f"{look or 'default'} {theme} {scale:g}×: no review returned")
@@ -805,18 +857,12 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
                         out = os.path.join(shots, f"{slug(app)}-{slug(layout)}{'-' + slug(tab) if tab else ''}.png")
                         prev_shot[0] = picture(name, w["id"], scale, out, wait_change_from=prev_shot[0] if wait_change else None)
                     shot(shots and selected_tab(pid, w["title"]))
-                    for title, tab, x, y in tabs(name, pid):
-                        if title != w["title"]:
-                            continue
-                        click(name, x, y)
-                        if not chosen(pid, tab):
-                            fresh = next(((nx, ny) for nt, ntab, nx, ny in tabs(name, pid) if nt == title and ntab == tab), (x, y))
-                            click(name, *fresh)
-                            chosen(pid, tab)
+                    def look(tab, title=w["title"]):
                         looks.append((tab, drawn(pid, layers, scale, False, server=server)))
                         shot(tab, wait_change=True)
                         if not keys_in_terminal(pid, title):
                             escape(name)
+                    each_tab(name, pid, w["title"], look)
                     for tab, found in looks:
                         for window, f in found or []:
                             key = (f["level"], window, tab, f["kind"], f["text"])
@@ -956,7 +1002,10 @@ def main():
         # ("Disk Usage", "disk-usage" and "diskusage" are one.)
         norm = lambda x: "".join(c for c in x.lower() if c.isalnum() or c == ":")
         want = {norm(p) for p in picked}
-        specs = [s for s in specs if norm(s[0]) in want]
+        # (An app's other looks with it, "Armada's Hosts" with "armada": the pre-push
+        # names an app by its folder, and an Armada change linted "Armada" alone, its
+        # dialogs and the Activity tab's own look never, 2026-12-08.)
+        specs = [s for s in specs if norm(s[0]) in want or norm(s[0].split("'s ", 1)[0]) in want]
         if not specs:
             print("ui-lint: none of those has a window to lint")
             return 0

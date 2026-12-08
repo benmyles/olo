@@ -959,6 +959,16 @@ left by `setsid`: to end *everything* a sandboxed program started, find
 it by what it can't shed, here the sandbox's own folder (its program's
 path, or a place in its environment: `capture::end_under`).
 
+### A HOME of its own makes Jato a cache of its own (2026-12-08)
+
+Jato keeps its cache in `$JATO_CACHE_DIR`, else `$XDG_CACHE_HOME/jato`,
+else `~/.cache/jato`: a `jato test` run with `HOME` set to a scratch
+folder (so the tests write nothing of the account's) built a second
+cache under that folder, 94 GiB in a day beside the shared one, and
+shared none of its builds. Give a test its HOME, and Jato the cache it
+has (`JATO_CACHE_DIR=$HOME/.cache/jato` taken before HOME is changed);
+`/var/tmp` filled to 307 GiB across this host's builders that day.
+
 ### `jato diag` can answer for the file as it was (2026-12-01)
 
 Between edits `jato diag --errors-only FILE` is the quick check, but its
