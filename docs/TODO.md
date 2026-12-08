@@ -4220,7 +4220,26 @@ something nobody here has is in "Blocked", with what it waits for.
   a machine where it can't, and Set Up's "Allow olo-agent-armada
   passwordless sudo" option removed. Items:
   `/var/tmp/olo-armada-lead/items/GO-PLAN-ARMADA-HOST-15.md`,
-  `ARMADA-HOST-16.md`. How it came about, his
+  `ARMADA-HOST-16.md`. **Plan read and agreed, 06:16 UTC**
+  (`GO-ARMADA-HOST-15.md`): `NO_NEW_PRIVS` and `allow_sudo` dropped
+  (rootless `podman` needs `newuidmap`; an agent has root only where
+  a person gave the account sudo); the init a child subreaper, so
+  stopping an agent still ends everything it started; the people's
+  socket refuses a process of an agent's run, told by ancestry (the
+  check that keeps a test script with a cleared environment from
+  driving the live daemon as a person); no folder a host keeps removed
+  at a start (each agent's own `~/.ssh` left where it is, unused, and
+  said); path limits no longer kept named in `oa status` and the app;
+  auto mode never over a mode a manifest names; other accounts still
+  kept out, tested; `~/tmp` itself cleaned only once Set Up has shown
+  a person what is in it. Two READYs: A (agents start without bwrap,
+  its code gone), read twice and run live by the lead, then B (auto
+  mode, Set Up, `~/tmp`, the words). **Found by builder-4 and taken to
+  Ben by itself when the facts are in:** with no sandbox any agent can
+  ask a person's open terminal's key socket to sign with that
+  person's own SSH keys, up to what their desktop asks; a check by
+  ancestry is built for it, and Manage Hosts says what the option
+  means now. How it came about, his
   words: "ok so the whole agent sandbox thing is getting out of
   control. we should either give them a proper container-based sandbox
   or just get rid of the sandbox crap altogether"; "and for now i'm
