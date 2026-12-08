@@ -4979,6 +4979,11 @@ something nobody here has is in "Blocked", with what it waits for.
     `screens_sock` in an agent's session (item 31), none the bundle's
     (`/var/tmp/olo-armada-lead/items/FIX-ARMADA-HOST-4-B-live2.md`,
     record in `/var/tmp/olo-armada-lead/live-4b/record/`).
+  - [ ] **An alert stays where it opened when its window moves under
+    it** (builder-2, picturing ARMADA-HOST-4 B's Unlock alert): it
+    opens centred over its parent, and isn't set over it again when
+    the parent is tiled again or laid out again after a change of
+    scale. app_server's; on ARMADA-HOST-6's list.
   - [ ] **A builder that ends its turn with nothing owed to it sits
     idle unseen.** builder-3 wrote "I'm starting ARMADA-HOST-16 now"
     and ended its turn at 06:34 UTC; the lead read that as going on;
