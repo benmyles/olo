@@ -5091,6 +5091,26 @@ something nobody here has is in "Blocked", with what it waits for.
   `agent-init`, after 15 lands; if it isn't small, A lands saying
   "ended as the daemon was updated" and the adoption comes with part
   B); the asker told when its job ends, by D's road, last.
+  **Coded but for the telling (A3), set aside as `894e09860`
+  (12:38) while 17 was rebased; read whole by the lead ahead of its
+  build (3,438 lines, 13:00,
+  `items/FIX-builder-3-8A-ahead-of-READY.md`).** The design holds (a
+  hold is a connection, its close the release, the holder the
+  kernel's word; a job waited for again only as the daemon's own child
+  by number and start). Three musts: `oa`, asking again after the
+  daemon went, **spins** where it has no watch on the socket's folder
+  (no inotify instance, or an agent's run folder gone), and asks a
+  refusal again for good; **"others see a job's command and log
+  blank" isn't true through `oa watch`** (`job_finished` carries the
+  whole record to any agent of the tree); **a slot made smaller under
+  a waiter for more places holds the whole queue** for its timeout.
+  Ten smaller (an unknown flag dropped without a word, so `--place 4`
+  runs with one; "as the daemon was updated" said after a plain stop;
+  the 30 s counted from before the socket answers; holders named
+  without their tree; and others), and four for its rebase (15 B's
+  rule before the two new roads; an agent's job's group, not its one
+  process; the purge never takes a message not yet given). builder-3
+  folds them in when it returns to A, after 2 B's record.
   Jato's observing (why a test that starts hundreds of programs pays
   3× when observed; cargo's freshness check run twice) has its plan
   read and agreed in outline: measured first, with one place of the
@@ -5422,6 +5442,21 @@ something nobody here has is in "Blocked", with what it waits for.
     for a look after its allow); `oa fork`'s new line beside D's
     answer in words; Auto Approve named two ways in `es`, `fr` and
     `nl`, bare in `de`. Not built: once, rebased over D.
+    **Rebased over D, 12:58 (uncommitted on `7f66f5c3d`, 39 files;
+    the lead's snapshot 5, tree `76b4ba404c0b`), its one build begun
+    12:57.** 22 hunks in 8 files met. The range against snapshot 4 read
+    whole by the lead (577 lines), with the code round each place:
+    the nudge is an entry of D's queue, never typed of itself, counted
+    from when a road gives it (one hunk in D's `given()`, where a
+    message of anyone's is news and the count begins again); D's
+    `keep_going` carries the words a person set, so request 54 stands;
+    `oa hook` keeps the held permission's deadline beside D's cut
+    prompt; the fork's line once (`KeptPrompt::fork_said`), also where
+    the daemon answers a fork in words. One small thing for READY: the
+    watch reads an agent's kept entries twice a look where it rests
+    with Keep It Going on (one read serves). **It goes onto `main` with
+    17 in (`645b5a6d7`) after its build's tests**, the pictures and the
+    live cases from a build of that tree.
   - [ ] **Auto Approve with Full Permissions on, for a lead too**
     (Ben, 2026-12-08, 07:18 UTC, request 66: "also the auto approve
     should work for the lead agent too even with full permissions on
@@ -5570,7 +5605,7 @@ something nobody here has is in "Blocked", with what it waits for.
     Check on `main` once ARMADA-HOST-1 D has landed (Claude Code no
     longer takes the typed road); if the typed road still says so for
     Codex, mend its look after Return.
-  - [ ] **ARMADA-HOST-17: an agent's conversation is known, never
+  - [x] **ARMADA-HOST-17: an agent's conversation is known, never
     guessed** (builder-3, 2026-12-08 08:04 UTC, found by its live run
     of ARMADA-HOST-16; read against `main` by the lead and confirmed).
     A fresh Codex, Antigravity or Pi agent is recorded with the newest
@@ -5734,8 +5769,17 @@ something nobody here has is in "Blocked", with what it waits for.
     tool's `Case.start`, its cases and its self-test; HACKING's home
     check). The range-diff read by the lead: only those. The lead's
     own tests, build, self-test and the whole live suite on it
-    (the tool's cases were merged) began 12:49; it lands when they
-    pass.
+    (the tool's cases were merged) began 12:49.
+    **On `main`, 13:04 UTC: `fe9d9add1` and `645b5a6d7`** (cherry-picks
+    of `0209d89ec` and `6f6d4caab`, nothing differing outside this
+    file), after the lead's own run of `6f6d4caab`: `test-changed
+    7f66f5c3d` 107 passed, 0 failed; the build; the tool's self-test
+    5 of 5; the whole live suite, run `1208-125045`, **38 passed, 0
+    failed, 0 could not run, HOME as found but for its sessions**
+    (both `own-conversation` cases among them, Codex on the mock and
+    the real Antigravity; strace 7.3's race ended the tracer once and
+    the tool went on in a new traced daemon, said). `MAIN` told to all
+    four builders. Not pushed yet: with B3.
   - [ ] **A turn shorter than the daemon's look is never seen** (seen
     by builder-3, 2026-12-08, on the mock, which answers within a
     second): for a harness read from its screen (Codex, Antigravity),
