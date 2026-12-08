@@ -38956,7 +38956,13 @@ in it is a fixture, a demo or a painted stand-in):
   `host_dialog.rs`). The wizard probes a host over SSH, plans the steps
   it lacks and runs them, each shown with its commands; run again it is
   how a host is updated (a daemon that is another build is replaced and
-  reloaded in place, its agents kept). It installs the account, the
+  reloaded in place, its agents kept; so is one running another build
+  than the file it was started from, which the inspection reads from `oa
+  status`'s `build_sha256`: a set-up that stopped before its switch).
+  Every step that runs `oa` runs this build's, `/usr/local/bin/oa` by its
+  path, after the step that puts it there and after the running daemon
+  is this build's: `oa temp clean` asks the daemon for what a daemon
+  from before doesn't know. It installs the account, the
   daemon and `oa`, brush as the account's shell, and **what
   Agent Screens draw with** (Mesa's EGL and software renderers, Wayland's
   libraries, Vulkan's loader and lavapipe: a server has none of them).
@@ -39078,7 +39084,17 @@ in it is a fixture, a demo or a painted stand-in):
   from it, which reads on the host what that release left (its runs'
   mark, the keys link) and checks what this build does with that; it
   says on standard error which it ran against (the file's SHA-256: every
-  release says its version is 0.1.0). Two people at one terminal
+  release says its version is 0.1.0). The host is first set up as that
+  release's own Set Up left it: this build's steps, carrying the
+  release's daemon (each release to v2026.12.08 wrote this build's unit,
+  word for word), less `temp-clean`, which no release had (no release's
+  `oa` has `temp`), and with the releases' `install-sandbox` done as
+  they did it (bubblewrap, without which a release's daemon starts no
+  agent); it says both, and each plan's steps, on standard error. Then
+  this build's Set Up runs whole on it. The confined container's test
+  makes its container on this computer, a machine named or not: where
+  podman can make none there (an agent's session, whose account has no
+  ids to map), it says `not tried:` with podman's words. Two people at one terminal
   (two `ssh-agent`s as their desktops, one app by QUIC and one by SSH,
   an account `git` on the host saying whose key signed), the vault's
   keys while nobody is connected, the daemon's checks of who asks (each

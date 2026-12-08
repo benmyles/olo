@@ -6427,6 +6427,29 @@ above is of the days before). What met:
   sandbox (`~/.local/share/olo/desktop/bin/olo-screen`, where Set Up
   Agent Screens puts it), not with Olo's helper: a test host without
   it lists none, so a test of screens puts a stand-in there.
+- **A test asks an agent's own sockets from a process of its run, never
+  its own (2026-12-08, ARMADA-HOST-15 B).** An agent's `d.sock` and
+  `k.sock` answer only the processes of that run (`endpoints.rs`,
+  `Whose::is_of`): a test's own process is no agent's, and is refused,
+  `not_yours` (the Vault's two tests, written before the rule, failed
+  so). In `armada-core`'s engine tests, `FromItsRun::start(&eng, TREE,
+  HANDLE)` starts a run of the agent's (on the engine's own PTY manager,
+  as its run of now) that passes each connection made to its `daemon()`
+  or `keys()` on to the agent's socket from its own PID; `ssh_agent_of`
+  and B's handed-over test use it. A test of the service behind the door
+  (a socket pair into `serve_rpc` or `agent_keys::serve`, or
+  `eng.handle` with an agent's principal) needs none.
+- **A host "on a release" is set up as that release set it up, not with
+  this build's plan on its daemon (2026-12-08, ARMADA-HOST-15 B).** The
+  update test once ran this build's whole plan carrying a release's
+  daemon: its `~/tmp` step asked that release's `oa` for `temp`, and the
+  test stopped in its first half, from every release, before anything it
+  tests (seen only in a machine: it is `#[ignore]`d and needs
+  `OLO_ARMADA_RELEASED_DAEMON`). Before adding a step that runs `oa` or
+  asks the daemon something new, see `set_up_as_released` in
+  `host_setup.rs`'s tests: what no release had is left out there by
+  name, and what releases had that this build hasn't is done there as
+  they did it.
 - **Machines from an agent's session (2026-12-08, ARMADA-HOST-9).** An
   agent's sandbox can't run podman (`no_new_privs` takes `newuidmap`'s
   capability; its user namespace maps the account alone) and has no

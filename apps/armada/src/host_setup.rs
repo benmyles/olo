@@ -153,6 +153,10 @@ pub struct HostProbe {
     pub armadad_version: Option<String>,
     /// SHA-256 of the daemon installed on the host, to tell another build from ours.
     pub armadad_sha256: Option<String>,
+    /// The build the running daemon says it is (`oa status`'s `build_sha256`): none where
+    /// none answers, or one from before daemons said it. Another than the file's where a
+    /// switch to the file didn't happen (a set-up stopped there, a daemon holding upgrades).
+    pub running_sha256: Option<String>,
     /// The host's package manager (`dnf`, `apt-get`, `pacman` or `zypper`), to install what
     /// an Agent Screen draws with.
     pub pkg_manager: Option<String>,
@@ -641,8 +645,13 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
         }
     }
 
-    // 4b. A daemon that was running takes up the build just installed, its agents kept.
-    if another_build
+    // 4b. A daemon that was running takes up the build just installed, its agents kept; and
+    //     one running another build than ours though the file is ours (a set-up that
+    //     stopped before its switch, a daemon that held upgrades then), which every step
+    //     after this asks as this build's `oa` asks (`oa temp clean`, unknown to a daemon
+    //     from before it).
+    let running_another = probe.daemon_healthy && local_sha.is_some() && probe.running_sha256 != local_sha;
+    if (another_build || running_another)
         && probe.service_active
         && let Some(sha) = local_sha
     {
@@ -1139,6 +1148,7 @@ echo "DAEMON_HEALTHY=$HEALTH"
 # (The days a person chose for ~/tmp, as the running daemon says them: none from a daemon
 # from before, or where nobody has chosen.)
 echo "TEMP_CLEAN_DAYS=$(printf '%s' "$STATUS" | grep -o '"temp_clean_days": *[0-9]*' | head -n 1 | tr -dc 0-9)"
+echo "RUNNING_SHA=$(printf '%s' "$STATUS" | grep -o '"build_sha256": *"[0-9a-f]*"' | head -n 1 | cut -d'"' -f4)"
 LINGER=$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || echo no)
 echo "LINGER=$([ "$LINGER" = "yes" ] && echo 1 || echo 0)"
 export XDG_RUNTIME_DIR="${{XDG_RUNTIME_DIR:-/run/user/$(id -u)}}"
@@ -1258,6 +1268,7 @@ pub fn parse_probe_output(stdout: &str, is_local: bool, authenticated_pubkey: Op
         armadad_installed_path,
         armadad_version,
         armadad_sha256: some("ARMADAD_SHA"),
+        running_sha256: some("RUNNING_SHA"),
         account_secrets: get("ACCOUNT_SECRETS").split('\t').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect(),
         account_temp: AccountTempProbe::parse(&get("ACCOUNT_TEMP"), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())),
         temp_clean_days: some("TEMP_CLEAN_DAYS").and_then(|d| d.parse().ok()),
@@ -2103,6 +2114,7 @@ impl DeprovisionProbe {
             armadad_installed_path: None,
             armadad_version: None,
             armadad_sha256: None,
+            running_sha256: None,
             account_secrets: Vec::new(),
             account_temp: None,
             temp_clean_days: None,
@@ -2705,6 +2717,7 @@ mod tests {
             armadad_installed_path: None,
             armadad_version: None,
             armadad_sha256: None,
+            running_sha256: None,
             account_secrets: Vec::new(),
             account_temp: None,
             temp_clean_days: None,
@@ -2767,6 +2780,55 @@ mod tests {
         assert_eq!(ids, vec!["install-binary", "quic-wrapper", "enable-linger", "systemd-user", "verify-daemon"]);
         assert!(probe.needs_sudo_password(&steps));
         assert!(steps.iter().all(|s| !s.preview_cmd.contains("authorized_keys")));
+    }
+
+    /// A host with an older build, installed and running, is updated so that nothing asks
+    /// an older `oa` or an older daemon: every step that runs `oa` runs this build's, by its
+    /// path, after the step that puts it there, and after the running daemon is switched to
+    /// it (`oa temp clean` asks the daemon for what a daemon from before doesn't know). The
+    /// same where the file is already ours and the daemon running isn't: switched first
+    /// (nothing switched it, and its `~/tmp` step met the older daemon).
+    #[test]
+    fn every_step_that_asks_oa_asks_this_builds_and_its_daemon() {
+        let dir = PathBuf::from(format!("/var/tmp/olo-host-setup-plan-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let carried = dir.join("olo-armadad");
+        std::fs::write(&carried, b"this build").unwrap();
+        let ours = file_sha256_hex(&carried).unwrap();
+        let older = "0".repeat(64);
+        let mut probe = sample_probe(false);
+        probe.local_binary_path = Some(carried);
+        probe.armadad_installed_path = Some(INSTALL_BIN_PATH.into());
+        probe.oa_installed = true;
+        (probe.service_active, probe.service_enabled, probe.service_unbounded, probe.service_start_limited, probe.daemon_healthy) = (true, true, true, true, true);
+        probe.quic_wrapper_ready = true;
+        probe.temp_clean_days = None;
+        probe.account_temp = Some(AccountTempProbe::Missing);
+        let req = sample_req(SetupTarget::Remote { address: "sam@203.0.113.7".into(), auth: SshAuth::Auto }, SetupMode::DedicatedUser);
+        let asks_oa = |script: &str| script.contains(INSTALL_CLI_PATH) || script.split(|c: char| !(c.is_alphanumeric() || c == '/' || c == '-' || c == '_')).any(|word| word == "oa");
+        for (installed, running, why) in [(older.clone(), older.clone(), "an older build installed and running"), (ours.clone(), older.clone(), "ours installed, an older one running")] {
+            let mut probe = probe.clone();
+            (probe.armadad_sha256, probe.running_sha256) = (Some(installed), Some(running));
+            let steps = plan_setup(&probe, &req).unwrap();
+            let ids: Vec<&str> = steps.iter().map(|s| s.id).collect();
+            let at = |id: &str| ids.iter().position(|s| *s == id);
+            let (switched, cleaned) = (at("reload-daemon").unwrap_or_else(|| panic!("{why}: its daemon isn't switched: {ids:?}")), at("temp-clean").expect("~/tmp's step"));
+            assert!(switched < cleaned, "{why}: ~/tmp's step asks the daemon before it is switched: {ids:?}");
+            for (n, step) in steps.iter().enumerate() {
+                let script = render_step_script(&step.action, probe.is_local, false);
+                if step.id == "install-binary" || !asks_oa(&script) {
+                    continue;
+                }
+                assert!(at("install-binary").is_none_or(|i| i < n), "{why}: `{}` runs `oa` before this build's is put there: {ids:?}", step.id);
+                let bare = script.replace(INSTALL_CLI_PATH, "");
+                assert!(!asks_oa(&bare), "{why}: `{}` runs whatever `oa` PATH finds first:\n{script}", step.id);
+            }
+        }
+        // (A daemon running ours: nothing to switch.)
+        probe.armadad_sha256 = Some(ours.clone());
+        probe.running_sha256 = Some(ours);
+        assert!(!plan_setup(&probe, &req).unwrap().iter().any(|s| s.id == "reload-daemon"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -3245,17 +3307,41 @@ mod tests {
 
         /// [`Self::set_up`], carrying `daemon` as this computer's build of it.
         fn set_up_with(&self, daemon: &Path) -> Result<SetupSuccess, SetupFailure> {
-            match self.set_up_once(daemon) {
+            self.set_up_leaving(daemon, &[])
+        }
+
+        /// [`Self::set_up_with`], the steps named `leave_out` left out of its plan.
+        fn set_up_leaving(&self, daemon: &Path, leave_out: &[&str]) -> Result<SetupSuccess, SetupFailure> {
+            match self.set_up_once(daemon, leave_out) {
                 // (Its key, new to this computer as any new host's is: trusted, as the person does.)
                 Err(failure) => match crate::transport::HostKey::in_error(&failure.output) {
                     Some(key) => {
                         key.trust().expect("the tests' known-hosts file can be written");
-                        self.set_up_once(daemon)
+                        self.set_up_once(daemon, leave_out)
                     }
                     None => Err(failure),
                 },
                 done => done,
             }
+        }
+
+        /// The host as a release's own Set Up left it, carrying `released`, that release's
+        /// daemon: this build's steps, which are each release's but for two. (Every release
+        /// to v2026.12.08 wrote the same unit as this build, word for word; v2026.12.07's and
+        /// v2026.12.08's wait for the daemon also tried a sandbox, which changes nothing on
+        /// the host.) The two, said on standard error:
+        /// - what every release had that this build doesn't, `install-sandbox`: bubblewrap,
+        ///   without which a release's daemon starts no agent, installed as that step did;
+        /// - this build's step that no release had, `temp-clean`: left out (it runs `oa temp`,
+        ///   which no release's `oa` has).
+        fn set_up_as_released(&self, released: &Path) -> Result<SetupSuccess, SetupFailure> {
+            let (ok, out) = self.sh(
+                "command -v bwrap >/dev/null 2>&1 || if command -v dnf >/dev/null 2>&1; then dnf -y install bubblewrap; \
+                 else export DEBIAN_FRONTEND=noninteractive; apt-get install -y bubblewrap || { apt-get update && apt-get install -y bubblewrap; }; fi; command -v bwrap",
+            );
+            assert!(ok, "the releases' own `install-sandbox` (bubblewrap) failed:\n{out}");
+            eprintln!("as the release set it up: `install-sandbox`, which this build no longer has, as it did it (bwrap: {}); `temp-clean`, which no release had, left out", out.lines().last().unwrap_or("").trim());
+            self.set_up_leaving(released, &["temp-clean"])
         }
 
         fn request(&self) -> SetupRequest {
@@ -3281,11 +3367,13 @@ mod tests {
             assert!(steps.is_empty(), "a host just set up is offered steps again: {steps:?}\nas the look found it: {probe:#?}");
         }
 
-        fn set_up_once(&self, daemon: &Path) -> Result<SetupSuccess, SetupFailure> {
+        fn set_up_once(&self, daemon: &Path, leave_out: &[&str]) -> Result<SetupSuccess, SetupFailure> {
             let req = self.request();
             let (mut probe, _) = inspect_host(&req, None)?;
             probe.local_binary_path = Some(daemon.to_path_buf());
-            let steps = plan_setup(&probe, &req).expect("a host that can be set up");
+            let mut steps = plan_setup(&probe, &req).expect("a host that can be set up");
+            steps.retain(|step| !leave_out.contains(&step.id));
+            eprintln!("set up with {}: {}", daemon.display(), steps.iter().map(|step| step.id).collect::<Vec<_>>().join(", "));
             execute_setup(&req, &probe, &steps, None, None, Arc::new(AtomicBool::new(false)), |_| {})
         }
 
@@ -3355,7 +3443,7 @@ mod tests {
         // A host this computer has never seen is not spoken to before its key is trusted:
         // what comes back is its key to check, and nothing on it has changed. (Any key was
         // taken for the host's: a sudo password and the daemon went to whoever answered.)
-        let unknown = host.set_up_once(&tree_daemon()).expect_err("a host never seen was set up without its key being trusted");
+        let unknown = host.set_up_once(&tree_daemon(), &[]).expect_err("a host never seen was set up without its key being trusted");
         let key = crate::transport::HostKey::in_error(&unknown.output).unwrap_or_else(|| panic!("no host key in the refusal:\n{}", said(&unknown)));
         assert!(key.fingerprint.starts_with("SHA256:") && !unknown.changed_host, "{key:?}");
         assert!(!host.sh("id -u olo-agent-armada").0, "the host was changed before its key was trusted");
@@ -3394,7 +3482,7 @@ mod tests {
         // A host that answers with another key than the one trusted is refused, in words.
         let (ok, out) = host.sh("rm -f /etc/ssh/ssh_host_* && ssh-keygen -A >/dev/null && systemctl restart sshd.service");
         assert!(ok, "{out}");
-        let changed = host.set_up_once(&tree_daemon()).expect_err("a host whose key changed was set up again");
+        let changed = host.set_up_once(&tree_daemon(), &[]).expect_err("a host whose key changed was set up again");
         assert!(changed.output.contains("another key than the one this computer knows"), "{}", said(&changed));
     }
 
@@ -4058,10 +4146,18 @@ esac
     /// A host in a container whose /proc is partly hidden (as Docker and Podman make one by
     /// default) is set up, and an agent starts there: agents need nothing of the kernel's
     /// beyond a terminal (it was refused while they ran in sandboxes, which mounted a /proc
-    /// of their own).
+    /// of their own). Its container is made on this computer, a machine named by
+    /// `OLO_ARMADA_TEST_VM` or not: where podman can make none here (an agent's session,
+    /// whose account is given no other ids to map), it is not tried, and says so with
+    /// podman's words.
     #[test]
     #[ignore = "live: a Fedora host in a container (podman), set up over SSH"]
     fn a_host_in_a_confined_container_is_set_up_and_runs_agents() {
+        let (can, words) = podman(&["unshare", "true"], None);
+        if !can {
+            eprintln!("not tried: podman can make no container on this computer here ({}); this test's container is made here, never in a machine", words.lines().filter(|l| !l.trim().is_empty() && !l.contains("level=warning")).map(str::trim).collect::<Vec<_>>().join(" "));
+            return;
+        }
         let host = TestHost::start_container(Image::Fedora, "confined", false);
         host.set_up().unwrap_or_else(|f| panic!("a host in a confined container wasn't set up:\n{}", said(&f)));
         let (started, out) = host.oa("agent add scratch shell --cli command --cwd /home/olo-agent-armada --start");
@@ -4093,7 +4189,7 @@ esac
         };
         let host = TestHost::start("release");
         let carried = carried_daemon_file_in(&host.dir.join("daemon"), "x86_64").expect("the app carries a daemon for x86_64 hosts");
-        host.set_up_with(&released).unwrap_or_else(|f| panic!("setting the host up with the release failed:\n{}", said(&f)));
+        host.set_up_as_released(&released).unwrap_or_else(|f| panic!("setting the host up as the release did failed:\n{}", said(&f)));
         let (_, which) = host.sh("/usr/local/bin/olo-armadad --version; sha256sum /usr/local/bin/olo-armadad | cut -d' ' -f1");
         eprintln!("tried against {}: {}", released.display(), which.split_whitespace().collect::<Vec<_>>().join(" "));
         let waited = |test: &str| {
@@ -4151,6 +4247,10 @@ esac
         let old = shell_pid(&host).expect("the shell runs under the released daemon");
 
         host.set_up_with(&carried).unwrap_or_else(|f| panic!("updating the host from the release failed:\n{}", said(&f)));
+        // (Its `~/tmp` step, which no release had, asked this build's daemon through this
+        // build's `oa`: the days are the daemon's now.)
+        let (_, status) = host.oa("status --json");
+        assert!(status.replace(' ', "").contains(&format!("\"temp_clean_days\":{TEMP_DAYS}")), "the update didn't give ~/tmp its days:\n{status}");
         if taken_up {
             assert!(host.sh(&format!("kill -0 {old}")).0, "a run the release marked and handed over was ended");
             assert_eq!(shell_pid(&host), Some(old), "the run the release handed over isn't the agent's");

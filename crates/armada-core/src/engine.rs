@@ -5521,6 +5521,104 @@ mod tests {
         CallerContext { principal: ep.principal(), ..Default::default() }
     }
 
+    /// A run that passes on each connection made to a way in of its (a socket it makes in
+    /// place of `pairs[i].0`) to `pairs[i].1`, connecting from its own process: what a test
+    /// asks there is asked as a process of the run, as an agent's `oa` and `ssh` ask. (A run's
+    /// sockets answer that run's processes alone, `endpoints`: asked from the test's own
+    /// process, which is no agent's, they refuse.) Started as run `run` of whichever agent.
+    fn passing_run(pairs: &[(PathBuf, PathBuf)], run: u64) -> olo_armada_pty::PtySpawnConfig {
+        const PASSES: &str = "import os, socket, sys, threading
+def both(a, b):
+    try:
+        while (got := a.recv(65536)):
+            b.sendall(got)
+    except OSError:
+        pass
+    for end in (a, b):
+        try:
+            end.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+def serve(way_in, to):
+    s = socket.socket(socket.AF_UNIX)
+    s.bind(way_in + '.part')
+    s.listen(64)
+    os.rename(way_in + '.part', way_in)
+    while True:
+        theirs, _ = s.accept()
+        ours = socket.socket(socket.AF_UNIX)
+        ours.connect(to)
+        threading.Thread(target=both, args=(theirs, ours), daemon=True).start()
+        threading.Thread(target=both, args=(ours, theirs), daemon=True).start()
+args = sys.argv[1:]
+for i in range(0, len(args), 2):
+    threading.Thread(target=serve, args=(args[i], args[i + 1])).start()
+";
+        let mut argv = vec!["/usr/bin/python3".to_owned(), "-c".to_owned(), PASSES.to_owned()];
+        for (way_in, to) in pairs {
+            argv.push(way_in.to_string_lossy().into_owned());
+            argv.push(to.to_string_lossy().into_owned());
+        }
+        olo_armada_pty::PtySpawnConfig {
+            argv,
+            cwd: PathBuf::from("/"),
+            cols: 80,
+            rows: 24,
+            env: BTreeMap::new(),
+            env_strip: Vec::new(),
+            allow_token_pool: false,
+            init: None,
+            supervise: None,
+            run,
+            personal: false,
+        }
+    }
+
+    /// A connection through `way_in`, once the run that makes it has (10 s at most).
+    fn through(way_in: &std::path::Path) -> std::os::unix::net::UnixStream {
+        let by = Instant::now() + Duration::from_secs(10);
+        while !way_in.exists() && Instant::now() < by {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        std::os::unix::net::UnixStream::connect(way_in).unwrap_or_else(|e| panic!("no way in at {}: {e}", way_in.display()))
+    }
+
+    /// Agent `tree`/`handle`'s own sockets, asked from a process of its run: the run of its
+    /// sockets of now (opened where it has none), started as the daemon starts one
+    /// ([`passing_run`]). Ended as it is dropped.
+    struct FromItsRun {
+        daemon: PathBuf,
+        keys: PathBuf,
+        run: Arc<olo_armada_pty::PtySession>,
+    }
+
+    impl FromItsRun {
+        fn start(eng: &Arc<ArmadaEngine>, tree: &str, handle: &str) -> FromItsRun {
+            let _ = agent_caller(eng, tree, handle);
+            let ep = eng.endpoints.get(tree, handle).unwrap();
+            let (daemon, keys) = (eng.state_dir.join(format!("in-{tree}-{handle}-d")), eng.state_dir.join(format!("in-{tree}-{handle}-k")));
+            let cfg = passing_run(&[(daemon.clone(), ep.daemon_socket()), (keys.clone(), ep.keys_socket())], ep.spawn);
+            let run = eng.ptys.spawn(tree.into(), handle.into(), &cfg, None).unwrap();
+            FromItsRun { daemon, keys, run }
+        }
+
+        /// A connection of its own to the agent's socket (`oa`'s).
+        fn daemon(&self) -> std::os::unix::net::UnixStream {
+            through(&self.daemon)
+        }
+
+        /// A connection of its own to the agent's SSH agent (`ssh`'s).
+        fn keys(&self) -> std::os::unix::net::UnixStream {
+            through(&self.keys)
+        }
+    }
+
+    impl Drop for FromItsRun {
+        fn drop(&mut self) {
+            self.run.terminate(Duration::from_millis(300));
+        }
+    }
+
     /// Once an agent's sockets are handed to the daemon's next build, nothing more is asked
     /// of its run's supervisor here: an ask begun after its copy was made left its answer
     /// on the channel, for the next build to take as the answer to its own first. The hand-
@@ -5889,30 +5987,17 @@ mod tests {
     /// such an update, its hooks with it.)
     #[test]
     fn a_run_handed_over_by_a_build_that_didnt_say_its_run_is_its_agents() {
+        use std::io::{BufRead as _, Write as _};
         let (eng, dir) = test_engine();
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let lead = AgentManifest::minimal("website", "lead", CliKind::Command, dir.join("home").to_str().unwrap());
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
         let agent = eng.db.get_agent("website", "lead").unwrap();
         let ep = eng.endpoints.open(&eng, "website", "lead", &agent.agent_id, false).unwrap();
-        let (go, ask, said) = (dir.join("go"), dir.join("ask.json"), dir.join("said"));
-        std::fs::write(&ask, format!("{}\n", serde_json::to_string(&RpcEnvelope { id: 1, caller: CallerContext::default(), request: Request::DaemonStatus }).unwrap())).unwrap();
-        // (The run as the build before started it, which asks its agent's socket once told.)
-        let asks = "import socket, sys\ns = socket.socket(socket.AF_UNIX)\ns.connect(sys.argv[1])\ns.sendall(open(sys.argv[2], 'rb').read())\nopen(sys.argv[3], 'w').write(s.makefile().readline())\n";
-        let script = format!("while [ ! -e {} ]; do sleep 0.05; done; /usr/bin/python3 -c \"$0\" {} {} {}; sleep 60", go.display(), ep.daemon_socket().display(), ask.display(), said.display());
-        let cfg = olo_armada_pty::PtySpawnConfig {
-            argv: vec!["/bin/sh".into(), "-c".into(), script, asks.into()],
-            cwd: dir.clone(),
-            cols: 80,
-            rows: 24,
-            env: BTreeMap::new(),
-            env_strip: Vec::new(),
-            allow_token_pool: false,
-            init: None,
-            supervise: None,
-            run: ep.spawn + 1,
-            personal: false,
-        };
+        // (The run as the build before started it, which asks its agent's socket once it is
+        // handed over.)
+        let way_in = dir.join("in");
+        let cfg = passing_run(&[(way_in.clone(), ep.daemon_socket())], ep.spawn + 1);
         let before = olo_armada_pty::PtyManager::new();
         let started = before.spawn("website".into(), "lead".into(), &cfg, None).unwrap();
         // (Handed over as that build wrote it: no `run`. Its terminal, the next build's own
@@ -5925,15 +6010,11 @@ mod tests {
         older.master_fd = unsafe { libc::dup(entry.master_fd) };
         // SAFETY: a PTY master's copy, owned by nothing else.
         assert_eq!(unsafe { eng.ptys.adopt_all(&[older], None) }, 1);
-        std::fs::write(&go, "").unwrap();
-        let by = std::time::Instant::now() + Duration::from_secs(10);
-        let answer = loop {
-            match std::fs::read_to_string(&said) {
-                Ok(answer) if answer.ends_with('\n') => break answer,
-                _ if std::time::Instant::now() > by => break String::new(),
-                _ => std::thread::sleep(Duration::from_millis(20)),
-            }
-        };
+        let mut conn = through(&way_in);
+        conn.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        conn.write_all(format!("{}\n", serde_json::to_string(&RpcEnvelope { id: 1, caller: CallerContext::default(), request: Request::DaemonStatus }).unwrap()).as_bytes()).unwrap();
+        let mut answer = String::new();
+        let _ = std::io::BufReader::new(&conn).read_line(&mut answer);
         started.terminate(Duration::from_millis(300));
         let _ = std::fs::remove_dir_all(dir);
         assert!(answer.contains("\"id\":1") && !answer.contains("not_yours"), "its own socket didn't answer a run handed over with no number: {answer:?}");
@@ -7030,13 +7111,14 @@ mod tests {
         olo_armada_proto::VaultFieldPayload { key: key.into(), label: key.into(), value: value.into(), secret: true }
     }
 
-    /// One conversation with an agent's SSH agent (its `k.sock`, as `ssh` has it): each
-    /// message sent, its answer read.
+    /// One conversation with an agent's SSH agent (its `k.sock`, as `ssh` in its run has it):
+    /// each message sent, its answer read. Its run lasts as long as the conversation.
     fn ssh_agent_of(eng: &Arc<ArmadaEngine>, tree: &str, handle: &str) -> impl FnMut(&[u8]) -> Vec<u8> {
         use std::io::{Read as _, Write as _};
-        let ep = eng.endpoints.get(tree, handle).unwrap();
-        let mut ssh = std::os::unix::net::UnixStream::connect(ep.keys_socket()).unwrap();
+        let its = FromItsRun::start(eng, tree, handle);
+        let mut ssh = its.keys();
         move |msg: &[u8]| {
+            let _run = &its;
             ssh.write_all(&(msg.len() as u32).to_be_bytes()).unwrap();
             ssh.write_all(msg).unwrap();
             let mut len = [0u8; 4];
@@ -7190,10 +7272,9 @@ mod tests {
     fn an_older_app_adds_nothing_to_the_vault_and_its_shares_are_answered_in_words() {
         use std::io::{BufRead as _, Write as _};
         let (eng, dir) = two_projects();
-        let _ = agent_caller(&eng, "website", "lead");
-        let socket = eng.endpoints.get("website", "lead").unwrap().daemon_socket();
+        let lead = FromItsRun::start(&eng, "website", "lead");
         let call = |request: &Request, wire: Option<u32>| -> RpcReply {
-            let mut conn = std::os::unix::net::UnixStream::connect(&socket).unwrap();
+            let mut conn = lead.daemon();
             let envelope = RpcEnvelope { id: 9, caller: CallerContext::default(), request: request.clone() };
             let line = match wire {
                 Some(level) => envelope.line_at(level).unwrap(),
@@ -7232,6 +7313,7 @@ mod tests {
             assert_eq!((answered.id, answered.error_code.as_deref()), (9, Some("vault_shares_gone")), "{:?}", answered.error);
         }
         assert!(call(&Request::VaultRemove { tree_id: "website".into(), item_id: item.item_id }, None).ok);
+        drop(lead);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
