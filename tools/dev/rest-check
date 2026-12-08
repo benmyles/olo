@@ -53,7 +53,6 @@ TS = ["/usr/bin/python3", os.path.join(ROOT, "tools/dev/tsession")]
 # start, which the push's check then said was a desktop that didn't stay at rest.)
 NAME = f"restcheck-{os.getuid()}"
 SCRATCH = f"/var/tmp/olo-rest-check-{os.getpid()}"
-RUNTIME = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
 FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 TITLE = "Fix the login redirect | olo"
 
@@ -107,8 +106,11 @@ class Desktop:
                 k, v = line.replace("export ", "").split("=", 1)
                 env[k] = v.strip().strip("'\"")
         self.display, self.socket = env["WAYLAND_DISPLAY"], env["OLO_SOCKET"]
-        self.widgets = f"{RUNTIME}/olo-glance/{self.display}"
-        self.state = f"{RUNTIME}/olo-state/notifications-{self.display}.json"
+        # (The session's runtime folder, as tsession names it: not this shell's. An Armada
+        # agent's is a folder of its own, where Deskbar's widgets never came, 2026-12-08.)
+        runtime = env["XDG_RUNTIME_DIR"]
+        self.widgets = f"{runtime}/olo-glance/{self.display}"
+        self.state = f"{runtime}/olo-state/notifications-{self.display}.json"
         settings = self.ipc({"type": "get_settings"}).get("settings", {})
         settings["deskbar"] = {
             "widgets": [
