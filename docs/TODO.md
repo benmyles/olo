@@ -4142,6 +4142,24 @@ something nobody here has is in "Blocked", with what it waits for.
   planned first, read with the most care, and Ben decides what is on
   without being asked for. The item is
   `/var/tmp/olo-armada-lead/items/ARMADA-HOST-9.md` on that host.
+  Planned by builder-3 and read (2026-12-08): no mount is possible
+  inside the sandbox (Landlock), so a container runs inside a machine,
+  and a machine is a job of the daemon's inside the agent's own walls.
+  - [ ] **Stage 1, being built**: our own tools from an agent's
+    session. `tools/dev/armada-vm` runs QEMU directly where it is
+    installed (the podman road kept), a folder per account, the guest's
+    host key pinned, forwards on 127.0.0.1 only;
+    `tools/publish-release.sh`'s container steps in such a machine.
+    Needs QEMU on this host (`sudo dnf install qemu-system-x86-core`,
+    Ben's own shell).
+  - [ ] **Stage 2, on Ben's word**: `oa machine` for every agent, host
+    setup installing what it needs, `oa status` saying what a host
+    can do. His to decide: QEMU as the machines' monitor (one outside
+    program, against "Everything native", as bubblewrap is), and
+    whether host setup's "Let agents start virtual machines" is on
+    unless unticked.
+  - [ ] **Stage 3, on Ben's word**: Allow Host Sudo taken away (it
+    does nothing, and inside a sandbox it cannot).
 - **ARMADA-HOST-8: jobs, locks and slots that an agent can rely on,
   said so in the skill, with a Jobs view** (Ben, 2026-12-08: "does the
   jobs/slots/build stuff make sense to you? is it properly explained
@@ -4328,6 +4346,26 @@ something nobody here has is in "Blocked", with what it waits for.
     person has just pasted into it** (the folder is outside its
     workspace): it is given that one folder to read, by the narrowest
     rule it has. In ARMADA-HOST-2 B, builder-3's.
+  - [ ] **Thirteen more, 2026-12-08** (items 29 to 41 of the item
+    file, each whole there): `oa prune` leaves the rest of an agent's
+    folder under the host's state, unsaid (it deletes what a host
+    keeps: Ben's word before it is built); a Codex or Antigravity
+    agent can be given another run's conversation (the search takes
+    any session file under the home; with C2); Rex's 34 `screens_sock`
+    tests cannot run in an agent's sandbox (root's folders read as
+    nobody's there); the Providers tab's words are in no catalog; a
+    kit list keeps its scroll offset when its view shrinks;
+    `armada-focus-check` gives up on its daemon after 10 s; every
+    sandboxed Claude Code is PID 3 and they write one
+    `~/.claude/sessions/3.json` over each other's; the account's MCP
+    connectors start for every agent, unsaid (what an agent gets by
+    default is Ben's word); Auto Approve off does not mean Claude Code
+    asks where the account's default mode is auto (with C2); "Claude
+    Code's fullscreen renderer has repeatedly failed" on every live
+    agent's screen; the daemon's fallbacks for a missing HOME (this
+    account's home by name, `/tmp` for state); jato 0.22.32 aborted
+    once on a robust mutex; a standing box that one look of the watch
+    doesn't read is told as gone, then raised again.
   - **Pushing and releasing** (Ben, 2026-12-08: "push and release when
     done: yes"): the lead pushes `main` and publishes a release, in
     the background, when a bundle is landed, read and run live. This
