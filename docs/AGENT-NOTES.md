@@ -6228,7 +6228,9 @@ above is of the days before). What met:
   shell ended was taken away; one that fails as it starts is now kept,
   saying why). `armada-pty`'s `mount_point()` follows links first.
 - **Armada's live tests on real hosts (2026-12-06).** `tools/dev/armada-vm`
-  boots Fedora 44 and Debian 13 cloud images under QEMU in a container;
+  boots Fedora 44 and Debian 13 cloud images under QEMU, run directly
+  where one is installed (or named by `OLO_QEMU`), else in a podman
+  container;
   `OLO_ARMADA_TEST_VM=fedora44|debian13` runs `host_setup`'s live tests
   on them (`OLO_ARMADA_RELEASED_DAEMON` names the last release's static
   daemon for the update test). Each test's VM goes down with the
@@ -6271,6 +6273,31 @@ above is of the days before). What met:
   sandbox (`~/.local/share/olo/desktop/bin/olo-screen`, where Set Up
   Agent Screens puts it), not with Olo's helper: a test host without
   it lists none, so a test of screens puts a stand-in there.
+- **Machines from an agent's session (2026-12-08, ARMADA-HOST-9).** An
+  agent's sandbox can't run podman (`no_new_privs` takes `newuidmap`'s
+  capability; its user namespace maps the account alone) and has no
+  `/dev/net/tun`, but `/dev/kvm` is there: QEMU run directly, with user
+  networking, needs nothing more. Where the host has no QEMU, Fedora's
+  own can be unpacked for one account (`dnf download` of
+  `qemu-system-x86-core` and what it needs, each `rpmkeys --checksig`
+  checked, `rpm2cpio | cpio -idm` under `/var/tmp/NAME/qemu`) and run
+  through a launcher setting `LD_LIBRARY_PATH`, `QEMU_MODULE_DIR` and
+  `-L` for `usr/share/qemu`, `seabios`, `seavgabios` and `ipxe/qemu`
+  (`OLO_QEMU` names the launcher). QEMU's `vvfat` drive (the seed,
+  `label=CIDATA,read-only=on`; without `read-only` it says "Image is
+  read-only") has a partition table, and SeaBIOS boots it before the
+  disk and spins with an empty serial log: the disk needs `bootindex=0`.
+  `qemu … -monitor stdio` doesn't end at its input's end: find a stray
+  one by its command line. Fedora's cloud kernel has 9p; Debian 13's has
+  none ("Module 9p not found in directory
+  /lib/modules/6.12.118+deb13-cloud-amd64"), so `--share` is refused for
+  debian13 and every share is seen mounted (`findmnt`) before `up` ends.
+  Libslirp's forwards bind where they are told
+  (`hostfwd=tcp:127.0.0.1:P-:22`; an empty address is 0.0.0.0), but the
+  guest's own outgoing UDP (its DNS, dnf) goes out on ephemeral sockets
+  bound to 0.0.0.0, which expire. In a test, `setsid CMD &` forks where
+  the shell's child leads its group, so `$!` is a process already gone:
+  run the stand-in owner plainly.
 - **An Armada fixture made by hand, and the SSH fallback (2026-12-07).**
   An account made with `useradd` rather than by Set Up doesn't linger:
   when its last login ended (the app's own connection is one), logind

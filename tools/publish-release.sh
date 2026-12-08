@@ -14,9 +14,24 @@
 #
 # Run it in the background: building, packing and uploading 2.3 GB take a
 # while, and nothing in it needs anyone. Everything it does is written to
-# $WORK/publish.log (WORK: /var/tmp/olo-release unless OLO_RELEASE_WORK
-# says), its last line "published URL", "dry run: … made and checked", or
+# $WORK/publish.log (WORK: OLO_RELEASE_WORK; else /var/tmp/olo-release
+# where that is the caller's own or not there yet; else
+# /var/tmp/olo-release-ACCOUNT; taken only where it is a folder of the
+# caller's own, no link, that nobody else can write, and made 0700 where
+# it isn't there: what is uploaded is built in it),
+# its last line "published URL", "dry run: … made and checked", or
 # "failed: WHY", and its exit is 0 only when the release is up whole.
+#
+# Where no container can run here (an agent's session: its sandbox lets
+# nothing mount, and its one id leaves podman none to map), the container
+# steps (2 to 5) run in a Fedora 44 machine of the release's own, on a
+# QEMU of this computer (tools/dev/armada-vm, which says what to install
+# where there is none): the work folder (the checkout, Jato's cache), the
+# Git store and the cargo registry shared with it at their own paths, the
+# build's target on the machine's own disk, `dist` copied back out. What
+# is published is published from here, and the machine goes with the
+# script however it ends. OLO_RELEASE_MACHINE=1 asks for the machine where
+# containers could run.
 #
 # What it does, each step stopping it where it fails:
 #  1. HEAD is on origin (a release's tag names a commit GitHub has), and
@@ -64,7 +79,40 @@ REPO=$(pwd)
 GIT_DIR_OF_ALL=$(git rev-parse --path-format=absolute --git-common-dir)
 DRY=0
 [ "${2:-}" = --dry-run ] && DRY=1
-WORK=${OLO_RELEASE_WORK:-/var/tmp/olo-release}
+if [ -n "${OLO_RELEASE_WORK:-}" ]; then
+    WORK=$OLO_RELEASE_WORK
+elif [ ! -e /var/tmp/olo-release ] || [ "$(stat -c %u /var/tmp/olo-release)" = "$(id -u)" ]; then
+    WORK=/var/tmp/olo-release
+else
+    WORK=/var/tmp/olo-release-$(id -un)
+fi
+# (What is built and uploaded is made in it: taken only where it is a folder of the
+# caller's own, no link, that nobody else can write (in /var/tmp any account can make a
+# name first); made private where it isn't there. Said before anything is written.)
+case "$WORK" in /*) ;; *) echo "publish-release: OLO_RELEASE_WORK is a full path, not $WORK" >&2; exit 1 ;; esac
+if [ ! -e "$WORK" ] && [ ! -L "$WORK" ]; then
+    mkdir -p "$(dirname "$WORK")" && mkdir -m 0700 "$WORK" || { echo "publish-release: couldn't make $WORK" >&2; exit 1; }
+fi
+if [ -L "$WORK" ] || [ ! -d "$WORK" ] || [ "$(stat -c %u "$WORK")" != "$(id -u)" ]; then
+    echo "publish-release: $WORK isn't a folder of this account's own (a link, a file, or another's): nothing is built in it; OLO_RELEASE_WORK names one of yours" >&2
+    exit 1
+fi
+# (Writable by others: refused. By its group: only where that group is the
+# caller's own and no one else's, as a person's umask of 002 leaves their
+# folders: its gid the caller's, no member listed, no other account's
+# primary group.)
+mode=$(stat -c %a "$WORK")
+group_alone() {
+    local gid=$1 me
+    me=$(id -un)
+    [ "$gid" = "$(id -g)" ] || return 1
+    [ -z "$(getent group "$gid" | cut -d: -f4 | tr ',' '\n' | grep -vx "$me")" ] || return 1
+    [ -z "$(getent passwd | awk -F: -v g="$gid" -v me="$me" '$4 == g && $1 != me')" ]
+}
+if [ $(( 8#$mode & 8#002 )) -ne 0 ] || { [ $(( 8#$mode & 8#020 )) -ne 0 ] && ! group_alone "$(stat -c %g "$WORK")"; }; then
+    echo "publish-release: $WORK can be written by others than this account, and what is uploaded is made in it: chmod go-w $WORK" >&2
+    exit 1
+fi
 mkdir -p "$WORK/target" "$WORK/jato" "$HOME/.cargo/registry"
 LOG="$WORK/publish.log"
 : > "$LOG"
@@ -73,9 +121,38 @@ fail() { say "failed: $*"; exit 1; }
 step() { say "== $*"; }
 IMAGE=olo-fedora44-build
 DOCKER="docker"
-docker info > /dev/null 2>&1 || DOCKER="sudo docker"
+VM="$REPO/tools/dev/armada-vm"
+MACHINE=
+if [ "${OLO_RELEASE_MACHINE:-}" = 1 ]; then
+    MACHINE=olo-release-$$
+elif ! docker info > /dev/null 2>&1; then
+    if sudo -n docker info > /dev/null 2>&1; then DOCKER="sudo docker"; else MACHINE=olo-release-$$; fi
+fi
+# (A command run in the machine, as its `sam`, each word quoted for its shell.)
+guest() { "$VM" ssh "$MACHINE" "$(printf '%q ' "$@")"; }
+# (Where a container's target, cargo registry, Jato and Jato's cache come
+# from: in the machine, the target, the registry and the cache on its own
+# disk (9p is slow for a build's many small files, the registry's locks
+# wouldn't reach this computer's cargo, and Jato's index is a memory map
+# 9p can't give: "libmdbx error 22: Invalid argument", the first dry run's
+# step 4, 2026-12-08), Jato a copy in the work folder.)
+TARGET_AT="$WORK/target"
+REGISTRY_AT="$HOME/.cargo/registry"
+JATO_AT=$(command -v jato)
+JATO_CACHE_AT="$WORK/jato"
+CONTAINER_OPTS=()
 USERNS=()
-if $DOCKER --version 2>/dev/null | grep -qi podman && [ "$(id -u)" != 0 ]; then
+if [ -n "$MACHINE" ]; then
+    DOCKER="guest podman"
+    TARGET_AT=/home/sam/olo-release/target
+    REGISTRY_AT=/home/sam/olo-release/registry
+    JATO_AT="$WORK/jato-bin"
+    JATO_CACHE_AT=/home/sam/olo-release/jato
+    USERNS=(--userns=keep-id)
+    # (The shared folders are 9p's, which SELinux in the machine labels for
+    # no container: the machine is the release's alone.)
+    CONTAINER_OPTS=(--security-opt label=disable)
+elif $DOCKER --version 2>/dev/null | grep -qi podman && [ "$(id -u)" != 0 ]; then
     USERNS=(--userns=keep-id)
 fi
 # Podman gives a container the caller's proxy settings (HTTPS_PROXY and
@@ -85,7 +162,8 @@ fi
 # connect … via 127.0.0.1" and the check of step 5 ended the script with
 # no word of why (2026-11-26). Such a proxy isn't passed on.
 NOPROXY=()
-if $DOCKER --version 2>/dev/null | grep -qi podman && env | grep -iE '^(https?|all|ftp)_proxy=' | grep -qE '://(127\.[0-9.]+|localhost|\[::1\])[:/]'; then
+# (In the machine there is no proxy to pass on.)
+if [ -z "$MACHINE" ] && $DOCKER --version 2>/dev/null | grep -qi podman && env | grep -iE '^(https?|all|ftp)_proxy=' | grep -qE '://(127\.[0-9.]+|localhost|\[::1\])[:/]'; then
     NOPROXY=(--http-proxy=false)
 fi
 # The container sees the tree at its own path (paths in the programs are
@@ -97,9 +175,9 @@ in_image() {
     # that is itself a worktree, `$REPO/.git` is a file, and the
     # release's files couldn't be made, "gitfile does not point to a
     # valid repository", 2026-11-27.)
-    $DOCKER run --rm "${USERNS[@]}" "${NOPROXY[@]}" --user "$(id -u):$(id -g)" \
-        -v "$ROOT:$ROOT" -v "$WORK/target:$ROOT/target" -v "$GIT_DIR_OF_ALL:$GIT_DIR_OF_ALL:ro" -v "$HOME/.cargo/registry:/home/builder/.cargo/registry" \
-        -v "$(command -v jato):/usr/local/bin/jato:ro" -v "$WORK/jato:/jato" -e JATO_CACHE_DIR=/jato -e HOME=/home/builder \
+    $DOCKER run --rm "${USERNS[@]}" "${NOPROXY[@]}" "${CONTAINER_OPTS[@]}" --user "$(id -u):$(id -g)" \
+        -v "$ROOT:$ROOT" -v "$TARGET_AT:$ROOT/target" -v "$GIT_DIR_OF_ALL:$GIT_DIR_OF_ALL:ro" -v "$REGISTRY_AT:/home/builder/.cargo/registry" \
+        -v "$JATO_AT:/usr/local/bin/jato:ro" -v "$JATO_CACHE_AT:/jato" -e JATO_CACHE_DIR=/jato -e HOME=/home/builder \
         "$@" -w "$ROOT" "$IMAGE" sh -c "git config --global --add safe.directory '$ROOT'; git config --global --add safe.directory '$REPO'; git config --global --add safe.directory '${GIT_DIR_OF_ALL%/.git}'; $IN"
 }
 
@@ -129,13 +207,47 @@ SUITE=$(tools/dev/test-budget 2>> "$LOG") || {
 say "$(printf '%s\n' "$SUITE" | grep -E '^test-budget: ' | tail -1)"
 
 step "2. the release build, in Fedora 44"
-$DOCKER build -q --build-arg UID="$(id -u)" --build-arg GID="$(id -g)" -t "$IMAGE" tools/release-image >> "$LOG" 2>&1 || fail "the build image couldn't be made"
+if [ -n "$MACHINE" ]; then
+    # (As much of this computer's memory as half of it, up to 96 GB, and
+    # its processors, or as many as CARGO_BUILD_JOBS says: a release build
+    # is the build slot's holder's.)
+    memory=$(awk '/^MemTotal/ { m = int($2 / 2048); print (m > 98304 ? 98304 : m) }' /proc/meminfo)
+    cp --reflink=auto "$(command -v jato)" "$JATO_AT"
+    # (A name taken, 3, is another's: never taken down, another tried.
+    # `$$` repeats between sessions, each agent's run counting its processes
+    # from 1, and the machines' folder is the account's for all of them.
+    # Ports taken meanwhile, 4: this run's own machine, taken down, other
+    # ports tried. Anything else: this run's own, taken down, and said.)
+    for try in 1 2 3 4 5 6; do
+        rc=0
+        "$VM" up "$MACHINE" --image fedora44 --cpus "${CARGO_BUILD_JOBS:-$(nproc)}" --memory "$memory" --disk 200 --packages podman \
+            --share "$WORK" --share "$GIT_DIR_OF_ALL:ro" --share "$HOME/.cargo/registry:ro" \
+            --ssh-port $((20000 + RANDOM % 20000)) --quic-port $((40000 + RANDOM % 20000)) --while-alive $$ >> "$LOG" 2>&1 || rc=$?
+        case $rc in
+            0) break ;;
+            3) MACHINE=olo-release-$$-$try ;;
+            4) "$VM" down "$MACHINE" >> "$LOG" 2>&1 || true ;;
+            *)
+                "$VM" down "$MACHINE" >> "$LOG" 2>&1 || true
+                fail "the release's machine didn't start (see $LOG)"
+                ;;
+        esac
+    done
+    [ "$rc" = 0 ] || fail "the release's machine couldn't start: its names were taken or no ports were free, six tries (see $LOG)"
+    trap '"$VM" down "$MACHINE" > /dev/null 2>&1 || true' EXIT
+    guest sh -c "mkdir -p $TARGET_AT $REGISTRY_AT $JATO_CACHE_AT && cp -a '$HOME/.cargo/registry/.' $REGISTRY_AT/" >> "$LOG" 2>&1 || fail "the machine couldn't take the cargo registry (see $LOG)"
+    say "in a machine of its own: $("$VM" list | grep "^$MACHINE" | cut -f1-2 | tr '\t' ' ')"
+fi
+$DOCKER build -q --build-arg UID="$(id -u)" --build-arg GID="$(id -g)" -t "$IMAGE" "$ROOT/tools/release-image" >> "$LOG" 2>&1 || fail "the build image couldn't be made"
 IN="jato build --release --workspace" in_image >> "$LOG" 2>&1 || fail "the release build failed (see $LOG)"
 say "built"
 
 step "3. the files"
 rm -rf "$WORK/target/dist"
 IN="tools/release.sh target/dist" in_image >> "$LOG" 2>&1 || fail "tools/release.sh failed (see $LOG)"
+if [ -n "$MACHINE" ]; then
+    guest cp -a "$TARGET_AT/dist" "$WORK/target/" >> "$LOG" 2>&1 || fail "the files couldn't be copied out of the machine (see $LOG)"
+fi
 DIST="$WORK/target/dist"
 ARCHIVE=$(ls "$DIST"/olo-*-x86_64.tar.zst | grep -v wallpapers | head -1)
 VERSION=$(basename "$ARCHIVE" | sed -E 's/^olo-(.*)-x86_64\.tar\.zst$/\1/')
@@ -174,7 +286,7 @@ EOF
 for v in 44 45; do
     # (A check that couldn't run is said as that, not as a library missing,
     # and never ends the script unsaid.)
-    out=$($DOCKER run --rm "${NOPROXY[@]}" -e "ARCHIVE=$(basename "$ARCHIVE")" -v "$DIST:/dist:ro" -v "$WORK/ldd-check.sh:/c.sh:ro" "registry.fedoraproject.org/fedora:$v" sh /c.sh 2>&1 | tail -20) || true
+    out=$($DOCKER run --rm "${NOPROXY[@]}" "${CONTAINER_OPTS[@]}" -e "ARCHIVE=$(basename "$ARCHIVE")" -v "$DIST:/dist:ro" -v "$WORK/ldd-check.sh:/c.sh:ro" "registry.fedoraproject.org/fedora:$v" sh /c.sh 2>&1 | tail -20) || true
     echo "$out" >> "$LOG"
     echo "$out" | grep -q "^missing: " || fail "the check on Fedora $v couldn't run: $(echo "$out" | tail -2 | tr '\n' ' ')"
     echo "$out" | grep -q "^missing: 0 of" || fail "on Fedora $v a program lacks a library: $(echo "$out" | grep -v '^missing' | head -3)"

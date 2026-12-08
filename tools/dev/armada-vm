@@ -1,47 +1,113 @@
 #!/usr/bin/python3
-"""Real virtual machines for Olo Agent Armada's live tests: a Linux of a
-host's own (its kernel, its systemd, its sshd), started from a distribution's
-cloud image under QEMU with KVM, QEMU itself in a container (nothing is
-installed on this computer).
+"""Real virtual machines for Olo Agent Armada's live tests and its release: a
+Linux of a host's own (its kernel, its systemd, its sshd), started from a
+distribution's cloud image under QEMU with KVM.
 
   tools/dev/armada-vm up NAME [--image fedora44|debian13] [--ssh-port P]
-                             [--quic-port Q] [--memory MB]
+                             [--quic-port Q] [--memory MB] [--cpus N]
+                             [--disk GB] [--share PATH[:ro]]…
+                             [--packages NAME,…] [--while-alive PID]
   tools/dev/armada-vm ssh NAME [COMMAND…]     (as `sam`, who has sudo)
   tools/dev/armada-vm copy NAME FILE… DEST     (into the guest, as `sam`)
+  tools/dev/armada-vm ssh-options NAME         (ssh's options for NAME, a word a line)
   tools/dev/armada-vm down NAME
   tools/dev/armada-vm list
 
-`up` boots NAME from a copy-on-write disk over the image (fetched once into
-/var/tmp/olo-armada-vm/images), with cloud-init giving it the account
-`sam` (sudo without a password) and this harness's own SSH key
-(/var/tmp/olo-armada-vm/key), and waits until its sshd answers. Its SSH is
-127.0.0.1:P here. QUIC: the guest's /etc/environment sets
-OLO_ARMADA_QUIC_BIND=0.0.0.0:Q and UDP Q is forwarded to 127.0.0.1:Q, so
-the app's QUIC bridge to `…@127.0.0.1:P` reaches it (each VM its own Q).
-The guest reaches the internet through QEMU's NAT (to install bubblewrap).
+Two roads, one chosen as a machine is made (`road()`); `list` says which
+each machine takes:
 
-What runs here: `podman` (rootless) with `/dev/kvm`. The runner image
-(`olo-vm-runner`) is built from armada-host/Containerfile.vm-runner the
-first time. Downloads go direct, never through this shell's proxy.
-Everything is under /var/tmp/olo-armada-vm; `down` removes NAME's disk.
+- direct: a QEMU on this computer (OLO_QEMU names one; else
+  qemu-system-x86_64 on PATH, or /usr/libexec/qemu-kvm), run by the caller,
+  inside whatever walls the caller is in: started from an agent's sandbox,
+  the machine reaches nothing of this computer the agent can't. Its disk is
+  a qcow2 overlay of --disk GB over the image, written here (no qemu-img),
+  which the guest's cloud-init grows its root into. Its seed is a folder
+  QEMU shows as a FAT drive labelled CIDATA (no ISO tool). The guest's host
+  key is made here and put in the seed, so `ssh` and `copy` know it before
+  the first connection and take no other: its port is open to everything
+  on this computer. Its forwards bind 127.0.0.1 alone. Its `sam` has the
+  caller's uid, so a folder shared with --share (9p, mounted in the guest
+  at its own path; :ro read-only) is sam's to write where it is the
+  caller's.
+- podman: QEMU in a rootless container (the runner image `olo-vm-runner`,
+  built from armada-host/Containerfile.vm-runner the first time), taken
+  where no QEMU is installed and podman can run (never in an agent's
+  sandbox), as it always was; --cpus, --disk, --share and --packages are
+  the direct road's.
+
+Where neither can run, `up` says what to install.
+
+`up` boots NAME from a copy-on-write disk over the image (fetched once into
+ROOT/images, over https alone, and checked before it is put there: Fedora's
+against its SHA-256 pinned here, Debian's `latest` against its SHA512SUMS), with cloud-init giving it the account `sam` (sudo without a
+password) and this harness's own SSH key (ROOT/key), and waits until its
+sshd answers. Its SSH is 127.0.0.1:P here. QUIC: the guest's
+/etc/environment sets OLO_ARMADA_QUIC_BIND=0.0.0.0:Q and UDP Q is forwarded
+to 127.0.0.1:Q, so the app's QUIC bridge to `…@127.0.0.1:P` reaches it (each
+VM its own Q). The guest reaches the internet through QEMU's NAT.
+
+ROOT: OLO_ARMADA_VM_ROOT; else /var/tmp/olo-armada-vm where that is the
+caller's own (or not there yet); else /var/tmp/olo-armada-vm-ACCOUNT. Nothing
+is written in a folder of another account's, nor in one others can write:
+such a ROOT is refused, in words. Downloads go direct, never through this
+shell's proxy. `down` removes NAME's folder, its disk with it. A direct
+machine started in another session (an agent's run has a PID namespace of
+its own) is seen by the lock its QEMU holds on its disk: `list` says
+"running in another session", and `down` leaves it to that session.
 """
 import argparse
 import contextlib
 import fcntl
+import grp
+import hashlib
+import json
 import os
+import pwd
 import re
+import shlex
 import select
 import shutil
+import signal
+import stat
+import struct
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-ROOT = Path("/var/tmp/olo-armada-vm")
+
+def home_root() -> Path:
+    """Where the machines, the key and the images are (the module's docstring, ROOT)."""
+    named = os.environ.get("OLO_ARMADA_VM_ROOT")
+    if named:
+        if not os.path.isabs(named) or "," in named:
+            sys.exit(f"armada-vm: OLO_ARMADA_VM_ROOT is a full path with no comma (QEMU reads one as the end of a path), not {named!r}")
+        return Path(named)
+    shared = Path("/var/tmp/olo-armada-vm")
+    try:
+        if shared.lstat().st_uid == os.getuid():
+            return shared
+    except FileNotFoundError:
+        return shared
+    return Path(f"/var/tmp/olo-armada-vm-{pwd.getpwuid(os.getuid()).pw_name}")
+
+
+ROOT = home_root()
 IMAGES = {
     "fedora44": "https://download.fedoraproject.org/pub/fedora/linux/releases/44/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2",
     "debian13": "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2",
 }
+# How each is known to be the one asked for, checked before it is put in place. Fedora's:
+# pinned, its SHA-256 from Fedora's CHECKSUM for 44-1.7, whose signature was checked with
+# Fedora 44's own key as this computer has it (fedora-gpg-keys-44-2: "Good signature from
+# Fedora (44)", 36F612DC…6D9F90A6, 2026-12-08); a release is built in it. Debian's `latest`
+# moves, and it signs no sums for its cloud images: its SHA512SUMS beside it, over https
+# (tests only).
+PINNED = {"fedora44": ("sha256", "28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f")}
+SUMS = {"debian13": ("sha512", "https://cloud.debian.org/images/cloud/trixie/latest/SHA512SUMS")}
+# Images whose kernel has no 9p, so no share can be mounted in them (Debian's cloud kernel:
+# "Module 9p not found in directory /lib/modules/6.12.118+deb13-cloud-amd64", 2026-12-08).
+NO_SHARES = {"debian13": "Debian's cloud kernel has no 9p"}
 RUNNER = "olo-vm-runner"
 HERE = Path(__file__).resolve().parent
 # (Downloads and builds go direct: this shell's proxy is the Token Pool's.)
@@ -52,6 +118,40 @@ def run(*args: str, check: bool = True, **kw) -> subprocess.CompletedProcess:
     return subprocess.run(list(args), check=check, env=DIRECT, **kw)
 
 
+def fetch(url: str, to: Path) -> None:
+    """URL into `to`, over https only (a mirror's redirect to plain http is refused)."""
+    run("curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "-o", str(to), url)
+
+
+def own_root() -> None:
+    """ROOT, made private where it isn't there; refused where it isn't the caller's own
+    folder (another account's, or a link): the key and the images in it are trusted."""
+    try:
+        st = ROOT.lstat()
+    except FileNotFoundError:
+        try:
+            ROOT.mkdir(mode=0o700, parents=True)
+            return
+        except FileExistsError:
+            st = ROOT.lstat()
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
+        sys.exit(f"armada-vm: {ROOT} isn't a folder of this account's, and nothing is written in another's: OLO_ARMADA_VM_ROOT names one of yours")
+    if st.st_mode & 0o002 or (st.st_mode & 0o020 and not own_group(st.st_gid)):
+        sys.exit(f"armada-vm: {ROOT} can be written by others than this account, and the key and images in it are trusted: chmod go-w {ROOT}")
+
+
+def own_group(gid: int) -> bool:
+    """Whether group `gid` is the caller's own and no one else's: its primary group, with no
+    member listed and no other account's primary group (a folder a person's umask left
+    writable by such a group is as private as one it didn't)."""
+    me = pwd.getpwuid(os.getuid()).pw_name
+    try:
+        members = grp.getgrgid(gid).gr_mem
+    except KeyError:
+        return False
+    return gid == os.getgid() and not [m for m in members if m != me] and not [p.pw_name for p in pwd.getpwall() if p.pw_gid == gid and p.pw_name != me]
+
+
 def vm_dir(name: str) -> Path:
     """NAME's folder, for a NAME that can be one: a plain word, never what the VMs share
     (`images`, the SSH key `key` and `key.pub`) nor a path (`down` removes the folder)."""
@@ -60,11 +160,37 @@ def vm_dir(name: str) -> Path:
     return ROOT / name
 
 
+def qemu() -> str | None:
+    """The QEMU on this computer the direct road runs: OLO_QEMU's, else one installed."""
+    named = os.environ.get("OLO_QEMU")
+    if named:
+        if not (os.path.isfile(named) and os.access(named, os.X_OK)):
+            sys.exit(f"armada-vm: OLO_QEMU names {named}, which isn't a program here")
+        return named
+    return shutil.which("qemu-system-x86_64") or next((p for p in ("/usr/libexec/qemu-kvm",) if os.access(p, os.X_OK)), None)
+
+
+def road() -> str:
+    """The road a machine made now takes: a QEMU on this computer first; else QEMU in
+    podman's runner, where podman can run; else neither, said with what to install."""
+    if qemu():
+        return "direct"
+    if shutil.which("podman") and run("podman", "info", check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+        return "podman"
+    sys.exit("armada-vm: no QEMU here, and podman can't run: install QEMU (Fedora: sudo dnf install qemu-system-x86-core; Debian: sudo apt install qemu-system-x86), or name one with OLO_QEMU")
+
+
+def road_of(name: str) -> str:
+    """The road machine NAME took (one made before roads were two: podman's)."""
+    said = vm_dir(name) / "road"
+    return said.read_text().strip() if said.exists() else "podman"
+
+
 @contextlib.contextmanager
 def provisioning():
     """Held while what VMs share is made (the key, the runner, an image): two starting at
     once both fetched into one partial image, and one published it half written."""
-    ROOT.mkdir(parents=True, exist_ok=True)
+    own_root()
     with open(ROOT / ".lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield
@@ -73,7 +199,7 @@ def provisioning():
 def key() -> Path:
     path = ROOT / "key"
     if not path.exists():
-        ROOT.mkdir(parents=True, exist_ok=True)
+        own_root()
         run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "armada-vm", "-f", str(path))
     return path
 
@@ -85,14 +211,47 @@ def runner() -> None:
 
 
 def image(name: str) -> Path:
+    """Image NAME, fetched once and checked (PINNED, SUMS) before it is put in place: what is
+    in ROOT/images is what was checked. (One fetched before images were checked is checked
+    once, and a mark beside it says so.)"""
     path = ROOT / "images" / f"{name}.qcow2"
+    checked = path.with_suffix(".checked")
+    if path.exists() and checked.exists() and (name not in PINNED or checked.read_text().split() == list(PINNED[name])):
+        return path
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    checked.unlink(missing_ok=True)
+    if name in PINNED:
+        algorithm, want = PINNED[name]
+    else:
+        algorithm, sums_url = SUMS[name]
+        sums = path.with_suffix(".sums")
+        fetch(sums_url, sums)
+        file = IMAGES[name].rsplit("/", 1)[1]
+        want = next((line.split()[0] for line in sums.read_text().splitlines() if line.split()[1:] == [file]), "")
+        sums.unlink()
+    # (One here from before, unchecked or checked against another pin, is taken where it is
+    # the one asked for; else it goes, and the image is fetched.)
+    if path.exists() and digest(path, algorithm) != want:
+        path.unlink()
     if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
         part = path.with_suffix(".part")
         print(f"armada-vm: fetching {IMAGES[name]}", file=sys.stderr)
-        run("curl", "-fL", "--retry", "3", "-o", str(part), IMAGES[name])
+        fetch(IMAGES[name], part)
+        got = digest(part, algorithm)
+        if got != want:
+            part.unlink()
+            sys.exit(f"armada-vm: the {name} image fetched isn't the one asked for ({algorithm} {got[:16]}…, not {want[:16] or 'listed'}…): removed; try again")
         part.rename(path)
+    checked.write_text(f"{algorithm} {want}\n")
     return path
+
+
+def digest(path: Path, algorithm: str) -> str:
+    h = hashlib.new(algorithm)
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 20):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def seed(vm: Path, name: str, quic_port: int) -> Path:
@@ -124,7 +283,23 @@ def container(name: str) -> str:
 
 
 def ssh_args(port: int) -> list[str]:
+    """The podman road's (its machines' host keys are known by none)."""
     return ["-i", str(key()), "-p", str(port), "-o", "StrictHostKeyChecking=no", "-o", f"UserKnownHostsFile={ROOT / 'known_hosts'}", "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=5"]
+
+
+def options(name: str) -> list[str]:
+    """ssh's options for machine NAME, `-p` its port. A direct machine's host key is the one
+    made for it and put in its seed, and no other is taken (`known_hosts` in its folder,
+    the system's left out): anything on this computer can listen where it was."""
+    vm = vm_dir(name)
+    if road_of(name) != "direct":
+        return ssh_args(port_of(name))
+    return [
+        "-i", str(key()), "-p", str(port_of(name)),
+        "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
+        "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={vm / 'known_hosts'}", "-o", "GlobalKnownHostsFile=/dev/null",
+        "-o", "HostKeyAlgorithms=ssh-ed25519", "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=5",
+    ]
 
 
 def port_of(name: str) -> int:
@@ -133,25 +308,35 @@ def port_of(name: str) -> int:
 
 def up(a) -> None:
     vm = vm_dir(a.name)
+    which = road()
+    if which == "podman":
+        direct_only = [f"--{o}" for o, given, plain in (("cpus", a.cpus, 2), ("disk", a.disk, 20), ("share", a.share, []), ("packages", a.packages, "")) if given != plain]
+        if direct_only:
+            sys.exit(f"armada-vm: {', '.join(direct_only)} need a QEMU on this computer (this machine would be podman's, which has none of them)")
+    else:
+        checked(a)
     # (Its name claimed first, before anything that can fail: one of that name already
     # there, its folder or its machine, is someone else's, and this call ends with 3, so
     # that a caller doesn't take it down for its own. Claimed after the images were made,
     # a failure making them ended in 1, and the caller took down the one there. Its ports
     # are written next: one that fails half made is taken down by `down`.)
-    ROOT.mkdir(parents=True, exist_ok=True)
+    own_root()
     try:
-        vm.mkdir()
+        vm.mkdir(mode=0o700)
     except FileExistsError:
         print(f"armada-vm: {a.name} is there already (armada-vm down {a.name})", file=sys.stderr)
         sys.exit(3)
-    if run("podman", "container", "exists", container(a.name), check=False).returncode != 1:
+    if which == "podman" and run("podman", "container", "exists", container(a.name), check=False).returncode != 1:
         vm.rmdir()
         print(f"armada-vm: a machine {container(a.name)} is there already, or podman can't say (podman rm {container(a.name)})", file=sys.stderr)
         sys.exit(3)
+    (vm / "road").write_text(which)
     (vm / "ssh-port").write_text(str(a.ssh_port))
     (vm / "quic-port").write_text(str(a.quic_port))
     if a.while_alive:
         goes_with(a.name, a.while_alive)
+    if which == "direct":
+        return up_direct(a, vm)
     with provisioning():
         key()
         runner()
@@ -192,6 +377,189 @@ def up(a) -> None:
     sys.exit(f"armada-vm: {a.name} didn't answer on SSH in 5 minutes: see {vm / 'serial.log'}")
 
 
+PACKAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,99}")
+
+
+def checked(a) -> None:
+    """What the direct road is given, checked before anything is made: each reaches QEMU or
+    the seed as data of its own (QEMU reads a comma as the end of a path; the seed is
+    JSON), never through a shell."""
+    if not os.access("/dev/kvm", os.R_OK | os.W_OK):
+        sys.exit("armada-vm: no KVM here (/dev/kvm can't be opened): a machine without it would crawl")
+    if os.getuid() == 0:
+        sys.exit("armada-vm: not as root: the guest's sam takes the caller's uid, and root's is the guest's own root")
+    if a.share and a.image in NO_SHARES:
+        sys.exit(f"armada-vm: {a.image} can't take --share ({NO_SHARES[a.image]}): fedora44 can; or copy the files in (armada-vm copy)")
+    if not 1 <= a.cpus <= (os.cpu_count() or 1):
+        sys.exit(f"armada-vm: --cpus is 1 to {os.cpu_count()} here")
+    a.packages = [p for p in a.packages.split(",") if p] if isinstance(a.packages, str) else a.packages
+    for p in a.packages:
+        if not PACKAGE.fullmatch(p):
+            sys.exit(f"armada-vm: {p!r} isn't a package's name")
+    shares = []
+    for given in a.share:
+        path, how = (given[:-3], given[-2:]) if given.endswith((":ro", ":rw")) else (given, "rw")
+        path = os.path.realpath(path)
+        if not os.path.isdir(path) or re.search(r"[,\\\s]", path):
+            sys.exit(f"armada-vm: --share {given!r}: a folder here, whose path has no comma, space or backslash (QEMU and the guest's fstab read those as the path's end)")
+        shares.append((path, how == "ro"))
+    a.share = shares
+
+
+def overlay(path: Path, backing: Path, size: int) -> None:
+    """A qcow2 disk of `size` bytes over `backing` (a qcow2 file, opened read-only beneath it),
+    as `qemu-img create -f qcow2 -F qcow2 -b BACKING` makes it: QEMU's format at version 3,
+    clusters of 64 KiB, a header (the backing's format and name after it), a refcount table
+    and block counting the four clusters it takes, and an empty L1 table: nothing of the
+    disk is written till the guest writes it."""
+    cluster = 1 << 16
+    covers = cluster // 8 * cluster
+    l1_size = -(-size // covers)
+    name = str(backing).encode()
+    # (The backing's format said, not guessed: header extension 0xE2792ACA, then the end.)
+    extensions = struct.pack(">II", 0xE2792ACA, 5) + b"qcow2\0\0\0" + struct.pack(">II", 0, 0)
+    name_at = 104 + len(extensions)
+    if name_at + len(name) > 1023 or l1_size * 8 > cluster:
+        sys.exit("armada-vm: the image's path is too long for a qcow2 header, or the disk over 4 TB")
+    header = struct.pack(">4sIQIIQIIQQIIQQQQII", b"QFI\xfb", 3, name_at, len(name), 16, size, 0, l1_size, 3 * cluster, cluster, 1, 0, 0, 0, 0, 0, 4, 104)
+    clusters = [header + extensions + name, struct.pack(">Q", 2 * cluster), struct.pack(">4H", 1, 1, 1, 1), b""]
+    with open(path, "xb") as out:
+        for c in clusters:
+            out.write(c.ljust(cluster, b"\0"))
+
+
+def virtual_size(qcow2: Path) -> int:
+    with open(qcow2, "rb") as f:
+        head = f.read(32)
+    if head[:4] != b"QFI\xfb":
+        sys.exit(f"armada-vm: {qcow2} isn't a qcow2 image")
+    return struct.unpack(">Q", head[24:32])[0]
+
+
+def up_direct(a, vm: Path) -> None:
+    monitor = qemu()
+    with provisioning():
+        client = key()
+        base = image(a.image)
+    size = a.disk << 30
+    if size < virtual_size(base):
+        sys.exit(f"armada-vm: --disk {a.disk} is smaller than the {a.image} image ({virtual_size(base) >> 30} GB and more)")
+    overlay(vm / "disk.qcow2", base, size)
+    # (The guest's host key, made here: put in its seed and known before the first connection.)
+    run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"armada-vm {a.name}", "-f", str(vm / "host_ed25519"))
+    host_public = (vm / "host_ed25519.pub").read_text().strip()
+    (vm / "known_hosts").write_text(f"[127.0.0.1]:{a.ssh_port} {' '.join(host_public.split()[:2])}\n")
+    config = {
+        "hostname": a.name,
+        "users": [{"name": "sam", "uid": os.getuid(), "groups": ["wheel", "sudo"], "sudo": "ALL=(ALL) NOPASSWD:ALL", "shell": "/bin/bash", "lock_passwd": True, "ssh_authorized_keys": [client.with_suffix(".pub").read_text().strip()]}],
+        "ssh_keys": {"ed25519_private": (vm / "host_ed25519").read_text(), "ed25519_public": host_public},
+        "write_files": [{"path": "/etc/environment", "append": True, "content": f"OLO_ARMADA_QUIC_BIND=0.0.0.0:{a.quic_port}\n"}],
+    }
+    if a.packages:
+        config["packages"] = a.packages
+    if a.share:
+        # (Each at its own path in the guest; one that can't be mounted doesn't stop the boot.)
+        config["mounts"] = [[f"s{i}", path, "9p", f"trans=virtio,version=9p2000.L,msize=524288,{'ro' if ro else 'rw'},nofail", "0", "0"] for i, (path, ro) in enumerate(a.share)]
+    (vm / "seed").mkdir()
+    # (JSON, which YAML reads as it is: nothing given can end a value and start another.)
+    (vm / "seed" / "user-data").write_text("#cloud-config\n" + json.dumps(config, indent=1) + "\n")
+    (vm / "seed" / "meta-data").write_text(f"instance-id: {a.name}-{int(time.time())}\nlocal-hostname: {a.name}\n")
+    shares = []
+    for i, (path, ro) in enumerate(a.share):
+        shares += ["-virtfs", f"local,path={path},mount_tag=s{i},security_model=none,multidevs=remap{',readonly=on' if ro else ''}"]
+    command = [
+        monitor, "-name", a.name, "-enable-kvm", "-cpu", "host", "-m", str(a.memory), "-smp", str(a.cpus),
+        # (Booted from its disk alone: QEMU gives the seed's FAT drive a partition table, and
+        # the BIOS, finding it first, booted that, and spun.)
+        "-drive", f"file={vm / 'disk.qcow2'},if=none,id=disk,format=qcow2", "-device", "virtio-blk-pci,drive=disk,bootindex=0",
+        "-blockdev", f"driver=vvfat,node-name=seed,dir={vm / 'seed'},label=CIDATA,read-only=on", "-device", "virtio-blk-pci,drive=seed",
+        "-netdev", f"user,id=n0,hostfwd=tcp:127.0.0.1:{a.ssh_port}-:22,hostfwd=udp:127.0.0.1:{a.quic_port}-:{a.quic_port}",
+        "-device", "virtio-net-pci,netdev=n0", *shares,
+        "-display", "none", "-serial", f"file:{vm / 'serial.log'}", "-monitor", "none",
+        "-daemonize", "-pidfile", str(vm / "qemu.pid"),
+    ]
+    started = run(*command, check=False, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    if started.returncode != 0:
+        sys.stderr.write(started.stderr)
+        # (4: a port asked for was taken meanwhile; another pair may be tried.)
+        sys.exit(4 if "host forwarding rule" in started.stderr else 1)
+    deadline = time.time() + 300
+    while time.time() < deadline:
+        if not running(vm):
+            sys.exit(f"armada-vm: {a.name} was taken down as it started" if not vm.exists() else f"armada-vm: {a.name}'s QEMU ended as it started: see {vm / 'serial.log'}")
+        # (When cloud-init has ended: how, each share not mounted at its path, and where it
+        # failed, cloud-init's own word why.)
+        unmounted = "".join(f"findmnt -n -t 9p --mountpoint {shlex.quote(path)} >/dev/null || echo unmounted:{shlex.quote(path)}; " for path, _ in a.share)
+        ask = f"cloud-init status --wait >/dev/null 2>&1; s=$?; {unmounted}[ $s = 0 ] || [ $s = 2 ] || cloud-init status --long 2>&1 | tail -n 4 | sed 's/^/why: /'; echo up:$s"
+        try:
+            said = run("ssh", *options(a.name), "sam@127.0.0.1", ask, check=False, capture_output=True, text=True, timeout=max(1, deadline - time.time()))
+        except subprocess.TimeoutExpired:
+            break
+        if "Host key verification failed" in said.stderr or "REMOTE HOST IDENTIFICATION HAS CHANGED" in said.stderr:
+            sys.exit(f"armada-vm: something else answers on 127.0.0.1:{a.ssh_port}, with another host key: not {a.name} (armada-vm down {a.name})")
+        ended = said.stdout.strip().rpartition("up:")[2]
+        if "up:" in said.stdout:
+            missing = [line.partition(":")[2] for line in said.stdout.splitlines() if line.startswith("unmounted:")]
+            if missing:
+                sys.exit(f"armada-vm: {a.name} is up without its share{'s' if len(missing) > 1 else ''} {', '.join(missing)}: not mounted in the guest (armada-vm down {a.name})")
+            if ended in ("0", "2"):
+                print(f"armada-vm: {a.name} is up: ssh -p {a.ssh_port} sam@127.0.0.1 (QUIC {a.quic_port}; QEMU on this computer)")
+                return
+            why = " ".join(line.removeprefix("why: ").strip() for line in said.stdout.splitlines() if line.startswith("why: "))
+            sys.exit(f"armada-vm: {a.name}'s cloud-init failed (status {ended}){': ' + why if why else ''}; see {vm / 'serial.log'}")
+        time.sleep(3)
+    sys.exit(f"armada-vm: {a.name} didn't answer on SSH in 5 minutes: see {vm / 'serial.log'}")
+
+
+@contextlib.contextmanager
+def machine(vm: Path):
+    """A pidfd of the QEMU running VM's disk, or None where it isn't running: its pid read
+    from its pidfile, held by a pidfd, then seen to be that QEMU. What is signalled is what
+    was seen: a pid taken again by another process is never it."""
+    fd = None
+    try:
+        pid = int((vm / "qemu.pid").read_text().strip())
+        fd = os.pidfd_open(pid)
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            ours = f"file={vm / 'disk.qcow2'},".encode() in f.read()
+        # (Still the one read: a process that ended meanwhile is readable on its pidfd.)
+        if not ours or select.select([fd], [], [], 0)[0]:
+            os.close(fd)
+            fd = None
+    except (OSError, ValueError):
+        if fd is not None:
+            os.close(fd)
+        fd = None
+    try:
+        yield fd
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def running(vm: Path) -> bool:
+    with machine(vm) as fd:
+        return fd is not None
+
+
+def in_use(vm: Path) -> bool:
+    """Whether a QEMU anywhere has VM's disk open: the lock QEMU takes on an image it runs,
+    which every session sees (a QEMU of another session, in a PID namespace of its own, is
+    not seen by its pid from here)."""
+    F_OFD_GETLK = 36
+    try:
+        fd = os.open(vm / "disk.qcow2", os.O_RDONLY | os.O_CLOEXEC)
+    except OSError:
+        return False
+    try:
+        # (struct flock: type, whence, start, length, pid; a write lock over the whole
+        # file asked about: any lock of QEMU's conflicts.)
+        asked = struct.pack("hhqqi4x", fcntl.F_WRLCK, os.SEEK_SET, 0, 0, 0)
+        return struct.unpack("hhqqi4x", fcntl.fcntl(fd, F_OFD_GETLK, asked))[0] != fcntl.F_UNLCK
+    finally:
+        os.close(fd)
+
+
 def goes_with(name: str, owner: int) -> None:
     """Takes VM `name` down when process `owner` ends, however it ends.
 
@@ -229,19 +597,28 @@ def goes_with(name: str, owner: int) -> None:
 
 
 def ssh(a) -> None:
-    sys.exit(subprocess.run(["ssh", *ssh_args(port_of(a.name)), "sam@127.0.0.1", *a.command], env=DIRECT).returncode)
+    sys.exit(subprocess.run(["ssh", *options(a.name), "sam@127.0.0.1", *a.command], env=DIRECT).returncode)
 
 
 def copy(a) -> None:
     *files, dest = a.paths
-    scp = ["scp", "-q", "-i", str(key()), "-P", str(port_of(a.name)), "-o", "StrictHostKeyChecking=no", "-o", f"UserKnownHostsFile={ROOT / 'known_hosts'}", "-o", "LogLevel=ERROR"]
+    # (scp's port is -P: the rest of ssh's options are its own.)
+    said = options(a.name)
+    at = said.index("-p")
+    scp = ["scp", "-q", *said[:at], "-P", said[at + 1], *said[at + 2:]]
     sys.exit(subprocess.run([*scp, *files, f"sam@127.0.0.1:{dest}"], env=DIRECT).returncode)
+
+
+def ssh_options(a) -> None:
+    print("\n".join(options(a.name)))
 
 
 def down(a) -> None:
     vm = vm_dir(a.name)
     if not (vm / "ssh-port").exists():
         sys.exit(f"armada-vm: no VM is called {a.name}")
+    if road_of(a.name) == "direct":
+        return down_direct(a.name, vm)
     run("podman", "rm", "-f", "-t", "5", container(a.name), check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     # (Its disk only once its machine is known to have gone: 1 is podman's "no such
     # container", anything else but 0 its failure to say.)
@@ -250,10 +627,33 @@ def down(a) -> None:
     shutil.rmtree(vm)
 
 
+def down_direct(name: str, vm: Path) -> None:
+    """Its QEMU ended (asked, then made, five seconds each, waited for on a pidfd), then its
+    folder removed; where it can't be ended, its disk is kept and that is said."""
+    with machine(vm) as fd:
+        if fd is None and in_use(vm):
+            sys.exit(f"armada-vm: {name} is running in another session, whose QEMU can't be reached from here: take it down there (it goes too when that session's run ends)")
+        if fd is not None:
+            for sig in (signal.SIGTERM, signal.SIGKILL):
+                with contextlib.suppress(ProcessLookupError):
+                    signal.pidfd_send_signal(fd, sig)
+                if select.select([fd], [], [], 5)[0]:
+                    break
+            else:
+                sys.exit(f"armada-vm: {name}'s QEMU didn't end: its disk is kept")
+    shutil.rmtree(vm)
+
+
 def listed(_a) -> None:
+    if not ROOT.is_dir():
+        return
     for vm in sorted(p for p in ROOT.iterdir() if (p / "ssh-port").exists()):
-        state = run("podman", "inspect", "-f", "{{.State.Status}}", container(vm.name), check=False, capture_output=True, text=True).stdout.strip() or "gone"
-        print(f"{vm.name}\tssh {port_of(vm.name)}\tquic {(vm / 'quic-port').read_text()}\t{state}")
+        which = road_of(vm.name)
+        if which == "direct":
+            state = "running" if running(vm) else "running in another session" if in_use(vm) else "gone"
+        else:
+            state = run("podman", "inspect", "-f", "{{.State.Status}}", container(vm.name), check=False, capture_output=True, text=True).stdout.strip() or "gone"
+        print(f"{vm.name}\tssh {port_of(vm.name)}\tquic {(vm / 'quic-port').read_text()}\t{state}\t{which}")
 
 
 def main() -> None:
@@ -265,6 +665,10 @@ def main() -> None:
     u.add_argument("--ssh-port", type=int, default=2201)
     u.add_argument("--quic-port", type=int, default=4431)
     u.add_argument("--memory", type=int, default=3072)
+    u.add_argument("--cpus", type=int, default=2)
+    u.add_argument("--disk", type=int, default=20, metavar="GB", help="its disk's size (the guest's root grows into it)")
+    u.add_argument("--share", action="append", default=[], metavar="PATH[:ro]", help="a folder here, mounted in the guest at its own path (9p)")
+    u.add_argument("--packages", default="", metavar="NAME,…", help="installed in the guest as it first starts")
     u.add_argument("--while-alive", type=int, metavar="PID", help="take it down when process PID ends (a test run's, killed or not)")
     u.set_defaults(fn=up)
     s = sub.add_parser("ssh")
@@ -275,6 +679,9 @@ def main() -> None:
     c.add_argument("name")
     c.add_argument("paths", nargs="+")
     c.set_defaults(fn=copy)
+    o = sub.add_parser("ssh-options")
+    o.add_argument("name")
+    o.set_defaults(fn=ssh_options)
     d = sub.add_parser("down")
     d.add_argument("name")
     d.set_defaults(fn=down)

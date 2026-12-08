@@ -18412,7 +18412,11 @@ workspace in release in a **Fedora 44 container**
 (`tools/release-image/Dockerfile`: the oldest Fedora a release is for,
 with Olo's build libraries, the pinned toolchain and its musl targets,
 zig), through Jato, in a target folder and a Jato cache of the
-release's own (`/var/tmp/olo-release`, or `OLO_RELEASE_WORK`); makes
+release's own (`OLO_RELEASE_WORK`; else `/var/tmp/olo-release` where
+that is the caller's, else `/var/tmp/olo-release-ACCOUNT`: a folder of
+the caller's own, no link, that nobody else can write (its group may,
+where that group is the caller's alone), made 0700 where it isn't
+there, or the script stops before writing anything); makes
 the five files with `tools/release.sh` in the same container; unpacks
 them as Setup does (the test above); unpacks Olo in plain Fedora 44
 and 45 containers and has `ldd` say no program lacks a library;
@@ -18420,6 +18424,17 @@ names it `vYYYY.MM.DD`, "Olo YYYY.MM.DD" (a second on a day
 `.2`, "(update 2)"); publishes it at HEAD's full hash as the latest,
 VERSION in the notes put in as the release's own; sends again what
 didn't go up whole (three tries) and checks GitHub's size of each.
+Where no container can run (an agent's session; or
+`OLO_RELEASE_MACHINE=1`), its container steps run in a Fedora 44
+machine of the release's own (`tools/dev/armada-vm up --packages
+podman`, as many processors as `CARGO_BUILD_JOBS` says, else all,
+half its memory up to 96 GB, a 200 GB disk), going with the script
+however it ends: the work folder and the Git store shared at their
+own paths (the store read-only), the cargo registry copied in, the
+build's target and Jato's cache on the machine's disk (9p is slow for a
+build's many small files, and Jato's index is a memory map 9p can't
+give), `dist` copied back out. The upload is this computer's. The one holding the build slot runs it
+(`oa slot exec build -- tools/publish-release.sh …`).
 Then it keeps **the latest release and the two before it** on GitHub
 and deletes the older ones (`tools/release-prune.sh [--dry-run]
 [KEEP]`; Ben, 2026-11-26: "for the releases in github let's just keep
@@ -38195,11 +38210,48 @@ in it is a fixture, a demo or a painted stand-in):
   own) and Debian 12, whose C library is older than this computer's
   (`Containerfile.debian`); or, with
   `OLO_ARMADA_TEST_VM=fedora44|debian13`, each against a virtual machine
-  booted for it (`tools/dev/armada-vm`: QEMU with KVM in a rootless
-  container, the distribution's cloud image, cloud-init; a kernel,
-  systemd, sshd and SELinux of its own, and QUIC reaching it: its SSH
-  and UDP ports forwarded, the bridge's bind fixed by the guest's
+  booted for it (`tools/dev/armada-vm`: QEMU with KVM, the
+  distribution's cloud image, cloud-init; a kernel, systemd, sshd and
+  SELinux of its own, and QUIC reaching it: its SSH and UDP ports
+  forwarded, the bridge's bind fixed by the guest's
   `/etc/environment`, which the QUIC wrapper setting up writes keeps).
+  It takes one of two roads, chosen as a machine is made and shown by
+  `list`: **direct**, a QEMU of this computer's (`OLO_QEMU`, else one
+  installed: `sudo dnf install qemu-system-x86-core`), run by the
+  caller and so inside an agent's walls when an agent runs it; or
+  **podman**, QEMU in a rootless container, where none is installed
+  and podman can run (never in an agent's sandbox: its `no_new_privs`
+  takes `newuidmap`'s capability, and its one id leaves nothing to
+  map). The direct road writes what it needs itself: the disk a qcow2
+  overlay of `--disk GB` over the image (a header of four clusters,
+  nothing more; the guest grows its root into it), the seed a folder
+  QEMU shows as a FAT drive labelled `CIDATA` (`vvfat`; the disk is
+  given `bootindex=0`, or the BIOS boots the FAT drive's own table and
+  spins), the guest's host key made for it, put in the seed and the
+  only one `ssh`, `copy` and `ssh-options` take (`StrictHostKeyChecking
+  =yes` against the machine's own `known_hosts`: a port of
+  127.0.0.1 is anyone's on this computer), forwards bound to 127.0.0.1
+  alone, `--share PATH[:ro]` as 9p at the same path in the guest
+  (its `sam` has the caller's uid), `--packages` and `--cpus`; each
+  given as data of its own, the seed JSON, never through a shell.
+  Its folder (`OLO_ARMADA_VM_ROOT`; else `/var/tmp/olo-armada-vm`
+  where that is the caller's; else `/var/tmp/olo-armada-vm-ACCOUNT`)
+  is never one of another account's, nor one others can write (its
+  group may, where that group is the caller's alone, as a person's
+  umask of 002 leaves their folders): such a folder is refused. Images come over https alone (a mirror's redirect
+  to plain http is refused) and are checked before they are put in
+  place: Fedora's against its SHA-256 pinned in the tool (from
+  Fedora's CHECKSUM, its signature checked with Fedora 44's own key),
+  Debian's moving `latest` against its `SHA512SUMS`, which Debian
+  doesn't sign (tests only). A share's path has no comma, space or
+  backslash (QEMU and the guest's fstab end a path there); Debian's
+  image takes none (its cloud kernel has no 9p); and `up` sees every
+  share mounted at its path in the guest before it ends, or says which
+  isn't and ends as a failed start. Not run as root (the guest's `sam`
+  takes the caller's uid). A machine
+  started in another session (an agent's run has a PID namespace of its
+  own) is seen by the lock its QEMU holds on its disk: `list` says
+  "running in another session", and `down` leaves it to that session.
   `OLO_ARMADA_RELEASED_DAEMON` names the last release's static daemon,
   for the test of a host updated from it. Two people at one terminal
   (two `ssh-agent`s as their desktops, one app by QUIC and one by SSH,
