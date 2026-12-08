@@ -618,7 +618,7 @@ mod tests {
     /// conversation and never to one of those.
     #[test]
     fn a_run_is_in_the_codex_conversation_it_holds_open() {
-        let base = PathBuf::from("/var/tmp").join(format!("olo-held-test-{}", olo_armada_proto::new_id()));
+        let base = crate::engine::tests::short_test_dir("ht");
         let cwd = base.join("work");
         fs::create_dir_all(&cwd).unwrap();
         let folder = cwd.to_string_lossy().into_owned();
@@ -638,7 +638,6 @@ mod tests {
         assert_eq!(held_now(CliKind::Codex, &store, &folder, &[std::process::id()]), ["0a0a0a0a-0000-4000-8000-000000000001"]);
         drop(open);
         assert!(held_now(CliKind::Codex, &store, &folder, &[std::process::id()]).is_empty());
-        let _ = fs::remove_dir_all(&base);
     }
 
     /// A protocol buffer's length-delimited field, as Antigravity's metadata keeps strings
@@ -711,8 +710,8 @@ mod tests {
 
     /// The workspace's folder for temporary files. (Its access times count only where its
     /// file system keeps them: not on a `noatime` one, as this host's `/var/tmp` is.)
-    fn scratch_dir() -> PathBuf {
-        std::env::temp_dir().join(format!("olo-conversations-test-{}", new_id()))
+    fn scratch_dir() -> crate::engine::tests::TestDir {
+        crate::engine::tests::TestDir(std::env::temp_dir().join(format!("olo-conversations-test-{}", new_id())))
     }
 
     /// Nothing a read does changes the harness's folder: not a file made beside a database
@@ -742,7 +741,6 @@ mod tests {
 
         assert_eq!(listing(&home), before, "the harness's folder changed");
         assert!(fs::read_dir(base.join("reads")).map(|d| d.count()).unwrap_or(0) == 0, "a copy was left");
-        fs::remove_dir_all(&base).unwrap();
     }
 
     /// A run's conversation is the one made since it started whose record names its folder
@@ -794,7 +792,6 @@ mod tests {
         assert!(store.codex_sessions().starts_with(folder.join("codex-home")), "{:?}", store.codex_sessions());
         drop(mine);
         assert_eq!(find(CliKind::Codex, &store, &cwd, since, &ours()), Finding::NotYet, "neither held: none is guessed");
-        fs::remove_dir_all(&base).unwrap();
     }
 
     /// What is copied of a conversation to be read is the daemon's alone: its folder 0700,
@@ -828,6 +825,5 @@ mod tests {
         assert_eq!(seen, (0o600, 0o700, 0o700), "the copy, its folder, the reads' folder");
         assert!(!left.exists(), "a copy left by an earlier daemon stayed");
         assert!(under_way.join("c.db").exists(), "a copy being made was taken away");
-        fs::remove_dir_all(&base).unwrap();
     }
 }

@@ -676,8 +676,7 @@ mod tests {
     /// atomic 0600 token installation -> status reflects the new email without leaking tokens.
     #[test]
     fn interactive_agy_login_captures_url_submits_code_and_installs_token() {
-        let base = std::env::temp_dir().join(format!("olo-agy-auth-test-{}", new_id()));
-        let root = if Path::new("/var/tmp").is_dir() { PathBuf::from(format!("/var/tmp/olo-agy-auth-test-{}", new_id())) } else { base };
+        let root = crate::engine::tests::short_test_dir("aa");
         let state_dir = root.join("state");
         let home_dir = root.join("home");
         std::fs::create_dir_all(&state_dir).unwrap();
@@ -739,6 +738,5 @@ exit 1
         // Verify device-code extraction helper for Codex --device-auth.
         assert_eq!(extract_device_code("Enter code WXYZ-98765 at https://auth.openai.com/codex/device"), Some("WXYZ-98765".into()));
 
-        let _ = std::fs::remove_dir_all(&root);
     }
 }

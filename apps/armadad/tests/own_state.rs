@@ -4,9 +4,12 @@
 //! kept through a start and an update in place: the `~/.ssh` an older build gave each agent,
 //! named by `oa status`, its private keys by their files' names alone.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+
+#[path = "../src/test_dir.rs"]
+mod test_dir;
 
 const INCLUDE: &str = "Include ~/.ssh/olo-armada-keys.conf\n\nHost build\n  User sam\n";
 
@@ -49,8 +52,7 @@ fn ssh_after_a_start(home: &Path, state: &Path) -> (bool, String) {
 
 #[test]
 fn a_daemon_on_a_state_of_its_own_leaves_the_accounts_ssh_alone() {
-    let dir = PathBuf::from("/var/tmp").join(format!("olo-own-state-test-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = test_dir::TestDir::new("own-state");
 
     let home = dir.join("scratch");
     assert_eq!(ssh_after_a_start(&home, &dir.join("scratch-state")), (true, INCLUDE.to_owned()), "a scratch daemon changed ~/.ssh");
@@ -60,8 +62,6 @@ fn a_daemon_on_a_state_of_its_own_leaves_the_accounts_ssh_alone() {
     let (kept, config) = ssh_after_a_start(&home, &home.join(".local/state/olo-armada"));
     assert!(!kept, "the account's own daemon left an older build's keys file");
     assert_eq!(config, "Host build\n  User sam\n");
-
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// An agent's own `~/.ssh` from a build before ARMADA-HOST-15 (an agent pruned before, whose
@@ -71,8 +71,7 @@ fn a_daemon_on_a_state_of_its_own_leaves_the_accounts_ssh_alone() {
 #[test]
 fn an_agents_old_ssh_folder_is_kept_and_named() {
     use std::os::unix::fs::PermissionsExt as _;
-    let dir = PathBuf::from("/var/tmp").join(format!("olo-old-ssh-test-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = test_dir::TestDir::new("old-ssh");
     let (home, state) = (dir.join("home"), dir.join("state"));
     let agent = state.join("agents/a0123456789");
     let ssh = agent.join("ssh");
@@ -134,7 +133,6 @@ fn an_agents_old_ssh_folder_is_kept_and_named() {
     let _ = daemon.kill();
     let _ = daemon.wait();
     let left: Vec<_> = kept.iter().map(|(name, _, _)| (std::fs::read_to_string(ssh.join(name)).ok(), std::fs::metadata(ssh.join(name)).ok().map(|m| m.permissions().mode() & 0o777))).collect();
-    let _ = std::fs::remove_dir_all(&dir);
 
     assert!(swept, "the start's sweep never ran");
     for (n, (name, text, mode)) in kept.iter().enumerate() {

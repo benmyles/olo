@@ -298,9 +298,7 @@ mod tests {
     /// never reaches it.
     #[test]
     fn the_desktop_agent_answers_a_terminals_ask_and_nothing_else_reaches_it() {
-        let dir = PathBuf::from("/var/tmp").join(format!("armada-keys-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::TestDir::new("keys-test");
         let sock = dir.join("agent.sock");
         let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
         let seen = Arc::new(Mutex::new(Vec::<Vec<u8>>::new()));
@@ -339,6 +337,5 @@ mod tests {
             }
         }
         assert_eq!(*seen.lock().unwrap(), vec![vec![REQUEST_IDENTITIES]]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

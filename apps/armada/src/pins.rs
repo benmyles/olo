@@ -1496,12 +1496,10 @@ mod tests {
         (asked, fetched)
     }
 
-    /// A folder of its own for a host's socket, and a connection to it.
-    fn host_dir(what: &str) -> std::path::PathBuf {
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-armada-{what}-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    /// A folder of its own for a host's socket, removed as the test ends (a failing one's
+    /// too), and a connection to it.
+    fn host_dir(what: &str) -> crate::test_dir::TestDir {
+        crate::test_dir::TestDir::new(what)
     }
 
     fn conn_to(sock: &std::path::Path) -> Arc<crate::transport::ArmadaConn> {
@@ -1776,7 +1774,6 @@ mod tests {
             }
         }
         window.close();
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A pin's pictures are fetched once each, by their hash, and drawn; one that is no PNG
@@ -1860,7 +1857,6 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         window.close();
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// One picture in two places at two sizes (a wide pin's grid, a pin in the columns) is
@@ -1918,7 +1914,6 @@ mod tests {
         assert_eq!(ask(&window, made_sizes(sha.clone())), want, "a size let go at the next drawing");
         assert_eq!(fetched.try_iter().collect::<Vec<_>>(), ["i-shot"], "fetched other than once");
         window.close();
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The keyboard reaches each row's buttons as their own: Tab to the second row's Approve
@@ -1962,7 +1957,6 @@ mod tests {
         ask(&window, |_, cx| cx.headless_key("space")).recv_timeout(WAIT).expect("the display thread takes the key");
         assert_eq!(actions(Duration::from_secs(1)), [serde_json::json!({ "row": "h2" })], "one press, of the second row");
         window.close();
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A command that holds what hides or turns how it reads (a carriage return, a mark

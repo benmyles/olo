@@ -417,17 +417,29 @@ def stamp(path):
         return "missing"
 
 
+# What an app's lint runs beside it, by the app's program: its programs (in the
+# profile's folder, and the static build a release carries where the tree made it, which
+# armada-lint takes first) and the scripts that start them. (Keyed on Armada's app alone, a
+# change to its daemon alone was "unchanged since it was clean", 2026-12-08.)
+BESIDE = {"olo-armada": (("olo-armadad", "oa"), ("tools/dev/armada-lint", "tools/dev/armada-people"))}
+
+
 def signature(exe, screen, scales, show_review, tiles=False):
     """What an app's lint depends on: its build, app_server's, the fake
-    sound server's, the lint's own scripts and how it's run."""
+    sound server's, what runs beside it (`BESIDE`), the lint's own
+    scripts and how it's run."""
     h = hashlib.sha256()
-    for f in ("tools/dev/ui-lint", "tools/dev/tsession", "tools/dev/fixture-home"):
+    programs, scripts = BESIDE.get(os.path.basename(exe), ((), ()))
+    for f in ("tools/dev/ui-lint", "tools/dev/tsession", "tools/dev/fixture-home", *scripts):
         try:
             h.update(open(os.path.join(ROOT, f), "rb").read())
         except OSError:
             pass
-    for b in (exe, "olo-app-server", "olo-fakesound"):
+    for b in (exe, "olo-app-server", "olo-fakesound", *programs):
         h.update(stamp(os.path.join(TARGET, PROFILE, b)).encode())
+    carried = os.path.join(TARGET, "armadad", f"{os.uname().machine}-unknown-linux-musl", f"{os.uname().machine}-unknown-linux-musl", "release")
+    for b in programs:
+        h.update(stamp(os.path.join(carried, b)).encode())
     h.update(f"{screen}|{scales}|{show_review}|{tiles}|{PROFILE}".encode())
     return h.hexdigest()
 
@@ -775,17 +787,21 @@ def lint_one(spec, slot, master, screen, scales, show_review, work, all_themes=F
             cut_off = {"ARMADA_LINT_CUT_OFF": "1"} if env["@armada"] == "cut-off" else {}
             env = {k: v for k, v in env.items() if k != "@armada"}
             # (Its daemon, seeded, before the app asks for it: ended with the app.)
+            # (ARMADA_LINT_FOLLOW: it ends with this lint, killed too.)
             seeded = subprocess.run(
                 [os.path.join(ROOT, "tools/dev/armada-lint"), "seed"],
-                env={**os.environ, "HOME": home, "ARMADA_BIN": os.path.join(TARGET, PROFILE), **cut_off},
+                env={**os.environ, "HOME": home, "ARMADA_BIN": os.path.join(TARGET, PROFILE), "ARMADA_LINT_FOLLOW": str(os.getpid()), **cut_off},
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=300,
             )
             try:
                 armada = int(seeded.stdout.strip().splitlines()[-1])
             except (ValueError, IndexError):
-                print(f"  Armada: its daemon didn't start ({seeded.stderr.strip()[-200:]})")
+                # (Never the app with no daemon, linted under this entry's name: the page
+                # that can't reach one was, and passed, 2026-12-08.)
+                said = [l for l in seeded.stderr.splitlines() if l.strip()][-3:]
+                return 1, 0, [f"{app}{where}: not linted: its daemon wasn't seeded (tools/dev/armada-lint seed, exit {seeded.returncode})"] + [f"    {l[:300]}" for l in said]
         sh("run", name, f"HOME={home}", f"PULSE_SERVER=unix:{pulse}", "OLO_NO_FINGERPRINT=1", "OLO_ACTIVITY_HELPER=off", "OLO_DOCTOR_HELPER=off", *[f"{k}={v}" for k, v in env.items()], *argv)
         exe = argv[0]
         pid = None
@@ -963,8 +979,41 @@ def wait_for_room(what, short=processors_short, sleep=time.sleep):
 OPTIONS = {"--dev", "--review", "--keep", "--no-cache", "--jobs", "--scales", "--screen", "--screens", "--tiles", "--shots", "--all-themes", "--person-screens", "--list"}
 
 
+def watch(lint, work):
+    """`main`'s watcher, waiting with no timer: once lint `lint` has ended, however it
+    ended, its folder `work` removed. The Armada daemons it seeded there end first (each by
+    its seed's own follow, armada-lint's ARMADA_LINT_FOLLOW), and their state goes after
+    them, never from under them: removed first, a daemon's `end` found no socket to cancel
+    its jobs by, and the seed's `sleep 600` ran on (2026-12-08). Two minutes and a half for
+    them at most."""
+    import glob
+    import select
+    import shutil
+    try:
+        select.select([os.pidfd_open(lint)], [], [])
+    except ProcessLookupError:
+        pass
+    daemons = []
+    for f in glob.glob(os.path.join(work, "home*", ".armada-lint", "daemon.pid")):
+        try:
+            pid = int(open(f).read())
+            # (Still the seed's daemon, by its command line: it closes its `exe` to us.)
+            if os.path.basename(open(f"/proc/{pid}/cmdline", "rb").read().split(b"\0")[0].decode()) == "olo-armadad":
+                daemons.append(os.pidfd_open(pid))
+        except (OSError, ValueError, UnicodeDecodeError):
+            pass
+    by = time.monotonic() + 150
+    while daemons and time.monotonic() < by:
+        ended, _, _ = select.select(daemons, [], [], by - time.monotonic())
+        daemons = [d for d in daemons if d not in ended]
+    shutil.rmtree(work, ignore_errors=True)
+
+
 def main():
     a = sys.argv[1:]
+    if a[:1] == ["_watch"]:
+        watch(int(a[1]), a[2])
+        return 0
     if "--help" in a or "-h" in a:
         print(__doc__)
         return 0
@@ -1046,6 +1095,12 @@ def main():
     # fixture-home's pictures need the system's Python, which has PIL. Made
     # once; each app's session gets a copy, reflinked.)
     os.makedirs(work, exist_ok=True)
+    if not keep:
+        # (Its folder goes with it however it ends: killed, it stayed, 42 MB a run,
+        # 2026-12-08. Its sessions end with it by tsession's --owner, its Armada daemons
+        # by armada-lint's follow, and its folder by this watcher.)
+        subprocess.Popen([sys.executable, os.path.abspath(__file__), "_watch", str(os.getpid()), work],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     env = dict(os.environ, PATH="/usr/bin:" + os.environ.get("PATH", ""))
     made = subprocess.run([os.path.join(ROOT, "tools/dev/fixture-home"), master], capture_output=True, text=True, env=env)
     if made.returncode:

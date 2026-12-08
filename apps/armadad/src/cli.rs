@@ -2460,9 +2460,7 @@ mod tests {
     #[test]
     fn a_messages_files_are_taken_away_only_where_it_is_refused() {
         use std::io::{BufRead as _, Write as _};
-        let dir = PathBuf::from(format!("/var/tmp/olo-oa-attach-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::TestDir::new("attach-test");
         let sock = dir.join("d.sock");
         let daemon = std::os::unix::net::UnixListener::bind(&sock).unwrap();
         let ben = UserIdentity { handle: "ben".into(), email: String::new(), display_name: "ben".into(), auth_level: AuthLevel::LocalPeer { uid: 1000 } };
@@ -2511,7 +2509,6 @@ mod tests {
             [Request::Send { .. }, Request::PastedRemove { tree_id, handle, names, all: false }] => assert_eq!((tree_id.as_str(), handle.as_str(), names.as_slice()), ("site", "b-1", &["plan.txt".to_owned()][..])),
             other => panic!("{other:?}"),
         }
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// `oa activity TREE --kind` with no kind is refused: it listed every kind, as if no

@@ -2389,7 +2389,7 @@ mod tests {
     /// times older than what apps were showing.)
     #[test]
     fn each_save_of_an_agent_is_later_than_every_one_before_it_across_runs() {
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-db-test-{}", new_id()));
+        let dir = crate::engine::tests::short_test_dir("db-test");
         let path = dir.join("armada.db");
         let db = Db::open(&path).unwrap();
         db.upsert_agent(&AgentManifest::minimal("website", "term", olo_armada_proto::CliKind::Command, "/")).unwrap();
@@ -2409,6 +2409,5 @@ mod tests {
         let changed = db.update_agent("website", "term", |a| a.status_note = Some("three".into())).unwrap();
         told.push(changed.updated_at);
         assert!(told.windows(2).all(|w| w[1] > w[0]), "an agent's saves weren't each later than the one before: {told:?}");
-        let _ = std::fs::remove_dir_all(dir);
     }
 }

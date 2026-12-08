@@ -695,7 +695,6 @@ fn build_places_here() -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     /// A job cancelled the moment it is started is cancelled, however the cancel falls
     /// against its process starting: before it (never started), after it (ended), or
@@ -703,7 +702,7 @@ mod tests {
     /// up with it still "Running").
     #[test]
     fn a_job_cancelled_as_it_starts_is_cancelled() {
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-jobs-test-{}", new_id()));
+        let dir = crate::engine::tests::short_test_dir("jobs-test");
         let db = Arc::new(Db::open(dir.join("armada.db")).unwrap());
         let runner = JobRunner::new(db, dir.clone(), Arc::new(olo_sync::Mutex::new(Vec::new())));
         for round in 0..16u64 {
@@ -728,7 +727,6 @@ mod tests {
             let ended = runner.wait_job(&job.job_id, 8).unwrap();
             assert_eq!(ended.status, JobStatus::Cancelled, "round {round}");
         }
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A job takes none of the daemon's descriptors: while the daemon hands itself to its
@@ -737,7 +735,7 @@ mod tests {
     #[test]
     fn a_job_takes_none_of_the_daemons_descriptors() {
         use std::os::fd::AsRawFd as _;
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-jobs-test-{}", new_id()));
+        let dir = crate::engine::tests::short_test_dir("jobs-test");
         let db = Arc::new(Db::open(dir.join("armada.db")).unwrap());
         let runner = JobRunner::new(db, dir.clone(), Arc::new(olo_sync::Mutex::new(Vec::new())));
         // (One of the daemon's, open across exec, at a number nothing else of the tests' has.)
@@ -754,12 +752,11 @@ mod tests {
         assert_eq!(ended.status, JobStatus::Succeeded);
         let fds = std::fs::read_to_string(&listed).unwrap();
         assert!(!fds.lines().any(|l| l.trim() == fd.to_string()), "the job had the daemon's descriptor {fd}: {fds}");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn named_lock_serializes_concurrent_jobs_and_emits_events() {
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-jobs-test-{}", new_id()));
+        let dir = crate::engine::tests::short_test_dir("jobs-test");
         let db = Arc::new(Db::open(dir.join("armada.db")).unwrap());
         let pushes = Arc::new(olo_sync::Mutex::new(Vec::new()));
         let runner = JobRunner::new(db.clone(), dir.clone(), pushes);
@@ -793,6 +790,5 @@ mod tests {
         let events = db.list_events_since("t1", 0, &[EventKind::JobFinished], 10).unwrap();
         assert_eq!(events.len(), 3);
 
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

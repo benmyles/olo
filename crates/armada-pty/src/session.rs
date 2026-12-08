@@ -1081,8 +1081,24 @@ mod tests {
 
     #[test]
     fn a_terminal_handed_over_keeps_its_screen_and_what_was_written_meanwhile() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-armada-pty-test-{}-handoff", std::process::id()));
+        // (A name of its own: another agent's run of this test, in a PID namespace of its
+        // own, can have the same pid.)
+        let id = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64 ^ (u64::from(std::process::id()) << 32);
+        let dir = PathBuf::from(format!("/var/tmp/olo-armada-pty-handoff-{:012x}", id & 0xffff_ffff_ffff));
         std::fs::create_dir_all(&dir).unwrap();
+        // (Removed as the test ends, a failing one's too, but where OLO_KEEP_TEST_DIRS=1
+        // keeps a failed one's.)
+        struct Gone(PathBuf);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                if std::thread::panicking() && std::env::var_os("OLO_KEEP_TEST_DIRS").is_some_and(|v| v == "1") {
+                    eprintln!("kept {} (OLO_KEEP_TEST_DIRS=1)", self.0.display());
+                    return;
+                }
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _gone = Gone(dir.clone());
         let mgr = PtyManager::new();
         let cfg = PtySpawnConfig {
             argv: vec!["/bin/sh".into(), "-c".into(), "echo shown-before; read a; echo meanwhile-$a; read b; echo after-$b; sleep 30".into()],
@@ -1135,7 +1151,6 @@ mod tests {
         assert!(String::from_utf8_lossy(&told).contains("after-2"), "nobody was told what it wrote after");
 
         new.terminate(Duration::from_millis(300));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A terminal takes none of the daemon's descriptors but its own: with no supervisor,

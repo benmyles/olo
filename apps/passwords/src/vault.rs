@@ -1424,14 +1424,12 @@ mod tests {
         assert!(v.data.allowed.is_empty(), "taken back");
         let old: Data = serde_json::from_str(r#"{"vaults":[],"entries":[]}"#).unwrap();
         assert!(old.allowed.is_empty());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A fresh store in a directory of its own, its key in a file there.
-    fn fresh(name: &str) -> (Vault, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("olo-vault-test-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+    /// A fresh store in a directory of its own, its key in a file there; the directory
+    /// removed as the test ends, a failing one's too.
+    fn fresh(name: &str) -> (Vault, crate::test_dir::TestDir) {
+        let dir = crate::test_dir::TestDir::new(&format!("vault-test-{name}"));
         (Vault::open_at(dir.join("passwords.vault"), Some(&dir.join("key"))).unwrap(), dir)
     }
 
@@ -1508,7 +1506,6 @@ mod tests {
         // Nothing shared yet: an empty store, made nowhere.
         let none = dir.join("none");
         assert!(Vault::open_shared_in(&none, "agent").unwrap().data.entries.is_empty() && !none.exists());
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A store to try Passwords with (`OLO_FIXTURE_VAULT`, its key in
@@ -1653,7 +1650,7 @@ mod tests {
 
     #[test]
     fn local_items_move_to_1password_and_conflicts_are_kept() {
-        let (mut v, _) = fresh("sync");
+        let (mut v, _dir) = fresh("sync");
         let mine = login(&mut v, "Mine");
         let snap = v.snapshot("acct", true);
         assert_eq!(snap.entries.len(), 1);
@@ -1688,7 +1685,7 @@ mod tests {
 
     #[test]
     fn a_push_racing_an_edit_keeps_the_edit() {
-        let (mut v, _) = fresh("race");
+        let (mut v, _dir) = fresh("race");
         v.snapshot("acct", true);
         v.apply(vec![Change::Vaults { account: "acct".into(), vaults: vec![remote_vault("v1")], home: true }]).unwrap();
         let mine = login(&mut v, "Mine");
@@ -1707,7 +1704,7 @@ mod tests {
 
     #[test]
     fn gone_there_goes_here_unless_changed() {
-        let (mut v, _) = fresh("gone");
+        let (mut v, _dir) = fresh("gone");
         v.snapshot("acct", true);
         v.apply(vec![
             Change::Vaults { account: "acct".into(), vaults: vec![remote_vault("v1")], home: true },
@@ -1726,7 +1723,7 @@ mod tests {
 
     #[test]
     fn several_accounts_keep_to_their_own_vaults() {
-        let (mut v, _) = fresh("accounts");
+        let (mut v, _dir) = fresh("accounts");
         let mine = login(&mut v, "Mine");
         let vaults = |account: &str, ids: &[&str], home| Change::Vaults { account: account.into(), vaults: ids.iter().map(|id| remote_vault(id)).collect(), home };
         let fetched = |id: &str, vault: &str| {
@@ -1782,7 +1779,7 @@ mod tests {
     /// deleted item made again with every field as it was.
     #[test]
     fn undo_puts_items_back() {
-        let (mut v, dir) = fresh("undo");
+        let (mut v, _dir) = fresh("undo");
         let item = login(&mut v, "Mail");
         let mut changed = item.clone();
         changed.title = "Mail (work)".into();
@@ -1797,7 +1794,6 @@ mod tests {
         assert_eq!((again.title.as_str(), again.vault_id.as_str()), (was.title.as_str(), was.vault_id.as_str()));
         assert_eq!(again.fields, was.fields);
         assert_ne!(again.id, was.id, "a new item");
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Unarchive handles both local/pre-sync items (in place) and items already
@@ -1806,7 +1802,7 @@ mod tests {
     /// item to a vault also restores it.
     #[test]
     fn unarchive_move_and_merge_with_undo() {
-        let (mut v, dir) = fresh("unarchive-move-merge");
+        let (mut v, _dir) = fresh("unarchive-move-merge");
         let work = v.create_vault("Work", "").unwrap();
 
         // Local item archived then unarchived: keeps ID and returns to Active.
@@ -1876,6 +1872,5 @@ mod tests {
         assert_eq!(v.get("", &i1.id).unwrap().title, "GitHub");
         assert_eq!(v.entry(&i2.id).unwrap().state, ItemState::Active);
 
-        let _ = std::fs::remove_dir_all(dir);
     }
 }

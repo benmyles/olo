@@ -216,9 +216,7 @@ mod tests {
     /// daemon, reading headers alone, would take); a whole PNG is read, its size said.
     #[test]
     fn a_picture_oa_cant_read_is_refused_in_words() {
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-oa-pin-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::TestDir::new("pin");
         let mut png = Vec::new();
         image::RgbaImage::from_fn(3, 2, |x, y| image::Rgba([x as u8 * 80, y as u8 * 120, 200, 255])).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
         let cases: [(&str, &[u8], Option<&str>); 4] = [
@@ -236,7 +234,6 @@ mod tests {
                 (got, _) => panic!("{name}: {:?}", got.map(|p| (p.width, p.height))),
             }
         }
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A daemon older than pins' pictures is never sent one: it would keep it among the
@@ -244,9 +241,7 @@ mod tests {
     #[test]
     fn an_older_daemon_is_sent_no_picture() {
         use std::io::{BufRead as _, Write as _};
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-oa-pin-older-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::TestDir::new("pin-older");
         let shot = dir.join("shot.png");
         image::RgbaImage::from_pixel(3, 2, image::Rgba([10, 20, 30, 255])).save_with_format(&shot, image::ImageFormat::Png).unwrap();
         let sock = dir.join("d.sock");
@@ -309,6 +304,5 @@ mod tests {
         let asked: Vec<String> = heard.try_iter().collect();
         assert_eq!(asked.len(), 1, "only its status asked: {asked:?}");
         assert!(asked[0].starts_with("answered: ") && asked[0].contains("daemon_status"), "{asked:?}");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

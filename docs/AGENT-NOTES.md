@@ -969,6 +969,40 @@ shared none of its builds. Give a test its HOME, and Jato the cache it
 has (`JATO_CACHE_DIR=$HOME/.cache/jato` taken before HOME is changed);
 `/var/tmp` filled to 307 GiB across this host's builders that day.
 
+### Where scratch goes, and when it goes (2026-12-08)
+
+Scratch goes in a folder of your own under `/var/tmp`, and goes once it
+has served, not at a sweep later (Ben, that day: ">300gb of build
+artifacts etc in /var/tmp are we cleaning things up when they're no
+longer needed?"):
+
+- An item's scratch (its pictures, logs, scripts) within the hour of
+  its landing; what its report cites stays until then.
+- A copied build once its comparison is made: a reflink copy costs
+  nothing only until the tree is built again, then holds a whole
+  build's blocks of its own.
+- `tools/dev/armada-live`'s runs remove their copy of the daemon as
+  they end (`--keep-bin` keeps it; the last line names the commit it
+  was built from). Their records stay until someone runs
+  `armada-live prune` (runs older than 3 days, `--days N`); nothing
+  prunes by itself.
+- A test's folder goes with the test, a failing one's too: a guard
+  dropped as a panic unwinds (`TestDir` in armada-core, the Armada app
+  and armadad, whose `tests/` take its file by `#[path]`), never a
+  removal on its last line, which a failed assert never reaches (1,435
+  `olo-engine-test-*` folders stood that day). Name it at random, never
+  by the process alone: each agent's shell here has a PID namespace of
+  its own, so another agent's test can have the same pid, and a test
+  that clears "its" folder as it starts clears that one's. To look at
+  what a failed test left, run it with `OLO_KEEP_TEST_DIRS=1`: its
+  folder is kept and named on its output.
+- A daemon a script of yours starts ends however the script ends: in a
+  `finally`, or by a watcher on the script's pidfd (`armada-lint`'s
+  `ARMADA_LINT_FOLLOW`). A proof script's `assert` before its `kill`
+  left a scratch daemon running an hour and a half, its folder removed
+  under it (that day; `timeout` around the script ends only the
+  script).
+
 ### `jato diag` can answer for the file as it was (2026-12-01)
 
 Between edits `jato diag --errors-only FILE` is the quick check, but its
@@ -1956,7 +1990,8 @@ Learned measuring catalogs as data (2026-11-20):
   Then make the edit to measure and build again there: the time and
   the `Compiling` lines are what the edit costs, and the session's own
   `target/release` (which it watches to offer an upgrade) never
-  changes. Put the edit back, remove the copy.
+  changes. Put the edit back, remove the copy: it is free only until
+  the tree is built again ("Where scratch goes", above).
 - **A test built elsewhere reads the tree's data** now
   (`olo_xdg::data_dirs` takes the package's folder from cargo at run
   time): before, with `CARGO_TARGET_DIR` set, a test read the
@@ -7290,9 +7325,3 @@ above is of the days before). What met:
   account's default has no Token Pool and asks none (HACKING, "A daemon
   that isn't the account's own has no Token Pool");
   `OLO_ARMADA_POOL_SOCK` names one for it.
-- **ui-lint's cache doesn't see the daemon (2026-12-08).** An app's
-  results are kept by its binary, app_server's and the fake sound
-  server's (HACKING's lint section), not by `olo-armadad`'s, which
-  Armada's entries seed and read. A change to the daemon alone answers
-  "Armada: 0 errors" from the cache in seconds: lint it with
-  `--no-cache`.

@@ -817,8 +817,6 @@ pub fn apply(plan: Plan, socket: &str) -> Result<Report, String> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use onepassword::{
         Client, ItemCategory, ItemListFilter, ItemListFilterByState, ItemState,
         fake::{Fake, sample},
@@ -833,7 +831,7 @@ mod tests {
         socket: String,
         client: Client,
         vault: Vault,
-        _dir: PathBuf,
+        _dir: crate::test_dir::TestDir,
     }
 
     fn world(name: &str) -> World {
@@ -844,9 +842,7 @@ mod tests {
         let socket = format!("olo-passwords-sync-{}-{name}", std::process::id());
         let fake = Fake::start(&socket, data).unwrap();
         let client = Client::builder().desktop_app_integration(ACCOUNT).integration_info("test", "1").desktop_socket(&socket).build().unwrap();
-        let dir = std::env::temp_dir().join(format!("olo-sync-test-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::TestDir::new(&format!("sync-test-{name}"));
         let vault = Vault::open_at(dir.join("passwords.vault"), Some(&dir.join("key"))).unwrap();
         World { _fake: fake, socket, client, vault, _dir: dir }
     }

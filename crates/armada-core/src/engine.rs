@@ -6254,7 +6254,7 @@ fn provider_keys_for(cli: olo_armada_proto::CliKind) -> &'static [&'static str] 
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use olo_armada_proto::{AuthLevel, BoardSection, CliKind, Effort, PresenceEntry, TreeManifest, UserIdentity, UserProfile, WaitState};
 
@@ -7559,8 +7559,9 @@ for i in range(0, len(args), 2):
 
     /// A test's own folder, removed as it is dropped: when its test passes and when it fails
     /// (a panic's unwinding drops it too), so none is left standing in `/var/tmp` (1,435
-    /// engine tests' folders were, 2026-12-08). It is its path wherever one is asked.
-    pub(crate) struct TestDir(PathBuf);
+    /// engine tests' folders were, 2026-12-08); a failed test's is kept, and its path said,
+    /// only with `OLO_KEEP_TEST_DIRS=1`. It is its path wherever one is asked.
+    pub(crate) struct TestDir(pub(crate) PathBuf);
 
     impl std::ops::Deref for TestDir {
         type Target = PathBuf;
@@ -7577,6 +7578,12 @@ for i in range(0, len(args), 2):
 
     impl Drop for TestDir {
         fn drop(&mut self) {
+            // (A failed test's folder kept, and where it is said, only with OLO_KEEP_TEST_DIRS=1:
+            // the one switch to look at a failure's leftovers.)
+            if std::thread::panicking() && std::env::var_os("OLO_KEEP_TEST_DIRS").is_some_and(|v| v == "1") {
+                eprintln!("kept {} (OLO_KEEP_TEST_DIRS=1)", self.0.display());
+                return;
+            }
             let _ = std::fs::remove_dir_all(&self.0);
         }
     }
@@ -9572,7 +9579,7 @@ done
     #[test]
     fn a_folders_trust_is_answered_only_for_what_is_the_agents_own() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-trust-test-{}", new_id()));
+        let dir = short_test_dir("trust-test");
         let lead = dir.join("project");
         let own = lead.join("crates/x");
         std::fs::create_dir_all(&own).unwrap();
@@ -9600,7 +9607,6 @@ done
         assert!(!answered(&repo(std::path::Path::new("/var/tmp")), &own), "/var/tmp, everybody's");
         std::fs::set_permissions(&lead, std::fs::Permissions::from_mode(0o775)).unwrap();
         assert!(!answered(&repo(&lead), &own), "a repository others may write in");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Claude Code's folder-trust dialog (2.1.339's words), drawn by a fake that reads its

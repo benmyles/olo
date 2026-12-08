@@ -8128,7 +8128,9 @@ then once had Disk Usage reviewed at its least (`first-frame-check`,
 above). `tsession review` asks again the same way. An app
 whose build and lint are as when it last came out clean isn't run
 again (`~/.cache/olo-dev/ui-lint.json`: its binary's, app_server's and
-the fake sound server's size, time and inode, the lint's scripts, the
+the fake sound server's size, time and inode, and of what runs beside it
+(`BESIDE`: Armada's daemon and `oa`, the profile's and the static ones
+a release carries, and the seed's scripts), the lint's scripts, the
 screen, scales and --review; one entry for each app and way of running
 it, so the hook's runs on several screens don't put out each other's);
 one with errors always is. Each Olo app
@@ -39724,13 +39726,22 @@ prove the code against what we believe a harness does; the night's
 faults were in the belief (a trust dialog whose first answer is "No,
 exit", choices the reader made up). So a bundle that touches a harness
 isn't done until it has run against the real one:
-`tools/dev/armada-live list`, `run [--harness H] [CASE…]`, `end RUN`.
+`tools/dev/armada-live list`, `run [--harness H] [CASE…]`, `end RUN`,
+`prune [--days N]`.
 
 - **Its own daemon**, a dev build of the tree (in the host's `build`
   slot), its state, socket, runtime folder and temporary folder (`t`,
   short, so each agent is given a folder of its own in it: one in
   `state/tmp` left a socket made there too little room) under
-  `/var/tmp/olo-armada-live/RUN/`; never the host's daemon. It has no
+  `/var/tmp/olo-armada-live/RUN/`; never the host's daemon. Its copy of
+  `olo-armadad` and `oa` (`bin`, 117 MiB) is removed as the run ends,
+  however it ends (`--keep-bin` keeps it, to run a failure again by
+  hand); its last line says the checkout and commit it was built from,
+  and how many files there differed from that commit (`built-from.txt`
+  too). The records stay until someone runs `armada-live prune`, which
+  removes run folders older than 3 days (`--days N`), only folders
+  named as runs (`MMDD-HHMMSS`, `probe-…`) and never one a process still
+  runs from. Nothing prunes by itself. It has no
   Token Pool and asks none ("A daemon that isn't the account's own has
   no Token Pool", below), and the tool calls neither `oa pool` nor `oa
   provider`.
@@ -40199,7 +40210,10 @@ in it is a fixture, a demo or a painted stand-in):
   `engine::tests::short_test_dir`, `/var/tmp/olo-et-` and 12 hex digits,
   where the engine's tests' `/var/tmp/olo-engine-test-UUID` made roots
   of 74 bytes. Each is removed as its `TestDir` is dropped, a failing
-  test's too: 1,435 of the old ones were left standing.) A root holds
+  test's too: 1,435 of the old ones were left standing. The Armada app's
+  and armadad's tests have a `TestDir` of their own, armadad's `tests/`
+  its file by `#[path]`; `OLO_KEEP_TEST_DIRS=1` keeps a failed test's
+  folder, and says where, the one switch to look at what it left.) A root holds
   an `owner` file, the canonical state folder of the daemon that claimed
   it (made `O_EXCL|O_NOFOLLOW`, 0600): another daemon of the account's
   (a scratch one, on a state folder of its own) takes no root another
@@ -41851,7 +41865,18 @@ tools/dev/armada-lint`). Its daemon has a runtime folder of its own
 `olo-armada` there), are never in the account's `/run/user/UID`, where
 the account's own `olo-screen` lists screens. Every scratch daemon is
 given an `XDG_RUNTIME_DIR` of its own beside its `OLO_ARMADA_STATE_DIR`
-and `OLO_ARMADA_SOCK`. With `ARMADA_LINT_CUT_OFF` set the seed cuts
+and `OLO_ARMADA_SOCK`.
+The seed waits for its daemon's socket 10 s, and as long again as the
+daemon's threads waited for a processor meanwhile, two minutes of that
+at most: the lint runs it at the idle priority, and on a loaded host
+most of its start is that wait. Past that it says so, ends the daemon
+and fails, and the lint's entry is "not linted" in those words, never
+the page that can't reach a daemon under its name. Given
+`ARMADA_LINT_FOLLOW=PID` (the lint gives its own), the seed's daemon,
+its agents and its jobs end with that process however it ends (a
+watcher waits on both pidfds, with no timer), and a killed lint's
+folder goes once they have.
+With `ARMADA_LINT_CUT_OFF` set the seed cuts
 b-docs off from the daemon (its sockets' folder removed four times, in
 its own daemon's root alone): the lint's "Armada's Agent Cut Off" holds
 its row, the sidebar's line and its Activity item. (The sidebar's other

@@ -6,9 +6,11 @@
 
 use std::io::Write as _;
 use std::os::unix::net::UnixListener;
-use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+
+#[path = "../src/test_dir.rs"]
+mod test_dir;
 
 const PERMISSION: &str = r#"{"hook_event_name":"PermissionRequest","session_id":"x","tool_name":"Bash","tool_input":{"command":"cargo test"}}"#;
 
@@ -44,8 +46,7 @@ fn answers(sock: &std::path::Path, answer: &'static str, after: Duration) -> std
 
 #[test]
 fn a_hook_ends_in_time_says_nothing_and_lets_the_call_go_on_whatever_the_daemon_does() {
-    let dir = PathBuf::from("/var/tmp").join(format!("olo-hook-test-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = test_dir::TestDir::new("hook");
 
     // No daemon at all (stopped, or mid hand-over).
     let (code, printed, took) = run_hook(&dir.join("none.sock"), PERMISSION);
@@ -84,7 +85,6 @@ fn a_hook_ends_in_time_says_nothing_and_lets_the_call_go_on_whatever_the_daemon_
     let (code, printed, took) = run_hook(&sock, PERMISSION);
     answered.join().unwrap();
     assert_eq!((code, printed.as_str()), (0, format!("{allow}\n").as_str()), "a held answer was given up on after {took:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// `oa hook claude-wait`, as Claude Code runs it (async, `asyncRewake`): what the daemon
@@ -95,8 +95,7 @@ fn a_hook_ends_in_time_says_nothing_and_lets_the_call_go_on_whatever_the_daemon_
 #[test]
 fn the_waiting_hook_wakes_with_what_it_is_given_and_outlasts_its_daemon_going() {
     use std::io::BufRead as _;
-    let dir = PathBuf::from("/var/tmp").join(format!("olo-hook-wait-test-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = test_dir::TestDir::new("hook-wait");
     let sock = dir.join("d.sock");
     let start = || Command::new(env!("CARGO_BIN_EXE_olo-armadad")).args(["hook", "claude-wait"]).env("OLO_ARMADA_SOCK", &sock).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     let asked = |conn: &std::os::unix::net::UnixStream| {
@@ -132,7 +131,6 @@ fn the_waiting_hook_wakes_with_what_it_is_given_and_outlasts_its_daemon_going() 
     answer(&conn, None);
     let out = waiter.wait_with_output().unwrap();
     assert_eq!((out.status.code(), out.stderr.as_slice(), out.stdout.as_slice()), (Some(0), &b""[..], &b""[..]));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The waiting hook ends as soon as Claude Code that ran it has gone, and costs nothing
@@ -141,8 +139,7 @@ fn the_waiting_hook_wakes_with_what_it_is_given_and_outlasts_its_daemon_going() 
 /// the lead's review of D, 2026-12-08.)
 #[test]
 fn the_waiting_hook_ends_as_its_claude_code_goes() {
-    let dir = PathBuf::from("/var/tmp").join(format!("olo-hook-wait-gone-test-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = test_dir::TestDir::new("hook-gone");
     let sock = dir.join("d.sock");
     let listener = UnixListener::bind(&sock).unwrap();
     // (Its Claude Code: a shell that starts it, says its pid, and waits to be ended.)
@@ -170,5 +167,4 @@ fn the_waiting_hook_ends_as_its_claude_code_goes() {
         assert!(ended.elapsed() < Duration::from_secs(5), "it outlived its Claude Code");
         std::thread::sleep(Duration::from_millis(50));
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }

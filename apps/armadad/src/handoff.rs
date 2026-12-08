@@ -360,8 +360,7 @@ mod tests {
     #[test]
     fn a_hand_over_no_build_made_takes_nothing_up() {
         use std::os::fd::AsRawFd as _;
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-armadad-take-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::test_dir::TestDir::new("take");
         std::fs::create_dir_all(dir.join("state")).unwrap();
         let elsewhere = dir.join("someones-file");
         std::fs::write(&elsewhere, b"kept").unwrap();
@@ -383,7 +382,6 @@ mod tests {
         let taken = take(&dir.join("state"), vec![entry], None, None);
         assert!(taken.terminals.is_empty() && !taken.ours, "a terminal was taken up from a file no build handed over");
         assert_eq!(std::fs::read(&elsewhere).unwrap(), b"kept");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A plan is taken up only with the terminals file written with it and the token it
@@ -393,9 +391,7 @@ mod tests {
     /// plan's, and the plan's sockets, whose numbers were that build's things, are no one's.
     #[test]
     fn a_plan_is_taken_up_only_with_its_own_terminals_file() {
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-armadad-plan-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::TestDir::new("plan");
         let terminals = dir.join("handoff.json");
         let write_terminals = || {
             std::fs::write(dir.join("handoff.tmp"), "[]").unwrap();
@@ -434,14 +430,12 @@ mod tests {
         assert!(!take(&dir, Vec::new(), read, Some("t0k".into())).ours, "a plan was taken up with another build's terminals file");
         plan(mine);
         assert!(!take(&dir, Vec::new(), mine, Some("other".into())).ours, "a plan was taken up with another token");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A daemon on a state folder of its own (`older`: one a build before made, which never
-    /// marked it swept), and its folder.
-    fn daemon_on(name: &str, older: bool) -> (std::sync::Arc<ArmadaEngine>, PathBuf) {
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-armadad-sweep-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+    /// marked it swept), and its folder, removed as the test ends (a failing one's too).
+    fn daemon_on(name: &str, older: bool) -> (std::sync::Arc<ArmadaEngine>, crate::test_dir::TestDir) {
+        let dir = crate::test_dir::TestDir::new(&format!("sweep-{name}"));
         let run = dir.join("run");
         std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(&run).unwrap();
         if older {
@@ -474,10 +468,9 @@ mod tests {
     #[test]
     fn a_daemon_started_by_hand_in_the_services_cgroup_ends_nothing() {
         for older in [false, true] {
-            let (engine, dir) = daemon_on(if older { "hand-older" } else { "hand-new" }, older);
+            let (engine, _dir) = daemon_on(if older { "hand-older" } else { "hand-new" }, older);
             let said = swept(&engine, &in_the_services_cgroup(40, "7\n9\n40\n", vec![41], false));
             assert_eq!(said, (0, Vec::new()), "a daemon started by hand (older state: {older}) ended processes");
-            let _ = std::fs::remove_dir_all(&dir);
         }
     }
 
@@ -486,21 +479,19 @@ mod tests {
     /// will take it up.
     #[test]
     fn the_service_on_a_new_state_ends_what_is_left_in_its_cgroup() {
-        let (engine, dir) = daemon_on("service-new", false);
+        let (engine, _dir) = daemon_on("service-new", false);
         assert_eq!(swept(&engine, &in_the_services_cgroup(40, "7\n9\n40\n", Vec::new(), true)), (2, vec![Ended::Process(7), Ended::Process(9)]));
         assert_eq!(engine.db.get_meta("sandbox_version").unwrap(), Some(RUNS_VERSION.to_string()), "its state wasn't marked swept");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The service's daemon on a state an older build left ends what that build started,
     /// everything in its cgroup but itself, once.
     #[test]
     fn the_service_on_an_older_state_is_swept_once() {
-        let (engine, dir) = daemon_on("service-older", true);
+        let (engine, _dir) = daemon_on("service-older", true);
         let machine = in_the_services_cgroup(40, "7\n9\n40\n", Vec::new(), true);
         assert_eq!(swept(&engine, &machine), (2, vec![Ended::Process(7), Ended::Process(9)]));
         assert_eq!(swept(&engine, &machine), (0, Vec::new()), "swept a second time");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A daemon started in a PID namespace of its own (a container's, an older build's
@@ -510,16 +501,14 @@ mod tests {
     /// none of them, nor, at a cold start, its own children.
     #[test]
     fn a_daemon_in_a_namespace_of_its_own_never_takes_the_service_for_its_own() {
-        let (engine, dir) = daemon_on("namespaced", true);
+        let (engine, _dir) = daemon_on("namespaced", true);
         let said = swept(&engine, &in_the_services_cgroup(3, "0\n0\n0\n3\n5\n", vec![5], true));
         assert_eq!(said, (0, Vec::new()), "a daemon in a namespace of its own ended processes");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn the_old_keys_link_and_its_include_go_and_the_rest_stays() {
-        let home = PathBuf::from("/var/tmp").join(format!("olo-armadad-keys-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        let home = crate::test_dir::TestDir::new("keys");
         std::fs::create_dir_all(home.join(".ssh")).unwrap();
         std::fs::create_dir_all(home.join(".local/state/olo-armada-keys")).unwrap();
         std::fs::write(home.join(".ssh/olo-armada-keys.conf"), "Host *\n  IdentityAgent x\n").unwrap();
@@ -534,6 +523,5 @@ mod tests {
             "Include ~/.ssh/olo-rex.conf\n\nHost build\n  User sam\n  Include ~/.ssh/work.conf\n  # not olo-armada-keys.conf\nInclude ~/.ssh/team-olo-armada-keys.conf\n"
         );
         assert_eq!(std::fs::metadata(home.join(".ssh/config")).unwrap().permissions().mode() & 0o777, 0o644);
-        let _ = std::fs::remove_dir_all(&home);
     }
 }

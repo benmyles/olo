@@ -731,9 +731,7 @@ mod tests {
     /// stopped, not as a failure.
     #[test]
     fn stop_is_heard_whenever_the_host_goes_quiet() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-armada-upload-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::TestDir::new("upload-test");
         type Host = fn(&mut std::os::unix::net::UnixStream);
         let quiet_after: [(&str, Host); 3] = [
             ("the header", |_| {}),
@@ -760,16 +758,13 @@ mod tests {
             assert!(began.elapsed() < Duration::from_secs(2), "quiet after {when}: Stop was heard only after {:?}", began.elapsed());
             host.join().unwrap();
         }
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A paste of two files stopped on the second: the first, already in the agent's folder,
     /// is taken away by name too, so nothing of the paste is left that nobody was told of.
     #[test]
     fn a_stopped_paste_takes_away_what_had_arrived() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-armada-upload-stop-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::TestDir::new("upload-stop");
         let sock = dir.join("d.sock");
         let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
         let host = std::thread::spawn(move || {
@@ -798,7 +793,6 @@ mod tests {
             Request::PastedRemove { tree_id, handle, names, all } => assert_eq!((tree_id.as_str(), handle.as_str(), names, all), ("t", "a", vec!["a.txt".to_owned()], false)),
             other => panic!("the host was asked {other:?}"),
         }
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn conn(sock: PathBuf) -> Arc<ArmadaConn> {
@@ -811,9 +805,7 @@ mod tests {
     /// [`TAKE_AWAY_WITHIN`] of the press, said as stopped, the first file named as left.
     #[test]
     fn a_stop_ends_in_time_while_the_host_keeps_what_arrived_and_goes_quiet() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-armada-upload-quiet-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::TestDir::new("upload-quiet");
         let sock = dir.join("d.sock");
         let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
         std::thread::spawn(move || {
@@ -841,7 +833,6 @@ mod tests {
         assert!(done.stopped && done.failed.is_none() && done.paths.is_empty(), "{done:?}");
         assert_eq!(done.left, ["a.txt"]);
         assert!(after_press < TAKE_AWAY_WITHIN + Duration::from_secs(2), "the upload ended {after_press:?} after Stop");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Remove takes the files its alert named, read when it was asked for: one pasted since
@@ -849,9 +840,7 @@ mod tests {
     /// folder as the daemon does: a name not there refuses the whole call.)
     #[test]
     fn remove_takes_what_the_alert_named_and_nothing_pasted_since() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-armada-remove-named-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::TestDir::new("remove-named");
         let sock = dir.join("d.sock");
         let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
         let file = |name: &str| PastedFile { name: name.into(), size: 1, at_ms: 0 };
@@ -884,7 +873,6 @@ mod tests {
         });
         assert_eq!(remove_named(&conn(sock), &alert), Ok(()));
         assert_eq!(*folder.lock().unwrap(), [file("b.txt")]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn target() -> Target {

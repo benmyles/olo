@@ -7,6 +7,8 @@
 #                                                     the daemon ended with it
 #   tools/dev/armada-lint seed                        the daemon started and seeded, left
 #                                                     running; its process id is said
+#                                                     (ARMADA_LINT_FOLLOW=PID: ended
+#                                                     with that process, however it ends)
 #   tools/dev/armada-lint end PID                     that daemon and its agents ended
 #
 # Made-up people are on the tree as well, each a person's app held present
@@ -68,13 +70,57 @@ ln -sf "$(cd "$(dirname "$0")" && pwd)/armada-lint-agy" "$HOME/src/website/.arma
 # (In a session of its own: it outlives this script where only seeding was asked for.)
 PATH="$HOME/src/website/.armada-lint/bin:$PATH" XDG_RUNTIME_DIR="$runtime" setsid "$host/olo-armadad" daemon >"$state/daemon.log" 2>&1 </dev/null &
 daemon=$!
+# (Said where what seeded it can find it: ui-lint removes its folder once it has ended.)
+printf '%s\n' "$daemon" >"$state/daemon.pid"
 if [ "${1:-}" != seed ]; then
   trap 'ended "$daemon"' EXIT
   trap 'exit 0' INT TERM
+elif [ -n "${ARMADA_LINT_FOLLOW:-}" ]; then
+  # (Seeded for a lint: its daemon and agents end with the lint, however the lint ends;
+  # killed, they ran on, and its folder with them, 2026-12-08. A watcher of its own waits
+  # on both processes, with no timer, and goes with the daemon where that goes first.)
+  setsid /usr/bin/python3 -I -c '
+import os, select, subprocess, sys
+follow, daemon, lint = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+def fd(pid):
+    try:
+        return os.pidfd_open(pid)
+    except ProcessLookupError:
+        return None
+d = fd(daemon)
+if d is None:
+    sys.exit(0)
+f = fd(follow)
+if f is not None and d in select.select([f, d], [], [])[0]:
+    sys.exit(0)
+subprocess.run([lint, "end", str(daemon)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+' "$ARMADA_LINT_FOLLOW" "$daemon" "$(realpath "$0")" >/dev/null 2>&1 </dev/null &
 fi
-i=0
-while [ ! -S "$OLO_ARMADA_SOCK" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
-[ -S "$OLO_ARMADA_SOCK" ] || { echo "armada-lint: the daemon didn't start: $(tail -2 "$state/daemon.log")" >&2; exit 1; }
+# (Its socket within 10 s, and as long again as its threads waited for a processor
+# meanwhile, two minutes of that at most: a lint runs it at the idle priority, so on a
+# loaded host most of its start is that wait. A flat 10 s gave up, and the lint went on to
+# review the page that can't reach a daemon under the seeded entry's name, 2026-12-08.)
+began=$(date +%s)
+delay=0
+while [ ! -S "$OLO_ARMADA_SOCK" ] && kill -0 "$daemon" 2>/dev/null; do
+  if [ $(($(date +%s) - began)) -ge $((10 + delay)) ]; then
+    waited=$(cat /proc/"$daemon"/task/*/schedstat 2>/dev/null | awk '$2 > m {m = $2} END {print int(m / 1000000000)}')
+    [ "${waited:-0}" -gt 120 ] && waited=120
+    [ "${waited:-0}" -le "$delay" ] && break
+    delay=$waited
+  fi
+  sleep 0.1
+done
+if [ ! -S "$OLO_ARMADA_SOCK" ]; then
+  log=$(tail -2 "$state/daemon.log" 2>/dev/null)
+  if kill -0 "$daemon" 2>/dev/null; then
+    echo "armada-lint: the daemon's socket wasn't there in $(($(date +%s) - began)) s (10, and $delay its threads waited for a processor; two minutes of that at most), so it was ended; its log: ${log:-nothing}" >&2
+    kill "$daemon" 2>/dev/null
+  else
+    echo "armada-lint: the daemon ended before its socket was there; its log: ${log:-nothing}" >&2
+  fi
+  exit 1
+fi
 oa() { "$host/oa" "$@" >/dev/null 2>&1 || echo "armada-lint: failed: oa $*" >&2; }
 cwd="$HOME/src/website"
 work='n=0; while :; do n=$((n + 7)); printf "checked %s files\n" "$n"; sleep 30; done'

@@ -221,13 +221,11 @@ mod tests {
     /// host's answer that differs) is refused and nothing of it is left.
     #[test]
     fn a_saved_item_is_kept_only_when_it_is_what_was_sent() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-saving-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::test_dir::TestDir::new("saving-test");
         let sent = b"#!/bin/sh\necho hello\n".to_vec();
         let it = item(&sent);
         let answer = FileAnswer { ok: true, size: it.size, sha256: Some(it.sha256.clone()), ..FileAnswer::default() };
         let stop = AtomicBool::new(false);
-        std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("report.sh"), "mine").unwrap();
 
         let saved = receive(&it, &answer, &mut &sent[..], &dir, &stop, &mut |_| {}).unwrap();
@@ -246,6 +244,5 @@ mod tests {
         let mut names: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
         names.sort();
         assert_eq!(names, ["report 2.sh", "report.sh"], "something was left of what was refused");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

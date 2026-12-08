@@ -2872,8 +2872,7 @@ mod tests {
     /// the older daemon). A daemon running ours isn't switched.
     #[test]
     fn every_step_that_asks_oa_asks_this_builds_and_its_daemon() {
-        let dir = PathBuf::from(format!("/var/tmp/olo-host-setup-plan-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::TestDir::new("setup-plan");
         let carried = dir.join("olo-armadad");
         std::fs::write(&carried, b"this build").unwrap();
         let ours = file_sha256_hex(&carried).unwrap();
@@ -2910,7 +2909,6 @@ mod tests {
         probe.armadad_sha256 = Some(ours.clone());
         probe.running_sha256 = Some(ours);
         assert!(!plan_setup(&probe, &req).unwrap().iter().any(|s| s.id == "reload-daemon"));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -2980,7 +2978,7 @@ mod tests {
         let temp_sh = &script[start..start + script[start..].find("\nexit 0'").unwrap() + "\nexit 0".len()];
         let me = String::from_utf8(Command::new("id").arg("-un").output().unwrap().stdout).unwrap().trim().to_owned();
         let looked = |home: &Path| String::from_utf8(Command::new("sh").args(["-c", temp_sh, "sh"]).arg(home).arg(&me).output().unwrap().stdout).unwrap();
-        let base = PathBuf::from("/var/tmp").join(format!("olo-armada-setup-tmp-{}", std::process::id()));
+        let base = crate::test_dir::TestDir::new("setup-tmp");
         std::fs::create_dir_all(base.join("home/tmp/sub")).unwrap();
         std::fs::write(base.join("home/tmp/a"), b"x").unwrap();
         std::fs::write(base.join("home/tmp/sub/b"), b"x").unwrap();
@@ -3001,7 +2999,6 @@ mod tests {
         } else {
             eprintln!("run as root, who enters every home: a home that can't be entered isn't seen here");
         }
-        let _ = std::fs::remove_dir_all(&base);
 
         let req = sample_req(SetupTarget::Local, SetupMode::DedicatedUser);
         let planned = |temp: &str| {

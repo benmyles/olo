@@ -34,6 +34,8 @@ mod screens_host;
 mod screens_tab;
 mod terminal_copies;
 mod terminal_view;
+#[cfg(test)]
+mod test_dir;
 mod transfers;
 mod transport;
 mod vault_add_dialog;
@@ -5743,9 +5745,7 @@ mod tree_rows {
         // what met it, in a person's words, never the transport's in red; gone once the
         // host answers again. (It said "Resource temporarily unavailable (os error 11)" in
         // red after thirty silent seconds, and kept it after the host was back.)
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-armada-status-test-{}-{}", std::process::id(), width as u32));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::TestDir::new("status-test");
         let silent = std::os::unix::net::UnixListener::bind(dir.join("d.sock")).unwrap();
         let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
         let quiet_host = Arc::new(ArmadaConn::LocalUnix { sock_path: dir.join("d.sock"), user, next_id: Default::default() });
@@ -5774,7 +5774,6 @@ mod tree_rows {
         assert!(!olo_kit::lint::nodes(&window).into_iter().filter_map(|n| n.name).any(|n| n.contains("os error") || n.contains("reset by peer")), "the transport's words on the line, {width} wide");
         ask(&window, move |app, cx| app.message(Msg::Refreshed(answered, Ok(Box::default())), cx));
         assert!(!shows(&window, "Lost the connection to build-box"), "the host answered again, and the line still says it went");
-        let _ = std::fs::remove_dir_all(&dir);
 
         // Connecting again: the line says so, not the last count and version.
         let status: DaemonStatus = serde_json::from_value(serde_json::json!({
@@ -6030,11 +6029,8 @@ mod tree_rows {
         shown: AgentView,
         pool: PoolStatus,
         providers: Vec<ProviderConfigInfo>,
-    ) -> (WindowHandle<ArmadaApp>, WindowHandle<advanced::AdvancedWindow>, std::path::PathBuf, mpsc::Receiver<Request>) {
-        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-armada-advanced-test-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+    ) -> (WindowHandle<ArmadaApp>, WindowHandle<advanced::AdvancedWindow>, crate::test_dir::TestDir, mpsc::Receiver<Request>) {
+        let dir = crate::test_dir::TestDir::new("advanced-test");
         let sock = dir.join("d.sock");
         // (Its requests are answered whether or not they are read.)
         let asked = one_agent_host(&sock);
@@ -6074,12 +6070,11 @@ mod tree_rows {
     #[test]
     fn a_new_reminders_words_enable_save_reminder_at_once() {
         let _lint = olo_kit::lint::Lint::new();
-        let (_window, advanced, dir, _) = advanced_of(agent("a", AgentState::Idle), PoolStatus::default(), Vec::new());
+        let (_window, advanced, _dir, _) = advanced_of(agent("a", AgentState::Idle), PoolStatus::default(), Vec::new());
         ask(&advanced, |w, cx| w.message(advanced::AdvancedMsg::Add, cx));
         assert!(named_node(&advanced, "Button", "Save Reminder").is_some_and(|b| !b.enabled), "Save Reminder enabled with no words");
         ask(&advanced, |w, cx| w.editor.update(cx, |f, cx| olo_kit::TextInput::insert_text(f, "Run the gate before each commit.", cx)));
         assert!(named_node(&advanced, "Button", "Save Reminder").is_some_and(|b| b.enabled), "Save Reminder still greyed with words in");
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// What the Advanced window said of a host that didn't answer goes once the host tells
@@ -6090,7 +6085,7 @@ mod tree_rows {
     fn the_advanced_windows_unanswered_words_go_with_the_hosts_news() {
         let _lint = olo_kit::lint::Lint::new();
         let shown = agent("a", AgentState::Idle);
-        let (_window, advanced, dir, _) = advanced_of(shown.clone(), PoolStatus::default(), Vec::new());
+        let (_window, advanced, _dir, _) = advanced_of(shown.clone(), PoolStatus::default(), Vec::new());
         let says = |words: &str| {
             ask(&advanced, |_, _| ());
             olo_kit::lint::nodes(&advanced).into_iter().filter_map(|n| n.name).any(|n| n == words)
@@ -6110,7 +6105,6 @@ mod tree_rows {
             ask(&advanced, move |w, cx| w.message(told, cx));
             assert!(!says("this host didn’t answer"), "still said after the host told news of {what}");
         }
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// At Next Start says what the agent's next start does with Use Token Pool on, as the
@@ -6140,7 +6134,7 @@ mod tree_rows {
         // questions with: an agent whose box is off.)
         let mut on = shown.clone();
         on.updated_at += 1;
-        let (_window, advanced, dir, _) = advanced_of(shown, PoolStatus::default(), vec![claude(true)]);
+        let (_window, advanced, _dir, _) = advanced_of(shown, PoolStatus::default(), vec![claude(true)]);
         ask(&advanced, move |w, cx| {
             w.message(advanced::AdvancedMsg::Agent(Box::new(on)), cx);
             w.message(advanced::AdvancedMsg::Choose(3), cx);
@@ -6162,7 +6156,6 @@ mod tree_rows {
             ask(&advanced, move |w, cx| w.message(advanced::AdvancedMsg::PoolChanged(Box::new(told)), cx));
             assert!(says(words), "{words}: {:?}", olo_kit::lint::nodes(&advanced).into_iter().filter_map(|n| n.name).filter(|n| n.contains("Pool")).collect::<Vec<_>>());
         }
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Keep It Going is one setting, turned on and off in its pane of the Advanced window,
@@ -6173,9 +6166,7 @@ mod tree_rows {
     #[test]
     fn keep_it_going_is_one_setting_in_its_pane_and_above_the_terminal() {
         let _lint = olo_kit::lint::Lint::new();
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-armada-keep-going-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::TestDir::new("keep-going-test");
         let sock = dir.join("d.sock");
         let asked = one_agent_host(&sock);
         let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
@@ -6218,7 +6209,6 @@ mod tree_rows {
         assert!(box_reads(&advanced, pane, false), "the pane's box didn't follow the head's");
         advanced.close();
         window.close();
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// What `request` sets, if it is the Advanced window's request: each setting it carries.
@@ -6247,7 +6237,7 @@ mod tree_rows {
     #[test]
     fn the_advanced_windows_menus_each_send_their_own_setting_alone() {
         let _lint = olo_kit::lint::Lint::new();
-        let (_window, advanced, dir, asked) = advanced_of(b3_agent("a"), PoolStatus::default(), Vec::new());
+        let (_window, advanced, _dir, asked) = advanced_of(b3_agent("a"), PoolStatus::default(), Vec::new());
         ask(&advanced, |w, cx| {
             // (Their rows: 5 minutes, 5 times, 30 seconds, Leave it to Claude.)
             w.message(advanced::AdvancedMsg::GoingAfter(4), cx);
@@ -6324,7 +6314,6 @@ mod tree_rows {
             w.message(advanced::AdvancedMsg::Kept(0), cx);
         });
         none_sent("a daemon from before");
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Auto Approve's countdown, as the daemon tells it: over the box standing, shown over
@@ -6339,9 +6328,7 @@ mod tree_rows {
     fn the_countdown_is_shown_from_the_hold_and_its_stop_names_what_it_answers() {
         use olo_kit::TextInput as _;
         let _lint = olo_kit::lint::Lint::new();
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-armada-countdown-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::TestDir::new("countdown-test");
         let sock = dir.join("d.sock");
         // (The host's list is what the test last told the app: an action reads it again.)
         let listed: Arc<std::sync::Mutex<Option<Vec<AgentView>>>> = Arc::default();
@@ -6447,7 +6434,6 @@ mod tree_rows {
         assert!(shown().is_empty(), "the countdown outlived what it answered");
         assert!(ask(&window, |app, _| app.countdown_timer.is_none()), "the second's tick runs with nothing counting");
         window.close();
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Stop says the agent stopped: in the host's words where it gives some ("b-1 stopped,
@@ -6457,9 +6443,7 @@ mod tree_rows {
     #[test]
     fn stop_says_the_agent_stopped_on_a_host_that_answers_with_its_agents() {
         let _lint = olo_kit::lint::Lint::new();
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-armada-stop-said-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::TestDir::new("stop-said-test");
         let sock = dir.join("d.sock");
         let asked = one_agent_host(&sock);
         let user = UserIdentity { handle: "ben".into(), email: String::new(), display_name: String::new(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
@@ -6483,6 +6467,5 @@ mod tree_rows {
         };
         assert_eq!(said, ("Agent stopped.".to_owned(), false));
         window.close();
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -27,6 +27,8 @@ mod qr;
 mod sshkey;
 mod store;
 mod sync;
+#[cfg(test)]
+mod test_dir;
 mod undo;
 mod vault;
 mod vaults;

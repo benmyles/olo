@@ -197,8 +197,7 @@ mod tests {
     /// daemon, which is never given a path.
     #[test]
     fn what_the_agent_cant_read_is_refused_without_asking_the_daemon() {
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-oa-file-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::test_dir::TestDir::new("file-test");
         std::fs::create_dir_all(dir.join("folder")).unwrap();
         let sock = dir.join("d.sock");
         let daemon = std::os::unix::net::UnixListener::bind(&sock).unwrap();
@@ -225,6 +224,5 @@ mod tests {
             assert_eq!(heard.recv_timeout(std::time::Duration::from_secs(5)), Ok(true), "{shown} was sent, or hung");
         }
         assert!(daemon.accept().is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock), "the daemon was asked");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -694,9 +694,10 @@ mod tests {
     use super::*;
 
     /// A folder of the test's own on disk (never the account's `~/tmp`).
-    fn scratch(what: &str) -> PathBuf {
-        let dir = PathBuf::from("/var/tmp").join(format!("olo-armada-temp-{what}-{}", olo_armada_proto::new_id()));
-        std::fs::create_dir_all(&dir).unwrap();
+    /// Removed as the test ends, a failing one's too.
+    fn scratch(what: &str) -> crate::engine::tests::TestDir {
+        let dir = crate::engine::tests::TestDir(PathBuf::from("/var/tmp").join(format!("olo-armada-temp-{what}-{}", olo_armada_proto::new_id())));
+        std::fs::create_dir_all(&*dir).unwrap();
         dir
     }
 
@@ -715,14 +716,6 @@ mod tests {
     #[test]
     fn a_files_making_is_the_kernels_word() {
         let dir = scratch("made");
-        // (Its folder removed, passed or failed.)
-        struct Gone(PathBuf);
-        impl Drop for Gone {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
-        let _gone = Gone(dir.clone());
         let file = dir.join("rollout.jsonl");
         std::fs::write(&file, "{}\n").unwrap();
         used_at(&file, 1_000_000_000);
@@ -784,8 +777,6 @@ mod tests {
         assert!(!home.join("tmp/persons-old").exists() && home.join("tmp/persons-new").exists(), "then what is unused for its days goes, and only that");
         assert!(home.join("tmp").is_dir(), "the folder itself stays");
         drop((socket, lock));
-        let _ = std::fs::remove_dir_all(&home);
-        let _ = std::fs::remove_dir_all(&outside);
     }
 
     /// `path`'s access and modification times (not followed), each set to its own where given
@@ -805,7 +796,7 @@ mod tests {
     /// (`relatime`): the tmpfs at `/dev/shm`, where it is one not mounted `noatime`. `None`
     /// where there is none: this host's `/var/tmp` and `/home` are `noatime`, where no
     /// listing moves a time, so a walk that moves one can't be seen there.
-    fn keeps_read_times(what: &str) -> Option<PathBuf> {
+    fn keeps_read_times(what: &str) -> Option<crate::engine::tests::TestDir> {
         let mounts = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
         let shm = mounts.lines().map(|l| l.split(' ').collect::<Vec<_>>()).find(|f| f.get(4) == Some(&"/dev/shm"))?;
         if shm.get(5).is_some_and(|o| o.split(',').any(|o| o == "noatime")) {
@@ -813,7 +804,7 @@ mod tests {
         }
         let dir = PathBuf::from("/dev/shm").join(format!("olo-armada-temp-{what}-{}", olo_armada_proto::new_id()));
         std::fs::create_dir(&dir).ok()?;
-        Some(dir)
+        Some(crate::engine::tests::TestDir(dir))
     }
 
     /// An emptied folder goes by when something was last put in it or taken out, never by
@@ -842,7 +833,6 @@ mod tests {
         assert!(!ended.join("build").exists(), "a build's tree, emptied and unused for 40 days, goes whole, however lately it was listed");
         assert!(ended.join("cache").is_dir() && !ended.join("cache/old").exists(), "a folder written into yesterday stays, emptied");
         assert_eq!((report.files, report.folders), (2, 2));
-        let _ = std::fs::remove_dir_all(&home);
     }
 
     /// No walk (`oa temp`'s size, a clean) moves a folder's access time: on a disk that keeps
@@ -877,7 +867,6 @@ mod tests {
         for folder in &folders {
             assert_eq!(read_time(folder), then, "{} was read by a walk", folder.display());
         }
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// What is mounted in an agent's folder is never walked into, by the clean or by its
@@ -1013,7 +1002,6 @@ mod tests {
         assert_eq!(unsafe { libc::umount2(runs_c.as_ptr(), libc::MNT_DETACH) }, 0, "{}", std::io::Error::last_os_error());
         assert!(temp.agent_folder(id).is_some_and(|own| own.starts_with(&runs)), "made once it can be");
         assert_eq!(temp.agents_refused(), None, "and no longer said");
-        let _ = std::fs::remove_dir_all(&home);
     }
 
     /// `~/tmp` a link, a file or not a folder of the account's is not used (nothing is made
@@ -1031,7 +1019,5 @@ mod tests {
         std::fs::remove_file(home.join("tmp")).unwrap();
         std::fs::write(home.join("tmp"), b"").unwrap();
         assert!(AccountTemp::find(&home, &home.join("state"), None).refused().is_some_and(|why| why.contains("isn’t a folder")));
-        let _ = std::fs::remove_dir_all(&home);
-        let _ = std::fs::remove_dir_all(&elsewhere);
     }
 }

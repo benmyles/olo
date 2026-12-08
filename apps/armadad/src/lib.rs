@@ -7,3 +7,5 @@ pub mod provision;
 pub mod quic_server;
 pub mod server;
 pub mod stdio_bridge;
+#[cfg(test)]
+mod test_dir;

@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+#[path = "../src/test_dir.rs"]
+mod test_dir;
+
 use olo_armada_proto::{AgentManifest, AuthLevel, CallerContext, CliKind, Request, RpcEnvelope, RpcReply, UserIdentity};
 
 struct Daemon {
@@ -286,8 +289,7 @@ fn shell_quoted(text: &str) -> String {
 #[test]
 fn an_agents_oa_that_lost_its_socket_asks_none() {
     use std::os::unix::fs::DirBuilderExt as _;
-    let dir = PathBuf::from(format!("/var/tmp/olo-armadad-whose-{}-oa", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = test_dir::TestDir::new("whose-oa");
     let (home, named) = (dir.join("home"), dir.join("named"));
     let people = home.join(".local/state/olo-armada");
     for d in [&people, &named, &dir.join("bin")] {
@@ -345,7 +347,6 @@ fn an_agents_oa_that_lost_its_socket_asks_none() {
     };
     let _ = named_oa.kill();
     let _ = named_oa.wait();
-    let _ = std::fs::remove_dir_all(&dir);
     let said = String::from_utf8_lossy(&lost.stderr);
     assert_eq!(lost.status.code(), Some(2), "{said}");
     assert!(said.contains("agent `t/a`") && said.contains("OLO_ARMADA_SOCK"), "it didn't say why: {said}");

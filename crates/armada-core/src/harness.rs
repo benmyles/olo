@@ -2529,7 +2529,7 @@ mod tests {
     #[test]
     fn an_import_never_changes_a_harness_record() {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
-        let base = PathBuf::from("/var/tmp").join(format!("olo-resume-test-{}", new_id()));
+        let base = crate::engine::tests::short_test_dir("resume-test");
         let src_home = base.join("src_home");
         let dst_home = base.join("dst_home");
         let src_cwd = "/home/sam/src/project";
@@ -2577,7 +2577,6 @@ mod tests {
         assert!(matches!(verify_resume_wrote(CliKind::Claude, &dst, dst_cwd, conv_id, size), Err(AgentState::ResumeMismatch { .. })));
         fs::write(&dst_file, "theirs\n{\"step\":3}\n").unwrap();
         assert!(verify_resume_wrote(CliKind::Claude, &dst, dst_cwd, conv_id, size).is_ok());
-        let _ = fs::remove_dir_all(&base);
     }
 
     /// A backup before each resume keeps the newest two of a conversation, whole, however
@@ -2586,7 +2585,7 @@ mod tests {
     /// remove, never this.
     #[test]
     fn a_backup_keeps_the_newest_two_of_a_conversation_and_leaves_what_was_there() {
-        let base = PathBuf::from("/var/tmp").join(format!("olo-backup-test-{}", new_id()));
+        let base = crate::engine::tests::short_test_dir("backup-test");
         let (home, cwd) = (base.join("home"), "/home/sam/src/project");
         let store = Store::of(&home, cwd, &Default::default(), &base.join("reads"));
         let record = claude_transcript(&home, cwd, "conv-1");
@@ -2603,12 +2602,11 @@ mod tests {
         kept.sort();
         assert_eq!(kept, [format!("{{\"cwd\":\"{cwd}\",\"turn\":2}}\n"), format!("{{\"cwd\":\"{cwd}\",\"turn\":3}}\n")]);
         assert_eq!(fs::read_to_string(&before).unwrap(), "kept before\n");
-        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]
     fn pi_is_a_harness_of_its_own() {
-        let base = PathBuf::from("/var/tmp").join(format!("olo-pi-test-{}", new_id()));
+        let base = crate::engine::tests::short_test_dir("pi-test");
         let src_home = base.join("src_home");
         let dst_home = base.join("dst_home");
         let src_cwd = "/home/sam/src/project";
@@ -2665,12 +2663,11 @@ mod tests {
             }
         }
 
-        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]
     fn claude_tool_use_progress_marks_non_final_until_end_turn_appended() {
-        let base = std::path::PathBuf::from("/var/tmp").join(format!("olo-harness-endturn-{}", olo_armada_proto::new_id()));
+        let base = crate::engine::tests::short_test_dir("harness-endturn");
         fs::create_dir_all(&base).unwrap();
         let transcript = base.join("conv-ready.jsonl");
 
@@ -2711,7 +2708,6 @@ mod tests {
         fs::write(&transcript, format!("{answer}\n{command}\n{output}\n")).unwrap();
         assert!(extract_last_assistant_message_detail(Some(&transcript), "❯ ").unwrap().is_final_turn, "a slash command taken for a turn under way");
 
-        let _ = fs::remove_dir_all(&base);
     }
 
     /// Claude Code's first start, its folder to trust, as it really draws it: a box of its
@@ -3063,7 +3059,7 @@ mod tests {
     #[test]
     fn a_harness_record_tells_each_turn_once_however_short() {
         use std::io::Write as _;
-        let dir = std::path::PathBuf::from("/var/tmp").join(format!("olo-turn-record-{}", new_id()));
+        let dir = crate::engine::tests::short_test_dir("turn-record");
         fs::create_dir_all(&dir).unwrap();
         let add = |path: &Path, text: &str| fs::OpenOptions::new().create(true).append(true).open(path).unwrap().write_all(text.as_bytes()).unwrap();
         let codex = |kind: &str, turn: &str, said: Option<&str>| {
@@ -3115,7 +3111,6 @@ mod tests {
         agy.read_on();
         assert_eq!((agy.under_way.clone(), agy.untold_end()), (None, Some(Some("done".to_owned()))));
         assert!(TurnRecord::of(CliKind::Claude, transcript).is_none());
-        let _ = fs::remove_dir_all(&dir);
     }
 
     /// A record larger than a look reads (a resumed conversation's can be hundreds of MB,
@@ -3126,7 +3121,7 @@ mod tests {
     #[test]
     fn a_record_larger_than_a_look_is_read_a_look_at_a_time() {
         use std::io::Write as _;
-        let dir = std::path::PathBuf::from("/var/tmp").join(format!("olo-turn-record-{}", new_id()));
+        let dir = crate::engine::tests::short_test_dir("turn-record");
         fs::create_dir_all(&dir).unwrap();
         let rollout = dir.join("rollout.jsonl");
         let add = |text: &str| fs::OpenOptions::new().create(true).append(true).open(&rollout).unwrap().write_all(text.as_bytes()).unwrap();
@@ -3188,6 +3183,5 @@ mod tests {
         fs::OpenOptions::new().append(true).open(&straddled).unwrap().write_all(format!("{long}{started}").as_bytes()).unwrap();
         drain(&mut record);
         assert!(record.under_way_now(), "a turn's start across a look's end, after a line passed over, was lost");
-        let _ = fs::remove_dir_all(&dir);
     }
 }

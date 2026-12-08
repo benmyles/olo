@@ -14,6 +14,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+#[path = "../src/test_dir.rs"]
+mod test_dir;
+
 use olo_armada_core::endpoints::Supervisor;
 use olo_armada_pty::{PtyManager, PtySession, PtySpawnConfig};
 
@@ -33,11 +36,8 @@ fn config(script: &str, supervise: Option<Arc<OwnedFd>>) -> PtySpawnConfig {
     }
 }
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = PathBuf::from(format!("/var/tmp/olo-armadad-run-init-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch(name: &str) -> test_dir::TestDir {
+    test_dir::TestDir::new(&format!("run-init-{name}"))
 }
 
 /// The pid a script wrote to `file`, once it has.
@@ -89,7 +89,6 @@ fn stopping_a_run_ends_everything_it_started() {
         // SAFETY: a process this test made.
         unsafe { libc::kill(pid, libc::SIGKILL) };
     }
-    let _ = std::fs::remove_dir_all(&dir);
     assert!(ended, "a process the run left behind outlived its stop");
 }
 
@@ -130,7 +129,6 @@ fn stopping_a_run_ends_what_a_process_whose_first_thread_ended_started() {
         // SAFETY: processes this test made.
         unsafe { libc::kill(p, libc::SIGKILL) };
     }
-    let _ = std::fs::remove_dir_all(&dir);
     assert!(was_the_case, "the program's first thread didn't end with its child running");
     assert!(ended, "what a process whose first thread had ended started outlived the run's stop");
 }
@@ -152,7 +150,6 @@ fn a_run_that_ends_ends_what_it_left_behind() {
         // SAFETY: a process this test made.
         unsafe { libc::kill(pid, libc::SIGKILL) };
     }
-    let _ = std::fs::remove_dir_all(&dir);
     assert!(!run.is_alive(), "the run didn't end once its workload had");
     assert!(ended, "a process the run left behind outlived it");
     assert_eq!(run.exit_code(), Some(7), "the run's exit code isn't its workload's");

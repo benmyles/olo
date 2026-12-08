@@ -235,11 +235,17 @@ are universal and non-negotiable:
   shared daemon or modify shims). Jato is experimental and ours: where it
   gets in the way, fix it in `~/src/jato` and build it again ("nobody
   else is working on it so it's yours to own too"), never work around it.
-- **A release after each feature, published in the background.** When
-  a major piece of work is in, make a GitHub release of it (Ben,
+- **One release when the work in hand is done, published in the
+  background.** Ben, 2026-12-08: "stop even building releases after
+  each thing lands just wait until everything is done before you run
+  the full release stuff". No release, and no release build for one,
+  after a single landing: the lead releases once, when every request in
+  hand is done and pushed, and keeps the next release's notes as a
+  draft meanwhile. A push is not a release (the lead's reading, told to
+  him the same day). This replaced a release after each feature (Ben,
   2026-11-24: "after each major piece of functionality/feature
-  implemented please make a new release on github"), with
-  `tools/publish-release.sh NOTES.md`, always run in the background
+  implemented please make a new release on github"). A release is made
+  with `tools/publish-release.sh NOTES.md`, always run in the background
   ("make sure you always run it in the background so you can move on
   with work instead of waiting for a slow upload"): it builds in a
   Fedora 44 container, checks and publishes (HACKING, "The
@@ -398,10 +404,11 @@ are universal and non-negotiable:
     when a test's worth is in doubt, or the fault was subtle.
   - **The lead reads the bundle's whole diff, line by line, before it is
     committed**, and looks at every picture.
-  - **Committed, pushed and released as a bundle:** one commit for the
+  - **Committed and pushed as a bundle:** one commit for the
     bundle, or one an item where their files don't overlap (never an
     hour spent splitting hunks), each saying what it fixed and why; then
-    one push, one QA landing where QA runs, one release.
+    one push and one QA landing where QA runs (the release waits for all
+    the work in hand: "One release when the work in hand is done").
 - **For now the lead does the bug fixes itself, alone (Ben, 2026-12-01:
   "please just do all the bug fixes yourself no subagents or reviewers
   or anything").** Until he says otherwise no builder, QA agent or Codex
@@ -527,8 +534,8 @@ are universal and non-negotiable:
        pushed (`tools/dev/push`), the next item handed over at once,
        the QA tree moved to the commit and built, which tells the QA
        agent what landed (`tools/dev/pair qa land "WHAT LANDED"`, in the
-       background), and, once a release's worth is in (a feature, or a
-       batch of fixes), a release published in the background (below).
+       background), and, once every request in hand is done and pushed,
+       one release published in the background (above).
   - **What the builder checks before `READY`:** `jato check` and `jato
     clippy` for each package it changed, and its tests **focused on what
     it changed** (Ben, 2026-11-30: "we shouldn't be doing a full suite of

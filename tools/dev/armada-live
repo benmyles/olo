@@ -10,6 +10,8 @@ they should be tested live with claude/codex/agy".
                                                      /var/tmp/olo-armada-live/RUN/CASE/
   tools/dev/armada-live end RUN                      end what a run left (its agents, its
                                                      daemon, its folders)
+  tools/dev/armada-live prune [--days N]             remove runs' folders older than N days
+                                                     (3), but one a process still runs from
   tools/dev/armada-live oa RUN ARGS...               the run's own `oa`, in its environment
                                                      (a kept run looked at, an agent added)
   tools/dev/armada-live env RUN                      its environment, for a client of its
@@ -23,6 +25,8 @@ they should be tested live with claude/codex/agy".
                              (`jato build -p olo-armada`): what a host runs
                  --no-slot   build without the host's `build` slot
                  --keep      leave its daemon and folders running, for a look (end it after)
+                 --keep-bin  keep its copy of olo-armadad and oa (`bin`) once it ends, for a
+                             failure to run again by hand (removed otherwise: 117 MiB a run)
                  --times N   each case N times, each with agents and folders of its own
                              (a model varies: a step proven by one try isn't)
                  --long-sizes N[,N…]  the long messages' sizes alone (40000: the one a
@@ -414,9 +418,9 @@ def case(*harnesses, probe=False, asks_model=True):
 
 
 class Run:
-    def __init__(self, name):
+    def __init__(self, name, root=None, scratch_root=None):
         self.name = name
-        self.dir = ROOT / name
+        self.dir = (root or ROOT) / name
         self.state = self.dir / "state"
         self.sock = self.state / "armadad.sock"
         self.bin = self.dir / "bin"
@@ -425,7 +429,7 @@ class Run:
         # where its path leaves a socket made there 40 bytes, and one in `state/tmp` here
         # leaves 36, so every agent had the run's whole folder.)
         self.temp = self.dir / "t"
-        self.scratch = SCRATCH / name
+        self.scratch = (scratch_root or SCRATCH) / name
         self.seq = {}
         self.pool_talk = []
         # (Which way its Claude Code goes, `ClaudeWay`: said as a run of cases begins.)
@@ -470,6 +474,14 @@ class Run:
 
     def build(self, bin_dir, slot):
         self.bin.mkdir(parents=True, exist_ok=True)
+        if bin_dir is None:
+            # (What it is built from, said in its last line: its copy is removed as it ends.)
+            head, changed = tree_now(REPO)
+            self.built_from = f"its daemon built from {REPO} at commit {head}" + (f", {changed} files there changed from it" if changed else ", nothing changed from it")
+        else:
+            made = time.strftime("%m-%d %H:%M", time.localtime(min((pathlib.Path(bin_dir) / exe).stat().st_mtime for exe in ("olo-armadad", "oa"))))
+            self.built_from = f"its daemon given in {bin_dir} (made {made}), not built by this run"
+        (self.dir / "built-from.txt").write_text(self.built_from + "\n")
         if bin_dir is None:
             cmd = ["nice", "-n", "10", "jato", "build", "-p", "olo-armadad"]
             if slot and shutil.which("oa"):
@@ -823,10 +835,83 @@ def children(pid):
         return []
 
 
-def end_run(name):
+def tree_now(repo):
+    """The commit checkout `repo` stands at and how many of its files differ from it
+    (changed, or new and not ignored): read with optional locks off, so nothing in it is
+    written, its index's refresh neither."""
+    env = dict(os.environ, GIT_OPTIONAL_LOCKS="0")
+
+    def git(*a):
+        return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, timeout=300, env=env).stdout
+
+    return git("rev-parse", "--short=12", "HEAD").strip(), len(git("status", "--porcelain", "--untracked-files=normal").splitlines())
+
+
+def drop_bin(run_dir):
+    """A run's copy of olo-armadad and oa removed as it ends (117 MiB a run, which hold a
+    whole build's blocks on the disk once the tree is built again: 222 runs' were 26 GiB,
+    2026-12-08), but where `--keep-bin` kept it. Its records stay; its last line says what
+    the copy was built from."""
+    if not (run_dir / "keep-bin").exists():
+        shutil.rmtree(run_dir / "bin", ignore_errors=True)
+
+
+RUN_NAME = re.compile(r"\d{4}-\d{6}(-\d+)?|probe-[\w.-]+")
+
+
+def folder_bytes(folder):
+    """What `folder` holds on the disk, by its files' blocks (links not followed)."""
+    total = 0
+    for at, dirs, files in os.walk(folder):
+        for f in dirs + files:
+            try:
+                total += os.lstat(os.path.join(at, f)).st_blocks * 512
+            except OSError:
+                pass
+    return total
+
+
+def running_from(folder):
+    """The processes of this account's whose program is in `folder` (a run's daemon, its
+    agents' init, a kept run's): read from /proc."""
+    inside = f"{os.path.realpath(folder)}/"
+    pids = []
+    for entry in os.listdir("/proc"):
+        if entry.isdigit() and (program_of(int(entry)) or "").startswith(inside):
+            pids.append(int(entry))
+    return pids
+
+
+def prune(days, root=None, scratch_root=None, now=None):
+    """Run folders under the tool's own folder older than `days` days removed whole, with
+    their scratch: only folders named as a run's (`MMDD-HHMMSS`, `probe-…`), never one a
+    process still runs from. Nothing prunes by itself: a person, or an agent who asks for
+    it. Returns what was removed, its bytes, and what was kept for a process."""
+    root, scratch_root, now = root or ROOT, scratch_root or SCRATCH, now or time.time()
+    removed, held, freed = [], [], 0
+    for folder in sorted(root.iterdir()) if root.is_dir() else []:
+        if folder.is_symlink() or not folder.is_dir() or not RUN_NAME.fullmatch(folder.name):
+            continue
+        try:
+            began = float((folder / "started").read_text())
+        except (OSError, ValueError):
+            began = folder.stat().st_mtime
+        if now - began < days * 86400:
+            continue
+        if running_from(folder):
+            held.append(folder.name)
+            continue
+        freed += folder_bytes(folder) + folder_bytes(scratch_root / folder.name)
+        shutil.rmtree(folder, ignore_errors=True)
+        shutil.rmtree(scratch_root / folder.name, ignore_errors=True)
+        removed.append(folder.name)
+    return removed, freed, held
+
+
+def end_run(name, root=None, scratch_root=None):
     """What run `name` left (its agents, its daemon and tracer, the processes it saw, its
-    folders) ended; its records kept."""
-    run = Run(name)
+    folders, its copy of the daemon) ended; its records kept."""
+    run = Run(name, root, scratch_root)
     pid_file = run.dir / "daemon.pid"
     tracer_file = run.dir / "tracer.pid"
     if pid_file.exists():
@@ -855,6 +940,7 @@ def end_run(name):
     shutil.rmtree(run.scratch, ignore_errors=True)
     shutil.rmtree(run.runtime, ignore_errors=True)
     shutil.rmtree(run.temp, ignore_errors=True)
+    drop_bin(run.dir)
 
 
 def stop_pid(pid, exe):
@@ -4715,46 +4801,54 @@ def run_cases(args):
         say(run.claude_way.said)
     if HARNESSES["codex"]["flags"] and args.harness in (None, "codex"):
         say(f"Codex: started with flags of this run's own, as a person's would be given: {shlex.join(HARNESSES['codex']['flags'])}")
-    (run.dir / "began").write_text(f"{time.time()}\n")
-    if args.carried and args.bin:
-        raise SystemExit("armada-live: --carried is the tree's static daemon's --bin: give one of them")
-    run.build(carried_bin(REPO) if args.carried else args.bin, slot=not args.no_slot)
-    # (The daemon alone first: nothing of its may change the account's HOME.)
-    (written, unplaced), refused, others = run.daemon_alone()
-    (run.dir / "daemon-alone.txt").write_text(
-        "written under HOME:\n" + "".join(f"  {pid} {call} {path}\n" for pid, call, path in written)
-        + "refused by its read-only HOME (a write it tried there):\n" + "".join(f"  {pid} {call} {path}\n" for pid, call, path in refused)
-        + "relative to its own folder:\n" + "".join(f"  {pid} {call} {path}\n" for pid, call, path in unplaced)
-        + f"changed meanwhile under HOME, by the account's other processes: {len(others)}\n" + "".join(f"  {p}\n" for p in others)
-    )
-    if written or refused:
-        tried = sorted({os.path.relpath(p, HOME) if p.startswith("/") else p for _, _, p in written + refused})
-        say(f"FOUND ARMADA: the scratch daemon alone wrote, or tried to write, under the account's HOME: {', '.join(tried)[:600]} ({run.dir / 'daemon-alone.txt'}); no harness was started")
-        return 2
-    say(f"the daemon alone, its HOME read-only: started, asked, ended; it tried to write nothing there (its trace: {run.dir / 'daemon-alone.trace'}); {len(others)} files changed there meanwhile, every one the account's other processes'")
-    # (A case of several harnesses runs once for each, under a name of each's: its agents'
-    # handles, its folders and its records apart. Each `--times` over, the try said with
-    # its name, `long-by-wake #2`, its handle and folders `long-by-wake-2`.)
-    several = {n for n, hs, _, _ in CASES if len(hs) > 1}
-    jobs = [
-        (n if args.times == 1 else f"{n} #{k}", h, fn, (f"{n}-{h}" if n in several else n) + ("" if args.times == 1 else f"-{k}"))
-        for n, hs, fn, _ in CASES
-        if n in wanted
-        for h in hs
-        if args.harness in (None, h)
-        for k in range(1, args.times + 1)
-    ]
-    results, skipped, ends = [], {}, []
+    if args.keep_bin:
+        (run.dir / "keep-bin").write_text("kept by --keep-bin\n")
+    # (Its copy of the daemon removed however it ends: its cases done, its build failed, its
+    # daemon alone refused, or Ctrl-C at any step; a daemon kept running keeps it till `end`.)
     try:
-        run.start_daemon(run.dir / "cases.trace")
-        results, skipped, ends = run_jobs(run, jobs, several)
+        (run.dir / "began").write_text(f"{time.time()}\n")
+        if args.carried and args.bin:
+            raise SystemExit("armada-live: --carried is the tree's static daemon's --bin: give one of them")
+        run.build(carried_bin(REPO) if args.carried else args.bin, slot=not args.no_slot)
+        # (The daemon alone first: nothing of its may change the account's HOME.)
+        (written, unplaced), refused, others = run.daemon_alone()
+        (run.dir / "daemon-alone.txt").write_text(
+            "written under HOME:\n" + "".join(f"  {pid} {call} {path}\n" for pid, call, path in written)
+            + "refused by its read-only HOME (a write it tried there):\n" + "".join(f"  {pid} {call} {path}\n" for pid, call, path in refused)
+            + "relative to its own folder:\n" + "".join(f"  {pid} {call} {path}\n" for pid, call, path in unplaced)
+            + f"changed meanwhile under HOME, by the account's other processes: {len(others)}\n" + "".join(f"  {p}\n" for p in others)
+        )
+        if written or refused:
+            tried = sorted({os.path.relpath(p, HOME) if p.startswith("/") else p for _, _, p in written + refused})
+            say(f"FOUND ARMADA: the scratch daemon alone wrote, or tried to write, under the account's HOME: {', '.join(tried)[:600]} ({run.dir / 'daemon-alone.txt'}); no harness was started")
+            return 2
+        say(f"the daemon alone, its HOME read-only: started, asked, ended; it tried to write nothing there (its trace: {run.dir / 'daemon-alone.trace'}); {len(others)} files changed there meanwhile, every one the account's other processes'")
+        # (A case of several harnesses runs once for each, under a name of each's: its agents'
+        # handles, its folders and its records apart. Each `--times` over, the try said with
+        # its name, `long-by-wake #2`, its handle and folders `long-by-wake-2`.)
+        several = {n for n, hs, _, _ in CASES if len(hs) > 1}
+        jobs = [
+            (n if args.times == 1 else f"{n} #{k}", h, fn, (f"{n}-{h}" if n in several else n) + ("" if args.times == 1 else f"-{k}"))
+            for n, hs, fn, _ in CASES
+            if n in wanted
+            for h in hs
+            if args.harness in (None, h)
+            for k in range(1, args.times + 1)
+        ]
+        results, skipped, ends = [], {}, []
+        try:
+            run.start_daemon(run.dir / "cases.trace")
+            results, skipped, ends = run_jobs(run, jobs, several)
+        finally:
+            run.end(keep=args.keep)
+        home_ok = say_home(run, partly=args.keep)
+        counts, said = tally(name, results, skipped, ends)
+        total = {k: sum(r[4].get(k, 0) for r in results) for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")}
+        say(f"{said}; HOME {home_said(run, home_ok)}; spent in {total['input_tokens']} + cache {total['cache_read_input_tokens'] + total['cache_creation_input_tokens']}, out {total['output_tokens']} tokens; {run.built_from}")
+        return 0 if counts["FAIL"] == 0 and counts["COULD-NOT-RUN"] == 0 and counts["NOT-TRIED"] == 0 and home_ok else 1
     finally:
-        run.end(keep=args.keep)
-    home_ok = say_home(run, partly=args.keep)
-    counts, said = tally(name, results, skipped, ends)
-    total = {k: sum(r[4].get(k, 0) for r in results) for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")}
-    say(f"{said}; HOME {home_said(run, home_ok)}; spent in {total['input_tokens']} + cache {total['cache_read_input_tokens'] + total['cache_creation_input_tokens']}, out {total['output_tokens']} tokens")
-    return 0 if counts["FAIL"] == 0 and counts["COULD-NOT-RUN"] == 0 and counts["NOT-TRIED"] == 0 and home_ok else 1
+        if not args.keep:
+            drop_bin(run.dir)
 
 
 VERDICTS = ("PASS", "FAIL", "NOT-TRIED", "COULD-NOT-RUN")
@@ -5224,6 +5318,89 @@ def self_test_ways(scratch):
     return out
 
 
+def self_test_tidy(scratch):
+    """What a run leaves, given runs made up in `scratch` (the tool's folders pointed there
+    for it): a run's copy of the daemon gone at its end (Ctrl-C just after its copy was
+    made, and `end` of a kept run), kept with `--keep-bin`; and `prune`, which removes an
+    old run whole, its scratch with it, and leaves a new run, a folder not named as a run's,
+    and an old run a process still runs from."""
+    import contextlib
+    import io
+    import types
+
+    global ROOT, SCRATCH
+    saved, saved_alone = (ROOT, SCRATCH), Run.daemon_alone
+    ROOT, SCRATCH = scratch / "tidy-runs", scratch / "tidy-scratch"
+    ROOT.mkdir()
+    SCRATCH.mkdir()
+    given = scratch / "tidy-build"
+    given.mkdir()
+    for exe in ("olo-armadad", "oa"):
+        (given / exe).write_text("")
+    checks = []
+
+    def interrupted(self):
+        raise KeyboardInterrupt
+
+    sleeper = None
+    try:
+        Run.daemon_alone = interrupted
+        ends = {}
+        for keep_bin in (False, True):
+            before = set(ROOT.iterdir())
+            args = types.SimpleNamespace(long_sizes=None, times=1, cases=["codex-trusts-own-folder"], harness="codex", keep=False, keep_bin=keep_bin, carried=False, bin=str(given), no_slot=True)
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    run_cases(args)
+                stopped = False
+            except KeyboardInterrupt:
+                stopped = True
+            (made,) = set(ROOT.iterdir()) - before
+            ends[keep_bin] = (stopped, sorted(p.name for p in (made / "bin").glob("*")) if (made / "bin").exists() else None, (made / "built-from.txt").read_text().strip())
+        kept = ROOT / "1201-000001"
+        (kept / "bin").mkdir(parents=True)
+        (kept / "bin" / "olo-armadad").write_text("")
+        (SCRATCH / kept.name).mkdir()
+        end_run(kept.name)
+        ok = ends[False][:2] == (True, None) and "not built by this run" in ends[False][2] and not (kept / "bin").exists() and not (SCRATCH / kept.name).exists() and kept.is_dir()
+        checks.append((f"a run's copy of the daemon gone at its end, Ctrl-C just after it was made ({ends[False][:2]}), and `end` of a kept run; its records kept; said built from: {ends[False][2]}", ok))
+        checks.append((f"kept with --keep-bin: {ends[True][:2]}", ends[True][:2] == (True, ["oa", "olo-armadad"])))
+        # (Old runs, a new one, a folder of another's name, and an old run a process runs from.)
+        now = time.time()
+        old = now - 4 * 86400
+        for name, began in (("1201-010101", old), ("probe-raw-1201-020202", old), ("1201-030303-2", old), ("1208-120000", now - 3600)):
+            (ROOT / name / "bin").mkdir(parents=True)
+            (ROOT / name / "started").write_text(f"{began}\n")
+            (ROOT / name / "cases.trace").write_bytes(b"x" * 8192)
+        (SCRATCH / "1201-010101").mkdir()
+        other = ROOT / "notes-of-mine"
+        other.mkdir()
+        os.utime(other, (old, old))
+        shutil.copy("/usr/bin/sleep", ROOT / "1201-030303-2" / "bin" / "sleep")
+        sleeper = subprocess.Popen([str(ROOT / "1201-030303-2" / "bin" / "sleep"), "60"])
+        for _ in range(100):
+            if program_of(sleeper.pid) == os.path.realpath(ROOT / "1201-030303-2" / "bin" / "sleep"):
+                break
+            time.sleep(0.02)
+        removed, freed, held = prune(3, now=now)
+        left = sorted(p.name for p in ROOT.iterdir())
+        ok = (
+            removed == ["1201-010101", "probe-raw-1201-020202"]
+            and held == ["1201-030303-2"]
+            and {"1208-120000", "notes-of-mine", "1201-030303-2", "1201-000001"} <= set(left)
+            and not (SCRATCH / "1201-010101").exists()
+            and freed >= 2 * 8192
+        )
+        checks.append((f"prune --days 3: removed {removed} ({freed} bytes) and their scratch; left {left}; held for a process: {held}", ok))
+    finally:
+        if sleeper is not None:
+            sleeper.kill()
+            sleeper.wait()
+        Run.daemon_alone = saved_alone
+        ROOT, SCRATCH = saved
+    return checks
+
+
 def self_test():
     """The judge of HOME, given traces of its own: a database of the account's that a
     harness opens as it starts, changed by the run's agents' processes alone (working in
@@ -5387,6 +5564,10 @@ def self_test():
             say(f"{'ok  ' if ok else 'FAIL'} {what}")
             failed += not ok
             checks += 1
+        for what, ok in self_test_tidy(scratch):
+            say(f"{'ok  ' if ok else 'FAIL'} {what}")
+            failed += not ok
+            checks += 1
         say(f"armada-live self-test: {checks - failed} of {checks} as they should be")
         return 1 if failed else 0
     finally:
@@ -5408,6 +5589,7 @@ def main():
     r.add_argument("--claude-model")
     r.add_argument("--codex-flags")
     r.add_argument("--keep", action="store_true")
+    r.add_argument("--keep-bin", action="store_true")
     r.add_argument("--times", type=int, default=1)
     r.add_argument("--long-sizes")
     r.add_argument("cases", nargs="*")
@@ -5419,7 +5601,14 @@ def main():
     v = sub.add_parser("env")
     v.add_argument("run")
     sub.add_parser("self-test")
+    pr = sub.add_parser("prune")
+    pr.add_argument("--days", type=float, default=3)
     args = ap.parse_args()
+    if args.cmd == "prune":
+        removed, freed, held = prune(args.days)
+        kept = f"; kept {len(held)} a process still runs from: {', '.join(held)}" if held else ""
+        say(f"armada-live prune: removed {len(removed)} runs older than {args.days:g} days from {ROOT} ({', '.join(removed) or 'none'}), {freed / 2**30:.2f} GiB{kept}")
+        return 0
     if args.cmd == "self-test":
         return self_test()
     if args.cmd in ("oa", "env"):

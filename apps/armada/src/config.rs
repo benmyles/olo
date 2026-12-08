@@ -232,15 +232,12 @@ mod tests {
     /// whose entry says nothing of it, keeps it on as it was (Ben's K1, 2026-12-08).
     #[test]
     fn hosts_made_now_have_ssh_keys_off_and_stored_ones_keep_theirs() {
-        let dir = std::path::PathBuf::from(format!("/var/tmp/olo-armada-config-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::TestDir::new("config-test");
         let fresh = load_config_at(&dir.join("hosts.json"));
         assert_eq!(fresh.hosts.iter().map(|h| (h.id.as_str(), h.ssh_keys)).collect::<Vec<_>>(), [("local", false)]);
         let stored = r#"{"hosts":[{"id":"h1","label":"Prod","address":"olo-agent-armada@prod.example"},{"id":"h2","label":"Lab","address":"lab","ssh_keys":false}]}"#;
         std::fs::write(dir.join("hosts.json"), stored).unwrap();
         let kept = load_config_at(&dir.join("hosts.json"));
         assert_eq!(kept.hosts.iter().map(|h| (h.id.as_str(), h.ssh_keys)).collect::<Vec<_>>(), [("h1", true), ("h2", false)]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

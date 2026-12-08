@@ -8,17 +8,19 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+#[path = "../src/test_dir.rs"]
+mod test_dir;
+
 /// Once its SSH channel closes (the app gone, or the app giving up on QUIC), the bridge
 /// ends at once and frees its port. It served on for a minute, till QUIC gave up, holding
 /// a port the host had fixed: an app reconnecting meanwhile found it "already in use" and
 /// fell back to SSH.
 #[test]
 fn the_quic_bridge_ends_when_its_ssh_channel_closes() {
-    let dir = std::path::PathBuf::from("/var/tmp").join(format!("olo-quic-bridge-test-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = test_dir::TestDir::new("quic-bridge");
     let mut bridge = Command::new(env!("CARGO_BIN_EXE_olo-armadad"))
         .args(["quic-bridge", "--user", "sam", "--email", "sam@example.com", "--name", "Sam"])
-        .env("HOME", &dir)
+        .env("HOME", &*dir)
         .env("OLO_ARMADA_QUIC_BIND", "127.0.0.1:0")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -44,7 +46,6 @@ fn the_quic_bridge_ends_when_its_ssh_channel_closes() {
         let _ = bridge.kill();
         let _ = bridge.wait();
     }
-    let _ = std::fs::remove_dir_all(&dir);
     assert!(ended.is_some(), "the bridge still served 5 s after its SSH channel closed");
 }
 
