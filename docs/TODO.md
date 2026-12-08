@@ -15,6 +15,19 @@ something nobody here has is in "Blocked", with what it waits for.
 
 - **19:00 to 19:06 UTC, 2026-12-08 (newer than the entry below it where
   they differ).**
+  - **19:08, the build tool's crash (the entry below): it ends with the
+    old sandbox.** This fleet's agents still run in the sandbox of the
+    build this host has (`bwrap --unshare-pid`: the lead's process 1 is
+    `bwrap`), each in a PID namespace of its own; `main` since ARMADA-
+    HOST-15 starts an agent in none (`agent-init` is a subreaper only).
+    So no two agents of a host on `main` meet jato's lock from two
+    namespaces, and the crash stops when this host is updated (Ben's
+    word, and ARMADA-HOST-19 first). What stays for jato, small and not
+    urgent: its store shared across PID namespaces at all (a container
+    given the account's `~/.cache/jato`, ARMADA-HOST-9 R's rootless
+    containers among them) fails the same way, and libmdbx's own table
+    of readers goes by process numbers too: a store of a container's
+    own, or a refusal in words, with a test of two namespaces.
   - **GitHub `main` is `e01707397`** (pushed 19:01 after its checks, 85
     s): `live-pool`, ARMADA-HOST-18 and the entry below.
   - **One decision is with Ben, O1 (decisions pin, 19:06): may a Codex
