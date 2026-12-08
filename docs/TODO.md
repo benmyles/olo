@@ -13,6 +13,71 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **ARMADA-HOST-15 A + B + C (the agent sandbox removed; requests 61 and
+  54) is on `main`, 17:42 UTC, 2026-12-08: `1ded8696a` to `56b87a428`,
+  nine commits, tree `b4f42782dba6`.** `READY ARMADA-HOST-15 C` came at
+  17:36 on `9f1b6d6e7` (tree `ccfd949d2585`), the head the lead had run.
+  The lead's own run of that head: `tools/dev/test-changed` and the
+  build pass, but for what an agent's session can't run (rex's 34
+  `screens_sock` tests, the 9 container host tests); every machine test
+  in a Fedora 44 machine, 11 of 11 (one only when run again alone,
+  below), and the update of a host from v2026.12.05.5, v2026.12.07 and
+  v2026.12.08, each passing; the whole live suite (`1208-170907`), 47
+  passed, 2 not tried (`auto-mode-refused` run 2: Claude Code let the
+  removal through; `kept-prompt-no`: F1), 1 failed, `agy vault-signs`,
+  no word from Antigravity in 124 s while builder-4's own suite ran
+  beside it; alone after, `vault-signs` and `agy-rules` twice each, 4 of
+  4. Landing: the lead's cherry-pick over the lingering fix stopped at B
+  with a conflict in docs/HACKING.md, undone and sent back (a builder's
+  to resolve); builder-4 rebased (`ef8c5b95f`, 17:40), and the lead
+  checked that head against what it had run: equal to `9f1b6d6e7` plus
+  the lingering fix in every file (HACKING's eight lines; `Fakes` and
+  the two script tests byte for byte main's), ran the app's
+  `host_setup::tests` on it (17 pass, lingering untouched) and the
+  build, then cherry-picked: `main` is that head exactly. Not pushed
+  yet: the release from `4057fd9c7` is in its suite and a push's checks
+  would load the computer under it (below).
+  **What this does not do: this host.** The fleet's agents keep their
+  sandbox until this host is updated, on Ben's word, and it is not
+  updated to a build with this in it unless that build also has
+  ARMADA-HOST-19's point 2 (a scratch daemon would take the fleet's
+  folder of sockets and empty it: entry below). The release notes say so
+  under Known for any release cut between the two.
+  **Known from the runs, each placed:** (1) Set Up's lingering step
+  skipped without a word in one machine run under load
+  (`an_older_host_is_set_up_with_the_daemon_the_app_carries`: "a host
+  just set up is offered steps again", `dedicated_linger: false`; three
+  of three alone after): the step is `if … loginctl list-users …; then
+  loginctl enable-linger …; fi`, older than HOST-15: ARMADA-HOST-19
+  point 1 (wait for logind, then fail in words; the test asserts the
+  linger file itself). (2) `long-at-turn-end` failed once in builder-4's
+  four runs: rule 4 invites an agent to look in its `files` folder and
+  the hook lets through only the file a message names, so Claude Code
+  raised a box: builder-4's PLAN after HOST-19. (3) Antigravity's "Model
+  unavailable" and silence under two suites at once: the provider's.
+  **The release of 17:00 (from `6fe880e41`) failed at its suite, 17:35:
+  one test,
+  `engine::tests::a_box_claude_code_keeps_is_answered_as_its_setting_says`
+  ("its No: not within 30 s"), in the release's machine with every test
+  of the workspace run at once.** Read by the lead: the daemon gives the
+  kept No's mark `MARK_SEEN_WITHIN` = 2 s of real time to be seen on No
+  (auto_answer.rs), and in the test the mark is moved by the test's own
+  thread (a poll, a 500 ms sleep, a file the fake polls for); with every
+  processor busy that misses, the daemon rightly types nothing more, and
+  the test waits 30 s for words that never come. It had failed once
+  before in the lead's own run of B3's snapshot 6 ("idle: not within 30
+  s") and passed again; the lead took it for the load then and should
+  have sent it back. **FIX to builder-2, 17:38**
+  (`items/FIX-builder-2-kept-box-test-timing.md`): no test races a
+  real-time bound of the daemon's with its own thread's steps; every
+  such bound listed; 200 runs under load, none failing; the daemon's
+  behaviour unchanged; a commit of its own after W's READY. **The
+  release was started again at 17:37 from `4057fd9c7`** (the same plus
+  the lingering fix); it may fail the same way, and is then run after
+  the mend. builder-3 found a second test of the kind
+  (`the_typed_road_types_only_into_an_empty_field_and_never_a_second_line_unanswered`,
+  from D: its wait passes on the fake's own faint hint, so it waits for
+  nothing): to builder-4 with `look_typed`.
 - **FOUND, 17:07 UTC, 2026-12-08: our own unit test turns this host's
   lingering off, at every run of the app's tests. That is what took the
   fleet down at 16:38.**
