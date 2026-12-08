@@ -4354,7 +4354,9 @@ impl ArmadaEngine {
                 let uid = caller.peer_uid.unwrap_or(0);
                 olo_armada_proto::UserIdentity { handle: "operator".into(), email: String::new(), display_name: "Operator".into(), auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid } }
             });
-            MessageEnvelope::Human { user, place: place.and_then(place_said) }
+            // (Kept, given and told as who, never their address or key: nothing reads those
+            // from a message, and an agent reads its events and inbox.)
+            MessageEnvelope::Human { user: user.as_told(), place: place.and_then(place_said) }
         })
     }
 
@@ -10476,6 +10478,83 @@ done"#;
             let none = ask(caller, handle, id);
             assert!(!none.ok && none.error.as_deref() == Some("no such message for you"), "{handle} {id}: {none:?}");
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What an agent reads of a person, in its tree's events and in its inbox: that the
+    /// words are a person's, their handle, their name and how the host knows them (their own
+    /// key, a shared key), by which a lead tells a person's word from an agent's; never their
+    /// email or their key's fingerprint, in what is written now or in what an older daemon
+    /// kept whole. And what is written now keeps no address for anyone.
+    #[test]
+    fn an_agent_reads_who_a_person_is_and_never_their_address() {
+        let (eng, dir) = test_engine();
+        with_fake_claude(&eng, &dir, "exec cat", Default::default(), Vec::new());
+        let addresses = ["sam@example.com", "SHA256:sams-own-key", "jo@example.com"];
+        let sam = UserIdentity { handle: "sam".into(), email: addresses[0].into(), display_name: "Sam".into(), auth_level: AuthLevel::VerifiedKey { fingerprint: addresses[1].into() } };
+        let jo = UserIdentity { handle: "jo".into(), email: addresses[2].into(), display_name: "Jo".into(), auth_level: AuthLevel::ClaimedHandle { handle: "jo".into(), email: addresses[2].into() } };
+        // (Jo's, as a daemon from before kept it: whole.)
+        let before = MessageEnvelope::Human { user: jo, place: None };
+        eng.db.add_inbox_entry("site", "b-1", "from before", &before, false, olo_armada_proto::InboxKind::Message, None).unwrap();
+        eng.db.append_event("site", None, Some("b-1"), EventKind::PeerMessage, "message to b-1: from before", serde_json::json!({ "envelope": before }), None).unwrap();
+        // (Sam's, sent now through a bridge that knows Sam's key.)
+        let sent = eng.handle(RpcEnvelope {
+            id: 2,
+            caller: CallerContext { user: Some(sam.clone()), ..CallerContext::operator() },
+            request: Request::Send {
+                selector: TargetSelector { tree_id: "site".into(), handles: vec!["b-1".into()], ..Default::default() },
+                text: "from now".into(),
+                envelope: MessageEnvelope::Human { user: sam, place: None },
+                pin: false,
+                place: None,
+            },
+        });
+        assert!(sent.ok, "{sent:?}");
+
+        let ask = |caller: CallerContext, request: Request| {
+            let answer = eng.handle(RpcEnvelope { id: 3, caller, request });
+            assert!(answer.ok, "{answer:?}");
+            serde_json::to_string(&answer.data).unwrap()
+        };
+        let watch = || Request::Watch { tree_id: "site".into(), since: None, role_cursor: None, kinds: vec![EventKind::PeerMessage], timeout_secs: 0, limit: 100, ack_seq: None, auto_ack: false };
+        let inbox = || Request::InboxList { tree_id: "site".into(), handle: "b-1".into(), pinned_only: false };
+        let ids = eng.db.list_inbox("site", "b-1", false).unwrap().into_iter().map(|i| i.id).collect::<Vec<_>>();
+        assert_eq!(ids.len(), 2, "both kept");
+        let mut read = vec![ask(agent_caller(&eng, "site", "lead"), watch()), ask(agent_caller(&eng, "site", "b-1"), inbox())];
+        read.extend(ids.iter().map(|id| ask(agent_caller(&eng, "site", "b-1"), Request::InboxGet { tree_id: "site".into(), handle: "b-1".into(), item_id: id.clone() })));
+        for said in &read {
+            for address in addresses {
+                assert!(!said.contains(address), "an agent read {address}: {said}");
+            }
+        }
+        // (Who, and how the host knows them, stay: for each, in events and in the inbox.)
+        fn people(value: &serde_json::Value, found: &mut Vec<(String, String, String)>) {
+            match value {
+                serde_json::Value::Object(map) => {
+                    if map.get("envelope").and_then(|e| e.as_str()) == Some("human") {
+                        let user = &map["user"];
+                        let said = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_owned();
+                        found.push((said(&user["handle"]), said(&user["display_name"]), said(&user["auth_level"]["kind"])));
+                    }
+                    map.values().for_each(|v| people(v, found));
+                }
+                serde_json::Value::Array(items) => items.iter().for_each(|v| people(v, found)),
+                _ => {}
+            }
+        }
+        for said in &read[..2] {
+            let mut found = Vec::new();
+            people(&serde_json::from_str(said).unwrap(), &mut found);
+            found.sort();
+            assert_eq!(found, [("jo", "Jo", "claimed_handle"), ("sam", "Sam", "verified_key")].map(|(h, n, k)| (h.to_owned(), n.to_owned(), k.to_owned())), "{said}");
+        }
+
+        // A person reading what was written now reads no address in it either.
+        let now = eng.db.list_events_since("site", 0, &[EventKind::PeerMessage], 100).unwrap().into_iter().filter(|e| e.payload["envelope"]["user"]["handle"] == "sam").collect::<Vec<_>>();
+        let kept = eng.db.list_inbox("site", "b-1", false).unwrap().into_iter().filter(|i| i.body == "from now").collect::<Vec<_>>();
+        assert_eq!((now.len(), kept.len()), (1, 1));
+        let written = format!("{} {}", serde_json::to_string(&now).unwrap(), serde_json::to_string(&kept).unwrap());
+        assert!(!written.contains(addresses[0]) && !written.contains(addresses[1]), "kept with an address: {written}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

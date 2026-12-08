@@ -39784,7 +39784,17 @@ in it is a fixture, a demo or a painted stand-in):
   through Rex, the bridge's stamp of who signed in; on the person's own
   socket, which every agent's sandbox hides, what their app or `oa`
   says; a person claiming `Relayed` is refused, "only an agent passes on
-  a person's words").
+  a person's words"). **What is kept and told of the person is who they
+  are, never how to reach or prove them** (`UserIdentity::as_told`): the
+  envelope is `human`, with their handle, display name and how the host
+  knows them (the level's kind: `verified_key`, `claimed_handle`,
+  `local_peer`, by which a lead tells a person's press of a pin from an
+  agent's word), and no email or key fingerprint: written so in the
+  events and the inbox, and narrowed so in what an agent reads of them
+  (`access::narrow`: `Events`, `Inbox`, `InboxEntry`, `Reminder`; the
+  only answers that carry a person to an agent), in what an older daemon
+  kept whole too. The audit log keeps the identity whole, and a
+  person's own profile their email; neither is an agent's to read.
   **The tree's rows are those drawn** (`agent_rows`): a press, and the
   list's selection, are of the rows the person sees, never of an order
   news has made since and not yet drawn (an agent turned working or

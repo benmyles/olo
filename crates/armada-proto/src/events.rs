@@ -40,6 +40,57 @@ pub struct UserIdentity {
     pub auth_level: AuthLevel,
 }
 
+impl UserIdentity {
+    /// The person as a record or an agent has them: who (handle, display name) and how the
+    /// host knows them (the level's kind: their own key, a shared key, this computer), never
+    /// how to reach them or prove them (their email, their key's fingerprint): the host's
+    /// audit log keeps those, and a person's own profile their email.
+    pub fn as_told(&self) -> UserIdentity {
+        let auth_level = match &self.auth_level {
+            AuthLevel::VerifiedKey { .. } => AuthLevel::VerifiedKey { fingerprint: String::new() },
+            AuthLevel::ClaimedHandle { handle, .. } => AuthLevel::ClaimedHandle { handle: handle.clone(), email: String::new() },
+            AuthLevel::LocalPeer { uid } => AuthLevel::LocalPeer { uid: *uid },
+        };
+        UserIdentity { handle: self.handle.clone(), email: String::new(), display_name: self.display_name.clone(), auth_level }
+    }
+}
+
+impl MessageEnvelope {
+    /// The envelope with its person [`UserIdentity::as_told`]; an agent's as it is.
+    pub fn as_told(&self) -> MessageEnvelope {
+        match self {
+            MessageEnvelope::Human { user, place } => MessageEnvelope::Human { user: user.as_told(), place: place.clone() },
+            other => other.clone(),
+        }
+    }
+}
+
+/// Each person in `value` (an event's payload: an envelope, or an identity of its own)
+/// [`UserIdentity::as_told`]: an object with a `handle` and an `auth_level` loses its
+/// `email`, and its level its `fingerprint` and `email`. A record an older daemon wrote
+/// kept them whole.
+pub fn people_as_told(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(map) => {
+            if map.get("handle").is_some_and(serde_json::Value::is_string) && map.get("auth_level").is_some_and(serde_json::Value::is_object) {
+                if let Some(email) = map.get_mut("email") {
+                    *email = serde_json::Value::String(String::new());
+                }
+                if let Some(serde_json::Value::Object(level)) = map.get_mut("auth_level") {
+                    for key in ["fingerprint", "email"] {
+                        if let Some(said) = level.get_mut(key) {
+                            *said = serde_json::Value::String(String::new());
+                        }
+                    }
+                }
+            }
+            map.values_mut().for_each(people_as_told);
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(people_as_told),
+        _ => {}
+    }
+}
+
 /// Three strictly separated, daemon-verified message envelopes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "envelope", rename_all = "snake_case")]

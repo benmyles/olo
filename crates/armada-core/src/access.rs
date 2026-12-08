@@ -431,6 +431,13 @@ impl ArmadaEngine {
             }
             ResponseData::Agents(agents) => agents.retain(|a| a.tree_id == tree),
             ResponseData::Screens(screens) => screens.retain(|s| self.screen_is_for(me, &s.screen_id).is_ok()),
+            // (A person, to an agent, is who and how the host knows them: never their email or
+            // their key's fingerprint, in what an older daemon kept too. The answers that
+            // carry a person to an agent are these; profiles and presence are refused to it,
+            // and the push stream is a person's alone.)
+            ResponseData::Events { events, .. } => events.iter_mut().for_each(|e| olo_armada_proto::people_as_told(&mut e.payload)),
+            ResponseData::Inbox(items) => items.iter_mut().for_each(|i| i.envelope = i.envelope.as_told()),
+            ResponseData::InboxEntry(item) | ResponseData::Reminder { item, .. } => item.envelope = item.envelope.as_told(),
             _ => {}
         }
     }
