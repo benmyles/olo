@@ -471,6 +471,8 @@ impl Db {
             auto_approve: a.manifest.policy.auto_approve,
             keep_going: a.manifest.policy.keep_going,
             full_permissions: a.manifest.policy.full_permissions,
+            sandbox: crate::harness::codex_sandbox_of(&a.manifest),
+            auto_mode: Some(crate::harness::auto_mode(&a.manifest).is_some()),
             keep_going_message: a.manifest.policy.keep_going_message.clone(),
             keep_going_by: a.manifest.policy.keep_going_by.clone(),
             keep_going_after_minutes: Some(a.manifest.policy.keep_going_after_minutes),

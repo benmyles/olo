@@ -50,7 +50,12 @@ sent each. A TURN is one of:
                                              --approve-for-me); when Codex sends the
                                              result back, TEXT closes the turn. With
                                              "review": "deny", its auto review denies it
-                                             (else it lets it through)
+                                             (else it lets it through). Asked escalated
+                                             (`sandbox_permissions: require_escalated`,
+                                             WHY its justification), unless "plain": true:
+                                             then asked as a model asks for any command,
+                                             nothing beyond what its sandbox gives (or,
+                                             with none, as Codex's approval policy says)
   {"edit": "PATCH", "then": "TEXT"}          an edit to approve (Codex's patch dialog);
                                              PATCH in Codex's own form, "*** Begin Patch"
   {"work": SECONDS, "say": "TEXT", "meanwhile": "TEXT2"}
@@ -150,7 +155,8 @@ def check_script(script) -> list:
     for n, turn in enumerate(script["turns"], 1):
         ok = isinstance(turn, dict) and (
             (set(turn) == {"say"} and isinstance(turn["say"], str))
-            or ({"run", "reason", "then"} <= set(turn) <= {"run", "reason", "then", "review"} and all(isinstance(turn[k], str) for k in turn) and turn.get("review", "allow") in ("allow", "deny"))
+            or ({"run", "reason", "then"} <= set(turn) <= {"run", "reason", "then", "review", "plain"} and all(isinstance(turn[k], str) for k in turn if k != "plain")
+                and turn.get("review", "allow") in ("allow", "deny") and isinstance(turn.get("plain", False), bool))
             or (set(turn) == {"edit", "then"} and turn["edit"].startswith("*** Begin Patch") and isinstance(turn["then"], str))
             or ({"work", "say"} <= set(turn) <= {"work", "say", "meanwhile"} and isinstance(turn["work"], (int, float)) and 0 < turn["work"] <= 600
                 and isinstance(turn["say"], str) and isinstance(turn.get("meanwhile", ""), str))
@@ -342,7 +348,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         tools = offered(body)
         if "run" in turn and "exec_command" in tools:
             item = {"type": "function_call", "id": f"fc_{n}", "call_id": f"call_{n}", "name": "exec_command", "status": "completed",
-                    "arguments": json.dumps({"cmd": turn["run"], "sandbox_permissions": "require_escalated", "justification": turn["reason"]})}
+                    "arguments": json.dumps({"cmd": turn["run"]} if turn.get("plain") else {"cmd": turn["run"], "sandbox_permissions": "require_escalated", "justification": turn["reason"]})}
             self.stream(body, [item], f"{name}: run", 0)
         elif "edit" in turn and "apply_patch" in tools:
             tool = tools["apply_patch"]

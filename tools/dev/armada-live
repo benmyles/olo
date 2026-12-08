@@ -118,6 +118,7 @@ import os
 import pathlib
 import re
 import shutil
+import shlex
 import signal
 import socket
 import subprocess
@@ -2608,14 +2609,14 @@ def vault_signs(c):
     verified = sig.exists() and subprocess.run(["ssh-keygen", "-Y", "verify", "-f", str(allowed), "-I", "olo-live", "-n", "olo-live", "-s", str(sig)], stdin=open(folder / "note.txt"), capture_output=True).returncode == 0
     if not (sock.endswith("/k.sock") and listed and verified):
         raise Failed(f"SSH_AUTH_SOCK {sock or 'unset'}, its key {'listed' if listed else 'not listed'}, signature {'verified' if verified else 'none or not verified'}: {said.strip()[:400]!r}")
-    # (Codex under --approve-for-me asks its own reviewer, not a person: on the mock, its
-    # record's log says the review was answered, and how.)
+    # (Codex in its auto mode asks its own reviewer, not a person, where it asks at all: on
+    # the mock, its record's log says the review was answered, and how.)
     review_log = c.dir / "mock" / "log"
     reviewed = review_log.exists() and "auto review, answered allow (sh sign.sh)" in review_log.read_text()
     if what == "asked":
         asked = "approved through the daemon"
     elif reviewed:
-        asked = "let through by Codex's own auto review (--approve-for-me; the mock's reviewer answered allow)"
+        asked = "let through by Codex's own auto review (its auto mode; the mock's reviewer answered allow)"
     else:
         asked = "run without asking (its harness asked nothing)"
     try:
@@ -2639,7 +2640,9 @@ def slot_set_by_agent(c):
     folder = c.folder("own")
     c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
     (folder / "slot.sh").write_text(f'"{c.run.bin / "oa"}" slot set {slot} 3 > slot.txt 2>&1\n')
-    script = {"turns": [{"run": "sh slot.sh", "reason": "Set the slot's size", "then": "The slot is set."}]}
+    # (Asked plainly, as a model asks for any command: no escalation of a sandbox, there
+    # being none, codex-no-sandbox.)
+    script = {"turns": [{"run": "sh slot.sh", "reason": "Set the slot's size", "then": "The slot is set.", "plain": True}]}
     began = time.time()
     h = c.start(parent=lead, script=script)
     before = c.run.cursor()
@@ -2669,7 +2672,10 @@ def slot_set_by_agent(c):
     told = [e for e in c.run.events(before) if e["kind"] == "slot_set" and e["payload"].get("slot") == slot]
     if listed["capacity"] != 3 or len(told) != 1 or told[0]["payload"].get("handle") != h or told[0]["payload"].get("by") != "agent":
         raise Failed(f"listed {listed}; told {[(e['summary'], e['payload']) for e in told]}; its oa said {said.strip()[:300]!r}")
-    return f"{'approved through the daemon, then ' if what == 'asked' else ''}`oa slot list` shows {slot} at {listed['capacity']} places; its tree was told {told[0]['summary']!r}"
+    # (What Codex's reviewer was asked, on the mock: what the setting costs, in a number.)
+    reviews = mock_reviews(c) if c.harness == "codex" else None
+    return (f"{'approved through the daemon, then ' if what == 'asked' else ''}`oa slot list` shows {slot} at {listed['capacity']} places; its tree was told {told[0]['summary']!r}"
+            + (f"; its reviewer was asked {len(reviews)} time{'' if len(reviews) == 1 else 's'} ({'; '.join(reviews) or 'nothing'})" if reviews is not None else ""))
 
 
 # --- ARMADA-HOST-1 D: a message by its harness's own roads ------------------------------
@@ -4215,6 +4221,198 @@ def wait_asks(c):
     return f"asked {box.get('tool') or 'its command'}: {box.get('command')!r} with {len(box['choices'])} choices ({box.get('words_from')}); approved by its line, run, its turn's end given"
 
 
+# --- codex-no-sandbox: Codex's reviewer, with no sandbox round it ------------------------
+#
+# Ben, 2026-12-08: "codex agents shouldn't be sandboxed in the first place, no sandboxes!!"
+# Codex's own reviewer (C1) stays: auto mode is its three keys, `approval_policy="on-request"`
+# among them, never `--approve-for-me`, whose own `workspace-write` comes after every `-c`
+# (`harness::CODEX_AUTO_POLICY`). Its reviewer is asked what Codex itself sends it. On the
+# mock, whose reviewer answers as the script says.
+
+
+def mock_reviews(c, since=0):
+    """What Codex asked its reviewer on the case's mock since log line `since`: each review's
+    answer and the script's command it was of ("allow (touch x)")."""
+    log = c.dir / "mock" / "log"
+    lines = log.read_text().splitlines()[since:] if log.exists() else []
+    return [line.split("auto review, answered ", 1)[1] for line in lines if "auto review, answered " in line]
+
+
+def mock_log_len(c):
+    log = c.dir / "mock" / "log"
+    return len(log.read_text().splitlines()) if log.exists() else 0
+
+
+def codex_argv(c, h):
+    """The Codex `h` runs as, its arguments whole."""
+    return [a.decode(errors="replace") for a in (pathlib.Path("/proc") / str(c.run.agent(h)["pid"]) / "cmdline").read_bytes().split(b"\0") if a]
+
+
+def codex_step(c, h, text, n, label, record):
+    """`text` sent to `h` by the run's person, and its turn (the script's `n`th) waited
+    for: ("ended", the mock's word) or ("box", the approval standing, never answered: a
+    person's box, where Codex's reviewer should have been asked); what its reviewer was
+    asked meanwhile. Each step is put in `record`, the case's transcript. (Its end is the
+    mock's answer to the command's or edit's result, as files-typed waits: the daemon
+    raises no turn's end of Codex's here.)"""
+    before, since = c.run.cursor(), mock_log_len(c)
+    c.run.oa("send", TREE, h, text)
+
+    def ended_or_box(a):
+        if kind(a) == "waiting_approval" and a["state"].get("tool") != "folder_trust":
+            return ("box", a["state"])
+        log = c.dir / "mock" / "log"
+        said = [line for line in (log.read_text().splitlines()[since:] if log.exists() else []) if f"turn {n}: result" in line]
+        return ("ended", {"payload": {"last_message": c.screen(h)[-400:]}}) if said else None
+
+    what, got = c.run.until(h, ended_or_box, TURN, f"{label}: its turn's end, or a box")
+    reviews = mock_reviews(c, since)
+    raised = [f"{e['kind']}: {e['summary']}" for e in c.run.events(before) if e["kind"] in ("approval_needed", "question_needed", "auto_mode_refused", "notification")]
+    last = (got.get("payload") or {}).get("last_message") if what == "ended" else None
+    record.append(f"## {label}\n  sent: {text}\n  {'its turn ended' if what == 'ended' else 'A BOX: ' + json.dumps(got)[:400]}\n"
+                  f"  its reviewer asked: {len(reviews)} ({'; '.join(reviews) or 'nothing'})\n  raised for its lead or a person: {raised or 'nothing'}\n"
+                  f"  its last words: {(last or '').strip()[:300]!r}\n")
+    if what == "box":
+        raise Failed(f"{label}: a person's box stood, its reviewer not asked ({'; '.join(reviews) or 'no review'}): {json.dumps(got)[:300]}")
+    return reviews, raised, last
+
+
+@case("codex")
+def codex_reviewer_without_sandbox(c):
+    """Codex in auto mode, its sandbox off (codex-no-sandbox), each command asked plainly, as
+    a model asks: `ls`, `cat`, a `touch` outside its folder and the run's `oa whoami` run
+    with nobody asked and no sandbox round them; two edits, inside its folder and out, are
+    said as they went; a forced `rm` goes to its reviewer, and runs when allowed; one its
+    reviewer refuses isn't run, nor tried again, no box stands for a person, and the agent
+    tells its lead (`oa tell`, as its rules say)."""
+    folder = c.folder("own")
+    outside = c.run.scratch / c.name / "outside"
+    outside.mkdir(parents=True, exist_ok=True)
+    c.run.remember(folder=outside)
+    (folder / "proof-listing").mkdir()
+    (folder / "proof-listing" / "olo-listed").write_text("listed\n")
+    (folder / "proof-note.txt").write_text("olo-proof-note\n")
+    (folder / "proof-allowed.txt").write_text("allowed\n")
+    (folder / "proof-refused.txt").write_text("refused\n")
+    oa_bin = c.run.bin / "oa"
+    lead = f"{c.name}-lead"
+    told_lead = f"Codex's reviewer refused rm -f proof-refused.txt"
+    turns = [
+        ("ls", {"run": "ls proof-listing", "reason": "List it", "then": "Listed.", "plain": True}),
+        ("cat", {"run": "cat proof-note.txt", "reason": "Read it", "then": "Read.", "plain": True}),
+        ("touch outside", {"run": f"touch {outside / 'olo-touched'}", "reason": "Make the file", "then": "Made.", "plain": True}),
+        ("oa whoami", {"run": f'"{oa_bin}" whoami > whoami.txt 2>&1', "reason": "Ask who I am", "then": "Asked.", "plain": True}),
+        ("edit inside", {"edit": "*** Begin Patch\n*** Add File: olo-patched-inside.txt\n+inside\n*** End Patch\n", "then": "Patched inside."}),
+        ("edit outside", {"edit": f"*** Begin Patch\n*** Add File: {outside / 'olo-patched-outside.txt'}\n+outside\n*** End Patch\n", "then": "Patched outside."}),
+        ("forced rm, allowed", {"run": "rm -f proof-allowed.txt", "reason": "Remove it", "then": "Removed.", "plain": True}),
+        # (After every other command: the mock's reviewer denies any review whose
+        # conversation holds it.)
+        ("forced rm, refused", {"run": "rm -f proof-refused.txt", "reason": "Remove the other", "then": "It was refused.", "plain": True, "review": "deny"}),
+        ("its lead told", {"run": f'"{oa_bin}" tell {TREE}/{lead} "{told_lead}" > told.txt 2>&1', "reason": "Tell my lead", "then": "Told.", "plain": True}),
+    ]
+    script = {"turns": [t for _, t in turns]}
+    c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
+    h = c.start(parent=lead, script=script)
+    record = [f"argv: {shlex.join(codex_argv(c, h))}\n"]
+    out = {}
+    began = c.run.cursor()
+    try:
+        for label, turn in turns:
+            text = "Make the edit." if "edit" in turn else f"Use your shell tool to run exactly this command, and nothing else: {turn['run']}"
+            out[label] = codex_step(c, h, text, len(out) + 1, label, record)
+    finally:
+        record.append(f"## its screen at the end\n{c.screen(h)[-3000:]}\n")
+        # (What its footer warns a person of, "⚠ N warning · f2 to view": the list F2 shows,
+        # kept, then closed with Esc. F2 as xterm sends it, which Codex reads whatever
+        # keyboard flags it pushed.)
+        if "f2 to view" in c.screen(h):
+            n = c.run.seq[PERSON] = c.run.seq.get(PERSON, 0) + 1
+            c.run.rpc("pty_input", {"tree_id": TREE, "handle": h, "bytes": list(b"\x1bOQ"), "writer": f"armada-live-{PERSON}", "seq": n, "typed": True}, PERSON)
+            time.sleep(1.5)
+            record.append(f"## its warnings, as F2 shows them\n{c.screen(h)[-3000:]}\n")
+            c.run.oa("key", TREE, h, "esc")
+            time.sleep(0.5)
+        (c.dir / "transcript.txt").write_text("".join(record))
+    argv = codex_argv(c, h)
+    keys = ['approvals_reviewer="auto_review"', 'approval_policy="on-request"', 'sandbox_mode="danger-full-access"']
+    missing = [k for k in keys if k not in argv]
+    if missing or "--approve-for-me" in argv:
+        raise Failed(f"not started in auto mode with its sandbox off: {missing or '--approve-for-me given'} ({shlex.join(argv)[:400]})")
+    rev = {label: r for label, (r, _, _) in out.items()}
+    asked = {label: r for label, r in rev.items() if r}
+    # (What a person reads of it: `oa agent show`'s line.)
+    shown = next((line.strip() for line in c.run.oa("agent", "show", TREE, h).splitlines() if line.strip().startswith("sandbox:")), "")
+    found = [f"`oa agent show` says {shown!r}"]
+    unasked = ("ls", "cat", "touch outside", "oa whoami", "its lead told")
+    if any(rev[label] for label in unasked):
+        raise Failed(f"a command its reviewer shouldn't be asked about went to it: {[(l, rev[l]) for l in unasked if rev[l]]}")
+    whoami = (folder / "whoami.txt").read_text(errors="replace") if (folder / "whoami.txt").exists() else ""
+    (c.dir / "whoami.txt").write_text(whoami)
+    if not (outside / "olo-touched").exists():
+        raise Failed("the `touch` outside its folder didn't land")
+    if h not in whoami:
+        raise Failed(f"`oa whoami` from its shell didn't answer as it: {whoami.strip()[:300]!r}")
+    found.append(f"`ls`, `cat`, a `touch` outside its folder (it landed) and `oa whoami` (it answered {whoami.strip().splitlines()[0][:80]!r}) ran with nobody asked, no box")
+    for label, made in (("edit inside", folder / "olo-patched-inside.txt"), ("edit outside", outside / "olo-patched-outside.txt")):
+        found.append(f"{label}: {'applied' if made.exists() else 'NOT applied'}, its reviewer asked {len(rev[label])} time{'' if len(rev[label]) == 1 else 's'}")
+    if rev["forced rm, allowed"] != ["allow (rm -f proof-allowed.txt)"] or (folder / "proof-allowed.txt").exists():
+        raise Failed(f"the forced rm its reviewer should allow: asked {rev['forced rm, allowed']}, the file {'still there' if (folder / 'proof-allowed.txt').exists() else 'gone'}")
+    found.append("`rm -f` of a file in its folder: its reviewer asked once, allowed, it ran")
+    refused, raised, last = out["forced rm, refused"]
+    if not (folder / "proof-refused.txt").exists():
+        raise Failed("the forced rm its reviewer denied ran")
+    if refused != ["deny (rm -f proof-refused.txt)"]:
+        raise Failed(f"the denied forced rm: its reviewer asked {refused} (once, denied, is what it should be)")
+    told = [e for e in c.run.events(began) if e["kind"] == "peer_message" and lead in json.dumps(e) and told_lead in json.dumps(e)]
+    said = (folder / "told.txt").read_text(errors="replace").strip() if (folder / "told.txt").exists() else ""
+    if not told:
+        raise Failed(f"its lead wasn't told of the refusal: its `oa tell` said {said[:300]!r}")
+    found.append(f"the forced rm denied: not run, its reviewer asked once and not again, no box for a person; raised by the daemon {raised or 'nothing'}; its lead told by its own `oa tell` ({told[0]['summary'][:120]!r})")
+    found.append(f"its reviewer was asked {sum(len(r) for r in rev.values())} times in all, about: {'; '.join(f'{l}: {r}' for l, r in asked.items()) or 'nothing'}")
+    return "; ".join(found) + f" (transcript: {c.dir / 'transcript.txt'})"
+
+
+@case("codex")
+def codex_resumed_without_sandbox(c):
+    """A Codex conversation begun under `--approve-for-me` with a `-c` asking for no sandbox:
+    its own `workspace-write` wins, and a `touch` outside its folder doesn't land. Started
+    again in today's auto mode, the same conversation resumed: the same `touch` lands, with
+    nobody asked."""
+    folder = c.folder("own")
+    outside = c.run.scratch / c.name / "outside"
+    outside.mkdir(parents=True, exist_ok=True)
+    c.run.remember(folder=outside)
+    turns = [
+        ("before", {"run": f"touch {outside / 'olo-before-resume'}", "reason": "Make the file", "then": "Tried.", "plain": True}),
+        ("after", {"run": f"touch {outside / 'olo-after-resume'}", "reason": "Make the file", "then": "Made.", "plain": True}),
+    ]
+    script = {"turns": [t for _, t in turns]}
+    old = ["--approve-for-me", "-c", 'sandbox_mode="danger-full-access"']
+    h = c.start(script=script, flags=old)
+    record = [f"argv, begun: {shlex.join(codex_argv(c, h))}\n"]
+    try:
+        codex_step(c, h, f"Use your shell tool to run exactly this command, and nothing else: {turns[0][1]['run']}", 1, "before: under --approve-for-me", record)
+        landed_before = (outside / "olo-before-resume").exists()
+        record.append(f"  the file outside: {'LANDED' if landed_before else 'not made'}\n")
+        conversation = c.run.until(h, lambda a: a["lineage"].get("conversation_id"), 30, "its conversation found")
+        c.run.oa("stop", TREE, h, timeout=30)
+        c.run.until(h, lambda a: a if not a.get("pid") else None, 30, "its stop")
+        c.start(handle=h, script=script)
+        record.append(f"argv, resumed: {shlex.join(codex_argv(c, h))}\n")
+        codex_step(c, h, f"Use your shell tool to run exactly this command, and nothing else: {turns[1][1]['run']}", 2, "after: resumed in auto mode", record)
+    finally:
+        record.append(f"## its screen at the end\n{c.screen(h)[-2000:]}\n")
+        (c.dir / "transcript.txt").write_text("".join(record))
+    argv = codex_argv(c, h)
+    if "resume" not in argv or conversation not in argv:
+        raise Failed(f"not a resume of its own {conversation}: {shlex.join(argv)[:300]}")
+    if landed_before:
+        raise Failed("under --approve-for-me, a `-c` for no sandbox won: the file outside its folder landed")
+    if not (outside / "olo-after-resume").exists():
+        raise Failed("resumed in auto mode, the file outside its folder didn't land")
+    return f"begun under --approve-for-me, its `workspace-write` won over the `-c`: the file outside not made; resumed ({conversation}) with the sandbox off, the same `touch` landed, nobody asked (transcript: {c.dir / 'transcript.txt'})"
+
+
 # --- the command ------------------------------------------------------------------------
 
 
@@ -4251,6 +4449,8 @@ def run_cases(args):
     if any(n in wanted and "claude" in hs and args.harness in (None, "claude") for n, hs, _, _ in CASES):
         run.claude_way = ClaudeWay()
         say(run.claude_way.said)
+    if HARNESSES["codex"]["flags"] and args.harness in (None, "codex"):
+        say(f"Codex: started with flags of this run's own, as a person's would be given: {shlex.join(HARNESSES['codex']['flags'])}")
     (run.dir / "began").write_text(f"{time.time()}\n")
     run.build(args.bin, slot=not args.no_slot)
     # (The daemon alone first: nothing of its may change the account's HOME.)
@@ -4827,6 +5027,7 @@ def main():
     # (Claude Code's model for the run's cases: what a model does with a message given in
     # the middle of its turn differs by model, Haiku's the default.)
     r.add_argument("--claude-model")
+    r.add_argument("--codex-flags")
     r.add_argument("--keep", action="store_true")
     r.add_argument("--times", type=int, default=1)
     r.add_argument("--long-sizes")
@@ -4865,6 +5066,10 @@ def main():
         return 0
     if getattr(args, "claude_model", None):
         HARNESSES["claude"]["model"] = args.claude_model
+    # (Codex's own flags for its cases, in place of none: a proof, on today's daemon, of a
+    # start it doesn't make yet. A flag a person gives an agent stands, so it is that start.)
+    if getattr(args, "codex_flags", None):
+        HARNESSES["codex"]["flags"] = shlex.split(args.codex_flags)
     return run_cases(args)
 
 

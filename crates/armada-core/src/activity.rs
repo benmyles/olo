@@ -890,10 +890,17 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
                     Some(why) => format!("{handle} is cut off from the daemon: {why}"),
                     None => format!("{handle} is cut off from the daemon"),
                 },
-                _ => match ev.payload.get("code").and_then(|v| v.as_i64()) {
-                    Some(code) => format!("{handle} stopped: it exited with code {code}"),
-                    None => format!("{handle} stopped: it was lost as the host’s Olo Agent Armada restarted"),
-                },
+                _ => {
+                    // (Ended as it started: its harness's own first line with its code, a
+                    // setting its loader refused among them, never its code alone.)
+                    let at_start = ev.payload.get("at_start").and_then(serde_json::Value::as_bool) == Some(true);
+                    let said = ev.last_message.as_deref().filter(|_| at_start).and_then(|m| m.lines().map(str::trim).find(|l| !l.is_empty())).map(|l| crate::engine::hooks::one_line(l, 240));
+                    match (ev.payload.get("code").and_then(|v| v.as_i64()), said) {
+                        (Some(code), Some(said)) => format!("{handle} stopped as it started: it exited with code {code}: {said}"),
+                        (Some(code), None) => format!("{handle} stopped: it exited with code {code}"),
+                        (None, _) => format!("{handle} stopped: it was lost as the host’s Olo Agent Armada restarted"),
+                    }
+                }
             };
             // (Its agent runs again now: said so, as an answered approval is. One cut off runs
             // on: again only once started again, in a run not cut off.)

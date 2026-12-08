@@ -6358,5 +6358,11 @@
   "title": "Armada: agents whose sockets will be lost, and those cut off, said beforehand",
   "caption": "The sidebar says where agents' sockets are in a login's runtime folder and the account doesn't linger, with the line to run (loginctl enable-linger \"$(id -un)\"), and how many agents are cut off from the daemon; a cut-off agent's row says so in red. In a short window each warning is one line, its whole in a tip, so the list keeps its rows.",
   "image": "2026-12-08/192329-armada-agents-whose-sockets-will-be-lost-and-tho.png"
+ },
+ {
+  "time": "2026-12-08T20:28:03",
+  "title": "Armada: Launch Lead Agent says a Codex lead runs with no sandbox",
+  "caption": "Codex agents start in Codex's auto mode with no sandbox (codex-no-sandbox; Ben: \"codex agents shouldn't be sandboxed in the first place, no sandboxes!!\"): -c approvals_reviewer=\"auto_review\" -c approval_policy=\"on-request\" -c sandbox_mode=\"danger-full-access\", never --approve-for-me. The dialog's line says what that means: commands and edits run unasked, as the host's account, and Codex's reviewer is asked only about what Codex sends it, such as a forced rm (seen on the mock with Codex 0.174).",
+  "image": "2026-12-08/202803-armada-launch-lead-agent-says-a-codex-lead-runs-.png"
  }
 ]

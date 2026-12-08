@@ -1005,6 +1005,9 @@ impl ArmadaEngine {
                             eng.clean_temp_if_due();
                             held_turn_end.remove(&key);
                             if !matches!(stored.state, AgentState::Exited { .. } | AgentState::Stopped | AgentState::Done) {
+                                // (Whether this run's own last words were read: a last message
+                                // kept from a run before is never told as this one's.)
+                                let mut read_now = false;
                                 // (A person's terminal's screen is theirs: its last lines went
                                 // into the tree's events, and to every agent watching it.)
                                 if !persons_terminal(&stored) && !sess.personal {
@@ -1012,6 +1015,7 @@ impl ArmadaEngine {
                                     let tp = stored.lineage.transcript_path.as_deref().map(std::path::Path::new);
                                     if let Some(detail) = crate::harness::extract_last_assistant_message_detail(tp, &screen_tail) {
                                         eng.waits.said(&mut stored, detail.from(), detail.text);
+                                        read_now = true;
                                     }
                                     // (A harness too old for the auto mode it was started in ends
                                     // at once, naming an option: said in words a person acts on.)
@@ -1029,13 +1033,20 @@ impl ArmadaEngine {
                                 if !matches!(stored.state, AgentState::Exited { .. } | AgentState::Done) {
                                     continue;
                                 }
+                                // (Ended as it started, not by its own work: its harness's
+                                // own words, a setting its loader refused among them, are told
+                                // with it where a person looks first, Activity's line.)
+                                let mut told = serde_json::json!({ "code": code, "terminal": stored.manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE) });
+                                if code != 0 && read_now && sess.lived().is_some_and(|ran| ran < Duration::from_secs(10)) {
+                                    told["at_start"] = true.into();
+                                }
                                 let _ = eng.emit(
                                     &stored.manifest.tree_id,
                                     Some(&stored.agent_id),
                                     Some(&stored.manifest.handle),
                                     EventKind::AgentExited,
                                     format!("{} exited with code {code}", stored.manifest.handle),
-                                    serde_json::json!({ "code": code, "terminal": stored.manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE) }),
+                                    told,
                                     stored.last_message.clone(),
                                 );
                                 // (A terminal is its shell: once that has ended there is
@@ -4439,12 +4450,16 @@ impl ArmadaEngine {
             let account = crate::harness::CodexAccount::of(&codex_home);
             let own_folder = crate::harness::codex_may_trust(std::path::Path::new(&stored.manifest.cwd));
             let permissions = crate::harness::codex_permissions(&stored.manifest, &account);
+            // (The account's settings not read: what of them its start would have taken, said.
+            // Its sandbox is never theirs: none, or a person's.)
             if let Some((given, Some(why))) = &permissions {
-                codex_defaults_said = Some(format!(
-                    "Codex’s own permissions were passed ({} sandbox, approval {}, no network, no other folder to write in): {why}",
-                    given.sandbox.as_str().unwrap_or(crate::harness::CODEX_DEFAULT_SANDBOX),
-                    given.approval.as_str().unwrap_or(crate::harness::CODEX_DEFAULT_APPROVAL)
-                ));
+                codex_defaults_said = Some(match &given.approval {
+                    Some(approval) => format!(
+                        "Codex’s own defaults were passed (approval {}, the environment’s secret-named variables left out of its commands): {why}",
+                        approval.as_str().unwrap_or(crate::harness::CODEX_DEFAULT_APPROVAL)
+                    ),
+                    None => format!("Codex’s own default was passed (the environment’s secret-named variables left out of its commands): {why}"),
+                });
             }
             let start = crate::harness::CodexStart {
                 effort: stored.manifest.effort,
@@ -6719,6 +6734,71 @@ for i in range(0, len(args), 2):
         let asked = eng.handle(RpcEnvelope { id: 2, caller: agent_caller(&eng, "website", "lead"), request: Request::AgentUpsert { manifest: m, start_now: false } });
         assert!(asked.ok, "{:?}", asked.error);
         assert!(!eng.db.get_agent("website", "b-1").unwrap().manifest.policy.full_permissions, "the kind's template gave full permissions its maker hasn't");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A Codex agent's sandbox is a person's choice, as having none is (codex-no-sandbox): an
+    /// agent's request that gives a child one (by its policy or by its flags), or changes
+    /// anything of one that stands (gives it one, changes the one a person gave it or takes
+    /// that away, another kind among the ways), is refused in words, and nothing of it is
+    /// stored. A person's own is taken; an agent's request naming it again as it stands
+    /// changes nothing of it; and a kind a person wrote gives its own to a child made with it.
+    #[test]
+    fn a_codex_agents_sandbox_is_a_persons_to_give_change_or_take_away() {
+        let (eng, dir) = test_engine();
+        let mut tree = TreeManifest { tree_id: "website".into(), name: "Website".into(), root_cwd: "/var/tmp".into(), ..Default::default() };
+        let mut boxed = olo_armada_proto::KindTemplate { name: "boxed".into(), ..Default::default() };
+        boxed.policy = Some(olo_armada_proto::AgentPolicy { sandbox: Some("read-only".into()), ..Default::default() });
+        tree.templates.push(boxed);
+        let mut wide = olo_armada_proto::KindTemplate { name: "wide".into(), ..Default::default() };
+        wide.policy = Some(olo_armada_proto::AgentPolicy { sandbox: Some("workspace-write".into()), ..Default::default() });
+        tree.templates.push(wide);
+        tree.agents.push(AgentManifest::minimal("website", "lead", CliKind::Command, "/var/tmp"));
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::TreeCreate { manifest: tree } }).ok);
+        let child = |handle: &str, change: fn(&mut AgentManifest)| {
+            let mut m = AgentManifest::minimal("website", handle, CliKind::Codex, "/var/tmp");
+            m.parent_handle = Some("lead".into());
+            change(&mut m);
+            m
+        };
+        let asked = |caller: CallerContext, manifest: AgentManifest| eng.handle(RpcEnvelope { id: 2, caller, request: Request::AgentUpsert { manifest, start_now: false } });
+        let by_agent = |manifest| asked(agent_caller(&eng, "website", "lead"), manifest);
+        let refused = |reply: RpcReply, what: &str| {
+            let error = reply.error.clone().unwrap_or_default();
+            assert!(!reply.ok && error.contains("A Codex agent’s sandbox is a person’s choice"), "{what} was taken: {reply:?}");
+        };
+        let sandbox = |handle: &str| crate::harness::codex_sandbox_of(&eng.db.get_agent("website", handle).unwrap().manifest);
+
+        // (Given by an agent, by its policy or by its flags: refused, nothing made.)
+        refused(by_agent(child("b-1", |m| m.policy.sandbox = Some("read-only".into()))), "a sandbox given by its policy");
+        refused(by_agent(child("b-1", |m| m.flags = vec!["-s".into(), "workspace-write".into()])), "a sandbox given by its flags");
+        refused(by_agent(child("b-1", |m| m.flags = vec!["-c".into(), "sandbox_mode=\"read-only\"".into()])), "a sandbox given by a setting");
+        assert!(eng.db.get_agent("website", "b-1").is_err(), "a child refused was made");
+        assert!(by_agent(child("b-1", |_| {})).ok);
+        assert_eq!(sandbox("b-1"), None);
+
+        // (A person's: taken. Changed or taken away by an agent: refused, it stands.)
+        assert!(asked(CallerContext::operator(), child("b-2", |m| m.policy.sandbox = Some("read-only".into()))).ok);
+        refused(by_agent(child("b-2", |m| m.policy.sandbox = Some("workspace-write".into()))), "a person's sandbox changed");
+        refused(by_agent(child("b-2", |_| {})), "a person's sandbox taken away");
+        assert_eq!(sandbox("b-2").as_deref(), Some("read-only"));
+        assert!(
+            by_agent(child("b-2", |m| {
+                m.policy.sandbox = Some("read-only".into());
+                m.tags = vec!["seen".into()];
+            }))
+            .ok
+        );
+        let b2 = eng.db.get_agent("website", "b-2").unwrap().manifest;
+        assert!(b2.policy.sandbox.as_deref() == Some("read-only") && b2.tags == ["seen"], "{b2:?}");
+
+        // (A kind a person wrote: its sandbox given to a child made with it; never by an
+        // agent's choosing it for one that stands, with a sandbox or none.)
+        assert!(by_agent(child("b-3", |m| m.kind = Some("boxed".into()))).ok);
+        assert_eq!(sandbox("b-3").as_deref(), Some("read-only"));
+        refused(by_agent(child("b-1", |m| m.kind = Some("boxed".into()))), "a sandbox given by a kind to one that had none");
+        refused(by_agent(child("b-2", |m| m.kind = Some("wide".into()))), "a person's sandbox changed by a kind");
+        assert_eq!((sandbox("b-1"), sandbox("b-2").as_deref()), (None, Some("read-only")));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -11031,23 +11111,31 @@ done"#;
     /// `handle` of `cli` made in tree `site` under its lead, in `folder`, started, and its
     /// start's argv as the harness was given it.
     fn started_argv(eng: &Arc<ArmadaEngine>, handle: &str, cli: CliKind, folder: &std::path::Path, edit: impl FnOnce(&mut AgentManifest)) -> Vec<String> {
+        started_argv_by(eng, agent_caller(eng, "site", "lead"), handle, cli, folder, edit)
+    }
+
+    /// [`started_argv`], made by `caller`.
+    fn started_argv_by(eng: &Arc<ArmadaEngine>, caller: CallerContext, handle: &str, cli: CliKind, folder: &std::path::Path, edit: impl FnOnce(&mut AgentManifest)) -> Vec<String> {
         let mut m = AgentManifest::minimal("site", handle, cli, folder.to_string_lossy());
         m.parent_handle = Some("lead".into());
         m.policy.allow_token_pool = false;
         edit(&mut m);
-        let made = eng.handle(RpcEnvelope { id: 4, caller: agent_caller(eng, "site", "lead"), request: Request::AgentUpsert { manifest: m, start_now: true } });
+        let made = eng.handle(RpcEnvelope { id: 4, caller, request: Request::AgentUpsert { manifest: m, start_now: true } });
         assert!(made.ok, "{:?}", made.error);
         until(&format!("{handle} never started"), 10, &|| std::fs::read_to_string(folder.join(format!("{handle}.env"))).is_ok_and(|e| e.contains("OLO_ARMADA_AGENT=")));
         std::fs::read_to_string(folder.join(format!("{handle}.argv"))).unwrap().lines().map(str::to_owned).collect()
     }
 
     /// Each harness's own folder trusted for one run, and nothing of the account's written.
-    /// Codex: given the agent's permissions itself, from the account's settings (its
-    /// profile's first) whoever trusts the folder, with no shared server; the folder trusted
-    /// only where nothing is at its `.codex` (a link that leads nowhere counts), and said
-    /// where something is; Codex's own defaults, said, where the account's settings can't be
-    /// read, none of their words told. Antigravity: settings of the run's own naming its
-    /// folder, none added to settings its manifest gives.
+    /// Codex: in its auto mode with no sandbox, its three settings once each whatever the
+    /// account's settings say (a sandbox, an approval policy, its profile's, a network, other
+    /// folders to write: none of those passed; codex-no-sandbox), and what they say of the
+    /// environment's secrets; with no shared server; outside auto mode, a person's own sandbox
+    /// and the account's approval policy (a table as it stands); the folder trusted only
+    /// where nothing is at its `.codex` (a link that leads nowhere counts), and said where
+    /// something is; Codex's own default, said, where the account's settings can't be read,
+    /// none of their words told. Antigravity: settings of the run's own naming its folder,
+    /// none added to settings its manifest gives.
     #[test]
     fn a_start_trusts_its_own_folder_for_one_run_and_codex_is_given_its_permissions() {
         let (eng, dir) = test_engine();
@@ -11062,7 +11150,7 @@ done"#;
         };
         let account = home(
             "codex-home",
-            "sandbox_mode = \"read-only\"\napproval_policy = \"untrusted\"\nprofile = \"p\"\nexperimental_bearer_token = \"sk-not-to-be-told\"\n\n[profiles.p]\napproval_policy = \"never\"\n\n[sandbox_workspace_write]\nnetwork_access = true\nwritable_roots = [\"/srv/shared\"]\n\n[shell_environment_policy]\nignore_default_excludes = true\n",
+            "sandbox_mode = \"read-only\"\napproval_policy = \"untrusted\"\nprofile = \"p\"\nexperimental_bearer_token = \"sk-not-to-be-told\"\n\n[profiles.p]\napproval_policy = \"never\"\nsandbox_mode = \"workspace-write\"\n\n[sandbox_workspace_write]\nnetwork_access = true\nwritable_roots = [\"/srv/shared\"]\n\n[shell_environment_policy]\nignore_default_excludes = true\n",
         );
         let unreadable = home("codex-home-unreadable", "sandbox_mode = = \"sk-not-to-be-told\"\n");
         let given = |argv: &[String]| argv.windows(2).filter(|w| w[0] == "-c").map(|w| w[1].clone()).collect::<Vec<_>>();
@@ -11076,17 +11164,17 @@ done"#;
         };
 
         let argv = started_argv(&eng, "cx", CliKind::Codex, &work, codex_home(&account));
-        assert!(argv.iter().any(|a| a == "--no-daemon"), "{argv:?}");
+        assert!(argv.iter().any(|a| a == "--no-daemon") && !argv.iter().any(|a| a == "--approve-for-me"), "{argv:?}");
         let said = given(&argv);
         for setting in [
-            "sandbox_mode=\"read-only\"",
-            "approval_policy=\"never\"",
-            "sandbox_workspace_write.network_access=true",
-            "sandbox_workspace_write.writable_roots=[\"/srv/shared\"]",
+            "approvals_reviewer=\"auto_review\"",
+            "approval_policy=\"on-request\"",
+            "sandbox_mode=\"danger-full-access\"",
             "shell_environment_policy.ignore_default_excludes=true",
         ] {
             assert_eq!(said.iter().filter(|s| s.split('=').next() == setting.split('=').next()).collect::<Vec<_>>(), [setting], "{argv:?}");
         }
+        assert!(!said.iter().any(|s| s.starts_with("sandbox_workspace_write")), "{argv:?}");
         assert!(said.contains(&trusts(&work)), "{argv:?}");
         assert!(!started_said("cx").contains(".codex"));
 
@@ -11096,27 +11184,34 @@ done"#;
         std::fs::create_dir_all(&own).unwrap();
         std::os::unix::fs::symlink("/nowhere", own.join(".codex")).unwrap();
         let argv = started_argv(&eng, "cx2", CliKind::Codex, &own, codex_home(&account));
-        assert!(given(&argv).contains(&"approval_policy=\"never\"".to_owned()) && !given(&argv).iter().any(|s| s.starts_with("projects=")), "{argv:?}");
+        assert!(given(&argv).contains(&"sandbox_mode=\"danger-full-access\"".to_owned()) && !given(&argv).iter().any(|s| s.starts_with("projects=")), "{argv:?}");
         assert!(started_said("cx2").contains(&format!("`{}` has Codex settings of its own (`.codex`): Codex asks you whether to trust the folder, and Olo Agent Armada doesn’t answer that", own.display())));
 
-        // (The account's settings unreadable: Codex's own defaults, said; none of the file.)
+        // (The account's settings unreadable: Codex's own default, said; none of the file.)
         let argv = started_argv(&eng, "cx3", CliKind::Codex, &work, codex_home(&unreadable));
         let said = given(&argv);
-        for setting in ["sandbox_mode=\"workspace-write\"", "approval_policy=\"on-request\"", "sandbox_workspace_write.network_access=false", "sandbox_workspace_write.writable_roots=[]"] {
+        for setting in ["sandbox_mode=\"danger-full-access\"", "approval_policy=\"on-request\"", "shell_environment_policy.ignore_default_excludes=false"] {
             assert!(said.contains(&setting.to_owned()), "{setting}: {argv:?}");
         }
-        assert!(started_said("cx3").contains("Codex’s own permissions were passed"), "{}", started_said("cx3"));
+        assert!(started_said("cx3").contains("Codex’s own default was passed"), "{}", started_said("cx3"));
         let told = eng.db.list_events_since("site", 0, &[], 1000).unwrap();
         assert!(!told.iter().any(|e| e.summary.contains("sk-not-to-be-told") || e.payload.to_string().contains("sk-not-to-be-told")), "the account's settings told");
         assert!(std::fs::read_to_string(dir.join("codex-home/config.toml")).unwrap().contains("experimental_bearer_token"), "the account's settings written");
 
-        // (A value of a kind other than words or a flag, an approval policy that is a table:
-        // the account's as it stands, never Codex's default over it.)
-        let granular = "approval_policy = { granular = { sandbox_approval = true, rules = false } }\n";
-        let table = home("codex-home-table", granular);
-        let argv = started_argv(&eng, "cx4", CliKind::Codex, &work, codex_home(&table));
-        let approval = given(&argv).into_iter().find(|s| s.starts_with("approval_policy=")).unwrap_or_default();
-        assert_eq!(toml::from_str::<toml::Table>(&approval).ok(), toml::from_str::<toml::Table>(granular).ok(), "{argv:?}");
+        // (A person's own sandbox, theirs to give: its auto mode off, their sandbox passed,
+        // and the account's approval policy, a value of a kind other than words or a flag (a
+        // table) as it stands, never Codex's default over it; no reviewer.)
+        let granular = "approval_policy = { granular = { sandbox_approval = true, rules = false } }\nsandbox_mode = \"workspace-write\"\n";
+        let table = codex_home(&home("codex-home-table", granular));
+        let argv = started_argv_by(&eng, CallerContext::operator(), "cx4", CliKind::Codex, &work, move |m: &mut AgentManifest| {
+            table(m);
+            m.policy.sandbox = Some("read-only".into());
+        });
+        let said = given(&argv);
+        let approval = said.iter().find(|s| s.starts_with("approval_policy=")).cloned().unwrap_or_default();
+        assert_eq!(toml::from_str::<toml::Table>(&approval).ok(), toml::from_str::<toml::Table>(granular.lines().next().unwrap()).ok(), "{argv:?}");
+        assert_eq!(said.iter().filter(|s| s.starts_with("sandbox_mode=")).collect::<Vec<_>>(), ["sandbox_mode=\"read-only\""], "{argv:?}");
+        assert!(!said.iter().any(|s| s.starts_with("approvals_reviewer")), "{argv:?}");
 
         let argv = started_argv(&eng, "ag", CliKind::Antigravity, &work, |_| {});
         let at = argv.iter().position(|a| a == "--settings").expect("no settings of its run's own");
@@ -11130,6 +11225,40 @@ done"#;
             let _ = eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: handle.into(), tree_subtree: false } });
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A harness that ends as it starts, a setting its loader refuses among it (Codex 0.174 of
+    /// `approval_policy="untrusted"`: that one line, exit 1, seen), is told in its own words:
+    /// the agent exited, never left `starting`; its last message and its exit's event are that
+    /// line; and Activity's line says it with its code.
+    #[test]
+    fn a_start_that_ends_at_once_is_told_in_its_harnesss_own_words() {
+        use std::os::unix::fs::PermissionsExt;
+        let (eng, dir) = test_engine();
+        let home = dir.join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let refused = "Error loading configuration: approval_policy = \"untrusted\" is no longer supported; remove this setting";
+        let fake = dir.join("fake-codex-refused");
+        std::fs::write(&fake, format!("#!/bin/sh\necho '{refused}'\nexit 1\n")).unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        eng.agy_auth.override_cli(CliKind::Codex, fake);
+        let m = AgentManifest::minimal("site", "cx", CliKind::Codex, home.to_string_lossy());
+        let started = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: true } });
+        assert!(started.ok, "{:?}", started.error);
+        // (Its exit's event, told after its state is saved: waited for, then the rest read.)
+        until("its exit, told", 30, &|| !events_of(&eng, EventKind::AgentExited).is_empty());
+        let cx = eng.db.get_agent("site", "cx").unwrap();
+        assert!(cx.state == AgentState::Exited { code: 1 } && cx.last_message.as_deref() == Some(refused), "{:?} {:?}", cx.state, cx.last_message);
+        let exited = events_of(&eng, EventKind::AgentExited);
+        assert!(exited.len() == 1 && exited[0].last_message.as_deref() == Some(refused) && exited[0].payload["at_start"] == true, "{exited:?}");
+        let asked = Request::ActivityList { tree_id: "site".into(), kinds: Vec::new(), archived: false, before_seq: None, limit: 0, news_after: None };
+        let page = match eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: asked }).data {
+            Some(ResponseData::Activity(page)) => page,
+            other => panic!("no page: {other:?}"),
+        };
+        let said = format!("cx stopped as it started: it exited with code 1: {refused}");
+        assert!(page.items.iter().any(|i| i.line == said), "{:?}", page.items.iter().map(|i| &i.line).collect::<Vec<_>>());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// A Codex conversation whose last run ended on the account's shared server a moment ago

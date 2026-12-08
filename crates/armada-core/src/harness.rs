@@ -35,26 +35,85 @@ fn login_shell() -> String {
 
 /// Each harness's auto mode, which an agent starts in (Ben, 2026-12-08: "every agent ... runs
 /// in auto mode so the lead can approve anything it flags"): Claude Code's classifier
-/// (`--permission-mode auto`), Codex's automatic review of what its own sandbox would stop
-/// (`--approve-for-me`), Antigravity's (`--mode auto`). Pi has none. What each does with what
-/// it flags differs, as each was seen to do (HACKING, "Every agent starts in its harness's
-/// auto mode"): Claude Code's refuses it, and the agent stops and asks; a person's own
-/// message naming the action is its permission, an agent's is not, its lead's included.
-/// Codex's refuses it too; a person's message lets it go on, and whether a lead's does is
-/// unseen. Antigravity's waits as an approval, which the daemon raises for a person or the
-/// agent's lead to answer. Not where a person chose Full Permissions, nor where the
-/// manifest's own flags (or, Codex's, its sandbox) name a mode: a person's
-/// `--permission-mode plan`, Codex's `-a` or `-s`, stand as they are.
+/// (`--permission-mode auto`), Codex's own reviewer with no sandbox ([`CODEX_AUTO_MODE`]),
+/// Antigravity's (`--mode auto`). Pi has none. What each does with what it flags differs, as
+/// each was seen to do (HACKING, "Every agent starts in its harness's auto mode"): Claude
+/// Code's refuses it, and the agent stops and asks; a person's own message naming the action
+/// is its permission, an agent's is not, its lead's included. Codex's refuses it too; a
+/// person's message lets it go on, and whether a lead's does is unseen. Antigravity's waits
+/// as an approval, which the daemon raises for a person or the agent's lead to answer. Not
+/// where a person chose Full Permissions, nor where the manifest's own flags (or, Codex's,
+/// its sandbox) name a mode: a person's `--permission-mode plan`, Codex's `-a` or `-s`, stand
+/// as they are.
 pub fn auto_mode(manifest: &AgentManifest) -> Option<&'static [&'static str]> {
     if manifest.policy.full_permissions || names_a_mode(manifest) {
         return None;
     }
     match manifest.cli {
         CliKind::Claude => Some(&["--permission-mode", "auto"]),
-        CliKind::Codex => Some(&["--approve-for-me"]),
+        CliKind::Codex => Some(CODEX_AUTO_MODE),
         CliKind::Antigravity => Some(&["--mode", "auto"]),
         CliKind::Pi | CliKind::Command => None,
     }
+}
+
+/// Codex's auto mode, its three settings at every start, a resume's too (codex-no-sandbox;
+/// Ben, 2026-12-08: "codex agents shouldn't be sandboxed in the first place, no
+/// sandboxes!!"): its own reviewer (`auto_review`, a second model at the same provider, as
+/// C1 has it), [`CODEX_AUTO_POLICY`], and no sandbox. Never `--approve-for-me`, which gives
+/// the same reviewer with a `workspace-write` sandbox of its own, set after every `-c` a
+/// start gives, at a resume too: under it, with `-c sandbox_mode="danger-full-access"`
+/// beside it, a `touch` outside the agent's folder failed, "Read-only file system" (seen,
+/// 0.174, on the mock).
+pub const CODEX_AUTO_MODE: &[&str] = &["-c", "approvals_reviewer=\"auto_review\"", "-c", CODEX_AUTO_POLICY, "-c", "sandbox_mode=\"danger-full-access\""];
+
+/// Codex's approval policy in its auto mode: `on-request`. With no sandbox, a command or an
+/// edit runs unasked, and its reviewer is asked about what Codex itself sends it: seen on the
+/// mock (0.174), a forced `rm` (`rm -f`) and nothing else of `ls`, `cat`, a `touch` outside
+/// the folder, `oa whoami`, `oa tell` and two edits, inside the folder and out; read in its
+/// source besides, an MCP tool not marked read-only and a command a rules file of Codex's
+/// says to ask about. Not `untrusted`, which would send every command no rule allows to the
+/// reviewer: Codex 0.174 refuses it as it loads its settings, and exits ("approval_policy =
+/// "untrusted" is no longer supported; remove this setting", seen), and its `-a` offers
+/// `on-request` and `never` alone.
+pub const CODEX_AUTO_POLICY: &str = "approval_policy=\"on-request\"";
+
+/// Codex with no sandbox, as its `sandbox_mode` names it.
+pub const CODEX_NO_SANDBOX: &str = "danger-full-access";
+
+/// The sandbox a Codex agent's manifest names: a person's choice wherever it stands (its
+/// policy's, or its own flags': `-s` and `--sandbox`, `-c sandbox_mode=…`, and `--full-auto`
+/// and `--approve-for-me`, whose own is `workspace-write`), its flags' over its policy's, as
+/// they are passed. None where it has none (codex-no-sandbox), Full Permissions' bypass and a
+/// `danger-full-access` named among it. Another harness's: its policy's alone, which nothing
+/// passes.
+pub fn codex_sandbox_of(manifest: &AgentManifest) -> Option<String> {
+    let named = |value: &str| {
+        let value = value.trim().trim_matches(|c| c == '"' || c == '\'');
+        (!value.is_empty()).then(|| value.to_owned())
+    };
+    let policy = manifest.policy.sandbox.as_deref().and_then(named);
+    if manifest.cli != CliKind::Codex {
+        return policy;
+    }
+    let setting = |s: &str| s.split_once('=').filter(|(key, _)| key.trim() == "sandbox_mode").and_then(|(_, value)| named(value));
+    let mut flags_say = None;
+    let mut it = manifest.flags.iter().take_while(|f| *f != "--");
+    while let Some(f) = it.next() {
+        let said = match f.as_str() {
+            "-s" | "--sandbox" => it.next().and_then(|v| named(v)),
+            "--full-auto" | "--approve-for-me" => Some("workspace-write".to_owned()),
+            "-c" | "--config" => it.next().and_then(|s| setting(s)),
+            _ => f
+                .strip_prefix("--sandbox=")
+                .and_then(named)
+                .or_else(|| f.strip_prefix("--config=").or_else(|| f.strip_prefix("-c").filter(|_| !f.starts_with("--"))).and_then(setting)),
+        };
+        if said.is_some() {
+            flags_say = said;
+        }
+    }
+    flags_say.or(policy).filter(|s| s != CODEX_NO_SANDBOX)
 }
 
 /// Whether `manifest`'s own flags (or Codex's sandbox) say how its harness asks, or doesn't.
@@ -64,9 +123,14 @@ fn names_a_mode(manifest: &AgentManifest) -> bool {
         CliKind::Claude => named(&["--permission-mode", "--dangerously-skip-permissions"]),
         CliKind::Codex => {
             manifest.policy.sandbox.is_some()
-                || named(&["-a", "--ask-for-approval", "-s", "--sandbox", "--approve-for-me", "--full-auto", "--dangerously-bypass-approvals-and-sandbox"])
-                // (A setting given with `-c`: `approval_policy`, `sandbox_mode`, `approvals_reviewer`.)
-                || manifest.flags.iter().any(|f| ["approval_policy", "sandbox_mode", "approvals_reviewer"].iter().any(|k| f.trim_start().starts_with(k)))
+                || named(&["-a", "--ask-for-approval", "-s", "--sandbox", "--approve-for-me", "--full-auto", "--dangerously-bypass-approvals-and-sandbox", "--yolo"])
+                // (A setting given with `-c`, `-cKEY=` or `--config=`, read as [`codex_sandbox_of`]
+                // reads it: `approval_policy`, `sandbox_mode`, `approvals_reviewer`.)
+                || manifest.flags.iter().any(|f| {
+                    let f = f.trim_start();
+                    let setting = f.strip_prefix("--config=").or_else(|| f.strip_prefix("-c").filter(|_| !f.starts_with("--"))).unwrap_or(f);
+                    ["approval_policy", "sandbox_mode", "approvals_reviewer"].iter().any(|k| setting.trim_start().starts_with(k))
+                })
         }
         CliKind::Antigravity => named(&["--mode", "--dangerously-skip-permissions"]),
         CliKind::Pi | CliKind::Command => false,
@@ -79,7 +143,8 @@ fn names_a_mode(manifest: &AgentManifest) -> bool {
 pub fn too_old_for_auto(cli: CliKind, screen: &str) -> Option<String> {
     let (name, flag, refused, update): (&str, &str, &[&str], &str) = match cli {
         CliKind::Claude => ("Claude Code", "--permission-mode auto", &["argument 'auto' is invalid"], "claude update"),
-        CliKind::Codex => ("Codex", "--approve-for-me", &["unexpected argument '--approve-for-me'"], "codex update, or its installer"),
+        // (A Codex from before its reviewer: unproven, no such build having been run here.)
+        CliKind::Codex => ("Codex", "-c approvals_reviewer=\"auto_review\"", &["unknown variant `auto_review`"], "codex update, or its installer"),
         CliKind::Antigravity => ("Antigravity", "--mode auto", &["unknown flag: --mode", "flag provided but not defined: -mode"], "agy update"),
         CliKind::Pi | CliKind::Command => return None,
     };
@@ -400,27 +465,27 @@ pub fn codex_may_trust(cwd: &Path) -> bool {
 }
 
 /// The agent's own permissions, as every Codex start but one with Full Permissions passes
-/// them: a folder's settings (once it is trusted, by the daemon or a person) can't widen
-/// them, as they widened the sandbox under the start's own `--sandbox` (its network on, a
-/// root outside the agent's folder written) and let a secret-named variable reach a
-/// command. Each is the agent's sandbox where its policy names one, else the account's own
-/// (its profile's first, then its config's), else Codex's own default for a trusted folder.
-/// Each is passed as it stands, whatever its kind: an `approval_policy` of the account's
-/// that is a table, not words, is the account's all the same, and was passed over for
-/// Codex's "on-request" (the lead's review of C2).
+/// them: a folder's settings (once it is trusted, by the daemon or a person) can't change
+/// them, nor let a secret-named variable reach a command. Its sandbox is none
+/// (codex-no-sandbox), or a person's own ([`codex_sandbox_of`]); never the account's
+/// settings', which are no longer read for it. Its approval policy, outside auto mode, is
+/// the account's own (its profile's first, then its config's), else Codex's own default:
+/// passed as it stands, whatever its kind (an `approval_policy` of the account's that is a
+/// table, not words, is the account's all the same: the lead's review of C2).
 #[derive(Clone, Debug, PartialEq)]
 pub struct CodexPermissions {
-    pub sandbox: toml::Value,
-    pub approval: toml::Value,
-    pub network_access: toml::Value,
-    pub writable_roots: toml::Value,
+    /// `sandbox_mode`: none passed in auto mode, whose own says it ([`CODEX_AUTO_MODE`]).
+    pub sandbox: Option<toml::Value>,
+    /// `approval_policy`: none passed in auto mode, whose own stands ([`CODEX_AUTO_POLICY`]).
+    pub approval: Option<toml::Value>,
     pub ignore_default_excludes: toml::Value,
 }
 
 /// The account's Codex `config.toml` as a start reads it ([`codex_permissions`]): for the
-/// five keys of its permissions alone, never written, and nothing else of it kept, logged or
-/// put in an event (a provider's key can be in it). A TOML error is never quoted: it quotes
-/// the file's line.
+/// keys of its permissions alone (`profile`, `approval_policy`,
+/// `shell_environment_policy.ignore_default_excludes`), never written, and nothing else of
+/// it kept, logged or put in an event (a provider's key can be in it). A TOML error is never
+/// quoted: it quotes the file's line.
 #[derive(Clone, Debug)]
 pub enum CodexAccount {
     /// There is none: Codex's own defaults are the account's.
@@ -448,10 +513,7 @@ impl CodexAccount {
     }
 }
 
-/// Codex's own permissions where nothing says otherwise, for a folder it trusts: as Codex
-/// 0.174 gives a trusted folder (its sandbox writing in the folder, asking before more, no
-/// network, no other folder, the environment's secrets left out).
-pub const CODEX_DEFAULT_SANDBOX: &str = "workspace-write";
+/// Codex's own approval policy where nothing says otherwise, outside its auto mode.
 pub const CODEX_DEFAULT_APPROVAL: &str = "on-request";
 
 /// The profile Codex runs under: the one `flags` name (`-p`, `--profile`), else the
@@ -469,11 +531,11 @@ fn codex_profile_name<'a>(flags: &'a [String], account: Option<&'a toml::Table>)
     given.or_else(|| account?.get("profile")?.as_str())
 }
 
-/// [`CodexPermissions`] of `manifest` from what the account's settings say (its profile's,
-/// then its own), Codex's own defaults where they say nothing; with the words for a start's
-/// notice where the account's settings couldn't be read, or name a profile they don't hold,
-/// and its defaults were passed instead. None with Full Permissions (Codex's bypass, which
-/// has no sandbox to pass).
+/// [`CodexPermissions`] of `manifest`: no sandbox, or a person's; and what the account's
+/// settings say of the rest (its profile's, then its own), Codex's own defaults where they
+/// say nothing; with the words for a start's notice where the account's settings couldn't be
+/// read, or name a profile they don't hold, and its defaults were passed instead. None with
+/// Full Permissions (Codex's bypass, which has no sandbox to pass).
 pub fn codex_permissions(manifest: &AgentManifest, account: &CodexAccount) -> Option<(CodexPermissions, Option<String>)> {
     if manifest.policy.full_permissions {
         return None;
@@ -499,18 +561,12 @@ pub fn codex_permissions(manifest: &AgentManifest, account: &CodexAccount) -> Op
         })
     };
     let given = |path: &[&str], default: toml::Value| at(path).cloned().unwrap_or(default);
+    // (In auto mode its own three settings say its sandbox and its approvals, and nothing
+    // here is passed beside them.)
+    let auto = auto_mode(manifest).is_some();
     Some((CodexPermissions {
-        sandbox: manifest
-            .policy
-            .sandbox
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(|s| toml::Value::String(s.to_owned()))
-            .unwrap_or_else(|| given(&["sandbox_mode"], CODEX_DEFAULT_SANDBOX.into())),
-        approval: given(&["approval_policy"], CODEX_DEFAULT_APPROVAL.into()),
-        network_access: given(&["sandbox_workspace_write", "network_access"], false.into()),
-        writable_roots: given(&["sandbox_workspace_write", "writable_roots"], toml::Value::Array(Vec::new())),
+        sandbox: (!auto).then(|| codex_sandbox_of(manifest).unwrap_or_else(|| CODEX_NO_SANDBOX.to_owned()).into()),
+        approval: (!auto).then(|| given(&["approval_policy"], CODEX_DEFAULT_APPROVAL.into())),
         ignore_default_excludes: given(&["shell_environment_policy", "ignore_default_excludes"], false.into()),
     }, why))
 }
@@ -567,15 +623,18 @@ pub fn codex_settings(start: &CodexStart<'_>, own: &[String]) -> Vec<String> {
         ours.push(("developer_instructions".into(), toml_string(rules)));
     }
     if let Some(p) = &start.permissions {
-        const BYPASS: [&str; 3] = ["--full-auto", "--dangerously-bypass-approvals-and-sandbox", "--yolo"];
-        if !own_flag(&[&["-s", "--sandbox"][..], &BYPASS[..]].concat()) {
-            ours.push(("sandbox_mode".into(), toml_value(&p.sandbox)));
+        // (A person's flag that names both, `--approve-for-me`'s by a preset of its own.)
+        const BOTH: [&str; 4] = ["--full-auto", "--dangerously-bypass-approvals-and-sandbox", "--yolo", "--approve-for-me"];
+        if let Some(sandbox) = &p.sandbox
+            && !own_flag(&[&["-s", "--sandbox"][..], &BOTH[..]].concat())
+        {
+            ours.push(("sandbox_mode".into(), toml_value(sandbox)));
         }
-        if !own_flag(&[&["-a", "--ask-for-approval"][..], &BYPASS[..]].concat()) {
-            ours.push(("approval_policy".into(), toml_value(&p.approval)));
+        if let Some(approval) = &p.approval
+            && !own_flag(&[&["-a", "--ask-for-approval"][..], &BOTH[..]].concat())
+        {
+            ours.push(("approval_policy".into(), toml_value(approval)));
         }
-        ours.push(("sandbox_workspace_write.network_access".into(), toml_value(&p.network_access)));
-        ours.push(("sandbox_workspace_write.writable_roots".into(), toml_value(&p.writable_roots)));
         ours.push(("shell_environment_policy.ignore_default_excludes".into(), toml_value(&p.ignore_default_excludes)));
     }
     // (Its folder trusted by a table, the one form that names a path holding a dot: the
@@ -2221,16 +2280,24 @@ mod tests {
         };
         let none: fn(&mut AgentManifest) = |_| {};
         assert!(argv(CliKind::Claude, &[], none).contains("--permission-mode auto"));
-        assert!(argv(CliKind::Codex, &[], none).contains("--approve-for-me"));
+        // (Codex's: its reviewer, with no sandbox, by its three settings and never the flag
+        // whose own sandbox comes after them; the same at a resume.)
+        let codex_auto = "-c approvals_reviewer=\"auto_review\" -c approval_policy=\"on-request\" -c sandbox_mode=\"danger-full-access\"";
+        let codex = argv(CliKind::Codex, &[], none);
+        assert!(codex.contains(codex_auto) && !codex.contains("--approve-for-me"), "{codex}");
+        let resumed = build_spawn_argv(&AgentManifest::minimal("t1", "b-1", CliKind::Codex, "/var/tmp/repo"), Some("conv-1")).join(" ");
+        assert!(resumed.contains("resume conv-1") && resumed.contains(codex_auto) && !resumed.contains("--approve-for-me"), "{resumed}");
         assert!(argv(CliKind::Antigravity, &[], none).contains("--mode auto"));
         assert!(!argv(CliKind::Pi, &[], none).contains("auto"));
         // (A person's choice stands, and auto mode isn't added beside it.)
         let claude_plan = argv(CliKind::Claude, &["--permission-mode", "plan"], none);
         assert!(claude_plan.ends_with("--permission-mode plan") && claude_plan.matches("--permission-mode").count() == 1, "{claude_plan}");
         assert!(!argv(CliKind::Claude, &["--permission-mode=acceptEdits"], none).contains("auto"));
-        assert!(!argv(CliKind::Codex, &["-a", "on-request"], none).contains("--approve-for-me"));
-        assert!(!argv(CliKind::Codex, &["-c", "approval_policy=\"never\""], none).contains("--approve-for-me"));
-        assert!(!argv(CliKind::Codex, &[], |m| m.policy.sandbox = Some("read-only".into())).contains("--approve-for-me"));
+        assert!(!argv(CliKind::Codex, &["-a", "on-request"], none).contains("approvals_reviewer"));
+        assert!(!argv(CliKind::Codex, &["-c", "approval_policy=\"never\""], none).contains("approvals_reviewer"));
+        assert!(!argv(CliKind::Codex, &[], |m| m.policy.sandbox = Some("read-only".into())).contains("approvals_reviewer"));
+        assert!(!argv(CliKind::Codex, &["--config=sandbox_mode=\"read-only\""], none).contains("approvals_reviewer"));
+        assert!(!argv(CliKind::Codex, &["--yolo"], none).contains("approvals_reviewer"));
         assert!(!argv(CliKind::Antigravity, &["--mode", "plan"], none).contains("--mode auto"));
         for cli in [CliKind::Claude, CliKind::Codex, CliKind::Antigravity] {
             let full = argv(cli, &[], |m| m.policy.full_permissions = true);
@@ -2238,7 +2305,9 @@ mod tests {
         }
         // (What each says, on this host, of an option it doesn't take.)
         let claude = "error: option '--permission-mode <mode>' argument 'auto' is invalid. Allowed choices are acceptEdits, bypassPermissions, default, plan.";
-        let codex = "error: unexpected argument '--approve-for-me' found\n\n  tip: to pass '--approve-for-me' as a value, use '-- --approve-for-me'";
+        // (Codex's, from before its reviewer, as serde says of a word it doesn't know: not seen,
+        // no such build having been run here.)
+        let codex = "Error loading config.toml: unknown variant `auto_review`, expected `user`";
         assert!(too_old_for_auto(CliKind::Claude, claude).is_some_and(|said| said.starts_with("Claude Code on this host is too old for its auto mode") && said.contains("claude update")));
         assert!(too_old_for_auto(CliKind::Codex, codex).is_some_and(|said| said.contains("Full Permissions")));
         assert_eq!(too_old_for_auto(CliKind::Claude, "error: option '--model <model>' argument 'x' is invalid."), None);

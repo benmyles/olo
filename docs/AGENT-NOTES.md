@@ -5687,6 +5687,17 @@ instead, and set reasoning effort via `-c model_reasoning_effort="<LEVEL>"`.
 Rex's `olo agent start codex` maps `--full-auto` to `-a on-request -s
 workspace-write` automatically unless `-a`/`-s` are specified explicitly.
 
+**Codex 0.174 refuses `approval_policy = "untrusted"`** (2026-12-08,
+codex-no-sandbox): its loader exits at once, code 1, its one line
+"Error loading configuration: approval_policy = "untrusted" is no longer
+supported; remove this setting", wherever it is set (a `-c`, the
+account's `config.toml`); its `-a` offers `on-request` and `never` alone.
+So nothing sends every command to Codex's reviewer once its sandbox is
+off: Armada's agents run `on-request` (`harness::CODEX_AUTO_POLICY`).
+And `--approve-for-me` sets its own `workspace-write` after every `-c`
+of a start's, a resume's too: no `-c sandbox_mode` beats it (seen on the
+mock, `armada-live`'s `codex-resumed-without-sandbox`).
+
 **Multi-lead isolation & `agy` Neon 4 `xhigh` minder in `tools/dev/agents`**
 (2026-11-27, updated 2026-11-28: all Neon agents always run on `xhigh`;
 all Claude Opus 5.5 agents always run on `max` with auto-memory disabled,

@@ -207,9 +207,27 @@ impl ArmadaEngine {
                 if manifest.policy.kept_prompt == olo_armada_proto::KeptPrompt::Yes {
                     manifest.policy.kept_prompt = existing.as_ref().map_or_else(Default::default, |e| e.manifest.policy.kept_prompt);
                 }
+                // (A Codex agent's sandbox is a person's choice, as having none is
+                // (codex-no-sandbox): an agent's request names none for a child it makes,
+                // which has what its kind gives (a kind is a person's), and changes nothing of
+                // one that stands, by its policy, its flags or another kind; one named again as
+                // it stands is no change.)
+                let names = crate::harness::codex_sandbox_of(manifest);
+                let had = existing.as_ref().and_then(|e| crate::harness::codex_sandbox_of(&e.manifest));
                 // (Its kind's whole first, then narrowed: narrowed first, its policy was no
                 // longer the default one, and its kind's was never applied.)
                 self.with_kind(manifest);
+                let changed = match existing {
+                    Some(_) => crate::harness::codex_sandbox_of(manifest) != had,
+                    None => names.is_some(),
+                };
+                if changed {
+                    return Err(refuse(format!(
+                        "A Codex agent’s sandbox is a person’s choice: an agent can’t give `{}` one, change it or take it away ({}). Ask a person",
+                        manifest.handle,
+                        had.map_or_else(|| "it has none".to_owned(), |s| format!("it has `{s}`"))
+                    )));
+                }
                 // (The account's connectors a person's switch alone: an agent may keep them off
                 // or turn them off, never on.)
                 manifest.policy.account_mcp &= connectors;

@@ -77,14 +77,14 @@ pub enum LaunchLeadMsg {
 impl LaunchLeadDialog {
     /// `default_tree`: the tree showing (empty on a host with none: the person names the
     /// first); `default_cwd`: that tree's folder, or the daemon's account's home.
-    pub fn open(conn: Arc<ArmadaConn>, host_label: String, default_tree: String, default_cwd: String, on_launched: OnLeadLaunched) {
+    pub fn open(conn: Arc<ArmadaConn>, host_label: String, default_tree: String, default_cwd: String, cli: Option<CliKind>, on_launched: OnLeadLaunched) {
         // (Fixed: it follows what it shows down as well as up, a model of the person's own
         // being one more row.)
         let opts = WindowOptions { fixed: true, ..WindowOptions::new("Launch Lead Agent", 560.0, 320.0).dialog().child() };
-        open_window(opts, move |cx| Self::new(conn, host_label, default_tree, default_cwd, on_launched, cx));
+        open_window(opts, move |cx| Self::new(conn, host_label, default_tree, default_cwd, cli, on_launched, cx));
     }
 
-    fn new(conn: Arc<ArmadaConn>, host_label: String, default_tree: String, default_cwd: String, on_launched: OnLeadLaunched, cx: &mut Cx<Self>) -> Self {
+    fn new(conn: Arc<ArmadaConn>, host_label: String, default_tree: String, default_cwd: String, cli: Option<CliKind>, on_launched: OnLeadLaunched, cx: &mut Cx<Self>) -> Self {
         let tree_id = cx.new_view(|_| TextField::new().name("Tree ID").hint("A short name for the project, e.g. website").with_text(default_tree));
         let handle = cx.new_view(|_| TextField::new().name("Lead Handle").hint("lead").with_text("lead"));
         let cwd = cx.new_view(|_| TextField::new().name("Working Directory").hint("A folder on the host").with_text(default_cwd));
@@ -105,7 +105,7 @@ impl LaunchLeadDialog {
             handle,
             cwd,
             model,
-            cli_idx: 0,
+            cli_idx: cli.and_then(|c| HARNESSES.iter().position(|(h, _)| *h == c)).unwrap_or(0),
             effort_idx: 4, // Max
             model_idx: 0,
             full_permissions: false,
@@ -148,7 +148,7 @@ impl LaunchLeadDialog {
             (CliKind::Antigravity, true) => "Launches with --dangerously-skip-permissions.",
             (CliKind::Pi, true) => "Launches with --approve (trusts project tools without prompts).",
             (CliKind::Claude, false) => "Otherwise it starts in auto mode (--permission-mode auto): what Claude Code\u{2019}s check blocks is refused. The agent stops and asks, and your message naming the action is its permission.",
-            (CliKind::Codex, false) => "Otherwise it starts with --approve-for-me: Codex keeps its workspace sandbox, and a second model at the same provider judges a command that needs more. What it finds risky is refused, not put to you: the agent stops and asks, and your message saying to run it is its permission.",
+            (CliKind::Codex, false) => "Otherwise it starts in Codex\u{2019}s auto mode, with no sandbox: its commands and edits run unasked, as the host\u{2019}s account. Codex\u{2019}s reviewer, a second model at the same provider, is asked only about what Codex sends it, such as a forced rm. What it refuses isn\u{2019}t run and isn\u{2019}t put to you: the agent stops and asks, and your message saying to run it is its permission.",
             (CliKind::Antigravity, false) => "Otherwise it starts in auto mode (--mode auto): Antigravity runs edits and the commands it judges safe in a sandbox of its own. A command it doesn\u{2019}t clear, such as one outside that sandbox, waits for you as an approval.",
             (CliKind::Pi, false) => "Otherwise Pi asks as it always does: it has no auto mode.",
             (CliKind::Command, _) => "Runs command directly.",

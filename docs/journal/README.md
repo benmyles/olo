@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-08
 
+### Armada: Launch Lead Agent says a Codex lead runs with no sandbox
+
+*20:28* — Codex agents start in Codex's auto mode with no sandbox (codex-no-sandbox; Ben: "codex agents shouldn't be sandboxed in the first place, no sandboxes!!"): -c approvals_reviewer="auto_review" -c approval_policy="on-request" -c sandbox_mode="danger-full-access", never --approve-for-me. The dialog's line says what that means: commands and edits run unasked, as the host's account, and Codex's reviewer is asked only about what Codex sends it, such as a forced rm (seen on the mock with Codex 0.174).
+
+![Armada: Launch Lead Agent says a Codex lead runs with no sandbox](2026-12-08/202803-armada-launch-lead-agent-says-a-codex-lead-runs-.png)
+
 ### Olo Agent Armada: a folded page ends a section above the status line
 
 *19:59* — In a vertical third Olo Agent Armada's tabs fold into a pop-up and no panel is round the page, so a page's footer sat 19 pt over the window's status line (left: the Activity tab's Save, which the layout lint holds to a section under it). The page now keeps a section's room under it there, the agent tree beside it too (right). Both at 2×, light.

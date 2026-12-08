@@ -316,6 +316,15 @@ pub struct AgentView {
     pub keep_going: bool,
     #[serde(default)]
     pub full_permissions: bool,
+    /// Its harness's sandbox, where a person chose one (Codex's: its policy's or its own
+    /// flags', `harness::codex_sandbox_of`); none where it has none (codex-no-sandbox), and
+    /// from a daemon from before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<String>,
+    /// Whether it starts in its harness's auto mode (`harness::auto_mode`); none from a
+    /// daemon from before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_mode: Option<bool>,
     /// Keep It Going's words where they aren't the default, and who set them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_going_message: Option<String>,

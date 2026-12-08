@@ -203,7 +203,8 @@ enum Msg {
     OpenProviderLoginDialog(CliKind),
     ProviderAuthUpdated(CliKind, AgyAuthStatus),
     SetProviderPool(CliKind, bool),
-    OpenLaunchLeadDialog,
+    /// The Launch Lead Agent dialog, its harness chosen where one is given.
+    OpenLaunchLeadDialog(Option<CliKind>),
     /// A lead launched on a connection (taken only while it is still the app's).
     LeadLaunched(std::sync::Weak<ArmadaConn>, Box<AgentView>),
     /// A terminal on the host, in the folder given (the tree's, or the account's home).
@@ -452,6 +453,9 @@ struct ArmadaApp {
     active_tree: Option<String>,
     /// `--open vault-add`: the Add dialog, opened once the host has said its project.
     open_vault_add: bool,
+    /// The Launch Lead Agent dialog to open once the host's first snapshot is in, with this
+    /// harness chosen (`--open launch-lead-HARNESS`, for the lint and pictures).
+    open_launch_lead: Option<CliKind>,
     agents: Vec<AgentView>,
     selected_agent: Option<String>,
     board: Vec<BoardEntry>,
@@ -657,6 +661,7 @@ impl ArmadaApp {
             trees: Vec::new(),
             active_tree: saved.as_ref().and_then(|s| s.tree_id.clone()),
             open_vault_add: false,
+            open_launch_lead: None,
             agents: Vec::new(),
             selected_agent: saved.as_ref().and_then(|s| s.agent_handle.clone()),
             board: Vec::new(),
@@ -747,7 +752,8 @@ impl ArmadaApp {
         if let Some(draft) = cli_args.windows(2).find(|w| w[0] == "--draft").map(|w| w[1].clone()) {
             app.agent_message.field.update(cx, |f, cx| f.set_text(draft, cx));
         }
-        // (A dialog opened as the app starts: `--open hosts`, `setup` or `deprovision`. For
+        // (A dialog opened as the app starts: `--open hosts`, `setup`, `deprovision`,
+        // `vault-add` or `launch-lead-HARNESS`. For
         // the layout lint, which looks at the windows an app starts with and can't press its
         // way to one: Manage Hosts' row of buttons ran out of its window for a release,
         // unseen.)
@@ -760,6 +766,12 @@ impl ArmadaApp {
                 // snapshot says, there being none to add to before it.)
                 "vault-add" => {
                     app.open_vault_add = true;
+                    None
+                }
+                // (Launch Lead Agent, its harness chosen, `launch-lead-codex`: once a host is
+                // connected, which it needs.)
+                d if d.starts_with("launch-lead") => {
+                    app.open_launch_lead = Some(d.strip_prefix("launch-lead-").and_then(CliKind::parse).unwrap_or(CliKind::Claude));
                     None
                 }
                 _ => None,
@@ -1077,6 +1089,9 @@ impl ArmadaApp {
         self.set_active_tree(snap.active_tree, cx);
         if self.active_tree.is_some() && std::mem::take(&mut self.open_vault_add) {
             cx.messenger().send(Msg::OpenVaultAddDialog);
+        }
+        if let Some(cli) = self.open_launch_lead.take() {
+            cx.messenger().send(Msg::OpenLaunchLeadDialog(Some(cli)));
         }
         // (Merged only with what this connection was told, and only by a daemon whose views
         // can be put in order: another host's agent of the same id, restored from the same
@@ -1879,7 +1894,7 @@ impl ArmadaApp {
                 .w_full()
                 .flex_shrink_0()
                 .child(Button::new("New Terminal").on_click(cx.msg(Msg::NewTerminal(None))))
-                .child(Button::new("Launch Lead Agent…").default(true).on_click(cx.msg(Msg::OpenLaunchLeadDialog)));
+                .child(Button::new("Launch Lead Agent…").default(true).on_click(cx.msg(Msg::OpenLaunchLeadDialog(None))));
             return div().flex().flex_col().gap(px(m::STACK)).size_full().child(empty_well).child(footer).into_element();
         };
 
@@ -2470,7 +2485,7 @@ impl View for ArmadaApp {
             "pool.manage" => self.message(Msg::Providers(ProvidersMsg::Manage), cx),
             "vault.add" => self.message(Msg::OpenVaultAddDialog, cx),
             "vault.import" => self.message(Msg::OpenVaultImportDialog, cx),
-            "lead.launch" => self.message(Msg::OpenLaunchLeadDialog, cx),
+            "lead.launch" => self.message(Msg::OpenLaunchLeadDialog(None), cx),
             "terminal.new" => self.message(Msg::NewTerminal(None), cx),
             "terminal.new_in" => self.message(Msg::ChooseTerminalFolder, cx),
             "terminal.copy" if let Some(field) = self.edit_field(cx) => field.update(cx, |f, _| f.copy_to_clipboard()),
@@ -2955,7 +2970,7 @@ impl ArmadaApp {
                 };
                 self.run_daemon_action(Request::ProviderSetPoolEnabled { cli, enabled }, said, cx);
             }
-            Msg::OpenLaunchLeadDialog => {
+            Msg::OpenLaunchLeadDialog(chosen) => {
                 let Some(conn) = self.conn.clone() else {
                     self.say("Connect to a host before launching a lead agent.".into(), true, cx);
                     cx.invalidate();
@@ -2972,6 +2987,7 @@ impl ArmadaApp {
                     self.active_host_label(),
                     tree,
                     cwd,
+                    chosen,
                     Arc::new(move |view| {
                         messenger.send(Msg::LeadLaunched(from.clone(), Box::new(view)));
                     }),

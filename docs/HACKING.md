@@ -38974,24 +38974,42 @@ Seen on Codex 0.174 against `tools/dev/mock-openai` and on Antigravity
   its own process, never the account's shared background server (any
   `-c` does that too). Its rollout is then held by the run's own
   process, which is what `conversations::find` asks.
-- **Its permissions, passed by the daemon whoever trusts the folder**:
-  `sandbox_mode`, `approval_policy`,
-  `sandbox_workspace_write.network_access`,
-  `sandbox_workspace_write.writable_roots` and
-  `shell_environment_policy.ignore_default_excludes`, from the
-  account's `config.toml` (`CODEX_HOME`, else `~/.codex`): its profile's
-  (the manifest's `-p`/`--profile`, else its `profile`) over its own,
-  else Codex's own for a trusted folder (`workspace-write`,
-  `on-request`, no network, no other folder, its default excludes).
-  Each is passed as the account's file has it, whatever its kind (an
-  `approval_policy` that is a table goes as an inline table, never
-  Codex's default over it: `harness::toml_value`).
-  The file is read for those keys alone (`harness::CodexAccount`): never
-  written, and nothing else of it kept, logged or put in an event (a
-  provider's key can be in it). Where it can't be read, or names a
-  profile it doesn't hold, Codex's own are passed and the start's
-  notice says so, never the file's words. A folder's own settings can't
-  widen them once trusted (the leaf keys pin them).
+- **Its permissions, passed by the daemon whoever trusts the folder**
+  (codex-no-sandbox, 2026-12-08: Ben, "codex agents shouldn't be
+  sandboxed in the first place, no sandboxes!!"):
+  - *No sandbox.* In auto mode its own three settings say it
+    (`harness::CODEX_AUTO_MODE`, below). Outside auto mode
+    `sandbox_mode="danger-full-access"` is passed, unless a person
+    chose a sandbox (`policy.sandbox`, or the manifest's own `-s`,
+    `-c sandbox_mode=…`, `--full-auto` or `--approve-for-me`:
+    `harness::codex_sandbox_of`), which is passed as they gave it. The
+    account's `config.toml` is no longer read for `sandbox_mode`, and
+    `sandbox_workspace_write.network_access` and `.writable_roots`
+    aren't passed: they mean nothing with no sandbox.
+  - *A sandbox is a person's choice.* An agent's `agent_upsert` that
+    names one for a child it makes, or changes anything of an agent's
+    that stands (gives it one, changes the one a person gave or takes
+    it away, by its policy, its flags or another kind), is refused, "A
+    Codex agent's sandbox is a person's choice" (`access.rs`; a person
+    is known by the request's envelope). A kind a person wrote gives
+    its own to a child made with it. One stored before stands. Armada
+    ships no kind and no default that names one. `oa agent show` names
+    it, and that `oa` may not reach the daemon from inside it (nothing
+    is built to let it through).
+  - *The rest from the account.* `approval_policy` outside auto mode,
+    and `shell_environment_policy.ignore_default_excludes` always, from
+    the account's `config.toml` (`CODEX_HOME`, else `~/.codex`): its
+    profile's (the manifest's `-p`/`--profile`, else its `profile`)
+    over its own, else Codex's own (`on-request`, its default
+    excludes). Each is passed as the account's file has it, whatever
+    its kind (an `approval_policy` that is a table goes as an inline
+    table, never Codex's default over it: `harness::toml_value`). The
+    file is read for those keys alone (`harness::CodexAccount`): never
+    written, and nothing else of it kept, logged or put in an event (a
+    provider's key can be in it). Where it can't be read, or names a
+    profile it doesn't hold, Codex's own are passed and the start's
+    notice says so, never the file's words. A folder's own settings
+    can't change them once trusted (the leaf keys pin them).
 - **Its folder trusted for one run, only where nothing is at its
   `.codex`** (`harness::codex_may_trust`: one `lstat`, any kind of
   entry, a link that leads nowhere too, never opened): `-c
@@ -40157,14 +40175,17 @@ in it is a fixture, a demo or a painted stand-in):
   "every agent just has access to all the same stuff that the lead has,
   and runs in auto mode so the lead can approve anything it flags";
   `harness::auto_mode`): Claude Code `--permission-mode auto` (its
-  classifier), Codex `--approve-for-me` (its own review of what its
-  workspace-write sandbox would stop: a request to the same provider the
-  agent's own go to), Antigravity `--mode auto`; Pi has none and asks as
-  it always did. Not where a person chose Full Permissions, nor where the
-  manifest's own flags name a mode (Claude Code `--permission-mode`,
-  `--dangerously-skip-permissions`; Codex `-a`, `-s`, `--sandbox`,
-  `--full-auto`, a `-c` of `approval_policy`, `sandbox_mode` or
-  `approvals_reviewer`, or a manifest sandbox; Antigravity `--mode`):
+  classifier), Codex its own reviewer with no sandbox (`-c
+  approvals_reviewer="auto_review" -c approval_policy="on-request" -c
+  sandbox_mode="danger-full-access"`, `harness::CODEX_AUTO_MODE`, at a
+  start and a resume alike: its review a request to the same provider
+  the agent's own go to), Antigravity `--mode auto`; Pi has none and
+  asks as it always did. Not where a person chose Full Permissions, nor
+  where the manifest's own flags name a mode (Claude Code
+  `--permission-mode`, `--dangerously-skip-permissions`; Codex `-a`,
+  `-s`, `--sandbox`, `--full-auto`, `--approve-for-me`, a `-c` of
+  `approval_policy`, `sandbox_mode` or `approvals_reviewer`, or a
+  manifest sandbox; Antigravity `--mode`):
   those stand. What each does with what it flags differs, as seen here
   (2026-12-08: Claude Code 2.1.339, Codex 0.174.0 and its source,
   Antigravity 1.5.26). Claude Code's classifier refuses it and puts it
@@ -40184,8 +40205,30 @@ in it is a fixture, a demo or a painted stand-in):
   again" was refused once more, then let through.) So a lead whose
   agent is refused does the thing itself, where it judges it right and
   its own mode lets it, or asks a person to type it in the agent's
-  terminal. Codex keeps its workspace-write
-  sandbox; its review is a second model at the agent's own provider,
+  terminal. Codex has no sandbox (codex-no-sandbox, 2026-12-08): its
+  commands and edits run unasked, as the host's account (`oa` from its
+  shell among them), and its reviewer is asked only about what Codex
+  sends it. Seen on the mock (0.174, `armada-live`'s
+  `codex-reviewer-without-sandbox`): `ls`, `cat`, a `touch` outside its
+  folder, `oa whoami`, `oa tell` and two edits, inside its folder and
+  out, ran with nobody asked; a forced `rm` (`rm -f`) went to the
+  reviewer, ran when allowed, and when refused wasn't run nor tried
+  again, with no box for anyone: in its own screen alone, its footer's
+  "⚠ 1 warning · f2 to view", whose list says "Automatic approval
+  review denied (risk: high, authorization: unknown): " and the
+  reviewer's reason. Read in its source (0.174, not seen):
+  an MCP tool not marked read-only, and a command one of Codex's rules
+  files says to ask about, go to it too. Not `approval_policy=
+  "untrusted"`, which would send it every command no rule allows: 0.174
+  refuses it as it loads its settings, and exits ("is no longer
+  supported; remove this setting", seen; its `-a` offers `on-request`
+  and `never` alone). Never `--approve-for-me`: its own `workspace-write`
+  comes after every `-c` of a start, a resume's too, and under it a
+  `touch` outside the folder failed, "Read-only file system", with `-c
+  sandbox_mode="danger-full-access"` beside it (seen:
+  `codex-resumed-without-sandbox`, whose conversation, resumed with no
+  sandbox, then wrote there). Its review is a second model at the
+  agent's own provider,
   sent the conversation and the exact command, with read-only tools of
   its own, and what it finds risky is refused, not put to anyone (Codex's
   own box comes only where the review reaches no verdict at all). A
@@ -40201,7 +40244,18 @@ in it is a fixture, a demo or a painted stand-in):
   (`Request::Approve`). A harness too old for its auto
   mode ends at once naming the option; the daemon says so in words a
   person acts on, as the agent's last message
-  (`harness::too_old_for_auto`). A lead still can't answer two things,
+  (`harness::too_old_for_auto`). For Codex that is a build from before
+  its reviewer's word, unproven (none was run here): one that doesn't
+  know `approvals_reviewer` likely leaves it be and puts what it asks in
+  its own box, raised as an approval; one that refuses the word
+  ("unknown variant `auto_review`") ends at once. A harness that ends
+  at once for anything else, a setting its loader refuses among it, is
+  told as `agent_exited` with its own last lines as the agent's last
+  message (seen, 0.174's line for `untrusted`), and Activity's line
+  says its first, "HANDLE stopped as it started: it exited with code
+  N: …" (the event's `at_start`: a code not 0, after under 10 s, with
+  words of this run's own; held by
+  `a_start_that_ends_at_once_is_told_in_its_harnesss_own_words`). A lead still can't answer two things,
   kept a person's: trusting a repository wider than the agent's folder,
   and Claude Code's Full Permissions warning (each would switch the
   flagging off).
@@ -40244,7 +40298,10 @@ in it is a fixture, a demo or a painted stand-in):
   permission, above). A daemon of before doesn't know the event's kind, and
   a reader at wire level 0 isn't sent it. Codex's review and
   Antigravity's own box raise nothing of this: Codex's refusal is read
-  only in its words, Antigravity's box is an approval as before.
+  only in its words (Codex tells its model "This action was rejected due
+  to unacceptable risk", and the agent tells its lead by its own `oa
+  tell`, as its rules say: seen on the mock, codex-no-sandbox),
+  Antigravity's box is an approval as before.
 - **An agent's rules, each harness its own way** (ARMADA-HOST-15 C):
   - *Claude Code:* its `SessionStart` hook's words, at every start,
     resume and compaction: one `additionalContext`, where its messages

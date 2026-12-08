@@ -442,6 +442,20 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     }
 }
 
+/// A Codex agent's sandbox, as `oa agent show` says it (codex-no-sandbox): none, and what its
+/// reviewer is asked in auto mode (seen on the mock, 0.174: a forced `rm` sent to it, every
+/// other command and edit run unasked); or a person's, where `oa` may not reach the daemon.
+fn codex_sandbox_said(a: &olo_armada_proto::AgentView) -> String {
+    match (&a.sandbox, a.full_permissions, a.auto_mode) {
+        (Some(sandbox), _, _) => format!("{sandbox}, a person’s choice: `oa` may not reach the daemon from inside it"),
+        (None, true, _) => "none (Full Permissions: Codex asks nothing)".to_owned(),
+        (None, false, Some(true)) => "none: its commands and edits run unasked; Codex’s reviewer is asked only about what Codex sends it, such as a forced `rm`".to_owned(),
+        (None, false, Some(false)) => "none".to_owned(),
+        // (A daemon from before, which says neither: its Codex agents had `--approve-for-me`'s.)
+        (None, false, None) => "not told by this host's daemon, which is from before Codex ran with none".to_owned(),
+    }
+}
+
 /// `oa agent show TREE HANDLE`: of its tree's agents (`reply`'s), the one, whole, and what
 /// auto mode refused it this turn, each call with its reason. With `--json`, the reply as
 /// every command's is, its `data` the agent's (`agent`, as a start's or a fork's answer),
@@ -477,6 +491,9 @@ fn show_agent(reply: RpcReply, tree: &str, handle: &str, json_out: bool) -> i32 
     let modes: Vec<&str> = [(a.full_permissions, "Full Permissions"), (a.auto_approve, "Auto Approve"), (a.keep_going, "Keep Going")].into_iter().filter(|(on, _)| *on).map(|(_, n)| n).collect();
     if !modes.is_empty() {
         println!("  with:    {}", modes.join(", "));
+    }
+    if a.cli == CliKind::Codex {
+        println!("  sandbox: {}", codex_sandbox_said(&a));
     }
     if let Some(note) = a.status_note.as_deref().filter(|n| !n.is_empty()) {
         println!("  note:    {note}");
