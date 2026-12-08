@@ -13,6 +13,236 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 22:50 to 23:32 UTC, 2026-12-08: `90230d3e1` on GitHub; seven more landed on main (`1912923ef`): look_typed, Antigravity out of quota, scratch-tidy, lint-own-build, an agent's own files, people part 2, Full Permissions proved live; projects back for a test that failed under load; HOST-21's proofs and two decisions
+
+- **`90230d3e1` is on GitHub (pushed 23:14:14; no release).** Its
+  pre-push checks alone passed at 22:53:06 (both "ui-lint: 0 errors",
+  228 entries, "checks exit 0"; written down as passed). Its machine run
+  (`push/vm2/run.log`): the 14 host tests ok, the update from each of
+  the four releases ok, the two release-dependent tests from v2026.12.07
+  and v2026.12.08 exit 0 (23:10 to 23:13). Not tried there, as before:
+  `a_host_in_a_confined_container_is_set_up_and_runs_agents` (podman can
+  make no container on this computer: `newuidmap`), which its "ok" does
+  not prove; owed outside this host with the other nine container tests.
+- **look_typed landed (`af585acbd`, 23:13), builder-4.** `COMMIT
+  look_typed af585acbd` on `90230d3e1`. Compared with the snapshot read
+  whole (`89fa472fd`): `deliver.rs`, `hooks.rs` and the pty the same;
+  `engine.rs` differs only in tests (the stand-in harness draws its
+  field, what is typed and empty again at its Return; `roads_agents_of`;
+  the person's-hint test waits on the unfaint text and takes
+  `PersonTyping` or `PersonsDraft` by the time since the keys);
+  `tools/dev/armada-live` read whole (`asks_model=False` for
+  `typed-at-empty-field` alone, `judge_way`'s fourth line: a marked
+  case's connections to the proxy are said, never failed;
+  `PROGRAM_CACHES`, `~/.cache/gh`, by `harnesses_alone`); HACKING read.
+  My run on main's head: 188 tests passed, both Armada lints 0 errors
+  (18 entries), `typed-at-empty-field` PASS on the test build (3 s) and
+  the static daemon (6 s), "its model is never asked: no connection to
+  the Token Pool's proxy". `MAIN af585acbd` to all ten at 23:15 (six
+  `not_submitted` reports, each checked on its screen: all arrived).
+  builder-4 cleared its typed scratch (12 GiB) and HOST-15's and
+  HOST-19's leftovers.
+- **ARMADA-HOST-12 (builder-8, `cb29edb56` on `7ad025a46`): back for one
+  test.** Compared with `11c20657d` (read whole): 55 of 57 files the
+  same by changed lines; `pin_cmd.rs` (its test's status gets `projects:
+  false`) and `files.rs` (W's three refusals in "project" words) read.
+  Pictures looked at: people marks, the 226 pt height, the third, the
+  picker open. Cherry-picked onto `90230d3e1` (`343bb4d3d`, same
+  patch-id; journal check passes): both Armada lints 0 errors,
+  `lead-in-a-project` PASS on each daemon. **Failed in that run, under
+  load:
+  `engine::tests::a_terminal_an_update_ends_takes_the_old_tree_of_terminals_with_it`**
+  (`engine.rs:7867`: the tree still named "terminals" after `open_in`,
+  "Terminals" expected). Alone, 10 of 10 pass: a race. `FIX` sent 23:16:
+  the cause first (which writer put the old name back, or why
+  `settle_old_terminals(true)` didn't name it: the first engine is only
+  dropped, its threads go on against the same database), whether the
+  daemon can meet it at a hand-over (then a mend in the code and a test
+  that holds the old writer back) or the test alone (then the first
+  engine truly ended), the other tests that open a second engine on a
+  dropped one's state, a rebase onto `af585acbd`, the test 20 times
+  under load. Then my run, the machine run and the checks alone.
+- **`PROOFS ARMADA-HOST-21` (builder), read whole; `GO` handover 1 at
+  23:12.** Found by the proofs: (C8) a trusted folder's
+  `.codex/config.toml` `developer_instructions` is sent as the first
+  developer message and the daemon's `-c` replaced it unseen: part 0's
+  rule takes in the agent's own folder (whether the key is set, never
+  its value); (C1b) Codex's `hooks.state` with Codex's own hash of a
+  hook trusts Armada's hooks alone with no flag; (C3b) a
+  `PermissionRequest` hook's answer takes the place of Codex's auto
+  review, so Auto Approve's allow was replacing the reviewer, each
+  reviewed command held for the countdown first; (C5) after a compaction
+  the next request carries `SessionStart(compact)`'s context, never
+  PostCompact's; (C6) a folder's `bypass_hook_trust` is ignored; (CC1 to
+  CC3, run 1208-230600, through the pool, no message typed) a folder's
+  `SessionStart` hook, `statusLine` and `apiKeyHelper` run at the start
+  once the daemon trusted the folder, and no `.mcp.json` server starts
+  while the account's MCP switch is off (`--strict-mcp-config`).
+  - **Mine, told to Ben on his pin, his to overturn:** (1) H1 stands as
+    he pressed it (the flag); trust by hash is not built, three lines in
+    HACKING. (2) Under Codex's reviewer (C1) the hook is answered at
+    once with nothing, Codex's review decides, no countdown and no box;
+    Auto Approve answers only a box Codex itself shows, by the typed
+    road; the Advanced pane and docs say so. (3) No probe run with
+    `account_mcp` on (it would start the account's own MCP servers in a
+    test agent). (4) Antigravity's six probes are written unrun and
+    owed; handover 2 (G1) is not built before A1 to A5 are seen; the
+    release does not wait for it (Q2).
+- **Full Permissions, proved live (builder-2, kept-prompt-own).**
+  `9cbff469d` read whole; its first run (1208-225210): `rm -f` of
+  nothing ran with no box and no hook asked. `FIX` 22:57: JSON on
+  `--settings` accepted, an explicit `permissions.ask` rule for one
+  harmless command, the `rm` dropped. Its second run (1208-230332,
+  Claude Code 2.1.340): the rule's command was asked of the hook, Auto
+  Approve allowed it after its 5 s countdown, it ran, nobody raised.
+  `3b1a3168d` (rebased `70be0a103`) read whole. **That run is request 66
+  seen with the real Claude Code**; the case called it NOT-TRIED. `FIX`
+  23:18: the case proves whichever it meets, (ii) asked, allowed after
+  the countdown, run: PASS; (i) kept after the allow, answered No: PASS;
+  renamed `full-permissions-asked`; HACKING says A1's No at a kept box
+  is held by the engine's tests on a stand-in alone. **My ruling: no
+  test asks a Full Permissions agent for a removal of a path that
+  matters, whatever answer is expected**, so A1's No is not proved live.
+- **agy-quota (builder-9): `REBASED d403d9dac`, then `a605a0356` on
+  `af585acbd`.** Compared with `43f6b2dff`: 17 files the same; read:
+  `db.rs` (`quota_told_reset` passes over a note that is no state;
+  `take_kept_of`), `events.rs` (the sender's words), `deliver.rs`
+  (`out_of_quota`, a person's own messages alone by every road, the
+  rules wait too), the engine's change (the told reset put into the
+  state at the first look after a restart), the tests, HACKING. The
+  FIX's three points are done.
+  - **Follow-up, not in this commit:** a hooked Claude Code's prompt
+    hook decides "a person's alone" from the agent's state as the hook
+    asks; the screen's reader can have moved it to working between the
+    typed line's Return and the hook. Exact: the typed road marks that
+    it typed out of quota and `prompt_handed` goes by the mark. And
+    builder-9's own: a turn that runs into its limit, where the Stop
+    hook could hand over what was kept before the screen is read as out
+    of quota. One item for builder-9 after its landing.
+- **scratch-tidy `e328a6cad` and lint-own-build `fc0839527` (builder-6):
+  read whole.** `TestDir` for the Armada app, armadad (its `tests/` by
+  `#[path]`) and Passwords, random names, `OLO_KEEP_TEST_DIRS=1`;
+  `armada-live`: a run's `bin` removed as it ends (`--keep-bin`), `prune
+  [--days N]` (only folders named as runs, never one a process runs
+  from; nothing prunes by itself), `built-from.txt`; `armada-lint`:
+  `ARMADA_LINT_FOLLOW` (the seed's daemon ends with the lint however it
+  ends), the socket's wait by the daemon's own run-queue time;
+  `ui-lint`: the cache keyed on the daemon, `oa` and the seed's scripts,
+  a watcher that removes a killed lint's folder, an entry the tree
+  hasn't built is "not linted" and an error, `TSESSION_TREE_ONLY`,
+  `--self-test`; CLAUDE.md's release rule in Ben's words of 20:10. Right
+  as they are.
+  - **Follow-up:** `ui-lint`'s work folder is
+    `/var/tmp/olo-live-lint-PID`: two agents' lints in PID namespaces of
+    their own can share a pid and so a folder, and the one that ends
+    removes the other's. Named at random. With builder-3's found item (a
+    lint stopped by SIGTERM left 8 seed daemons and 70 runs;
+    `ARMADA_LINT_FOLLOW` is the mend, to be shown by a self-test with
+    SIGTERM and SIGKILL).
+- **long-at-turn-end `4e0a12ff5` (builder-4, on `af585acbd`): read
+  whole.** `hooks::its_own_files`, `files::in_own_folder` (the folder's
+  path as its rules give it, or one name more), `own_folder` (opened a
+  folder at a time, none through a link), `HeldDir::plain_file` and
+  `only_plain_files` (regular, one link, at most 4,096, read once; a
+  failed read is "not all"), told as `its_files`, before Auto Approve;
+  the test's seventeen refusals; the live case
+  `files-without-auto-approve`. Right.
+- **Landed 23:28, main `76083f2ca`: agy-quota (`5e2b4bf0f`),
+  scratch-tidy (`e509a662c`), lint-own-build (`4b7f46a9f`),
+  long-at-turn-end (`76083f2ca`)**, picked in that order onto
+  `af585acbd`, each with the patch-id of its builder's own rebase
+  (`a605a0356`, `4c68610b8`, `0d4ca3f5a`, `4e0a12ff5`). My run of the
+  four together (`review-stack1`): 604 tests passed, 10 failed (the host
+  container tests, podman here, as ever); the build; both Armada lints 0
+  errors (18 entries); `files-typed` and `resume-proven` with Codex on
+  the mock and `long-at-turn-end` and `files-without-auto-approve` with
+  Claude Code through the pool, each PASS on the test build and the
+  static daemon (Claude Code's `Read` of the folder itself gives
+  `EISDIR`: allowed, and no listing); `armada-live self-test` 33 of 33;
+  `ui-lint --self-test` 2 of 2. Journal check passes on each. `MAIN
+  76083f2ca` to all ten at 23:29.
+- **Landed 23:31, main `1912923ef`: People part 2 (`e7b9f6d75`,
+  builder-10) and `full-permissions-asked` (`1912923ef`, builder-2's
+  `378a304d8`).** People part 2 (`cfeb4f48b`) read whole (2,356 lines of
+  code, the docs and tools): `by_person`/`by_known` only through
+  `Actor::said_in`, `acting(caller)` an agent's where an agent asks, the
+  daemon's own restart given no one (`start_held(..,
+  &Actor::default())`; every other caller is a request's),
+  `PersonActed`, People items sent to wire 3 and up, never counted or
+  told as news, `answered_by` only after the asking, the board's two
+  columns, `idx_events_listed` in place of `idx_events_act` (about 1.4 s
+  once on this host's events, before listening), `serve_push_stream` (a
+  thread in `poll` asking no events: `POLLHUP` at the peer's last copy
+  closed or this end shut), the layout review's `scrolled` taking a band
+  row's cell. Pictures looked at (Activity's People in dark at 1.5x,
+  Wants You's "answered by Kim", the cards). Picked onto `76083f2ca` the
+  journal's check failed (its README hunk written before agy-quota's
+  entry): builder-10 rebased and ran `journal.py redo` (`e7b9f6d75`,
+  differing from my pick in `docs/journal/README.md` alone). My run
+  (`review-stack2`, on the picks): 387 passed, 0 failed; both lints 0
+  errors; `people-here` PASS on each daemon (Codex on the mock; sam's
+  message and stop in the account's Activity as sam's, by a shared key,
+  counted for no one); **`full-permissions-asked` PASS on each daemon
+  with the real Claude Code** ("asked of a command; Auto Approve allowed
+  it through its hook after its countdown, 5.0 s; it ran; nobody was
+  raised"; its warning skipped by the run's own settings, F2); self-test
+  40 of 40. **Request 74 done; request 66 seen live.**
+  - **For the release notes and this host's update:** an app from before
+    channels (v2026.12.08.2 and older) on a daemon that has them is
+    shown to no one and counts one fewer; an older app lists nothing of
+    what people did; the first start of this build reads the events'
+    index anew (1.4 s here).
+- **GO ARMADA-HOST-13 (builder-6, 23:28)**, its PLAN read: every
+  in-progress mark turns (Rex's ring, one kit clock), the clock draws
+  only what is in sight, a changed drawing is damaged only where it
+  differs, Fleet's working marks canvases of their own. Mine: a pin's
+  "doing" stays still; an agent working while it waits turns; figures on
+  dev builds, not release builds; the live check a tool of its own, not
+  in the push checks; unit tests in `crates/interface` for the set-aside
+  node and for no stale pixel; every app's lint at its landing.
+- **GO the refused card's line (builder-4, 23:27)**, request 73: its
+  PLAN of 20:59 and the words in twelve catalogs read; L1 and P1 as Ben
+  pressed them; nothing types into a refused agent's terminal.
+- **ITEM quota-hook-exact (builder-9, 23:32)**: the two follow-ups
+  above, PLAN first.
+- **`READY ARMADA-HOST-1-A 0fac69ec7` (builder-5, 23:28)** on
+  `af585acbd`: unread. Its warning: once this host's daemon is that
+  build, an agent's start replaces this account's
+  `~/.claude/skills/olo-agent-armada/SKILL.md` (Olo's by its marker
+  line) and makes `~/.agents/skills`. For Ben in the release notes;
+  nothing a builder ran wrote either.
+- **builder-3: `REBASED 8 A 43d664773` and `activity-corrects df1336591`
+  on `7ad025a46`**, unread; in 8 A since its READY: people part 1's
+  `narrow`, a frame over clippy's limit (`jobs_and_slots`), a real fault
+  (`oa job log --follow` gave up on a job still waiting for its slot).
+  `GO D4` (23:16): `oa prune` says what goes, then removes all the host
+  kept of an agent; a y/N at a terminal, `--yes`, no terminal goes on
+  after the list; ended jobs' records go with their logs; nothing
+  followed through a link.
+- **People part 2 (builder-10): the two hanging tests' cause found.** A
+  push stream noticed its peer gone only when a write failed; an agent's
+  pty is started with a whole `fork()`, whose child holds a copy of
+  every socket until its exec; the tests' "one more" push landed in that
+  copy. Mended in part 2: a stream ends when its socket hangs up,
+  watched on a thread of its own; every presence test's serving has a 10
+  s deadline. Rebased on `af585acbd` (`cfeb4f48b`), its checks running.
+- **HOST-10 stage 2 (builder-7): `603e7ff22` read whole (six diffs, 55
+  files), eight points sent 23:05**: the person is not "on" an agent
+  while a file manager is shown; nothing dragged out of a pane that
+  changes nothing; the opened copies bounded (room, age, a cap); two
+  colour literals; `readdir`'s error; test folders named at random; the
+  ten new keys still reach a terminal's program; HOST-12 lands first.
+- **Found, 22:55: the installed daemon took builder-4's idle screen for
+  a permission box** (a numbered list in its last message above a prompt
+  holding Claude Code's own suggestion) and held my message
+  `held_waiting_approval`. Nothing pressed (`oa approve` would have
+  typed into its prompt); `oa stop` and `oa start` of builder-4, idle,
+  cleared it. To check against main's reader with that screen.
+- **Mistakes of mine:** a waiter started with `&` inside another command
+  ran untracked (ended, a tracked one started alone); `oa tell
+  --dry-run` is no flag and sent the message a second time; `cut -c`
+  over a file of many lines printed nothing.
+
 ### 22:13 to 22:50 UTC, 2026-12-08: `ae567f65e` on GitHub after its checks and machine run; W, sessionend-quiet, HOST-21 part 0 and push-pipes landed; F2; a screen that aborted every 13 s
 
 - **Before the next push, both on main's code and neither pushing
