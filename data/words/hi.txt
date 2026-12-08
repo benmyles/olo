@@ -5139,6 +5139,9 @@ Give your passwords only to a host\nyou trust as much as this computer.
 Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as this computer.
 अपने पासवर्ड, SSH कुंजियाँ और क्लिपबोर्ड\nकेवल उसी होस्ट को दें जिस पर आपको इस कंप्यूटर जितना भरोसा हो।
 
+Given to {}.
+{} को दे दिया गया।
+
 Gives Claude Code and Codex there your accounts, this computer on or off.
 यह कंप्यूटर चालू हो या बंद, वहाँ Claude Code और Codex को आपके खाते देता है।
 
@@ -7094,6 +7097,15 @@ Message Bus
 Message queues
 संदेश कतारें
 
+Message {} as {}: it’s told who wrote and from where…
+{} को {} के रूप में संदेश: उसे बताया जाता है कि किसने और कहाँ से लिखा…
+
+Message {} as {}…
+{} को {} के रूप में संदेश…
+
+Message {}…
+{} को संदेश…
+
 Message:
 संदेश:
 
@@ -7837,6 +7849,9 @@ No account is listed: nobody can sign in through the login server.
 
 No active SSH authentication request.
 कोई सक्रिय SSH प्रमाणीकरण अनुरोध नहीं।
+
+No answer came for the message to {} ({}): it may not have been sent, and what you wrote is back in its draft.
+{} को भेजे संदेश का कोई जवाब नहीं आया ({}): हो सकता है वह भेजा न गया हो, और आपने जो लिखा था वह उसके ड्राफ़्ट में वापस है।
 
 No app may have an item without asking. When one asks for an item, Approve Always allows it for good, and it’s listed here to take back.
 कोई भी ऐप बिना पूछे आइटम नहीं ले सकता। अनुरोध आने पर “हमेशा मंज़ूर करें” चुनें तो उसे स्थायी अनुमति मिलेगी। यहाँ से अनुमति वापस ले सकते हैं।
@@ -11127,6 +11142,9 @@ Sent again
 Sent again by the server
 सर्वर ने फिर भेजे
 
+Sent.
+भेज दिया गया।
+
 Separated by spaces
 स्पेस से अलग करें
 
@@ -11199,8 +11217,23 @@ Set Time Zone
 Set Up
 सेट अप करें
 
+Set Up Again
+फिर से सेट अप करें
+
 Set Up Again…
 फिर सेट अप करें…
+
+Set Up Agent Screens on “{}” again to clear a screen’s history from here.
+यहाँ से किसी स्क्रीन का इतिहास साफ़ करने के लिए “{}” पर फिर से “Set Up Agent Screens” चुनें।
+
+Set Up Agent Screens on “{}” again to delete a screen from here.
+यहाँ से कोई स्क्रीन मिटाने के लिए “{}” पर फिर से “Set Up Agent Screens” चुनें।
+
+Set Up Agent Screens on “{}” again to stop a screen from here.
+यहाँ से कोई स्क्रीन रोकने के लिए “{}” पर फिर से “Set Up Agent Screens” चुनें।
+
+Set Up Agent Screens on “{}” again to take control.
+नियंत्रण लेने के लिए “{}” पर फिर से “Set Up Agent Screens” चुनें।
 
 Set Up This Host’s Account…
 इस होस्ट का खाता सेट अप करें…
@@ -12776,6 +12809,12 @@ The main window in its place; the others stack around it.
 The menu, the running apps, the tray and the clock.
 मेनू, चल रहे ऐप, ट्रे और घड़ी।
 
+The message to {} wasn’t sent ({}): what you wrote is back in its draft.
+{} को संदेश नहीं भेजा गया ({}): आपने जो लिखा था वह उसके ड्राफ़्ट में वापस है।
+
+The message wasn’t given to {} ({}): what you wrote is back in its draft.
+संदेश {} को नहीं दिया गया ({}): आपने जो लिखा था वह उसके ड्राफ़्ट में वापस है।
+
 The microphone can’t be recorded ({}).
 माइक्रोफ़ोन रिकॉर्ड नहीं हो सका ({})।
 
@@ -13210,6 +13249,9 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 इस होस्ट का olo-armadad पुराना है और फ़ाइलें नहीं लेता: फ़ाइलें चिपकाने के लिए इसे अपडेट करें (Hosts…, Update…)।
+
+This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
+यह होस्ट केवल क्रियाओं की एक लगातार श्रेणी निर्यात कर सकता है। पास-पास की क्रियाएँ चुनें, या फ़िल्टर किया गया हिस्सा निर्यात करने के लिए होस्ट पर Olo अपडेट करें।
 
 This is the recommended profile for this touchpad.
 इस टचपैड के लिए यही प्रोफ़ाइल सुझाई गई है।
@@ -13799,6 +13841,9 @@ Type:
 TypeScript
 TypeScript
 
+Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did.
+{} के प्रॉम्प्ट में टाइप हुआ; डेमन यह नहीं देख सका कि वह वहाँ से गया या नहीं: उसका टर्मिनल दिखाता है कि गया या नहीं।
+
 Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.
 कोडिंग एजेंट की बारी खत्म होने और उसका पैनल इतनी देर शांत रहने पर यह उसे टाइप किया जाता है। जो एजेंट इसके बाद कोई काम नहीं करता, उसे लगातार केवल इतनी बार कहा जाता है, और किसी भी एजेंट को एक सत्र में इतनी बार से ज़्यादा नहीं। उसके फ़ील्ड में आपके अपने शब्दों के बाद कुछ टाइप नहीं किया जाता।
 
@@ -13969,6 +14014,18 @@ Update
 
 Update Interval
 अपडेट का अंतराल
+
+Update Olo on “{}” to clear a screen’s history from here.
+यहाँ से किसी स्क्रीन का इतिहास साफ़ करने के लिए “{}” पर Olo अपडेट करें।
+
+Update Olo on “{}” to delete a screen from here.
+यहाँ से कोई स्क्रीन मिटाने के लिए “{}” पर Olo अपडेट करें।
+
+Update Olo on “{}” to stop a screen from here.
+यहाँ से कोई स्क्रीन रोकने के लिए “{}” पर Olo अपडेट करें।
+
+Update Olo on “{}” to take control.
+नियंत्रण लेने के लिए “{}” पर Olo अपडेट करें।
 
 Update Only This…
 सिर्फ़ इसे अपडेट करें…
@@ -16134,6 +16191,10 @@ other: कैलेंडर में {n} और देखें…
 one: {n} SSH कुंजी
 other: {n} SSH कुंजियाँ
 
+{n} Token Pool accounts can’t serve
+one: Token Pool का {n} खाता काम नहीं कर सकता
+other: Token Pool के {n} खाते काम नहीं कर सकते
+
 {n} accounts added.
 one: {n} खाता जोड़ा गया।
 other: {n} खाते जोड़े गए।
@@ -16146,6 +16207,10 @@ other: {n} खाते अपडेट हुए।
 one: {n} एजेंट स्क्रीन चल रही है। देखने के लिए क्लिक करें।
 other: {n} एजेंट स्क्रीन चल रही हैं। देखने के लिए क्लिक करें।
 
+{n} agents need you: an approval, a question or a sign-in
+one: {n} एजेंट को आपकी ज़रूरत है: कोई मंज़ूरी, कोई सवाल या साइन इन
+other: {n} एजेंटों को आपकी ज़रूरत है: कोई मंज़ूरी, कोई सवाल या साइन इन
+
 {n} archived items aren’t
 one: {n} संग्रहित आइटम शामिल नहीं है
 other: {n} संग्रहित आइटम शामिल नहीं हैं
@@ -16157,6 +16222,10 @@ other: {n} बैकअप
 {n} backups chosen.
 one: {n} बैकअप चुना गया।
 other: {n} बैकअप चुने गए।
+
+{n} can’t sign in
+one: {n} साइन इन नहीं कर सकता
+other: {n} साइन इन नहीं कर सकते
 
 {n} cloned
 one: {n} क्लोन हुआ
@@ -16266,6 +16335,10 @@ other: {n} और प्रतीक्षा में
 one: {n} नई सूचना
 other: {n} नई सूचनाएँ
 
+{n} not installed
+one: {n} इंस्टॉल नहीं
+other: {n} इंस्टॉल नहीं
+
 {n} notifications cleared
 one: {n} सूचना साफ़ की गई
 other: {n} सूचनाएँ साफ़ की गईं
@@ -16301,6 +16374,14 @@ other: 1Password पढ़ने में {n} समस्याएँ…
 {n} programs
 one: {n} प्रोग्राम
 other: {n} प्रोग्राम
+
+{n} programs aren’t installed
+one: {n} प्रोग्राम इंस्टॉल नहीं है
+other: {n} प्रोग्राम इंस्टॉल नहीं हैं
+
+{n} programs can’t sign in
+one: {n} प्रोग्राम साइन इन नहीं कर सकता
+other: {n} प्रोग्राम साइन इन नहीं कर सकते
 
 {n} samples
 one: {n} नमूना
@@ -16754,6 +16835,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} is installed  ·  {} is available
 {} इंस्टॉल है  ·  {} उपलब्ध है
 
+{} is out of quota, and the Token Pool has no other account of its kind to serve with: add one ({}).
+{} का कोटा खत्म हो गया है, और Token Pool में इसकी जगह काम करने वाला उसी तरह का कोई दूसरा खाता नहीं है: एक जोड़ें (“{}”)।
+
 {} is protected by a password.
 {} पासवर्ड से सुरक्षित है।
 
@@ -16766,8 +16850,17 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} is signed in again; {} still isn’t.
 {} फिर लॉगिन हो गया; {} अब भी नहीं।
 
+{} is signed out of the Token Pool: sign in to it again ({}).
+{} Token Pool से साइन आउट है: इसमें फिर से साइन इन करें (“{}”)।
+
 {} is there already.
 {} पहले से मौजूद है।
+
+{} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its step if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
+{} को बताया जाता है कि यह {} की ओर से इस टैब से भेजा गया है: अगर वह प्रतीक्षा में है तो अभी टाइप होता है, काम कर रहा हो तो उसके कदम के बाद, और चल न रहा हो तो उसके इनबॉक्स में रखा जाता है। यहाँ जो आप लिखते हैं वह सिर्फ़ आपका है: टर्मिनल में आने वाली कोई चीज़ उसे नहीं बदलती। Shift+Return से नई पंक्ति शुरू होती है।
+
+{} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its turn if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
+{} को बताया जाता है कि यह {} की ओर से इस टैब से भेजा गया है: अगर वह प्रतीक्षा में है तो अभी टाइप होता है, काम कर रहा हो तो उसकी बारी के बाद, और चल न रहा हो तो उसके इनबॉक्स में रखा जाता है। यहाँ जो आप लिखते हैं वह सिर्फ़ आपका है: टर्मिनल में आने वाली कोई चीज़ उसे नहीं बदलती। Shift+Return से नई पंक्ति शुरू होती है।
 
 {} is too big a picture
 {} तस्वीर बहुत बड़ी है
@@ -16787,6 +16880,12 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 {} is waiting for you
 {} आपके जवाब की प्रतीक्षा में है
 
+{} is working: it gets this after its current step.
+{} काम कर रहा है: उसे यह अपने मौजूदा कदम के बाद मिलेगा।
+
+{} is working: it gets this after its current turn.
+{} काम कर रहा है: उसे यह अपनी मौजूदा बारी के बाद मिलेगा।
+
 {} isn't paired with.
 {} से पेयरिंग नहीं है।
 
@@ -16798,6 +16897,15 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} isn’t running: start it to paste files into it.
 {} चल नहीं रहा है: इसमें फ़ाइलें चिपकाने के लिए इसे शुरू करें।
+
+{} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
+{} इस होस्ट पर इंस्टॉल नहीं है, और {} को शुरू करने के लिए यह ज़रूरी है: इसे वहाँ इंस्टॉल करें।
+
+{} isn’t running: this waits in its inbox for its next start.
+{} नहीं चल रहा है: यह उसके अगली बार शुरू होने तक उसके इनबॉक्स में रहेगा।
+
+{} isn’t signed in, and it’s used by {}: choose Sign In… under the list.
+{} में साइन इन नहीं है, और इसका उपयोग {} द्वारा होता है: सूची के नीचे “लॉगिन करें…” चुनें।
 
 {} items in it, {} unpacked
 इसमें {} आइटम, खोलने पर {}
@@ -17021,6 +17129,12 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 {} shared with this screen
 इस स्क्रीन से {} साझा
 
+{} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
+{} Token Pool से साइन इन करता है, जिसमें कोई {} खाता नहीं है: एक जोड़ें (“{}”) या “Its own sign-in” चुनें।
+
+{} signs in with the Token Pool, whose {} accounts are all paused: turn one on ({}) or choose Its own sign-in.
+{} Token Pool से साइन इन करता है, जिसके सभी {} खाते रुके हुए हैं: एक चालू करें (“{}”) या “Its own sign-in” चुनें।
+
 {} since the computer started{}
 कंप्यूटर शुरू होने के बाद {}{}
 
@@ -17086,6 +17200,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} waiting in {}
 {1} में {0} लंबित
+
+{} waits on an approval: it gets this once that’s answered.
+{} एक मंज़ूरी की प्रतीक्षा में है: उसका जवाब मिलते ही उसे यह मिलेगा।
 
 {} wants to run this with sudo{}:
 {} इसे sudo से चलाना चाहता है{}:
@@ -17619,6 +17736,9 @@ other: इस विंडो में “{}” और {n} अन्य प्�
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 “{}” शायद बंद हो गया: Olo Rex Client इसे पुष्ट नहीं कर सका।
+
+“{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
+“{}” केवल क्रियाओं की एक लगातार श्रेणी निर्यात करता है। पास-पास की क्रियाएँ चुनें, या फ़िल्टर किया गया हिस्सा निर्यात करने के लिए वहाँ फिर से “Set Up Agent Screens” चुनें।
 
 “{}” repeats. Delete only this one, or every one of them?
 “{}” दोहराया जाता है। सिर्फ़ इस बार का कार्यक्रम मिटाएँ या सभी?

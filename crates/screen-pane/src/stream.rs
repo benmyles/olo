@@ -81,7 +81,7 @@ use crate::{
     local::run_together,
     picture::Shot,
     screens,
-    source::{ExportCancel, HistoryEvent, HistoryHandle, LiveEvent, LiveHandle, LiveStatus, PaneCapabilities, ScreenId, ScreenInfo, ScreenSource, ScreenState},
+    source::{ExportCancel, HistoryEvent, HistoryHandle, LiveEvent, LiveHandle, LiveStatus, PaneCapabilities, Remedy, ScreenId, ScreenInfo, ScreenSource, ScreenState},
 };
 
 /// Chunk increment used by bounded wire readers so a lying payload length
@@ -641,6 +641,9 @@ pub struct HostCapabilities {
     /// `"delete-expected"`: atomic locked `screen delete NAME --expected-started <u64>
     /// --expected-last-used <u64>` under `NAME.lifecycle.lock` (Agy-review R1 #11).
     pub delete_expected: bool,
+    /// `"control-lock"`: the host's agents honour a person's Take Control (an older
+    /// helper's ignore it, so it isn't offered).
+    pub control_lock: bool,
 }
 
 #[derive(Deserialize)]
@@ -677,6 +680,7 @@ impl HostCapabilities {
             stop_expected: has(&["stop-expected", "stop_expected"]),
             clear_expected: has(&["clear-expected", "clear_expected"]),
             delete_expected: has(&["delete-expected", "delete_expected"]),
+            control_lock: has(&["control-lock", "control_lock"]),
         })
     }
 
@@ -708,6 +712,7 @@ impl HostCapabilities {
             stop_expected: caps.stop_expected,
             clear_expected: caps.clear_expected,
             delete_expected: caps.delete_expected,
+            control_lock: caps.can_control,
         }
     }
 
@@ -766,6 +771,10 @@ pub struct HostProtocolCache {
     state: Mutex<ProtocolCacheState>,
     next_probe_gen: AtomicU64,
     cvar: Condvar,
+    /// When the host itself last answered (`None` for a cache made from what a
+    /// caller assumed, [`Self::fixed`]): what a host can do changes when Olo is
+    /// put there, so an answer from before an action began may be out of date.
+    answered: Mutex<Option<Instant>>,
 }
 
 impl Default for HostProtocolCache {
@@ -778,12 +787,12 @@ impl HostProtocolCache {
     /// Create an empty cache that will probe `screen --protocol` once on first
     /// use from a worker thread.
     pub fn new() -> HostProtocolCache {
-        HostProtocolCache { state: Mutex::new(ProtocolCacheState::Unprobed), next_probe_gen: AtomicU64::new(1), cvar: Condvar::new() }
+        HostProtocolCache { state: Mutex::new(ProtocolCacheState::Unprobed), next_probe_gen: AtomicU64::new(1), cvar: Condvar::new(), answered: Mutex::new(None) }
     }
 
     /// Create a cache already populated with `caps` (zero `--protocol` calls).
     pub fn fixed(caps: HostCapabilities) -> HostProtocolCache {
-        HostProtocolCache { state: Mutex::new(ProtocolCacheState::Cached(caps)), next_probe_gen: AtomicU64::new(1), cvar: Condvar::new() }
+        HostProtocolCache { state: Mutex::new(ProtocolCacheState::Cached(caps)), next_probe_gen: AtomicU64::new(1), cvar: Condvar::new(), answered: Mutex::new(None) }
     }
 
     /// Non-blocking read of already-cached capabilities (`None` if unprobed).
@@ -801,7 +810,29 @@ impl HostProtocolCache {
     pub fn set_probed_caps(&self, caps: HostCapabilities) {
         let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
         *st = ProtocolCacheState::Cached(caps);
+        self.note_answered();
         self.cvar.notify_all();
+    }
+
+    fn note_answered(&self) {
+        *self.answered.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+    }
+
+    /// Whether the host itself answered at `since` or after.
+    pub fn answered_since(&self, since: Instant) -> bool {
+        self.answered.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|at| at >= since)
+    }
+
+    /// The host asked `screen --protocol` now, on the calling (worker) thread, whatever
+    /// is cached: what it answered (an older helper's refusal as
+    /// [`HostCapabilities::legacy()`]), or `None` where it couldn't be asked. Nothing is
+    /// kept: the caller installs it ([`StreamScreenSource::set_probed_caps`]).
+    pub fn ask_host(opener: &dyn StreamOpener) -> Option<HostCapabilities> {
+        match opener.run_command(&["--protocol".to_owned()], Arc::new(AtomicBool::new(false))) {
+            Ok(out) if out.success() => Some(HostCapabilities::parse_protocol_json(&out.stdout).unwrap_or_else(|_| HostCapabilities::legacy())),
+            Ok(_) => Some(HostCapabilities::legacy()),
+            Err(_) => None,
+        }
     }
 
     /// Wake any thread waiting in [`Self::get_or_probe_cancellable`] after a
@@ -871,6 +902,7 @@ impl HostProtocolCache {
                 let installed = match &*st {
                     ProtocolCacheState::Probing(g) if *g == my_gen => {
                         *st = ProtocolCacheState::Cached(caps.clone());
+                        self.note_answered();
                         caps
                     }
                     ProtocolCacheState::Cached(existing) => existing.clone(),
@@ -916,6 +948,8 @@ pub struct StreamScreenSource {
     max_retained_action_bytes: usize,
     max_retained_frames: usize,
     frame_at_timeout: Duration,
+    /// What a refusal for want of a capability tells the person to do.
+    remedy: Remedy,
 }
 
 impl StreamScreenSource {
@@ -955,7 +989,44 @@ impl StreamScreenSource {
             max_retained_action_bytes: DEFAULT_MAX_RETAINED_ACTION_BYTES,
             max_retained_frames: DEFAULT_MAX_RETAINED_FRAMES,
             frame_at_timeout: DEFAULT_FRAME_AT_TIMEOUT,
+            remedy: Remedy::default(),
         }
+    }
+
+    /// What a refusal for want of a capability tells the person to do (Rex's,
+    /// "Update Olo", unless said).
+    pub fn with_remedy(mut self, remedy: Remedy) -> StreamScreenSource {
+        self.remedy = remedy;
+        self
+    }
+
+    /// What the host can do, for an action that needs what `can` asks: the answer
+    /// cached, or, where that says no and the host didn't give it during this action,
+    /// the host asked again (once, on the caller's worker). What a host can do changes
+    /// when Olo is put there, so a "can't" from before is never the last word: a
+    /// screen shown before Agent Screens was set up was refused its Stop for good.
+    fn capabilities_for(&self, can: impl Fn(&HostCapabilities) -> bool) -> HostCapabilities {
+        let began = Instant::now();
+        let caps = self.probe_capabilities();
+        if can(&caps) || self.protocol_cache.answered_since(began) {
+            return caps;
+        }
+        match HostProtocolCache::ask_host(&*self.opener) {
+            Some(fresh) => {
+                self.set_probed_caps(fresh.clone());
+                fresh
+            }
+            None => caps,
+        }
+    }
+
+    /// Why `what` is refused here, with what mends it.
+    fn refused(&self, what: crate::source::Refusal) -> String {
+        let host = match &self.id.location {
+            crate::source::ScreenLocation::Host { host_label, .. } => host_label.as_str(),
+            crate::source::ScreenLocation::Local => "this host",
+        };
+        self.remedy.say(host, what)
     }
 
     /// Probe (once per host) or return cached [`HostCapabilities`] and sync
@@ -3064,6 +3135,10 @@ impl ScreenSource for StreamScreenSource {
         self.info.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
+    fn remedy(&self) -> Remedy {
+        self.remedy
+    }
+
     fn async_control(&self) -> bool {
         true
     }
@@ -3341,7 +3416,8 @@ impl ScreenSource for StreamScreenSource {
             cache_cancel.wake_waiters();
             opener_cancel.notify_cancel();
         });
-        let host_caps = self.protocol_cache.get_or_probe_cancellable(&*self.opener, cancel.flag())?;
+        let began = Instant::now();
+        let mut host_caps = self.protocol_cache.get_or_probe_cancellable(&*self.opener, cancel.flag())?;
         if cancel.is_cancelled() {
             return Err("cancelled".into());
         }
@@ -3350,8 +3426,18 @@ impl ScreenSource for StreamScreenSource {
             if which.is_empty() {
                 return Err("nothing has been done on this screen".into());
             }
+            // (A "can't" from before this export is asked again, as a Stop's is.)
+            if export::has_gaps(which) && !host_caps.discontiguous_part && !self.protocol_cache.answered_since(began) {
+                if let Some(fresh) = HostProtocolCache::ask_host(&*self.opener) {
+                    self.set_probed_caps(fresh.clone());
+                    host_caps = fresh;
+                }
+                if cancel.is_cancelled() {
+                    return Err("cancelled".into());
+                }
+            }
             if export::has_gaps(which) && !host_caps.discontiguous_part {
-                return Err("This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.".into());
+                return Err(self.refused(crate::source::Refusal::ExportSubset));
             }
             let spec = format_part_spec(which);
             let range_count = spec.split(',').count();
@@ -3542,15 +3628,8 @@ impl ScreenSource for StreamScreenSource {
         // B.3 (#2–#4): guarded Stop requires the helper's atomic `"stop-expected"`
         // capability (NOT `"stop-expected-started"` alone, which dropped its lock
         // before stopping).
-        if expected_started.is_some() || expected_last_used.is_some() {
-            let caps = self.probe_capabilities();
-            if !caps.stop_expected {
-                let host = match &self.id.location {
-                    crate::source::ScreenLocation::Host { host_label, .. } => host_label.as_str(),
-                    crate::source::ScreenLocation::Local => "this host",
-                };
-                return Err(format!("Update Olo on “{host}” to stop a screen from here."));
-            }
+        if (expected_started.is_some() || expected_last_used.is_some()) && !self.capabilities_for(|c| c.stop_expected).stop_expected {
+            return Err(self.refused(crate::source::Refusal::Stop));
         }
         let mut args = vec!["stop".to_owned(), self.id.name.clone()];
         if let Some(started) = expected_started {
@@ -3581,15 +3660,8 @@ impl ScreenSource for StreamScreenSource {
             self.info.lock().unwrap_or_else(|e| e.into_inner()).last_used_ms = None;
             return Ok(());
         }
-        if expected_started.is_some() || expected_last_used.is_some() {
-            let caps = self.probe_capabilities();
-            if !caps.clear_expected {
-                let host = match &self.id.location {
-                    crate::source::ScreenLocation::Host { host_label, .. } => host_label.as_str(),
-                    crate::source::ScreenLocation::Local => "this host",
-                };
-                return Err(format!("Update Olo on “{host}” to clear a screen’s history from here."));
-            }
+        if (expected_started.is_some() || expected_last_used.is_some()) && !self.capabilities_for(|c| c.clear_expected).clear_expected {
+            return Err(self.refused(crate::source::Refusal::ClearHistory));
         }
         let mut args = vec!["history".to_owned(), self.id.name.clone(), "--clear".to_owned()];
         if let Some(started) = expected_started {
@@ -3628,15 +3700,8 @@ impl ScreenSource for StreamScreenSource {
     }
 
     fn delete_expected(&self, expected_started: Option<u64>, expected_last_used: Option<u64>) -> Result<(), String> {
-        if expected_started.is_some() || expected_last_used.is_some() {
-            let caps = self.probe_capabilities();
-            if !caps.delete_expected {
-                let host = match &self.id.location {
-                    crate::source::ScreenLocation::Host { host_label, .. } => host_label.as_str(),
-                    crate::source::ScreenLocation::Local => "this host",
-                };
-                return Err(format!("Update Olo on “{host}” to delete a screen from here."));
-            }
+        if (expected_started.is_some() || expected_last_used.is_some()) && !self.capabilities_for(|c| c.delete_expected).delete_expected {
+            return Err(self.refused(crate::source::Refusal::Delete));
         }
         let mut args = vec!["delete".to_owned(), self.id.name.clone()];
         if let Some(started) = expected_started {
@@ -3828,6 +3893,11 @@ mod tests {
     }
 
     impl StreamOpener for MockOpener {
+        /// (An agent's screen too, `NAME@RUN`, as Olo Agent Armada's opener takes it.)
+        fn valid_name(&self, name: &str) -> bool {
+            name.splitn(2, '@').all(screens::valid_name)
+        }
+
         fn open_live(&self, _name: &str, cancelled: Arc<AtomicBool>) -> Result<LiveStream, String> {
             if cancelled.load(Ordering::Acquire) {
                 return Err("cancelled".into());
@@ -5518,11 +5588,12 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
 
         // Final pass B.3 (#2–#4): a legacy helper lacking `"stop-expected"` fails
-        // closed with plain update words and never dispatches `stop`.
+        // closed with plain update words and never dispatches `stop`. (Each refusal,
+        // the gapped export's and the Stop's, asked the host once more first.)
         let stop_err = legacy_src.stop().unwrap_err();
         assert_eq!(stop_err, "Update Olo on “Dev Box” to stop a screen from here.");
         let legacy_calls = legacy_opener.cmd_calls.lock().unwrap().clone();
-        assert_eq!(legacy_calls, vec![vec!["--protocol"]]);
+        assert_eq!(legacy_calls, vec![vec!["--protocol"], vec!["--protocol"], vec!["--protocol"]]);
     }
 
     #[test]
@@ -5626,6 +5697,63 @@ mod tests {
         assert_eq!(*new_opener.cmd_calls.lock().unwrap(), vec![vec!["--protocol"], vec!["stop", "qa", "--expected-started", "1000", "--expected-last-used", "0"]]);
     }
 
+    /// What a host's helper says before Agent Screens is set up there, and after:
+    /// the six read off its installed `bin/olo-screen` (`olo-rex-link screen --protocol`).
+    const BEFORE_SET_UP: &str = r#"{"proto":1,"commands":["follow","stream","history-stream","export"],"capabilities":["control-ack","warning-status","history-frame-error","history-snapshot-done","export-part-ranges"]}"#;
+    const AFTER_SET_UP: &str = r#"{"proto":1,"commands":["follow","stream","history-stream","export"],"capabilities":["control-ack","warning-status","history-frame-error","history-snapshot-done","export-part-ranges","discontiguous_part","control-lock","stop-expected","stop-expected-started","delete-expected","clear-expected"]}"#;
+
+    /// Ben's (2026-12-07): screens shown while their host said five capabilities (Olo
+    /// Agent Armada asked before Agent Screens was set up there) refused every Stop
+    /// for good, "Update Olo", once the host said eleven. A "can't" from before is
+    /// asked again; one answer serves the host's screens, an agent's (`NAME@RUN`,
+    /// relayed to its sandbox) as the account's.
+    #[test]
+    fn a_screen_shown_before_its_host_could_stop_it_is_stopped_once_it_can() {
+        let said = |stdout: &str| Ok(CommandOutput { status: 0, stdout: stdout.into(), stderr: String::new() });
+        let done = || Ok(CommandOutput { status: 0, stdout: String::new(), stderr: String::new() });
+        let opener = MockOpener::with_commands(vec![said(AFTER_SET_UP), done(), done(), done(), done()]);
+        let cache = Arc::new(HostProtocolCache::new());
+        cache.set_probed_caps(HostCapabilities::parse_protocol_json(BEFORE_SET_UP).unwrap());
+        let source = |name: &str| {
+            let mut info = remote_info(name);
+            info.started_ms = Some(1_700_000_042_000);
+            StreamScreenSource::with_host_cache(info, opener.clone(), cache.clone()).with_remedy(Remedy::SetUpAgentScreens)
+        };
+        let (account, agents) = (source("qa"), source("shot@run-1"));
+        assert!(!account.info().capabilities.stop_expected, "made while the host said five");
+        // (The answer is older than the Stop: asked again, once, for both screens.)
+        std::thread::sleep(Duration::from_millis(2));
+        account.stop().unwrap();
+        agents.stop().unwrap();
+        agents.delete_expected(Some(0), Some(0)).unwrap();
+        account.clear_history_expected(Some(0), Some(0)).unwrap();
+        assert!(account.info().capabilities.stop_expected && agents.info().capabilities.can_export_discontiguous);
+        let calls = opener.cmd_calls.lock().unwrap().clone();
+        assert_eq!(
+            calls,
+            vec![
+                vec!["--protocol"],
+                vec!["stop", "qa", "--expected-started", "1700000042"],
+                vec!["stop", "shot@run-1", "--expected-started", "1700000042"],
+                vec!["delete", "shot@run-1", "--expected-started", "0", "--expected-last-used", "0"],
+                vec!["history", "qa", "--clear", "--expected-started", "0", "--expected-last-used", "0"],
+            ]
+        );
+    }
+
+    /// A host that truly lacks it is still refused, after asking, in the words of what
+    /// mends it there: Olo Agent Armada's Set Up Agent Screens, which its tab offers.
+    #[test]
+    fn a_host_that_still_cannot_is_refused_with_its_apps_remedy() {
+        let opener = MockOpener::with_commands(vec![Ok(CommandOutput { status: 0, stdout: BEFORE_SET_UP.into(), stderr: String::new() })]);
+        let cache = Arc::new(HostProtocolCache::fixed(HostCapabilities::parse_protocol_json(BEFORE_SET_UP).unwrap()));
+        let mut info = remote_info("qa");
+        info.started_ms = Some(1_700_000_042_000);
+        let source = StreamScreenSource::with_host_cache(info, opener.clone(), cache).with_remedy(Remedy::SetUpAgentScreens);
+        assert_eq!(source.stop().unwrap_err(), "Set Up Agent Screens on “Dev Box” again to stop a screen from here.");
+        assert_eq!(*opener.cmd_calls.lock().unwrap(), vec![vec!["--protocol"]], "asked, and no stop sent");
+    }
+
     #[test]
     fn agy_r1_f2_f4_f11_stop_if_generation_offline_history_and_clear_delete_capability_gates() {
         // 1. Finding #2: `stop_if_generation(Some(...))` through `&dyn ScreenSource`
@@ -5646,11 +5774,13 @@ mod tests {
         // 2. Finding #11: `clear_history_expected` & `delete_expected` refuse when
         //    helper lacks `clear-expected` / `delete-expected`, and succeed when advertised.
         let old_proto = r#"{"proto":1,"commands":["follow","stream"],"capabilities":["stop-expected"]}"#;
-        let old_opener = MockOpener::with_commands(vec![Ok(CommandOutput { status: 0, stdout: old_proto.into(), stderr: String::new() })]);
+        let old_answer = || Ok(CommandOutput { status: 0, stdout: old_proto.into(), stderr: String::new() });
+        let old_opener = MockOpener::with_commands(vec![old_answer(), old_answer()]);
         let old_src = StreamScreenSource::with_host_cache(info.clone(), old_opener.clone(), Arc::new(HostProtocolCache::new()));
         assert_eq!(old_src.clear_history_expected(Some(0), Some(0)).unwrap_err(), "Update Olo on “lab-box” to clear a screen’s history from here.");
+        // (The Delete asks again: the answer it has is the Clear's, from before it.)
         assert_eq!(old_src.delete_expected(Some(0), Some(0)).unwrap_err(), "Update Olo on “lab-box” to delete a screen from here.");
-        assert_eq!(*old_opener.cmd_calls.lock().unwrap(), vec![vec!["--protocol"]], "must not run clear/delete without capability");
+        assert_eq!(*old_opener.cmd_calls.lock().unwrap(), vec![vec!["--protocol"], vec!["--protocol"]], "must not run clear/delete without capability");
 
         let full_proto = r#"{"proto":1,"commands":["follow","stream"],"capabilities":["stop-expected","clear-expected","delete-expected"]}"#;
         let full_opener = MockOpener::with_commands(vec![

@@ -14,7 +14,7 @@ use std::sync::{
 };
 
 use olo_rex_link::screen_wire::{FollowEvent, HostScreen, HostScreenState, HostScreenStatus};
-use olo_screen_pane::{PaneCapabilities, PasswordsMode, ScreenId, ScreenInfo, ScreenPane, ScreenState, StreamOpener as _, StreamScreenSource, Tab};
+use olo_screen_pane::{HostProtocolCache, PaneCapabilities, PasswordsMode, Remedy, ScreenId, ScreenInfo, ScreenPane, ScreenState, StreamOpener as _, StreamScreenSource, Tab};
 
 use olo_kit::Point;
 
@@ -93,8 +93,15 @@ pub struct ScreensPane {
     screens: Vec<HostScreen>,
     list: ListModel,
     pane: Option<Child<ScreenPane>>,
-    /// The screen the pane shows: its name, and when it was started.
+    /// The screen the pane shows: its name, and when it was started; and its source.
     shown: Option<(String, Option<u64>)>,
+    shown_source: Option<Arc<StreamScreenSource>>,
+    /// What the host's helper can do, one answer for all its screens (the account's and
+    /// the agents'), renewed whenever that may have changed: the helper put, the set-up
+    /// ended, Olo put there by anyone, the host connected to again; and asked again by a
+    /// screen before an action is refused for want of it. (Each screen kept what the app
+    /// knew as it was shown: one shown before the set-up was refused its Stop for good.)
+    caps: Arc<HostProtocolCache>,
     install: Option<Install>,
     failed: Option<String>,
     /// What is being asked of the host just now ("Starting…").
@@ -137,6 +144,8 @@ impl Default for ScreensPane {
             list: ListModel::new(false),
             pane: None,
             shown: None,
+            shown_source: None,
+            caps: Arc::new(HostProtocolCache::new()),
             install: None,
             failed: None,
             busy: None,
@@ -173,6 +182,11 @@ pub enum ScreensMsg {
 }
 
 impl ScreensPane {
+    /// The tab's main control: the screens' list.
+    pub(crate) fn main_list(&self) -> &ListModel {
+        &self.list
+    }
+
     /// The screen selected in the list, by name.
     pub fn selected_name(&self) -> Option<String> {
         let row = self.list.state().single()?;
@@ -193,6 +207,7 @@ impl ScreensPane {
         self.helper = Helper::NotAsked;
         self.opener = None;
         self.shown = None;
+        self.shown_source = None;
         self.failed = None;
         self.busy = None;
     }
@@ -262,6 +277,23 @@ impl ArmadaApp {
         }
     }
 
+    /// What the host's helper can do, asked again (on a worker): its answer comes back as
+    /// `HelperPut`, into the host's one answer and the screen shown. Where the helper isn't
+    /// there to ask (it couldn't be put, or the host was connected to again), it is put
+    /// and asked from the start; while it is being put, that answer is awaited.
+    fn screens_ask_again(&mut self, cx: &mut Cx<Self>) {
+        match (&self.screens_pane.helper, self.screens_pane.opener.clone(), self.screens_pane.host.clone()) {
+            (Helper::Ready(_), Some(opener), Some(host_id)) => {
+                cx.work(move || crate::screens_host::protocol(&opener), move |says| Msg::Screens(ScreensMsg::HelperPut(host_id.clone(), says)));
+            }
+            (Helper::Putting, ..) => {}
+            _ => {
+                self.screens_pane.helper = Helper::NotAsked;
+                self.screens_begin(cx);
+            }
+        }
+    }
+
     /// Each agent's screens followed in its sandbox while the daemon lists any of its run's
     /// (one telling a run, through the relay); a run no longer listed is let go of, and
     /// what it told with it. A telling that ends isn't asked again till its run comes back
@@ -306,22 +338,25 @@ impl ArmadaApp {
             Helper::Ready(says) => says.clone(),
             _ => HelperSays::default(),
         };
-        let has = |names: &[&str]| says.capabilities.iter().any(|c| names.contains(&c.as_str()));
-        let can_control = has(&["control-lock"]);
+        // (The host's one answer, all of it: a screen may have asked it again since the
+        // app did, and Take Control read from the app's own copy could disagree with what
+        // Stop had just done.)
+        let host = self.screens_pane.caps.get().unwrap_or(says.host);
+        let can_control = host.control_lock;
         PaneCapabilities {
             can_move_windows: false,
             can_airplay: false,
             can_control,
-            control_disabled_reason: (!can_control).then(|| "Set up Agent Screens on this host again to take control.".into()),
-            can_export_discontiguous: has(&["discontiguous_part", "discontiguous-part"]),
-            explicit_control_ack: has(&["control-ack", "control_ack"]),
-            warning_status: has(&["warning-status", "warning_status"]),
-            history_frame_error: has(&["history-frame-error", "history_frame_error"]),
-            history_snapshot_done: has(&["history-snapshot-done", "history_snapshot_done"]),
-            stop_expected_started: has(&["stop-expected-started", "stop_expected_started"]),
-            stop_expected: has(&["stop-expected", "stop_expected"]),
-            clear_expected: has(&["clear-expected", "clear_expected"]),
-            delete_expected: has(&["delete-expected", "delete_expected"]),
+            control_disabled_reason: (!can_control).then(|| Remedy::SetUpAgentScreens.say(&self.active_host_label(), olo_screen_pane::Refusal::TakeControl)),
+            can_export_discontiguous: host.discontiguous_part,
+            explicit_control_ack: host.control_ack,
+            warning_status: host.warning_status,
+            history_frame_error: host.history_frame_error,
+            history_snapshot_done: host.history_snapshot_done,
+            stop_expected_started: host.stop_expected_started,
+            stop_expected: host.stop_expected,
+            clear_expected: host.clear_expected,
+            delete_expected: host.delete_expected,
             host_disconnected: self.conn.is_none(),
             show_location: true,
             passwords: PasswordsMode::Elsewhere {
@@ -364,6 +399,11 @@ impl ArmadaApp {
             self.close_fill_sheet();
         }
         let Some(opener) = self.screens_pane.opener.clone() else { return };
+        // (No screen is shown before the host's helper is there and has said what it can
+        // do: one shown meanwhile was given no capability at all, and kept none.)
+        if !matches!(self.screens_pane.helper, Helper::Ready(_)) {
+            return;
+        }
         if self.screens_pane.pane.is_none() {
             let pane = cx.new_view(|cx| ScreenPane::new(Tab::Live, cx));
             self.screens_pane.pane = Some(pane);
@@ -372,6 +412,7 @@ impl ArmadaApp {
         match selected {
             None => {
                 if self.screens_pane.shown.take().is_some() {
+                    self.screens_pane.shown_source = None;
                     pane.update(cx, |p, cx| p.set_source(None, cx));
                 }
             }
@@ -379,9 +420,11 @@ impl ArmadaApp {
                 let info = self.screen_info(&screen);
                 let key = (screen.name.clone(), screen.started);
                 if self.screens_pane.shown.as_ref() != Some(&key) {
-                    let source: Arc<dyn olo_screen_pane::ScreenSource> = Arc::new(StreamScreenSource::new(info, opener));
-                    pane.update(cx, |p, cx| p.set_source(Some(source), cx));
+                    let source = Arc::new(StreamScreenSource::with_host_cache(info, opener, self.screens_pane.caps.clone()).with_remedy(Remedy::SetUpAgentScreens));
+                    let shown: Arc<dyn olo_screen_pane::ScreenSource> = source.clone();
+                    pane.update(cx, |p, cx| p.set_source(Some(shown), cx));
                     self.screens_pane.shown = Some(key);
+                    self.screens_pane.shown_source = Some(source);
                 } else {
                     pane.update(cx, |p, cx| p.update_info(info, cx));
                 }
@@ -475,8 +518,15 @@ impl ArmadaApp {
                 }
                 match put {
                     Ok(says) => {
+                        // (Into the host's one answer, and the screen shown told in place:
+                        // its streams and Take Control kept.)
+                        self.screens_pane.caps.set_probed_caps(says.host.clone());
+                        if let Some(source) = &self.screens_pane.shown_source {
+                            source.set_probed_caps(says.host.clone());
+                        }
                         self.screens_pane.helper = Helper::Ready(says);
                         self.screens_follow(cx);
+                        self.screens_listed(cx);
                     }
                     Err(why) => self.screens_pane.helper = Helper::Failed(why),
                 }
@@ -487,6 +537,10 @@ impl ArmadaApp {
                     return;
                 }
                 let pane = &mut self.screens_pane;
+                // (Olo put on the host or taken away, by the tab's set-up or anyone's: what
+                // its helper can do follows it, so it is asked again. The set-up's own
+                // end asks for itself.)
+                let installed_before = pane.status.as_ref().map(|s| s.installed.clone());
                 match *event {
                     FollowEvent::Snapshot { status, screens, .. } => {
                         pane.status = Some(status);
@@ -508,6 +562,10 @@ impl ArmadaApp {
                     }
                     FollowEvent::Gone { name } => pane.account.retain(|s| s.name != name),
                     FollowEvent::Status { status } => pane.status = Some(status),
+                }
+                let installed_now = pane.status.as_ref().map(|s| s.installed.clone());
+                if installed_before.is_some() && installed_now != installed_before && pane.install.is_none() {
+                    self.screens_ask_again(cx);
                 }
                 self.screens_listed(cx);
             }
@@ -629,15 +687,10 @@ impl ArmadaApp {
                         (Err(why), true) => Some(serde_json::from_str::<serde_json::Value>(&why).ok().and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_owned)).unwrap_or(why)),
                         (Ok(()), true) => None,
                     };
-                    // (And the host is asked how it stands now: what it lacked may be there.
-                    // What its helper can do too, which follows what was put: taking control
-                    // needs Olo's release there. The answer follows the host as HelperPut does.)
-                    if matches!(self.screens_pane.helper, Helper::Ready(_))
-                        && let Some(opener) = self.screens_pane.opener.clone()
-                    {
-                        let host_id = host.clone();
-                        cx.work(move || crate::screens_host::protocol(&opener), move |says| Msg::Screens(ScreensMsg::HelperPut(host_id.clone(), says)));
-                    }
+                    // (And the host is asked how it stands now, however the set-up ended:
+                    // what it lacked may be there, and what its helper can do follows what
+                    // was put (stopping a screen, taking control need Olo's release there).)
+                    self.screens_ask_again(cx);
                     cx.invalidate();
                 }
             }
@@ -770,7 +823,8 @@ impl ArmadaApp {
         if self.screens_pane.status.is_none() {
             return page(head, armada_empty_well("agent-screens", "Looking at the Host’s Screens", "Asking the host what screens it has.", compact)).into_element();
         }
-        if !ready {
+        // (Set up again from the list, below, the setting up is said in its place too.)
+        if !ready || self.screens_pane.install.is_some() {
             let status = self.screens_pane.status.clone().unwrap_or_default();
             let failed = self.screens_pane.failed.as_deref().map(failure_said);
             let failed_line = |why: &String| {
@@ -1042,6 +1096,13 @@ impl ArmadaApp {
             let mut line = StringView::new(said).small(true).beside(style::PLAIN_SIZE).cut(true).height(m::LABEL_ROW);
             line = if failed { line.color(style::c(olo_theme::readable(p.failure, p.panel_background, 4.5))) } else { line.dim(true) };
             footer = footer.child(div().flex_shrink().min_w_0().child(line));
+        }
+        // (Olo on the host is older than its screens need, so a Stop or Take Control is
+        // refused in words that name this: what mends it, where they name it. Not on a host
+        // not connected; while it is being set up, that is said in the list's place.)
+        let caps = self.screens_caps();
+        if self.conn.is_some() && !(caps.can_control && caps.stop_expected) {
+            footer = footer.child(Button::new("Set Up Again").enabled(idle).on_click(cx.msg(Msg::Screens(ScreensMsg::SetUp))));
         }
         let mut page = page(head, body);
         if let Some(sheet) = fill_sheet {

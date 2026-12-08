@@ -3257,6 +3257,10 @@ it.
   pixels, up to a point and no further than keeps its capitals within
   the point of centre the layout review allows, so a "Copy"'s p and y
   clear its bottom bevel (Opus's look at the notification banners);
+  `beside(size)`: its label on the baseline of text of `size` beside it
+  in its row, its box moved there by whole device pixels (a small
+  button in a line of plain text, where its raised, smaller words stood
+  a pixel or two above the text's: Armada's one-line agent heading);
   `menu()`: it opens a menu, a triangle pointing down after its label,
   the filter bar's own, the button `MENU_MARK_ROOM` (14 points) wider,
   so it isn't taken for doing what it says at once (Opus's look at
@@ -3591,6 +3595,11 @@ it.
   label beside it had 4.2:1); agents read it as a
   `ScrollBar` with its position, 0 to 1. In a frame it places itself
   inside the frame's two lines on device pixels (`in_frame`).
+  `margin(top, bottom)`: room inside the frame above and below what
+  scrolls, which nothing scrolled is drawn in, the bars still the
+  frame's height; a field of lines with room round its text has it here,
+  not as padding in what scrolls, where a line scrolled up past the top
+  left its feet showing in the room (Armada's message bar).
   `auto_hide(true)` shows the vertical bar only while what it holds
   overflows (panes side by side); its content scrolls (clipped to the
   view, measured) with the bar hidden too, so the bar comes as soon as
@@ -3746,8 +3755,10 @@ it.
   selected row, or on a name, that moves three points calls `on_drag`
   with the row (for the app to carry it: DiskUsage's Collector). Columns
   wider together than the view scroll sideways under a horizontal bar.
-  `ListModel::reveal(row)` scrolls a row selected in code into the
-  middle (olo-kit: `reveal(cx, row)`, once the list is next laid out,
+  `ListModel::focus(cx)` gives a list the keyboard (a tab shown whose
+  list is what it is for). `ListModel::reveal(row)` scrolls a row
+  selected in code into the middle (olo-kit: `reveal(cx, row)`, once
+  the list is next laid out,
   `ScrollHandle::reveal_in_middle`: a list not yet shown has no view to
   centre it in, and a time zone's list opened at its top);
   `typing()` says a name is being typed (a space is part of
@@ -4609,6 +4620,15 @@ it.
   flush, a view turned off was made eight times a flush for as long as
   it stayed off: Neon's review, 2026-11-29;
   `crates/interface/tests/focus_waits.rs`.)
+- What has the keyboard keeps it when its view makes it again in
+  another place (`lost_focus`, by its focus handle, within the pass):
+  what has no key is matched by its place among its siblings, so a line
+  shown again above a list re-makes the list. Gone for good, nothing
+  has it, and the window's fallback takes it; shown again later, it
+  doesn't take it back unasked. (Armada's Vault hid its line while a
+  confirmation was open; cancelled, the list given the keyboard back
+  was made again and the next key went nowhere: its focus check,
+  2026-12-08; `crates/interface/tests/focus_kept.rs`.)
 - Upgrades: when olo-session signals an upgrade (SIGURG) and the app's
   binary was replaced, or app_server restarts in place, `on_upgrade`'s
   state is saved and the app re-executes (as the new version), finding
@@ -5196,6 +5216,12 @@ it.
   6 pt after the tab's name) where a tab needs an attention count rather
   than a plain dot (e.g. Agent Armada's pending approvals and provider
   warnings); its width is included in `places()` alongside `lights`.
+  **A count is never left unexplained:** `badge_tips(tips)` says what
+  each badge counts in words ("Codex isn't signed in, and b-1 runs it:
+  choose Sign In…"), shown as the tab's tip where the pointer rests on
+  it and read by agents as the tab's value (with no tip, the count
+  alone). (Ben, 2026-12-07, of a "(1)" on Agent Armada's Providers tab:
+  nothing said what it counted.)
 - `widgets::dashboard`: `Card::new(id, title)
   .figure(..).caption(..).selected(..).figure_ink(..).on_click(..)`
   holds its content as children under its head (`Card::height(content,
@@ -38641,7 +38667,7 @@ in it is a fixture, a demo or a painted stand-in):
   interrupt), scrolls the history on Shift with Page Up/Down, Home and
   End, and sends any other command-key chord to the program as Control
   without the Shift; with one of the window's text fields in front
-  (the prompt's, the Board's, a pin's, a sheet's), Edit's items are
+  (the message bar's, the Board's, a pin's, a sheet's), Edit's items are
   the field's, on and off as its own Edit menu has them
   (`ArmadaApp::edit_field`, which counts only the fields drawn now: the
   kit leaves the keyboard in a view taken out of the window, docs/TODO.md).
@@ -38657,6 +38683,98 @@ in it is a fixture, a demo or a painted stand-in):
   answers nothing. The app tells the host the colours it draws a terminal
   in (`Request::PtyColors`). A terminal (`TERMINAL_ROLE`) is forgotten
   when its shell ends.
+  **Under the terminal, the message bar** (`message_row.rs`; Ben,
+  2026-12-07, after its Human/Peer/Relayed menu and its Pin box went as
+  "just too confusing"). It is under every agent's terminal, always
+  (Ben, 2026-12-08: "no i don't like sometimes showing it and sometimes
+  not. let's just always show the send message bar"); a shell, a
+  person's own terminal, takes no messages and has none. Every road says
+  who sent it: from the bar, the daemon's line below; typed in the
+  terminal, the harness's prompt hook (ARMADA-HOST-1's, being built).
+  The bar has two jobs. **It tells the agent who sent it and from
+  where**: the daemon writes the line from the connection's own identity
+  and the place the app names (`Request::Send`'s `place`, kept in the
+  `Human` envelope): "[Message from ben, sent from Olo Agent Armada's
+  Agent tab]"; a pin's press says the Agent Pins tab, `oa` "the oa
+  command", an older app's message "Olo Agent Armada", and a tree's
+  pause, drain or resume notice says who asked for it. **It is the place
+  to write that nothing arriving can disturb** ("when you get messages
+  coming in they mess with what i have partially typed in the tui
+  message area"): its text is the app's own, never changed or sent by
+  anything the daemon or an agent does; each agent has its draft (by
+  host, tree and handle), kept while another agent or tab is shown,
+  across a reconnect and through an in-place reload (`save_state`), not
+  past quitting; Return sends, Shift+Return starts a new line, and it
+  grows to five lines (or two-fifths of the tab, in a short window, so
+  the terminal stays the larger), then scrolls with the kit's bar; one
+  line is Send's height, on Send's baseline at every scale. Files go
+  with it (`attachments.rs`: one control with two users, the bar and a
+  pin's `attach` block; what is attached is part of the draft and is
+  taken as it is sent): its Attach button, a drop, a paste and the
+  files' road to the agent are ARMADA-HOST-2 B's, and until then it
+  draws nothing. **A message goes to the agent the bar named when Send
+  was pressed**, whose draft it is (`draft_owner`), whoever a row
+  pressed since shows. **Nothing loses what a person wrote**: a send the
+  daemon refuses, or that no answer comes for, puts the words back (and
+  the files with them), into the field before what was typed since, or
+  into that agent's draft where another agent is shown by then
+  (`give_back`), and says so. What became of a message is said once,
+  from the daemon's receipt (given; given after the agent's step or
+  turn; waiting on an approval; kept in its inbox; typed into the prompt
+  where the daemon couldn't see it go, which says to look at the
+  terminal, not a failure), and goes when the person types again. The
+  room above and below its lines is the well's (`ScrollView::margin`),
+  never the scrolled text's, so a line scrolled out is never seen in it.
+  **The daemon's line can't be imitated**: only the daemon begins a line
+  with one of `olo_armada_proto::DAEMON_LINE_OPENINGS` ("[Message from
+  ", "[Peer message from ", "[Relayed from person ", a reminder's, a
+  compaction's); a line in any body that opens like one, a person's
+  too, arrives quoted ("> [Message from …", `quote_daemon_lines`), and
+  every value in the line is cleaned (`said_in_line`: no line end, no
+  brackets, bounded). A plain program (`CliKind::Command`: a script, a
+  REPL) is given the words alone, no line before them; the event and the
+  receipt still say who sent it. A message is marked by the daemon as its sender's whatever was
+  claimed: an agent's as itself (`Peer`, or `Relayed` with the person it
+  passes on), **a person's as that person** (`verified_envelope`:
+  `Human` with the user the connection carries, never the message's own:
+  through Rex, the bridge's stamp of who signed in; on the person's own
+  socket, which every agent's sandbox hides, what their app or `oa`
+  says; a person claiming `Relayed` is refused, "only an agent passes on
+  a person's words").
+  **The tree's rows are those drawn** (`agent_rows`): a press, and the
+  list's selection, are of the rows the person sees, never of an order
+  news has made since and not yet drawn (an agent turned working or
+  failed moves up, problems first; resolved by the newer order, a press
+  was lost on a row "already selected", or chose the agent next to it,
+  and the next message went to the agent still shown). The rows draw
+  from it too, never from the tree sorted again for each cell. News
+  never changes which agent is shown. The app's own window proves it
+  with no display (`tree_rows` in `main.rs`): its rows drawn, then a
+  press queued at a drawn row and a push that moves the rows in one
+  turn of its looper, before the next frame.
+  **The keyboard follows what is looked at** (`keyboard.rs`; Ben,
+  2026-12-07: "when i change tabs it doesn't auto-focus the terminal").
+  The terminal takes it when the Agent tab is shown, by a click on its
+  tab, a key, the menu or the folded tabs' pop-up, and when an agent's
+  row is pressed, or opened with Return or a double click; the arrow
+  keys walking the tree leave it in the tree (the terminal takes it
+  only where nothing has it: `TerminalView::take_keyboard_if_none`).
+  Another tab gives it to its own list (the Board's in List view, the
+  Vault's items, the Screens list; Pins and Providers have none). A
+  sheet or a confirmation that closes gives it back to the tab's
+  (`keyboard_after`), and the window's first connection, or one the
+  person asked for (a host chosen, Retry), gives it to the terminal; a
+  connection made again by itself after a drop leaves it where it is (a
+  person walking the tree had the next arrow sent to the agent), a push
+  from the daemon never moves it, and nothing takes it from a field
+  being typed in (the bar's among them). (Neither waits for "nothing
+  has it": the window gives the keyboard to its first control as it
+  opens, so something always had it by the time the app connected.)
+  **Tab in the terminal is the program's** (Claude Code's mode, a
+  shell's completion): the bar, the tree and the tab's controls are
+  reached with a click, and the tabs with the window's tab keys
+  (Ctrl+Tab, Ctrl+Page Up/Down), which the terminal leaves to the window
+  (`tools/dev/armada-focus-check`).
 - **Status Board** (`board.rs`, `fleet.rs`): one board in three views.
   List is kit tables (the board; the daemon's jobs and slots). Board is
   four columns of cards, an item dragged to another column
@@ -38796,9 +38914,27 @@ in it is a fixture, a demo or a painted stand-in):
   exit and its errors (an attached stream has neither: a refused Stop
   read as done). The pane checks a screen's name against its opener
   (`StreamOpener::valid_name`), which takes `NAME@RUN` for Armada's.
-  After Set Up Agent Screens the app asks the helper's `--protocol`
-  again: what it can do (Take Control's `control-lock`) follows Olo's
-  release being there. The app follows each running agent's screens
+  **What a host's helper can do is asked once for the host, and asked
+  again before anything is refused for it** (Ben, 2026-12-07: a screen
+  that couldn't be stopped on a host just set up). The helper answers
+  `screen --protocol` with five things it can do before Set Up Agent
+  Screens, and eleven after (six are read off the `olo-screen` the
+  set-up puts). The tab keeps one answer for the host
+  (`HostProtocolCache`, `ScreensPane::caps`) that every screen shown
+  shares (`StreamScreenSource::with_host_cache`); builds no screen's
+  source before the helper is `Ready` (one built from the answer of a
+  helper still being put kept "can't stop" for good); and asks again
+  when a set-up ends however it ended, on reconnecting, when the
+  helper is put, and when the host's `installed` changes. A Stop,
+  Delete, Clear History or an export of actions apart that the answer
+  says the host can't do asks the host once more first
+  (`StreamScreenSource::capabilities_for`: not if the answer came
+  after the press), and only then is refused, in the app's own words
+  (`ScreenSource::remedy`, `Remedy::SetUpAgentScreens`: "Set Up Agent
+  Screens on “HOST” again to stop a screen from here."; Rex keeps
+  "Update Olo …"). Take Control is off with that reason in its tip
+  while the host can't, and **Set Up Again** is in the foot then (not
+  while a set-up runs, nor with no connection). The app follows each running agent's screens
   as it follows the account's (`screens_follow_agents`: one `screen
   follow` through the relay a run, stopped when the run is no longer
   listed), for what the daemon's listing doesn't say: when each was
@@ -38819,6 +38955,29 @@ in it is a fixture, a demo or a painted stand-in):
   given to an agent (it would run outside every sandbox), and a
   password is typed with `olo-screen type NAME --stdin`, in the
   sandbox for an agent's.
+- **A tab's badge** (`badges.rs`; Ben, 2026-12-07, of a "(1)" stuck on
+  the Providers tab: "i have no idea what it even is there for"). One
+  rule for every tab: **an amber count is of faults that stand**: it
+  stays while they do (showing the tab clears nothing), and the tab says
+  each in words, its row selected first when the tab is shown and the
+  selected fault's sentence under its table, naming the control that is
+  there (the desktop's "Open Token Pool", a host's "Manage Token
+  Pool…"); the count's words are true of each fault by its kind ("1 not
+  installed · 1 can’t sign in", never a fault counted as another's);
+  **a slate count is of what the person hasn't seen
+  yet**, and goes when the tab is shown. Never both on one tab without
+  saying which is which. Every badge's tip says what it counts
+  (`TabView::badge_tips`), which agents read as the tab's value, and
+  the folded tabs' pop-up names the count ("Providers (1)"). The Agent
+  tab's amber count is of agents that need the person (an approval, a
+  question, a sign-in). The Providers tab's is of programs an agent of
+  the tree runs that aren't signed in, programs set to the Token Pool
+  where it has no account of their kind turned on, and the pool's
+  accounts that are signed out, or out of quota with no other healthy
+  one of their kind to serve in their place. A program installed that
+  no agent runs and nobody signed in is "Not signed in", plainly; an
+  account low on quota still serves, and its row shows it in amber
+  (Ben's "(1)" was one with 15 % left).
 - **Vault, Providers** (`vault_tab.rs`, `providers.rs`): kit tables; the
   host's Token Pool is installed, managed and signed in to from the app
   (`olo_pool_ui::remote`, shared with Rex). The vault is the **Lead

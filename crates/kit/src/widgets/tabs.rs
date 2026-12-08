@@ -81,6 +81,8 @@ pub struct TabView {
     tabs: Rc<[SharedString]>,
     lights: Rc<[Option<Light>]>,
     badges: Rc<[Option<(SharedString, olo_theme::Rgba)>]>,
+    /// What each badge counts, in words (`badge_tips`).
+    badge_tips: Rc<[Option<SharedString>]>,
     selected: usize,
     on_select: Option<SelectFn>,
     children: SmallVec<[Element; 2]>,
@@ -102,6 +104,7 @@ impl TabView {
             tabs: crate::words::of_all(tabs.into()),
             lights: Rc::from([]),
             badges: Rc::from([]),
+            badge_tips: Rc::from([]),
             selected,
             on_select: None,
             children: SmallVec::new(),
@@ -148,6 +151,14 @@ impl TabView {
     /// (e.g. a small amber count `"1"` for tabs that need the person's attention).
     pub fn badges(mut self, badges: impl Into<Rc<[Option<(SharedString, olo_theme::Rgba)>]>>) -> Self {
         self.badges = badges.into();
+        self
+    }
+
+    /// What each tab's badge counts, in words ("1 program can't sign in"):
+    /// its tip where the pointer rests on the tab, and what agents read of
+    /// the tab (its value). A count is never left unexplained.
+    pub fn badge_tips(mut self, tips: impl Into<Rc<[Option<SharedString>]>>) -> Self {
+        self.badge_tips = tips.into();
         self
     }
 
@@ -297,7 +308,7 @@ fn places(scale: f32, outer: Bounds<Pixels>, tabs: &[SharedString], lights: &[Op
 
 impl IntoElement for TabView {
     fn into_element(self) -> Element {
-        let TabView { id, tabs, lights, badges, selected, on_select, children, grows, paged, fill: fills, enabled, light_room } = self;
+        let TabView { id, tabs, lights, badges, badge_tips, selected, on_select, children, grows, paged, fill: fills, enabled, light_room } = self;
         let filled = paged && fills.contains(&selected);
         // (Every page in one grid cell, as tall as the tallest: the one
         // chosen shown.)
@@ -316,8 +327,9 @@ impl IntoElement for TabView {
         let (painted_lights, pressed_lights) = (lights.clone(), lights.clone());
         let (painted_badges, pressed_badges) = (badges.clone(), badges.clone());
         let (clicked, keys) = (on_select.clone(), on_select);
-        let face = canvas(move |g, outer| paint_face(g, outer, &painted, &painted_lights, &painted_badges, selected, filled, enabled, light_room))
-            .paint_key(style::key((&*tabs, &*lights, &*badges, selected, filled, enabled, light_room)))
+        let painted_tips = badge_tips.clone();
+        let face = canvas(move |g, outer| paint_face(g, outer, &painted, &painted_lights, &painted_badges, &painted_tips, selected, filled, enabled, light_room))
+            .paint_key(style::key((&*tabs, &*lights, &*badges, &*badge_tips, selected, filled, enabled, light_room)))
             .absolute()
             .inset_0()
             .on_mouse_down(MouseButton::Left, move |e, cx| {
@@ -377,6 +389,7 @@ fn paint_face(
     tabs: &[SharedString],
     lights: &[Option<Light>],
     badges: &[Option<(SharedString, olo_theme::Rgba)>],
+    badge_tips: &[Option<SharedString>],
     selected: usize,
     filled: bool,
     enabled: bool,
@@ -497,6 +510,20 @@ fn paint_face(
         } else {
             style::label_fit(g, r.center().x, cy, style::Align::Center, label.clone(), style::PLAIN_SIZE, font, ink, room);
         }
-        g.agent(agent::Node { role: "Tab", name: Some(label), bounds: *r, enabled, clickable: enabled, selected: Some(on), ..Default::default() });
+        // (What its badge counts: its tip on the tab, and its value to agents.)
+        let tip = badge.and(badge_tips.get(i).cloned().flatten());
+        if let Some(tip) = &tip {
+            crate::cut::note(g, tip.clone(), *r);
+        }
+        g.agent(agent::Node {
+            role: "Tab",
+            name: Some(label),
+            value: tip.or_else(|| badge.map(|(count, _)| count.clone())),
+            bounds: *r,
+            enabled,
+            clickable: enabled,
+            selected: Some(on),
+            ..Default::default()
+        });
     }
 }

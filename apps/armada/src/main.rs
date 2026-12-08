@@ -8,14 +8,18 @@
 //! fonts, SVG icons, `libghostty-vt`, and `op` CLI SSH key lookup).
 
 mod assets;
+mod attachments;
+mod badges;
 mod board;
 mod config;
 mod fleet;
 mod host_dialog;
 mod host_setup;
 mod host_wizard;
+mod keyboard;
 mod keys_channel;
 mod launch_lead_dialog;
+mod message_row;
 mod pins;
 mod provider_login_dialog;
 mod providers;
@@ -110,6 +114,9 @@ struct SavedWindowState {
     /// older build saved.
     #[serde(default)]
     board_view: usize,
+    /// What was written in the message bar to each agent and not yet sent.
+    #[serde(default)]
+    message_drafts: std::collections::HashMap<String, String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,6 +153,9 @@ enum Msg {
     SelectHost(usize),
     SelectTree(usize),
     SelectAgentRow,
+    /// An agent's row pressed, or opened (Return, a double click): its terminal takes the
+    /// keyboard. (The arrow keys walking the tree select without either.)
+    AgentRowChosen,
     SelectTab(usize),
     PaneMoved,
     ShowSidebar,
@@ -219,11 +229,8 @@ enum Msg {
     /// What was typed into the terminal shown, and its number among what is typed there.
     PtyBytes(Vec<u8>, u64),
     PtyResized(u16, u16),
-    PromptChanged,
     BoardInputChanged,
-    SendPrompt,
-    SelectEnvelope(usize),
-    TogglePin(bool),
+    Message(message_row::MessageMsg),
     ApproveChoice(String, usize, bool),
     StartAgent,
     StopAgent,
@@ -339,6 +346,12 @@ struct ArmadaApp {
     /// How many connections have been asked for: one that ends after another was asked is
     /// let go (a late one, to a host's address before an edit, got the new address's keys).
     connect_generation: u64,
+    /// Whether the connection being made gives the agent's terminal the keyboard: the
+    /// window's first, and one the person asked for (a host chosen, Retry); never one made
+    /// again by itself after a drop, which would take it from where the person is.
+    connect_gives_keyboard: bool,
+    /// Whether the window has been connected yet.
+    ever_connected: bool,
     connecting: bool,
     /// Which try at connecting again by itself this is, after the host went quiet; 0: none.
     reconnect_try: u32,
@@ -371,6 +384,10 @@ struct ArmadaApp {
     /// page (`body`), with the way back to the agents beside it.
     tabs_folded: bool,
     agent_list: ListModel,
+    /// The tree's agents as its rows were last built (each with its depth), the order the
+    /// person sees: the list's rows (what each draws, its selection, a press) are of these,
+    /// never of an order news has made since and not yet drawn.
+    agent_rows: Vec<(String, usize)>,
     job_list: ListModel,
     program_list: ListModel,
     pool_account_list: ListModel,
@@ -424,9 +441,8 @@ struct ArmadaApp {
     /// goes by it.
     term_selected: Rc<std::cell::Cell<bool>>,
 
-    prompt_field: Child<TextField>,
-    envelope_idx: usize,
-    pin_message: bool,
+    /// The message row under the agent's terminal.
+    agent_message: message_row::MessageRow,
 
     board_field: Child<TextField>,
     board_section_idx: usize,
@@ -455,13 +471,17 @@ struct ArmadaApp {
 
 impl ArmadaApp {
     fn new(saved: Option<SavedWindowState>, cx: &mut Cx<Self>) -> Self {
+        Self::with_config(saved, load_config(), cx)
+    }
+
+    /// The window with `config`'s hosts (a test's: none, so nothing is dialled).
+    fn with_config(saved: Option<SavedWindowState>, config: ClientConfig, cx: &mut Cx<Self>) -> Self {
         let typing_conn: TypingConn = Arc::new((olo_sync::Mutex::new(None), olo_sync::Condvar::new()));
         let typing_lost = cx.messenger();
         let pty_tx = pty_writer(typing_conn.clone(), move |told| {
             typing_lost.send(Msg::Typing(told));
         });
         let standalone = theme::is_standalone();
-        let config = load_config();
 
         let saved_tab = saved.as_ref().map(|s| s.tab).unwrap_or(MainTab::Agent);
         let side_pane = SidePane::new(SIDEBAR_DEFAULT, SIDEBAR_MIN).first(Front::Rest).restored(saved.as_ref().and_then(|s| s.sidebar_width), saved.as_ref().is_some_and(|s| s.sidebar_collapsed));
@@ -498,11 +518,7 @@ impl ArmadaApp {
 
         let term_selected = terminal.read(cx).selection_flag();
 
-        let prompt_field = cx.new_view(|_| TextField::new().name("Prompt").hint("Send message to selected agent…"));
-        cx.subscribe(&prompt_field, |this, ev: &TextFieldEvent, cx| match ev {
-            TextFieldEvent::Entered => this.message(Msg::SendPrompt, cx),
-            TextFieldEvent::Changed | TextFieldEvent::Typed(_) => this.message(Msg::PromptChanged, cx),
-        });
+        let agent_message = message_row::MessageRow::new(message_row::MessageFrom::Agent, saved.as_ref().map(|s| s.message_drafts.clone()).unwrap_or_default(), cx);
 
         let board_field = cx.new_view(|_| TextField::new().name("Board Entry").hint("Add item…"));
         cx.subscribe(&board_field, |this, ev: &TextFieldEvent, cx| match ev {
@@ -546,6 +562,8 @@ impl ArmadaApp {
             connected_host_id: None,
             connected_host: None,
             connect_generation: 0,
+            connect_gives_keyboard: true,
+            ever_connected: false,
             connecting: false,
             reconnect_try: 0,
             connection_error: None,
@@ -572,6 +590,7 @@ impl ArmadaApp {
             side_pane,
             tabs_folded: false,
             agent_list: ListModel::new(false),
+            agent_rows: Vec::new(),
             job_list: ListModel::new(false),
             program_list: ListModel::new(false),
             pool_account_list: ListModel::new(false),
@@ -597,9 +616,7 @@ impl ArmadaApp {
             fill_asked: 0,
             terminal,
             term_selected,
-            prompt_field,
-            envelope_idx: 0,
-            pin_message: false,
+            agent_message,
             board_field,
             board_section_idx: 0,
             sheet: InlineSheet::None,
@@ -638,6 +655,11 @@ impl ArmadaApp {
         }
         if let Some(arg_agent) = cli_args.windows(2).find(|w| w[0] == "--agent").map(|w| w[1].clone()) {
             app.selected_agent = Some(arg_agent);
+        }
+        // (Its message bar written in: `--draft TEXT`. For the layout lint, which can't type,
+        // to see the bar grown to its lines and scrolled past five.)
+        if let Some(draft) = cli_args.windows(2).find(|w| w[0] == "--draft").map(|w| w[1].clone()) {
+            app.agent_message.field.update(cx, |f, cx| f.set_text(draft, cx));
         }
         // (A dialog opened as the app starts: `--open hosts`, `setup` or `deprovision`. For
         // the layout lint, which looks at the windows an app starts with and can't press its
@@ -744,7 +766,7 @@ impl ArmadaApp {
     fn edit_field(&self, cx: &Cx<Self>) -> Option<&Child<TextField>> {
         let shown: Vec<&Child<TextField>> = match self.tab {
             _ if self.is_disconnected() => Vec::new(),
-            MainTab::Agent if self.current_agent().is_some_and(|agent| agent.cli != CliKind::Command) => vec![&self.prompt_field],
+            MainTab::Agent if self.current_agent().is_some_and(|agent| agent.cli != CliKind::Command) => vec![&self.agent_message.field],
             MainTab::Board if self.board_pane.view != crate::board::BoardView::Fleet => vec![&self.board_field],
             MainTab::Pins => self.pins_pane.fields().collect(),
             MainTab::Vault if self.sheet == InlineSheet::ShareVaultItem => vec![&self.sheet_field_a, &self.sheet_field_b],
@@ -773,7 +795,20 @@ impl ArmadaApp {
         self.conn.is_none() && !self.connecting
     }
 
+    /// A connection to `host_id` the person asked for (or the window's first).
     fn connect_host(&mut self, host_id: &str, cx: &mut Cx<Self>) {
+        self.connect_gives_keyboard = true;
+        self.make_connection(host_id, cx);
+    }
+
+    /// A connection made again by itself (after a drop, or as news is asked for): the
+    /// keyboard stays where the person has it, unless the window has had none yet.
+    fn connect_again(&mut self, host_id: &str, cx: &mut Cx<Self>) {
+        self.connect_gives_keyboard = false;
+        self.make_connection(host_id, cx);
+    }
+
+    fn make_connection(&mut self, host_id: &str, cx: &mut Cx<Self>) {
         let Some(host) = self.config.hosts.iter().find(|h| h.id == host_id).cloned() else { return };
         // (What passed on another host isn't this one's, whatever its trees are named; a
         // reconnection to the same host keeps it.)
@@ -810,7 +845,7 @@ impl ArmadaApp {
     fn refresh_live(&mut self, cx: &mut Cx<Self>) {
         let Some(conn) = self.conn.clone() else {
             if let Some(hid) = self.config.active_host_id.clone() {
-                self.connect_host(&hid, cx);
+                self.connect_again(&hid, cx);
             }
             return;
         };
@@ -948,28 +983,28 @@ impl ArmadaApp {
         self.presence = snap.presence;
         self.pins = snap.pins;
 
+        // (The agent shown stays, while it is there; its row is lit where the tree is next
+        // drawn, in the order drawn then: `keep_agent_row`.)
         let ordered = self.ordered_agents();
-        if let Some(sel) = &self.selected_agent {
-            if let Some(idx) = ordered.iter().position(|(a, _)| &a.handle == sel) {
-                self.agent_list.state_mut().select(idx);
-            } else if let Some((first, _)) = ordered.first() {
-                self.selected_agent = Some(first.handle.clone());
-                self.agent_list.state_mut().select(0);
-            }
-        } else if let Some((first, _)) = ordered.first() {
-            self.selected_agent = Some(first.handle.clone());
-            self.agent_list.state_mut().select(0);
+        if self.selected_agent.as_ref().is_none_or(|sel| !ordered.iter().any(|(a, _)| &a.handle == sel)) {
+            self.selected_agent = ordered.first().map(|(first, _)| first.handle.clone());
         }
         self.sync_terminal_for_selected(cx);
         cx.invalidate();
     }
 
-    /// The list's selection put on the row of the agent shown, wherever the list's order has
-    /// it now. (A terminal that failed as it started goes to the top, problems first: the
-    /// list kept the row it had, and so lit another agent than the one shown.)
+    /// The list's selection put on the row of the agent shown, in the rows as drawn. (A
+    /// terminal that failed as it started goes to the top, problems first: the list kept
+    /// the row it had, and so lit another agent than the one shown.) Never by an order not
+    /// yet drawn: news that moved an agent up (turned working, problems first) had the
+    /// list's selection put on the row where the agent shown would be, under the row the
+    /// person pressed next, and the press, on a row "already selected", changed nothing
+    /// (the lead's live run, twice in ten: the next message went to the agent still shown).
     fn keep_agent_row(&mut self) {
-        let row = self.selected_agent.as_ref().and_then(|sel| self.ordered_agents().iter().position(|(a, _)| &a.handle == sel));
-        if let Some(row) = row {
+        let row = self.selected_agent.as_ref().and_then(|sel| self.agent_rows.iter().position(|(h, _)| h == sel));
+        if let Some(row) = row
+            && self.agent_list.state().single() != Some(row)
+        {
             self.agent_list.state_mut().select(row);
         }
     }
@@ -1268,6 +1303,9 @@ impl ArmadaApp {
 
     fn build_sidebar(&mut self, cx: &mut Cx<Self>, width: f32, tight_v: bool) -> Element {
         let ordered = self.ordered_agents();
+        // (The rows as they are drawn now: the list's selection and presses are of these.)
+        self.agent_rows = ordered.iter().map(|(a, depth)| (a.handle.clone(), *depth)).collect();
+        self.keep_agent_row();
         let host_labels: Vec<SharedString> = self.config.hosts.iter().map(|h| SharedString::from(h.label.clone())).collect();
         let host_idx = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().position(|h| h.id == id)).unwrap_or(0);
 
@@ -1324,8 +1362,10 @@ impl ArmadaApp {
         let agent_cols = vec![Column::new("Agent", (width - 2.0 * m::SPACING - 18.0).max(120.0))];
         let row_count = ordered.len();
         let list = ColumnListView::new(cx, "agent-tree-list", &self.agent_list, agent_cols, row_count, move |this: &Self, cell: &mut Cell, g: &mut Painter| {
-            let ordered = this.ordered_agents();
-            let Some((agent, depth)) = ordered.get(cell.row) else { return };
+            // (The row as built, as a press on it is taken: never the tree sorted again for
+            // each cell, which was the whole tree cloned and sorted once a row.)
+            let Some((handle, depth)) = this.agent_rows.get(cell.row) else { return };
+            let Some(agent) = this.agents.iter().find(|a| &a.handle == handle) else { return };
             let p = theme::palette();
             let indent = (*depth as f32) * 14.0;
             let b = cell.bounds;
@@ -1395,7 +1435,13 @@ impl ArmadaApp {
             "No agents in this tree."
         })
         .on_select(cx.msg(Msg::SelectAgentRow))
-        .on_open(cx.msg_with(|_: &usize| Msg::SelectAgentRow));
+        // (A press gives the terminal the keyboard after the list took it, and leaves the
+        // row to be selected; one on the row selected already selects nothing new.)
+        .on_press(cx.asks(|this: &mut Self, _: &(usize, olo_kit::Point<Pixels>), cx| {
+            this.terminal.update(cx, |t, cx| t.take_keyboard(cx));
+            false
+        }))
+        .on_open(cx.msg_with(|_: &usize| Msg::AgentRowChosen));
 
         if self.is_disconnected() {
             let empty_sidebar = armada_empty_well("agent-armada", "Not Connected", "Set up this host or open Hosts… above to connect.", width < 220.0);
@@ -1469,6 +1515,9 @@ impl ArmadaApp {
         }
 
         let toggle_btn = if is_running { Button::new("Stop").small().on_click(cx.msg(Msg::StopAgent)) } else { Button::new("Start").small().on_click(cx.msg(Msg::StartAgent)) };
+        // (In one line, its words on the line of the agent's facts beside it: the card has
+        // the room under it.)
+        let toggle_btn = if compact_h { toggle_btn.beside(style::PLAIN_SIZE) } else { toggle_btn };
 
         let line1 = div()
             .flex()
@@ -1721,28 +1770,15 @@ impl ArmadaApp {
         if let Some(strip) = self.upload_strip(compact_h, cx) {
             col = col.child(strip);
         }
+        // The message bar, under every agent's terminal, always (Ben, 2026-12-08: "let's
+        // just always show the send message bar"); a shell is a person's terminal, and
+        // takes no messages.
         if is_shell {
             return col.into_element();
         }
-
-        let has_prompt = !self.prompt_field.read(cx).text().trim().is_empty();
-        let mut composer = div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().flex_shrink_0();
-        if avail_w >= 540.0 {
-            let env_opts = vec![SharedString::from("Human"), SharedString::from("Peer"), SharedString::from("Relayed")];
-            composer = composer.child(MenuField::new("envelope-picker", env_opts, self.envelope_idx).on_change(cx.msg_with(|i: &usize| Msg::SelectEnvelope(*i))));
-        }
-        composer = composer.child(div().flex_1().min_w_0().child(TextControl::new(cx, &self.prompt_field)));
-        if avail_w >= 460.0 {
-            composer = composer.child(
-                CheckBox::new("Pin", self.pin_message)
-                    .height(m::CONTROL_HEIGHT)
-                    .tip("Keep in durable inbox and re-inject after context compaction.")
-                    .on_toggle(cx.msg_with(|b: &bool| Msg::TogglePin(*b))),
-            );
-        }
-        composer = composer.child(Button::new("Send").enabled(has_prompt).on_click(cx.msg(Msg::SendPrompt)));
-
-        col.child(composer).into_element()
+        // (Two-fifths of the tab at most, so the terminal stays the larger: five lines in a
+        // horizontal third ran Send past the tab's foot.)
+        col.child(self.build_message_row(cx, message_row::MessageFrom::Agent, avail_w, avail_h * 0.4)).into_element()
     }
 
     // ---- Tab 1: Status Board & Jobs/Slots ----------------------------------
@@ -2083,7 +2119,7 @@ impl ArmadaApp {
 impl View for ArmadaApp {
     type Message = Msg;
 
-    fn save_state(&mut self, _cx: &mut Cx<Self>) -> Option<String> {
+    fn save_state(&mut self, cx: &mut Cx<Self>) -> Option<String> {
         let saved = SavedWindowState {
             host_id: self.config.active_host_id.clone(),
             tree_id: self.active_tree.clone(),
@@ -2092,6 +2128,7 @@ impl View for ArmadaApp {
             sidebar_width: Some(self.side_pane.width()),
             sidebar_collapsed: self.side_pane.collapsed(),
             board_view: self.board_pane.view.index(),
+            message_drafts: self.agent_message.drafts(cx),
         };
         serde_json::to_string(&saved).ok()
     }
@@ -2201,31 +2238,8 @@ impl View for ArmadaApp {
         let menus = self.menus(cx);
         let menu_bar = MenuBar::said(cx, menus, Self::menus, olo_kit::menu::on_command, true);
 
-        // Tabs mark ONLY what needs the person: small amber counts on Agent and Providers;
-        // Providers badge counts BOTH warning providers and warning/error pool accounts so it matches what's shown!
-        let agent_attention_cnt = self.agents.iter().filter(|a| a.state.needs_attention()).count();
-        // (What needs the person on the Providers tab: a program a live agent runs, or one
-        // the host has, that can't sign in; an account of the pool's that is signed out or
-        // nearly out. A program the host doesn't have is no fault to count.)
-        let prov_warn_cnt = self
-            .providers
-            .iter()
-            .filter(|prov| {
-                let retrying = self.agents.iter().any(|a| a.cli == prov.cli && matches!(a.state, AgentState::ProviderCapacity { .. } | AgentState::QuotaExhausted { .. }));
-                let no_pool_account = prov.use_token_pool && !self.pool.accounts.iter().any(|a| a.enabled && pool_serves_cli(&a.provider, prov.cli));
-                retrying || (prov.cli_available && prov.cli != CliKind::Pi && ((!prov.use_token_pool && !prov.direct_signed_in) || no_pool_account))
-            })
-            .count();
-        let pool_acc_warn_cnt = self.pool.accounts.iter().filter(|a| a.enabled && (a.status == "signed out" || a.status == "limited" || a.quota_remaining_pct.is_some_and(|q| q <= 25.0))).count();
-        let providers_badge_cnt = prov_warn_cnt + pool_acc_warn_cnt;
-        let tab_badges = vec![
-            (agent_attention_cnt > 0).then(|| (SharedString::from(agent_attention_cnt.to_string()), AMBER_WARN)),
-            None,
-            None,
-            None,
-            (providers_badge_cnt > 0).then(|| (SharedString::from(providers_badge_cnt.to_string()), AMBER_WARN)),
-            None,
-        ];
+        // (Each tab's count, and what it counts in words: `badges`, one rule for all.)
+        let (tab_badges, badge_tips) = self.tab_badges();
 
         let panes = self.side_pane.panes(win_w, REST_MIN);
         let rest_w = match panes {
@@ -2284,7 +2298,8 @@ impl View for ArmadaApp {
             head = head.child(MenuField::new("armada-section", names, self.tab.index()).name("Section").on_change(cx.msg_with(|i: &usize| Msg::SelectTab(*i))));
             right_workspace.flex().flex_col().gap(px(m::STACK)).child(head).child(div().flex_1().min_h_0().w_full().child(active_page))
         } else {
-            right_workspace.child(TabView::new("armada-tabs", tab_labels, self.tab.index()).on_select(cx.msg_with(|i: &usize| Msg::SelectTab(*i))).badges(tab_badges).child(active_page))
+            right_workspace
+                .child(TabView::new("armada-tabs", tab_labels, self.tab.index()).on_select(cx.msg_with(|i: &usize| Msg::SelectTab(*i))).badges(tab_badges).badge_tips(badge_tips).child(active_page))
         };
 
         let main_row: Element = match panes {
@@ -2325,7 +2340,9 @@ impl View for ArmadaApp {
     }
 
     fn message(&mut self, msg: Msg, cx: &mut Cx<Self>) {
+        let asked = self.asking_in_page();
         self.handle(msg, cx);
+        self.keyboard_after(asked, cx);
         self.tell_hosts_dialog();
     }
 }
@@ -2368,12 +2385,16 @@ impl ArmadaApp {
                 }
             }
             Msg::SelectAgentRow => {
-                let ordered = self.ordered_agents();
-                let picked = self.agent_list.state().single().and_then(|idx| ordered.get(idx)).map(|(a, _)| a.handle.clone());
+                // (The row pressed, of the rows drawn: an order news has made since isn't
+                // what the person saw.)
+                let picked = self.agent_list.state().single().and_then(|idx| self.agent_rows.get(idx)).map(|(h, _)| h.clone());
                 if let Some(handle) = picked {
                     self.selected_agent = Some(handle);
                     self.side_pane.show_rest();
                     self.sync_terminal_for_selected(cx);
+                    // (The arrow keys keep the keyboard in the tree; where the window shows
+                    // one pane at a time the tree gives way to the terminal, which takes it.)
+                    self.terminal.update(cx, |t, cx| t.take_keyboard_if_none(cx));
                     cx.invalidate();
                 }
             }
@@ -2382,7 +2403,16 @@ impl ArmadaApp {
                 self.close_fill_sheet();
                 self.sheet = InlineSheet::None;
                 self.pending_confirm = None;
+                self.give_tab_keyboard(cx);
+                if self.tab == MainTab::TokenPool {
+                    self.show_first_fault(cx);
+                }
                 cx.invalidate();
+            }
+            Msg::AgentRowChosen => {
+                // (Return or a double click: the row chosen, as a press chose it.)
+                self.handle(Msg::SelectAgentRow, cx);
+                self.terminal.update(cx, |t, cx| t.take_keyboard(cx));
             }
             Msg::PaneMoved => {
                 self.persist_profile();
@@ -2889,6 +2919,15 @@ impl ArmadaApp {
                         self.typing_through_conn();
                         self.connection_error = None;
                         self.apply_snapshot(payload.snapshot, true, cx);
+                        if std::mem::replace(&mut self.connect_gives_keyboard, false) || !self.ever_connected {
+                            self.keyboard_on_connect(cx);
+                        }
+                        self.ever_connected = true;
+                        // (Opened on the Providers tab: what its badge counts is shown first,
+                        // unless the person chose a row already.)
+                        if self.tab == MainTab::TokenPool && self.program_list.state().single().is_none() && self.pool_account_list.state().single().is_none() {
+                            self.show_first_fault(cx);
+                        }
                         self.pool_pane = PoolPane::default();
                         self.probe_pool(cx);
                     }
@@ -2992,7 +3031,7 @@ impl ArmadaApp {
                 if self.reconnect_try > 0
                     && let Some(hid) = self.connected_host_id.clone().or_else(|| self.config.active_host_id.clone())
                 {
-                    self.connect_host(&hid, cx);
+                    self.connect_again(&hid, cx);
                 }
             }
             // (Of the connection now: a reply slower than a switch to another host put that
@@ -3205,48 +3244,8 @@ impl ArmadaApp {
                     .detach();
                 }
             }
-            Msg::PromptChanged | Msg::BoardInputChanged => cx.invalidate(),
-            Msg::SendPrompt => {
-                let text = self.prompt_field.read(cx).text().trim().to_owned();
-                if text.is_empty() {
-                    return;
-                }
-                let Some(agent) = self.current_agent() else { return };
-                self.prompt_field.update(cx, |f, cx| f.set_text("", cx));
-                let user = UserIdentity {
-                    handle: self.config.user.handle.clone(),
-                    email: self.config.user.email.clone(),
-                    display_name: self.config.user.display_name.clone(),
-                    auth_level: AuthLevel::ClaimedHandle { handle: self.config.user.handle.clone(), email: self.config.user.email.clone() },
-                };
-                let envelope = match self.envelope_idx {
-                    1 => MessageEnvelope::Peer {
-                        sender_agent: self.config.user.handle.clone(),
-                        sender_tree: agent.tree_id.clone(),
-                        sender_session_id: "operator".into(),
-                        msg_id: format!("m-{}", olo_armada_proto::now_ms()),
-                        reply_to: None,
-                    },
-                    2 => MessageEnvelope::Relayed {
-                        original_person: self.config.user.handle.clone(),
-                        via_agent: agent.handle.clone(),
-                        via_session_id: agent.lineage.conversation_id.clone().unwrap_or_default(),
-                    },
-                    _ => MessageEnvelope::Human { user },
-                };
-                {
-                    let selector = TargetSelector { tree_id: agent.tree_id, handles: vec![agent.handle], ..Default::default() };
-                    self.run_daemon_action(Request::Send { selector, text, envelope, pin: self.pin_message }, "Message delivered.", cx);
-                }
-            }
-            Msg::SelectEnvelope(i) => {
-                self.envelope_idx = i.min(2);
-                cx.invalidate();
-            }
-            Msg::TogglePin(on) => {
-                self.pin_message = on;
-                cx.invalidate();
-            }
+            Msg::BoardInputChanged => cx.invalidate(),
+            Msg::Message(msg) => self.message_msg(msg, cx),
             Msg::ApproveChoice(approval_id, choice_index, allow_mode_change) => {
                 let Some(agent) = self.current_agent() else { return };
                 {
@@ -3733,11 +3732,6 @@ fn build_standalone_csd_bar_titled<V: View>(title: &str, cx: &mut Cx<V>) -> Elem
 pub(crate) fn is_standalone_csd_env() -> bool {
     let standalone = std::env::args().skip(1).any(|a| a == "--standalone") || std::env::var_os("OLO_SOCKET").is_none_or(|v| v.is_empty());
     needs_standalone_csd(standalone)
-}
-
-/// Whether the pool's provider `provider` ("claude", "codex") is the one that serves `cli`.
-fn pool_serves_cli(provider: &str, cli: CliKind) -> bool {
-    matches!((provider, cli), ("claude", CliKind::Claude) | ("codex", CliKind::Codex))
 }
 
 /// How many times the app connects again by itself, after a host goes quiet, before it
@@ -4519,4 +4513,81 @@ fn main() {
         let opts = WindowOptions { min_size: Some((MIN_WIDTH, MIN_HEIGHT)), keep_size: Some(SharedString::from("main")), ..WindowOptions::new("Olo Agent Armada", 1060.0, 680.0) };
         open_window(opts, move |cx| ArmadaApp::new(restored, cx));
     });
+}
+
+/// The tree's rows, pressed as news arrives (the lead's live run, 2026-12-08: a press on
+/// another agent's row lost twice in ten while agents were at work, and the next message
+/// went to the agent still shown). In a window with no display, every step on its looper
+/// in order: the tree drawn; then, in one step, a press queued at a row as drawn and an
+/// agent's update applied as the daemon pushes it, both before the next frame (as when
+/// news and a press come in one turn of a busy window); then the release.
+#[cfg(test)]
+mod tree_rows {
+    use super::*;
+    use olo_kit::{MouseButton, WindowHandle};
+    use std::{sync::mpsc, time::Duration};
+
+    const WAIT: Duration = Duration::from_secs(10);
+
+    fn ask<R: Send + 'static>(window: &WindowHandle<ArmadaApp>, f: impl FnOnce(&mut ArmadaApp, &mut Cx<ArmadaApp>) -> R + Send + 'static) -> R {
+        let (tx, rx) = mpsc::channel();
+        window.update(move |app, cx| {
+            let answer = f(app, cx);
+            cx.after_flush(move |_| {
+                let _ = tx.send(answer);
+            });
+        });
+        rx.recv_timeout(WAIT).expect("the window's looper answers")
+    }
+
+    fn agent(handle: &str, state: AgentState) -> AgentView {
+        serde_json::from_value(serde_json::json!({ "agent_id": handle, "handle": handle, "tree_id": "t", "cli": CliKind::Claude, "cwd": "/var/tmp", "state": state, "updated_at": 0 })).unwrap()
+    }
+
+    /// a, b and c idle (in that order), `shown` shown; `pressed`'s row pressed where it is
+    /// drawn as `turns`, the daemon says, starts working (to the top, the shown agent's row
+    /// moved by it). Who is shown after.
+    fn press_as_news_arrives(window: &WindowHandle<ArmadaApp>, shown: &str, pressed: &str, turns: &str) -> Option<String> {
+        let shown = shown.to_owned();
+        ask(window, move |app, cx| {
+            app.agents = ["a", "b", "c"].iter().map(|h| agent(h, AgentState::Idle)).collect();
+            app.selected_agent = Some(shown);
+            cx.invalidate();
+        });
+        ask(window, |_, _| ());
+        let pressed = pressed.to_owned();
+        let row = olo_kit::lint::nodes(window)
+            .into_iter()
+            .find(|n| n.role == "Row" && n.name.as_deref().is_some_and(|name| name.split(' ').next() == Some(pressed.as_str())))
+            .unwrap_or_else(|| panic!("{pressed}'s row is drawn"));
+        let at = point(px(row.x + 20.0), px(row.y + row.height / 2.0));
+        ask(window, move |_, cx| cx.headless_move(at, None, Default::default())).recv_timeout(WAIT).expect("the display thread takes the move");
+        let news = agent(turns, AgentState::Working);
+        ask(window, move |app, cx| {
+            cx.headless_button(at, MouseButton::Left, true).recv_timeout(WAIT).expect("the display thread queues the press");
+            app.message(Msg::Push(Box::new(ServerPush::AgentUpdated(news))), cx);
+        });
+        ask(window, move |_, cx| cx.headless_button(at, MouseButton::Left, false)).recv_timeout(WAIT).expect("the display thread takes the release");
+        ask(window, |app, _| app.selected_agent.clone())
+    }
+
+    /// The press is on the row the person saw, whatever news came since: never lost on
+    /// the row where the agent shown is about to be drawn (the list's selection was put
+    /// there before it was drawn, and a press on a row "already selected" did nothing),
+    /// never taken as the agent news will draw there (the row resolved by an order not
+    /// yet drawn).
+    #[test]
+    fn a_press_on_a_row_is_on_the_row_drawn_whatever_news_came() {
+        let _lint = olo_kit::lint::Lint::new();
+        // (No host: nothing is dialled. Marked as connecting, its tree is listed.)
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| {
+            let mut app = ArmadaApp::with_config(None, config, cx);
+            app.connecting = true;
+            app
+        });
+        assert_eq!(press_as_news_arrives(&window, "b", "a", "b").as_deref(), Some("a"), "a's row pressed as b, shown, moved to where a was drawn");
+        assert_eq!(press_as_news_arrives(&window, "a", "c", "c").as_deref(), Some("c"), "c's row pressed as c moved to the top and b to where c was drawn");
+        window.close();
+    }
 }

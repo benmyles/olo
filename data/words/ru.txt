@@ -5185,6 +5185,9 @@ Give your passwords only to a host\nyou trust as much as this computer.
 Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as this computer.
 Предоставляйте пароли, ключи SSH и буфер обмена\nтолько узлу, которому доверяете так же, как этому компьютеру.
 
+Given to {}.
+Передано {}.
+
 Gives Claude Code and Codex there your accounts, this computer on or off.
 Предоставляет Claude Code и Codex там ваши учётные записи независимо от того, включён ли этот компьютер.
 
@@ -7150,6 +7153,15 @@ Message Bus
 Message queues
 Очереди сообщений
 
+Message {} as {}: it’s told who wrote and from where…
+Сообщение для {} от имени {}: агенту сообщат, кто и откуда написал…
+
+Message {} as {}…
+Сообщение для {} от имени {}…
+
+Message {}…
+Сообщение для {}…
+
 Message:
 Сообщение:
 
@@ -7893,6 +7905,9 @@ No account is listed: nobody can sign in through the login server.
 
 No active SSH authentication request.
 Нет активных запросов аутентификации SSH.
+
+No answer came for the message to {} ({}): it may not have been sent, and what you wrote is back in its draft.
+На сообщение для {} не пришёл ответ ({}): возможно, оно не отправлено, а написанное вами снова в его черновике.
 
 No app may have an item without asking. When one asks for an item, Approve Always allows it for good, and it’s listed here to take back.
 Приложения должны запрашивать доступ к записям. Выберите «Разрешать всегда», чтобы выдать постоянное разрешение. Его можно будет отозвать здесь.
@@ -11191,6 +11206,9 @@ Sent again
 Sent again by the server
 Сервер передал повторно
 
+Sent.
+Отправлено.
+
 Separated by spaces
 Через пробел
 
@@ -11263,8 +11281,23 @@ Set Time Zone
 Set Up
 Настроить
 
+Set Up Again
+Настроить заново
+
 Set Up Again…
 Настроить заново…
+
+Set Up Agent Screens on “{}” again to clear a screen’s history from here.
+Чтобы очищать историю экрана отсюда, снова выберите «Set Up Agent Screens» для «{}».
+
+Set Up Agent Screens on “{}” again to delete a screen from here.
+Чтобы удалять экраны отсюда, снова выберите «Set Up Agent Screens» для «{}».
+
+Set Up Agent Screens on “{}” again to stop a screen from here.
+Чтобы останавливать экран отсюда, снова выберите «Set Up Agent Screens» для «{}».
+
+Set Up Agent Screens on “{}” again to take control.
+Чтобы взять управление, снова выберите «Set Up Agent Screens» для «{}».
 
 Set Up This Host’s Account…
 Настроить учётную запись этого узла…
@@ -12844,6 +12877,12 @@ The main window in its place; the others stack around it.
 The menu, the running apps, the tray and the clock.
 Меню, открытые приложения, трей и часы.
 
+The message to {} wasn’t sent ({}): what you wrote is back in its draft.
+Сообщение для {} не отправлено ({}): написанное вами снова в его черновике.
+
+The message wasn’t given to {} ({}): what you wrote is back in its draft.
+Сообщение не передано {} ({}): написанное вами снова в его черновике.
+
 The microphone can’t be recorded ({}).
 Не удалось записать звук с микрофона ({}).
 
@@ -13278,6 +13317,9 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 olo-armadad на этом хосте старее и не принимает файлы: обновите его (Hosts…, Update…), чтобы вставлять файлы.
+
+This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
+Этот хост умеет экспортировать только непрерывный диапазон действий. Выберите соседние действия или обновите Olo на хосте, чтобы экспортировать отфильтрованную часть.
 
 This is the recommended profile for this touchpad.
 Рекомендуемый профиль для этой сенсорной панели.
@@ -13867,6 +13909,9 @@ Type:
 TypeScript
 TypeScript
 
+Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did.
+Введено в приглашение {}; демон не смог увидеть, ушло ли оно оттуда: его терминал показывает, ушло ли.
+
 Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.
 Вводится агенту-программисту, когда его ход закончен и его панель столько времени оставалась без изменений. Агенту, который после этого ничего не делает, это говорится только столько раз подряд, и ни одному агенту — больше стольких раз за сеанс. После ваших собственных слов в его поле ничего не вводится.
 
@@ -14037,6 +14082,18 @@ Update
 
 Update Interval
 Интервал обновления
+
+Update Olo on “{}” to clear a screen’s history from here.
+Обновите Olo на «{}», чтобы очищать историю экрана отсюда.
+
+Update Olo on “{}” to delete a screen from here.
+Обновите Olo на «{}», чтобы удалять экраны отсюда.
+
+Update Olo on “{}” to stop a screen from here.
+Обновите Olo на «{}», чтобы останавливать экран отсюда.
+
+Update Olo on “{}” to take control.
+Обновите Olo на «{}», чтобы взять управление.
 
 Update Only This…
 Обновить только этот пакет…
@@ -16252,6 +16309,12 @@ few: {n} ключа SSH
 many: {n} ключей SSH
 other: {n} ключа SSH
 
+{n} Token Pool accounts can’t serve
+one: {n} учётная запись Token Pool не может работать
+few: {n} учётные записи Token Pool не могут работать
+many: {n} учётных записей Token Pool не могут работать
+other: {n} учётной записи Token Pool не могут работать
+
 {n} accounts added.
 one: Добавлена {n} учётная запись.
 few: Добавлено {n} учётные записи.
@@ -16270,6 +16333,12 @@ few: Открыты {n} экрана агентов. Нажмите для пр�
 many: Открыто {n} экранов агентов. Нажмите для просмотра.
 other: Работающие экраны агентов: {n}. Нажмите для просмотра.
 
+{n} agents need you: an approval, a question or a sign-in
+one: {n} агент ждёт вас: одобрение, вопрос или вход
+few: {n} агента ждут вас: одобрение, вопрос или вход
+many: {n} агентов ждут вас: одобрение, вопрос или вход
+other: {n} агента ждут вас: одобрение, вопрос или вход
+
 {n} archived items aren’t
 one: Не удалось скопировать {n} запись из архива
 few: Не удалось скопировать {n} записи из архива
@@ -16287,6 +16356,12 @@ one: Выбрано резервных копий: {n}.
 few: Выбрано резервных копий: {n}.
 many: Выбрано резервных копий: {n}.
 other: Выбрано резервных копий: {n}.
+
+{n} can’t sign in
+one: без входа: {n}
+few: без входа: {n}
+many: без входа: {n}
+other: без входа: {n}
 
 {n} cloned
 one: Клонировано: {n}
@@ -16450,6 +16525,12 @@ few: {n} новых уведомления
 many: {n} новых уведомлений
 other: {n} нового уведомления
 
+{n} not installed
+one: не установлено: {n}
+few: не установлено: {n}
+many: не установлено: {n}
+other: не установлено: {n}
+
 {n} notifications cleared
 one: Очищено {n} уведомление
 few: Очищено {n} уведомления
@@ -16503,6 +16584,18 @@ one: {n} программа
 few: {n} программы
 many: {n} программ
 other: {n} программы
+
+{n} programs aren’t installed
+one: {n} программа не установлена
+few: {n} программы не установлены
+many: {n} программ не установлено
+other: {n} программы не установлены
+
+{n} programs can’t sign in
+one: {n} программа не может войти
+few: {n} программы не могут войти
+many: {n} программ не могут войти
+other: {n} программы не могут войти
 
 {n} samples
 one: {n} замер
@@ -16996,6 +17089,9 @@ other: {n} уже были там.
 {} is installed  ·  {} is available
 Установлено: {}  ·  доступна {}
 
+{} is out of quota, and the Token Pool has no other account of its kind to serve with: add one ({}).
+{}: квота исчерпана, а в Token Pool нет другой учётной записи того же типа, чтобы её заменить. Добавьте ещё одну («{}»).
+
 {} is protected by a password.
 Для доступа к {} нужен пароль.
 
@@ -17008,8 +17104,17 @@ other: {n} уже были там.
 {} is signed in again; {} still isn’t.
 {} снова выполнила вход; {} всё ещё нет.
 
+{} is signed out of the Token Pool: sign in to it again ({}).
+{}: выполнен выход из Token Pool. Войдите снова («{}»).
+
 {} is there already.
 {} уже есть.
+
+{} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its step if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
+{} узнает, что это от {}, отправлено с этой вкладки: вводится сразу, если он ждёт, после его шага, если он работает, и хранится во входящих, если он не запущен. То, что вы пишете здесь, принадлежит только вам: ничто приходящее в терминал этого не изменит. Shift+Return начинает новую строку.
+
+{} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its turn if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
+{} узнает, что это от {}, отправлено с этой вкладки: вводится сразу, если он ждёт, после его хода, если он работает, и хранится во входящих, если он не запущен. То, что вы пишете здесь, принадлежит только вам: ничто приходящее в терминал этого не изменит. Shift+Return начинает новую строку.
 
 {} is too big a picture
 Изображение {} слишком большое
@@ -17029,6 +17134,12 @@ other: {n} уже были там.
 {} is waiting for you
 {} ждёт вас
 
+{} is working: it gets this after its current step.
+{} работает: получит это после текущего шага.
+
+{} is working: it gets this after its current turn.
+{} работает: получит это после текущего хода.
+
 {} isn't paired with.
 Сопряжения с {} нет.
 
@@ -17040,6 +17151,15 @@ other: {n} уже были там.
 
 {} isn’t running: start it to paste files into it.
 {} не запущен: запустите его, чтобы вставлять файлы.
+
+{} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
+{} не установлен на этом хосте, а без него не запустить {}: установите его там.
+
+{} isn’t running: this waits in its inbox for its next start.
+{} не запущен: это ждёт во входящих до следующего запуска.
+
+{} isn’t signed in, and it’s used by {}: choose Sign In… under the list.
+{}: вход не выполнен, а он нужен для {}. Выберите «Войти…» под списком.
 
 {} items in it, {} unpacked
 Элементов: {}, после распаковки — {}
@@ -17263,6 +17383,12 @@ other: {n} уже были там.
 {} shared with this screen
 Этому экрану доступно: {}
 
+{} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
+{} входит через Token Pool, в котором нет учётной записи {}: добавьте её («{}») или выберите «Its own sign-in».
+
+{} signs in with the Token Pool, whose {} accounts are all paused: turn one on ({}) or choose Its own sign-in.
+{} входит через Token Pool, а все его учётные записи {} приостановлены: включите одну («{}») или выберите «Its own sign-in».
+
 {} since the computer started{}
 {} с запуска компьютера{}
 
@@ -17328,6 +17454,9 @@ other: {n} уже были там.
 
 {} waiting in {}
 Ожидают: {}, в {}
+
+{} waits on an approval: it gets this once that’s answered.
+{} ждёт одобрения: получит это, как только на него ответят.
 
 {} wants to run this with sudo{}:
 {} запрашивает запуск через sudo{}:
@@ -17865,6 +17994,9 @@ StyledEdit не может прочитать изображение «{}».
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 «{}», возможно, закрыто: Olo Rex Client не смог это подтвердить.
+
+“{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
+«{}» экспортирует только непрерывный диапазон действий. Выберите соседние действия или, чтобы экспортировать отфильтрованную часть, снова выберите для него «Set Up Agent Screens».
 
 “{}” repeats. Delete only this one, or every one of them?
 «{}» повторяется. Удалить только это событие или все повторы?

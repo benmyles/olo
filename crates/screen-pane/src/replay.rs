@@ -1731,7 +1731,10 @@ impl View for Replay {
         let detail = self.detail(no_matches);
         let transport = self.transport(right_w, no_matches, cx);
         let discontiguous_note = self.export_discontiguous_blocked().then(|| {
-            let note = SharedString::from("Update Olo on this host to export non-adjacent actions.");
+            let note = SharedString::from(match self.source.remedy() {
+                crate::source::Remedy::UpdateOlo => "Update Olo on this host to export non-adjacent actions.",
+                crate::source::Remedy::SetUpAgentScreens => "Set Up Agent Screens on this host again to export non-adjacent actions.",
+            });
             canvas(move |g, b| {
                 let p = theme::palette();
                 let r = style::label_fit(g, b.left(), b.center().y, style::Align::Left, note.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), style::disabled_text(&p), b.size.width);

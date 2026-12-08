@@ -44,8 +44,15 @@ pub struct UserIdentity {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "envelope", rename_all = "snake_case")]
 pub enum MessageEnvelope {
-    /// Direct input from a human operator.
-    Human { user: UserIdentity },
+    /// Direct input from a human operator: who (the connection's own identity, whatever
+    /// a client claims) and, where the daemon was told, where they sent it from ("Olo
+    /// Agent Armada's Agent tab"). The agent is told both ([`MessageEnvelope::Human`]'s
+    /// line: "[Message from ben, sent from …]").
+    Human {
+        user: UserIdentity,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<String>,
+    },
     /// Verified peer-to-peer message addressed by durable agent identity.
     Peer {
         sender_agent: String,
@@ -58,6 +65,76 @@ pub enum MessageEnvelope {
     /// Human words relayed via another agent (e.g. from a fork): visually distinct
     /// and NEVER accepted as direct human approval for destructive actions.
     Relayed { original_person: String, via_agent: String, via_session_id: String },
+}
+
+/// The daemon's line before a person's message: "[Message from ben, sent from …]".
+pub const OPENS_PERSON: &str = "[Message from ";
+/// Before an agent's: "[Peer message from TREE/HANDLE id=…]".
+pub const OPENS_PEER: &str = "[Peer message from ";
+/// Before a person's words an agent passes on: "[Relayed from person … via agent …]".
+pub const OPENS_RELAYED: &str = "[Relayed from person ";
+/// Before what is given again after a compaction.
+pub const OPENS_COMPACTION: &str = "[Pinned ruling ";
+/// Before a reminder, given again after a compaction (ARMADA-HOST-4 B).
+pub const OPENS_REMINDER: &str = "[Reminder from ";
+
+/// How every line the daemon writes before what it gives an agent begins. A line that
+/// begins with one of them (after white space) is the daemon's, wherever it stands, and
+/// nothing else begins a line that way: each line of a body that does is quoted
+/// ([`quote_daemon_lines`]). Each place that writes such a line takes its opening from
+/// here. (To come: the line ARMADA-HOST-1 C puts before what a person types in an agent's
+/// terminal, in its words when C is in.)
+pub const DAEMON_LINE_OPENINGS: &[&str] = &[OPENS_PERSON, OPENS_PEER, OPENS_RELAYED, OPENS_COMPACTION, OPENS_REMINDER];
+
+/// What can end a line in what an agent is given, as a terminal or a reader takes it.
+fn ends_line(c: char) -> bool {
+    matches!(c, '\n' | '\r' | '\u{0b}' | '\u{0c}' | '\u{85}' | '\u{2028}' | '\u{2029}')
+}
+
+/// Whether `line` begins (after white space and what can't be seen) with one of the
+/// daemon's openings, in any case.
+fn opens_like_the_daemon(line: &str) -> bool {
+    let line = line.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{2064}' | '\u{feff}'));
+    DAEMON_LINE_OPENINGS.iter().any(|open| line.get(..open.len()).is_some_and(|start| start.eq_ignore_ascii_case(open)))
+}
+
+/// A body as an agent is given it: each of its lines that begins as one of the daemon's
+/// own does ([`DAEMON_LINE_OPENINGS`]) quoted ("> [Message from …"), so that the daemon's
+/// line, before it, is the only one that does. (An agent's `oa tell` to another could
+/// carry "[Message from ben, sent from …]" as a line of its text, and the agent read a
+/// person's order in the middle of a peer's message; a person's text pasted from a pin, a
+/// file or a page, the same.)
+pub fn quote_daemon_lines(body: &str) -> std::borrow::Cow<'_, str> {
+    if !body.split(ends_line).any(opens_like_the_daemon) {
+        return std::borrow::Cow::Borrowed(body);
+    }
+    let mut quoted = String::with_capacity(body.len() + 8);
+    for line in body.split_inclusive(ends_line) {
+        if opens_like_the_daemon(line) {
+            quoted.push_str("> ");
+        }
+        quoted.push_str(line);
+    }
+    std::borrow::Cow::Owned(quoted)
+}
+
+/// A value as it is said in a daemon's line (who, through whom, from where): one line, no
+/// bracket to end the line early or open another, at most `most` characters, white space
+/// made one space; none if nothing is left. (An agent's `--relayed-from` with a line end
+/// in it began a line the daemon seemed to have written.)
+pub fn said_in_line(value: &str, most: usize) -> Option<String> {
+    let said: String = value
+        .chars()
+        .map(|c| match c {
+            '[' => '(',
+            ']' => ')',
+            c if c.is_control() || ends_line(c) => ' ',
+            c => c,
+        })
+        .take(most)
+        .collect();
+    let said = said.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!said.is_empty()).then_some(said)
 }
 
 /// Item stored in an agent's durable inbox; `pinned` items auto-re-inject after compaction.

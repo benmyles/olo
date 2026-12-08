@@ -109,6 +109,13 @@ pub struct BoardPane {
     pub fleet: crate::fleet::Fleet,
 }
 
+impl BoardPane {
+    /// The tab's main control, where it has one: the List view's table.
+    pub(crate) fn main_list(&self) -> Option<&ListModel> {
+        (self.view == BoardView::List).then_some(&self.list)
+    }
+}
+
 impl Default for BoardPane {
     fn default() -> Self {
         BoardPane {

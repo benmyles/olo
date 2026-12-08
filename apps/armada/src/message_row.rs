@@ -1,0 +1,446 @@
+//! A bar that sends a message to an agent through the daemon: under an agent's terminal,
+//! and a second tab's to use ([`MessageRow`], its words, its receipt).
+//!
+//! The Agent tab shows it under every agent's terminal, always (Ben, 2026-12-08: "let's
+//! just always show the send message bar"); what is typed in the terminal itself is said
+//! to be the person's by a prompt hook (ARMADA-HOST-1). It has two jobs (Ben, 2026-12-07). **It says
+//! who sent it and from where:** a message is marked as the person's
+//! (`MessageEnvelope::Human`: the daemon marks a person's message so, whatever is
+//! claimed, and the menu that let one claim to be an agent is gone), and the agent is
+//! told who and from where, in a line the daemon writes from the connection's own
+//! identity and the bar's place ("[Message from ben, sent from Olo Agent Armada's Agent
+//! tab]"). **It is the place to write that nothing arriving can disturb:** the terminal's
+//! input box is the harness's, and a message arriving there lands in the middle of a
+//! half-written line ("when you get messages coming in they mess with what i have
+//! partially typed in the tui message area"). The bar's text is the app's own: nothing
+//! the daemon or an agent does changes or sends it; each agent has its draft, kept while
+//! another agent or tab is shown, across a reconnect and through an in-place reload; it
+//! takes several lines (Return sends, Shift+Return starts a new line), growing to
+//! [`MOST_LINES`] (or two-fifths of the tab) and then scrolling. A message is given at once where the agent waits,
+//! between its steps where it is working, or kept in its inbox where it isn't running;
+//! what became of it is said once, from the daemon's receipt, and goes when the person
+//! types again. Nothing loses what a person wrote: what is sent leaves the field at once,
+//! and comes back if the daemon didn't take it (the connection gone, a refusal, a receipt
+//! that says it failed), with what was attached: into the field if that agent's draft is
+//! there, else into its draft, before whatever was written since ([`ArmadaApp::give_back`]).
+
+use std::collections::HashMap;
+
+use olo_armada_proto::{DeliveryStatus, SendReceipt};
+use olo_kit::ScrollHandle;
+use olo_kit::widgets::ScrollView;
+
+use super::*;
+use crate::attachments::{AttachFor, Attachments};
+
+/// The most lines the bar grows to before it scrolls.
+const MOST_LINES: usize = 5;
+
+/// Which bar: each place that has one keeps its own field and drafts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MessageFrom {
+    /// Under the agent's terminal, to the agent shown.
+    Agent,
+}
+
+impl MessageFrom {
+    /// Where the person sent it from, as the agent is told ("sent from …").
+    fn place(self) -> &'static str {
+        match self {
+            MessageFrom::Agent => "Olo Agent Armada's Agent tab",
+        }
+    }
+}
+
+#[derive(Clone)]
+pub enum MessageMsg {
+    Typed(MessageFrom),
+    Send(MessageFrom),
+    /// What became of a message, in words, and whether that is a failure; and what it
+    /// held, given back, if the daemon didn't take it.
+    Said(MessageFrom, (String, bool), Option<Sending>),
+}
+
+/// A message on its way: whose draft it was, its words and what was attached.
+#[derive(Clone)]
+pub struct Sending {
+    key: String,
+    text: String,
+    attached: Attachments,
+}
+
+/// What became of a send, as the worker found it.
+enum Outcome {
+    /// The daemon took it: what it did with it.
+    Receipts(Vec<SendReceipt>),
+    /// The daemon answered, and refused it.
+    Refused(String),
+    /// No answer came (the connection, the bridge, the daemon gone): it may have been
+    /// taken or not.
+    NoAnswer(String),
+}
+
+/// A bar's own: its field, each agent's draft, whose draft the field holds now, and what
+/// the status line says of its last message (to take away when the person types again).
+/// Files go with it ([`crate::attachments`]): what is attached is part of the draft, put by
+/// and back with its text as another agent is shown, and taken as it is sent.
+pub struct MessageRow {
+    pub field: Child<TextField>,
+    scroll: ScrollHandle,
+    /// Each agent's draft but the one in the field, by [`MessageTo::key`].
+    drafts: HashMap<String, String>,
+    holds: Option<String>,
+    said: Option<String>,
+    attached: Attachments,
+    /// Each agent's attached files but those of the draft in the field.
+    parked: HashMap<String, Attachments>,
+}
+
+impl MessageRow {
+    /// With the drafts kept across an in-place reload (`save_state`).
+    pub fn new(from: MessageFrom, drafts: HashMap<String, String>, cx: &mut Cx<ArmadaApp>) -> MessageRow {
+        let scroll = ScrollHandle::new();
+        let field = cx.new_view(|_| TextField::new().name("Message").multiline(true).scrolled_by(&scroll).hint("Message…"));
+        cx.subscribe(&field, move |this: &mut ArmadaApp, ev: &TextFieldEvent, cx| match ev {
+            TextFieldEvent::Entered => this.message(Msg::Message(MessageMsg::Send(from)), cx),
+            TextFieldEvent::Changed | TextFieldEvent::Typed(_) => this.message(Msg::Message(MessageMsg::Typed(from)), cx),
+        });
+        MessageRow { field, scroll, drafts, holds: None, said: None, attached: Attachments::default(), parked: HashMap::new() }
+    }
+
+    /// Every agent's draft, the one in the field too: what an in-place reload keeps.
+    pub fn drafts(&self, cx: &Cx<ArmadaApp>) -> HashMap<String, String> {
+        let mut drafts = self.drafts.clone();
+        let text = self.field.read(cx).text();
+        if let Some(holds) = &self.holds
+            && !text.is_empty()
+        {
+            drafts.insert(holds.clone(), text.to_owned());
+        }
+        drafts
+    }
+}
+
+/// Who a message goes to: the agent's tree, its handle, and its program (whose turns
+/// and steps differ); and on which host, which its draft is kept by.
+pub struct MessageTo {
+    pub host: String,
+    pub tree_id: String,
+    pub handle: String,
+    pub cli: CliKind,
+}
+
+impl MessageTo {
+    /// Its draft's key: the same agent on another host is another agent.
+    fn key(&self) -> String {
+        format!("{}\u{1f}{}\u{1f}{}", self.host, self.tree_id, self.handle)
+    }
+}
+
+impl ArmadaApp {
+    fn message_row(&self, from: MessageFrom) -> &MessageRow {
+        match from {
+            MessageFrom::Agent => &self.agent_message,
+        }
+    }
+
+    fn message_row_mut(&mut self, from: MessageFrom) -> &mut MessageRow {
+        match from {
+            MessageFrom::Agent => &mut self.agent_message,
+        }
+    }
+
+    /// Who the bar's message goes to now.
+    fn message_to(&self, from: MessageFrom) -> Option<MessageTo> {
+        let host = self.connected_host_id.clone().unwrap_or_default();
+        match from {
+            MessageFrom::Agent => self.current_agent().map(|agent| MessageTo { host, tree_id: agent.tree_id, handle: agent.handle, cli: agent.cli }),
+        }
+    }
+
+    /// The agent whose draft the field holds: the one the bar named (its hint) when it was
+    /// last drawn, whoever is shown by the time a Send is handled.
+    fn draft_owner(&self, from: MessageFrom) -> Option<MessageTo> {
+        let key = self.message_row(from).holds.clone()?;
+        let mut parts = key.split('\u{1f}');
+        let (host, tree_id, handle) = (parts.next()?.to_owned(), parts.next()?.to_owned(), parts.next()?.to_owned());
+        let cli = self.agents.iter().find(|a| a.tree_id == tree_id && a.handle == handle).map_or(CliKind::Claude, |a| a.cli);
+        Some(MessageTo { host, tree_id, handle, cli })
+    }
+
+    /// The field holds the draft of the agent the bar writes to: what was written to
+    /// another is put by, and this one's put back (Telegram's way with a chat's).
+    fn message_draft_for(&mut self, from: MessageFrom, to: &MessageTo, cx: &mut Cx<Self>) {
+        let key = to.key();
+        if self.message_row(from).holds.as_deref() == Some(key.as_str()) {
+            return;
+        }
+        let text = self.message_row(from).field.read(cx).text().to_owned();
+        let row = self.message_row_mut(from);
+        let draft = match row.holds.replace(key.clone()) {
+            Some(was) => {
+                if !text.is_empty() {
+                    row.drafts.insert(was.clone(), text);
+                }
+                let files = row.attached.take();
+                if !files.is_empty() {
+                    row.parked.insert(was, files);
+                }
+                Some(row.drafts.remove(&key).unwrap_or_default())
+            }
+            // (The first agent shown: what is in the field stays, unless it has a draft
+            // kept for it, through a reload.)
+            None => row.drafts.remove(&key),
+        };
+        row.attached = row.parked.remove(&key).unwrap_or_default();
+        if let Some(draft) = draft {
+            self.message_row(from).field.update(cx, move |f, cx| {
+                f.set_text(draft, cx);
+                f.caret_to_end(cx);
+            });
+        }
+    }
+
+    /// The bar: the field (its hint naming the agent and who writes), Send.
+    /// The bar, `avail_w` wide, no taller than `most_h` (a line at least).
+    pub(crate) fn build_message_row(&mut self, cx: &mut Cx<Self>, from: MessageFrom, avail_w: f32, most_h: f32) -> Element {
+        let Some(to) = self.message_to(from) else { return div().into_element() };
+        self.message_draft_for(from, &to, cx);
+        let handle = to.handle.as_str();
+        let me = self.config.user.handle.clone();
+        // (The text's room: the field less Send, the Attach button where there is one, the
+        // gaps, its margins, the well's sides (two device lines each, as the kit's scroll
+        // view draws them) and its bar.)
+        let scale = cx.scale_factor();
+        let side = 2.0 * style::line_pixels(scale) / scale;
+        let attach = self.attach_button(AttachFor::Bar(from), cx);
+        let send_w = olo_kit::widgets::button_width("Send", false) + attach.as_ref().map_or(0.0, |(_, w)| w + m::TIGHT);
+        let text_w = (avail_w - send_w - m::TIGHT - 2.0 * m::TIGHT - 2.0 * side - olo_kit::widgets::SCROLL_BAR).max(80.0);
+        // Its hint, the longest that fits whole: to whom, and that it goes with the
+        // sender's name (Ben: every road "supply the context of who sent it").
+        let fits = |text: &String| f32::from(style::text_width(SharedString::from(text.clone()), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL))) <= text_w;
+        let hints = if me.is_empty() {
+            vec![olo_kit::tr!("Message {}…", handle)]
+        } else {
+            vec![olo_kit::tr!("Message {} as {}: it’s told who wrote and from where…", handle, me), olo_kit::tr!("Message {} as {}…", handle, me), olo_kit::tr!("Message {}…", handle)]
+        };
+        let hint = hints.iter().find(|hint| fits(hint)).or(hints.last()).cloned().unwrap_or_default();
+        let row = self.message_row(from);
+        row.field.update(cx, |f, cx| f.set_hint(hint, cx));
+        let field = row.field.read(cx);
+        let (has_text, focused) = (!field.text().trim().is_empty(), field.is_focused());
+        // (As tall as its lines, to a few, then scrolled. One line is a control's height,
+        // Send's, its top and bottom on Send's at every scale; each line more adds a line. Its
+        // first line stands on Send's baseline: a button centres its capitals, on the device
+        // pixel nearest; a field of lines sets each as a paragraph, its ascent and descent
+        // (as shaped) centred in the line, on the pixel at or above
+        // (`style::paragraph_baseline`). So the room above it, inside the well's sides, is
+        // what puts the one on the other, in whole device pixels. A fixed half gap above and
+        // below made one line half a point taller than Send at 2×, its words a pixel above
+        // Send's; sides taken as two points put them a pixel below at 1.5×, where they are
+        // two device pixels.)
+        let size = style::PLAIN_SIZE;
+        let line_h = f32::from(TextField::line_height_for(scale, size));
+        let room_for = (((most_h - m::CONTROL_HEIGHT) / line_h).floor().max(0.0) as usize + 1).min(MOST_LINES);
+        let lines = field.rows_at(px(text_w)).clamp(1, room_for);
+        let label_baseline = ((m::CONTROL_HEIGHT / 2.0 + size * style::CAP_HEIGHT / 2.0) * scale).round();
+        // (The line as the field shapes it: its ascent and descent as drawn, not the
+        // font's nominal ones.)
+        let shaped = {
+            let run = olo_kit::TextRun {
+                len: 1,
+                font: style::ui_font(olo_kit::FontWeight::NORMAL),
+                color: olo_kit::Hsla::default(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+                size: None,
+            };
+            olo_kit::thread_text_system().shape_line(SharedString::from("H"), px(size), &[run], None)
+        };
+        let middle = (line_h + f32::from(shaped.ascent) - f32::from(shaped.descent)) / 2.0;
+        let line_baseline = ((middle * scale * 64.0).round() / 64.0).floor();
+        let room = (m::CONTROL_HEIGHT - 2.0 * side - line_h).max(0.0);
+        let above = ((label_baseline - line_baseline) / scale - side).clamp(0.0, room);
+        let field_h = (lines - 1) as f32 * line_h + m::CONTROL_HEIGHT;
+        let p = theme::palette();
+        // (The room above and below the lines is the well's, outside what scrolls: inside
+        // it, a line scrolled up left its feet showing above the first line shown.)
+        let well = ScrollView::new(&row.scroll).auto_hide(true).focused(focused).background(p.document_background).margin(above, room - above).child(div().px(px(m::TIGHT)).child(&row.field));
+        let me = if me.is_empty() { olo_kit::tr!("you").to_owned() } else { me };
+        let tip = if to.cli == CliKind::Codex {
+            olo_kit::tr!(
+                "{} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its turn if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.",
+                handle,
+                me
+            )
+        } else {
+            olo_kit::tr!(
+                "{} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its step if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.",
+                handle,
+                me
+            )
+        };
+        let send = Button::new("Send").enabled(has_text).tip(tip).on_click(cx.msg(Msg::Message(MessageMsg::Send(from))));
+        let attachments = self.attachments_row(AttachFor::Bar(from), avail_w, cx);
+        let line = div().flex().flex_row().items_end().gap(px(m::TIGHT)).w_full().children(attach.map(|(button, _)| button)).child(div().flex_1().min_w_0().h(px(field_h)).child(well)).child(send);
+        div().flex().flex_col().gap(px(m::TIGHT)).w_full().flex_shrink_0().children(attachments).child(line).into_element()
+    }
+
+    pub(crate) fn message_msg(&mut self, msg: MessageMsg, cx: &mut Cx<Self>) {
+        match msg {
+            MessageMsg::Typed(from) => {
+                // (What became of the last message goes as the person types again.)
+                if let Some(said) = self.message_row_mut(from).said.take()
+                    && self.toast.as_ref().is_some_and(|(text, _)| *text == said)
+                {
+                    self.toast = None;
+                }
+                cx.invalidate();
+            }
+            MessageMsg::Send(from) => self.send_message(from, cx),
+            MessageMsg::Said(from, said, back) => {
+                if let Some(back) = back {
+                    self.give_back(from, back, cx);
+                }
+                self.message_row_mut(from).said = Some(said.0.clone());
+                self.toast = Some(said);
+                cx.invalidate();
+            }
+        }
+    }
+
+    /// The bar's words to its agent, as the person's from this place; what became of them
+    /// comes back from the daemon's receipt.
+    fn send_message(&mut self, from: MessageFrom, cx: &mut Cx<Self>) {
+        let text = self.message_row(from).field.read(cx).text().trim().to_owned();
+        if text.is_empty() {
+            return;
+        }
+        // (To the agent the bar named, whose draft it is: a row pressed and Send pressed
+        // before the bar was drawn again sent one agent's words to the other.)
+        let Some(to) = self.draft_owner(from) else { return };
+        let Some(conn) = self.conn.clone().filter(|_| self.connected_host_id.clone().unwrap_or_default() == to.host) else {
+            self.toast = Some((olo_kit::tr!("Not connected to olo-armadad.").to_owned(), true));
+            cx.invalidate();
+            return;
+        };
+        self.message_row(from).field.update(cx, |f, cx| f.set_text("", cx));
+        // (What was attached goes with it, ARMADA-HOST-2 B putting it on the wire, and is
+        // kept with the words until the daemon has taken them.)
+        let attached = self.message_row_mut(from).attached.take();
+        let sending = Sending { key: to.key(), text: text.clone(), attached };
+        let handle = to.handle.clone();
+        let user = UserIdentity {
+            handle: self.config.user.handle.clone(),
+            email: self.config.user.email.clone(),
+            display_name: self.config.user.display_name.clone(),
+            auth_level: AuthLevel::ClaimedHandle { handle: self.config.user.handle.clone(), email: self.config.user.email.clone() },
+        };
+        let request = Request::Send {
+            selector: TargetSelector { tree_id: to.tree_id, handles: vec![to.handle], ..Default::default() },
+            text,
+            envelope: MessageEnvelope::Human { user, place: None },
+            pin: false,
+            place: Some(from.place().to_owned()),
+        };
+        let (cli, tree) = (to.cli, self.active_tree.clone());
+        let messenger = cx.messenger();
+        let of = Arc::downgrade(&conn);
+        cx.work(
+            move || {
+                let reply = match conn.call_reply(request) {
+                    Ok(reply) => reply,
+                    Err(why) => return Outcome::NoAnswer(why),
+                };
+                if !reply.ok {
+                    return Outcome::Refused(reply.error.unwrap_or_else(|| "daemon error".into()));
+                }
+                if let Ok(snap) = fetch_snapshot(&conn, tree) {
+                    messenger.send(Msg::Refreshed(of, Ok(Box::new(snap))));
+                }
+                Outcome::Receipts(match reply.data {
+                    Some(ResponseData::Receipts(receipts)) => receipts,
+                    _ => Vec::new(),
+                })
+            },
+            move |outcome: Outcome| {
+                let (said, taken) = match outcome {
+                    Outcome::Receipts(receipts) => match receipts.first() {
+                        Some(receipt) => (receipt_said(receipt, cli), !matches!(receipt.status, DeliveryStatus::Failed { .. })),
+                        None => ((olo_kit::tr!("Sent.").to_owned(), false), true),
+                    },
+                    Outcome::Refused(why) => ((olo_kit::tr!("The message to {} wasn’t sent ({}): what you wrote is back in its draft.", handle, why).to_owned(), true), false),
+                    Outcome::NoAnswer(why) => {
+                        ((olo_kit::tr!("No answer came for the message to {} ({}): it may not have been sent, and what you wrote is back in its draft.", handle, why).to_owned(), true), false)
+                    }
+                };
+                Msg::Message(MessageMsg::Said(from, said, (!taken).then_some(sending)))
+            },
+        );
+    }
+
+    /// A message the daemon didn't take, given back to its draft: into the field if the
+    /// field holds that agent's draft, else into the draft kept for it; before what was
+    /// written since, never over it (the caret kept in that), and what was attached with
+    /// it, before what was attached since.
+    fn give_back(&mut self, from: MessageFrom, back: Sending, cx: &mut Cx<Self>) {
+        let joined = |since: &str| if since.is_empty() { back.text.clone() } else { format!("{}\n{since}", back.text) };
+        if self.message_row(from).holds.as_deref() == Some(back.key.as_str()) {
+            let (since, picked) = {
+                let field = self.message_row(from).field.read(cx);
+                (field.text().to_owned(), field.selection())
+            };
+            let text = joined(&since);
+            let by = text.len() - since.len();
+            let typed_since = !since.is_empty();
+            self.message_row(from).field.update(cx, move |f, cx| {
+                f.set_text(text, cx);
+                if typed_since {
+                    f.set_selection(picked.start + by..picked.end + by, cx);
+                }
+            });
+            self.message_row_mut(from).attached.give_back(back.attached);
+        } else {
+            let row = self.message_row_mut(from);
+            let text = joined(&row.drafts.remove(&back.key).unwrap_or_default());
+            row.drafts.insert(back.key.clone(), text);
+            row.parked.entry(back.key).or_default().give_back(back.attached);
+        }
+    }
+}
+
+/// A receipt in words: what became of the message, and whether that is a failure.
+fn receipt_said(receipt: &SendReceipt, cli: CliKind) -> (String, bool) {
+    let handle = receipt.handle.as_str();
+    match &receipt.status {
+        DeliveryStatus::Delivered => (olo_kit::tr!("Given to {}.", handle), false),
+        DeliveryStatus::QueuedForTurn => (olo_kit::tr!("{} is working: it gets this after its current turn.", handle), false),
+        DeliveryStatus::QueuedForStep if cli == CliKind::Codex => (olo_kit::tr!("{} is working: it gets this after its current turn.", handle), false),
+        DeliveryStatus::QueuedForStep => (olo_kit::tr!("{} is working: it gets this after its current step.", handle), false),
+        DeliveryStatus::HeldWaitingApproval => (olo_kit::tr!("{} waits on an approval: it gets this once that’s answered.", handle), false),
+        DeliveryStatus::StoredInInbox => (olo_kit::tr!("{} isn’t running: this waits in its inbox for its next start.", handle), false),
+        // (What is known and no more: the daemon typed it in and couldn't see it go, which
+        // it says of messages that went too. Not a failure, and no key to press for it.)
+        DeliveryStatus::NotSubmitted { .. } => (olo_kit::tr!("Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did.", handle), false),
+        DeliveryStatus::TargetMoved { new_location } => (olo_kit::tr!("Given to {}.", new_location), false),
+        DeliveryStatus::Failed { reason } => (olo_kit::tr!("The message wasn’t given to {} ({}): what you wrote is back in its draft.", handle, reason), true),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the bar says of a receipt: a message the daemon typed in and couldn't see go
+    /// (which it says of messages that went: the lead's live run, twice with Claude Code)
+    /// is no failure and asks for no key; a failure is one.
+    #[test]
+    fn a_receipt_says_what_is_known() {
+        let receipt = |status| SendReceipt { handle: "c1".into(), status, msg_id: "m".into() };
+        let (said, failed) = receipt_said(&receipt(DeliveryStatus::NotSubmitted { reason: "text still visible".into() }), CliKind::Claude);
+        assert!(!failed && !said.contains("press") && said.contains("its terminal"), "{said}");
+        let (said, failed) = receipt_said(&receipt(DeliveryStatus::Failed { reason: "gone".into() }), CliKind::Claude);
+        assert!(failed && said.contains("back in its draft"), "{said}");
+    }
+}

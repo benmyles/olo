@@ -21,7 +21,7 @@ use olo_pool_ui::remote::{self, PoolStands};
 use super::*;
 
 /// The four harnesses, in the order the table shows them.
-const PROGRAMS: [CliKind; 4] = [CliKind::Claude, CliKind::Codex, CliKind::Antigravity, CliKind::Pi];
+pub(crate) const PROGRAMS: [CliKind; 4] = [CliKind::Claude, CliKind::Codex, CliKind::Antigravity, CliKind::Pi];
 
 /// How the host's pool stands, for the tab: what its program said when asked, and what
 /// is being done to it.
@@ -47,6 +47,11 @@ impl ArmadaApp {
     }
 
     /// The host's pool is this computer's own Token Pool app's.
+    /// The pool's button, as the tab names it (and the faults' sentences, which name it).
+    pub(crate) fn pool_button(&self) -> &'static str {
+        if self.pool_is_the_desktops() { "Open Token Pool" } else { "Manage Token Pool…" }
+    }
+
     fn pool_is_the_desktops(&self) -> bool {
         self.active_host().is_some_and(HostEntry::is_local) && desktop_pool()
     }
@@ -158,14 +163,23 @@ impl ArmadaApp {
     /// What a program's row says: what it signs in with, as whom, and how that stands.
     fn program_row(&self, cli: CliKind) -> (String, String, StatusMark, String) {
         let Some(p) = self.program(cli) else { return ("—".into(), String::new(), StatusMark::Off, "Not asked yet".into()) };
+        // (A fault is said on its row, as the tab's badge counts it: `badges`.)
+        let at_fault = self.provider_faults().iter().any(|f| f.of == crate::badges::FaultOf::Program(cli));
         if !p.cli_available {
-            return ("—".into(), String::new(), StatusMark::Off, "Not installed".into());
+            let mark = if at_fault { StatusMark::Warning } else { StatusMark::Off };
+            return ("—".into(), String::new(), mark, "Not installed".into());
         }
         if p.use_token_pool {
-            return match self.pool_accounts_for(cli) {
-                0 => ("Token Pool".into(), "No account".into(), StatusMark::Warning, "Add an account to the pool".into()),
-                1 => ("Token Pool".into(), "1 account".into(), StatusMark::Healthy, "Ready".into()),
-                n => ("Token Pool".into(), format!("{n} accounts"), StatusMark::Healthy, "Ready".into()),
+            let n = self.pool_accounts_for(cli);
+            let accounts = match n {
+                0 => "No account".into(),
+                1 => "1 account".into(),
+                n => format!("{n} accounts"),
+            };
+            return match (at_fault, n) {
+                (true, 0) => ("Token Pool".into(), accounts, StatusMark::Warning, "Add an account to the pool".into()),
+                (true, _) => ("Token Pool".into(), accounts, StatusMark::Warning, "Its accounts are paused".into()),
+                _ => ("Token Pool".into(), accounts, StatusMark::Healthy, "Ready".into()),
             };
         }
         if cli == CliKind::Pi {
@@ -175,7 +189,9 @@ impl ArmadaApp {
         match (p.direct_signed_in, &p.direct_email) {
             (true, Some(email)) => ("Its own sign-in".into(), email.clone(), StatusMark::Healthy, "Ready".into()),
             (true, None) => ("Its own sign-in".into(), "Signed in".into(), StatusMark::Healthy, "Ready".into()),
-            (false, _) => ("Its own sign-in".into(), "Not signed in".into(), StatusMark::Warning, "Sign in needed".into()),
+            // (Not signed in and run by no agent: so, plainly, and no fault.)
+            (false, _) if at_fault => ("Its own sign-in".into(), "Not signed in".into(), StatusMark::Warning, "Sign in needed".into()),
+            (false, _) => ("Its own sign-in".into(), String::new(), StatusMark::Off, "Not signed in".into()),
         }
     }
 
@@ -215,6 +231,25 @@ impl ArmadaApp {
         // (`avail_w` is the tab view's own width less the window's insets; its panel's
         // inset is narrower than that by 16 points, measured.)
         let inner_w = avail_w - 16.0;
+        // (The selected program's fault, and the selected account's, said on the tab with
+        // what mends each, under its table: in the badge's tip alone, a person on a touch
+        // screen or who never rests on a tab was told nothing, and the row said "Not
+        // installed" and no more. Their room is the page's, counted before what fits is
+        // chosen: in a quarter of the screen, two lines more ran the pool's well over the
+        // foot.)
+        let faults = self.provider_faults();
+        let fault_said = |of: crate::badges::FaultOf| faults.iter().find(|f| f.of == of).map(|f| f.said.clone());
+        let selected = self.selected_program();
+        let program_fault = selected.and_then(|cli| fault_said(crate::badges::FaultOf::Program(cli)));
+        let account = self.pool_account_list.state().single().and_then(|row| self.pool.accounts.get(row)).map(|a| a.id.clone());
+        let account_fault = account.and_then(|id| fault_said(crate::badges::FaultOf::Account(id)));
+        let fault_room = |said: &Option<String>| said.as_deref().map_or(0.0, |said| said_height(said, inner_w));
+        // (And the pool's line where it stands over its buttons, a row of its own: a page
+        // narrower than they and it, one box under the other. Not counted, the foot ran 7
+        // points under the page in a quarter of the screen.)
+        let (line, fault, mend) = self.pool_line();
+        let line_room = if inner_w < 480.0 { said_height(&line, inner_w) } else { 0.0 };
+        let avail_h = avail_h - fault_room(&program_fault) - fault_room(&account_fault) - line_room;
         // (A tile too short for both tables keeps the programs': the pool has its own window.)
         let short = avail_h < 330.0;
         // (One too short for the two boxes one under the other has them side by side
@@ -284,7 +319,6 @@ impl ArmadaApp {
         .on_open(cx.msg_with(|row: &usize| PROGRAMS.get(*row).map_or(Msg::Providers(ProvidersMsg::SelectProgram), |cli| Msg::OpenProviderLoginDialog(*cli))));
 
         // (The selected program's controls: the same two for every program.)
-        let selected = self.selected_program();
         let chosen = selected.and_then(|cli| self.program(cli).cloned());
         let pool_serves = self.pool.running && !self.pool.accounts.is_empty();
         let can_choose = chosen.as_ref().is_some_and(|c| c.cli_available && c.supports_pool);
@@ -306,6 +340,8 @@ impl ArmadaApp {
             Some(c) if !c.use_token_pool && !pool_serves => Some("The Token Pool has no account to serve it with yet."),
             _ => None,
         };
+        // (Said once: the fault's sentence says what mends it.)
+        let why_not = why_not.filter(|_| program_fault.is_none());
         let mut controls = div().flex().flex_row().items_center().gap(px(m::SPACING)).w_full().child(with_field);
         if wide && let Some(why) = why_not {
             controls = controls.child(div().flex_1().min_w_0().child(StringView::new(why).small(true).beside(style::PLAIN_SIZE).dim(true).cut_words(true).height(m::LABEL_ROW)));
@@ -323,9 +359,10 @@ impl ArmadaApp {
         // (Each part under a heading as the window's other tabs have them, a bold name
         // with its count at the right over a well: group boxes here made three kinds of
         // heading in one window. The way back to the agents is in the first.)
-        let needing = PROGRAMS.iter().filter(|cli| self.program_row(**cli).2 == StatusMark::Warning).count();
-        let programs_said =
-            if needing > 0 { olo_kit::words::count(needing as u64, "1 needs sign-in", "{n} need sign-in") } else { olo_kit::words::count(PROGRAMS.len() as u64, "1 program", "{n} programs") };
+        // (Its faults counted by kind, the words true of each: "1 needs sign-in" was said of
+        // Pi, which has none, and wasn't installed.)
+        let program_faults: Vec<crate::badges::Fault> = faults.iter().filter(|f| matches!(f.of, crate::badges::FaultOf::Program(_))).cloned().collect();
+        let programs_said = crate::badges::faults_counted(&program_faults, true).unwrap_or_else(|| olo_kit::words::count(PROGRAMS.len() as u64, "1 program", "{n} programs"));
         let mut programs_head = div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().flex_shrink_0();
         if self.back_in_page() {
             programs_head = programs_head.child(ArrowButton::back("Show Agent Tree").on_click(cx.msg(Msg::ShowSidebar)));
@@ -337,10 +374,13 @@ impl ArmadaApp {
         } else {
             programs_box.flex_shrink_0().child(div().h(px(olo_kit::widgets::list_height(PROGRAMS.len(), m::LIST_ROW, true))).w_full().flex_shrink_0().child(programs))
         };
-        let programs_box = programs_box.child(div().w_full().pt(px(2.0)).flex_shrink_0().child(controls));
+        let mut programs_box = programs_box.child(div().w_full().pt(px(2.0)).flex_shrink_0().child(controls));
+        let warning_line = |said: String| StringView::new(said).small(true).color(warning_ink_on(p.panel_background, &p)).wrap(true);
+        if let Some(said) = program_fault {
+            programs_box = programs_box.child(div().w_full().flex_shrink_0().child(warning_line(said)));
+        }
 
         // ---- Token Pool ----
-        let (line, fault, mend) = self.pool_line();
         let line_view = if fault { StringView::new(line).small(true).color(style::c(olo_theme::readable(p.failure, p.panel_background, 4.5))) } else { StringView::new(line).small(true).dim(true) };
         // (How it stands, beside its buttons; over them where the box is too narrow for
         // both on a line: "Running · no…" was all that was left of it.)
@@ -362,11 +402,7 @@ impl ArmadaApp {
                 ProvidersMsg::Install
             }))));
         }
-        pool_head = pool_head.child(
-            Button::new(if self.pool_is_the_desktops() { "Open Token Pool" } else { "Manage Token Pool…" })
-                .enabled(self.conn.is_some() && self.pool_pane.doing.is_none())
-                .on_click(cx.msg(Msg::Providers(ProvidersMsg::Manage))),
-        );
+        pool_head = pool_head.child(Button::new(self.pool_button()).enabled(self.conn.is_some() && self.pool_pane.doing.is_none()).on_click(cx.msg(Msg::Providers(ProvidersMsg::Manage))));
 
         let pool_title = if self.pool_is_the_desktops() { "Token Pool".to_owned() } else { format!("Token Pool on {}", self.active_host_label()) };
         let pool_count = olo_kit::words::count(self.pool.accounts.len() as u64, "1 account", "{n} accounts");
@@ -472,6 +508,10 @@ impl ArmadaApp {
                 accounts.into_element()
             };
             pool_box = pool_box.flex_1().min_h_0().child(div().flex_1().min_h(px(olo_kit::widgets::list_height(2, m::LIST_ROW, true))).w_full().flex().flex_col().child(listed));
+            // (The selected account's fault, said under its table as a program's is.)
+            if let Some(said) = account_fault {
+                pool_box = pool_box.child(div().w_full().flex_shrink_0().child(warning_line(said)));
+            }
         }
 
         let checked = (!self.last_updated.is_empty()).then(|| format!("Updated {}", self.last_updated));
@@ -501,6 +541,14 @@ impl ArmadaApp {
         }
         page.into_element()
     }
+}
+
+/// How tall a fault's sentence is on the tab, `width` across: its lines as they wrap in
+/// the small font, and the gap above it (its box's).
+fn said_height(said: &str, width: f32) -> f32 {
+    let mut wrapper = olo_kit::text_system().line_wrapper(style::ui_font(FontWeight::NORMAL), px(style::SMALL_SIZE));
+    let lines = 1 + wrapper.wrap_line(&[olo_kit::LineFragment::text(said)], px(width.max(1.0))).count();
+    (lines as f32 * style::SMALL_SIZE * style::LINE_HEIGHT).ceil() + m::TIGHT
 }
 
 /// What the Providers tab's own controls say.

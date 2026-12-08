@@ -14,7 +14,7 @@ and does what a person does in the agent's terminal:
   runs `cat > FILE`, presses ⌘V, ends it: the file holds the word;
   with nothing selected, presses ⌘C on a `sleep`: it's interrupted (a
   shortcut whose menu item is off is the program's, as Ctrl+C);
-  in a second agent's prompt field (a harness's, not started), chooses
+  in a second agent's message bar (a harness's, not started), chooses
   Edit ▸ Paste (as a click on it does, on the app's socket): the word
   goes in the field, not the terminal (the menu's items are the field's
   while it has the keyboard), and the field's Send comes on; the same in
@@ -31,7 +31,9 @@ import json, os, shutil, socket, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TS = [sys.executable, os.path.join(ROOT, "tools/dev/tsession")]
-N = "armcopy"
+# (The account's own: test desktops of every account on this host share one folder, and
+# another's session of the same name can't be started over.)
+N = f"armcopy-{os.getuid()}"
 SCRATCH = f"/var/tmp/olo-armada-copy-{os.getpid()}"
 HOME = os.path.join(SCRATCH, "home")
 STATE = os.path.join(HOME, ".armada-copy")
@@ -54,9 +56,21 @@ def window():
     return next(iter(ipc({"type": "list_windows"}).get("windows", [])), None)
 
 
+_runtime = []
+
+
+def session_runtime():
+    if not _runtime:
+        said = dict(line[len("export "):].split("=", 1) for line in ts("env", N).stdout.splitlines() if line.startswith("export ") and "=" in line)
+        _runtime.append(said.get("XDG_RUNTIME_DIR") or os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+    return _runtime[0]
+
+
 def ask(pid, request):
     """What the app answers on its own socket (`olo_kit_base::commands`)."""
-    runtime = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+    # (The session's runtime folder, where its programs' sockets are: not this shell's,
+    # which in an agent's sandbox is a folder of the sandbox's own.)
+    runtime = session_runtime()
     s = socket.socket(socket.AF_UNIX)
     s.settimeout(5)
     try:
@@ -136,11 +150,15 @@ def main():
         check(added.returncode == 0, f"the daemon adds an agent with a prompt ({added.stderr.strip()[-200:]})")
         print(ts("start", N, "1600x1000", "--home", HOME).stdout.strip())
         ts("run", N, "env", *[f"{k}={v}" for k, v in ENV.items()], os.path.join(BUILD, "olo-armada"))
+        # (Up, and settled where it stays: a window first comes up where it was placed,
+        # its content not yet sized, then moves to fit the screen. Its place is read again
+        # before each click.)
         w = None
-        for _ in range(60):
+        end = time.time() + 20.0
+        while time.time() < end:
             time.sleep(0.25)
             w = window()
-            if w:
+            if w and not w.get("settling") and w["content"]["width"] > 0:
                 break
         check(w is not None, "Armada's window is up")
         if w is None:
@@ -200,10 +218,12 @@ def main():
         print("Edit ▸ Paste with a prompt's field in front:")
         row = find(w, lambda n: n.get("role") == "Row" and (n.get("name") or "").startswith("writer"))
         if row:
+            c = window()["content"]
             click(c["x"] + row["x"] + 40, c["y"] + row["y"] + row["height"] / 2)
-        field = find(w, lambda n: n.get("role") == "TextInput" and n.get("name") == "Prompt")
+        field = find(w, lambda n: n.get("role") == "TextInput" and n.get("name") == "Message")
         check(field is not None, "its prompt's field is shown")
         if field:
+            c = window()["content"]
             click(c["x"] + field["x"] + 20, c["y"] + field["y"] + field["height"] / 2)
             time.sleep(0.5)
             send = lambda: find(w, lambda n: n.get("role") == "Button" and n.get("name") == "Send")
@@ -216,10 +236,12 @@ def main():
         print("Edit ▸ Paste with the Board's field in front:")
         tab = find(w, lambda n: n.get("role") == "Tab" and n.get("name") in ("Board", "Status Board"))
         if tab:
+            c = window()["content"]
             click(c["x"] + tab["x"] + tab["width"] / 2, c["y"] + tab["y"] + tab["height"] / 2)
         entry = find(w, lambda n: n.get("role") == "TextInput" and n.get("name") == "Board Entry")
         check(entry is not None, "the Board's field is shown")
         if entry:
+            c = window()["content"]
             click(c["x"] + entry["x"] + 20, c["y"] + entry["y"] + entry["height"] / 2)
             time.sleep(0.5)
             add = lambda: find(w, lambda n: n.get("role") == "Button" and n.get("name") == "Add Item")

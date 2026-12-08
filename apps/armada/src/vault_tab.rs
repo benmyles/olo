@@ -22,6 +22,13 @@ pub struct VaultPane {
     share_w: f32,
 }
 
+impl VaultPane {
+    /// The tab's main control: what takes the keyboard as it is shown.
+    pub(crate) fn main_list(&self) -> &ListModel {
+        &self.items
+    }
+}
+
 impl Default for VaultPane {
     fn default() -> Self {
         VaultPane { items: ListModel::new(false), grants: ListModel::new(false), reveal: false, kind_w: 70.0, agent_w: 60.0, title_w: 110.0, share_w: 110.0 }

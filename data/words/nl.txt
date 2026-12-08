@@ -481,7 +481,7 @@ A red dot beside a window’s or a tab’s name says something there is unread.
 Een rode stip naast de naam van een venster of tabblad zegt dat daar iets ongelezen is.
 
 A red dot beside a window’s or a tab’s name says something there is unread. It goes the moment you look.
-Een rode stip naast de naam van een venster of tabblad zegt dat daar iets ongelezen is. Hij verdwijnt zodra je kijkt.
+Een rode stip naast de naam van een venster of tabblad zegt dat daar iets ongelezen is. Hij verdwijnt zodra u kijkt.
 
 A red dot for an app with something unread in it
 Rode stip bij apps met ongelezen onderdelen
@@ -511,7 +511,7 @@ A small program of Olo’s, put on each host by Olo Rex Client, sends what you t
 Een klein programma van Olo, door Olo Rex Client op elke host gezet, verstuurt daar wat u typt, op volgorde en meteen. De pagina van een host onder Hosts toont of die het heeft.
 
 A synced account’s sign-in moves to {}: its Token Pool keeps and renews it from then on, and this computer’s stops using it, because a sign-in can be renewed by one pool only. To use an account here again, sign in here again.
-De aanmelding van een gesynchroniseerd account verhuist naar {}: zijn Token Pool bewaart en vernieuwt die vanaf dan, en die van deze computer gebruikt haar niet meer, omdat een aanmelding maar door één pool vernieuwd kan worden. Meld je hier opnieuw aan om een account hier weer te gebruiken.
+De aanmelding van een gesynchroniseerd account verhuist naar {}: zijn Token Pool bewaart en vernieuwt die vanaf dan, en die van deze computer gebruikt haar niet meer, omdat een aanmelding maar door één pool vernieuwd kan worden. Meld u hier opnieuw aan om een account hier weer te gebruiken.
 
 A terminal job that stays busy for a minute or more is lowered too. Turning this off puts back batch scheduling and idle I/O; the nice value stays until the program ends.
 Ook een terminaltaak die minstens een minuut onafgebroken draait, krijgt een lagere prioriteit. Bij uitschakelen worden de oorspronkelijke planning en I/O-prioriteit hersteld. Een verhoogde nice-waarde blijft gelden tot het programma stopt.
@@ -4885,10 +4885,10 @@ For finding out why
 Om de oorzaak te achterhalen
 
 For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
-Voor één agent zet je het aan in het menu Agents van Olo Rex Client, of in het menu van een paneel, een tabblad of een rij in Activiteit.
+Voor één agent zet u het aan in het menu Agents van Olo Rex Client, of in het menu van een paneel, een tabblad of een rij in Activiteit.
 
 For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
-Voor één agent zet je het aan in het menu Agents, of in het menu van een paneel, een tabblad of een rij in Activiteit.
+Voor één agent zet u het aan in het menu Agents, of in het menu van een paneel, een tabblad of een rij in Activiteit.
 
 For the mice set to follow the others, and any you connect.
 Voor muizen die de algemene instelling volgen en voor muizen die u later aansluit.
@@ -5138,6 +5138,9 @@ Geef uw wachtwoorden alleen aan een host\ndie u net zo vertrouwt als deze comput
 
 Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as this computer.
 Geef uw wachtwoorden, SSH-sleutels en klembord\nalleen aan een host die u net zo vertrouwt als deze computer.
+
+Given to {}.
+Aan {} gegeven.
 
 Gives Claude Code and Codex there your accounts, this computer on or off.
 Geeft Claude Code en Codex daar toegang tot uw accounts, of deze computer nu aan of uit staat.
@@ -6019,7 +6022,7 @@ Its Group to Another Window
 Zijn groep naar een ander venster
 
 Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
-De aanmeldingen van zijn accounts worden mee verwijderd: meld je opnieuw aan om die accounts weer te gebruiken.
+De aanmeldingen van zijn accounts worden mee verwijderd: meld u opnieuw aan om die accounts weer te gebruiken.
 
 Its app password isn’t in the keyring: remove it and add it again.
 Het appwachtwoord staat niet in de sleutelbos. Verwijder het account en voeg het opnieuw toe.
@@ -7094,6 +7097,15 @@ Berichtenbus
 Message queues
 Berichtwachtrijen
 
+Message {} as {}: it’s told who wrote and from where…
+Bericht aan {} als {}: het hoort wie schrijft en vanwaar…
+
+Message {} as {}…
+Bericht aan {} als {}…
+
+Message {}…
+Bericht aan {}…
+
 Message:
 Bericht:
 
@@ -7431,7 +7443,7 @@ Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} t
 Verplaatst naar {}, waarvan de Token Pool deze aanmelding nu bewaart. Kies Opnieuw aanmelden om het account ook op {} te gebruiken.
 
 Moved to {}, whose Token Pool keeps this sign-in now. To use the account on {} too, sign in to {} there again, then choose Sign In Again.
-Verhuisd naar {}, waarvan de Token Pool deze aanmelding nu bewaart. Om het account ook op {} te gebruiken, meld je je daar opnieuw aan bij {} en kies je Opnieuw aanmelden.
+Verhuisd naar {}, waarvan de Token Pool deze aanmelding nu bewaart. Om het account ook op {} te gebruiken, meldt u zich daar opnieuw aan bij {} en kiest u Opnieuw aanmelden.
 
 Moved “{}” to the Archive.
 ‘{}’ naar het archief verplaatst.
@@ -7837,6 +7849,9 @@ Er staat geen account op de lijst: niemand kan zich via de aanmeldserver aanmeld
 
 No active SSH authentication request.
 Geen actief SSH-authenticatieverzoek.
+
+No answer came for the message to {} ({}): it may not have been sent, and what you wrote is back in its draft.
+Er kwam geen antwoord op het bericht aan {} ({}): het is misschien niet verzonden, en wat u schreef staat weer in zijn concept.
 
 No app may have an item without asking. When one asks for an item, Approve Always allows it for good, and it’s listed here to take back.
 Een app heeft toestemming nodig om een onderdeel op te vragen. Kies Altijd goedkeuren om ook volgende verzoeken toe te staan. U kunt die toestemming hier intrekken.
@@ -8823,7 +8838,7 @@ On: packages come from it
 Aan: levert pakketten
 
 Once set up, each of these can stand for your password wherever it’s asked: in Passwords, sudo in Terminal and administrator requests, and with a face or a finger, at the lock and login screens too. Whichever you use first counts.
-Eenmaal ingesteld kan elk hiervan je wachtwoord vervangen waar het ook gevraagd wordt: in Passwords, sudo in Terminal en beheerdersverzoeken, en met een gezicht of een vinger ook op het vergrendel- en inlogscherm. Wat je het eerst gebruikt, telt.
+Eenmaal ingesteld kan elk hiervan uw wachtwoord vervangen waar het ook gevraagd wordt: in Passwords, sudo in Terminal en beheerdersverzoeken, en met een gezicht of een vinger ook op het vergrendel- en inlogscherm. Wat u het eerst gebruikt, telt.
 
 One a day for:
 Eén per dag gedurende:
@@ -9051,10 +9066,10 @@ Opens in:
 Opent in:
 
 Opens {}’s sign-in page in your browser. The sign-in goes to {}’s Token Pool.
-Opent de aanmeldpagina van {} in je browser. De aanmelding gaat naar de Token Pool van {}.
+Opent de aanmeldpagina van {} in uw browser. De aanmelding gaat naar de Token Pool van {}.
 
 Opens {}’s sign-in page in your browser. The sign-in is this Token Pool’s own.
-Opent de aanmeldpagina van {} in je browser. De aanmelding is alleen van deze Token Pool.
+Opent de aanmeldpagina van {} in uw browser. De aanmelding is alleen van deze Token Pool.
 
 Open…
 Openen…
@@ -11127,6 +11142,9 @@ Opnieuw verzonden
 Sent again by the server
 Opnieuw verzonden door de server
 
+Sent.
+Verzonden.
+
 Separated by spaces
 Gescheiden door spaties
 
@@ -11199,8 +11217,23 @@ Tijdzone instellen
 Set Up
 Instellen
 
+Set Up Again
+Opnieuw instellen
+
 Set Up Again…
 Opnieuw instellen…
+
+Set Up Agent Screens on “{}” again to clear a screen’s history from here.
+Kies opnieuw ‘Set Up Agent Screens’ voor ‘{}’ om de geschiedenis van een scherm van hieruit te wissen.
+
+Set Up Agent Screens on “{}” again to delete a screen from here.
+Kies opnieuw ‘Set Up Agent Screens’ voor ‘{}’ om een scherm van hieruit te verwijderen.
+
+Set Up Agent Screens on “{}” again to stop a screen from here.
+Kies opnieuw ‘Set Up Agent Screens’ voor ‘{}’ om een scherm van hieruit te stoppen.
+
+Set Up Agent Screens on “{}” again to take control.
+Kies opnieuw ‘Set Up Agent Screens’ voor ‘{}’ om de besturing over te nemen.
 
 Set Up This Host’s Account…
 Account van deze host instellen…
@@ -11569,10 +11602,10 @@ Sign in to {} as “{}” with your passkey?
 Met uw toegangssleutel aanmelden bij {} als ‘{}’?
 
 Sign in to {} in your browser…
-Meld je in je browser aan bij {}…
+Meld u in uw browser aan bij {}…
 
 Sign in to {} on {} as this account first: this takes that sign-in.
-Meld je eerst met dit account aan bij {} op {}: die aanmelding wordt overgenomen.
+Meld u eerst met dit account aan bij {} op {}: die aanmelding wordt overgenomen.
 
 Sign in to {} with which passkey?
 Welke toegangssleutel wilt u gebruiken voor {}?
@@ -12156,7 +12189,7 @@ Synced to {}, whose Token Pool keeps this sign-in now. To use the account here t
 Gesynchroniseerd met {}, waarvan de Token Pool deze aanmelding nu bewaart. Kies Opnieuw aanmelden om het account ook hier te gebruiken.
 
 Synced to {}, whose Token Pool keeps this sign-in now. To use the account here too, sign in to {} on this computer again, then choose Sign In Again.
-Gesynchroniseerd met {}, waarvan de Token Pool deze aanmelding nu bewaart. Om het account ook hier te gebruiken, meld je je op deze computer opnieuw aan bij {} en kies je Opnieuw aanmelden.
+Gesynchroniseerd met {}, waarvan de Token Pool deze aanmelding nu bewaart. Om het account ook hier te gebruiken, meldt u zich op deze computer opnieuw aan bij {} en kiest u Opnieuw aanmelden.
 
 Synced to {}.
 Gesynchroniseerd met {}.
@@ -12513,7 +12546,7 @@ The Token Pool’s accounts are in {}’s Token Pool now.
 De accounts van de Token Pool staan nu in de Token Pool van {}.
 
 The Token Pool’s accounts are still on {} ({}). Open {}’s Token Pool there to use them, or sign in again on {}.
-De accounts van de Token Pool staan nog op {} ({}). Open daar de Token Pool van {} om ze te gebruiken, of meld je opnieuw aan op {}.
+De accounts van de Token Pool staan nog op {} ({}). Open daar de Token Pool van {} om ze te gebruiken, of meld u opnieuw aan op {}.
 
 The Token Pool’s accounts are still on {}: both hosts must be in Olo Rex Client to bring them back.
 De accounts van de Token Pool staan nog op {}: beide hosts moeten in Olo Rex Client staan om ze terug te halen.
@@ -12776,6 +12809,12 @@ Het hoofdvenster op zijn plaats; de andere stapelen zich eromheen.
 The menu, the running apps, the tray and the clock.
 Het menu, de actieve apps, het systeemvak en de klok.
 
+The message to {} wasn’t sent ({}): what you wrote is back in its draft.
+Het bericht aan {} is niet verzonden ({}): wat u schreef staat weer in zijn concept.
+
+The message wasn’t given to {} ({}): what you wrote is back in its draft.
+Het bericht is niet aan {} gegeven ({}): wat u schreef staat weer in zijn concept.
+
 The microphone can’t be recorded ({}).
 Opnemen van de microfoon is mislukt ({}).
 
@@ -12954,7 +12993,7 @@ The sign-in was declined — nothing imported.
 De aanmelding is geweigerd — niets geïmporteerd.
 
 The sign-in was made, but {} didn’t confirm it has it ({}). If its account still reads signed out there, sign in again.
-De aanmelding is gedaan, maar {} heeft niet bevestigd dat het die heeft ({}). Als het account daar nog als afgemeld staat, meld je dan opnieuw aan.
+De aanmelding is gedaan, maar {} heeft niet bevestigd dat het die heeft ({}). Als het account daar nog als afgemeld staat, meld u dan opnieuw aan.
 
 The sign-in wasn’t finished
 De aanmelding is niet afgerond
@@ -13211,6 +13250,9 @@ Deze host is niet via SSH bereikbaar: de accountstatus kan vanaf hier niet worde
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 De olo-armadad van deze host is ouder en neemt geen bestanden aan: werk hem bij (Hosts…, Update…) om bestanden te plakken.
 
+This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
+Deze host kan alleen een aaneengesloten reeks acties exporteren. Selecteer aangrenzende acties, of werk Olo op de host bij om een gefilterde selectie te exporteren.
+
 This is the recommended profile for this touchpad.
 Dit is het aanbevolen profiel voor dit touchpad.
 
@@ -13263,7 +13305,7 @@ Those in the Background list use only spare memory. When memory runs short, they
 Die in de lijst Achtergrond gebruiken alleen vrij geheugen. Raakt het geheugen op, dan geven zij het als eerste af en worden ze trager.
 
 Those terminals can then use your keys until Passwords locks, or until 10 minutes after their last use. The keys themselves stay on this computer.
-Die terminals kunnen je sleutels dan gebruiken totdat Passwords vergrendelt of tot 10 minuten na het laatste gebruik. De sleutels zelf blijven op deze computer.
+Die terminals kunnen uw sleutels dan gebruiken totdat Passwords vergrendelt of tot 10 minuten na het laatste gebruik. De sleutels zelf blijven op deze computer.
 
 Threads
 Threads
@@ -13446,7 +13488,7 @@ Token Pool gave nothing to sync.
 Token Pool gaf niets om te synchroniseren.
 
 Token Pool has this sign-in now. You can close this tab.
-Token Pool heeft deze aanmelding nu. Je kunt dit tabblad sluiten.
+Token Pool heeft deze aanmelding nu. U kunt dit tabblad sluiten.
 
 Token Pool is off: clients use their own sign-ins from their next request.
 Token Pool staat uit: clients gebruiken vanaf hun volgende verzoek hun eigen aanmeldingen.
@@ -13799,8 +13841,11 @@ Type:
 TypeScript
 TypeScript
 
+Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did.
+In de prompt van {} getypt; de daemon kon niet zien of het daar werd verstuurd: zijn terminal laat zien of dat gebeurde.
+
 Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.
-Wordt bij een codeeragent getypt zodra zijn beurt voorbij is en zijn paneel zo lang stil is geweest. Een agent die er niets mee doet, krijgt het maar zo vaak achter elkaar te horen, en geen agent vaker dan zo veel keer per sessie. Na eigen woorden van jou in zijn veld wordt niets getypt.
+Wordt bij een codeeragent getypt zodra zijn beurt voorbij is en zijn paneel zo lang stil is geweest. Een agent die er niets mee doet, krijgt het maar zo vaak achter elkaar te horen, en geen agent vaker dan zo veel keer per sessie. Na uw eigen woorden in zijn veld wordt niets getypt.
 
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 Getypt naar de codeeragent in een paneel zodra zijn beurt voorbij is en het paneel twee minuten stil is geweest, hooguit eens per uur. Aan te zetten in het menu Agents, of het menu van een paneel of tab.
@@ -13969,6 +14014,18 @@ Bijwerken
 
 Update Interval
 Update-interval
+
+Update Olo on “{}” to clear a screen’s history from here.
+Werk Olo bij op ‘{}’ om de geschiedenis van een scherm van hieruit te wissen.
+
+Update Olo on “{}” to delete a screen from here.
+Werk Olo bij op ‘{}’ om een scherm van hieruit te verwijderen.
+
+Update Olo on “{}” to stop a screen from here.
+Werk Olo bij op ‘{}’ om een scherm van hieruit te stoppen.
+
+Update Olo on “{}” to take control.
+Werk Olo bij op ‘{}’ om de besturing over te nemen.
 
 Update Only This…
 Alleen dit bijwerken…
@@ -14901,7 +14958,7 @@ You don’t have permission to read it in 1Password.
 U hebt geen toestemming om dit in 1Password te lezen.
 
 You signed in as {}, not as {}.
-Je hebt je aangemeld als {}, niet als {}.
+U hebt zich aangemeld als {}, niet als {}.
 
 You stopped it {}. {}. {}
 U hebt de back-up {} gestopt. {}. {}
@@ -14943,7 +15000,7 @@ Your backups are encrypted before they leave this computer. Their key is kept in
 Uw back-ups worden versleuteld voordat ze deze computer verlaten. De sleutel staat in Passwords als ‘DiskBackup Key’. Daarmee kunt u uw back-ups op elke computer herstellen.
 
 Your browser was signed in as that account. Sign out of it there first, or choose Accounts ▸ Copy Sign-In Link once the page opens and paste it into a private window.
-Je browser was met dat account aangemeld. Meld je daar eerst af, of kies Accounts ▸ Aanmeldlink kopiëren zodra de pagina opent en plak de link in een privévenster.
+Uw browser was met dat account aangemeld. Meld u daar eerst af, of kies Accounts ▸ Aanmeldlink kopiëren zodra de pagina opent en plak de link in een privévenster.
 
 Your face wasn’t recognised. Type your password.
 Uw gezicht is niet herkend. Typ uw wachtwoord.
@@ -15822,7 +15879,7 @@ sudo needs your password to run this{}:
 sudo heeft uw wachtwoord nodig voor deze opdracht{}:
 
 sudo typed at a shell asks in a window of Olo’s, where Touch ID and a security key answer too. A command with no terminal, as an agent’s, always asks there.
-Als je sudo in een shell typt, vraagt een venster van Olo erom; daar antwoorden Touch ID en een beveiligingssleutel ook. Een opdracht zonder terminal, zoals die van een agent, vraagt altijd daar.
+Als u sudo in een shell typt, vraagt een venster van Olo erom; daar antwoorden Touch ID en een beveiligingssleutel ook. Een opdracht zonder terminal, zoals die van een agent, vraagt altijd daar.
 
 tags
 tags
@@ -16113,7 +16170,7 @@ your cloud storage
 uw cloudopslag
 
 your home folder
-je thuismap
+uw thuismap
 
 your own picture
 uw eigen afbeelding
@@ -16134,6 +16191,10 @@ other: Nog {n} in Agenda…
 one: {n} SSH-sleutel
 other: {n} SSH-sleutels
 
+{n} Token Pool accounts can’t serve
+one: {n} account in de Token Pool is niet bruikbaar
+other: {n} accounts in de Token Pool zijn niet bruikbaar
+
 {n} accounts added.
 one: {n} account toegevoegd.
 other: {n} accounts toegevoegd.
@@ -16146,6 +16207,10 @@ other: {n} accounts bijgewerkt.
 one: {n} agentscherm actief. Klik om mee te kijken.
 other: {n} agentschermen actief. Klik om mee te kijken.
 
+{n} agents need you: an approval, a question or a sign-in
+one: {n} agent heeft u nodig: een goedkeuring, een vraag of een aanmelding
+other: {n} agents hebben u nodig: een goedkeuring, een vraag of een aanmelding
+
 {n} archived items aren’t
 one: {n} gearchiveerd onderdeel is overgeslagen
 other: {n} gearchiveerde onderdelen zijn overgeslagen
@@ -16157,6 +16222,10 @@ other: {n} back-ups
 {n} backups chosen.
 one: {n} back-up geselecteerd.
 other: {n} back-ups geselecteerd.
+
+{n} can’t sign in
+one: {n} kan zich niet aanmelden
+other: {n} kunnen zich niet aanmelden
 
 {n} cloned
 one: {n} gekloond
@@ -16266,6 +16335,10 @@ other: nog {n} in afwachting
 one: {n} nieuwe melding
 other: {n} nieuwe meldingen
 
+{n} not installed
+one: {n} niet geïnstalleerd
+other: {n} niet geïnstalleerd
+
 {n} notifications cleared
 one: {n} melding gewist
 other: {n} meldingen gewist
@@ -16301,6 +16374,14 @@ other: {n} problemen bij het lezen van 1Password…
 {n} programs
 one: {n} programma
 other: {n} programma’s
+
+{n} programs aren’t installed
+one: {n} programma is niet geïnstalleerd
+other: {n} programma’s zijn niet geïnstalleerd
+
+{n} programs can’t sign in
+one: {n} programma kan zich niet aanmelden
+other: {n} programma’s kunnen zich niet aanmelden
 
 {n} samples
 one: {n} steekproef
@@ -16584,7 +16665,7 @@ Niet in de prullenbak teruggezet: {}. Kijk in ‘{}’.
 {} kon de accounts niet overnemen ({}). Ze staan nog als overgedragen gemarkeerd: synchroniseer ze opnieuw.
 
 {} couldn’t take the sign-in ({}). Nothing was changed there: sign in again.
-{} kon de aanmelding niet overnemen ({}). Daar is niets gewijzigd: meld je opnieuw aan.
+{} kon de aanmelding niet overnemen ({}). Daar is niets gewijzigd: meld u opnieuw aan.
 
 {} d
 {} d
@@ -16754,6 +16835,9 @@ standaard {} dpi
 {} is installed  ·  {} is available
 {} is geïnstalleerd  ·  {} is beschikbaar
 
+{} is out of quota, and the Token Pool has no other account of its kind to serve with: add one ({}).
+{} heeft geen quotum meer, en de Token Pool heeft geen ander account van die soort om het over te nemen: voeg er een toe (‘{}’).
+
 {} is protected by a password.
 {} is met een wachtwoord beveiligd.
 
@@ -16766,8 +16850,17 @@ standaard {} dpi
 {} is signed in again; {} still isn’t.
 {} is weer aangemeld; {} nog niet.
 
+{} is signed out of the Token Pool: sign in to it again ({}).
+{} is afgemeld bij de Token Pool: meld het opnieuw aan (‘{}’).
+
 {} is there already.
 {} staat er al.
+
+{} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its step if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
+{} hoort dat het van {} komt, verzonden vanaf dit tabblad: meteen getypt als het wacht, na zijn stap als het bezig is, bewaard in zijn postvak als het niet draait. Wat u hier schrijft is van u alleen: niets wat in de terminal binnenkomt verandert het. Shift+Return begint een nieuwe regel.
+
+{} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its turn if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
+{} hoort dat het van {} komt, verzonden vanaf dit tabblad: meteen getypt als het wacht, na zijn beurt als het bezig is, bewaard in zijn postvak als het niet draait. Wat u hier schrijft is van u alleen: niets wat in de terminal binnenkomt verandert het. Shift+Return begint een nieuwe regel.
 
 {} is too big a picture
 De afbeelding {} is te groot
@@ -16787,6 +16880,12 @@ Het quotum voor {} is bij alle accounts op
 {} is waiting for you
 {} wacht op u
 
+{} is working: it gets this after its current step.
+{} is bezig: het krijgt dit na zijn huidige stap.
+
+{} is working: it gets this after its current turn.
+{} is bezig: het krijgt dit na zijn huidige beurt.
+
 {} isn't paired with.
 {} is niet gekoppeld.
 
@@ -16798,6 +16897,15 @@ Het quotum voor {} is bij alle accounts op
 
 {} isn’t running: start it to paste files into it.
 {} draait niet: start hem om er bestanden in te plakken.
+
+{} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
+{} is niet geïnstalleerd op deze host en is nodig om {} te starten: installeer het daar.
+
+{} isn’t running: this waits in its inbox for its next start.
+{} draait niet: dit wacht in zijn postvak tot de volgende start.
+
+{} isn’t signed in, and it’s used by {}: choose Sign In… under the list.
+{} is niet aangemeld en wordt gebruikt door {}: kies ‘Aanmelden…’ onder de lijst.
 
 {} items in it, {} unpacked
 {} onderdelen, {} uitgepakt
@@ -17021,6 +17129,12 @@ Profiel {} · niet actief: {}
 {} shared with this screen
 {} gedeeld met dit scherm
 
+{} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
+{} meldt zich aan via de Token Pool, die geen {}-account heeft: voeg er een toe (‘{}’) of kies ‘Its own sign-in’.
+
+{} signs in with the Token Pool, whose {} accounts are all paused: turn one on ({}) or choose Its own sign-in.
+{} meldt zich aan via de Token Pool, waarvan alle {}-accounts gepauzeerd zijn: zet er een aan (‘{}’) of kies ‘Its own sign-in’.
+
 {} since the computer started{}
 {} sinds het opstarten{}
 
@@ -17086,6 +17200,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 
 {} waiting in {}
 {} in afwachting in {}
+
+{} waits on an approval: it gets this once that’s answered.
+{} wacht op een goedkeuring: het krijgt dit zodra die beantwoord is.
 
 {} wants to run this with sudo{}:
 {} wil dit met sudo uitvoeren{}:
@@ -17525,7 +17642,7 @@ Verbinding met ‘{}’ is verbroken.
 ‘{}’ is geïmporteerd.
 
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
-‘{}’ staat op het agentscherm ‘{}’.\n\nEen venster dat het nu opent, opent daar. Hierheen halen zet al zijn vensters op je scherm, ook die de agent gebruikt.
+‘{}’ staat op het agentscherm ‘{}’.\n\nEen venster dat het nu opent, opent daar. Hierheen halen zet al zijn vensters op uw scherm, ook die de agent gebruikt.
 
 “{}” is out of reach or its Bluetooth is off. It’s tried again by itself.
 ‘{}’ is buiten bereik of Bluetooth staat uit. Olo probeert het automatisch opnieuw.
@@ -17620,6 +17737,9 @@ Ongeldige begintijd ‘{}’. Probeer 14:30 of 2:30 PM.
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 ‘{}’ is misschien gesloten: Olo Rex Client kon het niet bevestigen.
 
+“{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
+‘{}’ exporteert alleen een aaneengesloten reeks acties. Selecteer aangrenzende acties, of kies daar opnieuw ‘Set Up Agent Screens’ om een gefilterde selectie te exporteren.
+
 “{}” repeats. Delete only this one, or every one of them?
 ‘{}’ wordt herhaald. Alleen deze afspraak verwijderen of de hele reeks?
 
@@ -17633,7 +17753,7 @@ Ongeldige begintijd ‘{}’. Probeer 14:30 of 2:30 PM.
 ‘{}’ is gekopieerd naar ‘{}’, maar waar het vandaan kwam, ‘{}’, kon niet helemaal worden verwijderd: {}
 
 “{}” wasn’t closed: the list changed since you opened the menu. Try again.
-‘{}’ werd niet gesloten: de lijst is veranderd sinds je het menu opende. Probeer het opnieuw.
+‘{}’ werd niet gesloten: de lijst is veranderd sinds u het menu opende. Probeer het opnieuw.
 
 “{}” wasn’t closed: {}.
 ‘{}’ werd niet gesloten: {}.

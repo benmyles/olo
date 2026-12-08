@@ -450,6 +450,8 @@ pub struct ScrollView {
     /// (`sticky`): that thing's place among its children, the header's
     /// height, the header.
     sticky: Option<(usize, f32, Element)>,
+    /// Room above and below what scrolls, inside the frame (`margin`).
+    margin: (f32, f32),
     children: SmallVec<[Element; 4]>,
 }
 
@@ -466,8 +468,20 @@ impl ScrollView {
             own: false,
             on_scroll: None,
             sticky: None,
+            margin: (0.0, 0.0),
             children: SmallVec::new(),
         }
+    }
+
+    /// `top` and `bottom` points of room inside the frame, above and below what scrolls,
+    /// which nothing scrolled is drawn in; the bars still run the frame's height. A field
+    /// of lines with room around its text has it here, not in what scrolls: there, a line
+    /// scrolled up past the top left its feet showing in the room (Armada's message bar,
+    /// six lines in a bar of five, every scale). Scrolled to a line's place, the lines
+    /// shown are whole.
+    pub fn margin(mut self, top: f32, bottom: f32) -> Self {
+        self.margin = (top.max(0.0), bottom.max(0.0));
+        self
     }
 
     /// `header` kept at the top of what shows, over the content, once
@@ -560,6 +574,7 @@ impl IntoElement for ScrollView {
         let right = inset + if vbar { SCROLL_BAR } else { 0.0 };
         let bottom = inset + if hbar { SCROLL_BAR } else { 0.0 };
         let (border, focused, background) = (self.border, self.focused, self.background);
+        let (above, below) = self.margin;
         // Where the sticky header's item starts in the content (as last
         // laid out), and whether it has reached the top: the header shows
         // from then, and the view holding this hears when that changes.
@@ -574,8 +589,11 @@ impl IntoElement for ScrollView {
             _ => 0.0,
         };
         let has_sticky = self.sticky.is_some();
-        let mut content =
-            if has_sticky { div().absolute().left(px(0.0)).top(px(-cut)).right(px(0.0)).bottom(px(0.0)) } else { div().absolute().left(px(inset)).top(px(inset)).right(px(right)).bottom(px(bottom)) };
+        let mut content = if has_sticky {
+            div().absolute().left(px(0.0)).top(px(-cut)).right(px(0.0)).bottom(px(0.0))
+        } else {
+            div().absolute().left(px(inset)).top(px(inset + above)).right(px(right)).bottom(px(bottom + below))
+        };
         // (A hidden bar's content scrolls all the same: clipped to the
         // view, and measured, so the bar comes when it overflows.)
         let vscroll = vbar || (self.vertical && self.auto_hide);
@@ -613,7 +631,7 @@ impl IntoElement for ScrollView {
         let backdrop = canvas(move |g, b| {
             let p = theme::palette();
             let inner = style::inset(g, b, if border { 2.0 } else { 0.0 });
-            crate::review::scroll_area(g, inner);
+            crate::review::scroll_area(g, Bounds::from_corners(point(inner.left(), inner.top() + px(above)), point(inner.right(), inner.bottom() - px(below))));
             let (r, bt) = (if vbar { px(SCROLL_BAR) } else { px(0.0) }, if hbar { px(SCROLL_BAR) } else { px(0.0) });
             // (Under the bars too, which paint their own track over it:
             // stopped at a bar's edge, a point count off the device
@@ -626,7 +644,7 @@ impl IntoElement for ScrollView {
                 corner_tile(g, Bounds::from_corners(point(inner.right() - r, inner.bottom() - bt), inner.bottom_right()), &p);
             }
         })
-        .paint_key(style::key(&(border, vbar, hbar, background)))
+        .paint_key(style::key((border, vbar, hbar, background, above.to_bits(), below.to_bits())))
         .absolute()
         .inset_0();
         let frame = canvas(move |g, b| {
@@ -639,7 +657,7 @@ impl IntoElement for ScrollView {
         .absolute()
         .inset_0();
         let content = content.children(self.children);
-        let content = if has_sticky { div().absolute().left(px(inset)).top(px(inset + cut)).right(px(right)).bottom(px(bottom)).overflow_hidden().child(content) } else { content };
+        let content = if has_sticky { div().absolute().left(px(inset)).top(px(inset + cut + above)).right(px(right)).bottom(px(bottom + below)).overflow_hidden().child(content) } else { content };
         let mut root = div().relative().size_full().child(backdrop).child(content);
         if let Some((_, height, header)) = self.sticky
             && sticking

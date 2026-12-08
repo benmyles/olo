@@ -1,0 +1,611 @@
+#!/usr/bin/env python3
+"""Olo Agent Armada's keyboard, followed end to end: it is where the person looks.
+
+  armada-focus-check [BUILD]
+
+(BUILD: the folder with olo-armada, olo-armadad and oa, target/debug if not
+said: `jato build -p olo-armada -p olo-armadad`.)
+
+Starts a daemon of its own (HOME a folder of its own under /var/tmp) with two
+agents that are shells, each in a folder of its own, two Codex agents that are
+never started (Codex not signed in there), and two items in the tree's vault;
+then a headless session ("armfocus-UID") with the app in it, talking to its
+daemon through a relay of the check's that can hold the app's sends back and
+refuse them (a daemon that says no, late); and checks, by what the keys do (a
+file a shell makes, a row that moves), never by a click in the terminal first:
+
+  connected, what is typed reaches the agent's terminal;
+  the Agent tab shown again by a click on its tab, by Ctrl+Tab and
+  Ctrl+Shift+Tab (the terminal leaves them to the window), and by the View
+  menu's command: what is typed reaches the terminal each time;
+  another agent's row pressed: what is typed reaches that agent's shell;
+  the tree given the keyboard (a press below its rows): the arrow keys walk
+  it and keep the keyboard there, and Return gives it to the terminal of
+  the agent chosen;
+  a field being typed in keeps the keyboard when the daemon pushes news;
+  the Vault tab's Remove Item asked and cancelled: the keyboard is back in
+  the items' list (Down moves the selection);
+  the message bar, under the Codex agent's terminal (none under a shell's):
+  two lines written in it (Shift+Return) are kept through a push from the
+  daemon, while a shell and another tab are shown, and come back with the
+  agent; Return sends them, and the agent's inbox has them marked as the
+  person's, sent from the Agent tab, the bar saying they wait there;
+  a send the daemon refuses gives the words back: into the field, before what
+  was typed since; into the agent's draft where another agent is shown by then;
+  rows pressed while news arrives in a burst (status notes every few ms): no press
+  is lost (rows that move as they are pressed are the window test's,
+  `tree_rows` in the app's tests, which controls the frames);
+  a row pressed and Send pressed at once: the message goes to the agent the bar
+  named, whose draft it was;
+  the Providers tab's badge says what it counts to agents (its tab's value),
+  and showing the tab selects the program at fault.
+
+(Ben, 2026-12-07: "when i change tabs it doesn't auto-focus the terminal".)
+"""
+import json, os, shutil, socket, subprocess, sys, threading, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TS = [sys.executable, os.path.join(ROOT, "tools/dev/tsession")]
+# (The account's own: test desktops of every account on this host share one folder, and
+# another's session of the same name can't be started over.)
+N = f"armfocus-{os.getuid()}"
+SCRATCH = f"/var/tmp/olo-armada-focus-{os.getpid()}"
+HOME = os.path.join(SCRATCH, "home")
+STATE = os.path.join(HOME, ".armada-focus")
+BUILD = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "target/debug")
+TREE = "focus"
+# evdev's codes.
+ENTER, TAB, CTRL, SHIFT, UP, DOWN = "28", "15", "29", "42", "103", "108"
+ENV = {"OLO_ARMADA_STATE_DIR": STATE, "OLO_ARMADA_SOCK": os.path.join(STATE, "armadad.sock")}
+# (The app's way to its daemon: the relay's.)
+RELAY = os.path.join(SCRATCH, "relay.sock")
+# evdev's codes, more of them.
+A_KEY, BACKSPACE = "30", "14"
+
+
+class Relay:
+    """Between the app and its daemon: passes everything on, both ways; while told to
+    hold, keeps each of the app's sends back, to refuse them when told (`refuse`), as a
+    daemon that says no would, late."""
+
+    def __init__(self, path, upstream):
+        self.upstream, self.holding, self.held, self.lock = upstream, False, [], threading.Lock()
+        server = socket.socket(socket.AF_UNIX)
+        server.bind(path)
+        server.listen(32)
+        threading.Thread(target=self.serve, args=(server,), daemon=True).start()
+
+    def serve(self, server):
+        while True:
+            client, _ = server.accept()
+            threading.Thread(target=self.one, args=(client,), daemon=True).start()
+
+    def one(self, client):
+        line = b""
+        while not line.endswith(b"\n"):
+            got = client.recv(1)
+            if not got:
+                client.close()
+                return
+            line += got
+        try:
+            asked = json.loads(line)
+        except json.JSONDecodeError:
+            asked = {}
+        with self.lock:
+            if self.holding and (asked.get("request") or {}).get("method") == "send":
+                self.held.append((client, asked.get("id", 0)))
+                return
+        upstream = socket.socket(socket.AF_UNIX)
+        upstream.connect(self.upstream)
+        upstream.sendall(line)
+
+        def pump(a, b):
+            try:
+                while True:
+                    got = a.recv(65536)
+                    if not got:
+                        break
+                    b.sendall(got)
+            except OSError:
+                pass
+            for end in (a, b):
+                try:
+                    end.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+        threading.Thread(target=pump, args=(client, upstream), daemon=True).start()
+        pump(upstream, client)
+
+    def hold(self):
+        with self.lock:
+            self.holding = True
+
+    def refuse(self, within=6.0):
+        """Each send held refused (once one has come, or the time is up): how many."""
+        end = time.time() + within
+        while time.time() < end and not self.held:
+            time.sleep(0.05)
+        with self.lock:
+            held, self.held, self.holding = self.held, [], False
+        for client, asked_id in held:
+            client.sendall((json.dumps({"id": asked_id, "ok": False, "error": "refused by the check", "error_code": "forbidden"}) + "\n").encode())
+            client.close()
+        return len(held)
+
+
+def ts(*a):
+    return subprocess.run(TS + list(a), capture_output=True, text=True)
+
+
+def ipc(r):
+    return json.loads(ts("ipc", N, json.dumps(r)).stdout or "{}")
+
+
+def window():
+    return next(iter(ipc({"type": "list_windows"}).get("windows", [])), None)
+
+
+_runtime = []
+
+
+def session_runtime():
+    if not _runtime:
+        said = dict(line[len("export "):].split("=", 1) for line in ts("env", N).stdout.splitlines() if line.startswith("export ") and "=" in line)
+        _runtime.append(said.get("XDG_RUNTIME_DIR") or os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+    return _runtime[0]
+
+
+def ask(pid, request):
+    """What the app answers on its own socket (`olo_kit_base::commands`)."""
+    # (The session's runtime folder, where its programs' sockets are: not this shell's,
+    # which in an agent's sandbox is a folder of the sandbox's own.)
+    runtime = session_runtime()
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(5)
+    try:
+        s.connect(os.path.join(runtime, f"olo-menus-{pid}.sock"))
+        s.sendall((json.dumps(request) + "\n").encode())
+        buf = b""
+        while not buf.endswith(b"\n"):
+            got = s.recv(1 << 20)
+            if not got:
+                break
+            buf += got
+        return json.loads(buf)
+    except (OSError, json.JSONDecodeError):
+        return {}
+    finally:
+        s.close()
+
+
+def nodes(pid):
+    trees = ask(pid, {"tree": True})
+    return [n for t in trees for n in t.get("nodes", [])] if isinstance(trees, list) else []
+
+
+def find(w, wanted, within=10.0):
+    end = time.time() + within
+    while time.time() < end:
+        got = next((n for n in nodes(w["pid"]) if wanted(n)), None)
+        if got:
+            return got
+        time.sleep(0.25)
+    return None
+
+
+def value_of(w, name, want, within=10.0):
+    """A field's text once it is `want`, or as it is when the time is up."""
+    end = time.time() + within
+    got = None
+    while time.time() < end:
+        node = next((n for n in nodes(w["pid"]) if n.get("role") == "TextInput" and n.get("name") == name), None)
+        got = (node or {}).get("value")
+        if got == want:
+            break
+        time.sleep(0.3)
+    return got
+
+
+def field_text(w, name, within=3.0):
+    """A field's text ("" when empty), or None when no such field is shown."""
+    node = find(w, lambda x: x.get("role") == "TextInput" and x.get("name") == name, within)
+    return None if node is None else (node.get("value") or "")
+
+
+def wait_for(path, within=6.0):
+    end = time.time() + within
+    while time.time() < end:
+        if os.path.exists(path):
+            return True
+        time.sleep(0.15)
+    return False
+
+
+def main():
+    for program in ("olo-armada", "olo-armadad", "oa"):
+        if not os.path.exists(os.path.join(BUILD, program)):
+            sys.exit(f"build first: jato build -p olo-armada -p olo-armadad ({program} isn't in {BUILD})")
+    os.makedirs(STATE, exist_ok=True)
+    # (A Codex of its own, never run: installed, and not signed in in this HOME.)
+    bin_dir = os.path.join(HOME, ".local/bin")
+    os.makedirs(bin_dir, exist_ok=True)
+    with open(os.path.join(bin_dir, "codex"), "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(bin_dir, "codex"), 0o755)
+    env = {**os.environ, "HOME": HOME, **ENV}
+    for k in ("OLO_ARMADA_AGENT", "OLO_ARMADA_TREE", "OLO_ARMADA_SESSION", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"):
+        env.pop(k, None)
+    oa = lambda *a: subprocess.run([os.path.join(BUILD, "oa"), *a], env=env, capture_output=True, text=True)
+    failures = []
+
+    # (OLO_CHECK_SHOT=DIR: a picture of the window as each check failed, FAIL-N.png.)
+    shots = os.environ.get("OLO_CHECK_SHOT")
+
+    def check(ok, what):
+        print(("  ok  " if ok else "  FAIL ") + what)
+        if not ok:
+            failures.append(what)
+            if shots:
+                os.makedirs(shots, exist_ok=True)
+                ts("shot", N, os.path.join(shots, f"FAIL-{len(failures)}.png"))
+
+    daemon = subprocess.Popen([os.path.join(BUILD, "olo-armadad"), "daemon"], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=open(os.path.join(SCRATCH, "daemon.log"), "w"), start_new_session=True)
+    try:
+        if not wait_for(ENV["OLO_ARMADA_SOCK"], 10.0):
+            sys.exit("the daemon didn't start: " + open(os.path.join(SCRATCH, "daemon.log")).read()[-300:])
+        shell = "PS1='$ ' exec bash --norc --noprofile -i"
+        folders = {}
+        for handle in ("one", "two"):
+            folders[handle] = os.path.join(HOME, handle)
+            os.makedirs(folders[handle], exist_ok=True)
+            added = oa("agent", "add", TREE, handle, "--cli", "command", "--cwd", folders[handle], "--start", "--", "/bin/sh", "-c", shell)
+            check(added.returncode == 0, f"the daemon starts the shell {handle} ({added.stderr.strip()[-200:]})")
+        for handle in ("coder", "reviewer"):
+            added = oa("agent", "add", TREE, handle, "--cli", "codex", "--cwd", HOME)
+            check(added.returncode == 0, f"the daemon adds the Codex agent {handle}, not started ({added.stderr.strip()[-200:]})")
+        relay = Relay(RELAY, ENV["OLO_ARMADA_SOCK"])
+        for title in ("Alpha Login", "Beta Login"):
+            added = oa("vault", "add", TREE, title, "--username", "someone")
+            check(added.returncode == 0, f"the vault has {title} ({added.stderr.strip()[-200:]})")
+        print(ts("start", N, "1600x1000", "--home", HOME).stdout.strip())
+        ts("run", N, "env", *[f"{k}={v}" for k, v in {**ENV, "OLO_ARMADA_SOCK": RELAY}.items()], os.path.join(BUILD, "olo-armada"))
+        # (Up, and settled where it stays: a window first comes up where it was placed,
+        # its content not yet sized, and then moves to fit the screen. Its place is read
+        # again at each click, never kept from then: every click of a run missed.)
+        w = None
+        end = time.time() + 20.0
+        while time.time() < end:
+            time.sleep(0.25)
+            w = window()
+            if w and not w.get("settling") and w["content"]["width"] > 0:
+                break
+        check(w is not None, "Armada's window is up")
+        if w is None:
+            return
+        term = find(w, lambda n: n.get("role") == "Terminal" and n.get("width", 0) > 100, 12.0)
+        check(term is not None, "an agent's terminal is shown")
+        if term is None:
+            return
+        time.sleep(1.0)
+        n = iter(range(1, 100))
+
+        def typed_reaches(what):
+            """`touch` typed, Return: which agent's folder it was made in."""
+            name = f"here-{next(n)}"
+            ts("type", N, f"touch {name}")
+            ts("key", N, ENTER)
+            # (Waited for, never timed: on a computer busy with builds the app takes
+            # seconds to draw what it took a frame to at rest.)
+            end = time.time() + 15.0
+            while time.time() < end:
+                for handle, folder in folders.items():
+                    if os.path.exists(os.path.join(folder, name)):
+                        return handle
+                time.sleep(0.2)
+            return None
+
+        def click_at(node, dx, dy):
+            c = window()["content"]
+            ts("click", N, str(int(c["x"] + node["x"] + dx)), str(int(c["y"] + node["y"] + dy)))
+
+        def click_node(node):
+            click_at(node, min(40, node["width"] / 2), node["height"] / 2)
+
+        # (A tab's name, long or short as the window's width has it: "Status Board" or
+        # "Board". Looked for by the long one only, a narrow window's was never found, never
+        # pressed, and its check passed for nothing.)
+        short = {"Status Board": "Board", "Agent Pins": "Pins", "Agent Screens": "Screens"}
+
+        def is_tab(x, name):
+            return x.get("role") == "Tab" and x.get("name") in (name, short.get(name))
+
+        def tab(name):
+            got = find(w, lambda x: is_tab(x, name))
+            check(got is not None, f"the {name} tab is there")
+            return got
+
+        def shown(name):
+            return find(w, lambda x: is_tab(x, name) and x.get("selected")) is not None
+
+        def selected_agent():
+            got = find(w, lambda x: x.get("role") == "Row" and x.get("selected") and (x.get("name") or "").split(" ")[0] in ("one", "two", "coder", "reviewer", "flip"), 2.0)
+            return (got.get("name") or "").split(" ")[0] if got else None
+
+        first = typed_reaches("connected")
+        check(first is not None, f"connected, what is typed reaches the terminal ({first})")
+        here = first or "one"
+
+        print("The Agent tab shown again:")
+        for other, label in (("Status Board", "a click on Status Board"), ("Vault", "a click on Vault")):
+            t = tab(other)
+            if t:
+                click_node(t)
+                time.sleep(0.6)
+            t = tab("Agent")
+            if t:
+                click_node(t)
+                time.sleep(0.6)
+            check(typed_reaches(label) == here, f"after {label} and a click on Agent, keys reach the terminal")
+        ts("key", N, CTRL, TAB)
+        time.sleep(0.6)
+        check(shown("Status Board"), "Ctrl+Tab in the terminal goes to the next tab")
+        ts("key", N, CTRL, SHIFT, TAB)
+        time.sleep(0.6)
+        check(shown("Agent"), "Ctrl+Shift+Tab comes back")
+        check(typed_reaches("Ctrl+Tab") == here, "after Ctrl+Tab and back, keys reach the terminal")
+        ask(w["pid"], {"invoke": "tab.pins"})
+        time.sleep(0.5)
+        ask(w["pid"], {"invoke": "tab.agent"})
+        time.sleep(0.6)
+        check(typed_reaches("the View menu") == here, "after View ▸ Agent Pins and View ▸ Agent, keys reach the terminal")
+
+        print("An agent's row pressed:")
+        other = "two" if here == "one" else "one"
+        row = find(w, lambda x: x.get("role") == "Row" and (x.get("name") or "").startswith(other))
+        check(row is not None, f"{other}'s row is in the tree")
+        if row:
+            click_node(row)
+            time.sleep(1.0)
+            check(typed_reaches("a row pressed") == other, f"after {other}'s row is pressed, keys reach {other}'s shell")
+            here = other
+
+        print("The tree with the keyboard:")
+        rows = [x for x in nodes(w["pid"]) if x.get("role") == "Row" and (x.get("name") or "").split(" ")[0] in ("one", "two", "coder", "reviewer")]
+        if rows:
+            last = max(rows, key=lambda x: x["y"])
+            click_at(last, 40, last["height"] * 1.8)
+            time.sleep(0.5)
+            before = selected_agent()
+            ts("key", N, UP)
+            time.sleep(0.6)
+            moved = selected_agent()
+            ts("key", N, UP)
+            time.sleep(0.6)
+            again = selected_agent()
+            check(moved != before, f"Up in the tree chooses another agent ({before} → {moved})")
+            check(again != moved or moved == "one", f"a second Up still walks the tree, not the terminal ({moved} → {again})")
+            chosen = again if again in folders else moved
+            ts("key", N, ENTER)
+            time.sleep(1.0)
+            if chosen in folders:
+                check(typed_reaches("Return in the tree") == chosen, f"Return gives the keyboard to {chosen}'s terminal")
+                here = chosen
+
+        print("A field being typed in, and a push from the daemon:")
+        ask(w["pid"], {"invoke": "tab.board"})
+        entry = find(w, lambda x: x.get("role") == "TextInput" and x.get("name") == "Board Entry")
+        check(entry is not None, "the Board's field is shown")
+        if entry:
+            click_node(entry)
+            time.sleep(0.5)
+            ts("type", N, "abc")
+            oa("status-note", TREE, "one", "news from the daemon")
+            time.sleep(1.5)
+            ts("type", N, "def")
+            time.sleep(0.6)
+            got = value_of(w, "Board Entry", "abcdef")
+            check(got == "abcdef", f"the field kept the keyboard through the push ({got!r})")
+
+        print("A confirmation asked and cancelled:")
+        ask(w["pid"], {"invoke": "tab.vault"})
+        alpha = find(w, lambda x: x.get("role") == "Row" and (x.get("name") or "").startswith("Alpha Login"))
+        check(alpha is not None, "the vault's items are listed")
+        if alpha:
+            click_node(alpha)
+            time.sleep(0.4)
+            remove = find(w, lambda x: x.get("role") == "Button" and x.get("name") == "Remove Item" and x.get("enabled"))
+            if remove:
+                click_node(remove)
+            cancel = find(w, lambda x: x.get("role") == "Button" and x.get("name") == "Cancel")
+            check(cancel is not None, "Remove Item asks first")
+            if cancel:
+                click_node(cancel)
+                time.sleep(0.6)
+                ts("key", N, DOWN)
+                time.sleep(0.6)
+                beta = find(w, lambda x: x.get("role") == "Row" and (x.get("name") or "").startswith("Beta Login") and x.get("selected"), 3.0)
+                picked = [n.get("name") for n in nodes(w["pid"]) if n.get("role") == "Row" and n.get("selected")]
+                check(beta is not None, f"cancelled, Down moves the items' selection: the list has the keyboard back ({picked})")
+
+        print("The message bar:")
+        ask(w["pid"], {"invoke": "tab.agent"})
+        time.sleep(0.5)
+
+        def bar():
+            return find(w, lambda x: x.get("role") == "TextInput" and x.get("name") == "Message", 6.0)
+
+        def press_row(handle):
+            got = find(w, lambda x: x.get("role") == "Row" and (x.get("name") or "").split(" ")[0] == handle)
+            if got:
+                click_node(got)
+                time.sleep(1.0)
+            return got is not None
+
+        check(press_row("coder"), "coder's row is in the tree")
+        field = bar()
+        check(field is not None, "an agent whose messages pass through its input box has the bar")
+        if field:
+            click_node(field)
+            time.sleep(0.4)
+            ts("type", N, "first line")
+            ts("key", N, SHIFT, ENTER)
+            ts("type", N, "second")
+            oa("status-note", TREE, "one", "more news")
+            time.sleep(1.5)
+            ts("type", N, " half")
+            time.sleep(0.5)
+            draft = "first line\nsecond half"
+            got = value_of(w, "Message", draft)
+            check(got == draft, f"two lines written, through a push from the daemon ({got!r})")
+            press_row(here)
+            check(bar() is None, f"{here}, a shell, has no bar")
+            ask(w["pid"], {"invoke": "tab.vault"})
+            time.sleep(0.5)
+            ask(w["pid"], {"invoke": "tab.agent"})
+            time.sleep(0.5)
+            press_row("coder")
+            got = value_of(w, "Message", draft)
+            check(got == draft, f"coder's draft comes back after a shell and another tab ({got!r})")
+            field = bar()
+            if field:
+                click_node(field)
+                time.sleep(0.3)
+                ts("key", N, ENTER)
+                inbox, end = "", time.time() + 10.0
+                while "first line" not in inbox and time.time() < end:
+                    time.sleep(0.3)
+                    inbox = oa("--json", "inbox", TREE, "coder").stdout
+                check("first line" in inbox and "Olo Agent Armada's Agent tab" in inbox, "sent, coder's inbox has it, marked as sent from the Agent tab")
+                waits = find(w, lambda x: "waits in its inbox" in (x.get("name") or "") + (x.get("value") or ""))
+                check(waits is not None, "the bar says it waits in coder's inbox")
+                check(not value_of(w, "Message", ""), "sent, the field is empty")
+
+        print("A send the daemon doesn't take:")
+
+        def in_bar(text):
+            field = bar()
+            if field:
+                click_node(field)
+                time.sleep(0.3)
+                ts("type", N, text)
+
+        def clear_bar():
+            field = bar()
+            if field:
+                click_node(field)
+                time.sleep(0.2)
+                ts("key", N, CTRL, A_KEY)
+                ts("key", N, BACKSPACE)
+
+        press_row("coder")
+        relay.hold()
+        in_bar("kept words")
+        ts("key", N, ENTER)
+        time.sleep(0.4)
+        ts("type", N, "typed since")
+        check(relay.refuse() == 1, "the app's send reached the daemon (held, then refused)")
+        got = value_of(w, "Message", "kept words\ntyped since")
+        check(got == "kept words\ntyped since", f"refused, the words are back in the field, before what was typed since ({got!r})")
+        said = find(w, lambda x: "back in its draft" in (x.get("name") or "") + (x.get("value") or ""), 4.0)
+        check(said is not None, "the bar says they are back")
+        clear_bar()
+        relay.hold()
+        in_bar("for coder alone")
+        ts("key", N, ENTER)
+        time.sleep(0.3)
+        press_row("reviewer")
+        check(relay.refuse() == 1, "a second send held, and refused with reviewer shown")
+        time.sleep(0.8)
+        got = field_text(w, "Message")
+        check(selected_agent() == "reviewer" and got == "", f"reviewer shown, its bar holds its own draft, not coder's words ({selected_agent()}, {got!r})")
+        press_row("coder")
+        got = value_of(w, "Message", "for coder alone")
+        check(got == "for coder alone", f"coder shown again, its words are back in its draft ({got!r})")
+        clear_bar()
+
+        print("A row pressed and Send pressed at once:")
+        # (Both in one go, the app given no frame between: Send's message is to the agent
+        # whose draft the bar held, whoever the row pressed shows.)
+        in_bar("only for coder")
+        other_row = find(w, lambda x: x.get("role") == "Row" and (x.get("name") or "").split(" ")[0] == "reviewer")
+        send = find(w, lambda x: x.get("role") == "Button" and x.get("name") == "Send")
+        if other_row and send:
+            c = window()["content"]
+            at = lambda node, dx: (c["x"] + node["x"] + dx, c["y"] + node["y"] + node["height"] / 2)
+            (rx, ry), (sx, sy) = at(other_row, min(40, other_row["width"] / 2)), at(send, send["width"] / 2)
+            ipc_events = [{"type": "move", "x": rx, "y": ry}, {"type": "button", "button": 0x110, "pressed": True}, {"type": "button", "button": 0x110, "pressed": False},
+                          {"type": "move", "x": sx, "y": sy}, {"type": "button", "button": 0x110, "pressed": True}, {"type": "button", "button": 0x110, "pressed": False}]
+            ts("ipc", N, json.dumps({"type": "synthetic", "events": ipc_events}))
+            end, coder_has, reviewer_has = time.time() + 10.0, "", ""
+            while time.time() < end and "only for coder" not in coder_has + reviewer_has:
+                time.sleep(0.3)
+                coder_has, reviewer_has = oa("--json", "inbox", TREE, "coder").stdout, oa("--json", "inbox", TREE, "reviewer").stdout
+            check("only for coder" in coder_has and "only for coder" not in reviewer_has, "the message went to coder, whose draft it was, not to reviewer, shown by then")
+        else:
+            check(False, "reviewer's row and Send are there")
+
+        print("Rows pressed while news arrives:")
+        # (Status notes every few ms, as the lead's run had agents at work: news that moves
+        # no row, so a row pressed is the row drawn, and one not shown after is a press
+        # lost to news being handled, a view made again under it.)
+        stop = threading.Event()
+
+        def notes():
+            k = 0
+            while not stop.is_set():
+                oa("status-note", TREE, "two", f"news {k}")
+                k += 1
+                time.sleep(0.005)
+
+        burst = [threading.Thread(target=notes, daemon=True)]
+        for t in burst:
+            t.start()
+        lost = []
+        try:
+            for i in range(32):
+                want = ("one", "coder", "two", "reviewer")[i % 4]
+                before = selected_agent()
+                row = find(w, lambda x: x.get("role") == "Row" and (x.get("name") or "").split(" ")[0] == want, 3.0)
+                if not row:
+                    lost.append(f"no row for {want}")
+                    continue
+                click_node(row)
+                time.sleep(0.5)
+                got = selected_agent()
+                if got != want:
+                    lost.append(f"{want} pressed, {got} shown (before: {before})")
+        finally:
+            stop.set()
+            for t in burst:
+                t.join(15)
+        check(not lost, f"32 rows pressed as news arrived: none lost ({'; '.join(lost) or 'each shown'})")
+
+        print("The Providers tab's badge:")
+        prov = tab("Providers")
+        said = (prov or {}).get("value") or ""
+        check("Codex" in said and "coder" in said, f"its badge says what it counts ({said!r})")
+        ask(w["pid"], {"invoke": "tab.pool"})
+        codex = find(w, lambda x: x.get("role") == "Row" and (x.get("name") or "").startswith("Codex") and x.get("selected"), 3.0)
+        check(codex is not None, "shown, the program at fault is selected")
+        if codex:
+            check("Sign in needed" in (codex.get("name") or ""), f"its row says so ({codex.get('name')!r})")
+    finally:
+        ts("stop", N)
+        for handle in ("one", "two"):
+            oa("stop", TREE, handle)
+        daemon.terminate()
+        try:
+            daemon.wait(10)
+        except subprocess.TimeoutExpired:
+            daemon.kill()
+        shutil.rmtree(SCRATCH, ignore_errors=True)
+    if failures:
+        sys.exit(f"{len(failures)} failed")
+    print("all as they should be")
+
+
+if __name__ == "__main__":
+    os.makedirs(SCRATCH, exist_ok=True)
+    main()

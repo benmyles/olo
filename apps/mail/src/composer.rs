@@ -992,10 +992,12 @@ impl View for Composer {
                 .child(row().child(label("Bcc:")).child(div().flex_1().min_w_0().child(TextControl::new(cx, &self.bcc))));
         }
         col = col.child(row().child(label("Subject:")).child(div().flex_1().min_w_0().child(TextControl::new(cx, &self.subject))));
-        // The text: as tall as the window lets it be, scrolling past that.
+        // The text: as tall as the window lets it be, scrolling past that. (The room above
+        // and below its lines is the well's, not in what scrolls: a line scrolled up past
+        // the top left its feet showing in it.)
         let focused = self.text.read(cx).is_focused();
-        col = col.child(div().flex_1().min_h(px(80.0)).child(ScrollView::new(&self.text_scroll).auto_hide(true).focused(focused).background(p.document_background).child(
-            div().min_h_full().flex().flex_col().px(px(m::TIGHT)).py(px(m::TIGHT / 2.0)).child(&self.text).child(div().flex_1().on_mouse_down(
+        col = col.child(div().flex_1().min_h(px(80.0)).child(ScrollView::new(&self.text_scroll).auto_hide(true).focused(focused).background(p.document_background).margin(m::TIGHT / 2.0, m::TIGHT / 2.0).child(
+            div().min_h_full().flex().flex_col().px(px(m::TIGHT)).child(&self.text).child(div().flex_1().on_mouse_down(
                 olo_kit::MouseButton::Left,
                 cx.listener(|v: &mut Composer, _: &olo_kit::MouseDownEvent, cx| {
                     v.text.focus(cx);

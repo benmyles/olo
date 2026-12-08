@@ -5139,6 +5139,9 @@ Da tus contraseñas solo a un host\nen el que confíes tanto como en este ordena
 Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as this computer.
 Da tus contraseñas, claves SSH y portapapeles\nsolo a un host en el que confíes tanto como en este ordenador.
 
+Given to {}.
+Entregado a {}.
+
 Gives Claude Code and Codex there your accounts, this computer on or off.
 Da a Claude Code y Codex allí tus cuentas, esté este ordenador encendido o apagado.
 
@@ -7094,6 +7097,15 @@ Bus de mensajes
 Message queues
 Colas de mensajes
 
+Message {} as {}: it’s told who wrote and from where…
+Mensaje para {} como {}: sabrá quién escribe y desde dónde…
+
+Message {} as {}…
+Mensaje para {} como {}…
+
+Message {}…
+Mensaje para {}…
+
 Message:
 Mensaje:
 
@@ -7837,6 +7849,9 @@ No hay ninguna cuenta en la lista: nadie puede iniciar sesión a través del ser
 
 No active SSH authentication request.
 No hay ninguna solicitud de autenticación SSH activa.
+
+No answer came for the message to {} ({}): it may not have been sent, and what you wrote is back in its draft.
+No llegó respuesta al mensaje para {} ({}): puede que no se haya enviado, y lo que escribiste vuelve a estar en su borrador.
 
 No app may have an item without asking. When one asks for an item, Approve Always allows it for good, and it’s listed here to take back.
 Ninguna app puede tener un elemento sin preguntar. Cuando una pide un elemento, Aprobar siempre se lo permite para siempre, y aparece aquí para retirarlo.
@@ -11127,6 +11142,9 @@ Reenviados
 Sent again by the server
 Reenviados por el servidor
 
+Sent.
+Enviado.
+
 Separated by spaces
 Separados por espacios
 
@@ -11199,8 +11217,23 @@ Fijar zona horaria
 Set Up
 Configurar
 
+Set Up Again
+Volver a configurar
+
 Set Up Again…
 Volver a configurar…
+
+Set Up Agent Screens on “{}” again to clear a screen’s history from here.
+Para borrar el historial de una pantalla desde aquí, elige de nuevo «Set Up Agent Screens» en «{}».
+
+Set Up Agent Screens on “{}” again to delete a screen from here.
+Para eliminar una pantalla desde aquí, elige de nuevo «Set Up Agent Screens» en «{}».
+
+Set Up Agent Screens on “{}” again to stop a screen from here.
+Para detener una pantalla desde aquí, elige de nuevo «Set Up Agent Screens» en «{}».
+
+Set Up Agent Screens on “{}” again to take control.
+Para tomar el control, elige de nuevo «Set Up Agent Screens» en «{}».
 
 Set Up This Host’s Account…
 Configurar la cuenta de este host…
@@ -12776,6 +12809,12 @@ La ventana principal en su sitio; las demás se apilan a su alrededor.
 The menu, the running apps, the tray and the clock.
 El menú, las apps abiertas, la bandeja y el reloj.
 
+The message to {} wasn’t sent ({}): what you wrote is back in its draft.
+El mensaje para {} no se envió ({}): lo que escribiste vuelve a estar en su borrador.
+
+The message wasn’t given to {} ({}): what you wrote is back in its draft.
+El mensaje no se entregó a {} ({}): lo que escribiste vuelve a estar en su borrador.
+
 The microphone can’t be recorded ({}).
 No se puede grabar el micrófono ({}).
 
@@ -13210,6 +13249,9 @@ A este host no se accede por SSH: desde aquí no se puede consultar el estado de
 
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 El olo-armadad de este host es más antiguo y no acepta archivos: actualízalo (Hosts…, Update…) para pegar archivos.
+
+This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
+Este host solo puede exportar un rango continuo de acciones. Selecciona acciones contiguas o actualiza Olo en el host para exportar un subconjunto filtrado.
 
 This is the recommended profile for this touchpad.
 Este es el perfil recomendado para este touchpad.
@@ -13698,10 +13740,10 @@ Turn off screen
 Apagar la pantalla
 
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Olo Rex Client will answer Yes after {} seconds, unless you type in the pane or press Stop.
-¿Activar Aprobar solo para «{}»?\n\nLo pidió otro programa, no usted. Cuando el agente de código de este panel pida permiso para seguir («Do you want to proceed?»), Olo Rex Client responderá Sí al cabo de {} segundos, salvo que escriba en el panel o pulse Detener.
+¿Activar Aprobar solo para «{}»?\n\nLo pidió otro programa, no tú. Cuando el agente de código de este panel pida permiso para seguir («Do you want to proceed?»), Olo Rex Client responderá Sí al cabo de {} segundos, salvo que escribas en el panel o pulses Detener.
 
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this tab asks to go on (“Do you want to proceed?”), Terminal will answer Yes after {} seconds, unless you type in the tab or press Stop.
-¿Activar Aprobar solo para «{}»?\n\nLo pidió otro programa, no usted. Cuando el agente de código de esta pestaña pida permiso para seguir («Do you want to proceed?»), Terminal responderá Sí al cabo de {} segundos, salvo que escriba en la pestaña o pulse Detener.
+¿Activar Aprobar solo para «{}»?\n\nLo pidió otro programa, no tú. Cuando el agente de código de esta pestaña pida permiso para seguir («Do you want to proceed?»), Terminal responderá Sí al cabo de {} segundos, salvo que escribas en la pestaña o pulses Detener.
 
 Turn on for a laptop usually plugged in.
 Actívalo si el portátil suele estar enchufado.
@@ -13798,6 +13840,9 @@ Tipo:
 
 TypeScript
 TypeScript
+
+Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did.
+Escrito en la entrada de {}; el daemon no pudo ver si salió de ahí: su terminal muestra si salió.
 
 Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.
 Se escribe a un agente de programación cuando su turno ha terminado y su panel lleva ese tiempo en calma. A un agente que no trabaja tras recibirlo solo se le dice ese número de veces seguidas, y a ningún agente más de tantas veces por sesión. No se escribe nada después de palabras tuyas en su campo.
@@ -13969,6 +14014,18 @@ Actualizar
 
 Update Interval
 Intervalo de actualización
+
+Update Olo on “{}” to clear a screen’s history from here.
+Actualiza Olo en «{}» para borrar el historial de una pantalla desde aquí.
+
+Update Olo on “{}” to delete a screen from here.
+Actualiza Olo en «{}» para eliminar una pantalla desde aquí.
+
+Update Olo on “{}” to stop a screen from here.
+Actualiza Olo en «{}» para detener una pantalla desde aquí.
+
+Update Olo on “{}” to take control.
+Actualiza Olo en «{}» para tomar el control.
 
 Update Only This…
 Actualizar solo esto…
@@ -16134,6 +16191,10 @@ other: {n} más en Calendario…
 one: {n} clave SSH
 other: {n} claves SSH
 
+{n} Token Pool accounts can’t serve
+one: {n} cuenta del Token Pool no se puede usar
+other: {n} cuentas del Token Pool no se pueden usar
+
 {n} accounts added.
 one: {n} cuenta añadida.
 other: {n} cuentas añadidas.
@@ -16146,6 +16207,10 @@ other: {n} cuentas actualizadas.
 one: Hay una pantalla de agente en marcha. Haz clic para verla.
 other: Hay {n} pantallas de agentes en marcha. Haz clic para verlas.
 
+{n} agents need you: an approval, a question or a sign-in
+one: {n} agente te necesita: una aprobación, una pregunta o un inicio de sesión
+other: {n} agentes te necesitan: una aprobación, una pregunta o un inicio de sesión
+
 {n} archived items aren’t
 one: {n} elemento archivado no se copia
 other: {n} elementos archivados no se copian
@@ -16157,6 +16222,10 @@ other: {n} copias
 {n} backups chosen.
 one: {n} copia elegida.
 other: {n} copias elegidas.
+
+{n} can’t sign in
+one: {n} no puede iniciar sesión
+other: {n} no pueden iniciar sesión
 
 {n} cloned
 one: {n} clonado
@@ -16266,6 +16335,10 @@ other: {n} más esperando
 one: {n} notificación nueva
 other: {n} notificaciones nuevas
 
+{n} not installed
+one: {n} no instalado
+other: {n} no instalados
+
 {n} notifications cleared
 one: {n} notificación borrada
 other: {n} notificaciones borradas
@@ -16301,6 +16374,14 @@ other: {n} problemas al leer 1Password…
 {n} programs
 one: {n} programa
 other: {n} programas
+
+{n} programs aren’t installed
+one: {n} programa no está instalado
+other: {n} programas no están instalados
+
+{n} programs can’t sign in
+one: {n} programa no puede iniciar sesión
+other: {n} programas no pueden iniciar sesión
 
 {n} samples
 one: {n} muestra
@@ -16754,6 +16835,9 @@ Instalando {} ({}, {} %). Olo pasa a ella cuando termine: tus ventanas siguen ab
 {} is installed  ·  {} is available
 {} está instalado  ·  {} disponible
 
+{} is out of quota, and the Token Pool has no other account of its kind to serve with: add one ({}).
+{} se quedó sin cuota y el Token Pool no tiene otra cuenta de ese tipo que la sustituya: añade una («{}»).
+
 {} is protected by a password.
 {} está protegido con contraseña.
 
@@ -16766,8 +16850,17 @@ Instalando {} ({}, {} %). Olo pasa a ella cuando termine: tus ventanas siguen ab
 {} is signed in again; {} still isn’t.
 {} ha vuelto a iniciar sesión; {} todavía no.
 
+{} is signed out of the Token Pool: sign in to it again ({}).
+La sesión de {} en el Token Pool se cerró: vuelve a iniciarla («{}»).
+
 {} is there already.
 {} ya existe.
+
+{} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its step if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
+{} sabrá que es de {}, enviado desde esta pestaña: se escribe ya si está esperando, tras su paso si está trabajando, y se guarda en su bandeja de entrada si no está en marcha. Lo que escribes aquí es solo tuyo: nada de lo que llega al terminal lo cambia. Mayús+Intro empieza una línea nueva.
+
+{} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its turn if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
+{} sabrá que es de {}, enviado desde esta pestaña: se escribe ya si está esperando, tras su turno si está trabajando, y se guarda en su bandeja de entrada si no está en marcha. Lo que escribes aquí es solo tuyo: nada de lo que llega al terminal lo cambia. Mayús+Intro empieza una línea nueva.
 
 {} is too big a picture
 {} es una imagen demasiado grande
@@ -16787,6 +16880,12 @@ Instalando {} ({}, {} %). Olo pasa a ella cuando termine: tus ventanas siguen ab
 {} is waiting for you
 {} te está esperando
 
+{} is working: it gets this after its current step.
+{} está trabajando: lo recibirá tras su paso actual.
+
+{} is working: it gets this after its current turn.
+{} está trabajando: lo recibirá tras su turno actual.
+
 {} isn't paired with.
 {} no está enlazado.
 
@@ -16798,6 +16897,15 @@ Instalando {} ({}, {} %). Olo pasa a ella cuando termine: tus ventanas siguen ab
 
 {} isn’t running: start it to paste files into it.
 {} no se está ejecutando: inícialo para pegar archivos.
+
+{} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
+{} no está instalado en este host y es necesario para iniciar {}: instálalo allí.
+
+{} isn’t running: this waits in its inbox for its next start.
+{} no está en marcha: esto espera en su bandeja de entrada hasta que se inicie.
+
+{} isn’t signed in, and it’s used by {}: choose Sign In… under the list.
+{} no ha iniciado sesión y lo usa {}: elige «Iniciar sesión…» bajo la lista.
 
 {} items in it, {} unpacked
 {} elementos dentro, {} desempaquetados
@@ -17021,6 +17129,12 @@ hace {} s
 {} shared with this screen
 {} compartido con esta pantalla
 
+{} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
+{} inicia sesión con el Token Pool, que no tiene ninguna cuenta de {}: añade una («{}») o elige «Its own sign-in».
+
+{} signs in with the Token Pool, whose {} accounts are all paused: turn one on ({}) or choose Its own sign-in.
+{} inicia sesión con el Token Pool, cuyas cuentas de {} están todas en pausa: activa una («{}») o elige «Its own sign-in».
+
 {} since the computer started{}
 {} desde que se inició el ordenador{}
 
@@ -17086,6 +17200,9 @@ Se quedó en la papelera: {}.
 
 {} waiting in {}
 {} esperando en {}
+
+{} waits on an approval: it gets this once that’s answered.
+{} espera una aprobación: lo recibirá cuando se responda.
 
 {} wants to run this with sudo{}:
 {} quiere ejecutar esto con sudo{}:
@@ -17619,6 +17736,9 @@ No se reconoce la hora «{}». Prueba con 14:30 o 2:30 PM.
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 «{}» puede que se haya cerrado: Olo Rex Client no pudo confirmarlo.
+
+“{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
+«{}» solo exporta un rango continuo de acciones. Selecciona acciones contiguas o, para exportar un subconjunto filtrado, elige de nuevo «Set Up Agent Screens» allí.
 
 “{}” repeats. Delete only this one, or every one of them?
 «{}» se repite. ¿Eliminar solo este o todos?

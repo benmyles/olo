@@ -238,6 +238,7 @@ pub fn host_capabilities_for_live(live: &LiveHostScreens) -> Option<HostCapabili
         stop_expected: has(&["stop-expected", "stop_expected"]),
         clear_expected: has(&["clear-expected", "clear_expected"]),
         delete_expected: has(&["delete-expected", "delete_expected"]),
+        control_lock: has(&["control-lock", "control_lock"]),
     })
 }
 

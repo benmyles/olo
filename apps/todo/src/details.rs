@@ -430,8 +430,10 @@ pub fn pane(v: &mut ToDoApp, alone: bool, width: f32, height: f32, cx: &mut Cx<T
     let least = NOTES_LINES * (style::PLAIN_SIZE * style::LINE_HEIGHT).ceil();
     let notes_h = ((lines * line).max(least) + m::TIGHT + 6.0).min(NOTES_MOST);
     let notes = div().w_full().flex_shrink_0().flex().flex_col().gap(px(m::TIGHT)).child(heading("Notes")).child(div().w_full().h(px(notes_h)).child(
-        ScrollView::new(&v.notes_scroll).auto_hide(true).focused(notes_focused).background(p.document_background).child(
-            div().min_h(px(notes_h - 6.0)).flex().flex_col().px(px(m::TIGHT)).py(px(m::TIGHT / 2.0)).child(&v.notes).child(div().flex_1().on_mouse_down(
+        // (The room above and below the lines is the well's, not in what scrolls: there, a
+        // line scrolled up past the top left its feet showing in it.)
+        ScrollView::new(&v.notes_scroll).auto_hide(true).focused(notes_focused).background(p.document_background).margin(m::TIGHT / 2.0, m::TIGHT / 2.0).child(
+            div().min_h(px(notes_h - 6.0 - m::TIGHT)).flex().flex_col().px(px(m::TIGHT)).child(&v.notes).child(div().flex_1().on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|v: &mut ToDoApp, _: &MouseDownEvent, cx| {
                     v.notes.focus(cx);

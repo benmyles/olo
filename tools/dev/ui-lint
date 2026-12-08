@@ -154,6 +154,14 @@ def apps(home):
         # (And opened on the Status Board's fleet, which no tab leads to: the lint steps
         # through tabs, and the fleet is the one view the app draws itself.)
         ("Armada's Fleet", ["olo-armada", "--tab", "board", "--board", "fleet"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),
+        # (And on an agent of a harness, whose terminal has the message bar under it: the
+        # tree's first agent is a shell's, which has none.)
+        # (And with three, five and twelve lines written in it: it grows to five, then
+        # scrolls.)
+        *[
+            (f"Armada's Message Bar{'' if n == 0 else f', {n} lines'}", ["olo-armada", "--agent", "b-copy", *(["--draft", "\n".join(f"Line {i} of what is written to b-copy, long enough to wrap where the window is narrow." for i in range(1, n + 1))] if n else [])], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False)
+            for n in (0, 3, 5, 12)
+        ],
         # (And with each of its host dialogs open, which the lint can't press its way to:
         # Manage Hosts, the set-up wizard, Deprovision.)
         ("Armada's Hosts", ["olo-armada", "--open", "hosts"], {"OLO_ARMADA_STATE_DIR": os.path.join(home, ".armada-lint"), "OLO_ARMADA_SOCK": os.path.join(home, ".armada-lint", "armadad.sock"), "@armada": "1"}, False),

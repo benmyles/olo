@@ -6154,5 +6154,17 @@
   "title": "Olo Agent Armada: Stopping\u2026",
   "caption": "Stop Upload says so at once: the bar reads Stopping\u2026 and the button is off while what arrived is taken away, all of it within ten seconds; a host that stays quiet past them is named in the words after (here a made-up tree whose daemon was paused as the first file landed).",
   "image": "2026-12-08/024402-olo-agent-armada-stopping.png"
+ },
+ {
+  "time": "2026-12-08T01:22:09",
+  "title": "Agent Armada: the message bar, the place to write",
+  "caption": "Under every agent's terminal, always: the app's own text, a draft for each agent kept across agents, tabs, a reconnect and a reload, several lines with Shift+Return (to five, or two-fifths of the tab, then the kit's scroll bar), one line Send's height and on Send's baseline at every scale. The agent is told who wrote it and from where. The Providers badge counts a program an agent runs that isn't installed.",
+  "image": "2026-12-08/012209-agent-armada-the-message-bar-the-place-to-write.png"
+ },
+ {
+  "time": "2026-12-08T02:56:09",
+  "title": "Agent Armada: each provider fault said on its tab",
+  "caption": "The Providers tab says the selected fault in its own words under the programs, naming the control that mends it, or where none is there what to do (Pi not installed: install it there). The heading counts faults by kind, true of each (1 not installed, not 1 needs sign-in). A program no agent runs is no fault, and its row says so plainly. In a short page the sentence's lines are counted before the pool's table is given room.",
+  "image": "2026-12-08/025609-agent-armada-each-provider-fault-said-on-its-tab.png"
  }
 ]

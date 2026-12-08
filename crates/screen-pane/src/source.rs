@@ -164,6 +164,52 @@ pub enum PasswordsMode {
     Elsewhere { title: String, detail: String },
 }
 
+/// What mends a host that can't do something a screen asks of it, said where it is
+/// refused. Rex updates Olo on its hosts; Olo Agent Armada sets Agent Screens up
+/// there again, which fetches Olo's latest release (an older `bin/olo-screen` is
+/// what a host lacks then, and the Agent Screens tab offers it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Remedy {
+    #[default]
+    UpdateOlo,
+    SetUpAgentScreens,
+}
+
+/// What a host's Olo is too old to do for a screen, asked from here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    TakeControl,
+    Stop,
+    ClearHistory,
+    Delete,
+    /// Actions not side by side, exported.
+    ExportSubset,
+}
+
+impl Remedy {
+    /// Why `what` is refused on `host`, and what mends it: a whole sentence for each
+    /// remedy and each refusal, so that a translator can order each one as a whole (one
+    /// made of parts, "… again to" and "stop a screen from here", can't be).
+    pub fn say(self, host: &str, what: Refusal) -> String {
+        match (self, what) {
+            (Remedy::UpdateOlo, Refusal::TakeControl) => olo_kit::tr!("Update Olo on “{}” to take control.", host),
+            (Remedy::UpdateOlo, Refusal::Stop) => olo_kit::tr!("Update Olo on “{}” to stop a screen from here.", host),
+            (Remedy::UpdateOlo, Refusal::ClearHistory) => olo_kit::tr!("Update Olo on “{}” to clear a screen’s history from here.", host),
+            (Remedy::UpdateOlo, Refusal::Delete) => olo_kit::tr!("Update Olo on “{}” to delete a screen from here.", host),
+            (Remedy::UpdateOlo, Refusal::ExportSubset) => {
+                olo_kit::tr!("This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.").to_owned()
+            }
+            (Remedy::SetUpAgentScreens, Refusal::TakeControl) => olo_kit::tr!("Set Up Agent Screens on “{}” again to take control.", host),
+            (Remedy::SetUpAgentScreens, Refusal::Stop) => olo_kit::tr!("Set Up Agent Screens on “{}” again to stop a screen from here.", host),
+            (Remedy::SetUpAgentScreens, Refusal::ClearHistory) => olo_kit::tr!("Set Up Agent Screens on “{}” again to clear a screen’s history from here.", host),
+            (Remedy::SetUpAgentScreens, Refusal::Delete) => olo_kit::tr!("Set Up Agent Screens on “{}” again to delete a screen from here.", host),
+            (Remedy::SetUpAgentScreens, Refusal::ExportSubset) => {
+                olo_kit::tr!("“{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.", host)
+            }
+        }
+    }
+}
+
 /// Capabilities of a screen's source/host, driving which controls are offered
 /// or disabled with an explicit explanation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -506,6 +552,12 @@ pub trait ScreenSource: Send + Sync {
     /// compositor (empty forces RGBA frames). `on_event` is invoked from a
     /// worker thread.
     fn watch_live(&self, modifiers: Vec<u64>, on_event: Box<dyn Fn(LiveEvent) + Send + Sync>) -> Box<dyn LiveHandle>;
+
+    /// What mends the host where it can't do what is asked of a screen (the words of
+    /// a refusal name it).
+    fn remedy(&self) -> Remedy {
+        Remedy::UpdateOlo
+    }
 
     /// Whether Take Control acquisition is asynchronous (confirmed later via
     /// [`LiveEvent::Control { held: true, .. }`]) rather than synchronous inside

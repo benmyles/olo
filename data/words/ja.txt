@@ -5116,6 +5116,9 @@ Give your passwords only to a host\nyou trust as much as this computer.
 Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as this computer.
 パスワード、SSH鍵、クリップボードは、このコンピューターと\n同じくらい信頼できるホストにのみ許可してください。
 
+Given to {}.
+{} に渡しました。
+
 Gives Claude Code and Codex there your accounts, this computer on or off.
 このコンピューターの電源にかかわらず、リモートのClaude CodeとCodexにアカウントを提供します。
 
@@ -7066,6 +7069,15 @@ Message Bus
 Message queues
 メッセージキュー
 
+Message {} as {}: it’s told who wrote and from where…
+{1} として {0} へのメッセージ：誰がどこから書いたかが伝わります…
+
+Message {} as {}…
+{1} として {0} へのメッセージ…
+
+Message {}…
+{} へのメッセージ…
+
 Message:
 メッセージ:
 
@@ -7809,6 +7821,9 @@ No account is listed: nobody can sign in through the login server.
 
 No active SSH authentication request.
 処理待ちのSSH認証要求はありません。
+
+No answer came for the message to {} ({}): it may not have been sent, and what you wrote is back in its draft.
+{} へのメッセージに応答がありませんでした（{}）。送信されていない可能性があります。書いた内容は下書きに戻してあります。
 
 No app may have an item without asking. When one asks for an item, Approve Always allows it for good, and it’s listed here to take back.
 アプリが項目を使うには許可が必要です。要求時に「常に許可」を選ぶと、次回から確認せずに使えます。許可はここで取り消せます。
@@ -11095,6 +11110,9 @@ Sent again
 Sent again by the server
 サーバーによる再送
 
+Sent.
+送信しました。
+
 Separated by spaces
 スペースで区切ります
 
@@ -11167,8 +11185,23 @@ Set Time Zone
 Set Up
 設定する
 
+Set Up Again
+もう一度設定
+
 Set Up Again…
 設定し直す…
+
+Set Up Agent Screens on “{}” again to clear a screen’s history from here.
+ここから画面の履歴を消去するには、「{}」でもう一度「Set Up Agent Screens」を選んでください。
+
+Set Up Agent Screens on “{}” again to delete a screen from here.
+ここから画面を削除するには、「{}」でもう一度「Set Up Agent Screens」を選んでください。
+
+Set Up Agent Screens on “{}” again to stop a screen from here.
+ここから画面を停止するには、「{}」でもう一度「Set Up Agent Screens」を選んでください。
+
+Set Up Agent Screens on “{}” again to take control.
+操作を引き継ぐには、「{}」でもう一度「Set Up Agent Screens」を選んでください。
 
 Set Up This Host’s Account…
 このホストのアカウントを設定…
@@ -12742,6 +12775,12 @@ The main window in its place; the others stack around it.
 The menu, the running apps, the tray and the clock.
 メニュー、実行中のアプリ、トレイ、時計。
 
+The message to {} wasn’t sent ({}): what you wrote is back in its draft.
+{} へのメッセージは送信されませんでした（{}）。書いた内容は下書きに戻してあります。
+
+The message wasn’t given to {} ({}): what you wrote is back in its draft.
+メッセージは {} に渡されませんでした（{}）。書いた内容は下書きに戻してあります。
+
 The microphone can’t be recorded ({}).
 マイクの音を録音できません（{}）。
 
@@ -13176,6 +13215,9 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 このホストの olo-armadad は古く、ファイルを受け付けません。ファイルを貼り付けるには更新してください（Hosts…、Update…）。
+
+This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
+このホストは連続した範囲のアクションしか書き出せません。隣り合うアクションを選択するか、絞り込んだ一部を書き出すにはホストの Olo をアップデートしてください。
 
 This is the recommended profile for this touchpad.
 このタッチパッドに推奨されるプロファイルです。
@@ -13765,6 +13807,9 @@ Type:
 TypeScript
 TypeScript
 
+Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did.
+{} のプロンプトに入力しました。そこから送られたかはデーモンからは確認できませんでした。送られたかどうかはターミナルで確認できます。
+
 Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.
 コーディングエージェントのターンが終わり、そのペインがこの時間だけ静かなままのときに入力されます。受け取っても作業をしないエージェントには連続でこの回数までしか伝えず、どのエージェントにもセッション中にこの回数を超えては伝えません。そのフィールドにあなた自身の言葉があるときは、その後ろに何も入力しません。
 
@@ -13935,6 +13980,18 @@ Update
 
 Update Interval
 更新間隔
+
+Update Olo on “{}” to clear a screen’s history from here.
+ここから画面の履歴を消去するには、「{}」の Olo をアップデートしてください。
+
+Update Olo on “{}” to delete a screen from here.
+ここから画面を削除するには、「{}」の Olo をアップデートしてください。
+
+Update Olo on “{}” to stop a screen from here.
+ここから画面を停止するには、「{}」の Olo をアップデートしてください。
+
+Update Olo on “{}” to take control.
+操作を引き継ぐには、「{}」の Olo をアップデートしてください。
 
 Update Only This…
 この項目だけ更新…
@@ -16075,6 +16132,9 @@ other: ほか{n}件をカレンダーで表示…
 {n} SSH keys
 other: SSH鍵 {n}個
 
+{n} Token Pool accounts can’t serve
+other: Token Poolの{n}個のアカウントが使えません
+
 {n} accounts added.
 other: {n}個のアカウントを追加しました。
 
@@ -16084,6 +16144,9 @@ other: {n}個のアカウントを更新しました。
 {n} agent screens are running. Click to watch them.
 other: エージェント画面が{n}個動作中です。クリックすると様子を見られます。
 
+{n} agents need you: an approval, a question or a sign-in
+other: {n}個のエージェントがあなたを待っています：承認、質問、またはサインイン
+
 {n} archived items aren’t
 other: アーカイブ済みの{n}件はコピー対象外です
 
@@ -16092,6 +16155,9 @@ other: {n}件のバックアップ
 
 {n} backups chosen.
 other: {n}件のバックアップを選択しました。
+
+{n} can’t sign in
+other: サインインできない {n}件
 
 {n} cloned
 other: {n}件クローン済み
@@ -16174,6 +16240,9 @@ other: ほか{n}件待機中
 {n} new notifications
 other: 新着通知{n}件
 
+{n} not installed
+other: 未インストール {n}件
+
 {n} notifications cleared
 other: {n}件の通知を消去しました
 
@@ -16200,6 +16269,12 @@ other: 1Passwordの読み込み時に{n}件の問題…
 
 {n} programs
 other: {n}個のプログラム
+
+{n} programs aren’t installed
+other: {n}個のプログラムがインストールされていません
+
+{n} programs can’t sign in
+other: {n}個のプログラムがサインインできません
 
 {n} samples
 other: {n}件のサンプル
@@ -16633,6 +16708,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} is installed  ·  {} is available
 {}をインストール済み  ·  {}が利用できます
 
+{} is out of quota, and the Token Pool has no other account of its kind to serve with: add one ({}).
+{}は割り当てを使い切りました。Token Poolには代わりに使える同じ種類のアカウントがありません：追加してください（「{}」）。
+
 {} is protected by a password.
 {}はパスワードで保護されています。
 
@@ -16645,8 +16723,17 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} is signed in again; {} still isn’t.
 {}は再びサインインしました。{}はまだです。
 
+{} is signed out of the Token Pool: sign in to it again ({}).
+{}はToken Poolからサインアウトしています：もう一度サインインしてください（「{}」）。
+
 {} is there already.
 {}はすでにあります。
+
+{} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its step if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
+{0} には {1} からこのタブで送られたことが伝わります。待機中ならすぐに入力され、作業中ならそのステップの後に、動いていなければ受信箱に保管されます。ここに書く内容はあなただけのもので、ターミナルに届くものに変えられることはありません。Shift+Return で改行します。
+
+{} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its turn if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
+{0} には {1} からこのタブで送られたことが伝わります。待機中ならすぐに入力され、作業中ならそのターンの後に、動いていなければ受信箱に保管されます。ここに書く内容はあなただけのもので、ターミナルに届くものに変えられることはありません。Shift+Return で改行します。
 
 {} is too big a picture
 画像「{}」は大きすぎます
@@ -16666,6 +16753,12 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 {} is waiting for you
 {}が応答を待っています
 
+{} is working: it gets this after its current step.
+{} は作業中です。現在のステップの後に受け取ります。
+
+{} is working: it gets this after its current turn.
+{} は作業中です。現在のターンの後に受け取ります。
+
 {} isn't paired with.
 {}とはペアリングされていません。
 
@@ -16677,6 +16770,15 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} isn’t running: start it to paste files into it.
 {} は実行されていません。ファイルを貼り付けるには起動してください。
+
+{} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
+{} はこのホストにインストールされていません。{} の起動に必要です：そのホストにインストールしてください。
+
+{} isn’t running: this waits in its inbox for its next start.
+{} は動いていません。次に起動するまで受信箱で待ちます。
+
+{} isn’t signed in, and it’s used by {}: choose Sign In… under the list.
+{}はサインインしておらず、{}が使っています：一覧の下の「サインイン…」を選んでください。
 
 {} items in it, {} unpacked
 全{}項目、展開後{}
@@ -16900,6 +17002,12 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 {} shared with this screen
 この画面と{}件共有中
 
+{} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
+{}はToken Poolでサインインしますが、{}アカウントがありません：追加する（「{}」）か、「Its own sign-in」を選んでください。
+
+{} signs in with the Token Pool, whose {} accounts are all paused: turn one on ({}) or choose Its own sign-in.
+{}はToken Poolでサインインしますが、{}アカウントがすべて一時停止中です：どれかを再開する（「{}」）か、「Its own sign-in」を選んでください。
+
 {} since the computer started{}
 起動後{}{}
 
@@ -16965,6 +17073,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} waiting in {}
 {}件が{}で待機中
+
+{} waits on an approval: it gets this once that’s answered.
+{} は承認待ちです。それに答えたら受け取ります。
 
 {} wants to run this with sudo{}:
 {}がsudoで次の操作{}を実行しようとしています：
@@ -17496,6 +17607,9 @@ other: このウィンドウで「{}」とほか{n}個のプログラムが実�
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 「{}」は閉じた可能性があります：Olo Rex Client が確認できませんでした。
+
+“{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
+「{}」は連続した範囲のアクションしか書き出せません。隣り合うアクションを選択するか、絞り込んだ一部を書き出すにはそこでもう一度「Set Up Agent Screens」を選んでください。
 
 “{}” repeats. Delete only this one, or every one of them?
 「{}」は繰り返しの予定です。今回だけ削除しますか？ それともすべて削除しますか？

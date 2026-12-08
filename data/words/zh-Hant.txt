@@ -479,7 +479,7 @@ A red dot beside a window’s or a tab’s name says something there is unread.
 視窗或分頁名稱旁的紅點表示那裡有未讀內容。
 
 A red dot beside a window’s or a tab’s name says something there is unread. It goes the moment you look.
-視窗或分頁名稱旁的紅點表示那裡有未讀內容。你一看它就消失。
+視窗或分頁名稱旁的紅點表示那裡有未讀內容。您一看它就消失。
 
 A red dot for an app with something unread in it
 應用程式有未讀內容時顯示紅點
@@ -5116,6 +5116,9 @@ Give your passwords only to a host\nyou trust as much as this computer.
 Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as this computer.
 只將您的密碼、SSH 金鑰與剪貼簿權限\n授予與這台電腦同等信任的主機。
 
+Given to {}.
+已交給 {}。
+
 Gives Claude Code and Codex there your accounts, this computer on or off.
 無論這台電腦是否開機，都讓該主機上的 Claude Code 和 Codex 使用您的帳號。
 
@@ -6965,7 +6968,7 @@ Manage Rex Server…
 管理 Rex 伺服器…
 
 Manage its accounts and service in its window. Sync from Desktop… there moves yours over.
-在它的視窗中管理帳號和服務。那裡的「從桌面同步…」可把你的帳號移過去。
+在它的視窗中管理帳號和服務。那裡的「從桌面同步…」可把您的帳號移過去。
 
 Manage…
 管理…
@@ -7065,6 +7068,15 @@ Message Bus
 
 Message queues
 訊息佇列
+
+Message {} as {}: it’s told who wrote and from where…
+以 {1} 的身分給 {0} 傳訊息：它會知道是誰、從哪裡寫的…
+
+Message {} as {}…
+以 {1} 的身分給 {0} 傳訊息…
+
+Message {}…
+給 {} 的訊息…
 
 Message:
 訊息：
@@ -7809,6 +7821,9 @@ No account is listed: nobody can sign in through the login server.
 
 No active SSH authentication request.
 目前沒有作用中的 SSH 驗證要求。
+
+No answer came for the message to {} ({}): it may not have been sent, and what you wrote is back in its draft.
+傳給 {} 的訊息沒有收到回應（{}）：它可能沒有送出，您寫的內容已放回它的草稿。
 
 No app may have an item without asking. When one asks for an item, Approve Always allows it for good, and it’s listed here to take back.
 應用程式必須先要求授權才能存取項目。要求出現時，選擇「始終核准」即可長期授權，之後可在這裡復原。
@@ -11095,6 +11110,9 @@ Sent again
 Sent again by the server
 伺服器重傳
 
+Sent.
+已傳送。
+
 Separated by spaces
 以空格分隔
 
@@ -11167,8 +11185,23 @@ Set Time Zone
 Set Up
 設定
 
+Set Up Again
+重新設定
+
 Set Up Again…
 重新設定…
+
+Set Up Agent Screens on “{}” again to clear a screen’s history from here.
+要從這裡清除螢幕的歷史記錄，請為「{}」再次選擇「Set Up Agent Screens」。
+
+Set Up Agent Screens on “{}” again to delete a screen from here.
+要從這裡刪除螢幕，請為「{}」再次選擇「Set Up Agent Screens」。
+
+Set Up Agent Screens on “{}” again to stop a screen from here.
+要從這裡停止螢幕，請為「{}」再次選擇「Set Up Agent Screens」。
+
+Set Up Agent Screens on “{}” again to take control.
+要接管控制，請為「{}」再次選擇「Set Up Agent Screens」。
 
 Set Up This Host’s Account…
 設定此主機的帳號…
@@ -12742,6 +12775,12 @@ The main window in its place; the others stack around it.
 The menu, the running apps, the tray and the clock.
 選單、執行中的應用程式、系統匣與時鐘。
 
+The message to {} wasn’t sent ({}): what you wrote is back in its draft.
+傳給 {} 的訊息未傳送（{}）：您寫的內容已放回它的草稿。
+
+The message wasn’t given to {} ({}): what you wrote is back in its draft.
+訊息未交給 {}（{}）：您寫的內容已放回它的草稿。
+
 The microphone can’t be recorded ({}).
 無法從麥克風錄音（{}）。
 
@@ -13177,6 +13216,9 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 此主機的 olo-armadad 版本較舊，不接收檔案：請更新它（Hosts…，Update…）以貼上檔案。
 
+This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
+此主機只能匯出連續範圍的操作。請選擇相鄰的操作，或更新主機上的 Olo 以匯出篩選後的部分。
+
 This is the recommended profile for this touchpad.
 這是此觸控板的建議設定。
 
@@ -13229,7 +13271,7 @@ Those in the Background list use only spare memory. When memory runs short, they
 「背景」列表中的這些程式只使用閒置記憶體。記憶體不足時，它們會最先讓出記憶體，並且變慢。
 
 Those terminals can then use your keys until Passwords locks, or until 10 minutes after their last use. The keys themselves stay on this computer.
-之後，這些終端機可以使用你的金鑰，直到 Passwords 鎖定或最後一次使用後 10 分鐘。金鑰本身留在這台電腦上。
+之後，這些終端機可以使用您的金鑰，直到 Passwords 鎖定或最後一次使用後 10 分鐘。金鑰本身留在這台電腦上。
 
 Threads
 執行緒
@@ -13412,7 +13454,7 @@ Token Pool gave nothing to sync.
 Token Pool 沒有交出可同步的內容。
 
 Token Pool has this sign-in now. You can close this tab.
-Token Pool 已收到此登入。你可以關閉此分頁。
+Token Pool 已收到此登入。您可以關閉此分頁。
 
 Token Pool is off: clients use their own sign-ins from their next request.
 Token Pool 已關閉：用戶端從下一個要求起使用各自的登入。
@@ -13664,10 +13706,10 @@ Turn off screen
 關閉螢幕
 
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Olo Rex Client will answer Yes after {} seconds, unless you type in the pane or press Stop.
-要為「{}」開啟自動核准嗎？\n\n這是另一個程式要求的，不是你。當此窗格中的程式設計代理程式要求繼續（「Do you want to proceed?」）時，除非你在窗格中輸入或按下停止，Olo Rex Client 會在 {} 秒後回答「是」。
+要為「{}」開啟自動核准嗎？\n\n這是另一個程式要求的，不是您。當此窗格中的程式設計代理程式要求繼續（「Do you want to proceed?」）時，除非您在窗格中輸入或按下停止，Olo Rex Client 會在 {} 秒後回答「是」。
 
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this tab asks to go on (“Do you want to proceed?”), Terminal will answer Yes after {} seconds, unless you type in the tab or press Stop.
-要為「{}」開啟自動核准嗎？\n\n這是另一個程式要求的，不是你。當此分頁中的程式設計代理程式要求繼續（「Do you want to proceed?」）時，除非你在分頁中輸入或按下停止，Terminal 會在 {} 秒後回答「是」。
+要為「{}」開啟自動核准嗎？\n\n這是另一個程式要求的，不是您。當此分頁中的程式設計代理程式要求繼續（「Do you want to proceed?」）時，除非您在分頁中輸入或按下停止，Terminal 會在 {} 秒後回答「是」。
 
 Turn on for a laptop usually plugged in.
 經常接電使用的筆記型電腦建議開啟。
@@ -13765,8 +13807,11 @@ Type:
 TypeScript
 TypeScript
 
+Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did.
+已輸入到 {} 的提示字元中；常駐程式無法看到它是否從那裡送出：它的終端機會顯示是否已送出。
+
 Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.
-程式設計代理程式的回合結束且其窗格安靜了這麼久之後，就會向它輸入這則訊息。收到後不做任何工作的代理程式，連續只會被告知這麼多次；任何代理程式在一個工作階段中被告知的次數都不會超過上限。如果它的輸入欄裡有你自己的文字，就不會在後面輸入任何內容。
+程式設計代理程式的回合結束且其窗格安靜了這麼久之後，就會向它輸入這則訊息。收到後不做任何工作的代理程式，連續只會被告知這麼多次；任何代理程式在一個工作階段中被告知的次數都不會超過上限。如果它的輸入欄裡有您自己的文字，就不會在後面輸入任何內容。
 
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 在代理程式的回合結束且窗格安靜兩分鐘後，向窗格中的代理程式輸入這段話，每小時最多一次。可在「代理程式」選單或窗格、標籤頁的選單中開啟。
@@ -13935,6 +13980,18 @@ Update
 
 Update Interval
 更新間隔
+
+Update Olo on “{}” to clear a screen’s history from here.
+請更新「{}」上的 Olo，才能從這裡清除螢幕的歷史記錄。
+
+Update Olo on “{}” to delete a screen from here.
+請更新「{}」上的 Olo，才能從這裡刪除螢幕。
+
+Update Olo on “{}” to stop a screen from here.
+請更新「{}」上的 Olo，才能從這裡停止螢幕。
+
+Update Olo on “{}” to take control.
+請更新「{}」上的 Olo，才能接管控制。
 
 Update Only This…
 僅更新此項…
@@ -14867,7 +14924,7 @@ You don’t have permission to read it in 1Password.
 您沒有權限在 1Password 中讀取此項。
 
 You signed in as {}, not as {}.
-你登入的是 {}，而不是 {}。
+您登入的是 {}，而不是 {}。
 
 You stopped it {}. {}. {}
 您已於 {} 停止。{}。{}
@@ -14909,7 +14966,7 @@ Your backups are encrypted before they leave this computer. Their key is kept in
 備份離開本機前會先加密。金鑰儲存在 Passwords 的「DiskBackup Key」項中，可用它在任意電腦上還原備份。
 
 Your browser was signed in as that account. Sign out of it there first, or choose Accounts ▸ Copy Sign-In Link once the page opens and paste it into a private window.
-你的瀏覽器當時登入的是那個帳號。請先在那裡登出，或在頁面打開後選擇「帳號」▸「拷貝登入連結」，並將其貼到私密視窗中。
+您的瀏覽器當時登入的是那個帳號。請先在那裡登出，或在頁面打開後選擇「帳號」▸「拷貝登入連結」，並將其貼到私密視窗中。
 
 Your face wasn’t recognised. Type your password.
 未能辨識您的臉，請輸入密碼。
@@ -16058,7 +16115,7 @@ your cloud storage
 您的雲端儲存空間
 
 your home folder
-你的個人資料夾
+您的個人資料夾
 
 your own picture
 您的圖片
@@ -16075,6 +16132,9 @@ other: 在行事曆中查看更多（{n} 個）…
 {n} SSH keys
 other: {n} 把 SSH 金鑰
 
+{n} Token Pool accounts can’t serve
+other: Token Pool 中有 {n} 個帳號無法使用
+
 {n} accounts added.
 other: 已加入 {n} 個帳號。
 
@@ -16084,6 +16144,9 @@ other: 已更新 {n} 個帳號。
 {n} agent screens are running. Click to watch them.
 other: 有 {n} 個代理螢幕正在執行。點按查看。
 
+{n} agents need you: an approval, a question or a sign-in
+other: {n} 個代理需要您：審批、提問或登入
+
 {n} archived items aren’t
 other: {n} 個封存項目
 
@@ -16092,6 +16155,9 @@ other: {n} 份備份
 
 {n} backups chosen.
 other: 已選擇 {n} 份備份。
+
+{n} can’t sign in
+other: {n} 個無法登入
 
 {n} cloned
 other: 已複製 {n} 個
@@ -16174,6 +16240,9 @@ other: 另有 {n} 項正在等待
 {n} new notifications
 other: {n} 則新通知
 
+{n} not installed
+other: {n} 個未安裝
+
 {n} notifications cleared
 other: 已清除 {n} 則通知
 
@@ -16200,6 +16269,12 @@ other: 讀取 1Password 時遇到 {n} 個問題…
 
 {n} programs
 other: {n} 個程式
+
+{n} programs aren’t installed
+other: {n} 個程式未安裝
+
+{n} programs can’t sign in
+other: {n} 個程式無法登入
 
 {n} samples
 other: {n} 個樣本
@@ -16633,6 +16708,9 @@ other: {n} 個已在那裡。
 {} is installed  ·  {} is available
 已安裝 {}  ·  {} 已推出
 
+{} is out of quota, and the Token Pool has no other account of its kind to serve with: add one ({}).
+{} 的配額已用完，Token Pool 中也沒有同類的其他帳號可以接替：請新增一個（「{}」）。
+
 {} is protected by a password.
 {} 受密碼保護。
 
@@ -16645,8 +16723,17 @@ other: {n} 個已在那裡。
 {} is signed in again; {} still isn’t.
 {} 已重新登入；{} 仍未登入。
 
+{} is signed out of the Token Pool: sign in to it again ({}).
+{} 已從 Token Pool 登出：請重新登入（「{}」）。
+
 {} is there already.
 {} 已存在。
+
+{} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its step if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
+{0} 會知道這是 {1} 從此分頁傳送的：它在等待時立即輸入，工作時在目前步驟之後，未執行時保存在收件箱中。您在這裡寫的內容只屬於您：終端機收到的任何內容都不會改變它。Shift+Return 開始新的一行。
+
+{} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its turn if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
+{0} 會知道這是 {1} 從此分頁傳送的：它在等待時立即輸入，工作時在本輪之後，未執行時保存在收件箱中。您在這裡寫的內容只屬於您：終端機收到的任何內容都不會改變它。Shift+Return 開始新的一行。
 
 {} is too big a picture
 圖片 {} 太大
@@ -16666,6 +16753,12 @@ other: {n} 個已在那裡。
 {} is waiting for you
 {} 正在等您回復
 
+{} is working: it gets this after its current step.
+{} 正在工作：會在目前步驟之後收到。
+
+{} is working: it gets this after its current turn.
+{} 正在工作：會在本輪之後收到。
+
 {} isn't paired with.
 尚未與 {} 配對。
 
@@ -16677,6 +16770,15 @@ other: {n} 個已在那裡。
 
 {} isn’t running: start it to paste files into it.
 {} 未在執行：啟動它後才能貼上檔案。
+
+{} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
+{} 未安裝在此主機上，而啟動 {} 需要它：請在那裡安裝。
+
+{} isn’t running: this waits in its inbox for its next start.
+{} 未在執行：這會在收件箱中等到它下次啟動。
+
+{} isn’t signed in, and it’s used by {}: choose Sign In… under the list.
+{} 尚未登入，而 {} 正在使用它：請選擇列表下方的「登入…」。
 
 {} items in it, {} unpacked
 包含 {} 項，解壓後為 {}
@@ -16900,6 +17002,12 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 {} shared with this screen
 與此螢幕共享的有 {}
 
+{} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
+{} 透過 Token Pool 登入，但其中沒有 {} 帳號：請新增一個（「{}」），或選擇「Its own sign-in」。
+
+{} signs in with the Token Pool, whose {} accounts are all paused: turn one on ({}) or choose Its own sign-in.
+{} 透過 Token Pool 登入，但它的 {} 帳號都已暫停：請啟用一個（「{}」），或選擇「Its own sign-in」。
+
 {} since the computer started{}
 開機以來 {}{}
 
@@ -16965,6 +17073,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {} waiting in {}
 {1} 中有 {0} 項待處理
+
+{} waits on an approval: it gets this once that’s answered.
+{} 正在等待核准：核准得到答覆後就會收到。
 
 {} wants to run this with sudo{}:
 {} 想用 sudo 執行以下指令{}：
@@ -17402,7 +17513,7 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 已匯入「{}」。
 
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
-「{}」在代理螢幕「{}」上。\n\n它現在開啟的視窗會開在那裡。「帶到這裡」會把它所有的視窗移到你的螢幕上，包括代理正在用的那些。
+「{}」在代理螢幕「{}」上。\n\n它現在開啟的視窗會開在那裡。「帶到這裡」會把它所有的視窗移到您的螢幕上，包括代理正在用的那些。
 
 “{}” is out of reach or its Bluetooth is off. It’s tried again by itself.
 「{}」不在通訊範圍內或藍牙已關閉。稍後會自動再試一次。
@@ -17496,6 +17607,9 @@ other: 「{}」和另外 {n} 個程式仍在此視窗中執行。仍要關閉嗎
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 「{}」可能已關閉：Olo Rex Client 無法確認。
+
+“{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
+「{}」只能匯出連續範圍的操作。請選擇相鄰的操作，或為它再次選擇「Set Up Agent Screens」以匯出篩選後的部分。
 
 “{}” repeats. Delete only this one, or every one of them?
 「{}」是重復行程。只刪除本次，還是刪除全部？

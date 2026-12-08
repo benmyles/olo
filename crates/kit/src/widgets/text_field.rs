@@ -1346,9 +1346,12 @@ impl TextField {
                 let run = TextRun { len: hint.len(), font: font.clone(), color: ink, background_color: None, underline: None, strikethrough: None, size: None };
                 let line = g.text_system().shape_line(hint.clone(), px(size_px), &[run], None);
                 let _ = line.paint(origin, lh, g);
+                // (Told to the review on the baseline it is drawn on, the device pixel at or
+                // above: told unsnapped, a hint level with the button beside it was "a pixel
+                // apart" from it at 1×.)
                 let h = line.ascent + line.descent;
-                let top = origin.y + (lh - h) / 2.0;
-                crate::review::text(g, Bounds { origin: point(origin.x, top), size: size(line.width, h) }, top + line.ascent, &hint, size_px);
+                let baseline = style::paragraph_baseline(g, origin.y, f32::from(lh), size_px, font.clone());
+                crate::review::text(g, Bounds { origin: point(origin.x, baseline - line.ascent), size: size(line.width, h) }, baseline, &hint, size_px);
             }
             if focused && selected.is_empty() && caret_on {
                 let line = g.text_system().shape_line(

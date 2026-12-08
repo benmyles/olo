@@ -343,6 +343,13 @@ impl WindowCore {
         }
         let Some(node) = self.nodes.remove(id) else { return };
         self.layout.remove(node.layout);
+        // (What had the keyboard: by its focus handle, for the pass to give it to the same
+        // thing made again, `lost_focus`.)
+        if self.focus == Some(id)
+            && let Some(handle) = node.inter.as_ref().and_then(|i| i.focus_handle)
+        {
+            self.lost_focus = Some(handle);
+        }
         // Gone from under the pointer: what heard it come hears it left.
         if node.hovered
             && let Some(inter) = &node.inter

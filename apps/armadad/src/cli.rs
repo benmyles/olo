@@ -68,7 +68,9 @@ INBOX, MESSAGING & APPROVALS:
   oa send TREE [--tag TAG | HANDLE...] TEXT [--pin]
                                                  Send to one or tagged group with per-agent receipts
   oa tell TREE/HANDLE TEXT [--file PATH] [--reply-to SID] [--relayed-from PERSON]
-                                                 Verified peer or relayed message by durable identity
+                                                 A message by durable identity, marked as its sender's:
+                                                 an agent's own, or a person's it passes on (--relayed-from,
+                                                 agents only); from a person's shell, the person's
   oa inbox TREE HANDLE [--pinned]                List agent durable inbox
   oa inbox unpin TREE HANDLE ITEM_ID             Unpin an inbox item
   oa approve TREE HANDLE APPROVAL_ID CHOICE [--allow-mode-change] [--reason TEXT]
@@ -317,6 +319,10 @@ pub fn run_hook(harness: &str, sock: &std::path::Path) -> i32 {
     }
     0
 }
+
+/// Where a person's message sent with `oa` comes from, as its agent is told ("[Message
+/// from ben, sent from the oa command]").
+const OA_PLACE: &str = "the oa command";
 
 fn run_daemon_cmd(args: &[String]) -> i32 {
     let state_dir = flag_val(args, "--state-dir").map(PathBuf::from).unwrap_or_else(default_state_dir);
@@ -581,8 +587,9 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
             let handles = if tag.is_some() { Vec::new() } else { positionals };
             let uid = unsafe { libc::getuid() };
             let user_h = std::env::var("USER").unwrap_or_else(|_| "operator".into());
-            let envelope = MessageEnvelope::Human { user: UserIdentity { handle: user_h.clone(), email: String::new(), display_name: user_h, auth_level: AuthLevel::LocalPeer { uid } } };
-            Ok(Request::Send { selector: TargetSelector { tree_id, handles, tag, ..Default::default() }, text, envelope, pin })
+            let envelope = MessageEnvelope::Human { user: UserIdentity { handle: user_h.clone(), email: String::new(), display_name: user_h, auth_level: AuthLevel::LocalPeer { uid } }, place: None };
+            // (A person's said to the agent as sent from here; an agent's is its own.)
+            Ok(Request::Send { selector: TargetSelector { tree_id, handles, tag, ..Default::default() }, text, envelope, pin, place: Some(OA_PLACE.into()) })
         }
         Some("tell") => {
             let target = a(1).ok_or("usage: oa tell TREE/HANDLE TEXT")?;
@@ -596,7 +603,7 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
             } else {
                 MessageEnvelope::Peer { sender_agent, sender_tree, sender_session_id, msg_id: new_id(), reply_to: flag_val(args, "--reply-to") }
             };
-            Ok(Request::Tell { target_tree: target_tree.to_owned(), target_handle: target_handle.to_owned(), target_session_id: flag_val(args, "--reply-to"), text, envelope })
+            Ok(Request::Tell { target_tree: target_tree.to_owned(), target_handle: target_handle.to_owned(), target_session_id: flag_val(args, "--reply-to"), text, envelope, place: Some(OA_PLACE.into()) })
         }
         Some("inbox") => {
             if a(1) == Some("unpin") {

@@ -1734,6 +1734,7 @@ Give your passwords and SSH keys only to\na host you trust as much as this compu
 Give your passwords and clipboard only to\na host you trust as much as this computer.
 Give your passwords only to a host\nyou trust as much as this computer.
 Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as this computer.
+Given to {}.
 Gives Claude Code and Codex there your accounts, this computer on or off.
 Giving the sign-in to {}…
 Glide
@@ -2400,6 +2401,9 @@ Memory:
 Message
 Message Bus
 Message queues
+Message {} as {}: it’s told who wrote and from where…
+Message {} as {}…
+Message {}…
 Message:
 Messages
 Messages ({})
@@ -2662,6 +2666,7 @@ No To-Do Chosen
 No VPNs. Import a WireGuard configuration, or add one with its maker's app.
 No account is listed: nobody can sign in through the login server.
 No active SSH authentication request.
+No answer came for the message to {} ({}): it may not have been sent, and what you wrote is back in its draft.
 No app may have an item without asking. When one asks for an item, Approve Always allows it for good, and it’s listed here to take back.
 No app opens these
 No app opens these yet: add one.
@@ -3775,6 +3780,7 @@ Sensors
 Sent
 Sent again
 Sent again by the server
+Sent.
 Separated by spaces
 Server
 Server delivers at
@@ -3801,7 +3807,12 @@ Set Background
 Set Rex up there if it needs it
 Set Time Zone
 Set Up
+Set Up Again
 Set Up Again…
+Set Up Agent Screens on “{}” again to clear a screen’s history from here.
+Set Up Agent Screens on “{}” again to delete a screen from here.
+Set Up Agent Screens on “{}” again to stop a screen from here.
+Set Up Agent Screens on “{}” again to take control.
 Set Up This Host’s Account…
 Set Up by Hand…
 Set Up {}
@@ -4341,6 +4352,8 @@ The look's own
 The loss is a number, in percent.
 The main window in its place; the others stack around it.
 The menu, the running apps, the tray and the clock.
+The message to {} wasn’t sent ({}): what you wrote is back in its draft.
+The message wasn’t given to {} ({}): what you wrote is back in its draft.
 The microphone can’t be recorded ({}).
 The model
 The model wasn't good enough to keep
@@ -4496,6 +4509,7 @@ This folder was moved or deleted.
 This host isn’t reached over SSH.
 This host isn’t reached over SSH: its account can’t be asked how it stands, or changed, from here.
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
+This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
 This is the recommended profile for this touchpad.
 This isn't an Olo backup.
 This isn't the session at the computer, so the computer isn't restarted.
@@ -4696,6 +4710,7 @@ Type with your palms down
 Type {} on “{}”, then press Return.
 Type:
 TypeScript
+Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did.
 Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 Typed, not run:
@@ -4756,6 +4771,10 @@ Up to date
 Upcoming
 Update
 Update Interval
+Update Olo on “{}” to clear a screen’s history from here.
+Update Olo on “{}” to delete a screen from here.
+Update Olo on “{}” to stop a screen from here.
+Update Olo on “{}” to take control.
 Update Only This…
 Update Rex on {} to {}?
 Update Selected Only…
@@ -5481,14 +5500,17 @@ your own picture
 {n} Events Found
 {n} More in Calendar…
 {n} SSH keys
+{n} Token Pool accounts can’t serve
 {n} accounts added.
 {n} accounts updated.
 {n} agent screens are running. Click to watch them.
 {n} agents are back in their own sessions.
 {n} agents carried on where they left off.
+{n} agents need you: an approval, a question or a sign-in
 {n} archived items aren’t
 {n} backups
 {n} backups chosen.
+{n} can’t sign in
 {n} cloned
 {n} coming up
 {n} conversations
@@ -5516,6 +5538,7 @@ your own picture
 {n} minutes ago
 {n} more waiting
 {n} new notifications
+{n} not installed
 {n} notifications cleared
 {n} of Fedora {} updates are waiting: install them first, in Updates.
 {n} overdue
@@ -5526,6 +5549,8 @@ your own picture
 {n} ports forwarded here.
 {n} problems reading 1Password…
 {n} programs
+{n} programs aren’t installed
+{n} programs can’t sign in
 {n} samples
 {n} screen shares. Click to stop them.
 {n} screens shown on AirPlay receivers. Click to pause or stop them.
@@ -5679,26 +5704,35 @@ your own picture
 {} is installed
 {} is installed  ·  up to date
 {} is installed  ·  {} is available
+{} is out of quota, and the Token Pool has no other account of its kind to serve with: add one ({}).
 {} is protected by a password.
 {} is put back as it was before the move.
 {} is ready, made {} ({} to download). Install it? Olo downloads it in the background and switches to it when it's done: your windows stay open.{}
 {} is ready. Click to upgrade.
 {} is signed in again; {} still isn’t.
+{} is signed out of the Token Pool: sign in to it again ({}).
 {} is stopped, its files all still there.
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 {} is stopped. Try Again goes on from where it was; Go Back starts it again as it was.
 {} is there already.
+{} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its step if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
+{} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its turn if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
 {} is too big a picture
 {} is undefined there
 {} is used up on every account
 {} is waiting for a login.
 {} is waiting for a passkey.
 {} is waiting for you
+{} is working: it gets this after its current step.
+{} is working: it gets this after its current turn.
 {} is {}, {} is {}: programs built for one don’t run on the other.
 {} isn't paired with.
 {} isn't shaped.
 {} isn't there (a disk not plugged in?)
 {} isn’t running: start it to paste files into it.
+{} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
+{} isn’t running: this waits in its inbox for its next start.
+{} isn’t signed in, and it’s used by {}: choose Sign In… under the list.
 {} items in it, {} unpacked
 {} joined the pool; {} still isn’t signed in.
 {} keeps working meanwhile.
@@ -5779,6 +5813,8 @@ your own picture
 {} sent “{}”
 {} sessions with {} are back on {}.
 {} shared with this screen
+{} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
+{} signs in with the Token Pool, whose {} accounts are all paused: turn one on ({}) or choose Its own sign-in.
 {} since the computer started{}
 {} starting in about {} minutes
 {} stayed in the Trash.
@@ -5801,6 +5837,7 @@ your own picture
 {} updates selected
 {} uses the pool from its next request.
 {} waiting in {}
+{} waits on an approval: it gets this once that’s answered.
 {} wants to run this with sudo{}:
 {} wants your attention
 {} was added.
@@ -5991,6 +6028,7 @@ your own picture
 “{}” isn’t in reach. Is it nearby, unlocked, with Bluetooth on?
 “{}” isn’t taking this computer’s connection. On the phone, open its Bluetooth settings and tap this computer’s name there; if it isn’t listed, pair the two again.
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
+“{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
 “{}” repeats. Delete only this one, or every one of them?
 “{}” wants to pair with this computer.
 “{}” wants you to sign in before it lets anything through. Click to open its sign-in page.

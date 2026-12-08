@@ -736,9 +736,7 @@ impl ArmadaApp {
                 match spot {
                     Spot::Agent(handle) => {
                         self.selected_agent = Some(handle);
-                        if let Some(row) = self.ordered_agents().iter().position(|(a, _)| Some(&a.handle) == self.selected_agent.as_ref()) {
-                            self.agent_list.state_mut().select(row);
-                        }
+                        self.keep_agent_row();
                         self.sync_terminal_for_selected(cx);
                         self.message(Msg::SelectTab(MainTab::Agent.index()), cx);
                     }

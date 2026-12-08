@@ -18,6 +18,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: a repository's trust stays the person's when the app opens](2026-12-08/031318-armada-a-repository-s-trust-stays-the-person-s-w.png)
 
+### Agent Armada: each provider fault said on its tab
+
+*02:56* — The Providers tab says the selected fault in its own words under the programs, naming the control that mends it, or where none is there what to do (Pi not installed: install it there). The heading counts faults by kind, true of each (1 not installed, not 1 needs sign-in). A program no agent runs is no fault, and its row says so plainly. In a short page the sentence's lines are counted before the pool's table is given room.
+
+![Agent Armada: each provider fault said on its tab](2026-12-08/025609-agent-armada-each-provider-fault-said-on-its-tab.png)
+
 ### Olo Agent Armada: Stopping…
 
 *02:44* — Stop Upload says so at once: the bar reads Stopping… and the button is off while what arrived is taken away, all of it within ten seconds; a host that stays quiet past them is named in the words after (here a made-up tree whose daemon was paused as the first file landed).
@@ -29,6 +35,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *01:56* — Agent ▸ Remove Pasted Files… (on for any agent that takes files: what is there is read as it is chosen, and only that is removed) asks first in a BeOS alert: how many, how much, that the agent can't read them after; Cancel the default and Escape's. A stopped paste now leaves nothing on the host, and the folder's 'full' refusal says where room is made.
 
 ![Olo Agent Armada: Remove Pasted Files…](2026-12-08/015653-olo-agent-armada-remove-pasted-files.png)
+
+### Agent Armada: the message bar, the place to write
+
+*01:22* — Under every agent's terminal, always: the app's own text, a draft for each agent kept across agents, tabs, a reconnect and a reload, several lines with Shift+Return (to five, or two-fifths of the tab, then the kit's scroll bar), one line Send's height and on Send's baseline at every scale. The agent is told who wrote it and from where. The Providers badge counts a program an agent runs that isn't installed.
+
+![Agent Armada: the message bar, the place to write](2026-12-08/012209-agent-armada-the-message-bar-the-place-to-write.png)
 
 ### Olo Agent Armada: files pasted into an agent's terminal
 

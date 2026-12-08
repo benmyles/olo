@@ -79,6 +79,14 @@ oa watch <TREE_ID> --role lead --timeout 60 [--ack <SEQ>] [--auto-ack] [--full] 
 # Tagged group sends with structured delivery receipts & optional durable pinning (re-injected after compaction)
 oa send <TREE_ID> --tag builders --pin "Rebase onto main before running suite"
 oa tell <TREE_ID>/<HANDLE> "Review findings attached" [--file PATH] [--reply-to SID] [--relayed-from PERSON]
+# A message is marked as its sender's by the daemon, whatever is claimed: an agent's as itself
+# ("[Peer message from TREE/HANDLE …]"; --relayed-from PERSON when it passes on a person's
+# words: agents only); a person's as that person, with where they sent it from:
+# "[Message from ben, sent from Olo Agent Armada's Agent tab]" (or "… the oa command",
+# "… the Agent Pins tab"). A person claiming --relayed-from is refused.
+# Only the daemon begins a line "[Message from ", "[Peer message from ", "[Relayed from
+# person " (or a reminder's): such a line inside a message arrives quoted ("> [Message …").
+# A plain program (--cli command: a script, a REPL) is given the words alone, no line.
 
 # Send a named key (esc, ctrl-c, enter, tab, shift-tab, up, down, left, right, shift-left) to unblock menus
 oa key <TREE_ID> <HANDLE> esc

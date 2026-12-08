@@ -393,12 +393,14 @@ impl StreamOpener for ArmadaScreens {
 }
 
 /// What the helper on the host can do (`screen --protocol`): its wire's version, its
-/// commands and its capabilities by name.
+/// commands and its capabilities by name, and the same as the screen pane reads them
+/// (`host`, kept in the host's one cache of them).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HelperSays {
     pub proto: u32,
     pub commands: Vec<String>,
     pub capabilities: Vec<String>,
+    pub host: olo_screen_pane::HostCapabilities,
 }
 
 pub fn protocol(opener: &ArmadaScreens) -> Result<HelperSays, String> {
@@ -408,5 +410,10 @@ pub fn protocol(opener: &ArmadaScreens) -> Result<HelperSays, String> {
     }
     let said: serde_json::Value = serde_json::from_str(out.stdout.trim()).map_err(|e| format!("the helper’s answer isn’t JSON: {e}"))?;
     let names = |key: &str| said.get(key).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default();
-    Ok(HelperSays { proto: said.get("proto").and_then(|p| p.as_u64()).unwrap_or(0) as u32, commands: names("commands"), capabilities: names("capabilities") })
+    Ok(HelperSays {
+        proto: said.get("proto").and_then(|p| p.as_u64()).unwrap_or(0) as u32,
+        commands: names("commands"),
+        capabilities: names("capabilities"),
+        host: olo_screen_pane::HostCapabilities::parse_protocol_json(&out.stdout).unwrap_or_else(|_| olo_screen_pane::HostCapabilities::legacy()),
+    })
 }

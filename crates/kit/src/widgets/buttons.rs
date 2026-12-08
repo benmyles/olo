@@ -66,6 +66,8 @@ pub struct Button {
     height: Option<f32>,
     /// What it does, said when the pointer rests on it (`Button::tip`).
     tip: Option<SharedString>,
+    /// The size of the text beside it, whose baseline its label stands on (`Button::beside`).
+    beside: Option<f32>,
     on_click: Option<Handler>,
 }
 
@@ -93,8 +95,22 @@ impl Button {
             menu: false,
             height: None,
             tip: None,
+            beside: None,
             on_click: None,
         }
+    }
+
+    /// Its label on the baseline of the text of `size` points beside it in its row (centred
+    /// in the same height), its box moved to put it there: by whole device pixels, two
+    /// points at most for a small one beside plain text. A small button's words are raised
+    /// over its middle (`small_lift`) and smaller than the plain text beside them, so in a
+    /// line of text and controls, centred, they stood a pixel or two above that text's
+    /// (Armada's one-line agent heading, its Stop beside the agent's facts: the layout
+    /// review's "near-level"). Where the row has the room under it (a short window's
+    /// heading has its card's).
+    pub fn beside(mut self, size: f32) -> Self {
+        self.beside = Some(size);
+        self
     }
 
     /// A tip saying `text`, once the pointer has rested on it: what a
@@ -204,19 +220,32 @@ impl IntoElement for Button {
         let mark = if self.menu { MENU_MARK_ROOM } else { 0.0 };
         let w = (((tw + 2.0 * pad + mark).max(self.min_width)) / 2.0).ceil() * 2.0;
         let h = self.height.unwrap_or(if self.small { SMALL_BUTTON_HEIGHT } else { m::CONTROL_HEIGHT });
-        let (label, default, pushed, working, menu) = (self.label.clone(), self.default, self.pushed, self.working, self.menu);
-        let mut c = control(self.id.clone(), w, h, move |g, r, s| match working {
-            Some(done) => paint_working(g, r, &label, done, font_size),
-            None => {
-                // (One that opens a menu is held down while the menu it
-                // opened is open: `menu::menu_button_clicked`.)
-                let held = menu && g.node_state::<MenuHeld>().0.get();
-                paint_button(g, r, ControlState { pressed: s.pressed || held, ..s }, &label, default, pushed, font_size, menu);
+        let (label, default, pushed, working, menu, beside) = (self.label.clone(), self.default, self.pushed, self.working, self.menu, self.beside);
+        let mut c = control(self.id.clone(), w, h, move |g, r, s| {
+            // (The box moved by the difference between two baselines on the pixels: whole
+            // device pixels, so it is still on them, its label lifted as much there.)
+            let r = match beside {
+                Some(size) => {
+                    let middle = r.center().y;
+                    let lift = if font_size < style::PLAIN_SIZE { small_lift(g, middle, font_size) } else { px(0.0) };
+                    let dy = style::baseline_at(g, middle, size) - (style::baseline_at(g, middle, font_size) - lift);
+                    Bounds { origin: point(r.origin.x, r.origin.y + dy), size: r.size }
+                }
+                None => r,
+            };
+            match working {
+                Some(done) => paint_working(g, r, &label, done, font_size),
+                None => {
+                    // (One that opens a menu is held down while the menu it
+                    // opened is open: `menu::menu_button_clicked`.)
+                    let held = menu && g.node_state::<MenuHeld>().0.get();
+                    paint_button(g, r, ControlState { pressed: s.pressed || held, ..s }, &label, default, pushed, font_size, menu);
+                }
             }
         })
         // (How far, to a thousandth: drawn again as it moves, not for
         // each tick of a job's count.)
-        .look((&self.label, default, pushed, self.small, menu, working.map(|d| d.map(|f| (f.clamp(0.0, 1.0) * 1000.0).round() as u32))))
+        .look((&self.label, default, pushed, self.small, menu, working.map(|d| d.map(|f| (f.clamp(0.0, 1.0) * 1000.0).round() as u32)), beside.map(f32::to_bits)))
         .enabled(self.enabled)
         .focusable();
         // (Its meter says it can't be pressed now: not faded too. Dimmed in

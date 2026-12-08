@@ -220,7 +220,9 @@ fn tabs<V: View>(window: &WindowHandle<V>) -> Vec<(String, Point<Pixels>, bool)>
         .collect()
 }
 
-fn nodes<V: View>(window: &WindowHandle<V>) -> Vec<UiNode> {
+/// What `window` shows, as agents read it (`agent::tree`): for a test that presses what
+/// a window drew where it drew it.
+pub fn nodes<V: View>(window: &WindowHandle<V>) -> Vec<UiNode> {
     on(window, |cx| crate::agent::tree(cx).nodes).unwrap_or_default()
 }
 

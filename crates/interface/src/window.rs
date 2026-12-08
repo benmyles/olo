@@ -254,6 +254,9 @@ pub(crate) struct WindowCore {
     pub(crate) pending_focus: Option<ViewId>,
     /// An element (by its focus handle) to be given it once it is.
     pub(crate) pending_focus_handle: Option<u64>,
+    /// What had the keyboard as it was taken out of the tree (by its
+    /// focus handle): made again in the same pass, it has it still.
+    pub(crate) lost_focus: Option<u64>,
     /// An element to be given it once it's shown, if nothing has it
     /// then.
     pub(crate) fallback_focus: Option<u64>,
@@ -658,6 +661,7 @@ impl WindowCore {
             focus: None,
             pending_focus: None,
             pending_focus_handle: None,
+            lost_focus: None,
             fallback_focus: None,
             window_listeners: Vec::new(),
             active: false,
@@ -1707,6 +1711,23 @@ impl<'a> WindowCx<'a> {
             {
                 self.core.pending_focus_handle = None;
                 self.focus_node(Some(node));
+            }
+            // (What had the keyboard, made again in this pass in another
+            // place among what holds it, has it still: by its focus handle,
+            // the same thing. A line shown again over the Vault's list, as
+            // a confirmation closed, re-made the list, and the keyboard
+            // given back to it was gone before the next key: Armada's focus
+            // check, 2026-12-08. Gone for good, nothing has it, as before.)
+            if let Some(handle) = self.core.lost_focus.take()
+                && self.core.focus.is_none()
+                && let Some(node) =
+                    self.core.nodes.iter().find(|(id, n)| n.inter.as_ref().is_some_and(|i| i.focus_handle == Some(handle) && !i.disabled) && self.core.is_attached(*id)).map(|(id, _)| id)
+            {
+                // (Kept only until what was asked for the keyboard and isn't
+                // made yet is: that still takes it then.)
+                let waiting = (self.core.pending_focus, self.core.pending_focus_handle);
+                self.focus_node(Some(node));
+                (self.core.pending_focus, self.core.pending_focus_handle) = waiting;
             }
             // (Nothing has the keyboard: what takes it then does, unless a
             // view not made yet is to have it. One made, waiting for what

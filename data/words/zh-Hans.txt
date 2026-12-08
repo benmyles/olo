@@ -479,7 +479,7 @@ A red dot beside a window’s or a tab’s name says something there is unread.
 窗口或标签页名称旁的红点表示那里有未读内容。
 
 A red dot beside a window’s or a tab’s name says something there is unread. It goes the moment you look.
-窗口或标签页名称旁的红点表示那里有未读内容。你一看它就消失。
+窗口或标签页名称旁的红点表示那里有未读内容。您一看它就消失。
 
 A red dot for an app with something unread in it
 应用有未读内容时显示红点
@@ -5116,6 +5116,9 @@ Give your passwords only to a host\nyou trust as much as this computer.
 Give your passwords, SSH keys and clipboard\nonly to a host you trust as much as this computer.
 仅将密码、SSH 密钥和剪贴板\n交给您与本机同等信任的主机。
 
+Given to {}.
+已交给 {}。
+
 Gives Claude Code and Codex there your accounts, this computer on or off.
 让远程的 Claude Code 和 Codex 随时使用您的账户，无论本机是否开机。
 
@@ -6965,7 +6968,7 @@ Manage Rex Server…
 管理 Rex 服务器…
 
 Manage its accounts and service in its window. Sync from Desktop… there moves yours over.
-在它的窗口中管理账户和服务。那里的“从桌面同步…”可把你的账户移过去。
+在它的窗口中管理账户和服务。那里的“从桌面同步…”可把您的账户移过去。
 
 Manage…
 管理…
@@ -7065,6 +7068,15 @@ Message Bus
 
 Message queues
 消息队列
+
+Message {} as {}: it’s told who wrote and from where…
+以 {1} 的身份给 {0} 发消息：它会知道是谁、从哪里写的…
+
+Message {} as {}…
+以 {1} 的身份给 {0} 发消息…
+
+Message {}…
+给 {} 的消息…
 
 Message:
 消息：
@@ -7809,6 +7821,9 @@ No account is listed: nobody can sign in through the login server.
 
 No active SSH authentication request.
 当前没有活动的 SSH 身份验证请求。
+
+No answer came for the message to {} ({}): it may not have been sent, and what you wrote is back in its draft.
+发给 {} 的消息没有收到回应（{}）：它可能没有发出，您写的内容已放回它的草稿。
 
 No app may have an item without asking. When one asks for an item, Approve Always allows it for good, and it’s listed here to take back.
 应用必须先请求授权才能访问项目。请求出现时，选择“始终批准”即可长期授权，之后可在这里撤销。
@@ -11095,6 +11110,9 @@ Sent again
 Sent again by the server
 服务器重传
 
+Sent.
+已发送。
+
 Separated by spaces
 以空格分隔
 
@@ -11167,8 +11185,23 @@ Set Time Zone
 Set Up
 设置
 
+Set Up Again
+重新设置
+
 Set Up Again…
 重新设置…
+
+Set Up Agent Screens on “{}” again to clear a screen’s history from here.
+要从这里清除屏幕的历史记录，请为“{}”再次选择“Set Up Agent Screens”。
+
+Set Up Agent Screens on “{}” again to delete a screen from here.
+要从这里删除屏幕，请为“{}”再次选择“Set Up Agent Screens”。
+
+Set Up Agent Screens on “{}” again to stop a screen from here.
+要从这里停止屏幕，请为“{}”再次选择“Set Up Agent Screens”。
+
+Set Up Agent Screens on “{}” again to take control.
+要接管控制，请为“{}”再次选择“Set Up Agent Screens”。
 
 Set Up This Host’s Account…
 设置此主机的账户…
@@ -12742,6 +12775,12 @@ The main window in its place; the others stack around it.
 The menu, the running apps, the tray and the clock.
 菜单、运行中的应用、托盘和时钟。
 
+The message to {} wasn’t sent ({}): what you wrote is back in its draft.
+发给 {} 的消息未发送（{}）：您写的内容已放回它的草稿。
+
+The message wasn’t given to {} ({}): what you wrote is back in its draft.
+消息未交给 {}（{}）：您写的内容已放回它的草稿。
+
 The microphone can’t be recorded ({}).
 无法从麦克风录音（{}）。
 
@@ -13177,6 +13216,9 @@ This host isn’t reached over SSH: its account can’t be asked how it stands, 
 This host’s olo-armadad is older, and takes no files: update it (Hosts…, Update…) to paste files.
 此主机的 olo-armadad 版本较旧，不接收文件：请更新它（Hosts…，Update…）以粘贴文件。
 
+This host only supports exporting a contiguous range of actions. Select adjacent actions or update Olo on the host to export a filtered subset.
+此主机只能导出连续范围的操作。请选择相邻的操作，或更新主机上的 Olo 以导出筛选后的部分。
+
 This is the recommended profile for this touchpad.
 这是此触控板的推荐配置。
 
@@ -13229,7 +13271,7 @@ Those in the Background list use only spare memory. When memory runs short, they
 “背景”列表中的这些程序只使用空闲内存。内存不足时，它们会最先让出内存，并且变慢。
 
 Those terminals can then use your keys until Passwords locks, or until 10 minutes after their last use. The keys themselves stay on this computer.
-之后，这些终端可以使用你的密钥，直到 Passwords 锁定或最后一次使用后 10 分钟。密钥本身留在这台电脑上。
+之后，这些终端可以使用您的密钥，直到 Passwords 锁定或最后一次使用后 10 分钟。密钥本身留在这台电脑上。
 
 Threads
 线程
@@ -13412,7 +13454,7 @@ Token Pool gave nothing to sync.
 Token Pool 没有交出可同步的内容。
 
 Token Pool has this sign-in now. You can close this tab.
-Token Pool 已收到此登录。你可以关闭此标签页。
+Token Pool 已收到此登录。您可以关闭此标签页。
 
 Token Pool is off: clients use their own sign-ins from their next request.
 Token Pool 已关闭：客户端从下一个请求起使用各自的登录。
@@ -13664,10 +13706,10 @@ Turn off screen
 关闭屏幕
 
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this pane asks to go on (“Do you want to proceed?”), Olo Rex Client will answer Yes after {} seconds, unless you type in the pane or press Stop.
-要为“{}”打开自动批准吗？\n\n这是另一个程序请求的，不是你。当此窗格中的编程智能体请求继续（“Do you want to proceed?”）时，除非你在窗格中输入或按下停止，Olo Rex Client 会在 {} 秒后回答“是”。
+要为“{}”打开自动批准吗？\n\n这是另一个程序请求的，不是您。当此窗格中的编程智能体请求继续（“Do you want to proceed?”）时，除非您在窗格中输入或按下停止，Olo Rex Client 会在 {} 秒后回答“是”。
 
 Turn on Auto Approve for “{}”?\n\nAnother program asked for it, not you. When the coding agent in this tab asks to go on (“Do you want to proceed?”), Terminal will answer Yes after {} seconds, unless you type in the tab or press Stop.
-要为“{}”打开自动批准吗？\n\n这是另一个程序请求的，不是你。当此标签页中的编程智能体请求继续（“Do you want to proceed?”）时，除非你在标签页中输入或按下停止，Terminal 会在 {} 秒后回答“是”。
+要为“{}”打开自动批准吗？\n\n这是另一个程序请求的，不是您。当此标签页中的编程智能体请求继续（“Do you want to proceed?”）时，除非您在标签页中输入或按下停止，Terminal 会在 {} 秒后回答“是”。
 
 Turn on for a laptop usually plugged in.
 经常接电使用的笔记本电脑建议开启。
@@ -13765,8 +13807,11 @@ Type:
 TypeScript
 TypeScript
 
+Typed into {}’s prompt; the daemon couldn’t see it go from there: its terminal shows whether it did.
+已输入到 {} 的提示符中；守护进程无法看到它是否从那里发出：它的终端会显示是否已发出。
+
 Typed to a coding agent once its turn is over and its pane has been quiet that long. An agent that does no work for it is told only so many times in a row, and no agent more than so many times a session. Nothing is typed after words of your own in its field.
-编程智能体的回合结束且其窗格安静了这么久之后，就会向它输入这条消息。收到后不做任何工作的智能体，连续只会被告知这么多次；任何智能体在一个会话中被告知的次数都不会超过上限。如果它的输入栏里有你自己的文字，就不会在后面输入任何内容。
+编程智能体的回合结束且其窗格安静了这么久之后，就会向它输入这条消息。收到后不做任何工作的智能体，连续只会被告知这么多次；任何智能体在一个会话中被告知的次数都不会超过上限。如果它的输入栏里有您自己的文字，就不会在后面输入任何内容。
 
 Typed to the coding agent in a pane once its turn is over and the pane has been quiet two minutes, at most once an hour. Turned on in the Agents menu, or a pane’s or tab’s menu.
 在智能体的回合结束且窗格安静两分钟后，向窗格中的编程智能体键入这段话，每小时最多一次。可在“智能体”菜单或窗格、标签页的菜单中打开。
@@ -13935,6 +13980,18 @@ Update
 
 Update Interval
 更新间隔
+
+Update Olo on “{}” to clear a screen’s history from here.
+请更新“{}”上的 Olo，才能从这里清除屏幕的历史记录。
+
+Update Olo on “{}” to delete a screen from here.
+请更新“{}”上的 Olo，才能从这里删除屏幕。
+
+Update Olo on “{}” to stop a screen from here.
+请更新“{}”上的 Olo，才能从这里停止屏幕。
+
+Update Olo on “{}” to take control.
+请更新“{}”上的 Olo，才能接管控制。
 
 Update Only This…
 仅更新此项…
@@ -14867,7 +14924,7 @@ You don’t have permission to read it in 1Password.
 您没有权限在 1Password 中读取此项。
 
 You signed in as {}, not as {}.
-你登录的是 {}，而不是 {}。
+您登录的是 {}，而不是 {}。
 
 You stopped it {}. {}. {}
 您已于 {} 停止。{}。{}
@@ -14909,7 +14966,7 @@ Your backups are encrypted before they leave this computer. Their key is kept in
 备份离开本机前会先加密。密钥保存在 Passwords 的“DiskBackup Key”项中，可用它在任意电脑上恢复备份。
 
 Your browser was signed in as that account. Sign out of it there first, or choose Accounts ▸ Copy Sign-In Link once the page opens and paste it into a private window.
-你的浏览器当时登录的是那个账户。请先在那里退出登录，或在页面打开后选取“账户”▸“拷贝登录链接”，并将其粘贴到无痕窗口中。
+您的浏览器当时登录的是那个账户。请先在那里退出登录，或在页面打开后选取“账户”▸“拷贝登录链接”，并将其粘贴到无痕窗口中。
 
 Your face wasn’t recognised. Type your password.
 未能识别您的脸，请输入密码。
@@ -16058,7 +16115,7 @@ your cloud storage
 您的云存储空间
 
 your home folder
-你的个人文件夹
+您的个人文件夹
 
 your own picture
 您的图片
@@ -16075,6 +16132,9 @@ other: 在日历中查看更多（{n} 个）…
 {n} SSH keys
 other: {n} 个 SSH 密钥
 
+{n} Token Pool accounts can’t serve
+other: Token Pool 中有 {n} 个账户无法使用
+
 {n} accounts added.
 other: 已添加 {n} 个账户。
 
@@ -16084,6 +16144,9 @@ other: 已更新 {n} 个账户。
 {n} agent screens are running. Click to watch them.
 other: 有 {n} 个智能体屏幕正在运行。点击查看。
 
+{n} agents need you: an approval, a question or a sign-in
+other: {n} 个代理需要您：审批、提问或登录
+
 {n} archived items aren’t
 other: 另有 {n} 个已归档项目不在其中
 
@@ -16092,6 +16155,9 @@ other: {n} 份备份
 
 {n} backups chosen.
 other: 已选择 {n} 份备份。
+
+{n} can’t sign in
+other: {n} 个无法登录
 
 {n} cloned
 other: 已克隆 {n} 个
@@ -16174,6 +16240,9 @@ other: 另有 {n} 项正在等待
 {n} new notifications
 other: {n} 条新通知
 
+{n} not installed
+other: {n} 个未安装
+
 {n} notifications cleared
 other: 已清除 {n} 条通知
 
@@ -16200,6 +16269,12 @@ other: 读取 1Password 时遇到 {n} 个问题…
 
 {n} programs
 other: {n} 个程序
+
+{n} programs aren’t installed
+other: {n} 个程序未安装
+
+{n} programs can’t sign in
+other: {n} 个程序无法登录
 
 {n} samples
 other: {n} 个样本
@@ -16633,6 +16708,9 @@ other: {n} 个已在那里。
 {} is installed  ·  {} is available
 已安装 {}  ·  可更新至 {}
 
+{} is out of quota, and the Token Pool has no other account of its kind to serve with: add one ({}).
+{} 的配额已用完，Token Pool 中也没有同类的其他账户可以接替：请添加一个（“{}”）。
+
 {} is protected by a password.
 {} 受密码保护。
 
@@ -16645,8 +16723,17 @@ other: {n} 个已在那里。
 {} is signed in again; {} still isn’t.
 {} 已重新登录；{} 仍未登录。
 
+{} is signed out of the Token Pool: sign in to it again ({}).
+{} 已从 Token Pool 退出登录：请重新登录（“{}”）。
+
 {} is there already.
 {} 已存在。
+
+{} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its step if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
+{0} 会知道这是 {1} 从此标签页发送的：它在等待时立即输入，工作时在当前步骤之后，未运行时保存在收件箱中。您在这里写的内容只属于您：终端里收到的任何内容都不会改变它。Shift+Return 开始新的一行。
+
+{} is told it’s from {}, sent from this tab: typed in now if it’s waiting, after its turn if it’s working, kept in its inbox if it isn’t running. What you write here is yours alone: nothing arriving in the terminal changes it. Shift+Return starts a new line.
+{0} 会知道这是 {1} 从此标签页发送的：它在等待时立即输入，工作时在本轮之后，未运行时保存在收件箱中。您在这里写的内容只属于您：终端里收到的任何内容都不会改变它。Shift+Return 开始新的一行。
 
 {} is too big a picture
 图片 {} 太大
@@ -16666,6 +16753,12 @@ other: {n} 个已在那里。
 {} is waiting for you
 {} 正在等您回复
 
+{} is working: it gets this after its current step.
+{} 正在工作：会在当前步骤之后收到。
+
+{} is working: it gets this after its current turn.
+{} 正在工作：会在本轮之后收到。
+
 {} isn't paired with.
 尚未与 {} 配对。
 
@@ -16677,6 +16770,15 @@ other: {n} 个已在那里。
 
 {} isn’t running: start it to paste files into it.
 {} 未在运行：启动它后才能粘贴文件。
+
+{} isn’t installed on this host, and it’s used by {}, which can’t start without it: install it there.
+{} 未安装在此主机上，而启动 {} 需要它：请在那里安装。
+
+{} isn’t running: this waits in its inbox for its next start.
+{} 未在运行：这会在收件箱中等到它下次启动。
+
+{} isn’t signed in, and it’s used by {}: choose Sign In… under the list.
+{} 未登录，而 {} 正在使用它：请选择列表下方的“登录…”。
 
 {} items in it, {} unpacked
 包含 {} 项，解压后为 {}
@@ -16900,6 +17002,12 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 {} shared with this screen
 与此屏幕共享的有 {}
 
+{} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
+{} 通过 Token Pool 登录，但其中没有 {} 账户：请添加一个（“{}”），或选择“Its own sign-in”。
+
+{} signs in with the Token Pool, whose {} accounts are all paused: turn one on ({}) or choose Its own sign-in.
+{} 通过 Token Pool 登录，但它的 {} 账户都已暂停：请启用一个（“{}”），或选择“Its own sign-in”。
+
 {} since the computer started{}
 开机以来 {}{}
 
@@ -16965,6 +17073,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {} waiting in {}
 {1} 中有 {0} 项待处理
+
+{} waits on an approval: it gets this once that’s answered.
+{} 正在等待批准：批准得到答复后就会收到。
 
 {} wants to run this with sudo{}:
 {} 想用 sudo 执行以下命令{}：
@@ -17402,7 +17513,7 @@ other: “{}”和另外 {n} 个程序仍在此窗口中运行。仍要关闭吗
 已导入“{}”。
 
 “{}” is on the agent screen “{}”.\n\nA window it opens now opens there. Bring Here moves all of its windows to your screen, the ones the agent is using too.
-“{}”在智能体屏幕“{}”上。\n\n它现在打开的窗口会开在那里。“带到这里”会把它的所有窗口移到你的屏幕上，包括智能体正在用的那些。
+“{}”在智能体屏幕“{}”上。\n\n它现在打开的窗口会开在那里。“带到这里”会把它的所有窗口移到您的屏幕上，包括智能体正在用的那些。
 
 “{}” is out of reach or its Bluetooth is off. It’s tried again by itself.
 “{}”不在通信范围内或蓝牙已关闭。稍后会自动重试。
@@ -17496,6 +17607,9 @@ other: “{}”和另外 {n} 个程序仍在此窗口中运行。仍要关闭吗
 
 “{}” may have closed: Olo Rex Client couldn’t confirm it.
 “{}”可能已关闭：Olo Rex Client 无法确认。
+
+“{}” only exports a contiguous range of actions. Select adjacent actions, or Set Up Agent Screens there again to export a filtered subset.
+“{}”只能导出连续范围的操作。请选择相邻的操作，或为它再次选择“Set Up Agent Screens”以导出筛选后的部分。
 
 “{}” repeats. Delete only this one, or every one of them?
 “{}”是重复日程。只删除本次，还是删除全部？

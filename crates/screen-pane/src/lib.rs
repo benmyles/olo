@@ -32,6 +32,6 @@ pub use picture::Shot;
 pub use rex_client::{OpenHostError, RexSockClient, RexSockOpener};
 pub use shares::Padded;
 pub use source::{
-    ExportCancel, HistoryEvent, HistoryHandle, LiveEvent, LiveHandle, LiveStatus, NoopHandle, PaneCapabilities, PasswordsMode, ScreenId, ScreenInfo, ScreenLocation, ScreenSource, ScreenState,
+    ExportCancel, HistoryEvent, HistoryHandle, LiveEvent, LiveHandle, LiveStatus, NoopHandle, PaneCapabilities, PasswordsMode, Refusal, Remedy, ScreenId, ScreenInfo, ScreenLocation, ScreenSource, ScreenState,
 };
 pub use stream::{CommandOutput, HostCapabilities, HostProtocolCache, LiveStream, ReconnectPolicy, StreamOpener, StreamScreenSource};

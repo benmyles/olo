@@ -55,6 +55,9 @@ for h in b-api b-web b-docs; do
 done
 oa agent add website rev-sec --cli command --cwd "$cwd" --parent lead --tag reviewer --start -- /bin/sh -c "echo review written"
 oa agent add website qa --cli command --cwd "$cwd" --parent lead --tag qa
+# (And an agent of a harness, never started: the one with a message bar under its
+# terminal, which a shell has not. Pi's, which no Providers badge counts.)
+oa agent add website b-copy --cli pi --cwd "$cwd" --parent lead --tag builder
 oa status-note website b-api "billing endpoints: 14 of 22 done"
 oa status-note website b-web "checkout page, waiting on b-api"
 oa wait-state website b-web waiting-for-lane:b-api

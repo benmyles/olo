@@ -371,6 +371,11 @@ pub enum Request {
         envelope: MessageEnvelope,
         #[serde(default)]
         pin: bool,
+        /// Where a person sent it from ("Olo Agent Armada's Agent tab", "the oa command"),
+        /// said to the agent with who sent it. An agent's message is its own, and says
+        /// nothing of this; an older client sends none ("Olo Agent Armada").
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<String>,
     },
     Tell {
         target_tree: String,
@@ -379,6 +384,9 @@ pub enum Request {
         target_session_id: Option<String>,
         text: String,
         envelope: MessageEnvelope,
+        /// As [`Request::Send`]'s.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<String>,
     },
     InboxList {
         tree_id: String,

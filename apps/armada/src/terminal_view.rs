@@ -353,6 +353,17 @@ impl TerminalView {
     /// 2026-12-05, "super+c and super+v must work properly to copy/paste all the kb
     /// shortcuts should work the same as they do in the rex terminal and the olo
     /// terminal".)
+    /// The keyboard to the terminal (once it is shown, if it isn't yet).
+    pub fn take_keyboard(&self, cx: &mut Cx<Self>) {
+        self.focus.focus(cx);
+    }
+
+    /// The keyboard to the terminal if nothing in the window has it (nor has asked for
+    /// it) by the time it is shown: at a connection, and once a sheet is put away.
+    pub fn take_keyboard_if_none(&self, cx: &mut Cx<Self>) {
+        self.focus.focus_if_none(cx);
+    }
+
     fn key_down(&mut self, event: &KeyDownEvent, cx: &mut Cx<Self>) {
         let keys = &event.keystroke;
         // A key kept down after the command key's chord it began was let go (⌘V, then V
@@ -369,6 +380,12 @@ impl TerminalView {
         let command = keys.modifiers.control && (olo_kit::right_control_held() || !olo_kit_base::keys::command_key());
         if command && olo_kit::menu::shortcut_command(cx, keys).is_some() {
             self.command_chord = Some(keys.key.clone());
+            return;
+        }
+        // The window's tab keys (Ctrl+Tab, Ctrl+Page Up/Down) are the window's, to go to
+        // another tab; Tab alone is the program's. (Sent to the program, Ctrl+Tab never
+        // reached the tabs from the terminal.)
+        if olo_kit::tab_step(keys) != 0 {
             return;
         }
         if keys.modifiers.shift && !keys.modifiers.control && !keys.modifiers.alt && !keys.modifiers.platform {

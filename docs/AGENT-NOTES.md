@@ -4982,6 +4982,31 @@ their host's"):
   (the default network reaches no mirror), and a rootless container
   can't raise its limits or write `vm.*`: what that breaks (a sign-in
   refused by PAM's limits) is worth finding there first.
+- **An Armada agent started without Allow Host Sudo can't start a
+  container or a VM**: it runs with `no_new_privs` (`grep NoNewPrivs
+  /proc/self/status`: 1), so the setuid `newuidmap` can't map its
+  namespace and rootless podman stops at "newuidmap: write to uid_map
+  failed: Operation not permitted"; `tools/dev/armada-vm`'s key
+  (`/var/tmp/olo-armada-vm/key`) is another account's besides. The
+  live host tests (`host_setup.rs`'s, a host set up from nothing) are
+  for a session outside such a sandbox: a builder says what waits for
+  one in its `READY` (2026-12-07). In the same sandbox root's folders
+  are the overflow user's (`stat -c %U /var/tmp`: nobody), so Rex's
+  own `screens_sock` tests (34 of them) fail at "unsafe ancestor
+  directory /var/tmp": its copy of `verify_ancestors_safe`
+  (`apps/rex/src/screens_sock.rs`) lacks the `root_unmapped_owner`
+  that `rex-link`'s has. Run them outside it.
+- **Test desktops of every account on this host share one folder**
+  (`/var/tmp/olo-dev/NAME`): a session name another account has used
+  is its folder (shown as `nobody`'s in a sandbox), and `tsession
+  start NAME` there fails, so a check names its session by the
+  account (`armfocus-UID`, `armcopy-UID`). A check run from an
+  agent's sandbox finds the session's sockets by `tsession env NAME`'s
+  `XDG_RUNTIME_DIR`, never by its own (the sandbox's). And a window
+  first comes up `settling`, its content not yet sized, then moves
+  to fit the screen: a check waits for `settling` to be false and
+  reads the window's place again at each click (one read once missed
+  every click of a run, 2026-12-08).
 - **A static program for Rex hosts with C in it** (the pool's:
   aws-lc, zstd) is built with zig as the C compiler: a wrapper for
   each target (`zig cc -target ARCH-linux-musl -fno-sanitize=undefined`,
@@ -5725,6 +5750,15 @@ above is of the days before). What met:
   `en.txt`. Add one new word by appending its block to each catalog by hand
   (the reader doesn't care about order; the next merge rewrites it in
   `en.txt`'s), and check it parses with `jato test -p olo-kit-base words`.
+- **A catalog's key is the English byte for byte, no-break spaces too**
+  (2026-12-08): en.txt has "Claude\u00a0Code" and "{}\u00a0seconds"
+  where a script of yours writes a plain space, and the entry you meant
+  to correct isn't found (or a new one is added beside the old). Match
+  keys against `en.txt` itself (`cat -A` shows `M-BM-` for one), and have
+  the script refuse when a key it was given isn't there. The 161 words
+  each catalog lacked at HEAD that day were others' work under way, the
+  same in every language: compare with `git show HEAD:data/words/…`
+  before taking a count as yours.
 
 **Codex runs every window's commands in one daemon, and `REX_BLOCK` there is the first window's** (2026-12-01):
 - Every `codex` window on a host is a client of one `codex app-server

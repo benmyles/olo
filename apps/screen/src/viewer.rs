@@ -1170,6 +1170,7 @@ fn host_caps_from_rex(host: &RexHost) -> Option<HostCapabilities> {
         stop_expected_started: has(&["stop-expected-started", "stop_expected_started"]),
         clear_expected: has(&["clear-expected", "clear_expected"]),
         delete_expected: has(&["delete-expected", "delete_expected"]),
+        control_lock: has(&["control-lock", "control_lock"]),
     })
 }
 

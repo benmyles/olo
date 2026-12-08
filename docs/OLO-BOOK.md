@@ -1318,7 +1318,11 @@ their screen).
   the same review with no display, at 1×, 1.5× and 2×, light and dark
   (the pre-commit hook runs it). Add a test for a new widget
   (`crates/kit/tests/lint.rs`: `Lint::new().window(&options, |cx|
-  View { .. })`, then `assert_clean`).
+  View { .. })`, then `assert_clean`). A test that presses what a
+  window drew opens it with `olo_kit::open_window` under a `Lint`
+  (no display), finds the node in `olo_kit::lint::nodes(&window)`,
+  and queues the press on its looper (`cx.headless_button`), with
+  whatever else must land before the next frame in the same step.
 - `tools/dev/ui-lint`: the same of every app, live, each in a session
   of its own (the pre-push hook runs it).
 - Changing something global (a metric, hinting, how a control draws)?
