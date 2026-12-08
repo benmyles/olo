@@ -13,6 +13,78 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **19:00 to 19:06 UTC, 2026-12-08 (newer than the entry below it where
+  they differ).**
+  - **GitHub `main` is `e01707397`** (pushed 19:01 after its checks, 85
+    s): `live-pool`, ARMADA-HOST-18 and the entry below.
+  - **One decision is with Ben, O1 (decisions pin, 19:06): may a Codex
+    agent's own sandbox reach the daemon, so that its `oa` works?** The
+    facts, the first builder's and the lead's: under C1 (Codex's own
+    auto mode, as built) the commands a Codex agent runs are inside
+    Codex's workspace sandbox, which has no network and refuses every
+    unix socket (EPERM), so `oa` from such a command can't reach the
+    daemon unless Codex's reviewer lets that command out (the lead's
+    live `slot-set-by-agent` with Codex passed because the mock asks for
+    it escalated, `sandbox_permissions: require_escalated`, and its
+    scripted review says yes); the real reviewer can't be asked while
+    Codex is out of quota; `network.allow_unix_sockets` alone does
+    nothing; `sandbox_workspace_write.network_access=true` opens every
+    socket and the internet; Codex's own list of one socket is unproven.
+    Options: the daemon's socket alone where Codex can do it, else
+    network on (recommended); the socket alone, else ask again; network
+    on; as Codex ships. Nothing is passed by the daemon until he
+    answers.
+  - **`GO limit-menu` to builder-6 at 19:04** on its PLAN (the menu
+    recognised in `crates/agent-screen`, `QuotaExhausted` with a
+    `dialog`, `PersonsDialog::ClaudeLimitMenu`, every typing road
+    refused or kept, messages kept as `OutOfQuota`). The lead's points:
+    the menu by itself is held (builder-6's own correction of the item,
+    agreed); **recognised by either sign, not all four at once** (a live
+    box at the foot with `/rate-limit-options` echoed above it, or with
+    any of the limit menu's own choices: it has to fail towards "a
+    person's"); a person's message through Armada is given at the prompt
+    where no menu stands (it is the instruction Ben's rule waits for)
+    and held while it stands; the reset passed with the menu still
+    standing types nothing; what the other harnesses' out-of-quota
+    keeps, said and tested.
+  - **`GO ARMADA-HOST-21` to the first builder at 19:06** on its PLAN of
+    18:50 (`/var/tmp/olo-builder/PLAN-ARMADA-HOST-21.md`), to be taken
+    up after `READY ARMADA-HOST-1 B R2`; the answer is `/var/tmp/olo-
+    armada-lead/items/GO-ARMADA-HOST-21.md`. Order: part 0 (C2's owed
+    four) as a commit of its own; then every proof and a `PROOFS` note
+    before the code they decide; handover 1 the start's line and Codex,
+    handover 2 Antigravity's file. Allowed by the lead: the account's
+    own Codex hooks (`~/.codex/config.toml`, `~/.codex/hooks.json`) are
+    read and named in the start's line under the folder's bounds, told
+    once for the host, because H1's flag lets them run unseen. Musts:
+    only the exact yes of the `codex` probe passes the flag, bounded and
+    outside the lock, a stale yes mended by one restart without it;
+    Codex's hook time limit said; **an `agy` an Armada agent starts
+    itself in the folder loads Armada's hooks file with that agent's
+    variables, and its events must not be taken for the agent's own**;
+    the file when Armada is gone (no `oa`: the canonical text does
+    nothing); removal only of a file Armada's record says it made, never
+    a tracked one, and no file where the exclude can't be written; the
+    start's line never shows a first word that is an assignment or isn't
+    a plain name, strips format characters, and **counts a change over
+    everything read, not over what is shown**; only regular files,
+    opened so a FIFO can't hold a start.
+  - builder-2 at 19:04: W is rebased onto `fc8ce5c4f` (tree `b245aaa33`,
+    both journal entries kept); the kept-box proof's first loaded run
+    failed (main's binary 7 of 200, the mend's 173 of 200: its own race,
+    the test turned the held clock before the code had set its deadline;
+    mended with `clock_wait_set` and `turn_past`, tests only; four more
+    were main's own, the watch's first look splitting an allowance
+    window, mended with `monitor_at_rest`) and runs again; `argv-whole`
+    (running list 48) is written in `~/src/olo-b2a`: both stand-ins
+    write a `.part` and rename it; `the_accounts_connectors_are_off_what
+    ever_an_agents_flags_say_and_on_by_a_person_alone` shares the hazard
+    (an `env` over 4 KB is two writes).
+  - builder-8 (ARMADA-HOST-12) is rebased onto `fc8ce5c4f`, 68 words
+    merged, a live case `lead-in-a-project` added; its build round is in
+    clippy; pictures and its one Claude Code case next. builder-7's
+    stage 1 pictures are being made. builder-4's READY is to come.
+
 - **18:50 to 18:59 UTC, 2026-12-08 (newer than the entry below it where
   they differ).**
   - **`live-pool` is on `main` (`2851ed90d`, 18:56): the live tests'
