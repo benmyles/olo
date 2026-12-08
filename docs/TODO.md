@@ -4848,6 +4848,23 @@ something nobody here has is in "Blocked", with what it waits for.
     built: Rex's third limit (a session's most). builder-2, straight
     after `COMMIT ARMADA-HOST-4 B`, then ARMADA-HOST-4 C
     (`/var/tmp/olo-armada-lead/items/ARMADA-HOST-4-B3.md`).
+  - [ ] **Auto Approve with Full Permissions on, for a lead too**
+    (Ben, 2026-12-08, 07:18 UTC, request 66: "also the auto approve
+    should work for the lead agent too even with full permissions on
+    sometimes claude asks me to approve. right now it's greyed out").
+    Read by the lead: only the app holds it off (the head's box,
+    `main.rs:1497`, and Launch Lead's, which also stores it off); the
+    daemon takes both. Claude Code with Full Permissions still asks
+    before some writes (`.git`, `.claude`). Point 10 of
+    ARMADA-HOST-4 B3, builder-2's: both boxes enabled; with Full
+    Permissions on, Auto Approve answers only a request the harness's
+    own hook reported, never a box read off the screen (a lead with
+    Full Permissions was shown approvals that weren't there, which is
+    why the box was held off: answering one would type "1" at its
+    prompt); the Full Permissions warning, a folder's trust, plans and
+    questions stay a person's. **Not switched on for the lead by hand
+    meanwhile** (`oa assist` would take it): the daemon running on
+    this host is from before that fix.
   - [ ] **A builder that ends its turn with nothing owed to it sits
     idle unseen.** builder-3 wrote "I'm starting ARMADA-HOST-16 now"
     and ended its turn at 06:34 UTC; the lead read that as going on;
