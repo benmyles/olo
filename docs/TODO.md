@@ -13,6 +13,248 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **20:13 to 20:53 UTC, 2026-12-08 (newer than every entry below it
+  where they differ).**
+  - **ANTIGRAVITY'S QUOTA IS USED UP UNTIL ABOUT DEC 15 (Ben's answer,
+    Q2, his press at 20:41:36, verified: human envelope, verified key):
+    "Land with It Owed".** At 20:33 the account's Antigravity answered
+    builder-9's live case with "Individual quota reached. Please upgrade
+    your subscription to increase your limits. Resets in 148h15m52s"
+    (read by the lead in the run's own record,
+    `/var/tmp/olo-armada-live/1208-203322`): about 00:50 UTC on Dec 15.
+    The option he pressed, as the pin said it: "Work lands and is pushed
+    with its Antigravity run marked owed on the work pin. I run each
+    owed case once when the quota is back. The one release does not wait
+    for them; its notes say what was not run with the real Antigravity".
+    In force, told to all ten at 20:41: no Antigravity live case, proof
+    or retry until the lead says the quota is back; nothing pressed or
+    typed at its quota screen (it is Ben's, like Claude Code's limit
+    menu); a READY says "could not run: Antigravity out of quota since
+    20:33, owed" with the exact command, never PASS or FAIL; nothing
+    else waits for it. **The Antigravity half of "no sandboxes"
+    (codex-no-sandbox part 2) waits for its one live proof whatever else
+    lands.**
+  - **Owed with the real Antigravity (kept on the work pin too), each
+    once when the quota is back:** ARMADA-HOST-5's `wait-turn-end` on
+    the static daemon (it passed on the test build at 20:28, run
+    1208-202847) and `wait-asks` on both daemons (NOT-TRIED at 20:28:
+    Antigravity ran the command without asking, as the account's mode
+    has it; expect that again); HOST-10 stage 2's `home-follows-agent`;
+    the `enableTerminalSandbox` proof. Commands: `tools/dev/armada-live
+    run --harness agy --bin
+    TREE/target/armadad/x86_64-unknown-linux-musl/x86_64-unknown-linux-musl/release
+    CASE` and `… --bin TREE/target/debug CASE`.
+  - **activity-lint is on local main: `1fdd8febc`** (builder-3's
+    `df47ad894`, the same patch by patch-id), the mend for the fault
+    that refused the push at 19:29. The lead read it whole (393 lines)
+    and its pictures, and ran it: the app's tests (52 passed), the
+    build, both `--dev` lints for Armada's eleven entries, 0 errors
+    each. **Pushed at 20:52: GitHub's main is `1fdd8febc`** (the
+    pre-push's release build 365 s, its lint of every app 475 s, 870 s
+    in all; no release follows, Ben 20:10); `push/run.sh` now gives the
+    checks a runtime folder of their own (`~/.olx-push`) and the lead's
+    own jato store. What it changes for everyone (MAIN note, 20:37):
+    `ui-lint armada` is eleven entries (an app's name picks its "App's
+    …" entries); the lint steps a window's other tabs; a folded page
+    ends a section above the status line (`foot`); armada-lint's b-docs
+    and b-web send pages, reports, failing jobs and a decision. Rider
+    for builder-3 (8 A or the corrects item): the lint says each tab it
+    did not reach or skipped as covered. On a tree from before it,
+    `ui-lint armada` is ONE entry: name them from `ui-lint --list | grep
+    '^Armada'` (the lead's first HOST-19 lint run looked at one entry
+    and was run again).
+  - **Handed over 20:13 to 20:40, each read by the lead; none landed yet
+    but activity-lint:**
+    - **W, the pins (builder-2; rebased tree `505f910f2` on
+      `982d21449`):** read, measured in its pictures, run (618 passed, 0
+      failed, 35 ignored; both lints 0 errors). FIX sent 20:24, two
+      points: `PinSet`'s "changed" test compares each picture's key and
+      SHA-256, not its item id; at 1× a row's words stand a pixel above
+      its buttons' label line where the row's top is on a whole pixel
+      (pictures at five scales, pressed and not, and a test in device
+      pixels). `FIXED W` awaited (its checks were running at 20:42).
+    - **look_typed (builder-4; snapshot `9ce756668`):** read whole. Sent
+      back 20:25: the quick answer is lost for every harness that draws
+      a paste at once (the eight-agents send's 4 s bound; a person's
+      `/clear`), and a window between the Return's write and the mark's
+      store; take the mark when the body is written. Figures asked: the
+      eight-agents send's time on main, as handed over, and after.
+    - **ARMADA-HOST-19, sockets and lingering (builder-4; snapshot
+      `10996fcf5`, tree `a4f5a038f`):** the 421 lines changed since
+      19:21 read (`TestDir`, `short_test_dir`, `agent_dir`'s refusal,
+      the cut-off lint entry), 18 sheets of its pictures looked at;
+      points c and h settled. The lead's run: test-changed's fast tests
+      pass (olo-armada 58, core 155); its ten host tests can't run here
+      (podman) and are running in a Fedora 44 machine (`review-19/vm5`),
+      then the update in place from each of the four releases at hand;
+      both `--dev` lints 0 errors on its eleven entries untiled; tiled,
+      its own entries 0 and the two errors the Activity footer's, which
+      `1fdd8febc` mends (its tree is from before it): run again on its
+      rebased commit. Riders sent 20:38 for its commit: a paragraph in
+      the skill on being cut off and the three kinds; a HACKING line on
+      a person's own screen; the lint entry named "Armada's …"; rebase
+      onto `1fdd8febc` (armada-lint's b-docs does both). **`TestDir` is
+      the one guard for `test_engine()`**: HOST-5's and HOST-12's `Gone`
+      give way to it at their rebase onto HOST-19. Its finding outside
+      the item: the can't-reach page is 4 pt past a horizontal third and
+      no lint entry shows it (item `cant-reach-third`, nobody's yet).
+    - **People part 1, who is here (builder-10; `4a196eebd` on
+      `982d21449`):** all 4,026 lines and its pictures read; nothing
+      sent back. Checked on purpose: an agent's socket is refused the
+      channel and makes nobody present; over QUIC and SSH who is present
+      is the bridge's word; a line past its bound closes the channel; a
+      reconnect lets go only the same person's; `narrow` leaves an agent
+      the handle, the name and what is in its own tree; nothing of it is
+      an event. It also takes a person's address and key out of what a
+      PERSON reads of events and the inbox, and makes a profile its own
+      person's to save. Rebase onto `1fdd8febc` asked at 20:40 (only the
+      journal conflicts), then the lead's run (test-changed, both lints
+      with people seeded, `people-here` on both daemons on the mock, the
+      older app and daemon in a machine). For the release notes' Known:
+      an app from before this on this daemon lists nobody and is listed
+      by nobody until it is updated. **Rebased 20:50: `ec25a9e28` on
+      `1fdd8febc`, line for line what was read (the journal's neighbours
+      alone differ; the catalogs' added lines the same).** The lead's
+      run started 20:52 in a third run tree (`tree-3`). builder-10's
+      correction for Known: an older app on this daemon is shown to no
+      one, lists only people on updated apps, and its "N other clients
+      online" is one short.
+    - **The lead's decision for people part 2 (20:28; the lead's, Ben's
+      to overturn):** on this computer's own socket a person is named by
+      the handle their local app gives (else the account); how they were
+      known stays in the record and readable, never shown as known by a
+      key; a key-known person and a local app with the same handle are
+      one person (said in HACKING); only a person's request becomes
+      `by_person`/`PersonActed`, never an agent's or the daemon's own
+      act; the account's marks carried over once to a local handle;
+      recorded history not rewritten; nothing in it changes what counts
+      as a person's for a refusal. Part 2 is GO on those.
+    - **limit-menu (builder-6; `f8dd0ccc7` on `f48675274`):** the 621
+      lines changed since 19:21 and its pictures read; the lead's three
+      earlier points are answered (two kinds of choice or one with the
+      limit's line in sight; a wrapped line; the reset passed by the
+      engine's clock; UTC with no zone files). FIX sent 20:33, two
+      points: `classify`'s new `live_field` takes an older boxed
+      chooser's "│ ❯ 1." row for a field (Blocked on main, Idle with it:
+      a prompt a message is typed at); at the sidebar's width the row
+      cuts "its menu is yours to answer", the one thing wanted of the
+      person: lead with it. **words-gather (`db4459cf5`,
+      `tools/dev/words`, 137 lines) read: right**; it lands with
+      limit-menu.
+    - **scratch-pool (builder-6): GO 20:31** (`PoolAt`: the account's, a
+      named one, nowhere; `Nowhere` asks no socket ever). The 73 words
+      the gatherer now finds and five unscanned crates (about 120 more)
+      are item `words-found`, not now.
+    - **ARMADA-HOST-5, `oa wait` (builder-9; `e8bf95bc4` on
+      `982d21449`):** the 948 lines changed since `8d82a253e` read
+      against the lead's six points: all mended (one hook after every
+      append wakes waits and watches, a turn's whole words written in
+      the same append; a peek isn't held and a fifth ends the first
+      begun; `words_from` on the event from where the look read them;
+      `list_undelivered_inbox`; a pidfd opened by the peer's pid where
+      the kernel gives none, for Wait alone; the one-cursor sentence).
+      The lead's run on `e8bf95bc4` started 20:43 (test-changed passed,
+      the build, both lints 0 errors on its ten entries by 20:53; then
+      Codex on the mock and the two Claude Code cases on the test build
+      through the pool). **Rebased 20:52: `c98ba8cef` on `1fdd8febc`**,
+      the same but for the journal's and `armada-lint`'s neighbours; the
+      lead runs test-changed and both lints once more on it, then it
+      lands.
+    - **codex-no-sandbox, part 1 (the first builder): READY 20:52,
+      `b3ce05019` on `1fdd8febc`** (18 files, +710 −145; 1,421 lines):
+      the lead is reading it. From its report, to check: Codex in auto
+      mode starts with `approvals_reviewer="auto_review"`,
+      `approval_policy="on-request"`,
+      `sandbox_mode="danger-full-access"`, never `--approve-for-me`; the
+      account's `config.toml` is no longer read for a sandbox; an
+      agent's request that gives, changes or removes a Codex agent's
+      sandbox is refused (a person's alone, a kind's included); `oa
+      agent show` names it; Activity says a start that ended at once in
+      the harness's own first line. Proofs on the mock with the real
+      Codex 0.174: a forced `rm` went to the reviewer (allowed: ran;
+      denied: not run, not tried again), everything else ran unasked.
+      Its own find: rex-link's `olo agent` starts Codex with `--approval
+      untrusted`, which 0.174 refuses (an item, nobody's yet).
+    - **ARMADA-HOST-12, projects (builder-8): READY 20:35, rebased onto
+      `1fdd8febc` 20:48; read whole by the lead (snapshot `b71748373`,
+      4,296 lines without the catalogs) with its report and pictures;
+      FIX sent 20:50.** What it is: `ProjectCreate`/`ProjectEdit` (a
+      person's alone, refused in `access` and again in the engine), a
+      project's id made from its name (never `terminals`, never an id a
+      table still names), `no_project` for an agent, terminal or
+      imported conversation with no project, `one_lead`, the old
+      `terminals` tree settled (its row and cursors alone where it holds
+      nothing; "Terminals" where it holds something),
+      `ServerPush::TreesUpdated` to people's connections,
+      `DaemonStatus.projects`, `oa project list|create|rename|folder`,
+      the Project: picker and menu, New/Rename Project, kit's
+      `MenuField::details/actions/empty/tip`. Sent back: (1) the app
+      hides `terminals` whenever it has no agents, on any daemon, so the
+      "Terminals" a projects daemon keeps for its Vault item, pin, board
+      line, job or delivery is in no window while its name is taken: the
+      filter is for a daemon from before only; (2) a project's lead is
+      the one `access::tree_owner` says (the named owner first, a fork
+      made the lead too): `lead_of` and the app's `project_lead` ask for
+      a parentless agent, so after Make This Fork the Lead, Show Lead
+      shows the old lead, and with the old lead pruned a second lead is
+      let in and has no lead's rights; rider: `TreeCreate` on a tree
+      already there can give it another project's name. Then COMMIT, and
+      the lead's run: tests, every app's lints (kit changed),
+      `lead-in-a-project` on each daemon, the host tests in a machine
+      with the update from each release. **What it changes for every
+      builder at rebase:** `test_engine()` starts with project `t`; a
+      test's own tree is made first with `project(&eng, "NAME")`; an
+      `AgentUpsert` or `SessionImport` for a project that isn't there is
+      refused; a second parentless `lead` is refused. For the release
+      notes' Known: an app from before on a host with this release can't
+      open a terminal or launch a lead where no project is (its words
+      say so) and can't make one: update the app, or `oa project
+      create`.
+    - **HOST-10 stage 2 (builder-7):** rebased onto `1fdd8febc` (one
+      conflict, `build_sidebar`'s signature), its checks running. It
+      ended a daemon and six made-up agents its stage 1 lint had left
+      since 19:54.
+  - **Found by builders, outside their items; each an item, nobody's
+    yet:**
+    - `Db::purge_retention` has no caller (builder-8 met it too): known,
+      decided by Ben and already builder-3's to build in ARMADA-HOST-8 A
+      ("for old events and messages yes turn on"), which is in flight.
+      Checked on main by the lead at 20:45: defined at `db.rs`, called
+      nowhere. Not a new item.
+    - `agy-quota-screen` (builder-9): the daemon doesn't read
+      Antigravity 1.5.26's quota screen as out of quota; its agent stays
+      "working" and `oa wait --for exit` never hears.
+    - `live-agy-quota` (builder-9): `armada-live` calls an out-of-quota
+      Antigravity FAIL instead of "could not run".
+    - A test of 2 B's fails under load,
+      `a_pins_changes_counted_past_their_minute_are_written_before_the_next`
+      ("2 times" where 4): the test assumes the pin writer asleep; the
+      product is right (builder-8's notes,
+      `/var/tmp/olo-builder-8/notes-for-lead.md`); builder-3's.
+    - The app has no Remove Agent (only `oa prune`). 620 words the apps
+      show are in no catalog (with `words-found`).
+  - **jato crashed four times in a row on the lead's W run (20:15 to
+    20:22) and no test ran.** The lead's runs now use a jato store of
+    their own (`JATO_CACHE_DIR=/var/tmp/olo-armada-lead/jato-cache`,
+    bounded, 32 GiB): no holder in another session, no crash since (five
+    runs). Not offered to builders: about 15 GiB each. builder-3 found a
+    second jato cache of 94 GiB under its scratch HOME and removed it
+    (AGENT-NOTES: name the shared cache).
+  - **Disk (request 77):** `CLEANED` received from builder, 2, 3 (102 to
+    1.5 GiB), 4, 5, 6, 8, 9, 10; builder-7's still owed (it ended a
+    daemon and six made-up agents its lint had left). The lead's own
+    folder is about 130 GiB: two run trees (41 and 27), its jato store
+    (30, bounded at 32), the push's tree (32); its old duplicate `vm/`
+    (885 MiB) removed at 20:51. **A third run tree (`tree-3`) since
+    20:52, while six handed-over items wait for the lead's run and a
+    machine test holds a tree for 25 minutes: it goes when the queue is
+    down.**
+  - **The lead's slips, mended:** a decision was first put up as Q1, a
+    code used at 18:30: it is Q2 (builders were told). A machine-test
+    run was started with a ten-minute limit and stopped by hand before
+    it could be cut mid-machine (none left running); started again
+    without one. A waiter started detached was untracked: started again
+    as a task.
 - **20:10 to 20:11 UTC, 2026-12-08 (newer than every entry below it
   where they differ).**
   - **NO RELEASE UNTIL EVERYTHING IS DONE (Ben, 20:10, verbatim): "stop
