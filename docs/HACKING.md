@@ -38525,23 +38525,29 @@ isn't done until it has run against the real one:
   cases each write is judged: a harness's record of a session it ran
   passes (Claude Code's folder for the case's folder, what it keeps by
   the session's id); its own state written at every start
-  (`~/.claude.json`, its sign-in refreshed in place) passes and is
-  named; anything else fails the run (`RUN/home-changes.txt`). A copy
-  a harness made to save its own state and never renamed (it ended
-  between the two: Claude Code stopped as it saved `~/.claude.json`
-  left a `.claude.json.tmp.*` of 300 KB) fails the run too, and is
-  moved out of HOME into `RUN/home-leftovers/`: one of the run's own,
-  a write in its trace made since its start (`RUN/started`). Older
-  copies in the account's HOME are the account's: named in a line,
-  left where they are, never failed. Another conversation a harness
-  opens as it starts (Antigravity opens the account's latest) passes,
-  named, where it is as it was, or where every process the trace has
-  changing it worked in the run's cases' folders: Antigravity folds
-  what an earlier conversation left in its `-wal` into it as it stops. Judged by who changed it, never by its
-  path: one change by a process working anywhere else (the daemon works
-  in `/`), or by one whose folder the trace doesn't say, fails.
+  (`~/.claude.json`) passes and is named; anything else fails the run
+  (`RUN/home-changes.txt`). A harness's sign-in, which it renews itself
+  now and then (Claude Code's `~/.claude/.credentials.json`,
+  Antigravity's `antigravity-oauth-token`), passes, named, only where
+  every process the trace has writing it worked in the run's cases'
+  folders: by its path alone it fails, since a daemon or a tool writing
+  a sign-in is what the check is for. A copy a harness made to save its
+  own state and never renamed (it ended between the two: Claude Code
+  stopped as it saved `~/.claude.json` left a `.claude.json.tmp.*` of
+  300 KB) fails the run too, and is moved out of HOME into
+  `RUN/home-leftovers/`: one of the run's own, a write in its trace
+  made since its start (`RUN/started`). Older copies in the account's
+  HOME are the account's: named in a line, left where they are, never
+  failed. Another conversation a harness opens as it starts
+  (Antigravity opens the account's latest) passes, named, where it is
+  as it was, or where every process the trace has changing it worked
+  in the run's cases' folders: Antigravity folds what an earlier
+  conversation left in its `-wal` into it as it stops. Judged by who
+  changed it, never by its path: one change by a process working
+  anywhere else (the daemon works in `/`), or by one whose folder the
+  trace doesn't say, fails.
   `tools/dev/armada-live self-test` gives the judge traces made for it
-  and checks all three.
+  and checks all five (a conversation's three, a sign-in's two).
 - **Cheap**: the smallest model, a prompt of a line, a deadline on
   every wait; each case says what it spent, from the harness's record.
 - **Folders**: a case's are in `~/.cache/olo-armada-live/RUN/CASE/work`,

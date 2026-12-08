@@ -48,8 +48,9 @@ What it holds to:
   a FOUND, and the run stops before any harness starts. After the cases, each write of the
   run's under HOME is judged: a harness's record of a session it ran (its conversation,
   in the folder it keeps for the case's folder; what it keeps by the session's id) passes;
-  the harness's own state it writes at every start (`~/.claude.json`, its sign-in
-  refreshed in place) passes and is named in the last lines; anything else fails the run.
+  the harness's own state it writes at every start (`~/.claude.json`) passes and is
+  named in the last lines; its sign-in, renewed now and then, passes, named, only where
+  the trace shows the run's harnesses alone wrote it; anything else fails the run.
 - It ends what it started, by the PIDs and folders it made.
 
 Folders: each case's are in ~/.cache/olo-armada-live/RUN/CASE/work, where no other
@@ -145,7 +146,6 @@ SESSION_RECORDS = {
 OWN_STATE = {
     "claude": [
         r"\.claude\.json(\.(backup|lock|tmp)[^/]*)?",
-        r"\.claude/\.credentials\.json(\.(lock|tmp)[^/]*)?",
         r"\.claude/statsig/[^/]+",
         r"\.claude/history\.jsonl(\.lock)?",
         r"\.claude/sessions(/[^/]+)?",
@@ -177,6 +177,16 @@ OWN_STATE = {
         r"\.gemini/antigravity-cli/last_check\.timestamp",
         r"\.gemini/antigravity-cli/updater/(update\.lock|update_status\.json|update_status_\d+\.tmp)",
     ],
+}
+# A harness's sign-in, which the harness renews itself now and then (Antigravity about
+# hourly: two of its processes started together, a renewal due, each truncated and wrote
+# its token, the lead's run 1208-122725, 2026-12-08): passes, named, only where every
+# process that wrote it was the run's harnesses', working in its cases' folders, as the
+# trace says (`harnesses_alone`, as a changed database's). By its path alone it fails: a
+# daemon or a tool writing a sign-in is what this check is for. No file's words are read.
+SIGN_INS = {
+    "claude": [r"\.claude/\.credentials\.json(\.(lock|tmp)[^/]*)?"],
+    "agy": [r"\.gemini/antigravity-cli/antigravity-oauth-token"],
 }
 # Another session's database a harness opens as it starts, read-write as SQLite opens any,
 # its -shm and -wal made and removed: passes where the database is as it was before the run
@@ -716,7 +726,7 @@ def judge_home(run, writes):
         pids = changers.get(re.sub(r"-(shm|wal|journal)$", "", path), set())
         return bool(pids) and all(worked_in.get(p) and all(any(w == f or w.startswith(f + "/") for f in folders) for w in worked_in[p]) for p in pids)
 
-    seen = {"its case's own folder": set(), "a harness's record of a session it ran": set(), "a harness's own state, written at every start": set(), "else": set()}
+    seen = {"its case's own folder": set(), "a harness's record of a session it ran": set(), "a harness's own state, written at every start": set(), "a harness's sign-in, renewed by itself": set(), "else": set()}
     for _pid, _call, path in writes:
         rel = os.path.relpath(path, HOME)
         project = re.match(r"(?:\.claude/projects|\.cache/claude-cli-nodejs)/([^/]+)(/|$)", rel)
@@ -726,6 +736,8 @@ def judge_home(run, writes):
             seen["a harness's record of a session it ran"].add(rel)
         elif any(re.fullmatch(pat.format(sid=re.escape(sid)), rel) for pats in SESSION_RECORDS.values() for pat in pats for sid in (sessions if "{sid}" in pat else [""])):
             seen["a harness's record of a session it ran"].add(rel)
+        elif any(re.fullmatch(pat, rel) for pats in SIGN_INS.values() for pat in pats) and harnesses_alone(path):
+            seen["a harness's sign-in, renewed by itself"].add(f"{rel} (written by the run's harnesses alone, in its cases' folders)")
         elif any(re.fullmatch(pat, rel) for pats in OWN_STATE.values() for pat in pats):
             seen["a harness's own state, written at every start"].add(rel)
         elif any(re.fullmatch(pat, rel) for pats in OPENED_UNCHANGED.values() for pat in pats) and unchanged(path):
@@ -2474,8 +2486,10 @@ def say_home(run, partly=False):
         f.write(f"by a process strace can't read (the daemon itself, non-dumpable; its writes under HOME are the daemon-alone check's): {len(hidden)}\n" + "".join(f"  {pid} {call} {args}\n" for pid, call, args in hidden))
     own = judged["a harness's own state, written at every start"]
     records, folders = judged["a harness's record of a session it ran"], judged["its case's own folder"]
+    signs = judged["a harness's sign-in, renewed by itself"]
     kept = "; its daemon kept, so the trace isn't whole yet (`end` judges it again)" if partly else ""
-    say(f"the account's HOME: {len(records)} records of the sessions it ran, {len(folders)} in its cases' folders; the harnesses' own state: {', '.join(own) or 'nothing'} ({run.dir / 'home-changes.txt'}{kept})")
+    renewed = f"; a sign-in renewed by its harness: {', '.join(signs)}" if signs else ""
+    say(f"the account's HOME: {len(records)} records of the sessions it ran, {len(folders)} in its cases' folders; the harnesses' own state: {', '.join(own) or 'nothing'}{renewed} ({run.dir / 'home-changes.txt'}{kept})")
     if judged["else"]:
         say(f"FAIL home: the run changed what isn't a harness's record of a session it ran: {', '.join(judged['else'])[:800]}")
     run.home_else = bool(judged["else"])
@@ -2536,7 +2550,9 @@ def self_test():
     harness opens as it starts, changed by the run's agents' processes alone (working in
     the run's cases' folders), passes and is named; changed by a process working anywhere
     else (the daemon works in `/`), or by one whose folder the trace never says, it fails.
-    Nothing under HOME is touched: the paths are the trace's words alone."""
+    A harness's sign-in the same: written by the case's harnesses alone, it passes, named;
+    written once by a process working elsewhere, it fails. Nothing under HOME is touched:
+    the paths are the trace's words alone."""
     import tempfile
     import types
 
@@ -2551,13 +2567,21 @@ def self_test():
             f'102 unlink("{db}-wal") = 0',
             f'102 unlink("{db}-shm") = 0',
         ]
+        token = HOME / ".gemini/antigravity-cli/antigravity-oauth-token"
+        renewed = [  # (Two Antigravity processes renewing its sign-in at once, run 1208-122725.)
+            f'201 openat(AT_FDCWD<{case}>, "{token}", O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0600) = 31<{token}>',
+            f'202 openat(AT_FDCWD<{case}>, "{token}", O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0600) = 32<{token}>',
+        ]
+        what_db = "a conversation of the account's"
         trials = [
-            ("changed by the agents' threads alone, in the case's folder", folded, True),
-            ("and once by a process working in /", folded + [f'103 openat(AT_FDCWD</>, "{db}", O_RDWR|O_CLOEXEC) = 9<{db}>'], False),
-            ("and once by a process whose folder the trace never says", folded + [f'104 unlink("{db}-journal") = 0'], False),
+            (what_db, db, "changed by the agents' threads alone, in the case's folder", folded, True),
+            (what_db, db, "and once by a process working in /", folded + [f'103 openat(AT_FDCWD</>, "{db}", O_RDWR|O_CLOEXEC) = 9<{db}>'], False),
+            (what_db, db, "and once by a process whose folder the trace never says", folded + [f'104 unlink("{db}-journal") = 0'], False),
+            ("Antigravity's sign-in", token, "written by the case's harnesses alone, in its folder", renewed, True),
+            ("Antigravity's sign-in", token, "and once by a process working elsewhere", renewed + [f'203 openat(AT_FDCWD<{HOME}>, "{token}", O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0600) = 7<{token}>'], False),
         ]
         failed = 0
-        for n, (what, lines, passes) in enumerate(trials):
+        for n, (whose, db, what, lines, passes) in enumerate(trials):
             run = types.SimpleNamespace(dir=scratch / f"run-{n}", folders=[case], sessions=set(), read_list=lambda name: [])
             run.dir.mkdir()
             (run.dir / "began").write_text(f"{time.time()}\n")
@@ -2565,10 +2589,10 @@ def self_test():
             writes, _ = written_under_home(run.dir / "cases.trace")
             judged = judge_home(run, writes)
             ok = not judged["else"] if passes else bool(judged["else"]) and all(str(db.relative_to(HOME)) in p for p in judged["else"])
-            named = [p for p in judged["a harness's own state, written at every start"] if db.name in p]
+            named = [p for k in ("a harness's own state, written at every start", "a harness's sign-in, renewed by itself") for p in judged[k] if db.name in p]
             if passes and not named:
                 ok = False
-            say(f"{'ok  ' if ok else 'FAIL'} a conversation of the account's {what}: {'passes, named' if passes else 'fails'} ({'else: ' + ', '.join(judged['else']) if judged['else'] else 'named: ' + '; '.join(named)})")
+            say(f"{'ok  ' if ok else 'FAIL'} {whose} {what}: {'passes, named' if passes else 'fails'} ({'else: ' + ', '.join(judged['else']) if judged['else'] else 'named: ' + '; '.join(named)})")
             failed += not ok
         say(f"armada-live self-test: {len(trials) - failed} of {len(trials)} as they should be")
         return 1 if failed else 0

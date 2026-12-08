@@ -2930,7 +2930,11 @@ another folder than the session's), so a conversation is its folder's by
 the project folder it is kept under. Codex 0.174 and Antigravity 1.5.26
 make a conversation's file at its first prompt, not as they start (live,
 0.1 s to 3 s after it; Codex's id, in its rollout's name, is of its
-start all the same). A test of access times proves
+start all the same). Two Antigravity 1.5.26 processes started together
+with its sign-in due for renewal both truncated and wrote its one
+`~/.gemini/antigravity-cli/antigravity-oauth-token` in the same moment,
+with no temporary file (the lead's live run 1208-122725, 2026-12-08);
+Armada starts agents together too. A test of access times proves
 nothing on a `noatime` file system (this host's `/var/tmp`), and a folder
 listed has its access time moved by any reader, the test's own listing
 too: compare files' access times only.
