@@ -4253,7 +4253,44 @@ something nobody here has is in "Blocked", with what it waits for.
   chose, built in part B. Added to the GO at 06:22 (points 13, 14): every
   run's own `d.sock` and `k.sock` answer only that run, by the same
   ancestry (builder-3 found that any agent could be any other, the
-  lead included). How it came about, his
+  lead included). **`READY ARMADA-HOST-15 A` at 07:01 UTC** (three
+  uncommitted trees in builder-4's tree: agents under an init with no
+  bwrap; each socket answering only its own; no-new-privileges and
+  path limits gone, old `~/.ssh` folders kept and named). **Read once
+  by the lead, every line, 07:15**; first fix list
+  (`FIX-ARMADA-HOST-15-A-1.md`): a peer the daemon can't follow up
+  `/proc` (gone, or a parent ended between two reads) was served as a
+  person: fail closed; a daemon that can't name its own program
+  started runs with no init, without a word; `tree::descendants`
+  skipped a process whose first thread had ended (it reads `Z` and
+  has children); a doc comment deleted with the test above it; two
+  cases untested (an agent on a person's terminal's key socket; `oa`'s
+  own refusal). And, as B's first commit: **commit 1 gave every agent
+  an `XDG_STATE_HOME` of its own, which the sandbox never did** (it
+  bound only `~/.local/state/olo/screens`): Claude Code's version
+  locks, `refresh.lock` and device id, `gh`'s state and Olo's crash
+  reports would each have gone per agent. It stays the account's; the
+  screens' folder goes by a variable of Olo's own. For B besides: what
+  the sandbox hid and every agent now reads (`~/.gnupg`,
+  `~/.1password`, `~/.config/op`, the account's own private keys in
+  `~/.ssh`) named by `oa status` and Set Up where it exists; what an
+  agent is told as it starts (no sandbox; never end a process by name:
+  `pkill olo-armadad` now reaches the daemon and every run's init);
+  every "sandbox" a person or agent can read; how a person takes path
+  limits out of a stored manifest; an agent's own `known_hosts` no
+  longer read. The lead's own tests and live run of A: under way.
+  **Before this host is updated (on Ben's word), check:** that the
+  daemon running here hands each terminal's run number over
+  (`HandoffEntry.run`, from `70f58fb1e`, in `v2026.12.07`): one that
+  doesn't would leave every running agent refused on its own socket
+  (a fallback for run 0 is asked of builder-4); the state's
+  `sandbox_version` (below 3, the start's sweep ends every agent);
+  `oa status` for stored path limits and old `~/.ssh` folders;
+  `ssh -T git@github.com` from an agent started after it (the account's
+  own `known_hosts`). **No release is cut between A and B on `main`**
+  (agents unsandboxed while Set Up and the app still say otherwise):
+  the release that waits on 1b goes out before A lands, or from the
+  commit before it. How it came about, his
   words: "ok so the whole agent sandbox thing is getting out of
   control. we should either give them a proper container-based sandbox
   or just get rid of the sandbox crap altogether"; "and for now i'm
