@@ -47,6 +47,67 @@ something nobody here has is in "Blocked", with what it waits for.
   runs, so Set Up and the daemon must see it and say it, and the daemon
   must not depend on it. The release's Known line was corrected before
   the notes were read (Set Up does turn it on).
+  **Mended on `main`, 17:22 UTC: `a85ede10c`** (builder-4's `fafa5f20d`,
+  `READY linger-test` at 17:18, landed by cherry-pick; `main` differs
+  from it only in this file). `Fakes` in `host_setup::tests`: a folder
+  of fakes that is a script's whole PATH, each fake writing how it was
+  called; the remove-the-account test fakes `loginctl`, names a made-up
+  account (`olo-test-gone`) and now proves `loginctl disable-linger` is
+  asked before `userdel -r`; `verify_clean…`, the module's one other
+  test that runs a script, given the same; no other test that isn't
+  ignored runs anything; a line in HACKING. Read by the lead (157 lines;
+  the two scripts call every command by its bare name, so nothing of the
+  computer's runs). The lead's own run, tree `0e5fc576a3d0`: the
+  module's 13 tests pass on its own build, and the two script tests
+  three times more with the linger file, its folder and the guard's log
+  read just before and just after: untouched each time (the file's time
+  stayed 17:15:02, when the guard last put it back after some unmended
+  tree's run). Every tree without this commit still turns lingering off
+  at each run of the app's tests: `MAIN` to all four after the push; the
+  guard stays until each has rebased. Two smalls go to ARMADA-HOST-19:
+  the comment's "fails loudly" isn't so where the script silences an
+  error and goes on (what holds is that the command isn't found), and
+  `verify_clean…`'s first assertion passes on a host with the daemon
+  installed whatever the fakes say.
+  **A second way to the same cut-off, found by builder-4 by reading
+  (17:18; the lead read it too; not tried, and not to be): a scratch
+  daemon can remove the fleet's sockets.** `screens::agents_root` takes
+  the folder for agents' sockets from `XDG_RUNTIME_DIR` and the
+  account's lingering, not from the state folder: a second daemon of the
+  account, on a state folder of its own, whose runtime folder is the
+  login's or within it while the account lingers, takes
+  `/run/user/UID/olo-armada`, the account's daemon's own, and
+  `Endpoints::remove_stale` at its start removes every run folder there
+  that it didn't adopt. In this fleet's sandbox it doesn't happen
+  (`/run/user/1002` is seen with mode 755, `own_private_dir` fails and
+  the daemon takes `STATE/run`); with no sandbox it would. Tests and
+  `armada-live` give each daemon a runtime folder of its own. **Rule,
+  told to all four at 17:21: every scratch daemon gets an
+  `XDG_RUNTIME_DIR` of its own.** **And this host is not updated to a
+  build without the sandbox (ARMADA-HOST-15) unless that build has
+  ARMADA-HOST-19's point 2** (each daemon a root of its own;
+  `remove_stale` only over roots marked its own): added to what is
+  checked before this host is updated, on Ben's word.
+  **`GO ARMADA-HOST-19`, 17:21** (builder-4's PLAN,
+  `/var/tmp/olo-builder-4/h19/plan.md`, read whole;
+  `items/GO-ARMADA-HOST-19.md`). Its design: new runs never in a login's
+  runtime folder, lingering or not (`STATE/run`, or a service's runtime
+  folder); a handed-over root kept only for the runs adopted from it;
+  each run's `e/RUN` watched and both sockets made again at the same
+  paths, modes and check of who asks, checked through the agent's own
+  view (`/proc/PID/root`), else the row says cut off and a person gets
+  one notice a removal; `oa status` and the host row say beforehand; the
+  receipt gains `enabled_dedicated_linger` (the present `enabled_linger`
+  would make removal turn off the login account's lingering). The lead's
+  conditions: the line a person is given must work with no login session
+  (`loginctl enable-linger "$(id -un)"`: with no name it failed in an
+  agent's shell); what happens where `STATE/run`'s path is too long for
+  a socket (said, tested at the edge, never a quiet fall back to a
+  login's folder); a folder or socket at the path that isn't the
+  daemon's own is replaced, never served or written through; a bound on
+  making again; this host's two cases as machine tests (the login's
+  folder already gone at an update in place; lingering turned off under
+  a running daemon). After C's `READY`.
 
 - **The fleet lost the daemon at 16:38:17 UTC, 2026-12-08: every agent's
   sockets went with `/run/user/1002`** (found by the lead when its push
