@@ -4369,6 +4369,42 @@ something nobody here has is in "Blocked", with what it waits for.
   (S2: `oa machine` for every agent, or rootless containers set up by
   host setup). The item is
   `/var/tmp/olo-armada-lead/items/STOP-sandbox-and-PLAN-ARMADA-HOST-15.md`.
+  **Part B: committed as the state of its `READY` (`64756ab1f` on
+  `host-15`, 60 files, +2592 −622), every line and all 212 pictures
+  read by the lead (09:55 UTC); back as `FIX`, 09:57**
+  (`FIX-ARMADA-HOST-15-B-2.md`, with `GO-builder-4-codex-words.md`
+  before it). What stands: auto mode on each harness that has one, a
+  too-old harness failing its start in words; `~/tmp` as every run's
+  temporary folder (`temp.rs`), an agent a folder of its own where the
+  path leaves room for a socket, cleaned by age; Set Up's and Launch
+  Lead's words, K1 (new hosts start with the SSH keys option off),
+  Passwords saying plainly who can use the keys; "Folder limits no
+  longer kept" with its way out; the slot's read that waits as long as
+  the acquire. The pictures are right at every scale and theme and in
+  every tiling. What went back: (1) an emptied folder never goes where
+  the disk keeps read times, because every walk's own listing moves a
+  folder's atime (proved on tmpfs; this host's disks are `noatime`, so
+  no test here sees it, and no test removes a folder at all); (2)
+  `remove_tree` (`oa prune`, an agent's removal) doesn't stay on the
+  folder's own device, so a mount inside an agent's temporary folder
+  would be emptied; (3) Set Up plans no clean-by-age on a new host
+  whose account isn't made yet (the probe's `cd` fails and says
+  nothing), against Ben's "yes clean ~/tmp by age"; (4) the notes say
+  what a harness "flags as risky waits for you": false for Codex (its
+  source: refused, not asked) and, by Claude Code's own documentation,
+  for Claude Code too (the classifier's block is a refusal the agent
+  is told of; a box only after 3 refusals in a row or 20 in a session;
+  a message naming the action counts as approval), each to be proved
+  live on a scratch agent with an action that harms nothing, and the
+  skill to say what a lead does when an agent reports a refusal; then
+  five smaller (a doc over the wrong function, "Take Out" → "Remove
+  Limits", the step's title read two ways, the probe's two `find`s,
+  a literal "30 days"), and two to answer (an agent's own temporary
+  folder shown live: the live suite's 46-character state path makes
+  every agent fall back to the account's; and what a Codex or
+  Antigravity agent is told of the rules at its start). Still owed by
+  the lead: its own build, tests and live runs of B, once the build
+  slot is free. A and B land on `main` only after the release.
 - **ARMADA-HOST-16: the Vault is what is shared with a project's
   agents, any of them (Ben, 2026-12-08, 06:09 UTC, request 62: "also
   just simplify the vault -- get rid of the whole lead vs shared with
@@ -4422,6 +4458,15 @@ something nobody here has is in "Blocked", with what it waits for.
   light menu picture, Antigravity's case judging the command's
   outcome and saying "could not run" where the model never answered,
   `vault_client_too_old`'s words for an older `oa`. Lands after 1b.
+  **Passed, 09:46 UTC** (`COMMIT-ARMADA-HOST-16.md`): the fixes
+  (`6b6e32152`, `6853df891`) read whole; the changed packages' tests;
+  live with the real Claude Code and Antigravity, and Codex on the
+  mock server; and the lead's own run of the host test in a Fedora 44
+  `armada-vm` machine (1 passed, 99.62 s). One nit, mended as
+  `81a89c6e9`: Added By's "agent b-api" was built in English in the
+  proto crate, now `tr!("agent {}")` in the app, in every catalog.
+  README's bullet says the new Vault (checked on `81a89c6e9`). Lands
+  as one commit over `49ed44b84`, 1b after it, in the release.
 - **ARMADA-HOST-14: what the account's login and its user manager run
   that an agent can write** (found 2026-12-08 by builder-4 with part a
   above, and by the lead reading `armada-pty/src/sandbox.rs` after
@@ -4603,6 +4648,28 @@ something nobody here has is in "Blocked", with what it waits for.
   numbers; then one more whole run. 5 s to spare is no margin: a
   release that fails one time in three on the clock isn't done.
   `tools/dev/test-budget` and Ben's five minutes stay as they are.
+  **What the numbers said, and what was decided (09:35 UTC,
+  `ANSWER-builder-3-jato-and-1b.md`):** 117 s of a 337 s suite was
+  cargo's freshness check over 9p (and the build 1518 s where this
+  host takes 264 s); being observed by Jato cost the tune test 125 s
+  (179 s against 54 s). So: the machine copies the commit's tracked
+  files to its own disk and builds, tests and packs there (the copy's
+  `HEAD` and a clean `git status` said in the log before the build);
+  `JATO_OBSERVE` and `test-budget` stay as they are; the run has the
+  host's whole build slot (the budget measures the suite, not who else
+  was building), and the release itself will too; under 30 s of margin
+  is not a pass. The whole dry run of `9194bf7c8` started 09:47 and
+  reached the suite at 09:57. Jato's observing (which of its threads
+  serve a watched process's calls, why a test that starts hundreds of
+  shells pays 3×, cargo's freshness check run twice) is an item of its
+  own in `~/src/jato`, builder-3's after ARMADA-HOST-17.
+  - [ ] **The tune test fails on a busy machine**
+    (`tune::tests::rex_server_limits_scripts_refusals_and_rollback_against_fixtures`:
+    54 s alone and idle, 510 s beside 24 busy cores, "Couldn't apply
+    Rex's limits" at 249 s when observed; builder-3's numbers,
+    2026-12-08). A test that fails under load fails a release one day:
+    its owner's, to make it wait on what it asserts and start fewer
+    shells.
   - [ ] **Jato: `jato test` aborted twice in its mdbx robust mutex**
     (builder-2, 2026-12-08, cores at 01:19 and 05:42 UTC, under
     `oa slot exec` in the daemon's service cgroup): glibc's
@@ -5045,16 +5112,14 @@ something nobody here has is in "Blocked", with what it waits for.
     and a pid means nothing outside its agent's namespace). Done: the
     read waits as long as the acquire; the daemon drops a waiter or a
     hold whose asker's connection has gone (and a hold whose holder's
-    process has); `oa slot release NAME HOLDER` for a person. With
-    ARMADA-HOST-8 A (a slot freed when its holder dies), builder-3's.
+    process has); `oa slot release NAME HOLDER` for a person. The
+    first is built, in ARMADA-HOST-15 B (builder-4: `run_slot_exec`
+    reads for as long as the acquire may wait, `cli.rs`); the other
+    two are ARMADA-HOST-8 A's (a slot freed when its holder dies),
+    builder-3's.
     Until the host's `oa` is updated the builders build through
     `/var/tmp/olo-armada-lead/slot-run`, which releases its agent's
     own dead holds and asks only when a place is free.
-  - [ ] **`data/words/en.txt` has 161 words no catalog has** (from
-    Rex's move: "Moving Rex over", …; builder-2, 2026-12-08), and
-    `tools/dev/words merge` refuses while they're missing, so new
-    words go into each catalog by script. Translate them in the
-    thirteen catalogs.
   - [ ] **`PtySession::active_bottom_text(rows)` reads the whole
     screen** whatever `rows` asks (its `enough` never says yes; main
     since 2026-12-05; builder-2, 2026-12-08). Every classifier leans
@@ -5070,6 +5135,12 @@ something nobody here has is in "Blocked", with what it waits for.
     was submitted** (the lead to builder-2, 2026-12-08 09:08, the
     installed daemon's typed road: builder-2 was reading the message
     seconds later). The lead sent it again, so it arrived twice.
+    **Six times by 09:58 UTC** (builder-3 at 09:46 and 09:57,
+    builder-2 at 09:58 among them), each delivered and being read on
+    the agent's screen; `queued_for_step` (the agent mid-turn) has
+    been true each time. So a false receipt comes when the agent is at
+    its prompt and takes the message at once. The lead reads the
+    screen (`oa read TREE HANDLE --lines 40`) before any resend.
     Check on `main` once ARMADA-HOST-1 D has landed (Claude Code no
     longer takes the typed road); if the typed road still says so for
     Codex, mend its look after Return.
@@ -5096,7 +5167,17 @@ something nobody here has is in "Blocked", with what it waits for.
     each started an Antigravity agent two seconds apart in one HOME
     (`/var/tmp/olo-armada-live/1208-084220` and `1208-084222`); the
     lead's daemon recorded the other daemon's agent's conversation as
-    its own agent's. Its trace shows why "held open by the agent's
+    its own agent's. **Coded by builder-3, 09:56 UTC, not yet built or
+    tested** (its release trial has the build slot): a `conversations`
+    module that takes a conversation only when it was made since the
+    run started, its own record names the agent's folder and a process
+    of the agent's own holds it (Antigravity's `presence/ID.lock`,
+    Codex's rollout in the agent's own `CODEX_HOME`); none decided by
+    the first turn's end, none recorded and said once; a resume of a
+    record naming another folder refused and forgotten
+    (`resume_refused`); reads from copies, leaving the harness's folder
+    as it was; a live case `own-conversation` (two agents within 2 s).
+    Its trace shows why "held open by the agent's
     process" can't decide alone: Antigravity itself opens the newest
     other conversation read-write at its start (and makes its `-wal`
     and `-shm`), so two are held open; the folder the conversation's
@@ -5139,11 +5220,8 @@ something nobody here has is in "Blocked", with what it waits for.
     with `set -e` in bash and brush (84 cases before, 0 failed; zsh is
     not on this host, its branch untried). His file as it was is
     beside it, `00-tmpdir.sh.before-fix`.
-  - [ ] **161 English words no catalog has** (`data/words/en.txt` at
-    `HEAD`, from Rex's move: "Moving Rex over", "Needs {} with room to
-    spare · {} free on {}" and the rest; found by builder-2,
-    2026-12-08, not ARMADA-HOST-4 B's): the twelve catalogs given
-    them, in a commit of its own.
+  - (The 161 English words no catalog has, met again by builder-2 on
+    2026-12-08, are WORDS-BACKLOG's, above: one entry, there.)
   - [ ] **A command an agent gives a person can't be copied whole.**
     Ben pasted the lead's `sudo tee … <<'EOF'` from its pane and the
     file was unchanged; a script in the account's home, run with
@@ -5162,9 +5240,88 @@ something nobody here has is in "Blocked", with what it waits for.
     daemon to find a table cut to "Harness u…" and a button out of
     its box. Wanted: `oa pin lint` (what will be cut, at one, two and
     three columns), in ARMADA-HOST-3.
+  - [ ] **`main` is at `49ed44b84` in the lead's checkout and not on
+    GitHub (origin `68650b9e4`): the push's rest check couldn't
+    start** (2026-12-08 09:46 UTC). ARMADA-HOST-4 (the message bar,
+    `7ed6339e9`; B, the Advanced window, `49ed44b84`) passed the
+    lead's read, the changed packages' tests and a live check, and the
+    push's release build (202 s) and layout lint (0 errors, 426 s).
+    Then `tools/dev/rest-check` ended in a Python traceback and the
+    hook said "the desktop didn't stay at rest", which nothing had
+    measured: every account's test desktops share
+    `/var/tmp/olo-dev/NAME`, and `restcheck` there is another
+    account's since 2026-12-07 18:13, so `tsession start` said only
+    "app_server failed to start". Not skipped with
+    `OLO_SKIP_UI_LINT=1` (that would skip a check that never ran).
+    **TOOLS-REST-CHECK-NAME** (builder-2, `0d93c8401` on `host-4`,
+    read by the lead 09:58): the desktop is `restcheck-UID`; `tsession
+    start` and `stop` refuse in words where a name's folder is another
+    account's, and leave it alone; rest-check says what tsession said
+    and exits 2 where nothing was measured, and the hook tells that
+    from a finding. Two points back (an uncaught exception still exits
+    1; a line to wrap). It runs when the build slot is free; then the
+    push. The other checks that name a desktop with no account in it
+    (`brightness-check`, `bench`, `rescue-check`, `hdr-check`,
+    `key-repeat-check`, `cursor-replay-check`, `readme-shots`) now
+    stop with that refusal where the name is taken: name each by the
+    account when it is next touched.
+  - **Tests that fail in any agent's session here, whatever the
+    change** (the lead's control run on `main`, 2026-12-08; none is a
+    reason to hold a commit, each is a fault of its own): Rex's 34
+    `screens_sock` tests ("unsafe ancestor directory /var/tmp");
+    `olo-armadad-carried`
+    `tests::no_path_of_this_computer_is_in_what_goes_to_a_host`;
+    `olo-doctor` `fix::tests::an_accounts_processes_let_lock_memory`;
+    `olo-fuzz` `the_sandbox_is_sealed`; `olo-system`
+    `cores::tests::a_child_is_kept_off_and_given_back`; and
+    `host_setup`'s 10 live tests that start a container. To look at
+    again once agents run with no sandbox (ARMADA-HOST-15): what still
+    fails then is the test's.
+  - [ ] **Two decisions open on Ben's pin** (2026-12-08). **C1**: what
+    Codex agents start with now there is no sandbox (its own auto
+    review, `--approve-for-me`, as built and recommended; its ordinary
+    approvals raised to the lead; or the auto review with Codex's
+    analytics off). The lead's first wording said Claude Code's auto
+    mode differs by raising what it flags for approval; corrected on
+    the pin at 09:55 UTC (by its documentation it refuses too), the
+    live proof asked of builder-4. **F1**: may a live test start a
+    real Claude Code agent with Full Permissions (recommended: yes,
+    the tests' own scratch agent only, the setting on that agent's own
+    command line; or no; or only on his own lead). Until he answers
+    nobody tries a way past Claude Code's warning, and requests 66 to
+    68 are built and tested against the stand-in harness, their
+    `READY` saying so in its first lines. A press counts only when the
+    daemon's event shows a person's envelope.
+  - **What Claude Code 2.1.339 does while a `PermissionRequest` hook's
+    answer is held** (builder-2's six live runs, 2026-12-08, for
+    requests 66 to 68): it shows its ordinary box meanwhile and a
+    person can answer it; the hook's allow removes the box; held past
+    the hook's timeout, the hook is killed and the box stays; a bare
+    No ends the agent's turn ("STOP what you are doing and wait"),
+    while No with words (Tab on No) lets it go on; in default and auto
+    mode no box stands after the hook's allow. Rex Terminal has no
+    delay setting (a fixed 30 s, `olo_agent_screen::AUTO_APPROVE_AFTER`)
+    and its countdown is `agent_marks::auto_approve_countdown`.
+    **Agreed:** the daemon keeps a deadline a box (hook timeout 180 s,
+    `oa hook` 175 s; At Once, 5, 10, 15, 20, 30, 45 s, 1 min, 90 s,
+    2 min; 10 s by default); the countdown is Rex Terminal's own view
+    shared, not a copy; Stop is a person's alone; A1's No is "No with
+    words", the typed line saying it was Auto Approve's answer with
+    nobody asked.
+  - [ ] **Passwords' main window, found by builder-4's layout review
+    while picturing ARMADA-HOST-15 B (outside it):** "Generator" and
+    "Tag" end 2 pt apart at the right, and an empty state's icon is
+    14 px high at 2×. With the next change to Passwords.
+  - [ ] **Olo's tests leave scratch folders in `/var/tmp`** (490 of
+    this account's there at 10:00 UTC on 2026-12-08, hours after Ben
+    emptied it: `olo-sync-test-PID…` 55, `olo-vault-test-PID…` 30,
+    `olo-screen-userns-test…` 10, `olo-pool-socket…`,
+    `olo-waiting-test…`). Each test removes what it made, on a failure
+    too (a guard dropped at its end), and makes it under the account's
+    temporary folder once ARMADA-HOST-15 B gives every run `~/tmp`.
   - **Where `main` is** (the lead, 2026-12-08): every builder works on
     a branch of its own (`host-1` in `~/src/olo`, `host-4` in
-    `~/src/olo-b2`, `host-2` in `~/src/olo-b3`, `host-11` in
+    `~/src/olo-b2`, `host-2` in `~/src/olo-b3`, `host-15` in
     `~/src/olo-b4`), and the lead lands each on `main` from a checkout
     of its own, `~/src/olo-main`, where `docs/TODO.md` is committed
     and pushes are made. Before that the first builder had `main`
