@@ -199,6 +199,7 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     // starts none, saying why, rather than runs nothing ends that count as a person's.)
     let exe = std::env::current_exe().map(installed_path).map_err(|e| format!("cannot find its own program, which every agent's run starts under: {e}"))?;
     engine.set_agent_init(exe);
+    engine.jobs.keep_by_retention();
 
     // (Its socket may be anywhere: another account is kept out by its mode and the uid
     // asked on it, and an agent's process by whose it is (`Whose`). Where it was had to be
@@ -317,6 +318,10 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
         .map_err(|e| format!("cannot start a thread: {e}"))?;
 
     tracing::info!(socket = %sock_path.display(), state = %state_dir.display(), "olo-armadad listening");
+    // (What the daemon before this one left, its jobs and what was held as it went, taken up
+    // now that this one answers: a holder's 30 s to ask again counted from here, not from a
+    // start that may be slow.)
+    engine.jobs.take_up();
     // (An older database's history read for Activity, once after an update: begun now that
     // the daemon answers, a step at a time.)
     engine.start_activity_read();

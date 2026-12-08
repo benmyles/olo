@@ -347,6 +347,9 @@ pub enum InboxKind {
     Reminder,
     /// Keep It Going's nudge to go on.
     KeepGoing,
+    /// A job the agent asked for has ended (`oa job run`, unless `--quiet`): the daemon's own
+    /// words, how it ended, its last lines and its log.
+    JobEnded,
     /// A kind this build doesn't know, from a newer daemon.
     #[serde(other)]
     Unknown,
@@ -525,7 +528,8 @@ pub enum EventKind {
     /// A slot's size set by anyone (`oa slot set`): told in every tree, a slot being the
     /// host's. (`payload`: `slot`, `from` (none for a slot made by it), `to`, `held`, `by`:
     /// `agent`, `terminal` or `person`, and `handle` in the setter's own tree alone, never
-    /// a person's.)
+    /// a person's.) A tree's own slot (`oa slot set … --tree`) is told in that tree alone,
+    /// `tree: true` in its payload, `to` 0 where it was taken away.
     SlotSet,
     BoardUpdated,
     ResumeMismatch,
@@ -915,15 +919,53 @@ pub struct JobRecord {
     pub started_at: Option<i64>,
     #[serde(default)]
     pub finished_at: Option<i64>,
+    /// The signal that ended it, where one did (its `exit_code` is then 128 and it, as a
+    /// shell says it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signal: Option<i32>,
+    /// Why it couldn't start, where it couldn't (its folder, its program): it is `Failed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_error: Option<String>,
+    /// Who cancelled it, where it was (an agent's handle, or `@NAME`, a person).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cancelled_by: Option<String>,
+    /// Its end told to nobody (`oa job run --quiet`): only its event says it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub quiet: bool,
+    /// Its process as the daemon started it, and when that process started (`/proc/PID/stat`'s
+    /// 22nd field): a daemon updated while it ran waits for it by both, never for another
+    /// process given the same number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pid: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pid_started: Option<u64>,
+    /// How it ended, where not of itself but with the daemon's going ("as the daemon was
+    /// updated: …", an agent's job; "while the daemon was away …", one whose process wasn't
+    /// the daemon's to wait for after): it is `Failed`, with no exit code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_unknown: Option<String>,
 }
 
 /// Live state of a counted resource slot (`build`, say): how many places it has
-/// (`capacity`), each for one heavy thing at once (a build, a test run, a machine).
+/// (`capacity`), each for one heavy thing at once (a build, a test run, a machine). A
+/// tree's own slot is named `TREE/NAME`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SlotInfo {
     pub name: String,
     pub capacity: u32,
+    /// Who holds a place, once for each place held (`oa slot exec --places N`).
     pub held_by: Vec<String>,
+    /// Who waits, in turn, once for each place asked for.
+    pub queued: Vec<String>,
+}
+
+/// Live state of a named lock (one holder at a time: a landing, a live test run).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LockInfo {
+    pub name: String,
+    #[serde(default)]
+    pub held_by: Option<String>,
+    #[serde(default)]
     pub queued: Vec<String>,
 }
 

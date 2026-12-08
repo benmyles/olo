@@ -169,6 +169,8 @@ pub fn sender_line(item: &InboxItem) -> String {
             };
             format!("{OPENS_KEEP_GOING}{whose}, through Olo Agent Armada: switched on for you, to go on with your work; id {id}]")
         }
+        // (The daemon's own words: whoever asked for the job, no one sent them.)
+        InboxKind::JobEnded => format!("{}: a job you asked for has ended; id {id}]", olo_armada_proto::OPENS_ARMADA),
         InboxKind::Message | InboxKind::Unknown => format!("{OPENS_PERSON}{from}{place}, through Olo Agent Armada; id {id}]"),
     }
 }
@@ -470,6 +472,24 @@ impl ArmadaEngine {
         let _ = self.keep_entry(tree, handle, words.unwrap_or(olo_armada_proto::KEEP_GOING_DEFAULT), &envelope, InboxKind::KeepGoing, &of);
     }
 
+    /// The agent that asked for `job` told of its end, once (`oa job run`, unless `--quiet`):
+    /// an entry in its queue in the daemon's own words ([`InboxKind::JobEnded`]), given now
+    /// where a road is open, else at its next, as any message. Not for a person's job
+    /// (`@NAME`), an agent there is no more, nor a person's terminal (typed into, its words
+    /// would run). On the job's thread, after its record is saved.
+    pub(crate) fn tell_job_end(&self, job: &olo_armada_proto::JobRecord) {
+        let Some(handle) = job.requested_by.as_deref().filter(|by| !by.starts_with('@')) else { return };
+        if job.quiet || self.is_persons_terminal(&job.tree_id, handle) {
+            return;
+        }
+        let Ok(ag) = self.db.get_agent(&job.tree_id, handle) else { return };
+        let behind = self.db.list_undelivered_inbox(&job.tree_id, handle).is_ok_and(|kept| !kept.is_empty());
+        let Some(item) = self.keep_entry(&job.tree_id, handle, &crate::jobs::end_words(job), &self.own_person(), InboxKind::JobEnded, &crate::db::EntryOf::default()) else { return };
+        if let Ok(giving) = self.give_entry_now(&ag, &item, behind) {
+            let _ = self.deliver_finish(vec![giving]);
+        }
+    }
+
     /// `item`'s whole text put in its agent's folder now, where a hook's road can't carry it
     /// whole ([`take_for`](Self::take_for)), on the thread that keeps it. Written by the
     /// hook's road instead, its `fsync` was on Claude Code's way to its next step: on this
@@ -637,12 +657,17 @@ impl ArmadaEngine {
             self.broadcast(olo_armada_proto::ServerPush::RemindersChanged { tree_id: tree.to_owned(), handle: handle.to_owned() });
         }
         let agent_id = stored.map(|a| a.agent_id);
-        let from = if first.kind == InboxKind::KeepGoing { "Keep It Going".to_owned() } else { sender_words(&first.envelope) };
+        let from = match first.kind {
+            InboxKind::KeepGoing => "Keep It Going".to_owned(),
+            InboxKind::JobEnded => "Olo Agent Armada".to_owned(),
+            _ => sender_words(&first.envelope),
+        };
         let what = match first.kind {
             InboxKind::Reminder if first.after_compaction => "a reminder again after compaction",
             InboxKind::Reminder if first.reminder_of.is_some() => "a reminder again",
             InboxKind::Reminder => "a reminder",
             InboxKind::KeepGoing => "Keep It Going's nudge",
+            InboxKind::JobEnded => "a job's end",
             InboxKind::Message | InboxKind::Unknown => "a message",
         };
         let more = if items.len() > 1 { format!(" (and {} more)", items.len() - 1) } else { String::new() };

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     events::{
         AgyAuthStatus, AgyLoginSession, ArmadaEvent, BoardEntry, BoardSection, EventKind, InboxItem, JobRecord, MessageEnvelope, PinInfo, PoolAccountInfo, PoolStatus, PresenceEntry,
-        ProviderConfigInfo, QueuedNotification, RemoteScreenInfo, SendReceipt, SlotInfo, UserIdentity, UserProfile, VaultFieldPayload, VaultItemDetail, VaultItemSummary,
+        ProviderConfigInfo, QueuedNotification, RemoteScreenInfo, SendReceipt, SlotInfo, LockInfo, UserIdentity, UserProfile, VaultFieldPayload, VaultItemDetail, VaultItemSummary,
         VaultSecretValue, VaultSnapshot,
     },
     state::{AgentView, UsageStats, WaitState},
@@ -935,8 +935,13 @@ pub enum Request {
         slot_name: Option<String>,
         #[serde(default)]
         output_path: Option<String>,
+        /// Run again, up to three times, when it failed and its log's last 4 KB say a model
+        /// provider had no room (`oa job run --retry-if-provider-busy`).
         #[serde(default)]
         retry_on_capacity: bool,
+        /// Its end told to nobody: only its event says it (`--quiet`).
+        #[serde(default)]
+        quiet: bool,
     },
     JobList {
         tree_id: String,
@@ -949,11 +954,26 @@ pub enum Request {
         #[serde(default)]
         timeout_secs: u64,
     },
+    /// One job's record (`oa job show`): its command and folder for those who may read its
+    /// log alone.
+    JobShow {
+        job_id: String,
+    },
     SlotConfigure {
         name: String,
         capacity: u32,
     },
+    /// A tree's own slot `NAME` (`oa slot set NAME N --tree TREE`, its lead's or a person's):
+    /// at most `capacity` of the tree's agents at once, and, where the host has a slot of that
+    /// name too, within it. 0 takes it away, while nobody holds or waits for it.
+    SlotConfigureTree {
+        tree_id: String,
+        name: String,
+        capacity: u32,
+    },
     SlotList,
+    /// Who holds each lock, and who waits (`oa lock list`).
+    LockList,
     SlotAcquire {
         name: String,
         holder: String,
@@ -1466,6 +1486,7 @@ pub enum ResponseData {
     Job(JobRecord),
     Jobs(Vec<JobRecord>),
     Slots(Vec<SlotInfo>),
+    Locks(Vec<LockInfo>),
     SlotHeld {
         name: String,
         holder: String,
@@ -1637,6 +1658,11 @@ pub enum ServerPush {
         read: u64,
         of: u64,
     },
+    /// A slot's places or a lock were taken or given back, or a slot's size changed: who
+    /// shows them asks again ([`Request::SlotList`], [`Request::LockList`]). Sent for a hold
+    /// on a connection (`oa slot exec`, `oa lock exec`), which writes no event, as for a
+    /// job's. (An app older than it skips it.)
+    SlotsChanged,
     Notification(QueuedNotification),
     /// The first push on a presence channel: the daemon's number for it, which its app says
     /// as `replaces` when it connects again (`presence::Presenting`). An older app skips it.

@@ -812,6 +812,16 @@ impl ArmadaEngine {
         // made it: a job's end and a pin's change are appended where `emit` isn't.)
         let waits = Arc::clone(&engine.waits);
         engine.db.on_appended(move |tree, agent| waits.wake(tree, agent));
+        {
+            // (Each job's end told to the agent that asked for it: the runner holds the
+            // engine weakly, as the engine holds the runner.)
+            let weak = Arc::downgrade(&engine);
+            engine.jobs.on_job_end(Arc::new(move |job| {
+                if let Some(engine) = weak.upgrade() {
+                    engine.tell_job_end(job);
+                }
+            }));
+        }
         engine.vault_became_shared_once();
         engine.settle_old_terminals(true);
         engine.start_pty_monitor_thread();
@@ -2278,7 +2288,13 @@ impl ArmadaEngine {
                 | Request::Last { .. }
                 | Request::JobList { .. }
                 | Request::JobWait { .. }
+                | Request::JobShow { .. }
                 | Request::SlotList
+                | Request::LockList
+                // (A place held, for a build, and given back: a fork that only reads builds
+                // too, and changes nothing of the tree's by it.)
+                | Request::SlotAcquire { .. }
+                | Request::SlotRelease { .. }
                 | Request::BoardGet { .. }
                 | Request::PinList { .. }
                 | Request::DeliveryList { .. }
@@ -2436,6 +2452,102 @@ impl ArmadaEngine {
                 Ok(ResponseData::PathLimitsRemoved { named })
             }
             _ => Err(("invalid_request".into(), "not a request of the host's upkeep".into())),
+        }
+    }
+
+    /// Jobs, slots and locks, as asked. (Apart from [`Self::dispatch`], whose frame each arm
+    /// adds to: with these in it, it was past clippy's limit, `large_stack_frames`.)
+    fn jobs_and_slots(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
+        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        match req {
+            Request::JobRun { tree_id, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, quiet } => {
+                let caller_ag = self.resolve_caller_agent(caller)?;
+                // (Refused at once, in words, where it couldn't run: a slot there is none of, its
+                // folder or its program not there.)
+                if let Some(sl) = slot_name.as_deref() {
+                    self.jobs.slot_known(Some(&tree_id), sl).map_err(|e| ("no_slot".to_owned(), e))?;
+                }
+                let path = caller_ag.as_ref().map_or_else(|| std::env::var("PATH").ok(), |ag| self.job_env(ag).get("PATH").cloned());
+                // (A person's job runs in the daemon's environment, not their shell's: said so
+                // where its program isn't on that PATH.)
+                let whose = if caller_ag.is_some() { "its agent's" } else { "the daemon's" };
+                crate::jobs::start_check(&cwd, &command, path.as_deref(), whose).map_err(|e| {
+                    let hint = if caller_ag.is_none() && e.contains("PATH") { " (a person's job runs in the daemon's environment: name its program by its whole path)" } else { "" };
+                    ("job_cannot_start".to_owned(), format!("job `{name}` can't start: {e}{hint}"))
+                })?;
+                // (A person's as "@NAME", which no agent's handle can be: a person's job read
+                // as an agent's of the same name was that agent's to cancel.)
+                let requested_by = caller_ag.as_ref().map(|a| a.manifest.handle.clone()).or_else(|| caller.user.as_ref().map(|u| format!("@{}", u.handle)));
+                // (An agent's job runs as the agent's run does: under the daemon's init, which
+                // ends all of it with it, with its agent's environment and none of its sockets;
+                // its log in the agent's own folder.)
+                let (agents, log_dir) = match caller_ag.as_ref() {
+                    Some(ag) => {
+                        let init = self.agent_init.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                        let log_dir = self.agent_dir(&ag.agent_id, "jobs").map_err(|e| ("job_error".to_owned(), e))?;
+                        (Some(crate::jobs::AgentsJob { init, env: self.job_env(ag) }), Some(log_dir))
+                    }
+                    None => (None, None),
+                };
+                let rec = self
+                    .jobs
+                    .submit(tree_id, requested_by, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, agents, log_dir, quiet)
+                    .map_err(|e| ("job_error".into(), e))?;
+                Ok(ResponseData::Job(rec))
+            }
+
+            Request::JobList { tree_id } => {
+                let who = self.who(caller)?;
+                Ok(ResponseData::Jobs(self.db.list_jobs(&tree_id).map_err(dbe)?.into_iter().map(|j| { let may = self.may_read_job(&who, &j); crate::jobs::job_as_seen(j, may) }).collect()))
+            }
+
+            Request::JobCancel { job_id } => {
+                // (Who may is `access`'s alone: an agent its own jobs and those below it.)
+                let by = self.resolve_caller_agent(caller)?.map(|a| a.manifest.handle).or_else(|| caller.user.as_ref().map(|u| format!("@{}", u.handle)));
+                let rec = self.db.get_job(&job_id).map_err(dbe)?.ok_or_else(|| ("no_job".to_owned(), format!("no job `{job_id}`")))?;
+                // (Ended before it was asked: answered with the job, which says how, and
+                // nothing kept of the ask. An older `oa` says "cancelled" of any answer.)
+                if !matches!(rec.status, olo_armada_proto::JobStatus::Queued | olo_armada_proto::JobStatus::Running) {
+                    let may = self.may_read_job(&self.who(caller)?, &rec);
+                    return Ok(ResponseData::Job(crate::jobs::job_as_seen(rec, may)));
+                }
+                self.jobs.cancel_by(&job_id, by.as_deref()).map_err(|e| ("job_not_this_daemons".to_owned(), e))?;
+                Ok(ResponseData::Ok)
+            }
+
+            Request::JobWait { job_id, timeout_secs } => {
+                let rec = self.jobs.wait_job(&job_id, timeout_secs).map_err(|e| ("job_error".into(), e))?;
+                let may = self.may_read_job(&self.who(caller)?, &rec);
+                Ok(ResponseData::Job(crate::jobs::job_as_seen(rec, may)))
+            }
+
+            Request::JobShow { job_id } => {
+                let rec = self.db.get_job(&job_id).map_err(dbe)?.ok_or_else(|| ("no_job".to_owned(), format!("no job `{job_id}`")))?;
+                let may = self.may_read_job(&self.who(caller)?, &rec);
+                Ok(ResponseData::Job(crate::jobs::job_as_seen(rec, may)))
+            }
+
+            // (Anyone's: `slot_size`.)
+            Request::SlotConfigure { name, capacity } => self.set_slot_size(caller, &name, capacity),
+
+            // (Any agent of the tree's: `slot_size`.)
+            Request::SlotConfigureTree { tree_id, name, capacity } => self.set_tree_slot_size(caller, &tree_id, &name, capacity),
+
+            Request::SlotList => Ok(ResponseData::Slots(self.jobs.list_slots())),
+
+            Request::LockList => Ok(ResponseData::Locks(self.jobs.list_locks())),
+
+            Request::SlotAcquire { name, holder, timeout_secs } => {
+                self.jobs.slot_known(None, &name).map_err(|e| ("no_slot".to_owned(), e))?;
+                self.jobs.acquire_external_slot(&name, &holder, timeout_secs, caller.asker.as_ref().map(|a| a.0.clone())).map_err(|e| ("slot_timeout".into(), e))?;
+                Ok(ResponseData::SlotHeld { name, holder })
+            }
+
+            Request::SlotRelease { name, holder } => {
+                self.jobs.release_external_slot(&name, &holder);
+                Ok(ResponseData::Ok)
+            }
+            _ => Err(("invalid_request".into(), "not a request of jobs, slots or locks".into())),
         }
     }
 
@@ -3277,56 +3389,18 @@ impl ArmadaEngine {
             }
 
             // --- Daemon Job Runner & Resource Slots ---
-            Request::JobRun { tree_id, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity } => {
-                let caller_ag = self.resolve_caller_agent(caller)?;
-                // (A person's as "@NAME", which no agent's handle can be: a person's job read
-                // as an agent's of the same name was that agent's to cancel.)
-                let requested_by = caller_ag.as_ref().map(|a| a.manifest.handle.clone()).or_else(|| caller.user.as_ref().map(|u| format!("@{}", u.handle)));
-                // (An agent's job runs as the agent's run does: under the daemon's init, which
-                // ends all of it with it, with its agent's environment and none of its sockets;
-                // its log in the agent's own folder.)
-                let (agents, log_dir) = match caller_ag.as_ref() {
-                    Some(ag) => {
-                        let init = self.agent_init.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                        let log_dir = self.agent_dir(&ag.agent_id, "jobs").map_err(|e| ("job_error".to_owned(), e))?;
-                        (Some(crate::jobs::AgentsJob { init, env: self.job_env(ag) }), Some(log_dir))
-                    }
-                    None => (None, None),
-                };
-                let rec = self
-                    .jobs
-                    .submit(tree_id, requested_by, name, command, cwd, lock_name, slot_name, output_path, retry_on_capacity, agents, log_dir)
-                    .map_err(|e| ("job_error".into(), e))?;
-                Ok(ResponseData::Job(rec))
-            }
-
-            Request::JobList { tree_id } => Ok(ResponseData::Jobs(self.db.list_jobs(&tree_id).map_err(dbe)?)),
-
-            Request::JobCancel { job_id } => {
-                // (Who may is `access`'s alone: an agent its own jobs and those below it.)
-                self.jobs.cancel(&job_id);
-                Ok(ResponseData::Ok)
-            }
-
-            Request::JobWait { job_id, timeout_secs } => {
-                let rec = self.jobs.wait_job(&job_id, timeout_secs).map_err(|e| ("job_error".into(), e))?;
-                Ok(ResponseData::Job(rec))
-            }
-
-            // (Anyone's: `slot_size`.)
-            Request::SlotConfigure { name, capacity } => self.set_slot_size(caller, &name, capacity),
-
-            Request::SlotList => Ok(ResponseData::Slots(self.jobs.list_slots())),
-
-            Request::SlotAcquire { name, holder, timeout_secs } => {
-                self.jobs.acquire_external_slot(&name, &holder, timeout_secs, caller.asker.as_ref().map(|a| a.0.clone())).map_err(|e| ("slot_timeout".into(), e))?;
-                Ok(ResponseData::SlotHeld { name, holder })
-            }
-
-            Request::SlotRelease { name, holder } => {
-                self.jobs.release_external_slot(&name, &holder);
-                Ok(ResponseData::Ok)
-            }
+            // (Their own method, out of this one's frame.)
+            req @ (Request::JobRun { .. }
+            | Request::JobList { .. }
+            | Request::JobCancel { .. }
+            | Request::JobWait { .. }
+            | Request::JobShow { .. }
+            | Request::SlotConfigure { .. }
+            | Request::SlotConfigureTree { .. }
+            | Request::SlotList
+            | Request::LockList
+            | Request::SlotAcquire { .. }
+            | Request::SlotRelease { .. }) => self.jobs_and_slots(caller, req),
 
             // --- Agent Pins (their own method, out of this one's frame) ---
             req @ (Request::PinList { .. } | Request::PinSet { .. } | Request::PinPlace { .. } | Request::PinData { .. } | Request::PinRemove { .. } | Request::PinAction { .. }) => {
@@ -7549,6 +7623,13 @@ for i in range(0, len(args), 2):
             created_at: 1,
             started_at: Some(1),
             finished_at: None,
+            signal: None,
+            start_error: None,
+            cancelled_by: None,
+            quiet: false,
+            pid: None,
+            pid_started: None,
+            end_unknown: None,
         };
         eng.db.save_job(&left).unwrap();
         let started = std::time::Instant::now();
@@ -7559,6 +7640,215 @@ for i in range(0, len(args), 2):
         assert!(started.elapsed() < Duration::from_secs(2), "the waits took {:?}", started.elapsed());
         let cancelled = eng.handle(RpcEnvelope { id: 3, caller: agent_caller(&eng, "website", "b-1"), request: Request::JobCancel { job_id: "job-left".into() } });
         assert!(cancelled.ok, "{:?}", cancelled.error);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Any agent of a tree sees how its jobs stand; a job's command, folder and log are read
+    /// by the agent that asked for it, those above that agent and the tree's lead alone (as an
+    /// agent's screen is). A job asked for wrongly is refused in words: a log named by a path,
+    /// with where its name would land; a slot there is none of.
+    #[test]
+    fn a_jobs_command_and_log_are_read_by_its_own_alone() {
+        let (eng, dir) = test_engine();
+        project(&eng, "website");
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        let lead = AgentManifest::minimal("website", "lead", CliKind::Command, &cwd);
+        let mut b1 = AgentManifest::minimal("website", "b-1", CliKind::Command, &cwd);
+        b1.parent_handle = Some("lead".into());
+        let mut b2 = AgentManifest::minimal("website", "b-2", CliKind::Command, &cwd);
+        b2.parent_handle = Some("lead".into());
+        for manifest in [lead, b1, b2] {
+            assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest, start_now: false } }).ok);
+        }
+        let job = olo_armada_proto::JobRecord {
+            job_id: "job-b1".into(),
+            tree_id: "website".into(),
+            requested_by: Some("b-1".into()),
+            name: "build".into(),
+            command: vec!["make".into(), "release".into()],
+            cwd: cwd.clone(),
+            lock_name: None,
+            slot_name: None,
+            status: olo_armada_proto::JobStatus::Succeeded,
+            exit_code: Some(0),
+            output_path: Some(format!("{cwd}/build.log")),
+            summary: Some("done".into()),
+            retry_on_capacity: false,
+            retries: 0,
+            created_at: 1,
+            started_at: Some(1),
+            finished_at: Some(2),
+            signal: None,
+            start_error: None,
+            cancelled_by: None,
+            quiet: false,
+            pid: None,
+            pid_started: None,
+            end_unknown: None,
+        };
+        eng.db.save_job(&job).unwrap();
+        let shown = |who: &str| {
+            let reply = eng.handle(RpcEnvelope { id: 2, caller: agent_caller(&eng, "website", who), request: Request::JobShow { job_id: "job-b1".into() } });
+            let Some(ResponseData::Job(seen)) = reply.data else { panic!("{who}: {:?}", reply.error) };
+            seen
+        };
+        for whole in ["b-1", "lead"] {
+            assert_eq!(shown(whole), job, "{whole} saw it cut");
+        }
+        let seen = shown("b-2");
+        assert_eq!(seen.status, olo_armada_proto::JobStatus::Succeeded);
+        assert!(seen.command.is_empty() && seen.cwd.is_empty() && seen.output_path.is_none() && seen.summary.is_none(), "b-2 read b-1's job: {seen:?}");
+        let listed = eng.handle(RpcEnvelope { id: 3, caller: agent_caller(&eng, "website", "b-2"), request: Request::JobList { tree_id: "website".into() } });
+        assert!(matches!(listed.data, Some(ResponseData::Jobs(ref jobs)) if jobs.len() == 1 && jobs[0].command.is_empty()), "{:?}", listed.data);
+        // (Its events as `oa watch` gives them: whole to those who may read it; to b-2 as `job
+        // show` gives it, and its line without its log. One as a build before wrote it, which
+        // names the job by its id alone, likewise.)
+        eng.db.append_event("website", None, Some("b-1"), EventKind::JobStarted, format!("job `build` started (log: {cwd}/build.log)"), serde_json::to_value(&job).unwrap(), None).unwrap();
+        eng.db.append_event("website", None, Some("b-1"), EventKind::JobFinished, "job `build` succeeded (exit 0)", serde_json::json!({ "job_id": "job-b1", "output_path": format!("{cwd}/build.log") }), None).unwrap();
+        let watched = |who: &str| {
+            let request = Request::Watch { tree_id: "website".into(), since: None, role_cursor: None, kinds: vec![EventKind::JobStarted, EventKind::JobFinished], timeout_secs: 0, limit: 100, ack_seq: None, auto_ack: false, handles: vec![], full: false };
+            let reply = eng.handle(RpcEnvelope { id: 6, caller: agent_caller(&eng, "website", who), request });
+            let Some(ResponseData::Events { events, .. }) = reply.data else { panic!("{who}: {:?}", reply.error) };
+            assert_eq!(events.len(), 2, "{who}: {events:?}");
+            serde_json::to_string(&events).unwrap()
+        };
+        for whole in ["b-1", "lead"] {
+            let seen = watched(whole);
+            assert!(seen.contains("build.log") && seen.contains("release"), "{whole} saw it cut: {seen}");
+        }
+        let seen = watched("b-2");
+        assert!(seen.contains("job `build` started") && seen.contains("job `build` succeeded"), "{seen}");
+        assert!(!seen.contains("build.log") && !seen.contains("release") && !seen.contains(&cwd), "b-2 read b-1's job in its events: {seen}");
+
+        let run = |slot: Option<&str>, out: Option<&str>| {
+            let request = Request::JobRun {
+                tree_id: "website".into(),
+                name: "j".into(),
+                command: vec!["true".into()],
+                cwd: cwd.clone(),
+                lock_name: None,
+                slot_name: slot.map(Into::into),
+                output_path: out.map(Into::into),
+                retry_on_capacity: false,
+                quiet: false,
+            };
+            eng.handle(RpcEnvelope { id: 4, caller: agent_caller(&eng, "website", "b-1"), request })
+        };
+        let refused = run(None, Some("../elsewhere.log"));
+        let why = refused.error.unwrap_or_default();
+        let agent_id = eng.db.get_agent("website", "b-1").unwrap().agent_id;
+        assert!(why.contains(&format!("{agent_id}/jobs/elsewhere.log")) && why.contains("`../elsewhere.log` is a path"), "{why}");
+        let refused = run(Some("biuld"), None);
+        assert!(refused.error.unwrap_or_default().contains("there is no slot `biuld` here (its slots: build)"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The agent that asks for a job is told of its end once, in the daemon's own words: how
+    /// it ended, its last lines (no terminal's escape among them: they may be typed) and its
+    /// log; one asked `--quiet` is told nothing, nor is a person. (Before: an agent waited on
+    /// its job or never heard of it.)
+    #[test]
+    fn the_agent_that_asked_for_a_job_is_told_of_its_end_once() {
+        let (eng, dir) = test_engine();
+        project(&eng, "website");
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: AgentManifest::minimal("website", "b-1", CliKind::Command, &cwd), start_now: false } }).ok);
+        let run = |caller: CallerContext, name: &str, quiet: bool| {
+            let request = Request::JobRun {
+                tree_id: "website".into(),
+                name: name.into(),
+                command: vec!["sh".into(), "-c".into(), "echo first; printf '\\033[31mred\\033[0m\\n'; exit 3".into()],
+                cwd: cwd.clone(),
+                lock_name: None,
+                slot_name: None,
+                output_path: None,
+                retry_on_capacity: false,
+                quiet,
+            };
+            let reply = eng.handle(RpcEnvelope { id: 2, caller, request });
+            let Some(ResponseData::Job(job)) = reply.data else { panic!("{:?}", reply.error) };
+            let ended = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::JobWait { job_id: job.job_id.clone(), timeout_secs: 20 } });
+            assert!(ended.ok, "{:?}", ended.error);
+            job.job_id
+        };
+        let told = || eng.db.list_inbox("website", "b-1", false).unwrap().into_iter().filter(|i| i.kind == olo_armada_proto::InboxKind::JobEnded).collect::<Vec<_>>();
+        let loud = run(agent_caller(&eng, "website", "b-1"), "loud", false);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while told().is_empty() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        run(agent_caller(&eng, "website", "b-1"), "hush", true);
+        run(CallerContext::operator(), "persons", false);
+        // (Every end told is told by now: each is told on its job's thread before the next is asked for.)
+        std::thread::sleep(Duration::from_millis(500));
+        let told = told();
+        assert_eq!(told.len(), 1, "{told:?}");
+        let text = deliver::entry_text(&told[0]);
+        assert!(text.starts_with("[Olo Agent Armada: a job you asked for has ended; id "), "{text}");
+        assert!(text.contains(&format!("Job `loud` ({loud}) failed (exit 3)")) && text.contains("\n  first\n  red") && text.contains(&format!("oa job log {loud}")), "{text}");
+        assert!(!text.contains('\u{1b}'), "an escape is in what it is told: {text:?}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// An agent is listed the host's slots and its own project's, never another project's own;
+    /// a holder of its project by its handle, another's with its project. A person sees them
+    /// all, each holder with its project. Each project's own slot is a person's to make
+    /// before any agent is in it (`api` has none). (Before: every tree's slots, and holders
+    /// by handle alone, one tree's `b-1` not to be told from another's.)
+    #[test]
+    fn an_agent_is_listed_the_hosts_slots_and_its_own_trees() {
+        let (eng, dir) = test_engine();
+        for tree in ["website", "api"] {
+            project(&eng, tree);
+            let made = ask(&eng, &CallerContext::operator(), Request::SlotConfigureTree { tree_id: tree.into(), name: "build".into(), capacity: 1 });
+            assert!(made.ok, "{tree}: {:?}", made.error);
+        }
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: AgentManifest::minimal("website", "lead", CliKind::Command, "/var/tmp"), start_now: false } }).ok);
+        for holder in ["website/b-1:11", "api/b-1:12"] {
+            eng.jobs.acquire_external_slot("build", holder, 5, None).unwrap();
+        }
+        let listed = |caller: CallerContext| {
+            let reply = eng.handle(RpcEnvelope { id: 2, caller, request: Request::SlotList });
+            let Some(ResponseData::Slots(slots)) = reply.data else { panic!("{:?}", reply.error) };
+            slots.into_iter().map(|s| (s.name, s.held_by)).collect::<Vec<_>>()
+        };
+        let held = || vec!["website/b-1:11".to_owned(), "api/b-1:12".to_owned()];
+        assert_eq!(listed(agent_caller(&eng, "website", "lead")), [("build".to_owned(), vec!["b-1:11".to_owned(), "api/b-1:12".to_owned()]), ("website/build".to_owned(), vec![])]);
+        assert_eq!(listed(CallerContext::operator()), [("api/build".to_owned(), vec![]), ("build".to_owned(), held()), ("website/build".to_owned(), vec![])]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A hold and a job's log asked on an agent's socket by a process not of its run are
+    /// refused in their own words, as every other request there is. (Before: its connection
+    /// was closed with none, and `oa` said only that the daemon had closed it.)
+    #[test]
+    fn a_hold_or_a_log_asked_by_a_process_not_of_the_run_is_refused_in_words() {
+        use std::io::{BufRead as _, Write as _};
+        let (eng, dir) = test_engine();
+        project(&eng, "website");
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let lead = AgentManifest::minimal("website", "lead", CliKind::Command, dir.join("home").to_str().unwrap());
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
+        let _caller = agent_caller(&eng, "website", "lead");
+        let socket = eng.endpoints.get("website", "lead").unwrap().daemon_socket();
+        let asked = |header: &str, ask: String| {
+            let mut conn = std::os::unix::net::UnixStream::connect(&socket).unwrap();
+            conn.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+            conn.write_all(format!("{header} {ask}\n").as_bytes()).unwrap();
+            let mut answer = String::new();
+            std::io::BufReader::new(&conn).read_line(&mut answer).unwrap();
+            answer
+        };
+        use olo_armada_proto::holds::{HOLD_HEADER, HoldAsk, HoldKind, HoldSaid};
+        use olo_armada_proto::job_log::{JOB_LOG_HEADER, JobLogAsk, JobLogSaid};
+        let hold = HoldAsk { kind: HoldKind::Slot, name: "build".into(), places: 1, timeout_secs: 5, reclaim: false };
+        let said: HoldSaid = serde_json::from_str(&asked(HOLD_HEADER, serde_json::to_string(&hold).unwrap())).unwrap();
+        assert!(matches!(&said, HoldSaid::Refused { why } if why.contains("answers only that agent")), "{said:?}");
+        let log = JobLogAsk { job_id: "j".into(), tail_lines: None, follow: false };
+        let said: JobLogSaid = serde_json::from_str(&asked(JOB_LOG_HEADER, serde_json::to_string(&log).unwrap())).unwrap();
+        assert!(said.job.is_none() && said.refused.as_deref().is_some_and(|why| why.contains("answers only that agent")), "{said:?}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

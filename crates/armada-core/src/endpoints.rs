@@ -1227,7 +1227,8 @@ impl Whose {
 
 /// A connection the daemon won't serve, answered with `why` in place of each thing asked:
 /// an RPC with its error (`not_yours`), a file's stream with its refusal, a screen's
-/// command with `ERR`; anything else ends it.
+/// command with `ERR`, a hold and a job's log each with its own refusal (and then ended,
+/// as they are: what follows their first line isn't lines); anything else ends it.
 pub fn serve_refused(stream: UnixStream, why: &str) {
     let Ok(read) = stream.try_clone() else { return };
     let mut reader = BufReader::new(read);
@@ -1238,7 +1239,12 @@ pub fn serve_refused(stream: UnixStream, why: &str) {
         if trimmed.is_empty() {
             continue;
         }
-        let said = if trimmed.starts_with(olo_armada_proto::files::FILES_HEADER) {
+        let ends = trimmed.starts_with(olo_armada_proto::holds::HOLD_HEADER) || trimmed.starts_with(olo_armada_proto::job_log::JOB_LOG_HEADER);
+        let said = if trimmed.starts_with(olo_armada_proto::holds::HOLD_HEADER) {
+            serde_json::to_string(&olo_armada_proto::holds::HoldSaid::Refused { why: why.to_owned() }).ok()
+        } else if trimmed.starts_with(olo_armada_proto::job_log::JOB_LOG_HEADER) {
+            serde_json::to_string(&olo_armada_proto::job_log::JobLogSaid { job: None, refused: Some(why.to_owned()) }).ok()
+        } else if trimmed.starts_with(olo_armada_proto::files::FILES_HEADER) {
             serde_json::to_string(&olo_armada_proto::files::FileAnswer::refused("not_yours", why)).ok()
         } else if trimmed.starts_with(SCREEN_HEADER) {
             Some(format!("ERR {why}"))
@@ -1246,7 +1252,7 @@ pub fn serve_refused(stream: UnixStream, why: &str) {
             serde_json::from_str::<RpcEnvelope>(trimmed).ok().and_then(|env| serde_json::to_string(&RpcReply::err(env.id, "not_yours", why)).ok())
         };
         let Some(said) = said else { return };
-        if out.write_all(format!("{said}\n").as_bytes()).is_err() {
+        if out.write_all(format!("{said}\n").as_bytes()).is_err() || ends {
             return;
         }
     }
@@ -1402,6 +1408,16 @@ pub fn serve_rpc(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
             if people && reader.buffer().is_empty() {
                 engine.screen_relay(asked, out, once.is_some());
             }
+            return;
+        }
+        // (A slot's places or a lock, held for as long as this connection is open; a job's
+        // log, read or followed: `holds`.)
+        if let Some(said) = trimmed.strip_prefix(olo_armada_proto::holds::HOLD_HEADER).and_then(|rest| rest.strip_prefix(' ')) {
+            crate::holds::serve_hold(engine, said, out, &principal);
+            return;
+        }
+        if let Some(said) = trimmed.strip_prefix(olo_armada_proto::job_log::JOB_LOG_HEADER).and_then(|rest| rest.strip_prefix(' ')) {
+            crate::holds::serve_log(engine, said, out, &principal);
             return;
         }
         // (A file's bytes, one way or the other: `files`.)

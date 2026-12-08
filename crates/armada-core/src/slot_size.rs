@@ -6,6 +6,8 @@
 //! places, or more than [`MOST_SLOT_PLACES`], is refused in words, and so is a name of any
 //! form but [`slot_name_refused`]'s, which every tree would read; a size below what is held
 //! is taken, its holders keeping their places and nobody new entering till it is under.
+//! A tree's own slot (`oa slot set NAME N --tree TREE`, ARMADA-HOST-8 A) is any of that
+//! tree's agents' to set alike, and told in that tree alone.
 
 use olo_armada_proto::{CallerContext, EventKind, MOST_SLOT_PLACES, ResponseData, slot_name_refused};
 
@@ -15,19 +17,26 @@ use super::access::Who;
 impl ArmadaEngine {
     /// `oa slot set NAME PLACES`, by whoever asks (`access` lets any agent).
     pub(super) fn set_slot_size(&self, caller: &CallerContext, name: &str, places: u32) -> Result<ResponseData, (String, String)> {
-        if let Some(why) = slot_name_refused(name) {
-            return Err(("bad_slot".into(), why));
+        if name.contains('/') {
+            return Err(("bad_slot".into(), "a slot's name has no `/` (a tree's own slot is set with `--tree TREE`)".into()));
         }
-        if places == 0 {
-            return Err(("bad_slot".into(), format!("a slot of no places lets nobody in: give `{name}` 1 place or more")));
-        }
-        if places > MOST_SLOT_PLACES {
-            return Err(("bad_slot".into(), format!("{places} places is more than a slot may have ({MOST_SLOT_PLACES}): a place is one heavy thing at once, and past that a slot limits nothing")));
-        }
+        sensible(name, places, false)?;
         let who = self.who(caller)?;
         let (from, now) = self.jobs.configure_slot(name, places);
         if from != Some(places) {
-            self.tell_slot_set(&who, name, from, places, now.held_by.len());
+            self.tell_slot_set(&who, name, None, from, places, now.held_by.len());
+        }
+        Ok(ResponseData::Slots(self.jobs.list_slots()))
+    }
+
+    /// `oa slot set NAME PLACES --tree TREE`: tree `tree`'s own slot, by any agent of that
+    /// tree or a person (`access`: another tree's agents are refused); 0 takes it away.
+    pub(super) fn set_tree_slot_size(&self, caller: &CallerContext, tree: &str, name: &str, places: u32) -> Result<ResponseData, (String, String)> {
+        sensible(name, places, true)?;
+        let who = self.who(caller)?;
+        let (from, held) = self.jobs.configure_tree_slot(tree, name, places).map_err(|e| ("slot_error".to_owned(), e))?;
+        if from != (places > 0).then_some(places) {
+            self.tell_slot_set(&who, name, Some(tree), from, places, held);
         }
         Ok(ResponseData::Slots(self.jobs.list_slots()))
     }
@@ -35,14 +44,17 @@ impl ArmadaEngine {
     /// The change told in every tree: who set it by its handle in its own tree, and
     /// elsewhere as "an agent of another tree" (every tree has its `lead`, and an agent's
     /// list of trees is its own alone); a person as "a person", whatever the request said
-    /// of them.
-    fn tell_slot_set(&self, who: &Who, name: &str, from: Option<u32>, to: u32, held: usize) {
+    /// of them. A tree's own slot (`own`) is told in that tree alone, `to` 0 being its
+    /// taking away.
+    fn tell_slot_set(&self, who: &Who, name: &str, own: Option<&str>, from: Option<u32>, to: u32, held: usize) {
         let places = |n: u32| if n == 1 { "1 place".to_owned() } else { format!("{n} places") };
+        let slot = if own.is_some() { format!("this tree's own slot `{name}`") } else { format!("slot `{name}`") };
         let mut what = match from {
-            Some(from) => format!("slot `{name}`: {} → {}", from, places(to)),
-            None => format!("slot `{name}`: made with {}", places(to)),
+            Some(from) if to == 0 => format!("{slot}: taken away (it had {})", places(from)),
+            Some(from) => format!("{slot}: {} → {}", from, places(to)),
+            None => format!("{slot}: made with {}", places(to)),
         };
-        if held > to as usize {
+        if to > 0 && held > to as usize {
             let till = if to == 1 { "none do".to_owned() } else { format!("fewer than {to} do") };
             what.push_str(&format!(" ({held} hold it now: nobody new enters till {till})"));
         }
@@ -51,7 +63,10 @@ impl ArmadaEngine {
             Who::Agent(a) if self.is_persons_terminal(&a.manifest.tree_id, &a.manifest.handle) => ("terminal", Some(a)),
             Who::Agent(a) => ("agent", Some(a)),
         };
-        let trees = self.db.list_trees().map(|t| t.into_iter().map(|t| t.tree_id).collect::<Vec<_>>()).unwrap_or_default();
+        let trees = match own {
+            Some(tree) => vec![tree.to_owned()],
+            None => self.db.list_trees().map(|t| t.into_iter().map(|t| t.tree_id).collect::<Vec<_>>()).unwrap_or_default(),
+        };
         for tree in trees {
             let own = setter.filter(|a| a.manifest.tree_id == tree).map(|a| a.manifest.handle.as_str());
             let by = match (kind, own) {
@@ -62,12 +77,31 @@ impl ArmadaEngine {
                 (_, None) => "set by an agent of another tree".to_owned(),
             };
             let mut payload = serde_json::json!({ "slot": name, "from": from, "to": to, "held": held, "by": kind });
+            if own.is_some() {
+                payload["tree"] = true.into();
+            }
             if let Some(h) = own {
                 payload["handle"] = h.into();
             }
             let _ = self.emit(&tree, None, own, EventKind::SlotSet, format!("{what}, {by}"), payload, None);
         }
     }
+}
+
+/// A size and name as one may be set, or the words that say why not: no places (but for a
+/// tree's own slot, where 0 takes it away), or more than [`MOST_SLOT_PLACES`]; a name of
+/// another form than [`slot_name_refused`]'s.
+fn sensible(name: &str, places: u32, tree: bool) -> Result<(), (String, String)> {
+    if let Some(why) = slot_name_refused(name) {
+        return Err(("bad_slot".into(), why));
+    }
+    if places == 0 && !tree {
+        return Err(("bad_slot".into(), format!("a slot of no places lets nobody in: give `{name}` 1 place or more")));
+    }
+    if places > MOST_SLOT_PLACES {
+        return Err(("bad_slot".into(), format!("{places} places is more than a slot may have ({MOST_SLOT_PLACES}): a place is one heavy thing at once, and past that a slot limits nothing")));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -122,7 +156,8 @@ mod tests {
     /// or told. Each change is told once in each tree, the setter's handle in its own alone;
     /// a person's in none, whatever their request said of them; a size set again to what it
     /// is, in none. And a person's terminal, which may set it too, is told what it may not
-    /// do as the terminal it is, not as "an agent".
+    /// do as the terminal it is, not as "an agent". A tree's own slot is any of its agents'
+    /// alike, told in that tree alone, and no other tree's.
     #[test]
     fn any_agent_sets_a_slot_and_every_tree_is_told() {
         let (eng, dir) = test_engine();
@@ -216,6 +251,24 @@ mod tests {
         let refused = ask(&eng, &term_1, Request::PoolStatus);
         let words = refused.error.unwrap_or_default();
         assert!(words.contains("is a terminal inside Olo Agent Armada") && words.contains("outside"), "{words}");
+        // (A tree's own slot, ARMADA-HOST-8 A: any agent of the tree sets it, `b-1` here, and
+        // it is told in that tree alone; the same size again tells nothing; another tree's
+        // agent is refused; 0 takes it away, told.)
+        let own = |caller: &CallerContext, tree: &str, places: u32| ask(&eng, caller, Request::SlotConfigureTree { tree_id: tree.into(), name: "build".into(), capacity: places });
+        let (website_before, billing_before) = (told(&eng, "website").len(), told(&eng, "billing").len());
+        let set_own = own(&b1, "website", 2);
+        assert!(set_own.ok, "an agent of the tree couldn't set its own slot: {:?}", set_own.error);
+        assert!(eng.jobs.list_slots().iter().any(|s| s.name == "website/build" && s.capacity == 2));
+        assert!(own(&b1, "website", 2).ok);
+        let billing_lead = agent_caller(&eng, "billing", "lead");
+        assert!(!own(&billing_lead, "website", 1).ok, "another tree's agent set this tree's own slot");
+        assert!(own(&b1, "website", 0).ok);
+        assert!(!eng.jobs.list_slots().iter().any(|s| s.name == "website/build"), "0 didn't take it away");
+        let website = told(&eng, "website");
+        assert_eq!((website.len() - website_before, told(&eng, "billing").len() - billing_before), (2, 0), "not told twice, in its own tree alone");
+        assert_eq!(website[website_before].summary, "this tree's own slot `build`: made with 2 places, set by `b-1`");
+        assert_eq!((website[website_before].payload["tree"].as_bool(), website[website_before].payload["handle"].as_str()), (Some(true), Some("b-1")));
+        assert_eq!(website[website_before + 1].summary, "this tree's own slot `build`: taken away (it had 2 places), set by `b-1`");
         let _ = std::fs::remove_dir_all(dir);
     }
 

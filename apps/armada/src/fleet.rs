@@ -319,6 +319,10 @@ pub struct Fleet {
     signals: VecDeque<(String, String)>,
     /// The chart as it was last drawn, for the pointer.
     placed: Rc<RefCell<Vec<Placed>>>,
+    /// The tree's jobs and the slots asked for and not yet answered; and asked again
+    /// meanwhile, to be asked once more as that answer comes ([`ArmadaApp::reload_jobs`]).
+    jobs_asking: bool,
+    jobs_again: bool,
 }
 
 impl Fleet {
@@ -691,9 +695,17 @@ impl ArmadaApp {
         }
     }
 
-    /// The tree's jobs and the daemon's slots, asked for again.
-    fn reload_jobs(&mut self, cx: &mut Cx<Self>) {
+    /// The tree's jobs and the daemon's slots, asked for again: one ask at a time, a burst of
+    /// changes (places taken and given back as builds start and end) asked for once more
+    /// after the one out, never once each.
+    pub(crate) fn reload_jobs(&mut self, cx: &mut Cx<Self>) {
         let (Some(conn), Some(tree_id)) = (self.conn.clone(), self.active_tree.clone()) else { return };
+        let fleet = &mut self.board_pane.fleet;
+        if fleet.jobs_asking {
+            fleet.jobs_again = true;
+            return;
+        }
+        fleet.jobs_asking = true;
         cx.work(
             move || {
                 let jobs = match conn.call(Request::JobList { tree_id: tree_id.clone() }) {
@@ -708,6 +720,15 @@ impl ArmadaApp {
             },
             |(tree_id, jobs, slots)| Msg::JobsLoaded(tree_id, jobs, slots),
         );
+    }
+
+    /// An ask of [`Self::reload_jobs`] answered: the next made, where one was asked meanwhile.
+    pub(crate) fn jobs_answered(&mut self, cx: &mut Cx<Self>) {
+        let fleet = &mut self.board_pane.fleet;
+        fleet.jobs_asking = false;
+        if std::mem::take(&mut fleet.jobs_again) {
+            self.reload_jobs(cx);
+        }
     }
 
     pub(crate) fn fleet_message(&mut self, msg: FleetMsg, cx: &mut Cx<Self>) {

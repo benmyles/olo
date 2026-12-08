@@ -18696,8 +18696,8 @@ in the log, passed or not (a green suite's own output is deleted); where
 it fails, its own output is copied out to `$WORK/suite`. The
 upload is this computer's. It runs holding every place of the host's
 build slot, which the script doesn't take itself: its caller does, `oa
-slot exec build --` four times in a row before `tools/publish-release.sh
-…`. Its suite's five minutes measure the suite, and beside four
+slot exec build --places 4 -- tools/publish-release.sh …` (all four at
+once, in turn). Its suite's five minutes measure the suite, and beside four
 builders at once a test of it failed outright.
 Then it keeps **the latest release and the two before it** on GitHub
 and deletes the older ones (`tools/release-prune.sh [--dry-run]
@@ -41103,6 +41103,77 @@ in it is a fixture, a demo or a painted stand-in):
   (`start_pty_monitor_thread`) looks at them every 600 ms while one
   lives, and sleeps while none does, until a terminal joins
   (`PtyManager::wait_for_another`; `oa status` says "monitor at rest").
+- **Slots, locks and jobs** (`crates/armada-core/src/jobs.rs`,
+  `holds.rs`; `oa slot|lock|job`, `apps/armadad/src/job_cmd.rs`; the
+  skill says when to use which). **A hold is a connection**: `oa slot
+  exec` and `oa lock exec` turn theirs into a hold (`OLO-HOLD`,
+  `olo_armada_proto::holds`), answered `Waiting`, then `Held` or
+  `Refused` or `TimedOut`, and keep it open while the command runs. The
+  daemon's thread for it waits in `poll(POLLRDHUP)` with no time limit,
+  so the connection's close gives the places back at once, however `oa`
+  ended (SIGKILL too), and costs nothing meanwhile. The holder is
+  `TREE/HANDLE:PID` for an agent's (`@USER:PID` a person's; the PID from
+  `SO_PEERCRED`), held once a place; an agent is told and listed those of
+  its own tree by handle, and the host's slots and its tree's own alone
+  (`access::narrow`). Every change to the slots or locks is saved under
+  the runner's lock (its lock, then the database's: one order everywhere)
+  and pushed as `ServerPush::SlotsChanged` (a hold writes no event); the
+  app asks again, one ask at a time. A slot made smaller than a waiter
+  asks wakes it, refused in words and off the queue. Places are served
+  strictly first come, first served: the head of the queue, and only
+  once all its places are free (a request for 4 holds those behind it
+  while one is free). A tree's own slot is `TREE/NAME`, taken before
+  the host's `NAME`: any agent of the tree sets it, as any agent sets a
+  host's (`slot_size`), told in that tree alone (`slot_set`, `tree:
+  true`); a slot nobody made is refused, with those there are. **Across an update**
+  (an exec in place, the same PID): what was held is saved (the `slots`
+  table, `locks_held` in meta) and kept for its holders for
+  `RECLAIM_SECS` (30 s) from `JobRunner::take_up`, which `run_daemon`
+  calls once its socket answers; one whose PID is dead is given back at
+  once. `oa` sees its connection end, says so once, and asks again with
+  `reclaim`: as the socket's folder changes (inotify), said once after a
+  minute and then with no limit; where the folder can't be watched (gone,
+  no inotify), by the clock, 2 s doubling to 60 s. Refused or timed out
+  then, it says so once and stops asking; the command goes on. One
+  whose connection closes as it waits its turn (it had heard `Waiting`)
+  asks again the same way, in turn, within its `--timeout` (`ask_again`).
+  `oa`
+  passes on SIGTERM, and SIGINT, SIGQUIT and SIGHUP only where a process
+  sent them (`SA_SIGINFO`, `si_code <= 0`), never the terminal's. A
+  job's PID and its start time (`/proc/PID/stat`) are saved: a person's
+  job still the daemon's child is waited for again (`take_up_jobs`). An
+  agent's ended with the old image (its init's parent-death signal, bound
+  to the thread that started it): what is left of it, its group and all
+  below it, is ended and waited for, and it is said to have ended as the
+  daemon was updated (`end_unknown`). The unit's `KillMode=process` ends
+  the daemon alone, so a person's job outlives a stop or a crash: still
+  running and no child of the new daemon, it keeps its places and lock
+  till it ends, waited for by a pidfd opened and then checked against its
+  start, never ended by its number, and its end said as not known; taking it up, and queuing again one still
+  waiting its turn (`start_error` now), is part B of ARMADA-HOST-8. **A
+  job's log** is read on its own road (`OLO-JOBLOG`,
+  `olo_armada_proto::job_log`): a first line, then its bytes; followed,
+  the daemon waits on inotify for the file (for its folder first, where
+  a job still waiting its turn has no log yet: its runner makes it as it
+  starts), a pipe dropped at the job's end (`on_end`) and the client's
+  close, and nothing else. A job's
+  command, folder, log, summary and start error are read by a person, its
+  asker, those above the asker and the tree's lead
+  (`Access::may_read_job`); others are given the record blanked
+  (`job_as_seen`), in `job_started` and `job_finished` too
+  (`access::narrow`, its line without the log). Its end is told to the
+  agent that asked for it, once (`JobRunner::on_job_end`, the engine's
+  `tell_job_end`): an entry of its queue, `InboxKind::JobEnded`, under the
+  daemon's own line, given by D's roads; not `--quiet`, not a person's.
+  An agent's socket refuses a process not of its run on these roads too,
+  in their own words (`serve_refused`). `oa job run` is
+  refused where its folder isn't there or its program isn't on its PATH
+  (`start_check`). `oa job wait` exits with how it ended (its code,
+  128+N, 124 time up, 125 cancelled, 1 couldn't start or not known).
+  Each tree's ended jobs, logs, events, given notifications and given
+  messages (never one still to give, nor a reminder) go once older than
+  its `retention_days` (`keep_by_retention`: one thread,
+  asleep a day between), one `daemon_notice` saying what went.
 - **Terminals** (`terminal_view.rs`) are Olo Rex Client's own pane, from
   `crates/rex-term` (below): the app's writer of terminal input numbers
   what is typed and tells the view when it went and was taken, which is

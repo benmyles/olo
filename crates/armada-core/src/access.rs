@@ -166,6 +166,16 @@ impl ArmadaEngine {
         self.db.get_agent(tree_id, handle).is_ok_and(|a| a.lineage.opened_by_person) || self.ptys.get(tree_id, handle).is_some_and(|p| p.personal)
     }
 
+    /// Whether `who` may read job `job`'s command, folder and log: a person; the agent that
+    /// asked for it, one above that agent, or its tree's lead (as an agent's screen is).
+    pub(crate) fn may_read_job(&self, who: &Who, job: &olo_armada_proto::JobRecord) -> bool {
+        let Who::Agent(me) = who else { return true };
+        let handle = &me.manifest.handle;
+        me.manifest.tree_id == job.tree_id
+            && (self.tree_owner(&job.tree_id).as_deref() == Some(handle.as_str())
+                || job.requested_by.as_deref().is_some_and(|by| by == handle || self.is_below(&job.tree_id, by, handle)))
+    }
+
     /// Whether `who` may make request `req`; what it asks may be narrowed to what it may
     /// see (a cursor is its own).
     pub(crate) fn authorize(&self, who: &Who, req: &mut Request) -> Result<(), Refusal> {
@@ -186,7 +196,7 @@ impl ArmadaEngine {
             if self.may_act_on(me, h) { Ok(()) } else { Err(refuse(format!("`{handle}` may set a reminder only on itself or an agent below it: send `{h}` a message instead"))) }
         };
         match req {
-            Request::DaemonStatus | Request::TempUsage | Request::WhoAmI { .. } | Request::SlotList | Request::TreeList | Request::ScreenList => Ok(()),
+            Request::DaemonStatus | Request::TempUsage | Request::WhoAmI { .. } | Request::SlotList | Request::LockList | Request::TreeList | Request::ScreenList => Ok(()),
             // (Of itself alone: it names no agent, and is taken as the asker's.)
             Request::AgentHook { .. } | Request::AgentHookWait { .. } => Ok(()),
             Request::DaemonHold { .. } => lead_only("hold the daemon’s updates"),
@@ -357,12 +367,24 @@ impl ArmadaEngine {
 
             Request::JobRun { tree_id, output_path, .. } => {
                 own(tree_id)?;
-                if output_path.as_deref().is_some_and(|p| p.contains('/') || p.starts_with('.')) {
-                    return Err(refuse("an agent’s job log is named by a file name alone"));
+                if let Some(path) = output_path.as_deref().filter(|p| p.contains('/') || p.starts_with('.')) {
+                    // (Said with where a name of it lands: its own folder's `jobs`.)
+                    let name = std::path::Path::new(path).file_name().and_then(|n| n.to_str()).filter(|n| !n.starts_with('.')).unwrap_or("NAME");
+                    let dir = self.agent_dir(&me.agent_id, "jobs").map(|d| d.display().to_string()).unwrap_or_else(|_| "its own folder's `jobs`".into());
+                    return Err(refuse(format!("an agent’s job log is named by a file name alone, kept in its own folder: `--out {name}` writes {dir}/{name} (`{path}` is a path)")));
                 }
                 Ok(())
             }
             Request::JobList { tree_id } => own(tree_id),
+            // (Tree-wide, as `job list` is: its command, folder and log are for those who may
+            // read it alone, the engine's `job_as_seen`.)
+            Request::JobShow { job_id } => {
+                let job = self.db.get_job(job_id).ok().flatten().ok_or_else(|| refuse(format!("no job `{job_id}`")))?;
+                own(&job.tree_id)
+            }
+            // (A tree's own slot rations its agents alone: any of them sets it, as a host's
+            // slot is any agent's, told in that tree alone, `slot_size`; another tree's, not.)
+            Request::SlotConfigureTree { tree_id, .. } => own(tree_id),
             Request::JobCancel { job_id } | Request::JobWait { job_id, .. } => {
                 let job = self.db.get_job(job_id).ok().flatten().ok_or_else(|| refuse(format!("no job `{job_id}`")))?;
                 own(&job.tree_id)?;
@@ -487,6 +509,35 @@ impl ArmadaEngine {
         }
     }
 
+    /// A job's event as `who` sees it: where it may not read the job ([`Self::may_read_job`]),
+    /// its payload as `oa job show` gives it ([`crate::jobs::job_as_seen`]) and its line
+    /// without its log's path (an older build's too: its payload is the job, or names it).
+    /// One that says no job is said as no one's.
+    fn job_event_as_seen(&self, who: &Who, e: &mut olo_armada_proto::ArmadaEvent) {
+        use olo_armada_proto::{EventKind, JobRecord};
+        if !matches!(e.kind, EventKind::JobStarted | EventKind::JobFinished) {
+            return;
+        }
+        let job = serde_json::from_value::<JobRecord>(e.payload.clone())
+            .ok()
+            .or_else(|| e.payload.get("job_id").and_then(|v| v.as_str()).and_then(|id| self.db.get_job(id).ok().flatten()));
+        let Some(job) = job else {
+            e.payload = serde_json::Value::Null;
+            e.summary = "a job's event".into();
+            return;
+        };
+        if self.may_read_job(who, &job) {
+            return;
+        }
+        let seen = crate::jobs::job_as_seen(job, false);
+        e.summary = match (e.kind, seen.status) {
+            (EventKind::JobStarted, _) => format!("job `{}` started", seen.name),
+            (_, olo_armada_proto::JobStatus::Queued | olo_armada_proto::JobStatus::Running) => format!("job `{}` ended", seen.name),
+            _ => format!("job `{}` {}", seen.name, crate::jobs::how_it_ended(&seen)),
+        };
+        e.payload = serde_json::to_value(&seen).unwrap_or_default();
+    }
+
     /// What an agent is answered, narrowed to what it may see: its own tree alone, and no
     /// other agent's environment.
     pub(crate) fn narrow(&self, who: &Who, data: &mut ResponseData) {
@@ -520,6 +571,33 @@ impl ArmadaEngine {
             }
             ResponseData::Agents(agents) => agents.retain(|a| a.tree_id == tree),
             ResponseData::Screens(screens) => screens.retain(|s| self.screen_is_for(me, &s.screen_id).is_ok()),
+            // (An event as the agent may read it: a job's command, folder and log blanked where
+            // the job isn't its own, above it, or its tree's lead's; who did what without how
+            // the host knew them, a person's to read, as in its Activity below. One arm for
+            // both: a second for the same answer is never reached. A person in it is narrowed
+            // for anyone, above.)
+            ResponseData::Events { events, .. } => {
+                for event in events {
+                    self.job_event_as_seen(who, event);
+                    if let Some(map) = event.payload.as_object_mut() {
+                        map.remove("by_known");
+                    }
+                }
+            }
+            // (The host's slots and its own tree's; a holder of its own tree by its handle, of
+            // another by its tree and handle, a person's and a job's as they are.)
+            ResponseData::Slots(slots) => {
+                let own = format!("{tree}/");
+                slots.retain(|s| !s.name.contains('/') || s.name.starts_with(&own));
+                for slot in slots {
+                    slot.held_by.iter_mut().chain(slot.queued.iter_mut()).for_each(|h| holder_as_seen(tree, h));
+                }
+            }
+            ResponseData::Locks(locks) => {
+                for lock in locks {
+                    lock.held_by.iter_mut().chain(lock.queued.iter_mut()).for_each(|h| holder_as_seen(tree, h));
+                }
+            }
             // (A wait's happenings are typed from an event, never its payload: who ended, its
             // words, its box or refused call, its state. Nothing of them is a person's; a field
             // that could hold one is narrowed here.)
@@ -545,14 +623,15 @@ impl ArmadaEngine {
                     }
                 }
             }
-            ResponseData::Events { events, .. } => {
-                for event in events {
-                    if let Some(map) = event.payload.as_object_mut() {
-                        map.remove("by_known");
-                    }
-                }
-            }
             _ => {}
         }
+    }
+}
+
+/// A slot's or a lock's holder (`TREE/HANDLE:PID`, `@NAME:PID`, a job's id) as an agent of
+/// `tree` sees it: one of its own tree's by its handle alone.
+fn holder_as_seen(tree: &str, holder: &mut String) {
+    if let Some(rest) = holder.strip_prefix(tree).and_then(|r| r.strip_prefix('/')) {
+        *holder = rest.to_owned();
     }
 }

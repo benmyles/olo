@@ -1250,6 +1250,13 @@ mod tests {
             created_at: now_ms(),
             started_at: None,
             finished_at: None,
+            signal: None,
+            start_error: None,
+            cancelled_by: None,
+            quiet: false,
+            pid: None,
+            pid_started: None,
+            end_unknown: None,
         };
         event(&eng, "b-1", EventKind::JobFinished, "failed", serde_json::to_value(job("j-1", JobStatus::Failed)).unwrap());
         event(&eng, "b-1", EventKind::JobFinished, "succeeded", serde_json::to_value(job("j-2", JobStatus::Succeeded)).unwrap());
@@ -1930,6 +1937,14 @@ mod tests {
         let to_lead = list(&eng, &CallerContext { wire: Some(olo_armada_proto::WIRE_LEVEL), ..agent_caller(&eng, "site", "lead") }, &[], false);
         assert!(to_lead.items.iter().any(|i| i.kind == ActivityKind::People && i.person.as_deref() == Some("sam")));
         assert!(to_lead.items.iter().all(|i| i.known_by.is_none() && i.answered_by.as_ref().is_none_or(|a| a.known_by.is_none())), "{:?}", to_lead.items);
+        // (Nor in the events it reads, where a person reads it.)
+        let watch = Request::Watch { tree_id: "site".into(), since: None, role_cursor: None, kinds: Vec::new(), timeout_secs: 0, limit: 500, ack_seq: None, auto_ack: false, handles: Vec::new(), full: false };
+        let read = |caller: &CallerContext| match ask(&eng, caller, watch.clone()) {
+            Ok(ResponseData::Events { events, .. }) => events.into_iter().filter(|e| e.payload.get("by_known").is_some()).map(|e| e.summary).collect::<Vec<_>>(),
+            other => panic!("{other:?}"),
+        };
+        assert!(!read(&CallerContext::operator()).is_empty(), "no event of a person's, with how the host knew them");
+        assert_eq!(read(&agent_caller(&eng, "site", "lead")), Vec::<String>::new(), "an agent was told how the host knew a person");
         // (The board's card: whose, and a person's.)
         let Ok(ResponseData::Board(board)) = ask(&eng, &ana, Request::BoardGet { tree_id: "site".into() }) else { panic!("no board") };
         let card = board.iter().find(|e| e.id == decision).unwrap();

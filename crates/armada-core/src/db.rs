@@ -1526,6 +1526,40 @@ impl Db {
         Ok(rows)
     }
 
+    /// The jobs not ended: queued or running, as a daemon before this one left them.
+    pub fn list_unfinished_jobs(&self) -> Result<Vec<JobRecord>, DbError> {
+        let c = self.conn.lock().unwrap();
+        let mut stmt = c.prepare("SELECT record_json FROM jobs")?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .filter_map(|r| r.ok().and_then(|s| serde_json::from_str::<JobRecord>(&s).ok()))
+            .filter(|j| matches!(j.status, olo_armada_proto::JobStatus::Queued | olo_armada_proto::JobStatus::Running))
+            .collect();
+        Ok(rows)
+    }
+
+    /// Tree `tree_id`'s jobs that ended before `cutoff` (ms), removed: their records, returned
+    /// (their logs are the caller's to remove). One not ended is never.
+    pub fn purge_jobs(&self, tree_id: &str, cutoff: i64) -> Result<Vec<JobRecord>, DbError> {
+        let c = self.conn.lock().unwrap();
+        let ended: Vec<JobRecord> = {
+            let mut stmt = c.prepare("SELECT record_json FROM jobs WHERE tree_id = ?1")?;
+            stmt.query_map(params![tree_id], |r| r.get::<_, String>(0))?
+                .filter_map(|r| r.ok().and_then(|s| serde_json::from_str::<JobRecord>(&s).ok()))
+                .filter(|j| j.finished_at.is_some_and(|at| at < cutoff) && !matches!(j.status, olo_armada_proto::JobStatus::Queued | olo_armada_proto::JobStatus::Running))
+                .collect()
+        };
+        for job in &ended {
+            c.execute("DELETE FROM jobs WHERE job_id = ?1", params![job.job_id])?;
+        }
+        Ok(ended)
+    }
+
+    pub fn remove_slot(&self, name: &str) -> Result<(), DbError> {
+        self.conn.lock().unwrap().execute("DELETE FROM slots WHERE name = ?1", params![name])?;
+        Ok(())
+    }
+
     pub fn save_slot(&self, slot: &SlotInfo) -> Result<(), DbError> {
         let c = self.conn.lock().unwrap();
         c.execute(
@@ -1802,16 +1836,20 @@ impl Db {
         Ok(())
     }
 
-    /// Purge events & delivered notifications older than `retention_days`.
-    pub fn purge_retention(&self, retention_days: u32) -> Result<usize, DbError> {
-        if retention_days == 0 {
-            return Ok(0);
-        }
-        let cutoff = now_ms().saturating_sub((retention_days as i64) * 86_400_000);
+    /// Tree `tree_id`'s events, and its delivered notifications, from before `cutoff` (ms)
+    /// removed: how many of each.
+    /// What `tree_id` keeps from before `cutoff` taken away, as its retention says: its events
+    /// (their Activity marks with them), the notifications given, and the messages given
+    /// (their sender's words, kept since ARMADA-HOST-1 D as a queue: given ones were never
+    /// taken away). Never a message not yet given, nor a reminder (a pinned entry: a standing
+    /// instruction, given again after each compaction). How many of each: events,
+    /// notifications, messages.
+    pub fn purge_retention(&self, tree_id: &str, cutoff: i64) -> Result<(usize, usize, usize), DbError> {
         let c = self.conn.lock().unwrap();
-        let n1 = c.execute("DELETE FROM events WHERE ts < ?1", params![cutoff])?;
-        let n2 = c.execute("DELETE FROM notifications WHERE delivered = 1 AND ts < ?1", params![cutoff])?;
-        Ok(n1 + n2)
+        let events = c.execute("DELETE FROM events WHERE tree_id = ?1 AND ts < ?2", params![tree_id, cutoff])?;
+        let notices = c.execute("DELETE FROM notifications WHERE tree_id = ?1 AND delivered = 1 AND ts < ?2", params![tree_id, cutoff])?;
+        let messages = c.execute("DELETE FROM inbox WHERE tree_id = ?1 AND pinned = 0 AND delivered_at IS NOT NULL AND delivered_at < ?2", params![tree_id, cutoff])?;
+        Ok((events, notices, messages))
     }
 }
 
@@ -1960,6 +1998,7 @@ fn inbox_kind_str(kind: InboxKind) -> &'static str {
         InboxKind::Message | InboxKind::Unknown => "message",
         InboxKind::Reminder => "reminder",
         InboxKind::KeepGoing => "keep_going",
+        InboxKind::JobEnded => "job_ended",
     }
 }
 
@@ -2624,5 +2663,31 @@ mod tests {
         let changed = db.update_agent("website", "term", |a| a.status_note = Some("three".into())).unwrap();
         told.push(changed.updated_at);
         assert!(told.windows(2).all(|w| w[1] > w[0]), "an agent's saves weren't each later than the one before: {told:?}");
+    }
+    /// A tree's retention takes away the messages it gave before then, as it does its events:
+    /// never one not yet given, however old (it is still to be given), nor a reminder, nor
+    /// one given since. (Since ARMADA-HOST-1 D every message is kept as a queue's entry, and
+    /// given ones were never taken away: they piled up for good.)
+    #[test]
+    fn retention_takes_the_messages_given_before_it_and_keeps_the_rest() {
+        let dir = PathBuf::from("/var/tmp").join(format!("olo-db-test-{}", new_id()));
+        let db = Db::open(dir.join("armada.db")).unwrap();
+        let person = MessageEnvelope::Human { user: olo_armada_proto::UserIdentity { handle: "sam".into(), email: String::new(), display_name: "Sam".into(), auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: 1 } }, place: None };
+        let entry = |body: &str, pinned: bool, given: bool| {
+            db.add_inbox_entry("site", "b-1", body, &person, pinned, if pinned { InboxKind::Reminder } else { InboxKind::Message }, given.then_some(DeliveryRoad::Typed)).unwrap().id
+        };
+        let (old_given, old_waiting, old_reminder, new_given) = (entry("given long ago", false, true), entry("still to give", false, false), entry("a standing rule", true, true), entry("given now", false, true));
+        let (now, day) = (now_ms(), 86_400_000);
+        for id in [&old_given, &old_waiting, &old_reminder] {
+            db.conn.lock().unwrap().execute("UPDATE inbox SET created_at = ?1, delivered_at = CASE WHEN delivered_at IS NULL THEN NULL ELSE ?1 END WHERE id = ?2", params![now - 3 * day, id]).unwrap();
+        }
+        let (_, _, messages) = db.purge_retention("site", now - day).unwrap();
+        let left: Vec<String> = db.list_inbox("site", "b-1", false).unwrap().into_iter().map(|i| i.id).collect();
+        assert_eq!(messages, 1);
+        assert!(!left.contains(&old_given), "a message given before the retention was kept");
+        for (kept, what) in [(&old_waiting, "a message not yet given"), (&old_reminder, "a reminder"), (&new_given, "a message given since")] {
+            assert!(left.contains(kept), "{what} was taken away");
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

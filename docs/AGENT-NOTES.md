@@ -5190,21 +5190,35 @@ their host's"):
   (`tools/dev/armada-vm`), or the lead's leave. What fails over the
   local socket (the scratch daemon stopped with `SIGSTOP`: a call's
   30 s read timeout ends it) is the nearest that runs there.
-- **`oa slot exec` doesn't wait in a full slot's queue.** Its
-  `SlotAcquire` is answered only when the slot is free (up to its
-  `--timeout`, an hour), but `oa`'s read of the answer gives up first:
-  30 s in the installed `oa`, 130 s in the tree's (`unix_rpc_at`). With
-  the host's `build` slot held 4/4 and two queued, every try ended in
-  "error: Resource temporarily unavailable (os error 11)" after 30 s
-  (builder-2, 2026-12-08). Worse, the daemon goes on waiting for the
-  gone asker and grants it the next place, which nothing releases: two
-  such dead holds of builder-2's filled the slot that morning, and each
-  failed try made one more. Until `oa` and the daemon are mended, build
-  through the lead's `/var/tmp/olo-armada-lead/slot-run [NAME] --
-  CMD…`: it releases its agent's own dead holds (`slot-run --free
-  build`), asks only when a place is free and nobody is queued, and
-  sees whether the command really started. Never build outside the
-  slot meanwhile.
+- **An `oa slot exec` older than ARMADA-HOST-8 A doesn't wait in a
+  full slot's queue.** Its `SlotAcquire` was answered only when the slot
+  was free, but `oa`'s read of the answer gave up first (30 s in the
+  installed `oa` of 2026-12-08): with the host's `build` slot held 4/4
+  and two queued, every try ended in "error: Resource temporarily
+  unavailable (os error 11)" (builder-2, 2026-12-08), and the daemon,
+  still waiting for the gone asker, granted it the next place, which
+  nothing released. HOST-8 A holds a slot on a connection instead
+  (HACKING, "Slots, locks and jobs"): it waits with no read limit, and
+  a holder gone gives its places back at once. Until a release with it
+  is this host's daemon and `oa` (`oa --help` names
+  `--places`), build through the lead's
+  `/var/tmp/olo-armada-lead/slot-run [NAME] -- CMD…`, and never outside
+  the slot.
+- **An agent's shell finds the account's `oa` before the run's.** An
+  agent's PATH puts the account's own folders of programs first
+  (`agy_auth::account_bin_dirs`: `~/.local/bin` …), then the daemon's:
+  under a scratch daemon a real agent's bare `oa` is the host's
+  installed build (talking to the scratch daemon's socket, which its
+  environment names, but an older `oa`, without what the tree added).
+  A live case names the run's own by its path, in the script it writes
+  or the words it types (`tools/dev/armada-live`'s HOST-8 A cases).
+- **What an agent's shell leaves running stays the agent's.** Its run's
+  init is a subreaper, so a command started with `setsid -f` from the
+  agent's shell is taken in by the init when the shell ends, and is
+  still of the run: its `oa` is answered on the agent's socket, as the
+  agent. The live cases leave a hold running that way, out of the shell
+  tool's own wait (Codex's `exec_command` hands a long command back
+  while it runs; Claude Code's Bash ends one at its time limit).
 - **The monitor reads an agent's whole screen, not its foot.**
   `PtySession::active_bottom_text(rows)` hands the terminal an `enough`
   that never says yes, so it reads on up to the screen's top whatever

@@ -11,6 +11,7 @@ pub mod db;
 pub mod endpoints;
 pub mod engine;
 pub mod harness;
+pub mod holds;
 pub mod jobs;
 pub mod keys;
 pub mod pool;

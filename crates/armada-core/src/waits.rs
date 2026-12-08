@@ -980,7 +980,7 @@ mod tests {
             })
         };
         // A job of the tree's, ending two seconds after it starts: the watch asked as it starts.
-        let job = Request::JobRun { tree_id: "site".into(), name: "check".into(), command: vec!["/bin/sh".into(), "-c".into(), "sleep 2".into()], cwd: dir.to_string_lossy().into_owned(), lock_name: None, slot_name: None, output_path: None, retry_on_capacity: false };
+        let job = Request::JobRun { tree_id: "site".into(), name: "check".into(), command: vec!["/bin/sh".into(), "-c".into(), "sleep 2".into()], cwd: dir.to_string_lossy().into_owned(), lock_name: None, slot_name: None, output_path: None, retry_on_capacity: false, quiet: false };
         assert!(ask(&eng, &op, job).ok);
         until("its job started", 10, &|| !eng.db.list_events_since("site", 0, &[EventKind::JobStarted], 10).unwrap_or_default().is_empty());
         let (waited, kinds) = watch(eng.db.latest_seq("site").unwrap()).join().unwrap();

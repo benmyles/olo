@@ -8,6 +8,8 @@ pub mod activity;
 pub mod events;
 pub mod fds;
 pub mod files;
+pub mod holds;
+pub mod job_log;
 pub mod keys;
 pub mod op_cli;
 pub mod presence;

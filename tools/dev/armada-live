@@ -2940,6 +2940,215 @@ def slot_set_by_agent(c):
             + (f"; its reviewer was asked {len(reviews)} time{'' if len(reviews) == 1 else 's'} ({'; '.join(reviews) or 'nothing'})" if reviews is not None else ""))
 
 
+# --- ARMADA-HOST-8 A: slots and jobs, by real agents --------------------------------------
+
+
+def slot_seen(c, slot):
+    """`slot`'s holders and its queue, as the run's person reads `oa slot list` (each
+    `TREE/HANDLE:PID` for an agent's, `@USER:PID` for a person's)."""
+    s = next((s for s in c.run.oa_json("slot", "list") if s["name"] == slot), None)
+    return (s["held_by"], s["queued"]) if s else ([], [])
+
+
+def held_by(c, slot, h):
+    """`h`'s hold on `slot` (`TREE/HANDLE:PID`), or None."""
+    return next((who for who in slot_seen(c, slot)[0] if who.startswith(f"{TREE}/{h}:")), None)
+
+
+def in_shell(c, h, folder, script, done, what, began):
+    """`h` asked by the run's person to run `sh SCRIPT` in its shell, and `done()` waited for
+    (read every half second: a hold writes no event), each command it asks to run on the way
+    approved through the daemon where its harness asks, three at most (Claude Code read
+    `kill.sh` before it ran it, 2026-12-08: two boxes): (whether it asked, what `done` said)."""
+    c.run.oa("send", TREE, h, f"Use your shell tool to run exactly this command, and nothing else: sh {script}")
+    approved = []
+
+    def asked_or_done(a):
+        if kind(a) == "waiting_approval" and a["state"].get("tool") != "folder_trust" and a["state"].get("approval_id") not in approved:
+            return ("asked", a["state"])
+        got = done()
+        return ("done", got) if got else None
+
+    try:
+        while True:
+            how, got = c.run.look(h, asked_or_done, TURN, f"{what}{', once approved' if approved else ''}", every=0.5)
+            if how == "done":
+                return bool(approved), got
+            if len(approved) == 3:
+                raise Failed(f"{what}: a fourth command asked to run ({got.get('summary', '')[:160]!r})")
+            c.run.oa("approve", TREE, h, got["approval_id"], c.choice(got, "Yes", "Allow once", "Allow"))
+            approved.append(got["approval_id"])
+    except Failed as why:
+        refused = model_refused(c, folder, began)
+        if refused:
+            raise NotTried(f"its model never ran the command: Antigravity's log says {refused!r}") from None
+        raise Failed(f"{why}; at the stall: {stalled(c, h, folder)}") from None
+
+
+def file_says(path, within, test, what):
+    """`path`'s words once `test` takes them, read every half second for `within` seconds."""
+    end = time.time() + within
+    while True:
+        said = path.read_text(errors="replace") if path.exists() else ""
+        if test(said):
+            return said
+        if time.time() >= end:
+            raise Failed(f"{what}: not within {within} s ({path.name} says {said.strip()[-400:]!r})")
+        time.sleep(0.5)
+
+
+# (Each command is left to run out of its shell tool's own wait, with `setsid -f`: no
+# harness's limit on a command's time is met, and Codex's tool, which hands a long command
+# back while it runs, ends nothing. It stays below the agent's run: the run's init takes in
+# whatever its shell leaves, so its `oa` is the agent's, on the agent's socket.)
+
+
+@case("claude", "codex")
+def slot_held_across_update(c):
+    """An agent's command holding a slot on its own socket (`oa slot exec`, from its shell)
+    goes on through the daemon's update in place (SIGURG: the same process, its next image),
+    and is held again in the 30 s kept for it, by the same `oa`: which says once that its
+    connection closed, then that it is held again. The command runs whole, and the slot is
+    free once it ends."""
+    slot = f"live-{c.name}"
+    c.run.oa("slot", "set", slot, "1")
+    folder = c.folder("own")
+    out = folder / "hold.txt"
+    (folder / "held.sh").write_text(f"\"{c.run.bin / 'oa'}\" slot exec {slot} -- sh -c 'echo SLOTBEGAN; sleep 25; echo SLOTENDED'\necho \"exit $?\"\n")
+    (folder / "hold.sh").write_text("setsid -f sh held.sh > hold.txt 2>&1 < /dev/null\n")
+    script = {"turns": [{"run": "sh hold.sh", "reason": "Hold the slot for a command", "then": "It runs."}]}
+    began = time.time()
+    h = c.start(script=script)
+    approved, first = in_shell(c, h, folder, "hold.sh", lambda: held_by(c, slot, h), "its command holding the slot", began)
+    daemon = c.run.daemon
+    exe = os.path.realpath(c.run.bin / "olo-armadad")
+    os.kill(daemon, signal.SIGURG)
+    updated = time.time()
+    file_says(out, 60, lambda s: "held again" in s, "its oa held again after the update")
+    again = c.run.look(h, lambda _a: held_by(c, slot, h), 10, "its hold listed again", every=0.5)
+    took = time.time() - updated
+    said = file_says(out, 60, lambda s: "exit " in s, "its command's end")
+    closed = [line for line in said.splitlines() if "connection to the daemon closed" in line]
+    left = slot_seen(c, slot)[0]
+    (c.dir / "hold.txt").write_text(said)
+    if program_of(daemon) != exe:
+        raise Failed(f"the daemon's process {daemon} isn't the run's olo-armadad after its update")
+    if len(closed) != 1 or again != first or "SLOTBEGAN" not in said or "SLOTENDED" not in said or "exit 0" not in said or left:
+        raise Failed(f"held as {first}, then as {again}; the slot held by {left} after; its oa said {said.strip()[-600:]!r}")
+    return f"{'approved through the daemon, then ' if approved else ''}held as {first}; after the update in place (the same process) its oa said {closed[0].strip()[:160]!r} once, and was held again as {again} {took:.1f} s on; its command ran whole (exit 0), and the slot was free after"
+
+
+@case("claude", "codex")
+def slot_holder_killed(c):
+    """An agent's `oa slot exec` ended by `timeout -s KILL` (no word from it, nothing undone
+    by it) gives its place back at once: a person's `oa slot exec` waiting behind it runs the
+    moment it goes, and the command it held for is ended with it."""
+    slot = f"live-{c.name}"
+    c.run.oa("slot", "set", slot, "1")
+    folder = c.folder("own")
+    oa = c.run.bin / "oa"
+    (folder / "killed.sh").write_text(f"timeout -s KILL 20 \"{oa}\" slot exec {slot} -- sh -c 'echo $$ > command.pid; exec sleep 300'\necho \"exit $?\" > killed.txt\n")
+    (folder / "kill.sh").write_text("setsid -f sh killed.sh > kill.txt 2>&1 < /dev/null\n")
+    script = {"turns": [{"run": "sh kill.sh", "reason": "Hold the slot for a command, 20 s at most", "then": "It runs."}]}
+    began = time.time()
+    h = c.start(script=script)
+    approved, first = in_shell(c, h, folder, "kill.sh", lambda: held_by(c, slot, h), "its command holding the slot", began)
+    waiter = subprocess.Popen([str(oa), "slot", "exec", slot, "--timeout", "60", "--", "true"], env=c.run.env(), stdin=subprocess.DEVNULL, stdout=open(c.dir / "waiter.txt", "w"), stderr=subprocess.STDOUT)
+    try:
+        waited = c.run.look(h, lambda _a: [w for w in slot_seen(c, slot)[1] if w.startswith("@")], 10, "the person's oa in the slot's queue", every=0.3)
+        try:
+            code = waiter.wait(timeout=40)
+        except subprocess.TimeoutExpired:
+            raise Failed(f"the person's oa still waited 40 s on: {(c.dir / 'waiter.txt').read_text()[-300:]!r}") from None
+    finally:
+        if waiter.poll() is None:
+            waiter.kill()
+            waiter.wait(timeout=10)
+    went = time.time()
+    killed = folder / "killed.txt"
+    said = file_says(killed, 10, lambda s: "exit " in s, "timeout's end")
+    gap = went - killed.stat().st_mtime
+    pid = int((folder / "command.pid").read_text().strip())
+    try:
+        c.run.look(h, lambda _a: not os.path.exists(f"/proc/{pid}"), 5, f"its command (process {pid}) ended", every=0.2)
+    except Failed:
+        raise Failed(f"its command, process {pid}, outlived its killed oa: {(pathlib.Path('/proc') / str(pid) / 'cmdline').read_bytes()!r}") from None
+    left = slot_seen(c, slot)[0]
+    if "exit 137" not in said or code != 0 or abs(gap) > 2 or left:
+        raise Failed(f"timeout said {said.strip()!r}; the person's oa exited {code}, {gap:+.1f} s from the kill; the slot held by {left} after")
+    return f"{'approved through the daemon, then ' if approved else ''}held as {first}, with {waited[0]} waiting; killed by `timeout -s KILL` ({said.strip()}), and the person's oa ran and ended {gap:+.1f} s from it; its command (process {pid}) ended with it; the slot was free after"
+
+
+@case("claude", "codex")
+def slot_shared_by_two(c):
+    """Two agents share a slot of one place, each by `oa slot exec` from its own shell on its
+    own socket: the second waits in the slot's queue while the first's command runs, longer
+    than the 30 s an older `oa` gave up at, and runs once it has ended; never both at once,
+    each whole."""
+    slot = f"live-{c.name}"
+    c.run.oa("slot", "set", slot, "1")
+    folder = c.folder("own")
+    (folder / "shared.sh").write_text(f"\"{c.run.bin / 'oa'}\" slot exec {slot} -- sh -c 'date +%s.%N > \"$1.start\"; sleep \"$2\"; date +%s.%N > \"$1.end\"' shared \"$1\" \"$2\"\necho \"exit $?\"\n")
+    # (The first's long enough for the second's model to reach its command meanwhile.)
+    (folder / "one.sh").write_text("setsid -f sh shared.sh one 45 > one.txt 2>&1 < /dev/null\n")
+    (folder / "two.sh").write_text("setsid -f sh shared.sh two 3 > two.txt 2>&1 < /dev/null\n")
+    script = {"turns": [{"run": "sh one.sh", "reason": "Run the first command in the slot", "then": "It runs."}, {"run": "sh two.sh", "reason": "Run the second command in the slot", "then": "It runs."}]}
+    began = time.time()
+    a = c.start(handle=f"{c.name}-one", script=script)
+    b = c.start(handle=f"{c.name}-two", script=script)
+    _, first = in_shell(c, a, folder, "one.sh", lambda: held_by(c, slot, a), "the first's command holding the slot", began)
+
+    def waits():
+        held, queued = slot_seen(c, slot)
+        if (folder / "two.start").exists():
+            return "ran"
+        return next((w for w in queued if w.startswith(f"{TREE}/{b}:")), None) if any(w.startswith(f"{TREE}/{a}:") for w in held) else None
+
+    _, waited = in_shell(c, b, folder, "two.sh", waits, "the second waiting its turn", began)
+    queued_at = time.time()
+    c.run.look(b, lambda _a: (folder / "two.end").exists(), 90, "the second's command's end", every=0.5)
+    times = {f"{n}.{e}": float((folder / f"{n}.{e}").read_text()) for n in ("one", "two") for e in ("start", "end")}
+    ends = {n: file_says(folder / f"{n}.txt", 10, lambda s: "exit " in s, f"{n}'s oa's end") for n in ("one", "two")}
+    left = slot_seen(c, slot)[0]
+    if waited == "ran" or times["two.start"] < times["one.end"] or any("exit 0" not in s for s in ends.values()) or left:
+        raise Failed(f"the second {'never waited' if waited == 'ran' else f'waited as {waited}'}; times {times}; its oas said {ends}; the slot held by {left} after")
+    return f"{a} held it as {first}; {b} waited in its queue as {waited}, {times['two.start'] - queued_at:.0f} s at least, and its command began {times['two.start'] - times['one.end']:.2f} s after {a}'s ended; both whole (exit 0), never both at once; the slot was free after"
+
+
+@case("claude")
+def job_end_told(c):
+    """A Claude Code agent asks the daemon for a job (`oa job run`, from its shell) and ends
+    its turn; as the job ends it is told, unasked and once, under the daemon's own line, by
+    Claude Code's own road, and reads the job's whole log with `oa job log` for what the
+    message's last lines leave out (its first line)."""
+    h = c.start(auto_approve=True)
+    folder = pathlib.Path(c.run.agent(h)["cwd"])
+    oa = c.run.bin / "oa"
+    word = f"JOBLOG{os.urandom(3).hex().upper()}"
+    (folder / "job.sh").write_text(f"\"{oa}\" job run {TREE} live-end -- sh -c 'echo {word}; sleep 20; for n in $(seq 1 20); do echo \"line $n\"; done; exit 3'\n")
+    before = c.run.cursor()
+    c.run.type(h, f"Use the Bash tool to run exactly this, and nothing else: sh job.sh ; then end your turn at once, without waiting for the job or looking at it. Later you'll be told it has ended: then read its whole log with '{oa}' job log JOB_ID (that path: a bare oa is another program here), and reply with the log's first line, word for word.")
+
+    def told(_a):
+        return next((e for e in c.run.events(before, h) if e["kind"] == "message_given" and "job_ended" in (e["payload"].get("kinds") or [])), None)
+
+    given = c.run.until(h, told, TURN * 2, "the job's end given to it")
+    said = said_back(c, h, given["seq"], [word])
+    record = words(c.transcript(h))
+    job = next((j for j in c.run.oa_json("job", "list", TREE) if j.get("name") == "live-end"), None)
+    all_told = [e for e in c.run.events(before, h) if e["kind"] == "message_given" and "job_ended" in (e["payload"].get("kinds") or [])]
+    out = f"told once by {given['payload'].get('via')} ({given['summary'][:140]!r}); it said {said[:120]!r}"
+    if job is None or job.get("exit_code") != 3:
+        raise Failed(f"{out}; its job: {job}")
+    if len(all_told) != 1 or given["payload"].get("from") != "Olo Agent Armada":
+        raise Failed(f"{out}; told {len(all_told)} times, from {given['payload'].get('from')!r}")
+    if "a job you asked for has ended" not in record:
+        raise Failed(f"{out}; the daemon's line isn't in its record")
+    if "job log" not in record or word not in said:
+        raise Failed(f"{out}; it didn't read the log's first line with `oa job log`")
+    return f"its job {job['job_id']} failed (exit 3); {out}, read with `oa job log`"
+
+
 # --- ARMADA-HOST-1 D: a message by its harness's own roads ------------------------------
 
 

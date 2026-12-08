@@ -4169,6 +4169,9 @@ impl ArmadaApp {
                 ServerPush::DeliveriesUpdated { tree_id, .. } => self.activity_poke(&tree_id, cx),
                 ServerPush::PinNews { tree_id, name } => self.activity_pin_news(&tree_id, &name, cx),
                 ServerPush::ActivityRead { read, of } => self.activity_read(read, of, cx),
+                // (A place or a lock taken or given back, a hold's as well as a job's, which
+                // writes no event: the Slots table asked for again.)
+                ServerPush::SlotsChanged => self.reload_jobs(cx),
             },
             Msg::PtyBytes(bytes, typed) => {
                 // (Keys typed, which are numbered: a mouse's report or the wheel's arrows,
@@ -4358,6 +4361,7 @@ impl ArmadaApp {
             Msg::VaultPicked => self.vault_picked(cx),
             Msg::VaultContext(row, at) => self.vault_context(row, at, cx),
             Msg::JobsLoaded(tree_id, jobs, slots) => {
+                self.jobs_answered(cx);
                 if self.active_tree.as_deref() == Some(tree_id.as_str()) {
                     if let Some(jobs) = jobs {
                         self.jobs = jobs;

@@ -186,10 +186,16 @@ UNIFIED VERBS:
   oa verb TREE HANDLE set-effort LEVEL           Set effort & persist to manifest (honest if unsupported)
   oa verb TREE HANDLE context                    Read structured token/context/cache usage
 
-DAEMON JOB RUNNER, RESOURCE SLOTS & STATUS BOARD:
-  oa job run TREE NAME [--lock L] [--slot S] [--cwd DIR] [--out FILE] [--retry-on-capacity] -- CMD...
-  oa job list TREE | oa job wait JOB_ID [--timeout S] | oa job cancel JOB_ID
-  oa slot list | oa slot exec NAME [--timeout S] -- CMD...
+SLOTS, LOCKS AND JOBS (the skill says when to use which, with a worked line for each):
+  oa slot exec NAME [--places N] [--timeout S] -- CMD...
+                                                 Run CMD here once N places of slot NAME are had (in
+                                                 turn), holding them till it ends: heavy commands
+                                                 (builds, tests) where several agents share a machine.
+                                                 Exits with CMD's code; 124 if not had in time
+  oa lock exec NAME [--timeout S] -- CMD...      The same, one at a time (a landing, a live test run).
+                                                 A lock's name is the host's, as a slot's is: name it
+                                                 for what it guards (`olo-main-landing`, `port-8443`)
+  oa slot list | oa lock list                    Who holds each, who waits
   oa slot set NAME PLACES                        A slot's size: how many may hold it at once, a place
                                                  being one heavy thing (one build, one test run, one
                                                  machine). Any agent may change it, and every tree is
@@ -198,6 +204,25 @@ DAEMON JOB RUNNER, RESOURCE SLOTS & STATUS BOARD:
                                                  at one place for two processors, and no more than one
                                                  for 4 GiB of memory. NAME: 1 to 64 letters, digits,
                                                  `-`, `_` and `.`
+  oa slot set NAME PLACES --tree TREE            A tree's own, any of its agents', told in that tree
+                                                 alone: at most PLACES of its agents at once, within
+                                                 the host's of that name; 0 takes it away
+  oa job run TREE NAME [--slot S] [--lock L] [--cwd DIR] [--out NAME] [--quiet] [--retry-if-provider-busy] -- CMD...
+                                                 A command the daemon runs for you, outliving your
+                                                 turn; its end is told to you (--quiet: not). --out
+                                                 NAME: its log's file name (an agent's: in its own
+                                                 folder). --retry-if-provider-busy: run again, up to
+                                                 3 times, where it failed and its log's last 4 KB say
+                                                 a model provider had no room (503, overloaded)
+  oa job wait JOB_ID... [--timeout S]            Exits with the job's code: 124 still running when the
+                                                 time is up, 125 cancelled, 1 couldn't start
+  oa job show JOB_ID | oa job cancel JOB_ID
+  oa job log JOB_ID [--tail N] [--follow] [--raw]
+                                                 Its output (escapes taken out unless --raw); --follow
+                                                 until it ends, exiting with its code
+  oa job list TREE [--running] [--last N]
+
+STATUS BOARD:
   oa board get TREE | oa board add TREE SECTION TEXT [--owner H] | oa board rm TREE ENTRY_ID
   oa board move TREE ENTRY_ID SECTION [--owner H]
 
@@ -337,8 +362,8 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
     if crate::pin_cmd::asks_more(&clean) {
         return crate::pin_cmd::set(&clean, json_out);
     }
-    if clean[0] == "slot" && clean.get(1).map(String::as_str) == Some("exec") {
-        return run_slot_exec(&clean[2..]);
+    if matches!(clean[0].as_str(), "job" | "slot" | "lock") {
+        return crate::job_cmd::run(&clean, json_out);
     }
 
     // (`--allow-sudo` of `oa agent add`, `lead launch` and `assist`, before ARMADA-HOST-15
@@ -1330,39 +1355,6 @@ pub(crate) fn parse_request(args: &[String]) -> Result<Request, String> {
                 _ => Err("usage: oa verb TREE HANDLE compact|set-effort LEVEL|context".into()),
             }
         }
-        Some("job") => match a(1) {
-            Some("run") => {
-                let tree_id = a(2).ok_or("missing TREE")?.to_owned();
-                let name = a(3).ok_or("missing NAME")?.to_owned();
-                let pos = args.iter().position(|x| x == "--").ok_or("missing `-- CMD...`")?;
-                let command = args[pos + 1..].to_vec();
-                Ok(Request::JobRun {
-                    tree_id,
-                    name,
-                    command,
-                    cwd: flag_val(args, "--cwd").unwrap_or_else(|| ".".into()),
-                    lock_name: flag_val(args, "--lock"),
-                    slot_name: flag_val(args, "--slot"),
-                    output_path: flag_val(args, "--out"),
-                    retry_on_capacity: args.iter().any(|x| x == "--retry-on-capacity"),
-                })
-            }
-            Some("list") => Ok(Request::JobList { tree_id: a(2).ok_or("missing TREE")?.into() }),
-            Some("wait") => Ok(Request::JobWait { job_id: a(2).ok_or("missing JOB_ID")?.into(), timeout_secs: flag_val(args, "--timeout").and_then(|s| s.parse().ok()).unwrap_or(1800) }),
-            Some("cancel") => Ok(Request::JobCancel { job_id: a(2).ok_or("missing JOB_ID")?.into() }),
-            _ => Err("usage: oa job run|list|wait|cancel".into()),
-        },
-        Some("slot") => match a(1) {
-            Some("list") => Ok(Request::SlotList),
-            Some("set") => {
-                let name = a(2).ok_or("usage: oa slot set NAME PLACES")?;
-                if let Some(why) = olo_armada_proto::slot_name_refused(name) {
-                    return Err(why);
-                }
-                Ok(Request::SlotConfigure { name: name.into(), capacity: slot_places(a(3))? })
-            }
-            _ => Err("usage: oa slot list | oa slot set NAME PLACES | oa slot exec NAME -- CMD...".into()),
-        },
         Some("file") => {
             let tree_id = a(2).map(str::to_owned).ok_or("missing TREE")?;
             match a(1) {
@@ -2229,71 +2221,6 @@ fn clock_of(ms: i64) -> String {
     format!("{:02}:{:02}", secs / 3600, secs % 3600 / 60)
 }
 
-/// `oa slot set`'s PLACES, refused in words where it is none, too many or no number (one
-/// that didn't parse was "missing CAPACITY", and 0 became 1 without a word).
-fn slot_places(given: Option<&str>) -> Result<u32, String> {
-    let most = olo_armada_proto::MOST_SLOT_PLACES;
-    let given = given.ok_or("usage: oa slot set NAME PLACES (how many at once: choose by the host's processors and memory over what one holder uses)")?;
-    match given.parse::<u64>() {
-        Ok(0) => Err("a slot of no places lets nobody in: give 1 or more".into()),
-        Ok(n) if n > u64::from(most) => Err(format!("{n} places is more than a slot may have ({most}): a place is one heavy thing at once, and past that a slot limits nothing")),
-        Ok(n) => Ok(n as u32),
-        Err(_) => Err(format!("`{given}` isn't a number of places: give a whole number from 1 to {most}")),
-    }
-}
-
-/// Run a command in the caller's own process while holding a counted daemon resource slot
-/// (`oa slot exec NAME [--timeout S] -- CMD...`), always releasing the slot on exit.
-fn run_slot_exec(args: &[String]) -> i32 {
-    let Some(slot_name) = args.first().cloned() else {
-        eprintln!("usage: oa slot exec NAME [--timeout S] -- CMD...");
-        return 2;
-    };
-    let Some(pos) = args.iter().position(|x| x == "--") else {
-        eprintln!("usage: oa slot exec NAME [--timeout S] -- CMD...");
-        return 2;
-    };
-    let cmd = &args[pos + 1..];
-    if cmd.is_empty() {
-        eprintln!("error: missing command after `--`");
-        return 2;
-    }
-    let timeout_secs = flag_val(&args[..pos], "--timeout").and_then(|s| s.parse().ok()).unwrap_or(3600);
-    let sock = match crate::server::client_socket_path() {
-        Ok(sock) => sock,
-        Err(why) => {
-            eprintln!("error: {why}");
-            return 2;
-        }
-    };
-    let holder = format!("{}:{}", std::env::var(ENV_AGENT).unwrap_or_else(|_| "cli".into()), std::process::id());
-    let caller = CallerContext { pid: Some(std::process::id()), ..Default::default() };
-    // (Read for as long as the daemon may wait to give it, and a little more: a client that
-    // gave up first was given the slot all the same, by a daemon from before it knew.)
-    let waits = std::time::Duration::from_secs(if timeout_secs == 0 { 3600 } else { timeout_secs.min(86_400) } + 30);
-    let asked = RpcEnvelope { id: 1, caller: caller.clone(), request: Request::SlotAcquire { name: slot_name.clone(), holder: holder.clone(), timeout_secs } };
-    match crate::server::unix_rpc_within(&sock, &asked, olo_armada_proto::WIRE_LEVEL, waits) {
-        Ok(r) if r.ok => {}
-        Ok(r) => {
-            eprintln!("error acquiring slot `{slot_name}`: {}", r.error.unwrap_or_else(|| "denied".into()));
-            return 1;
-        }
-        Err(e) => {
-            eprintln!("error: {e}");
-            return 1;
-        }
-    }
-    let status = std::process::Command::new(&cmd[0]).args(&cmd[1..]).status();
-    let _ = unix_rpc(&sock, &RpcEnvelope { id: 2, caller, request: Request::SlotRelease { name: slot_name, holder } });
-    match status {
-        Ok(st) => st.code().unwrap_or(1),
-        Err(e) => {
-            eprintln!("error running `{}`: {e}", cmd[0]);
-            127
-        }
-    }
-}
-
 fn parse_on_off(raw: &str) -> Option<bool> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "on" | "true" | "1" | "yes" | "enable" => Some(true),
@@ -2465,27 +2392,6 @@ mod tests {
         assert!(said.contains("--file PATH"), "{said}");
         let edit: Vec<String> = ["reminder", "edit", "website", "b-1", "item-1", "--now", "New words."].iter().map(|s| (*s).to_owned()).collect();
         assert!(parse_request(&edit).is_err(), "an edit took --now, which it can't do");
-    }
-
-    /// `oa slot set NAME PLACES`: a size that is none, too many or no number, or a name of
-    /// another form, is refused here in words naming it, never sent (a word was "missing
-    /// CAPACITY", and 0 became 1).
-    #[test]
-    fn a_slots_size_is_a_number_of_places() {
-        let set = |places: &str| parse_request(&["slot", "set", "build", places].map(str::to_owned));
-        match set("32") {
-            Ok(Request::SlotConfigure { name, capacity }) => assert_eq!((name.as_str(), capacity), ("build", 32)),
-            other => panic!("{other:?}"),
-        }
-        for (given, said) in [("abc", "`abc` isn't a number"), ("-1", "`-1` isn't a number"), ("0", "no places"), ("1001", "more than a slot may have"), ("99999999999", "more than a slot may have")] {
-            let refused = set(given).expect_err(given);
-            assert!(refused.contains(said), "{given}: {refused}");
-        }
-        // (A name every tree would read: of its form, or refused here.)
-        for name in ["gpu box", "gpu\nstop"] {
-            let refused = parse_request(&["slot", "set", name, "2"].map(str::to_owned)).expect_err(name);
-            assert!(refused.contains("a slot's name is"), "{name:?}: {refused}");
-        }
     }
 
     /// `oa assist`'s settings of Keep It Going and Auto Approve go as the Advanced window's
