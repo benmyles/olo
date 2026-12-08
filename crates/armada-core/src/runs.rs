@@ -114,6 +114,8 @@ impl HeldDir {
 
 /// The folder of an agent's own an older build gave it as its `~/.ssh`.
 const OLD_SSH: &str = "ssh";
+/// An agent's rules folder, in its folder of the daemon's ([`ArmadaEngine::rules_folder`]).
+const RULES: &str = "rules";
 
 /// The variable naming an agent's screens' own folder, as `olo_xdg::SCREENS_STATE_ENV`
 /// (which every program that finds a screen's state reads), and the one naming the
@@ -184,6 +186,42 @@ impl ArmadaEngine {
         let dir = self.state_dir.join("agents").join(agent_id).join(what);
         make_private_dir(&dir)?;
         Ok(dir)
+    }
+
+    /// Agent `agent_id`'s rules folder, `STATE/agents/ID/rules` (the daemon's, the agent's
+    /// alone, 0700), with `rules` written in it again as `AGENTS.md`: Antigravity's way to
+    /// them (`harness::RulesArg::Folder`). The agent may write there (it is workspace to
+    /// Antigravity), so they are written at each start, and a change of the agent's lasts
+    /// one run at most; a link or anything else put in their place is replaced, never
+    /// followed.
+    pub(crate) fn rules_folder(&self, agent_id: &str, rules: &str) -> Result<PathBuf, String> {
+        use std::io::Write as _;
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let dir = self.agent_dir(agent_id, RULES)?;
+        let file = dir.join("AGENTS.md");
+        let part = dir.join(".AGENTS.md.part");
+        let _ = std::fs::remove_file(&part);
+        let mut out = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(&part)
+            .map_err(|e| format!("{}: {e}", part.display()))?;
+        out.write_all(rules.as_bytes()).map_err(|e| format!("{}: {e}", part.display()))?;
+        drop(out);
+        if std::fs::symlink_metadata(&file).is_ok_and(|m| m.is_dir()) {
+            std::fs::remove_dir_all(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        }
+        std::fs::rename(&part, &file).map_err(|e| format!("{}: {e}", file.display()))?;
+        Ok(dir)
+    }
+
+    /// Agent `agent_id`'s rules folder removed, with it ([`Self::rules_folder`]).
+    pub(crate) fn forget_rules_folder(&self, agent_id: &str) {
+        if !agent_id.is_empty() && !agent_id.contains(['/', '.']) {
+            let _ = std::fs::remove_dir_all(self.state_dir.join("agents").join(agent_id).join(RULES));
+        }
     }
 
     /// The `~/.ssh` of its own a build before ARMADA-HOST-15 (2026-12-08) gave each agent

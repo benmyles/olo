@@ -1639,6 +1639,31 @@ Vensters van {} automatisch goedkeuren
 Auto Approve: Yes in {} s
 Automatisch goedkeuren: Ja over {} s
 
+Auto mode refused {n} actions: {}
+one: De automatische modus weigerde {n} actie: {}
+other: De automatische modus weigerde {n} acties: {}
+
+Auto mode refused {n} commands: {}
+one: De automatische modus weigerde {n} opdracht: {}
+other: De automatische modus weigerde {n} opdrachten: {}
+
+Auto mode refused {} a command
+De automatische modus weigerde {} een opdracht
+
+Auto mode refused {} an action
+De automatische modus weigerde {} een actie
+
+Auto mode refused {} {n} actions
+one: De automatische modus weigerde {} {n} actie
+other: De automatische modus weigerde {} {n} acties
+
+Auto mode refused {} {n} commands
+one: De automatische modus weigerde {} {n} opdracht
+other: De automatische modus weigerde {} {n} opdrachten
+
+Auto mode refused: {}
+Geweigerd door de automatische modus: {}
+
 Auto profile · the firmware's own curve
 Automatisch profiel · curve van de firmware
 
@@ -6149,6 +6174,12 @@ De aanmeldingen van zijn accounts worden mee verwijderd: meld u opnieuw aan om d
 
 Its app password isn’t in the keyring: remove it and add it again.
 Het appwachtwoord staat niet in de sleutelbos. Verwijder het account en voeg het opnieuw toe.
+
+Its check’s reason for the latest, below: {}. {} lists the rest.
+Reden van de controle voor de laatste, hieronder: {}. {} toont de rest.
+
+Its check’s reason: {}.
+Reden van de controle: {}.
 
 Its click is its own: a resting palm can't press.
 Het klikken werkt onafhankelijk: een rustende handpalm kan geen klik geven.
@@ -13048,6 +13079,9 @@ De vorige installatie is mislukt: {}
 
 The last whole one was {}
 Laatste volledige back-up: {}
+
+The latest is below; {} lists the rest.
+De laatste staat hieronder; {} toont de rest.
 
 The list of Google accounts couldn’t be saved ({}).
 Lijst met Google-accounts opslaan is mislukt ({}).

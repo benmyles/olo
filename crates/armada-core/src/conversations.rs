@@ -89,8 +89,8 @@ impl Held {
         for pid in pids {
             let Ok(fds) = fs::read_dir(format!("/proc/{pid}/fd")) else { continue };
             for fd in fds.flatten() {
-                // (The file it leads to, wherever the process sees it: a sandbox's own view
-                // of the same file has its device and inode.)
+                // (The file it leads to, by its device and inode: the same file however
+                // the process named it.)
                 if let Ok(m) = fs::metadata(fd.path())
                     && m.is_file()
                 {

@@ -2,14 +2,15 @@
 //!
 //! Claude Code runs a command at each of its hooks ("When a permission dialog is
 //! displayed", "When a new session is started", …) with what it is about as JSON on the
-//! command's input. The daemon gives each Claude Code it starts five, in the one
+//! command's input. The daemon gives each Claude Code it starts six, in the one
 //! `--settings` it passes ([`claude_flags_with_hooks`]), never written to the account's
 //! own settings: each runs `olo-armadad hook claude` in the agent's run, which
 //! sends the report on the agent's own socket ([`Request::AgentHook`]) and prints what the
 //! daemon answers. So the daemon knows a tool call waiting for leave, with its tool and
-//! its input exactly as they will run (the box on the screen shows a part of them), the
-//! conversation's id the moment it begins, and a turn's end; it tells the agent its rules
-//! as each session starts ([`agent_rules`]: there is no sandbox), and who typed a
+//! its input exactly as they will run (the box on the screen shows a part of them), a call
+//! auto mode's check refused (`PermissionDenied`), the conversation's id the moment it
+//! begins, and a turn's end; it tells the agent its rules as each session starts
+//! ([`agent_rules`]: there is no sandbox), and who typed a
 //! prompt in its terminal (Ben, 2026-12-07: "anywhere/anytime a message is sent from the
 //! armada ux by a user it should tell you that context"); and Auto Approve allows the
 //! one call asked about the harness's own way, with no key pressed on a box read off the
@@ -26,7 +27,7 @@
 
 use std::time::{Duration, Instant};
 
-use olo_armada_proto::{AgentPolicy, CallerContext, CliKind, EventKind, ResponseData};
+use olo_armada_proto::{AgentPolicy, AutoModeRefused, CallerContext, CliKind, EventKind, RefusedCall, ResponseData, now_ms};
 use serde_json::{Value, json};
 
 use super::ArmadaEngine;
@@ -61,29 +62,47 @@ pub fn may_hold(hook_secs: u64, secs: u32) -> bool {
     Duration::from_secs(u64::from(secs)) < HOOK_HELD_DEADLINE && HOOK_HELD_DEADLINE < Duration::from_secs(hook_secs)
 }
 /// The fields of a report the daemon reads (a report sent on has only these).
-pub const REPORT_FIELDS: &[&str] = &["hook_event_name", "session_id", "transcript_path", "source", "tool_name", "tool_input", "prompt"];
+pub const REPORT_FIELDS: &[&str] = &["hook_event_name", "session_id", "transcript_path", "source", "tool_name", "tool_input", "prompt", "reason"];
 /// The most of a prompt `oa hook` sends (`UserPromptSubmit`): enough to know the typed
 /// road's fixed line.
 pub const PROMPT_MAX: usize = 256;
-/// What every agent is told as it starts (Claude Code's `SessionStart`; the skill and `oa`'s
-/// help say the same to every harness): its rules, there being no sandbox. `state`: the
-/// daemon's own folder.
-pub fn agent_rules(state: &std::path::Path) -> String {
+/// The most of a refused call that is kept and shown, in characters: a command whole as a
+/// rule, its lines kept as an approval's box keeps them ([`shown_lines`]).
+pub const REFUSED_CALL_CAP: usize = 600;
+/// What every agent is told as it starts, each harness its own way and none spending a turn
+/// on it (Claude Code's `SessionStart`, with where its messages come from; Codex's developer
+/// instructions; Antigravity's rules folder; Pi's first message: `harness::RulesArg`): its
+/// rules, there being no sandbox. The skill and `oa`'s help say the same. `state`: the
+/// daemon's own folder; `agent_id`: the agent's, whose own folder in it they name by its
+/// whole path ([`super::files::files_dir_in`]), where a message too long for its road and
+/// the files people send it are put for it to read. (Told only "never the daemon's", a
+/// Claude Code agent wouldn't open a long message there, 2026-12-08.)
+pub fn agent_rules(state: &std::path::Path, agent_id: &str) -> String {
     format!(
         "Rules for you, an agent Olo Agent Armada runs:\n\
          - There is no sandbox: you run as the host's account and can do whatever it can.\n\
          - You share that account with every other agent and with the daemon (olo-armadad): their files, processes and sign-ins are in your reach. Leave them alone.\n\
          - Never end a process by its name (pkill, killall, kill $(pgrep …)): end only processes you started, by their PID. A name matches other agents' processes and the daemon's.\n\
-         - Keep to your own folder: your working directory and what your task names. Never another agent's folder, nor the daemon's ({}).\n\
-         - Your temporary folder is $TMPDIR, your own in the account's ~/tmp: put temporary files there, never in /tmp (memory) or /var/tmp (every account's). What is unused there for 30 days is removed.",
-        state.display()
+         - Keep to your own folders: your working directory, what your task names, and your own folder in the daemon's state, {own}, where a message too long to give whole and the files people send you are put for you to read. Never another agent's folder, nor anything else of the daemon's ({state}).\n\
+         - Your temporary folder is $TMPDIR, your own in the account's ~/tmp: put temporary files there, never in /tmp (memory) or /var/tmp (every account's). What is unused there for 30 days is removed.\n\
+         - When your harness refuses something you need, tell your lead with `oa tell` (none: the person you work for, in words): exactly what was refused and why you need it; then wait.\n\
+         - Never look for another way round a refusal: no other command, script, tool or agent to do what was refused.",
+        own = super::files::files_dir_in(state, agent_id).display(),
+        state = state.display()
     )
 }
 /// What Claude Code's `SessionStart` is answered with: where its messages come from
 /// ([`super::deliver::session_words`]), then its rules ([`agent_rules`]), as one
-/// `additionalContext`. (Claude Code takes one, and keeps no more than 10,000 characters of it.)
-pub fn session_start_words(manifest: &olo_armada_proto::AgentManifest, state: &std::path::Path) -> String {
-    format!("{}\n\n{}", super::deliver::session_words(manifest), agent_rules(state))
+/// `additionalContext`. (Claude Code takes one, and keeps no more than
+/// [`super::deliver::HOOK_CONTEXT_MAX`] characters of it.)
+pub fn session_start_words(manifest: &olo_armada_proto::AgentManifest, state: &std::path::Path, agent_id: &str) -> String {
+    format!("{}\n\n{}", super::deliver::session_words(manifest), agent_rules(state, agent_id))
+}
+/// An agent's rules as the daemon types them with what it first types into a run whose
+/// harness was given them no other way ([`ArmadaEngine::type_kept`]; a brief), under a line
+/// of their own.
+pub fn rules_given(state: &std::path::Path, agent_id: &str) -> String {
+    format!("{}, given with the first message of this run: they hold for all of it]\n{}", olo_armada_proto::OPENS_RULES, agent_rules(state, agent_id))
 }
 /// How many of an agent's latest requests are kept to match its boxes with.
 const ASKS_KEPT: usize = 8;
@@ -231,6 +250,7 @@ fn claude_hooks(hook_cmd: &str) -> Value {
     json!({
         "SessionStart": [{ "hooks": [command(hook_cmd), wait.clone()] }],
         "PermissionRequest": [held],
+        "PermissionDenied": [run(None)],
         "PreToolUse": [run(Some("AskUserQuestion"))],
         "PostToolUse": [{ "matcher": "*", "hooks": [command(&super::deliver::post_tool_use_command(hook_cmd))] }],
         "UserPromptSubmit": [run(None)],
@@ -596,7 +616,7 @@ impl ArmadaEngine {
                 // (One answer, joined: where its messages come from, then its rules, there
                 // being no sandbox. Both inside Claude Code's 10,000 characters: see
                 // `session_start_words`.)
-                Some(json!({ "hookSpecificOutput": { "hookEventName": "SessionStart", "additionalContext": session_start_words(&me.manifest, &self.state_dir) } }).to_string())
+                Some(json!({ "hookSpecificOutput": { "hookEventName": "SessionStart", "additionalContext": session_start_words(&me.manifest, &self.state_dir, &me.agent_id) } }).to_string())
             }
             "PostToolUse" => self.tool_end_handed(me),
             "PermissionRequest" => self.hook_allows(me, &key, now, report),
@@ -622,13 +642,25 @@ impl ArmadaEngine {
                 self.hook_began(me, report);
                 self.turn_end_handed(me)
             }
+            // (Auto mode's check refused a call. Nothing is answered, whatever it was: the
+            // refusal stands, and the hook's `retry`, which would let the agent try what was
+            // refused again, is never given.)
+            "PermissionDenied" => {
+                self.auto_mode_refused(me, report);
+                None
+            }
             // (Who typed the prompt being sent, where keys made it: the daemon's word, from
             // the connections the keys came on. A prompt the daemon sent itself is said to be
             // whose in its own envelope: nobody is named for it. And where it is the typed
-            // road's fixed line, what is kept, given with it.)
+            // road's fixed line, what is kept, given with it. A turn begins with a prompt:
+            // what auto mode refused in the last is put away; with the fixed line, by what it
+            // hands, as every road's hand-over is (`given`).)
             "UserPromptSubmit" => {
                 let typists = self.typists.lock().unwrap_or_else(|e| e.into_inner()).remove(&key).unwrap_or_default();
                 let prompt = report.get("prompt").and_then(Value::as_str).unwrap_or_default();
+                if prompt.trim() != super::deliver::FIXED_LINE {
+                    self.refusals_put_away(&me.manifest.tree_id, &me.manifest.handle);
+                }
                 let handed = self.prompt_handed(me, prompt);
                 let said: Vec<String> = typed_line(&typists).into_iter().chain(handed).collect();
                 if said.is_empty() {
@@ -637,6 +669,58 @@ impl ArmadaEngine {
                 Some(json!({ "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": said.join("\n\n") } }).to_string())
             }
             _ => None,
+        }
+    }
+
+    /// Auto mode's check refused agent `me` a call (`report`, Claude Code's
+    /// `PermissionDenied`): kept in its record for its turn. The first of a turn raises
+    /// `auto_mode_refused`, which its lead's watch reads and its tree's people are told of;
+    /// the rest of the turn's join it and raise nothing, the agent's row and banner saying
+    /// how many (one event each woke its lead, and rang for each person, again and again).
+    fn auto_mode_refused(&self, me: &StoredAgent, report: &Value) {
+        let (tree_id, handle) = (&me.manifest.tree_id, &me.manifest.handle);
+        let tool = one_line(report.get("tool_name").and_then(Value::as_str).unwrap_or_default(), 80);
+        let input = report.get("tool_input").cloned().unwrap_or(Value::Null);
+        let call = if input.get("_cut").is_some() { None } else { call_words(&tool, &input) };
+        let call = shown_lines(call.as_deref().unwrap_or("(what it would have done, too long to be sent)"), 64, REFUSED_CALL_CAP);
+        let reason = one_line(report.get("reason").and_then(Value::as_str).unwrap_or_default(), 300);
+        let refused = RefusedCall { at_ms: now_ms(), tool, call, reason };
+        let Ok(now) = self.db.change_refused(tree_id, handle, |held| {
+            let held = held.get_or_insert_with(AutoModeRefused::default);
+            held.count = held.count.saturating_add(1);
+            held.calls.push(refused.clone());
+            if held.calls.len() > AutoModeRefused::KEPT {
+                held.calls.remove(0);
+            }
+            held.clone()
+        }) else {
+            return;
+        };
+        if now.count == 1 {
+            let why = if refused.reason.is_empty() { String::new() } else { format!(" {}", refused.reason) };
+            let _ = self.emit(
+                tree_id,
+                Some(&me.agent_id),
+                Some(handle),
+                EventKind::AutoModeRefused,
+                format!("auto mode refused {handle} a {}: {}{why}", now.noun(), refused.first_line()),
+                json!({ "tool": refused.tool, "call": refused.call, "reason": refused.reason, "count": 1 }),
+                None,
+            );
+            self.notify_users(tree_id, Some(handle), &format!("Auto mode refused {handle} a {}", now.noun()), &format!("{}{why}", refused.first_line()), false);
+        }
+        if let Ok(fresh) = self.db.get_agent(tree_id, handle) {
+            self.told(&fresh);
+        }
+    }
+
+    /// Agent `tree_id`/`handle` was given new words (a prompt, or what a road handed it), or
+    /// its run began: what auto mode refused it before is put away.
+    pub(super) fn refusals_put_away(&self, tree_id: &str, handle: &str) {
+        if self.db.change_refused(tree_id, handle, |held| held.take().is_some()).unwrap_or(false)
+            && let Ok(fresh) = self.db.get_agent(tree_id, handle)
+        {
+            self.told(&fresh);
         }
     }
 
@@ -798,6 +882,27 @@ impl ArmadaEngine {
         });
     }
 
+    /// `text`, a prompt the daemon is about to type into run `key`, agent `agent_id`'s (what
+    /// is kept, handed over; a brief), with the agent's rules before it, under a line of their
+    /// own ([`rules_given`]), where they are due in its run (`RunMarks::rules_due`: its harness
+    /// was given them no other way as it started), and then no more in it. Whether they
+    /// went with it: where what carries them is put back untaken they are due again
+    /// ([`Self::rules_due_again`]). Never with a harness's own command ("/compact"), a
+    /// command only as the first thing in its input, nor with the fixed line, whose run
+    /// was told them as it began: their callers type those as they are.
+    pub(super) fn with_rules_due(&self, key: &(String, String), agent_id: &str, text: String) -> (String, bool) {
+        if !self.with_run(key, |m| std::mem::take(&mut m.rules_due)) {
+            return (text, false);
+        }
+        (format!("{}\n\n{text}", rules_given(&self.state_dir, agent_id)), true)
+    }
+
+    /// The rules taken by [`Self::with_rules_due`] are due again in run `key`: what carried
+    /// them wasn't typed, or was put back untaken.
+    pub(super) fn rules_due_again(&self, key: &(String, String)) {
+        self.with_run(key, |m| m.rules_due = true);
+    }
+
     /// Its conversation, as a hook names it: begun (no longer one that may never have
     /// been), and its transcript where the record has none. Written only where that
     /// changes something.
@@ -941,6 +1046,7 @@ mod tests {
         let given = settings(&flags);
         assert_eq!(given.len(), 1);
         assert_eq!(given[0]["hooks"]["PermissionRequest"][0]["hooks"][0]["command"], cmd);
+        assert_eq!(given[0]["hooks"]["PermissionDenied"][0]["hooks"][0]["command"], cmd, "what auto mode refuses wouldn't be heard of");
         // Its own JSON, as Olo's agents pass it: one flag, both in it, its hooks first.
         let theirs = r#"{"autoMemoryEnabled":false,"hooks":{"Stop":[{"hooks":[{"type":"command","command":"theirs"}]}]}}"#;
         for (flags, joined) in [(vec!["--settings".to_owned(), theirs.to_owned()], false), (vec![format!("--settings={theirs}")], true)] {
@@ -990,6 +1096,23 @@ mod tests {
                 assert_eq!(given[0]["disableAllHooks"] == true, flags[0].contains("disableAllHooks"), "its own setting lost: {out:?}");
             }
         }
+    }
+
+    /// What Claude Code's `SessionStart` is answered with, where its messages come from and
+    /// its rules joined, is whole within what it takes of a hook's words (10,000 UTF-16
+    /// units, the rest cut): for the longest tree, handle and lead the words name (each cut
+    /// at 64), wide characters among them, and a daemon's folder of a long path, which the
+    /// rules name twice (its own, and the agent's own folder in it).
+    #[test]
+    fn a_session_starts_answer_is_whole_within_what_claude_code_takes() {
+        let state = std::path::PathBuf::from(format!("/home/{}/.local/state/olo-armada", "a".repeat(200)));
+        let mut me = olo_armada_proto::AgentManifest::minimal("木".repeat(300), "𝔥".repeat(300), olo_armada_proto::CliKind::Claude, "/srv/work");
+        me.parent_handle = Some("𝔩".repeat(300));
+        let id = "01a20000-0000-7000-8000-00000000beef";
+        let said = session_start_words(&me, &state, id);
+        let units = said.encode_utf16().count();
+        assert!(units <= super::super::deliver::HOOK_CONTEXT_MAX, "a session's start is told {units} UTF-16 units");
+        assert!(said.starts_with("[Olo Agent Armada] You are the agent ") && said.ends_with(&agent_rules(&state, id)), "{said}");
     }
 
     #[test]

@@ -1639,6 +1639,31 @@ Felder von {} automatisch genehmigen
 Auto Approve: Yes in {} s
 Automatisch genehmigen: Ja in {} s
 
+Auto mode refused {n} actions: {}
+one: Der Auto-Modus hat {n} Aktion verweigert: {}
+other: Der Auto-Modus hat {n} Aktionen verweigert: {}
+
+Auto mode refused {n} commands: {}
+one: Der Auto-Modus hat {n} Befehl verweigert: {}
+other: Der Auto-Modus hat {n} Befehle verweigert: {}
+
+Auto mode refused {} a command
+Der Auto-Modus hat {} einen Befehl verweigert
+
+Auto mode refused {} an action
+Der Auto-Modus hat {} eine Aktion verweigert
+
+Auto mode refused {} {n} actions
+one: Der Auto-Modus hat {} {n} Aktion verweigert
+other: Der Auto-Modus hat {} {n} Aktionen verweigert
+
+Auto mode refused {} {n} commands
+one: Der Auto-Modus hat {} {n} Befehl verweigert
+other: Der Auto-Modus hat {} {n} Befehle verweigert
+
+Auto mode refused: {}
+Vom Auto-Modus verweigert: {}
+
 Auto profile · the firmware's own curve
 Automatisches Profil · die eigene Kurve der Firmware
 
@@ -6149,6 +6174,12 @@ Die Anmeldungen seiner Konten werden mit entfernt: Um diese Konten wieder zu nut
 
 Its app password isn’t in the keyring: remove it and add it again.
 Sein App-Passwort ist nicht im Schlüsselbund: Entfernen Sie es und fügen Sie es erneut hinzu.
+
+Its check’s reason for the latest, below: {}. {} lists the rest.
+Begründung der Prüfung für den letzten, unten: {}. {} listet die übrigen.
+
+Its check’s reason: {}.
+Begründung der Prüfung: {}.
 
 Its click is its own: a resting palm can't press.
 Sein Klick gehört ihm: Eine aufgelegte Hand kann nicht drücken.
@@ -13048,6 +13079,9 @@ Die letzte Installation ist nicht durchgegangen: {}
 
 The last whole one was {}
 Die letzte vollständige war {}
+
+The latest is below; {} lists the rest.
+Der letzte steht unten; {} listet die übrigen.
 
 The list of Google accounts couldn’t be saved ({}).
 Die Liste der Google-Konten konnte nicht gesichert werden ({}).

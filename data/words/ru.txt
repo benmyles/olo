@@ -1651,6 +1651,39 @@ Auto Approve {}’s boxes
 Auto Approve: Yes in {} s
 Автоодобрение: «Да» через {} с
 
+Auto mode refused {n} actions: {}
+one: Автоматический режим отклонил {n} действие: {}
+few: Автоматический режим отклонил {n} действия: {}
+many: Автоматический режим отклонил {n} действий: {}
+other: Автоматический режим отклонил {n} действия: {}
+
+Auto mode refused {n} commands: {}
+one: Автоматический режим отклонил {n} команду: {}
+few: Автоматический режим отклонил {n} команды: {}
+many: Автоматический режим отклонил {n} команд: {}
+other: Автоматический режим отклонил {n} команды: {}
+
+Auto mode refused {} a command
+Автоматический режим отклонил команду агента {}
+
+Auto mode refused {} an action
+Автоматический режим отклонил действие агента {}
+
+Auto mode refused {} {n} actions
+one: Автоматический режим отклонил {n} действие агента {}
+few: Автоматический режим отклонил {n} действия агента {}
+many: Автоматический режим отклонил {n} действий агента {}
+other: Автоматический режим отклонил {n} действия агента {}
+
+Auto mode refused {} {n} commands
+one: Автоматический режим отклонил {n} команду агента {}
+few: Автоматический режим отклонил {n} команды агента {}
+many: Автоматический режим отклонил {n} команд агента {}
+other: Автоматический режим отклонил {n} команды агента {}
+
+Auto mode refused: {}
+Отклонено автоматическим режимом: {}
+
 Auto profile · the firmware's own curve
 Автопрофиль · кривая вентиляторов из прошивки
 
@@ -6201,6 +6234,12 @@ Its accounts’ sign-ins are removed with it: to use those accounts again, sign 
 
 Its app password isn’t in the keyring: remove it and add it again.
 Пароля приложения нет в связке ключей. Удалите учётную запись и добавьте её заново.
+
+Its check’s reason for the latest, below: {}. {} lists the rest.
+Причина проверки для последнего, ниже: {}. {} показывает остальные.
+
+Its check’s reason: {}.
+Причина проверки: {}.
 
 Its click is its own: a resting palm can't press.
 Для щелчка нужно нажать пальцем. Лежащая на панели ладонь не сработает.
@@ -13116,6 +13155,9 @@ The last install didn't go through: {}
 
 The last whole one was {}
 Последняя полная копия: {}
+
+The latest is below; {} lists the rest.
+Последний — ниже; {} показывает остальные.
 
 The list of Google accounts couldn’t be saved ({}).
 Не удалось сохранить список учётных записей Google ({}).

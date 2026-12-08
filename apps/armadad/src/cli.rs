@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use olo_armada_proto::{
-    AgentManifest, AgyLoginState, AuthLevel, BoardSection, CallerContext, CliKind, DEFAULT_HOST_USER, ENV_AGENT, ENV_SESSION, ENV_TREE, Effort, MessageEnvelope, Request, ResponseData, RpcEnvelope,
+    AgentManifest, AgyLoginState, AuthLevel, BoardSection, CallerContext, CliKind, DEFAULT_HOST_USER, ENV_AGENT, ENV_SESSION, ENV_TREE, Effort, MessageEnvelope, Request, ResponseData, RpcEnvelope, RpcReply,
     TargetSelector, TreeManifest, UserIdentity, VaultFieldPayload, WaitState, new_id, now_ms,
 };
 
@@ -33,8 +33,14 @@ AN AGENT'S RULES (there is no sandbox):
   - You run as the host's account and can do whatever it can.
   - You share that account with every other agent and with the daemon: leave theirs alone.
   - Never end a process by its name (pkill, killall): only ones you started, by their PID.
-  - Keep to your own folder: never another agent's, nor the daemon's state.
+  - Keep to your own folders: your working directory, and your own in the daemon's state,
+    where long messages and the files people send you are put (your rules name it); never
+    another agent's, nor anything else of the daemon's state.
   - Your temporary folder is $TMPDIR (your own, in ~/tmp): never /tmp or /var/tmp.
+  - When your harness refuses something you need, tell your lead with `oa tell` (none: the
+    person you work for, in words): exactly what was refused and why you need it; then wait.
+  - Never look for another way round a refusal: no other command, script, tool or agent to
+    do what was refused.
 
 DAEMON & IDENTITY:
   oa status                                      Show daemon status, hold, trees & users
@@ -68,20 +74,23 @@ PERSISTENT AGENT TREE:
 
 AGENTS:
   oa list [--tree TREE] [--tag TAG]              List agents with state, CPU/RAM, context% & notes
+  oa agent show TREE HANDLE                      One agent whole: what auto mode refused it this turn too
   oa agent add TREE HANDLE --cli CLI --cwd DIR [--model M] [--effort E] [--parent P] [--tag T]
                [--full-permissions] [--auto-approve] [--keep-going] [--start]
   oa lead launch TREE --cli CLI --cwd DIR [--handle lead] [--model M] [--effort E]
                [--full-permissions] [--auto-approve] [--keep-going]
   oa assist TREE HANDLE [--auto-approve on|off] [--keep-going on|off] [--full-permissions on|off]
-               [--account-mcp on|off]            The account's MCP connectors (Slack, Calendar, its servers), from
-                                                 its next start: off by default; on is a person's alone
                                                  Without Full Permissions an agent starts in its harness's
                                                  auto mode. What Claude Code's or Codex's flags is refused,
-                                                 and the agent asks in words. A person's own message naming
-                                                 the action lets it go on; a lead's doesn't (Claude Code;
-                                                 Codex unseen): the lead does it itself, or asks a person.
+                                                 and the agent asks in words. Claude Code goes on only at a
+                                                 person's own words typed in its terminal: no message does,
+                                                 a person's oa send nor a lead's. The lead does it itself,
+                                                 or asks a person to type it. (Codex: a person's message
+                                                 lets it go on; a lead's is unseen.)
                                                  What Antigravity's flags waits as an approval (oa approve).
                                                  Pi has none.
+  oa assist TREE HANDLE [--account-mcp on|off]   The account's MCP connectors (Slack, Calendar, its servers), from
+                                                 its next start: off by default; on is a person's alone
   oa assist TREE HANDLE [--message TEXT] [--model ID|default] [--token-pool on|off]
              [--keep-going-after MINUTES] [--keep-going-row N]
              [--auto-approve-after SECONDS] [--kept-prompt no|yes|leave]
@@ -305,6 +314,7 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
 
     let env = RpcEnvelope { id: 1, caller, request: req };
     match unix_rpc(&sock, &env) {
+        Ok(reply) if reply.ok && clean.len() >= 4 && clean[0] == "agent" && clean[1] == "show" => show_agent(reply, &clean[2], &clean[3], json_out),
         Ok(reply) => {
             if json_out {
                 println!("{}", serde_json::to_string_pretty(&reply).unwrap_or_default());
@@ -338,6 +348,69 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
             1
         }
     }
+}
+
+/// `oa agent show TREE HANDLE`: of its tree's agents (`reply`'s), the one, whole, and what
+/// auto mode refused it this turn, each call with its reason. With `--json`, the reply as
+/// every command's is, its `data` the agent's (`agent`, as a start's or a fork's answer),
+/// or the error of one that isn't there.
+fn show_agent(reply: RpcReply, tree: &str, handle: &str, json_out: bool) -> i32 {
+    let found = match reply.data {
+        Some(ResponseData::Agents(list)) => list.into_iter().find(|a| a.handle == handle).ok_or(("not_found", format!("no agent `{handle}` in `{tree}`"))),
+        _ => Err(("bad_reply", format!("the daemon didn’t answer with the agents of `{tree}`"))),
+    };
+    if json_out {
+        let said = match found {
+            Ok(a) => RpcReply { id: reply.id, ok: true, error: None, error_code: None, data: Some(ResponseData::Agent(a)) },
+            Err((code, why)) => RpcReply { id: reply.id, ok: false, error: Some(why), error_code: Some(code.into()), data: None },
+        };
+        println!("{}", serde_json::to_string_pretty(&said).unwrap_or_default());
+        return if said.ok { 0 } else { 1 };
+    }
+    let a = match found {
+        Ok(a) => a,
+        Err((code, why)) => {
+            eprintln!("error ({code}): {why}");
+            return 1;
+        }
+    };
+    println!("{}/{}  {}  {}", a.tree_id, a.handle, a.cli.as_str(), a.state.short_label());
+    println!("  folder:  {}", a.cwd);
+    if let Some(m) = a.model.as_deref().filter(|m| !m.is_empty()) {
+        println!("  model:   {m}{}", a.effort.map(|e| format!(" ({} effort)", e.as_str())).unwrap_or_default());
+    }
+    if let Some(p) = &a.parent_handle {
+        println!("  lead:    {p}");
+    }
+    let modes: Vec<&str> = [(a.full_permissions, "Full Permissions"), (a.auto_approve, "Auto Approve"), (a.keep_going, "Keep Going")].into_iter().filter(|(on, _)| *on).map(|(_, n)| n).collect();
+    if !modes.is_empty() {
+        println!("  with:    {}", modes.join(", "));
+    }
+    if let Some(note) = a.status_note.as_deref().filter(|n| !n.is_empty()) {
+        println!("  note:    {note}");
+    }
+    if let Some(r) = &a.refused {
+        println!("  {}", r.line());
+        let kept = r.calls.len();
+        if (r.count as usize) > kept {
+            println!("    (the latest {kept} of {}:)", r.count);
+        }
+        for c in &r.calls {
+            let at = ago(c.at_ms);
+            let why = if c.reason.is_empty() { String::new() } else { format!("  {}", c.reason) };
+            // (A call of several lines under its first, each where the first began.)
+            let mut lines = c.call.lines();
+            let head = format!("    {at}  {}: ", c.tool);
+            println!("{head}{}{why}", lines.next().unwrap_or_default());
+            for more in lines {
+                println!("{:width$}{more}", "", width = head.chars().count());
+            }
+        }
+    }
+    if let Some(msg) = a.last_message.as_deref().filter(|m| !m.trim().is_empty()) {
+        println!("  last said: {}", msg.lines().next().unwrap_or_default());
+    }
+    0
 }
 
 /// `oa hook HARNESS`: what a harness's hook says of its agent (its input, JSON), sent on
@@ -663,6 +736,11 @@ fn parse_request(args: &[String]) -> Result<Request, String> {
             _ => Err("usage: oa tree list|create|get|export|up|adopt|pause|drain|restore".into()),
         },
         Some("list") => Ok(Request::AgentList { tree_id: flag_val(args, "--tree"), tag: flag_val(args, "--tag") }),
+        // (Its tree's agents, of which `show_agent` shows the one.)
+        Some("agent") if a(1) == Some("show") => {
+            a(3).ok_or("usage: oa agent show TREE HANDLE")?;
+            Ok(Request::AgentList { tree_id: Some(a(2).ok_or("usage: oa agent show TREE HANDLE")?.into()), tag: None })
+        }
         Some("agent") if a(1) == Some("add") || a(1) == Some("upsert") => {
             let tree_id = a(2).ok_or("missing TREE")?;
             let handle = a(3).ok_or("missing HANDLE")?;
@@ -1359,6 +1437,9 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
                 }
                 let eff = a.effort.map(|e| e.as_str()).unwrap_or("-");
                 let rss_mb = a.resources.rss_bytes / (1024 * 1024);
+                if let Some(r) = &a.refused {
+                    badges.push_str(&format!(" [REFUSED {}]", r.count));
+                }
                 let note = a.status_note.as_deref().unwrap_or("");
                 println!(
                     "{:<18} {:<6} {:<10} eff={:<6} cpu={:4.0}% rss={:4}M ctx={:4.0}% wait={:<18}{}{}",

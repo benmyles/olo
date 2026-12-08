@@ -87,7 +87,14 @@ impl Files {
 
 /// Agent `agent_id`'s folder of files a person put for it (there or not).
 pub fn agent_files_dir(engine: &ArmadaEngine, agent_id: &str) -> Option<PathBuf> {
-    (!agent_id.is_empty() && !agent_id.contains(['/', '.'])).then(|| engine.state_dir.join("agents").join(agent_id).join(AGENT_FILES))
+    (!agent_id.is_empty() && !agent_id.contains(['/', '.'])).then(|| files_dir_in(&engine.state_dir, agent_id))
+}
+
+/// Agent `agent_id`'s own folder in the daemon's state `state`: where a message too long
+/// for its road is put whole, and what people paste or send for it, for it to read. Its
+/// rules name it as its own (`hooks::agent_rules`).
+pub fn files_dir_in(state: &Path, agent_id: &str) -> PathBuf {
+    state.join("agents").join(agent_id).join(AGENT_FILES)
 }
 
 /// Agent `agent_id`'s folder of pasted files, gone with it (`oa prune`).

@@ -5371,6 +5371,26 @@ their host's"):
   environment has `CODEX_HOME=` that folder (found by that, never by
   name), or `CODEX_HOME=… codex app-server daemon stop`.
 
+- **Codex's shared server holds a conversation for up to a minute after
+  its program quits** (0.174 on `tools/dev/mock-openai`, 2026-12-08). A
+  Codex started with no `-c` runs its conversation on the home's server
+  (`codex app-server --listen unix:// --managed-daemon`, one a
+  `CODEX_HOME`); any `-c` runs it "embedded", without it. Resumed
+  embedded while the server still holds it, Codex stops at "🔒 This
+  conversation is open in another app … press R to continue here" (its
+  keys: r retry, f fork, ^c/q exit). Tried after a quit: held at 5 s and
+  30 s, let go by 60 s; the server itself was still up 12 minutes on.
+  So a resume with `-c` of a conversation begun without one is a
+  minute's lock at worst, longer where another Codex of the home has it
+  open. Since ARMADA-HOST-1 D every agent's Codex is started with `-c`,
+  and since C2 with `--no-daemon` too, so a conversation begun on the
+  shared server (before D, or a person's) is resumed embedded and can
+  meet this lock; C's rules change nothing of it (HACKING, "An
+  agent's rules, each harness its own way"). To see it again: a home of
+  `mock-openai codex-home`, Codex in a tmux of its own socket, `/quit`,
+  then `codex resume --last -c model_reasoning_effort="low"`; end the
+  try by its pane's PID, and `mock-openai codex-stop` the home.
+
 ### The dev server (2026-11-24)
 
 Work moved from the person's Olo computer to a dev server they reach
@@ -6642,14 +6662,29 @@ above is of the days before). What met:
   a message until the prompt is seen (HACKING, "Nothing is typed before
   its prompt"); anything else that types into a starting harness has
   to wait for `at_prompt` the same way.
+- **Claude Code keeps a long typed text as a paste in `~/.claude`
+  (2.1.339, 2026-12-08).** What is typed into its field long enough to
+  be a paste (the rules typed with a run's first message, ~1,400
+  characters, made one) is written to `~/.claude/paste-cache/HASH.txt`
+  and named in that prompt's `history.jsonl` entry (`pastedContents`,
+  `contentHash`); shorter ones are kept in the entry itself. None of
+  the 184 there was removed in the account's first day of history.
+  It is Claude Code's record of the prompt, not ours: `armada-live`
+  counts one that begins with a line the daemon types as the run's
+  own, and nothing of Olo's writes or removes anything there.
 - **A stand-in for a harness has to draw that harness's prompt
   (2026-12-08).** A test that puts a shell where `claude` or `codex`
   is looked for gets every `oa send` kept, never typed, since the
   daemon waits for the harness's own prompt (`olo_agent_screen::
   at_prompt`): a bare `bash-5.3$` is none, and the host test's first
-  run in a VM waited out its 60 s. Give the shell the prompt the reader
-  knows: `PS1='────────\n❯ '` for Claude Code, `PS1='› '` for Codex
-  (`host_setup.rs`, `stand_in_harnesses`).
+  run in a VM waited out its 60 s. Give the shell the field the reader
+  knows, read to its end since ARMADA-HOST-1 D: for Codex `PS1='› '`
+  with its status line drawn under it by `PROMPT_COMMAND` ("? for
+  shortcuts"; `host_setup.rs`, `CODEX_STAND_IN`). A shell can't stand
+  in for a Claude Code agent that is sent messages: since D the daemon
+  types it only the fixed line, and the message comes by its prompt
+  hook, which no shell runs (the Vault test's lead, a Claude Code
+  stand-in, saw nothing typed for 60 s on D; it is Codex's now).
 - **A running `olo-armadad` is found by its command line, not its
   `exe` or `fd` (2026-12-08).** It makes itself non-dumpable (it holds
   the Vault's keys), so `/proc/PID/exe`, `fd` and `environ` are closed
@@ -6767,19 +6802,24 @@ above is of the days before). What met:
   done 7:09 AM" (`olo_agent_screen`'s `claude_spinner_over_field`).
 - **A stop of a sandboxed Claude Code left a copy of `~/.claude.json`
   behind, about one in ten (root-caused 2026-12-08, `prove-d.py
-  stopsave`).** A run is bwrap (the pty's child, the leader of its
-  group) above bwrap's pid 1 (`--unshare-pid --die-with-parent`) above
-  `olo-armada-init` above Claude Code. A signal to the group
-  (`kill(-pid)`: the pty's SIGTERM, or the third Ctrl-C a person or a
-  stop types once Claude Code has given back the terminal's cooked
-  mode) ends the sandbox's own processes at once; pid 1 dies with its
-  parent, and the kernel kills everything in the namespace, Claude
-  Code mid-save, between the copy it writes and its rename
-  (`.claude.json.tmp.PID.N`, about 300 KB, for good). SIGTERM to
-  Claude Code's own pid alone ended it cleanly 18 times of 18: it
-  saves and exits, and its sandbox ends after it. The engine's
-  `end_run` does that first (`harness::ends_itself_on_sigterm`), then
-  the group as before.
+  stopsave`), while runs were sandboxed.** A run was bwrap (the pty's
+  child, the leader of its group) above bwrap's pid 1 (`--unshare-pid
+  --die-with-parent`) above `olo-armada-init` above Claude Code. A
+  signal to the group (`kill(-pid)`: the pty's SIGTERM, or the third
+  Ctrl-C a person or a stop types once Claude Code has given back the
+  terminal's cooked mode) ended the sandbox's own processes at once;
+  pid 1 died with its parent, and the kernel killed everything in the
+  namespace, Claude Code mid-save, between the copy it writes and its
+  rename (`.claude.json.tmp.PID.N`, about 300 KB, for good). SIGTERM
+  to Claude Code's own pid alone ended it cleanly 18 times of 18: it
+  saves and exits. The engine's `end_run` does that first
+  (`harness::ends_itself_on_sigterm`), then the group. Since
+  ARMADA-HOST-15 (no sandbox) a run is `olo-armadad agent-init` (the
+  pty's child) above Claude Code: the init takes none of a terminal's
+  signals (a Ctrl-C reaches Claude Code alone), and asked to end it
+  sends every process of its run SIGTERM and SIGKILL only 10 s later
+  (`STOP_GRACE`), so nothing kills Claude Code at once any more.
+  `end_run`'s SIGTERM to it first stays: it is the end that saves.
 - **Claude Code's `SessionStart` comes before its transcript is
   written (2.1.339).** It names `transcript_path` at once; the file is
   written at the first turn. Taken as "begun" (ARMADA-HOST-1 C), a run

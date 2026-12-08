@@ -560,6 +560,13 @@ Auto Approve answers Yes in {} s
 Auto Approve in “{}”
 Auto Approve {}’s boxes
 Auto Approve: Yes in {} s
+Auto mode refused {n} actions: {}
+Auto mode refused {n} commands: {}
+Auto mode refused {} a command
+Auto mode refused {} an action
+Auto mode refused {} {n} actions
+Auto mode refused {} {n} commands
+Auto mode refused: {}
 Auto profile · the firmware's own curve
 Auto-Tiling
 Auto-Tiling Layout
@@ -2073,6 +2080,8 @@ Item
 Its Group to Another Window
 Its accounts’ sign-ins are removed with it: to use those accounts again, sign in again.
 Its app password isn’t in the keyring: remove it and add it again.
+Its check’s reason for the latest, below: {}. {} lists the rest.
+Its check’s reason: {}.
 Its click is its own: a resting palm can't press.
 Its contacts haven’t come (Sync Contacts, on the phone)
 Its decoder, on its battery preset (Power Modes), costs less than the processor's cores; off, the processor decodes on battery.
@@ -4432,6 +4441,7 @@ The last hour of use
 The last install didn't go through.
 The last install didn't go through: {}
 The last whole one was {}
+The latest is below; {} lists the rest.
 The list of Google accounts couldn’t be saved ({}).
 The log can't be opened: {}
 The login keyring couldn't be read: {}

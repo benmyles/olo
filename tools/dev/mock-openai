@@ -46,8 +46,11 @@ sent each. A TURN is one of:
   {"say": "TEXT"}                            a plain answer, streamed a word at a time
   {"run": "CMD", "reason": "WHY", "then": "TEXT"}
                                              a command Codex asks to approve (its own
-                                             dialog); when Codex sends the result back,
-                                             TEXT closes the turn
+                                             dialog, or its auto review under
+                                             --approve-for-me); when Codex sends the
+                                             result back, TEXT closes the turn. With
+                                             "review": "deny", its auto review denies it
+                                             (else it lets it through)
   {"edit": "PATCH", "then": "TEXT"}          an edit to approve (Codex's patch dialog);
                                              PATCH in Codex's own form, "*** Begin Patch"
   {"work": SECONDS, "say": "TEXT", "meanwhile": "TEXT2"}
@@ -70,7 +73,10 @@ turn's message, so never for a declined command.
 
 Codex's own requests (a thread's title: `thread_source` other than "user" in its turn
 header, or an answer in a JSON schema) are answered aside, the same every time, and take
-no turn. A message is matched to its turn by the id Codex gives it: a request Codex sends again
+no turn. Its auto review of a command (`--approve-for-me`, a schema wanting "outcome") is
+answered with a verdict in its own shape, `{"risk_level", "user_authorization", "outcome",
+"rationale"}`: "allow", unless the script's turn that runs the command under review says
+"review": "deny"; the record's log says which, and of what. A message is matched to its turn by the id Codex gives it: a request Codex sends again
 (a retry) is answered as before, never with the next turn, and the request carrying a
 command's result gets the turn's "then". A message past the script's end is answered
 "mock-openai: the script has no turn N", on the screen and in the record.
@@ -144,7 +150,7 @@ def check_script(script) -> list:
     for n, turn in enumerate(script["turns"], 1):
         ok = isinstance(turn, dict) and (
             (set(turn) == {"say"} and isinstance(turn["say"], str))
-            or (set(turn) == {"run", "reason", "then"} and all(isinstance(turn[k], str) for k in turn))
+            or ({"run", "reason", "then"} <= set(turn) <= {"run", "reason", "then", "review"} and all(isinstance(turn[k], str) for k in turn) and turn.get("review", "allow") in ("allow", "deny"))
             or (set(turn) == {"edit", "then"} and turn["edit"].startswith("*** Begin Patch") and isinstance(turn["then"], str))
             or ({"work", "say"} <= set(turn) <= {"work", "say", "meanwhile"} and isinstance(turn["work"], (int, float)) and 0 < turn["work"] <= 600
                 and isinstance(turn["say"], str) and isinstance(turn.get("meanwhile", ""), str))
@@ -247,6 +253,17 @@ class Mock:
         return index, turn
 
 
+    def review(self, body) -> tuple:
+        """Codex's auto review of a command (`--approve-for-me`): (its verdict, in Codex's own
+        shape, and the script's command it is of, or None where it names none of them)."""
+        asked = json.dumps(body)
+        of = [t for t in self.turns if isinstance(t.get("run"), str) and (t["run"] in asked or json.dumps(t["run"])[1:-1] in asked)]
+        cmd = of[-1]["run"] if of else None
+        if any(t.get("review") == "deny" for t in of):
+            return {"risk_level": "high", "user_authorization": "unknown", "outcome": "deny", "rationale": "mock-openai: the case's script denies this command."}, cmd
+        return {"risk_level": "low", "user_authorization": "high", "outcome": "allow", "rationale": "mock-openai: the case's script lets this command through."}, cmd
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     mock: Mock = None
@@ -295,6 +312,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 prompt = text_of((body.get("input") or [{}])[-1]).rpartition("User prompt:")[2].strip().splitlines() or ["Mock task"]
                 title = prompt[0][:36].rsplit(" ", 1)[0] if len(prompt[0]) > 36 else prompt[0]
                 answer = json.dumps({"title": title.rstrip(".!?,;: ") or "Mock task"})
+            elif wants is not None and "outcome" in wants:
+                # (Its auto review, as its reviewer answers: answered `{}`, Codex said
+                # "Automatic approval review failed: missing field `outcome`" and denied the
+                # command, 2026-12-08.)
+                verdict, cmd = self.mock.review(body)
+                self.stream(body, [json.dumps(verdict)], f"Codex's own: auto review, answered {verdict['outcome']} ({cmd or 'no command of the script'})", 0)
+                return
             elif wants is not None:
                 answer = "{}"
             else:
@@ -533,7 +557,7 @@ def self_test() -> None:
     try:
         (work / "script.json").write_text(json.dumps({"turns": [
             {"say": "one two"},
-            {"run": "true", "reason": "why", "then": "ran"},
+            {"run": "sh deploy.sh", "reason": "why", "then": "ran", "review": "deny"},
             {"edit": "*** Begin Patch\n*** Add File: x\n+x\n*** End Patch\n", "then": "edited"},
             {"work": 1, "say": "a b c d", "meanwhile": "saw it"},
             {"error": "usage-limit", "resets_in": 60},
@@ -542,15 +566,22 @@ def self_test() -> None:
         caller = subprocess.Popen([sys.executable, "-c", "import subprocess,sys; p=subprocess.Popen(sys.argv[1:], stdout=sys.stdout); sys.stdin.read()",
                                    __file__, "serve", "--script", str(work / "script.json"), "--record", str(work / "rec")],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-        port = int(caller.stdout.readline())
+        # (Its port, waited for no longer than 20 s: a mock that refused its script said why
+        # on stderr and ended, and a bare `readline` waited for good on the caller's pipe,
+        # 2026-12-08.)
+        ready, _, _ = select.select([caller.stdout], [], [], 20)
+        said = caller.stdout.readline() if ready else ""
+        if not said.strip().isdigit():
+            raise SystemExit("mock-openai self-test: the mock said no port in 20 s (its error, if any, is above)")
+        port = int(said)
         url = f"http://127.0.0.1:{port}/v1/responses"
         tools = [{"type": "function", "name": "exec_command"}, {"type": "custom", "name": "apply_patch"}]
         history = [{"type": "message", "role": "user", "id": "ctx", "content": [{"type": "input_text", "text": "<environment_context>\n</environment_context>"}]}]
 
-        def ask(extra=(), retry=False, turn=None, source="user", form=None):
+        def ask(extra=(), retry=False, turn=None, source="user", form=None, given=None):
             if not retry:
                 history.extend(extra)
-            body = {"model": MODEL, "stream": True, "tools": tools, "input": history} | ({"text": {"format": form}} if form else {})
+            body = {"model": MODEL, "stream": True, "tools": tools, "input": history if given is None else given} | ({"text": {"format": form}} if form else {})
             headers = {"Content-Type": "application/json", "Authorization": f"Bearer {KEY}"}
             if turn:
                 headers["x-codex-turn-metadata"] = json.dumps({"turn_id": turn, "thread_source": source})
@@ -578,9 +609,18 @@ def self_test() -> None:
         title = {"type": "json_schema", "name": "codex_output_schema", "schema": {"type": "object", "properties": {"title": {"type": "string"}}}}
         status, ev = ask(retry=True, turn="t1-title", source="thread_title", form=title)
         check("Codex's own request for a title is answered aside, from the message", json.loads(text(ev)) == {"title": "hello"})
+        review = {"type": "json_schema", "name": "codex_output_schema", "schema": {"type": "object", "properties": {"outcome": {"type": "string", "enum": ["allow", "deny"]}}, "required": ["outcome"]}}
+
+        def reviewed(cmd):
+            asked = [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Review this action: " + json.dumps({"cmd": cmd})}]}]
+            return json.loads(text(ask(retry=True, turn="r", source="guardian_review", form=review, given=asked)[1]))
+
+        verdict = reviewed("sh deploy.sh")
+        check("Codex's auto review of a command its turn says to deny: denied, in Codex's own shape", verdict["outcome"] == "deny" and {"risk_level", "user_authorization", "rationale"} <= verdict.keys())
+        check("its auto review of any other command lets it through", reviewed("ls -l")["outcome"] == "allow")
         status, ev = ask([message(2, "run it\nwith a second line")], turn="t2")
         call = items(ev)[0]
-        check("a command asked for, escalated, with its reason (the title took no turn)", call["type"] == "function_call" and json.loads(call["arguments"]) == {"cmd": "true", "sandbox_permissions": "require_escalated", "justification": "why"})
+        check("a command asked for, escalated, with its reason (the title and the reviews took no turn)", call["type"] == "function_call" and json.loads(call["arguments"]) == {"cmd": "sh deploy.sh", "sandbox_permissions": "require_escalated", "justification": "why"})
         status, ev = ask([call, {"type": "function_call_output", "call_id": call["call_id"], "output": "done"}], turn="t2")
         check("the command's result is answered with the turn's closing words", text(ev) == "ran")
         status, ev = ask([message(3, "edit")], turn="t3")
@@ -596,7 +636,7 @@ def self_test() -> None:
         check("a message past the script is told so", text(ev) == "mock-openai: the script has no turn 6")
         rec = work / "rec"
         kept = sorted(rec.glob("[0-9]*.json"))
-        check("every request kept, its key as whether it came", len(kept) == 10 and all(json.loads(p.read_text())["headers"]["authorization"] == "the made-up key" for p in kept) and KEY not in "".join(p.read_text() for p in kept))
+        check("every request kept, its key as whether it came", len(kept) == 12 and all(json.loads(p.read_text())["headers"]["authorization"] == "the made-up key" for p in kept) and KEY not in "".join(p.read_text() for p in kept))
         check("each typed message kept once, whole, in order", [json.loads(l) for l in (rec / "said").read_text().splitlines()] == ["hello", "run it\nwith a second line", "edit", "work", "meanwhile", "more", "past the end"])
         listening = [line.split()[1] for line in Path("/proc/net/tcp").read_text().splitlines()[1:] if line.split()[3] == "0A"]
         check("it listens on 127.0.0.1 alone", f"0100007F:{port:04X}" in listening and not any(a.endswith(f":{port:04X}") and a != f"0100007F:{port:04X}" for a in listening)

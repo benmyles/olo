@@ -1633,6 +1633,27 @@ Auto Approve {}’s boxes
 Auto Approve: Yes in {} s
 自動承認：{}秒後に「はい」
 
+Auto mode refused {n} actions: {}
+other: 自動モードが操作を{n}件拒否しました：{}
+
+Auto mode refused {n} commands: {}
+other: 自動モードがコマンドを{n}件拒否しました：{}
+
+Auto mode refused {} a command
+自動モードが{}のコマンドを拒否しました
+
+Auto mode refused {} an action
+自動モードが{}の操作を拒否しました
+
+Auto mode refused {} {n} actions
+other: 自動モードが{}の操作を{n}件拒否しました
+
+Auto mode refused {} {n} commands
+other: 自動モードが{}のコマンドを{n}件拒否しました
+
+Auto mode refused: {}
+自動モードが拒否しました：{}
+
 Auto profile · the firmware's own curve
 自動プロファイル · ファームウェアの制御曲線
 
@@ -6123,6 +6144,12 @@ Its accounts’ sign-ins are removed with it: to use those accounts again, sign 
 
 Its app password isn’t in the keyring: remove it and add it again.
 アプリ用パスワードがキーリングにありません。アカウントを削除して追加し直してください。
+
+Its check’s reason for the latest, below: {}. {} lists the rest.
+最新のもの（下記）についてのチェックの理由：{}。残りは{}で表示できます。
+
+Its check’s reason: {}.
+チェックの理由：{}。
 
 Its click is its own: a resting palm can't press.
 クリックは独立して検出するため、手のひらを置くだけでは反応しません。
@@ -13014,6 +13041,9 @@ The last install didn't go through: {}
 
 The last whole one was {}
 前回の正常なバックアップ：{}
+
+The latest is below; {} lists the rest.
+最新のものは下記のとおりです。残りは{}で表示できます。
 
 The list of Google accounts couldn’t be saved ({}).
 Googleアカウントの一覧を保存できませんでした（{}）。

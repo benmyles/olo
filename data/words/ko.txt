@@ -1633,6 +1633,27 @@ Auto Approve {}’s boxes
 Auto Approve: Yes in {} s
 자동 승인: {}초 후 허용
 
+Auto mode refused {n} actions: {}
+other: 자동 모드가 작업 {n}개를 거부했습니다: {}
+
+Auto mode refused {n} commands: {}
+other: 자동 모드가 명령 {n}개를 거부했습니다: {}
+
+Auto mode refused {} a command
+자동 모드가 {}의 명령을 거부했습니다
+
+Auto mode refused {} an action
+자동 모드가 {}의 작업을 거부했습니다
+
+Auto mode refused {} {n} actions
+other: 자동 모드가 {}의 작업 {n}개를 거부했습니다
+
+Auto mode refused {} {n} commands
+other: 자동 모드가 {}의 명령 {n}개를 거부했습니다
+
+Auto mode refused: {}
+자동 모드가 거부함: {}
+
 Auto profile · the firmware's own curve
 자동 프로필 · 펌웨어 기본 곡선
 
@@ -6123,6 +6144,12 @@ Its accounts’ sign-ins are removed with it: to use those accounts again, sign 
 
 Its app password isn’t in the keyring: remove it and add it again.
 키 모음에 앱 암호가 없습니다. 계정을 제거하고 다시 추가하세요.
+
+Its check’s reason for the latest, below: {}. {} lists the rest.
+아래 최신 항목에 대한 검사 이유: {}. 나머지는 {}에서 볼 수 있습니다.
+
+Its check’s reason: {}.
+검사 이유: {}.
 
 Its click is its own: a resting palm can't press.
 손바닥을 올려놓아도 클릭되지 않으며 직접 눌러야 합니다.
@@ -13014,6 +13041,9 @@ The last install didn't go through: {}
 
 The last whole one was {}
 최근 완전한 백업: {}
+
+The latest is below; {} lists the rest.
+최신 항목은 아래에 있습니다. 나머지는 {}에서 볼 수 있습니다.
 
 The list of Google accounts couldn’t be saved ({}).
 Google 계정 목록을 저장할 수 없습니다({}).

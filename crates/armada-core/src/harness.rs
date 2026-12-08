@@ -515,6 +515,9 @@ pub fn codex_account_servers(account: Option<&toml::Table>) -> Vec<String> {
 #[derive(Clone, Debug, Default)]
 pub struct CodexStart<'a> {
     pub effort: Option<Effort>,
+    /// The agent's rules, as its developer instructions, where [`codex_rules`] says they are
+    /// passed (`hooks::agent_rules`).
+    pub rules: Option<&'a str>,
     /// The agent's own folder, trusted for this run alone ([`codex_may_trust`]).
     pub trust: Option<&'a str>,
     /// Its permissions ([`codex_permissions`]).
@@ -550,6 +553,9 @@ pub fn codex_settings(start: &CodexStart<'_>, own: &[String]) -> Vec<String> {
     let mut ours: Vec<(String, String)> = Vec::new();
     if let Some(eff) = start.effort {
         ours.push(("model_reasoning_effort".into(), toml_string(eff.as_str())));
+    }
+    if let Some(rules) = start.rules {
+        ours.push(("developer_instructions".into(), toml_string(rules)));
     }
     if let Some(p) = &start.permissions {
         const BYPASS: [&str; 3] = ["--full-auto", "--dangerously-bypass-approvals-and-sandbox", "--yolo"];
@@ -638,6 +644,85 @@ fn toml_string(text: &str) -> String {
 /// Build the launch command argv for an agent manifest, optionally assigning a
 /// daemon-chosen `fresh_session_id` (for Claude `--session-id`) when starting fresh.
 pub fn build_spawn_argv_with_fresh(manifest: &AgentManifest, resume_id: Option<&str>, fresh_session_id: Option<&str>) -> Vec<String> {
+    build_spawn_argv_given(manifest, resume_id, fresh_session_id, RulesArg::None)
+}
+
+/// What a start gives its harness of the agent's rules (`hooks::agent_rules`) on its
+/// command line. Each harness has its own way, and none spends a turn on them: Claude
+/// Code's `SessionStart` hook says them, and nothing goes on its command line; Pi has no
+/// way, and is given them with the first message the daemon types (as a harness is whose
+/// way can't be used: a Claude Code with no hooks, a Codex conversation begun otherwise).
+/// Codex's go as its developer instructions among its settings ([`CodexStart::rules`]),
+/// which come after its manifest's flags.
+#[derive(Clone, Copy, Debug)]
+pub enum RulesArg<'a> {
+    None,
+    /// Antigravity: the daemon's rules folder of the agent's, holding them as `AGENTS.md`,
+    /// added to its workspace (`--add-dir`), whose `AGENTS.md` it reads at every start, a
+    /// resume's too. (It asks nothing of a folder added so, and doesn't trust it for good:
+    /// it is workspace for this run alone. Seen, 1.5.26.)
+    Folder(&'a Path),
+}
+
+/// How a Codex start gives the agent its rules ([`codex_rules`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CodexRules {
+    /// Its rules passed as its developer instructions.
+    pub passed: bool,
+    /// What its record keeps after it ([`SessionLineage::begun_with_rules`]).
+    pub mark: Option<String>,
+    /// Its rules go with the first message the daemon types in this run.
+    pub by_message: bool,
+}
+
+/// How a Codex start gives the agent `rules`, by whether it resumes a conversation and how
+/// that began (`mark`, its record's). One rule for the whole of a conversation's life:
+/// - begun now: its rules passed as developer instructions, in its first request, and the
+///   SHA-256 of that setting as passed kept as its mark;
+/// - begun so (marked): resumed with them passed again, as it began (Codex rebuilds a
+///   resumed conversation's first context from its record, and gives it no new
+///   instructions: seen, 0.174, on the mock). Where its mark isn't the rules' of now (they
+///   changed in an update since), these go with its first message too;
+/// - begun otherwise (before ARMADA-HOST-15 C, by a person, imported, or named by its
+///   manifest): resumed without them, which it would take nothing of, and given them with
+///   its first message.
+///
+/// Where its own flags set its developer instructions (`own`, [`codex_flags_instruct`]),
+/// which are theirs ([`codex_settings`] gives none for a key its flags set): none passed,
+/// none marked, and its rules with its first message, whatever its conversation.
+pub fn codex_rules(rules: &str, resuming: bool, mark: Option<&str>, own: bool) -> CodexRules {
+    if own {
+        return CodexRules { passed: false, mark: None, by_message: true };
+    }
+    let now = codex_rules_mark(rules);
+    match (resuming, mark) {
+        (false, _) => CodexRules { passed: true, mark: Some(now), by_message: false },
+        (true, Some(began)) => CodexRules { passed: true, mark: Some(began.to_owned()), by_message: began != now },
+        (true, None) => CodexRules { passed: false, mark: None, by_message: true },
+    }
+}
+
+/// Whether a Codex manifest's own flags set its developer instructions (`-c
+/// developer_instructions=…`, `--config=…`, `-cdeveloper_instructions=…`): a person's own,
+/// which the daemon's settings leave as theirs.
+pub fn codex_flags_instruct(manifest: &AgentManifest) -> bool {
+    manifest.cli == CliKind::Codex
+        && manifest.flags.iter().any(|f| {
+            let setting = f.strip_prefix("--config=").or_else(|| f.strip_prefix("-c")).unwrap_or(f).trim_start();
+            setting.strip_prefix("developer_instructions").is_some_and(|rest| rest.trim_start().starts_with('='))
+        })
+}
+
+/// The mark of `rules` passed to Codex: the SHA-256 of their setting exactly as passed.
+fn codex_rules_mark(rules: &str) -> String {
+    use sha2::Digest as _;
+    let setting = format!("developer_instructions={}", toml_string(rules));
+    sha2::Sha256::digest(setting.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// [`build_spawn_argv_with_fresh`], with the agent's rules given on its command line as
+/// `rules` says.
+pub fn build_spawn_argv_given(manifest: &AgentManifest, resume_id: Option<&str>, fresh_session_id: Option<&str>, rules: RulesArg<'_>) -> Vec<String> {
     let mut argv = Vec::new();
     match manifest.cli {
         CliKind::Claude => {
@@ -694,6 +779,9 @@ pub fn build_spawn_argv_with_fresh(manifest: &AgentManifest, resume_id: Option<&
             }
             if let Some(eff) = manifest.effort {
                 argv.extend(["--effort".into(), eff.as_str().to_owned()]);
+            }
+            if let RulesArg::Folder(folder) = rules {
+                argv.extend(["--add-dir".into(), folder.to_string_lossy().into_owned()]);
             }
             argv.extend(manifest.flags.iter().cloned());
         }

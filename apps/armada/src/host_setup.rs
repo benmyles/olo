@@ -1772,8 +1772,11 @@ pub fn render_step_script(action: &StepAction, is_local: bool, preview: bool) ->
                 // A daemon that says its build can take a new one up in place; one from before
                 // it did (2026-12-04's release) loses its socket trying, so it is restarted,
                 // and its agents are there to resume. Either way the answer wanted is the new
-                // build's; a daemon holding upgrades goes on answering as the old one, and
-                // says why it holds.
+                // build's; a daemon holding upgrades goes on answering as the old one, and the
+                // step says so in words: till when (its time read, not its milliseconds), the
+                // holder's reason, and what ends it; any other answer, by the build it runs or
+                // its error. (It said the answer's JSON lines, `"error": null` among them, and
+                // a time in milliseconds, 2026-12-08.)
                 let status = daemon_status_cmd(target_user, *as_dedicated);
                 let env = if *as_dedicated { "PATH=\"$PATH:/usr/sbin:/sbin\"" } else { "export XDG_RUNTIME_DIR=\"${XDG_RUNTIME_DIR:-/run/user/$(id -u)}\"" };
                 let restart = reload.replace(" reload ", " restart ");
@@ -1793,8 +1796,16 @@ while [ "$tries" -lt 60 ]; do
   tries=$((tries + 1))
   sleep 0.25
 done
-echo "olo-armadad is not running the new build. Its answer:"
-printf '%s\n' "$said" | grep -E 'upgrade_hold|error' || printf '%s\n' "$said" | tail -n 3
+held=$(printf '%s\n' "$said" | sed -n 's/.*"upgrade_hold_until": *\([0-9][0-9]*\).*/\1/p' | head -n 1)
+if [ -n "$held" ] && [ "$((held / 1000))" -gt "$(date +%s)" ]; then
+  when=$(date -u -d "@$((held / 1000))" '+%H:%M UTC on %Y-%m-%d' 2>/dev/null || printf '%s ms after 1970 (UTC)' "$held")
+  reason=$(printf '%s\n' "$said" | sed -n 's/.*"upgrade_hold_reason": *"\(.*\)",*$/\1/p' | head -n 1)
+  echo "olo-armadad holds upgrades until $when${{reason:+, saying: $reason}}."
+  echo "It goes on running the build it ran, and its agents with it. Set this host up again once the hold ends; or, if nothing needs it any more, end it on the host, as the daemon's account: {INSTALL_CLI_PATH} daemon unhold"
+else
+  echo "olo-armadad is not running the new build. Its answer:"
+  printf '%s\n' "$said" | grep -E '"(error|error_code|build_sha256)": "' || printf '%s\n' "$said" | tail -n 3
+fi
 exit 1"#,
                     sha = sh_escape(sha256_hex)
                 )
@@ -2783,11 +2794,12 @@ mod tests {
     }
 
     /// A host with an older build, installed and running, is updated so that nothing asks
-    /// an older `oa` or an older daemon: every step that runs `oa` runs this build's, by its
-    /// path, after the step that puts it there, and after the running daemon is switched to
-    /// it (`oa temp clean` asks the daemon for what a daemon from before doesn't know). The
-    /// same where the file is already ours and the daemon running isn't: switched first
-    /// (nothing switched it, and its `~/tmp` step met the older daemon).
+    /// an older `oa` or an older daemon: every step that runs `oa` comes after the step that
+    /// puts this build's there, and runs it by its path; and `~/tmp`'s step, the one that
+    /// asks the daemon (`oa temp clean`, unknown to a daemon from before), comes after the
+    /// running daemon is switched (`reload-daemon`). The same where the file is already ours
+    /// and the daemon running isn't: switched (nothing switched it, and its `~/tmp` step met
+    /// the older daemon). A daemon running ours isn't switched.
     #[test]
     fn every_step_that_asks_oa_asks_this_builds_and_its_daemon() {
         let dir = PathBuf::from(format!("/var/tmp/olo-host-setup-plan-{}", std::process::id()));
@@ -3774,14 +3786,23 @@ mod tests {
 
     /// A stand-in for a program agents run: a shell, whatever it is asked.
     fn stand_in_harnesses(host: &TestHost) {
-        // (Each draws its harness's prompt as the screen reader knows it, Claude Code's `❯`
-        // under a rule and Codex's `›`: a message to an agent is kept until that is seen, and
-        // a bare shell's `bash-5.3$` had every message kept, nothing typed, 2026-12-08.)
-        let (ok, out) = host.sh(
-            "for p in 'claude ────────\\n❯ ' 'codex › '; do printf '%s\\n' '#!/bin/sh' \"export PS1='${p#* }'\" 'exec /bin/bash --noprofile --norc -i' > /usr/local/bin/${p%% *} && chmod 0755 /usr/local/bin/${p%% *} || exit 1; done",
-        );
+        let (ok, out) = host.sh_in("cat > /usr/local/bin/codex && chmod 0755 /usr/local/bin/codex", Some(CODEX_STAND_IN.as_bytes()));
         assert!(ok, "{out}");
     }
+
+    /// A shell standing in for Codex, whose messages are typed into its field as they are,
+    /// the sender's line and then their words: a shell runs the words. Its field is drawn as
+    /// the screen reader knows Codex's: `›`, and under it the status line that ends it
+    /// ("? for shortcuts"), all below cleared first. A message is kept till that is seen: a
+    /// bare `bash-5.3$` had every message kept, and so did a `›` with nothing under it once
+    /// an empty field was read to its end (ARMADA-HOST-1 D), 2026-12-08. (Not Claude Code:
+    /// since D its messages come by its own hooks, the fixed line typed and the message given
+    /// by its prompt hook, which no shell runs.)
+    const CODEX_STAND_IN: &str = r#"#!/bin/sh
+export PS1='› '
+export PROMPT_COMMAND='printf "\033[J\n? for shortcuts\033[1A\r"'
+exec /bin/bash --noprofile --norc -i
+"#;
 
     /// What the vault and identity test runs in an agent's run, a line each: NAME:what.
     /// (Nothing in it writes to the account's own folders: with no sandbox, what an agent
@@ -3839,9 +3860,10 @@ esac
         );
         assert!(ok, "{out}");
         // (term-1 a person's terminal, opened as the app opens one: with the terminal's role.
-        // A command `oa` adds without it is an agent of the tree's, a worker.)
+        // A command `oa` adds without it is an agent of the tree's, a worker. The lead and its
+        // child both Codex's stand-in: [`CODEX_STAND_IN`].)
         for add in [
-            "agent add work lead --cli claude --cwd /home/olo-agent-armada --start",
+            "agent add work lead --cli codex --cwd /home/olo-agent-armada --start",
             "agent add work helper --cli codex --cwd /home/olo-agent-armada --parent lead --start",
             "agent add work term-1 --cli command --cwd /home/olo-agent-armada --role terminal --tag terminal --start",
         ] {
@@ -4364,6 +4386,53 @@ esac
         assert!(ok, "{out}");
         host.set_up().unwrap_or_else(|f| panic!("setting the host up again, what stood in the daemon's way gone, failed:\n{}", said(&f)));
         host.answering("the daemon still does not answer");
+    }
+
+    /// The switch to a new build, where the daemon holds upgrades: the page's well says the
+    /// hold in words (till when, read as a time; its holder's reason; what ends it), never
+    /// the answer's JSON lines; where nothing holds it and it still runs another build, the
+    /// build it runs. (It said `"error": null` and the hold's milliseconds, 2026-12-08.)
+    #[test]
+    fn the_switch_says_a_daemons_hold_in_words() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = PathBuf::from(format!("/var/tmp/olo-armada-test-hold-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for (name, body) in [("systemctl", "#!/bin/sh\nexit 0\n"), ("sleep", "#!/bin/sh\nexit 0\n"), ("oa", "#!/bin/sh\ncat \"$(dirname \"$0\")/status.json\"\n")] {
+            let p = dir.join(name);
+            std::fs::write(&p, body).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let running = "7e7b".repeat(16);
+        // (As `oa status --json` prints a held daemon's answer, but for its other fields.)
+        let answer = |until_ms: i64| {
+            format!(
+                "{{\n  \"id\": 1,\n  \"ok\": true,\n  \"error\": null,\n  \"error_code\": null,\n  \"data\": {{\n    \"kind\": \"daemon_status\",\n    \"data\": {{\n      \"build_sha256\": \"{running}\",\n      \"upgrade_hold_until\": {until_ms},\n      \"upgrade_hold_reason\": \"the lead's release at 14:30: hold till it is out\",\n      \"trees\": 0\n    }}\n  }}\n}}\n"
+            )
+        };
+        let script = render_step_script(&StepAction::ReloadDaemon { target_user: "sam".into(), as_dedicated: false, sha256_hex: "ab".repeat(32) }, true, false)
+            .replace(&format!("'{INSTALL_CLI_PATH}'"), &format!("'{}'", dir.join("oa").display()));
+        let path_env = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap_or_default());
+        let switch = |until_ms: i64| {
+            std::fs::write(dir.join("status.json"), answer(until_ms)).unwrap();
+            let out = Command::new("/bin/sh").arg("-c").arg(&script).env("PATH", &path_env).output().unwrap();
+            assert!(!out.status.success(), "the switch passed with the daemon on another build");
+            format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr))
+        };
+        let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+
+        let held = now_ms + 3_600_000;
+        let said = switch(held);
+        let first = said.lines().next().unwrap_or_default();
+        assert!(first.starts_with("olo-armadad holds upgrades until ") && first.contains(" UTC on 20") && first.ends_with(", saying: the lead's release at 14:30: hold till it is out."), "{said}");
+        assert!(said.contains(&format!("as the daemon's account: {INSTALL_CLI_PATH} daemon unhold")), "{said}");
+        assert!(!said.contains("null") && !said.contains(&held.to_string()), "{said}");
+
+        // (A hold past, and the daemon on another build all the same: the build it runs.)
+        let said = switch(now_ms - 60_000);
+        assert!(said.starts_with("olo-armadad is not running the new build. Its answer:\n") && said.contains(&format!("\"build_sha256\": \"{running}\"")), "{said}");
+        assert!(!said.contains("holds upgrades") && !said.contains("null"), "{said}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The commands a script under test may run: fakes alone, in a folder that is the

@@ -374,6 +374,10 @@ pub struct AgentView {
     /// and why. Its state is `starting` meanwhile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start_waits: Option<StartWait>,
+    /// What auto mode's check refused it since its turn began (until its next turn begins
+    /// or its run ends).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<crate::AutoModeRefused>,
     /// When its agent was saved: from a daemon whose status says `ordered_views`, each save
     /// later than every one before, so the later of two views of one agent is the newer.
     pub updated_at: i64,

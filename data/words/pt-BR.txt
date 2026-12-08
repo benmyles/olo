@@ -1639,6 +1639,31 @@ Aprovação automática das caixas de {}
 Auto Approve: Yes in {} s
 Aprovação automática: sim em {} s
 
+Auto mode refused {n} actions: {}
+one: O modo automático recusou {n} ação: {}
+other: O modo automático recusou {n} ações: {}
+
+Auto mode refused {n} commands: {}
+one: O modo automático recusou {n} comando: {}
+other: O modo automático recusou {n} comandos: {}
+
+Auto mode refused {} a command
+O modo automático recusou a {} um comando
+
+Auto mode refused {} an action
+O modo automático recusou a {} uma ação
+
+Auto mode refused {} {n} actions
+one: O modo automático recusou a {} {n} ação
+other: O modo automático recusou a {} {n} ações
+
+Auto mode refused {} {n} commands
+one: O modo automático recusou a {} {n} comando
+other: O modo automático recusou a {} {n} comandos
+
+Auto mode refused: {}
+Recusado pelo modo automático: {}
+
 Auto profile · the firmware's own curve
 Perfil automático · curva do firmware
 
@@ -6149,6 +6174,12 @@ Os logins das contas dele são removidos junto: para usar essas contas de novo, 
 
 Its app password isn’t in the keyring: remove it and add it again.
 A senha de app não está no chaveiro. Remova a conta e adicione-a novamente.
+
+Its check’s reason for the latest, below: {}. {} lists the rest.
+Motivo da verificação para o último, abaixo: {}. {} lista os demais.
+
+Its check’s reason: {}.
+Motivo da verificação: {}.
 
 Its click is its own: a resting palm can't press.
 O clique é independente. Apoiar a palma não aciona o botão.
@@ -13048,6 +13079,9 @@ A última instalação falhou: {}
 
 The last whole one was {}
 Último backup completo: {}
+
+The latest is below; {} lists the rest.
+O último está abaixo; {} lista os demais.
 
 The list of Google accounts couldn’t be saved ({}).
 Não foi possível salvar a lista de contas do Google ({}).

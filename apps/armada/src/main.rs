@@ -1631,7 +1631,17 @@ impl ArmadaApp {
                     .gap(px(m::TIGHT))
                     .w_full()
                     .child(div().flex_1().min_w_0().child(StringView::new("Daemon update ready").small(true).cut(true).height(m::LABEL_ROW)))
-                    .child(Button::new("Update…").small().tip("Runs set-up again for this host: its daemon is updated in place and its agents keep running.").on_click(cx.msg(Msg::UpdateHost))),
+                    // (Its label on the small line's baseline: a small button's words are
+                    // larger than a small line's and raised over its middle, and centred
+                    // they stood a pixel above it at 1× and 1.5×, the layout review's
+                    // "near-level".)
+                    .child(
+                        Button::new("Update…")
+                            .small()
+                            .beside(style::SMALL_SIZE)
+                            .tip("Runs set-up again for this host: its daemon is updated in place and its agents keep running.")
+                            .on_click(cx.msg(Msg::UpdateHost)),
+                    ),
             );
         }
         // (Each agent and kind whose stored manifest still names folders to keep it from or
@@ -1645,7 +1655,7 @@ impl ArmadaApp {
                     .gap(px(m::TIGHT))
                     .w_full()
                     // (Its first line on the button's label: a small line's row centred
-                    // in the button's height, as "Daemon update ready" is.)
+                    // in the button's height.)
                     .child(div().flex_1().min_w_0().pt(px((olo_kit::widgets::SMALL_BUTTON_HEIGHT - m::LABEL_ROW) / 2.0)).child(StringView::new(format!("Folder limits no longer kept: {}", named.join(", "))).small(true).wrap(true)))
                     .child(
                         Button::new("Remove Limits")
@@ -1797,7 +1807,7 @@ impl ArmadaApp {
             )
         };
 
-        let has_alert = agent.lineage.read_only_fork || matches!(agent.state, AgentState::WaitingApproval(_));
+        let has_alert = agent.lineage.read_only_fork || matches!(agent.state, AgentState::WaitingApproval(_)) || agent.refused.is_some();
         // Fold header by HEIGHT as well as WIDTH so horizontal-third and short horizontal-half tiles
         // always keep ample readable terminal rows (even when an approval or fork alert is open).
         let compact_h = avail_h < 280.0 || (has_alert && avail_h < 350.0);
@@ -1986,12 +1996,7 @@ impl ArmadaApp {
             // (Each line of the call its own row: a heredoc, or Claude Code's description
             // under a command. Four at most in the well, the rest counted; the compact strip
             // shows the first.)
-            let cmd_rows: Vec<String> = box_info
-                .command
-                .as_deref()
-                .map(|c| c.lines().map(|l| l.replace('\t', "    ").chars().filter(|ch| !ch.is_control()).collect::<String>()).filter(|l| !l.trim().is_empty()).collect())
-                .unwrap_or_default();
-            let cmd_rows: Vec<String> = cmd_rows.into_iter().enumerate().map(|(i, l)| if shell && i == 0 { format!("$ {l}") } else { l }).collect();
+            let cmd_rows = call_rows(box_info.command.as_deref().unwrap_or_default(), shell);
             let cmd_first = cmd_rows.first().map(|first| if cmd_rows.len() > 1 { format!("{first} …") } else { first.clone() });
 
             // Order buttons BeOS-style (reject left, persistent middle, safe Allow Once default right).
@@ -2049,33 +2054,7 @@ impl ArmadaApp {
                     olo_card_alert_compact("approval-box-card", None, Some(AMBER_WARN), div().flex().flex_col().gap(px(4.0)).w_full().child(top_line).child(actions))
                 }
             } else {
-                const WELL_ROWS: usize = 4;
-                let more = cmd_rows.len().saturating_sub(WELL_ROWS);
-                let cmd_well = (!cmd_rows.is_empty()).then(|| {
-                    let well = div()
-                        .relative()
-                        .flex()
-                        .flex_col()
-                        .w_full()
-                        .px(px(8.0))
-                        .py(px(4.0))
-                        .child(
-                            canvas(move |g, b| {
-                                let p = theme::palette();
-                                let bg = style::card_ink(&p).well;
-                                g.paint_quad(fill(style::snap(g, b), bg).corner_radii(px(3.0)));
-                            })
-                            .paint_key(style::key(("cmd-well", p.mode as u8)))
-                            .absolute()
-                            .inset_0(),
-                        )
-                        .children(cmd_rows.iter().take(WELL_ROWS).map(|row| StringView::new(row.clone()).mono(true).cut(true).height(m::LABEL_ROW).into_element()));
-                    if more > 0 {
-                        well.child(StringView::new(olo_kit::words::count(more as u64, "… and 1 more line", "… and {n} more lines")).small(true).dim(true).height(m::LABEL_ROW))
-                    } else {
-                        well
-                    }
-                });
+                let cmd_well = (!cmd_rows.is_empty()).then(|| call_rows_well("cmd-well", &cmd_rows));
 
                 let mut alert_body: Vec<Element> = Vec::new();
                 if !besides.is_empty() {
@@ -2087,7 +2066,7 @@ impl ArmadaApp {
                     alert_body.push(StringView::new(olo_kit::widgets::agent_marks::auto_answer_said(left, told.yes, false)).small(true).height(m::LABEL_ROW).into_element());
                 }
                 if let Some(cmd_well) = cmd_well {
-                    alert_body.push(cmd_well.into_element());
+                    alert_body.push(cmd_well);
                 }
                 beos_alert_card("approval-box-card", "warning", AMBER_WARN, title, alert_body, actions)
             };
@@ -2096,6 +2075,9 @@ impl ArmadaApp {
             let accent = warning_ink_on(p.panel_background, &p);
             let msg = format!("Transient {provider} capacity ({}) — {detail}", retry_after_secs.map(|s| format!("retrying in {s}s")).unwrap_or_else(|| "retrying".into()));
             col = col.child(olo_card("cap-notice-card", Some(AMBER_WARN), None, StringView::new(msg).small(true).color(accent).cut_words(true).height(m::LABEL_ROW)));
+        }
+        if let Some(refused) = &agent.refused {
+            col = col.child(refused_card(&agent, refused, avail_h < 280.0, &p));
         }
 
         let term_min_h = if has_alert && compact_h { 36.0 } else { 44.0 };
@@ -4404,6 +4386,117 @@ fn caution_state(text: impl Into<SharedString>) -> Element {
     .into_element()
 }
 
+/// What auto mode refused `agent` this turn, over its terminal till its next turn begins or
+/// its run ends (its view carries it so long): the latest call in a well, the check's reason
+/// under the title, and how many there were where there were more, the rest in `oa agent
+/// show`. Nothing in it to answer, so no buttons. `compact`: one line, in a short tile.
+fn refused_card(agent: &AgentView, refused: &olo_armada_proto::AutoModeRefused, compact: bool, p: &olo_theme::Palette) -> Element {
+    let n = u64::from(refused.count);
+    let title = match (refused.count <= 1, refused.of_shell()) {
+        (true, true) => olo_kit::tr!("Auto mode refused {} a command", agent.handle),
+        (true, false) => olo_kit::tr!("Auto mode refused {} an action", agent.handle),
+        (false, true) => olo_kit::words::fill(&olo_kit::words::count(n, "Auto mode refused {} 1 command", "Auto mode refused {} {n} commands"), &[&agent.handle]),
+        (false, false) => olo_kit::words::fill(&olo_kit::words::count(n, "Auto mode refused {} 1 action", "Auto mode refused {} {n} actions"), &[&agent.handle]),
+    };
+    // (The latest call's rows as an approval's well has a command's: a shell's after "$ ",
+    // another tool's after its name.)
+    let (rows, reason) = match refused.last() {
+        Some(last) if last.tool == "Bash" => (call_rows(&last.call, true), last.reason.as_str()),
+        Some(last) => (call_rows(&format!("{}: {}", last.tool, last.call), false), last.reason.as_str()),
+        None => (Vec::new(), ""),
+    };
+    let reason = reason.trim().trim_start_matches('[').trim_end_matches(']').trim().to_owned();
+    if compact {
+        let first = rows.first().map(|first| if rows.len() > 1 { format!("{first} …") } else { first.clone() }).unwrap_or_default();
+        let line = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(m::TIGHT))
+            .w_full()
+            .child(status_mark_el(StatusMark::Warning, p.panel_background))
+            .child(div().flex_shrink_0().child(StringView::new(title).bold(true).height(m::LABEL_ROW)))
+            .child(div().flex_1().min_w_0().child(StringView::new(first).mono(true).small(true).dim(true).cut(true).height(m::LABEL_ROW)));
+        return olo_card_alert_compact("refused-card", None, Some(AMBER_WARN), line);
+    }
+    let show = format!("oa agent show {} {}", agent.tree_id, agent.handle);
+    let said = match (reason.is_empty(), refused.count > 1) {
+        (false, false) => olo_kit::tr!("Its check’s reason: {}.", reason),
+        (false, true) => olo_kit::tr!("Its check’s reason for the latest, below: {}. {} lists the rest.", reason, show),
+        (true, true) => olo_kit::tr!("The latest is below; {} lists the rest.", show),
+        (true, false) => String::new(),
+    };
+    let mut body: Vec<Element> = Vec::new();
+    if !said.is_empty() {
+        body.push(StringView::new(said).small(true).dim(true).wrap(true).into_element());
+    }
+    if !rows.is_empty() {
+        body.push(call_rows_well("refused-well", &rows));
+    }
+    beos_alert_card_opt("refused-card", "warning", AMBER_WARN, title, body, None)
+}
+
+/// What auto mode refused an agent this turn, on one line in the person's language: its
+/// row's and the Fleet's ("Auto mode refused: rm x"; "Auto mode refused 3 commands: rm x",
+/// with the latest). (`oa`'s, in English: `AutoModeRefused::line`.)
+pub(crate) fn refused_line(refused: &olo_armada_proto::AutoModeRefused) -> String {
+    let last = refused.last().map(olo_armada_proto::RefusedCall::first_line).unwrap_or_default();
+    let n = u64::from(refused.count);
+    let said = match (refused.count <= 1, refused.of_shell()) {
+        (true, _) => return olo_kit::tr!("Auto mode refused: {}", last),
+        (false, true) => olo_kit::words::count(n, "Auto mode refused 1 command: {}", "Auto mode refused {n} commands: {}"),
+        (false, false) => olo_kit::words::count(n, "Auto mode refused 1 action: {}", "Auto mode refused {n} actions: {}"),
+    };
+    olo_kit::words::fill(&said, &[&last])
+}
+
+/// A call's rows, as a card's well shows them (an approval's, a refusal's): each line of
+/// `call` its own (a heredoc, a command of several, Claude Code's description under a
+/// command), tabs as four spaces, nothing that isn't text, blank lines left out; a shell's
+/// first after "$ ".
+fn call_rows(call: &str, shell: bool) -> Vec<String> {
+    let rows = call.lines().map(|l| l.replace('\t', "    ").chars().filter(|ch| !ch.is_control()).collect::<String>()).filter(|l| !l.trim().is_empty());
+    rows.enumerate().map(|(i, l)| if shell && i == 0 { format!("$ {l}") } else { l }).collect()
+}
+
+/// A call's `rows` in a well ([`call_well`]): four at most, each one mono line as wide as
+/// the well, cut short with its whole in its tip, and the rest counted under them ("… and 2
+/// more lines"). `key`: its paint's.
+fn call_rows_well(key: &'static str, rows: &[String]) -> Element {
+    const WELL_ROWS: usize = 4;
+    let more = rows.len().saturating_sub(WELL_ROWS);
+    let mut shown: Vec<Element> = rows.iter().take(WELL_ROWS).map(|row| StringView::new(row.clone()).mono(true).cut(true).height(m::LABEL_ROW).into_element()).collect();
+    if more > 0 {
+        shown.push(StringView::new(olo_kit::words::count(more as u64, "… and 1 more line", "… and {n} more lines")).small(true).dim(true).height(m::LABEL_ROW).into_element());
+    }
+    call_well(key, shown)
+}
+
+/// A call in a well, as a card shows the one it is about (an approval's, a refusal's): its
+/// `rows` (mono lines, and a small line under them) on the card's well colour, 8 points in
+/// from its sides and 4 from its top and bottom, its corners rounded by 3. `key`: its paint's.
+fn call_well(key: &'static str, rows: Vec<Element>) -> Element {
+    let mode = theme::palette().mode as u8;
+    div()
+        .relative()
+        .flex()
+        .flex_col()
+        .w_full()
+        .px(px(8.0))
+        .py(px(4.0))
+        .child(
+            canvas(move |g, b| {
+                let p = theme::palette();
+                g.paint_quad(fill(style::snap(g, b), style::card_ink(&p).well).corner_radii(px(3.0)));
+            })
+            .paint_key(style::key((key, mode)))
+            .absolute()
+            .inset_0(),
+        )
+        .children(rows)
+        .into_element()
+}
+
 /// BeOS alert card construction: neutral lifted panel surface with crisp 1pt accent border
 /// (NO doubled thick left bar!), 32pt BeOS icon, bold title, content column, and right-aligned button row.
 pub(crate) fn beos_alert_card(key_id: &'static str, icon_name: &'static str, accent: Rgba, title: impl Into<SharedString>, body: Vec<Element>, actions: Element) -> Element {
@@ -4745,6 +4838,8 @@ fn agent_subline(agent: &AgentView) -> String {
         // (A terminal kept after it failed as it started: kept for that alone.)
         AgentState::Exited { code } if *code != 0 && agent.role.as_deref() == Some(TERMINAL_ROLE) && agent.has_pty => format!("Failed as it started (exit {code})"),
         AgentState::Exited { code } if *code != 0 => format!("Exited ({code})"),
+        // (What auto mode refused it this turn, before what it says it is doing.)
+        _ if agent.refused.is_some() => agent.refused.as_ref().map(refused_line).unwrap_or_default(),
         _ => {
             let mut parts: Vec<String> = Vec::new();
             if agent.lineage.read_only_fork {

@@ -37971,9 +37971,10 @@ first, and from its screen where it says nothing:
 - **Claude Code's hooks, given per start** (`crates/armada-core/src/hooks.rs`).
   The daemon gives each Claude Code it starts its hooks
   (`SessionStart`, `PermissionRequest`, `PreToolUse` of
-  `AskUserQuestion`, `PostToolUse`, `UserPromptSubmit`, `Stop`, and
-  the waiting hook on `SessionStart` and `Stop`: "Messages by the
-  harness's own roads", below) in the one
+  `AskUserQuestion`, `PostToolUse`, `UserPromptSubmit`, `Stop`,
+  `PermissionDenied`: what auto mode refused, below; and the waiting
+  hook on `SessionStart` and `Stop`: "Messages by the harness's own
+  roads", below) in the one
   `--settings` it passes (`claude_flags_with_hooks`): the manifest's
   own JSON (Olo's agents pass `{"autoMemoryEnabled":false}`) with
   the hooks added after any of its own, never two flags; where the
@@ -38959,6 +38960,10 @@ in it is a fixture, a demo or a painted stand-in):
   reloaded in place, its agents kept; so is one running another build
   than the file it was started from, which the inspection reads from `oa
   status`'s `build_sha256`: a set-up that stopped before its switch).
+  A daemon holding upgrades (`oa daemon hold`) takes no switch: the step
+  fails, and its well says the hold in words (till when, as a time; the
+  holder's reason; that `oa daemon unhold`, as the daemon's account, ends
+  it), and every Set Up offers the switch again till the hold is over.
   Every step that runs `oa` runs this build's, `/usr/local/bin/oa` by its
   path, after the step that puts it there and after the running daemon
   is this build's: `oa temp clean` asks the daemon for what a daemon
@@ -39161,12 +39166,21 @@ in it is a fixture, a demo or a painted stand-in):
   or refused by `access.rs` (its own tree; the lead for the tree's own
   business; its own subtree; everything a person's alone, a person's
   terminal among it wherever it is in the tree, below an agent too,
-  refused). An agent is told its rules as it starts (Claude Code's
-  `SessionStart` hook, `hooks::agent_rules`; the skill and `oa --help`
-  say them too): there is no sandbox; it shares the account with every
-  other agent and the daemon; it never ends a process by its name
-  (`pkill`, `killall`), only ones it started; it keeps to its own
-  folder. Folders to keep an agent from or to (`policy.path_acl`) are
+  refused). An agent is told its rules as it starts, each harness its
+  own way and none with a turn of its own (`hooks::agent_rules`; "An
+  agent's rules, each harness its own way", below; the skill and `oa
+  --help` say them too): there is no sandbox; it shares the account
+  with every other agent and the daemon; it never ends a process by its
+  name (`pkill`, `killall`), only ones it started; it keeps to its own
+  folders (its working directory, what its task names, and its own
+  folder in the daemon's state, where long messages and the files
+  people send it are put, and nothing else of the daemon's); when its
+  harness refuses something it needs, it tells its lead with `oa
+  tell` (with none, the person it works for, in words)
+  exactly what was refused and why it needs it, then waits; and it
+  never looks for another way round a refusal (no other command,
+  script, tool or agent to do what was refused). Folders to keep an
+  agent from or to (`policy.path_acl`) are
   kept no longer: a manifest that names them is refused in words; one
   stored by a build before is named by `oa status` and the app (a line
   under the host's bar) till it is saved without them, or `oa
@@ -39416,8 +39430,9 @@ in it is a fixture, a demo or a painted stand-in):
   sandbox, and an agent can write wherever the account can (its rules
   and the skill tell it to keep to `$TMPDIR`). The daemon makes `~/tmp`
   (0700) where it isn't there and never changes an existing one's mode;
-  one that is a link, a file or another account's is not used, and the daemon keeps its temporary files in `STATE/tmp`, said
-  by `oa status` with why. A daemon on a state folder of its own (a
+  one that is a link, a file or another account's is not used, and the
+  daemon keeps its temporary files in `STATE/tmp`, said by `oa status`
+  with why. A daemon on a state folder of its own (a
   test's, the live suite's, a developer's) uses `STATE/tmp`, and
   `OLO_ARMADA_TEMP_ROOT` names another: a scratch daemon never makes or
   cleans anything in the account's `~/tmp`. The daemon needs `HOME` and
@@ -39472,16 +39487,24 @@ in it is a fixture, a demo or a painted stand-in):
   `approvals_reviewer`, or a manifest sandbox; Antigravity `--mode`):
   those stand. What each does with what it flags differs, as seen here
   (2026-12-08: Claude Code 2.1.339, Codex 0.174.0 and its source,
-  Antigravity 1.5.26). Claude Code's classifier refuses it and raises
-  nothing: the agent stops and asks in words (an `agent_idle` whose last
-  message asks; no box, and no hook of the daemon's fires). A person's
-  own message naming the action is its permission; an agent's is not,
-  its lead's included: told by its lead (`oa tell`), or by a person's
-  words relayed (`--relayed-from`, which the daemon marks "NOT direct
-  human approval"), the agent refused in so many words. (A nameless "Try
+  Antigravity 1.5.26). Claude Code's classifier refuses it and puts it
+  to nobody: the agent stops and says so in words (an `agent_idle` whose
+  last message says it; no box), and the daemon hears of it by Claude
+  Code's `PermissionDenied` hook (below). A person's own words typed in
+  its terminal, naming the action, are its permission; no message is.
+  Not a person's `oa send`, which since ARMADA-HOST-1 D reaches it by a
+  hook (at its prompt, the waiting hook's): auto mode refused the same
+  command again, the agent saying the classifier didn't count the
+  approval, and the same words typed in its terminal let it through
+  (`armada-live`'s `refused-then-a-person`, 2026-12-08; before D a
+  person's message was typed there). Nor an agent's, its lead's
+  included: told by its lead (`oa tell`), or by a person's words
+  relayed (`--relayed-from`, which the daemon marks "NOT direct human
+  approval"), the agent refused in so many words. (A nameless "Try
   again" was refused once more, then let through.) So a lead whose
   agent is refused does the thing itself, where it judges it right and
-  its own mode lets it, or asks a person. Codex keeps its workspace-write
+  its own mode lets it, or asks a person to type it in the agent's
+  terminal. Codex keeps its workspace-write
   sandbox; its review is a second model at the agent's own provider,
   sent the conversation and the exact command, with read-only tools of
   its own, and what it finds risky is refused, not put to anyone (Codex's
@@ -39502,6 +39525,140 @@ in it is a fixture, a demo or a painted stand-in):
   kept a person's: trusting a repository wider than the agent's folder,
   and Claude Code's Full Permissions warning (each would switch the
   flagging off).
+- **What auto mode refused is heard of** (ARMADA-HOST-15 C;
+  `hooks::auto_mode_refused`). Claude Code reports each refusal of its
+  classifier to the `PermissionDenied` hook the daemon gives it
+  (2.1.339: `tool_name`, `tool_input`, `reason`, the check's words, such
+  as "[Destructive or Unwanted Actions]"). The first of a turn raises
+  `auto_mode_refused`, for the lead's watch and as a notice to the
+  people: who, the tool, the whole command (its lines kept as an
+  approval's box keeps them, `hooks::shown_lines`, 600 characters at
+  most; its first line where one line is said) and the reason; an
+  event, never an inbox message. Those after
+  it in the same turn raise nothing (an agent refused may try again in
+  other words: an event each would wake its lead each time) and are
+  counted in its record (`agents.refused_json`, `AutoModeRefused`, the
+  latest 8 kept). That column is written by `Db::change_refused` alone,
+  so a whole record saved back from before neither loses a refusal nor
+  brings one back, and it is kept across a daemon's update. While its
+  run lives, its row and a card over its terminal say "Auto mode refused
+  N commands: LAST" (the card, with the check's reason and the command
+  in a well, its rows made as an approval's are, four at most and the
+  rest counted, folds to one line where the window is short), `oa list`
+  marks it `[REFUSED N]` and `oa agent show TREE HANDLE` lists the
+  latest with their reasons. A new turn puts it away, and the next
+  refusal is told again: a prompt (`UserPromptSubmit`, but for the fixed
+  line), or new words given by any road, for none of D's roads is a
+  prompt (`deliver::given`: a message, a reminder set now, Keep It
+  Going's nudge, at a tool's end, a turn's end, by the waiting hook or
+  typed; not a reminder given again, nor a harness's own command, as
+  `deliver::begins_a_turn` says). So does a start, or its run's end.
+  The hook answers nothing, whatever the reason's form: the refusal
+  stands (Claude Code's `retry` is never given). The agent, by its rules, tells its lead (`oa tell`; with none,
+  the person it works for, in words) exactly what was refused and why it
+  needs it, then waits, and never looks for another way round (no other
+  command, script, tool or agent). Its lead can't approve it: there is
+  no box to answer, and a lead's message is no permission (above). It
+  judges the need, and does the thing itself where its own mode lets it,
+  or asks a person to type it in the agent's terminal (no message is its
+  permission, above). A daemon of before doesn't know the event's kind, and
+  a reader at wire level 0 isn't sent it. Codex's review and
+  Antigravity's own box raise nothing of this: Codex's refusal is read
+  only in its words, Antigravity's box is an approval as before.
+- **An agent's rules, each harness its own way** (ARMADA-HOST-15 C):
+  - *Claude Code:* its `SessionStart` hook's words, at every start,
+    resume and compaction: one `additionalContext`, where its messages
+    come from (`deliver::session_words`) and then the rules
+    (`hooks::session_start_words`). Claude Code takes one and keeps
+    10,000 UTF-16 units of it; the two joined stay within that for the
+    longest names the words say and a long state folder.
+  - *Codex:* `-c developer_instructions="…"` (a TOML string, one of
+    the settings `harness::codex_settings` gives after its manifest's
+    flags, `CodexStart::rules`) at its conversation's first start
+    alone. Codex 0.174 puts them in a developer message of their own in
+    its first request, after its own instructions and before the
+    person's message, and keeps them in its record; at a resume it
+    rebuilds that from the record and ignores a new value. So one begun
+    with them, its record marked with the setting's SHA-256
+    (`SessionLineage::begun_with_rules`), is resumed with the same
+    setting again, as it began; one with no mark (begun before C, by a
+    person, imported) without it, which it would take nothing of, and
+    its rules go by the fallback. Any `-c` starts Codex in its embedded
+    mode ("Running without the shared background server"), and since
+    ARMADA-HOST-1 C2 every agent's Codex is started with `--no-daemon`
+    as well: a conversation begun on that server (before D, or a
+    person's in that account) is resumed embedded, and stops at "🔒 This
+    conversation is open in another app. Close it there and press R to
+    continue here." for as long as that server holds it. The server is
+    one a Codex home (`codex app-server --managed-daemon`, run from a
+    copy of itself in `$CODEX_HOME/packages/app-server-daemon/`, its
+    control socket linked from `$CODEX_HOME/app-server-control/`), so
+    every Codex of the account with no `CODEX_HOME` of its own, a
+    person's own run in that account and every such agent, shares the
+    one of `~/.codex`. It goes on after its program quits (12 minutes
+    and more, seen), and lets a conversation go between 30 s and 60 s
+    after the program that had it quit (a resume with `-c` at 5 s and 30
+    s met the lock, one at 60 s went on; 0.174 on the mock, 2026-12-08).
+    Where the mark is missing or isn't the rules' of now (a release
+    changed them since), they go by the fallback. The mark is the
+    conversation's: one this agent's start didn't begin (named by its
+    manifest, imported with `SessionImport`) has none, and is resumed
+    with no developer instructions; a fork's is its original's, whose
+    conversation it resumes. A Codex whose own flags set
+    `developer_instructions` keeps them: nothing is passed over them
+    (`codex_settings` leaves a key its flags set to them), no mark, and
+    its rules go by the fallback. The account's own
+    `developer_instructions` (in its Codex `config.toml`, or a profile
+    there) are another matter: the daemon's `-c` replaces them for every
+    agent it starts, saying nothing. (C2 reads that file for its own
+    keys; that the rules go by the fallback where it names them comes
+    after C.) Where an agent is given
+    a Codex home of its own (`CODEX_HOME` among its variables), its
+    conversations are found, checked and resumed there: the one way to
+    a Codex home is `conversations::Store` (ARMADA-HOST-17).
+  - *Antigravity:* `--add-dir STATE/agents/ID/rules`, whose `AGENTS.md`
+    holds them. Antigravity 1.5.26 reads it at every start, a resume's
+    too, asks nothing of it (only its own folder's trust, as before)
+    and names it first among the folders in its record. A
+    conversation is the agent's where its record names the agent's own
+    folder, wherever it stands among them (`conversations::owner`): the
+    rules folder first is never taken for it, and a refused resume's
+    notice leaves the daemon's own folders out of what it names. The folder is
+    the agent's workspace for its run: it can write its rules there,
+    and what it changes lasts that run at most, as the daemon writes
+    them again at each start (a file of its own made and renamed over
+    them; a link or a folder put there replaced, never followed). One
+    an agent, `0700`, removed with prune. A later Antigravity that asks
+    about the added folder asks a person.
+  - *Pi:* no flag takes them: the fallback.
+  - *The fallback:* the rules under a line of their own ("[Rules from
+    Olo Agent Armada, given with the first message of this run: they
+    hold for all of it]") before the first hand-over the typed road
+    types into a run (`deliver::type_kept`: what is kept for it,
+    messages, reminders, Keep It Going's nudge, each under its sender's
+    line) or before a brief (`ArmadaEngine::with_rules_due`), once a
+    run, again after each start. A hand-over put back untaken (not
+    typed, or its field cleared) takes them back with it: due again. A
+    person's command for the harness ("/compact") is typed as it is and
+    the rules wait for the next; answers typed into a harness's box
+    never carry them, nor does Claude Code's fixed line (its run was
+    told them as it began). A run taken up from an earlier daemon isn't
+    given them again. A Claude Code the daemon gives no hooks (`--bare`,
+    a settings file of the manifest's) takes them so too, and keeps
+    that first text, as any long text typed into its field, as a paste
+    of its own: `~/.claude/paste-cache/HASH.txt`, named in its
+    `history.jsonl` entry (one a start; Claude Code's record, which
+    nothing of ours touches, and `armada-live` counts as the run's).
+  - *Its own folder in the daemon's state:* the rules name it by its
+    whole path (`files::files_dir_in`: `STATE/agents/ID/files`), as the
+    agent's own, where a message too long for its road is put whole and
+    what people paste or send it, for it to read; nothing else of the
+    daemon's state is. Told only "never the daemon's", a Claude Code
+    agent wouldn't open a 40,000-character message D had put there:
+    "the daemon's state folder, and I'm not supposed to read there"
+    (`long-by-wake`, 2026-12-08). So the rules differ by agent, and a
+    marked Codex conversation from before gets those of now by the
+    fallback.
 - **The daemon a host gets is the one the app carries**
   (`crates/armadad-carried`), built static for x86_64 and arm64 (musl,
   its C compiled by zig, as Olo's helper for hosts is): it runs on any

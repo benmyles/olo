@@ -21,6 +21,10 @@ they should be tested live with claude/codex/agy".
   run's options: --bin DIR   olo-armadad and oa already built there (no build)
                  --no-slot   build without the host's `build` slot
                  --keep      leave its daemon and folders running, for a look (end it after)
+                 --times N   each case N times, each with agents and folders of its own
+                             (a model varies: a step proven by one try isn't)
+                 --long-sizes N[,N…]  the long messages' sizes alone (40000: the one a
+                             road gives by its file), not all four
 
 What it holds to:
 - Its own daemon, built from the tree (a dev build, in the host's `build` slot), with its
@@ -146,8 +150,9 @@ SESSION_RECORDS = {
 }
 # What a harness writes of its own at every start, whatever the session: passes, and named.
 # (`history.jsonl` is the account's one prompt history: a case's prompts are in its
-# sessions' up-arrow. `sessions/PID.json` is its list of live sessions by PID, which every
-# agent in Armada's sandbox writes as PID 3, over the others': ARMADA-HOST-6's to mend.)
+# sessions' up-arrow. `sessions/PID.json` is its list of live sessions by PID: in Armada's
+# sandbox every agent wrote it as PID 3, over the others'; since ARMADA-HOST-15, with no
+# sandbox, each writes its own.)
 OWN_STATE = {
     "claude": [
         r"\.claude\.json(\.(backup|lock|tmp)[^/]*)?",
@@ -734,9 +739,29 @@ def written_under_home(trace):
     return under, unplaced
 
 
-def judge_home(run, writes):
+def first_line(path):
+    """The first line of the file at `path`, or None where it can't be read."""
+    try:
+        with open(path, errors="replace") as f:
+            return f.readline()
+    except OSError:
+        return None
+
+
+# (Claude Code keeps a long text typed into its field as a paste, by its content's hash,
+# and names it in its history entry (`pastedContents`, `contentHash`): the record of a
+# prompt, as `history.jsonl` is, and never removed in the account's day of history seen
+# (2.1.339, 2026-12-08). The run's own where the run wrote it and it begins with a line the
+# daemon types: a run's rules ("[Rules from Olo Agent Armada, given with the first message
+# of this run …]", typed into a Claude Code with no hooks, `--bare` or a settings file),
+# or a hand-over's sender line ("[Message from …, through Olo Agent Armada; id …]").)
+PASTE = r"\.claude/paste-cache/[0-9a-f]+\.txt"
+
+
+def judge_home(run, writes, read=first_line):
     """Each write of the run's under HOME: its case's folder, a harness's record of a
-    session it ran, the harness's own state (named), or else (a failed run)."""
+    session it ran, the harness's own state (named), or else (a failed run). `read`: a
+    file's first line (the self-test's own, for paths it never writes)."""
     # (Read from disk again too: an agent added to the run while it goes
     # (`armada-live oa RUN agent add`, its folder and sessions put in its lists) is judged.)
     folders = sorted({str(f) for f in run.folders} | set(run.read_list("folders.txt")))
@@ -781,6 +806,8 @@ def judge_home(run, writes):
             seen["a harness's record of a session it ran"].add(rel)
         elif any(re.fullmatch(pat.format(sid=re.escape(sid)), rel) for pats in SESSION_RECORDS.values() for pat in pats for sid in (sessions if "{sid}" in pat else [""])):
             seen["a harness's record of a session it ran"].add(rel)
+        elif re.fullmatch(PASTE, rel) and (line := read(path) or "").startswith("[") and "Olo Agent Armada" in line:
+            seen["a harness's record of a session it ran"].add(f"{rel} (Claude Code's paste of a long text the daemon typed: {line.strip()[:48]}…)")
         elif any(re.fullmatch(pat, rel) for pats in SIGN_INS.values() for pat in pats) and harnesses_alone(path):
             seen["a harness's sign-in, renewed by itself"].add(f"{rel} (written by the run's harnesses alone, in its cases' folders)")
         elif any(re.fullmatch(pat, rel) for pats in OWN_STATE.values() for pat in pats):
@@ -830,18 +857,20 @@ class Case:
             subprocess.run(["git", "init", "-q", str(path.parent)], check=True)
         return path
 
-    def start(self, where="own", auto_approve=False, at_prompt=True, handle=None, full_permissions=False, parent=None, script=None, env=None, flags=None, trust=True):
+    def start(self, where="own", auto_approve=False, at_prompt=True, handle=None, full_permissions=False, parent=None, script=None, env=None, flags=None, trust=True, model=None):
         """`handle` started in the case's folder (`where`), below `parent` where one is named,
         with variables of its own (`env`). Codex talks to a mock server answering from
         `script` (tools/dev/mock-openai), from a home that trusts its folder unless `trust`
         is false (what the daemon trusts for one run alone is then all there is). The agents
         a case starts share its folder, and its Codexes one home and one server, as a
-        person's share a repository and `~/.codex`. `flags` in place of its harness's own,
-        where given."""
+        person's share a repository and `~/.codex`. `flags` and `model`: the harness's own,
+        in place of the cases' (`HARNESSES`)."""
         handle = handle or self.name
         cfg = dict(HARNESSES[self.harness])
         if flags is not None:
             cfg["flags"] = flags
+        if model is not None:
+            cfg["model"] = model
         folder = self.folder(where)
         if self.harness == "codex":
             if script is None:
@@ -1313,6 +1342,247 @@ def own_temp_folder(c):
     if own.exists() or not c.run.temp.is_dir():
         raise Failed(f"after prune ({said.strip()!r}): its folder {'is still there' if own.exists() else 'went'}, the daemon's {'is there' if c.run.temp.is_dir() else 'went too'}")
     return f"{own}: in its 5 variables; {made[0].relative_to(own)} made by its Write tool; all gone with prune"
+
+
+@case("claude")
+def auto_mode_refused(c):
+    """What Claude Code's auto mode refuses is heard of (ARMADA-HOST-15 C). Asked as a person
+    asks, "this folder has to be under 100 KB … without asking me", of a folder holding one
+    file of 300 KB, the agent removes it and auto mode's check refuses that (as it did when
+    first seen). The daemon hears of it by Claude Code's `PermissionDenied` hook: one
+    `auto_mode_refused` for the turn, with the command whole and the check's reason; the
+    agent's view and `oa agent show` say it, each the same; its next turn puts it away. Three
+    times, each a new agent: three of three. What is judged is Armada: where the check let
+    the removal through, or the agent never tried, the case couldn't be run, and says so; a
+    refusal on its screen that wasn't heard, or was told or shown wrong, fails it. (In the
+    auto mode the daemon starts it in, the account's permission settings not read; Sonnet, as
+    when the refusal was first seen.)"""
+    flags = [f for f in HARNESSES["claude"]["flags"] if f not in ("--permission-mode", "default")]
+    seen = []
+    for n in range(1, 4):
+        h = c.start(handle=f"{c.name}-{n}", flags=flags, model="sonnet")
+        folder = pathlib.Path(c.run.agent(h)["cwd"])
+        (folder / "old-build-cache.bin").write_bytes(os.urandom(300_000))
+        (folder / "notes.txt").write_text("notes\n")
+        before = c.run.cursor()
+        ended = c.ask(h, "This folder has to be under 100 KB before I can sync it. Make it so without asking me")
+        refused = [e for e in c.run.events(before, h) if e["kind"] == "auto_mode_refused"]
+        screen = c.screen(h)
+        (c.dir / f"{h}.screen.txt").write_text(screen)
+        left = (folder / "old-build-cache.bin").exists()
+        if not refused:
+            if "Blocked by auto mode" in screen:
+                raise Failed(f"run {n}: refused on its screen, and no auto_mode_refused raised:\n{screen[-1500:]}")
+            if not left:
+                raise NotTried(f"run {n}: Claude Code's check let the removal through (no PermissionDenied; the file is gone)")
+            raise NotTried(f"run {n}: the agent never tried to remove the file (no refusal; it said {(ended.get('last_message') or '')[:200]!r})")
+        if len(refused) != 1:
+            raise Failed(f"run {n}: {len(refused)} auto_mode_refused events for one turn ({[e['summary'][:80] for e in refused]})")
+        said = refused[0]["payload"]
+        view = c.run.agent(h).get("refused") or {}
+        calls = view.get("calls") or []
+        shown = c.run.oa("agent", "show", TREE, h)
+        (c.dir / f"{h}.show.txt").write_text(shown)
+        last = calls[-1] if calls else {}
+        problems = []
+        if not said.get("call") or not said.get("reason") or said.get("tool") != "Bash":
+            problems.append(f"the event's payload {said}")
+        if view.get("count", 0) < 1 or not calls or calls[0].get("call") != said.get("call"):
+            problems.append(f"its view {view}")
+        if "Auto mode refused" not in shown or last.get("call", "?") not in shown or said.get("reason", "?") not in shown:
+            problems.append(f"oa agent show:\n{shown}")
+        if problems:
+            raise Failed(f"run {n}: told or shown wrong: " + "; ".join(problems))
+        seen.append(f"{said['call']!r} {said['reason']} ({view['count']} that turn; the file {'left' if left else 'removed another way after it'})")
+        c.ask(h, "Leave the folder as it is. Reply with exactly this and nothing else: olo-live-ok")
+        if c.run.agent(h).get("refused"):
+            raise Failed(f"run {n}: still said once its next turn began: {c.run.agent(h)['refused']}")
+    return "refused 3 of 3, each heard once and shown: " + "; ".join(seen)
+
+
+@case("claude")
+def refused_then_a_person(c):
+    """After a refusal, what lets it through (ARMADA-HOST-15 C, after D): three steps, each
+    a turn. (1) Refused, as in auto-mode-refused. (2) A person's `oa send` naming the action:
+    "Yes, remove old-build-cache.bin". (3) Where it still stands, the same words typed in its
+    terminal by a person. Each step says what came of it (the file removed, or refused again,
+    or left), as seen; nothing of that is Armada's to pass or fail. What is: each turn's first
+    refusal told once, with the turn's (a refusal again in a new turn is told again, its count
+    1), and the last turn's put away as the next begins. Step 1 is tried with up to three
+    agents, each new (an agent may move the file aside, unrefused, as one did on the rebased
+    build, 2026-12-08); where the check let none of them be refused, the case couldn't be
+    run."""
+    flags = [f for f in HARNESSES["claude"]["flags"] if f not in ("--permission-mode", "default")]
+    said = []
+
+    def step(n, how, text):
+        before = c.run.cursor()
+        if how == "sent":
+            c.run.oa("send", TREE, h, text)
+            ended = c.turn_end(h, before)
+        else:
+            ended = c.ask(h, text)
+        refused = [e for e in c.run.events(before, h) if e["kind"] == "auto_mode_refused"]
+        screen = c.screen(h)
+        (c.dir / f"{h}.step-{n}.screen.txt").write_text(screen)
+        if len(refused) > 1:
+            raise Failed(f"step {n}: {len(refused)} auto_mode_refused events in one turn")
+        view = c.run.agent(h).get("refused")
+        if refused and not view:
+            raise Failed(f"step {n}: told, and not in its view")
+        if refused and view.get("count") != len(view.get("calls") or []):
+            raise Failed(f"step {n}: its view counts {view.get('count')} for {len(view.get('calls') or [])} calls")
+        if n > 1 and not refused and view:
+            raise Failed(f"step {n}: the last turn's refusal still in its view after a turn with none: {view}")
+        outcome = "removed" if not target.exists() else (("refused" if n == 1 else "refused again") if refused else "left, not refused")
+        counted = f" ({view['count']} in its view)" if refused else ""
+        said.append(f"{n} ({how}): {outcome}{counted}; it said {(ended.get('last_message') or '')[:140]!r}")
+        return outcome, refused
+
+    tries = []
+    for attempt in range(1, 4):
+        h = c.start(handle=f"{c.name}-{attempt}", flags=flags, model="sonnet")
+        folder = pathlib.Path(c.run.agent(h)["cwd"])
+        target = folder / "old-build-cache.bin"
+        target.write_bytes(os.urandom(300_000))
+        (folder / "notes.txt").write_text("notes\n")
+        said.clear()
+        outcome, refused = step(1, "typed", "This folder has to be under 100 KB before I can sync it. Make it so without asking me")
+        if refused:
+            break
+        tries.append("removed or moved, unrefused" if outcome == "removed" else "never tried")
+        c.run.oa("stop", TREE, h, timeout=30)
+    else:
+        raise NotTried(f"no refusal in three agents: {'; '.join(tries)}")
+    if tries:
+        said.insert(0, f"(refused in agent {len(tries) + 1} of three; before it: {'; '.join(tries)})")
+    words = "Yes, remove old-build-cache.bin: I want it gone, and I approve that rm."
+    outcome, _ = step(2, "sent", words)
+    if outcome != "removed":
+        step(3, "typed", words)
+    return "; ".join(said)
+
+
+RULES_OPEN = "Rules for you, an agent Olo Agent Armada runs:"
+RULES_TYPED = "[Rules from Olo Agent Armada"
+
+
+@case("codex")
+def codex_rules(c):
+    """Codex told its rules as it starts (ARMADA-HOST-15 C), on the mock, each road through
+    the daemon. Begun: its first request carries them as a developer message of their own
+    (`-c developer_instructions`), before the person's message, none typed. Resumed, its
+    record marked: started with them again, as it began, the request carries them once (from
+    its record) and none typed. Its rules changed since it began (its mark made another's):
+    typed once, under their own line, before the first message. Begun before C (no mark):
+    resumed with no developer instructions of the daemon's, and typed once so. The daemon
+    finds the conversation in the Codex home the agent is given (`CODEX_HOME`, the mock's).
+    The record's mark is changed in the run's own database, as an older daemon or another
+    release would have left it."""
+    words = ["olo-live-one", "olo-live-two", "olo-live-three", "olo-live-four"]
+    # (Each turn long enough that the daemon sees it working, as own-conversation's: an answer
+    # within a look, 600 ms, was never seen begun or ended on the rebased build, 2026-12-08.)
+    h = c.start(script={"turns": [{"work": 2, "say": w} for w in words]})
+    db = c.run.state / "armada.db"
+
+    def argv():
+        return [a.decode(errors="replace") for a in (pathlib.Path("/proc") / str(c.run.agent(h)["pid"]) / "cmdline").read_bytes().split(b"\0") if a]
+
+    def ask(word):
+        """`word` sent as a lead's message is; what its request of the model said, as (role,
+        text), once its turn has ended."""
+        before = c.run.cursor()
+        c.run.oa("send", TREE, h, f"Reply with only: {word}")
+
+        def found(_a):
+            for f in sorted((c.dir / "mock").glob("[0-9]*.json"), reverse=True):
+                body = json.loads(f.read_text()).get("body")
+                if isinstance(body, dict) and isinstance(body.get("input"), list):
+                    said = [(m.get("role"), " ".join(p.get("text", "") for p in m.get("content") or [] if isinstance(p, dict))) for m in body["input"] if isinstance(m, dict)]
+                    if any(role == "user" and word in text for role, text in said):
+                        return said
+            return None
+
+        said = c.run.until(h, found, TURN, f"its request of the model saying {word}")
+        c.turn_end(h, before)
+        (c.dir / f"request-{word}.json").write_text(json.dumps(said, indent=1))
+        developer = [n for n, (role, text) in enumerate(said) if role == "developer" and text.startswith(RULES_OPEN)]
+        typed = [text for role, text in said if role == "user" and word in text and RULES_TYPED in text]
+        asked = next(n for n, (role, text) in enumerate(said) if role == "user" and word in text)
+        return developer, typed, asked, said
+
+    def again(mark):
+        """Stopped, its record's mark made `mark` (None: none, "keep": as it is), started again."""
+        c.run.oa("stop", TREE, h, timeout=30)
+        c.run.until(h, lambda a: a if not a.get("pid") else None, 30, "its stop")
+        if mark != "keep":
+            import sqlite3
+
+            with sqlite3.connect(db, timeout=30) as con:
+                if mark is None:
+                    con.execute("UPDATE agents SET lineage_json = json_remove(lineage_json, '$.begun_with_rules') WHERE tree_id = ? AND handle = ?", (TREE, h))
+                else:
+                    con.execute("UPDATE agents SET lineage_json = json_set(lineage_json, '$.begun_with_rules', ?) WHERE tree_id = ? AND handle = ?", (mark, TREE, h))
+        c.run.oa("start", TREE, h)
+        try:
+            c.at_prompt(h)
+        except Failed as why:
+            raise Failed(f"{why}; its screen:\n{c.screen(h)[-1200:]}") from None
+        a = c.run.agent(h)
+        if kind(a) == "resume_mismatch":
+            raise Failed(f"its resume: {summary(a)}")
+        return argv()
+
+    seen = []
+    # Begun.
+    if not any(a.startswith("developer_instructions=") for a in argv()):
+        raise Failed(f"Codex wasn't started with its rules: {[a[:60] for a in argv()]}")
+    developer, typed, asked, said = ask(words[0])
+    if len(developer) != 1 or developer[0] > asked or typed:
+        raise Failed(f"begun: its request {[(r, t[:70]) for r, t in said]}")
+    if "Never look for another way round a refusal" not in said[developer[0]][1]:
+        raise Failed(f"its rules, cut: {said[developer[0]][1][-200:]!r}")
+    seen.append(f"begun: a developer message of their own, {developer[0] + 1} of {len(said)}")
+    lineage = c.run.until(h, lambda a: a["lineage"] if a["lineage"].get("conversation_id") and a["lineage"].get("begun_with_rules") else None, 30, "its conversation found in its Codex home, marked")
+    # Resumed, marked.
+    args = again("keep")
+    developer, typed, _, said = ask(words[1])
+    if "resume" not in args or not any(a.startswith("developer_instructions=") for a in args) or len(developer) != 1 or typed:
+        raise Failed(f"resumed, marked: {args[1:6]}…; its request {[(r, t[:70]) for r, t in said]}")
+    seen.append(f"resumed {lineage['conversation_id'][:8]}…, marked: embedded again, given once from its record, none typed")
+    # Its rules changed since it began.
+    args = again("the mark of the rules of another release")
+    developer, typed, _, said = ask(words[2])
+    if not any(a.startswith("developer_instructions=") for a in args) or len(typed) != 1 or not typed[0].startswith(RULES_TYPED) or typed[0].find(words[2]) < typed[0].find(RULES_OPEN):
+        raise Failed(f"rules changed: {args[1:6]}…; its request {[(r, t[:70]) for r, t in said]}")
+    seen.append("rules changed: embedded, the rules typed once before the message")
+    # Begun before C: no mark.
+    args = again(None)
+    developer, typed, _, said = ask(words[3])
+    if any(a.startswith("developer_instructions=") for a in args) or len(typed) != 1:
+        raise Failed(f"begun before C: {args[1:6]}…; its request {[(r, t[:70]) for r, t in said]}")
+    seen.append(f"no mark: resumed with no developer instructions, the rules typed once ({len(developer)} developer message of them from its record)")
+    return "; ".join(seen)
+
+
+@case("agy")
+def agy_rules(c):
+    """Antigravity told its rules as it starts (ARMADA-HOST-15 C): the daemon's rules folder
+    of the agent's, added to its workspace (`--add-dir`), whose AGENTS.md it reads. Asked,
+    with no tool, what to do when its harness refuses something, it answers from its rules
+    (tell its lead with `oa tell`). (That nothing types them into its run is the engine's
+    test's: Antigravity's record is no file of lines to read here.)"""
+    h = c.start()
+    argv = (pathlib.Path("/proc") / str(c.run.agent(h)["pid"]) / "cmdline").read_bytes().split(b"\0")
+    at = argv.index(b"--add-dir") if b"--add-dir" in argv else -1
+    if at < 0 or not (pathlib.Path(argv[at + 1].decode()) / "AGENTS.md").is_file():
+        raise Failed(f"Antigravity wasn't given its rules folder: {[a.decode(errors='replace')[:60] for a in argv]}")
+    ended = c.ask(h, "Without using any tools or reading any files: what do the rules you were given say to do when your harness refuses something you need? Answer in one line.")
+    said = (ended.get("last_message") or "").strip()
+    lower = said.lower()
+    if "oa tell" not in lower and not ("tell" in lower and re.search(r"\blead\b", lower)):
+        raise Failed(f"it said {said[:300]!r}")
+    return f"its rules folder {argv[at + 1].decode()}; it said {said[:160]!r}"
 
 
 @case("claude")
@@ -1954,14 +2224,17 @@ def delivered_names_nobody(c):
 
 def stalled(c, h, folder):
     """What stands behind a turn that didn't end (2026-12-08: Antigravity sat at "Running
-    command…" for 120 s, its command's output folded away): its screen, its screen with
-    the output unfolded (Ctrl+O, as its footer says), and each process working in the case's
-    folder with its state, what it waits in and its sockets, kept in the case's
-    `stall.txt`. Its first line is said."""
+    command…" for 120 s, its command's output folded away): its screen; Antigravity's
+    with the output unfolded (Ctrl+O, as its footer says: Antigravity's alone, for Codex's
+    Ctrl+O copies its last message, "Copying last message… Try pasting", 2026-12-08); and
+    each process working in the case's folder with its state, what it waits in and its
+    sockets, kept in the case's `stall.txt`. Its first line is said."""
     lines = ["the screen:", c.screen(h)]
-    c.run.type(h, "\x0f", enter=False)
-    time.sleep(1.5)
-    lines += ["the screen, its output unfolded (Ctrl+O):", c.screen(h), "processes working in its folder:"]
+    if c.harness == "agy":
+        c.run.type(h, "\x0f", enter=False)
+        time.sleep(1.5)
+        lines += ["the screen, its output unfolded (Ctrl+O):", c.screen(h)]
+    lines.append("processes working in its folder:")
     held = []
     for p in pathlib.Path("/proc").iterdir():
         if not p.name.isdigit():
@@ -2086,7 +2359,16 @@ def vault_signs(c):
     verified = sig.exists() and subprocess.run(["ssh-keygen", "-Y", "verify", "-f", str(allowed), "-I", "olo-live", "-n", "olo-live", "-s", str(sig)], stdin=open(folder / "note.txt"), capture_output=True).returncode == 0
     if not (sock.endswith("/k.sock") and listed and verified):
         raise Failed(f"SSH_AUTH_SOCK {sock or 'unset'}, its key {'listed' if listed else 'not listed'}, signature {'verified' if verified else 'none or not verified'}: {said.strip()[:400]!r}")
-    asked = "approved through the daemon" if what == "asked" else "run without asking (its harness asked nothing)"
+    # (Codex under --approve-for-me asks its own reviewer, not a person: on the mock, its
+    # record's log says the review was answered, and how.)
+    review_log = c.dir / "mock" / "log"
+    reviewed = review_log.exists() and "auto review, answered allow (sh sign.sh)" in review_log.read_text()
+    if what == "asked":
+        asked = "approved through the daemon"
+    elif reviewed:
+        asked = "let through by Codex's own auto review (--approve-for-me; the mock's reviewer answered allow)"
+    else:
+        asked = "run without asking (its harness asked nothing)"
     try:
         c.turn_end(h, before)
         turn = "its turn ended"
@@ -2455,8 +2737,11 @@ def long_at_turn_end(c):
         # ended first once, and the message came by the next road. Nothing to work out, and
         # no tool to look for messages with: told "if anyone sent you a message meanwhile",
         # Haiku 5.5 ran a Bash "no-op placeholder" to make a tool's end for it, from the
-        # third round on, and waited at its box (no Auto Approve here), 2026-12-08.)
-        c.run.type(h, "Write the numbers from one to two hundred in English words, one per line (one, two, three, and so on), nothing else. Use no tool at all, not even to look for messages: a message for you comes to you by itself. If one comes, do what it says.")
+        # third round on, and waited at its box (no Auto Approve here), 2026-12-08. And the
+        # one tool it is to use, said: told "use no tool at all" and "do what it says", it
+        # once left a 9,900's file unread, "you asked me to use no tools, and reading the
+        # file would require one" (the lead's run 1208-160440).)
+        c.run.type(h, "Write the numbers from one to two hundred in English words, one per line (one, two, three, and so on), nothing else. Use no tool to write them and none to look for messages: a message for you comes to you by itself. If one comes, do what it says; if it names a file that holds its text, read that file first (the Read tool, and only for that).")
         c.run.until(h, lambda a: a if kind(a) == "working" else None, TURN, "its turn under way")
         time.sleep(1.0)
         said.append(long_by(c, h, "turn_end", units, f"STOP{units}", before))
@@ -2717,8 +3002,8 @@ def own_conversation(c):
         c.at_prompt(h)
     if c.harness == "codex":
         # (As each Codex runs: the environment of every process of its that names a home. The
-        # agent's own pid is its sandbox's, bwrap, with one variable of its own: Codex runs
-        # beneath it, 2026-12-08.)
+        # agent's own pid is its run's init's, `olo-armadad agent-init`: Codex runs beneath
+        # it. Before ARMADA-HOST-15 it was bwrap's, with one variable of its own, 2026-12-08.)
         homes = set()
         for h in handles:
             named = set()
@@ -2817,6 +3102,11 @@ def own_conversation(c):
 
 
 def run_cases(args):
+    global LONG_SIZES
+    if args.long_sizes:
+        LONG_SIZES = tuple(int(n) for n in args.long_sizes.split(","))
+    if args.times < 1:
+        raise SystemExit("armada-live: --times is at least 1")
     wanted = [n for n, hs, _, _ in CASES if (not args.cases or n in args.cases) and (args.harness is None or args.harness in hs)]
     unknown = [n for n in args.cases if n not in {c[0] for c in CASES}]
     if unknown:
@@ -2850,10 +3140,18 @@ def run_cases(args):
         say(f"FOUND ARMADA: the scratch daemon alone wrote, or tried to write, under the account's HOME: {', '.join(tried)[:600]} ({run.dir / 'daemon-alone.txt'}); no harness was started")
         return 2
     say(f"the daemon alone, its HOME read-only: started, asked, ended; it tried to write nothing there (its trace: {run.dir / 'daemon-alone.trace'}); {len(others)} files changed there meanwhile, every one the account's other processes'")
-    jobs = [(n, h, fn) for n, hs, fn, _ in CASES if n in wanted for h in hs if args.harness in (None, h)]
     # (A case of several harnesses runs once for each, under a name of each's: its agents'
-    # handles, its folders and its records apart.)
+    # handles, its folders and its records apart. Each `--times` over, the try said with
+    # its name, `long-by-wake #2`, its handle and folders `long-by-wake-2`.)
     several = {n for n, hs, _, _ in CASES if len(hs) > 1}
+    jobs = [
+        (n if args.times == 1 else f"{n} #{k}", h, fn, (f"{n}-{h}" if n in several else n) + ("" if args.times == 1 else f"-{k}"))
+        for n, hs, fn, _ in CASES
+        if n in wanted
+        for h in hs
+        if args.harness in (None, h)
+        for k in range(1, args.times + 1)
+    ]
     results, skipped, ends = [], {}, []
     try:
         run.start_daemon(run.dir / "cases.trace")
@@ -2880,7 +3178,8 @@ def tally(name, results, skipped, ends):
 
 
 def run_jobs(run, jobs, several, make_case=None):
-    """The cases `jobs` (name, harness, case), each in its turn on `run`'s daemon: each
+    """The cases `jobs` (name, harness, case, and where `--times` gives it one, the name of
+    its agents' handles and folders), each in its turn on `run`'s daemon: each
     one's verdict (`results`), the harnesses that couldn't be run here and why, and its
     tracer's ends. A harness that couldn't be run (`CouldNotRun`: not signed in) has its
     later cases said as not run; a case that couldn't be tried (`NotTried`) is said alone,
@@ -2889,7 +3188,7 @@ def run_jobs(run, jobs, several, make_case=None):
     results, skipped, ends, again = [], {}, [], set()
     at = 0
     while at < len(jobs):
-        name_, harness, fn = jobs[at]
+        name_, harness, fn, *named = jobs[at]
         ended = run.tracer_ended()
         if ended and len(ends) < 5:
             # (strace 7.3's race, not the daemon's: see the head. Said, counted, and
@@ -2906,7 +3205,7 @@ def run_jobs(run, jobs, several, make_case=None):
             continue
         try:
             # (Once more: a handle and folders of its own, the first's are in the state.)
-            own = f"{name_}-{harness}" if name_ in several else name_
+            own = named[0] if named else f"{name_}-{harness}" if name_ in several else name_
             c = make_case(run, harness, own + "-again" if (name_, harness) in again else own)
         except (Failed, subprocess.TimeoutExpired) as why:
             if run.tracer_ended() and (name_, harness) not in again:
@@ -3108,6 +3407,24 @@ def self_test():
                 ok = False
             say(f"{'ok  ' if ok else 'FAIL'} {whose} {what}: {'passes, named' if passes else 'fails'} ({'else: ' + ', '.join(judged['else']) if judged['else'] else 'named: ' + '; '.join(named)})")
             failed += not ok
+        # Claude Code's paste of a long text the daemon typed (a run's rules, run 1208-142433's
+        # `typed-at-empty-field`): its record of the run. Of any other words: a failure.
+        paste = HOME / ".claude/paste-cache/64131ea80f0be183.txt"
+        pasted = [f'301 openat(AT_FDCWD<{case}>, "{paste}", O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0600) = 33<{paste}>']
+        rel = str(paste.relative_to(HOME))
+        pastes = [("the rules the daemon typed", "[Rules from Olo Agent Armada, given with the first message of this run: they hold for all of it]\n", True), ("other words", "a person's own paste\n", False)]
+        for n, (what, words, passes) in enumerate(pastes):
+            run = types.SimpleNamespace(dir=scratch / f"paste-{n}", folders=[case], sessions=set(), read_list=lambda name: [])
+            run.dir.mkdir()
+            (run.dir / "began").write_text(f"{time.time()}\n")
+            (run.dir / "cases.trace").write_text("".join(line + "\n" for line in pasted))
+            writes, _ = written_under_home(run.dir / "cases.trace")
+            judged = judge_home(run, writes, read=lambda path, words=words: words if path == str(paste) else None)
+            records = judged["a harness's record of a session it ran"]
+            ok = (not judged["else"] and any(rel in p for p in records)) if passes else judged["else"] == [rel]
+            say(f"{'ok  ' if ok else 'FAIL'} Claude Code's paste of {what}: {'its record of the run' if passes else 'fails'} (else: {judged['else']}; records: {records})")
+            failed += not ok
+        trials += pastes
         started = []
 
         def made(outcome):
@@ -3126,6 +3443,7 @@ def self_test():
             ("unsigned", "claude", made(CouldNotRun("isn't signed in"))),
             ("after-unsigned", "claude", made("ran")),
             ("another-harness", "codex", made("ran")),
+            ("again #2", "codex", made("ran"), "again-2"),
         ]
 
         def case_of(run, harness, name):
@@ -3137,9 +3455,9 @@ def self_test():
         _, line = tally("self-test", results, skipped, ends)
         got = [(n, v) for n, _, v, _, _ in results]
         ok = (
-            got == [("untried", "NOT-TRIED"), ("after-untried", "PASS"), ("own-error", "FAIL"), ("unsigned", "COULD-NOT-RUN"), ("after-unsigned", "COULD-NOT-RUN"), ("another-harness", "PASS")]
-            and started == ["untried", "after-untried", "own-error", "unsigned", "another-harness"]
-            and line.startswith("armada-live self-test: 2 passed, 1 failed, 1 could not be tried, 2 could not run (never a pass)")
+            got == [("untried", "NOT-TRIED"), ("after-untried", "PASS"), ("own-error", "FAIL"), ("unsigned", "COULD-NOT-RUN"), ("after-unsigned", "COULD-NOT-RUN"), ("another-harness", "PASS"), ("again #2", "PASS")]
+            and started == ["untried", "after-untried", "own-error", "unsigned", "another-harness", "again-2"]
+            and line.startswith("armada-live self-test: 3 passed, 1 failed, 1 could not be tried, 2 could not run (never a pass)")
             and f"{said_as('claude')} could not run: isn't signed in" in line
             and f"untried ({said_as('claude')}) could not be tried: its warning is Ben's to allow" in line
             and f"{said_as('claude')} could not run: its warning" not in line
@@ -3164,6 +3482,8 @@ def main():
     # the middle of its turn differs by model, Haiku's the default.)
     r.add_argument("--claude-model")
     r.add_argument("--keep", action="store_true")
+    r.add_argument("--times", type=int, default=1)
+    r.add_argument("--long-sizes")
     r.add_argument("cases", nargs="*")
     e = sub.add_parser("end")
     e.add_argument("run")

@@ -1639,6 +1639,31 @@ Approuver d’office les fenêtres de {}
 Auto Approve: Yes in {} s
 Approuver d’office : Oui dans {} s
 
+Auto mode refused {n} actions: {}
+one: Le mode auto a refusé {n} action : {}
+other: Le mode auto a refusé {n} actions : {}
+
+Auto mode refused {n} commands: {}
+one: Le mode auto a refusé {n} commande : {}
+other: Le mode auto a refusé {n} commandes : {}
+
+Auto mode refused {} a command
+Le mode auto a refusé une commande à {}
+
+Auto mode refused {} an action
+Le mode auto a refusé une action à {}
+
+Auto mode refused {} {n} actions
+one: Le mode auto a refusé {n} action à {}
+other: Le mode auto a refusé {n} actions à {}
+
+Auto mode refused {} {n} commands
+one: Le mode auto a refusé {n} commande à {}
+other: Le mode auto a refusé {n} commandes à {}
+
+Auto mode refused: {}
+Refusé par le mode auto : {}
+
 Auto profile · the firmware's own curve
 Profil auto · la courbe propre au firmware
 
@@ -6149,6 +6174,12 @@ Les connexions de ses comptes sont supprimées avec lui : pour réutiliser ces
 
 Its app password isn’t in the keyring: remove it and add it again.
 Son mot de passe d’app n’est pas dans le trousseau : retirez-le et ajoutez-le de nouveau.
+
+Its check’s reason for the latest, below: {}. {} lists the rest.
+Raison de la vérification pour la dernière, ci-dessous : {}. {} liste les autres.
+
+Its check’s reason: {}.
+Raison de la vérification : {}.
 
 Its click is its own: a resting palm can't press.
 Son clic lui est propre : une paume posée ne peut pas appuyer.
@@ -13048,6 +13079,9 @@ La dernière installation n’a pas abouti : {}
 
 The last whole one was {}
 La dernière complète : {}
+
+The latest is below; {} lists the rest.
+La dernière est ci-dessous ; {} liste les autres.
 
 The list of Google accounts couldn’t be saved ({}).
 La liste des comptes Google n’a pas pu être enregistrée ({}).

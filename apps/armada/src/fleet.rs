@@ -847,10 +847,11 @@ impl ArmadaApp {
             let under_sail = matches!(agent.state, AgentState::Working | AgentState::Starting);
             let own = |section: BoardSection| self.board.iter().find(|e| e.section == section && e.owner.as_deref() == Some(agent.handle.as_str())).map(|e| e.text.clone());
             let (doing, decision, blocked) = (own(BoardSection::Doing), own(BoardSection::DecisionsForOwner), own(BoardSection::BlockedOn).is_some());
-            // (What needs the person is said first: its decision for them, before what it
-            // is doing meanwhile.)
+            // (What needs the person is said first: its decision for them, then what auto
+            // mode refused it this turn, before what it is doing meanwhile.)
             let under = match (&agent.status_note, doing, &decision) {
                 (_, _, Some(decision)) => decision.clone(),
+                _ if live && agent.refused.is_some() => agent.refused.as_ref().map(crate::refused_line).unwrap_or_default(),
                 (Some(note), _, _) if !note.trim().is_empty() && live => note.trim().to_owned(),
                 (_, Some(doing), _) if live => doing,
                 _ => agent_subline(agent),
@@ -870,7 +871,7 @@ impl ArmadaApp {
                 room,
                 caption_left: None,
                 said: None,
-                needs: agent.needs_someone() || decision.is_some(),
+                needs: agent.needs_someone() || decision.is_some() || agent.refused.is_some(),
                 flagged: decision.is_some() || blocked,
                 towed_by: None,
                 astern: 0.0,

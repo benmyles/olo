@@ -1639,6 +1639,31 @@ Approvazione automatica dei riquadri di {}
 Auto Approve: Yes in {} s
 Approvazione automatica: Sì tra {} s
 
+Auto mode refused {n} actions: {}
+one: La modalità automatica ha rifiutato {n} azione: {}
+other: La modalità automatica ha rifiutato {n} azioni: {}
+
+Auto mode refused {n} commands: {}
+one: La modalità automatica ha rifiutato {n} comando: {}
+other: La modalità automatica ha rifiutato {n} comandi: {}
+
+Auto mode refused {} a command
+La modalità automatica ha rifiutato a {} un comando
+
+Auto mode refused {} an action
+La modalità automatica ha rifiutato a {} un’azione
+
+Auto mode refused {} {n} actions
+one: La modalità automatica ha rifiutato a {} {n} azione
+other: La modalità automatica ha rifiutato a {} {n} azioni
+
+Auto mode refused {} {n} commands
+one: La modalità automatica ha rifiutato a {} {n} comando
+other: La modalità automatica ha rifiutato a {} {n} comandi
+
+Auto mode refused: {}
+Rifiutato dalla modalità automatica: {}
+
 Auto profile · the firmware's own curve
 Profilo automatico · curva del firmware
 
@@ -6149,6 +6174,12 @@ Gli accessi dei suoi account vengono rimossi con lui: per usare di nuovo quegli 
 
 Its app password isn’t in the keyring: remove it and add it again.
 La password per l’app non è nel portachiavi. Rimuovi e aggiungi di nuovo l’account.
+
+Its check’s reason for the latest, below: {}. {} lists the rest.
+Motivo del controllo per l’ultimo, qui sotto: {}. {} elenca gli altri.
+
+Its check’s reason: {}.
+Motivo del controllo: {}.
 
 Its click is its own: a resting palm can't press.
 Il clic è indipendente: un palmo appoggiato non può attivarlo.
@@ -13048,6 +13079,9 @@ L’ultima installazione non è riuscita: {}
 
 The last whole one was {}
 Ultimo backup integro: {}
+
+The latest is below; {} lists the rest.
+L’ultimo è qui sotto; {} elenca gli altri.
 
 The list of Google accounts couldn’t be saved ({}).
 Impossibile salvare l’elenco degli account Google ({}).

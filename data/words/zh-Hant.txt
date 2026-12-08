@@ -1633,6 +1633,27 @@ Auto Approve {}’s boxes
 Auto Approve: Yes in {} s
 自動核准：{} 秒後同意
 
+Auto mode refused {n} actions: {}
+other: 自動模式拒絕了 {n} 項操作：{}
+
+Auto mode refused {n} commands: {}
+other: 自動模式拒絕了 {n} 個指令：{}
+
+Auto mode refused {} a command
+自動模式拒絕了 {} 的一個指令
+
+Auto mode refused {} an action
+自動模式拒絕了 {} 的一項操作
+
+Auto mode refused {} {n} actions
+other: 自動模式拒絕了 {} 的 {n} 項操作
+
+Auto mode refused {} {n} commands
+other: 自動模式拒絕了 {} 的 {n} 個指令
+
+Auto mode refused: {}
+自動模式已拒絕：{}
+
 Auto profile · the firmware's own curve
 自動設定 · 使用韌體風扇曲線
 
@@ -6123,6 +6144,12 @@ Its accounts’ sign-ins are removed with it: to use those accounts again, sign 
 
 Its app password isn’t in the keyring: remove it and add it again.
 鑰匙圈中沒有此帳號的應用程式密碼，請移除帳號後重新新增。
+
+Its check’s reason for the latest, below: {}. {} lists the rest.
+檢查對最新一項（見下方）提出的理由：{}。{} 會列出其餘各項。
+
+Its check’s reason: {}.
+檢查提出的理由：{}。
 
 Its click is its own: a resting palm can't press.
 點按需要手指主動按下，放在觸控板上的手掌不會觸發。
@@ -13014,6 +13041,9 @@ The last install didn't go through: {}
 
 The last whole one was {}
 上次完整備份：{}
+
+The latest is below; {} lists the rest.
+最新一項見下方；{} 會列出其餘各項。
 
 The list of Google accounts couldn’t be saved ({}).
 無法儲存 Google 帳號清單（{}）。

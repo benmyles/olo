@@ -105,6 +105,9 @@ pub const AUTO_APPROVE_AFTER_SECS: u32 = 10;
 /// The longest Auto Approve's countdown may be. Claude Code's own limit for the hook that
 /// holds its answer meanwhile is longer (`hooks.rs`).
 pub const AUTO_APPROVE_MOST_SECS: u32 = 120;
+/// Before an agent's rules, where its harness had no way to be given them as it started:
+/// "[Rules from Olo Agent Armada, …]".
+pub const OPENS_RULES: &str = "[Rules from Olo Agent Armada";
 
 /// Before the daemon's own words to a model: its session's words ("[Olo Agent Armada] You
 /// are the agent …"), the fixed line, a long message's file ("[Olo Agent Armada: this
@@ -122,7 +125,7 @@ pub const OPENS_WAKE: &str = "[Messages for you";
 /// nothing else begins a line that way: each line of a body that does is quoted
 /// ([`quote_daemon_lines`]). Each place that writes such a line takes its opening from
 /// here.
-pub const DAEMON_LINE_OPENINGS: &[&str] = &[OPENS_PERSON, OPENS_PEER, OPENS_RELAYED, OPENS_COMPACTION, OPENS_REMINDER, OPENS_KEEP_GOING, OPENS_ARMADA, OPENS_TYPED, OPENS_WAKE];
+pub const DAEMON_LINE_OPENINGS: &[&str] = &[OPENS_PERSON, OPENS_PEER, OPENS_RELAYED, OPENS_COMPACTION, OPENS_REMINDER, OPENS_KEEP_GOING, OPENS_ARMADA, OPENS_TYPED, OPENS_WAKE, OPENS_RULES];
 
 /// What can end a line in what an agent is given, as a terminal or a reader takes it.
 fn ends_line(c: char) -> bool {
@@ -439,6 +442,9 @@ pub enum EventKind {
     /// work for them: it says nothing more until the agent works or is told something.
     /// Once a rest. (`payload`: `said`, `after_minutes`.)
     KeepGoingRested,
+    /// Auto mode's check refused an agent a call (Claude Code's `PermissionDenied`): the
+    /// first of its turn; the rest join its record ([`crate::AutoModeRefused`]).
+    AutoModeRefused,
     /// A kind this build doesn't know, from a newer daemon: read as this, never raised
     /// (2026-12-07: without it, one new kind made an older app's whole watch fail).
     #[serde(other)]

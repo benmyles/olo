@@ -230,6 +230,15 @@ pub fn given_as_command(item: &InboxItem, cli: olo_armada_proto::CliKind) -> boo
         && olo_armada_proto::is_own_command(&item.body)
 }
 
+/// Whether `item`, given, begins a turn for its agent as a prompt does: a message, a reminder
+/// set now (`oa send --pin`: a message kept too), Keep It Going's nudge (given only at rest:
+/// the agent's next turn begins with it). Not a reminder given again, after a compaction or
+/// otherwise (words it was given before), nor a person's command for its harness
+/// ([`given_as_command`]: "/compact" is no turn).
+pub(super) fn begins_a_turn(item: &InboxItem, cli: CliKind) -> bool {
+    !given_as_command(item, cli) && !(item.kind == InboxKind::Reminder && (item.reminder_of.is_some() || item.after_compaction))
+}
+
 /// Its first words, for a quiet line.
 fn first_words(item: &InboxItem) -> String {
     super::hooks::one_line(&item.body, 80)
@@ -250,6 +259,9 @@ pub struct Typed {
     /// When its Return was pressed once more, its words still in the field as typed
     /// (Codex's: see [`ArmadaEngine::look_typed`]).
     pub pressed_again: Option<Instant>,
+    /// The agent's rules went with it ([`ArmadaEngine::with_rules_due`]): due again where it
+    /// is put back.
+    pub rules: bool,
 }
 
 /// How a waiting hook is ended.
@@ -532,13 +544,22 @@ impl ArmadaEngine {
         } else if items.iter().any(|i| i.kind == InboxKind::KeepGoing) {
             self.keep_going_given(&key);
         }
+        // (New words for it begin a turn, as a prompt does, by whichever road they came: what
+        // auto mode refused before them is put away, and the next refusal is told again. Not
+        // a reminder given again, words it had before, nor a harness's own command.)
+        let stored = self.db.get_agent(tree, handle).ok();
+        if let Some(stored) = &stored
+            && items.iter().any(|i| begins_a_turn(i, stored.manifest.cli))
+        {
+            self.refusals_put_away(tree, handle);
+        }
         // (A reminder given, set now or given again: when, on the reminder, which its
         // Advanced window says.)
         let reminders: Vec<String> = items.iter().filter(|i| i.kind == InboxKind::Reminder).filter_map(|i| i.reminder_of.clone().or_else(|| i.pinned.then(|| i.id.clone()))).collect();
         if !reminders.is_empty() && self.db.mark_reminders_given(&reminders).is_ok() {
             self.broadcast(olo_armada_proto::ServerPush::RemindersChanged { tree_id: tree.to_owned(), handle: handle.to_owned() });
         }
-        let agent_id = self.db.get_agent(tree, handle).ok().map(|a| a.agent_id);
+        let agent_id = stored.map(|a| a.agent_id);
         let from = if first.kind == InboxKind::KeepGoing { "Keep It Going".to_owned() } else { sender_words(&first.envelope) };
         let what = match first.kind {
             InboxKind::Reminder if first.after_compaction => "a reminder again after compaction",
@@ -815,32 +836,38 @@ impl ArmadaEngine {
         {
             return Some(why);
         }
-        let (text, ids, fixed) = if command || stored.manifest.cli == CliKind::Command {
+        let (text, ids, fixed, rules) = if command || stored.manifest.cli == CliKind::Command {
             // (A person's command, as it is, alone. And a command agent's input, its words
             // alone, one at a time, as before: a program reading its input, not a model, would
             // take a sender's line for input too.)
             let items = self.db.take_kept(tree, handle, DeliveryRoad::Typed, |i| i.id == head.id).unwrap_or_default();
             let text = if command { head.body.trim() } else { head.body.as_str() };
-            (text.to_owned(), items.into_iter().map(|i| i.id).collect(), false)
+            (text.to_owned(), items.into_iter().map(|i| i.id).collect(), false, false)
         } else if hooked {
-            (FIXED_LINE.to_owned(), Vec::new(), true)
+            (FIXED_LINE.to_owned(), Vec::new(), true, false)
         } else {
             let total = std::cell::Cell::new(0);
             let items = self.db.take_kept(tree, handle, DeliveryRoad::Typed, hook_may(&total, TYPED_MAX, |_| None)).unwrap_or_default();
             if items.is_empty() {
                 return None;
             }
-            (handed_over(&items), items.into_iter().map(|i| i.id).collect(), false)
+            // (Its rules before them, where its harness was given them no other way as it
+            // started and they haven't gone yet this run.)
+            let (text, rules) = self.with_rules_due(&key, &stored.agent_id, handed_over(&items));
+            (text, items.into_iter().map(|i| i.id).collect(), false, rules)
         };
         // (Where no reader can see it taken, Pi's and a command's, given once written, as
         // before.)
         let seen = crate::harness::screen_agent(stored.manifest.cli).is_some();
         if seen {
-            self.with_run(&key, |m| m.typed = Some(Typed { at: Instant::now(), ids: ids.clone(), text: text.clone(), fixed, taken: false, pressed_again: None }));
+            self.with_run(&key, |m| m.typed = Some(Typed { at: Instant::now(), ids: ids.clone(), text: text.clone(), fixed, taken: false, pressed_again: None, rules }));
         }
         if self.submit(sess, &text).is_err() {
             let _ = self.db.put_back(&ids);
             self.with_run(&key, |m| m.typed = None);
+            if rules {
+                self.rules_due_again(&key);
+            }
             return Some(KeptBecause::NoPrompt);
         }
         if !seen {
@@ -919,6 +946,9 @@ impl ArmadaEngine {
         if cleared || typed.fixed {
             let _ = self.db.put_back(&typed.ids);
             self.mark_kept(tree, handle);
+            if typed.rules {
+                self.rules_due_again(&key);
+            }
         } else {
             // (Its words stand in its field as typed, and can't be cleared exactly: given, as
             // they are there for whoever presses Return, and said so; never typed again.)

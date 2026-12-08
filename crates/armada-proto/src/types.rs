@@ -187,6 +187,79 @@ pub struct StartedWith {
     pub hook_secs: u64,
 }
 
+/// What auto mode's check refused an agent (Claude Code's `PermissionDenied` hook) since its
+/// turn began: kept with its record until its next turn begins or its run ends, over a
+/// daemon's update too. The first raised `auto_mode_refused`; the rest of the turn's joined
+/// it, raising nothing (an agent refused may try again in other words in the same turn: an
+/// event each would wake its lead, and ring for each person, each time).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutoModeRefused {
+    /// How many this turn.
+    pub count: u32,
+    /// The latest of them, oldest first, at most [`AutoModeRefused::KEPT`].
+    #[serde(default)]
+    pub calls: Vec<RefusedCall>,
+}
+
+/// One call auto mode's check refused.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RefusedCall {
+    /// When, ms since the epoch.
+    pub at_ms: i64,
+    /// Its tool ("Bash", "Write").
+    pub tool: String,
+    /// What it would have done: a shell's command whole, its lines kept (a heredoc, a
+    /// command of several), each one line as an approval's box shows it; a file's path.
+    pub call: String,
+    /// The check's own reason, as Claude Code gave it ("[Destructive or Unwanted Actions]").
+    #[serde(default)]
+    pub reason: String,
+}
+
+impl RefusedCall {
+    /// Its call on one line, where one line is said (a row, an event, a notification): its
+    /// first, " …" after it where more follow.
+    pub fn first_line(&self) -> String {
+        let mut lines = self.call.lines().filter(|l| !l.trim().is_empty());
+        let first = lines.next().unwrap_or_default();
+        if lines.next().is_some() { format!("{first} …") } else { first.to_owned() }
+    }
+}
+
+impl AutoModeRefused {
+    /// How many calls are kept to say.
+    pub const KEPT: usize = 8;
+
+    /// The latest refused.
+    pub fn last(&self) -> Option<&RefusedCall> {
+        self.calls.last()
+    }
+
+    /// Whether every call kept was a shell's: what was refused is said as commands then,
+    /// else as actions.
+    pub fn of_shell(&self) -> bool {
+        self.calls.iter().all(|c| c.tool == "Bash")
+    }
+
+    /// What was refused, in a word: commands where every call kept was a shell's.
+    pub fn noun(&self) -> &'static str {
+        match (self.of_shell(), self.count) {
+            (true, 1) => "command",
+            (true, _) => "commands",
+            (false, 1) => "action",
+            (false, _) => "actions",
+        }
+    }
+
+    /// One line for `oa`: "Auto mode refused: rm x", or "Auto mode refused 3 commands: rm x"
+    /// with the latest (the rest in `oa agent show`). (The app says it in the person's
+    /// language, from the count, `of_shell` and the latest call.)
+    pub fn line(&self) -> String {
+        let last = self.last().map(RefusedCall::first_line).unwrap_or_default();
+        if self.count <= 1 { format!("Auto mode refused: {last}") } else { format!("Auto mode refused {} {}: {last}", self.count, self.noun()) }
+    }
+}
+
 /// Daemon-enforced per-agent capability & security policy.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentPolicy {
@@ -656,4 +729,13 @@ pub struct SessionLineage {
     /// What its present run started with (none from an older daemon, or never started).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub started_with: Option<StartedWith>,
+    /// Codex: its conversation was begun by the daemon with its rules as a setting (`-c
+    /// developer_instructions=…`, which also runs Codex without its shared background
+    /// server, "embedded"), and this is the SHA-256 of that setting as passed. A resume then
+    /// carries the setting again, which keeps it embedded (Codex reads its first context
+    /// from its record, and gives a resumed conversation no new instructions). None: begun
+    /// otherwise (before ARMADA-HOST-15 C, on the shared server; or by a person): a resume
+    /// carries no such setting, and its rules go with its first message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub begun_with_rules: Option<String>,
 }

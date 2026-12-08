@@ -26,4 +26,6 @@ tracing.workspace = true
 zeroize = "1"
 
 [dev-dependencies]
+# (Codex's settings read back as Codex reads them, in a test.)
+toml = "1.1"
 olo-ssh-sign = { workspace = true, features = ["test-keys"] }

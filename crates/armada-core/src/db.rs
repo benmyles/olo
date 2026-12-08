@@ -60,6 +60,11 @@ pub struct StoredAgent {
     pub resources: ResourceStats,
     pub last_message: Option<String>,
     pub updated_at: i64,
+    /// What auto mode's check refused it this turn, kept over a daemon's update (its own
+    /// column: a build before reads the columns it names, and doesn't know this one).
+    /// Written by [`Db::change_refused`] alone: a whole record saved back from a read
+    /// made before a refusal came (a look's) would lose it, or bring one cleared back.
+    pub refused: Option<olo_armada_proto::AutoModeRefused>,
 }
 
 impl Db {
@@ -182,21 +187,21 @@ impl Db {
     fn put_agent(&self, manifest: &AgentManifest, made: SessionLineage, only_new: bool) -> Result<StoredAgent, DbError> {
         let c = self.conn.lock().unwrap();
         let now = self.save_time();
-        type ExistingAgentRow = (String, String, String, Option<String>, String, String, String, Option<String>);
+        type ExistingAgentRow = (String, String, String, Option<String>, String, String, String, Option<String>, Option<String>);
         let existing: Option<ExistingAgentRow> = c
             .query_row(
-                "SELECT agent_id, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message
+                "SELECT agent_id, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, refused_json
                  FROM agents WHERE tree_id = ?1 AND handle = ?2",
                 params![manifest.tree_id, manifest.handle],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?)),
             )
             .optional()?;
         if only_new && existing.is_some() {
             return Err(DbError::Exists(format!("agent `{}/{}`", manifest.tree_id, manifest.handle)));
         }
 
-        let (agent_id, state, wait_state, status_note, mut lineage, usage, resources, last_message) = match existing {
-            Some((id, st, ws, note, lin, usg, res, lm)) => (
+        let (agent_id, state, wait_state, status_note, mut lineage, usage, resources, last_message, refused) = match existing {
+            Some((id, st, ws, note, lin, usg, res, lm, refused)) => (
                 id,
                 serde_json::from_str(&st).unwrap_or_default(),
                 serde_json::from_str(&ws).unwrap_or_default(),
@@ -205,6 +210,7 @@ impl Db {
                 serde_json::from_str(&usg).unwrap_or_default(),
                 serde_json::from_str(&res).unwrap_or_default(),
                 lm,
+                refused.and_then(|r| serde_json::from_str(&r).ok()),
             ),
             None => (
                 new_id(),
@@ -215,10 +221,13 @@ impl Db {
                 UsageStats::default(),
                 ResourceStats::default(),
                 None,
+                None,
             ),
         };
         if lineage.conversation_id.is_none() && manifest.conversation_id.is_some() {
             lineage.conversation_id = manifest.conversation_id.clone();
+            // (Begun elsewhere: none of this agent's starts gave it its rules.)
+            lineage.begun_with_rules = None;
         }
         c.execute(
             "INSERT INTO agents(tree_id, handle, agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, pruned)
@@ -239,7 +248,7 @@ impl Db {
                 now,
             ],
         )?;
-        Ok(StoredAgent { agent_id, manifest: manifest.clone(), state, wait_state, status_note, lineage, usage, resources, last_message, updated_at: now })
+        Ok(StoredAgent { agent_id, manifest: manifest.clone(), state, wait_state, status_note, lineage, usage, resources, last_message, updated_at: now, refused })
     }
 
     /// `agent` saved, its `updated_at` the time it was saved at. (Left with the time it was
@@ -259,6 +268,22 @@ impl Db {
         let at = now_ms().max(self.last_saved.load(Ordering::Relaxed) + 1);
         self.last_saved.store(at, Ordering::Relaxed);
         at
+    }
+
+    /// Changes what auto mode refused agent `handle` of `tree_id` this turn, under the
+    /// database's lock: its record's column alone ([`StoredAgent::refused`]). Answers what
+    /// `change` answers.
+    pub fn change_refused<T>(&self, tree_id: &str, handle: &str, change: impl FnOnce(&mut Option<olo_armada_proto::AutoModeRefused>) -> T) -> Result<T, DbError> {
+        let c = self.conn.lock().unwrap();
+        let held: Option<String> = c.query_row("SELECT refused_json FROM agents WHERE tree_id = ?1 AND handle = ?2", params![tree_id, handle], |r| r.get(0))?;
+        let mut refused = held.as_deref().and_then(|s| serde_json::from_str(s).ok());
+        let was = refused.clone();
+        let out = change(&mut refused);
+        if refused != was {
+            let json = refused.as_ref().map(serde_json::to_string).transpose()?;
+            c.execute("UPDATE agents SET refused_json = ?1, updated_at = ?2 WHERE tree_id = ?3 AND handle = ?4", params![json, now_ms(), tree_id, handle])?;
+        }
+        Ok(out)
     }
 
     /// Reads an agent, has `change` change it and saves it, as one step: nothing else of
@@ -290,11 +315,11 @@ impl Db {
         let c = self.conn.lock().unwrap();
         let sql = match tree_id {
             Some(_) => {
-                "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at
+                "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json
                  FROM agents WHERE tree_id = ?1 AND pruned = 0 ORDER BY handle"
             }
             None => {
-                "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at
+                "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json
                  FROM agents WHERE pruned = 0 ORDER BY tree_id, handle"
             }
         };
@@ -310,7 +335,7 @@ impl Db {
     pub fn get_agent_by_id(&self, agent_id: &str) -> Result<StoredAgent, DbError> {
         let c = self.conn.lock().unwrap();
         c.query_row(
-            "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at
+            "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json
              FROM agents WHERE agent_id = ?1 AND pruned = 0",
             params![agent_id],
             row_to_stored_agent,
@@ -380,6 +405,9 @@ impl Db {
             account_mcp_always: !crate::harness::account_mcp_switch(a.manifest.cli),
             // (The engine's word: it holds the starts that wait.)
             start_waits: None,
+            // (Said while the run they were refused in runs: its end, however it ends, ends
+            // them too; a start clears them in the record.)
+            refused: a.refused.clone().filter(|r| pid.is_some() && r.count > 0),
             updated_at: a.updated_at,
         }
     }
@@ -1199,7 +1227,7 @@ fn became_shared_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<olo_armada_proto:
 
 fn read_agent(c: &Connection, tree_id: &str, handle: &str) -> Result<StoredAgent, DbError> {
     c.query_row(
-        "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at
+        "SELECT agent_id, manifest_json, state_json, wait_state_json, status_note, lineage_json, usage_json, resources_json, last_message, updated_at, refused_json
          FROM agents WHERE tree_id = ?1 AND handle = ?2 AND pruned = 0",
         params![tree_id, handle],
         row_to_stored_agent,
@@ -1248,6 +1276,7 @@ fn row_to_stored_agent(r: &rusqlite::Row<'_>) -> rusqlite::Result<StoredAgent> {
         resources: serde_json::from_str(&res_s).unwrap_or_default(),
         last_message: r.get(8)?,
         updated_at: r.get(9)?,
+        refused: r.get::<_, Option<String>>(10)?.and_then(|s| serde_json::from_str(&s).ok()),
     })
 }
 
@@ -1512,8 +1541,9 @@ fn init_tables(c: &Connection) -> Result<(), rusqlite::Error> {
     )?;
     // (Columns a table has gained since it was made: added to an older database, its rows
     // read as none. A Vault item's `created_by_agent`, the agent that added it by its id: a
-    // daemon of before reads past it.)
-    for (table, column, kind) in [("inbox", "last_given_at", "INTEGER"), ("inbox", "edited_at", "INTEGER"), ("vault_items", "created_by_agent", "TEXT")] {
+    // daemon of before reads past it. An agent's `refused_json`, what auto mode refused it
+    // this turn: the same.)
+    for (table, column, kind) in [("inbox", "last_given_at", "INTEGER"), ("inbox", "edited_at", "INTEGER"), ("vault_items", "created_by_agent", "TEXT"), ("agents", "refused_json", "TEXT")] {
         let has: bool = c.prepare(&format!("SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1"))?.exists(params![column])?;
         if !has {
             c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;

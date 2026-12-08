@@ -1639,6 +1639,31 @@ Auto Approve {}’s boxes
 Auto Approve: Yes in {} s
 अपने आप मंज़ूरी: {} सेकंड बाद हाँ
 
+Auto mode refused {n} actions: {}
+one: ऑटो मोड ने {n} कार्रवाई अस्वीकार की: {}
+other: ऑटो मोड ने {n} कार्रवाइयाँ अस्वीकार कीं: {}
+
+Auto mode refused {n} commands: {}
+one: ऑटो मोड ने {n} कमांड अस्वीकार किया: {}
+other: ऑटो मोड ने {n} कमांड अस्वीकार किए: {}
+
+Auto mode refused {} a command
+ऑटो मोड ने {} का एक कमांड अस्वीकार किया
+
+Auto mode refused {} an action
+ऑटो मोड ने {} की एक कार्रवाई अस्वीकार की
+
+Auto mode refused {} {n} actions
+one: ऑटो मोड ने {} की {n} कार्रवाई अस्वीकार की
+other: ऑटो मोड ने {} की {n} कार्रवाइयाँ अस्वीकार कीं
+
+Auto mode refused {} {n} commands
+one: ऑटो मोड ने {} का {n} कमांड अस्वीकार किया
+other: ऑटो मोड ने {} के {n} कमांड अस्वीकार किए
+
+Auto mode refused: {}
+ऑटो मोड ने अस्वीकार किया: {}
+
 Auto profile · the firmware's own curve
 स्वचालित प्रोफ़ाइल · फ़र्मवेयर का अपना पंखा नियंत्रण
 
@@ -6149,6 +6174,12 @@ Its accounts’ sign-ins are removed with it: to use those accounts again, sign 
 
 Its app password isn’t in the keyring: remove it and add it again.
 इसका ऐप पासवर्ड कीरिंग में नहीं है। खाते को हटाकर फिर जोड़ें।
+
+Its check’s reason for the latest, below: {}. {} lists the rest.
+आख़िरी के लिए जाँच का कारण, नीचे: {}। बाकी {} में दिखते हैं।
+
+Its check’s reason: {}.
+जाँच का कारण: {}।
 
 Its click is its own: a resting palm can't press.
 क्लिक के लिए अलग से दबाना होगा। टिकी हुई हथेली क्लिक नहीं करेगी।
@@ -13048,6 +13079,9 @@ The last install didn't go through: {}
 
 The last whole one was {}
 पिछला पूरा बैकअप: {}
+
+The latest is below; {} lists the rest.
+आख़िरी नीचे है; बाकी {} में दिखते हैं।
 
 The list of Google accounts couldn’t be saved ({}).
 Google खातों की सूची सहेज नहीं सके ({})।

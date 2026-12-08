@@ -1633,6 +1633,27 @@ Auto Approve {}’s boxes
 Auto Approve: Yes in {} s
 自动批准：{} 秒后同意
 
+Auto mode refused {n} actions: {}
+other: 自动模式拒绝了 {n} 项操作：{}
+
+Auto mode refused {n} commands: {}
+other: 自动模式拒绝了 {n} 条命令：{}
+
+Auto mode refused {} a command
+自动模式拒绝了 {} 的一条命令
+
+Auto mode refused {} an action
+自动模式拒绝了 {} 的一项操作
+
+Auto mode refused {} {n} actions
+other: 自动模式拒绝了 {} 的 {n} 项操作
+
+Auto mode refused {} {n} commands
+other: 自动模式拒绝了 {} 的 {n} 条命令
+
+Auto mode refused: {}
+自动模式已拒绝：{}
+
 Auto profile · the firmware's own curve
 自动配置 · 使用固件风扇曲线
 
@@ -6123,6 +6144,12 @@ Its accounts’ sign-ins are removed with it: to use those accounts again, sign 
 
 Its app password isn’t in the keyring: remove it and add it again.
 密钥环中没有此账户的应用密码，请移除账户后重新添加。
+
+Its check’s reason for the latest, below: {}. {} lists the rest.
+检查对最新一项（见下方）给出的理由：{}。{} 会列出其余各项。
+
+Its check’s reason: {}.
+检查给出的理由：{}。
 
 Its click is its own: a resting palm can't press.
 点击需要手指主动按下，放在触控板上的手掌不会触发。
@@ -13014,6 +13041,9 @@ The last install didn't go through: {}
 
 The last whole one was {}
 上次完整备份：{}
+
+The latest is below; {} lists the rest.
+最新一项见下方；{} 会列出其余各项。
 
 The list of Google accounts couldn’t be saved ({}).
 无法保存 Google 账户列表（{}）。
