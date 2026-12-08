@@ -4310,11 +4310,31 @@ something nobody here has is in "Blocked", with what it waits for.
   - [x] `/var/tmp/.git` (empty, another account's), which made Claude
     Code take all of `/var/tmp` for one repository: Ben removed it
     (2026-12-08).
+  - [ ] **A Codex agent without Full Permissions can use no `oa`
+    command** (the lead's live run of ARMADA-HOST-2 A, 2026-12-08):
+    Codex's own command sandbox refuses the agent's socket ("can't
+    reach olo-armadad at …/d.sock: Operation not permitted"), and it
+    "automatically rejects requests to run commands outside the
+    sandbox". Every command the skill gives an agent fails for it,
+    and nothing says why. With ARMADA-HOST-1 C2.
+  - [ ] **Two live runs of one agent** (the same run): `oa assist …
+    --full-permissions on` restarts the agent by itself; a person's
+    `oa stop` and `oa start` a moment later left two `codex resume`
+    runs of one conversation, one unknown to the daemon after Stop
+    and running without permissions asked. A restart under way and a
+    person's Stop or Start are to be one after another; a test that
+    races them. The first builder's, with C or D.
+  - [ ] **Claude Code in manual mode asks before it reads a file the
+    person has just pasted into it** (the folder is outside its
+    workspace): it is given that one folder to read, by the narrowest
+    rule it has. In ARMADA-HOST-2 B, builder-3's.
   - **Pushing and releasing** (Ben, 2026-12-08: "push and release when
     done: yes"): the lead pushes `main` and publishes a release, in
     the background, when a bundle is landed, read and run live. This
     host's own running daemon and app are still replaced only on his
-    word.
+    word. A release is built in containers, which no agent can start
+    until ARMADA-HOST-9 is in (or Ben runs
+    `tools/publish-release.sh` from a shell of his own).
 - **ARMADA-HOST-5: a lead waits for its agents with `oa`, not with a
   script of its own (Ben, 2026-12-07: "why did you need to write your
   own wait-any script? that suggests armada is missing tooling you need
