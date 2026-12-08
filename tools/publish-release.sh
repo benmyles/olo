@@ -23,15 +23,27 @@
 # "failed: WHY", and its exit is 0 only when the release is up whole.
 #
 # Where no container can run here (an agent's session: its sandbox lets
-# nothing mount, and its one id leaves podman none to map), the container
-# steps (2 to 5) run in a Fedora 44 machine of the release's own, on a
-# QEMU of this computer (tools/dev/armada-vm, which says what to install
-# where there is none): the work folder (the checkout, Jato's cache), the
-# Git store and the cargo registry shared with it at their own paths, the
-# build's target on the machine's own disk, `dist` copied back out. What
-# is published is published from here, and the machine goes with the
-# script however it ends. OLO_RELEASE_MACHINE=1 asks for the machine where
-# containers could run.
+# nothing mount, and its one id leaves podman none to map), the suite
+# (1b) and the container steps (2 to 5) run in a Fedora 44 machine of the
+# release's own, on a QEMU of this computer (tools/dev/armada-vm, which
+# says what to install where there is none): the work folder (the
+# checkout, Jato), the Git store, the cargo registry and this computer's
+# Rust toolchain shared with it at their own paths, what tools/needs.txt
+# lists installed in it. Everything is built, tested and packed from a
+# copy of the commit on its own disk (cloned from the store, Git LFS's
+# files whole; its HEAD the commit and its git status clean, checked
+# before anything is built), the builds' targets and Jato's caches there
+# too; `dist` is copied back out. What is published is published from
+# here, and the machine goes with the script however it ends. Run it
+# holding every place of this host's build slot: it takes none itself,
+# so its caller asks for all four, `oa slot exec build --` four times in a
+# row before it: the suite's five minutes are the suite's, not other
+# builds'.
+# OLO_RELEASE_MACHINE=1 asks for the machine where containers could run.
+# Where the build goes, the suite goes: wherever the build is a
+# machine's, the suite runs in that machine too, never in the session
+# that started it (an agent's session can't run 38 of its tests, so a
+# release made from one would never pass its suite there).
 #
 # What it does, each step stopping it where it fails:
 #  1. HEAD is on origin (a release's tag names a commit GitHub has), and
@@ -44,7 +56,8 @@
 #     Jato, in a target folder and a Jato cache of the release's own.
 #  3. Makes the files with tools/release.sh, in the same container.
 #  1b. The whole suite, every test forced to run, under five minutes, in
-#      this host's dev profile (the checkout being released).
+#      this host's dev profile (the checkout being released); in the
+#      machine, where there is one, as its own user, sam.
 #  3b. The helper Rex carries for this machine is there, and answers for
 #     agents (tools/dev/rex-carried-check: an installed Olo's own agents
 #     run it).
@@ -113,7 +126,11 @@ if [ $(( 8#$mode & 8#002 )) -ne 0 ] || { [ $(( 8#$mode & 8#020 )) -ne 0 ] && ! g
     echo "publish-release: $WORK can be written by others than this account, and what is uploaded is made in it: chmod go-w $WORK" >&2
     exit 1
 fi
-mkdir -p "$WORK/target" "$WORK/jato" "$HOME/.cargo/registry"
+# (The registry as cargo takes it: CARGO_HOME's, else ~/.cargo's. It was
+# always ~/.cargo's, and a run with a HOME of its own gave the machine an
+# empty registry, its suite fetching every crate there, 2026-12-08.)
+CARGO_AT=${CARGO_HOME:-$HOME/.cargo}
+mkdir -p "$WORK/target" "$WORK/jato" "$CARGO_AT/registry"
 LOG="$WORK/publish.log"
 : > "$LOG"
 say() { echo "$(date -u +%H:%M:%S) $*" | tee -a "$LOG"; }
@@ -137,7 +154,8 @@ guest() { "$VM" ssh "$MACHINE" "$(printf '%q ' "$@")"; }
 # 9p can't give: "libmdbx error 22: Invalid argument", the first dry run's
 # step 4, 2026-12-08), Jato a copy in the work folder.)
 TARGET_AT="$WORK/target"
-REGISTRY_AT="$HOME/.cargo/registry"
+REGISTRY_AT="$CARGO_AT/registry"
+RUSTUP_AT=${RUSTUP_HOME:-$HOME/.rustup}
 JATO_AT=$(command -v jato)
 JATO_CACHE_AT="$WORK/jato"
 CONTAINER_OPTS=()
@@ -145,7 +163,7 @@ USERNS=()
 if [ -n "$MACHINE" ]; then
     DOCKER="guest podman"
     TARGET_AT=/home/sam/olo-release/target
-    REGISTRY_AT=/home/sam/olo-release/registry
+    REGISTRY_AT=/home/sam/olo-release/cargo/registry
     JATO_AT="$WORK/jato-bin"
     JATO_CACHE_AT=/home/sam/olo-release/jato
     USERNS=(--userns=keep-id)
@@ -167,7 +185,8 @@ if [ -z "$MACHINE" ] && $DOCKER --version 2>/dev/null | grep -qi podman && env |
     NOPROXY=(--http-proxy=false)
 fi
 # The container sees the tree at its own path (paths in the programs are
-# the tree's), the release's target folder over its target/, and Jato.
+# the tree's): the release's checkout, or in the machine the commit's copy
+# on its disk; the release's target folder over its target/, and Jato.
 in_image() {
     # (The checkout is a worktree: its .git names the repository's own,
     # which it must see, read-only, to say what commit it is. The
@@ -176,7 +195,7 @@ in_image() {
     # release's files couldn't be made, "gitfile does not point to a
     # valid repository", 2026-11-27.)
     $DOCKER run --rm "${USERNS[@]}" "${NOPROXY[@]}" "${CONTAINER_OPTS[@]}" --user "$(id -u):$(id -g)" \
-        -v "$ROOT:$ROOT" -v "$TARGET_AT:$ROOT/target" -v "$GIT_DIR_OF_ALL:$GIT_DIR_OF_ALL:ro" -v "$REGISTRY_AT:/home/builder/.cargo/registry" \
+        -v "$SRC_AT:$ROOT" -v "$TARGET_AT:$ROOT/target" -v "$GIT_DIR_OF_ALL:$GIT_DIR_OF_ALL:ro" -v "$REGISTRY_AT:/home/builder/.cargo/registry" \
         -v "$JATO_AT:/usr/local/bin/jato:ro" -v "$JATO_CACHE_AT:/jato" -e JATO_CACHE_DIR=/jato -e HOME=/home/builder \
         "$@" -w "$ROOT" "$IMAGE" sh -c "git config --global --add safe.directory '$ROOT'; git config --global --add safe.directory '$REPO'; git config --global --add safe.directory '${GIT_DIR_OF_ALL%/.git}'; $IN"
 }
@@ -191,23 +210,11 @@ ROOT=$(tools/hooks/checkout-at "$SHA" "$WORK/src" 2>> "$LOG") || fail "couldn't 
 cd "$ROOT"
 say "HEAD $SHA, on origin/main, checked out in $ROOT"
 
-step "1b. the suite, every test forced to run"
-# (The whole suite, under its five minutes, in the release's own checkout
-# and on this host, in the dev profile: a release is the one place it runs
-# (DEVLOOP-1). Jato restores what it built before, so this is about a
-# minute; the same suite in release inside the image would build every
-# test target again, close to a second release build.)
-# (What it said goes in the log where it fails: which tests, how long. It
-# was dropped with the variable, and a failed release named no test,
-# 2026-12-01.)
-SUITE=$(tools/dev/test-budget 2>> "$LOG") || {
-    printf '%s\n' "$SUITE" >> "$LOG"
-    fail "the suite is over five minutes, or failing (see $LOG)"
-}
-say "$(printf '%s\n' "$SUITE" | grep -E '^test-budget: ' | tail -1)"
-
-step "2. the release build, in Fedora 44"
-if [ -n "$MACHINE" ]; then
+# The release's machine, started before the suite where there is to be
+# one: what tools/needs.txt lists installed in it, for the suite. Its disk,
+# in GB (a qcow2 overlay: it takes from this computer what is written).
+MACHINE_DISK=200
+machine_up() {
     # (As much of this computer's memory as half of it, up to 96 GB, and
     # its processors, or as many as CARGO_BUILD_JOBS says: a release build
     # is the build slot's holder's.)
@@ -220,8 +227,8 @@ if [ -n "$MACHINE" ]; then
     # ports tried. Anything else: this run's own, taken down, and said.)
     for try in 1 2 3 4 5 6; do
         rc=0
-        "$VM" up "$MACHINE" --image fedora44 --cpus "${CARGO_BUILD_JOBS:-$(nproc)}" --memory "$memory" --disk 200 --packages podman \
-            --share "$WORK" --share "$GIT_DIR_OF_ALL:ro" --share "$HOME/.cargo/registry:ro" \
+        "$VM" up "$MACHINE" --image fedora44 --cpus "${CARGO_BUILD_JOBS:-$(nproc)}" --memory "$memory" --disk "$MACHINE_DISK" --packages podman \
+            --share "$WORK" --share "$GIT_DIR_OF_ALL:ro" --share "$CARGO_AT/registry:ro" --share "$RUSTUP_AT:ro" \
             --ssh-port $((20000 + RANDOM % 20000)) --quic-port $((40000 + RANDOM % 20000)) --while-alive $$ >> "$LOG" 2>&1 || rc=$?
         case $rc in
             0) break ;;
@@ -235,10 +242,132 @@ if [ -n "$MACHINE" ]; then
     done
     [ "$rc" = 0 ] || fail "the release's machine couldn't start: its names were taken or no ports were free, six tries (see $LOG)"
     trap '"$VM" down "$MACHINE" > /dev/null 2>&1 || true' EXIT
-    guest sh -c "mkdir -p $TARGET_AT $REGISTRY_AT $JATO_CACHE_AT && cp -a '$HOME/.cargo/registry/.' $REGISTRY_AT/" >> "$LOG" 2>&1 || fail "the machine couldn't take the cargo registry (see $LOG)"
+    guest sh -c "mkdir -p $TARGET_AT $REGISTRY_AT $JATO_CACHE_AT && cp -a '$CARGO_AT/registry/.' $REGISTRY_AT/" >> "$LOG" 2>&1 || fail "the machine couldn't take the cargo registry (see $LOG)"
     say "in a machine of its own: $("$VM" list | grep "^$MACHINE" | cut -f1-2 | tr '\t' ' ')"
+    # (The release's own list, as of the commit released: what a computer
+    # the suite runs on has, tools/setup.sh's too. A pc: need with no
+    # package is dnf's pkgconfig(NAME), as setup.sh asks for it.)
+    local needs=() check package
+    while read -r check package; do
+        needs+=("${package:-pkgconfig(${check#pc:})}")
+    done < <(grep -Ev '^[[:space:]]*(#|$)' "$ROOT/tools/needs.txt")
+    [ ${#needs[@]} -gt 0 ] || fail "tools/needs.txt lists nothing"
+    guest sudo dnf -y install "${needs[@]}" >> "$LOG" 2>&1 || fail "the machine couldn't install what tools/needs.txt lists (see $LOG)"
+    say "what the suite needs installed in it: ${#needs[@]} packages"
+}
+if [ -n "$MACHINE" ]; then machine_up; fi
+
+# Where it is built, tested and packed from: the release's checkout here;
+# in the machine, a copy of the commit on the machine's own disk (over 9p
+# the suite paid cargo's freshness check on every file, 117 s of its 337,
+# the 2026-12-08 dry run). Exactly the commit: cloned from the Git store
+# (shared read-only, its objects read from there), its Git LFS files put
+# whole from the release's checkout, then its HEAD the commit and `git
+# status` empty, untracked and ignored files counted, checked and said
+# before anything is built. A difference stops the run. Where a person
+# keeps a checkout, ~/src/olo: the fuzz crate's sandbox test lets nothing
+# else of HOME into its sandbox, and a copy at ~/olo-release/src showed
+# there as a leak (the 2026-12-08 dry run).
+SRC_AT=$ROOT
+if [ -n "$MACHINE" ]; then
+    SRC_AT=/home/sam/src/olo
+    cat > "$WORK/machine-copy.sh" <<'EOF'
+set -eu
+store=$1 from=$2 to=$3 sha=$4
+for d in "$store" "${store%/.git}" "$to"; do git config --global --add safe.directory "$d"; done
+rm -rf "$to"
+GIT_LFS_SKIP_SMUDGE=1 git clone --quiet --shared --no-checkout "$store" "$to"
+cd "$to"
+# (Nothing is fetched for LFS: its files come whole from the checkout the
+# release made, and `git status` below cleans each to compare it.)
+git lfs install --local --skip-smudge > /dev/null
+git checkout --quiet --detach "$sha"
+git lfs ls-files -n > .git/lfs-files
+lfs=0
+while IFS= read -r f; do cp "$from/$f" "$f"; lfs=$((lfs + 1)); done < .git/lfs-files
+# (Git calls a file whose size isn't its index's changed, unread: put
+# whole over their pointers, each LFS file is added again, which writes
+# its size there. One that isn't the commit's then differs from HEAD.)
+git --literal-pathspecs add --pathspec-from-file=.git/lfs-files
+head=$(git rev-parse HEAD)
+[ "$head" = "$sha" ] || { echo "its HEAD is $head, not $sha"; exit 3; }
+differs=$(git status --porcelain=v1 --untracked-files=all --ignored)
+[ -z "$differs" ] || { echo "its git status isn't clean: $(printf '%s\n' "$differs" | head -5 | tr '\n' ' ')"; exit 3; }
+echo "$(git ls-files | wc -l) tracked files, $lfs of them Git LFS's (whole), HEAD $head, git status clean"
+EOF
+    copied=$(guest sh "$WORK/machine-copy.sh" "$GIT_DIR_OF_ALL" "$ROOT" "$SRC_AT" "$SHA" 2>> "$LOG") \
+        || fail "the machine's copy of $SHA isn't the commit, and nothing was built: ${copied:-the copy failed} (see $LOG)"
+    say "the commit copied to the machine's own disk, $SRC_AT: $copied"
 fi
-$DOCKER build -q --build-arg UID="$(id -u)" --build-arg GID="$(id -g)" -t "$IMAGE" "$ROOT/tools/release-image" >> "$LOG" 2>&1 || fail "the build image couldn't be made"
+
+step "1b. the suite, every test forced to run"
+# (The whole suite, under its five minutes, in the release's own checkout
+# and on this host, in the dev profile: a release is the one place it runs
+# (DEVLOOP-1). Jato restores what it built before, so this is about a
+# minute; the same suite in release inside the image would build every
+# test target again, close to a second release build. Where the release
+# has a machine, in the machine: an agent's session is no computer as
+# people have it, and 38 of the suite's tests can't run in one.)
+# (What it said goes in the log where it fails: which tests, how long. It
+# was dropped with the variable, and a failed release named no test,
+# 2026-12-01.)
+if [ -n "$MACHINE" ]; then
+    # (In the machine, as its sam, on a computer as people have it: in the
+    # commit's copy on the machine's own disk, its target and Jato's cache
+    # on that disk too, this computer's toolchain (the one
+    # rust-toolchain.toml pins, shared read-only at its own path: its
+    # programs on PATH, no rustup to write in it), Jato the
+    # work folder's copy, a cargo home of the machine's own with the
+    # registry's copy. No Jato cache comes in, so its suite is built from
+    # nothing: tens of minutes, not the minute here.)
+    # (Nothing is fetched there, in either of test-budget's phases
+    # (CARGO_NET_OFFLINE): a build that fetched is one Jato doesn't keep,
+    # and the timed phase then built the workspace again, 676 s against the
+    # 300, 2026-12-08. A crate the copy lacks fails the run, named.)
+    # (Jato's budget there, half the machine's disk: its default, a tenth of
+    # the disk, 20 GiB of 200, evicted the build's own results before the
+    # timed phase could take them back, the same day. The machine's disk is
+    # btrfs, where Jato's results are clones of the target's files.)
+    toolchain=$(dirname "$(rustup which rustc 2>> "$LOG")")
+    case $toolchain in
+        "$RUSTUP_AT"/*) ;;
+        *) fail "the toolchain the tree pins ($toolchain) isn't in $RUSTUP_AT, which the machine is given" ;;
+    esac
+    OWN=/home/sam/olo-release
+    rm -rf "$WORK/suite"
+    SUITE=$(guest sh -c "set -e
+        mkdir -p $OWN/suite-jato $OWN/bin
+        ln -sfn '$JATO_AT' $OWN/bin/jato
+        cd '$SRC_AT'
+        rc=0
+        env PATH='$toolchain':$OWN/bin:/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin CARGO_HOME=$OWN/cargo RUSTUP_HOME='$RUSTUP_AT' \
+            CARGO_NET_OFFLINE=true JATO_CACHE_DIR=$OWN/suite-jato JATO_MAX_SIZE=$((MACHINE_DISK / 2))GiB tools/dev/test-budget || rc=\$?
+        echo \"the whole test build: \$(du -sh $SRC_AT/target | cut -f1) of target, \$(du -sh $OWN/suite-jato | cut -f1) of Jato's cache (its budget $((MACHINE_DISK / 2)) GiB)\" >&2
+        exit \$rc" 2>> "$LOG") || {
+        printf '%s\n' "$SUITE" >> "$LOG"
+        # (Its own output is in the machine's /var/tmp, which goes with it.)
+        mkdir -p "$WORK/suite"
+        guest sh -c "cp /var/tmp/olo-test-budget-* '$WORK/suite/'" >> "$LOG" 2>&1 || true
+        say "the suite's own output, copied out of the machine: $WORK/suite"
+        # (Cargo's own words where the copy lacked a crate: it names it.)
+        missing=$(grep -a -h -m1 -E '^error: .*(offline|no matching package|failed to download|failed to get)' "$WORK"/suite/olo-test-budget-*.build 2> /dev/null)
+        [ -z "$missing" ] || fail "the machine's copy of the cargo registry ($CARGO_AT/registry) lacks what the suite needs, and nothing is fetched there: $missing (fetch it here, with cargo fetch in $ROOT, and run again)"
+        fail "the suite is over five minutes, or failing (see $LOG)"
+    }
+else
+    SUITE=$(tools/dev/test-budget 2>> "$LOG") || {
+        printf '%s\n' "$SUITE" >> "$LOG"
+        fail "the suite is over five minutes, or failing (see $LOG)"
+    }
+fi
+# (Its time, its slowest tests and binaries, in the log as it passed too:
+# a green suite's own output is deleted, and goes with the machine.)
+while IFS= read -r line; do
+    case $line in "test-budget: "*) say "$line" ;; *) printf '%s\n' "$line" >> "$LOG" ;; esac
+done <<< "$SUITE"
+
+step "2. the release build, in Fedora 44"
+$DOCKER build -q --build-arg UID="$(id -u)" --build-arg GID="$(id -g)" -t "$IMAGE" "$SRC_AT/tools/release-image" >> "$LOG" 2>&1 || fail "the build image couldn't be made"
 IN="jato build --release --workspace" in_image >> "$LOG" 2>&1 || fail "the release build failed (see $LOG)"
 say "built"
 

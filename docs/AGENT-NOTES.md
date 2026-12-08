@@ -6413,7 +6413,12 @@ above is of the days before). What met:
   guest's own outgoing UDP (its DNS, dnf) goes out on ephemeral sockets
   bound to 0.0.0.0, which expire. In a test, `setsid CMD &` forks where
   the shell's child leads its group, so `$!` is a process already gone:
-  run the stand-in owner plainly.
+  run the stand-in owner plainly. This host's `build` slot takes four
+  holders (`oa slot list`: `held=N/4`), so holding it doesn't make two
+  runs of your own wait for each other: start the next release-sized run
+  when the last one has ended (its own exit), not when the slot takes it.
+  A suite's run queued "behind" a release's dry run, 2026-12-08, got the
+  slot at once and was starting a second 96 GB machine with 89 GB free.
 - **An Armada fixture made by hand, and the SSH fallback (2026-12-07).**
   An account made with `useradd` rather than by Set Up doesn't linger:
   when its last login ended (the app's own connection is one), logind

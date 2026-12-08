@@ -6460,7 +6460,10 @@ mod tests {
     /// its prompt; `again-blank` too, then once `blank` is made in its folder blanks for 2 s
     /// and draws it again, and later, at its prompt, draws half a frame of it (a rule, no
     /// field) once `half` is made, and its prompt once `whole` is. Else the folder asked of
-    /// is in no repository.
+    /// is in no repository. (Only `late` and `stays` are slow to redraw on purpose; every
+    /// other mode redraws as it reads the key: a 1.5 s wait in all of them, on a release
+    /// machine's test run under load, came after the daemon's 5 s to see the mark move, and
+    /// the dialog was left to a person, 2026-12-08.)
     const TRUST_FAKE: &str = r#"mode=$(basename "$PWD")
 log="$PWD/keys.log"
 shown=$PWD
@@ -6500,7 +6503,7 @@ while :; do
     [ "$c" = '[B' ] || [ "$c" = '[A' ] || continue
     echo move >> "$log"
     [ "$mode" = stuck ] && continue
-    sleep 1.5
+    case "$mode" in late|stays) sleep 1.5;; esac
     mark=$(( (mark + 1) % 2 ))
     draw $mark
   elif [ "$c" = "$cr" ]; then

@@ -352,8 +352,12 @@ mod tests {
         std::fs::write(bg.join("memory.current"), "1073741824\n").unwrap();
         std::fs::write(bg.join("memory.stat"), "file 0\nshmem 0\ninactive_file 0\n").unwrap();
         std::fs::write(desk.join("memory.pressure"), "some avg10=0.00 avg60=0.00 avg300=0.00 total=0\n").unwrap();
+        // (A link named as a compiler, not a copy: a copy is open to be written while it is
+        // made, and a test forking meanwhile hands its child that descriptor until its exec,
+        // so running the copy failed, "Text file busy", 2026-12-08. A process run through the
+        // link is named for it, as the kernel names it.)
         let cc1 = dir.path().join("cc1");
-        std::fs::copy("/usr/bin/sleep", &cc1).unwrap();
+        std::os::unix::fs::symlink("/usr/bin/sleep", &cc1).unwrap();
         let mut child = std::process::Command::new(&cc1).arg("60").spawn().unwrap();
         let pid = child.id();
         let start = background::started(pid).unwrap();

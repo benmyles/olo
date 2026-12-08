@@ -5995,10 +5995,14 @@ for a 3-second `sleep`.
 On a fresh Fedora machine (Fedora 44 or 45, x86_64 or aarch64,
 Workstation or atomic), `tools/setup.sh` says what it's on (the release,
 processor, memory, free space, graphics and login screen), installs what's
-missing (its `NEEDS`: compilers and libclang, the libraries linked,
-PipeWire's headers, Git LFS, Mesa's DRI and Vulkan drivers and the
-Vulkan loader, the session's services, the fonts, Pillow for the dev
-tools; each checked first, so a remix's own builds count), fetches Git
+missing (`tools/needs.txt`, the one list of what Olo needs to build,
+run, develop and pass its whole suite, which the dev server's skill
+names and a release made in a machine installs there: compilers and
+libclang, zig, the libraries linked, PipeWire's headers, Git LFS,
+Mesa's DRI and Vulkan drivers and the Vulkan loader, the session's
+services, the fonts, Pillow for the dev tools, bubblewrap for the
+tests' sandboxes; each checked first, so a remix's own builds count;
+a test that needs a program adds it there), fetches Git
 LFS's files (the voice model is built in), installs the toolchain
 `rust-toolchain.toml` pins through rustup (see "The toolchain"), builds and installs (`tools/install-session.sh`: GDM's and
 SDDM's session menus), and turns on the sweep, the hooks and kache's
@@ -18478,16 +18482,47 @@ names it `vYYYY.MM.DD`, "Olo YYYY.MM.DD" (a second on a day
 VERSION in the notes put in as the release's own; sends again what
 didn't go up whole (three tries) and checks GitHub's size of each.
 Where no container can run (an agent's session; or
-`OLO_RELEASE_MACHINE=1`), its container steps run in a Fedora 44
-machine of the release's own (`tools/dev/armada-vm up --packages
-podman`, as many processors as `CARGO_BUILD_JOBS` says, else all,
-half its memory up to 96 GB, a 200 GB disk), going with the script
-however it ends: the work folder and the Git store shared at their
-own paths (the store read-only), the cargo registry copied in, the
-build's target and Jato's cache on the machine's disk (9p is slow for a
-build's many small files, and Jato's index is a memory map 9p can't
-give), `dist` copied back out. The upload is this computer's. The one holding the build slot runs it
-(`oa slot exec build -- tools/publish-release.sh …`).
+`OLO_RELEASE_MACHINE=1`), the suite and the container steps run in a
+Fedora 44 machine of the release's own (`tools/dev/armada-vm up
+--packages podman`, as many processors as `CARGO_BUILD_JOBS` says,
+else all, half its memory up to 96 GB, a 200 GB disk), started before
+the suite and going with the script however it ends: the work folder,
+the Git store and this computer's Rust toolchain shared at their own
+paths (the store and the toolchain read-only), the cargo registry
+copied in (`CARGO_HOME`'s, as cargo takes it, else `~/.cargo`'s), what
+`tools/needs.txt` lists installed. **It builds, tests and packs from a
+copy of the commit on the machine's own disk**, the builds' targets and
+Jato's caches there too (over 9p the suite paid cargo's freshness check
+on every file, 117 s of its 337, and Jato's index is a memory map 9p
+can't give): cloned from the shared store (`--shared`, its objects read
+from there), checked out with Git LFS's smudge skipped and its files put
+whole from the release's checkout, then added again (Git takes a file
+whose size isn't its index's as changed, unread). Before anything is
+built the copy's `HEAD` must be the commit and its `git status` empty,
+untracked and ignored files counted, and the log says so ("the commit
+copied to the machine's own disk … git status clean"); a difference
+stops the run, in words. The containers see the copy at the checkout's
+path, so what they build names the same paths; `dist` is copied back
+out. **Where the build goes, the suite goes**: a build in
+a machine has its suite run in that machine too. It runs there as the
+machine's own user, `sam`, in the commit's copy: a computer as
+people have it, which an agent's session is not (38 of its tests can't run in one:
+ARMADA-HOST-6). Its Jato cache starts empty, so the suite there is
+built from nothing, offline (`CARGO_NET_OFFLINE=true`, from the
+registry's copy: a crate the copy lacks fails the run, named by cargo,
+rather than being fetched), with a Jato budget of half the machine's
+disk (`JATO_MAX_SIZE`; the log says what the test build measured). A
+build that fetched is one Jato doesn't keep, and Jato's default
+budget, a tenth of the disk, evicted the build's own results: either
+way test-budget's timed phase built the workspace again (676 s against
+its 300, 2026-12-08). Its time and its slowest tests and binaries are
+in the log, passed or not (a green suite's own output is deleted); where
+it fails, its own output is copied out to `$WORK/suite`. The
+upload is this computer's. It runs holding every place of the host's
+build slot, which the script doesn't take itself: its caller does, `oa
+slot exec build --` four times in a row before `tools/publish-release.sh
+…`. Its suite's five minutes measure the suite, and beside four
+builders at once a test of it failed outright.
 Then it keeps **the latest release and the two before it** on GitHub
 and deletes the older ones (`tools/release-prune.sh [--dry-run]
 [KEEP]`; Ben, 2026-11-26: "for the releases in github let's just keep
@@ -38320,7 +38355,29 @@ in it is a fixture, a demo or a painted stand-in):
   only one `ssh`, `copy` and `ssh-options` take (`StrictHostKeyChecking
   =yes` against the machine's own `known_hosts`: a port of
   127.0.0.1 is anyone's on this computer), forwards bound to 127.0.0.1
-  alone, `--share PATH[:ro]` as 9p at the same path in the guest
+  alone, the guest's network passt's (`network()`, the one way the
+  tool makes it, which `oa machine` takes over; no passt, no machine:
+  `up` says what to install). passt maps **none of this computer's
+  loopback** into the guest: QEMU's own user network made 10.0.2.2 this
+  computer's 127.0.0.1, where the Token Pool and every Armada daemon's
+  QUIC port listen, and a guest is where what isn't trusted runs (an
+  image pulled from anywhere). "None" isn't "nothing": the guest still
+  asks this computer's resolver for DNS (at 169.254.0.53, which passt
+  forwards to the resolver this computer uses, 127.0.0.53 or not), and
+  what listens on this computer's addresses but one. passt gives the
+  guest that one, the address of the interface with the default route,
+  which from inside is the guest itself; another interface's (a
+  container bridge, a VPN, a second network card) is reached through
+  passt as from this computer, and with it what listens there or on
+  0.0.0.0. A computer with one interface leaves the guest its resolver
+  alone. `tools/dev/armada-vm-loopback-check [ARMADA_VM]` is the tool's
+  own live case: listeners on 127.0.0.1 and [::1] reached by none of the
+  addresses the guest has for this computer, a package installed, `copy`
+  and `ssh` working; and it says which of this computer's own addresses
+  the guest reaches. The podman
+  road keeps its container's own network, which podman makes; it isn't
+  changed (it can't run in an agent's session to be tried).
+  `--share PATH[:ro]` as 9p at the same path in the guest
   (its `sam` has the caller's uid), `--packages` and `--cpus`; each
   given as data of its own, the seed JSON, never through a shell.
   Its folder (`OLO_ARMADA_VM_ROOT`; else `/var/tmp/olo-armada-vm`

@@ -807,7 +807,11 @@ mod tests {
         let mut said = Vec::new();
         let read = s.read_to_end(&mut said);
         assert!(read.is_ok(), "the socket was kept open: {read:?}");
-        assert!(said.starts_with(b"\0AUTH"), "{said:?}");
+        // (Nothing read passes too: on a busy machine the caller's time can run out after the
+        // connect and before the handshake's first word, or before the connect was handed over.
+        // Either is a put-away given up on whole, which is what this test asks; that the client
+        // spoke first, 200 ms doesn't promise.)
+        assert!(said.is_empty() || said.starts_with(b"\0AUTH"), "{said:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

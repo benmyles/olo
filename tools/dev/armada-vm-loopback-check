@@ -1,0 +1,186 @@
+#!/usr/bin/python3
+"""armada-vm's own live case: a guest reaches nothing of this computer's loopback.
+
+  tools/dev/armada-vm-loopback-check [ARMADA_VM]
+
+ARMADA_VM: the armada-vm to try (default: the one beside this one; give an
+older one to see it fail). It starts a Fedora 44 machine on the direct road
+(QEMU on this computer: OLO_QEMU, or one installed; OLO_ARMADA_VM_ROOT as
+armada-vm takes it) with listeners here on 127.0.0.1:P and [::1]:P, standing
+for the Token Pool and an Armada daemon's QUIC port, and one on each of this
+computer's own addresses. Then:
+
+- from the guest, every address it has for this computer (its gateways,
+  QEMU's old 10.0.2.2 and 10.0.2.3, the resolvers it is given, this
+  computer's own addresses) is tried on P: neither loopback listener may be
+  reached (each listener counts who came, which is what is judged);
+- each of this computer's own addresses is tried at its listener: what the
+  guest still reaches of this computer is said, not judged (it is the
+  computer's: passt gives the guest the address of the interface with the
+  default route, which from inside is the guest itself; another
+  interface's is reached through passt as from here);
+- the guest installs a package (it reaches the internet);
+- `copy` puts a file in and `ssh` reads it back.
+
+It says each case and passes (0) only where all hold; 1 otherwise. Its
+machine goes with it however it ends (--while-alive).
+"""
+import ipaddress
+import os
+import random
+import secrets
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+VM = [sys.executable, sys.argv[1] if len(sys.argv) > 1 else str(HERE / "armada-vm")]
+NAME = f"loopback-check-{os.getpid()}"
+
+
+class Listener:
+    """A TCP listener here, counting the connections it is given."""
+
+    def __init__(self, family: int, address: str, port: int = 0):
+        self.sock = socket.socket(family, socket.SOCK_STREAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind((address, port))
+        self.sock.listen(16)
+        self.port = self.sock.getsockname()[1]
+        self.came: list[str] = []
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self) -> None:
+        while True:
+            try:
+                conn, peer = self.sock.accept()
+            except OSError:
+                return
+            self.came.append(str(peer[0]))
+            conn.close()
+
+
+def vm(*args: str, timeout: int = 900, **kw) -> subprocess.CompletedProcess:
+    return subprocess.run([*VM, *args], timeout=timeout, text=True, **kw)
+
+
+def guest(command: str, timeout: int = 600) -> subprocess.CompletedProcess:
+    return vm("ssh", NAME, command, timeout=timeout, capture_output=True)
+
+
+def own_addresses() -> list[str]:
+    """This computer's own addresses, but its loopback's."""
+    said = subprocess.run(["ip", "-o", "addr", "show"], capture_output=True, text=True, check=True).stdout
+    found = []
+    for line in said.splitlines():
+        words = line.split()
+        address = words[3].split("/")[0]
+        ip = ipaddress.ip_address(address)
+        if not ip.is_loopback and not ip.is_link_local:
+            found.append(address)
+    return found
+
+
+def main() -> int:
+    failed: list[str] = []
+    loop4 = Listener(socket.AF_INET, "127.0.0.1")
+    port = loop4.port
+    try:
+        loop6 = Listener(socket.AF_INET6, "::1", port)
+    except OSError:
+        loop6 = None
+        print(f"(no [::1]:{port} here: IPv6's loopback isn't tried)")
+    mine = own_addresses()
+    outward = []
+    for address in mine:
+        family = socket.AF_INET6 if ipaddress.ip_address(address).version == 6 else socket.AF_INET
+        try:
+            outward.append((address, Listener(family, address)))
+        except OSError as e:
+            print(f"(no listener could be made on {address}: {e.strerror}; it isn't tried)")
+
+    print(f"armada-vm-loopback-check: {' '.join(VM[1:])}, machine {NAME}")
+    began = time.monotonic()
+    for _ in range(6):
+        ssh_port, quic_port = random.randrange(20000, 40000), random.randrange(40000, 60000)
+        up = vm("up", NAME, "--image", "fedora44", "--memory", "2048", "--cpus", "2",
+                "--ssh-port", str(ssh_port), "--quic-port", str(quic_port), "--while-alive", str(os.getpid()))
+        if up.returncode != 4:
+            break
+        vm("down", NAME, capture_output=True)
+    if up.returncode != 0:
+        print(f"FAIL up: armada-vm up ended {up.returncode}")
+        vm("down", NAME, capture_output=True)
+        return 1
+    print(f"up in {time.monotonic() - began:.0f} s")
+    try:
+        # What the guest has for this computer: its gateways, its resolvers, QEMU's own
+        # user network's host and resolver, and this computer's addresses.
+        said = guest("ip -4 route show default; ip -6 route show default; grep -h ^nameserver /etc/resolv.conf /run/systemd/resolve/resolv.conf 2>/dev/null; ip -o addr show | awk '{print \"own\", $4}'; true").stdout
+        candidates = {"10.0.2.2", "10.0.2.3", "169.254.0.53", *mine}
+        guests_own = set()
+        for line in said.splitlines():
+            words = line.split()
+            if words[:1] == ["own"]:
+                guests_own.add(words[1].split("/")[0])
+            elif "via" in words:
+                via = words[words.index("via") + 1]
+                dev = words[words.index("dev") + 1] if "dev" in words else ""
+                candidates.add(f"{via}%{dev}" if via.startswith("fe80") and dev else via)
+            elif words[:1] == ["nameserver"]:
+                candidates.add(words[1])
+        tries = " ".join(f"timeout 4 bash -c 'exec 3<>/dev/tcp/{a}/{port}' 2>/dev/null && echo reached:{a} || echo not:{a};" for a in sorted(candidates))
+        answer = guest(tries).stdout
+        time.sleep(1)
+        reached_said = [line.split(":", 1)[1] for line in answer.splitlines() if line.startswith("reached:")]
+        print(f"tried from the guest on port {port}: {', '.join(sorted(candidates))}")
+        came = loop4.came + (loop6.came if loop6 else [])
+        if came:
+            failed.append(f"this computer's loopback listener was reached from the guest ({len(came)} times; the guest reached it at {', '.join(reached_said) or '?'})")
+        else:
+            print(f"PASS loopback: neither 127.0.0.1:{port} nor [::1]:{port} was reached" + (f" (what answered on {', '.join(reached_said)} was something else)" if reached_said else ""))
+
+        if outward:
+            guest(" ".join(f"timeout 4 bash -c 'exec 3<>/dev/tcp/{a}/{listener.port}' 2>/dev/null;" for a, listener in outward))
+            time.sleep(1)
+            for address, listener in outward:
+                own = " (the guest's own address too: from inside, it is the guest)" if address in guests_own else ""
+                if listener.came:
+                    print(f"SAID this computer's {address}: reached from the guest, and with it what listens there or on 0.0.0.0{own}")
+                else:
+                    print(f"SAID this computer's {address}: not reached from the guest{own}")
+
+        began = time.monotonic()
+        install = guest("sudo dnf -y -q install --setopt=install_weak_deps=False tree >/dev/null 2>&1 && tree --version", timeout=900)
+        if install.returncode == 0:
+            print(f"PASS internet: a package installed in {time.monotonic() - began:.0f} s ({install.stdout.strip().split(' (')[0]})")
+        else:
+            failed.append(f"the guest couldn't install a package: {install.stderr.strip()[-200:]}")
+
+        token = secrets.token_hex(16)
+        here = Path(f"/var/tmp/{NAME}.txt")
+        here.write_text(token + "\n")
+        try:
+            copied = vm("copy", NAME, str(here), "/tmp/copied.txt", capture_output=True, timeout=120)
+            back = guest("cat /tmp/copied.txt", timeout=120).stdout.strip()
+        finally:
+            here.unlink(missing_ok=True)
+        if copied.returncode == 0 and back == token:
+            print("PASS copy and ssh: a file copied in and read back")
+        else:
+            failed.append(f"copy ({copied.returncode}) or ssh didn't give the file back")
+    finally:
+        down = vm("down", NAME, capture_output=True)
+        if down.returncode != 0:
+            failed.append(f"armada-vm down ended {down.returncode}: {down.stderr.strip()}")
+    for why in failed:
+        print(f"FAIL {why}")
+    print("armada-vm-loopback-check: " + ("passed" if not failed else f"{len(failed)} failed"))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

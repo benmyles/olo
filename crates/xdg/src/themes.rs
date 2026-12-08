@@ -256,10 +256,12 @@ mod tests {
     }
 
     /// A lossless WebP's size, from its header (`VP8L`: 14 bits each,
-    /// less one).
+    /// less one). Only the header's 25 bytes are read: the pack is 1.6 GB.
     fn webp_size(p: &Path) -> Option<(u32, u32)> {
-        let b = std::fs::read(p).ok()?;
-        if b.len() < 25 || &b[..4] != b"RIFF" || &b[8..16] != b"WEBPVP8L" || b[20] != 0x2f {
+        use std::io::Read as _;
+        let mut b = [0u8; 25];
+        std::fs::File::open(p).ok()?.read_exact(&mut b).ok()?;
+        if &b[..4] != b"RIFF" || &b[8..16] != b"WEBPVP8L" || b[20] != 0x2f {
             return None;
         }
         let v = u32::from_le_bytes([b[21], b[22], b[23], b[24]]);

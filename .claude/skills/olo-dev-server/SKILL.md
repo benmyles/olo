@@ -18,8 +18,13 @@ keep this skill and that section current together.
 The first server was Ubuntu 26.04 in a VM: 32 processors, 125 GB, no
 GPU (QEMU's display only); the second Fedora 44, 64 processors, 251 GB,
 btrfs, no GPU either (on Fedora `tools/setup.sh` installs what's
-needed, and `cp --reflink=always` of a build is free). `setup.sh` is Fedora's (dnf); on another
-system install the same by its own packages:
+needed, and `cp --reflink=always` of a build is free). What Olo needs to
+build, run, develop and pass its whole suite is one list,
+**`tools/needs.txt`**: each thing's check, its Fedora package and what
+it is for. `setup.sh` installs from it (dnf), a release made in a
+machine installs it there before the suite, and on another system you
+install the same by its own packages. A test that needs a program adds
+it there. Beside that list:
 
 - **Rust**: `rustup` (the tree's `rust-toolchain.toml` pins a nightly
   by date, with the musl targets; rustup fetches it on first build).
@@ -35,7 +40,7 @@ system install the same by its own packages:
   (`python3-pil`); Olo's fonts (`fonts-urw-base35`, `fonts-noto-core`,
   `-mono`, `-cjk`, `-extra`, `fonts-liberation`,
   `fonts-jetbrains-mono` on Ubuntu).
-- **zig**, **tmux**, **gh** (the person signs it in), **docker** (for
+- **tmux**, **gh** (the person signs it in), **docker** (for
   releases; without the docker group, `sudo docker`, which the publish
   tool does by itself).
 - **The helpers' programs**: `claude` and `codex`, each signed in
@@ -119,6 +124,12 @@ program's libraries on Fedora 44 and 45, names the release (vDATE,
 vDATE.N for a second that day), publishes it at HEAD's full hash and
 checks each file's size on GitHub. Its log is
 `/var/tmp/olo-release/publish.log`; read its last line when it ends.
+Where no container can run (an agent's session), its suite and container
+steps run in a Fedora 44 machine of its own, from a copy of the commit
+on that machine's disk (its HEAD and `git status` checked first, said in
+the log); there run it holding every place of the build slot (`oa slot
+exec build --` four times before it), so the suite's five minutes are
+its own (HACKING, "The Installer").
 The notes follow the last release's ("What's new", "What's fixed",
 "Files"; `VERSION` is put in). The person's session finds the release
 on GitHub by itself and offers it in Deskbar's tray (two minutes after
