@@ -4317,7 +4317,10 @@ something nobody here has is in "Blocked", with what it waits for.
   does; `v2026.12.05.5` doesn't, and the start's sweep ends such a
   build's agents anyway, both from `70f58fb1e`); a peer in a PID
   namespace the daemon can't see (pid 0) is refused in words that say
-  so. Committed on `host-15`; **to `main` after the waiting release**.
+  so. **Committed on `host-15`, 07:42 UTC** (`927d79776`, `850849d1a`,
+  `1ac063b0d` on `6981498c2`; the lead checked each tree against the
+  one it read: the mends of words and nothing else); **to `main`
+  after the waiting release**.
   For B, with the sweep: `personal` reads false too from a build that
   didn't say it.
   **Before this host is updated (on Ben's word), check:** that the
