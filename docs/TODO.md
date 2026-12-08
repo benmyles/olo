@@ -13,6 +13,122 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **18:03 to 18:36 UTC, 2026-12-08, in order of weight (the entries
+  below this one are older where they differ).**
+  - **Released v2026.12.08.2 at 18:32** (of `4057fd9c7`; its suite 4,452
+    tests in 202.9 s, green on the second run, the first having failed
+    at one timed Auto Approve test under load). ARMADA-HOST-15 is not in
+    it. This host is left as it is (Ben, 18:03: "i wont upgrade
+    anything"). The release's daemon is kept as a file, never run here,
+    in the lead's `released/v2026.12.08.2/` (its checksum as published)
+    for the update-in-place machine test.
+  - **Pushed 18:25: `df7877101`** (ARMADA-HOST-15 A+B+C, the sandbox
+    removed), its pre-push checks passed. On local `main` and not pushed
+    yet: **`e37ba0141`** (builder-6's catalogs-behind: every catalog
+    lacked the same 161 words since `25cf4a863`, 2026-11-25; 68 were in
+    no code and are out of `en.txt`, 93 and "Undo Move" are in all
+    twelve; `the_catalogs` now fails where a catalog lacks a word;
+    `tools/dev/test-changed` runs it when `data/words` changes; read
+    whole in English and German and by sample in five more, 84 tests and
+    `words missing` 0 for all twelve on the lead's run) and
+    **`504d9b0b2`** (builder-10's part 0 of ARMADA-HOST-7: an agent read
+    a person's email and key fingerprint in every event and inbox entry
+    of a person's message, pin press or tree pause; `verified_envelope`
+    now keeps `UserIdentity::as_told()` and `access::narrow` strips the
+    rest from `Events`, `Inbox`, `InboxEntry`, `Reminder`, old records
+    too; the envelope's kind, handle, display name and the level's kind
+    stay, by which the lead tells a pin's press is a person's; read
+    whole, core's tests passed on the lead's run but the known timed
+    one).
+  - **The live tests' real Claude Code ran out of quota at 18:17**
+    (builder-4's run 1208-181649, then the lead's 1208-182121): "You've
+    hit your weekly limit · resets Dec 14, 12am (UTC)", then a menu
+    whose third choice is "Switch to usage credits". Nothing was
+    pressed; the lead ended its own run at 18:23 and told all ten at
+    18:24 to start no live case with the real Claude Code and to press
+    nothing there (Ben's rule: an agent out of quota means pause and
+    wait for his word). Put to Ben as Q1 at 18:25.
+  - **Ben, about 18:30, in words (Q1): "just have the live test go
+    through the same proxy/settings as the user claude code (ie token
+    pool)".** This changes a rule held until now (a live test's agents
+    never used the Token Pool): the live tests' Claude Code goes the way
+    the account's own does. Still held: no credential copied, linked,
+    printed or kept in a record; nothing of ours writes in `~/.claude`;
+    the scratch daemon manages no pool; `oa pool` and `oa provider` stay
+    a person's; nothing is ever pressed at the limit menu, which the
+    tool is to know and end a case at. Codex and Antigravity as they
+    were. Item `live-pool` to the first builder at 18:31, before
+    everything else of its own. Until it is on `main`, Claude Code's
+    live cases are **owed**: ARMADA-HOST-2 B's five (`files-by-wake`,
+    `files-alone`, `files-at-tool-end`, `files-at-turn-end`,
+    `agents-files-refused`), ARMADA-HOST-1 B's two (`newline-key`,
+    `ctrl-enter`), ARMADA-HOST-19's last step of `sockets-made-again`.
+  - **Ben pressed W1 = "Every Agent" at 18:30:24** (a human envelope,
+    verified key): any agent of a tree may read who is connected (`oa
+    who`): handle, display name, whether typing, and what the person has
+    in front of them where that is in the agent's own tree; never an
+    email, a key, the way in, or anything of another tree; no event or
+    push tells an agent of comings and goings. builder-10 builds it in
+    part 1.
+  - **Six plans answered with GO, 18:09 to 18:18**
+    (`items/GO-ARMADA-HOST-{10,7,5,20,12,18}.md`): ARMADA-HOST-10 stage
+    1 (builder-7: shared engines in `olo-files`, ⌘N New File Manager),
+    ARMADA-HOST-7 (builder-10: part 0 first, landed above),
+    ARMADA-HOST-5 (builder-9: a held wait; **ARMADA-HOST-5 B, approve
+    through the PermissionRequest hook, is kept here unbuilt**),
+    ARMADA-HOST-20 (builder-5: two parts; the tail read is builder-9's),
+    ARMADA-HOST-12 (builder-8: the daemon refuses an agent or terminal
+    in no project; **New Project… is ⌥⌘N**; the `terminals` sweep
+    removes an empty tree's row and cursors and no history; **Delete
+    Project… stays planned, not built**), ARMADA-HOST-18 (builder-6: any
+    agent sets a slot's size, 1 to 1,000, an event to every tree,
+    `build` starting from the computer's processors and memory).
+  - **ARMADA-HOST-2 B: round 4 (`c2e863662`) and round 5 (`2c753aab1`)
+    handed over, read whole and run by the lead**: every row the list
+    counts is said (`as_it_stood`), the paging ends (`filled`,
+    `older_part`); round 5, asked by the lead at 18:18, reads an older
+    build's approval as answered where its agent no longer stands on it.
+    The lead's run: 408 tests passed, the build, and on its copy of the
+    1,350,000-event database the one-time read took 21 s on a quiet host
+    (56 s under the push's and the release's load), requests meanwhile
+    23 ms at the median with one of 3.0 s at the start (the schema
+    step); counted: wants 17,370 said and none "as it stood", agent 847
+    said (358 as it stood: their agents aren't live in the copy), job
+    882, files 595, pins 306, none unsaid. `REBASED 8e1e2d582` at 18:30
+    onto `e37ba0141` (its 79 words back in by `words merge`, each
+    catalog only gains). Run as it would land on `504d9b0b2`, core's
+    tests did not compile: part 0's new test builds a `Request::Send`
+    without 2 B's `files` field. One line, sent back 18:35
+    (`items/FIX-2B-on-504d9b0b2.md`). Then its Claude Code live cases,
+    then it lands.
+  - **ARMADA-HOST-1 B: `READY` at 18:16 (tree `066dd97fd` on
+    `85761c161`), read and run by the lead.** What changed since the
+    17:09 read is sound (`review-1b/r5-inter.diff`, 361 lines): the tip
+    gives each part a room of its own and a mail link says whom it goes
+    to first, with tests over 1,344 made-up addresses; the kit's wheel
+    no longer kills the display thread in a window test; a quadruple
+    dash at 1× is three dashes, never a solid line; the QUIC test paced.
+    All 71 pictures, the zooms, the key bytes (the same three in Armada
+    and Rex) and Rex before and after looked at: nothing cut. The lead's
+    run: 606 passed; one of B's own failed, the QUIC test, whose folder
+    is taken from the runner's state folder and passes a socket's length
+    there (it passes from a short folder: 85 ms by the socket, 138 ms by
+    QUIC). Sent back 18:35 with that must and two small points
+    (`items/FIX-ARMADA-HOST-1B-r5.md`), behind `live-pool`. Live on the
+    lead's build: `newline-key` passed with Codex (the mock) and
+    Antigravity. **Measured by the builder: Ctrl+Enter sends the message
+    in Claude Code 2.1.339; Shift+Enter is the new line** (to tell Ben
+    at landing).
+  - **ARMADA-HOST-19 (builder-4): coded, its machine tests passing one
+    by one** (set-up with the lingering check, sockets outliving the
+    account's sessions, a real logind frozen for 20 s and throughout);
+    READY next. The lead's read ahead (`review-19/`, the daemon's half
+    read whole) keeps nine points for READY, above all that an account
+    whose home path is long must still be able to start an agent.
+  - The running list (ARMADA-HOST-6) has 44: a word longer than its line
+    is broken where the line ends, past a hyphen that fits (the kit's
+    wrap; found in ARMADA-HOST-3 W's pictures). 45 to add: the row's
+    words that are in no catalog (builder-9's FOUND 6).
 - **ARMADA-HOST-2 B: `READY` round 3 at 17:39 (`5a94c52b8`), `REBASED
   a7b14854c` at 17:57 (on `85761c161`, tree `b65108e89cec`; four files
   met main's, each read by the lead across the rebase:
