@@ -80,6 +80,9 @@ pub struct ArmadaEngine {
     /// The account's temporary folder, `~/tmp`: every program the daemon starts has it as its
     /// `TMPDIR`, an agent a folder of its own in it.
     pub temp: crate::temp::AccountTemp,
+    /// Where it asks the Token Pool: the account's own daemon the account's pool, any other
+    /// none ([`crate::pool::PoolAt`]).
+    pool: crate::pool::PoolAt,
     pub state_dir: PathBuf,
     pub socket_path: PathBuf,
     pub home_dir: PathBuf,
@@ -620,7 +623,8 @@ impl Drop for ArmadaEngine {
 impl ArmadaEngine {
     /// The daemon's engine; its agents' root `handed_root` where the build before handed it
     /// over (as its plan vouches), else found ([`crate::screens::agents_root`]); its
-    /// temporary folder `temp`, as the daemon found it before anything ran.
+    /// temporary folder `temp`, as the daemon found it before anything ran; the Token Pool
+    /// asked at `pool`.
     pub fn open(
         state_dir: PathBuf,
         socket_path: PathBuf,
@@ -628,23 +632,25 @@ impl ArmadaEngine {
         user_name: String,
         handed_root: Option<&std::path::Path>,
         temp: crate::temp::AccountTemp,
+        pool: crate::pool::PoolAt,
     ) -> Result<Arc<Self>, crate::db::DbError> {
         let agents = crate::screens::agents_root(&state_dir, handed_root);
         let runtime = crate::screens::runtime_dir(&state_dir);
-        Self::open_with(state_dir, socket_path, home_dir, user_name, runtime, agents, temp)
+        Self::open_with(state_dir, socket_path, home_dir, user_name, runtime, agents, temp, pool)
     }
 
     /// [`Self::open`], its screens and agents' sockets in runtime folder `runtime` (a test's
-    /// own).
+    /// own), with no Token Pool.
     pub fn open_in(state_dir: PathBuf, socket_path: PathBuf, home_dir: PathBuf, user_name: String, runtime: PathBuf) -> Result<Arc<Self>, crate::db::DbError> {
         let agents = runtime.join("olo-armada");
-        // (In the test's own home: never the account's `~/tmp`.)
+        // (In the test's own home: never the account's `~/tmp`, nor its pool.)
         let temp = crate::temp::AccountTemp::find(&home_dir, &state_dir, None);
-        Self::open_with(state_dir, socket_path, home_dir, user_name, runtime, agents, temp)
+        Self::open_with(state_dir, socket_path, home_dir, user_name, runtime, agents, temp, crate::pool::PoolAt::Nowhere)
     }
 
     /// The account's screens in runtime folder `runtime`, its agents' sockets and runtime
     /// folders in `agents` ([`crate::screens::agents_root`]).
+    #[allow(clippy::too_many_arguments)]
     fn open_with(
         state_dir: PathBuf,
         socket_path: PathBuf,
@@ -653,6 +659,7 @@ impl ArmadaEngine {
         runtime: PathBuf,
         agents: PathBuf,
         temp: crate::temp::AccountTemp,
+        pool: crate::pool::PoolAt,
     ) -> Result<Arc<Self>, crate::db::DbError> {
         std::fs::create_dir_all(&state_dir)?;
         let db = Arc::new(Db::open(state_dir.join("armada.db"))?);
@@ -677,6 +684,7 @@ impl ArmadaEngine {
             files: files::Files::default(),
             waits: Arc::new(waits::Waits::new()),
             temp,
+            pool,
             state_dir,
             socket_path,
             home_dir,
@@ -3260,7 +3268,12 @@ impl ArmadaEngine {
             }
 
             // --- Remote Host Token Pool Management ---
-            Request::PoolStatus => Ok(ResponseData::PoolStatus(self.pool_status())),
+            // (A daemon with no pool says so, in words: `oa pool status` against a test's or a
+            // live run's daemon read as the account's pool not running.)
+            Request::PoolStatus => {
+                self.pool.here().map_err(|e| ("pool_error".to_owned(), e))?;
+                Ok(ResponseData::PoolStatus(self.pool_status()))
+            }
 
             // (An account is added to the pool by signing in to it, which is the pool's own
             // to do: from Armada's Token Pool window of the host, in a browser.)
@@ -3270,7 +3283,7 @@ impl ArmadaEngine {
 
             Request::PoolAccountSetEnabled { account_id, enabled } => {
                 self.require_lead_or_operator(None, caller, "pool_account_set_enabled")?;
-                crate::pool::ask(&serde_json::json!({ "do": "enable", "id": account_id, "on": enabled })).map_err(|e| ("pool_error".to_owned(), e))?;
+                self.pool.ask(&serde_json::json!({ "do": "enable", "id": account_id, "on": enabled })).map_err(|e| ("pool_error".to_owned(), e))?;
                 let _ = self.db.record_audit(caller.user.as_ref(), "pool_account_set_enabled", &account_id, serde_json::json!({ "enabled": enabled }));
                 let st = self.pool_status();
                 self.broadcast(ServerPush::PoolUpdated(st.clone()));
@@ -3279,7 +3292,7 @@ impl ArmadaEngine {
 
             Request::PoolAccountRemove { account_id } => {
                 self.require_lead_or_operator(None, caller, "pool_account_remove")?;
-                crate::pool::ask(&serde_json::json!({ "do": "remove", "id": account_id })).map_err(|e| ("pool_error".to_owned(), e))?;
+                self.pool.ask(&serde_json::json!({ "do": "remove", "id": account_id })).map_err(|e| ("pool_error".to_owned(), e))?;
                 let _ = self.db.record_audit(caller.user.as_ref(), "pool_account_remove", &account_id, serde_json::Value::Null);
                 let st = self.pool_status();
                 self.broadcast(ServerPush::PoolUpdated(st.clone()));
@@ -3306,7 +3319,7 @@ impl ArmadaEngine {
                 let Some(provider) = crate::pool::provider_of(cli) else {
                     return Err(("unsupported".into(), format!("{} signs in by itself: the Token Pool serves Claude Code and Codex.", crate::agy_auth::cli_display_name(cli))));
                 };
-                crate::pool::ask(&serde_json::json!({ "do": "client", "provider": provider, "on": enabled })).map_err(|e| ("pool_error".to_owned(), e))?;
+                self.pool.ask(&serde_json::json!({ "do": "client", "provider": provider, "on": enabled })).map_err(|e| ("pool_error".to_owned(), e))?;
                 let _ = self.db.record_audit(caller.user.as_ref(), "provider_set_pool", cli.as_str(), serde_json::json!({ "enabled": enabled }));
                 let list = self.provider_configs();
                 self.broadcast(ServerPush::ProvidersUpdated(list.clone()));
@@ -4664,6 +4677,11 @@ impl ArmadaEngine {
         for said in [&codex_defaults_said, &folder_settings_said].into_iter().flatten() {
             started.push_str(&format!("; {said}"));
         }
+        // (The pool allowed it, and this daemon has none: started all the same, given none of
+        // the pool's settings the daemon has; what its manifest gives it is its own.)
+        if stored.manifest.policy.allow_token_pool && crate::pool::provider_of(stored.manifest.cli).is_some() && self.pool.here().is_err() {
+            started.push_str("; no Token Pool for this daemon, which isn’t the account’s own: it was given none of the pool’s settings the daemon has");
+        }
         let _ = self.emit(
             tree_id,
             Some(&stored.agent_id),
@@ -5086,14 +5104,15 @@ impl ArmadaEngine {
         }
     }
 
-    /// The account's Token Pool as it says it stands now (`crate::pool`); nothing where none runs.
+    /// The Token Pool as it says it stands now (`crate::pool`); nothing where none runs.
     fn pool_status(&self) -> PoolStatus {
-        crate::pool::status().unwrap_or_default()
+        self.pool.status().unwrap_or_default()
     }
 
-    /// Whether harness `cli`'s requests go through the account's Token Pool.
+    /// Whether harness `cli`'s requests go through the Token Pool (never, and nothing asked,
+    /// for a daemon with none).
     pub fn provider_pool_enabled(&self, cli: CliKind) -> bool {
-        crate::pool::serves(cli)
+        self.pool.serves(cli)
     }
 
     pub fn provider_configs(&self) -> Vec<ProviderConfigInfo> {

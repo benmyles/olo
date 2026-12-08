@@ -39533,10 +39533,10 @@ isn't done until it has run against the real one:
   slot), its state, socket, runtime folder and temporary folder (`t`,
   short, so each agent is given a folder of its own in it: one in
   `state/tmp` left a socket made there too little room) under
-  `/var/tmp/olo-armada-live/RUN/`; never the host's daemon. It manages
-  no Token Pool: it asks the host's, read only, whether it serves a
-  harness (at each start, as any daemon does), and the tool calls
-  neither `oa pool` nor `oa provider`.
+  `/var/tmp/olo-armada-live/RUN/`; never the host's daemon. It has no
+  Token Pool and asks none ("A daemon that isn't the account's own has
+  no Token Pool", below), and the tool calls neither `oa pool` nor `oa
+  provider`.
 - **Claude Code through the Token Pool, as the account's own goes**
   (Ben, 2026-12-08: "just have the live test go through the same
   proxy/settings as the user claude code (ie token pool)"; until then
@@ -41332,6 +41332,25 @@ in it is a fixture, a demo or a painted stand-in):
   no agent runs and nobody signed in is "Not signed in", plainly; an
   account low on quota still serves, and its row shows it in amber
   (Ben's "(1)" was one with 15 % left).
+- **A daemon that isn't the account's own has no Token Pool**
+  (`pool::PoolAt`, found at its start by `PoolAt::for_daemon`). Only a
+  daemon whose state folder is the account's default
+  (`~/.local/state/olo-armada`, compared as real paths: a link to it, a
+  trailing slash or the home written out is it) asks the account's
+  pool, in Olo's state folder (`pool-host.sock`, else `pool.sock`). One
+  with a state folder of its own elsewhere (`OLO_ARMADA_STATE_DIR`: a
+  test's, a lint's, `armada-live`'s) asks no socket at all, at its
+  start or after: a pool status and every pool request are answered
+  `pool_error` in words, its Providers say no program goes through the
+  pool, and an agent the pool is allowed for starts all the same,
+  given none of the pool's settings the daemon has, its start saying
+  "no Token Pool for this daemon". (Before, every daemon of the account
+  asked the account's pool, a test's and a live run's among them, and
+  its people's requests could change it.) `OLO_ARMADA_POOL_SOCK` names
+  a pool for a daemon (a test's own). A manifest's own variables are
+  its own: `armada-live` gives its Claude Code the account's pool
+  settings that way, not by its daemon. The engine of a test
+  (`ArmadaEngine::open_in`) has none.
 - **Vault, Providers** (`vault_tab.rs`, `providers.rs`): kit tables; the
   host's Token Pool is installed, managed and signed in to from the app
   (`olo_pool_ui::remote`, shared with Rex). **A project's Vault is every

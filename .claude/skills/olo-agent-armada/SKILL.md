@@ -416,6 +416,9 @@ oa pool status --json
 oa pool enable <ID>
 oa pool disable <ID>
 oa pool rm <ID>
+# (Only the account's own daemon has a pool. One whose state folder is elsewhere
+# (OLO_ARMADA_STATE_DIR: a test's, a live run's) asks none: these are answered `pool_error`,
+# and its agents start without the pool's settings, their start saying so.)
 
 # Direct Host Antigravity (`agy`) Account Shortcuts (always direct — outside Token Pool)
 oa agy status --json

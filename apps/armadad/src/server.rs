@@ -187,7 +187,12 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     let handoff_path = state_dir.join("handoff.json");
     let (terminals, terminals_file, handed_over) = crate::handoff::take_terminals(&handoff_path);
     let taken = crate::handoff::take(&state_dir, terminals, terminals_file, token);
-    let engine = ArmadaEngine::open(state_dir.clone(), sock_path.clone(), home.clone(), user, handed_root.as_deref().filter(|_| taken.ours), temp)
+    // (The account's own daemon asks the account's Token Pool; one with its state elsewhere
+    // (a test's, a lint's, a live run's) asks none, unless one is named for it: its agents
+    // and requests never reached the account's pool through it.)
+    let pool = olo_armada_core::pool::PoolAt::for_daemon(&home, &state_dir);
+    tracing::info!(?pool, "the Token Pool it asks");
+    let engine = ArmadaEngine::open(state_dir.clone(), sock_path.clone(), home.clone(), user, handed_root.as_deref().filter(|_| taken.ours), temp, pool)
         .map_err(|e| format!("cannot open its state in {}: {e}", state_dir.display()))?;
     // (Every run starts under this program as its init, which ends all of it with it and is
     // how the daemon knows whose a process is: a daemon that can't name its own program

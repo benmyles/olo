@@ -31,9 +31,11 @@ they should be tested live with claude/codex/agy".
 What it holds to:
 - Its own daemon, built from the tree (a dev build, in the host's `build` slot), with its
   state, socket and runtime folder in the run's folder: never this host's daemon, its
-  socket or its state. It manages no Token Pool: it asks this host's, read only, whether
-  it serves a harness (at each start, as any host's daemon does), and the tool calls
-  neither `oa pool` nor `oa provider`.
+  socket or its state. It has no Token Pool and asks none (a daemon whose state folder
+  isn't the account's own never reaches the account's pool: HACKING, "A daemon that isn't
+  the account's own has no Token Pool"), and the tool calls neither `oa pool` nor `oa
+  provider`. The pool's road for the cases' Claude Code is the account's settings, below,
+  given in each case's manifest: the tool's, not the daemon's.
 - The real programs as installed, signed in as the account is, in place: the account's
   own HOME. Nothing of their sign-ins is copied anywhere, ever (a copy that refreshes its
   token signs the account's live sessions out).

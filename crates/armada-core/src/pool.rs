@@ -4,10 +4,14 @@
 //! `host::Ask`). The daemon keeps nothing of the pool's: no account, no sign-in, no
 //! figure. What it says of the pool is what the pool said when asked, and what is
 //! changed through it is changed in the pool.
+//!
+//! Only the account's own daemon asks the account's pool ([`PoolAt`]): a daemon with a
+//! state folder elsewhere (a test's, a lint's, a live run's) asks none, unless one is named
+//! for it, so nothing it is asked or starts reaches the account's pool or changes it.
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use olo_armada_proto::{CliKind, PoolAccountInfo, PoolStatus};
@@ -18,30 +22,88 @@ const WITHIN: Duration = Duration::from_secs(20);
 /// The most of an answer that is read (a status carries each account's recent requests).
 const MOST: u64 = 32 << 20;
 
-/// Where the pool listens: a host's (`pool-host.sock`), else a desktop's app's
-/// (`pool.sock`), in Olo's state folder of this account.
-fn sockets() -> [PathBuf; 2] {
-    let state = std::env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/state"))
-        .join("olo");
-    [state.join("pool-host.sock"), state.join("pool.sock")]
+/// The variable that names a Token Pool's socket for a daemon (a test's pool; a daemon of
+/// its own state that is to use the account's).
+pub const POOL_SOCK_ENV: &str = "OLO_ARMADA_POOL_SOCK";
+
+/// What a daemon with no pool answers for one.
+const NOWHERE: &str = "No Token Pool for this daemon: it isn’t the account’s own (its state folder is set by OLO_ARMADA_STATE_DIR); OLO_ARMADA_POOL_SOCK names one.";
+
+/// Where a daemon asks the Token Pool.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PoolAt {
+    /// The account's own, in Olo's state folder of the account (this path): a host's
+    /// (`pool-host.sock`), else a desktop's app's (`pool.sock`).
+    Account(PathBuf),
+    /// The one listening at this socket ([`POOL_SOCK_ENV`]).
+    Named(PathBuf),
+    /// None: nothing is asked of any socket.
+    Nowhere,
 }
 
-/// One thing asked of the pool, and its answer; or why there is none (no pool here, or
-/// its own refusal, in its words).
-pub fn ask(asking: &Value) -> Result<Value, String> {
-    let mut stream = sockets().iter().find_map(|path| UnixStream::connect(path).ok()).ok_or("No Token Pool is running on this host. Install it from Olo Agent Armada’s Providers tab.")?;
-    let _ = stream.set_read_timeout(Some(WITHIN));
-    let _ = stream.set_write_timeout(Some(WITHIN));
-    stream.write_all(format!("{asking}\n").as_bytes()).map_err(|e| format!("The Token Pool couldn’t be asked: {e}"))?;
-    let mut line = String::new();
-    BufReader::new(std::io::Read::take(&stream, MOST)).read_line(&mut line).map_err(|e| format!("The Token Pool didn’t answer: {e}"))?;
-    let answer: Value = serde_json::from_str(line.trim()).map_err(|_| "The Token Pool answered something else than an answer.".to_owned())?;
-    match answer["error"].as_str() {
-        Some(why) => Err(why.to_owned()),
-        None => Ok(answer),
+impl PoolAt {
+    /// Where the daemon of home `home` and state folder `state_dir` asks: the pool
+    /// [`POOL_SOCK_ENV`] names; else the account's own, where `state_dir` is the account's
+    /// default (`~/.local/state/olo-armada`, compared as real paths: a link to it, a
+    /// trailing slash or the home spelled out is it); else none.
+    pub fn for_daemon(home: &Path, state_dir: &Path) -> PoolAt {
+        if let Some(named) = std::env::var_os(POOL_SOCK_ENV).filter(|v| !v.is_empty()) {
+            return PoolAt::Named(PathBuf::from(named));
+        }
+        let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.components().collect());
+        if real(state_dir) != real(&home.join(".local/state/olo-armada")) {
+            return PoolAt::Nowhere;
+        }
+        let state = std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home.join(".local/state"));
+        PoolAt::Account(state.join("olo"))
+    }
+
+    /// Whether this daemon has a pool to ask; why not, in words, where it has none.
+    pub fn here(&self) -> Result<(), String> {
+        match self {
+            PoolAt::Nowhere => Err(NOWHERE.to_owned()),
+            PoolAt::Account(_) | PoolAt::Named(_) => Ok(()),
+        }
+    }
+
+    /// One thing asked of the pool, and its answer; or why there is none (no pool for this
+    /// daemon, none running, or its own refusal, in its words).
+    pub fn ask(&self, asking: &Value) -> Result<Value, String> {
+        let mut stream = match self {
+            PoolAt::Nowhere => return Err(NOWHERE.to_owned()),
+            PoolAt::Account(olo) => [olo.join("pool-host.sock"), olo.join("pool.sock")]
+                .iter()
+                .find_map(|path| UnixStream::connect(path).ok())
+                .ok_or("No Token Pool is running on this host. Install it from Olo Agent Armada’s Providers tab.")?,
+            PoolAt::Named(sock) => UnixStream::connect(sock).map_err(|e| format!("No Token Pool answers at {} ({POOL_SOCK_ENV}): {e}", sock.display()))?,
+        };
+        let _ = stream.set_read_timeout(Some(WITHIN));
+        let _ = stream.set_write_timeout(Some(WITHIN));
+        stream.write_all(format!("{asking}\n").as_bytes()).map_err(|e| format!("The Token Pool couldn’t be asked: {e}"))?;
+        let mut line = String::new();
+        BufReader::new(std::io::Read::take(&stream, MOST)).read_line(&mut line).map_err(|e| format!("The Token Pool didn’t answer: {e}"))?;
+        let answer: Value = serde_json::from_str(line.trim()).map_err(|_| "The Token Pool answered something else than an answer.".to_owned())?;
+        match answer["error"].as_str() {
+            Some(why) => Err(why.to_owned()),
+            None => Ok(answer),
+        }
+    }
+
+    /// How the pool stands: its accounts with what each has left and used, as it says them
+    /// now. None where no pool answers.
+    pub fn status(&self) -> Option<PoolStatus> {
+        let said = self.ask(&json!({ "do": "status" })).ok()?;
+        let view = self.ask(&json!({ "do": "view" })).ok();
+        let port = view.as_ref().and_then(|v| v["proxy_port"].as_u64()).unwrap_or(0);
+        Some(read_status(&said, port, now_secs()))
+    }
+
+    /// Whether harness `cli`'s requests go through the pool (its client's own switch there,
+    /// with the pool on).
+    pub fn serves(&self, cli: CliKind) -> bool {
+        let Some(provider) = provider_of(cli) else { return false };
+        let Ok(view) = self.ask(&json!({ "do": "view" })) else { return false };
+        view["off"] != true && view["clients"].as_array().is_some_and(|clients| clients.iter().any(|c| c[0] == provider && c[1] == true))
     }
 }
 
@@ -52,23 +114,6 @@ pub fn provider_of(cli: CliKind) -> Option<&'static str> {
         CliKind::Codex => Some("codex"),
         CliKind::Antigravity | CliKind::Pi | CliKind::Command => None,
     }
-}
-
-/// How the pool stands: its accounts with what each has left and used, as it says them
-/// now. None where no pool answers.
-pub fn status() -> Option<PoolStatus> {
-    let said = ask(&json!({ "do": "status" })).ok()?;
-    let view = ask(&json!({ "do": "view" })).ok();
-    let port = view.as_ref().and_then(|v| v["proxy_port"].as_u64()).unwrap_or(0);
-    Some(read_status(&said, port, now_secs()))
-}
-
-/// Whether harness `cli`'s requests go through the pool (its client's own switch there,
-/// with the pool on).
-pub fn serves(cli: CliKind) -> bool {
-    let Some(provider) = provider_of(cli) else { return false };
-    let Ok(view) = ask(&json!({ "do": "view" })) else { return false };
-    view["off"] != true && view["clients"].as_array().is_some_and(|clients| clients.iter().any(|c| c[0] == provider && c[1] == true))
 }
 
 fn now_secs() -> i64 {

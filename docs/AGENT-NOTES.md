@@ -7252,3 +7252,19 @@ above is of the days before). What met:
   (`tools/dev/armada-lint` starts the first and its daemon,
   `ARMADA_PEOPLE=` for nobody made up). Rows, tips and typing are read
   from each app's tree (`{"tree": true}` on its `olo-menus-PID.sock`).
+- **A scratch daemon listens in its state folder (2026-12-08).**
+  `olo-armadad daemon` listens at `--sock`, else `STATE/armadad.sock`;
+  `OLO_ARMADA_SOCK` is read by clients (`oa`, the app) alone. A daemon
+  started with `OLO_ARMADA_SOCK` naming another path listens in its
+  state folder all the same, and a test waiting on the named path never
+  sees it answer: give both the same path, `STATE/armadad.sock`, as the
+  daemon-level tests do. A daemon whose state folder isn't the
+  account's default has no Token Pool and asks none (HACKING, "A daemon
+  that isn't the account's own has no Token Pool");
+  `OLO_ARMADA_POOL_SOCK` names one for it.
+- **ui-lint's cache doesn't see the daemon (2026-12-08).** An app's
+  results are kept by its binary, app_server's and the fake sound
+  server's (HACKING's lint section), not by `olo-armadad`'s, which
+  Armada's entries seed and read. A change to the daemon alone answers
+  "Armada: 0 errors" from the cache in seconds: lint it with
+  `--no-cache`.
