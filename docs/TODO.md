@@ -4180,7 +4180,41 @@ something nobody here has is in "Blocked", with what it waits for.
   tmpfiles where that works, not a timer of ours. builder-4's (Ben:
   "yes start a fourth builder"; `~/src/olo-b4`, `host-11`). Live on real
   hosts set up from nothing (`tools/dev/armada-vm`). The item is
-  `/var/tmp/olo-armada-lead/items/ARMADA-HOST-11.md`.
+  `/var/tmp/olo-armada-lead/items/ARMADA-HOST-11.md`. **Agreed
+  2026-12-08, 05:13 UTC, with changes** (`GO-ARMADA-HOST-11.md`
+  there): each agent has a folder of its own in it
+  (`~/tmp/olo-armada/ID`, its `/tmp`; one shared `/tmp` would have let
+  one agent act as another through tmux's and Claude Code's sockets);
+  what agents share is a folder of its own
+  (`~/tmp/olo-armada/shared`, their `/var/tmp`), and no agent reads or
+  writes the rest of `~/tmp`, where the daemon's and a person's own
+  programs keep temp (the plan as first written had every agent
+  writing there: a way out of the sandbox); the line in the dotfiles
+  doesn't reach into a sandbox; a scratch daemon never touches the
+  real `~/tmp`; nothing a person kept is cleaned unseen. **Part a**
+  (found by builder-4: `~/.config/user-tmpfiles.d` and
+  `~/.local/share/user-tmpfiles.d` were open to agents, whose lines
+  systemd applies outside every sandbox at the user manager's next
+  start) is read, run by the lead and told to commit on `host-11`.
+- **ARMADA-HOST-14: what the account's login and its user manager run
+  that an agent can write** (found 2026-12-08 by builder-4 with part a
+  above, and by the lead reading `armada-pty/src/sandbox.rs` after
+  it). A sandbox leaves the home writable but for what `PROTECTED`
+  names, and what a login or the user manager reads as code there
+  runs with all the account has. Open today: a protected *file* that
+  isn't there can be made by an agent (only folders are made first:
+  `~/.bash_profile` on Debian, read before `~/.profile`; read, to be
+  proved); files a shell reads that aren't named (`~/.brushrc`,
+  `~/.bash_completion`, `~/.i18n`, proved for brush); the folders on a
+  login's `PATH` (`~/.local/bin` but for `olo-armadad` and `oa`,
+  `~/bin`, `~/.cargo/bin`, `~/.npm-global/bin`); what the user manager
+  starts on asking (`~/.local/share/dbus-1/services`, pipewire's and
+  wireplumber's configs). Not mended by adding names: an empty
+  `~/.bash_profile` changes what a login reads, and a read-only
+  `~/.local/bin` stops Claude Code updating itself. A plan first;
+  narrowing only; what would stop a harness updating itself is Ben's.
+  builder-4's, ahead of its features. The item is
+  `/var/tmp/olo-armada-lead/items/ARMADA-HOST-14.md`.
 - **ARMADA-HOST-10: a file manager in the app, and the three icons
   that start things** (Ben, 2026-12-08, requests 52 and 53: "in the
   left sidemnu there should be an icon to launch a new terminal and to
