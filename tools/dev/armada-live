@@ -3485,11 +3485,21 @@ def files_typed(c):
         if word not in said:
             raise Failed(f"{out}: not its word back ({word})")
         return out
-    c.turn_end(h, before)
+    # (What is judged, waited for: the word in a request the mock recorded. Not the turn's
+    # end: in its own auto mode (ARMADA-HOST-15 C) Codex's turn here is over in under a
+    # second, quicker than the daemon's look at a screen with no hooks, so no working and
+    # no idle are seen, and a wait for them waited its whole time, 2026-12-08.)
+    def back():
+        return [p.name for p in sorted((c.dir / "mock").glob("*.json")) if word in p.read_text(errors="replace")]
+
+    try:
+        c.run.look(h, lambda _a: back(), TURN, "the file's word back at the server", every=0.5)
+    except Failed:
+        pass
     roads = gave(c, before, h, r["msg_id"])
     typed = subprocess.run([str(MOCK), "said", str(c.dir / "mock")], capture_output=True, text=True, timeout=30).stdout
     named = [json.loads(line) for line in typed.splitlines() if path.name in line]
-    came_back = [p.name for p in sorted((c.dir / "mock").glob("*.json")) if word in p.read_text(errors="replace")]
+    came_back = back()
     out = f"{said_as(c.harness)}: {path.name} by {roads}; the message named it: {bool(named)}; its word came back to the server in {came_back or 'no request'}"
     if roads != ["typed"] or not named or "/files/" not in named[-1]:
         raise Failed(f"{out}: the message as typed didn't name the file in its folder: {named[-1][-300:] if named else typed[-300:]!r}")
