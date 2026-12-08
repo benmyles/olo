@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::db::StoredAgent;
-use crate::endpoints::{Endpoint, make_private_dir};
+use crate::endpoints::{Endpoint, Whose, make_private_dir};
 use crate::engine::ArmadaEngine;
 
 /// Where setting a host up installs the daemon.
@@ -132,12 +132,45 @@ impl ArmadaEngine {
         self.agent_dir(&agent.agent_id, "xdg-state").ok()
     }
 
+    /// Whose process `pid` is ([`Whose`]): the run or the agent's job it is below, known by
+    /// the process the daemon started for it (a run's init, a job's), which is the daemon's
+    /// child. (After the daemon has handed itself to its next build too: that build is this
+    /// process, and is given each run's terminal with its init's pid.)
+    pub fn whose(&self, pid: i32) -> Whose {
+        let top = match olo_armada_pty::tree::below(pid, std::process::id() as i32) {
+            olo_armada_pty::tree::Below::At(top) => top,
+            olo_armada_pty::tree::Below::Outside => return Whose::Other,
+            olo_armada_pty::tree::Below::Gone => return Whose::Gone,
+        };
+        // (A run or a job is known once its start has returned, a moment after its init
+        // runs: a process of one that asks at once is answered that moment later.)
+        let by = std::time::Instant::now() + std::time::Duration::from_millis(500);
+        loop {
+            if let Some(run) = self.ptys.all().into_iter().find(|run| run.pid as i32 == top) {
+                return Whose::Run { tree_id: run.tree_id.clone(), handle: run.handle.clone(), run: run.run, personal: run.personal };
+            }
+            if let Some((tree_id, handle)) = self.jobs.agents_job(top) {
+                return Whose::Job { tree_id, handle };
+            }
+            // (Not an init: a person's (their job, a sign-in). An init the daemon doesn't
+            // know, past that moment: a run or job it has let go of, whose processes are
+            // nobody's, never a person's.)
+            if !olo_armada_pty::tree::is_agent_init(top) {
+                return Whose::Other;
+            }
+            if std::time::Instant::now() >= by {
+                return Whose::Gone;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
     /// The state folder the run whose sockets are `ep` keeps its screens' in, as it was
     /// started with it: its agent's own ([`Self::agent_state_home`]), the one its manifest
     /// names, or, for a person's terminal, the account's.
     pub(crate) fn run_state_home(&self, ep: &Endpoint) -> PathBuf {
         let account = || std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| self.home_dir.join(".local/state"));
-        if self.ptys.get(&ep.tree_id, &ep.handle).is_some_and(|run| run.run == ep.spawn && run.personal) {
+        if self.ptys.get(&ep.tree_id, &ep.handle).is_some_and(|run| olo_armada_pty::pty::same_run(run.run, ep.spawn) && run.personal) {
             return account();
         }
         let Ok(agent) = self.db.get_agent_by_id(&ep.agent_id) else { return account() };

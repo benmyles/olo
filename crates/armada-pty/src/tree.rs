@@ -18,22 +18,51 @@ fn stat_of(pid: i32) -> Option<(i32, bool)> {
     Some((fields.next()?.parse().ok()?, ended))
 }
 
-/// The process at or above `pid` whose parent is `top` (None: `pid` isn't below `top`, or
-/// is gone). How the daemon knows which of its runs, or its jobs, a process asking is of.
-pub fn below(pid: i32, top: i32) -> Option<i32> {
-    let mut at = pid;
-    // (A chain is never this long: a bound all the same.)
-    for _ in 0..4096 {
-        if at <= 1 {
-            return None;
+/// Where a process is, as [`below`] found it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Below {
+    /// Below `top`, by this process of its children's.
+    At(i32),
+    /// Not below `top`: its parents reach the first process without meeting it.
+    Outside,
+    /// Gone, or not to be followed: it ended, or a process on the way kept ending as it was
+    /// read. Nobody's.
+    Gone,
+}
+
+/// Where process `pid` is ([`Below`]): which of `top`'s children (a daemon's runs' inits, its
+/// jobs') it is below, read from `/proc`. How the daemon knows whose a process asking is.
+pub fn below(pid: i32, top: i32) -> Below {
+    below_with(pid, top, &mut parent_of)
+}
+
+/// [`below`], each process's parent read by `parent` (None: it is gone). A process on the
+/// way that ends as it is read leaves the ones below it to the subreaper above it (a run's
+/// init): read again from `pid`, a few times, they are found there. Never taken for one
+/// outside `top`, which a person's is.
+pub fn below_with(pid: i32, top: i32, parent: &mut dyn FnMut(i32) -> Option<i32>) -> Below {
+    for _ in 0..5 {
+        let mut at = pid;
+        // (A chain is never this long: a bound all the same.)
+        let mut steps = 0;
+        let found = loop {
+            steps += 1;
+            if steps > 4096 {
+                break Some(Below::Gone);
+            }
+            match parent(at) {
+                None if at == pid => break Some(Below::Gone),
+                None => break None,
+                Some(up) if up == top => break Some(Below::At(at)),
+                Some(up) if up <= 1 => break Some(Below::Outside),
+                Some(up) => at = up,
+            }
+        };
+        if let Some(found) = found {
+            return found;
         }
-        let parent = parent_of(at)?;
-        if parent == top {
-            return Some(at);
-        }
-        at = parent;
     }
-    None
+    Below::Gone
 }
 
 /// Every process below `root` (not `root` itself), read once, each with whether its first
@@ -85,7 +114,52 @@ pub fn kill_descendants(root: i32) {
     }
 }
 
+/// Whether process `pid` is a run's or a job's init: the daemon's program, run as
+/// `agent-init` ([`crate::init`]).
+pub fn is_agent_init(pid: i32) -> bool {
+    std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|line| line.split(|&b| b == 0).nth(1).is_some_and(|word| word == b"agent-init"))
+}
+
 /// The program's name of process `pid` (`comm`), for words about it.
 pub fn name_of(pid: i32) -> String {
     std::fs::read_to_string(format!("/proc/{pid}/comm")).map(|n| n.trim().to_owned()).unwrap_or_else(|_| "a process".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A process whose parent ends as its chain is read is found where it went (the run's
+    /// init, the subreaper), never taken for one outside the daemon (a person's); one that
+    /// is itself gone is nobody's.
+    #[test]
+    fn a_chain_that_changes_as_it_is_read_is_read_again() {
+        // (Daemon 100; a run's init 200; a shell 300, which ends as it is read; 400, its child.)
+        let mut reads = 0;
+        let mut parent = |pid: i32| {
+            reads += 1;
+            match pid {
+                400 if reads == 1 => Some(300),
+                400 => Some(200),
+                300 => None,
+                200 => Some(100),
+                100 => Some(1),
+                _ => None,
+            }
+        };
+        assert_eq!(below_with(400, 100, &mut parent), Below::At(200));
+        let mut person = |pid: i32| match pid {
+            500 => Some(77),
+            77 => Some(1),
+            _ => None,
+        };
+        assert_eq!(below_with(500, 100, &mut person), Below::Outside);
+        assert_eq!(below_with(600, 100, &mut |_| None), Below::Gone);
+        // (One that keeps ending as it is read, on every reading: nobody's, never a person's.)
+        let mut endless = |pid: i32| match pid {
+            700 => Some(300),
+            _ => None,
+        };
+        assert_eq!(below_with(700, 100, &mut endless), Below::Gone);
+    }
 }

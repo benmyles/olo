@@ -92,6 +92,17 @@ pub struct HandoffEntry {
     pub started_ns: u64,
 }
 
+/// Whether a terminal of run `run` is the one of an agent's sockets of run `spawn`: the same
+/// run, or one handed over by a build that didn't say its run ([`HandoffEntry::run`] 0: a
+/// build before v2026.12.07, the first to say it), which is its agent's by tree and handle.
+/// (Taken for another run, every agent running through an update from such a build would be
+/// refused on its own socket.) Today the start's sweep (`handoff::sweep_legacy`) ends such a
+/// build's agents before any of them asks, for the commit that began saying a run also raised
+/// `SANDBOX_VERSION` to 3: this is what holds if that sweep goes.
+pub fn same_run(run: u64, spawn: u64) -> bool {
+    run == spawn || run == 0
+}
+
 /// Now, on the boot's monotonic clock, in nanoseconds ([`HandoffEntry::started_ns`]).
 pub fn monotonic_ns() -> u64 {
     let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };

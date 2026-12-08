@@ -5803,8 +5803,64 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// An agent's calls, each a connection of its own as `oa` makes them, leave nothing
-    /// open behind them: every one kept a descriptor of the daemon's till it ran out.
+    /// A run handed over by a build that didn't say its run (its entry has no `run`:
+    /// v2026.12.05.5 and before) is its agent's: what it runs is answered on the agent's own socket. (Taken
+    /// for another run of the agent's, every agent was refused on its own after such an
+    /// update, its hooks with it.)
+    #[test]
+    fn a_run_handed_over_by_a_build_that_didnt_say_its_run_is_its_agents() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let lead = AgentManifest::minimal("website", "lead", CliKind::Command, dir.join("home").to_str().unwrap());
+        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
+        let agent = eng.db.get_agent("website", "lead").unwrap();
+        let ep = eng.endpoints.open(&eng, "website", "lead", &agent.agent_id, false).unwrap();
+        let (go, ask, said) = (dir.join("go"), dir.join("ask.json"), dir.join("said"));
+        std::fs::write(&ask, format!("{}\n", serde_json::to_string(&RpcEnvelope { id: 1, caller: CallerContext::default(), request: Request::DaemonStatus }).unwrap())).unwrap();
+        // (The run as the build before started it, which asks its agent's socket once told.)
+        let asks = "import socket, sys\ns = socket.socket(socket.AF_UNIX)\ns.connect(sys.argv[1])\ns.sendall(open(sys.argv[2], 'rb').read())\nopen(sys.argv[3], 'w').write(s.makefile().readline())\n";
+        let script = format!("while [ ! -e {} ]; do sleep 0.05; done; /usr/bin/python3 -c \"$0\" {} {} {}; sleep 60", go.display(), ep.daemon_socket().display(), ask.display(), said.display());
+        let cfg = olo_armada_pty::PtySpawnConfig {
+            argv: vec!["/bin/sh".into(), "-c".into(), script, asks.into()],
+            cwd: dir.clone(),
+            cols: 80,
+            rows: 24,
+            env: BTreeMap::new(),
+            env_strip: Vec::new(),
+            allow_token_pool: false,
+            init: None,
+            supervise: None,
+            run: ep.spawn + 1,
+            personal: false,
+        };
+        let before = olo_armada_pty::PtyManager::new();
+        let started = before.spawn("website".into(), "lead".into(), &cfg, None).unwrap();
+        // (Handed over as that build wrote it: no `run`. Its terminal, the next build's own
+        // copy of it.)
+        let entry = started.prepare_handoff(&dir);
+        let mut written = serde_json::to_value(&entry).unwrap();
+        written.as_object_mut().unwrap().remove("run");
+        let mut older: olo_armada_pty::HandoffEntry = serde_json::from_value(written).unwrap();
+        // SAFETY: a copy of a descriptor this test holds, given to the session that takes it.
+        older.master_fd = unsafe { libc::dup(entry.master_fd) };
+        // SAFETY: a PTY master's copy, owned by nothing else.
+        assert_eq!(unsafe { eng.ptys.adopt_all(&[older], None) }, 1);
+        std::fs::write(&go, "").unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(10);
+        let answer = loop {
+            match std::fs::read_to_string(&said) {
+                Ok(answer) if answer.ends_with('\n') => break answer,
+                _ if std::time::Instant::now() > by => break String::new(),
+                _ => std::thread::sleep(Duration::from_millis(20)),
+            }
+        };
+        started.terminate(Duration::from_millis(300));
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(answer.contains("\"id\":1") && !answer.contains("not_yours"), "its own socket didn't answer a run handed over with no number: {answer:?}");
+    }
+
+    /// Calls on an agent's socket, each a connection of its own as `oa` makes them, leave
+    /// nothing open behind them: every one kept a descriptor of the daemon's till it ran out.
     #[test]
     fn an_agents_calls_leave_no_descriptor_open() {
         use std::io::{BufRead as _, Write as _};
@@ -5821,7 +5877,9 @@ mod tests {
             conn.write_all(format!("{asked}\n").as_bytes()).unwrap();
             let mut answer = String::new();
             std::io::BufReader::new(&conn).read_line(&mut answer).unwrap();
-            assert!(answer.contains("\"ok\":true"), "{answer}");
+            // (Refused, in words: this test's process isn't the agent's. Its connection is
+            // taken, kept and let go as any other's.)
+            assert!(answer.contains("\"id\":1") && answer.contains("not_yours"), "{answer}");
         };
         call();
         let before = open();

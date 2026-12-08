@@ -244,7 +244,13 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         }
     };
 
-    let sock = default_socket_path();
+    let sock = match crate::server::client_socket_path() {
+        Ok(sock) => sock,
+        Err(why) => {
+            eprintln!("error: {why}");
+            return 2;
+        }
+    };
     let uid = unsafe { libc::getuid() };
     let handle = std::env::var("USER").unwrap_or_else(|_| format!("uid-{uid}"));
     let caller = CallerContext {
@@ -1488,7 +1494,13 @@ fn run_slot_exec(args: &[String]) -> i32 {
         return 2;
     }
     let timeout_secs = flag_val(&args[..pos], "--timeout").and_then(|s| s.parse().ok()).unwrap_or(3600);
-    let sock = default_socket_path();
+    let sock = match crate::server::client_socket_path() {
+        Ok(sock) => sock,
+        Err(why) => {
+            eprintln!("error: {why}");
+            return 2;
+        }
+    };
     let holder = format!("{}:{}", std::env::var(ENV_AGENT).unwrap_or_else(|_| "cli".into()), std::process::id());
     let caller = CallerContext { pid: Some(std::process::id()), ..Default::default() };
     match unix_rpc(&sock, &RpcEnvelope { id: 1, caller: caller.clone(), request: Request::SlotAcquire { name: slot_name.clone(), holder: holder.clone(), timeout_secs } }) {
@@ -1523,7 +1535,13 @@ fn parse_on_off(raw: &str) -> Option<bool> {
 
 fn run_interactive_provider_login(cli: CliKind) -> i32 {
     use std::io::{self, Write};
-    let sock = default_socket_path();
+    let sock = match crate::server::client_socket_path() {
+        Ok(sock) => sock,
+        Err(why) => {
+            eprintln!("error: {why}");
+            return 2;
+        }
+    };
     let uid = unsafe { libc::getuid() };
     let handle = std::env::var("USER").unwrap_or_else(|_| format!("uid-{uid}"));
     let caller = CallerContext {

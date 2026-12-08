@@ -117,7 +117,7 @@ fn typist(engine: &ArmadaEngine, ep: &Endpoint) -> Option<(Arc<crate::keys::Keys
     // a run put out of its place by another start asked for that one's typist. A person's
     // as it was started, not as its record says now: a terminal's record changed into a
     // harness's and started again asked its last typist's desktop for keys.)
-    let pty = engine.ptys.get(&ep.tree_id, &ep.handle).filter(|pty| pty.run == ep.spawn && pty.personal)?;
+    let pty = engine.ptys.get(&ep.tree_id, &ep.handle).filter(|pty| olo_armada_pty::pty::same_run(pty.run, ep.spawn) && pty.personal)?;
     let (writer, turn) = pty.typist()?;
     engine.keys.channel(&writer).map(|chan| (chan, turn))
 }

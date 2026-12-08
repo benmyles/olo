@@ -629,13 +629,114 @@ impl Endpoints {
     }
 }
 
-/// Whether the other end of `stream` is this account (the folder is the account's alone;
-/// this says so again).
-fn peer_is_me(stream: &UnixStream) -> bool {
+/// The process at the other end of `stream` (the one that connected), where it is this
+/// account's: the account's alone may use the daemon's sockets (their folders are the
+/// account's alone; this says so again). None: another account's, or not known.
+pub fn peer_of_mine(stream: &UnixStream) -> Option<i32> {
     let mut cred = libc::ucred { pid: 0, uid: u32::MAX, gid: 0 };
     let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
     // SAFETY: SO_PEERCRED into a ucred of ours; geteuid has no preconditions.
-    unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&mut cred as *mut libc::ucred).cast(), &mut len) == 0 && cred.uid == libc::geteuid() }
+    let mine = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&mut cred as *mut libc::ucred).cast(), &mut len) == 0 && cred.uid == libc::geteuid() };
+    mine.then_some(cred.pid)
+}
+
+/// Whose a process asking on one of the daemon's sockets is: what the daemon started that
+/// it is below ([`olo_armada_pty::tree::below`]). A run's init is its child subreaper, so
+/// nothing a run starts leaves it, a program that forks twice and calls `setsid` included;
+/// an agent's job is likewise. A check against mistakes (a script with its environment
+/// cleared, an `oa` that lost its socket), not a wall: any process of the account's can
+/// reach what another can, by `ptrace` or the daemon's state folder. And where a run's init
+/// is killed (`kill -9`; a script's `pkill olo-armadad`, the name the daemon and every init
+/// answer to), what the run started goes to a subreaper that is no run's, and is taken for a
+/// person's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Whose {
+    /// Below run `run` (its sockets' `spawn`) of agent `tree_id`/`handle`; `personal`: a
+    /// person's terminal.
+    Run { tree_id: String, handle: String, run: u64, personal: bool },
+    /// Below a job the daemon runs for agent `tree_id`/`handle`.
+    Job { tree_id: String, handle: String },
+    /// Below nothing the daemon started for an agent: a person's own (a shell of the
+    /// account's, the app's helper).
+    Other,
+    /// Gone before it was known (a script that asked and ended), or below a run or a job the
+    /// daemon has let go of: nobody's, refused on every socket.
+    Gone,
+}
+
+impl Whose {
+    /// Whether it is run `spawn` of agent `tree_id`/`handle`, or a job of that agent's.
+    pub fn is_of(&self, tree_id: &str, handle: &str, spawn: u64) -> bool {
+        match self {
+            Whose::Run { tree_id: t, handle: h, run, .. } => t == tree_id && h == handle && olo_armada_pty::pty::same_run(*run, spawn),
+            Whose::Job { tree_id: t, handle: h } => t == tree_id && h == handle,
+            Whose::Other | Whose::Gone => false,
+        }
+    }
+
+    /// Whether it may ask as a person, on the daemon's own socket: a person's own, or a
+    /// person's terminal's. An agent's isn't, nor one gone.
+    pub fn is_a_persons(&self) -> bool {
+        matches!(self, Whose::Other | Whose::Run { personal: true, .. })
+    }
+
+    /// Whose, in words: "`olo/builder-3`’s", "a job’s of `olo/builder-3`", "a person’s
+    /// terminal’s (`olo/term`)", "no agent’s".
+    pub fn said(&self) -> String {
+        match self {
+            Whose::Run { tree_id, handle, personal: false, .. } => format!("`{tree_id}/{handle}`’s"),
+            Whose::Run { tree_id, handle, personal: true, .. } => format!("a person’s terminal’s (`{tree_id}/{handle}`)"),
+            Whose::Job { tree_id, handle } => format!("a job’s of `{tree_id}/{handle}`"),
+            Whose::Other => "no agent’s".into(),
+            Whose::Gone => "nobody’s: gone, of a run that has ended, or where the daemon can’t see it (another PID namespace)".into(),
+        }
+    }
+}
+
+/// A connection the daemon won't serve, answered with `why` in place of each thing asked:
+/// an RPC with its error (`not_yours`), a file's stream with its refusal, a screen's
+/// command with `ERR`; anything else ends it.
+pub fn serve_refused(stream: UnixStream, why: &str) {
+    let Ok(read) = stream.try_clone() else { return };
+    let mut reader = BufReader::new(read);
+    let mut out = stream;
+    while let Some(line) = read_line_bounded(&mut reader, MAX_REQUEST_LINE) {
+        let text = String::from_utf8_lossy(&line);
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let said = if trimmed.starts_with(olo_armada_proto::files::FILES_HEADER) {
+            serde_json::to_string(&olo_armada_proto::files::FileAnswer::refused("not_yours", why)).ok()
+        } else if trimmed.starts_with(SCREEN_HEADER) {
+            Some(format!("ERR {why}"))
+        } else {
+            serde_json::from_str::<RpcEnvelope>(trimmed).ok().and_then(|env| serde_json::to_string(&RpcReply::err(env.id, "not_yours", why)).ok())
+        };
+        let Some(said) = said else { return };
+        if out.write_all(format!("{said}\n").as_bytes()).is_err() {
+            return;
+        }
+    }
+}
+
+/// An SSH agent's connection the daemon won't serve: every request answered
+/// `SSH_AGENT_FAILURE` (ssh says "agent refused operation"), till it ends.
+fn refuse_keys(mut stream: UnixStream) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(60)));
+    loop {
+        let mut len = [0u8; 4];
+        if stream.read_exact(&mut len).is_err() {
+            return;
+        }
+        let len = u32::from_be_bytes(len) as u64;
+        if len > 256 * 1024 || std::io::copy(&mut (&stream).take(len), &mut std::io::sink()).ok() != Some(len) {
+            return;
+        }
+        if stream.write_all(&[0, 0, 0, 1, 5]).is_err() {
+            return;
+        }
+    }
 }
 
 /// Takes connections on both of `ep`'s sockets till it is closed.
@@ -657,7 +758,8 @@ fn serve(engine: Weak<ArmadaEngine>, ep: Arc<Endpoint>) {
                 if ep.is_closed() {
                     return;
                 }
-                if !peer_is_me(&stream) || ep.open.load(Ordering::SeqCst) >= MAX_CONNECTIONS {
+                let Some(pid) = peer_of_mine(&stream) else { continue };
+                if ep.open.load(Ordering::SeqCst) >= MAX_CONNECTIONS {
                     continue;
                 }
                 let Ok(clone) = stream.try_clone() else { continue };
@@ -682,7 +784,25 @@ fn serve(engine: Weak<ArmadaEngine>, ep: Arc<Endpoint>) {
                 let (engine, ep2, done2) = (engine.clone(), ep.clone(), done.clone());
                 let started = std::thread::Builder::new().name("agent-conn".into()).spawn(move || {
                     if let Some(engine) = engine.upgrade() {
-                        if keys {
+                        // (A run's sockets are its own: a process of another run's, or of none,
+                        // is refused, in words that say whose each is.)
+                        let whose = engine.whose(pid);
+                        if !whose.is_of(&ep2.tree_id, &ep2.handle, ep2.spawn) {
+                            let what = if keys { "SSH agent" } else { "socket" };
+                            let why = format!(
+                                "this is `{}/{}`’s own {what}, and it answers only that agent’s processes: {} ({pid}) is {}. An agent’s `oa` uses its own (`$OLO_ARMADA_SOCK`), its `ssh` its own (`$SSH_AUTH_SOCK`)",
+                                ep2.tree_id,
+                                ep2.handle,
+                                olo_armada_pty::tree::name_of(pid),
+                                whose.said()
+                            );
+                            tracing::warn!(agent = %ep2.handle, "refused: {why}");
+                            if keys {
+                                refuse_keys(stream);
+                            } else {
+                                serve_refused(stream, &why);
+                            }
+                        } else if keys {
                             crate::agent_keys::serve(&engine, stream, &ep2);
                         } else {
                             serve_rpc(&engine, stream, ep2.principal(), false);

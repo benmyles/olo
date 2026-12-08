@@ -35,7 +35,13 @@ pub fn send(args: &[String], json: bool) -> i32 {
         eprintln!("usage: oa file send PATH… [--note TEXT]");
         return 2;
     }
-    let sock = crate::server::default_socket_path();
+    let sock = match crate::server::client_socket_path() {
+        Ok(sock) => sock,
+        Err(why) => {
+            eprintln!("error: {why}");
+            return 2;
+        }
+    };
     let mut sent = Vec::new();
     let mut failed = false;
     for path in &paths {

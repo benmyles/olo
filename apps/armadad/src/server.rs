@@ -2,7 +2,6 @@
 //! plus `SIGURG` hot-upgrade FD handoff handling.
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -70,6 +69,22 @@ pub fn default_socket_path() -> PathBuf {
         return PathBuf::from(s);
     }
     default_state_dir().join(SOCKET_NAME)
+}
+
+/// The socket `oa` asks: [`default_socket_path`], save in a process of an agent's
+/// (`OLO_ARMADA_AGENT` or `OLO_ARMADA_TREE` set) that has lost its own socket from its
+/// environment (`OLO_ARMADA_SOCK`): the people's is never asked in its place (the daemon
+/// would refuse it, in words; this says it first). A state folder named (a scratch
+/// daemon's) is asked as named.
+pub fn client_socket_path() -> Result<PathBuf, String> {
+    let set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
+    if !set(ENV_SOCK) && !set("OLO_ARMADA_STATE_DIR") && (set(olo_armada_proto::ENV_AGENT) || set(olo_armada_proto::ENV_TREE)) {
+        let who = [olo_armada_proto::ENV_TREE, olo_armada_proto::ENV_AGENT].iter().filter_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty())).collect::<Vec<_>>().join("/");
+        return Err(format!(
+            "this is a process of agent `{who}`’s, and its own socket isn’t in its environment ({ENV_SOCK}): `oa` doesn’t ask the daemon’s own socket, the people’s, in its place. Give it {ENV_SOCK} again (it is in the agent’s terminal’s environment)"
+        ));
+    }
+    Ok(default_socket_path())
 }
 
 /// Send one RPC request over the local Unix socket and read its reply.
@@ -162,7 +177,7 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
         if unsafe { engine.endpoints.adopt(&engine, h) }.is_none() {
             // (Its terminal ended with them: running on, it looked alive with sockets no one
             // answered, and its keys asked nobody.)
-            if let Some(sess) = engine.ptys.get(&h.tree_id, &h.handle).filter(|s| s.run == h.spawn) {
+            if let Some(sess) = engine.ptys.get(&h.tree_id, &h.handle).filter(|s| olo_armada_pty::pty::same_run(s.run, h.spawn)) {
                 engine.ptys.remove_this(&h.tree_id, &h.handle, &sess.pty_id);
                 sess.terminate(Duration::from_millis(500));
             }
@@ -297,19 +312,25 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     }
 }
 
-/// Whether the other end of `stream` is this account (the socket and its folder are the
-/// account's alone; this says so again).
-fn peer_is_me(stream: &UnixStream) -> bool {
-    let mut cred = libc::ucred { pid: 0, uid: u32::MAX, gid: 0 };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    // SAFETY: SO_PEERCRED into a ucred of ours; geteuid has no preconditions.
-    unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&mut cred as *mut libc::ucred).cast(), &mut len) == 0 && cred.uid == libc::geteuid() }
-}
-
-/// A connection to the daemon's own socket: a person's (no sandbox can reach it), each
-/// request theirs, a push stream or their app's keys channel opened on it instead.
+/// A connection to the daemon's own socket, the people's: each request a person's, a push
+/// stream or their app's keys channel opened on it instead. The account's alone; and an
+/// agent's process is refused, in words (a person's terminal is a person's): an agent's
+/// `oa` uses its own socket, and one that lost it (a script that cleared its environment)
+/// would otherwise act as a person without a word. A check against mistakes, not a wall.
 fn handle_unix_client(engine: Arc<ArmadaEngine>, stream: UnixStream) {
-    if !peer_is_me(&stream) {
+    let Some(pid) = olo_armada_core::endpoints::peer_of_mine(&stream) else { return };
+    let whose = engine.whose(pid);
+    if !whose.is_a_persons() {
+        let why = match whose {
+            olo_armada_core::endpoints::Whose::Gone => format!("this is the daemon’s own socket, the people’s, and the process that asked ({pid}) is nobody’s: gone, of a run that has ended, or where the daemon can’t see it (another PID namespace)"),
+            _ => format!(
+                "this is the daemon’s own socket, the people’s, and {} ({pid}) is {}, an agent’s: an agent’s `oa` uses the agent’s own socket (`$OLO_ARMADA_SOCK`), which this process’s environment has lost",
+                olo_armada_pty::tree::name_of(pid),
+                whose.said()
+            ),
+        };
+        tracing::warn!("refused: {why}");
+        olo_armada_core::endpoints::serve_refused(stream, &why);
         return;
     }
     olo_armada_core::endpoints::serve_rpc(&engine, stream, Principal::Operator, true);

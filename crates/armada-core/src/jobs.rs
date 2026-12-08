@@ -27,6 +27,8 @@ struct CoordState {
     cancelled: HashSet<String>,
     /// Live process group IDs for running jobs so `cancel()` kills them immediately.
     running_pgids: HashMap<String, libc::pid_t>,
+    /// Of those, the agents' jobs: their process (their init), and whose (tree, handle).
+    agents_jobs: HashMap<libc::pid_t, (String, String)>,
     /// Jobs this runner is running, from submission until all their end is done (their
     /// lock and slot given back, `JobFinished` told): a waiter on one waits for that, not
     /// for its record, saved first.
@@ -116,6 +118,11 @@ impl JobRunner {
     /// Release a slot acquired via [`Self::acquire_external_slot`].
     pub fn release_external_slot(&self, slot_name: &str, holder: &str) {
         release_slot(&self.coord, &self.db, slot_name, holder);
+    }
+
+    /// The agent (tree, handle) whose job's process, the one the daemon started, is `pid`.
+    pub fn agents_job(&self, pid: libc::pid_t) -> Option<(String, String)> {
+        self.coord.0.lock().unwrap_or_else(|e| e.into_inner()).agents_jobs.get(&pid).cloned()
     }
 
     /// Cancel a queued OR actively running job, terminating its process group.
@@ -348,9 +355,14 @@ impl JobRunner {
                             // was being started: `cancel` found no process to end, so it is
                             // ended here. Left to run, a job cancelled as it started ran to
                             // its own end and was only then called cancelled.)
+                            // (Whose, where it is an agent's: a person's is "@NAME".)
+                            let agents_handle = agents.as_ref().and(job.requested_by.clone().filter(|by| !by.starts_with('@')));
                             let cancelled_meanwhile = {
                                 let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
                                 st.running_pgids.insert(job.job_id.clone(), pid);
+                                if let Some(handle) = agents_handle {
+                                    st.agents_jobs.insert(pid, (job.tree_id.clone(), handle));
+                                }
                                 st.cancelled.contains(&job.job_id)
                             };
                             if cancelled_meanwhile {
@@ -360,7 +372,11 @@ impl JobRunner {
                                 Ok(st) => st.code().unwrap_or(-1),
                                 Err(_) => -1,
                             };
-                            coord.0.lock().unwrap_or_else(|e| e.into_inner()).running_pgids.remove(&job.job_id);
+                            {
+                                let mut st = coord.0.lock().unwrap_or_else(|e| e.into_inner());
+                                st.running_pgids.remove(&job.job_id);
+                                st.agents_jobs.remove(&pid);
+                            }
                             let was_cancelled = coord.0.lock().unwrap_or_else(|e| e.into_inner()).cancelled.contains(&job.job_id);
                             if was_cancelled {
                                 break (exit_code, true);
