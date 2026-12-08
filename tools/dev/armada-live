@@ -368,13 +368,19 @@ class NotTried(Exception):
 
 
 CASES = []
+# Probes: what a harness does, run to find out, never a test of the daemon (each fails only
+# where it couldn't look). Run only when named: a run that names no case passes them over.
+PROBES = set()
 
 
-def case(*harnesses):
-    """A live case, for these harnesses."""
+def case(*harnesses, probe=False):
+    """A live case, for these harnesses; `probe`: run only when named."""
 
     def take(fn):
-        CASES.append((fn.__name__.replace("_", "-"), harnesses, fn, " ".join(fn.__doc__.split())))
+        name = fn.__name__.replace("_", "-")
+        CASES.append((name, harnesses, fn, " ".join(fn.__doc__.split())))
+        if probe:
+            PROBES.add(name)
         return fn
 
     return take
@@ -3750,13 +3756,17 @@ def report_said(r):
     return f"{rep.get('hook_event_name')}{'(' + rep['source'] + ')' if rep.get('source') else ''} {str(rep.get('session_id'))[:8]}"
 
 
-@case("claude")
+@case("claude", probe=True)
 def claude_reports(c):
     """What Claude Code reports as its conversation changes under an agent, kept whole by a
     hook of the case's own beside the daemon's: a turn, a subagent, a nested `claude -p`,
-    `/clear`, `/resume` of the first, `/compact`, and `/fork` and `/rewind` where it has them.
-    Kept in the case's `reports.jsonl` and the screens beside it; what the daemon's record
-    and its follow rest on (HACKING, "The conversation it is in")."""
+    `/clear`, `/resume` of the first, `/compact`, and `/fork`, `/branch` and `/rewind` where
+    it has them. Kept in the case's `reports.jsonl` and the screens beside it; what the
+    daemon's record and its follow rest on (HACKING, "The conversation it is in"). A probe:
+    it fails only where it couldn't look, and runs only when named. (2.1.339 refused `/fork`
+    to its agent, started with launch flags, run 1208-190541: no copy was made. Where one
+    is, a process of the agent's run is ended with the run at the case's stop, by its init;
+    one Claude Code handed to a service of its own outside the run would not be: not seen.)"""
     settings, out = tee_settings(c)
     nested = c.dir / "nested.sh"
     (c.dir / "nested-settings.json").write_text(json.dumps(settings))
@@ -3833,7 +3843,9 @@ def probe_reports(c, settings, out, nested, steps):
         c.run.type(h, command)
         time.sleep(6)
         shot(f"5-{command[1:]}")
-        steps.append(f"{command}: {since(n)}")
+        # (What it said where it wouldn't: 2.1.339's "Can't fork: …".)
+        refused = re.search(r"Can[’']t \w+:[^\n⎿]*", c.screen(h))
+        steps.append(f"{command}: {since(n)}" + (f" (it said “{' '.join(refused.group(0).split())[:160]}”)" if refused else ""))
         # (Whatever it opened put away: Escape, as a person would.)
         c.run.type(h, "\x1b", enter=False)
         time.sleep(2)
@@ -3891,10 +3903,12 @@ def clear_follows(c):
 
 @case("claude")
 def branch_asks(c):
-    """What can't be proven is a person's to choose: Claude Code reports `/branch` (into the
-    branch) as it reports `/fork` (the agent staying where it was), `source: fork`. The record
-    stays, marked; its start is refused naming the verb and both ids; a person chooses the
-    branch with `oa session use`, and it resumes there, the word told before it known."""
+    """What can't be proven is a person's to choose: Claude Code's `/branch` says
+    `SessionEnd` of the conversation it was in, then `SessionStart` `source: fork` under the
+    branch's id (2.1.339, run 1208-190541), and nothing in it tells it from a fork that leaves
+    the agent where it was. The record stays, marked; its start is refused naming the verb
+    and both ids; a person chooses the branch with `oa session use`, and it resumes there,
+    the word told before it known."""
     h = c.start()
     c.ask(h, "Remember the word plum. Reply with only: ok")
     first = c.run.agent(h)["lineage"]["conversation_id"]
@@ -4044,13 +4058,19 @@ def resume_proven(c):
 # --- the command ------------------------------------------------------------------------
 
 
+def chosen(named, harness):
+    """The cases a run runs: those `named`, or with none named every case but the probes;
+    of `harness`'s where it is given."""
+    return [n for n, hs, _, _ in CASES if (n in named if named else n not in PROBES) and (harness is None or harness in hs)]
+
+
 def run_cases(args):
     global LONG_SIZES
     if args.long_sizes:
         LONG_SIZES = tuple(int(n) for n in args.long_sizes.split(","))
     if args.times < 1:
         raise SystemExit("armada-live: --times is at least 1")
-    wanted = [n for n, hs, _, _ in CASES if (not args.cases or n in args.cases) and (args.harness is None or args.harness in hs)]
+    wanted = chosen(args.cases, args.harness)
     unknown = [n for n in args.cases if n not in {c[0] for c in CASES}]
     if unknown:
         raise SystemExit(f"armada-live: no case {', '.join(unknown)} (`armada-live list`)")
@@ -4560,6 +4580,8 @@ def self_test():
             say(f"{'ok  ' if ok else 'FAIL'} Claude Code's paste of {what}: {'its record of the run' if passes else 'fails'} (else: {judged['else']}; records: {records})")
             failed += not ok
         trials += pastes
+        # (Checks of their own, beside the trials.)
+        others = 0
         # Claude Code's plans folder, made at a `/fork` (run 1208-190541), and a plan in it:
         # its own, and the last line names them.
         plans = HOME / ".claude/plans"
@@ -4575,7 +4597,15 @@ def self_test():
         ok = not judged["else"] and said == f"as found but for its sessions and what Claude Code made in ~/.claude/plans (its folder; a plan, {plan.name})"
         say(f"{'ok  ' if ok else 'FAIL'} Claude Code's plans folder and a plan in it: its own, named in the last line ({said}; else: {judged['else']})")
         failed += not ok
-        trials.append(("plans", plans, "made at /fork", [], True))
+        others += 1
+        # A probe (`claude-reports`, which spends a subagent, a nested claude, a compaction and
+        # /branch of the real Claude Code) runs only when named: a run that names no case, or
+        # only a harness, passes it over.
+        every, by_harness, named = chosen([], None), chosen([], "claude"), chosen(["claude-reports"], "claude")
+        ok = "claude-reports" in PROBES and "claude-reports" not in every + by_harness and named == ["claude-reports"] and "clear-follows" in by_harness
+        say(f"{'ok  ' if ok else 'FAIL'} a probe runs only when named: {len(every)} cases with none named, claude-reports not among them; named, {named}")
+        failed += not ok
+        others += 1
         started = []
 
         def made(outcome):
@@ -4615,7 +4645,7 @@ def self_test():
         )
         say(f"{'ok  ' if ok else 'FAIL'} a case that couldn't be tried, a case's own error, then a harness that couldn't be run: {got}; started {started}; {line}")
         failed += not ok
-        checks = len(trials) + 1
+        checks = len(trials) + others + 1
         for what, ok in self_test_ways(scratch):
             say(f"{'ok  ' if ok else 'FAIL'} {what}")
             failed += not ok
@@ -4664,7 +4694,7 @@ def main():
         return subprocess.run([str(run.bin / "oa"), *args.args], env=run.env()).returncode
     if args.cmd == "list":
         for name, harnesses, _, doc in CASES:
-            say(f"{name:24} {','.join(harnesses):8} {doc}")
+            say(f"{name:24} {','.join(harnesses):8} {'(a probe: run only when named) ' if name in PROBES else ''}{doc}")
         return 0
     if args.cmd == "end":
         end_run(args.run)
