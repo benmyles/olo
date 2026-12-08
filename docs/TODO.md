@@ -13,6 +13,143 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 20:53 to 21:06 UTC, 2026-12-08: `oa wait` on main; sockets, people, Codex no sandbox, the conversation chooser and the typed-message mend read
+
+- **ARMADA-HOST-5, `oa wait`: ON LOCAL MAIN, `e9f243dd2` (21:02), not on
+  GitHub yet.** The lead's two runs: on `e8bf95bc4` test-changed passed,
+  both lints (the tiled one's 2 errors were the Activity footer's, from
+  before `1fdd8febc`), `wait-turn-end` and `wait-asks` with Codex on the
+  mock and with Claude Code through the pool on the test build; on the
+  rebased `c98ba8cef` test-changed, the build, both lints 0 errors on
+  all eleven Armada entries, and the same four cases on the static
+  daemon (its sources the same in both commits, checked). Cherry-picked,
+  the patch the same by `patch-id`. MAIN sent to all ten with the
+  landing order. **Owed with the real Antigravity (Q2): `wait-turn-end`
+  and `wait-asks` on the static daemon, `wait-asks` on the test build.**
+  Request 19 done on the work pin.
+- **ARMADA-HOST-19, sockets and lingering (builder-4): committed
+  `eb59c01ed` on `1fdd8febc`; lands next, after its rebase onto
+  `e9f243dd2`.**
+  - The lead's machine run of the snapshot it read (`10996fcf5`): the 12
+    host tests that run in the machine passed, the update in place from
+    each of four releases (v2026.12.05.5, v2026.12.07, v2026.12.08,
+    v2026.12.08.2) passed, lingering on this host still on after. **Not
+    tried, never a pass: the confined-container test, whose container is
+    made on this computer, where podman can make none (as on main;
+    request 48's).** `sockets-made-again` passed with Claude Code
+    through the pool on the test build and on the static daemon.
+  - The commit read against that snapshot: the four riders, two merges
+    with `1fdd8febc` (one `b-docs.sh` in the lint's seed;
+    `build_sidebar` taking `height` and `foot`), an unused import. **One
+    mend sent back (21:04): the skill's new paragraph names `oa agent
+    stop` and `oa agent start`, which are not commands (`oa stop`, `oa
+    start`).**
+  - For everyone at its landing: `test_engine()` returns
+    `(Arc<ArmadaEngine>, TestDir)`; never `let (eng, _) =
+    test_engine()`.
+- **People part 1 (builder-10, `ec25a9e28`): the lead's run passed**
+  (518 tests, both lints 0 errors on eleven entries, the live tool's
+  self-test 19 of 19, `people-here` with Codex on the mock on the test
+  build and on the static daemon). Its host tests in a machine started
+  21:03 (its bridges changed). It lands after HOST-19, with one more
+  journal rebase.
+- **codex-no-sandbox part 1 (the first builder, `b3ce05019`): read whole
+  (1,421 lines, the report, the pictures); two points sent back.**
+  1. A person's own sandbox is no longer pinned against a folder's
+     settings: `sandbox_workspace_write.network_access` and
+     `.writable_roots` are no longer passed at all. Right with no
+     sandbox; wrong where a person's `workspace-write` stands (the C2
+     review's find, and HOST-21 will trust every agent's folder).
+  2. Full Permissions and Codex's bypass flag take a person's sandbox
+     away unseen: `codex_sandbox_of` reads neither, so an agent that has
+     Full Permissions can give it to a Codex agent whose person-given
+     sandbox stands (`AgentSetAssist`, or an upsert's policy), or any
+     agent can add `--yolo` to its flags, and nothing refuses; `oa agent
+     show` then names a sandbox that isn't there.
+  - The rest is right: the three settings at a start and a resume, never
+    `--approve-for-me`; the refusal by policy, flag, setting and kind;
+    Activity's line for a start that ends at once; the dialog's words.
+    For the release notes, beside the builder's line: a `sandbox_mode`
+    in the account's own Codex `config.toml` no longer reaches Armada's
+    Codex agents.
+  - It and HOST-12 both change `LaunchLeadDialog::open`,
+    `Msg::OpenLaunchLeadDialog`, `--open launch-lead…` and add a lint
+    entry "Armada's Launch Lead": the second to land joins them (both
+    told).
+- **ARMADA-HOST-20 part 2, the conversation chooser (builder-5): handed
+  over uncommitted on `1fdd8febc`, read whole (snapshot `fadfc0438`,
+  1,047 lines, three pictures); two points sent back (21:01).**
+  1. A listing that fails is asked again without end: `Listed(Err)`
+     calls `conversation_shown`, which returns early only where a list
+     is held, so a first listing the daemon refuses is asked again as
+     fast as it answers, and one the host doesn't answer once a time-out
+     for as long as the window stands.
+  2. After Start Afresh the line says the agent "takes it up at its next
+     start".
+  - The rest is right: Advanced… ▸ Conversation, Activity's item open
+    while its marking stands, `oa session list`'s unproven row,
+    `armada-live run --carried` (the tree's static daemon), the lint's
+    seed no longer able to start the real Claude Code (a stand-in for
+    each harness first on its daemon's PATH; found by the builder).
+  - **GO for `/branch` followed** (its plan: `SessionEnd` added to
+    Claude Code's hooks; a fork is followed only where its own harness
+    said the start, the branch's record says it came from the recorded
+    conversation, and the same process said `SessionEnd` of that one
+    just before, within 2 s), with riders: a `SessionEnd` at a stop ends
+    at once where the socket is gone and slows no stop; `claude-reports`
+    once for backgrounding.
+  - When it lands, HACKING asks this of a release: each harness's resume
+    cases (`resume-proven`, `new-follows`, `clear-follows`) run on the
+    static daemon.
+- **look_typed (builder-4): its mend read whole (snapshot `89fa472fd`,
+  534 lines): right.** The field is looked at once just before the
+  Return, under the pty's typing lock; the one writer stores the count
+  of what was drawn twice, at the words and at the Return; a message is
+  taken when its field is empty after it was seen holding it, or at 3 s.
+  A send to eight takes 1.7 s again (3.6 to 3.8 on the tree first handed
+  over). **It can't land until the live tool is mended:
+  `typed-at-empty-field` fails in every pooled run by `judge_way`, which
+  wants a connection to the pool's proxy from a Claude Code whose model
+  is never asked (found by builder-4; on main since live-pool landed at
+  18:56).** The mend is its rider (a case says so of itself; three
+  self-test lines).
+- **long-at-turn-end (builder-4): GO, the lead's own decision (Ben's to
+  overturn).** A Claude Code agent with Auto Approve off met "Do you
+  want to proceed?" reading its own files folder (1 run in 28), and
+  would meet it reading a file a person sent it. The daemon's hook will
+  allow `Read`, `Glob` and `Grep` of that one flat folder and nothing
+  else (every path checked, no link, one hard link only; a folder-wide
+  look only where every entry is a plain single-link file), told as
+  `its_files`. Why it is not a harness's check worked round: the folder
+  holds only what the daemon and a person put there for that agent to
+  read, and its long messages are already allowed by exact path.
+- **agy-quota (builder-9): ITEM sent, PLAN first.** The daemon reads
+  Antigravity's out-of-quota screen as it reads the other two
+  harnesses', nothing ever pressed at it; `armada-live` ends such a case
+  "could not run: out of quota". A stand-in test from run 1208-203322's
+  record; its live proof owed.
+- **HOST-10 stage 2 (builder-7):** its own checks passed on `1fdd8febc`
+  (all 109 lint entries); its pictures and `home-follows-agent` (Claude
+  Code, Codex on the mock, both daemons) running; READY to come.
+- **Found, to make items of (nobody's yet):**
+  - An agent's flags for a child are held to nothing: `narrow_to_maker`
+    narrows the policy's Full Permissions bit only, so a flag that names
+    it (`--dangerously-skip-permissions`, `--yolo`) passes from an agent
+    that hasn't it. Older than today's work.
+  - The Launch Lead dialog's five harness lines are in no catalog.
+  - rex-link's `olo agent` starts Codex with `--approval untrusted`,
+    which Codex 0.174 refuses, and its bridge skill describes
+    `--approve-for-me`.
+  - A read-only fork whose conversation is unsure: Activity's item leads
+    to an Advanced… window that doesn't open for it.
+- **The lead's slips.** FIX-cns's header says 21:05; it was written at
+  20:58 (a time not taken from the clock). Three `oa tell` answers of
+  `not_submitted` at 21:03, each arrived (checked on the screen before
+  any resend).
+- **Run trees:** `tree-2a` at `c98ba8cef` (free), `tree-11` at
+  `10996fcf5` (free), `tree-3` at `ec25a9e28` (the people machine tests,
+  about 25 minutes).
+
 - **20:13 to 20:53 UTC, 2026-12-08 (newer than every entry below it
   where they differ).**
   - **ANTIGRAVITY'S QUOTA IS USED UP UNTIL ABOUT DEC 15 (Ben's answer,
