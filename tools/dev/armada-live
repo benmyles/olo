@@ -6340,6 +6340,7 @@ def pin_attach(c):
     agent answers on the pin. On the Codex mock its answer is the script's, and what it was
     given is read; a real agent is asked once to read the note and answer with the word in
     it. (Antigravity: written, not yet run: owed with its quota.)"""
+    tree = c.own_project()
     folder = c.folder("own")
     word = f"olo-attached-{os.urandom(4).hex()}"
     # (The person's file, in the run's folder: never the agent's.)
@@ -6348,15 +6349,15 @@ def pin_attach(c):
     view = {"type": "column", "children": [{"type": "text", "text": "Attach the note and press Send."}, {"type": "attach", "id": "note", "label": "The note"}, {"type": "row", "align": "end", "children": [{"type": "button", "label": "Send", "action": "send", "default": True}]}]}
     (folder / "view.json").write_text(json.dumps(view))
     oa_bin = c.run.bin / "oa"
-    set_cmd = f'"{oa_bin}" pin set {TREE} bug --title "Bug" --view view.json --no-look > set.txt 2>&1'
+    set_cmd = f'"{oa_bin}" pin set {tree} bug --title "Bug" --view view.json --no-look > set.txt 2>&1'
     lead = f"{c.name}-lead"
-    c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
-    press = lambda: c.run.oa("pin", "press", TREE, "bug", "send", "--attach", str(note))
+    c.run.oa("agent", "add", tree, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
+    press = lambda: c.run.oa("pin", "press", tree, "bug", "send", "--attach", str(note))
     if c.harness == "codex":
         answer = "Got the note"
         turns = [
             {"run": set_cmd, "reason": "Pin it", "then": "Pinned.", "plain": True},
-            {"run": f'"{oa_bin}" pin answer {TREE} bug "{answer}" > answer.txt 2>&1', "reason": "Answer the press", "then": "Answered.", "plain": True},
+            {"run": f'"{oa_bin}" pin answer {tree} bug "{answer}" > answer.txt 2>&1', "reason": "Answer the press", "then": "Answered.", "plain": True},
         ]
         h = c.start(parent=lead, script={"turns": turns})
         record = []
@@ -6380,16 +6381,16 @@ def pin_attach(c):
         text = ("A pin is a small panel a person sees in their app. In this folder, use your shell tool to run exactly this command: "
                 f"{set_cmd} "
                 "The person will then press its Send button with a file attached: the message you are given names the file and where it is. "
-                f"Read that file, and answer on the pin with the word it holds, with exactly: \"{oa_bin}\" pin answer {TREE} bug WORD "
+                f"Read that file, and answer on the pin with the word it holds, with exactly: \"{oa_bin}\" pin answer {tree} bug WORD "
                 "For now, reply with one word: done.")
         ask_approving(c, h, text)
-        if not (folder / "set.txt").exists() or "bug" not in c.run.oa("pin", "list", TREE):
+        if not (folder / "set.txt").exists() or "bug" not in c.run.oa("pin", "list", tree):
             raise Failed(f"its `oa pin set` didn't pin bug: {(folder / 'set.txt').read_text()[:600] if (folder / 'set.txt').exists() else 'nothing written'}")
         ask_approving(c, h, None, within=TURN * 2, send=press)
         got = "read the note at the path it was given"
     if (folder / "set.txt").exists():
         shutil.copy(folder / "set.txt", c.dir / "set.txt")
-    listed = c.run.oa("pin", "list", TREE)
+    listed = c.run.oa("pin", "list", tree)
     (c.dir / "list.txt").write_text(listed)
     pressed = re.search(r"^    press (\S+): “send” by \S+, .+?, with 1 file: (.+)$", listed, re.M)
     if not pressed or pressed.group(2).startswith("not sent"):
