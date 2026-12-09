@@ -3382,7 +3382,12 @@ it.
   `Control::pointing` (the pointing hand: a link).
 - The BeOS controls (see them all in the kit's `gallery`, `controls`
   and `widgets` examples, `crates/kit/examples`, run in a test
-  session): `Button` (`default`, `pushed`, `small`, `on_click`; a
+  session): `Button` (`default`, `pushed`, `small`, `on_click`; its
+  width before it is drawn, `button_width(label, small)` for a literal,
+  looked up as `Button::new` looks it up, and `button_width_of(words,
+  small)` for words made in the language shown (a count's sentence, a
+  `tr!`), which `Button::new` shows as they are: `button_width` would
+  look them up a second time (Activity's "Save 3 Files", found-6 c); a
   `small` one's 11-point label is raised over its middle by whole device
   pixels, up to a point and no further than keeps its capitals within
   the point of centre the layout review allows, so a "Copy"'s p and y

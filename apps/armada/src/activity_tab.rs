@@ -1029,17 +1029,46 @@ impl ArmadaApp {
         let unsaved_all = self.activity.items.iter().filter_map(|i| i.file.as_ref()).filter(|f| self.activity_saved(&f.item_id).is_none()).count();
         let mut footer = div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().flex_shrink_0();
         let save_label = if unsaved_files > 1 { olo_kit::words::count(unsaved_files as u64, "Save {n} File", "Save {n} Files") } else { olo_kit::tr!("Save").to_owned() };
+        let save_default = unsaved_files > 0 && idle && self.page_default();
+        let checked = (!self.activity.checked.is_empty()).then(|| olo_kit::tr!("Checked {}", self.activity.checked));
+        let (archive, archive_tip) = if archived { ("Unarchive", "Back to the list and its count.") } else { ("Archive", "Out of the list and the tab’s count, for you alone: under Archived.") };
+        // (What else the footer holds, in the order it gives way as the page narrows: the
+        // time checked, then each button, every one only where it fits whole beside Save and
+        // all before it, as wide as it measures in the language shown. By widths sized for
+        // English, a folded page 284 to 300 points wide set German's "Geprüft um 7:10 PM"
+        // 7.5 points past its side, found-6 c. The page's own width: `inner_w`.)
+        let shows = {
+            let button = |label: &'static str| olo_kit::widgets::button_width(label, false);
+            // (Save, its ring where it is the default, and the gap before the room between.
+            // Its label is in the language shown already, as `Button::new` shows it: measured
+            // as it is, never looked up again.)
+            let mut room = inner_w - olo_kit::widgets::button_width_of(save_label.clone(), false) - if save_default { 2.0 * olo_kit::widgets::DEFAULT_RING } else { 0.0 } - m::TIGHT;
+            let checked_w = checked.as_ref().map(|c| f32::from(style::text_width(c.clone(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil());
+            let mut fits = true;
+            let mut next = |width: Option<f32>| {
+                let Some(width) = width else { return false };
+                fits = fits && width + m::TIGHT <= room;
+                if fits {
+                    room -= width + m::TIGHT;
+                }
+                fits
+            };
+            let checked = next(checked_w);
+            let open = next(Some(button("Open")));
+            let save_all = next(Some(button("Save All")));
+            let archive = next(Some(button(archive)));
+            let folder = next(Some(button("Show in Folder")));
+            let remove = next(Some(button("Remove File…")));
+            FooterShows { checked, open, save_all, archive, folder, remove }
+        };
         footer = footer.child(
             Button::new(save_label)
-                .default(unsaved_files > 0 && idle && self.page_default())
+                .default(save_default)
                 .enabled(unsaved_files > 0 && idle)
                 .tip("Save to Downloads ▸ Olo Agent Armada, checked against what the agent sent.")
                 .on_click(cx.msg(Msg::Activity(ActivityMsg::Save))),
         );
-        // (Each button by the page's own width, `inner_w`, at what the width it is told
-        // said less the 16 points the tabs' panel takes where it has one: by the told width,
-        // folded, each came 16 points of page later than unfolded, found-6.)
-        if inner_w >= 424.0 {
+        if shows.save_all {
             footer = footer.child(
                 Button::new("Save All")
                     .enabled(unsaved_all > 0 && idle)
@@ -1047,18 +1076,17 @@ impl ArmadaApp {
                     .on_click(cx.msg(Msg::Activity(ActivityMsg::SaveAll))),
             );
         }
-        if inner_w >= 364.0 {
+        if shows.open {
             let open_tip = if files.is_empty() { "Select a saved file to open it." } else if !saved_any { "Save it first: it is opened from this computer." } else { "Opens with this computer’s app for its kind; a program is never opened." };
             footer = footer.child(Button::new("Open").enabled(saved_any && idle).tip(open_tip).on_click(cx.msg(Msg::Activity(ActivityMsg::Open))));
         }
-        if inner_w >= 584.0 {
+        if shows.folder {
             footer = footer.child(Button::new("Show in Folder").enabled(saved_any && idle).on_click(cx.msg(Msg::Activity(ActivityMsg::ShowInFolder))));
         }
-        if inner_w >= 504.0 {
-            let (label, tip) = if archived { ("Unarchive", "Back to the list and its count.") } else { ("Archive", "Out of the list and the tab’s count, for you alone: under Archived.") };
-            footer = footer.child(Button::new(label).enabled(any && idle && !self.activity.older).tip(tip).on_click(cx.msg(Msg::Activity(ActivityMsg::Archive(!archived)))));
+        if shows.archive {
+            footer = footer.child(Button::new(archive).enabled(any && idle && !self.activity.older).tip(archive_tip).on_click(cx.msg(Msg::Activity(ActivityMsg::Archive(!archived)))));
         }
-        if inner_w >= 664.0 {
+        if shows.remove {
             footer = footer.child(
                 Button::new("Remove File…")
                     .enabled(!files.is_empty() && idle)
@@ -1067,8 +1095,8 @@ impl ArmadaApp {
             );
         }
         footer = footer.child(div().flex_1().min_w_0());
-        if !self.activity.checked.is_empty() && inner_w >= 284.0 {
-            footer = footer.child(StringView::new(olo_kit::tr!("Checked {}", self.activity.checked)).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW));
+        if let Some(checked) = checked.filter(|_| shows.checked) {
+            footer = footer.child(StringView::new(checked).small(true).beside(style::PLAIN_SIZE).dim(true).height(m::LABEL_ROW));
         }
         page.child(footer).into_element()
     }
@@ -1264,6 +1292,16 @@ fn many_new(arrivals: &[Arrival]) -> (String, String) {
     (title, body)
 }
 
+/// Which of the Activity page's footer's parts it has room for (Save it always has).
+struct FooterShows {
+    checked: bool,
+    open: bool,
+    save_all: bool,
+    archive: bool,
+    folder: bool,
+    remove: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1340,38 +1378,93 @@ mod tests {
         window.close();
     }
 
-    /// The footer's buttons come by the page's own width, its tabs folded into their pop-up
-    /// or not: each at the width of page it comes at unfolded (Open at 364, Save All at 424,
-    /// Archive at 504, Show in Folder at 584, Remove File… at 664), folded too. In Russian,
-    /// whose tabs fold in a page as wide as the last of them: run alone, in a process of its
-    /// own. (Fault: folded, the page was told its own width and each came by that less the
-    /// panel's 16 points it hasn't, 16 points of page later than unfolded: found-6.)
+    /// The footer's parts come where they fit whole, as wide as they are in the language
+    /// shown: at every width from the window's least to a wide window's, folded or not, each
+    /// of Save, its buttons and the time checked stands inside its page's sides and beside
+    /// the one before it, none goes as the page widens, all are there at the widest; and
+    /// folded and unfolded show the same at a page as wide. In German and in Russian, each
+    /// run alone in a process of its own. (Faults: each came at a width sized for English,
+    /// and German's "Geprüft um 7:10 PM" stood 3.5 points past its page's side, 8.5 from
+    /// the window's edge, in a vertical half and a quarter, found-6 c; folded, each came by
+    /// the width the page was told, 16 points of page late, found-6.)
     #[test]
-    fn the_footers_buttons_come_at_the_pages_width_folded_or_not() {
-        use crate::projects::test_host::{alone_in, ask, folded_shows};
-        if !alone_in("ru", "activity_tab::tests::the_footers_buttons_come_at_the_pages_width_folded_or_not") {
+    fn the_footers_parts_come_where_they_fit_in_the_language_shown() {
+        use crate::projects::test_host::{alone_in, ask, drawn_sized, folded_and_not};
+        const TEST: &str = "activity_tab::tests::the_footers_parts_come_where_they_fit_in_the_language_shown";
+        if !alone_in("de", TEST) {
+            assert!(!alone_in("ru", TEST));
             return;
         }
         let _lint = olo_kit::lint::Lint::new();
         let config = crate::config::ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
         let window = olo_kit::open_window(olo_kit::WindowOptions::new("Olo Agent Armada", 640.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        // (The language is taken as the headless program starts, here with the lint.)
+        assert_ne!(olo_kit::words::tr("Save"), "Save", "not in another language: no catalog for it in Olo's data?");
         ask(&window, |app, cx| {
             app.connecting = true;
             app.active_tree = Some("t".into());
             app.tab = MainTab::Activity;
             app.activity.items = (1..=3).map(|seq| ActivityItem { line: format!("Line {seq} of what passed"), ..item(seq) }).collect();
             app.activity.listed = true;
-            // (Counts on two other tabs, 999 pins not seen and 999 decisions: the tabs fold
-            // in a page as wide as Remove File… comes at only with them, in Russian too.)
+            app.activity.checked = "10:10 PM".into();
+            // (Counts on two other tabs: the tabs fold in a page as wide as the footer's last
+            // parts come at only with them.)
             app.activity.pins_new = (0..999).map(|i| olo_armada_proto::activity::PinNew { name: format!("pin-{i}"), added: true, seqs: Vec::new() }).collect();
             app.board = (0..999)
                 .map(|i| serde_json::from_value(serde_json::json!({ "id": format!("e{i}"), "tree_id": "t", "section": "decisions_for_owner", "text": "Which payment provider", "owner": "a", "updated_by": "a", "updated_at": 1 })).unwrap())
                 .collect();
+            app.side_pane.set_collapsed(true);
             cx.invalidate();
         });
-        let button = |name: &'static str| move |nodes: &[olo_kit_base::commands::UiNode]| nodes.iter().any(|n| n.role == "Button" && n.name.as_deref() == Some(olo_kit::words::tr(name)));
-        let (open, save_all, archive, show, remove) = (button("Open"), button("Save All"), button("Archive"), button("Show in Folder"), button("Remove File…"));
-        folded_shows(&window, 680.0, &[(368.0, "Open", &open), (428.0, "Save All", &save_all), (508.0, "Archive", &archive), (588.0, "Show in Folder", &show), (664.0, "Remove File…", &remove)]);
+        let checked = olo_kit::tr!("Checked {}", "10:10 PM");
+        let labels = ["Save", "Save All", "Open", "Show in Folder", "Archive", "Remove File…"].map(olo_kit::words::tr);
+        // (The footer's parts as drawn, left to right: its buttons, on Save's line, and the
+        // time checked.)
+        let footer = |nodes: &[olo_kit_base::commands::UiNode]| -> Vec<olo_kit_base::commands::UiNode> {
+            let Some(save) = nodes.iter().find(|n| n.role == "Button" && n.name.as_deref() == Some(labels[0])) else { return Vec::new() };
+            let line = save.y + save.height / 2.0;
+            let mut parts: Vec<_> = nodes
+                .iter()
+                .filter(|n| {
+                    (n.role == "Button" && n.name.as_deref().is_some_and(|name| labels.contains(&name)) || n.name.as_deref() == Some(checked.as_str())) && (n.y + n.height / 2.0 - line).abs() < 4.0
+                })
+                .cloned()
+                .collect();
+            parts.sort_by(|a, b| a.x.total_cmp(&b.x));
+            parts
+        };
+        let names = |parts: &[olo_kit_base::commands::UiNode]| parts.iter().filter_map(|n| n.name.clone()).collect::<Vec<_>>();
+        let mut was: Vec<String> = Vec::new();
+        // (From the window's least width, `MIN_WIDTH`.)
+        for width in (348..=1000).step_by(4).map(|w| w as f32) {
+            let (nodes, _) = drawn_sized(&window, width, 680.0, |nodes| !footer(nodes).is_empty());
+            let parts = footer(&nodes);
+            // (The page's right side: with the agents' list put away the page is centred in
+            // the window, as far in from its right as Save, at the page's left, is from its
+            // left: 12 points from it folded, as the layout lint asks, and further in, inside
+            // the tabs' panel, unfolded.)
+            let side = width - parts[0].x;
+            for (i, part) in parts.iter().enumerate() {
+                let name = part.name.as_deref().unwrap_or_default();
+                assert!(part.x + part.width <= side + 0.5, "at {width}, “{name}” stands {:.1} past its page's side: {:?}", part.x + part.width - side, names(&parts));
+                if let Some(before) = i.checked_sub(1).map(|j| &parts[j]) {
+                    assert!(part.x >= before.x + before.width - 0.5, "at {width}, “{name}” is over the part before it: {:?}", names(&parts));
+                }
+            }
+            let now = names(&parts);
+            assert!(was.iter().all(|name| now.contains(name)), "wider, at {width}, the footer lost a part: {was:?} to {now:?}");
+            was = now;
+        }
+        assert_eq!(was.len(), 7, "at 1000 not every part of the footer: {was:?}");
+        // (The counts gone, so that the tabs unfold in a window the panel's sides wider than
+        // the widest they fold in, as `folded_and_not` asks.)
+        ask(&window, |app, cx| {
+            app.activity.pins_new.clear();
+            app.board.clear();
+            cx.invalidate();
+        });
+        let (folded, unfolded) = folded_and_not(&window, |nodes| !footer(nodes).is_empty());
+        assert_eq!(names(&footer(&folded)), names(&footer(&unfolded)), "the footer folded, and unfolded in a page as wide");
         window.close();
     }
 }

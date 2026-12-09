@@ -238,10 +238,22 @@ impl Button {
 /// language its button shows it in (`Button::new` looks a literal up: so
 /// does this, or buttons sized to match were sized for their English).
 pub fn button_width(label: &str, small: bool) -> f32 {
+    button_width_shown(crate::words::of_text(label), small)
+}
+
+/// A button's width for words already in the language shown (a count's
+/// sentence, a `tr!`'s): measured as `Button::new` shows words made at
+/// run time, as they are, never looked up again as [`button_width`]
+/// looks up its label.
+pub fn button_width_of(words: impl Into<SharedString>, small: bool) -> f32 {
+    button_width_shown(crate::words::ellipsis(words.into()), small)
+}
+
+fn button_width_shown(label: SharedString, small: bool) -> f32 {
     let size = if small { style::DETAIL_SIZE } else { style::PLAIN_SIZE };
     let pad = if small { m::CONTROL_PAD * 0.6 } else { m::CONTROL_PAD };
     let min = if small { 48.0 } else { m::BUTTON_MIN_WIDTH };
-    let tw = f32::from(style::text_width(crate::words::of_text(label), size, style::ui_font(FontWeight::NORMAL)));
+    let tw = f32::from(style::text_width(label, size, style::ui_font(FontWeight::NORMAL)));
     (((tw + 2.0 * pad).max(min)) / 2.0).ceil() * 2.0
 }
 
