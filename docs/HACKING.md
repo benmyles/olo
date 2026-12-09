@@ -44119,7 +44119,12 @@ in it is a fixture, a demo or a painted stand-in):
   end where the line ends, as a step's word alone does ("Failed"): set
   right in their box, its step's word in the box with them, so the room
   its words don't take as they turn is at the box's left, never between
-  the word and who. Under its words they take the column's width, and
+  the word and who. Beside, they are a box their words' line tall
+  (`STEP_LINE`, a paragraph's line), each part named to agents across it:
+  a detail under the step is as near them as to the words (as tall as
+  a label's row, they stood 4 points over a detail that ran under them,
+  crowded by the boxes the layout review reads: kinds-team's Blocked
+  member). Under its words they take the column's width, and
   who is cut short with "…" (whole in its tip and to agents), never
   when. A step's detail is under its words and who and when, the step's
   whole line wide: never narrowed by who and when beside the words
@@ -44174,6 +44179,19 @@ in it is a fixture, a demo or a painted stand-in):
   (`"kind"` in place of `"view"`; `"files": {NAME: TEXT}`, put on the
   pin by its owner's command, as only a pin's agent puts files); the
   cargo lint lays each kind's out in a window of its own.
+  A `team` (kinds-team) is its members by state (`blocked`, `waiting`,
+  `working`, `idle`, `done`, `stopped`, a list each, 40 at most): a
+  section a state, in that order whatever the data's, only where it has
+  members, its title the state's name in the app's words and its count
+  its members', `done` and `stopped` folded to start with; its members
+  a `steps` block under it (name; role and since at its right; what
+  they are on under), its step's state the section's (working doing,
+  blocked blocked, done done, the rest to do). A steps block reads its
+  items as its view holds them, so a member's words are copied into
+  them (`{{=…}}`, as a decision's answer is into its facts); its `id`
+  only checked, none twice, so no member stands in two states. The
+  view can't tell one value from another (no form compares), which is
+  why the state is where a member is listed, not a key of it.
   *What is new* (`ActivityPage::pins_new`, from Activity's own marks, a
   person's, on the daemon): the pins they haven't seen pinned or changed,
   the newest `PINS_NEW_MOST` (500), each with two events at most (its

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "about": "Who is in a project and what each is doing, as its lead sets it: the members of each state together, under the state's name and count, a section that folds.",
+  "data": {
+    "blocked?": { "list": { "name": "text", "role?": "text", "on?": "text", "since?": "time", "id?": "id" }, "most": 40 },
+    "waiting?": { "list": { "name": "text", "role?": "text", "on?": "text", "since?": "time", "id?": "id" }, "most": 40 },
+    "working?": { "list": { "name": "text", "role?": "text", "on?": "text", "since?": "time", "id?": "id" }, "most": 40 },
+    "idle?": { "list": { "name": "text", "role?": "text", "on?": "text", "since?": "time", "id?": "id" }, "most": 40 },
+    "done?": { "list": { "name": "text", "role?": "text", "on?": "text", "since?": "time", "id?": "id" }, "most": 40 },
+    "stopped?": { "list": { "name": "text", "role?": "text", "on?": "text", "since?": "time", "id?": "id" }, "most": 40 },
+    "note?": "text"
+  }
+}

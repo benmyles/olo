@@ -95,6 +95,46 @@ fn step_mark(step: Step, bg: Rgba) -> Element {
 
 /// A step's mark, across.
 const STEP_MARK: f32 = 8.0;
+/// A step's words' line, as their paragraph sets it: who and when beside them are as tall,
+/// so a detail under the step is as near them as it is to the words.
+const STEP_LINE: f32 = style::PLAIN_SIZE * style::LINE_HEIGHT;
+
+/// `drawn` (a part of who and when beside a step's words) named to agents across its line,
+/// `line`: the box the step's words' line is.
+fn on_its_line(drawn: Bounds<Pixels>, line: Bounds<Pixels>) -> Bounds<Pixels> {
+    Bounds::from_corners(point(drawn.left(), line.top()), point(drawn.right(), line.bottom()))
+}
+
+/// A step's word ("Blocked") and who beside its words where it has no time: as a time's
+/// are beside them ([`TimeAs::Beside`]), set right in a box their line tall, on the
+/// baseline a label's row at its top has, each part named where it is drawn, on its line.
+fn beside_words(word: Option<(String, Step)>, who: String) -> Element {
+    let font = style::ui_font(FontWeight::NORMAL);
+    let measure = |t: &str| f32::from(style::text_width(SharedString::from(t.to_owned()), style::SMALL_SIZE, font.clone())).ceil();
+    let word = word.map(|(w, step)| (SharedString::from(if who.is_empty() { w } else { format!("{w} ·") }), step));
+    let who = SharedString::from(who);
+    let width = word.as_ref().map_or(0.0, |(w, _)| measure(w)) + if who.is_empty() { 0.0 } else { measure(&who) } + if word.is_some() && !who.is_empty() { META_GAP } else { 0.0 };
+    let key = style::key(("pin-step-beside", word.as_ref().map(|(w, s)| (w.clone(), s.mark())), &who));
+    canvas(move |g, b| {
+        let p = theme::palette();
+        let baseline = style::baseline_at(g, b.top() + px(m::LABEL_ROW / 2.0), style::PLAIN_SIZE);
+        let mut right = b.right();
+        if !who.is_empty() {
+            let drawn = style::label_on_baseline(g, right, baseline, style::Align::Right, who.clone(), style::SMALL_SIZE, font.clone(), style::secondary_text(&p));
+            g.agent(olo_kit::agent::Node { role: "Label", name: Some(who.clone()), bounds: on_its_line(drawn, b), enabled: true, ..Default::default() });
+            right = drawn.left() - px(META_GAP);
+        }
+        if let Some((word, step)) = &word {
+            let drawn = style::label_on_baseline(g, right, baseline, style::Align::Right, word.clone(), style::SMALL_SIZE, font.clone(), step_word_ink(*step, &p));
+            g.agent(olo_kit::agent::Node { role: "Label", name: Some(word.clone()), bounds: on_its_line(drawn, b), enabled: true, ..Default::default() });
+        }
+    })
+    .paint_key(key)
+    .w(px(width))
+    .h(px(STEP_LINE))
+    .flex_shrink_0()
+    .into_element()
+}
 /// Between the parts of a step's who and when ("Blocked ·", "qa · 4 min ago").
 const META_GAP: f32 = 4.0;
 
@@ -278,26 +318,28 @@ impl View for PinTime {
                 let room = (b.size.width - px(words_w + sep_w)).max(px(0.0));
                 format!("{}{sep}{words}", style::fit(g, who.clone().into(), size, &font, room)).into()
             };
-            // (On the line of plain words beside it, as a list's detail is.)
-            let baseline = style::baseline_at(g, b.center().y, style::PLAIN_SIZE);
+            // (On the line of plain words beside it, as a list's detail is: beside a step's
+            // words, in a box their line's height, where a label's row at its top has it.)
+            let baseline = if right { style::baseline_at(g, b.top() + px(m::LABEL_ROW / 2.0), style::PLAIN_SIZE) } else { style::baseline_at(g, b.center().y, style::PLAIN_SIZE) };
             if !right {
                 style::label_on_baseline(g, b.left(), baseline, style::Align::Left, text, size, font.clone(), ink);
                 g.agent(olo_kit::agent::Node { role: "Label", name: Some(shown.clone()), value: Some(value.clone()), bounds: b, enabled: true, ..Default::default() });
                 return;
             }
-            // (Set right, and each part named where it is drawn: the step's word before it.)
+            // (Set right, and each part named where it is drawn, on its line: the step's word
+            // before it.)
             let drawn = style::label_on_baseline(g, b.right(), baseline, style::Align::Right, text, size, font.clone(), ink);
-            g.agent(olo_kit::agent::Node { role: "Label", name: Some(shown.clone()), value: Some(value.clone()), bounds: drawn, enabled: true, ..Default::default() });
+            g.agent(olo_kit::agent::Node { role: "Label", name: Some(shown.clone()), value: Some(value.clone()), bounds: on_its_line(drawn, b), enabled: true, ..Default::default() });
             if let Some((word, step)) = &word {
                 let said = style::label_on_baseline(g, drawn.left() - px(META_GAP), baseline, style::Align::Right, word.clone(), size, font.clone(), step_word_ink(*step, &p));
-                g.agent(olo_kit::agent::Node { role: "Label", name: Some(word.clone()), bounds: said, enabled: true, ..Default::default() });
+                g.agent(olo_kit::agent::Node { role: "Label", name: Some(word.clone()), bounds: on_its_line(said, b), enabled: true, ..Default::default() });
             }
         })
         .paint_key(style::key(("pin-time", &whole, &exact, small, right, word_key)))
         .w(px(word_w + who_w + words_w))
         .min_w(px(word_w + words_w))
         .flex_shrink()
-        .h(px(m::LABEL_ROW))
+        .h(px(if matches!(self.said, TimeAs::Beside(_)) { STEP_LINE } else { m::LABEL_ROW }))
         .into_element();
         let tip = if self.who.is_empty() { exact } else { format!("{} · {exact}", self.who) };
         olo_kit::tip::on(el, self.tip.clone(), tip)
@@ -490,6 +532,7 @@ impl PinsPane {
                 // (Beside, who and when are set right, ending where the line does, as a word
                 // alone does: the word with them, in their box.)
                 (Some(ms), word) if beside => meta = meta.child(self.time_words(cx, &pin.name, (at, place + 1), ms, who, TimeAs::Beside(word.map(|w| (w, *step))))),
+                (None, word) if beside => meta = meta.child(beside_words(word.map(|w| (w, *step)), who)),
                 (since, word) => {
                     if let Some(word) = word {
                         let tail = if who.is_empty() && since.is_none() { word } else { format!("{word} ·") };
@@ -815,10 +858,11 @@ mod tests {
 
     /// A kind's own words, marked as the app's (`"words": "app"`), are said in the person's
     /// language: in German a decision's "Recommended" and "Decided" and its table's titles,
-    /// and the tracker's count ("N of M done"); words that are data never are, though the
-    /// catalog has them (a question "Recommended", a why "Decided", facts bound whole), nor a
-    /// grid's titles that aren't marked. An answered question has its answer in place of its
-    /// buttons. Run again alone, in a process of its own: the language is the process's.
+    /// the tracker's count ("N of M done") and a team's states; words that are data never
+    /// are, though the catalog has them (a question "Recommended", a why "Decided", facts
+    /// bound whole, a member named "Working"), nor a grid's titles that aren't marked. An
+    /// answered question has its answer in place of its buttons. Run again alone, in a
+    /// process of its own: the language is the process's.
     /// (Faults: a kind's words in English in German; an agent's data "translated".)
     #[test]
     fn a_kinds_own_words_are_the_persons_language_and_its_data_never_is() {
@@ -853,6 +897,7 @@ mod tests {
                 { "question": "Ship it?", "why": "Decided", "choices": ["Yes", "No"] },
             ] })),
             made("Plan", "tracker", serde_json::json!({ "groups": [{ "title": "Week", "items": [{ "text": "A", "state": "done" }, { "text": "B" }, { "text": "C", "state": "skipped" }] }] })),
+            made("Team", "team", serde_json::json!({ "blocked": [{ "name": "kim" }], "working": [{ "name": "Working", "role": "Done" }] })),
             pin(
                 "Hand",
                 "Hand",
@@ -866,7 +911,7 @@ mod tests {
             ),
         ];
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1500.0, 2400.0), move |cx| on_pins(pins.clone(), None, cx));
-        let nodes = until_nodes(&window, "the pins drawn", |nodes| ["One", "Several", "Plan", "Hand"].iter().all(|t| !named(nodes, "Group", t).is_empty()));
+        let nodes = until_nodes(&window, "the pins drawn", |nodes| ["One", "Several", "Plan", "Hand", "Team"].iter().all(|t| !named(nodes, "Group", t).is_empty()));
         let has = |role: &str, name: &str| !named(&nodes, role, name).is_empty();
         let said = |name: &str| nodes.iter().any(|n| n.name.as_deref() == Some(name));
         // (The kinds' own words, in German.)
@@ -884,6 +929,12 @@ mod tests {
         assert!(said("Recommended") && said("Decided"), "a question or a why the catalog has, said as the agent wrote it");
         assert!(has("Row", "Recommended: data"), "facts bound whole");
         assert!(has("ColumnHeader", "Question"), "an unmarked grid's title");
+        // (A team's states, its sections' titles; a member named as a state, and a role,
+        // said as written.)
+        for title in [de("Blocked"), de("Working")] {
+            assert!(has("DisclosureTriangle", title), "the team's section “{title}”");
+        }
+        assert!(nodes.iter().any(|n| n.role != "DisclosureTriangle" && n.name.as_deref() == Some("Working")) && said("Done"), "a member's name and role as the lead wrote them");
         // (Answered: its buttons gone; the other's there.)
         assert_eq!((named(&nodes, "Button", "Adyen").len(), named(&nodes, "Button", "Yes").len()), (1, 1), "the answered question's buttons");
         window.close();

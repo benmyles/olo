@@ -1,0 +1,25 @@
+{
+  "type": "column",
+  "children": [
+    { "if": "blocked", "type": "section", "words": "app", "id": "blocked", "title": "Blocked", "count": { "count": "blocked" }, "children": [
+      { "type": "steps", "bar": false, "items": [{ "each": "blocked", "block": { "text": "{{=@.name}}", "state": "blocked", "who": "{{=@.role}}", "since": { "copy": "@.since" }, "detail": "{{=@.on}}" } }] }
+    ] },
+    { "if": "waiting", "type": "section", "words": "app", "id": "waiting", "title": "Waiting", "count": { "count": "waiting" }, "children": [
+      { "type": "steps", "bar": false, "items": [{ "each": "waiting", "block": { "text": "{{=@.name}}", "state": "todo", "who": "{{=@.role}}", "since": { "copy": "@.since" }, "detail": "{{=@.on}}" } }] }
+    ] },
+    { "if": "working", "type": "section", "words": "app", "id": "working", "title": "Working", "count": { "count": "working" }, "children": [
+      { "type": "steps", "bar": false, "items": [{ "each": "working", "block": { "text": "{{=@.name}}", "state": "doing", "who": "{{=@.role}}", "since": { "copy": "@.since" }, "detail": "{{=@.on}}" } }] }
+    ] },
+    { "if": "idle", "type": "section", "words": "app", "id": "idle", "title": "Idle", "count": { "count": "idle" }, "children": [
+      { "type": "steps", "bar": false, "items": [{ "each": "idle", "block": { "text": "{{=@.name}}", "state": "todo", "who": "{{=@.role}}", "since": { "copy": "@.since" }, "detail": "{{=@.on}}" } }] }
+    ] },
+    { "if": "done", "type": "section", "words": "app", "id": "done", "title": "Done", "count": { "count": "done" }, "collapsed": true, "children": [
+      { "type": "steps", "bar": false, "items": [{ "each": "done", "block": { "text": "{{=@.name}}", "state": "done", "who": "{{=@.role}}", "since": { "copy": "@.since" }, "detail": "{{=@.on}}" } }] }
+    ] },
+    { "if": "stopped", "type": "section", "words": "app", "id": "stopped", "title": "Stopped", "count": { "count": "stopped" }, "collapsed": true, "children": [
+      { "type": "steps", "bar": false, "items": [{ "each": "stopped", "block": { "text": "{{=@.name}}", "state": "todo", "who": "{{=@.role}}", "since": { "copy": "@.since" }, "detail": "{{=@.on}}" } }] }
+    ] },
+    { "unless": ["blocked", "waiting", "working", "idle", "done", "stopped"], "type": "steps", "items": [], "bar": false },
+    { "if": "note", "type": "text", "text": "{{note}}", "small": true, "dim": true }
+  ]
+}

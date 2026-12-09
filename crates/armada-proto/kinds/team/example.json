@@ -1,0 +1,11 @@
+{
+  "working": [
+    { "name": "b-api", "role": "builder", "on": "Refunds in the billing endpoints", "since": "2026-12-09T08:10:00Z", "id": "b-api" },
+    { "name": "ana", "role": "design", "on": "The checkout page's empty states" }
+  ],
+  "blocked": [
+    { "name": "kim", "role": "release", "on": "Signing the packages: waits for the key's holder", "since": "2026-12-09T07:40:00Z" }
+  ],
+  "idle": [{ "name": "dana", "role": "QA" }],
+  "note": "The lead moves each member as they report."
+}

@@ -1,0 +1,35 @@
+{
+  "title": "Every region's invoicing, rounded the same way, by everyone who works on it",
+  "kind": "team",
+  "data": {
+    "blocked": [
+      {
+        "name": "b-api-invoicing-currency-rounding",
+        "role": "builder of the invoicing pipeline for every region",
+        "on": "Rebuildtheentireinvoicingpipelinesothateveryregionalcurrencyroundsthesameway",
+        "since": "@ago 5h",
+        "id": "b-api-invoicing"
+      }
+    ],
+    "working": [
+      {
+        "name": "Ana from the payments team in Europe, the Middle East and Africa",
+        "role": "design",
+        "on": "Compare every ledger against the reference rounding table, region by region, and write down each one that differs",
+        "since": "@ago 59m"
+      },
+      {
+        "name": "sam",
+        "on": "Short"
+      }
+    ],
+    "stopped": [
+      {
+        "name": "kim",
+        "role": "release",
+        "on": "Stopped by the lead until the processor answers",
+        "since": "@ago 1d"
+      }
+    ]
+  }
+}

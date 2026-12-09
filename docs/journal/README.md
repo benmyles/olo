@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-09
 
+### Armada: a team pin
+
+*18:15* — A ready-made kind of pin, team: who is in a project and what each is doing, as its lead sets it. Each state's members a section titled in the person's language with its count (Blocked first, Done and Stopped folded), each member's role and since beside their name and what they are on under it.
+
+![Armada: a team pin](2026-12-09/181558-armada-a-team-pin.png)
+
 ### Terminal: a coding agent's settings file it can't read is left as it is, and said
 
 *17:54* — Turning on a Coding Agents setting in Preferences ▸ Terminal while an agent's settings file can't be read (here a ~/.claude/settings.json that isn't JSON) no longer writes over it: Terminal leaves it as it is and says so in an alert, where the fault is by line and column, never a value from the file (found-8).

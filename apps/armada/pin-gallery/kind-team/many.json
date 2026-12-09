@@ -1,0 +1,372 @@
+{
+  "title": "Platform",
+  "kind": "team",
+  "data": {
+    "blocked": [
+      {
+        "name": "b-api-1",
+        "role": "builder",
+        "on": "Waits on the API's change 1",
+        "since": "@ago 5m"
+      },
+      {
+        "name": "b-api-2",
+        "role": "design",
+        "on": "Waits on the API's change 2"
+      },
+      {
+        "name": "b-api-3",
+        "role": "QA",
+        "on": "Waits on the API's change 3"
+      }
+    ],
+    "waiting": [
+      {
+        "name": "b-api-4",
+        "role": "builder",
+        "on": "A review of part 1",
+        "since": "@ago 5m"
+      },
+      {
+        "name": "b-api-5",
+        "role": "design",
+        "on": "A review of part 2"
+      },
+      {
+        "name": "b-api-6",
+        "role": "QA",
+        "on": "A review of part 3"
+      },
+      {
+        "name": "b-api-7",
+        "role": "release",
+        "on": "A review of part 4",
+        "since": "@ago 26m"
+      }
+    ],
+    "working": [
+      {
+        "name": "b-api-8",
+        "role": "builder",
+        "on": "Part 1",
+        "since": "@ago 5m"
+      },
+      {
+        "name": "b-api-9",
+        "role": "design",
+        "on": "Part 2"
+      },
+      {
+        "name": "b-api-10",
+        "role": "QA",
+        "on": "Part 3"
+      },
+      {
+        "name": "b-api-11",
+        "role": "release",
+        "on": "Part 4",
+        "since": "@ago 26m"
+      },
+      {
+        "name": "b-api-12",
+        "role": "builder",
+        "on": "Part 5"
+      },
+      {
+        "name": "b-api-13",
+        "role": "design",
+        "on": "Part 6"
+      },
+      {
+        "name": "b-api-14",
+        "role": "QA",
+        "on": "Part 7",
+        "since": "@ago 47m"
+      },
+      {
+        "name": "b-api-15",
+        "role": "release",
+        "on": "Part 8"
+      },
+      {
+        "name": "b-api-16",
+        "role": "builder",
+        "on": "Part 9"
+      },
+      {
+        "name": "b-api-17",
+        "role": "design",
+        "on": "Part 10",
+        "since": "@ago 68m"
+      },
+      {
+        "name": "b-api-18",
+        "role": "QA",
+        "on": "Part 11"
+      },
+      {
+        "name": "b-api-19",
+        "role": "release",
+        "on": "Part 12"
+      },
+      {
+        "name": "b-api-20",
+        "role": "builder",
+        "on": "Part 13",
+        "since": "@ago 89m"
+      },
+      {
+        "name": "b-api-21",
+        "role": "design",
+        "on": "Part 14"
+      },
+      {
+        "name": "b-api-22",
+        "role": "QA",
+        "on": "Part 15"
+      },
+      {
+        "name": "b-api-23",
+        "role": "release",
+        "on": "Part 16",
+        "since": "@ago 110m"
+      },
+      {
+        "name": "b-api-24",
+        "role": "builder",
+        "on": "Part 17"
+      },
+      {
+        "name": "b-api-25",
+        "role": "design",
+        "on": "Part 18"
+      },
+      {
+        "name": "b-api-26",
+        "role": "QA",
+        "on": "Part 19",
+        "since": "@ago 131m"
+      },
+      {
+        "name": "b-api-27",
+        "role": "release",
+        "on": "Part 20"
+      },
+      {
+        "name": "b-api-28",
+        "role": "builder",
+        "on": "Part 21"
+      },
+      {
+        "name": "b-api-29",
+        "role": "design",
+        "on": "Part 22",
+        "since": "@ago 152m"
+      },
+      {
+        "name": "b-api-30",
+        "role": "QA",
+        "on": "Part 23"
+      },
+      {
+        "name": "b-api-31",
+        "role": "release",
+        "on": "Part 24"
+      },
+      {
+        "name": "b-api-32",
+        "role": "builder",
+        "on": "Part 25",
+        "since": "@ago 173m"
+      },
+      {
+        "name": "b-api-33",
+        "role": "design",
+        "on": "Part 26"
+      },
+      {
+        "name": "b-api-34",
+        "role": "QA",
+        "on": "Part 27"
+      },
+      {
+        "name": "b-api-35",
+        "role": "release",
+        "on": "Part 28",
+        "since": "@ago 194m"
+      },
+      {
+        "name": "b-api-36",
+        "role": "builder",
+        "on": "Part 29"
+      },
+      {
+        "name": "b-api-37",
+        "role": "design",
+        "on": "Part 30"
+      },
+      {
+        "name": "b-api-38",
+        "role": "QA",
+        "on": "Part 31",
+        "since": "@ago 215m"
+      },
+      {
+        "name": "b-api-39",
+        "role": "release",
+        "on": "Part 32"
+      },
+      {
+        "name": "b-api-40",
+        "role": "builder",
+        "on": "Part 33"
+      },
+      {
+        "name": "b-api-41",
+        "role": "design",
+        "on": "Part 34",
+        "since": "@ago 236m"
+      },
+      {
+        "name": "b-api-42",
+        "role": "QA",
+        "on": "Part 35"
+      },
+      {
+        "name": "b-api-43",
+        "role": "release",
+        "on": "Part 36"
+      },
+      {
+        "name": "b-api-44",
+        "role": "builder",
+        "on": "Part 37",
+        "since": "@ago 257m"
+      },
+      {
+        "name": "b-api-45",
+        "role": "design",
+        "on": "Part 38"
+      },
+      {
+        "name": "b-api-46",
+        "role": "QA",
+        "on": "Part 39"
+      },
+      {
+        "name": "b-api-47",
+        "role": "release",
+        "on": "Part 40",
+        "since": "@ago 278m"
+      }
+    ],
+    "idle": [
+      {
+        "name": "b-api-48",
+        "role": "builder",
+        "since": "@ago 5m"
+      },
+      {
+        "name": "b-api-49",
+        "role": "design"
+      },
+      {
+        "name": "b-api-50",
+        "role": "QA"
+      },
+      {
+        "name": "b-api-51",
+        "role": "release",
+        "since": "@ago 26m"
+      },
+      {
+        "name": "b-api-52",
+        "role": "builder"
+      },
+      {
+        "name": "b-api-53",
+        "role": "design"
+      }
+    ],
+    "done": [
+      {
+        "name": "b-api-54",
+        "role": "builder",
+        "on": "Shipped part 1",
+        "since": "@ago 5m"
+      },
+      {
+        "name": "b-api-55",
+        "role": "design",
+        "on": "Shipped part 2"
+      },
+      {
+        "name": "b-api-56",
+        "role": "QA",
+        "on": "Shipped part 3"
+      },
+      {
+        "name": "b-api-57",
+        "role": "release",
+        "on": "Shipped part 4",
+        "since": "@ago 26m"
+      },
+      {
+        "name": "b-api-58",
+        "role": "builder",
+        "on": "Shipped part 5"
+      },
+      {
+        "name": "b-api-59",
+        "role": "design",
+        "on": "Shipped part 6"
+      },
+      {
+        "name": "b-api-60",
+        "role": "QA",
+        "on": "Shipped part 7",
+        "since": "@ago 47m"
+      },
+      {
+        "name": "b-api-61",
+        "role": "release",
+        "on": "Shipped part 8"
+      },
+      {
+        "name": "b-api-62",
+        "role": "builder",
+        "on": "Shipped part 9"
+      },
+      {
+        "name": "b-api-63",
+        "role": "design",
+        "on": "Shipped part 10",
+        "since": "@ago 68m"
+      },
+      {
+        "name": "b-api-64",
+        "role": "QA",
+        "on": "Shipped part 11"
+      },
+      {
+        "name": "b-api-65",
+        "role": "release",
+        "on": "Shipped part 12"
+      }
+    ],
+    "stopped": [
+      {
+        "name": "b-api-66",
+        "role": "builder",
+        "since": "@ago 5m"
+      },
+      {
+        "name": "b-api-67",
+        "role": "design"
+      }
+    ]
+  },
+  "folds": {
+    "done": false
+  }
+}

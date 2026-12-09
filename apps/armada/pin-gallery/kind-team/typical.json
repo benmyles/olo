@@ -1,0 +1,51 @@
+{
+  "title": "Checkout team",
+  "kind": "team",
+  "data": {
+    "blocked": [
+      {
+        "name": "kim",
+        "role": "release",
+        "on": "Signing the packages: waits for the key's holder",
+        "since": "@ago 2h"
+      }
+    ],
+    "working": [
+      {
+        "name": "b-api",
+        "role": "builder",
+        "on": "Refunds in the billing endpoints",
+        "since": "@ago 40m",
+        "id": "b-api"
+      },
+      {
+        "name": "ana",
+        "role": "design",
+        "on": "The checkout page's empty states",
+        "since": "@ago 12m"
+      }
+    ],
+    "waiting": [
+      {
+        "name": "sam",
+        "role": "lead",
+        "on": "The review of the receipts page, and of the refunds flow after it"
+      }
+    ],
+    "idle": [
+      {
+        "name": "dana",
+        "role": "QA"
+      }
+    ],
+    "done": [
+      {
+        "name": "b-api-2",
+        "role": "builder",
+        "on": "The receipts page",
+        "since": "@ago 3h"
+      }
+    ],
+    "note": "The lead moves each member as they report."
+  }
+}

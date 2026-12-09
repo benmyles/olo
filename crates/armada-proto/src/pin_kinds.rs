@@ -56,7 +56,15 @@ macro_rules! kind {
 
 /// Every kind this build has. (`plan`, `alert`, `job`, `checklist` and `request` come with
 /// a pin's asks and a press's fate.)
-pub const KINDS: &[Kind] = &[kind!("progress"), kind!("tracker"), kind!("report"), kind!("decision"), kind!("files")];
+pub const KINDS: &[Kind] = &[
+    kind!("progress"),
+    kind!("tracker"),
+    kind!("report"),
+    kind!("decision"),
+    kind!("files"),
+    // (Who is in a project and what each is doing: each state's members a section.)
+    kind!("team"),
+];
 
 /// The kind named `name`, where this build has it.
 pub fn kind(name: &str) -> Option<&'static Kind> {
@@ -517,6 +525,51 @@ mod tests {
     fn a_files_with_bad_data_is_refused_naming_its_key() {
         refused("files", json!({ "files": [{ "note": "The log" }] }), "files[0]: needs “key”");
         refused("files", json!({ "files": "report.pdf" }), "files: a list");
+    }
+
+    /// A team's: a member with no name, a state that isn't one of its six, one member in two
+    /// states (by its id), a state of more than 40. (Faults: a nameless row; a misspelt state
+    /// dropped with its members; a member shown working and blocked at once.)
+    #[test]
+    fn a_team_with_bad_data_is_refused_naming_its_key() {
+        refused("team", json!({ "working": [{ "role": "builder" }] }), "working[0]: needs “name”");
+        refused("team", json!({ "busy": [{ "name": "sam" }] }), "the data: “busy” isn't one of its keys (blocked, done, idle, note, stopped, waiting, working)");
+        refused("team", json!({ "working": [{ "name": "sam", "id": "sam" }], "blocked": [{ "name": "sam", "id": "sam" }] }), "blocked[0].id and working[0].id: the same id “sam”");
+        let many: Vec<Value> = (0..41).map(|i| json!({ "name": format!("b-{i}") })).collect();
+        refused("team", json!({ "idle": many }), "idle: at most 40");
+    }
+
+    /// A team's members stand under their state's section, in its order whatever the data's,
+    /// each section titled in the app's words, its count its members', the finished ones
+    /// folded, a state with none left out; none at all says so. (Faults: a state's section
+    /// listing another's members, or counting them; an empty "Waiting 0"; a section's place
+    /// following the data's order.)
+    #[test]
+    fn a_teams_members_stand_under_their_states_section_counted() {
+        let view = kind("team").unwrap().expand(&json!({
+            "stopped": [{ "name": "b-api-2" }],
+            "working": [{ "name": "sam", "role": "lead", "on": "Release notes", "since": "2026-12-09T08:10:00Z" }, { "name": "ana" }],
+            "blocked": [{ "name": "kim", "on": "Waits for the key" }],
+            "done": [{ "name": "dana" }],
+        }))
+        .unwrap();
+        let sections: Vec<(String, Value, bool, Vec<String>)> = view["children"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|b| b["type"] == "section")
+            .map(|s| {
+                let names = s["children"][0]["items"].as_array().unwrap().iter().map(|i| said(&i["text"])).collect();
+                (said(&s["title"]), s["count"].clone(), s["collapsed"] == true, names)
+            })
+            .collect();
+        let want = |title: &str, names: &[&str], folded: bool| (title.to_owned(), json!(names.len()), folded, names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>());
+        assert_eq!(sections, [want("Blocked", &["kim"], false), want("Working", &["sam", "ana"], false), want("Done", &["dana"], true), want("Stopped", &["b-api-2"], true)]);
+        assert!(view["children"].as_array().unwrap().iter().filter(|b| b["type"] == "section").all(|s| s["words"] == "app"), "a state's name in the app's words");
+        let sam = &view["children"][1]["children"][0]["items"][0];
+        assert_eq!((said(&sam["who"]), said(&sam["detail"]), said(&sam["state"]), sam["since"].clone()), ("lead".into(), "Release notes".into(), "doing".into(), json!("2026-12-09T08:10:00Z")));
+        let none = kind("team").unwrap().expand(&json!({})).unwrap();
+        assert_eq!(none["children"].as_array().map(|c| c.iter().map(|b| said(&b["type"])).collect::<Vec<_>>()), Some(vec!["steps".to_owned()]), "no member: {none}");
     }
 
     /// Each kind's example sets as it stands, and makes plain blocks: no form of the

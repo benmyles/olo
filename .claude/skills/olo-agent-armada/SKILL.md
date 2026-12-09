@@ -433,6 +433,12 @@ oa pin data <TREE_ID> release data.json       # its view made again of the new d
   in words and is never the default; an `answer` is said in place of its buttons; a press reaches
   you as `choose:ID:N`, the question's `id` or place and the choice's place) and `files` (files you
   put with `oa pin file`, each by its key, with a note).
+- `team` (who is in the project and what each is doing): its members listed under their state,
+  `{"working": [{"name": "b-api", "role": "builder", "on": "Refunds", "since": "2026-12-09T08:10:00Z"}],
+  "blocked": [{"name": "kim", "on": "Waits for the key"}]}`; the states are `blocked`, `waiting`,
+  `working`, `idle`, `done` and `stopped`, each a section in that order with its count, `done` and
+  `stopped` folded. To move a member, list them under their new state (and nowhere else: give each
+  an `id`, and one listed twice is refused).
 - **A kind is not a block.** `--kind progress` is a whole pin of steps; `{"type": "progress"}` is
   one bar in a view of your own.
 - Its data is checked against the kind's shape, and refused whole where it doesn't fit, naming the
