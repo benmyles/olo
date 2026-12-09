@@ -7424,6 +7424,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "olo-armada-proto",
+ "olo-pty",
  "olo-rex-vt",
  "olo-sync",
  "serde",
@@ -7445,6 +7446,7 @@ dependencies = [
  "olo-armada-pty",
  "olo-crash",
  "olo-pqc",
+ "olo-pty",
  "olo-sync",
  "quinn",
  "rustls",
@@ -8793,6 +8795,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "olo-pty"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "olo-release"
 version = "0.1.0"
 dependencies = [
@@ -9406,6 +9415,7 @@ dependencies = [
  "olo-net",
  "olo-pqc",
  "olo-protocol",
+ "olo-pty",
  "olo-sync",
  "olo-system",
  "olo-theme",
@@ -9503,6 +9513,7 @@ dependencies = [
  "olo-net",
  "olo-pqc",
  "olo-protocol",
+ "olo-pty",
  "olo-sync",
  "olo-system",
  "olo-xdg",

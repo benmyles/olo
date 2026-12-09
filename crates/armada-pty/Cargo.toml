@@ -9,6 +9,7 @@ license.workspace = true
 olo-armada-proto.workspace = true
 olo-rex-vt.workspace = true
 olo-sync.workspace = true
+olo-pty.workspace = true
 libc = "0.2"
 serde.workspace = true
 serde_json.workspace = true

@@ -26,6 +26,8 @@ fn main() {
     for changed in [
         "crates/pool/src",
         "crates/pool/Cargo.toml",
+        "crates/pty/src",
+        "crates/pty/Cargo.toml",
         "crates/pqc/src",
         "crates/pqc/Cargo.toml",
         "crates/xdg/src",

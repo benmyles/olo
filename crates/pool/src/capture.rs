@@ -25,7 +25,7 @@ use std::{
     collections::HashMap,
     io::{Read, Write},
     os::{
-        fd::{AsRawFd, FromRawFd, OwnedFd},
+        fd::{AsRawFd, OwnedFd},
         unix::fs::DirBuilderExt,
     },
     path::{Path, PathBuf},
@@ -1573,21 +1573,12 @@ fn run_step(step: &Step, exe: &Path, env: &[(String, String)], work: &Path, port
     }
 }
 
-/// A pseudo-terminal: (master, slave), the size given.
+/// A pseudo-terminal: (master, slave), the size given, each end close-on-exec from the
+/// moment it exists (`olo_pty::open`): kept from every program the pool starts but the
+/// one given them, those another thread starts as it opens included.
 fn open_terminal(rows: u16, cols: u16) -> Result<(OwnedFd, OwnedFd), String> {
-    let (mut master, mut slave) = (0, 0);
     let ws = libc::winsize { ws_row: rows, ws_col: cols, ws_xpixel: 0, ws_ypixel: 0 };
-    // SAFETY: openpty fills in two fds.
-    if unsafe { libc::openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null(), &ws) } != 0 {
-        return Err(std::io::Error::last_os_error().to_string());
-    }
-    // SAFETY: openpty just gave us these, and nothing else owns them; kept
-    // from every program the pool starts but the one given them.
-    unsafe {
-        libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
-        libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC);
-        Ok((OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave)))
-    }
+    olo_pty::open(&ws).map_err(|e| e.to_string())
 }
 
 // ---------------------------------------------------------------------

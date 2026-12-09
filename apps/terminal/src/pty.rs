@@ -56,17 +56,9 @@ pub struct Pty {
 impl Pty {
     /// Start the user's shell (or `command`) in a new PTY, with `env`.
     pub fn spawn(command: Option<&[String]>, cwd: Option<&Path>, size: WindowSize, env: &[(String, String)]) -> io::Result<Pty> {
-        let mut master: RawFd = -1;
-        let mut slave: RawFd = -1;
-        let ws = winsize(size);
-        // SAFETY: openpty fills in two fds.
-        if unsafe { libc::openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null(), &ws) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: openpty just gave us these.
-        let (master, slave) = unsafe { (OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave)) };
-        set_cloexec(master.as_raw_fd(), true);
-        set_cloexec(slave.as_raw_fd(), true);
+        // (Both ends close-on-exec from the moment they exist: a program another of
+        // olo-termd's threads starts meanwhile is never given them, `olo_pty::open`.)
+        let (master, slave) = olo_pty::open(&winsize(size))?;
         // UTF-8 input processing (erase whole characters).
         // SAFETY: termios calls on our slave fd.
         unsafe {

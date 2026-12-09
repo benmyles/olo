@@ -115,12 +115,11 @@ fn oa(dir: &Path, sock: &Path, args: &[&str]) -> (i32, String, String) {
 /// nothing: its code (-2 where it was still waiting 10 s on, a question unanswered, and was
 /// ended) and all the terminal showed.
 fn oa_at_terminal(dir: &Path, sock: &Path, args: &[&str]) -> (i32, String) {
-    use std::os::fd::{FromRawFd as _, OwnedFd};
-    let (mut master, mut slave) = (0, 0);
-    // SAFETY: two descriptors for the kernel to fill; no name, no settings, no size.
-    assert_eq!(unsafe { libc::openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null(), std::ptr::null()) }, 0);
-    // SAFETY: the descriptors openpty just made, ours alone.
-    let (master, slave) = unsafe { (std::fs::File::from(OwnedFd::from_raw_fd(master)), OwnedFd::from_raw_fd(slave)) };
+    // (No size, as a terminal is opened. Both ends close-on-exec from the moment they
+    // exist: an `oa` another test starts meanwhile, given this one's, would hold the read
+    // below open as long as it ran, up to its own 10 s.)
+    let (master, slave) = olo_pty::open(&libc::winsize { ws_row: 0, ws_col: 0, ws_xpixel: 0, ws_ypixel: 0 }).unwrap();
+    let master = std::fs::File::from(master);
     let mut child = command(dir, sock, args)
         .stdin(Stdio::from(slave.try_clone().unwrap()))
         .stdout(Stdio::from(slave.try_clone().unwrap()))

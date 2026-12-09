@@ -36,3 +36,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "io-st
 toml = "1.1"
 tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
+
+[dev-dependencies]
+# (A test's own terminal, opened as the daemon opens its agents'.)
+olo-pty.workspace = true

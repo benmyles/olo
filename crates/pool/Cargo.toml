@@ -21,6 +21,7 @@ olo-protocol.workspace = true
 # is built for musl with no desktop under it: the feature `desktop`.)
 olo-system = { workspace = true, optional = true }
 olo-xdg.workspace = true
+olo-pty.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 tracing.workspace = true
