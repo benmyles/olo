@@ -1065,6 +1065,14 @@ impl PtySession {
         true
     }
 
+    /// The claim of a look that couldn't save the end it claimed, given back: it told
+    /// nothing. The end is the next look's to tell, or the next build's where a hand-over
+    /// comes first. (An update waits for the look under way before it hands over.)
+    pub fn unclaim_end(&self) {
+        let _handing = self.handing_over.0.lock().unwrap_or_else(|e| e.into_inner());
+        self.end_claimed.store(false, Ordering::SeqCst);
+    }
+
     /// The hand-over didn't happen (the next build couldn't be run): reading goes on here,
     /// and the terminal is this daemon's alone again (not passed to what it starts next).
     pub fn resume_after_handoff(&self) {

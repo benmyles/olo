@@ -1339,7 +1339,15 @@ impl ArmadaEngine {
     /// conversation only onto the run it read: a start since (its program running before
     /// its record is saved, which a look may read in between) has a conversation of its own.
     /// The last run's put back over it, a conversation that never began was resumed.
+    /// Where the database refuses the write, the look is given back unsaved
+    /// ([`Self::try_save_look`] says so).
     fn save_look(&self, look: StoredAgent, read: &mut LookRead) -> StoredAgent {
+        self.try_save_look(&look, read).unwrap_or(look)
+    }
+
+    /// [`Self::save_look`], saying whether it saved: where the database refused the write,
+    /// why.
+    fn try_save_look(&self, look: &StoredAgent, read: &mut LookRead) -> Result<StoredAgent, crate::db::DbError> {
         let ended = matches!(look.state, AgentState::Exited { .. } | AgentState::Done);
         let saved = self.db.update_agent(&look.manifest.tree_id, &look.manifest.handle, |now| {
             if now.state == read.state || (ended && now.state != AgentState::Stopped) {
@@ -1369,13 +1377,9 @@ impl ArmadaEngine {
                 now.lineage.fresh_unconfirmed &= look.lineage.fresh_unconfirmed;
             }
         });
-        match saved {
-            Ok(now) => {
-                *read = LookRead::of(&now);
-                now
-            }
-            Err(_) => look,
-        }
+        let now = saved?;
+        *read = LookRead::of(&now);
+        Ok(now)
     }
 
     /// An agent whose state a request has changed, told to the desktops as it is made,
@@ -1410,6 +1414,9 @@ impl ArmadaEngine {
             // (A turn's end seen on the screen before its last words were in its transcript:
             // its state saved, its event held until they are, `TURN_WORDS_WAIT` at most.)
             let mut held_turn_end: HashMap<(String, String), Instant> = HashMap::new();
+            // (An agent's end whose save the database refused, by agent: its run's terminal,
+            // said once a run.)
+            let mut end_unsaved: HashMap<(String, String), String> = HashMap::new();
             // (A box first seen, by its screen key, while its hook's word may still be on
             // its way.)
             // (Each agent's box standing: its screen's key, when that was first seen, and the
@@ -1432,6 +1439,8 @@ impl ArmadaEngine {
                 // look is not slept through after it.)
                 let joined = eng.ptys.joined();
                 let mut saw_alive = false;
+                // (An end this look couldn't save, to be looked at again: never slept through.)
+                let mut end_left = false;
                 let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     let sessions = eng.ptys.all();
                     for sess in sessions {
@@ -1536,7 +1545,27 @@ impl ArmadaEngine {
                                     continue;
                                 }
                                 stored.state = if stored.manifest.auto_close_on_done && code == 0 { AgentState::Done } else { AgentState::Exited { code } };
-                                stored = eng.save_look(stored, &mut read);
+                                // (Told only once saved. Its save refused, it was told all the
+                                // same and its claim kept: its record stood "Starting" with
+                                // its run ended, and an update's next build would say it "lost
+                                // its terminal", -1 (found-10, read while the release suite's
+                                // failure was looked for). Now nothing is told and the claim is
+                                // given back: the next look tells it, or the next build where a
+                                // hand-over comes first.)
+                                stored = match eng.try_save_look(&stored, &mut read) {
+                                    Ok(saved) => {
+                                        end_unsaved.remove(&key);
+                                        saved
+                                    }
+                                    Err(why) => {
+                                        if end_unsaved.insert(key.clone(), sess.pty_id.clone()).as_ref() != Some(&sess.pty_id) {
+                                            tracing::warn!(tree = %sess.tree_id, handle = %sess.handle, code, error = %why, "an agent's end couldn't be saved: it is told once it is, here or by the daemon's next build");
+                                        }
+                                        sess.unclaim_end();
+                                        end_left = true;
+                                        continue;
+                                    }
+                                };
                                 // (Stopped while this looked: the stop has said so, to the
                                 // desktops and the lead. Told again, an agent stopped "exited
                                 // with code 130" in the lead's inbox.)
@@ -2629,7 +2658,7 @@ impl ArmadaEngine {
                         }
                     }
                 }));
-                if saw_alive {
+                if saw_alive || end_left {
                     std::thread::sleep(Duration::from_millis(600));
                     continue;
                 }
@@ -11104,6 +11133,48 @@ for i in range(0, len(args), 2):
         let mut told = exited.iter().map(|e| e.handle.clone().unwrap_or_default()).collect::<Vec<_>>();
         told.sort();
         assert_eq!(told, ["a", "b"], "each end told once");
+    }
+
+    /// An agent's end whose save the database refuses (another program holding its write
+    /// lock past the daemon's busy wait) is told only once it is saved: meanwhile nothing is
+    /// told, and an update hands its terminal over with its end and code. (Before: told all
+    /// the same, its claim kept: its record stood "Starting", its terminal wasn't handed
+    /// over, and the next build would say it "lost its terminal", -1. Found-10, read while the
+    /// release suite's failure was looked for.)
+    #[test]
+    fn an_agents_end_whose_save_is_refused_is_told_once_saved_and_handed_over_meanwhile() {
+        let (eng, dir) = test_engine();
+        project(&eng, "site");
+        let go = dir.join("go-a");
+        let mut agent = AgentManifest::minimal("site", "a", CliKind::Command, dir.to_string_lossy());
+        agent.flags = vec!["/bin/sh".into(), "-c".into(), format!("while [ ! -e {} ]; do sleep 0.01; done; exit 3", go.display())];
+        let made = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: agent, start_now: true } });
+        assert!(made.ok, "{:?}", made.error);
+        let state = || eng.db.get_agent("site", "a").unwrap().state;
+        let running = || matches!(state(), AgentState::Starting | AgentState::Working);
+        until("its run", 20, &running);
+        // (Its end held as the watch tells it; meanwhile another program takes the database's
+        // write lock, and an update holds the tells, waiting for this one.)
+        eng.tell_hold.hold(("site".to_owned(), "a".to_owned()));
+        std::fs::write(&go, "").unwrap();
+        assert!(eng.tell_hold.reached(30), "a's end never came to be told");
+        let other = rusqlite::Connection::open(eng.db.path()).unwrap();
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let hold = eng.hold_end_tells();
+        eng.tell_hold.let_go();
+        until("a's end looked at", 30, &|| hold.under_way() == 0);
+        assert!(running(), "its record changed with the database held: {:?}", state());
+        assert!(events_of(&eng, EventKind::AgentExited).is_empty(), "told with its end unsaved");
+        let entries = eng.ptys.prepare_all_handoffs(&dir.join("state"));
+        assert_eq!(entries.iter().map(|e| (e.handle.as_str(), e.ended.map(|end| end.code))).collect::<Vec<_>>(), [("a", Some(3))], "its end not handed over with its code");
+        // (Not handed over after all, the database let go: told here, once.)
+        eng.ptys.resume_after_handoff(&entries);
+        drop(other);
+        drop(hold);
+        // (Its event, told after its state is saved: waited for, then the rest read.)
+        until("a's end told", 20, &|| !events_of(&eng, EventKind::AgentExited).is_empty());
+        assert_eq!(state(), AgentState::Exited { code: 3 });
+        assert_eq!(events_of(&eng, EventKind::AgentExited).len(), 1, "its end told other than once");
     }
 
     /// A terminal of that tree, on a host updated from a release whose runs this build can't
