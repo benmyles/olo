@@ -1166,7 +1166,9 @@ mod tests {
     /// answers held the release there for good. `--choose-only` says what it chose, a real
     /// run of the release's image, and why each one before it was passed over, and makes
     /// nothing. Fakes alone on its PATH: a docker that answers only as root, a podman that
-    /// can't map its ids, a `sudo -n` that works.
+    /// can't map its ids, a `sudo -n` that works; then one that refuses as sudo does under
+    /// "no new privileges", whose why is its first line (its last, all that was said, says
+    /// only what a container's owner might change: the lead's run of 2026-12-09).
     #[test]
     fn the_release_chooses_where_its_containers_run_by_trying_each() {
         struct Gone(PathBuf);
@@ -1191,32 +1193,36 @@ mod tests {
         // (Its client answers for itself, as docker's does; anything its daemon answers hangs.)
         fake("docker", format!("[ \"$1\" = --version ] && {{ echo 'Docker version 27.3.1'; exit 0; }}\necho \"docker $*${{AS_ROOT:+ (as root)}}\" >> {said_at}\n[ -n \"$AS_ROOT\" ] && exit 0\nexec /usr/bin/sleep 1000\n"));
         fake("podman", format!("echo \"podman $*\" >> {said_at}\necho 'Error: cannot set up namespace using \"/usr/bin/newuidmap\": exit status 1' >&2\nexit 125\n"));
-        fake("sudo", "[ \"$1\" = -n ] || { echo 'sudo: a password is required' >&2; exit 1; }\nshift\nAS_ROOT=1 exec \"$@\"\n".into());
+        let sudo_works = "[ \"$1\" = -n ] || { echo 'sudo: a password is required' >&2; exit 1; }\nshift\nAS_ROOT=1 exec \"$@\"\n";
         for tool in ["dirname", "awk", "timeout", "grep", "tail"] {
             std::os::unix::fs::symlink(Path::new("/usr/bin").join(tool), bin.join(tool)).unwrap();
         }
         let work = dir.join("work");
-        let t = std::time::Instant::now();
-        let mut child = std::process::Command::new("/bin/bash")
-            .arg(repo.join("tools/publish-release.sh"))
-            .arg("--choose-only")
-            .env_clear()
-            .env("PATH", &bin)
-            .env("HOME", dir.join("home"))
-            .env("OLO_RELEASE_TRY_LIMIT", "2")
-            .env("OLO_RELEASE_WORK", &work)
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
-        while child.try_wait().unwrap().is_none() {
-            if t.elapsed() > Duration::from_secs(60) {
-                let _ = child.kill();
-                panic!("the chooser was still waiting after 60 s: a try that hangs was waited on");
+        let choose = |sudo: &str| {
+            fake("sudo", sudo.to_owned());
+            let t = std::time::Instant::now();
+            let mut child = std::process::Command::new("/bin/bash")
+                .arg(repo.join("tools/publish-release.sh"))
+                .arg("--choose-only")
+                .env_clear()
+                .env("PATH", &bin)
+                .env("HOME", dir.join("home"))
+                .env("OLO_RELEASE_TRY_LIMIT", "2")
+                .env("OLO_RELEASE_WORK", &work)
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            while child.try_wait().unwrap().is_none() {
+                if t.elapsed() > Duration::from_secs(60) {
+                    let _ = child.kill();
+                    panic!("the chooser was still waiting after 60 s: a try that hangs was waited on");
+                }
+                std::thread::sleep(Duration::from_millis(50));
             }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        let out = child.wait_with_output().unwrap();
+            child.wait_with_output().unwrap()
+        };
+        let out = choose(sudo_works);
         let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
         assert!(out.status.success(), "--choose-only failed:\n{stdout}{stderr}");
         let lines: Vec<&str> = stdout.lines().collect();
@@ -1232,5 +1238,12 @@ mod tests {
         let tried = std::fs::read_to_string(&said).unwrap();
         assert!(tried.lines().any(|l| l == "docker run --rm registry.fedoraproject.org/fedora:44 true (as root)"), "the one chosen never ran the image:\n{tried}");
         assert!(!work.exists(), "--choose-only made the release's work folder");
+
+        let out = choose("echo 'sudo: The \"no new privileges\" flag is set, which prevents sudo from running as root.' >&2\necho 'sudo: If sudo is running in a container, you may need to adjust the container configuration to disable the flag.' >&2\nexit 1\n");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            stdout.lines().any(|l| l == "publish-release: sudo docker: passed over: sudo: The \"no new privileges\" flag is set, which prevents sudo from running as root."),
+            "sudo's refusal isn't said by its why:\n{stdout}"
+        );
     }
 }

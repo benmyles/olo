@@ -121,6 +121,17 @@ PASSED=()
 WHY=
 passed() { PASSED+=("$1: passed over: $2"); }
 last_words() { printf '%s\n' "$1" | grep -v '^[[:space:]]*$' | tail -n 1; }
+# (Why a try failed, in a line: sudo's first where it is sudo that refused,
+# which says why ("The "no new privileges" flag is set…"; its last only says
+# what a container's owner might change), else the tool's last.)
+why_words() {
+    local first
+    first=$(printf '%s\n' "$1" | grep -m 1 -v '^[[:space:]]*$')
+    case "$first" in
+        sudo:*) printf '%s\n' "$first" ;;
+        *) last_words "$1" ;;
+    esac
+}
 # (A real run of the image by COMMAND… (`docker`, `sudo -n docker`), bounded:
 # a daemon that never answers, or a pull that never ends, is passed over in
 # its time, never waited on. Why not, in WHY.)
@@ -132,7 +143,7 @@ runs_image() {
         limit=$([ $((TRY_LIMIT % 60)) = 0 ] && echo "$((TRY_LIMIT / 60)) min" || echo "$TRY_LIMIT s")
         WHY="timed out after $limit pulling and running $BASE_IMAGE"
     else
-        WHY=$(last_words "$out")
+        WHY=$(why_words "$out")
         [ -n "$WHY" ] || WHY="exit $rc running $BASE_IMAGE"
     fi
     return 1
@@ -173,7 +184,7 @@ choose_runner() {
         if [ $rc = 124 ] || [ $rc = 137 ]; then
             passed "sudo docker" "sudo -n docker info didn't answer in 20 s"
         elif [ $rc != 0 ]; then
-            out=$(last_words "$out")
+            out=$(why_words "$out")
             passed "sudo docker" "${out:-sudo -n docker info: exit $rc}"
         elif runs_image sudo -n docker; then
             DOCKER="sudo docker" CHOSEN="sudo docker"
