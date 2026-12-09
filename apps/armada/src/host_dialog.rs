@@ -313,7 +313,9 @@ impl ManageHostsDialog {
             let sub_room = (b.size.width - px(34.0)).max(px(40.0));
             let sub = if is_unreachable {
                 if let Some(reason) = this.connection_error.as_deref().filter(|s| !s.trim().is_empty()) {
-                    format!("{} — {reason}", host.address)
+                    // (The connection's words, kept in English where they are matched: in the
+                    // person's language here.)
+                    format!("{} — {}", host.address, olo_kit::words::of_said(reason))
                 } else {
                     olo_kit::tr!("{} — Couldn’t connect to host daemon", host.address)
                 }

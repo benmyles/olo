@@ -4457,12 +4457,18 @@ SSH Key Reference
 SSH Key:
 SSH address must include a host name or IP address (e.g. user@host).
 SSH address must include a host name or IP address.
+SSH agent has no matching keys loaded
 SSH agent:
 SSH allows ten sessions on a connection by default; each pane uses one.
+SSH connect {}:{}: {}
+SSH key auth error: {}
+SSH key authentication failed for {}@{} ({})
 SSH key reference must start with op://.
 SSH keys
 SSH keys offered: {}.
 SSH keys used without asking
+SSH public-key auth failed for {}@{}: {}
+SSH server rejected op:// key for {}@{}
 SSH sessions
 SSW
 SW
@@ -6378,6 +6384,7 @@ cancelled
 cancelled before it started
 cancelled by {}
 cancelled by {} before it started
+cannot connect to {}: {}
 can’t be offered to SSH: {}
 can’t be read
 can’t be read: it’s a folder
@@ -6390,6 +6397,7 @@ charging, full in {}
 command
 compile going on
 compiles going on
+could not load {}: {}
 couldn't save the boost: {}
 couldn't save the setting: {}
 couldn’t be opened
@@ -6461,6 +6469,7 @@ in {n} minutes
 in {}
 install {n} packages
 installing
+invalid SSH private key from op://: {}
 is cut off at line {} column {}
 isn’t JSON at line {} column {}
 isn’t a record the Token Pool keeps, at line {} column {}
@@ -6507,6 +6516,7 @@ kache's settings file can't be read: {}
 kache{} is running
 kbit/s
 kept going
+key file not found at {}
 last seen recently
 left to the firmware for now
 less than a minute
@@ -6528,6 +6538,7 @@ more than {} private keys in ~/.ssh
 ms
 new session
 no
+no SSH agent socket found (start Olo Passwords, 1Password SSH agent, or ssh-agent)
 no SSH keys
 no agents
 no display ports
@@ -6605,6 +6616,7 @@ op deleted “{}”.
 op moved “{}” to the Archive.
 op moved “{}” to {}.
 op on {}
+op:// key lookup failed: {}
 op://VAULT/ITEM/private key
 optional
 op’s Changes to “{}”
@@ -6627,6 +6639,7 @@ quitting in {} s at most
 read-only
 recommended for this touchpad
 reinstall {n} packages
+remote command timed out after {}s
 remove {n} packages
 removed
 restoring
@@ -6634,6 +6647,8 @@ root, with sudo as {}
 running again
 sav, sv2
 scx_lavd, made for a computer someone is sitting at: what it judges is being waited for runs first, with builds and other long work around it. It gives a program's priority little weight, and under heavy work the window server waited for the processor three times as long as with the kernel's own. It is loaded over the kernel's own, which takes over again by itself if LAVD ever stops.
+server rejected all {} key(s) offered by SSH agent
+server rejected key {}
 serving on {}
 session {}
 signed in
@@ -6666,7 +6681,9 @@ the account’s
 the agent didn’t start: {}
 the backup isn't open
 the backups' folder in Google Drive was made again elsewhere: following it there
+the bridge on the host ended
 the built-in display
+the command didn’t end in {} s
 the connection ended
 the connection ended ({})
 the connection failed
@@ -6676,6 +6693,7 @@ the desktop stays with its display
 the fans {}{}
 the host answered something else than the item
 the host couldn’t be reached
+the host didn't answer
 the host ended it
 the host ended the connection
 the host ended the upload
@@ -6685,6 +6703,8 @@ the host stopped sending it ({} of {})
 the host took nothing for {} seconds
 the host’s answer wasn’t understood
 the host’s answer wasn’t understood ({})
+the host’s bridge returned no reply (is olo-armadad installed and running on this host?)
+the host’s bridge: {}
 the host’s copy isn’t what was sent (its size or its SHA-256 differs)
 the host’s key couldn’t be read: {}
 the key in the keyring is damaged
@@ -6724,6 +6744,7 @@ this site
 through QUIC
 through SSH
 tidying
+timed out connecting to SSH at {}:{}
 today
 today at {}
 today or tomorrow
@@ -7346,6 +7367,7 @@ your own picture
 {}: expected auto, conservative, or off
 {}: it asks for its PIN at every use, so a touch can’t stand for your password
 {}: it can’t keep a secret for Olo (no hmac-secret)
+{}: its command is {} bytes, more than a shell takes in one piece ({} at most), so nothing was run.
 {}: it’s a folder, not a file.
 {}: left as it is here, as this computer's couldn't be saved first.
 {}: left as it is here. The backup holds no key to open what it has of it (one exported without passwords and sign-ins holds none).

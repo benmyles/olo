@@ -13510,11 +13510,23 @@ SSH-адрес должен содержать имя хоста или IP-ад�
 SSH address must include a host name or IP address.
 SSH-адрес должен содержать имя хоста или IP-адрес.
 
+SSH agent has no matching keys loaded
+в SSH-агенте нет подходящих ключей
+
 SSH agent:
 Агент SSH:
 
 SSH allows ten sessions on a connection by default; each pane uses one.
 По умолчанию SSH допускает десять сеансов на одно соединение; каждая панель занимает один.
+
+SSH connect {}:{}: {}
+SSH-подключение к {}:{}: {}
+
+SSH key auth error: {}
+ошибка входа по ключу SSH: {}
+
+SSH key authentication failed for {}@{} ({})
+не удалось войти по ключу SSH как {}@{} ({})
 
 SSH key reference must start with op://.
 Ссылка на SSH-ключ должна начинаться с op://.
@@ -13527,6 +13539,12 @@ SSH keys offered: {}.
 
 SSH keys used without asking
 SSH-ключи использованы без запроса
+
+SSH public-key auth failed for {}@{}: {}
+не удалось войти по открытому ключу SSH как {}@{}: {}
+
+SSH server rejected op:// key for {}@{}
+SSH-сервер отклонил ключ op:// для {}@{}
 
 SSH sessions
 Сеансы SSH
@@ -19354,6 +19372,9 @@ cancelled by {}
 cancelled by {} before it started
 отменено до запуска: {}
 
+cannot connect to {}: {}
+не удаётся подключиться к {}: {}
+
 can’t be offered to SSH: {}
 нельзя предложить SSH: {}
 
@@ -19389,6 +19410,9 @@ compile going on
 
 compiles going on
 компиляций выполняется
+
+could not load {}: {}
+не удалось загрузить {}: {}
 
 couldn't save the boost: {}
 не удалось сохранить усиление: {}
@@ -19618,6 +19642,9 @@ other: установить {n} пакета
 installing
 установка
 
+invalid SSH private key from op://: {}
+недействительный закрытый ключ SSH из op://: {}
+
 is cut off at line {} column {}
 обрывается в строке {}, столбце {}
 
@@ -19756,6 +19783,9 @@ kbit/s
 kept going
 работа продолжается
 
+key file not found at {}
+файл ключа не найден: {}
+
 last seen recently
 недавно в сети
 
@@ -19818,6 +19848,9 @@ new session
 
 no
 нет
+
+no SSH agent socket found (start Olo Passwords, 1Password SSH agent, or ssh-agent)
+сокет SSH-агента не найден (запустите Olo Passwords, 1Password SSH agent или ssh-agent)
 
 no SSH keys
 нет ключей SSH
@@ -20065,6 +20098,9 @@ op перенёс «{}» в {}.
 op on {}
 op на {}
 
+op:// key lookup failed: {}
+не удалось получить ключ из op://: {}
+
 op://VAULT/ITEM/private key
 op://VAULT/ITEM/private key
 
@@ -20134,6 +20170,9 @@ few: переустановить {n} пакета
 many: переустановить {n} пакетов
 other: переустановить {n} пакета
 
+remote command timed out after {}s
+истекло время ожидания команды на хосте ({} с)
+
 remove {n} packages
 one: удалить {n} пакет
 few: удалить {n} пакета
@@ -20157,6 +20196,12 @@ sav, sv2
 
 scx_lavd, made for a computer someone is sitting at: what it judges is being waited for runs first, with builds and other long work around it. It gives a program's priority little weight, and under heavy work the window server waited for the processor three times as long as with the kernel's own. It is loaded over the kernel's own, which takes over again by itself if LAVD ever stops.
 scx_lavd рассчитан на интерактивную работу: сначала запускает задачи, результатов которых, по его оценке, кто-то ждёт. Между ними выполняются сборки и другие долгие задачи. Приоритет программ влияет мало. Под большой нагрузкой оконный сервер ждал процессор втрое дольше, чем со штатным планировщиком. Если LAVD остановится, штатный планировщик ядра автоматически продолжит работу.
+
+server rejected all {} key(s) offered by SSH agent
+сервер отклонил все ключи, предложенные SSH-агентом (предложено: {})
+
+server rejected key {}
+сервер отклонил ключ {}
 
 serving on {}
 обслуживает на {}
@@ -20254,8 +20299,14 @@ the backup isn't open
 the backups' folder in Google Drive was made again elsewhere: following it there
 папка резервных копий на Google Drive была создана заново в другом месте. Используется новое расположение
 
+the bridge on the host ended
+мост на хосте завершил работу
+
 the built-in display
 встроенный экран
+
+the command didn’t end in {} s
+команда не завершилась за {} с
 
 the connection ended
 соединение прервано
@@ -20284,6 +20335,9 @@ the host answered something else than the item
 the host couldn’t be reached
 не удалось связаться с хостом
 
+the host didn't answer
+хост не ответил
+
 the host ended it
 хост прервал его
 
@@ -20310,6 +20364,12 @@ the host’s answer wasn’t understood
 
 the host’s answer wasn’t understood ({})
 ответ хоста не удалось понять ({})
+
+the host’s bridge returned no reply (is olo-armadad installed and running on this host?)
+мост хоста не ответил (установлен ли olo-armadad на этом хосте и запущен ли он?)
+
+the host’s bridge: {}
+мост хоста: {}
 
 the host’s copy isn’t what was sent (its size or its SHA-256 differs)
 копия на хосте не совпадает с отправленной (отличается размер или SHA-256)
@@ -20439,6 +20499,9 @@ through SSH
 
 tidying
 очистка
+
+timed out connecting to SSH at {}:{}
+истекло время ожидания SSH-подключения к {}:{}
 
 today
 сегодня
@@ -22635,6 +22698,9 @@ Armada удалён: {}
 
 {}: it can’t keep a secret for Olo (no hmac-secret)
 {}: не может хранить секрет для Olo (нет hmac-secret)
+
+{}: its command is {} bytes, more than a shell takes in one piece ({} at most), so nothing was run.
+{}: его команда занимает {} байт — больше, чем оболочка принимает за раз (не более {}), поэтому ничего не запущено.
 
 {}: it’s a folder, not a file.
 {}: это папка, а не файл.

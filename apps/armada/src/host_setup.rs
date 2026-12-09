@@ -1444,7 +1444,7 @@ impl Runner {
         let out = self.exec("sudo -k -S -p '' -v", Some(stdin.as_bytes()), Duration::from_secs(15), |_| {}).map_err(|e| SetupFailure {
             title: olo_kit::words::tr("Couldn’t Verify Sudo Password").into(),
             detail: olo_kit::words::tr("Failed to run sudo validation on the host. Nothing was changed.").into(),
-            output: e,
+            output: olo_kit::words::of_said(&e),
             is_cant: false,
             changed_host: false,
             sudo_rejected: false,
@@ -2115,7 +2115,7 @@ pub fn inspect_host(req: &SetupRequest, key_passphrase: Option<&str>) -> Result<
     let out = runner.exec(&script, None, Duration::from_secs(20), |_| {}).map_err(|e| SetupFailure {
         title: olo_kit::tr!("Couldn’t Inspect {}", req.target.display_host()),
         detail: olo_kit::tr!("Connected to the host, but reading system information failed. Nothing on {} was changed.", req.target.display_host()),
-        output: e,
+        output: olo_kit::words::of_said(&e),
         is_cant: false,
         changed_host: false,
         sudo_rejected: false,
@@ -2332,7 +2332,7 @@ pub fn execute_setup(
     let (conn, hello) = ArmadaConn::connect(&host_entry, &req.user).map_err(|e| SetupFailure {
         title: olo_kit::words::tr("Daemon Started, but Connecting Failed").into(),
         detail: olo_kit::words::tr("Olo Agent Armada installed and started olo-armadad, but the client could not complete the final handshake.").into(),
-        output: e,
+        output: olo_kit::words::of_said(&e),
         is_cant: false,
         changed_host: true,
         sudo_rejected: false,
@@ -2374,7 +2374,7 @@ fn connect_runner(target: &SetupTarget, key_passphrase: Option<&str>) -> Result<
             let (ssh, info) = rt.block_on(connect_and_auth_ssh(&user, &host, port, auth, key_passphrase)).map_err(|e| SetupFailure {
                 title: olo_kit::tr!("Couldn’t Sign In to {}@{}", user, host),
                 detail: olo_kit::tr!("Verify the SSH address and that your SSH key (agent, op://, or key file) is authorized for this user. Nothing on {} was changed.", host),
-                output: e,
+                output: olo_kit::words::of_said(&e),
                 is_cant: false,
                 changed_host: false,
                 sudo_rejected: false,
@@ -3020,7 +3020,7 @@ fn run_step(runner: &Runner, probe: &HostProbe, action: &StepAction, sudo_pw: Op
     {
         emit(&olo_kit::tr!("Uploading {} over SSH…", local_path.display()));
         let bytes = std::fs::read(local_path).map_err(|e| (olo_kit::words::tr("Could not read local olo-armadad binary.").into(), e.to_string()))?;
-        let up = runner.exec(&remote_upload_script(), Some(&bytes), Duration::from_secs(120), |_| {}).map_err(|e| (olo_kit::words::tr("Uploading binary over SSH failed.").into(), e))?;
+        let up = runner.exec(&remote_upload_script(), Some(&bytes), Duration::from_secs(120), |_| {}).map_err(|e| (olo_kit::words::tr("Uploading binary over SSH failed.").into(), olo_kit::words::of_said(&e)))?;
         let printed = up.stdout.clone();
         check_ok(up)?;
         script = install_from_upload_script(&printed, &script).ok_or_else(|| (olo_kit::words::tr("The upload said no folder of its own.").to_owned(), printed.clone()))?;
@@ -3046,7 +3046,7 @@ fn run_step(runner: &Runner, probe: &HostProbe, action: &StepAction, sudo_pw: Op
     };
     let input = input.as_deref().map(str::as_bytes);
     let out = if needs_root { runner.exec_as_root(probe, &script, sudo_pw, input, timeout, &mut emit) } else { runner.exec(&script, input, timeout, &mut emit) }
-        .map_err(|e| (olo_kit::words::tr("Command execution failed.").into(), e));
+        .map_err(|e| (olo_kit::words::tr("Command execution failed.").into(), olo_kit::words::of_said(&e)));
     // (The upload's folder, removed by whoever made it, the step done or not.)
     if let Some(dir) = uploaded {
         let _ = runner.exec(&format!("rm -rf -- '{}'", sh_escape(&dir)), None, Duration::from_secs(30), |_| {});
@@ -3701,7 +3701,7 @@ fn inspect_for_deprovision_by(runner: &Runner, req: &DeprovisionRequest) -> Resu
     let out = runner.exec(&deprovision_probe_script(), None, Duration::from_secs(20), |_| {}).map_err(|e| SetupFailure {
         title: olo_kit::tr!("Couldn’t Inspect {}", req.target.display_host()),
         detail: olo_kit::tr!("Connected to the host, but checking Olo Agent Armada installation failed. Nothing on {} was changed.", req.target.display_host()),
-        output: e,
+        output: olo_kit::words::of_said(&e),
         is_cant: false,
         changed_host: false,
         sudo_rejected: false,
@@ -3959,7 +3959,7 @@ fn run_deprovision_step(runner: &Runner, probe: &HostProbe, action: &Deprovision
     let script = render_deprovision_script(action, false);
     let needs_root = deprovision_runs_as_root(action);
     let out = if needs_root { runner.exec_as_root(probe, &script, sudo_pw, None, Duration::from_secs(30), &mut emit) } else { runner.exec(&script, None, Duration::from_secs(30), &mut emit) }
-        .map_err(|e| (olo_kit::words::tr("Command execution failed.").into(), e))?;
+        .map_err(|e| (olo_kit::words::tr("Command execution failed.").into(), olo_kit::words::of_said(&e)))?;
     check_ok(out)
 }
 

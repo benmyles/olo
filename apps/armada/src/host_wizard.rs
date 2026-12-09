@@ -1160,7 +1160,7 @@ impl View for HostSetupWizard {
                     self.stage = Stage::Failed {
                         failure: SetupFailure {
                             title: olo_kit::words::tr("The Host’s Key Couldn’t Be Remembered").into(),
-                            detail: why,
+                            detail: olo_kit::words::of_said(&why),
                             output: String::new(),
                             is_cant: true,
                             changed_host: false,

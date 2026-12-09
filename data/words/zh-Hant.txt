@@ -13378,11 +13378,23 @@ SSH 位址必須包含主機名稱或 IP 位址（例如 user@host）。
 SSH address must include a host name or IP address.
 SSH 位址必須包含主機名稱或 IP 位址。
 
+SSH agent has no matching keys loaded
+SSH 代理程式中沒有載入相符的金鑰
+
 SSH agent:
 SSH 代理程式：
 
 SSH allows ten sessions on a connection by default; each pane uses one.
 SSH 預設每條連線允許十個工作階段，每個窗格使用一個。
+
+SSH connect {}:{}: {}
+連線 SSH {}:{} 失敗：{}
+
+SSH key auth error: {}
+SSH 金鑰驗證出錯：{}
+
+SSH key authentication failed for {}@{} ({})
+{}@{} 的 SSH 金鑰驗證失敗（{}）
 
 SSH key reference must start with op://.
 SSH 金鑰參照必須以 op:// 開頭。
@@ -13395,6 +13407,12 @@ SSH keys offered: {}.
 
 SSH keys used without asking
 已未經詢問使用 SSH 金鑰
+
+SSH public-key auth failed for {}@{}: {}
+{}@{} 的 SSH 公開金鑰驗證失敗：{}
+
+SSH server rejected op:// key for {}@{}
+SSH 伺服器拒絕了 {}@{} 的 op:// 金鑰
 
 SSH sessions
 SSH 工作階段
@@ -19141,6 +19159,9 @@ cancelled by {}
 cancelled by {} before it started
 開始前已由 {} 取消
 
+cannot connect to {}: {}
+無法連線 {}：{}
+
 can’t be offered to SSH: {}
 無法提供給 SSH：{}
 
@@ -19176,6 +19197,9 @@ compile going on
 
 compiles going on
 個編譯正在進行
+
+could not load {}: {}
+無法載入 {}：{}
 
 couldn't save the boost: {}
 無法儲存增益：{}
@@ -19390,6 +19414,9 @@ other: 安裝 {n} 個套件
 installing
 正在安裝
 
+invalid SSH private key from op://: {}
+來自 op:// 的 SSH 私密金鑰無效：{}
+
 is cut off at line {} column {}
 在第 {} 行第 {} 欄處中斷
 
@@ -19528,6 +19555,9 @@ kbit/s
 kept going
 繼續工作中
 
+key file not found at {}
+在 {} 找不到金鑰檔案
+
 last seen recently
 最近上線過
 
@@ -19590,6 +19620,9 @@ new session
 
 no
 否
+
+no SSH agent socket found (start Olo Passwords, 1Password SSH agent, or ssh-agent)
+找不到 SSH 代理程式通訊端（請啟動 Olo Passwords、1Password SSH agent 或 ssh-agent）
 
 no SSH keys
 沒有 SSH 金鑰
@@ -19822,6 +19855,9 @@ op 已將「{}」移至{}。
 op on {}
 {} 上的 op
 
+op:// key lookup failed: {}
+op:// 金鑰查詢失敗：{}
+
 op://VAULT/ITEM/private key
 op://VAULT/ITEM/private key
 
@@ -19888,6 +19924,9 @@ recommended for this touchpad
 reinstall {n} packages
 other: 重新安裝 {n} 個套件
 
+remote command timed out after {}s
+遠端命令在 {} 秒後逾時
+
 remove {n} packages
 other: 移除 {n} 個套件
 
@@ -19908,6 +19947,12 @@ sav, sv2
 
 scx_lavd, made for a computer someone is sitting at: what it judges is being waited for runs first, with builds and other long work around it. It gives a program's priority little weight, and under heavy work the window server waited for the processor three times as long as with the kernel's own. It is loaded over the kernel's own, which takes over again by itself if LAVD ever stops.
 scx_lavd 面向有人直接操作的電腦。它優先執行自己判斷為有人等待的工作，在其餘時間安排建置等長工作。它不太看重程式優先順序：在重負載下，視窗伺服器等待 CPU 的時間是核心內建排程器的三倍。它載入在核心內建排程器之上，若 LAVD 停止，核心會自動接管。
+
+server rejected all {} key(s) offered by SSH agent
+伺服器拒絕了 SSH 代理程式提供的全部 {} 把金鑰
+
+server rejected key {}
+伺服器拒絕了金鑰 {}
 
 serving on {}
 在 {} 上提供服務
@@ -20005,8 +20050,14 @@ the backup isn't open
 the backups' folder in Google Drive was made again elsewhere: following it there
 Google Drive 的備份資料夾已在其他位置重新建立，現已切換到新位置
 
+the bridge on the host ended
+主機上的橋接工具已結束
+
 the built-in display
 內建顯示器
+
+the command didn’t end in {} s
+命令未在 {} 秒內結束
 
 the connection ended
 連線已結束
@@ -20035,6 +20086,9 @@ the host answered something else than the item
 the host couldn’t be reached
 無法連線到主機
 
+the host didn't answer
+主機沒有回應
+
 the host ended it
 主機將其結束了
 
@@ -20061,6 +20115,12 @@ the host’s answer wasn’t understood
 
 the host’s answer wasn’t understood ({})
 無法理解主機的回覆（{}）
+
+the host’s bridge returned no reply (is olo-armadad installed and running on this host?)
+主機的橋接工具沒有傳回回應（此主機上是否已安裝並執行 olo-armadad？）
+
+the host’s bridge: {}
+主機的橋接工具：{}
 
 the host’s copy isn’t what was sent (its size or its SHA-256 differs)
 主機上的副本與傳送的內容不符（大小或 SHA-256 不同）
@@ -20178,6 +20238,9 @@ through SSH
 
 tidying
 正在清理
+
+timed out connecting to SSH at {}:{}
+連線到 {}:{} 的 SSH 逾時
 
 today
 今天
@@ -22044,6 +22107,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {}: it can’t keep a secret for Olo (no hmac-secret)
 {}：無法為 Olo 儲存機密值（不支援 hmac-secret）
+
+{}: its command is {} bytes, more than a shell takes in one piece ({} at most), so nothing was run.
+{}：其命令有 {} 位元組，超過 Shell 一次能接收的長度（最多 {}），因此未執行任何內容。
 
 {}: it’s a folder, not a file.
 {}：這是資料夾，不是檔案。

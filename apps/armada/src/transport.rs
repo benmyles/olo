@@ -283,7 +283,7 @@ impl ArmadaConn {
     pub fn call(&self, request: Request) -> Result<ResponseData, String> {
         let reply = self.call_reply(request)?;
         if !reply.ok {
-            return Err(reply.error.unwrap_or_else(|| olo_kit::words::tr("daemon error").into()));
+            return Err(reply.error.unwrap_or_else(|| olo_kit::en!("daemon error").into()));
         }
         Ok(reply.data.unwrap_or(ResponseData::Ok))
     }
@@ -302,7 +302,7 @@ impl ArmadaConn {
                 use std::os::unix::net::UnixStream;
                 let id = next_id.fetch_add(1, Ordering::Relaxed);
                 let env = RpcEnvelope { id, caller: CallerContext { user: Some(user.clone()), ..Default::default() }, request };
-                let mut stream = UnixStream::connect(sock_path).map_err(|e| format!("cannot connect to {}: {e}", sock_path.display()))?;
+                let mut stream = UnixStream::connect(sock_path).map_err(|e| olo_kit::en!("cannot connect to {}: {}", sock_path.display(), e))?;
                 let _ = stream.set_read_timeout(Some(*wait + held));
                 let line = env.line().map_err(|e| e.to_string())?;
                 stream.write_all(format!("{line}\n").as_bytes()).map_err(|e| e.to_string())?;
@@ -350,9 +350,9 @@ impl ArmadaConn {
                 if line.is_empty() {
                     let detail = out.stderr.trim();
                     return Err(if detail.is_empty() {
-                        "the host’s bridge returned no reply (is olo-armadad installed and running on this host?)".into()
+                        olo_kit::en!("the host’s bridge returned no reply (is olo-armadad installed and running on this host?)").into()
                     } else {
-                        format!("the host’s bridge: {detail}")
+                        olo_kit::en!("the host’s bridge: {}", detail)
                     });
                 }
                 let reply: RpcReply = serde_json::from_str(line).map_err(|e| format!("decode reply `{line}`: {e}"))?;
@@ -688,12 +688,12 @@ impl Heard {
         loop {
             match &*state {
                 HeardState::Kept { pushes, .. } if !pushes.is_empty() => return Ok(()),
-                HeardState::Kept { .. } | HeardState::LetGo => return Err(olo_kit::words::tr("The host closed the line it tells this app what happens on.").into()),
+                HeardState::Kept { .. } | HeardState::LetGo => return Err(olo_kit::en!("The host closed the line it tells this app what happens on.").into()),
                 HeardState::Keeping | HeardState::Passing { .. } => {}
             }
             let left = until.saturating_duration_since(std::time::Instant::now());
             if left.is_zero() {
-                return Err(olo_kit::words::tr("The host didn’t open the line it tells this app what happens on.").into());
+                return Err(olo_kit::en!("The host didn’t open the line it tells this app what happens on.").into());
             }
             state = self.came.wait_timeout(state, left).unwrap_or_else(|e| e.into_inner()).0;
         }
@@ -960,9 +960,9 @@ impl OrderedLink {
                 }
                 match tokio::time::timeout_at(deadline, open.wait()).await {
                     Ok(Some(russh::ChannelMsg::Data { data })) => pending.push_str(&String::from_utf8_lossy(&data)),
-                    Ok(Some(russh::ChannelMsg::Eof | russh::ChannelMsg::Close | russh::ChannelMsg::ExitStatus { .. })) | Ok(None) => return Err("the bridge on the host ended".to_owned()),
+                    Ok(Some(russh::ChannelMsg::Eof | russh::ChannelMsg::Close | russh::ChannelMsg::ExitStatus { .. })) | Ok(None) => return Err(olo_kit::en!("the bridge on the host ended").to_owned()),
                     Ok(Some(_)) => {}
-                    Err(_) => return Err("the host didn't answer".to_owned()),
+                    Err(_) => return Err(olo_kit::en!("the host didn't answer").to_owned()),
                 }
             }
         });
@@ -1026,13 +1026,13 @@ impl HostKey {
     /// The key remembered for its host, in the person's own `~/.ssh/known_hosts` (what
     /// `ssh` and Olo Rex Client go by too): the next connection finds it known.
     pub fn trust(&self) -> Result<(), String> {
-        let key = russh::keys::PublicKey::from_openssh(&self.openssh).map_err(|e| olo_kit::tr!("the host’s key couldn’t be read: {}", e))?;
+        let key = russh::keys::PublicKey::from_openssh(&self.openssh).map_err(|e| olo_kit::en!("the host’s key couldn’t be read: {}", e))?;
         let file = known_hosts_file();
         if let Some(dir) = file.parent() {
             use std::os::unix::fs::DirBuilderExt as _;
             let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir);
         }
-        russh::keys::known_hosts::learn_known_hosts_path(&self.host, self.port, &key, &file).map_err(|e| olo_kit::tr!("{} couldn’t be written: {}", file.display(), e))
+        russh::keys::known_hosts::learn_known_hosts_path(&self.host, self.port, &key, &file).map_err(|e| olo_kit::en!("{} couldn’t be written: {}", file.display(), e))
     }
 }
 
@@ -1085,7 +1085,7 @@ impl russh::client::Handler for SshClientHandler {
                 Some(openssh) => {
                     Unverified::Unknown(HostKey { host: self.host.clone(), port: self.port, kind: key.algorithm().to_string().trim_start_matches("ssh-").to_uppercase(), fingerprint, openssh })
                 }
-                None => Unverified::Unreadable(olo_kit::words::tr("its key couldn’t be read").into()),
+                None => Unverified::Unreadable(olo_kit::en!("its key couldn’t be read").into()),
             },
             Err(russh::keys::Error::KeyChanged { line }) => Unverified::Changed(fingerprint, line),
             Err(e) => Unverified::Unreadable(e.to_string()),
@@ -1108,10 +1108,10 @@ pub async fn connect_and_auth_ssh(
     let handler = SshClientHandler { host: ssh_host.to_owned(), port: ssh_port, unverified: unverified.clone() };
     let mut handle = tokio::time::timeout(Duration::from_secs(15), russh::client::connect(Arc::new(ssh_cfg), (ssh_host, ssh_port), handler))
         .await
-        .map_err(|_| format!("timed out connecting to SSH at {ssh_host}:{ssh_port}"))?
+        .map_err(|_| olo_kit::en!("timed out connecting to SSH at {}:{}", ssh_host, ssh_port))?
         .map_err(|e| match unverified.lock().unwrap_or_else(|e| e.into_inner()).take() {
             Some(Unverified::Unknown(key)) => key.to_error(),
-            Some(Unverified::Changed(fingerprint, line)) => olo_kit::tr!(
+            Some(Unverified::Changed(fingerprint, line)) => olo_kit::en!(
                 "{} answered with another key than the one this computer knows for it (now {}; the one known is on line {} of {}). Someone may be between you and the host, or the host was reinstalled. Nothing was sent to it. If it was reinstalled, forget the old key with: ssh-keygen -R {}",
                 ssh_host,
                 fingerprint,
@@ -1119,24 +1119,24 @@ pub async fn connect_and_auth_ssh(
                 known_hosts_file().display(),
                 if ssh_port == 22 { ssh_host.to_owned() } else { format!("'[{ssh_host}]:{ssh_port}'") }
             ),
-            Some(Unverified::Unreadable(why)) => olo_kit::tr!("{}’s identity couldn’t be checked ({}). Nothing was sent to it.", ssh_host, why),
-            None => format!("SSH connect {ssh_host}:{ssh_port}: {e}"),
+            Some(Unverified::Unreadable(why)) => olo_kit::en!("{}’s identity couldn’t be checked ({}). Nothing was sent to it.", ssh_host, why),
+            None => olo_kit::en!("SSH connect {}:{}: {}", ssh_host, ssh_port, e),
         })?;
 
     let rsa_hash = handle.best_supported_rsa_hash().await.ok().flatten().flatten();
 
     match auth {
         SshAuth::OpRef { reference } => {
-            let pem = op_cli::read_ssh_private_key(reference).map_err(|e| format!("op:// key lookup failed: {e}"))?;
-            let key = russh::keys::decode_secret_key(&pem, key_passphrase).map_err(|e| format!("invalid SSH private key from op://: {e}"))?;
+            let pem = op_cli::read_ssh_private_key(reference).map_err(|e| olo_kit::en!("op:// key lookup failed: {}", e))?;
+            let key = russh::keys::decode_secret_key(&pem, key_passphrase).map_err(|e| olo_kit::en!("invalid SSH private key from op://: {}", e))?;
             let pubkey = key.public_key();
             let fp = pubkey.fingerprint(HashAlg::Sha256).to_string();
             let openssh = pubkey_openssh_line(pubkey);
             let hash = if key.algorithm().is_rsa() { rsa_hash } else { None };
             let key_with_alg = russh::keys::PrivateKeyWithHashAlg::new(Arc::new(key), hash);
-            let res = handle.authenticate_publickey(ssh_user, key_with_alg).await.map_err(|e| format!("SSH public-key auth failed for {ssh_user}@{ssh_host}: {e}"))?;
+            let res = handle.authenticate_publickey(ssh_user, key_with_alg).await.map_err(|e| olo_kit::en!("SSH public-key auth failed for {}@{}: {}", ssh_user, ssh_host, e))?;
             if !res.success() {
-                return Err(format!("SSH server rejected op:// key for {ssh_user}@{ssh_host}"));
+                return Err(olo_kit::en!("SSH server rejected op:// key for {}@{}", ssh_user, ssh_host));
             }
             Ok((handle, AuthenticatedKeyInfo { openssh_pubkey: openssh, fingerprint: fp }))
         }
@@ -1161,7 +1161,7 @@ pub async fn connect_and_auth_ssh(
                     Err(e) => reasons.push(format!("{}: {e}", key_path.display())),
                 }
             }
-            Err(format!("SSH key authentication failed for {ssh_user}@{ssh_host} ({})", reasons.join("; ")))
+            Err(olo_kit::en!("SSH key authentication failed for {}@{} ({})", ssh_user, ssh_host, reasons.join("; ")))
         }
     }
 }
@@ -1174,17 +1174,17 @@ async fn try_auth_key_file(
     passphrase: Option<&str>,
 ) -> Result<AuthenticatedKeyInfo, String> {
     if !path.is_file() {
-        return Err(format!("key file not found at {}", path.display()));
+        return Err(olo_kit::en!("key file not found at {}", path.display()));
     }
-    let key = russh::keys::load_secret_key(path, passphrase).map_err(|e| format!("could not load {}: {e}", path.display()))?;
+    let key = russh::keys::load_secret_key(path, passphrase).map_err(|e| olo_kit::en!("could not load {}: {}", path.display(), e))?;
     let pubkey = key.public_key();
     let fp = pubkey.fingerprint(HashAlg::Sha256).to_string();
     let openssh = pubkey_openssh_line(pubkey);
     let hash = if key.algorithm().is_rsa() { rsa_hash } else { None };
     let key_with_alg = russh::keys::PrivateKeyWithHashAlg::new(Arc::new(key), hash);
-    let res = handle.authenticate_publickey(ssh_user, key_with_alg).await.map_err(|e| format!("SSH key auth error: {e}"))?;
+    let res = handle.authenticate_publickey(ssh_user, key_with_alg).await.map_err(|e| olo_kit::en!("SSH key auth error: {}", e))?;
     if !res.success() {
-        return Err(format!("server rejected key {}", path.display()));
+        return Err(olo_kit::en!("server rejected key {}", path.display()));
     }
     Ok(AuthenticatedKeyInfo { openssh_pubkey: openssh, fingerprint: fp })
 }
@@ -1193,7 +1193,7 @@ async fn try_auth_key_file(
 async fn try_auth_agent(handle: &mut russh::client::Handle<SshClientHandler>, ssh_user: &str, rsa_hash: Option<HashAlg>, only_fp: Option<&str>) -> Result<AuthenticatedKeyInfo, String> {
     let sockets = discover_agent_sockets();
     if sockets.is_empty() {
-        return Err("no SSH agent socket found (start Olo Passwords, 1Password SSH agent, or ssh-agent)".into());
+        return Err(olo_kit::en!("no SSH agent socket found (start Olo Passwords, 1Password SSH agent, or ssh-agent)").into());
     }
     let mut tried = 0usize;
     for sock in sockets {
@@ -1229,7 +1229,7 @@ async fn try_auth_agent(handle: &mut russh::client::Handle<SshClientHandler>, ss
             }
         }
     }
-    if tried == 0 { Err("SSH agent has no matching keys loaded".into()) } else { Err(format!("server rejected all {tried} key(s) offered by SSH agent")) }
+    if tried == 0 { Err(olo_kit::en!("SSH agent has no matching keys loaded").into()) } else { Err(olo_kit::en!("server rejected all {} key(s) offered by SSH agent", tried)) }
 }
 
 #[cfg(not(unix))]
@@ -1261,7 +1261,7 @@ pub async fn ssh_exec(handle: &russh::client::Handle<SshClientHandler>, what: &s
         let now = tokio::time::Instant::now();
         if now >= deadline {
             let _ = channel.close().await;
-            return Err(format!("remote command timed out after {}s", timeout.as_secs()));
+            return Err(olo_kit::en!("remote command timed out after {}s", timeout.as_secs()));
         }
         match tokio::time::timeout(deadline - now, channel.wait()).await {
             Ok(Some(russh::ChannelMsg::Data { data })) => {
@@ -1293,7 +1293,7 @@ pub async fn ssh_exec(handle: &russh::client::Handle<SshClientHandler>, what: &s
             Ok(_) => {}
             Err(_) => {
                 let _ = channel.close().await;
-                return Err(format!("remote command timed out after {}s", timeout.as_secs()));
+                return Err(olo_kit::en!("remote command timed out after {}s", timeout.as_secs()));
             }
         }
     }
@@ -1530,7 +1530,7 @@ pub(crate) const LINE_MOST: usize = 128 * 1024 - 1;
 /// words naming `what` it is for and never its words, before anything is sent or started.
 pub(crate) fn one_argument(what: &str, line: String) -> Result<String, String> {
     if line.len() > LINE_MOST {
-        return Err(format!("{what}: its command is {} bytes, more than a shell takes in one piece ({LINE_MOST} at most), so nothing was run.", line.len()));
+        return Err(olo_kit::en!("{}: its command is {} bytes, more than a shell takes in one piece ({} at most), so nothing was run.", what, line.len(), LINE_MOST));
     }
     Ok(line)
 }
@@ -1651,7 +1651,7 @@ impl olo_pool_ui::remote::Reach for HostShell {
                     // (A command that reads none of it has closed its end: not a failure of ours.)
                     let _ = stdin.write_all(bytes).await;
                 }
-                let out = tokio::time::timeout(within, child.wait_with_output()).await.map_err(|_| format!("the command didn’t end in {} s", within.as_secs()))?.map_err(|e| e.to_string())?;
+                let out = tokio::time::timeout(within, child.wait_with_output()).await.map_err(|_| olo_kit::en!("the command didn’t end in {} s", within.as_secs()))?.map_err(|e| e.to_string())?;
                 Ok((out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned()))
             }
             HostShell::Ssh(ssh) => {
@@ -1676,7 +1676,7 @@ impl olo_pool_ui::remote::Reach for HostShell {
                 .await;
                 if ended.is_err() {
                     let _ = channel.close().await;
-                    return Err(format!("the command didn’t end in {} s", within.as_secs()));
+                    return Err(olo_kit::en!("the command didn’t end in {} s", within.as_secs()));
                 }
                 // (No status: it ended by a signal, or the connection did.)
                 Ok((status == Some(0), String::from_utf8_lossy(&said).into_owned()))

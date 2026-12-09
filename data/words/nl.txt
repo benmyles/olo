@@ -13422,11 +13422,23 @@ Het SSH-adres moet een hostnaam of IP-adres bevatten (bijv. user@host).
 SSH address must include a host name or IP address.
 Het SSH-adres moet een hostnaam of IP-adres bevatten.
 
+SSH agent has no matching keys loaded
+de SSH-agent heeft geen passende sleutels geladen
+
 SSH agent:
 SSH-agent:
 
 SSH allows ten sessions on a connection by default; each pane uses one.
 SSH staat standaard tien sessies per verbinding toe; elk paneel gebruikt er één.
+
+SSH connect {}:{}: {}
+SSH-verbinding met {}:{}: {}
+
+SSH key auth error: {}
+fout bij authenticatie met SSH-sleutel: {}
+
+SSH key authentication failed for {}@{} ({})
+authenticatie met SSH-sleutel mislukt voor {}@{} ({})
 
 SSH key reference must start with op://.
 Een SSH-sleutelverwijzing moet met op:// beginnen.
@@ -13439,6 +13451,12 @@ Aangeboden SSH-sleutels: {}.
 
 SSH keys used without asking
 SSH-sleutels gebruikt zonder te vragen
+
+SSH public-key auth failed for {}@{}: {}
+SSH-authenticatie met openbare sleutel mislukt voor {}@{}: {}
+
+SSH server rejected op:// key for {}@{}
+de SSH-server heeft de sleutel uit op:// voor {}@{} geweigerd
 
 SSH sessions
 SSH-sessies
@@ -19212,6 +19230,9 @@ geannuleerd door {}
 cancelled by {} before it started
 geannuleerd door {} voordat hij startte
 
+cannot connect to {}: {}
+kan geen verbinding maken met {}: {}
+
 can’t be offered to SSH: {}
 kan niet aan SSH worden aangeboden: {}
 
@@ -19247,6 +19268,9 @@ compilatie bezig
 
 compiles going on
 compilaties bezig
+
+could not load {}: {}
+kan {} niet laden: {}
 
 couldn't save the boost: {}
 versterking opslaan mislukt: {}
@@ -19466,6 +19490,9 @@ other: {n} pakketten installeren
 installing
 installeren
 
+invalid SSH private key from op://: {}
+ongeldige SSH-privésleutel uit op://: {}
+
 is cut off at line {} column {}
 is afgebroken op regel {} kolom {}
 
@@ -19604,6 +19631,9 @@ kbit/s
 kept going
 gaat door
 
+key file not found at {}
+sleutelbestand niet gevonden op {}
+
 last seen recently
 onlangs nog gezien
 
@@ -19666,6 +19696,9 @@ nieuwe sessie
 
 no
 nee
+
+no SSH agent socket found (start Olo Passwords, 1Password SSH agent, or ssh-agent)
+geen socket van de SSH-agent gevonden (start Olo Passwords, 1Password SSH agent of ssh-agent)
 
 no SSH keys
 geen SSH-sleutels
@@ -19903,6 +19936,9 @@ op heeft ‘{}’ naar {} verplaatst.
 op on {}
 op op {}
 
+op:// key lookup failed: {}
+opzoeken van de sleutel in op:// mislukt: {}
+
 op://VAULT/ITEM/private key
 op://VAULT/ITEM/private key
 
@@ -19970,6 +20006,9 @@ reinstall {n} packages
 one: {n} pakket opnieuw installeren
 other: {n} pakketten opnieuw installeren
 
+remote command timed out after {}s
+time-out van de externe opdracht na {} s
+
 remove {n} packages
 one: {n} pakket verwijderen
 other: {n} pakketten verwijderen
@@ -19991,6 +20030,12 @@ sav, sv2
 
 scx_lavd, made for a computer someone is sitting at: what it judges is being waited for runs first, with builds and other long work around it. It gives a program's priority little weight, and under heavy work the window server waited for the processor three times as long as with the kernel's own. It is loaded over the kernel's own, which takes over again by itself if LAVD ever stops.
 scx_lavd is bedoeld voor interactief gebruik. Taken waarop iemand wacht krijgen voorrang. Builds en ander langdurig werk draaien eromheen. De ingestelde procesprioriteit weegt weinig mee. Bij zware belasting wachtte de vensterserver drie keer zo lang op de processor als met de kernelscheduler. Als LAVD stopt, neemt de kernelscheduler het automatisch weer over.
+
+server rejected all {} key(s) offered by SSH agent
+de server heeft alle sleutels geweigerd die de SSH-agent aanbood ({})
+
+server rejected key {}
+de server heeft sleutel {} geweigerd
 
 serving on {}
 bedient op {}
@@ -20088,8 +20133,14 @@ de back-up is niet geopend
 the backups' folder in Google Drive was made again elsewhere: following it there
 de back-upmap op Google Drive is elders opnieuw gemaakt. Olo gebruikt nu die locatie
 
+the bridge on the host ended
+de bridge op de host is gestopt
+
 the built-in display
 het ingebouwde scherm
+
+the command didn’t end in {} s
+de opdracht is niet binnen {} s beëindigd
 
 the connection ended
 de verbinding is verbroken
@@ -20118,6 +20169,9 @@ de host antwoordde iets anders dan het item
 the host couldn’t be reached
 de host was niet bereikbaar
 
+the host didn't answer
+de host heeft niet geantwoord
+
 the host ended it
 de host heeft het beëindigd
 
@@ -20144,6 +20198,12 @@ het antwoord van de host werd niet begrepen
 
 the host’s answer wasn’t understood ({})
 het antwoord van de host werd niet begrepen ({})
+
+the host’s bridge returned no reply (is olo-armadad installed and running on this host?)
+de bridge van de host gaf geen antwoord (is olo-armadad geïnstalleerd en actief op deze host?)
+
+the host’s bridge: {}
+de bridge van de host: {}
 
 the host’s copy isn’t what was sent (its size or its SHA-256 differs)
 de kopie van de host is niet wat werd gestuurd (de grootte of de SHA-256 verschilt)
@@ -20265,6 +20325,9 @@ via SSH
 
 tidying
 opruimen
+
+timed out connecting to SSH at {}:{}
+time-out bij verbinden met SSH op {}:{}
 
 today
 vandaag
@@ -22241,6 +22304,9 @@ quotum {1} van {0}
 
 {}: it can’t keep a secret for Olo (no hmac-secret)
 {}: kan geen geheim voor Olo bewaren (geen hmac-secret)
+
+{}: its command is {} bytes, more than a shell takes in one piece ({} at most), so nothing was run.
+{}: de opdracht is {} bytes, meer dan een shell in één keer aanneemt (hoogstens {}), dus er is niets uitgevoerd.
 
 {}: it’s a folder, not a file.
 {}: het is een map, geen bestand.

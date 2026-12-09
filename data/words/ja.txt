@@ -13378,11 +13378,23 @@ SSH アドレスにはホスト名または IP アドレスが必要です（例
 SSH address must include a host name or IP address.
 SSH アドレスにはホスト名または IP アドレスが必要です。
 
+SSH agent has no matching keys loaded
+SSHエージェントに一致する鍵が読み込まれていません
+
 SSH agent:
 SSHエージェント:
 
 SSH allows ten sessions on a connection by default; each pane uses one.
 SSHは既定で1接続あたり10セッションまで許可し、各ペインが1つ使います。
+
+SSH connect {}:{}: {}
+{}:{} へのSSH接続に失敗しました：{}
+
+SSH key auth error: {}
+SSH鍵認証のエラー：{}
+
+SSH key authentication failed for {}@{} ({})
+{}@{} のSSH鍵認証に失敗しました（{}）
 
 SSH key reference must start with op://.
 SSH鍵の参照は op:// で始まる必要があります。
@@ -13395,6 +13407,12 @@ SSH keys offered: {}.
 
 SSH keys used without asking
 確認なしでSSHキーを使用しました
+
+SSH public-key auth failed for {}@{}: {}
+{}@{} のSSH公開鍵認証に失敗しました：{}
+
+SSH server rejected op:// key for {}@{}
+SSHサーバーが {}@{} の op:// 鍵を拒否しました
 
 SSH sessions
 SSHセッション
@@ -19141,6 +19159,9 @@ cancelled by {}
 cancelled by {} before it started
 開始前に{}がキャンセル
 
+cannot connect to {}: {}
+{} に接続できません：{}
+
 can’t be offered to SSH: {}
 SSHに提供できません: {}
 
@@ -19176,6 +19197,9 @@ compile going on
 
 compiles going on
 件のコンパイルを実行中
+
+could not load {}: {}
+{} を読み込めませんでした：{}
 
 couldn't save the boost: {}
 ゲインを保存できません：{}
@@ -19390,6 +19414,9 @@ other: {n}個のパッケージをインストール
 installing
 インストール中
 
+invalid SSH private key from op://: {}
+op:// のSSH秘密鍵が無効です：{}
+
 is cut off at line {} column {}
 {} 行目 {} 列目で途切れています
 
@@ -19528,6 +19555,9 @@ kbit/s
 kept going
 作業を続けさせています
 
+key file not found at {}
+{} に鍵ファイルが見つかりません
+
 last seen recently
 最近オンライン
 
@@ -19590,6 +19620,9 @@ new session
 
 no
 いいえ
+
+no SSH agent socket found (start Olo Passwords, 1Password SSH agent, or ssh-agent)
+SSHエージェントのソケットが見つかりません（Olo Passwords、1Password SSH agent、または ssh-agent を起動してください）
 
 no SSH keys
 SSH鍵なし
@@ -19822,6 +19855,9 @@ opが「{}」を{}に移動しました。
 op on {}
 {}上のop
 
+op:// key lookup failed: {}
+op:// の鍵の検索に失敗しました：{}
+
 op://VAULT/ITEM/private key
 op://VAULT/ITEM/private key
 
@@ -19888,6 +19924,9 @@ recommended for this touchpad
 reinstall {n} packages
 other: {n}個のパッケージを再インストール
 
+remote command timed out after {}s
+リモートコマンドが {} 秒でタイムアウトしました
+
 remove {n} packages
 other: {n}個のパッケージを削除
 
@@ -19908,6 +19947,12 @@ sav, sv2
 
 scx_lavd, made for a computer someone is sitting at: what it judges is being waited for runs first, with builds and other long work around it. It gives a program's priority little weight, and under heavy work the window server waited for the processor three times as long as with the kernel's own. It is loaded over the kernel's own, which takes over again by itself if LAVD ever stops.
 scx_lavdは対話的な利用に向けたスケジューラーです。応答を待たれていると判断した処理を先に動かし、その合間にビルドなどを実行します。プログラムの優先度はあまり重視しません。高負荷時の測定では、ウィンドウサーバーのCPU待ち時間がカーネル標準の3倍になりました。LAVDが停止した場合はカーネル標準に自動で戻ります。
+
+server rejected all {} key(s) offered by SSH agent
+SSHエージェントが提示した鍵（{} 個）をサーバーがすべて拒否しました
+
+server rejected key {}
+サーバーが鍵 {} を拒否しました
 
 serving on {}
 {} で提供中
@@ -20005,8 +20050,14 @@ the backup isn't open
 the backups' folder in Google Drive was made again elsewhere: following it there
 Google Driveのバックアップフォルダーが別の場所に作成し直されたため、新しい場所を使用します
 
+the bridge on the host ended
+ホストのブリッジが終了しました
+
 the built-in display
 内蔵ディスプレイ
+
+the command didn’t end in {} s
+コマンドが {} 秒以内に終わりませんでした
 
 the connection ended
 接続が終了しました
@@ -20035,6 +20086,9 @@ the host answered something else than the item
 the host couldn’t be reached
 ホストに接続できませんでした
 
+the host didn't answer
+ホストが応答しませんでした
+
 the host ended it
 ホストが終了しました
 
@@ -20061,6 +20115,12 @@ the host’s answer wasn’t understood
 
 the host’s answer wasn’t understood ({})
 ホストの応答を理解できませんでした（{}）
+
+the host’s bridge returned no reply (is olo-armadad installed and running on this host?)
+ホストのブリッジから応答がありませんでした（このホストに olo-armadad はインストールされ、実行されていますか？）
+
+the host’s bridge: {}
+ホストのブリッジ：{}
 
 the host’s copy isn’t what was sent (its size or its SHA-256 differs)
 ホストのコピーが送られたものと一致しません（サイズまたは SHA-256 が異なります）
@@ -20178,6 +20238,9 @@ SSH 経由
 
 tidying
 整理中
+
+timed out connecting to SSH at {}:{}
+{}:{} へのSSH接続がタイムアウトしました
 
 today
 今日
@@ -22044,6 +22107,9 @@ Tailscale経由で{}
 
 {}: it can’t keep a secret for Olo (no hmac-secret)
 {}：Olo用の秘密情報を保管できません（hmac-secret非対応）
+
+{}: its command is {} bytes, more than a shell takes in one piece ({} at most), so nothing was run.
+{}：コマンドが {} バイトあり、シェルが一度に受け取れる量（最大 {}）を超えるため、何も実行しませんでした。
 
 {}: it’s a folder, not a file.
 {}：ファイルではなくフォルダです。

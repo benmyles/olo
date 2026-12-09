@@ -13422,11 +13422,23 @@ L’indirizzo SSH deve includere un nome host o un indirizzo IP (es. user@host).
 SSH address must include a host name or IP address.
 L’indirizzo SSH deve includere un nome host o un indirizzo IP.
 
+SSH agent has no matching keys loaded
+l’agente SSH non ha caricato nessuna chiave corrispondente
+
 SSH agent:
 Agente SSH:
 
 SSH allows ten sessions on a connection by default; each pane uses one.
 Per impostazione predefinita SSH consente dieci sessioni per connessione; ogni riquadro ne usa una.
+
+SSH connect {}:{}: {}
+connessione SSH a {}:{}: {}
+
+SSH key auth error: {}
+errore di autenticazione con chiave SSH: {}
+
+SSH key authentication failed for {}@{} ({})
+autenticazione con chiave SSH non riuscita per {}@{} ({})
 
 SSH key reference must start with op://.
 Il riferimento alla chiave SSH deve iniziare con op://.
@@ -13439,6 +13451,12 @@ Chiavi SSH offerte: {}.
 
 SSH keys used without asking
 Chiavi SSH usate senza chiedere
+
+SSH public-key auth failed for {}@{}: {}
+autenticazione SSH con chiave pubblica non riuscita per {}@{}: {}
+
+SSH server rejected op:// key for {}@{}
+il server SSH ha rifiutato la chiave op:// per {}@{}
 
 SSH sessions
 Sessioni SSH
@@ -19212,6 +19230,9 @@ annullato da {}
 cancelled by {} before it started
 annullato da {} prima di avviarsi
 
+cannot connect to {}: {}
+impossibile connettersi a {}: {}
+
 can’t be offered to SSH: {}
 non può essere offerta a SSH: {}
 
@@ -19247,6 +19268,9 @@ compilazione in corso
 
 compiles going on
 compilazioni in corso
+
+could not load {}: {}
+impossibile caricare {}: {}
 
 couldn't save the boost: {}
 impossibile salvare il guadagno: {}
@@ -19466,6 +19490,9 @@ other: installare {n} pacchetti
 installing
 installazione
 
+invalid SSH private key from op://: {}
+chiave privata SSH non valida da op://: {}
+
 is cut off at line {} column {}
 è troncato alla riga {} colonna {}
 
@@ -19604,6 +19631,9 @@ kbit/s
 kept going
 fatto continuare
 
+key file not found at {}
+file della chiave non trovato in {}
+
 last seen recently
 ultimo accesso di recente
 
@@ -19666,6 +19696,9 @@ nuova sessione
 
 no
 no
+
+no SSH agent socket found (start Olo Passwords, 1Password SSH agent, or ssh-agent)
+nessun socket dell’agente SSH trovato (avvia Olo Passwords, 1Password SSH agent o ssh-agent)
 
 no SSH keys
 nessuna chiave SSH
@@ -19903,6 +19936,9 @@ op ha spostato “{}” in {}.
 op on {}
 op su {}
 
+op:// key lookup failed: {}
+ricerca della chiave in op:// non riuscita: {}
+
 op://VAULT/ITEM/private key
 op://VAULT/ITEM/private key
 
@@ -19970,6 +20006,9 @@ reinstall {n} packages
 one: reinstallare {n} pacchetto
 other: reinstallare {n} pacchetti
 
+remote command timed out after {}s
+il comando remoto è scaduto dopo {} s
+
 remove {n} packages
 one: rimuovere {n} pacchetto
 other: rimuovere {n} pacchetti
@@ -19991,6 +20030,12 @@ sav, sv2
 
 scx_lavd, made for a computer someone is sitting at: what it judges is being waited for runs first, with builds and other long work around it. It gives a program's priority little weight, and under heavy work the window server waited for the processor three times as long as with the kernel's own. It is loaded over the kernel's own, which takes over again by itself if LAVD ever stops.
 scx_lavd è pensato per l’uso interattivo: esegue prima le attività per cui rileva un’attesa e distribuisce le build e gli altri lavori lunghi nel tempo restante. Dà poco peso alla priorità del programma. Sotto carico, il server delle finestre ha atteso la CPU tre volte più a lungo che con lo scheduler del kernel. Se LAVD si ferma, lo scheduler del kernel riprende automaticamente il controllo.
+
+server rejected all {} key(s) offered by SSH agent
+il server ha rifiutato tutte le chiavi offerte dall’agente SSH ({})
+
+server rejected key {}
+il server ha rifiutato la chiave {}
 
 serving on {}
 in servizio su {}
@@ -20088,8 +20133,14 @@ il backup non è aperto
 the backups' folder in Google Drive was made again elsewhere: following it there
 la cartella dei backup su Google Drive è stata ricreata altrove. Ora viene usata la nuova posizione
 
+the bridge on the host ended
+il bridge sull’host è terminato
+
 the built-in display
 lo schermo integrato
+
+the command didn’t end in {} s
+il comando non è terminato entro {} s
 
 the connection ended
 la connessione è terminata
@@ -20118,6 +20169,9 @@ l’host ha risposto qualcos’altro invece dell’elemento
 the host couldn’t be reached
 non è stato possibile raggiungere l’host
 
+the host didn't answer
+l’host non ha risposto
+
 the host ended it
 l’host l’ha interrotto
 
@@ -20144,6 +20198,12 @@ la risposta dell’host non è stata compresa
 
 the host’s answer wasn’t understood ({})
 la risposta dell’host non è stata capita ({})
+
+the host’s bridge returned no reply (is olo-armadad installed and running on this host?)
+il bridge dell’host non ha restituito alcuna risposta (olo-armadad è installato e in esecuzione su questo host?)
+
+the host’s bridge: {}
+il bridge dell’host: {}
 
 the host’s copy isn’t what was sent (its size or its SHA-256 differs)
 la copia dell’host non è ciò che è stato inviato (dimensione o SHA-256 diversi)
@@ -20265,6 +20325,9 @@ tramite SSH
 
 tidying
 pulizia
+
+timed out connecting to SSH at {}:{}
+tempo scaduto durante la connessione SSH a {}:{}
 
 today
 oggi
@@ -22241,6 +22304,9 @@ quota {1} di {0}
 
 {}: it can’t keep a secret for Olo (no hmac-secret)
 {}: non può custodire un segreto per Olo (manca hmac-secret)
+
+{}: its command is {} bytes, more than a shell takes in one piece ({} at most), so nothing was run.
+{}: il suo comando è di {} byte, più di quanto una shell accetti in un solo pezzo ({} al massimo), quindi non è stato eseguito nulla.
 
 {}: it’s a folder, not a file.
 {}: è una cartella, non un file.

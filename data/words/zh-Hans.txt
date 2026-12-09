@@ -13378,11 +13378,23 @@ SSH 地址必须包含主机名或 IP 地址（例如 user@host）。
 SSH address must include a host name or IP address.
 SSH 地址必须包含主机名或 IP 地址。
 
+SSH agent has no matching keys loaded
+SSH 代理中没有加载匹配的密钥
+
 SSH agent:
 SSH 代理：
 
 SSH allows ten sessions on a connection by default; each pane uses one.
 SSH 默认允许单条连接开启 10 个会话，每个窗格占用 1 个。
+
+SSH connect {}:{}: {}
+连接 SSH {}:{} 失败：{}
+
+SSH key auth error: {}
+SSH 密钥认证出错：{}
+
+SSH key authentication failed for {}@{} ({})
+{}@{} 的 SSH 密钥认证失败（{}）
 
 SSH key reference must start with op://.
 SSH 密钥引用必须以 op:// 开头。
@@ -13395,6 +13407,12 @@ SSH keys offered: {}.
 
 SSH keys used without asking
 已未经询问使用 SSH 密钥
+
+SSH public-key auth failed for {}@{}: {}
+{}@{} 的 SSH 公钥认证失败：{}
+
+SSH server rejected op:// key for {}@{}
+SSH 服务器拒绝了 {}@{} 的 op:// 密钥
 
 SSH sessions
 SSH 会话
@@ -19141,6 +19159,9 @@ cancelled by {}
 cancelled by {} before it started
 开始前已由 {} 取消
 
+cannot connect to {}: {}
+无法连接 {}：{}
+
 can’t be offered to SSH: {}
 无法提供给 SSH：{}
 
@@ -19176,6 +19197,9 @@ compile going on
 
 compiles going on
 个编译正在进行
+
+could not load {}: {}
+无法加载 {}：{}
 
 couldn't save the boost: {}
 无法保存增益：{}
@@ -19390,6 +19414,9 @@ other: 安装 {n} 个软件包
 installing
 正在安装
 
+invalid SSH private key from op://: {}
+来自 op:// 的 SSH 私钥无效：{}
+
 is cut off at line {} column {}
 在第 {} 行第 {} 列处中断
 
@@ -19528,6 +19555,9 @@ kbit/s
 kept going
 继续工作中
 
+key file not found at {}
+在 {} 找不到密钥文件
+
 last seen recently
 最近上线过
 
@@ -19590,6 +19620,9 @@ new session
 
 no
 否
+
+no SSH agent socket found (start Olo Passwords, 1Password SSH agent, or ssh-agent)
+找不到 SSH 代理套接字（请启动 Olo Passwords、1Password SSH agent 或 ssh-agent）
 
 no SSH keys
 无 SSH 密钥
@@ -19822,6 +19855,9 @@ op 已将“{}”移至{}。
 op on {}
 {} 上的 op
 
+op:// key lookup failed: {}
+op:// 密钥查找失败：{}
+
 op://VAULT/ITEM/private key
 op://VAULT/ITEM/private key
 
@@ -19888,6 +19924,9 @@ recommended for this touchpad
 reinstall {n} packages
 other: 重新安装 {n} 个软件包
 
+remote command timed out after {}s
+远程命令在 {} 秒后超时
+
 remove {n} packages
 other: 移除 {n} 个软件包
 
@@ -19908,6 +19947,12 @@ sav, sv2
 
 scx_lavd, made for a computer someone is sitting at: what it judges is being waited for runs first, with builds and other long work around it. It gives a program's priority little weight, and under heavy work the window server waited for the processor three times as long as with the kernel's own. It is loaded over the kernel's own, which takes over again by itself if LAVD ever stops.
 scx_lavd 面向有人直接操作的电脑。它优先运行自己判断为有人等待的任务，在其余时间安排构建等长任务。它不太看重程序优先级：在重负载下，窗口服务器等待 CPU 的时间是内核自带调度器的三倍。它加载在内核自带调度器之上，若 LAVD 停止，内核会自动接管。
+
+server rejected all {} key(s) offered by SSH agent
+服务器拒绝了 SSH 代理提供的全部 {} 个密钥
+
+server rejected key {}
+服务器拒绝了密钥 {}
 
 serving on {}
 在 {} 上提供服务
@@ -20005,8 +20050,14 @@ the backup isn't open
 the backups' folder in Google Drive was made again elsewhere: following it there
 Google Drive 的备份文件夹已在其他位置重新创建，现已切换到新位置
 
+the bridge on the host ended
+主机上的桥接已结束
+
 the built-in display
 内置显示器
+
+the command didn’t end in {} s
+命令未在 {} 秒内结束
 
 the connection ended
 连接已结束
@@ -20035,6 +20086,9 @@ the host answered something else than the item
 the host couldn’t be reached
 无法连接到主机
 
+the host didn't answer
+主机没有应答
+
 the host ended it
 主机将其结束了
 
@@ -20061,6 +20115,12 @@ the host’s answer wasn’t understood
 
 the host’s answer wasn’t understood ({})
 无法理解主机的回复（{}）
+
+the host’s bridge returned no reply (is olo-armadad installed and running on this host?)
+主机的桥接没有返回应答（此主机上是否已安装并运行 olo-armadad？）
+
+the host’s bridge: {}
+主机的桥接：{}
 
 the host’s copy isn’t what was sent (its size or its SHA-256 differs)
 主机上的副本与发送的内容不符（大小或 SHA-256 不同）
@@ -20178,6 +20238,9 @@ through SSH
 
 tidying
 正在清理
+
+timed out connecting to SSH at {}:{}
+连接 {}:{} 的 SSH 超时
 
 today
 今天
@@ -22044,6 +22107,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {}: it can’t keep a secret for Olo (no hmac-secret)
 {}：无法为 Olo 保存机密值（不支持 hmac-secret）
+
+{}: its command is {} bytes, more than a shell takes in one piece ({} at most), so nothing was run.
+{}：其命令有 {} 字节，超过 Shell 一次能接收的长度（最多 {}），因此未运行任何内容。
 
 {}: it’s a folder, not a file.
 {}：这是文件夹，不是文件。

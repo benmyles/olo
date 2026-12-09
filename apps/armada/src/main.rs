@@ -5579,7 +5579,10 @@ impl ArmadaApp {
         // (Its width: 520 where the page has that, wider where it is too short for it.)
         let (least, widest) = ((page_w - 2.0 * m::SECTION).min(520.0), page_w - 2.0 * m::SECTION);
         let (shown_title, said) = (olo_kit::words::of(title.clone()), olo_kit::words::of(SAID));
-        let measure = |width: f32| DisconnectedCard::measure(&shown_title, &said, self.connection_error.as_deref(), width);
+        // (The connection's words, kept in English where they are matched and read back (a
+        // host's key in them): in the person's language on the card, measured as drawn.)
+        let error_said = self.connection_error.as_deref().map(olo_kit::words::of_said);
+        let measure = |width: f32| DisconnectedCard::measure(&shown_title, &said, error_said.as_deref(), width);
         let mut width = least;
         let mut card = measure(width);
         while card.height(usize::MAX) > page_h && width < widest {
@@ -5589,8 +5592,8 @@ impl ArmadaApp {
         let error_lines = (card.height(usize::MAX) > page_h).then(|| (1..card.error_rows).rev().find(|&n| card.height(n) <= page_h).unwrap_or(1));
 
         let mut body_els: Vec<Element> = vec![StringView::new(SAID).small(true).dim(true).wrap(true).into_element()];
-        if let Some(err) = &self.connection_error {
-            let error = StringView::new(err.clone()).mono(true).small(true).dim(true);
+        if let Some(err) = error_said {
+            let error = StringView::new(err).mono(true).small(true).dim(true);
             body_els.push(
                 match error_lines {
                     Some(lines) => error.lines(lines),
@@ -5717,7 +5720,7 @@ impl ArmadaApp {
         } else if let Some(trouble) = &self.call_trouble {
             // (In a person's words, the transport's in its tip: the line said "QUIC read:
             // connection lost", "Resource temporarily unavailable (os error 11)".)
-            (trouble_said(self.host_label().as_deref(), trouble), failure_ink, Some(trouble.clone()), !self.connecting)
+            (trouble_said(self.host_label().as_deref(), trouble), failure_ink, Some(olo_kit::words::of_said(trouble)), !self.connecting)
         } else {
             // (Who else is here is their marks, at the line's end: below.)
             (String::new(), style::secondary_text(&p), None, false)
@@ -6771,7 +6774,9 @@ fn fetch_snapshot(conn: &Arc<ArmadaConn>, requested_tree: Option<String>, asked:
     let mut call = |request: Request| -> Result<ResponseData, String> {
         let reply = link.call_reply(request, std::time::Duration::from_secs(30))?;
         if !reply.ok {
-            return Err(reply.error.unwrap_or_else(|| olo_kit::words::tr("daemon error").into()));
+            // (In English: it is the connection's trouble, matched where it is said
+            // (`trouble_said`), and in the person's language there.)
+            return Err(reply.error.unwrap_or_else(|| olo_kit::en!("daemon error").into()));
         }
         Ok(reply.data.unwrap_or(ResponseData::Ok))
     };
@@ -8246,6 +8251,84 @@ mod tree_rows {
             let said = seen(window);
             assert!(said.iter().any(|s| s == words), "“{words}” isn't shown: {said:?}");
         }
+    }
+
+    /// What the connection says when it fails reads in the person's language where it is
+    /// shown, on the card that can't reach the host and in Manage Hosts' row of it, and is
+    /// made and kept in English, where it is matched and read back (`transport::unanswered`,
+    /// `HostKey::in_error`) and logged. (Fault: the transport's sentences were English in
+    /// every language; made in the person's, every timeout would be said as a connection
+    /// lost.) Run alone, in a process of its own, as the jobs list's German is.
+    #[test]
+    fn the_connections_failure_reads_in_german_where_it_is_shown() {
+        const CASE: &str = "OLO_ARMADA_TEST_CONNECTION_IN_GERMAN";
+        if std::env::var_os(CASE).is_none() {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "tree_rows::the_connections_failure_reads_in_german_where_it_is_shown", "--nocapture", "--test-threads", "1"])
+                .env(CASE, "1")
+                .env("OLO_LANGUAGE", "de")
+                .output()
+                .unwrap();
+            let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            assert!(out.status.success() && said.contains("1 passed"), "in German: {said}");
+            return;
+        }
+        let _lint = olo_kit::lint::Lint::new();
+        assert_eq!(olo_kit::words::tr("working"), "arbeitet", "not in German: no German catalog in Olo's data?");
+        // (A daemon's socket that isn't there, in a test's own folder never made.)
+        let sock = crate::test_dir::TestDir::unmade("nowhere").join("d.sock");
+        let here = HostEntry {
+            id: "here".into(),
+            label: crate::config::THIS_COMPUTER.into(),
+            address: "local".into(),
+            ssh_key_op_ref: None,
+            ssh_auth: crate::config::SshAuth::Auto,
+            socket_path: Some(sock.display().to_string()),
+            admin_address: None,
+            setup_mode: None,
+            ssh_keys: false,
+            agents_sudo: Default::default(),
+            agents_sudo_kept: false,
+            containers_declined: false,
+        };
+        let user = LocalUserConfig { handle: "dana".into(), email: String::new(), display_name: "dana".into() };
+        // (The connection's own failure, as the window meets it: a daemon whose socket isn't there.)
+        let Err(failed) = ArmadaConn::connect(&here, &user) else { panic!("a socket that isn't there answered") };
+        assert!(failed.starts_with(&format!("cannot connect to {}: ", sock.display())), "not made in English, where it is matched: {failed}");
+        let shown = format!("keine Verbindung zu {}: ", sock.display());
+        let read = |nodes: Vec<olo_kit::commands::UiNode>| -> Vec<String> { nodes.into_iter().filter_map(|n| n.name).collect() };
+
+        // (The card: its well of the connection's words, measured and drawn in German.)
+        let mut config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        config.user.handle = "dana".into();
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
+        let (shown_host, error) = (here.clone(), failed.clone());
+        ask(&window, move |app, cx| {
+            app.config.hosts = vec![shown_host];
+            app.config.active_host_id = Some("here".into());
+            app.connection_error = Some(error);
+            cx.invalidate();
+        });
+        let said = read(olo_kit::lint::nodes(&window));
+        assert!(said.iter().any(|s| s.starts_with(&shown)), "the card's well isn't in German: {said:?}");
+        assert!(!said.iter().any(|s| s.contains("cannot connect to")), "the card says the English too: {said:?}");
+        assert_eq!(ask(&window, |app, _| app.connection_error.clone()), Some(failed.clone()), "the words kept are no longer the ones made");
+        window.close();
+
+        // (Manage Hosts' row of the host it can't reach: its address, then the words.)
+        let connection = crate::host_dialog::HostsConnection {
+            active_host_id: Some("here".into()),
+            connected_host_id: None,
+            connecting: false,
+            connection_error: Some(failed),
+            containers_off: false,
+            settings_held: false,
+        };
+        let dialog = crate::host_dialog::ManageHostsDialog::open(vec![here], connection, user, Arc::new(|_, _, _, _| {}));
+        ask(&dialog, |_, _| ());
+        let said = read(olo_kit::lint::nodes(&dialog));
+        assert!(said.iter().any(|s| s.contains(&format!("local — {shown}"))), "the row isn't in German: {said:?}");
+        dialog.close();
     }
 
     /// The press is on the row the person saw, whatever news came since: never lost on

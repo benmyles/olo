@@ -13422,11 +13422,23 @@ SSH पते में होस्टनेम या IP पता होन�
 SSH address must include a host name or IP address.
 SSH पते में होस्टनेम या IP पता होना चाहिए।
 
+SSH agent has no matching keys loaded
+SSH एजेंट में कोई मेल खाती कुंजी लोड नहीं है
+
 SSH agent:
 SSH एजेंट:
 
 SSH allows ten sessions on a connection by default; each pane uses one.
 SSH डिफ़ॉल्ट रूप से एक कनेक्शन पर दस सत्रों की अनुमति देता है; हर पैनल एक इस्तेमाल करता है।
+
+SSH connect {}:{}: {}
+{}:{} से SSH कनेक्शन नहीं हुआ: {}
+
+SSH key auth error: {}
+SSH कुंजी प्रमाणीकरण त्रुटि: {}
+
+SSH key authentication failed for {}@{} ({})
+{}@{} के लिए SSH कुंजी प्रमाणीकरण विफल रहा ({})
 
 SSH key reference must start with op://.
 SSH कुंजी संदर्भ op:// से शुरू होना चाहिए।
@@ -13439,6 +13451,12 @@ SSH keys offered: {}.
 
 SSH keys used without asking
 SSH कुंजियाँ बिना पूछे इस्तेमाल की गईं
+
+SSH public-key auth failed for {}@{}: {}
+{}@{} के लिए SSH सार्वजनिक-कुंजी प्रमाणीकरण विफल रहा: {}
+
+SSH server rejected op:// key for {}@{}
+SSH सर्वर ने {}@{} के लिए op:// कुंजी अस्वीकार कर दी
 
 SSH sessions
 SSH सत्र
@@ -19212,6 +19230,9 @@ cancelled by {}
 cancelled by {} before it started
 शुरू होने से पहले {} द्वारा रद्द
 
+cannot connect to {}: {}
+{} से कनेक्ट नहीं हो सका: {}
+
 can’t be offered to SSH: {}
 SSH को नहीं दी जा सकती: {}
 
@@ -19247,6 +19268,9 @@ compile going on
 
 compiles going on
 कंपाइल जारी हैं
+
+could not load {}: {}
+{} लोड नहीं हो सका: {}
 
 couldn't save the boost: {}
 आवाज़ का बूस्ट सहेज नहीं सके: {}
@@ -19466,6 +19490,9 @@ other: {n} पैकेज इंस्टॉल करें
 installing
 इंस्टॉल हो रहा है
 
+invalid SSH private key from op://: {}
+op:// से मिली SSH निजी कुंजी अमान्य है: {}
+
 is cut off at line {} column {}
 पंक्ति {} स्तंभ {} पर अधूरी है
 
@@ -19604,6 +19631,9 @@ kbit/s
 kept going
 काम जारी रखवाया जा रहा है
 
+key file not found at {}
+{} पर कुंजी फ़ाइल नहीं मिली
+
 last seen recently
 हाल में ऑनलाइन थे
 
@@ -19666,6 +19696,9 @@ new session
 
 no
 नहीं
+
+no SSH agent socket found (start Olo Passwords, 1Password SSH agent, or ssh-agent)
+कोई SSH एजेंट सॉकेट नहीं मिला (Olo Passwords, 1Password SSH agent या ssh-agent शुरू करें)
 
 no SSH keys
 कोई SSH कुंजी नहीं
@@ -19903,6 +19936,9 @@ op ने “{}” को {} में भेजा।
 op on {}
 {} पर op
 
+op:// key lookup failed: {}
+op:// कुंजी खोजना विफल रहा: {}
+
 op://VAULT/ITEM/private key
 op://VAULT/ITEM/private key
 
@@ -19970,6 +20006,9 @@ reinstall {n} packages
 one: {n} पैकेज फिर इंस्टॉल करें
 other: {n} पैकेज फिर इंस्टॉल करें
 
+remote command timed out after {}s
+रिमोट कमांड {} सेकंड बाद टाइम आउट हो गई
+
 remove {n} packages
 one: {n} पैकेज हटाएँ
 other: {n} पैकेज हटाएँ
@@ -19991,6 +20030,12 @@ sav, sv2
 
 scx_lavd, made for a computer someone is sitting at: what it judges is being waited for runs first, with builds and other long work around it. It gives a program's priority little weight, and under heavy work the window server waited for the processor three times as long as with the kernel's own. It is loaded over the kernel's own, which takes over again by itself if LAVD ever stops.
 scx_lavd सामने बैठकर इस्तेमाल किए जाने वाले कंप्यूटर के लिए बना है। यह जिस काम का इंतज़ार हो रहा हो उसे पहले चलाता है और बिल्ड जैसे लंबे काम बीच में रखता है। यह प्रोग्राम की प्राथमिकता को कम महत्व देता है। भारी काम में विंडो सर्वर ने CPU के लिए कर्नेल के अपने शेड्यूलर से तीन गुना इंतज़ार किया। यह कर्नेल के शेड्यूलर पर लोड होता है। LAVD रुके तो कर्नेल अपने आप सँभाल लेता है।
+
+server rejected all {} key(s) offered by SSH agent
+सर्वर ने SSH एजेंट की दी हुई कुंजियों में से एक भी स्वीकार नहीं की (कुल {})
+
+server rejected key {}
+सर्वर ने कुंजी {} अस्वीकार कर दी
 
 serving on {}
 {} पर सेवा दे रहा है
@@ -20088,8 +20133,14 @@ the backup isn't open
 the backups' folder in Google Drive was made again elsewhere: following it there
 Google Drive में बैकअप फ़ोल्डर दूसरी जगह फिर बना है। अब उसका नया स्थान इस्तेमाल होगा
 
+the bridge on the host ended
+होस्ट पर ब्रिज बंद हो गया
+
 the built-in display
 बिल्ट-इन डिस्प्ले
+
+the command didn’t end in {} s
+कमांड {} सेकंड में पूरी नहीं हुई
 
 the connection ended
 कनेक्शन समाप्त हो गया
@@ -20118,6 +20169,9 @@ the host answered something else than the item
 the host couldn’t be reached
 होस्ट तक नहीं पहुँचा जा सका
 
+the host didn't answer
+होस्ट ने जवाब नहीं दिया
+
 the host ended it
 होस्ट ने इसे बंद कर दिया
 
@@ -20144,6 +20198,12 @@ the host’s answer wasn’t understood
 
 the host’s answer wasn’t understood ({})
 होस्ट का उत्तर समझ नहीं आया ({})
+
+the host’s bridge returned no reply (is olo-armadad installed and running on this host?)
+होस्ट के ब्रिज से कोई जवाब नहीं आया (क्या इस होस्ट पर olo-armadad इंस्टॉल है और चल रहा है?)
+
+the host’s bridge: {}
+होस्ट का ब्रिज: {}
 
 the host’s copy isn’t what was sent (its size or its SHA-256 differs)
 होस्ट की प्रति वह नहीं है जो भेजी गई थी (उसका आकार या SHA-256 अलग है)
@@ -20265,6 +20325,9 @@ SSH से
 
 tidying
 सफ़ाई जारी
+
+timed out connecting to SSH at {}:{}
+{}:{} पर SSH से कनेक्ट करते समय टाइम आउट हो गया
 
 today
 आज
@@ -22241,6 +22304,9 @@ Tailscale पर, {}
 
 {}: it can’t keep a secret for Olo (no hmac-secret)
 {}: Olo के लिए गोपनीय मान नहीं रख सकता (hmac-secret उपलब्ध नहीं)
+
+{}: its command is {} bytes, more than a shell takes in one piece ({} at most), so nothing was run.
+{}: इसकी कमांड {} बाइट की है, जो शेल एक बार में जितना लेता है उससे ज़्यादा है (अधिकतम {}), इसलिए कुछ नहीं चलाया गया।
 
 {}: it’s a folder, not a file.
 {}: यह फ़ोल्डर है, फ़ाइल नहीं।

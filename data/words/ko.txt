@@ -13378,11 +13378,23 @@ SSH 주소에는 호스트 이름이나 IP 주소가 있어야 합니다(예: us
 SSH address must include a host name or IP address.
 SSH 주소에는 호스트 이름이나 IP 주소가 있어야 합니다.
 
+SSH agent has no matching keys loaded
+SSH 에이전트에 로드된 키 중 일치하는 키가 없음
+
 SSH agent:
 SSH 에이전트:
 
 SSH allows ten sessions on a connection by default; each pane uses one.
 SSH는 기본적으로 연결당 세션을 10개까지 허용하며 각 패널이 하나씩 사용합니다.
+
+SSH connect {}:{}: {}
+{}:{}에 SSH 연결 실패: {}
+
+SSH key auth error: {}
+SSH 키 인증 오류: {}
+
+SSH key authentication failed for {}@{} ({})
+{}@{}의 SSH 키 인증 실패({})
 
 SSH key reference must start with op://.
 SSH 키 참조는 op://로 시작해야 합니다.
@@ -13395,6 +13407,12 @@ SSH keys offered: {}.
 
 SSH keys used without asking
 묻지 않고 SSH 키를 사용했습니다
+
+SSH public-key auth failed for {}@{}: {}
+{}@{}의 SSH 공개 키 인증 실패: {}
+
+SSH server rejected op:// key for {}@{}
+SSH 서버가 {}@{}의 op:// 키를 거부함
 
 SSH sessions
 SSH 세션
@@ -19141,6 +19159,9 @@ cancelled by {}
 cancelled by {} before it started
 시작 전에 {}이(가) 취소함
 
+cannot connect to {}: {}
+{}에 연결할 수 없음: {}
+
 can’t be offered to SSH: {}
 SSH에 제공할 수 없음: {}
 
@@ -19176,6 +19197,9 @@ compile going on
 
 compiles going on
 개 컴파일 진행 중
+
+could not load {}: {}
+{}을(를) 불러올 수 없음: {}
 
 couldn't save the boost: {}
 증폭 설정을 저장할 수 없음: {}
@@ -19390,6 +19414,9 @@ other: 패키지 {n}개 설치
 installing
 설치 중
 
+invalid SSH private key from op://: {}
+op://의 SSH 개인 키가 올바르지 않음: {}
+
 is cut off at line {} column {}
 {}행 {}열에서 잘림
 
@@ -19528,6 +19555,9 @@ kbit/s
 kept going
 계속 진행 중
 
+key file not found at {}
+{}에 키 파일이 없음
+
 last seen recently
 최근 접속
 
@@ -19590,6 +19620,9 @@ new session
 
 no
 아니요
+
+no SSH agent socket found (start Olo Passwords, 1Password SSH agent, or ssh-agent)
+SSH 에이전트 소켓을 찾을 수 없음(Olo Passwords, 1Password SSH agent 또는 ssh-agent를 시작하세요)
 
 no SSH keys
 SSH 키 없음
@@ -19822,6 +19855,9 @@ op가 ‘{}’을(를) {}(으)로 옮겼습니다.
 op on {}
 {}의 op
 
+op:// key lookup failed: {}
+op:// 키 조회 실패: {}
+
 op://VAULT/ITEM/private key
 op://VAULT/ITEM/private key
 
@@ -19888,6 +19924,9 @@ recommended for this touchpad
 reinstall {n} packages
 other: 패키지 {n}개 다시 설치
 
+remote command timed out after {}s
+원격 명령이 {}초 후 시간 초과됨
+
 remove {n} packages
 other: 패키지 {n}개 제거
 
@@ -19908,6 +19947,12 @@ sav, sv2
 
 scx_lavd, made for a computer someone is sitting at: what it judges is being waited for runs first, with builds and other long work around it. It gives a program's priority little weight, and under heavy work the window server waited for the processor three times as long as with the kernel's own. It is loaded over the kernel's own, which takes over again by itself if LAVD ever stops.
 scx_lavd는 사람이 직접 쓰는 컴퓨터를 위한 스케줄러입니다. 누군가 기다린다고 판단한 작업을 먼저 실행하고 빌드 등 긴 작업은 그 사이에 배치합니다. 프로그램 우선순위의 비중이 작아 부하가 클 때 창 서버의 CPU 대기 시간이 커널 기본값의 세 배였습니다. 기본 스케줄러 위에 로드되며 LAVD가 멈추면 자동으로 기본값으로 돌아갑니다.
+
+server rejected all {} key(s) offered by SSH agent
+SSH 에이전트가 제시한 키 {}개를 서버가 모두 거부함
+
+server rejected key {}
+서버가 키 {}을(를) 거부함
 
 serving on {}
 {}에서 제공 중
@@ -20005,8 +20050,14 @@ the backup isn't open
 the backups' folder in Google Drive was made again elsewhere: following it there
 Google Drive에서 백업 폴더가 다른 위치에 다시 만들어져 새 위치를 사용합니다
 
+the bridge on the host ended
+호스트의 브리지가 종료됨
+
 the built-in display
 내장 디스플레이
+
+the command didn’t end in {} s
+명령이 {}초 안에 끝나지 않음
 
 the connection ended
 연결이 끊어졌습니다
@@ -20035,6 +20086,9 @@ the host answered something else than the item
 the host couldn’t be reached
 호스트에 연결할 수 없습니다
 
+the host didn't answer
+호스트가 응답하지 않음
+
 the host ended it
 호스트가 끝냈습니다
 
@@ -20061,6 +20115,12 @@ the host’s answer wasn’t understood
 
 the host’s answer wasn’t understood ({})
 호스트의 응답을 이해할 수 없습니다({})
+
+the host’s bridge returned no reply (is olo-armadad installed and running on this host?)
+호스트의 브리지가 응답하지 않음(이 호스트에 olo-armadad가 설치되어 실행 중인가요?)
+
+the host’s bridge: {}
+호스트의 브리지: {}
 
 the host’s copy isn’t what was sent (its size or its SHA-256 differs)
 호스트의 사본이 보낸 것과 다릅니다(크기 또는 SHA-256이 다름)
@@ -20178,6 +20238,9 @@ SSH로
 
 tidying
 정리 중
+
+timed out connecting to SSH at {}:{}
+{}:{}의 SSH에 연결하는 중 시간 초과됨
 
 today
 오늘
@@ -22044,6 +22107,9 @@ RAM의 {}%
 
 {}: it can’t keep a secret for Olo (no hmac-secret)
 {}: Olo에 필요한 비밀 값을 보관할 수 없습니다(hmac-secret 미지원)
+
+{}: its command is {} bytes, more than a shell takes in one piece ({} at most), so nothing was run.
+{}: 명령이 {}바이트로, 셸이 한 번에 받을 수 있는 양(최대 {})보다 커서 아무것도 실행하지 않았습니다.
 
 {}: it’s a folder, not a file.
 {}: 파일이 아니라 폴더입니다.

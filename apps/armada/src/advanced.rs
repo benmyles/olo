@@ -1024,7 +1024,7 @@ impl View for AdvancedWindow {
                     (_, Err(Failure::Unanswered(e))) => {
                         let said = crate::trouble_said(Some(&self.host_label), &e);
                         self.said = Some((said.clone(), true));
-                        self.said_tip = Some((said, e));
+                        self.said_tip = Some((said, olo_kit::words::of_said(&e)));
                     }
                     (Asked::Reminders, Ok(data)) => {
                         if let ResponseData::Inbox(items) = *data {
