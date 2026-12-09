@@ -6781,6 +6781,9 @@ It’s Different
 It’s archived in 1Password, which doesn’t let other apps read archived items.
 此项已在 1Password 中归档。1Password 不允许其他应用读取已归档的项目。
 
+It’s kept as it is, renamed beside it ({}). What the pool set in Claude Code’s and Codex’s settings stays; anything it replaced there can then be put back only by hand.
+它会原样保留，在旁边改名（{}）。池在 Claude Code 和 Codex 设置中写入的内容会保留；它在那里替换掉的内容之后只能手动恢复。
+
 It’s kept in Passwords as “{}”, and nowhere else.
 仅存放在 Passwords 中，名称为“{}”。
 
@@ -9297,6 +9300,9 @@ Nothing can be removed from a read-only disk.
 
 Nothing changed: Olo's own model is still in use.
 未作更改，仍在使用 Olo 自带的模型。
+
+Nothing changed: Token Pool can’t read its record of your clients’ settings.
+未作更改：Token Pool 无法读取它记录的客户端设置。
 
 Nothing coming up
 暂无即将开始的日程
@@ -12502,6 +12508,12 @@ Sessions:
 Set
 设置
 
+Set Aside
+移到一旁
+
+Set Aside…
+移到一旁…
+
 Set Background
 设置背景
 
@@ -12549,6 +12561,12 @@ Set Up {}
 
 Set Up…
 设置…
+
+Set aside as {}, beside it: the pool keeps a new record from now.
+已在旁边保存为 {}：池从现在起使用新记录。
+
+Set aside the Token Pool’s record and start a new one?
+将 Token Pool 的记录移到一旁并开始新记录？
 
 Set before Olo kept who set them.
 在 Olo 记录设置者之前设置。
@@ -14128,6 +14146,9 @@ The day's hit rate, the pool's slots in use, and the last hours' builds and hits
 The default words, under a line that names no one.
 默认文字，在不署任何人名字的一行下提供。
 
+The demo sets nothing aside.
+演示不会将任何内容移到一旁。
+
 The device couldn't be disconnected.
 无法断开设备的连接。
 
@@ -14475,6 +14496,9 @@ The program in this pane is asking for a password.
 
 The project’s folder wasn’t changed: {}
 项目文件夹未更改：{}
+
+The record reads again, so it was left as it is.
+记录又能读取了，因此保持原样。
 
 The repository has a worktree called {} already.
 此仓库已有名为 {} 的工作树。
@@ -15147,6 +15171,9 @@ Token Pool 返回了意外响应。
 
 Token Pool asks {} to wait until one resets.
 Token Pool 已请 {} 等待，直至有额度重置。
+
+Token Pool can’t read its record of your clients’ settings
+Token Pool 无法读取它记录的客户端设置
 
 Token Pool couldn’t start again just now; it is still running.
 Token Pool 目前无法重启；它仍在运行。
@@ -17173,6 +17200,12 @@ can’t be offered to SSH: {}
 can’t be read
 无法读取
 
+can’t be read: it’s a folder
+无法读取：这是一个文件夹
+
+can’t be read: permission denied
+无法读取：权限被拒绝
+
 can’t be read: {}
 无法读取：{}
 
@@ -17394,6 +17427,18 @@ other: 安装 {n} 个软件包
 
 installing
 正在安装
+
+is cut off at line {} column {}
+在第 {} 行第 {} 列处中断
+
+isn’t JSON at line {} column {}
+在第 {} 行第 {} 列不是 JSON
+
+isn’t a record the Token Pool keeps, at line {} column {}
+在第 {} 行第 {} 列不是 Token Pool 保存的记录
+
+isn’t text at line {} column {}
+在第 {} 行第 {} 列不是文本
 
 it can’t be read as a PNG or a JPEG
 无法作为 PNG 或 JPEG 读取
@@ -19551,6 +19596,9 @@ Olo 的 {1} 条文案中，已有 {0} 条译为{2}，其余仍以英语显示。
 
 {} {}, {} there
 当地时间：{1} 日（{0}）{2}
+
+{} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
+{} {}。在能读取之前，池不会更改或恢复任何客户端的设置，并为所有客户端提供服务，包括已关闭的。
 
 {} µs a report typically, the longest {} µs
 通常每份报告 {} 微秒，最长 {} 微秒

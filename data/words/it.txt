@@ -6820,6 +6820,9 @@ Non corrisponde
 It’s archived in 1Password, which doesn’t let other apps read archived items.
 L’elemento è archiviato in 1Password, che non consente ad altre app di leggere gli elementi archiviati.
 
+It’s kept as it is, renamed beside it ({}). What the pool set in Claude Code’s and Codex’s settings stays; anything it replaced there can then be put back only by hand.
+Viene conservato così com’è, rinominato accanto ({}). Ciò che il pool ha impostato in Claude Code e Codex resta; ciò che vi ha sostituito si potrà poi ripristinare solo a mano.
+
 It’s kept in Passwords as “{}”, and nowhere else.
 È conservato solo in Passwords come “{}”.
 
@@ -9336,6 +9339,9 @@ Non si può rimuovere nulla da un disco di sola lettura.
 
 Nothing changed: Olo's own model is still in use.
 Nessuna modifica. Il modello di Olo resta in uso.
+
+Nothing changed: Token Pool can’t read its record of your clients’ settings.
+Nulla è cambiato: Token Pool non riesce a leggere il suo registro delle impostazioni dei tuoi client.
 
 Nothing coming up
 Nessun evento in programma
@@ -12549,6 +12555,12 @@ Sessioni:
 Set
 Imposta
 
+Set Aside
+Metti da parte
+
+Set Aside…
+Metti da parte…
+
 Set Background
 Imposta sfondo
 
@@ -12596,6 +12608,12 @@ Configura {}
 
 Set Up…
 Configura…
+
+Set aside as {}, beside it: the pool keeps a new record from now.
+Messo da parte come {}, accanto: da ora il pool tiene un nuovo registro.
+
+Set aside the Token Pool’s record and start a new one?
+Mettere da parte il registro di Token Pool e iniziarne uno nuovo?
 
 Set before Olo kept who set them.
 Impostato prima che Olo registrasse chi le imposta.
@@ -14181,6 +14199,9 @@ Percentuale di riscontri di oggi, posti occupati nel pool e build e riscontri de
 The default words, under a line that names no one.
 Le parole predefinite, sotto una riga che non nomina nessuno.
 
+The demo sets nothing aside.
+La demo non mette da parte nulla.
+
 The device couldn't be disconnected.
 Non è stato possibile disconnettere il dispositivo.
 
@@ -14528,6 +14549,9 @@ Il programma in questo riquadro richiede una password.
 
 The project’s folder wasn’t changed: {}
 La cartella del progetto non è stata cambiata: {}
+
+The record reads again, so it was left as it is.
+Il registro si legge di nuovo, quindi è stato lasciato com’è.
 
 The repository has a worktree called {} already.
 Nel repository c’è già un albero di lavoro chiamato {}.
@@ -15211,6 +15235,9 @@ Token Pool ha dato una risposta inattesa.
 
 Token Pool asks {} to wait until one resets.
 Token Pool chiede a {} di attendere il rinnovo di una quota.
+
+Token Pool can’t read its record of your clients’ settings
+Token Pool non riesce a leggere il suo registro delle impostazioni dei tuoi client
 
 Token Pool couldn’t start again just now; it is still running.
 Token Pool non è riuscito a riavviarsi in questo momento; è ancora in esecuzione.
@@ -17242,6 +17269,12 @@ non può essere offerta a SSH: {}
 can’t be read
 non si può leggere
 
+can’t be read: it’s a folder
+non si può leggere: è una cartella
+
+can’t be read: permission denied
+non si può leggere: permesso negato
+
 can’t be read: {}
 non si può leggere: {}
 
@@ -17468,6 +17501,18 @@ other: installare {n} pacchetti
 
 installing
 installazione
+
+is cut off at line {} column {}
+è troncato alla riga {} colonna {}
+
+isn’t JSON at line {} column {}
+non è JSON alla riga {} colonna {}
+
+isn’t a record the Token Pool keeps, at line {} column {}
+non è un registro di Token Pool, alla riga {} colonna {}
+
+isn’t text at line {} column {}
+non è testo alla riga {} colonna {}
 
 it can’t be read as a PNG or a JPEG
 non può essere letta come PNG o JPEG
@@ -19734,6 +19779,9 @@ Rimasto nel cestino: {}.
 
 {} {}, {} there
 {} {}, {} già presenti
+
+{} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
+{} {}. Finché non si può leggere, il pool non cambia le impostazioni di nessun client, non ne ripristina nessuna e serve ogni client, anche quelli disattivati.
 
 {} µs a report typically, the longest {} µs
 in genere {} µs per rilevamento, massimo {} µs

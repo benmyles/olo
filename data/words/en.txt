@@ -2258,6 +2258,7 @@ Its {n} items too
 Its {n} tabs close.
 It’s Different
 It’s archived in 1Password, which doesn’t let other apps read archived items.
+It’s kept as it is, renamed beside it ({}). What the pool set in Claude Code’s and Codex’s settings stays; anything it replaced there can then be put back only by hand.
 It’s kept in Passwords as “{}”, and nowhere else.
 It’s no longer in 1Password.
 It’s still running: it can run again once it has ended.
@@ -3097,6 +3098,7 @@ Nothing came from the microphone.
 Nothing can be installed on {} from here: it isn’t reached over SSH.
 Nothing can be removed from a read-only disk.
 Nothing changed: Olo's own model is still in use.
+Nothing changed: Token Pool can’t read its record of your clients’ settings.
 Nothing coming up
 Nothing connects until it starts again. Olo Doctor restarts it (it asks for your password).
 Nothing done yet
@@ -4165,6 +4167,8 @@ Sessions there keep running.
 Sessions used in
 Sessions:
 Set
+Set Aside
+Set Aside…
 Set Background
 Set Model
 Set Rex up there if it needs it
@@ -4181,6 +4185,8 @@ Set Up This Host’s Account…
 Set Up by Hand…
 Set Up {}
 Set Up…
+Set aside as {}, beside it: the pool keeps a new record from now.
+Set aside the Token Pool’s record and start a new one?
 Set before Olo kept who set them.
 Set by {} {}
 Set by {}, and given under a line saying whose words they are.
@@ -4707,6 +4713,7 @@ The copy is whole. What stayed is in “{}”.
 The day before, at 9 AM
 The day's hit rate, the pool's slots in use, and the last hours' builds and hits.
 The default words, under a line that names no one.
+The demo sets nothing aside.
 The device couldn't be disconnected.
 The device couldn't be removed.
 The device didn't connect.
@@ -4823,6 +4830,7 @@ The processor
 The processor (OpenH264)
 The program in this pane is asking for a password.
 The project’s folder wasn’t changed: {}
+The record reads again, so it was left as it is.
 The repository has a worktree called {} already.
 The rest of this host’s page (its Rex server, Olo’s integration, its files, screens and tweaks) shows in a wider window.
 The right edge
@@ -5047,6 +5055,7 @@ Token Pool
 Token Pool Service
 Token Pool answered something else.
 Token Pool asks {} to wait until one resets.
+Token Pool can’t read its record of your clients’ settings
 Token Pool couldn’t start again just now; it is still running.
 Token Pool gave nothing to sync.
 Token Pool has this sign-in now. You can close this tab.
@@ -5722,6 +5731,8 @@ cancelled by {}
 cancelled by {} before it started
 can’t be offered to SSH: {}
 can’t be read
+can’t be read: it’s a folder
+can’t be read: permission denied
 can’t be read: {}
 ceiling {}%
 changed by {} {}
@@ -5796,6 +5807,10 @@ in {n} minutes
 in {}
 install {n} packages
 installing
+is cut off at line {} column {}
+isn’t JSON at line {} column {}
+isn’t a record the Token Pool keeps, at line {} column {}
+isn’t text at line {} column {}
 it can’t be read as a PNG or a JPEG
 it changed as it was read ({} of {})
 it couldn't be ended: {}
@@ -6515,6 +6530,7 @@ your own picture
 {} will stop keeping “{}” in step. Both copies stay where they are.
 {} words a minute · {}% right
 {} {}, {} there
+{} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
 {} µs a report typically, the longest {} µs
 {} · and {} more
 {} · comes with the next sync

@@ -105,8 +105,13 @@ const SPANS: [(&str, i64, i64, f64); 3] = [("Last Hour", 60, 1, 600.0), ("Last 6
 /// Messages to [`Hub`].
 pub enum Msg {
     Changed,
-    Clients([bool; 2]),
+    /// The clients' switches as read, and the record of their settings if
+    /// it can't be read ([`clients::record`]).
+    Clients([bool; 2], Option<clients::Unread>),
     ClientSet(Provider, bool, Result<(), String>, Option<bool>),
+    /// The record of the clients' settings set aside, as it was renamed;
+    /// None: it read again by then, and was left.
+    RecordAside(Result<Option<std::path::PathBuf>, String>),
     /// A sign-in read ([`Read`]).
     SignedIn(Read),
     /// What became of a sign-in taken into the pool, its worker's
@@ -178,6 +183,9 @@ pub enum Act {
     /// The pool turned on, or off whole (every client passed through on
     /// its own sign-in).
     Power(bool),
+    /// The record of the clients' settings that can't be read, set aside
+    /// (this computer's pool alone; asked first: [`ask_to_set_record_aside`]).
+    SetRecordAside,
     /// The pool's service started again.
     Restart,
     /// A host's service that isn't running, started.
@@ -729,6 +737,10 @@ pub struct Told {
     /// restart (an error's in red).
     pub restarting_codex: bool,
     pub codex_note: Option<(String, bool)>,
+    /// The record of the clients' settings, where it can't be read
+    /// (this computer's pool alone: a host's isn't asked): the alert
+    /// above the tabs, with Set Aside….
+    pub record: Option<clients::Unread>,
 }
 
 impl Told {
@@ -1073,6 +1085,8 @@ pub struct Hub {
     proxy: Proxy,
     win: Option<WindowHandle<PoolWindow>>,
     clients: Option<[bool; 2]>,
+    /// The clients' record, if it can't be read ([`Told::record`]).
+    record: Option<clients::Unread>,
     client_tx: std::sync::mpsc::Sender<(Provider, bool)>,
     /// Written only with [`Hub::set_note`], which keeps its time with it.
     note: Option<Note>,
@@ -1120,7 +1134,7 @@ impl Hub {
         let _ = std::thread::Builder::new().name("pool-clients".into()).spawn(move || {
             while let Ok((p, on)) = client_rx.recv() {
                 let pointed = clients::pointed(p, proxy_port);
-                let r = clients::set(p, on, proxy_port);
+                let r = clients::set(p, on, proxy_port).map_err(refused_while_unread);
                 let restarted = p == Provider::Codex && r.is_ok() && matches!(codex_daemon::follow(), Ok(Followed::Restarted(_)));
                 worker_proxy.send(Msg::ClientSet(p, on, r, if pointed { None } else { Some(restarted) }));
             }
@@ -1141,6 +1155,7 @@ impl Hub {
             proxy,
             win: None,
             clients: None,
+            record: None,
             client_tx,
             adopt_tx,
             note: None,
@@ -1222,6 +1237,7 @@ impl Hub {
             }),
             restarting_codex: self.restarting_codex,
             codex_note: self.codex_note.clone(),
+            record: self.record.clone(),
         }
     }
 
@@ -1271,7 +1287,7 @@ impl Hub {
 
     fn read_clients(&self) {
         let (proxy, port) = (self.proxy.clone(), self.proxy_port);
-        std::thread::spawn(move || proxy.send(Msg::Clients(PROVIDERS.map(|p| clients::enabled(p, port)))));
+        std::thread::spawn(move || proxy.send(Msg::Clients(PROVIDERS.map(|p| clients::enabled(p, port)), clients::record())));
     }
 
     fn set_client(&mut self, p: Provider, on: bool) {
@@ -1660,7 +1676,16 @@ impl Hub {
                 // (Its file written on a worker; the pool goes by it once it
                 // is: off across a restart too.)
                 let proxy = self.proxy.clone();
-                let _ = std::thread::Builder::new().name("pool-power".into()).spawn(move || proxy.send(Msg::PowerSet(on, clients::set_off(!on))));
+                let _ = std::thread::Builder::new().name("pool-power".into()).spawn(move || proxy.send(Msg::PowerSet(on, clients::set_off(!on).map_err(refused_while_unread))));
+                return;
+            }
+            Act::SetRecordAside => {
+                // (The demo touches nothing of the person's.)
+                if demo_enabled() {
+                    return self.set_note(Some((olo_kit::words::tr("The demo sets nothing aside.").to_string(), false).into()));
+                }
+                let proxy = self.proxy.clone();
+                let _ = std::thread::Builder::new().name("pool-record-aside".into()).spawn(move || proxy.send(Msg::RecordAside(clients::set_record_aside())));
                 return;
             }
             Act::Restart => return self.proxy.send(Msg::Restart),
@@ -1752,7 +1777,21 @@ impl Hub {
                 self.open_tab(None);
                 return;
             }
-            Msg::Clients(on) => self.clients = Some(on),
+            Msg::Clients(on, record) => (self.clients, self.record) = (Some(on), record),
+            Msg::RecordAside(done) => {
+                self.set_note(Some(
+                    match done {
+                        Ok(Some(aside)) => {
+                            let name = aside.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                            (olo_kit::tr!("Set aside as {}, beside it: the pool keeps a new record from now.", name).to_string(), false)
+                        }
+                        Ok(None) => (olo_kit::words::tr("The record reads again, so it was left as it is.").to_string(), false),
+                        Err(e) => (e, true),
+                    }
+                    .into(),
+                ));
+                self.read_clients();
+            }
             Msg::ClientSet(prov, on, r, restarted) => {
                 if r.is_ok() {
                     if let Some(c) = self.clients.as_mut() {
@@ -1897,7 +1936,10 @@ impl Hub {
                     let said = if on { olo_kit::words::tr("Token Pool is on.") } else { olo_kit::words::tr("Token Pool is off: clients use their own sign-ins from their next request.") };
                     self.set_note(Some((said.to_owned(), false).into()));
                 }
-                Err(e) => self.set_note(Some((e, true).into())),
+                Err(e) => {
+                    self.set_note(Some((e, true).into()));
+                    self.read_clients();
+                }
             },
             Msg::CodexRestarted(r) => {
                 self.restarting_codex = false;
@@ -2924,6 +2966,93 @@ fn gateway_stopped_alert(p: &olo_kit::palette::Palette, port: u16, raw_error: &s
             buttons.child(Button::new("Try Again").id("pool-retry-gateway").default(true).on_click(cx.msg::<ClickEvent>(WinMsg::Do(Act::Refresh(None)))))
         })
         .into_element()
+}
+
+/// What a switch flipped while the record of the clients' settings can't
+/// be read is answered with, in the person's language (the alert above
+/// the tabs says the rest); any other refusal as it came.
+fn refused_while_unread(e: String) -> String {
+    match clients::record() {
+        Some(_) => olo_kit::words::tr("Nothing changed: Token Pool can’t read its record of your clients’ settings.").to_string(),
+        None => e,
+    }
+}
+
+/// Where the record's fault is, in the person's words: never anything it
+/// holds.
+fn record_fault(unread: &clients::Unread) -> String {
+    use clients::Fault;
+    match unread.fault {
+        Fault::Io(std::io::ErrorKind::PermissionDenied) => olo_kit::words::tr("can’t be read: permission denied").to_string(),
+        Fault::Io(std::io::ErrorKind::IsADirectory) => olo_kit::words::tr("can’t be read: it’s a folder").to_string(),
+        Fault::Io(_) => olo_kit::words::tr("can’t be read").to_string(),
+        Fault::NotText { line, column } => olo_kit::tr!("isn’t text at line {} column {}", line, column).to_string(),
+        Fault::CutOff { line, column } => olo_kit::tr!("is cut off at line {} column {}", line, column).to_string(),
+        Fault::NotJson { line, column } => olo_kit::tr!("isn’t JSON at line {} column {}", line, column).to_string(),
+        Fault::OtherShape { line, column } => olo_kit::tr!("isn’t a record the Token Pool keeps, at line {} column {}", line, column).to_string(),
+    }
+}
+
+/// The record of the clients' settings that can't be read, said above the
+/// tabs as a BeOS alert is (the 32 pt warning, a bold title in the
+/// warning's ink, its consequence, the button on the right under it), on
+/// the kit's warning fill and amber frame ([`widgets::Tone::Warning`]):
+/// until it reads, or is set aside, the pool changes and puts back no
+/// client's settings, and serves every client whatever was switched off.
+fn record_alert(p: &olo_kit::palette::Palette, unread: &clients::Unread) -> Element {
+    let tone = widgets::Tone::Warning;
+    let body = olo_kit::tr!(
+        "{} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.",
+        olo_xdg::display_path(&unread.path),
+        record_fault(unread)
+    );
+    div()
+        .w_full()
+        .p(px(16.0))
+        .bg(style::c(tone.fill(p)))
+        .border_1()
+        .border_color(style::c(widgets::WARNING_AMBER))
+        .flex()
+        .flex_col()
+        .gap(px(10.0))
+        .child(
+            div().w_full().flex().flex_row().items_start().gap(px(10.0)).child(icon_box("warning", 32.0)).child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0))
+                    .child(StringView::new("Token Pool can’t read its record of your clients’ settings").bold(true).color(style::c(tone.title_ink(p))).wrap(true))
+                    .child(StringView::new(body).size(style::SMALL_SIZE).color(style::c(tone.words_ink(p))).wrap(true)),
+            ),
+        )
+        .child(
+            widgets::button_row()
+                .w_full()
+                .h(px(m::CONTROL_HEIGHT))
+                .child(Button::new("Set Aside…").id("pool-set-record-aside").on_click(|_: &ClickEvent, _| ask_to_set_record_aside())),
+        )
+        .into_element()
+}
+
+/// Set Aside…, asked first: Keep It the default and Escape's (nothing
+/// that can't be taken back is done by a key), Set Aside only by its
+/// button.
+fn ask_to_set_record_aside() {
+    let message = format!(
+        "{}\n\n{}",
+        olo_kit::words::tr("Set aside the Token Pool’s record and start a new one?"),
+        olo_kit::tr!(
+            "It’s kept as it is, renamed beside it ({}). What the pool set in Claude Code’s and Codex’s settings stays; anything it replaced there can then be put back only by hand.",
+            "pool-clients.json.unreadable-…"
+        )
+    );
+    widgets::open_app_alert_escaping("Token Pool", "warning", &message, &["Set Aside", "Keep It"], 1, |chosen| {
+        if chosen == Some(0) {
+            olo_kit::proxy().send(Msg::Act(Act::SetRecordAside));
+        }
+    });
 }
 
 /// Warning-tinted inline confirmation box matching BeOS alert conventions:
@@ -4145,7 +4274,7 @@ impl PoolWindow {
         let short_one_col = compact_h && !two_col && vp_h < 420.0;
         // (Shorter still, the table alone under the pop-ups: its Span
         // still chooses the requests it lists.)
-        let page_h = activity_page(vp, pool.error.as_ref().map(|_| self.alert_h));
+        let page_h = activity_page(vp, (pool.error.is_some() || self.told.record.is_some()).then_some(self.alert_h));
         // Short and in one column: the heading and the Span pop-up on a row
         // over the chart and the table both, which stays (with the pop-up
         // alone) where the chart has no room: Span still chooses the
@@ -5165,11 +5294,17 @@ impl View for PoolWindow {
         let vp = cx.viewport_size();
         let bar = MenuBar::of(self, cx, |v, _| v.menus());
         let mut content = div().flex_1().min_h_0().p(px(outer_pad(vp))).flex().flex_col().gap(px(10.0));
+        let mut alerts = Vec::new();
         if let Some(err) = pool.error.as_deref() {
-            // (Its height kept: Activity's page is its tab's less it.)
             let port = if self.told.service.port != 0 { self.told.service.port } else { olo_token_pool::intercept::PORT };
-            let alert = gateway_stopped_alert(p, port, err, self.of.host.is_none(), cx);
-            content = content.child(div().w_full().child(alert).on_bounds_changed(cx.listener(|v: &mut PoolWindow, b: &Bounds<Pixels>, cx| {
+            alerts.push(gateway_stopped_alert(p, port, err, self.of.host.is_none(), cx));
+        }
+        if let Some(unread) = &self.told.record {
+            alerts.push(record_alert(p, unread));
+        }
+        if !alerts.is_empty() {
+            // (Their height kept: Activity's page is its tab's less it.)
+            content = content.child(div().w_full().flex().flex_col().gap(px(10.0)).children(alerts).on_bounds_changed(cx.listener(|v: &mut PoolWindow, b: &Bounds<Pixels>, cx| {
                 let h = f32::from(b.size.height);
                 if (v.alert_h - h).abs() > 0.5 {
                     v.alert_h = h;

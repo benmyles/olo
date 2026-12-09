@@ -247,7 +247,7 @@ fn read_file(path: &Path) -> Result<Option<Vec<u8>>, Result<String, String>> {
 /// `path` moved aside as unreadable, under a name of its own that no other
 /// takes (never one set aside before: a second in the same second wrote
 /// over the first, Astra's review, 2026-11-28, #22).
-fn set_aside(path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn set_aside(path: &Path) -> Result<PathBuf, String> {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     for n in 0u32..1000 {
         let aside = path.with_file_name(format!("{name}.unreadable-{}-{}-{n}", crate::model::now(), std::process::id()));

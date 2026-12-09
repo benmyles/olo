@@ -179,7 +179,8 @@ fn key(provider: Provider) -> &'static str {
     provider.key()
 }
 
-/// Whether the pool is turned off whole ([`set_off`]).
+/// Whether the pool is turned off whole ([`set_off`]). (While the record
+/// can't be read, as when there is none: on.)
 pub fn off() -> bool {
     read_manifest_in(&Paths::from_env()).off
 }
@@ -195,7 +196,7 @@ pub fn set_off(off: bool) -> Result<(), String> {
 
 fn set_off_in(paths: &Paths, off: bool) -> Result<(), String> {
     let _lock = lock_clients_in(paths)?;
-    let mut manifest = read_manifest_in(paths);
+    let mut manifest = manifest_as_it_is(paths).map_err(|u| u.to_string())?;
     if manifest.off == off {
         return Ok(());
     }
@@ -213,8 +214,117 @@ fn paused_in(paths: &Paths, provider: Provider) -> bool {
     read_manifest_in(paths).paused.contains(key(provider))
 }
 
+/// The record for a reader that changes nothing: one that can't be read is
+/// taken as none (no client paused, the pool on), as it was taken before
+/// it was ever written. Every writer reads it with [`manifest_as_it_is`].
 fn read_manifest_in(paths: &Paths) -> Manifest {
-    std::fs::read(paths.manifest_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    manifest_as_it_is(paths).unwrap_or_default()
+}
+
+/// Why the record (`pool-clients.json`) can't be read: where its fault is,
+/// never what it holds (the clients' settings from before the pool, which
+/// can carry a proxy's password; serde's own message quotes the value it
+/// met, so it is never kept).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Fault {
+    /// It couldn't be read: a permission, a folder in its place, the disk.
+    Io(std::io::ErrorKind),
+    NotText { line: usize, column: usize },
+    CutOff { line: usize, column: usize },
+    NotJson { line: usize, column: usize },
+    /// JSON, but not a record the Token Pool keeps.
+    OtherShape { line: usize, column: usize },
+}
+
+/// The record that can't be read: until it can, nothing writes it, and no
+/// client's settings are changed or put back by the pool ([`record`],
+/// [`set_record_aside`]; found-8, 2026-12-09: until then one that didn't
+/// read was taken as none and written over, and what the clients had
+/// before the pool was lost with it).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unread {
+    pub path: PathBuf,
+    pub fault: Fault,
+}
+
+impl std::fmt::Display for Unread {
+    /// In English, for `olo-pool-host`'s answers and the logs (a host's
+    /// answers have no words layer); the window says it in the person's
+    /// language from [`Unread::fault`].
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let path = self.path.display();
+        match self.fault {
+            Fault::Io(std::io::ErrorKind::PermissionDenied) => write!(f, "The Token Pool can’t read its record of your clients’ settings, {path}: permission denied")?,
+            Fault::Io(std::io::ErrorKind::IsADirectory) => write!(f, "The Token Pool can’t read its record of your clients’ settings, {path}: it’s a folder")?,
+            Fault::Io(_) => write!(f, "The Token Pool can’t read its record of your clients’ settings, {path}")?,
+            Fault::NotText { line, column } => write!(f, "The Token Pool’s record of your clients’ settings, {path}, isn’t text at line {line} column {column}")?,
+            Fault::CutOff { line, column } => write!(f, "The Token Pool’s record of your clients’ settings, {path}, is cut off at line {line} column {column}")?,
+            Fault::NotJson { line, column } => write!(f, "The Token Pool’s record of your clients’ settings, {path}, isn’t JSON at line {line} column {column}")?,
+            Fault::OtherShape { line, column } => write!(f, "The Token Pool’s record of your clients’ settings, {path}, isn’t a record the Token Pool keeps, at line {line} column {column}")?,
+        }
+        f.write_str(". Until it can be read, the pool changes no client’s settings and puts none back: mend it, or set it aside in the Token Pool window.")
+    }
+}
+
+/// The record as it is: none there, or nothing but blanks, is none; one
+/// that can't be read is [`Unread`].
+fn manifest_as_it_is(paths: &Paths) -> Result<Manifest, Unread> {
+    let path = paths.manifest_path();
+    let unread = |fault| Unread { path: path.clone(), fault };
+    let bytes = match std::fs::read(&path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Manifest::default()),
+        Err(e) => return Err(unread(Fault::Io(e.kind()))),
+    };
+    if let Err(e) = std::str::from_utf8(&bytes) {
+        let (line, column) = line_and_column(&bytes, e.valid_up_to());
+        return Err(unread(Fault::NotText { line, column }));
+    }
+    if bytes.iter().all(u8::is_ascii_whitespace) {
+        return Ok(Manifest::default());
+    }
+    serde_json::from_slice(&bytes).map_err(|e| {
+        let (line, column) = (e.line(), e.column());
+        unread(match e.classify() {
+            serde_json::error::Category::Eof => Fault::CutOff { line, column },
+            serde_json::error::Category::Data => Fault::OtherShape { line, column },
+            serde_json::error::Category::Syntax | serde_json::error::Category::Io => Fault::NotJson { line, column },
+        })
+    })
+}
+
+/// The line and column (from 1; the column in characters) of byte `at` of
+/// `bytes`, which are text up to there.
+fn line_and_column(bytes: &[u8], at: usize) -> (usize, usize) {
+    let before = &bytes[..at.min(bytes.len())];
+    let start = before.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+    let column = std::str::from_utf8(&before[start..]).map_or(before.len() - start, |s| s.chars().count());
+    (before.iter().filter(|&&b| b == b'\n').count() + 1, column + 1)
+}
+
+/// The record, if it can't be read (the window's alert). Blocks on the
+/// disk.
+pub fn record() -> Option<Unread> {
+    manifest_as_it_is(&Paths::from_env()).err()
+}
+
+/// The record that can't be read set aside, as the person asked: renamed
+/// beside itself (`pool-clients.json.unreadable-TIME-PID-N`), never over
+/// another, kept as it is (never copied, never removed), and the pool
+/// starts a new one. One that reads again by now is left where it is
+/// (None). What the pool set in the clients' settings stays; what it
+/// replaced there can then be put back only by hand (HACKING, "Token
+/// Pool"). Blocks on the disk.
+pub fn set_record_aside() -> Result<Option<PathBuf>, String> {
+    set_record_aside_in(&Paths::from_env())
+}
+
+fn set_record_aside_in(paths: &Paths) -> Result<Option<PathBuf>, String> {
+    let _lock = lock_clients_in(paths)?;
+    if manifest_as_it_is(paths).is_ok() {
+        return Ok(None);
+    }
+    crate::store::set_aside(&paths.manifest_path()).map(Some)
 }
 
 fn write_manifest_in(paths: &Paths, m: &Manifest) -> Result<(), String> {
@@ -441,7 +551,7 @@ fn set_in(paths: &Paths, provider: Provider, on: bool, port: u16) -> Result<(), 
 }
 
 fn set_locked_in(paths: &Paths, provider: Provider, on: bool, port: u16) -> Result<(), String> {
-    let mut manifest = read_manifest_in(paths);
+    let mut manifest = manifest_as_it_is(paths).map_err(|u| u.to_string())?;
     // (On, and pointed already with this home's certificate: only
     // unpaused. Pointed with another's: pointed again.)
     if !on || (pointed_in(paths, provider, port) && !the_old_way_in(paths, provider)) {
@@ -479,7 +589,7 @@ fn put_back_in(paths: &Paths, provider: Provider) -> Result<(), String> {
 }
 
 fn put_back_locked_in(paths: &Paths, provider: Provider) -> Result<(), String> {
-    let mut manifest = read_manifest_in(paths);
+    let mut manifest = manifest_as_it_is(paths).map_err(|u| u.to_string())?;
     manifest.paused.remove(key(provider));
     match provider {
         Provider::Claude => {
@@ -1048,12 +1158,8 @@ pub fn retire_agy() -> Result<Retired, String> {
 fn retire_agy_in(paths: &Paths) -> Result<Retired, String> {
     let _lock = lock_clients_in(paths)?;
     let manifest_path = paths.manifest_path();
-    let before = std::fs::read(&manifest_path).ok();
     let before_at = std::fs::metadata(&manifest_path).and_then(|m| m.modified()).ok();
-    let mut manifest = match &before {
-        Some(b) => serde_json::from_slice::<Manifest>(b).map_err(|e| format!("{} isn’t readable: {e}", manifest_path.display()))?,
-        None => Manifest::default(),
-    };
+    let mut manifest = manifest_as_it_is(paths).map_err(|u| u.to_string())?;
     let mut retired = Retired::default();
     // (The shell rc files: a block exactly Olo's goes, its file put back as
     // it was before Olo added it.)
@@ -1387,6 +1493,125 @@ mod tests {
         std::fs::write(p.manifest_path(), b"{ not json").unwrap();
         assert!(retire_agy_in(&p).is_err());
         assert_eq!(std::fs::read(p.manifest_path()).unwrap(), b"{ not json");
+    }
+
+    /// A record that can't be read is never taken as none on any road: a
+    /// client turned on or off, put back, the pool turned off whole, the
+    /// retirement and the migration at start each refuse, in words that
+    /// say where its fault is and never what it holds, and change nothing
+    /// (the record, Claude Code's and Codex's settings, nothing new beside
+    /// the lock); the readers take it as none; Set Aside renames it beside
+    /// itself, as it is, and the pool starts afresh. Until 2026-12-09
+    /// every road wrote the record over, and put back found nothing to
+    /// put back: Claude Code and Codex left pointed at the pool's proxy,
+    /// and the proxy they had before (here dana's, with its password)
+    /// lost (found-8).
+    #[test]
+    fn a_record_that_cant_be_read_is_never_written_over() {
+        let secret = "http://dana:s3cret-made-up@proxy.example:3128";
+        // (A home whose clients the pool points, with what they had before.)
+        let home = |name: &str| {
+            let dir = tempfile::Builder::new().prefix(&format!("olo-pool-unread-{name}-")).tempdir_in("/var/tmp").unwrap();
+            let p = test_paths(dir.path());
+            std::fs::create_dir_all(&p.claude_dir).unwrap();
+            std::fs::create_dir_all(&p.codex_dir).unwrap();
+            std::fs::create_dir_all(&p.home).unwrap();
+            std::fs::write(p.claude_dir.join("settings.json"), format!("{{\"env\": {{\"HTTPS_PROXY\": \"{secret}\"}}}}\n")).unwrap();
+            std::fs::write(p.codex_dir.join(".env"), format!("HTTPS_PROXY={secret}\n")).unwrap();
+            set_in(&p, Provider::Claude, true, 4100).unwrap();
+            set_in(&p, Provider::Codex, true, 4100).unwrap();
+            let record = std::fs::read(p.manifest_path()).unwrap();
+            assert!(String::from_utf8_lossy(&record).contains("s3cret-made-up"), "the record keeps what they had");
+            (dir, p, record)
+        };
+        let files = |p: &Paths| {
+            let mut names: Vec<String> = std::fs::read_dir(&p.olo_config).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+            names.sort();
+            (names, std::fs::read(p.claude_dir.join("settings.json")).unwrap(), std::fs::read(p.codex_dir.join(".env")).unwrap())
+        };
+        let (_, _, record) = home("shape");
+        let cut = record[..record.len() - 8].to_vec();
+        let mut not_text = record.clone();
+        not_text.insert(1, 0xff);
+        let mut not_json = record.clone();
+        let at = not_json.iter().position(|&b| b == b':').unwrap();
+        not_json[at] = b'=';
+        let other = format!("{{\"claude\": \"{secret}\"}}").into_bytes();
+        let cases: Vec<(&str, Option<Vec<u8>>, &str)> = vec![
+            ("not-text", Some(not_text), "isn’t text at line 1 column 2"),
+            ("cut", Some(cut), "is cut off at line"),
+            ("not-json", Some(not_json), "isn’t JSON at line"),
+            ("other-shape", Some(other), "isn’t a record the Token Pool keeps, at line 1 column"),
+            ("folder", None, "it’s a folder"),
+        ];
+        for (name, bytes, why) in cases {
+            let (_dir, p, _) = home(name);
+            match &bytes {
+                Some(b) => std::fs::write(p.manifest_path(), b).unwrap(),
+                None => {
+                    std::fs::remove_file(p.manifest_path()).unwrap();
+                    std::fs::create_dir(p.manifest_path()).unwrap();
+                }
+            }
+            let before = files(&p);
+            let unread = manifest_as_it_is(&p).unwrap_err();
+            assert_eq!(unread.path, p.manifest_path());
+            let refused = |road: &str, r: Result<(), String>| {
+                let said = r.expect_err(&format!("{name}: {road} took it as none"));
+                assert!(said.contains(why) && said.contains(&p.manifest_path().display().to_string()), "{name}, {road}: {said}");
+                assert!(!said.contains("s3cret") && !said.contains("dana"), "{name}, {road}: what it holds is never said: {said}");
+                assert!(files(&p) == before, "{name}, {road}: nothing changed");
+            };
+            refused("on", set_in(&p, Provider::Claude, true, 4100));
+            refused("on again elsewhere", set_in(&p, Provider::Codex, true, 4200));
+            refused("off", set_in(&p, Provider::Codex, false, 4100));
+            refused("put back", put_back_in(&p, Provider::Claude));
+            refused("put back", put_back_in(&p, Provider::Codex));
+            refused("the pool off", set_off_in(&p, true));
+            refused("the retirement", retire_agy_in(&p).map(|_| ()));
+            migrate_in(&p, 4200);
+            assert!(files(&p) == before, "{name}: the migration changed nothing");
+            // (Read only: as none.)
+            assert!(!paused_in(&p, Provider::Claude) && !read_manifest_in(&p).off);
+            // Set Aside: renamed beside itself, as it was; a new record from then on.
+            let aside = set_record_aside_in(&p).unwrap().expect("set aside");
+            assert_eq!(aside.parent(), p.manifest_path().parent());
+            assert!(aside.file_name().unwrap().to_string_lossy().starts_with("pool-clients.json.unreadable-"), "{aside:?}");
+            match &bytes {
+                Some(b) => assert_eq!(&std::fs::read(&aside).unwrap(), b, "{name}: kept as it was"),
+                None => assert!(aside.is_dir()),
+            }
+            assert!(manifest_as_it_is(&p).is_ok() && set_in(&p, Provider::Claude, false, 4100).is_ok(), "{name}: a new record");
+        }
+        // (One the account may not read, a mode of 000: the same.)
+        // SAFETY: `geteuid` has no preconditions.
+        if unsafe { libc::geteuid() } != 0 {
+            use std::os::unix::fs::PermissionsExt;
+            let (_dir, p, record) = home("denied");
+            std::fs::set_permissions(p.manifest_path(), std::fs::Permissions::from_mode(0o000)).unwrap();
+            let said = put_back_in(&p, Provider::Claude).unwrap_err();
+            let left = set_in(&p, Provider::Claude, true, 4100).unwrap_err();
+            std::fs::set_permissions(p.manifest_path(), std::fs::Permissions::from_mode(0o600)).unwrap();
+            assert!(said.contains("permission denied") && left.contains("permission denied"), "{said}");
+            assert_eq!(std::fs::read(p.manifest_path()).unwrap(), record);
+        }
+        // None there, nothing in it, or blanks: as none, on every road.
+        for empty in [None, Some(&b""[..]), Some(&b" \n"[..])] {
+            let (_dir, p, _) = home("empty");
+            match empty {
+                Some(b) => std::fs::write(p.manifest_path(), b).unwrap(),
+                None => std::fs::remove_file(p.manifest_path()).unwrap(),
+            }
+            assert!(set_record_aside_in(&p).unwrap().is_none(), "nothing to set aside");
+            retire_agy_in(&p).unwrap();
+            set_off_in(&p, true).unwrap();
+            set_in(&p, Provider::Claude, false, 4100).unwrap();
+            assert!(read_manifest_in(&p).off && paused_in(&p, Provider::Claude));
+        }
+        // (A record that reads is never set aside.)
+        let (_dir, p, record) = home("reads");
+        assert!(set_record_aside_in(&p).unwrap().is_none());
+        assert_eq!(std::fs::read(p.manifest_path()).unwrap(), record);
     }
 
     #[test]

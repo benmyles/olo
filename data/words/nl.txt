@@ -6820,6 +6820,9 @@ Komt niet overeen
 It’s archived in 1Password, which doesn’t let other apps read archived items.
 Het onderdeel is gearchiveerd in 1Password. Andere apps mogen gearchiveerde onderdelen niet lezen.
 
+It’s kept as it is, renamed beside it ({}). What the pool set in Claude Code’s and Codex’s settings stays; anything it replaced there can then be put back only by hand.
+Het blijft zoals het is, ernaast hernoemd ({}). Wat de pool in de instellingen van Claude Code en Codex zette, blijft; wat hij daar verving, kan dan alleen met de hand worden teruggezet.
+
 It’s kept in Passwords as “{}”, and nowhere else.
 Alleen bewaard in Passwords als ‘{}’.
 
@@ -9336,6 +9339,9 @@ Van een alleen-lezen schijf kan niets worden verwijderd.
 
 Nothing changed: Olo's own model is still in use.
 Niets gewijzigd. Het model van Olo blijft in gebruik.
+
+Nothing changed: Token Pool can’t read its record of your clients’ settings.
+Niets gewijzigd: Token Pool kan zijn overzicht van de instellingen van je clients niet lezen.
 
 Nothing coming up
 Geen komende afspraken
@@ -12549,6 +12555,12 @@ Sessies:
 Set
 Instellen
 
+Set Aside
+Opzijzetten
+
+Set Aside…
+Opzijzetten…
+
 Set Background
 Bureaubladachtergrond instellen
 
@@ -12596,6 +12608,12 @@ Set Up {}
 
 Set Up…
 Instellen…
+
+Set aside as {}, beside it: the pool keeps a new record from now.
+Opzijgezet als {}, ernaast: de pool houdt vanaf nu een nieuw overzicht bij.
+
+Set aside the Token Pool’s record and start a new one?
+Het overzicht van Token Pool opzijzetten en een nieuw beginnen?
 
 Set before Olo kept who set them.
 Ingesteld voordat Olo bijhield wie ze instelde.
@@ -14181,6 +14199,9 @@ Het trefferpercentage van vandaag, de bezette plaatsen in de pool en de builds e
 The default words, under a line that names no one.
 De standaardwoorden, onder een regel die niemand noemt.
 
+The demo sets nothing aside.
+De demo zet niets opzij.
+
 The device couldn't be disconnected.
 De verbinding met het apparaat kon niet worden verbroken.
 
@@ -14528,6 +14549,9 @@ Het programma in dit paneel vraagt om een wachtwoord.
 
 The project’s folder wasn’t changed: {}
 De map van het project is niet gewijzigd: {}
+
+The record reads again, so it was left as it is.
+Het overzicht is weer leesbaar en is dus gelaten zoals het is.
 
 The repository has a worktree called {} already.
 De repository bevat al een werkboom met de naam {}.
@@ -15211,6 +15235,9 @@ Token Pool gaf een onverwacht antwoord.
 
 Token Pool asks {} to wait until one resets.
 Token Pool vraagt {} te wachten totdat er een quotum wordt vernieuwd.
+
+Token Pool can’t read its record of your clients’ settings
+Token Pool kan zijn overzicht van de instellingen van je clients niet lezen
 
 Token Pool couldn’t start again just now; it is still running.
 Token Pool kon zojuist niet herstarten; het draait nog.
@@ -17242,6 +17269,12 @@ kan niet aan SSH worden aangeboden: {}
 can’t be read
 kan niet worden gelezen
 
+can’t be read: it’s a folder
+kan niet worden gelezen: het is een map
+
+can’t be read: permission denied
+kan niet worden gelezen: geen toestemming
+
 can’t be read: {}
 kan niet worden gelezen: {}
 
@@ -17468,6 +17501,18 @@ other: {n} pakketten installeren
 
 installing
 installeren
+
+is cut off at line {} column {}
+is afgebroken op regel {} kolom {}
+
+isn’t JSON at line {} column {}
+is geen JSON op regel {} kolom {}
+
+isn’t a record the Token Pool keeps, at line {} column {}
+is geen overzicht dat Token Pool bijhoudt, op regel {} kolom {}
+
+isn’t text at line {} column {}
+is geen tekst op regel {} kolom {}
 
 it can’t be read as a PNG or a JPEG
 het kan niet als PNG of JPEG worden gelezen
@@ -19734,6 +19779,9 @@ meestal {}, {} op het 99e percentiel, langste {} ({} metingen in de afgelopen mi
 
 {} {}, {} there
 {} {}, {} daar aanwezig
+
+{} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
+{} {}. Tot het leesbaar is, wijzigt de pool de instellingen van geen enkele client, zet er geen terug en bedient elke client, ook wat is uitgeschakeld.
 
 {} µs a report typically, the longest {} µs
 doorgaans {} µs per meting, langste {} µs

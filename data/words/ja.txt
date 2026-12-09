@@ -6781,6 +6781,9 @@ It’s Different
 It’s archived in 1Password, which doesn’t let other apps read archived items.
 1Passwordでアーカイブされています。ほかのアプリからはアーカイブ済みの項目を読めません。
 
+It’s kept as it is, renamed beside it ({}). What the pool set in Claude Code’s and Codex’s settings stays; anything it replaced there can then be put back only by hand.
+そのままの内容で、同じ場所に名前を変えて保管されます（{}）。プールが Claude Code と Codex の設定に入れたものは残り、そこで置き換えたものは手作業でしか戻せなくなります。
+
 It’s kept in Passwords as “{}”, and nowhere else.
 Passwordsに「{}」としてのみ保存されます。
 
@@ -9297,6 +9300,9 @@ Nothing can be removed from a read-only disk.
 
 Nothing changed: Olo's own model is still in use.
 変更はありません。引き続きOloの標準モデルを使います。
+
+Nothing changed: Token Pool can’t read its record of your clients’ settings.
+変更していません：Token Pool はクライアント設定の記録を読み取れません。
 
 Nothing coming up
 今後の予定はありません
@@ -12502,6 +12508,12 @@ Sessions:
 Set
 設定
 
+Set Aside
+別に保管
+
+Set Aside…
+別に保管…
+
 Set Background
 背景を設定
 
@@ -12549,6 +12561,12 @@ Set Up {}
 
 Set Up…
 設定する…
+
+Set aside as {}, beside it: the pool keeps a new record from now.
+{} として同じ場所に保管しました。プールはこれから新しい記録をつけます。
+
+Set aside the Token Pool’s record and start a new one?
+Token Pool の記録を別に保管して、新しい記録を始めますか？
 
 Set before Olo kept who set them.
 Olo が設定者を記録する前に設定されました。
@@ -14128,6 +14146,9 @@ The day's hit rate, the pool's slots in use, and the last hours' builds and hits
 The default words, under a line that names no one.
 既定の文言で、誰の名前も挙げない行の下に渡されます。
 
+The demo sets nothing aside.
+デモでは何も別に保管しません。
+
 The device couldn't be disconnected.
 デバイスを切断できませんでした。
 
@@ -14475,6 +14496,9 @@ The program in this pane is asking for a password.
 
 The project’s folder wasn’t changed: {}
 プロジェクトのフォルダーは変更されませんでした：{}
+
+The record reads again, so it was left as it is.
+記録が再び読み取れるようになったため、そのままにしました。
 
 The repository has a worktree called {} already.
 このリポジトリには「{}」というワークツリーがすでにあります。
@@ -15147,6 +15171,9 @@ Token Poolから想定外の応答がありました。
 
 Token Pool asks {} to wait until one resets.
 利用枠のいずれかが回復するまで、Token Poolは{}に待機を求めます。
+
+Token Pool can’t read its record of your clients’ settings
+Token Pool はクライアント設定の記録を読み取れません
 
 Token Pool couldn’t start again just now; it is still running.
 Token Poolを今は再起動できませんでした。引き続き動作しています。
@@ -17173,6 +17200,12 @@ SSHに提供できません: {}
 can’t be read
 読み取れません
 
+can’t be read: it’s a folder
+読み取れません：フォルダです
+
+can’t be read: permission denied
+読み取れません：アクセスが拒否されました
+
 can’t be read: {}
 読み取れません: {}
 
@@ -17394,6 +17427,18 @@ other: {n}個のパッケージをインストール
 
 installing
 インストール中
+
+is cut off at line {} column {}
+{} 行目 {} 列目で途切れています
+
+isn’t JSON at line {} column {}
+{} 行目 {} 列目が JSON ではありません
+
+isn’t a record the Token Pool keeps, at line {} column {}
+{} 行目 {} 列目が Token Pool の記録の形式ではありません
+
+isn’t text at line {} column {}
+{} 行目 {} 列目がテキストではありません
 
 it can’t be read as a PNG or a JPEG
 PNG としても JPEG としても読み取れません
@@ -19551,6 +19596,9 @@ Oloの全{1}項目のうち{0}項目を{2}で利用できます。残りは英�
 
 {} {}, {} there
 現地時刻：{1}日（{0}）{2}
+
+{} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
+{} は{}。読み取れるようになるまで、プールはどのクライアントの設定も変更・復元せず、オフにしたものも含めてすべてのクライアントに対応します。
 
 {} µs a report typically, the longest {} µs
 通常1回の報告に{} µs、最長{} µs

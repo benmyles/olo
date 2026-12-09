@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-09
 
+### Token Pool: a record of the clients' settings it can't read
+
+*18:42* — When pool-clients.json is there but doesn't read, the window says so above its tabs (where it is and its fault by line and column, never a value from it): until it can be read the pool changes and puts back no client's settings, and serves every client. Set Aside… asks first (Keep It the default and Escape's) and renames the record beside itself, kept as it is.
+
+![Token Pool: a record of the clients' settings it can't read](2026-12-09/184221-token-pool-a-record-of-the-clients-settings-it-c.png)
+
 ### Armada: a team pin
 
 *18:15* — A ready-made kind of pin, team: who is in a project and what each is doing, as its lead sets it. Each state's members a section titled in the person's language with its count (Blocked first, Done and Stopped folded), each member's role and since beside their name and what they are on under it.

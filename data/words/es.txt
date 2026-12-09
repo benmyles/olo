@@ -6820,6 +6820,9 @@ Es distinto
 It’s archived in 1Password, which doesn’t let other apps read archived items.
 Está archivado en 1Password, que no deja a otras apps leer elementos archivados.
 
+It’s kept as it is, renamed beside it ({}). What the pool set in Claude Code’s and Codex’s settings stays; anything it replaced there can then be put back only by hand.
+Se conserva tal cual, renombrado a su lado ({}). Lo que el pool puso en los ajustes de Claude Code y Codex se queda; lo que reemplazó allí solo podrá restaurarse a mano.
+
 It’s kept in Passwords as “{}”, and nowhere else.
 Se guarda en Passwords como «{}», y en ningún otro sitio.
 
@@ -9336,6 +9339,9 @@ No se puede eliminar nada de un disco de solo lectura.
 
 Nothing changed: Olo's own model is still in use.
 No ha cambiado nada: se sigue usando el modelo propio de Olo.
+
+Nothing changed: Token Pool can’t read its record of your clients’ settings.
+Nada cambió: Token Pool no puede leer su registro de los ajustes de tus clientes.
 
 Nothing coming up
 Nada próximo
@@ -12549,6 +12555,12 @@ Sesiones:
 Set
 Fijar
 
+Set Aside
+Apartar
+
+Set Aside…
+Apartar…
+
 Set Background
 Poner como fondo
 
@@ -12596,6 +12608,12 @@ Configurar {}
 
 Set Up…
 Configurar…
+
+Set aside as {}, beside it: the pool keeps a new record from now.
+Apartado como {}, a su lado: el pool lleva un registro nuevo desde ahora.
+
+Set aside the Token Pool’s record and start a new one?
+¿Apartar el registro de Token Pool y empezar uno nuevo?
 
 Set before Olo kept who set them.
 Puesto antes de que Olo guardara quién las pone.
@@ -14181,6 +14199,9 @@ La tasa de aciertos del día, las plazas del pool en uso y las compilaciones y a
 The default words, under a line that names no one.
 Las palabras predeterminadas, bajo una línea que no nombra a nadie.
 
+The demo sets nothing aside.
+La demo no aparta nada.
+
 The device couldn't be disconnected.
 No se pudo desconectar el dispositivo.
 
@@ -14528,6 +14549,9 @@ El programa de este panel pide una contraseña.
 
 The project’s folder wasn’t changed: {}
 La carpeta del proyecto no se cambió: {}
+
+The record reads again, so it was left as it is.
+El registro vuelve a poder leerse, así que se dejó como está.
 
 The repository has a worktree called {} already.
 El repositorio ya tiene un worktree llamado {}.
@@ -15211,6 +15235,9 @@ Token Pool respondió otra cosa.
 
 Token Pool asks {} to wait until one resets.
 Token Pool pide a {} que espere hasta que se restablezca una.
+
+Token Pool can’t read its record of your clients’ settings
+Token Pool no puede leer su registro de los ajustes de tus clientes
 
 Token Pool couldn’t start again just now; it is still running.
 Token Pool no pudo reiniciarse ahora mismo; sigue en ejecución.
@@ -17242,6 +17269,12 @@ no se puede ofrecer a SSH: {}
 can’t be read
 no se puede leer
 
+can’t be read: it’s a folder
+no se puede leer: es una carpeta
+
+can’t be read: permission denied
+no se puede leer: permiso denegado
+
 can’t be read: {}
 no se puede leer: {}
 
@@ -17468,6 +17501,18 @@ other: instalar {n} paquetes
 
 installing
 instalando
+
+is cut off at line {} column {}
+está cortado en la línea {} columna {}
+
+isn’t JSON at line {} column {}
+no es JSON en la línea {} columna {}
+
+isn’t a record the Token Pool keeps, at line {} column {}
+no es un registro de los que guarda Token Pool, en la línea {} columna {}
+
+isn’t text at line {} column {}
+no es texto en la línea {} columna {}
 
 it can’t be read as a PNG or a JPEG
 no se puede leer como PNG ni como JPEG
@@ -19734,6 +19779,9 @@ Se activó {}.
 
 {} {}, {} there
 {} {}, {} allí
+
+{} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
+{} {}. Hasta que se pueda leer, el pool no cambia los ajustes de ningún cliente ni restaura ninguno, y atiende a todos los clientes, aunque se hayan desactivado.
 
 {} µs a report typically, the longest {} µs
 {} µs por informe lo habitual, el más largo {} µs

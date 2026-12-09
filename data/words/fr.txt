@@ -6820,6 +6820,9 @@ C’est différent
 It’s archived in 1Password, which doesn’t let other apps read archived items.
 Il est archivé dans 1Password, qui ne laisse pas les autres apps lire les éléments archivés.
 
+It’s kept as it is, renamed beside it ({}). What the pool set in Claude Code’s and Codex’s settings stays; anything it replaced there can then be put back only by hand.
+Il est gardé tel quel, renommé à côté ({}). Ce que le pool a mis dans les réglages de Claude Code et de Codex reste ; ce qu’il y a remplacé ne pourra alors être rétabli qu’à la main.
+
 It’s kept in Passwords as “{}”, and nowhere else.
 Elle est gardée dans Passwords sous « {} », et nulle part ailleurs.
 
@@ -9336,6 +9339,9 @@ Rien ne peut être supprimé d’un disque en lecture seule.
 
 Nothing changed: Olo's own model is still in use.
 Rien n’a changé : le modèle d’Olo est toujours utilisé.
+
+Nothing changed: Token Pool can’t read its record of your clients’ settings.
+Rien n’a changé : Token Pool ne peut pas lire son relevé des réglages de vos clients.
 
 Nothing coming up
 Rien de prévu
@@ -12549,6 +12555,12 @@ Sessions :
 Set
 Régler
 
+Set Aside
+Mettre de côté
+
+Set Aside…
+Mettre de côté…
+
 Set Background
 Définir comme fond
 
@@ -12596,6 +12608,12 @@ Configurer {}
 
 Set Up…
 Configurer…
+
+Set aside as {}, beside it: the pool keeps a new record from now.
+Mis de côté sous le nom {}, à côté : le pool tient un nouveau relevé dès maintenant.
+
+Set aside the Token Pool’s record and start a new one?
+Mettre de côté le relevé de Token Pool et en commencer un nouveau ?
 
 Set before Olo kept who set them.
 Défini avant qu’Olo ne garde qui les définit.
@@ -14181,6 +14199,9 @@ Le taux de succès du jour, les places du pool utilisées, et les compilations e
 The default words, under a line that names no one.
 Les mots par défaut, sous une ligne qui ne nomme personne.
 
+The demo sets nothing aside.
+La démo ne met rien de côté.
+
 The device couldn't be disconnected.
 L’appareil n’a pas pu être déconnecté.
 
@@ -14528,6 +14549,9 @@ Le programme de ce volet demande un mot de passe.
 
 The project’s folder wasn’t changed: {}
 Le dossier du projet n’a pas été changé : {}
+
+The record reads again, so it was left as it is.
+Le relevé se lit de nouveau ; il a donc été laissé tel quel.
 
 The repository has a worktree called {} already.
 Le dépôt a déjà un worktree nommé {}.
@@ -15211,6 +15235,9 @@ Token Pool a répondu autre chose.
 
 Token Pool asks {} to wait until one resets.
 Token Pool demande à {} d’attendre qu’un quota se réinitialise.
+
+Token Pool can’t read its record of your clients’ settings
+Token Pool ne peut pas lire son relevé des réglages de vos clients
 
 Token Pool couldn’t start again just now; it is still running.
 Token Pool n’a pas pu redémarrer pour l’instant ; il fonctionne toujours.
@@ -17242,6 +17269,12 @@ ne peut pas être proposée à SSH : {}
 can’t be read
 illisible
 
+can’t be read: it’s a folder
+ne peut pas être lu : c’est un dossier
+
+can’t be read: permission denied
+ne peut pas être lu : permission refusée
+
 can’t be read: {}
 illisible : {}
 
@@ -17468,6 +17501,18 @@ other: installer {n} paquets
 
 installing
 installation
+
+is cut off at line {} column {}
+est tronqué à la ligne {} colonne {}
+
+isn’t JSON at line {} column {}
+n’est pas du JSON à la ligne {} colonne {}
+
+isn’t a record the Token Pool keeps, at line {} column {}
+n’est pas un relevé tenu par Token Pool, à la ligne {} colonne {}
+
+isn’t text at line {} column {}
+n’est pas du texte à la ligne {} colonne {}
 
 it can’t be read as a PNG or a JPEG
 elle ne peut pas être lue comme un PNG ou un JPEG
@@ -19734,6 +19779,9 @@ Resté dans la corbeille : {}.
 
 {} {}, {} there
 {} {}, {} là-bas
+
+{} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
+{} {}. Tant qu’il ne peut pas être lu, le pool ne modifie les réglages d’aucun client, n’en rétablit aucun, et sert tous les clients, même ceux désactivés.
 
 {} µs a report typically, the longest {} µs
 {} µs par rapport d’ordinaire, le plus long {} µs

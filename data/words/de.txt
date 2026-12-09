@@ -6820,6 +6820,9 @@ Stimmt nicht überein
 It’s archived in 1Password, which doesn’t let other apps read archived items.
 Es ist in 1Password archiviert, und 1Password lässt andere Apps keine archivierten Einträge lesen.
 
+It’s kept as it is, renamed beside it ({}). What the pool set in Claude Code’s and Codex’s settings stays; anything it replaced there can then be put back only by hand.
+Sie bleibt, wie sie ist, umbenannt daneben ({}). Was der Pool in den Einstellungen von Claude Code und Codex gesetzt hat, bleibt; was er dort ersetzt hat, lässt sich dann nur noch von Hand zurückstellen.
+
 It’s kept in Passwords as “{}”, and nowhere else.
 Er liegt in Passwords als „{}“, und nirgends sonst.
 
@@ -9336,6 +9339,9 @@ Von einem schreibgeschützten Datenträger kann nichts entfernt werden.
 
 Nothing changed: Olo's own model is still in use.
 Nichts geändert: Olos eigenes Modell ist weiter in Gebrauch.
+
+Nothing changed: Token Pool can’t read its record of your clients’ settings.
+Nichts geändert: Token Pool kann seine Aufzeichnung der Client-Einstellungen nicht lesen.
 
 Nothing coming up
 Nichts geplant
@@ -12549,6 +12555,12 @@ Sitzungen:
 Set
 Festlegen
 
+Set Aside
+Beiseitelegen
+
+Set Aside…
+Beiseitelegen…
+
 Set Background
 Als Hintergrund festlegen
 
@@ -12596,6 +12608,12 @@ Set Up {}
 
 Set Up…
 Einrichten …
+
+Set aside as {}, beside it: the pool keeps a new record from now.
+Beiseitegelegt als {}, daneben: Der Pool führt ab jetzt eine neue Aufzeichnung.
+
+Set aside the Token Pool’s record and start a new one?
+Die Aufzeichnung von Token Pool beiseitelegen und eine neue beginnen?
 
 Set before Olo kept who set them.
 Gesetzt, bevor Olo festhielt, wer sie setzt.
@@ -14181,6 +14199,9 @@ Die Trefferquote des Tages, die belegten Plätze des Pools und die Builds und Tr
 The default words, under a line that names no one.
 Die vorgegebenen Worte, unter einer Zeile, die niemanden nennt.
 
+The demo sets nothing aside.
+Die Demo legt nichts beiseite.
+
 The device couldn't be disconnected.
 Das Gerät ließ sich nicht trennen.
 
@@ -14528,6 +14549,9 @@ Das Programm in diesem Bereich fragt nach einem Passwort.
 
 The project’s folder wasn’t changed: {}
 Der Ordner des Projekts wurde nicht geändert: {}
+
+The record reads again, so it was left as it is.
+Die Aufzeichnung ist wieder lesbar und wurde daher gelassen, wie sie ist.
 
 The repository has a worktree called {} already.
 Das Repository hat bereits einen Worktree namens {}.
@@ -15211,6 +15235,9 @@ Token Pool hat etwas anderes geantwortet.
 
 Token Pool asks {} to wait until one resets.
 Token Pool bittet {}, zu warten, bis eines zurückgesetzt wird.
+
+Token Pool can’t read its record of your clients’ settings
+Token Pool kann seine Aufzeichnung der Client-Einstellungen nicht lesen
 
 Token Pool couldn’t start again just now; it is still running.
 Token Pool konnte gerade nicht neu starten; er läuft weiter.
@@ -17242,6 +17269,12 @@ kann SSH nicht angeboten werden: {}
 can’t be read
 kann nicht gelesen werden
 
+can’t be read: it’s a folder
+kann nicht gelesen werden: Es ist ein Ordner
+
+can’t be read: permission denied
+kann nicht gelesen werden: Zugriff verweigert
+
 can’t be read: {}
 kann nicht gelesen werden: {}
 
@@ -17468,6 +17501,18 @@ other: {n} Pakete installieren
 
 installing
 wird installiert
+
+is cut off at line {} column {}
+ist abgeschnitten in Zeile {} Spalte {}
+
+isn’t JSON at line {} column {}
+ist kein JSON in Zeile {} Spalte {}
+
+isn’t a record the Token Pool keeps, at line {} column {}
+ist keine Aufzeichnung, wie Token Pool sie führt, in Zeile {} Spalte {}
+
+isn’t text at line {} column {}
+ist kein Text in Zeile {} Spalte {}
 
 it can’t be read as a PNG or a JPEG
 es lässt sich nicht als PNG oder JPEG lesen
@@ -19734,6 +19779,9 @@ Im Papierkorb geblieben: {}.
 
 {} {}, {} there
 {} {}, {} dort
+
+{} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
+{} {}. Bis sie lesbar ist, ändert der Pool keine Client-Einstellungen, stellt keine zurück und bedient jeden Client, egal was ausgeschaltet wurde.
 
 {} µs a report typically, the longest {} µs
 {} µs pro Meldung üblich, die längste {} µs

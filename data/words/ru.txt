@@ -6898,6 +6898,9 @@ It’s Different
 It’s archived in 1Password, which doesn’t let other apps read archived items.
 Запись находится в архиве 1Password. Прочитать архив из других приложений нельзя.
 
+It’s kept as it is, renamed beside it ({}). What the pool set in Claude Code’s and Codex’s settings stays; anything it replaced there can then be put back only by hand.
+Она сохраняется как есть, переименованной рядом ({}). То, что пул задал в настройках Claude Code и Codex, остаётся; то, что он там заменил, можно будет вернуть только вручную.
+
 It’s kept in Passwords as “{}”, and nowhere else.
 Запись хранится только в Passwords под именем «{}».
 
@@ -9414,6 +9417,9 @@ Nothing can be removed from a read-only disk.
 
 Nothing changed: Olo's own model is still in use.
 Без изменений. По-прежнему используется штатная модель Olo.
+
+Nothing changed: Token Pool can’t read its record of your clients’ settings.
+Ничего не изменено: Token Pool не может прочитать свою запись настроек ваших клиентов.
 
 Nothing coming up
 Предстоящих событий нет
@@ -12643,6 +12649,12 @@ Sessions:
 Set
 Установить
 
+Set Aside
+Отложить
+
+Set Aside…
+Отложить…
+
 Set Background
 Установить как фон
 
@@ -12690,6 +12702,12 @@ Set Up {}
 
 Set Up…
 Настроить…
+
+Set aside as {}, beside it: the pool keeps a new record from now.
+Отложено как {}, рядом: пул ведёт новую запись с этого момента.
+
+Set aside the Token Pool’s record and start a new one?
+Отложить запись Token Pool и начать новую?
 
 Set before Olo kept who set them.
 Задано до того, как Olo стал запоминать, кто их задал.
@@ -14287,6 +14305,9 @@ The day's hit rate, the pool's slots in use, and the last hours' builds and hits
 The default words, under a line that names no one.
 Слова по умолчанию, под строкой, в которой никто не назван.
 
+The demo sets nothing aside.
+Демо ничего не откладывает.
+
 The device couldn't be disconnected.
 Не удалось отключить устройство.
 
@@ -14634,6 +14655,9 @@ The program in this pane is asking for a password.
 
 The project’s folder wasn’t changed: {}
 Папка проекта не изменена: {}
+
+The record reads again, so it was left as it is.
+Запись снова читается, поэтому оставлена как есть.
 
 The repository has a worktree called {} already.
 В репозитории уже есть рабочее дерево с именем {}.
@@ -15339,6 +15363,9 @@ Token Pool вернул неожиданный ответ.
 
 Token Pool asks {} to wait until one resets.
 Token Pool просит {} подождать, пока не обновится одна из квот.
+
+Token Pool can’t read its record of your clients’ settings
+Token Pool не может прочитать свою запись настроек ваших клиентов
 
 Token Pool couldn’t start again just now; it is still running.
 Token Pool не удалось перезапустить прямо сейчас; он по-прежнему работает.
@@ -17380,6 +17407,12 @@ can’t be offered to SSH: {}
 can’t be read
 не читается
 
+can’t be read: it’s a folder
+не читается: это папка
+
+can’t be read: permission denied
+не читается: доступ запрещён
+
 can’t be read: {}
 не читается: {}
 
@@ -17616,6 +17649,18 @@ other: установить {n} пакета
 
 installing
 установка
+
+is cut off at line {} column {}
+обрывается в строке {}, столбце {}
+
+isn’t JSON at line {} column {}
+не JSON в строке {}, столбце {}
+
+isn’t a record the Token Pool keeps, at line {} column {}
+не запись Token Pool, в строке {}, столбце {}
+
+isn’t text at line {} column {}
+не текст в строке {}, столбце {}
 
 it can’t be read as a PNG or a JPEG
 его нельзя прочитать как PNG или JPEG
@@ -20100,6 +20145,9 @@ other: {n} уже были там.
 
 {} {}, {} there
 {0}, {1}-е, местное время {2}
+
+{} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
+{}: {}. Пока её нельзя прочитать, пул не меняет и не возвращает настройки клиентов и обслуживает всех клиентов, даже выключенных.
 
 {} µs a report typically, the longest {} µs
 Обычно {} мкс на отчёт, максимум {} мкс

@@ -30882,6 +30882,35 @@ on `127.0.0.1:17892` (`OLO_POOL_PROXY_PORT`) as the clients' proxy.
   gateway's own: `ANTHROPIC_BASE_URL` and the rest, or an `olo_pool`
   model provider in `config.toml`) is moved over as the pool starts
   (`clients::migrate`).
+  **A record that can't be read** (`pool-clients.json` that can't be
+  read, isn't text, is cut off, isn't JSON or isn't a record the pool
+  keeps; none there, or nothing in it, is none): nothing writes it and
+  no client's settings are changed or put back while it is so (`set`,
+  `set_off`, `put_back`, `retire_agy` and `migrate` refuse, the
+  record, the clients' settings and the folder as they were;
+  `clients::Unread`, its fault by line and column, never serde's
+  message, which quotes the value met: the record holds the clients'
+  proxies from before, a password among them perhaps). The readers
+  (`paused`, `off`) take it as none: the gateway serves every client,
+  whatever was switched off. The window says so above its tabs (on the
+  kit's warning fill, its 32 pt warning, "Set Aside…"), and a switch
+  flipped is answered in a line; `olo-pool-host put-back` and `oa
+  provider set-pool` say it in the pool's English. Set Aside… (asked
+  first, Keep It the default and Escape's; `clients::set_record_aside`,
+  under the record's lock, only while it still doesn't read) renames it
+  beside itself, `pool-clients.json.unreadable-TIME-PID-N`, kept as it
+  is (never copied, never removed), and the pool starts a new one. What
+  the pool had set in the clients stays; what it replaced can then be
+  put back only by hand: in Claude Code's `settings.json` `env`, take
+  out `HTTPS_PROXY` (`http://127.0.0.1:PORT`), `NODE_EXTRA_CA_CERTS`
+  (`…/olo/pool-ca.pem`) and `NO_PROXY` (`localhost,127.0.0.1,::1`); in
+  Codex's `.env`, `HTTPS_PROXY`, `SSL_CERT_FILE`
+  (`…/olo/pool-ca-bundle.pem`) and `NO_PROXY`; or set them to your own
+  proxy and certificate where you had them (the set-aside record says
+  what they were, under `claude` and `codex`); then restart the client.
+  (Until 2026-12-09 a record that didn't read was taken as none on every
+  road and written over, and put back then found nothing: the clients
+  left on the pool's proxy, and what they had before lost; found-8.)
 - **Codex's daemon** (`codex_daemon.rs`): Codex's interactive sessions
   run their turns in a daemon of Codex's own (`codex app-server`, pid in
   `~/.codex/app-server-daemon/daemon.pid`), which lives for days and

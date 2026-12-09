@@ -6820,6 +6820,9 @@ It’s Different
 It’s archived in 1Password, which doesn’t let other apps read archived items.
 यह 1Password में संग्रहित है। 1Password दूसरे ऐप को संग्रहित आइटम पढ़ने नहीं देता।
 
+It’s kept as it is, renamed beside it ({}). What the pool set in Claude Code’s and Codex’s settings stays; anything it replaced there can then be put back only by hand.
+यह जैसा है वैसा रखा जाता है, उसी के पास नए नाम से ({})। पूल ने Claude Code और Codex की सेटिंग में जो रखा वह रहता है; वहाँ उसने जो बदला, उसे फिर सिर्फ़ हाथ से वापस रखा जा सकता है।
+
 It’s kept in Passwords as “{}”, and nowhere else.
 यह केवल Passwords में “{}” के नाम से रखा है।
 
@@ -9336,6 +9339,9 @@ Nothing can be removed from a read-only disk.
 
 Nothing changed: Olo's own model is still in use.
 कुछ नहीं बदला। Olo का अपना मॉडल अब भी चालू है।
+
+Nothing changed: Token Pool can’t read its record of your clients’ settings.
+कुछ नहीं बदला: Token Pool आपके क्लाइंट की सेटिंग का अपना रिकॉर्ड नहीं पढ़ सकता।
 
 Nothing coming up
 आगे कोई कार्यक्रम नहीं
@@ -12549,6 +12555,12 @@ Sessions:
 Set
 तय करें
 
+Set Aside
+अलग रखें
+
+Set Aside…
+अलग रखें…
+
 Set Background
 पृष्ठभूमि बनाएँ
 
@@ -12596,6 +12608,12 @@ Set Up {}
 
 Set Up…
 सेट अप करें…
+
+Set aside as {}, beside it: the pool keeps a new record from now.
+{} नाम से उसी के पास अलग रखा गया: पूल अब से नया रिकॉर्ड रखता है।
+
+Set aside the Token Pool’s record and start a new one?
+Token Pool का रिकॉर्ड अलग रखकर नया शुरू करें?
 
 Set before Olo kept who set them.
 Olo के यह रखने से पहले सेट किया गया कि इन्हें किसने सेट किया।
@@ -14181,6 +14199,9 @@ The day's hit rate, the pool's slots in use, and the last hours' builds and hits
 The default words, under a line that names no one.
 डिफ़ॉल्ट शब्द, ऐसी पंक्ति के नीचे जो किसी का नाम नहीं लेती।
 
+The demo sets nothing aside.
+डेमो कुछ भी अलग नहीं रखता।
+
 The device couldn't be disconnected.
 डिवाइस डिस्कनेक्ट नहीं हो सका।
 
@@ -14528,6 +14549,9 @@ The program in this pane is asking for a password.
 
 The project’s folder wasn’t changed: {}
 प्रोजेक्ट का फ़ोल्डर नहीं बदला: {}
+
+The record reads again, so it was left as it is.
+रिकॉर्ड फिर पढ़ा जा सकता है, इसलिए उसे जैसा है वैसा छोड़ दिया गया।
 
 The repository has a worktree called {} already.
 रिपॉज़िटरी में {} नाम की वर्कट्री पहले से है।
@@ -15211,6 +15235,9 @@ Token Pool ने कुछ और जवाब दिया।
 
 Token Pool asks {} to wait until one resets.
 एक कोटा रीसेट होने तक Token Pool ने {} को रुकने को कहा है।
+
+Token Pool can’t read its record of your clients’ settings
+Token Pool आपके क्लाइंट की सेटिंग का अपना रिकॉर्ड नहीं पढ़ सकता
 
 Token Pool couldn’t start again just now; it is still running.
 Token Pool अभी रीस्टार्ट नहीं हो सका; यह अब भी चल रहा है।
@@ -17242,6 +17269,12 @@ SSH को नहीं दी जा सकती: {}
 can’t be read
 पढ़ा नहीं जा सकता
 
+can’t be read: it’s a folder
+नहीं पढ़ सके: यह एक फ़ोल्डर है
+
+can’t be read: permission denied
+नहीं पढ़ सके: अनुमति नहीं है
+
 can’t be read: {}
 पढ़ा नहीं जा सकता: {}
 
@@ -17468,6 +17501,18 @@ other: {n} पैकेज इंस्टॉल करें
 
 installing
 इंस्टॉल हो रहा है
+
+is cut off at line {} column {}
+पंक्ति {} स्तंभ {} पर अधूरी है
+
+isn’t JSON at line {} column {}
+पंक्ति {} स्तंभ {} पर JSON नहीं है
+
+isn’t a record the Token Pool keeps, at line {} column {}
+पंक्ति {} स्तंभ {} पर Token Pool का रखा रिकॉर्ड नहीं है
+
+isn’t text at line {} column {}
+पंक्ति {} स्तंभ {} पर टेक्स्ट नहीं है
 
 it can’t be read as a PNG or a JPEG
 इसे PNG या JPEG के रूप में पढ़ा नहीं जा सकता
@@ -19734,6 +19779,9 @@ Olo के {1} संदेशों में से {0} अभी {2} मे�
 
 {} {}, {} there
 वहाँ {0} {1}, {2} बजे
+
+{} {}. Until it can, the pool changes no client’s settings and puts none back, and serves every client, whatever was switched off.
+{} {}। जब तक यह पढ़ा न जा सके, पूल किसी क्लाइंट की सेटिंग नहीं बदलता, कोई वापस नहीं रखता, और हर क्लाइंट को सेवा देता है, चाहे कुछ भी बंद किया गया हो।
 
 {} µs a report typically, the longest {} µs
 आम तौर पर प्रति रिपोर्ट {} µs, सबसे लंबी {} µs

@@ -929,6 +929,8 @@ impl<R: Reach> Task<R> {
                 self.running = *on;
                 return;
             }
+            // (This computer's record alone: a host's isn't shown.)
+            Act::SetRecordAside => return,
             Act::SignInSeparately(provider, target) => return self.sign_in_separately(*provider, target.clone(), came),
             Act::SignedIn(found, target) => {
                 self.give((**found).clone(), target.clone(), came);
