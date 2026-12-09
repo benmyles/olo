@@ -10286,6 +10286,7 @@ for i in range(0, len(args), 2):
                 wide: None,
                 pictures: None,
                 look: false,
+                kind: None,
             };
             let made = eng.handle(RpcEnvelope { id: 1, caller: agent_caller(&eng, "website", "b-1"), request: set });
             assert!(made.ok, "{:?}", made.error);
