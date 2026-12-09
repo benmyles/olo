@@ -412,16 +412,19 @@ CASES = []
 PROBES = set()
 
 
-def case(*harnesses, probe=False, asks_model=True):
+def case(*harnesses, probe=False, asks_model=True, makes_lead=False):
     """A live case, for these harnesses; `probe`: run only when named. `asks_model=False`:
     its Claude Code's model is never asked (a bare one, not signed in), so in a run through
     the Token Pool it passes with no connection to the pool's proxy, and one is said, never
-    failed (`judge_way`). Said where the case is declared, from its own code: nothing of its
-    run is read for it."""
+    failed (`judge_way`). `makes_lead`: it adds a lead to the run's project (`--role lead`),
+    which has one (`one_lead`): a lead an earlier case made that couldn't be removed makes
+    it NOT-TRIED (`run_jobs`). Said where the case is declared, from its own code: nothing
+    of its run is read for it."""
 
     def take(fn):
         name = fn.__name__.replace("_", "-")
         fn.asks_model = asks_model
+        fn.makes_lead = makes_lead
         CASES.append((name, harnesses, fn, " ".join(fn.__doc__.split())))
         if probe:
             PROBES.add(name)
@@ -687,6 +690,25 @@ class Run:
             if a["handle"] == handle:
                 return a
         raise Failed(f"no agent {handle}")
+
+    def leads(self):
+        """The handles of the run's project's leads, as the run's own daemon lists them."""
+        return {a["handle"] for a in self.oa_json("list", "--tree", TREE) if a.get("role") == "lead"}
+
+    def lead_gone(self, handle, into):
+        """Lead `handle`, which a case of this run made, its record kept in `into` first
+        (`HANDLE.agent.json`, as a case's own agents' are), then stopped where it runs and
+        removed (`oa prune`), on the run's own daemon: None, or why it stays."""
+        try:
+            lead = self.agent(handle)
+            (into / f"{handle}.agent.json").write_text(json.dumps(lead, indent=2))
+            if lead.get("pid"):
+                self.oa("stop", TREE, handle, timeout=30)
+                self.until(handle, lambda a: not a.get("pid") and a, 30, "its stop")
+            self.oa("prune", TREE, handle, timeout=30)
+        except (Failed, subprocess.TimeoutExpired) as why:
+            return f"`{handle}`: {why}"
+        return None
 
     def cursor(self):
         return self.oa_json("watch", TREE, "--since", "999999999", "--timeout", "0")["cursor"]
@@ -3663,7 +3685,7 @@ def model_refused(c, folder, since):
     return None
 
 
-@case("claude", "codex", "agy")
+@case("claude", "codex", "agy", makes_lead=True)
 def vault_signs(c):
     """A subagent, not its project's lead, signs with an SSH key a person put in the
     project's Vault: in its own shell, `ssh-add -l` lists the key (its SSH_AUTH_SOCK is the
@@ -3761,7 +3783,7 @@ def vault_signs(c):
 # --- ARMADA-HOST-18: a slot's size, any agent's ------------------------------------------
 
 
-@case("claude", "codex", "agy")
+@case("claude", "codex", "agy", makes_lead=True)
 def slot_set_by_agent(c):
     """An agent that is no lead sets the size of a slot of the case's own, with the run's own
     `oa` in its own shell (Ben, 2026-12-08: "make it so that agents can change the slots"):
@@ -5924,7 +5946,7 @@ def persons_app(c):
         subprocess.run([*tsession, "stop", name], capture_output=True, text=True, timeout=60)
 
 
-@case("codex")
+@case("codex", makes_lead=True)
 def pin_look(c):
     """An agent's `oa pin set` answers the pin as the person's own app draws it (ARMADA-HOST-3):
     the app (this tree's dev build) in a headless Olo session of its own, with a home of its
@@ -5993,7 +6015,7 @@ def nothing_cut(looked):
     return [*(looked.get("caps") or []), *pictures, *([f"no picture: {looked['no_picture']}"] if looked.get("no_picture") else [])]
 
 
-@case("claude", "agy")
+@case("claude", "agy", makes_lead=True)
 def pin_mended(c):
     """A real agent mends a pin by what its own `oa pin set` answers (ARMADA-HOST-3): the
     person's app (this tree's dev build, in a headless Olo session of its own on the run's
@@ -6082,7 +6104,7 @@ def saved_by_person(c, app, pin, name):
     return got[0]
 
 
-@case("codex", "claude", "agy")
+@case("codex", "claude", "agy", makes_lead=True)
 def pin_file(c):
     """An agent puts a file on a pin of its own and the person saves it (ARMADA-HOST-3 F):
     the person's app (this tree's dev build, in a headless Olo session of its own as dana,
@@ -6164,7 +6186,7 @@ def pin_file(c):
     return f"{c.harness}'s report.md ({len(wrote)} bytes) pinned on its own pin, saved by dana's Save in the app into {saved.parent.parent.parent.name}/{saved.parent.parent.name}/{saved.parent.name}/, its SHA-256 the agent's, not runnable; gone from the store with its pin{room}"
 
 
-@case("codex")
+@case("codex", makes_lead=True)
 def codex_reviewer_without_sandbox(c):
     """Codex in auto mode, its sandbox off (codex-no-sandbox), each command asked plainly, as
     a model asks: `ls`, `cat`, a `touch` outside its folder and the run's `oa whoami` run
@@ -6692,7 +6714,7 @@ def pin_source_across_update(c):
     return f"{'approved through the daemon, ' if asked else ''}its run (process {pid}) under way, the daemon updated in place; the run was gone {took:.2f} s on, its deadline 10 s; sam at the pins again, the next image ran it and its output was the pin's data in {again:.1f} s"
 
 
-@case("claude")
+@case("claude", makes_lead=True)
 def lead_in_a_project(c):
     """Every agent is in a project (ARMADA-HOST-12): a lead for a project that isn't there is
     refused, in words that say a project is made first, and nothing is made or started;
@@ -6963,6 +6985,27 @@ def run_jobs(run, jobs, several, make_case=None):
     results, skipped, ends, again = [], {}, [], set()
     if run.claude_way and run.claude_way.cant:
         skipped["claude"] = run.claude_way.cant
+    # (Every case is in the run's one project, which has one lead (`one_lead`): each lead a
+    # case makes is removed from the run's own daemon once the case is done, its records
+    # kept first, and a case that makes one finds none of an earlier case's. The project's
+    # leads from before the cases are never touched. A run given no `leads`: none made.)
+    leads = getattr(run, "leads", None)
+    try:
+        kept_leads = leads() if leads else set()
+    except (Failed, subprocess.TimeoutExpired):
+        kept_leads, leads = set(), None
+
+    def leads_gone(but, into):
+        """Every lead of the project but those of `but` (there before), which cases of this
+        run made, its record kept in `into`, removed: None, or why one stays."""
+        if not leads:
+            return None
+        try:
+            made = sorted(leads() - but)
+        except (Failed, subprocess.TimeoutExpired) as why:
+            return f"the project's leads couldn't be listed: {why}"
+        return "; ".join(w for w in (run.lead_gone(h, into) for h in made) if w) or None
+
     at = 0
     while at < len(jobs):
         name_, harness, fn, *named = jobs[at]
@@ -6978,6 +7021,15 @@ def run_jobs(run, jobs, several, make_case=None):
             why = skipped.get(harness) or ended
             results.append((name_, harness, "COULD-NOT-RUN", why, {}))
             say(f"COULD-NOT-RUN {said_as(harness)} {name_}: {why}")
+            at += 1
+            continue
+        # (A lead an earlier case made still there, which couldn't be removed, or one a case
+        # cut off by its tracer left: its own would be refused for it, never a failure.)
+        stays = leads_gone(kept_leads, run.dir) if getattr(fn, "makes_lead", False) else None
+        if stays:
+            why = f"it makes the project's lead, and one an earlier case made stays: {stays}"
+            results.append((name_, harness, "NOT-TRIED", why, {}))
+            say(f"NOT-TRIED {said_as(harness)} {name_}: {why}")
             at += 1
             continue
         try:
@@ -6997,6 +7049,10 @@ def run_jobs(run, jobs, several, make_case=None):
         talk_before = len(run.pool_talk)
         mark = run.trace_mark()
         began = time.time()
+        try:
+            led_before = leads() if leads else kept_leads
+        except (Failed, subprocess.TimeoutExpired):
+            led_before = kept_leads
         try:
             said = fn(c)
             verdict = "PASS"
@@ -7042,6 +7098,9 @@ def run_jobs(run, jobs, several, make_case=None):
         c.stop_all()
         for cleanup in c.cleanups:
             cleanup()
+        stays = leads_gone(led_before, c.dir)
+        if stays:
+            said += f" (a lead it made stays in the run's project: {stays}; the cases after it that make one can't be tried)"
         took = time.time() - began
         cost = f"in {spent.get('input_tokens', 0)} + cache {spent.get('cache_read_input_tokens', 0) + spent.get('cache_creation_input_tokens', 0)}, out {spent.get('output_tokens', 0)} tokens" if spent else "no record"
         if (name_, harness) in again:
@@ -7743,6 +7802,53 @@ def self_test():
         f2, _, _ = run_jobs(run, [("skipped", "claude", made("ran", SKIPPED_SAID)), ("not-skipped", "claude", made("ran"))], set(), case_of)
         ok = [(n, v, w) for n, _, v, w, _ in f2] == [("skipped", "PASS", f"ran ({SKIPPED_SAID})"), ("not-skipped", "PASS", "ran")]
         say(f"{'ok  ' if ok else 'FAIL'} F2 on its case's line, and on no other: {[(n, w) for n, _, _, w, _ in f2]}")
+        failed += not ok
+        others += 1
+        # (Cases that make the project's lead, one after another in one run: each's goes once
+        # it is done, its records kept first, so the next can make its own; a lead from before
+        # the cases is never touched; one that couldn't be removed is said on its case's line,
+        # and a case after it that makes a lead isn't tried, said why; one that makes none runs.)
+        project, stuck, gone, kept_first = {"theirs"}, set(), [], []
+
+        def leading(lead, refused=False):
+            def case(c):
+                started.append(c.name)
+                project.add(lead)
+                if refused:
+                    stuck.add(lead)
+                return "ran"
+
+            case.makes_lead = True
+            return case
+
+        def lead_gone(h, into):
+            if h in stuck:
+                return f"`{h}`: jobs_not_ended"
+            kept_first.append(h in kept and into.name == h.removesuffix("-lead"))
+            project.discard(h)
+            gone.append(h)
+            return None
+
+        kept = set()
+
+        def kept_case(run, harness, name):
+            c = case_of(run, harness, name)
+            c.keep = lambda: kept.update(project) or {}
+            return c
+
+        started = []
+        led = types.SimpleNamespace(**vars(run), leads=lambda: set(project), lead_gone=lead_gone)
+        jobs = [("first", "codex", leading("first-lead")), ("second", "codex", leading("second-lead")), ("stuck", "codex", leading("stuck-lead", refused=True)), ("needs-a-lead", "codex", leading("needs-lead")), ("no-lead", "codex", made("ran"))]
+        leads_said = {n: (v, w) for n, _, v, w, _ in run_jobs(led, jobs, set(), kept_case)[0]}
+        ok = (
+            [v for v, _ in leads_said.values()] == ["PASS", "PASS", "PASS", "NOT-TRIED", "PASS"]
+            and started == ["first", "second", "stuck", "no-lead"]
+            and gone == ["first-lead", "second-lead"] and all(kept_first) and project == {"theirs", "stuck-lead"}
+            and "a lead it made stays in the run's project: `stuck-lead`: jobs_not_ended" in leads_said["stuck"][1]
+            and "one an earlier case made stays: `stuck-lead`" in leads_said["needs-a-lead"][1]
+            and leads_said["no-lead"][1] == "ran" and leads_said["first"][1] == "ran"
+        )
+        say(f"{'ok  ' if ok else 'FAIL'} cases that make the project's lead, in one run: each's gone at its end ({gone}), its records kept first; one that stays said on its line, a case after it that makes one not tried: {leads_said}")
         failed += not ok
         others += 1
         checks = len(trials) + others + 1

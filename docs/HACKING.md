@@ -38505,7 +38505,15 @@ skill says it once.
   (`project(&eng, NAME)` makes another), the daemon's and the window's
   tests of each point above, and for real by `tools/dev/armada-live`,
   which makes its run's project `live` as its daemon starts, and whose
-  `lead-in-a-project` launches Claude Code as a project's lead. The
+  `lead-in-a-project` launches Claude Code as a project's lead. A
+  project has one lead, so a case that makes one is marked so where it
+  is declared (`@case("codex", makes_lead=True)`): each lead a case
+  made is stopped and removed (`oa prune`) on the run's own daemon once
+  the case is done, its records kept first, and the next such case
+  makes its own (found-2, 2026-12-09: `codex-reviewer-without-sandbox`
+  failed after `pin-file` in one run, refused `one_lead`). A removal
+  refused is said on that case's line, and the later cases that make a
+  lead are NOT-TRIED with its reason. The
   layout lint and pictures seed a host with no project
   (`ARMADA_LINT_SEED=empty`), or with the old tree of terminals
   (`terminals`); `ui-lint` has "Armada's No Project" and the New
