@@ -8254,10 +8254,31 @@ it. A tab with another window over it (a dialog over its parent's
 tabs) isn't clicked, as the click would be the dialog's. Before its
 first look the lint waits for the app's windows to stand: unchanged
 (which, their frames, none settling) for a second of the app's and
-app_server's own time, 20 s of it at most (two minutes of their waits
-for a processor besides), past which the entry is "not linted: its
-windows never stood still for a second in N s" and says what was still
-settling. What an entry opens comes a moment after its first window
+app_server's own time, 20 s of it at most (two minutes of their being
+held besides), past which the entry is "not linted: its windows never
+stood still for a second in N s" and says what was still settling.
+
+**Every wait of the lint's on a process of its run is in that process's
+own time** (`Deadline`): N seconds of theirs, and as long again as they
+were held meanwhile, up to a ceiling of its own: held is the longest
+any of a process's threads waited on a run queue (schedstat), the time
+it was stopped (T) and the time one of its threads sat in the kernel
+(D), read a tenth of a second apart at most and added up over the
+processes waited on (the app, its window server, the daemon). So are
+its questions (an answer on the app's socket within 6 s of the app's
+own time, on app_server's within 5 s of its own), a tab chosen (3 s),
+a menu shut after Escape (2 s), the fake package service on the
+session's bus (5 s), Armada's seed (300 s of its, its daemon's and its
+calls' time) and its daemon's `end` (60 s), the ends when the run is
+stopped (60 s) and the watcher's (150 s). A wait whose processes were held past its ceiling
+says so in its words ("held past the ceiling: 63 s by the clock, 3 s of
+their own and 60 s held at most (0.0 s waiting for a processor, 63.0 s
+stopped)"), and fails as a miss in their own time does. (By the clock,
+a tab the app was given no processor for 3 s to show was "not
+reached", builder-10's in B1 under ten builds at once, 2026-12-09.)
+What waits on the machine itself (`wait_for_room`), the person's own
+session (`--person-screens`) and the self-test's bounds on whole runs of
+the lint stay on the clock. What an entry opens comes a moment after its first window
 (Armada's Vault Add: the window drawn and still at 0.26 s, its dialog
 at 0.36 s), and a look between was of the window without it: which of
 Armada's tabs its dialogs' entries missed changed from run to run and
@@ -8284,12 +8305,20 @@ Hosts: by design, not counted: its own window was over Olo Agent Armada
 ▸ Activity, Agent Pins, … in each look: Armada looked at each there"),
 the app's own entry named where it looked there, else the first. What
 is left is still counted and named under its entry (another program's
-window over it; clicked twice and another still shown; a tab whose click
-opens a menu, not a page, whose offer isn't looked at (Telegram's More,
-the folders that don't fit: never "nobody looked at", as it is no page);
-its own tab not chosen again after the others), in which looks, and the
-run's last line adds them up: a page never looked at doesn't read as "0
-errors". A run
+window over it; a tab whose click opens a menu, not a page, whose offer
+isn't looked at (Telegram's More, the folders that don't fit: never
+"nobody looked at", as it is no page); two windows of one title and
+one size, not told apart), in which looks, and the run's last line adds them up: a page
+never looked at doesn't read as "0 errors". "Not looked at" is for what
+the lint never tries, by design. **A tab it tries and loses is the
+entry's error**, with why: clicked twice and another still shown 3 s of
+the app's own time after each; its click opened a menu still open after
+Escape; its own tab not chosen again after the others, so the next
+looks were of another; or the app and its window server held past the
+ceiling ("  - error tab in Olo Agent Armada ▸ Board: clicked, and not
+shown: …"). (Counted with those not looked at, a tab not shown in 3 s
+of the clock passed wherever another entry looked at it in that look,
+or the run held part of the app, 2026-12-09.) A run
 of part of an app (`ui-lint "Armada's Vault Add"`) can't say who looked
 elsewhere: it says once that the rule isn't applied ("not applied, as
 1 of its 24 entries were run"), names the tabs under its entries' own
@@ -44336,14 +44365,24 @@ The seed waits for its daemon's socket 10 s of its own, and as long
 again as the daemon was held meanwhile, two minutes of that at most:
 the longest any of its threads waited for a processor (the lint runs it
 at the idle priority, and on a loaded host most of its start is that
-wait), and the time one of its threads sat in the kernel in D (the
-disk's waits among them), read every tenth of a second. Past that it
-ends the daemon and fails, saying each part ("the daemon's socket
-wasn't there in 12.1 s: 0.0 s its threads waited for a processor,
-11.9 s held in the kernel (…; 0 pages read in from the disk
-meanwhile), 0.2 s neither (…); its state folder then: armada.db 4096 B,
-…"), and the lint's entry is "not linted" with that line, never the
-page that can't reach a daemon under its name. Each of the seed's `oa`
+wait), the time one of its threads sat in the kernel in D (the disk's
+waits among them) and the time it was stopped (T), read every tenth of
+a second. Past that it ends the daemon and fails, saying each part
+("the daemon's socket wasn't there in 12.1 s: 0.0 s its threads waited
+for a processor, 11.9 s held in the kernel (…; 0 pages read in from the
+disk meanwhile), 0.0 s stopped, 0.2 s neither (…, held past that
+ceiling); its state folder then: armada.db 4096 B, …"), and the lint's
+entry is "not linted" with that line, never the page that can't reach a
+daemon under its name. Its other waits on the daemon are in its own
+time the same way (`given`, the same measure): b-check and triage
+refused (10 s), the lead's wait held (10 s), and for "Armada's Agent
+Cut Off" b-docs's sockets said and made again (10 s, then 8 s each);
+one not met is said with that line and the seed is no seed ("1 of its
+waits and checks weren't met (above): not seeded"). (Said and gone on
+from, the lead's wait and the cut-off left a seed whose views passed
+without the row or the agent they are there for.) b-api waits for its
+pin as long as it runs: the seed makes it near its end, and a seed that
+doesn't ends its daemon, and b-api with it. Each of the seed's `oa`
 calls that fails says oa's own words (`armada-lint: failed: oa board
 add …: WORDS`, the call cut at its last whole word in 120 bytes and
 the words whole: a pin's view is a long JSON, and the lint's line, cut at
@@ -44517,7 +44556,13 @@ app (a `prefs:` family whole and in part, one program's names with and
 without "'s "), each of two windows of one title
 taking its own tabs (an alert's tree first in the app's answer; of one
 size too, said and not guessed), the stand before the first look
-(windows settling and windows moving, given up on and said), a
+(windows settling and windows moving, given up on and said), an app
+held at a tab's click (a stand-in of its own, stopped by its pid: held
+8 s, longer than the clock's two 3 s waits before, the tab looked at
+once it goes on; held past a ceiling of 4 s, the tab an error in words
+and not clicked again; its name, and the held daemon's below, cut by the
+kernel inside a character, as a thread's in prefs:rex:host:account's
+session was: read as UTF-8, its stat failed that entry's lint), a
 picture's wait for its tab drawn (a window drawing all the while,
 pictured once its first frame begun after the tab was chosen is done; a
 window drawing nothing, after a third of a second), `--layouts` refused
@@ -44528,7 +44573,8 @@ it: said, no error; the whole beside an entry not built: judged the
 same), and on Armada as built: a dialog over its window's
 tabs with its entry alone (tiled in a quarter alone), a seed whose
 daemon is held in the kernel at its start (a stand-in whose vfork waits
-on a pipe nobody writes: the entry not linted, its line saying where),
+on a pipe nobody writes: the entry not linted, its line saying where,
+and that it was held past the ceiling),
 a seed whose `oa` fails (a stand-in's that refuses the board: not
 seeded, in oa's words), an app that can't reach its seeded daemon (a
 stand-in's ended with its seed: not linted, in the app's words), one

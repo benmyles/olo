@@ -340,7 +340,19 @@ Each note: what to do, then why (what happened), then how to apply it.
   no window came up". Its waits now leave out the time the app and its
   window server were ready with no processor to run on
   (`/proc/PID/schedstat`'s second number, `kept_waiting`). Do the same
-  for any wait on something that runs at low priority.
+  for any wait on something that runs at low priority. Every wait of
+  ui-lint's and armada-lint's seed on a process of the run does it now
+  (`Deadline`, `given`), with the time the process was stopped (T) and
+  sat in the kernel (D) besides, and a ceiling said in words. The
+  kernel keeps no count of those here (`kernel.sched_schedstats` is 0:
+  schedstat's run-queue wait is all it counts for a thread), so they
+  are read from each thread's state in `/proc/PID/task/TID/stat`, a
+  tenth of a second apart, an interval counted where the thread was so
+  at either end (2026-12-09). Read every `/proc` file as bytes: a
+  thread's `stat` holds its name raw, cut by the kernel at 15 bytes, and
+  a name with a character past ASCII can end inside it (read as UTF-8,
+  "prefs:rex:host:account: the lint failed: 'utf-8' codec can't decode
+  bytes in position 22-23", 2026-12-09).
 - **A lock file is locked, then checked to be the file at its name.**
   Open, then `flock`, leaves a gap: whoever held the lock can unlink
   the file meanwhile and someone else make a new one of that name, and

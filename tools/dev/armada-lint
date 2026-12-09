@@ -155,12 +155,93 @@ else
   # else would know it.)
   trap 'ended "$daemon"; exit 1' INT TERM HUP
 fi
+# (Every wait of the seed's on its daemon, in the daemon's own time, as ui-lint waits on its
+# apps: OWN s of its own, and as long again as it was held meanwhile, MOST s of that at
+# most, its ceiling. Held: the longest any of its threads waited for a processor (a lint
+# runs it at the idle priority, so on a loaded host most of a wait can be that), the time one
+# of its threads sat in the kernel (D: the disk, mostly; where, its wchan, where the kernel
+# shows it) and the time it was stopped (T), its threads' states read every tenth of a
+# second, an interval counted where they were so at either end. Counted by the clock, a
+# wait gave up on a daemon that had been given no processor, 2026-12-08 (below).)
+measure=$(cat <<'PY'
+import collections, os, sys, time
+def read(path):
+    # (A thread's stat holds its name, cut by the kernel at 15 bytes, inside a character
+    # where it falls there: not taken as UTF-8.)
+    try:
+        return open(path, "rb").read().decode(errors="replace")
+    except OSError:
+        return ""
+class Held:
+    def __init__(self, pid, own, most):
+        self.pid, self.own, self.most = pid, own, most
+        self.began = self.last = time.monotonic()
+        self.before = self.processor()
+        self.queue = self.kernel = self.stopped = 0.0
+        self.was, self.where = (False, False), collections.Counter()
+    def threads(self):
+        try:
+            return os.listdir(f"/proc/{self.pid}/task")
+        except OSError:
+            return []
+    def processor(self):
+        # (The longest any thread waited on a run queue: schedstat's second field, in ns.)
+        return max((int(w[1]) for w in (read(f"/proc/{self.pid}/task/{t}/schedstat").split() for t in self.threads()) if len(w) > 1), default=0) / 1e9
+    def sample(self):
+        now = time.monotonic()
+        stopped, sat = False, []
+        for t in self.threads():
+            fields = read(f"/proc/{self.pid}/task/{t}/stat").rsplit(")", 1)
+            state = fields[1].split()[:1] if len(fields) == 2 else []
+            if state in (["T"], ["t"]):
+                stopped = True
+            elif state == ["D"]:
+                w = read(f"/proc/{self.pid}/task/{t}/wchan").strip()
+                sat.append("" if w in ("", "0") else w)
+        if sat or self.was[1]:
+            self.kernel += now - self.last
+        if stopped or self.was[0]:
+            self.stopped += now - self.last
+        self.where.update(sat)
+        self.was, self.last = (stopped, bool(sat)), now
+        self.queue = max(self.queue, self.processor() - self.before)
+    def over(self):
+        self.sample()
+        return time.monotonic() - self.began >= self.own + min(self.most, self.queue + self.kernel + self.stopped)
+    def said(self, where=""):
+        spent = time.monotonic() - self.began
+        held = self.queue + self.kernel + self.stopped
+        return (f"{spent:.1f} s: {self.queue:.1f} s its threads waited for a processor, {self.kernel:.1f} s held in the kernel{where}, {self.stopped:.1f} s stopped, "
+                f"{max(0.0, spent - held):.1f} s neither ({self.own:g} s of its own, and as long again as it was held, {self.most:g} s of that at most"
+                + (", held past that ceiling)" if held >= self.most else ")"))
+PY
+)
+# given OWN MOST CHECK…: CHECK (a command) run every tenth of a second till it holds, in the
+# daemon's own time (measure); where it doesn't, how long it was waited for and what held
+# the daemon meanwhile in $held_for, and 1.
+given() {
+  g_own=$1 g_most=$2
+  shift 2
+  held_for=$(/usr/bin/python3 -I -c "$measure"'
+import subprocess
+h = Held(int(sys.argv[1]), float(sys.argv[2]), float(sys.argv[3]))
+while subprocess.run(sys.argv[4:], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+    if h.over():
+        print(h.said())
+        sys.exit(1)
+    time.sleep(0.1)
+' "$daemon" "$g_own" "$g_most" "$@") && return 0
+  [ -n "$held_for" ] || held_for="? s (the wait's own reading failed)"
+  return 1
+}
 if [ "${1:-}" = seed ] && [ -n "${ARMADA_LINT_FOLLOW:-}" ]; then
   # (Seeded for a lint: its daemon and agents end with the lint, however the lint ends;
   # killed, they ran on, and its folder with them, 2026-12-08. A watcher of its own waits
-  # on both processes, with no timer, and goes with the daemon where that goes first.)
-  setsid /usr/bin/python3 -I -c '
-import os, select, subprocess, sys
+  # on both processes, with no timer, and goes with the daemon where that goes first. Its
+  # `end` within two minutes of the daemon's own time, as long again as it was held, two
+  # minutes of that at most (measure).)
+  setsid /usr/bin/python3 -I -c "$measure"'
+import select, subprocess
 follow, daemon, lint = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
 def fd(pid):
     try:
@@ -173,7 +254,16 @@ if d is None:
 f = fd(follow)
 if f is not None and d in select.select([f, d], [], [])[0]:
     sys.exit(0)
-subprocess.run([lint, "end", str(daemon)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+ending, h = subprocess.Popen([lint, "end", str(daemon)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), Held(daemon, 120, 120)
+while True:
+    try:
+        ending.wait(0.1)
+        break
+    except subprocess.TimeoutExpired:
+        if h.over():
+            ending.kill()
+            ending.wait()
+            break
 ' "$ARMADA_LINT_FOLLOW" "$daemon" "$(realpath "$0")" >/dev/null 2>&1 </dev/null &
 fi
 # (Its socket within 10 s of its own, and as long again as it was held meanwhile, two
@@ -191,37 +281,15 @@ fi
 # the 308 whose page faults were read, 15 sat in D 0.2 to 3.9 s before it, none with a page
 # read in meanwhile (so not their program loading; where, the kernel didn't show). Seeds' daemons on the lead's tree that day sat
 # 10 s with no processor wait, their socket not there; what held them wasn't shown, and
-# this line is what will say it next time. ARMADA_LINT_SOCKET_WAIT="OWN MOST": those two
-# bounds, 10 and 120 s; ui-lint's self-test's are shorter.)
+# this line is what will say it next time. A daemon stopped (T) is held too (measure).
+# ARMADA_LINT_SOCKET_WAIT="OWN MOST": those two bounds, 10 and 120 s; ui-lint's self-test's
+# are shorter.)
 read -r own_wait most_wait <<EOF
 ${ARMADA_LINT_SOCKET_WAIT:-10 120}
 EOF
-waited=$(/usr/bin/python3 -I - "$daemon" "$OLO_ARMADA_SOCK" "$state" "$own_wait" "$most_wait" <<'PY'
-import collections, os, stat, sys, time
+waited=$({ printf '%s\n' "$measure"; cat <<'PY'
+import stat
 daemon, sock, state, own, most = int(sys.argv[1]), sys.argv[2], sys.argv[3], float(sys.argv[4]), float(sys.argv[5])
-def threads():
-    try:
-        return os.listdir(f"/proc/{daemon}/task")
-    except OSError:
-        return []
-def read(path):
-    try:
-        return open(path).read()
-    except OSError:
-        return ""
-def processor():
-    # (The longest any thread waited on a run queue: schedstat's second field, in ns.)
-    return max((int(w[1]) for w in (read(f"/proc/{daemon}/task/{t}/schedstat").split() for t in threads()) if len(w) > 1), default=0) / 1e9
-def kernel():
-    # (Where each thread in D sits, "" where the kernel doesn't say: uninterruptible, the
-    # disk's waits among them.)
-    held = []
-    for t in threads():
-        fields = read(f"/proc/{daemon}/task/{t}/stat").rsplit(")", 1)
-        if len(fields) == 2 and fields[1].split()[:1] == ["D"]:
-            w = read(f"/proc/{daemon}/task/{t}/wchan").strip()
-            held.append("" if w in ("", "0") else w)
-    return held
 def paged_in():
     # (Pages read in from the disk to run it: the process's major faults, shown however
     # undumpable it is.)
@@ -240,27 +308,19 @@ def up():
         return stat.S_ISSOCK(os.stat(sock).st_mode)
     except OSError:
         return False
-began = last = time.monotonic()
-before, faults, pressure = processor(), paged_in(), stalled()
-cpu, held, where = 0.0, 0.0, collections.Counter()
+h = Held(daemon, own, most)
+faults, pressure = paged_in(), stalled()
 while not up() and os.path.exists(f"/proc/{daemon}"):
-    now = time.monotonic()
-    sat = kernel()
-    if sat:
-        held += now - last
-        where.update(sat)
-    last = now
-    cpu = max(cpu, processor() - before)
-    if now - began >= own + min(most, cpu + held):
+    if h.over():
         break
     time.sleep(0.1)
 if up():
     print("up")
     sys.exit()
-spent = time.monotonic() - began
+spent = time.monotonic() - h.began
 pages = paged_in() - faults
-known = [w for w, _ in where.most_common() if w]
-place = f"most in {known[0]}" if known else "where, the kernel doesn't show another process: the daemon is undumpable" if where else ""
+known = [w for w, _ in h.where.most_common() if w]
+place = f"most in {known[0]}" if known else "where, the kernel doesn't show another process: the daemon is undumpable" if h.where else ""
 def size(f):
     try:
         return f"{f} {os.path.getsize(os.path.join(state, f))} B"
@@ -270,10 +330,10 @@ kept = ", ".join(filter(None, (size(f) for f in sorted(os.listdir(state)) if f.e
 now = stalled()
 disk = (f"; the computer's io meanwhile: some process waited on it {(now[0] - pressure[0]) / 1e4 / spent:.0f}% of the time, every one {(now[1] - pressure[1]) / 1e4 / spent:.0f}%"
         if None not in (*now, *pressure) and spent > 0 else "")
-print(f"down {spent:.1f} s: {cpu:.1f} s its threads waited for a processor, {held:.1f} s held in the kernel ({place + '; ' if place else ''}{pages} pages read in from the disk meanwhile), "
-      f"{max(0.0, spent - cpu - held):.1f} s neither ({own:g} s of its own, and as long again as it was held, {most:g} s of that at most); its state folder then: {kept or 'no database yet'}{disk}")
+where = f" ({place + '; ' if place else ''}{pages} pages read in from the disk meanwhile)"
+print(f"down {h.said(where)}; its state folder then: {kept or 'no database yet'}{disk}")
 PY
-)
+} | /usr/bin/python3 -I - "$daemon" "$OLO_ARMADA_SOCK" "$state" "$own_wait" "$most_wait")
 if [ "${waited%% *}" != up ]; then
   [ -n "$waited" ] || waited="down ? s (the wait's own reading failed)"
   log=$(tail -2 "$state/daemon.log" 2>/dev/null)
@@ -292,6 +352,8 @@ fi
 # once (their sockets' paths too long) and each failure was a line nobody read, while the
 # lint looked at hosts with none of their agents, 2026-12-09.)
 failed=0
+# (And each of its waits (given) and checks not met.)
+unmet=0
 oa() {
   words=$(cd "$cwd" 2>&1 && "$host/oa" "$@" 2>&1 >/dev/null) && return 0
   failed=$((failed + 1))
@@ -325,9 +387,11 @@ work='n=0; while :; do n=$((n + 7)); printf "checked %s files\n" "$n"; sleep 30;
 # scripts are in their own folder: an agent's sandbox hides the daemon's.)
 seed="$cwd/.armada-lint"
 mkdir -p "$seed"
+# (b-api waits for its pin as long as it runs: the seed makes it near its end, and a seed
+# that doesn't ends its daemon, and b-api with it. A hundred tries of the clock before: a
+# seed slower than that would have left its three changes unmade, saying nothing.)
 cat >"$seed/b-api.sh" <<EOF
-i=0
-until "$host/oa" pin data website standup '{"done":14}' --merge >/dev/null 2>&1 || [ \$i -ge 100 ]; do i=\$((i + 1)); sleep 0.2; done
+until "$host/oa" pin data website standup '{"done":14}' --merge >/dev/null 2>&1; do sleep 0.2; done
 "$host/oa" pin data website standup '{"done":14}' --merge >/dev/null 2>&1
 "$host/oa" pin data website standup '{"done":14}' --merge >/dev/null 2>&1
 $work
@@ -435,20 +499,16 @@ if [ -n "${ARMADA_LINT_REFUSED:-}" ]; then
   oa agent add website triage --cli claude --cwd "$cwd" --tag triage --start
   # (Both refused before the app starts: a refused card can't be looked for before the
   # refusal has happened.)
-  # (Not both refused within 10 s: not seeded. What it started is ended and it fails, so
-  # ui-lint says the entry wasn't linted: gone on, the entry drew an agent with no card and
-  # passed, having looked at nothing it is there for.)
-  i=0
-  until [ "$("$host/oa" list --tree website 2>/dev/null | grep -c 'REFUSED')" -ge 2 ]; do
-    i=$((i + 1))
-    if [ $i -ge 100 ]; then
-      echo "armada-lint: b-check and triage weren't both refused by auto mode within 10 s: not seeded" >&2
-      trap - EXIT
-      ended "$daemon"
-      exit 1
-    fi
-    sleep 0.1
-  done
+  # (Not both refused within 10 s of the daemon's own time (given): not seeded. What it
+  # started is ended and it fails, so ui-lint says the entry wasn't linted: gone on, the
+  # entry drew an agent with no card and passed, having looked at nothing it is there for.)
+  # shellcheck disable=SC2016
+  if ! given 10 120 sh -c '[ "$("$1" list --tree website 2>/dev/null | grep -c REFUSED)" -ge 2 ]' - "$host/oa"; then
+    echo "armada-lint: b-check and triage weren't both refused by auto mode in $held_for: not seeded" >&2
+    trap - EXIT
+    ended "$daemon"
+    exit 1
+  fi
 fi
 # (And one of Antigravity's out of quota, its line on its screen: its stand-in, above.)
 oa agent add website b-research --cli agy --cwd "$cwd" --parent lead --tag researcher --start
@@ -486,13 +546,14 @@ oa board add website blocked_on "Checkout page waits for the billing endpoints" 
 oa board add website decisions_for_owner "Stripe or Adyen for EU cards?" --owner lead
 oa slot set build 2
 oa slot set gpu 1
-# (The lead's wait held before the seed is done: a view drawn before it shows no row waiting.)
-i=0
-until "$host/oa" status 2>/dev/null | grep -q 'waits held: 1 '; do
-  i=$((i + 1))
-  [ $i -ge 100 ] && { echo "armada-lint: the lead's wait was never held" >&2; break; }
-  sleep 0.1
-done
+# (The lead's wait held before the seed is done: a view drawn before it shows no row waiting.
+# Not held within 10 s of the daemon's own time (given), a failure of the seed's: said and
+# gone on, a view was drawn with no row waiting, and passed.)
+# shellcheck disable=SC2016
+if ! given 10 120 sh -c '"$1" status 2>/dev/null | grep -q "waits held: 1 "' - "$host/oa"; then
+  unmet=$((unmet + 1))
+  echo "armada-lint: the lead's wait wasn't held in $held_for" >&2
+fi
 oa job run website unit-tests --slot build -- /bin/sh -c "sleep 600"
 oa job run website lint --slot build -- /bin/sh -c "echo clean"
 # (Status ▸ Jobs' own: a build whose output is coloured and long, the job the lint's look at
@@ -528,32 +589,38 @@ oa pin set website decisions --title "Decisions" --owner lead --wide on \
 # (ARMADA_LINT_CUT_OFF set: b-docs cut off from the daemon, its sockets' folder removed four
 # times within a minute, past the three the daemon makes again: its row, the sidebar's line
 # and Activity's item, for the lint's "Armada's Agent Cut Off". The folder is the one
-# b-docs said, and only where its root (ROOT/e/RUN/d.sock) is marked as this daemon's.)
+# b-docs said, and only where its root (ROOT/e/RUN/d.sock) is marked as this daemon's. Each
+# wait in the daemon's own time (given), and where b-docs isn't cut off, a failure of the
+# seed's: said and gone on, the entry looked at an agent that wasn't, and passed.)
 if [ -n "${ARMADA_LINT_CUT_OFF:-}" ]; then
-  i=0
-  while [ ! -s "$seed/b-docs.sock" ] && [ $i -lt 100 ]; do
-    i=$((i + 1))
-    sleep 0.1
-  done
-  sock=$(cat "$seed/b-docs.sock" 2>/dev/null)
-  run=$(dirname "$sock")
-  if [ -z "$sock" ] || [ "$(cat "$(dirname "$(dirname "$run")")/owner" 2>/dev/null)" != "$(realpath "$state")" ]; then
-    echo "armada-lint: b-docs's sockets weren't found in a folder of this daemon's, to cut it off" >&2
+  if ! given 10 120 test -s "$seed/b-docs.sock"; then
+    unmet=$((unmet + 1))
+    echo "armada-lint: b-docs didn't say where its sockets are in $held_for, so it isn't cut off" >&2
   else
-    for n in 1 2 3 4; do
-      rm -rf -- "${run:?}"
-      # (Made again, then removed again: the fourth time it is cut off.)
-      j=0
-      while [ "$n" -lt 4 ] && [ ! -S "$run/d.sock" ] && [ $j -lt 80 ]; do
-        j=$((j + 1))
-        sleep 0.1
+    sock=$(cat "$seed/b-docs.sock" 2>/dev/null)
+    run=$(dirname "$sock")
+    if [ -z "$sock" ] || [ "$(cat "$(dirname "$(dirname "$run")")/owner" 2>/dev/null)" != "$(realpath "$state")" ]; then
+      unmet=$((unmet + 1))
+      echo "armada-lint: b-docs's sockets weren't found in a folder of this daemon's, to cut it off" >&2
+    else
+      for n in 1 2 3 4; do
+        rm -rf -- "${run:?}"
+        # (Made again, then removed again: the fourth time it is cut off.)
+        if [ "$n" -lt 4 ] && ! given 8 120 test -S "$run/d.sock"; then
+          unmet=$((unmet + 1))
+          echo "armada-lint: b-docs's sockets weren't made again after removal $n in $held_for, so it isn't cut off" >&2
+          break
+        fi
+        sleep 0.5
       done
-      sleep 0.5
-    done
+    fi
   fi
 fi
-if [ "$failed" -gt 0 ]; then
-  echo "armada-lint: $failed of the seed's oa calls failed (above): not seeded" >&2
+if [ "$failed" -gt 0 ] || [ "$unmet" -gt 0 ]; then
+  said=""
+  [ "$failed" -gt 0 ] && said="$failed of the seed's oa calls failed"
+  [ "$unmet" -gt 0 ] && said="${said:+$said, and }$unmet of its waits and checks weren't met"
+  echo "armada-lint: $said (above): not seeded" >&2
   trap - EXIT
   ended "$daemon"
   exit 1
