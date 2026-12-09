@@ -530,6 +530,7 @@ mod tests {
                     pins: 0,
                     pin_sources: 0,
                     home_files: false,
+                    containers: None,
                 };
                 let reply = RpcReply::ok(env.id, ResponseData::DaemonStatus(status));
                 // (Told before it is answered: `oa` goes on once it is.)

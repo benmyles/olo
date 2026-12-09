@@ -12,6 +12,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: the Providers tab fits a third of the screen's height](2026-12-09/032803-armada-the-providers-tab-fits-a-third-of-the-scr.png)
 
+### Armada: Set Up lets the agents' account run containers, and takes back its sudo
+
+*03:05* — Where a host lacks what podman needs, Set Up's plan has a step that names all it will do there (the packages by name, subordinate ids, the account's own podman service turned on), ticked as it comes and unticked at the person's word. Agents then reach that service as CONTAINER_HOST (never under a sandbox a person set). Set Up gives no sudo any more: where an earlier one did, the Confirm page says so in warning ink, with Take Back.
+
+![Armada: Set Up lets the agents' account run containers, and takes back its sudo](2026-12-09/030507-armada-set-up-lets-the-agents-account-run-contai.png)
+
 ### Armada: Agent ▸ Remove Agent… shows what goes before anything does
 
 *02:22* — Agent ▸ Remove Agent…, on for an agent that isn't running, asks its host what a prune would remove and shows it: each part with its size, those within the agent's folder under it, and what stays. Cancel is the default and Escape's. A refusal (it runs, a job of its runs or waits, an older host) is said whole in an alert, and what a removal left too. The kit's alert now sets a list's wrapped lines under their own text, not under the mark.

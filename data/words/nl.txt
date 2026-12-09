@@ -42,6 +42,12 @@ other: +{n}
 /etc/hosts can't be read: {}
 /etc/hosts kan niet worden gelezen: {}
 
+/etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Deprovision leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can still do.
+/etc/sudoers.d/olo-agent-armada is niet door Instellen geschreven, en Verwijderen laat het staan: wat het olo-agent-armada als root laat doen, kan elke agent op deze host nog steeds.
+
+/etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Set Up leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can do.
+/etc/sudoers.d/olo-agent-armada is niet door Instellen geschreven, en Instellen laat het staan: wat het olo-agent-armada als root laat doen, kan elke agent op deze host.
+
 0.3 seconds
 0,3 seconde
 
@@ -943,6 +949,12 @@ Zijbalk met agents
 Agents and settings in your account there.
 Agents en instellingen in uw account daar.
 
+Agents here can’t run containers: the account’s podman service isn’t on. Set Up Again… offers to turn it on, and redoes nothing that is already done.
+Agents hier kunnen geen containers draaien: de podman-dienst van het account staat niet aan. ‘Opnieuw instellen…’ biedt aan die aan te zetten, en doet niets opnieuw wat al gedaan is.
+
+Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
+Agents hier kunnen geen containers draaien: deze host mist een deel van wat podman nodig heeft, en Instellen kent op deze host geen pakketbeheerder om het mee te installeren.
+
 Agree
 Akkoord
 
@@ -1257,6 +1269,9 @@ Een app
 
 An application is keeping the display awake.
 Een app houdt het scherm wakker.
+
+An earlier Set Up gave olo-agent-armada passwordless sudo here, as its record on the host says: while it has it, every agent on this host can be root, with no sandbox.
+Een eerdere instelling gaf olo-agent-armada hier sudo zonder wachtwoord, zoals haar verslag op de host zegt: zolang het dat heeft, kan elke agent op deze host root zijn, zonder sandbox.
 
 An error occurred while {}: {}
 Fout tijdens {}: {}
@@ -6633,6 +6648,9 @@ Kache: buildcache
 Keep HDR on for {}?
 HDR ingeschakeld laten voor {}?
 
+Keep It
+Houden
+
 Keep It Going
 Door laten gaan
 
@@ -7046,6 +7064,9 @@ Minder ruis
 
 Less space between windows
 Minder ruimte tussen vensters
+
+Let agents here run containers (podman)
+Agents hier containers laten draaien (podman)
 
 Let coding agents keep their tab’s title current
 Programmeeragenten de titel van hun tabblad laten bijwerken
@@ -13290,11 +13311,17 @@ Tailscale: {}.
 Take Back
 Intrekken
 
+Take Back…
+Terugnemen…
+
 Take Screenshot
 Schermafdruk maken
 
 Take Screenshot…
 Schermafdruk maken…
+
+Take back olo-agent-armada’s passwordless sudo
+Sudo zonder wachtwoord van olo-agent-armada terugnemen
 
 Take calls on this computer
 Gesprekken op deze computer aannemen
@@ -17038,6 +17065,9 @@ van {} · {} wisselgeheugen gebruikt
 
 offline: sent when back
 offline: wordt verzonden zodra de verbinding terug is
+
+olo-agent-armada has passwordless sudo here, from an earlier Set Up: with no sandbox, every agent on this host can be root.
+olo-agent-armada heeft hier sudo zonder wachtwoord, van een eerdere instelling: zonder sandbox kan elke agent op deze host root zijn.
 
 olo-complete didn't answer while learning.
 olo-complete reageerde niet tijdens het leren.

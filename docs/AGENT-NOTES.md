@@ -6975,6 +6975,24 @@ above is of the days before). What met:
   sandbox (`~/.local/share/olo/desktop/bin/olo-screen`, where Set Up
   Agent Screens puts it), not with Olo's helper: a test host without
   it lists none, so a test of screens puts a stand-in there.
+- **Pictures of Set Up's own pages, on a machine (2026-12-09, ARMADA-HOST-9
+  R).** The layout lint opens the wizard at its first page alone, and
+  nothing in a test desktop presses through to Confirm, Working or Done
+  without a host to look at: point the app at a machine. `armada-vm up
+  NAME --image debian13 … --while-alive PID`; a `hosts.json` in the test
+  desktop's config (`$XDG_CONFIG_HOME/olo-agent-armada/hosts.json`: the
+  machine's `sam@127.0.0.1:PORT`, `ssh_auth` its key file, `setup_mode`);
+  its host key in the made-up home's `~/.ssh/known_hosts` (`ssh-keyscan
+  -p PORT 127.0.0.1`); then the app's own menu commands on its socket
+  (`$XDG_RUNTIME_DIR/olo-menus-PID.sock`: `{"invoke":"host.update"}` is
+  Set Up Again, `host.deprovision`, `host.manage`) and `{"tree":true}`
+  for where to click. The process whose pid `--while-alive` names must
+  not hold its caller's output: one started with a script's stdout (read
+  through `| tail`) kept the pipe open, so the command never ended, and
+  when its task was ended the holder went with it, and the machine. The
+  images differ in what podman needs: Fedora 44's cloud image has podman,
+  passt, uidmap and dbus-broker; Debian 13's none of them (so Debian
+  shows the containers step's packages, Fedora its service alone).
 - **A test asks an agent's own sockets from a process of its run, never
   its own (2026-12-08, ARMADA-HOST-15 B).** An agent's `d.sock` and
   `k.sock` answer only the processes of that run (`endpoints.rs`,

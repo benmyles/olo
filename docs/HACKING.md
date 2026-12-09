@@ -18783,9 +18783,23 @@ names it `vYYYY.MM.DD`, "Olo YYYY.MM.DD" (a second on a day
 `.2`, "(update 2)"); publishes it at HEAD's full hash as the latest,
 VERSION in the notes put in as the release's own; sends again what
 didn't go up whole (three tries) and checks GitHub's size of each.
-Where no container can run (an agent's session; or
-`OLO_RELEASE_MACHINE=1`), the suite and the container steps run in a
-Fedora 44 machine of the release's own (`tools/dev/armada-vm up
+Where its containers run is chosen by trying, each try a real run of
+the image the release is built on (`tools/release-image`'s `FROM`)
+with a time limit of its own (`OLO_RELEASE_TRY_LIMIT`, 600 s: a pull on
+a slow line), the first that runs taken: docker; podman, rootless
+(where docker isn't podman already); `sudo -n docker` (never a password
+asked for; its own check 20 s); a machine (below), where `armada-vm
+road` says QEMU runs here directly. A daemon that never answers or a
+pull that never ends is passed over in its time, never waited on. The
+log names what was chosen and why each one before it was passed over;
+`tools/publish-release.sh --choose-only` does that alone, says it, and
+builds, writes and publishes nothing, so the first real run of the
+choice is never a release's (`crates/release`'s test
+`the_release_chooses_where_its_containers_run_by_trying_each`, with
+fakes alone on its PATH: a docker that hangs, a podman that can't map
+its ids, a `sudo -n` that works). Where no container can run (an agent's session; or
+`OLO_RELEASE_MACHINE=1`, which skips the tries), the suite and the
+container steps run in a Fedora 44 machine of the release's own (`tools/dev/armada-vm up
 --packages podman`, as many processors as `CARGO_BUILD_JOBS` says,
 else all, half its memory up to 96 GB, a 200 GB disk), started before
 the suite and going with the script however it ends: the work folder,
@@ -40845,6 +40859,98 @@ in it is a fixture, a demo or a painted stand-in):
   step runs (they would end with its last login; the login's lingering
   is kept where its probe finds Rex); a receipt from before has no such
   word, and that account's lingering is left alone.
+  **Set Up gives the agents' account no sudo** (Ben's E5, 2026-12-08:
+  with no sandbox, its passwordless sudo made every agent root): the
+  Configure page's box is gone, and `oa daemon setup-host --allow-sudo`
+  is refused in words. The probe reads the account's
+  `/etc/sudoers.d/olo-agent-armada` (as root where sudo asks nothing;
+  else Set Up's record alone: `AgentsSudo`, `DED_SUDOERS`): a Set Up's
+  own (its text one an earlier Set Up wrote, `SET_UPS_SUDOERS_HEADS`),
+  one written by hand, or none. Where an earlier Set Up gave it, the
+  Confirm page says so in warning ink, with a box, "Take back
+  olo-agent-armada's passwordless sudo", unticked: ticked, its step
+  (`take-back-sudo`, as root, with the person's sudo) removes that file
+  where its text is still a Set Up's, and nothing else (one written by
+  hand is left, and named), and the receipt's `installed_sudoers` is
+  written false once it has run. The main window says it over the
+  agents' list with Keep It (remembered for that host alone,
+  `HostEntry::agents_sudo_kept`) and Take Back… (Set Up for the host,
+  the box ticked); Manage Hosts says it for the host chosen, with Take
+  Back…. Nothing is taken back without the person's press. Deprovision's
+  probe reads the file the same way (`agents_sudoers_read_sh`, one read
+  for both): a Set Up's own goes, and so does any where the account goes
+  or isn't there (a file left would wait for the next account of that
+  name); one written by hand, where the account stays, is left, and
+  named on its Confirm page in warning ink, in words that match Set
+  Up's (`deprovision_leaves_sudoers`).
+  **Containers** (ARMADA-HOST-9 R; Ben, 2026-12-08: "ideally we come up
+  with a way moving forward where they can do it without sudo access --
+  so add that to the armada host setup or something"). Set Up's "Let
+  ACCOUNT run containers" (`StepAction::LetRunContainers`,
+  `containers_step`) is a choice the Confirm page shows whole: where the
+  probe finds something of it missing, a box ("Let agents here run
+  containers (podman)", ticked as it comes, unless the person unticked
+  it for that host before: `HostEntry::containers_declined`), and a step
+  naming each thing it does on that host: what of `CONTAINER_NEEDS` the
+  host lacks, by its packages' names (podman; `passt`, pasta, its
+  network; `uidmap` on Debian, `newuidmap`; the account's own D-Bus,
+  `dbus-user-session` on Debian), installed by its package manager;
+  subordinate ids for the account (65,536: `usermod --add-subuids`)
+  where it has none; its lingering (the account's own steps turn it on);
+  and the account's own podman service, `systemctl --user enable --now
+  podman.socket` as the account, then asked whether it answers. In the
+  login mode it says that this is the person's own account and names
+  the one link systemd writes there. Unticked, none of it is done. The
+  probe's three findings (`ContainersProbe`: `CTR_LACKS`, `CTR_SUBIDS`,
+  `CTR_SOCKET`; the agents' account's closed home read as root where
+  sudo asks nothing, else unseen, and on where the receipt says Set Up
+  turned it on) use the step's own tests, so what it installs is never
+  offered again. The receipt records what the step said it changed, each
+  apart (`installed_container_packages`, `added_subids`,
+  `enabled_podman_socket`: `ContainersDid`, from its `olo-armada: …`
+  lines, written also where it failed after one): Deprovision turns off
+  only a service Set Up turned on, where the account stays
+  (`disable-podman-socket`: as the account, and where its systemd isn't
+  running the service's link in its home removed as the account too,
+  never by root, whom a link an agent put there would lead elsewhere),
+  removes no package and no subordinate id,
+  and says so on its Confirm page (`deprovision_leaves`). The daemon
+  gives each run (an agent's, a person's terminal) and each agent's job
+  `CONTAINER_HOST=unix://RUNTIME/podman/podman.sock`
+  (`ArmadaEngine::give_containers`), RUNTIME its own runtime folder
+  (`screens::runtime_dir`: the account's `/run/user/UID` for a system
+  service with lingering; a scratch daemon's or a test's own folder,
+  where no service is), where that socket is there as the run starts:
+  one look, nothing polled. A manifest's own `CONTAINER_HOST`, or one it
+  takes out, stands; `DOCKER_HOST` is never set (a host's own Docker
+  isn't to be pointed at podman behind an agent's back: the skill says
+  the Docker API is on the same socket, for a tool that wants it, set by
+  the agent). **An agent a person's sandbox walls** (`policy.sandbox`,
+  or Codex's own: `runs::walled`) **has no containers**: the service
+  runs outside the sandbox, and its socket would be a way round what the
+  person set. A person's job keeps the daemon's environment as it is.
+  `oa status` says it (`DaemonStatus::containers`), and Manage Hosts
+  says, for the host it is connected to, where its daemon says agents
+  there can't run containers ("Set Up Again… offers to turn it on, and
+  redoes nothing that is already done": Set Up plans only what is
+  missing, so a host set up before is offered that step alone, and its
+  daemon's update where it is another build). Why the service, and not
+  podman in the run (the trial
+  of 2026-12-09, in machines, Fedora 44 and Debian 13): podman keeps
+  state under the runtime folder it is given that no setting moves (its
+  pause process's pid, network namespaces); pasta may open a namespace
+  only under `/run/user/UID` (SELinux, AppArmor); podman's first use
+  pins its paths in its database for every later use; and a run's end
+  ends every process under it, podman's pause process and its
+  containers' monitors among them (on Debian, podman then fails for the
+  account until `podman system migrate`). With the service, what a run
+  starts lives in the service: **a container an agent starts outlives
+  the agent's stop** (before, it was killed with the run): `--rm`, and
+  stop what you start. Whether Armada should end an agent's containers
+  at its stop is Ben's to say. The proof runs in machines alone
+  (`agents_run_containers_on_a_host_set_up_to_let_them`, with
+  `OLO_ARMADA_TEST_VM`): nothing on a developer's computer runs podman
+  for it.
   Its unit tests never change the computer they run on: a script under
   test runs with a PATH of its test's fakes alone (`Fakes` in
   `host_setup::tests`), so a command nobody faked isn't found and can't
@@ -40885,8 +40991,14 @@ in it is a fixture, a demo or a painted stand-in):
   =yes` against the machine's own `known_hosts`: a port of
   127.0.0.1 is anyone's on this computer), forwards bound to 127.0.0.1
   alone, the guest's network passt's (`network()`, the one way the
-  tool makes it, which `oa machine` takes over; no passt, no machine:
-  `up` says what to install). passt maps **none of this computer's
+  tool makes it; no passt, no machine: `up` says what to install).
+  `road` says which road `up` would take now and what it runs on (a
+  QEMU, passt, KVM), making nothing; where neither road runs, what to
+  install (the release asks it before it chooses a machine). The
+  agents' own machines, `oa machine` (ARMADA-HOST-9 stages 2 and 3),
+  stopped where they were (Ben, S1 and S2, 2026-12-08): their design is
+  `docs/designs/armada-machines.md`, headed not built, with what a real
+  sandbox would want. passt maps **none of this computer's
   loopback** into the guest: QEMU's own user network made 10.0.2.2 this
   computer's 127.0.0.1, where the Token Pool and every Armada daemon's
   QUIC port listen, and a guest is where what isn't trusted runs (an
@@ -40973,8 +41085,10 @@ in it is a fixture, a demo or a painted stand-in):
   it; a cancelled sign-in ends its terminal's process group): whatever the run starts and leaves comes back
   to it, so a stop ends all of it (`tree::kill_descendants`: TERM, a
   grace, then KILL, again till none is left, through a process whose
-  first thread has ended too). A daemon that can't name its own program
-  starts no run. For an agent (`--supervise FD`) a second process of the
+  first thread has ended too). A container it started through the
+  account's podman service is the service's, and outlives the stop
+  (**Containers**, in "Hosts and their setup"). A daemon that can't name
+  its own program starts no run. For an agent (`--supervise FD`) a second process of the
   init, its **supervisor**, runs what the daemon asks on that descriptor
   (`SuperviseAsk`: run a program and answer what it said, or with
   `attach` run it on a connection passed with the ask): the screens'

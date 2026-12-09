@@ -57,7 +57,7 @@ DAEMON & IDENTITY:
   oa daemon hold --until MS [--reason TEXT]      Hold daemon upgrades until epoch ms
   oa daemon unhold                               Clear daemon upgrade hold
   oa daemon setup-host [--user U] [--pubkey K] [--dry-run]
-                                                 Provision olo-agent-armada user + systemd + sudoers
+                                                 Provision olo-agent-armada user + systemd (no sudo)
   oa path-limits remove                          Take the folder limits (path_acl) `oa status` names
                                                  out of every stored manifest and kind (none is kept)
   oa temp                                        The account's temporary folder (~/tmp, every program's
@@ -1063,7 +1063,11 @@ fn run_stdio_bridge_cmd(args: &[String]) -> i32 {
 fn run_setup_host_cmd(args: &[String]) -> i32 {
     let user = flag_val(args, "--user").unwrap_or_else(|| DEFAULT_HOST_USER.into());
     let bin = flag_val(args, "--bin").unwrap_or_else(|| std::env::current_exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| "/usr/local/bin/olo-armadad".into()));
-    let allow_sudo = args.iter().any(|a| a == "--allow-sudo");
+    // (Its account's passwordless sudo, given before Ben's E5: refused, and why.)
+    if args.iter().any(|a| a == "--allow-sudo") {
+        eprintln!("oa daemon setup-host: --allow-sudo is no more: with no sandbox, every agent the account runs would be root. For containers, Set Up's \"Let agents here run containers\" in Olo Agent Armada; to take back what an earlier setup gave, Set Up Again there, with \"Take back olo-agent-armada\u{2019}s passwordless sudo\" ticked.");
+        return 2;
+    }
     let dry_run = args.iter().any(|a| a == "--dry-run");
     let mut keys = Vec::new();
     let mut i = 0;
@@ -1078,7 +1082,7 @@ fn run_setup_host_cmd(args: &[String]) -> i32 {
             i += 1;
         }
     }
-    match setup_host(&user, &keys, &bin, allow_sudo, dry_run) {
+    match setup_host(&user, &keys, &bin, dry_run) {
         Ok(msg) => {
             println!("{msg}");
             0
@@ -1955,6 +1959,14 @@ fn print_human(data: &ResponseData, prefer_toml: bool, show_full: bool) {
             }
             if !st.account_secrets.is_empty() {
                 println!("  every agent can use these of the account's, as the account does (there is no sandbox): {}", st.account_secrets.join(", "));
+            }
+            // (Whether its agents can run containers, and how: an agent reads it here.)
+            if let Some(c) = &st.containers {
+                if c.on {
+                    println!("  containers: the account's podman service, at {}: each agent's run, job and terminal is given it as CONTAINER_HOST (except an agent under a sandbox a person set), so its podman is that service's client; a container started outlives its agent's stop", c.host);
+                } else {
+                    println!("  containers: none for agents here: the account's podman service isn't on (Set Up's \u{201c}Let agents here run containers\u{201d} in Olo Agent Armada turns it on)");
+                }
             }
             if let Some(folder) = &st.temp_dir {
                 println!("  temporary files: {folder}, the TMPDIR of every program the daemon starts (each agent's a folder of its own in it, {folder}/olo-armada/…)");

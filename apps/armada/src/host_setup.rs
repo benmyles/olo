@@ -31,7 +31,7 @@ use olo_host_setup::BRUSH;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
-use crate::config::{HostEntry, LocalUserConfig, SshAuth};
+use crate::config::{AgentsSudo, HostEntry, LocalUserConfig, SshAuth};
 use crate::transport::{ArmadaConn, ExecOutput, SshClientHandler, connect_and_auth_ssh, default_host_label, parse_ssh_address, sh_escape, ssh_exec};
 
 const RELEASE_DOWNLOAD_BASE: &str = "https://github.com/benmyles/olo/releases/latest/download";
@@ -63,6 +63,19 @@ pub struct ProvisionReceipt {
     /// off again. A receipt from before has none, and its account's lingering is left alone.
     #[serde(default)]
     pub enabled_dedicated_linger: bool,
+    /// What Set Up's "Let ACCOUNT run containers" changed ([`StepAction::LetRunContainers`]),
+    /// each apart, as its step said it did as it ran: the packages it installed (none that
+    /// were there before) …
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub installed_container_packages: Vec<String>,
+    /// … the subordinate ids it gave the account (none where it had them) …
+    #[serde(default)]
+    pub added_subids: bool,
+    /// … and the account's own podman service it turned on (one already on is the person's,
+    /// and not recorded): Deprovision turns that off again. It removes no package and no
+    /// subordinate id, and says so.
+    #[serde(default)]
+    pub enabled_podman_socket: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,8 +135,17 @@ pub struct SetupRequest {
     pub label: String,
     pub target: SetupTarget,
     pub mode: SetupMode,
-    /// Only used in `DedicatedUser` mode; defaults to false (least privilege).
-    pub allow_dedicated_sudo: bool,
+    /// Set Up takes back the passwordless sudo an earlier Set Up gave the agents' account
+    /// ([`HostProbe::agents_sudo`]), as the person chose: never without their press.
+    pub take_back_sudo: bool,
+    /// They kept it, for this host alone ([`HostEntry::agents_sudo_kept`]): carried to the
+    /// host's entry, as its SSH keys permission is.
+    pub sudo_kept: bool,
+    /// Set Up lets the account run containers ([`StepAction::LetRunContainers`]) where the
+    /// probe finds something of it missing: ticked as the wizard comes (unless the person
+    /// unticked it for this host before, [`HostEntry::containers_declined`]); unticked,
+    /// nothing of it is done.
+    pub containers: bool,
     /// Operator identity saved into config and verified on connect.
     pub user: LocalUserConfig,
     /// The entry's SSH keys permission ([`HostEntry::ssh_keys`]): kept when a host is set
@@ -211,6 +233,116 @@ pub struct HostProbe {
     pub local_binary_path: Option<PathBuf>,
     /// Existing provisioning receipt already on the host (preserved & OR-merged on re-runs).
     pub existing_receipt: Option<ProvisionReceipt>,
+    /// The agents' account's passwordless sudo, as found (the agents' own account's alone:
+    /// none in login-user mode).
+    pub agents_sudo: AgentsSudo,
+    /// What agents' containers need, as found ([`ContainersProbe`]).
+    pub containers: ContainersProbe,
+}
+
+/// What the probe found of what the account's agents need to run containers (ARMADA-HOST-9
+/// R): its three findings, which Set Up's "Let ACCOUNT run containers" answers.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ContainersProbe {
+    /// What the host lacks of what podman needs here, by the names of [`CONTAINER_NEEDS`]
+    /// (`podman`, `pasta`, `newuidmap`, `userbus`: the account's own D-Bus).
+    pub lacks: Vec<String>,
+    /// The account has subordinate ids: a line of its in `/etc/subuid` and in `/etc/subgid`.
+    pub subids: bool,
+    /// The account's own podman service is on (its `podman.socket` enabled); none where that
+    /// can't be told without the person's sudo password (the agents' account's home is
+    /// closed), unless Set Up's record says it turned it on.
+    pub socket: Option<bool>,
+}
+
+impl ContainersProbe {
+    /// Nothing to do: agents there can run containers.
+    pub fn ready(&self) -> bool {
+        self.lacks.is_empty() && self.subids && self.socket == Some(true)
+    }
+}
+
+/// What podman needs on a host for an account's agents, each with how the probe and the step
+/// look for it (the same test in both, so what the step installs is never offered again).
+pub const CONTAINER_NEEDS: [(&str, &str); 4] = [
+    ("podman", "command -v podman >/dev/null 2>&1"),
+    // (Its network: podman's own default, and the one a run's namespace may open.)
+    ("pasta", "command -v pasta >/dev/null 2>&1"),
+    // (Maps a container's users to the account's subordinate ids.)
+    ("newuidmap", "command -v newuidmap >/dev/null 2>&1"),
+    // (The account's own D-Bus, for the systemd its podman service runs its containers
+    // under, with their limits: a Debian has none without `dbus-user-session`.)
+    ("userbus", "{ [ -e /usr/lib/systemd/user/dbus.socket ] \\\n  || [ -e /usr/lib/systemd/user/dbus-broker.service ] \\\n  || [ -e /etc/systemd/user/dbus.socket ]; }"),
+];
+
+/// The package each of `lacks` ([`CONTAINER_NEEDS`]) is in, by `manager`'s names, each once.
+fn container_packages(manager: &str, lacks: &[String]) -> Vec<(&'static str, &'static str)> {
+    let mut found: Vec<(&'static str, &'static str)> = Vec::new();
+    for (need, test) in CONTAINER_NEEDS {
+        if !lacks.iter().any(|l| l == need) {
+            continue;
+        }
+        let package = match (manager, need) {
+            (_, "podman") => "podman",
+            (_, "pasta") => "passt",
+            ("apt-get", "newuidmap") => "uidmap",
+            ("dnf", "newuidmap") => "shadow-utils",
+            (_, "newuidmap") => "shadow",
+            ("apt-get", "userbus") => "dbus-user-session",
+            ("dnf", "userbus") => "dbus-broker",
+            ("zypper", "userbus") => "dbus-1",
+            _ => "dbus",
+        };
+        if !found.iter().any(|(_, p)| *p == package) {
+            found.push((test, package));
+        }
+    }
+    found
+}
+
+/// "a, b and c".
+fn and_list(items: &[&str]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => (*one).to_owned(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// What Set Up's "Let ACCOUNT run containers" did as it ran, from its own lines: written to
+/// the receipt each apart ([`ProvisionReceipt::enabled_podman_socket`]), also where the step
+/// failed after one of them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct ContainersDid {
+    packages: Vec<String>,
+    subids: bool,
+    socket: bool,
+}
+
+impl ContainersDid {
+    fn read(&mut self, line: &str) {
+        if let Some(packages) = line.strip_prefix("olo-armada: installed ") {
+            self.packages.extend(packages.split_whitespace().map(str::to_owned));
+        } else if line.starts_with("olo-armada: gave ") {
+            self.subids = true;
+        } else if line.starts_with("olo-armada: turned on ") {
+            self.socket = true;
+        }
+    }
+
+    fn any(&self) -> bool {
+        !self.packages.is_empty() || self.subids || self.socket
+    }
+
+    fn onto(&self, receipt: ProvisionReceipt) -> ProvisionReceipt {
+        let mut packages = receipt.installed_container_packages;
+        for p in &self.packages {
+            if !packages.contains(p) {
+                packages.push(p.clone());
+            }
+        }
+        ProvisionReceipt { installed_container_packages: packages, added_subids: receipt.added_subids || self.subids, enabled_podman_socket: receipt.enabled_podman_socket || self.socket, ..receipt }
+    }
 }
 
 /// What Set Up says of agents, once, where a host is set up: there is no sandbox (the lead's
@@ -347,7 +479,11 @@ pub enum StepAction {
     CreateDedicatedUser {
         user: String,
         pubkey: Option<String>,
-        allow_sudo: bool,
+    },
+    /// The account's passwordless sudo an earlier Set Up gave it, taken back: its file
+    /// removed where its text is one a Set Up wrote, and one written by hand left and named.
+    TakeBackSudo {
+        user: String,
     },
     InstallBinaryFromLocal {
         local_path: PathBuf,
@@ -369,6 +505,18 @@ pub enum StepAction {
     /// says what the host still lacks, in the words of Olo's helper there).
     InstallScreenLibraries {
         manager: String,
+    },
+    /// Let `user` run containers (ARMADA-HOST-9 R): what of [`CONTAINER_NEEDS`] the host
+    /// `lacks`, installed with `manager`; its subordinate ids, where it has none (`subids`);
+    /// and its own podman service turned on, which each agent's podman is then a client of
+    /// ([`olo_armada_proto::Containers`]). As root where anything but the service is to do,
+    /// or `user` isn't the one signed in (`as_root`).
+    LetRunContainers {
+        user: String,
+        manager: String,
+        lacks: Vec<String>,
+        subids: bool,
+        as_root: bool,
     },
     /// Have the running daemon take up the build just installed (`systemctl reload`: it
     /// re-executes itself holding every agent's terminal), and see that it did.
@@ -485,9 +633,8 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
     if req.mode == SetupMode::DedicatedUser {
         let need_user = !probe.dedicated_user_exists;
         let need_key = probe.authenticated_pubkey.is_some() && !probe.dedicated_key_authorized;
-        if need_user || need_key || req.allow_dedicated_sudo || !probe.dedicated_linger {
-            let action =
-                StepAction::CreateDedicatedUser { user: DEFAULT_HOST_USER.to_owned(), pubkey: if need_key { probe.authenticated_pubkey.clone() } else { None }, allow_sudo: req.allow_dedicated_sudo };
+        if need_user || need_key || !probe.dedicated_linger {
+            let action = StepAction::CreateDedicatedUser { user: DEFAULT_HOST_USER.to_owned(), pubkey: if need_key { probe.authenticated_pubkey.clone() } else { None } };
             steps.push(SetupStep {
                 id: "dedicated-user",
                 title: if need_user {
@@ -672,6 +819,12 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
         });
     }
 
+    // 4c. What the account's agents need to run containers, where something of it is missing
+    //     and the person left it ticked (Ben, 2026-12-08: "ideally we come up with a way
+    //     moving forward where they can do it without sudo access -- so add that to the
+    //     armada host setup or something").
+    steps.extend(containers_step(probe, req, &target_user, &target_home));
+
     // 5. Verify daemon health if any setup steps ran or daemon isn't healthy yet.
     let as_dedicated = req.mode == SetupMode::DedicatedUser;
     if !steps.is_empty() || !probe.daemon_healthy {
@@ -703,6 +856,10 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
         });
     }
 
+    // 7. The passwordless sudo an earlier Set Up gave the agents' account, taken back where
+    // the person chose it.
+    steps.extend(take_back_step(probe, req));
+
     // Check sudo requirement only if at least one step actually needs root.
     if steps.iter().any(|s| s.needs_root) && !probe.is_root && !probe.has_sudo {
         return Err(CantReason {
@@ -725,6 +882,223 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
 /// is but its unit is one from before it said `TasksMax=infinity` or bounded its
 /// restarts (written again, it takes the new limits at once: the daemon that runs is not
 /// restarted).
+/// Where sudo reads the files that give an account sudo.
+const SUDOERS_DIR: &str = "/etc/sudoers.d";
+
+/// Every text a Set Up (the app's, or `olo-armadad setup-host --allow-sudo`) ever wrote for
+/// the agents' account's sudo, by its first line: what Take Back… takes back. Nothing else.
+const SET_UPS_SUDOERS_HEADS: [&str; 4] = [
+    "# Olo Agent Armada host account (agents drop privileges with PR_SET_NO_NEW_PRIVS by default)",
+    "# Olo Agent Armada host account: every agent runs as it, and may use sudo as it may",
+    "# Olo Agent Armada host provisioning account (agents run with PR_SET_NO_NEW_PRIVS=1 by default)",
+    "# Olo Agent Armada's agents' account: with this, every agent it runs has root",
+];
+
+/// The agents' account's sudoers file as a probe reads it, Set Up's and Deprovision's alike
+/// (Ben's E5): `DED_SUDOERS=` the file whole in base64, read as root where sudo asks nothing,
+/// else where who signed in may; `none` where there is none; `unseen` where that can't be
+/// told without the person's password ([`AgentsSudo::from_probe`] reads it).
+fn agents_sudoers_read_sh() -> String {
+    format!(
+        r#"SUDOERS_SH='d={SUDOERS_DIR}
+if [ -e "$d" ] && [ ! -x "$d" ]; then exit 4; fi
+[ -e "$d/$1" ] || exit 3
+base64 -w0 "$d/$1" 2>/dev/null || exit 4'
+B=$(sudo -n sh -c "$SUDOERS_SH" sh "{DEFAULT_HOST_USER}" 2>/dev/null); R=$?
+if [ $R != 0 ] && [ $R != 3 ]; then
+  B=$(sh -c "$SUDOERS_SH" sh "{DEFAULT_HOST_USER}" 2>/dev/null); R=$?
+fi
+case $R in
+  0) echo "DED_SUDOERS=$B" ;;
+  3) echo "DED_SUDOERS=none" ;;
+  *) echo "DED_SUDOERS=unseen" ;;
+esac"#
+    )
+}
+
+/// Each text a Set Up wrote for `user`, whole.
+fn set_ups_sudoers(user: &str) -> impl Iterator<Item = String> + '_ {
+    SET_UPS_SUDOERS_HEADS.iter().map(move |head| format!("{head}\n{user} ALL=(ALL) NOPASSWD: ALL\n"))
+}
+
+impl AgentsSudo {
+    /// As Set Up's probe found it: its `DED_SUDOERS` line (the file whole, in base64; `none`;
+    /// `unseen` where it couldn't be read without the person's sudo password), and whether
+    /// Set Up's record on the host says a Set Up gave it.
+    fn from_probe(seen: &str, recorded: bool) -> Self {
+        match seen {
+            "none" => AgentsSudo::None,
+            "" | "unseen" if recorded => AgentsSudo::Recorded,
+            "" | "unseen" => AgentsSudo::None,
+            b64 => match base64::engine::general_purpose::STANDARD.decode(b64) {
+                Ok(text) if set_ups_sudoers(DEFAULT_HOST_USER).any(|t| t.as_bytes() == text) => AgentsSudo::SetUps,
+                _ => AgentsSudo::ByHand,
+            },
+        }
+    }
+}
+
+/// Take Back's step, as root: `DIR/USER` removed where its text is one a Set Up wrote, and
+/// nothing else; one written by hand left, and named; none, said.
+fn take_back_sudo_script(user: &str, dir: &str, preview: bool) -> String {
+    let set_ups = if preview { "<a text Set Up wrote>".to_owned() } else { set_ups_sudoers(user).map(|t| format!("'{}'", base64::engine::general_purpose::STANDARD.encode(t))).collect::<Vec<_>>().join("|") };
+    [
+        format!("f='{}'", sh_escape(&format!("{dir}/{user}"))),
+        "if [ ! -e \"$f\" ]; then".to_owned(),
+        format!("  echo \"{user} has no file in {dir}: nothing to take back\""),
+        "else".to_owned(),
+        "  case \"$(base64 -w0 \"$f\")\" in".to_owned(),
+        format!("    {set_ups})\n      rm -f \"$f\" \\\n        && echo \"removed $f: {user} has no passwordless sudo now\" ;;"),
+        "    *) echo \"left $f: no Set Up wrote it\" ;;".to_owned(),
+        "  esac".to_owned(),
+        "fi".to_owned(),
+    ]
+    .join("\n")
+}
+
+/// Set Up's "Let ACCOUNT run containers" ([`StepAction::LetRunContainers`]): where the
+/// person left it ticked and the probe finds something of it missing, each thing it will
+/// do named. None where packages are missing and the host has no package manager Set Up
+/// knows: the wizard says what is missing then.
+fn containers_step(probe: &HostProbe, req: &SetupRequest, user: &str, home: &str) -> Option<SetupStep> {
+    let found = &probe.containers;
+    if !req.containers || found.ready() {
+        return None;
+    }
+    let manager = probe.pkg_manager.clone().unwrap_or_default();
+    if manager.is_empty() && !found.lacks.is_empty() {
+        return None;
+    }
+    let packages: Vec<&str> = container_packages(&manager, &found.lacks).into_iter().map(|(_, p)| p).collect();
+    let login = req.mode == SetupMode::LoginUser;
+    let as_root = !login || !packages.is_empty() || !found.subids;
+    let lingers = if login { probe.linger_enabled } else { probe.dedicated_user_exists && probe.dedicated_linger };
+    let mut said = Vec::new();
+    if !packages.is_empty() {
+        said.push(format!("Installs {}, which this host lacks.", and_list(&packages)));
+    }
+    if !found.subids {
+        said.push(format!("Gives {user} subordinate ids (65,536, in /etc/subuid and /etc/subgid), which podman maps a container\u{2019}s users to."));
+    }
+    if found.socket != Some(true) {
+        said.push(format!(
+            "Turns on {user}\u{2019}s own podman service (podman.socket{}), which agents\u{2019} podman talks to.",
+            if found.socket.is_none() { ", where it isn\u{2019}t on already" } else { "" }
+        ));
+        if login {
+            said.push(format!("This is your own account: systemd writes one link in it, {home}/.config/systemd/user/sockets.target.wants/podman.socket."));
+        }
+    }
+    said.push(format!("The service runs while {user} lingers{}.", if lingers { ", as it does" } else { ", which a step above turns on" }));
+    said.push("A container an agent starts outlives the agent\u{2019}s stop.".to_owned());
+    let action = StepAction::LetRunContainers { user: user.to_owned(), manager, lacks: found.lacks.clone(), subids: !found.subids, as_root };
+    Some(SetupStep {
+        id: "containers",
+        title: format!("Let {user} run containers"),
+        detail: said.join(" "),
+        needs_root: as_root,
+        preview_cmd: render_step_script(&action, probe.is_local, true),
+        action,
+    })
+}
+
+/// The script of Set Up's "Let ACCOUNT run containers" ([`StepAction::LetRunContainers`]),
+/// the same to preview and to run: each part looks again before it changes anything, and
+/// says `olo-armada: …` of what it changed, which the receipt records ([`ContainersDid`]).
+fn containers_script(user: &str, manager: &str, lacks: &[String], subids: bool) -> String {
+    let mut lines = vec!["set -eu".to_owned(), format!("u='{}'", sh_escape(user)), "uid=$(id -u \"$u\")".to_owned(), "rt=/run/user/$uid".to_owned()];
+    let packages = container_packages(manager, lacks);
+    if !packages.is_empty() {
+        let (refresh, install) = match manager {
+            "apt-get" => ("apt-get update >/dev/null 2>&1 || true\n  ", "apt-get install -y"),
+            "dnf" => ("", "dnf -y install"),
+            "pacman" => ("", "pacman -S --noconfirm --needed"),
+            _ => ("", "zypper --non-interactive install"),
+        };
+        lines.push("need=''".to_owned());
+        for (test, package) in &packages {
+            lines.push(format!("{test} || need=\"$need {package}\""));
+        }
+        lines.push(format!(
+            "if [ -n \"$need\" ]; then\n  export DEBIAN_FRONTEND=noninteractive\n  {refresh}out=$({install} $need 2>&1) || {{\n    printf '%s\\n' \"$out\" | tail -n 20\n    echo \"couldn't install$need\"; exit 1\n  }}\n  echo \"olo-armada: installed$need\"\nfi"
+        ));
+    }
+    if subids {
+        lines.push(
+            r#"for f in /etc/subuid /etc/subgid; do
+  [ -e "$f" ] || install -m 0644 /dev/null "$f"
+done
+if ! grep -q "^$u:" /etc/subuid || ! grep -q "^$u:" /etc/subgid; then
+  s=$(cat /etc/subuid /etc/subgid \
+    | awk -F: '$2 + $3 > m { m = $2 + $3 }
+      END { print (m < 100000 ? 100000 : m) }')
+  e=$((s + 65535))
+  grep -q "^$u:" /etc/subuid || usermod --add-subuids "$s-$e" "$u"
+  grep -q "^$u:" /etc/subgid || usermod --add-subgids "$s-$e" "$u"
+  echo "olo-armada: gave $u subordinate ids $s-$e"
+fi"#
+            .to_owned(),
+        );
+    }
+    lines.push(
+        r#"for i in $(seq 1 20); do
+  [ -S "$rt/systemd/private" ] && break; sleep 0.5
+done
+[ -S "$rt/systemd/private" ] || {
+  echo "$u's own systemd isn't running ($rt/systemd/private):" \
+    "it runs while $u lingers"
+  exit 1
+}
+bus="unix:path=$rt/bus"
+if [ "$(id -u)" = "$uid" ]; then
+  as_u() { env XDG_RUNTIME_DIR="$rt" DBUS_SESSION_BUS_ADDRESS="$bus" "$@"; }
+else
+  as_u() {
+    runuser -u "$u" -- \
+      env XDG_RUNTIME_DIR="$rt" DBUS_SESSION_BUS_ADDRESS="$bus" "$@"
+  }
+fi
+as_u systemctl --user daemon-reload
+[ -S "$rt/bus" ] \
+  || as_u systemctl --user start dbus.socket >/dev/null 2>&1 || true
+if as_u systemctl --user is-enabled --quiet podman.socket 2>/dev/null; then
+  echo "$u's podman.socket was on already: left as it is"
+  as_u systemctl --user start podman.socket
+else
+  as_u systemctl --user enable --now podman.socket
+  echo "olo-armada: turned on $u's podman.socket"
+fi
+s="$rt/podman/podman.sock"
+for i in $(seq 1 20); do [ -S "$s" ] && break; sleep 0.5; done
+v=$(as_u podman --remote --url "unix://$s" version \
+  --format '{{.Server.Version}}' 2>&1) || {
+  echo "$u's podman service didn't answer at $s: $v"; exit 1
+}
+echo "$u's podman service answers at $s (podman $v)""#
+            .to_owned(),
+    );
+    lines.join("\n")
+}
+
+/// Take Back's step, where the person chose it and a Set Up's own sudo is found
+/// ([`AgentsSudo::set_ups`]): as root, with their sudo.
+fn take_back_step(probe: &HostProbe, req: &SetupRequest) -> Option<SetupStep> {
+    if !(req.take_back_sudo && req.mode == SetupMode::DedicatedUser && probe.agents_sudo.set_ups()) {
+        return None;
+    }
+    let action = StepAction::TakeBackSudo { user: DEFAULT_HOST_USER.to_owned() };
+    Some(SetupStep {
+        id: "take-back-sudo",
+        title: format!("Take back {DEFAULT_HOST_USER}\u{2019}s passwordless sudo"),
+        detail: format!(
+            "Removes {SUDOERS_DIR}/{DEFAULT_HOST_USER} where a Set Up wrote it, and nothing else: one written by hand is left, and named. Agents here then run nothing as root; what they started as root runs on till it ends."
+        ),
+        needs_root: true,
+        preview_cmd: render_step_script(&action, probe.is_local, true),
+        action,
+    })
+}
+
 fn service_step_needed(probe: &HostProbe) -> bool {
     !probe.service_active || !probe.service_enabled || !probe.daemon_healthy || !probe.service_unbounded || !probe.service_start_limited
 }
@@ -1014,6 +1388,8 @@ fn probe_script(mode: SetupMode, auth_pubkey_blob: Option<&str>) -> String {
     };
     let key_blob_escaped = sh_escape(auth_pubkey_blob.unwrap_or(""));
     let has_logind = has_logind_script(SYSTEMD_BOOTED);
+    let ctr_lacks = CONTAINER_NEEDS.iter().map(|(need, test)| format!("{test} || CL=\"$CL {need}\"")).collect::<Vec<_>>().join("\n");
+    let sudoers = agents_sudoers_read_sh();
     format!(
         r#"
 echo "OS=$(uname -s 2>/dev/null || true)"
@@ -1080,6 +1456,29 @@ if [ -n "$BLOB" ] && {{ grep -Fq "$BLOB" "$KEYS" 2>/dev/null || sudo -n grep -Fq
   echo "DEDICATED_KEY=1"
 else
   echo "DEDICATED_KEY=0"
+fi
+# (The agents' account's passwordless sudo, as an earlier Set Up gave it (Ben's E5): its
+# file whole, read as root where sudo asks nothing, else where who signed in may; "none"
+# where there is none; "unseen" where that can't be told without the person's password.)
+if [ "{mode_tag}" = "dedicated" ]; then
+{sudoers}
+fi
+# (What the account's agents need to run containers (ARMADA-HOST-9 R): what the host lacks of
+# it, by the step's own tests; the account's subordinate ids; its own podman service on, by
+# its link, the agents' account's closed home read as root where sudo asks nothing, else
+# "unseen".)
+CL=""
+{ctr_lacks}
+echo "CTR_LACKS=$CL"
+if [ "{mode_tag}" = "dedicated" ]; then CU="{DEFAULT_HOST_USER}"; CH="/home/{DEFAULT_HOST_USER}"; else CU=$(id -un); CH=$HOME; fi
+echo "CTR_SUBIDS=$(grep -q "^$CU:" /etc/subuid 2>/dev/null && grep -q "^$CU:" /etc/subgid 2>/dev/null && echo 1 || echo 0)"
+W=".config/systemd/user/sockets.target.wants/podman.socket"
+if [ -e "/etc/systemd/user/sockets.target.wants/podman.socket" ] || [ -e "$CH/$W" ]; then
+  echo "CTR_SOCKET=on"
+elif [ "{mode_tag}" != "dedicated" ] || ! id -u "$CU" >/dev/null 2>&1; then
+  echo "CTR_SOCKET=off"
+else
+  echo "CTR_SOCKET=$(sudo -n sh -c '[ -e "$1" ] && echo on || echo off' sh "$CH/$W" 2>/dev/null || echo unseen)"
 fi
 # (What of the agents' account every agent can use, there being no sandbox: the stores of
 # secrets its home holds, and its private keys by file name, never what is in them. The
@@ -1225,6 +1624,9 @@ pub fn decode_and_merge_receipts(sys_b64: &str, usr_b64: &str) -> Option<Provisi
             installed_user_unit: a.installed_user_unit || b.installed_user_unit,
             installed_brush: a.installed_brush || b.installed_brush,
             enabled_dedicated_linger: a.enabled_dedicated_linger || b.enabled_dedicated_linger,
+            installed_container_packages: a.installed_container_packages.into_iter().chain(b.installed_container_packages).collect(),
+            added_subids: a.added_subids || b.added_subids,
+            enabled_podman_socket: a.enabled_podman_socket || b.enabled_podman_socket,
         }),
     }
 }
@@ -1263,6 +1665,9 @@ pub fn parse_probe_output(stdout: &str, is_local: bool, authenticated_pubkey: Op
     let some = |k: &str| Some(get(k)).filter(|v| !v.is_empty());
     let local_binary_path = find_local_armadad_binary(&arch);
     let existing_receipt = decode_and_merge_receipts(&get("SYS_RECEIPT_B64"), &get("USR_RECEIPT_B64")).or_else(|| decode_single_receipt(&get("RECEIPT_B64")));
+    // (The agents' own account's alone: a probe in login-user mode has no line.)
+    let receipt_socket = existing_receipt.as_ref().is_some_and(|r| r.enabled_podman_socket);
+    let agents_sudo = if kv.contains_key("DED_SUDOERS") { AgentsSudo::from_probe(&get("DED_SUDOERS"), existing_receipt.as_ref().is_some_and(|r| r.installed_sudoers)) } else { AgentsSudo::None };
 
     HostProbe {
         is_local,
@@ -1305,6 +1710,17 @@ pub fn parse_probe_output(stdout: &str, is_local: bool, authenticated_pubkey: Op
         authenticated_pubkey,
         local_binary_path,
         existing_receipt,
+        agents_sudo,
+        containers: ContainersProbe {
+            lacks: get("CTR_LACKS").split_whitespace().map(str::to_owned).collect(),
+            subids: flag("CTR_SUBIDS"),
+            socket: match get("CTR_SOCKET").as_str() {
+                "on" => Some(true),
+                "off" => Some(false),
+                // (Unseen: on where Set Up's record says it turned it on.)
+                _ => receipt_socket.then_some(true),
+            },
+        },
     }
 }
 
@@ -1351,6 +1767,9 @@ pub fn merge_provision_receipt(existing: Option<&ProvisionReceipt>, probe: &Host
         installed_user_unit: false,
         installed_brush: false,
         enabled_dedicated_linger: false,
+        installed_container_packages: Vec::new(),
+        added_subids: false,
+        enabled_podman_socket: false,
     });
     let has = |id: &str| steps.iter().any(|s| s.id == id);
     ProvisionReceipt {
@@ -1363,7 +1782,9 @@ pub fn merge_provision_receipt(existing: Option<&ProvisionReceipt>, probe: &Host
             SetupMode::LoginUser => probe.login_user.clone(),
         },
         created_dedicated_user: prev.created_dedicated_user || (req.mode == SetupMode::DedicatedUser && !probe.dedicated_user_exists && has("dedicated-user")),
-        installed_sudoers: prev.installed_sudoers || (req.mode == SetupMode::DedicatedUser && req.allow_dedicated_sudo && has("dedicated-user")),
+        // (No Set Up gives it now. Kept while a Set Up's own is still there, as the probe
+        // found it, till Take Back's step has run: written again after it, false.)
+        installed_sudoers: prev.installed_sudoers && probe.agents_sudo.set_ups(),
         enabled_linger: prev.enabled_linger || (req.mode == SetupMode::LoginUser && !probe.linger_enabled && has("enable-linger")),
         installed_usr_local_bin: prev.installed_usr_local_bin || has("install-binary"),
         installed_quic_wrapper: prev.installed_quic_wrapper || has("quic-wrapper"),
@@ -1373,6 +1794,10 @@ pub fn merge_provision_receipt(existing: Option<&ProvisionReceipt>, probe: &Host
         // (Written before the steps run, as the rest is: the step itself fails where lingering
         // doesn't come on, and a lingering found on later was then Set Up's all the same.)
         enabled_dedicated_linger: prev.enabled_dedicated_linger || (req.mode == SetupMode::DedicatedUser && !probe.dedicated_linger && has("dedicated-user")),
+        // (What the containers' step changed is written as it says it did: [`ContainersDid`].)
+        installed_container_packages: prev.installed_container_packages.clone(),
+        added_subids: prev.added_subids,
+        enabled_podman_socket: prev.enabled_podman_socket,
     }
 }
 
@@ -1426,6 +1851,7 @@ pub fn execute_setup(
     }
 
     let mut completed = Vec::new();
+    let did = std::cell::RefCell::new(ContainersDid::default());
 
     for (idx, step) in steps.iter().enumerate() {
         if stop_flag.load(Ordering::SeqCst) {
@@ -1440,11 +1866,24 @@ pub fn execute_setup(
             });
         }
         on_progress(SetupProgress::StepStarted { index: idx });
+        let containers = matches!(step.action, StepAction::LetRunContainers { .. });
         let emit = |line: &str| {
+            if containers {
+                did.borrow_mut().read(line);
+            }
             on_progress(SetupProgress::OutputLine { line: line.to_owned() });
         };
 
-        run_step(&runner, probe, &step.action, pw_ref, emit).map_err(|(reason, output)| {
+        let ran = run_step(&runner, probe, &step.action, pw_ref, emit);
+        // (What the containers' step changed, recorded as it said it did, also where it
+        // failed after: Deprovision is to know it.)
+        if containers && did.borrow().any() {
+            let receipt = did.borrow().onto(merge_provision_receipt(probe.existing_receipt.as_ref(), probe, req, steps));
+            if let Err(warn) = write_provision_receipt(&runner, probe, req.mode, &receipt, pw_ref) {
+                on_progress(SetupProgress::OutputLine { line: format!("Note: could not record provisioning receipt ({warn})") });
+            }
+        }
+        ran.map_err(|(reason, output)| {
             let detail = if completed.is_empty() {
                 format!("{reason} Click Try Again to re-inspect the host and retry.")
             } else {
@@ -1456,6 +1895,15 @@ pub fn execute_setup(
         })?;
         completed.push(step.title.clone());
         on_progress(SetupProgress::StepDone { index: idx });
+    }
+    // (Taken back: Set Up's record says so only once its step has run, so a run that failed
+    // before it still knows what it gave.)
+    let took_back = steps.iter().any(|s| s.id == "take-back-sudo");
+    if took_back {
+        let receipt = did.borrow().onto(ProvisionReceipt { installed_sudoers: false, ..merge_provision_receipt(probe.existing_receipt.as_ref(), probe, req, steps) });
+        if let Err(warn) = write_provision_receipt(&runner, probe, req.mode, &receipt, pw_ref) {
+            on_progress(SetupProgress::OutputLine { line: format!("Note: could not record provisioning receipt ({warn})") });
+        }
     }
 
     // Build final HostEntry pointing at the provisioned target account!
@@ -1495,6 +1943,10 @@ pub fn execute_setup(
         admin_address,
         setup_mode: Some(mode_tag),
         ssh_keys: req.ssh_keys,
+        agents_sudo: if took_back { AgentsSudo::None } else { probe.agents_sudo },
+        agents_sudo_kept: req.sudo_kept,
+        // (Unticked where it was offered: not offered over the agents' list again.)
+        containers_declined: !req.containers && !probe.containers.ready(),
     };
 
     // Final end-to-end connection verification (Local socket, CNSA 2.0 QUIC, or SSH Tunnel fallback).
@@ -1672,7 +2124,7 @@ fn linger_on_script(user: &str, booted: &str, linger_dir: &str) -> String {
 /// indent) so continuations never soft-wrap into looking like new commands.
 pub fn render_step_script(action: &StepAction, is_local: bool, preview: bool) -> String {
     match action {
-        StepAction::CreateDedicatedUser { user, pubkey, allow_sudo } => {
+        StepAction::CreateDedicatedUser { user, pubkey } => {
             let u = sh_escape(user);
             let mut cmds = Vec::new();
             if !preview {
@@ -1698,20 +2150,9 @@ pub fn render_step_script(action: &StepAction, is_local: bool, preview: bool) ->
                 }
                 cmds.push(format!("chown '{u}:{u}' \\\n  '/home/{u}/.ssh/authorized_keys' \\\n  && chmod 0600 '/home/{u}/.ssh/authorized_keys'"));
             }
-            if *allow_sudo {
-                let sudoers = format!("# Olo Agent Armada host account: every agent runs as it, and may use sudo as it may\n{user} ALL=(ALL) NOPASSWD: ALL\n");
-                cmds.push("tmp=$(mktemp /var/tmp/olo-armada-sudoers.XXXXXX)".into());
-                if preview {
-                    cmds.push(format!("printf '%s\\n' '{u} ALL=(ALL) NOPASSWD: ALL' > \"$tmp\""));
-                } else {
-                    let b64 = base64::engine::general_purpose::STANDARD.encode(sudoers.as_bytes());
-                    cmds.push("trap 'rm -f \"$tmp\"' EXIT".into());
-                    cmds.push(format!("printf '%s' '{b64}' | base64 -d > \"$tmp\""));
-                }
-                cmds.push(format!("visudo -cf \"$tmp\" \\\n  && install -m 0440 \"$tmp\" '/etc/sudoers.d/{u}' \\\n  && rm -f \"$tmp\""));
-            }
             cmds.join("\n")
         }
+        StepAction::TakeBackSudo { user } => take_back_sudo_script(user, SUDOERS_DIR, preview),
         StepAction::InstallBinaryFromLocal { local_path, sha256_hex, staging_path } => {
             if is_local {
                 let src = sh_escape(&local_path.to_string_lossy());
@@ -1995,6 +2436,7 @@ exit 1"#,
             cmds.push(if preview { daemon_status_cmd("", false) } else { await_daemon_script("", false) });
             cmds.join("\n")
         }
+        StepAction::LetRunContainers { user, manager, lacks, subids, .. } => containers_script(user, manager, lacks, *subids),
         StepAction::VerifyDaemon { target_user, as_dedicated } => {
             if preview {
                 daemon_status_cmd(target_user, *as_dedicated)
@@ -2028,6 +2470,7 @@ fn run_step(runner: &Runner, probe: &HostProbe, action: &StepAction, sudo_pw: Op
         matches!(
             action,
             StepAction::CreateDedicatedUser { .. }
+                | StepAction::TakeBackSudo { .. }
                 | StepAction::InstallBinaryFromLocal { .. }
                 | StepAction::InstallBinaryFromRelease { .. }
                 | StepAction::InstallDedicatedService { .. }
@@ -2040,10 +2483,13 @@ fn run_step(runner: &Runner, probe: &HostProbe, action: &StepAction, sudo_pw: Op
                 | StepAction::VerifyDaemon { as_dedicated: true, .. }
                 | StepAction::ReloadDaemon { as_dedicated: true, .. }
                 | StepAction::CleanTempByAge { as_dedicated: true, .. }
+                | StepAction::LetRunContainers { as_root: true, .. }
         );
     let timeout = match action {
         // (Mesa and its renderer: some 150 MB, over whatever link the host has.)
         StepAction::InstallScreenLibraries { .. } => Duration::from_secs(900),
+        // (podman and what it needs: some 100 MB on a host with none.)
+        StepAction::LetRunContainers { .. } => Duration::from_secs(600),
         StepAction::InstallBinaryFromRelease { .. } | StepAction::InstallShell { .. } => Duration::from_secs(180),
         // (The daemon cleans for up to a minute before it answers.)
         StepAction::CleanTempByAge { .. } => Duration::from_secs(90),
@@ -2118,6 +2564,9 @@ pub struct DeprovisionProbe {
     pub has_user_state_dir: bool,
     pub dedicated_user_exists: bool,
     pub has_dedicated_sudoers: bool,
+    /// Its text is no Set Up's ([`AgentsSudo::ByHand`]): left where the agents' account
+    /// stays, and named ([`deprovision_leaves`]).
+    pub dedicated_sudoers_by_hand: bool,
     pub has_system_receipt_dir: bool,
     pub linger_enabled: bool,
     pub rex_detected: bool,
@@ -2196,6 +2645,8 @@ impl DeprovisionProbe {
             authenticated_pubkey: None,
             local_binary_path: None,
             existing_receipt: self.receipt.clone(),
+            agents_sudo: AgentsSudo::None,
+            containers: ContainersProbe::default(),
         }
     }
 }
@@ -2218,6 +2669,12 @@ pub enum DeprovisionAction {
         target_home: String,
     },
     RemoveSystemBinaries,
+    /// `user`'s own podman service turned off, where Set Up turned it on
+    /// ([`ProvisionReceipt::enabled_podman_socket`]) and the account stays.
+    DisablePodmanSocket {
+        user: String,
+        as_root: bool,
+    },
     /// brush, where set-up put it there and no account signs in to it any more.
     RemoveBrush,
     RemoveDedicatedSudoers {
@@ -2267,6 +2724,33 @@ pub struct DeprovisionSuccess {
     pub rex_untouched: bool,
 }
 
+/// What Deprovision leaves of what Set Up's "Let ACCOUNT run containers" changed, in words:
+/// the packages it installed, and the subordinate ids it gave (which go with the agents'
+/// account where it is removed). None where it changed neither.
+pub fn deprovision_leaves(probe: &DeprovisionProbe, removes_user: bool) -> Option<String> {
+    let r = probe.receipt.as_ref()?;
+    let dedicated = r.mode == "dedicated";
+    let user = if dedicated { DEFAULT_HOST_USER } else { probe.login_user.as_str() };
+    let ids = r.added_subids && !(dedicated && removes_user);
+    let packages: Vec<&str> = r.installed_container_packages.iter().map(String::as_str).collect();
+    let left = match (packages.is_empty(), ids) {
+        (true, false) => return None,
+        (false, false) => format!("{}, which Set Up installed for containers", and_list(&packages)),
+        (true, true) => format!("the subordinate ids Set Up gave {user}"),
+        (false, true) => format!("{}, which Set Up installed for containers, and the subordinate ids it gave {user}", and_list(&packages)),
+    };
+    Some(format!("Left on the host: {left}. Deprovision removes no package and no subordinate id; remove them by hand where nothing else uses them."))
+}
+
+/// Deprovision's word on the agents' account's sudoers file where no Set Up wrote it and the
+/// account stays: left, and named (Ben's E5: "a file written by hand is left and named"), as
+/// Set Up's Confirm page says it ([`AgentsSudo::said`](crate::config::AgentsSudo::said)).
+pub fn deprovision_leaves_sudoers(probe: &DeprovisionProbe, removes_user: bool) -> Option<&'static str> {
+    (probe.dedicated_sudoers_by_hand && probe.dedicated_user_exists && !removes_user).then_some(
+        "/etc/sudoers.d/olo-agent-armada wasn\u{2019}t written by Set Up, and Deprovision leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can still do.",
+    )
+}
+
 /// Pure deprovision planner: computes the exact minimal set of inverse steps
 /// needed to return the host to its pre-Agent-Armada state, while guaranteeing
 /// Olo Rex and pre-existing user settings (such as pre-existing linger) are never disturbed.
@@ -2301,6 +2785,26 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
             preview_cmd: render_deprovision_script(&action, true),
             action,
         });
+    }
+
+    // 2b. The account's own podman service, where Set Up turned it on and the account stays
+    //     (removed, it goes with it), before its lingering is put back: the service runs while
+    //     it lingers. One the person had on is left: Set Up's record doesn't name it.
+    let dedicated_kept = probe.dedicated_user_exists && !(req.remove_data_and_user && probe.receipt.as_ref().is_none_or(|r| r.created_dedicated_user));
+    if let Some(r) = probe.receipt.as_ref().filter(|r| r.enabled_podman_socket) {
+        let dedicated = r.mode == "dedicated";
+        if !dedicated || dedicated_kept {
+            let user = if dedicated { DEFAULT_HOST_USER.to_owned() } else { probe.login_user.clone() };
+            let action = DeprovisionAction::DisablePodmanSocket { user: user.clone(), as_root: dedicated };
+            steps.push(DeprovisionStep {
+                id: "disable-podman-socket",
+                title: format!("Turn off {user}\u{2019}s podman service"),
+                detail: "Set Up turned it on for agents\u{2019} containers; turning it off stops the containers it runs.".into(),
+                needs_root: dedicated,
+                preview_cmd: render_deprovision_script(&action, true),
+                action,
+            });
+        }
     }
 
     // 3. Undo systemd linger ONLY if our receipt proves provisioning turned it on AND Olo Rex isn't using it!
@@ -2344,8 +2848,14 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
         });
     }
 
-    // 6. Remove `/etc/sudoers.d/olo-agent-armada` if present.
-    if probe.has_dedicated_sudoers {
+    // (Step 7's question first: whether the agents' account goes.)
+    let deletes_user = probe.dedicated_user_exists && req.remove_data_and_user && probe.receipt.as_ref().is_none_or(|r| r.created_dedicated_user);
+
+    // 6. Remove `/etc/sudoers.d/olo-agent-armada`: a Set Up's own; and any where the account
+    // goes or isn't there (a file left would wait for the next account of that name). One
+    // written by hand, where the account stays, is left and named (`deprovision_leaves`; Ben's
+    // E5: "a file written by hand is left and named").
+    if probe.has_dedicated_sudoers && !(probe.dedicated_sudoers_by_hand && probe.dedicated_user_exists && !deletes_user) {
         let action = DeprovisionAction::RemoveDedicatedSudoers { user: DEFAULT_HOST_USER.into() };
         steps.push(DeprovisionStep {
             id: "rm-sudoers",
@@ -2358,7 +2868,6 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
     }
 
     // 7. Remove dedicated `olo-agent-armada` user & home (when opted in and present).
-    let deletes_user = probe.dedicated_user_exists && req.remove_data_and_user && probe.receipt.as_ref().is_none_or(|r| r.created_dedicated_user);
     // (Kept, its lingering is put back as it was where set-up turned it on, as its receipt
     // says; a receipt from before says nothing of it, and it is left alone. Removed, its
     // lingering goes with it.)
@@ -2460,6 +2969,7 @@ pub fn plan_deprovision(probe: &DeprovisionProbe, req: &DeprovisionRequest) -> R
 }
 
 fn deprovision_probe_script() -> String {
+    let sudoers = agents_sudoers_read_sh();
     format!(
         r#"
 echo "OS=$(uname -s 2>/dev/null || true)"
@@ -2487,7 +2997,7 @@ echo "USR_WRAP=$([ -e "$HOME/.local/bin/olo-armadad" ] && echo 1 || echo 0)"
 echo "USR_OA_LINK=$([ -L "$HOME/.local/bin/oa" ] && echo 1 || echo 0)"
 echo "USR_STATE=$([ -d "$HOME/.local/state/olo-armada" ] && echo 1 || echo 0)"
 echo "DED_USER=$(id -u {DEFAULT_HOST_USER} >/dev/null 2>&1 && echo 1 || echo 0)"
-echo "DED_SUDOERS=$([ -e "/etc/sudoers.d/{DEFAULT_HOST_USER}" ] || sudo -n test -e "/etc/sudoers.d/{DEFAULT_HOST_USER}" >/dev/null 2>&1 && echo 1 || echo 0)"
+{sudoers}
 echo "SYS_RECEIPT_DIR=$([ -d /etc/olo-agent-armada ] && echo 1 || echo 0)"
 LINGER=$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || echo no)
 echo "LINGER=$([ "$LINGER" = "yes" ] && echo 1 || echo 0)"
@@ -2519,6 +3029,7 @@ pub fn parse_deprovision_probe(stdout: &str, is_local: bool) -> DeprovisionProbe
     let flag = |k: &str| get(k) == "1";
     let uid = get("UID").parse::<u32>().unwrap_or(1000);
     let receipt = decode_and_merge_receipts(&get("SYS_RECEIPT_B64"), &get("USR_RECEIPT_B64")).or_else(|| decode_single_receipt(&get("RECEIPT_B64")));
+    let sudoers = AgentsSudo::from_probe(&get("DED_SUDOERS"), false);
 
     DeprovisionProbe {
         is_local,
@@ -2541,7 +3052,8 @@ pub fn parse_deprovision_probe(stdout: &str, is_local: bool) -> DeprovisionProbe
         has_user_oa_link: flag("USR_OA_LINK"),
         has_user_state_dir: flag("USR_STATE"),
         dedicated_user_exists: flag("DED_USER"),
-        has_dedicated_sudoers: flag("DED_SUDOERS"),
+        has_dedicated_sudoers: matches!(sudoers, AgentsSudo::SetUps | AgentsSudo::ByHand),
+        dedicated_sudoers_by_hand: sudoers == AgentsSudo::ByHand,
         has_system_receipt_dir: flag("SYS_RECEIPT_DIR"),
         linger_enabled: flag("LINGER"),
         rex_detected: flag("REX"),
@@ -2689,6 +3201,31 @@ pub fn render_deprovision_script(action: &DeprovisionAction, preview: bool) -> S
                 "if systemctl --user -M '{u}@' is-active rex.service olo-pool.service >/dev/null 2>&1; then\n  echo 'Lingering kept: Olo Rex or the Token Pool runs as this account.'\nelse\n  loginctl disable-linger '{u}'\nfi"
             )
         }
+        DeprovisionAction::DisablePodmanSocket { user, .. } => {
+            let u = sh_escape(user);
+            format!(
+                r#"u='{u}'
+uid=$(id -u "$u") || exit 0
+rt=/run/user/$uid
+if [ "$(id -u)" = "$uid" ]; then
+  as_u() {{ env XDG_RUNTIME_DIR="$rt" "$@"; }}
+else
+  as_u() {{ runuser -u "$u" -- env XDG_RUNTIME_DIR="$rt" "$@"; }}
+fi
+if as_u systemctl --user disable --now podman.socket podman.service \
+    >/dev/null 2>&1; then
+  echo "turned off $u's podman service, which Set Up had turned on"
+else
+  home=$(getent passwd "$u" | cut -d: -f6)
+  if as_u rm -f \
+      "$home/.config/systemd/user/sockets.target.wants/podman.socket"; then
+    echo "$u's systemd isn't running: its podman.socket won't start again"
+  else
+    echo "$u's systemd isn't running, and its podman.socket couldn't be removed"
+  fi
+fi"#
+            )
+        }
         DeprovisionAction::RemoveUserWrappers { target_home, remove_wrapper, remove_oa_link } => {
             let h = sh_escape(target_home);
             let mut cmds = Vec::new();
@@ -2770,6 +3307,7 @@ fn run_deprovision_step(runner: &Runner, probe: &HostProbe, action: &Deprovision
             | DeprovisionAction::RemoveSystemReceipt
             | DeprovisionAction::RemoveDedicatedSudoers { .. }
             | DeprovisionAction::RemoveDedicatedUser { .. }
+            | DeprovisionAction::DisablePodmanSocket { as_root: true, .. }
     );
     let out = if needs_root { runner.exec_as_root(probe, &script, sudo_pw, Duration::from_secs(30), &mut emit) } else { runner.exec(&script, None, Duration::from_secs(30), &mut emit) }
         .map_err(|e| ("Command execution failed.".into(), e))?;
@@ -2822,6 +3360,8 @@ mod tests {
             authenticated_pubkey: Some("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey sam@workstation".into()),
             local_binary_path: None,
             existing_receipt: None,
+            agents_sudo: AgentsSudo::None,
+            containers: ContainersProbe::default(),
         }
     }
 
@@ -2831,7 +3371,9 @@ mod tests {
             label: "Build Server".into(),
             target,
             mode,
-            allow_dedicated_sudo: false,
+            take_back_sudo: false,
+            sudo_kept: false,
+            containers: false,
             user: LocalUserConfig { handle: "sam".into(), email: "sam@example.com".into(), display_name: "Sam".into() },
             ssh_keys: false,
         }
@@ -3043,10 +3585,252 @@ mod tests {
         assert!(p.summary_line(Some("203.0.113.7")).contains("Olo\u{00a0}Rex detected (untouched)"));
     }
 
+    /// Take Back removes the agents' account's sudoers file where a Set Up wrote it (each text
+    /// one ever wrote), and nothing else: one written by hand (a Set Up's with a line added)
+    /// is left, and named; none is said. Run as its step runs, against a folder of the
+    /// test's own, with a PATH of the two commands it uses. (Ben's E5; the lead: "Take Back…
+    /// removes Set Up's own file and nothing else".)
+    #[test]
+    fn take_back_removes_a_set_ups_own_sudoers_file_and_nothing_else() {
+        let dir = crate::test_dir::TestDir::new("take-back-sudo");
+        let bin = dir.join("bin");
+        let sudoers = dir.join("sudoers.d");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(&sudoers).unwrap();
+        for tool in ["base64", "rm"] {
+            std::os::unix::fs::symlink(format!("/usr/bin/{tool}"), bin.join(tool)).unwrap();
+        }
+        let file = sudoers.join("acct");
+        let run = || {
+            let out = Command::new("/bin/sh").arg("-c").arg(take_back_sudo_script("acct", &sudoers.to_string_lossy(), false)).env_clear().env("PATH", &bin).output().unwrap();
+            assert!(out.status.success(), "{out:?}");
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        };
+        for text in set_ups_sudoers("acct") {
+            std::fs::write(&file, &text).unwrap();
+            let said = run();
+            assert!(!file.exists(), "a Set Up's own file was left: {text:?} ({said})");
+            assert!(said.contains("removed"), "{said}");
+        }
+        let by_hand = format!("{}acct ALL=(ALL) NOPASSWD: /usr/bin/podman\n", set_ups_sudoers("acct").next().unwrap());
+        std::fs::write(&file, &by_hand).unwrap();
+        let said = run();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), by_hand, "a file written by hand was changed");
+        assert!(said.contains(&format!("left {}: no Set Up wrote it", file.display())), "{said}");
+        std::fs::remove_file(&file).unwrap();
+        assert!(run().contains("nothing to take back"));
+    }
+
+    /// The probe tells the agents' account's sudo apart (a Set Up's own, by its text; one
+    /// written by hand; none; Set Up's record alone, where the file can't be read without the
+    /// person's password), and Take Back's step is planned only where the person chose it and
+    /// a Set Up's own is found: never for a file written by hand, never unasked.
+    #[test]
+    fn take_back_is_planned_only_for_a_set_ups_own_sudo_and_only_when_chosen() {
+        let b64 = |t: &str| base64::engine::general_purpose::STANDARD.encode(t);
+        let set_ups = set_ups_sudoers(DEFAULT_HOST_USER).last().unwrap();
+        let by_hand = format!("{DEFAULT_HOST_USER} ALL=(ALL) NOPASSWD: /usr/bin/podman\n");
+        let found = |line: &str, recorded: bool| {
+            let receipt = ProvisionReceipt { installed_sudoers: recorded, ..Default::default() };
+            let said = format!("USER=sam\nUID=1000\n{line}\nSYS_RECEIPT_B64={}\n", b64(&serde_json::to_string(&receipt).unwrap()));
+            parse_probe_output(&said, false, None).agents_sudo
+        };
+        assert_eq!(found(&format!("DED_SUDOERS={}", b64(&set_ups)), false), AgentsSudo::SetUps);
+        assert_eq!(found(&format!("DED_SUDOERS={}", b64(&by_hand)), true), AgentsSudo::ByHand);
+        assert_eq!(found("DED_SUDOERS=none", true), AgentsSudo::None);
+        assert_eq!(found("DED_SUDOERS=unseen", true), AgentsSudo::Recorded);
+        assert_eq!(found("DED_SUDOERS=unseen", false), AgentsSudo::None);
+        // (Login-user mode's probe has no line: nothing, whatever the record says.)
+        assert_eq!(found("", true), AgentsSudo::None);
+
+        let planned = |sudo: AgentsSudo, chosen: bool, mode: SetupMode| {
+            let mut probe = sample_probe(false);
+            probe.agents_sudo = sudo;
+            let req = SetupRequest { take_back_sudo: chosen, ..sample_req(SetupTarget::Remote { address: "sam@203.0.113.7".into(), auth: SshAuth::Auto }, mode) };
+            plan_setup(&probe, &req).unwrap().iter().any(|s| matches!(s.action, StepAction::TakeBackSudo { .. }) && s.needs_root)
+        };
+        assert!(planned(AgentsSudo::SetUps, true, SetupMode::DedicatedUser));
+        assert!(planned(AgentsSudo::Recorded, true, SetupMode::DedicatedUser));
+        assert!(!planned(AgentsSudo::SetUps, false, SetupMode::DedicatedUser), "taken back unasked");
+        assert!(!planned(AgentsSudo::ByHand, true, SetupMode::DedicatedUser), "a file written by hand planned for removal");
+        assert!(!planned(AgentsSudo::SetUps, true, SetupMode::LoginUser));
+    }
+
+    /// Set Up's "Let ACCOUNT run containers" is a choice the person sees whole (GO point 1 of
+    /// ARMADA-HOST-9 R): planned only where the probe finds something of it missing and the
+    /// box is left ticked, naming each thing it does on that host (the packages by name, the
+    /// subordinate ids, lingering, the account's podman service, and in the person's own
+    /// account the one link systemd writes there); never where it is unticked, where all of it
+    /// is there, or where podman is to be installed and the host has no package manager Set
+    /// Up knows.
+    #[test]
+    fn the_containers_step_is_offered_whole_and_only_where_something_is_missing() {
+        let remote = || SetupTarget::Remote { address: "sam@203.0.113.7".into(), auth: SshAuth::Auto };
+        let plan = |found: ContainersProbe, manager: Option<&str>, mode: SetupMode, ticked: bool| {
+            let mut probe = sample_probe(false);
+            probe.pkg_manager = manager.map(str::to_owned);
+            probe.containers = found;
+            let req = SetupRequest { containers: ticked, ..sample_req(remote(), mode) };
+            plan_setup(&probe, &req).unwrap().into_iter().find(|s| s.id == "containers")
+        };
+        let bare = ContainersProbe { lacks: vec!["podman".into(), "pasta".into(), "newuidmap".into(), "userbus".into()], subids: false, socket: Some(false) };
+        let step = plan(bare.clone(), Some("apt-get"), SetupMode::DedicatedUser, true).expect("not offered on a host with nothing of it");
+        assert!(step.needs_root);
+        for named in ["podman, passt, uidmap and dbus-user-session", "subordinate ids", "podman.socket", "lingers", "outlives"] {
+            assert!(step.detail.contains(named), "the step doesn't say {named:?}: {}", step.detail);
+        }
+        assert!(step.preview_cmd.contains("enable --now podman.socket") && step.preview_cmd.contains("usermod --add-subuids"), "{}", step.preview_cmd);
+        assert!(plan(bare.clone(), Some("dnf"), SetupMode::DedicatedUser, true).unwrap().detail.contains("podman, passt, shadow-utils and dbus-broker"));
+        assert!(plan(bare.clone(), Some("apt-get"), SetupMode::DedicatedUser, false).is_none(), "done though unticked");
+        assert!(plan(bare.clone(), None, SetupMode::DedicatedUser, true).is_none(), "planned with no package manager to install podman with");
+        let ready = ContainersProbe { lacks: Vec::new(), subids: true, socket: Some(true) };
+        assert!(plan(ready, Some("apt-get"), SetupMode::DedicatedUser, true).is_none(), "offered where all of it is there");
+
+        // (The person's own account, only its service off: as them, no root, the link named.)
+        let off = ContainersProbe { lacks: Vec::new(), subids: true, socket: Some(false) };
+        let own = plan(off, None, SetupMode::LoginUser, true).expect("not offered where the service is off");
+        assert!(!own.needs_root, "root asked for the person's own service");
+        assert!(own.detail.contains("your own account") && own.detail.contains("/home/sam/.config/systemd/user/sockets.target.wants/podman.socket"), "{}", own.detail);
+        assert!(!own.detail.contains("Installs") && !own.detail.contains("subordinate"), "{}", own.detail);
+    }
+
+    /// Each command of `script` (its `\` continuations joined) that writes by a path inside
+    /// `home` (named, or as `$home`) other than through `as_u`, the script's way of running
+    /// a command as the account: what root would do there, where any agent may put a link.
+    fn as_root_in_home(script: &str, home: &str) -> Vec<String> {
+        const WRITES: [&str; 12] = ["rm ", "mv ", "cp ", "ln ", "install ", "mkdir ", "touch ", "chmod ", "chown ", "tee ", "sed -i", ">"];
+        script
+            .replace("\\\n", " ")
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.starts_with('#'))
+            .filter_map(|l| {
+                let at = [l.find("$home"), l.find(home)].into_iter().flatten().min()?;
+                (!l[..at].contains("as_u ") && WRITES.iter().any(|w| l.contains(w))).then(|| l.to_owned())
+            })
+            .collect()
+    }
+
+    /// Deprovision, as root, writes nothing by a path inside the agents' home, where any agent
+    /// may put a link: the podman service's link there is removed as the account (`as_u`), so
+    /// a link reaches only what the account could remove itself. (The lead's FIX 1 of
+    /// ARMADA-HOST-9 R: root removed it, and a link to a folder of the system's would have had
+    /// root remove that folder's `podman.socket`.)
+    #[test]
+    fn deprovision_as_root_writes_in_the_agents_home_only_as_the_account() {
+        let script = render_deprovision_script(&DeprovisionAction::DisablePodmanSocket { user: DEFAULT_HOST_USER.into(), as_root: true }, false);
+        assert_eq!(as_root_in_home(&script, &format!("/home/{DEFAULT_HOST_USER}")), Vec::<String>::new(), "{script}");
+        assert!(script.contains("as_u rm -f"), "{script}");
+    }
+
+    /// A sudoers file of the agents' account's that no Set Up wrote is left where the account
+    /// stays, and named on Deprovision's Confirm page; a Set Up's own is removed; and any
+    /// goes where the account goes (a file left would wait for the next account of that
+    /// name). As Deprovision's probe reads it: none, or one it can't see, is neither removed
+    /// nor said. (Ben's E5: "a file written by hand is left and named".)
+    #[test]
+    fn deprovision_leaves_a_sudoers_file_written_by_hand_where_the_account_stays() {
+        let b64 = |t: &str| base64::engine::general_purpose::STANDARD.encode(t);
+        let set_ups = set_ups_sudoers(DEFAULT_HOST_USER).next().unwrap();
+        let by_hand = format!("{DEFAULT_HOST_USER} ALL=(ALL) NOPASSWD: /usr/bin/podman\n");
+        let receipt = ProvisionReceipt { mode: "dedicated".into(), created_dedicated_user: true, installed_sudoers: true, ..Default::default() };
+        let look = |sudoers: &str| {
+            let said = format!("OS=Linux\nUSER=sam\nUID=1000\nHOME=/home/sam\nHAS_SUDO=1\nNOPASS_SUDO=1\nDED_USER=1\nDED_SUDOERS={sudoers}\nSYS_RECEIPT_B64={}\n", b64(&serde_json::to_string(&receipt).unwrap()));
+            parse_deprovision_probe(&said, false)
+        };
+        let plan = |probe: &DeprovisionProbe, remove: bool| {
+            let req = DeprovisionRequest { host_id: "h".into(), label: "Build Server".into(), target: SetupTarget::Remote { address: "sam@203.0.113.7".into(), auth: SshAuth::Auto }, remove_data_and_user: remove };
+            let steps = plan_deprovision(probe, &req).unwrap();
+            let removes_user = steps.iter().any(|s| s.id == "rm-dedicated-user");
+            (steps.iter().any(|s| s.id == "rm-sudoers"), deprovision_leaves_sudoers(probe, removes_user).unwrap_or_default())
+        };
+        let named = format!("{SUDOERS_DIR}/{DEFAULT_HOST_USER} wasn\u{2019}t written by Set Up, and Deprovision leaves it");
+
+        let (removed, left) = plan(&look(&b64(&by_hand)), false);
+        assert!(!removed, "a sudoers file written by hand removed, the account kept");
+        assert!(left.contains(&named), "the file written by hand isn't named as left: {left:?}");
+        let (removed, left) = plan(&look(&b64(&by_hand)), true);
+        assert!(removed, "a sudoers file left for the next account of that name");
+        assert!(!left.contains(&named), "{left:?}");
+        assert_eq!(plan(&look(&b64(&set_ups)), false), (true, ""), "a Set Up's own sudoers file left");
+        for seen in ["none", "unseen"] {
+            assert_eq!(plan(&look(seen), false), (false, ""), "{seen}");
+        }
+    }
+
+    /// What the containers' step changed is recorded each apart, as its own lines say it did
+    /// (a socket the person had on already is not), and Deprovision turns off only the
+    /// service Set Up turned on, where the account stays, removing no package and no
+    /// subordinate id, and saying so. (The probe reads its three findings, and a service it
+    /// can't see is on where Set Up's record says it turned it on.)
+    #[test]
+    fn deprovision_turns_off_only_the_podman_service_set_up_turned_on_and_says_what_it_leaves() {
+        let mut did = ContainersDid::default();
+        for line in ["olo-armada: installed podman uidmap", "olo-armada: gave olo-agent-armada subordinate ids 100000-165535", "sam's podman.socket was on already: left as it is"] {
+            did.read(line);
+        }
+        let receipt = did.onto(ProvisionReceipt { mode: "dedicated".into(), ..Default::default() });
+        assert_eq!((receipt.installed_container_packages.clone(), receipt.added_subids, receipt.enabled_podman_socket), (vec!["podman".to_owned(), "uidmap".to_owned()], true, false));
+        did.read("olo-armada: turned on olo-agent-armada's podman.socket");
+        let receipt = did.onto(receipt);
+        assert!(receipt.enabled_podman_socket);
+
+        let b64 = |r: &ProvisionReceipt| base64::engine::general_purpose::STANDARD.encode(serde_json::to_string(r).unwrap());
+        let found = parse_probe_output(&format!("USER=sam\nUID=1000\nCTR_LACKS= pasta userbus\nCTR_SUBIDS=1\nCTR_SOCKET=unseen\nSYS_RECEIPT_B64={}\n", b64(&receipt)), false, None).containers;
+        assert_eq!(found, ContainersProbe { lacks: vec!["pasta".into(), "userbus".into()], subids: true, socket: Some(true) });
+        assert_eq!(parse_probe_output("USER=sam\nUID=1000\nCTR_SOCKET=unseen\n", false, None).containers.socket, None);
+
+        let probe = |receipt: Option<ProvisionReceipt>, user_exists: bool| DeprovisionProbe {
+            is_local: false,
+            os: "Linux".into(),
+            arch: "x86_64".into(),
+            distro: "Debian GNU/Linux 13".into(),
+            login_user: "sam".into(),
+            login_home: "/home/sam".into(),
+            is_root: false,
+            has_sudo: true,
+            passwordless_sudo: false,
+            has_system_unit: true,
+            has_template_unit: false,
+            system_unit_active: true,
+            has_user_unit: false,
+            user_unit_active: false,
+            has_usr_local_armadad: true,
+            has_usr_local_of: true,
+            has_user_quic_wrapper: false,
+            has_user_oa_link: false,
+            has_user_state_dir: false,
+            dedicated_user_exists: user_exists,
+            has_dedicated_sudoers: false,
+            dedicated_sudoers_by_hand: false,
+            has_system_receipt_dir: true,
+            linger_enabled: true,
+            rex_detected: false,
+            receipt,
+        };
+        let turns_off = |receipt: &ProvisionReceipt, remove: bool| {
+            let req = DeprovisionRequest { host_id: "h".into(), label: "Build Server".into(), target: SetupTarget::Remote { address: "sam@203.0.113.7".into(), auth: SshAuth::Auto }, remove_data_and_user: remove };
+            plan_deprovision(&probe(Some(receipt.clone()), true), &req).unwrap().into_iter().find(|s| s.id == "disable-podman-socket").map(|s| (s.action, s.needs_root))
+        };
+        let created = ProvisionReceipt { created_dedicated_user: true, ..receipt.clone() };
+        assert_eq!(turns_off(&created, false), Some((DeprovisionAction::DisablePodmanSocket { user: DEFAULT_HOST_USER.into(), as_root: true }, true)), "the account kept, its service left on");
+        assert_eq!(turns_off(&created, true), None, "turned off in an account that goes");
+        assert_eq!(turns_off(&ProvisionReceipt { enabled_podman_socket: false, ..created.clone() }, false), None, "a service Set Up didn't turn on was turned off");
+        let own = ProvisionReceipt { mode: "login_user".into(), target_user: "sam".into(), ..receipt.clone() };
+        assert_eq!(turns_off(&own, false), Some((DeprovisionAction::DisablePodmanSocket { user: "sam".into(), as_root: false }, false)));
+
+        let left = deprovision_leaves(&probe(Some(created.clone()), true), false).unwrap();
+        assert!(left.contains("podman and uidmap") && left.contains("subordinate ids") && left.contains("removes no package"), "{left}");
+        assert!(!deprovision_leaves(&probe(Some(created), true), true).unwrap().contains("subordinate ids"), "ids said left in an account removed");
+        assert_eq!(deprovision_leaves(&probe(Some(ProvisionReceipt::default()), true), false), None);
+    }
+
     #[test]
     fn every_preview_command_appears_in_executed_script() {
         let setup_cases: Vec<(bool, StepAction)> = vec![
-            (false, StepAction::CreateDedicatedUser { user: DEFAULT_HOST_USER.into(), pubkey: Some("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey sam@workstation".into()), allow_sudo: true }),
+            (false, StepAction::CreateDedicatedUser { user: DEFAULT_HOST_USER.into(), pubkey: Some("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey sam@workstation".into()) }),
+            (false, StepAction::TakeBackSudo { user: DEFAULT_HOST_USER.into() }),
+            (false, StepAction::LetRunContainers { user: DEFAULT_HOST_USER.into(), manager: "apt-get".into(), lacks: vec!["podman".into(), "userbus".into()], subids: true, as_root: true }),
             (
                 false,
                 StepAction::InstallBinaryFromLocal {
@@ -3085,7 +3869,7 @@ mod tests {
             assert!(!executed.trim().is_empty(), "executed script empty for {action:?}");
             for line in preview.lines() {
                 let t = line.trim();
-                if t.is_empty() || t.starts_with('#') || t.contains("<your SSH") || t.contains("ALL=(ALL)") || t.starts_with("rm -f '/var/tmp/olo-armadad-upload-") {
+                if t.is_empty() || t.starts_with('#') || t.contains("<your SSH") || t.contains("<a text Set Up wrote>") || t.starts_with("rm -f '/var/tmp/olo-armadad-upload-") {
                     continue;
                 }
                 assert!(executed.contains(t), "preview line {t:?} missing from executed script for {action:?}:\n{executed}");
@@ -3101,6 +3885,7 @@ mod tests {
             DeprovisionAction::RemoveSystemBinaries,
             DeprovisionAction::RemoveSystemReceipt,
             DeprovisionAction::RemoveDedicatedSudoers { user: DEFAULT_HOST_USER.into() },
+            DeprovisionAction::DisablePodmanSocket { user: DEFAULT_HOST_USER.into(), as_root: true },
             DeprovisionAction::RemoveDedicatedUser { user: DEFAULT_HOST_USER.into(), delete_home: true },
             DeprovisionAction::VerifyClean { expect_user_removed: true, dedicated_user: DEFAULT_HOST_USER.into(), binary: INSTALL_BIN_PATH.into() },
         ];
@@ -3442,7 +4227,9 @@ mod tests {
                 label: "Test Host".into(),
                 target: SetupTarget::Remote { address: format!("{}@127.0.0.1:{}", self.login, self.port), auth: SshAuth::KeyFile { path: self.key.to_string_lossy().into_owned() } },
                 mode: SetupMode::DedicatedUser,
-                allow_dedicated_sudo: false,
+                take_back_sudo: false,
+                sudo_kept: false,
+                containers: false,
                 user: LocalUserConfig { handle: "tester".into(), email: "tester@example.com".into(), display_name: "Tester".into() },
                 ssh_keys: false,
             }
@@ -4668,6 +5455,135 @@ esac
         assert!(!left.contains("olo-armada-keys") && left.contains("Host example"), "the release's keys link is left, or the person's ssh configuration went with it:\n{left}");
     }
 
+    /// Agents on a host Set Up let run containers run them (GO points 1 and 6 of ARMADA-HOST-9
+    /// R), in a machine alone (`OLO_ARMADA_TEST_VM=fedora44|debian13`): nothing here runs
+    /// podman. Set Up, its containers' step ticked, from a host with none of it; then, as the
+    /// trial did, agents A and B at once each run a container, build an image, run one with no
+    /// network and one with a memory limit, and leave one running; C, after both have ended,
+    /// stops A's (it outlived A); the account's own login, S, stops B's and lists the same
+    /// images. Each run was given the account's podman service by the daemon. A second look
+    /// offers no containers' step; Set Up's record names what it changed; Deprovision, the
+    /// account kept, turns the service off and says what it leaves.
+    #[test]
+    #[ignore = "live: a VM where OLO_ARMADA_TEST_VM names one (fedora44, debian13): podman runs there, never here"]
+    fn agents_run_containers_on_a_host_set_up_to_let_them() {
+        let distribution = std::env::var("OLO_ARMADA_TEST_VM").ok().filter(|v| !v.is_empty()).expect("OLO_ARMADA_TEST_VM names the machine: this test runs podman, in a machine alone");
+        let host = TestHost::start_vm(&distribution, "ctr");
+        let req = SetupRequest { containers: true, ..host.request() };
+        // (What the step is to install: what the first look found missing, by the host's
+        // package manager's names. Fedora 44's image has all of it; Debian 13's none.)
+        let set_up = || -> Result<(Vec<&'static str>, Vec<String>, SetupSuccess), SetupFailure> {
+            let (mut probe, _) = inspect_host(&req, None)?;
+            probe.local_binary_path = Some(tree_daemon());
+            let steps = plan_setup(&probe, &req).expect("a host that can be set up");
+            let ids = steps.iter().map(|step| step.id).collect();
+            let missing = probe.pkg_manager.as_deref().map_or_else(Vec::new, |manager| container_packages(manager, &probe.containers.lacks).into_iter().map(|(_, package)| package.to_owned()).collect());
+            execute_setup(&req, &probe, &steps, None, None, Arc::new(AtomicBool::new(false)), |_| {}).map(|done| (ids, missing, done))
+        };
+        let (planned, missing, done) = match set_up() {
+            Err(failure) => match crate::transport::HostKey::in_error(&failure.output) {
+                Some(key) => {
+                    key.trust().expect("the tests' known-hosts file can be written");
+                    set_up()
+                }
+                None => Err(failure),
+            },
+            done => done,
+        }
+        .unwrap_or_else(|f| panic!("setting the host up failed:\n{}", said(&f)));
+        assert!(planned.contains(&"containers"), "a host with no podman was offered no containers' step: {planned:?}");
+        assert!(!done.host_entry.containers_declined);
+        let (again, _) = inspect_host(&req, None).unwrap_or_else(|f| panic!("the host could not be looked at again:\n{}", said(&f)));
+        assert!(again.containers.ready(), "a host Set Up let run containers is found lacking: {:?}", again.containers);
+        let (_, recorded) = host.sh(&format!("cat {SYSTEM_RECEIPT_PATH}"));
+        let recorded: ProvisionReceipt = serde_json::from_str(&recorded).unwrap_or_else(|e| panic!("{e}: {recorded}"));
+        // (Its subordinate ids: given by `useradd` where the host keeps them, else by the step.)
+        assert!(recorded.enabled_podman_socket, "{recorded:?}");
+        assert_eq!(recorded.installed_container_packages, missing, "the record names other packages than Set Up installed");
+
+        // (Each run's words, to a log of its own: every step's exit, and what it was given.)
+        let run = r#"name=$1
+dir=/home/olo-agent-armada/ctr
+log=$dir/$name.log
+img=docker.io/library/alpine:latest
+step() { label=$1; shift; out=$("$@" 2>&1); code=$?; echo "$label: exit $code"; [ $code = 0 ] || printf '%s\n' "$out" | tail -n 6 | sed 's/^/    /'; }
+{
+  echo "CONTAINER_HOST=${CONTAINER_HOST:-none}"
+  step "run" podman run --rm $img true
+  mkdir -p $dir/ctx-$name && printf 'FROM %s\nRUN echo %s > /made\n' $img $name > $dir/ctx-$name/Containerfile
+  step "build" podman build -q -t localhost/ctr-$(echo $name | tr A-Z a-z) $dir/ctx-$name
+  step "no network" podman run --rm --network none $img true
+  step "a memory limit" podman run --rm --memory 64m $img true
+  case $name in
+    A|B) step "left running" podman run -d --name keep-$name $img sleep 600 ;;
+    C) step "stopped A's" podman stop -t 2 keep-A ;;
+    S) step "stopped B's" podman stop -t 2 keep-B ;;
+  esac
+  echo "images: $(podman images --format '{{.Repository}}' 2>&1 | sort | tr '\n' ' ')"
+  echo "== end"
+} > $log 2>&1
+"#;
+        let (ok, out) = host.sh_in("mkdir -p /home/olo-agent-armada/ctr && cat > /home/olo-agent-armada/ctr/run.sh && chown -R olo-agent-armada: /home/olo-agent-armada/ctr", Some(run.as_bytes()));
+        assert!(ok, "{out}");
+        host.project("ctr");
+        let start = |name: &str| {
+            let (ok, out) = host.oa(&format!("agent add ctr {name} --cli command --cwd /home/olo-agent-armada/ctr --start -- /bin/sh /home/olo-agent-armada/ctr/run.sh {name}"));
+            assert!(ok, "{name} didn't start: {out}");
+        };
+        let ended = |name: &str| -> String {
+            let deadline = std::time::Instant::now() + Duration::from_secs(600);
+            loop {
+                let (_, log) = host.sh(&format!("cat /home/olo-agent-armada/ctr/{name}.log 2>/dev/null"));
+                if log.contains("== end") {
+                    return log;
+                }
+                assert!(std::time::Instant::now() < deadline, "{name} didn't end in 10 minutes:\n{log}");
+                std::thread::sleep(Duration::from_secs(2));
+            }
+        };
+        let passed = |name: &str, log: &str| {
+            let failed: Vec<&str> = log.lines().filter(|l| l.contains(": exit ") && !l.ends_with(": exit 0")).collect();
+            assert!(failed.is_empty(), "{name} on {distribution}:\n{log}");
+        };
+        start("A");
+        start("B");
+        let (a, b) = (ended("A"), ended("B"));
+        let (_, uid) = host.sh(&format!("id -u {DEFAULT_HOST_USER}"));
+        let given = format!("CONTAINER_HOST=unix:///run/user/{}/podman/podman.sock", uid.trim());
+        for (name, log) in [("A", &a), ("B", &b)] {
+            assert!(log.contains(&given), "{name} wasn't given the account's podman service ({given}):\n{log}");
+            passed(name, log);
+        }
+        start("C");
+        let c = ended("C");
+        passed("C", &c);
+        assert!(c.contains("stopped A's: exit 0"), "A's container didn't outlive A:\n{c}");
+        // (The account's own login: in its home, its runtime folder and bus, no
+        // CONTAINER_HOST. Not in the home of who signed in, where it may not go.)
+        let (_, s) = host.sh(&format!(
+            "u={DEFAULT_HOST_USER}; uid=$(id -u $u); cd /home/$u && runuser -u $u -- env -u CONTAINER_HOST XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus /bin/sh /home/$u/ctr/run.sh S; cat /home/$u/ctr/S.log"
+        ));
+        passed("S", &s);
+        assert!(s.contains("CONTAINER_HOST=none") && s.contains("stopped B's: exit 0") && s.contains("localhost/ctr-a") && s.contains("localhost/ctr-b"), "the account's own login doesn't share the agents' containers:\n{s}");
+
+        // (Deprovision, the account kept: the service Set Up turned on is turned off; what it
+        // installed and gave is left, and said.)
+        let dreq = DeprovisionRequest { host_id: "test".into(), label: "Test Host".into(), target: host.request().target, remove_data_and_user: false };
+        let (dprobe, steps) = inspect_for_deprovision(&dreq, None).unwrap_or_else(|f| panic!("the host could not be looked at:\n{}", said(&f)));
+        assert!(steps.iter().any(|s| s.id == "disable-podman-socket"), "{:?}", steps.iter().map(|s| s.id).collect::<Vec<_>>());
+        // (What it leaves is said where Set Up installed or gave something, each package by
+        // name, and nothing is said where it did neither: Fedora's image has all of it.)
+        let leaves = deprovision_leaves(&dprobe, false);
+        if missing.is_empty() && !recorded.added_subids {
+            assert_eq!(leaves, None, "Deprovision says it leaves what Set Up never installed or gave");
+        } else {
+            assert!(leaves.as_deref().is_some_and(|left| missing.iter().all(|p| left.contains(p.as_str()))), "Deprovision doesn't say it leaves {missing:?}: {leaves:?}");
+        }
+        execute_deprovision(&dreq, &dprobe, &steps, None, None, Arc::new(AtomicBool::new(false)), |_| {}).unwrap_or_else(|f| panic!("removing Agent Armada failed:\n{}", said(&f)));
+        let (off, why) = host.sh(&format!("[ ! -e /home/{DEFAULT_HOST_USER}/.config/systemd/user/sockets.target.wants/podman.socket ] && command -v podman"));
+        assert!(off, "the service is still on, or podman was removed: {why}");
+    }
+
     /// Removing Agent Armada from a host it was set up on, with an agent at work there,
     /// leaves the host as it was found: the daemon and its agent ended, its service, `oa`,
     /// the shell it installed, the account and its home gone; who signed in still signs
@@ -5026,6 +5942,7 @@ esac
                 has_user_state_dir: false,
                 dedicated_user_exists: true,
                 has_dedicated_sudoers: false,
+                dedicated_sudoers_by_hand: false,
                 has_system_receipt_dir: true,
                 linger_enabled: false,
                 rex_detected: false,
@@ -5091,6 +6008,7 @@ esac
             has_user_state_dir: false,
             dedicated_user_exists: true,
             has_dedicated_sudoers: true,
+            dedicated_sudoers_by_hand: false,
             has_system_receipt_dir: true,
             linger_enabled: true,
             rex_detected: true,
@@ -5106,6 +6024,9 @@ esac
                 installed_user_unit: false,
                 installed_brush: false,
                 enabled_dedicated_linger: false,
+                installed_container_packages: Vec::new(),
+                added_subids: false,
+                enabled_podman_socket: false,
             }),
         };
         let req = DeprovisionRequest {
@@ -5135,6 +6056,9 @@ esac
             installed_user_unit: false,
             installed_brush: false,
             enabled_dedicated_linger: false,
+            installed_container_packages: Vec::new(),
+            added_subids: false,
+            enabled_podman_socket: false,
         };
         let mut dprobe = DeprovisionProbe {
             is_local: false,
@@ -5158,6 +6082,7 @@ esac
             has_user_state_dir: false,
             dedicated_user_exists: true,
             has_dedicated_sudoers: false,
+            dedicated_sudoers_by_hand: false,
             has_system_receipt_dir: true,
             linger_enabled: false,
             rex_detected: false,
@@ -5208,6 +6133,9 @@ esac
             installed_user_unit: false,
             installed_brush: false,
             enabled_dedicated_linger: false,
+            installed_container_packages: Vec::new(),
+            added_subids: false,
+            enabled_podman_socket: false,
         };
         let usr = ProvisionReceipt {
             mode: "login_user".into(),
@@ -5221,6 +6149,9 @@ esac
             installed_user_unit: true,
             installed_brush: false,
             enabled_dedicated_linger: false,
+            installed_container_packages: Vec::new(),
+            added_subids: false,
+            enabled_podman_socket: false,
         };
         let sb64 = base64::engine::general_purpose::STANDARD.encode(serde_json::to_vec(&sys).unwrap());
         let ub64 = base64::engine::general_purpose::STANDARD.encode(serde_json::to_vec(&usr).unwrap());
@@ -5255,6 +6186,7 @@ esac
             has_user_state_dir: true,
             dedicated_user_exists: false,
             has_dedicated_sudoers: false,
+            dedicated_sudoers_by_hand: false,
             has_system_receipt_dir: false,
             linger_enabled: true,
             rex_detected: false,
@@ -5270,6 +6202,9 @@ esac
                 installed_user_unit: true,
                 installed_brush: false,
                 enabled_dedicated_linger: false,
+                installed_container_packages: Vec::new(),
+                added_subids: false,
+                enabled_podman_socket: false,
             }),
         };
         let req = DeprovisionRequest { host_id: "local".into(), label: "This Computer (local)".into(), target: SetupTarget::Local, remove_data_and_user: true };
@@ -5295,11 +6230,16 @@ esac
             installed_user_unit: false,
             installed_brush: false,
             enabled_dedicated_linger: false,
+            installed_container_packages: Vec::new(),
+            added_subids: false,
+            enabled_podman_socket: false,
         };
         let mut retry_probe = sample_probe(false);
         retry_probe.dedicated_user_exists = true;
         retry_probe.linger_enabled = true;
         retry_probe.existing_receipt = Some(prev.clone());
+        // (As the probe finds it with that receipt and the file unread: a Set Up's own.)
+        retry_probe.agents_sudo = AgentsSudo::Recorded;
         let req = sample_req(SetupTarget::Remote { address: "sam@203.0.113.7".into(), auth: SshAuth::Auto }, SetupMode::DedicatedUser);
         let retry_steps = plan_setup(&retry_probe, &req).unwrap();
         let merged = merge_provision_receipt(retry_probe.existing_receipt.as_ref(), &retry_probe, &req, &retry_steps);
@@ -5330,6 +6270,7 @@ esac
             has_user_state_dir: false,
             dedicated_user_exists: true,
             has_dedicated_sudoers: true,
+            dedicated_sudoers_by_hand: false,
             has_system_receipt_dir: true,
             linger_enabled: true,
             rex_detected: false,

@@ -23,7 +23,7 @@ use zeroize::Zeroizing;
 use crate::config::{HostEntry, LocalUserConfig, SshAuth};
 use crate::host_setup::{
     DeprovisionProbe, DeprovisionRequest, DeprovisionStep, DeprovisionSuccess, HostProbe, KeptReason, SetupFailure, SetupMode, SetupProgress, SetupRequest, SetupStep, SetupSuccess, SetupTarget,
-    execute_deprovision, execute_setup, inspect_for_deprovision, inspect_host,
+    execute_deprovision, execute_setup, inspect_for_deprovision, inspect_host, plan_setup,
 };
 use crate::transport::HostKey;
 use crate::transport::{default_host_label, parse_ssh_address};
@@ -101,7 +101,10 @@ pub enum WizardMsg {
     ChooseKeyFile,
     KeyFileChosen(String),
     SetMode(usize),
-    ToggleDedicatedSudo(bool),
+    /// Take Back, ticked or not: the plan made again with its step or without.
+    ToggleTakeBack(bool),
+    /// Set Up's "Let ACCOUNT run containers", ticked or not ([`SetupRequest::containers`]).
+    ToggleContainers(bool),
     ToggleEditIdentity,
     FieldChanged,
     Inspect,
@@ -128,7 +131,15 @@ pub struct HostSetupWizard {
     target_kind: TargetKind,
     auth_kind: AuthKind,
     mode: SetupMode,
-    allow_dedicated_sudo: bool,
+    /// The passwordless sudo an earlier Set Up gave the agents' account is taken back
+    /// ([`SetupRequest::take_back_sudo`]): ticked by the person on the Confirm page, or by
+    /// Take Back… where the host's notice or Manage Hosts opened this.
+    take_back_sudo: bool,
+    /// Kept by the person, for this host ([`HostEntry::agents_sudo_kept`]), carried.
+    sudo_kept: bool,
+    /// Set Up lets the account run containers ([`SetupRequest::containers`]): ticked as it
+    /// comes, unless the person unticked it for this host before.
+    containers: bool,
     editing_identity: bool,
 
     label: Child<TextField>,
@@ -163,6 +174,16 @@ impl HostSetupWizard {
     /// known of it is filled in, and it goes straight to looking at the host: set-up
     /// does only what the host lacks, so running it again is safe.
     pub fn open_for(host: HostEntry, user: LocalUserConfig, on_complete: OnWizardComplete) {
+        Self::open_for_host(host, user, false, on_complete);
+    }
+
+    /// [`Self::open_for`], with Take Back ticked: the host's notice's and Manage Hosts'
+    /// Take Back…. The person still sees the plan, and its step, before anything is run.
+    pub fn open_to_take_back(host: HostEntry, user: LocalUserConfig, on_complete: OnWizardComplete) {
+        Self::open_for_host(host, user, true, on_complete);
+    }
+
+    fn open_for_host(host: HostEntry, user: LocalUserConfig, take_back_sudo: bool, on_complete: OnWizardComplete) {
         // (Fixed: it follows what it shows down as well as up. One the person can size is
         // never made shorter, and a short page stood in the tall one's window.)
         let opts = WindowOptions { fixed: true, ..WindowOptions::new("Set Up Agent Armada Host", WIZARD_WIDTH, 120.0).dialog().child() };
@@ -170,6 +191,9 @@ impl HostSetupWizard {
             let mut this = Self::new(user, host.is_local(), on_complete, cx);
             this.host_id = Some(host.id.clone());
             this.ssh_keys = host.ssh_keys;
+            this.sudo_kept = host.agents_sudo_kept;
+            this.take_back_sudo = take_back_sudo;
+            this.containers = !host.containers_declined;
             this.label.update(cx, |f, cx| f.set_text(host.label.clone(), cx));
             if !host.is_local() {
                 // (Signed in to as the account that set it up, which has sudo; the daemon's
@@ -244,7 +268,9 @@ impl HostSetupWizard {
             target_kind,
             auth_kind: AuthKind::Auto,
             mode,
-            allow_dedicated_sudo: false,
+            take_back_sudo: false,
+            sudo_kept: false,
+            containers: true,
             editing_identity,
             label,
             address,
@@ -332,7 +358,7 @@ impl HostSetupWizard {
             label
         };
 
-        Ok(SetupRequest { host_id: self.host_id.clone(), label: resolved_label, target, mode, allow_dedicated_sudo: self.allow_dedicated_sudo, user, ssh_keys: self.ssh_keys })
+        Ok(SetupRequest { host_id: self.host_id.clone(), label: resolved_label, target, mode, take_back_sudo: self.take_back_sudo, sudo_kept: self.sudo_kept, containers: self.containers, user, ssh_keys: self.ssh_keys })
     }
 
     fn begin_inspect(&mut self, cx: &mut Cx<Self>) {
@@ -456,21 +482,6 @@ impl HostSetupWizard {
 
             host_box = host_box.child(mode_menu).child(div().pl(px(div_x)).child(StringView::new(self.mode.description(false)).small(true).dim(true).wrap(true)));
 
-            if self.mode == SetupMode::DedicatedUser {
-                host_box = host_box
-                    .child(
-                        div().pl(px(div_x)).pt(px(2.0)).child(
-                            CheckBox::new("Allow olo-agent-armada passwordless sudo", self.allow_dedicated_sudo)
-                                .id("wizard-allow-sudo")
-                                .on_toggle(cx.msg_with(|on: &bool| WizardMsg::ToggleDedicatedSudo(*on))),
-                        ),
-                    )
-                    .child(
-                        div()
-                            .pl(px(div_x + checkbox_hint_indent()))
-                            .child(StringView::new("Optional. Every agent runs as olo-agent-armada, so every agent could then use sudo without a password.").small(true).dim(true).wrap(true)),
-                    );
-            }
         } else {
             host_box = host_box.child(div().pl(px(div_x)).child(StringView::new(SetupMode::LoginUser.description(true)).small(true).dim(true).wrap(true)));
         }
@@ -556,6 +567,31 @@ impl HostSetupWizard {
         // (Where ~/tmp couldn't be looked in, no step cleans it: said, not left out unseen.)
         if let Some(line) = probe.account_temp.as_ref().and_then(|t| t.unread_line(self.last_request.as_ref().map_or(SetupMode::DedicatedUser, |r| r.mode))) {
             col = col.child(StringView::new(line).small(true).wrap(true));
+        }
+        // (The passwordless sudo an earlier Set Up gave the agents' account, which Set Up
+        // gives no more: said, in warning ink, with its Take Back; one written by hand named
+        // and left.)
+        if let Some(said) = probe.agents_sudo.said() {
+            let p = theme::palette();
+            col = col.child(StringView::new(said).small(true).color(crate::warning_ink_on(p.panel_background, &p)).wrap(true));
+            if probe.agents_sudo.set_ups() {
+                col = col.child(
+                    CheckBox::new("Take back olo-agent-armada\u{2019}s passwordless sudo", self.take_back_sudo)
+                        .id("wizard-take-back-sudo")
+                        .on_toggle(cx.msg_with(|on: &bool| WizardMsg::ToggleTakeBack(*on))),
+                );
+            }
+        }
+        // (What the account's agents need to run containers, where something of it is
+        // missing: ticked as it comes, its step in the plan below naming each thing it does;
+        // unticked, none of it is done, and the host remembers that. Where podman is to be
+        // installed and the host has no package manager Set Up knows, said instead.)
+        if !probe.containers.ready() {
+            if probe.pkg_manager.is_none() && !probe.containers.lacks.is_empty() {
+                col = col.child(StringView::new("Agents here can\u{2019}t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.").small(true).wrap(true));
+            } else {
+                col = col.child(CheckBox::new("Let agents here run containers (podman)", self.containers).id("wizard-containers").on_toggle(cx.msg_with(|on: &bool| WizardMsg::ToggleContainers(*on))));
+            }
         }
 
         if steps.is_empty() {
@@ -897,10 +933,13 @@ fn sunken_mono_well(text: &str, key_idx: usize, tail_mode: bool) -> Element {
         }
     } else {
         for l in all_lines {
-            let is_cont = l.starts_with("  ");
+            // (Indented as written: each leading space half the 12 pt a continuation line
+            // always had, so a script's nesting shows (a step's `if` in a `case`), and a
+            // wrapped line hangs under its own start.)
+            let indent = l.len() - l.trim_start_matches(' ').len();
             let sv = StringView::new(l.trim_start().to_owned()).mono(true).size(style::SMALL_SIZE).wrap(true);
-            if is_cont {
-                shown.push(div().pl(px(12.0)).w_full().child(sv).into_element());
+            if indent > 0 {
+                shown.push(div().pl(px(6.0 * indent as f32)).w_full().child(sv).into_element());
             } else {
                 shown.push(sv.into_element());
             }
@@ -961,8 +1000,27 @@ impl View for HostSetupWizard {
                 self.form_error = None;
                 cx.invalidate();
             }
-            WizardMsg::ToggleDedicatedSudo(on) => {
-                self.allow_dedicated_sudo = on;
+            WizardMsg::ToggleTakeBack(on) | WizardMsg::ToggleContainers(on) => {
+                let containers = matches!(msg, WizardMsg::ToggleContainers(_));
+                if containers {
+                    self.containers = on;
+                } else {
+                    self.take_back_sudo = on;
+                }
+                if let Some(req) = self.last_request.as_mut() {
+                    if containers {
+                        req.containers = on;
+                    } else {
+                        req.take_back_sudo = on;
+                    }
+                }
+                // (The plan made again from what was found: the host isn't looked at again.)
+                if let (Stage::Confirm { probe, steps }, Some(req)) = (&mut self.stage, self.last_request.as_ref())
+                    && let Ok(planned) = plan_setup(probe, req)
+                {
+                    *steps = planned;
+                }
+                self.form_error = None;
                 cx.invalidate();
             }
             WizardMsg::ToggleEditIdentity => {
@@ -1508,6 +1566,16 @@ impl HostDeprovisionWizard {
                 None,
             );
             col = col.child(warn_banner);
+            // (What Set Up installed and gave for containers, and Deprovision leaves: said.)
+            if let Some(left) = crate::host_setup::deprovision_leaves(probe, removes_user) {
+                col = col.child(StringView::new(left).small(true).wrap(true));
+            }
+            // (A sudoers file of the agents' account's that no Set Up wrote, where the account
+            // stays: left, and named in warning ink, as Set Up's Confirm page names it.)
+            if let Some(said) = crate::host_setup::deprovision_leaves_sudoers(probe, removes_user) {
+                let p = theme::palette();
+                col = col.child(StringView::new(said).small(true).color(crate::warning_ink_on(p.panel_background, &p)).wrap(true));
+            }
 
             let number_w = f32::from(style::text_width(format!("{}.", steps.len()), style::PLAIN_SIZE, style::ui_font(olo_kit::FontWeight::NORMAL))).ceil() + m::TIGHT;
             let mut list = div().flex().flex_col().w_full().p(px(10.0));

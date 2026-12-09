@@ -230,6 +230,11 @@ enum Msg {
     OpenSetupWizard(bool),
     /// Set-up run again for the host connected to: its daemon updated, what it lacks added.
     UpdateHost,
+    /// The passwordless sudo an earlier Set Up gave the agents' account on the host shown:
+    /// kept, for this host alone (said over the agents' list no more), or taken back (Set Up
+    /// for the host, Take Back ticked).
+    KeepAgentsSudo,
+    TakeBackAgentsSudo,
     /// The folder limits no build keeps taken out of every stored manifest and kind that
     /// names them (`Request::PathLimitsRemove`).
     RemovePathLimits,
@@ -314,7 +319,7 @@ enum Msg {
     /// The status and trees read again on a connection: taken only while it is still the
     /// app's (by its host's id, one read before a daemon was updated, and answered after the
     /// app connected to the new one, was taken for the new one's).
-    StatusLoaded(std::sync::Weak<ArmadaConn>, Option<(DaemonStatus, Vec<TreeSummary>)>),
+    StatusLoaded(std::sync::Weak<ArmadaConn>, Option<Box<(DaemonStatus, Vec<TreeSummary>)>>),
     ActionResult(Result<String, String>),
     /// An action of [`ArmadaApp::run_daemon_action`]'s answered (or failed): said as
     /// [`Msg::ActionResult`] is, and no longer waited on.
@@ -445,9 +450,6 @@ struct FullSnapshot {
     asked: Option<u64>,
 }
 
-/// The connection as Manage Hosts shows it: the host the app is on, the one it is
-/// connected to, whether it is connecting, and what stood in the way.
-type ConnectionSaid = (Option<String>, Option<String>, bool, Option<String>);
 
 struct ArmadaApp {
     standalone: bool,
@@ -649,7 +651,7 @@ struct ArmadaApp {
     /// Manage Hosts while it is open, and the connection's state as it was last told:
     /// the host the app is on, the one connected, connecting or not, and the error.
     hosts_dialog: Option<olo_kit::WindowHandle<ManageHostsDialog>>,
-    hosts_dialog_told: ConnectionSaid,
+    hosts_dialog_told: crate::host_dialog::HostsConnection,
     /// Whether each agent of the other trees was live when last heard of (by its id):
     /// those aren't in `agents`, and a push about one is asked about (the status and the
     /// trees' counts) only when it starts or ends, or is first heard of. Asked on every
@@ -840,7 +842,7 @@ impl ArmadaApp {
             sheet: InlineSheet::None,
             pending_confirm: None,
             hosts_dialog: None,
-            hosts_dialog_told: ConnectionSaid::default(),
+            hosts_dialog_told: Default::default(),
             other_live: HashMap::new(),
             status_asking: false,
             status_ask_again: false,
@@ -1282,7 +1284,7 @@ impl ArmadaApp {
         let from = Arc::downgrade(&conn);
         cx.work(
             move || match (conn.call(Request::DaemonStatus), conn.call(Request::TreeList)) {
-                (Ok(ResponseData::DaemonStatus(status)), Ok(ResponseData::Trees(trees))) => Some((status, trees)),
+                (Ok(ResponseData::DaemonStatus(status)), Ok(ResponseData::Trees(trees))) => Some(Box::new((status, trees))),
                 _ => None,
             },
             move |loaded| Msg::StatusLoaded(from, loaded),
@@ -2192,6 +2194,13 @@ impl ArmadaApp {
         {
             let p = theme::palette();
             let mut said = Vec::new();
+            // (The passwordless sudo an earlier Set Up gave the agents' account here, as this
+            // app's Set Up of the host found it: first, till the person keeps it or takes it
+            // back, its two buttons under the host's warnings.)
+            let sudo = self.agents_sudo_said();
+            if let Some(line) = sudo {
+                said.push(olo_kit::words::tr(line).to_owned());
+            }
             if st.sockets_in_logins > 0 && st.lingers == Some(false) {
                 let n = st.sockets_in_logins as u64;
                 said.push(olo_kit::words::fill(
@@ -2227,6 +2236,18 @@ impl ArmadaApp {
             for said in said {
                 let line = StringView::new(said).small(true).color(warning_ink_on(p.panel_background, &p));
                 col = col.child(if in_full { line.wrap(true) } else { line.cut_words(true).height(m::LABEL_ROW) });
+            }
+            if sudo.is_some() {
+                col = col.child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .justify_end()
+                        .gap(px(m::TIGHT))
+                        .w_full()
+                        .child(Button::new("Keep It").small().id("keep-agents-sudo").on_click(cx.msg(Msg::KeepAgentsSudo)))
+                        .child(Button::new("Take Back…").small().id("take-back-agents-sudo").on_click(cx.msg(Msg::TakeBackAgentsSudo))),
+                );
             }
         }
 
@@ -2406,9 +2427,21 @@ impl ArmadaApp {
 
     /// What the sidebar's column takes but its list, the host's warnings and the tools at
     /// its foot: its edges, the host's bar and what is set under it, each with its gap.
+    /// What the sidebar says of the passwordless sudo an earlier Set Up gave the agents'
+    /// account on the host shown, as this app's Set Up of it found it: none once the person
+    /// kept it, or where nothing was found.
+    fn agents_sudo_said(&self) -> Option<&'static str> {
+        let host = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id))?;
+        (host.agents_sudo.set_ups() && !host.agents_sudo_kept).then(|| host.agents_sudo.said()).flatten()
+    }
+
     fn sidebar_fixed_h(&self, tight_v: bool, foot: f32) -> f32 {
         let (edge, gap) = Self::sidebar_spacing(tight_v);
         let mut h = 2.0 * edge + foot + m::CONTROL_HEIGHT + gap;
+        // (The sudo line's two buttons, under the host's warnings.)
+        if self.conn.is_some() && self.status.is_some() && self.agents_sudo_said().is_some() {
+            h += olo_kit::widgets::SMALL_BUTTON_HEIGHT + gap;
+        }
         if self.daemon_behind && self.conn.is_some() {
             h += m::CONTROL_HEIGHT + gap;
         }
@@ -3362,8 +3395,16 @@ impl View for ArmadaApp {
 }
 
 impl ArmadaApp {
-    fn connection_said(&self) -> ConnectionSaid {
-        (self.config.active_host_id.clone(), if self.conn.is_some() { self.connected_host_id.clone() } else { None }, self.connecting, self.connection_error.clone())
+    fn connection_said(&self) -> crate::host_dialog::HostsConnection {
+        crate::host_dialog::HostsConnection {
+            active_host_id: self.config.active_host_id.clone(),
+            connected_host_id: if self.conn.is_some() { self.connected_host_id.clone() } else { None },
+            connecting: self.connecting,
+            connection_error: self.connection_error.clone(),
+            // (Agents there can't run containers: the account's podman service isn't on, as
+            // its daemon says; a daemon from before says nothing.)
+            containers_off: self.conn.is_some() && self.status.as_ref().and_then(|st| st.containers.as_ref()).is_some_and(|c| !c.on),
+        }
     }
 
     /// Tells Manage Hosts, while it is open, when the connection is another than it was
@@ -3377,8 +3418,7 @@ impl ArmadaApp {
         let now = self.connection_said();
         if now != self.hosts_dialog_told {
             self.hosts_dialog_told = now.clone();
-            let (active, connected, connecting, error) = now;
-            dialog.update(move |dialog, cx| dialog.connection_changed(active, connected, connecting, error, cx));
+            dialog.update(move |dialog, cx| dialog.connection_changed(now, cx));
         }
     }
 
@@ -3514,19 +3554,12 @@ impl ArmadaApp {
             }
             Msg::OpenManageHosts => {
                 let hosts = self.config.hosts.clone();
-                let active_id = self.config.active_host_id.clone();
-                let connected_id = if self.conn.is_some() { self.connected_host_id.clone() } else { None };
-                let connecting = self.connecting;
-                let connection_error = self.connection_error.clone();
                 let user = self.config.user.clone();
                 let messenger = cx.messenger();
                 self.hosts_dialog_told = self.connection_said();
                 self.hosts_dialog = Some(ManageHostsDialog::open(
                     hosts,
-                    active_id,
-                    connected_id,
-                    connecting,
-                    connection_error,
+                    self.hosts_dialog_told.clone(),
                     user,
                     Arc::new(move |hosts, active, u, reconnect| {
                         messenger.send(Msg::HostsUpdated(hosts, active, u, reconnect));
@@ -3545,6 +3578,24 @@ impl ArmadaApp {
                 );
             }
             Msg::RemovePathLimits => self.run_daemon_action(Request::PathLimitsRemove, "Folder limits taken out.", cx),
+            Msg::KeepAgentsSudo => {
+                if let Some(host) = self.config.active_host_id.clone().and_then(|id| self.config.hosts.iter_mut().find(|h| h.id == id)) {
+                    host.agents_sudo_kept = true;
+                    let _ = save_config(&self.config);
+                }
+                cx.invalidate();
+            }
+            Msg::TakeBackAgentsSudo => {
+                let Some(host) = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).cloned() else { return };
+                let messenger = cx.messenger();
+                HostSetupWizard::open_to_take_back(
+                    host,
+                    self.config.user.clone(),
+                    Arc::new(move |h, u| {
+                        messenger.send(Msg::HostSaved(h, u));
+                    }),
+                );
+            }
             Msg::UpdateHost => {
                 let Some(host) = self.config.active_host_id.as_deref().and_then(|id| self.config.hosts.iter().find(|h| h.id == id)).cloned() else { return };
                 let messenger = cx.messenger();
@@ -4224,7 +4275,7 @@ impl ArmadaApp {
             Msg::StatusLoaded(from, _) if !self.still_connected_by(&from) => {}
             Msg::StatusLoaded(_, loaded) => {
                 self.status_asking = false;
-                if let Some((status, trees)) = loaded {
+                if let Some((status, trees)) = loaded.map(|b| *b) {
                     self.call_trouble = None;
                     self.status = Some(status);
                     self.trees_told(trees, cx);
@@ -6504,6 +6555,9 @@ mod tree_rows {
             admin_address: None,
             setup_mode: None,
             ssh_keys: true,
+            agents_sudo: Default::default(),
+            agents_sudo_kept: false,
+            containers_declined: false,
         };
         let config = ClientConfig { hosts: vec![host], active_host_id: Some("box".into()), ..Default::default() };
         let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", width, 680.0), move |cx| ArmadaApp::with_config(None, config, cx));
@@ -7522,6 +7576,9 @@ mod tree_rows {
             admin_address: None,
             setup_mode: None,
             ssh_keys: false,
+            agents_sudo: Default::default(),
+            agents_sudo_kept: false,
+            containers_declined: false,
         };
         ask(window, move |app, cx| {
             app.config.hosts = vec![entry];
@@ -7932,6 +7989,9 @@ mod projects_shown {
             admin_address: None,
             setup_mode: None,
             ssh_keys: false,
+            agents_sudo: Default::default(),
+            agents_sudo_kept: false,
+            containers_declined: false,
         }
     }
 

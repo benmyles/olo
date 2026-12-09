@@ -68,6 +68,9 @@ pub enum ManageHostsMsg {
     OpenSetupWizard,
     /// The wizard for the host selected: updated, mended or set up anew.
     SetUpAgain,
+    /// The wizard for the host selected, Take Back ticked: the passwordless sudo an earlier
+    /// Set Up gave its agents' account.
+    TakeBackSudo,
     WizardSaved(Box<HostEntry>, LocalUserConfig),
     OpenDeprovisionWizard,
     WizardDeprovisioned(String),
@@ -92,6 +95,9 @@ pub struct ManageHostsDialog {
     connected_host_id: Option<String>,
     connecting: bool,
     connection_error: Option<String>,
+    /// The connected host's daemon says agents there can't run containers: the account's
+    /// podman service isn't on (Set Up Again offers it, and only what is missing).
+    containers_off: bool,
     list: ListModel,
     mode: DialogMode,
     pending_remove: Option<String>,
@@ -111,26 +117,27 @@ pub struct ManageHostsDialog {
     on_updated: OnHostsUpdated,
 }
 
+/// The connection as Manage Hosts shows it: the host the app is on, the one it is
+/// connected to, whether it is connecting, what stood in the way, and whether its daemon
+/// says agents there can't run containers.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HostsConnection {
+    pub active_host_id: Option<String>,
+    pub connected_host_id: Option<String>,
+    pub connecting: bool,
+    pub connection_error: Option<String>,
+    pub containers_off: bool,
+}
+
 struct ManageHostsInit {
     hosts: Vec<HostEntry>,
-    active_host_id: Option<String>,
-    connected_host_id: Option<String>,
-    connecting: bool,
-    connection_error: Option<String>,
+    connection: HostsConnection,
     user: LocalUserConfig,
 }
 
 impl ManageHostsDialog {
-    pub fn open(
-        hosts: Vec<HostEntry>,
-        active_host_id: Option<String>,
-        connected_host_id: Option<String>,
-        connecting: bool,
-        connection_error: Option<String>,
-        user: LocalUserConfig,
-        on_updated: OnHostsUpdated,
-    ) -> olo_kit::WindowHandle<Self> {
-        let init = ManageHostsInit { hosts, active_host_id, connected_host_id, connecting, connection_error, user };
+    pub fn open(hosts: Vec<HostEntry>, connection: HostsConnection, user: LocalUserConfig, on_updated: OnHostsUpdated) -> olo_kit::WindowHandle<Self> {
+        let init = ManageHostsInit { hosts, connection, user };
         // (Fixed: it follows what it shows down as well as up, the list and the form of a
         // host being of two heights.)
         let opts = WindowOptions { fixed: true, ..WindowOptions::new("Manage Hosts", DIALOG_WIDTH, 120.0).dialog().child() };
@@ -141,7 +148,9 @@ impl ManageHostsDialog {
     /// is connected to it or still connecting, and what stood in the way. The app tells an
     /// open dialog (the list said what was so when it was opened: "Connecting…" for good
     /// when opened a moment early, "Connected" after the host was gone).
-    pub fn connection_changed(&mut self, active_host_id: Option<String>, connected_host_id: Option<String>, connecting: bool, connection_error: Option<String>, cx: &mut Cx<Self>) {
+    pub fn connection_changed(&mut self, connection: HostsConnection, cx: &mut Cx<Self>) {
+        let HostsConnection { active_host_id, connected_host_id, connecting, connection_error, containers_off } = connection;
+        self.containers_off = containers_off;
         self.active_host_id = active_host_id;
         self.connected_host_id = connected_host_id;
         self.connecting = connecting;
@@ -150,7 +159,7 @@ impl ManageHostsDialog {
     }
 
     fn new(init: ManageHostsInit, on_updated: OnHostsUpdated, cx: &mut Cx<Self>) -> Self {
-        let ManageHostsInit { hosts, active_host_id, connected_host_id, connecting, connection_error, user } = init;
+        let ManageHostsInit { hosts, connection: HostsConnection { active_host_id, connected_host_id, connecting, connection_error, containers_off }, user } = init;
         let list = ListModel::new(false);
         let sel_idx = active_host_id.as_deref().and_then(|id| hosts.iter().position(|h| h.id == id)).unwrap_or(0);
         if !hosts.is_empty() {
@@ -182,6 +191,7 @@ impl ManageHostsDialog {
             connected_host_id,
             connecting,
             connection_error,
+            containers_off,
             list,
             mode: DialogMode::List,
             pending_remove: None,
@@ -320,6 +330,34 @@ impl ManageHostsDialog {
 
         let mut hosts_box = BBox::new("Configured Hosts").child(div().w_full().h(px(148.0)).child(hosts_list)).child(list_actions);
 
+        // (The passwordless sudo an earlier Set Up gave the chosen host's agents' account, as
+        // this app's Set Up found it: said, in warning ink, with its Take Back…; one written
+        // by hand named.)
+        if let Some(host) = sel_host.as_ref().filter(|_| self.pending_remove.is_none())
+            && let Some(said) = host.agents_sudo.said()
+        {
+            let line = StringView::new(said).small(true).color(crate::warning_ink_on(p.panel_background, &p)).wrap(true);
+            let mut row = div().w_full().flex().flex_row().items_start().gap(px(m::TIGHT)).pt(px(m::TIGHT));
+            // (Its first line on the button's label: a small line's row centred in the
+            // button's height, as the sidebar's warnings are.)
+            row = row.child(div().flex_1().min_w_0().pt(px((olo_kit::widgets::SMALL_BUTTON_HEIGHT - m::LABEL_ROW) / 2.0)).child(line));
+            if host.agents_sudo.set_ups() {
+                row = row.child(Button::new("Take Back…").small().id("manage-take-back-sudo").on_click(cx.msg(ManageHostsMsg::TakeBackSudo)));
+            }
+            hosts_box = hosts_box.child(row);
+        }
+        if let Some(host) = sel_host.as_ref().filter(|_| self.pending_remove.is_none())
+            && self.containers_off
+            && self.connected_host_id.as_deref() == Some(host.id.as_str())
+        {
+            hosts_box = hosts_box.child(
+                div()
+                    .w_full()
+                    .pt(px(m::TIGHT))
+                    .child(StringView::new("Agents here can\u{2019}t run containers: the account\u{2019}s podman service isn\u{2019}t on. Set Up Again… offers to turn it on, and redoes nothing that is already done.").small(true).dim(true).wrap(true)),
+            );
+        }
+
         if let Some(rm_id) = &self.pending_remove
             && let Some(target) = self.hosts.iter().find(|h| &h.id == rm_id)
         {
@@ -455,17 +493,18 @@ impl View for ManageHostsDialog {
                     }),
                 );
             }
-            ManageHostsMsg::SetUpAgain => {
+            ManageHostsMsg::SetUpAgain | ManageHostsMsg::TakeBackSudo => {
                 let Some(host) = self.list.state().single().and_then(|i| self.hosts.get(i)).cloned() else { return };
                 let user = self.read_identity(cx).unwrap_or_default();
                 let messenger = cx.messenger();
-                HostSetupWizard::open_for(
-                    host,
-                    user,
-                    Arc::new(move |entry, updated_user| {
-                        messenger.send(ManageHostsMsg::WizardSaved(Box::new(entry), updated_user));
-                    }),
-                );
+                let saved: crate::host_wizard::OnWizardComplete = Arc::new(move |entry, updated_user| {
+                    messenger.send(ManageHostsMsg::WizardSaved(Box::new(entry), updated_user));
+                });
+                if matches!(msg, ManageHostsMsg::TakeBackSudo) {
+                    HostSetupWizard::open_to_take_back(host, user, saved);
+                } else {
+                    HostSetupWizard::open_for(host, user, saved);
+                }
             }
             ManageHostsMsg::WizardSaved(entry, updated_user) => {
                 let entry = *entry;

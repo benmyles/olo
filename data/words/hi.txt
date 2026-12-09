@@ -42,6 +42,12 @@ other: +{n} और
 /etc/hosts can't be read: {}
 /etc/hosts नहीं पढ़ सके: {}
 
+/etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Deprovision leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can still do.
+/etc/sudoers.d/olo-agent-armada सेट अप ने नहीं लिखा, और हटाना इसे वैसा ही छोड़ता है: यह olo-agent-armada को root के रूप में जो भी करने देता है, इस होस्ट का हर एजेंट वह अब भी कर सकता है।
+
+/etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Set Up leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can do.
+/etc/sudoers.d/olo-agent-armada सेट अप ने नहीं लिखा, और सेट अप इसे वैसा ही छोड़ता है: यह olo-agent-armada को root के रूप में जो भी करने देता है, इस होस्ट का हर एजेंट वह कर सकता है।
+
 0.3 seconds
 0.3 सेकंड
 
@@ -943,6 +949,12 @@ Agents Sidebar
 Agents and settings in your account there.
 वहाँ आपके खाते के एजेंट और सेटिंग।
 
+Agents here can’t run containers: the account’s podman service isn’t on. Set Up Again… offers to turn it on, and redoes nothing that is already done.
+यहाँ के एजेंट कंटेनर नहीं चला सकते: खाते की podman सेवा चालू नहीं है। “फिर सेट अप करें…” इसे चालू करने की पेशकश करता है, और जो पहले हो चुका है उसे दोबारा नहीं करता।
+
+Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
+यहाँ के एजेंट कंटेनर नहीं चला सकते: इस होस्ट में podman की ज़रूरत की कुछ चीज़ें नहीं हैं, और सेट अप इस होस्ट पर कोई पैकेज मैनेजर नहीं जानता जिससे उन्हें इंस्टॉल करे।
+
 Agree
 सहमत
 
@@ -1257,6 +1269,9 @@ An app
 
 An application is keeping the display awake.
 एक ऐप डिस्प्ले को जागता रख रहा है।
+
+An earlier Set Up gave olo-agent-armada passwordless sudo here, as its record on the host says: while it has it, every agent on this host can be root, with no sandbox.
+पहले के एक सेट अप ने यहाँ olo-agent-armada को बिना पासवर्ड का sudo दिया, जैसा होस्ट पर उसका रिकॉर्ड कहता है: जब तक यह उसके पास है, इस होस्ट का हर एजेंट root बन सकता है, कोई सैंडबॉक्स नहीं है।
 
 An error occurred while {}: {}
 {} के दौरान त्रुटि: {}
@@ -6633,6 +6648,9 @@ Kache: बिल्ड कैश
 Keep HDR on for {}?
 {} के लिए HDR चालू रखें?
 
+Keep It
+रखें
+
 Keep It Going
 काम जारी रखें
 
@@ -7046,6 +7064,9 @@ Less noise
 
 Less space between windows
 विंडो के बीच कम जगह
+
+Let agents here run containers (podman)
+यहाँ के एजेंटों को कंटेनर चलाने दें (podman)
 
 Let coding agents keep their tab’s title current
 कोडिंग एजेंट को अपने टैब का शीर्षक बदलने दें
@@ -13290,11 +13311,17 @@ Tailscale: {}।
 Take Back
 अनुमति वापस लें
 
+Take Back…
+वापस लें…
+
 Take Screenshot
 स्क्रीनशॉट लें
 
 Take Screenshot…
 स्क्रीनशॉट लें…
+
+Take back olo-agent-armada’s passwordless sudo
+olo-agent-armada का बिना पासवर्ड का sudo वापस लें
 
 Take calls on this computer
 इस कंप्यूटर पर कॉल लें
@@ -17038,6 +17065,9 @@ of {} · {} swap used
 
 offline: sent when back
 ऑफ़लाइन: जुड़ते ही भेजेंगे
+
+olo-agent-armada has passwordless sudo here, from an earlier Set Up: with no sandbox, every agent on this host can be root.
+olo-agent-armada के पास यहाँ बिना पासवर्ड का sudo है, पहले के सेट अप से: कोई सैंडबॉक्स न होने से, इस होस्ट का हर एजेंट root बन सकता है।
 
 olo-complete didn't answer while learning.
 प्रशिक्षण के दौरान olo-complete ने जवाब नहीं दिया।

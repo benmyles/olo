@@ -540,6 +540,39 @@ impl ArmadaEngine {
         }
     }
 
+    /// The account's own podman service, as an agent's run, its job or a terminal is given
+    /// it ([`olo_armada_proto::Containers`]): `CONTAINER_HOST` naming its socket in the
+    /// daemon's own runtime folder, where the socket is there now (one look, as the run
+    /// starts); a variable its manifest sets or takes out stands. Its podman is then the
+    /// service's client: what it starts lives in the service, not under the run, and a run's
+    /// own runtime folder holds nothing of podman's (in it, podman's pause process, its
+    /// containers' monitors and its network namespaces went with the run, and the next run's
+    /// podman failed: the trial of 2026-12-09). Never to an agent a person's sandbox walls:
+    /// the service runs outside it. Never `DOCKER_HOST`: a host may have a Docker of its own,
+    /// and an agent's `docker` is not pointed at podman behind its back.
+    pub(crate) fn give_containers(&self, agent: &StoredAgent, env: &mut std::collections::BTreeMap<String, String>) {
+        use olo_armada_proto::CONTAINER_HOST_ENV;
+        let manifest = &agent.manifest;
+        if env.contains_key(CONTAINER_HOST_ENV) || manifest.env_strip.iter().any(|k| k == CONTAINER_HOST_ENV) || walled(manifest) {
+            return;
+        }
+        let containers = self.containers();
+        if containers.on {
+            env.insert(CONTAINER_HOST_ENV.into(), containers.host);
+        }
+    }
+
+    /// The account's own podman service as runs are given it now ([`Self::give_containers`]):
+    /// its socket in the daemon's own runtime folder (a scratch daemon's or a test's own,
+    /// never the account's `/run/user/UID` unless the daemon was given that), and whether it
+    /// is there.
+    pub fn containers(&self) -> olo_armada_proto::Containers {
+        use std::os::unix::fs::FileTypeExt as _;
+        let socket = self.screens.runtime().join("podman").join("podman.sock");
+        let on = std::fs::metadata(&socket).is_ok_and(|m| m.file_type().is_socket());
+        olo_armada_proto::Containers { host: format!("unix://{}", socket.display()), on }
+    }
+
     /// What an agent's job is run with: its agent's own variables, its programs' folders,
     /// its home and state folder, its temporary folder; none of its sockets.
     pub(crate) fn job_env(&self, agent: &StoredAgent) -> std::collections::BTreeMap<String, String> {
@@ -559,6 +592,7 @@ impl ArmadaEngine {
         }
         self.give_screens_state(agent, &mut env);
         self.give_temp(agent, false, &mut env);
+        self.give_containers(agent, &mut env);
         env.insert(olo_armada_proto::ENV_TREE.into(), agent.manifest.tree_id.clone());
         env.insert(olo_armada_proto::ENV_AGENT.into(), agent.manifest.handle.clone());
         env.entry("LANG".into()).or_insert_with(|| "C.UTF-8".into());
@@ -581,4 +615,13 @@ impl ArmadaEngine {
     pub fn set_agent_init(&self, exe: PathBuf) {
         *self.agent_init.lock().unwrap_or_else(|e| e.into_inner()) = Some(exe);
     }
+}
+
+/// Whether a sandbox a person chose walls what `manifest`'s agent runs: its harness's
+/// (Codex's, its policy's or flags', as its start gives it), or its policy's, whatever the
+/// harness. (What runs outside such a wall, the account's podman service among it, is not
+/// given to it.)
+pub(crate) fn walled(manifest: &olo_armada_proto::AgentManifest) -> bool {
+    let named = manifest.policy.sandbox.as_deref().map(str::trim).is_some_and(|s| !s.is_empty() && s != "none" && s != crate::harness::CODEX_NO_SANDBOX);
+    named || crate::harness::codex_sandbox_of(manifest).is_some()
 }

@@ -40,6 +40,12 @@ other: ほか{n}件
 /etc/hosts can't be read: {}
 /etc/hostsを読み込めません：{}
 
+/etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Deprovision leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can still do.
+/etc/sudoers.d/olo-agent-armada は設定が書いたものではないので、削除はそのままにします。これが olo-agent-armada に root として許すことは、このホストのどのエージェントにも引き続きできます。
+
+/etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Set Up leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can do.
+/etc/sudoers.d/olo-agent-armada は設定が書いたものではないので、設定はそのままにします。これが olo-agent-armada に root として許すことは、このホストのどのエージェントにもできます。
+
 0.3 seconds
 0.3秒
 
@@ -937,6 +943,12 @@ Agents Sidebar
 Agents and settings in your account there.
 リモートアカウント上のエージェントと設定。
 
+Agents here can’t run containers: the account’s podman service isn’t on. Set Up Again… offers to turn it on, and redoes nothing that is already done.
+ここのエージェントはコンテナを実行できません。アカウントの podman サービスがオンではありません。「設定し直す…」でオンにでき、済んでいることはやり直しません。
+
+Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
+ここのエージェントはコンテナを実行できません。このホストには podman に必要なものの一部がなく、このホストでそれをインストールするパッケージマネージャーを設定は知りません。
+
 Agree
 同意する
 
@@ -1251,6 +1263,9 @@ An app
 
 An application is keeping the display awake.
 アプリがディスプレイのスリープを一時的に停止しています。
+
+An earlier Set Up gave olo-agent-armada passwordless sudo here, as its record on the host says: while it has it, every agent on this host can be root, with no sandbox.
+ホスト上の記録によると、以前の設定がここで olo-agent-armada にパスワードなしの sudo を与えました。それがある間は、サンドボックスがないので、このホストのどのエージェントも root になれます。
 
 An error occurred while {}: {}
 {}中にエラーが発生しました：{}
@@ -6598,6 +6613,9 @@ Kache：ビルドキャッシュ
 Keep HDR on for {}?
 {}のHDRを有効のままにしますか？
 
+Keep It
+そのままにする
+
 Keep It Going
 作業を続けさせる
 
@@ -7011,6 +7029,9 @@ Less noise
 
 Less space between windows
 ウィンドウの間隔を狭める
+
+Let agents here run containers (podman)
+ここのエージェントにコンテナを実行させる (podman)
 
 Let coding agents keep their tab’s title current
 エージェントがタブ名を更新できるようにする
@@ -13246,11 +13267,17 @@ Tailscale：{}。
 Take Back
 許可を取り消す
 
+Take Back…
+取り消す…
+
 Take Screenshot
 スクリーンショットを撮影
 
 Take Screenshot…
 スクリーンショットを撮影…
+
+Take back olo-agent-armada’s passwordless sudo
+olo-agent-armada のパスワードなしの sudo を取り消す
 
 Take calls on this computer
 このコンピューターで着信に応答する
@@ -16983,6 +17010,9 @@ of {} · {} swap used
 
 offline: sent when back
 オフライン：再接続時に送信
+
+olo-agent-armada has passwordless sudo here, from an earlier Set Up: with no sandbox, every agent on this host can be root.
+olo-agent-armada には、以前の設定でここでパスワードなしの sudo が与えられています。サンドボックスがないので、このホストのどのエージェントも root になれます。
 
 olo-complete didn't answer while learning.
 学習中にolo-completeが応答しませんでした。

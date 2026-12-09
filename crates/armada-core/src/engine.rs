@@ -5160,6 +5160,10 @@ impl ArmadaEngine {
             self.give_screens_state(&stored, &mut env);
         }
         self.give_temp(&stored, personal, &mut env);
+        // (The account's podman service, to every run, a person's terminal among them, as
+        // to an agent's job: `runs::give_containers`. A person's job keeps the daemon's own
+        // environment as it is.)
+        self.give_containers(&stored, &mut env);
         // (The folder of files a person puts for it, made as a run starts: one started by a
         // build from before, whose sandbox didn't show the folder, is told from one that sees
         // it by whether it is there (`files`).)
@@ -5747,6 +5751,7 @@ impl ArmadaEngine {
             pins: olo_armada_proto::PINS_LEVEL,
             pin_sources: 1,
             home_files: true,
+            containers: Some(self.containers()),
         }
     }
 
@@ -7111,6 +7116,57 @@ for i in range(0, len(args), 2):
         let screen = sess.plain_text(20);
         assert!(screen.contains("keys:[|sk-its-own]"), "a command was given the daemon's provider keys:\n{screen}");
         sess.terminate(Duration::from_millis(300));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The account's own podman service, to what an agent runs (ARMADA-HOST-9 R): its runs and
+    /// its job are given `CONTAINER_HOST`, the socket in the daemon's own runtime folder (a
+    /// test's here, as a scratch daemon's is its own: never the account's `/run/user/UID`),
+    /// where that socket is there as the run starts, and nothing where it isn't; never an
+    /// agent a person's sandbox walls; a manifest's own kept; and never `DOCKER_HOST`, whatever
+    /// the daemon's own environment has of either (a run inherits neither). No podman runs:
+    /// the socket is the test's own.
+    #[test]
+    fn what_an_agent_runs_is_given_the_accounts_podman_service_where_its_socket_is_there() {
+        let (eng, dir) = test_engine();
+        project(&eng, "website");
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        let run = |handle: &str, change: &dyn Fn(&mut AgentManifest)| -> (String, String) {
+            let mut m = AgentManifest::minimal("website", handle, CliKind::Command, &cwd);
+            m.flags = vec!["/bin/sh".into(), "-c".into(), "echo \"ch:[${CONTAINER_HOST-}|${DOCKER_HOST-}]\"; exec cat > /dev/null".into()];
+            change(&mut m);
+            let started = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: true } });
+            assert!(started.ok, "{:?}", started.error);
+            let sess = eng.ptys.get("website", handle).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !sess.plain_text(20).contains(']') && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            let screen = sess.plain_text(20).replace('\n', "");
+            sess.terminate(Duration::from_millis(300));
+            let said = screen.split("ch:[").nth(1).and_then(|s| s.split(']').next()).unwrap_or_else(|| panic!("{handle} said nothing:\n{screen}"));
+            let (host, docker) = said.split_once('|').unwrap();
+            (host.to_owned(), docker.to_owned())
+        };
+
+        // (No socket: nothing given, the status says it is off.)
+        let socket = eng.screens.runtime().join("podman").join("podman.sock");
+        assert!(socket.starts_with(&*dir) && !socket.starts_with("/run/user"), "{}", socket.display());
+        assert_eq!(run("before", &|_| {}).0, "", "given with no socket there");
+        assert!(!eng.containers().on);
+
+        std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
+        let _service = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let host = format!("unix://{}", socket.display());
+        assert_eq!(eng.containers(), olo_armada_proto::Containers { host: host.clone(), on: true });
+        let (given, docker) = run("after", &|_| {});
+        assert_eq!(given, host, "the account's podman service not given to an agent's run");
+        assert_eq!(docker, "", "DOCKER_HOST given");
+        assert_eq!(run("walled", &|m| m.policy.sandbox = Some("read-only".into())).0, "", "given to an agent a person's sandbox walls");
+        assert_eq!(run("own", &|m| { m.env.insert("CONTAINER_HOST".into(), "unix:///its/own.sock".into()); }).0, "unix:///its/own.sock");
+        let job = eng.db.get_agent("website", "after").unwrap();
+        assert_eq!(eng.job_env(&job).get("CONTAINER_HOST"), Some(&host), "not given to an agent's job");
         let _ = std::fs::remove_dir_all(dir);
     }
 

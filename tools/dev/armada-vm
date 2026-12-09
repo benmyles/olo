@@ -12,6 +12,8 @@ distribution's cloud image under QEMU with KVM.
   tools/dev/armada-vm ssh-options NAME         (ssh's options for NAME, a word a line)
   tools/dev/armada-vm down NAME
   tools/dev/armada-vm list
+  tools/dev/armada-vm road                     (the road `up` would take now, and what
+                                                it runs on; none, said with what to install)
 
 Two roads, one chosen as a machine is made (`road()`); `list` says which
 each machine takes:
@@ -256,6 +258,19 @@ def road() -> str:
     sys.exit("armada-vm: no QEMU here, and podman can't run: install QEMU (Fedora: sudo dnf install qemu-system-x86-core; Debian: sudo apt install qemu-system-x86), or name one with OLO_QEMU")
 
 
+def road_said(a) -> None:
+    """`road`: the road a machine made now would take and what it would run on, checked as
+    `up` checks it, nothing made: for a caller that chooses before it makes one
+    (tools/publish-release.sh --choose-only)."""
+    if road() == "podman":
+        print("podman: QEMU in podman's runner (no QEMU here)")
+        return
+    found = passt()
+    if not os.access("/dev/kvm", os.R_OK | os.W_OK):
+        sys.exit("armada-vm: no KVM here (/dev/kvm can't be opened): a machine without it would crawl")
+    print(f"direct: QEMU {qemu()}, passt {found}, KVM")
+
+
 def road_of(name: str) -> str:
     """The road machine NAME took (one made before roads were two: podman's)."""
     said = vm_dir(name) / "road"
@@ -436,13 +451,16 @@ def up(a) -> None:
         # taken is "name ... is already in use", which isn't.)
         sys.exit(4 if "address already in use" in started.stderr else 1)
     deadline = time.time() + 300
+    answered = False
     while time.time() < deadline:
         # (Within what is left of the wait, and as cloud-init ended: 1 is its failure, 2
         # what it could carry on from.)
         try:
-            said = run("ssh", *ssh_args(a.ssh_port), "sam@127.0.0.1", "cloud-init status --wait >/dev/null 2>&1; echo up:$?", check=False, capture_output=True, text=True, timeout=max(1, deadline - time.time()))
-        except subprocess.TimeoutExpired:
+            said = run("ssh", *ssh_args(a.ssh_port), "sam@127.0.0.1", "echo answered; cloud-init status --wait >/dev/null 2>&1; echo up:$?", check=False, capture_output=True, text=True, timeout=max(1, deadline - time.time()))
+        except subprocess.TimeoutExpired as e:
+            answered = answered or b"answered" in (e.stdout or b"")
             break
+        answered = answered or "answered" in said.stdout
         ended = said.stdout.strip().rpartition("up:")[2]
         if "up:" in said.stdout:
             if ended in ("0", "2"):
@@ -450,7 +468,7 @@ def up(a) -> None:
                 return
             sys.exit(f"armada-vm: {a.name}'s cloud-init failed (status {ended}): see {vm / 'serial.log'}")
         time.sleep(3)
-    sys.exit(f"armada-vm: {a.name} didn't answer on SSH in 5 minutes: see {vm / 'serial.log'}")
+    not_up(a, vm, answered)
 
 
 PACKAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,99}")
@@ -562,17 +580,20 @@ def up_direct(a, vm: Path) -> None:
         sys.stderr.write(started.stderr)
         sys.exit(1)
     deadline = time.time() + 300
+    answered = False
     while time.time() < deadline:
         if not running(vm):
             sys.exit(f"armada-vm: {a.name} was taken down as it started" if not vm.exists() else f"armada-vm: {a.name}'s QEMU ended as it started: see {vm / 'serial.log'}")
         # (When cloud-init has ended: how, each share not mounted at its path, and where it
         # failed, cloud-init's own word why.)
         unmounted = "".join(f"findmnt -n -t 9p --mountpoint {shlex.quote(path)} >/dev/null || echo unmounted:{shlex.quote(path)}; " for path, _ in a.share)
-        ask = f"cloud-init status --wait >/dev/null 2>&1; s=$?; {unmounted}[ $s = 0 ] || [ $s = 2 ] || cloud-init status --long 2>&1 | tail -n 4 | sed 's/^/why: /'; echo up:$s"
+        ask = f"echo answered; cloud-init status --wait >/dev/null 2>&1; s=$?; {unmounted}[ $s = 0 ] || [ $s = 2 ] || cloud-init status --long 2>&1 | tail -n 4 | sed 's/^/why: /'; echo up:$s"
         try:
             said = run("ssh", *options(a.name), "sam@127.0.0.1", ask, check=False, capture_output=True, text=True, timeout=max(1, deadline - time.time()))
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as e:
+            answered = answered or b"answered" in (e.stdout or b"")
             break
+        answered = answered or "answered" in said.stdout
         if "Host key verification failed" in said.stderr or "REMOTE HOST IDENTIFICATION HAS CHANGED" in said.stderr:
             sys.exit(f"armada-vm: something else answers on 127.0.0.1:{a.ssh_port}, with another host key: not {a.name} (armada-vm down {a.name})")
         ended = said.stdout.strip().rpartition("up:")[2]
@@ -586,6 +607,18 @@ def up_direct(a, vm: Path) -> None:
             why = " ".join(line.removeprefix("why: ").strip() for line in said.stdout.splitlines() if line.startswith("why: "))
             sys.exit(f"armada-vm: {a.name}'s cloud-init failed (status {ended}){': ' + why if why else ''}; see {vm / 'serial.log'}")
         time.sleep(3)
+    not_up(a, vm, answered)
+
+
+def not_up(a, vm: Path, answered: bool) -> None:
+    """`up` gave up waiting: on SSH, or, where SSH answered, on cloud-init.
+
+    (Told apart: a seed whose packages upgraded libselinux on Fedora 44 had SSH answer at
+    35 s and cloud-init end at 80 s, while `cloud-init status --wait`, asked at 35 s, never
+    returned; that was "didn't answer on SSH", 2026-12-09.)
+    """
+    if answered:
+        sys.exit(f"armada-vm: {a.name} answered on SSH, but cloud-init there didn't say it was done in 5 minutes (cloud-init status --wait): see {vm / 'serial.log'}")
     sys.exit(f"armada-vm: {a.name} didn't answer on SSH in 5 minutes: see {vm / 'serial.log'}")
 
 
@@ -766,6 +799,7 @@ def main() -> None:
     d.add_argument("name")
     d.set_defaults(fn=down)
     sub.add_parser("list").set_defaults(fn=listed)
+    sub.add_parser("road").set_defaults(fn=road_said)
     a = p.parse_args()
     a.fn(a)
 

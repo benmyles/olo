@@ -40,6 +40,12 @@ other: 외 {n}개
 /etc/hosts can't be read: {}
 /etc/hosts를 읽을 수 없습니다: {}
 
+/etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Deprovision leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can still do.
+/etc/sudoers.d/olo-agent-armada는 설정이 쓴 것이 아니므로 제거는 그대로 둡니다. 이 파일이 olo-agent-armada에 root로 허용하는 일은 이 호스트의 모든 에이전트가 여전히 할 수 있습니다.
+
+/etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Set Up leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can do.
+/etc/sudoers.d/olo-agent-armada는 설정이 쓴 것이 아니므로 설정은 그대로 둡니다. 이 파일이 olo-agent-armada에 root로 허용하는 일은 이 호스트의 모든 에이전트가 할 수 있습니다.
+
 0.3 seconds
 0.3초
 
@@ -937,6 +943,12 @@ Agents Sidebar
 Agents and settings in your account there.
 호스트 계정의 에이전트와 설정입니다.
 
+Agents here can’t run containers: the account’s podman service isn’t on. Set Up Again… offers to turn it on, and redoes nothing that is already done.
+여기 에이전트는 컨테이너를 실행할 수 없습니다. 계정의 podman 서비스가 켜져 있지 않습니다. ‘다시 설정…’이 서비스를 켜도록 제안하며, 이미 된 일은 다시 하지 않습니다.
+
+Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
+여기 에이전트는 컨테이너를 실행할 수 없습니다. 이 호스트에는 podman에 필요한 것 중 일부가 없고, 설정은 이 호스트에서 그것을 설치할 패키지 관리자를 알지 못합니다.
+
 Agree
 동의
 
@@ -1251,6 +1263,9 @@ An app
 
 An application is keeping the display awake.
 앱이 화면이 꺼지지 않게 유지하고 있습니다.
+
+An earlier Set Up gave olo-agent-armada passwordless sudo here, as its record on the host says: while it has it, every agent on this host can be root, with no sandbox.
+호스트의 기록에 따르면 이전 설정이 여기서 olo-agent-armada에 암호 없는 sudo를 주었습니다. 그것이 있는 동안에는 샌드박스가 없으니 이 호스트의 모든 에이전트가 root가 될 수 있습니다.
 
 An error occurred while {}: {}
 {} 중 오류가 발생했습니다: {}
@@ -6598,6 +6613,9 @@ Kache: 빌드 캐시
 Keep HDR on for {}?
 {}의 HDR을 켜 둘까요?
 
+Keep It
+유지
+
 Keep It Going
 계속 진행
 
@@ -7011,6 +7029,9 @@ Less noise
 
 Less space between windows
 창 사이 간격 좁히기
+
+Let agents here run containers (podman)
+여기 에이전트가 컨테이너를 실행하게 하기 (podman)
 
 Let coding agents keep their tab’s title current
 코딩 에이전트의 탭 제목 업데이트 허용
@@ -13246,11 +13267,17 @@ Tailscale: {}.
 Take Back
 허가 취소
 
+Take Back…
+되돌리기…
+
 Take Screenshot
 스크린샷 찍기
 
 Take Screenshot…
 스크린샷 찍기…
+
+Take back olo-agent-armada’s passwordless sudo
+olo-agent-armada의 암호 없는 sudo 되돌리기
 
 Take calls on this computer
 이 컴퓨터에서 전화 받기
@@ -16983,6 +17010,9 @@ of {} · {} swap used
 
 offline: sent when back
 오프라인: 연결되면 전송
+
+olo-agent-armada has passwordless sudo here, from an earlier Set Up: with no sandbox, every agent on this host can be root.
+olo-agent-armada에 이전 설정에서 준 암호 없는 sudo가 여기 있습니다. 샌드박스가 없으니 이 호스트의 모든 에이전트가 root가 될 수 있습니다.
 
 olo-complete didn't answer while learning.
 학습 중 olo-complete가 응답하지 않았습니다.

@@ -40,6 +40,12 @@ other: 另有 {n} 项
 /etc/hosts can't be read: {}
 无法读取 /etc/hosts：{}
 
+/etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Deprovision leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can still do.
+/etc/sudoers.d/olo-agent-armada 不是设置写的，移除不会动它：它允许 olo-agent-armada 以 root 做的任何事，这台主机上的每个智能体仍然都能做。
+
+/etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Set Up leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can do.
+/etc/sudoers.d/olo-agent-armada 不是设置写的，设置不会动它：它允许 olo-agent-armada 以 root 做的任何事，这台主机上的每个智能体都能做。
+
 0.3 seconds
 0.3 秒
 
@@ -937,6 +943,12 @@ Agents Sidebar
 Agents and settings in your account there.
 远程账户中的智能体和设置。
 
+Agents here can’t run containers: the account’s podman service isn’t on. Set Up Again… offers to turn it on, and redoes nothing that is already done.
+这里的智能体无法运行容器：账户的 podman 服务没有开启。“重新设置…”可以开启它，且不会重做任何已完成的事。
+
+Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
+这里的智能体无法运行容器：这台主机缺少 podman 所需的部分组件，而设置在这台主机上不知道有哪个包管理器可以安装它们。
+
 Agree
 同意
 
@@ -1251,6 +1263,9 @@ An app
 
 An application is keeping the display awake.
 有应用正在阻止显示器休眠。
+
+An earlier Set Up gave olo-agent-armada passwordless sudo here, as its record on the host says: while it has it, every agent on this host can be root, with no sandbox.
+之前的一次设置在这里给了 olo-agent-armada 免密码的 sudo，主机上的记录这样写着：只要它还有，这台主机上的每个智能体都能成为 root，没有沙盒。
 
 An error occurred while {}: {}
 {}时出错：{}
@@ -6598,6 +6613,9 @@ Kache：构建缓存
 Keep HDR on for {}?
 为 {} 保持 HDR 开启吗？
 
+Keep It
+保留
+
 Keep It Going
 继续工作
 
@@ -7011,6 +7029,9 @@ Less noise
 
 Less space between windows
 减小窗口间距
+
+Let agents here run containers (podman)
+让这里的智能体运行容器 (podman)
 
 Let coding agents keep their tab’s title current
 允许编程智能体更新标签页标题
@@ -13246,11 +13267,17 @@ Tailscale：{}。
 Take Back
 撤销授权
 
+Take Back…
+收回…
+
 Take Screenshot
 截图
 
 Take Screenshot…
 截屏…
+
+Take back olo-agent-armada’s passwordless sudo
+收回 olo-agent-armada 的免密码 sudo
 
 Take calls on this computer
 在此电脑上接听电话
@@ -16983,6 +17010,9 @@ of {} · {} swap used
 
 offline: sent when back
 离线：重新连接后发送
+
+olo-agent-armada has passwordless sudo here, from an earlier Set Up: with no sandbox, every agent on this host can be root.
+olo-agent-armada 在这里有免密码的 sudo，来自之前的设置：没有沙盒，这台主机上的每个智能体都能成为 root。
 
 olo-complete didn't answer while learning.
 学习期间 olo-complete 未响应。

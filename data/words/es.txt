@@ -42,6 +42,12 @@ other: +{n} más
 /etc/hosts can't be read: {}
 No se puede leer /etc/hosts: {}
 
+/etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Deprovision leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can still do.
+/etc/sudoers.d/olo-agent-armada no lo escribió la configuración, y la retirada lo deja: lo que permita a olo-agent-armada hacer como root, lo sigue pudiendo hacer cualquier agente de este host.
+
+/etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Set Up leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can do.
+/etc/sudoers.d/olo-agent-armada no lo escribió la configuración, y la configuración lo deja: lo que permita a olo-agent-armada hacer como root, lo puede hacer cualquier agente de este host.
+
 0.3 seconds
 0,3 segundos
 
@@ -943,6 +949,12 @@ Barra lateral de agentes
 Agents and settings in your account there.
 Agentes y ajustes de tu cuenta allí.
 
+Agents here can’t run containers: the account’s podman service isn’t on. Set Up Again… offers to turn it on, and redoes nothing that is already done.
+Los agentes de aquí no pueden ejecutar contenedores: el servicio de podman de la cuenta no está activo. «Volver a configurar…» ofrece activarlo, y no repite nada de lo que ya está hecho.
+
+Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
+Los agentes de aquí no pueden ejecutar contenedores: a este host le falta algo de lo que podman necesita, y la configuración no conoce en este host ningún gestor de paquetes con el que instalarlo.
+
 Agree
 Acepto
 
@@ -1257,6 +1269,9 @@ Una app
 
 An application is keeping the display awake.
 Una aplicación mantiene la pantalla despierta.
+
+An earlier Set Up gave olo-agent-armada passwordless sudo here, as its record on the host says: while it has it, every agent on this host can be root, with no sandbox.
+Una configuración anterior dio a olo-agent-armada sudo sin contraseña aquí, según su registro en el host: mientras lo tenga, cualquier agente de este host puede ser root, sin sandbox.
 
 An error occurred while {}: {}
 Se produjo un error al {}: {}
@@ -6633,6 +6648,9 @@ Kache: caché de compilación
 Keep HDR on for {}?
 ¿Mantener el HDR activado en {}?
 
+Keep It
+Conservar
+
 Keep It Going
 Que siga
 
@@ -7046,6 +7064,9 @@ Menos ruido
 
 Less space between windows
 Menos espacio entre ventanas
+
+Let agents here run containers (podman)
+Permitir que los agentes de aquí ejecuten contenedores (podman)
 
 Let coding agents keep their tab’s title current
 Dejar que los agentes titulen su pestaña
@@ -13290,11 +13311,17 @@ Tailscale: {}.
 Take Back
 Recuperar
 
+Take Back…
+Retirar…
+
 Take Screenshot
 Hacer captura de pantalla
 
 Take Screenshot…
 Hacer captura de pantalla…
+
+Take back olo-agent-armada’s passwordless sudo
+Retirar el sudo sin contraseña de olo-agent-armada
 
 Take calls on this computer
 Atender llamadas en este ordenador
@@ -17038,6 +17065,9 @@ de {} · {} de intercambio usado
 
 offline: sent when back
 sin conexión: se envía al volver
+
+olo-agent-armada has passwordless sudo here, from an earlier Set Up: with no sandbox, every agent on this host can be root.
+olo-agent-armada tiene aquí sudo sin contraseña, de una configuración anterior: sin sandbox, cualquier agente de este host puede ser root.
 
 olo-complete didn't answer while learning.
 olo-complete no respondió mientras aprendía.

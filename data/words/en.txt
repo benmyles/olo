@@ -11,6 +11,8 @@
 *.swp, *~, .#*
 +{n} more
 /etc/hosts can't be read: {}
+/etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Deprovision leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can still do.
+/etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Set Up leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can do.
 0.3 seconds
 0.5 seconds
 1
@@ -310,6 +312,8 @@ Agents
 Agents & Jobs
 Agents Sidebar
 Agents and settings in your account there.
+Agents here can’t run containers: the account’s podman service isn’t on. Set Up Again… offers to turn it on, and redoes nothing that is already done.
+Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
 Agree
 AirPlay
 AirPlay Preferences…
@@ -415,6 +419,7 @@ An agent is at rest here
 An agent is working here
 An app
 An application is keeping the display awake.
+An earlier Set Up gave olo-agent-armada passwordless sudo here, as its record on the host says: while it has it, every agent on this host can be root, with no sandbox.
 An error occurred while {}: {}
 An etched line
 An iPhone first: Bluetooth doesn’t yet present this computer as an iPhone expects, and the iPhone would offer it its notifications but not its contacts. Olo Doctor fixes it (Present as Hands-Free); then pair.
@@ -2197,6 +2202,7 @@ Justify
 Kache
 Kache: Build Cache
 Keep HDR on for {}?
+Keep It
 Keep It Going
 Keep It Going in “{}”
 Keep It Going says
@@ -2335,6 +2341,7 @@ Left-handed (swap the buttons)
 Length
 Less noise
 Less space between windows
+Let agents here run containers (podman)
 Let coding agents keep their tab’s title current
 Let your other devices reach this computer’s sessions over Tailscale
 Let {} use the Token Pool?
@@ -4413,8 +4420,10 @@ Tags:
 Tailscale status is unavailable.
 Tailscale: {}.
 Take Back
+Take Back…
 Take Screenshot
 Take Screenshot…
+Take back olo-agent-armada’s passwordless sudo
 Take calls on this computer
 Take or give back control
 Taken
@@ -5659,6 +5668,7 @@ of {} and {} more
 of {} it may use
 of {} · {} swap used
 offline: sent when back
+olo-agent-armada has passwordless sudo here, from an earlier Set Up: with no sandbox, every agent on this host can be root.
 olo-complete didn't answer while learning.
 olo-complete didn’t start: Deskbar’s Upgrade installs it.
 olo-termd is running (process {}, up {}).

@@ -224,6 +224,28 @@ pub struct DaemonStatus {
     /// which `oa pin source` sends nothing.
     #[serde(default)]
     pub pin_sources: u32,
+    /// Whether its agents can run containers ([`Containers`]); none from a daemon before
+    /// ARMADA-HOST-9 R.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub containers: Option<Containers>,
+}
+
+/// The variable an agent's run, its jobs and terminals are given the account's own podman
+/// service in ([`Containers`]).
+pub const CONTAINER_HOST_ENV: &str = "CONTAINER_HOST";
+
+/// The account's own podman service, as the daemon gives it to what agents run (ARMADA-HOST-9
+/// R): each run, an agent's job and its terminals are given [`CONTAINER_HOST_ENV`] as `host`
+/// where its socket is there as it starts, and its podman is that service's client; never
+/// to an agent a person's sandbox walls (the service runs outside it), and never
+/// `DOCKER_HOST`. Set Up's "Let agents here run containers" turns the service on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Containers {
+    /// `CONTAINER_HOST` as a run is given it: `unix://` and the socket, in the daemon's own
+    /// runtime folder.
+    pub host: String,
+    /// Whether the socket is there now: runs started now are given it.
+    pub on: bool,
 }
 
 /// The line that turns lingering on for the account that runs it, from a login or from a

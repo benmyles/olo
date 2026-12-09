@@ -194,7 +194,7 @@ pub fn list_from(api: &str) -> Result<Vec<Listed>, String> {
             })
         })
         .collect();
-    out.sort_by(|a, b| b.published.cmp(&a.published));
+    out.sort_by_key(|r| std::cmp::Reverse(r.published));
     Ok(out)
 }
 
@@ -1159,5 +1159,78 @@ mod tests {
         assert_eq!(installed(&home).as_deref(), Some("2026.11.07-abc"));
         assert!(home.join(".local/share/olo/icons/32/doctor.png").is_file());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The release chooses where its containers run by trying each in turn, and one that
+    /// hangs is passed over in its time, never waited on: a docker whose daemon never
+    /// answers held the release there for good. `--choose-only` says what it chose, a real
+    /// run of the release's image, and why each one before it was passed over, and makes
+    /// nothing. Fakes alone on its PATH: a docker that answers only as root, a podman that
+    /// can't map its ids, a `sudo -n` that works.
+    #[test]
+    fn the_release_chooses_where_its_containers_run_by_trying_each() {
+        struct Gone(PathBuf);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let dir = PathBuf::from(format!("/var/tmp/olo-release-choose-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let bin = dir.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let _gone = Gone(dir.clone());
+        let said = dir.join("said");
+        let fake = |name: &str, body: String| {
+            let path = bin.join(name);
+            std::fs::write(&path, format!("#!/bin/sh\n{body}")).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        let said_at = said.display();
+        // (Its client answers for itself, as docker's does; anything its daemon answers hangs.)
+        fake("docker", format!("[ \"$1\" = --version ] && {{ echo 'Docker version 27.3.1'; exit 0; }}\necho \"docker $*${{AS_ROOT:+ (as root)}}\" >> {said_at}\n[ -n \"$AS_ROOT\" ] && exit 0\nexec /usr/bin/sleep 1000\n"));
+        fake("podman", format!("echo \"podman $*\" >> {said_at}\necho 'Error: cannot set up namespace using \"/usr/bin/newuidmap\": exit status 1' >&2\nexit 125\n"));
+        fake("sudo", "[ \"$1\" = -n ] || { echo 'sudo: a password is required' >&2; exit 1; }\nshift\nAS_ROOT=1 exec \"$@\"\n".into());
+        for tool in ["dirname", "awk", "timeout", "grep", "tail"] {
+            std::os::unix::fs::symlink(Path::new("/usr/bin").join(tool), bin.join(tool)).unwrap();
+        }
+        let work = dir.join("work");
+        let t = std::time::Instant::now();
+        let mut child = std::process::Command::new("/bin/bash")
+            .arg(repo.join("tools/publish-release.sh"))
+            .arg("--choose-only")
+            .env_clear()
+            .env("PATH", &bin)
+            .env("HOME", dir.join("home"))
+            .env("OLO_RELEASE_TRY_LIMIT", "2")
+            .env("OLO_RELEASE_WORK", &work)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        while child.try_wait().unwrap().is_none() {
+            if t.elapsed() > Duration::from_secs(60) {
+                let _ = child.kill();
+                panic!("the chooser was still waiting after 60 s: a try that hangs was waited on");
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let out = child.wait_with_output().unwrap();
+        let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success(), "--choose-only failed:\n{stdout}{stderr}");
+        let lines: Vec<&str> = stdout.lines().collect();
+        assert_eq!(
+            lines,
+            [
+                "publish-release: docker: passed over: timed out after 2 s pulling and running registry.fedoraproject.org/fedora:44",
+                "publish-release: podman: passed over: Error: cannot set up namespace using \"/usr/bin/newuidmap\": exit status 1",
+                "publish-release: chosen: sudo docker",
+            ],
+            "{stderr}"
+        );
+        let tried = std::fs::read_to_string(&said).unwrap();
+        assert!(tried.lines().any(|l| l == "docker run --rm registry.fedoraproject.org/fedora:44 true (as root)"), "the one chosen never ran the image:\n{tried}");
+        assert!(!work.exists(), "--choose-only made the release's work folder");
     }
 }

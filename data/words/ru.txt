@@ -46,6 +46,12 @@ other: Ещё {n}
 /etc/hosts can't be read: {}
 Не удалось прочитать /etc/hosts: {}
 
+/etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Deprovision leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can still do.
+/etc/sudoers.d/olo-agent-armada записан не настройкой, и удаление его не трогает: всё, что он позволяет olo-agent-armada делать от root, по-прежнему может любой агент на этом хосте.
+
+/etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Set Up leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can do.
+/etc/sudoers.d/olo-agent-armada записан не настройкой, и настройка его не трогает: всё, что он позволяет olo-agent-armada делать от root, может любой агент на этом хосте.
+
 0.3 seconds
 0,3 секунды
 
@@ -955,6 +961,12 @@ Agents Sidebar
 Agents and settings in your account there.
 Агенты и настройки вашей учётной записи на этом узле.
 
+Agents here can’t run containers: the account’s podman service isn’t on. Set Up Again… offers to turn it on, and redoes nothing that is already done.
+Агенты здесь не могут запускать контейнеры: служба podman учётной записи не включена. «Настроить заново…» предлагает её включить и не повторяет уже сделанного.
+
+Agents here can’t run containers: this host lacks some of what podman needs, and Set Up knows no package manager on this host to install it with.
+Агенты здесь не могут запускать контейнеры: на этом хосте нет части того, что нужно podman, а настройка не знает на этом хосте менеджера пакетов, чтобы это установить.
+
 Agree
 Согласиться
 
@@ -1269,6 +1281,9 @@ An app
 
 An application is keeping the display awake.
 Приложение не даёт экрану погаснуть.
+
+An earlier Set Up gave olo-agent-armada passwordless sudo here, as its record on the host says: while it has it, every agent on this host can be root, with no sandbox.
+Прежняя настройка дала olo-agent-armada здесь sudo без пароля, как говорит её запись на хосте: пока оно есть, любой агент на этом хосте может стать root, песочницы нет.
 
 An error occurred while {}: {}
 Ошибка при выполнении операции «{}»: {}
@@ -6703,6 +6718,9 @@ Kache: кеш сборки
 Keep HDR on for {}?
 Оставить HDR включённым для {}?
 
+Keep It
+Оставить
+
 Keep It Going
 Продолжать работу
 
@@ -7116,6 +7134,9 @@ Less noise
 
 Less space between windows
 Меньше места между окнами
+
+Let agents here run containers (podman)
+Разрешить агентам здесь запускать контейнеры (podman)
 
 Let coding agents keep their tab’s title current
 Разрешить агентам обновлять заголовки вкладок
@@ -13378,11 +13399,17 @@ Tailscale: {}.
 Take Back
 Отозвать
 
+Take Back…
+Отобрать…
+
 Take Screenshot
 Сделать снимок экрана
 
 Take Screenshot…
 Сделать снимок экрана…
+
+Take back olo-agent-armada’s passwordless sudo
+Отобрать у olo-agent-armada sudo без пароля
 
 Take calls on this computer
 Принимать звонки на этом компьютере
@@ -17148,6 +17175,9 @@ of {} · {} swap used
 
 offline: sent when back
 нет сети: будет отправлено после подключения
+
+olo-agent-armada has passwordless sudo here, from an earlier Set Up: with no sandbox, every agent on this host can be root.
+У olo-agent-armada здесь есть sudo без пароля от прежней настройки: без песочницы любой агент на этом хосте может стать root.
 
 olo-complete didn't answer while learning.
 olo-complete не ответил во время обучения.

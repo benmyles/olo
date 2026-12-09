@@ -62,12 +62,6 @@ pub fn systemd_template_unit_content(bin_path: &str) -> String {
     )
 }
 
-/// Generated sudoers drop-in for the dedicated `olo-agent-armada` account. (With it, every
-/// agent the account runs has root: no agent's run keeps it from `sudo` since ARMADA-HOST-15.)
-pub fn sudoers_dropin(user: &str) -> String {
-    format!("# Olo Agent Armada's agents' account: with this, every agent it runs has root\n{user} ALL=(ALL) NOPASSWD: ALL\n")
-}
-
 /// Format an `authorized_keys` line with an optional verified-user fingerprint tag.
 pub fn format_authorized_key(public_key: &str, verified_fingerprint: Option<&str>) -> String {
     let key = public_key.trim();
@@ -111,24 +105,19 @@ pub fn merge_authorized_keys(existing: &str, additions: &[String]) -> String {
     if lines.is_empty() { String::new() } else { format!("{}\n", lines.join("\n")) }
 }
 
-/// Execute (or dry-run print) full host provisioning for `olo-agent-armada`.
-/// Does NOT grant passwordless sudo unless `allow_sudo == true` is explicitly opted into.
-pub fn setup_host(user: &str, authorized_pubkeys: &[String], bin_path: &str, allow_sudo: bool, dry_run: bool) -> Result<String, String> {
+/// Execute (or dry-run print) full host provisioning for `olo-agent-armada`. It gives the
+/// account no sudo: with no sandbox, that made every agent it runs root (Ben's E5; the app's
+/// Set Up takes back what an earlier one gave).
+pub fn setup_host(user: &str, authorized_pubkeys: &[String], bin_path: &str, dry_run: bool) -> Result<String, String> {
     let home = format!("/home/{user}");
-    let sudoers = sudoers_dropin(user);
     let unit = systemd_unit_content(user, bin_path);
     let tpl_unit = systemd_template_unit_content(bin_path);
 
     if dry_run {
-        let sudo_step = if allow_sudo {
-            format!("2. Validate & install `/etc/sudoers.d/{user}` via `visudo -cf`:\n{sudoers}")
-        } else {
-            "2. Sudoers drop-in SKIPPED (least-privilege default; pass `--allow-sudo` only if explicitly required).".into()
-        };
         return Ok(format!(
             "=== Dry-run plan for user `{user}` (zero touch to existing Olo Rex) ===\n\
              1. Create system/login user `{user}` with home `{home}` if missing.\n\
-             {sudo_step}\n\
+             2. No sudo for `{user}`: with no sandbox, every agent it runs would be root.\n\
              3. Install `{bin_path}` and symlink `{home}/.local/bin/oa -> {bin_path}`.\n\
              4. Append {} public key(s) to `{home}/.ssh/authorized_keys` (0600).\n\
              5. Install `/etc/systemd/system/olo-armadad.service` and `/etc/systemd/system/olo-armadad@.service`:\n{unit}\n\
@@ -145,18 +134,8 @@ pub fn setup_host(user: &str, authorized_pubkeys: &[String], bin_path: &str, all
 
     // (What root copies into place is written first in a folder of this account's alone, made
     // new: by a name known before in `/var/tmp`, another account could make the file first and
-    // change it between its writing and root's copy, and root installed its sudoers or units.)
+    // change it between its writing and root's copy, and root installed its units.)
     let staging = Staging::new()?;
-
-    // 2. Write sudoers drop-in ONLY when explicitly requested via `--allow-sudo`.
-    if allow_sudo {
-        let tmp_sudo = staging.file("sudoers", sudoers.as_bytes())?;
-        let valid = Command::new("sudo").args(["visudo", "-cf", &tmp_sudo]).status().map_err(|e| e.to_string())?;
-        if !valid.success() {
-            return Err("visudo -cf rejected generated sudoers drop-in".into());
-        }
-        run_checked("sudo", &["install", "-m", "0440", &tmp_sudo, &format!("/etc/sudoers.d/{user}")])?;
-    }
 
     // 3. Install binary and `oa` symlink. Every directory is named, parents first: `install -d`
     //    gives the owner only to those, and a `~/.local` it made on the way to `~/.local/bin`
@@ -228,7 +207,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn generates_valid_systemd_and_sudoers_for_dedicated_and_adopt_modes() {
+    fn generates_valid_systemd_units_and_authorized_keys() {
         let u = systemd_unit_content("olo-agent-armada", "/usr/local/bin/olo-armadad");
         assert!(u.contains("User=olo-agent-armada"));
         assert!(u.contains("KillMode=process"));
@@ -236,9 +215,6 @@ mod tests {
 
         let tpl = systemd_template_unit_content("/usr/local/bin/olo-armadad");
         assert!(tpl.contains("User=%i"));
-
-        let sd = sudoers_dropin("olo-agent-armada");
-        assert!(sd.contains("olo-agent-armada ALL=(ALL) NOPASSWD: ALL"));
 
         let ak = format_authorized_key("ssh-ed25519 AAAA... alice@x", Some("SHA256:abc"));
         assert!(ak.starts_with("environment=\"OLO_ARMADA_KEY_FP=SHA256:abc\" "));

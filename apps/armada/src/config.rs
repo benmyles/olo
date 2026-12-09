@@ -80,6 +80,57 @@ pub struct HostEntry {
     /// before, which says nothing of it, keeps it on, as it was.
     #[serde(default = "yes")]
     pub ssh_keys: bool,
+    /// The agents' account's passwordless sudo here, as this app's last Set Up of the host
+    /// found it: Set Up's own is said over the agents' list till the person keeps it or takes
+    /// it back (Ben's E5). None where this app hasn't set the host up: nothing is said that
+    /// no probe of its saw.
+    #[serde(default)]
+    pub agents_sudo: AgentsSudo,
+    /// The person kept it (Keep It), for this host alone: not said over the list again.
+    #[serde(default)]
+    pub agents_sudo_kept: bool,
+    /// The person chose that agents here run no containers, for this host alone: Set Up's
+    /// "Let ACCOUNT run containers" unticked where it was offered. Set Up Again still shows
+    /// the box, unticked as the person left it.
+    #[serde(default)]
+    pub containers_declined: bool,
+}
+
+/// The agents' account's passwordless sudo on a host, as Set Up's probe found it. Set Up
+/// gives it no more (Ben's E5): with no sandbox, it made every agent there root. What an
+/// earlier Set Up gave is said, and taken back at the person's press; a file written by hand
+/// is named and left.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentsSudo {
+    /// None there, or none Set Up can speak of.
+    #[default]
+    None,
+    /// Set Up's own file, read: its text is one a Set Up wrote.
+    SetUps,
+    /// Set Up's record on the host says a Set Up gave it; the file itself can't be read
+    /// without the person's sudo password.
+    Recorded,
+    /// A file there that no Set Up wrote: left as it is.
+    ByHand,
+}
+
+impl AgentsSudo {
+    /// A Set Up's own, read or recorded: what Take Back… takes back.
+    pub fn set_ups(self) -> bool {
+        matches!(self, Self::SetUps | Self::Recorded)
+    }
+
+    /// What is said of it, where it is said: in Set Up's summary, over the agents' list, in
+    /// Manage Hosts. None where there is nothing to say.
+    pub fn said(self) -> Option<&'static str> {
+        match self {
+            Self::None => None,
+            Self::SetUps => Some("olo-agent-armada has passwordless sudo here, from an earlier Set Up: with no sandbox, every agent on this host can be root."),
+            Self::Recorded => Some("An earlier Set Up gave olo-agent-armada passwordless sudo here, as its record on the host says: while it has it, every agent on this host can be root, with no sandbox."),
+            Self::ByHand => Some("/etc/sudoers.d/olo-agent-armada wasn’t written by Set Up, and Set Up leaves it: whatever it lets olo-agent-armada do as root, every agent on this host can do."),
+        }
+    }
 }
 
 /// Whether a host made now lets its programs ask for the person's SSH keys
@@ -191,6 +242,9 @@ fn load_config_at(p: &std::path::Path) -> ClientConfig {
             admin_address: None,
             setup_mode: None,
             ssh_keys: NEW_HOSTS_SSH_KEYS,
+            agents_sudo: AgentsSudo::None,
+            agents_sudo_kept: false,
+            containers_declined: false,
         });
         cfg.active_host_id = Some("local".into());
     }

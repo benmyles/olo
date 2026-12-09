@@ -6,6 +6,7 @@
 # work instead of waiting for a slow upload").
 #
 #   tools/publish-release.sh NOTES.md [--dry-run]
+#   tools/publish-release.sh --choose-only
 #
 # NOTES.md: the release's notes, as the last release's are written
 # ("What's new", "What's fixed", "Files"); VERSION in it is put in as the
@@ -21,6 +22,17 @@
 # it isn't there: what is uploaded is built in it),
 # its last line "published URL", "dry run: … made and checked", or
 # "failed: WHY", and its exit is 0 only when the release is up whole.
+#
+# Where its containers run is chosen by trying, in this order, each a real
+# run of the image the release is built on (tools/release-image's FROM),
+# each with a time limit of its own, the first that runs taken: docker;
+# podman, rootless (where docker isn't podman already); `sudo -n docker`
+# (never a password asked for); a machine of its own. The log names what
+# was chosen and why each one before it was passed over. --choose-only
+# does that alone: it says what it would choose and why, and builds,
+# writes and publishes nothing (so its first real run isn't a release's).
+# OLO_RELEASE_TRY_LIMIT is each try's limit in seconds (600: the image
+# pulled on a slow line); sudo's own check has 20.
 #
 # Where no container can run here (an agent's session: its sandbox lets
 # nothing mount, and its one id leaves podman none to map), the suite
@@ -85,10 +97,119 @@
 #     automatically for me"). OLO_NO_HOST_UPGRADE=1 leaves the host be.
 #     What it couldn't do is said in the log and doesn't undo the publish.
 set -euo pipefail
-NOTES=${1:?usage: tools/publish-release.sh NOTES.md [--dry-run]}
-NOTES=$(realpath "$NOTES")
+USAGE="usage: tools/publish-release.sh NOTES.md [--dry-run] | --choose-only"
+CHOOSE_ONLY=0
+if [ "${1:-}" = --choose-only ]; then
+    CHOOSE_ONLY=1
+else
+    NOTES=${1:?$USAGE}
+    NOTES=$(realpath "$NOTES")
+fi
 cd "$(dirname "$0")/.."
 REPO=$(pwd)
+VM="$REPO/tools/dev/armada-vm"
+
+# Where the release's containers run (above): DOCKER the command that runs
+# them here, or MACHINE the machine's name; CHOSEN says which in words, and
+# PASSED why each one tried before it was passed over, a line each.
+BASE_IMAGE=$(awk '/^FROM / { print $2; exit }' tools/release-image/Dockerfile)
+TRY_LIMIT=${OLO_RELEASE_TRY_LIMIT:-600}
+DOCKER=
+MACHINE=
+CHOSEN=
+PASSED=()
+WHY=
+passed() { PASSED+=("$1: passed over: $2"); }
+last_words() { printf '%s\n' "$1" | grep -v '^[[:space:]]*$' | tail -n 1; }
+# (A real run of the image by COMMAND… (`docker`, `sudo -n docker`), bounded:
+# a daemon that never answers, or a pull that never ends, is passed over in
+# its time, never waited on. Why not, in WHY.)
+runs_image() {
+    local out rc=0 limit
+    out=$(timeout -k 5 "$TRY_LIMIT" "$@" run --rm "$BASE_IMAGE" true 2>&1 < /dev/null) || rc=$?
+    [ $rc = 0 ] && return 0
+    if [ $rc = 124 ] || [ $rc = 137 ]; then
+        limit=$([ $((TRY_LIMIT % 60)) = 0 ] && echo "$((TRY_LIMIT / 60)) min" || echo "$TRY_LIMIT s")
+        WHY="timed out after $limit pulling and running $BASE_IMAGE"
+    else
+        WHY=$(last_words "$out")
+        [ -n "$WHY" ] || WHY="exit $rc running $BASE_IMAGE"
+    fi
+    return 1
+}
+choose_runner() {
+    if [ "${OLO_RELEASE_MACHINE:-}" = 1 ]; then
+        MACHINE=olo-release-$$
+        CHOSEN="a machine of its own, as OLO_RELEASE_MACHINE=1 asks"
+        return 0
+    fi
+    local out rc
+    # 1. docker
+    if ! command -v docker > /dev/null; then
+        passed docker "not installed"
+    elif runs_image docker; then
+        DOCKER=docker CHOSEN=docker
+        return 0
+    else
+        passed docker "$WHY"
+    fi
+    # 2. podman, rootless
+    if ! command -v podman > /dev/null; then
+        passed podman "not installed"
+    elif command -v docker > /dev/null && timeout -k 5 20 docker --version 2>/dev/null < /dev/null | grep -qi podman; then
+        passed podman "docker here is podman, tried above"
+    elif runs_image podman; then
+        DOCKER=podman CHOSEN="podman, rootless"
+        return 0
+    else
+        passed podman "$WHY"
+    fi
+    # 3. sudo -n docker: never a password asked for, and its check bounded too.
+    if ! command -v docker > /dev/null; then
+        passed "sudo docker" "docker isn't installed"
+    else
+        rc=0
+        out=$(timeout -k 5 20 sudo -n docker info 2>&1 > /dev/null < /dev/null) || rc=$?
+        if [ $rc = 124 ] || [ $rc = 137 ]; then
+            passed "sudo docker" "sudo -n docker info didn't answer in 20 s"
+        elif [ $rc != 0 ]; then
+            out=$(last_words "$out")
+            passed "sudo docker" "${out:-sudo -n docker info: exit $rc}"
+        elif runs_image sudo -n docker; then
+            DOCKER="sudo docker" CHOSEN="sudo docker"
+            return 0
+        else
+            passed "sudo docker" "$WHY"
+        fi
+    fi
+    # 4. A machine of its own, on QEMU here: the direct road alone, which
+    # takes its processors, disk, shares and packages (podman's takes none).
+    if ! out=$(timeout -k 5 60 /usr/bin/python3 "$VM" road 2>&1); then
+        passed "a machine of its own" "$(last_words "$out")"
+        return 1
+    fi
+    case "$out" in
+        direct:*)
+            MACHINE=olo-release-$$
+            CHOSEN="a machine of its own (${out#direct: })"
+            ;;
+        *)
+            passed "a machine of its own" "no QEMU here, and the release's machine needs one: $(last_words "$out")"
+            return 1
+            ;;
+    esac
+}
+if [ "$CHOOSE_ONLY" = 1 ]; then
+    rc=0
+    choose_runner || rc=$?
+    for line in ${PASSED[@]+"${PASSED[@]}"}; do echo "publish-release: $line"; done
+    if [ $rc = 0 ]; then
+        echo "publish-release: chosen: $CHOSEN"
+    else
+        echo "publish-release: nothing here can run the release's containers (above): no container, and no machine"
+    fi
+    exit $rc
+fi
 GIT_DIR_OF_ALL=$(git rev-parse --path-format=absolute --git-common-dir)
 DRY=0
 [ "${2:-}" = --dry-run ] && DRY=1
@@ -137,14 +258,12 @@ say() { echo "$(date -u +%H:%M:%S) $*" | tee -a "$LOG"; }
 fail() { say "failed: $*"; exit 1; }
 step() { say "== $*"; }
 IMAGE=olo-fedora44-build
-DOCKER="docker"
-VM="$REPO/tools/dev/armada-vm"
-MACHINE=
-if [ "${OLO_RELEASE_MACHINE:-}" = 1 ]; then
-    MACHINE=olo-release-$$
-elif ! docker info > /dev/null 2>&1; then
-    if sudo -n docker info > /dev/null 2>&1; then DOCKER="sudo docker"; else MACHINE=olo-release-$$; fi
-fi
+step "where its containers run"
+choose_runner_rc=0
+choose_runner || choose_runner_rc=$?
+for line in ${PASSED[@]+"${PASSED[@]}"}; do say "$line"; done
+[ "$choose_runner_rc" = 0 ] || fail "nothing here can run the release's containers (above): no container, and no machine"
+say "chosen: $CHOSEN"
 # (A command run in the machine, as its `sam`, each word quoted for its shell.)
 guest() { "$VM" ssh "$MACHINE" "$(printf '%q ' "$@")"; }
 # (Where a container's target, cargo registry, Jato and Jato's cache come
