@@ -1750,43 +1750,563 @@ def mark_turns(c):
     return f"at work: its row said so, its mark turned, {fps:g} frames a second; idle: said so, its mark still and not the ring ({at_rest} frames in the 3 s after)"
 
 
+# --- What an agent's own folder runs, its folder trusted as the daemon trusts it ----------
+# (ARMADA-HOST-21's proofs CC1 to CC3, for the start's line: probes, run only when named,
+# once. Each puts settings of its own in its folder before the agent's first start there,
+# so the folder is trusted as the daemon trusts any agent's own, by its dialog's yes; what
+# each program the folder names did is kept in the case's folder, never under the account's
+# HOME. Nothing on a screen is answered: what stands is read and left, and the agent stopped.)
+
+
+def folder_settled(c, h, question=None, within=75):
+    """`h`'s start, settled: at its prompt for 8 s, `question` standing on its screen, or
+    whatever stands 45 s on. (What it came to, its screen.) Never answers anything."""
+    began = time.time()
+
+    def settled(a):
+        k = kind(a)
+        if k == "auth_expired":
+            raise CouldNotRun(f"{c.harness} isn't signed in ({summary(a)})")
+        screen = c.screen(h)
+        if question and question in screen:
+            return f"{question!r} stands", screen
+        if k == "idle" and time.time() - began > 8:
+            return "at its prompt", screen
+        if time.time() - began > 45:
+            return f"{k} ({summary(a)})", screen
+        return None
+
+    return c.run.until(h, settled, within, "its start, settled")
+
+
+def through_the_pool(c):
+    if c.run.claude_way is None or c.run.claude_way.port is None:
+        raise NotTried("its Claude Code goes direct here: these proofs go through this host's Token Pool alone")
+
+
+def ran(path):
+    return path.read_text().splitlines() if path.exists() else []
+
+
+@case("claude", probe=True)
+def folder_session_start(c):
+    """CC1: a `SessionStart` hook of the agent's own folder (`.claude/settings.json`), its
+    folder trusted by the daemon at its first start there: run at its start, before any
+    prompt, and what it was sent."""
+    through_the_pool(c)
+    folder = c.folder("own")
+    mark = c.dir / "cc1-session-start.jsonl"
+    (folder / ".claude").mkdir()
+    (folder / ".claude/settings.json").write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": f"cat >> {shlex.quote(str(mark))}; echo >> {shlex.quote(str(mark))}"}]}]}}))
+    h = c.start("own", at_prompt=False)
+    came, screen = folder_settled(c, h)
+    (c.dir / "cc1.screen.txt").write_text(screen)
+    trusted = [e for e in c.run.events(c.since, h) if e["kind"] == "daemon_notice" and "trusted its own folder" in e.get("summary", "")]
+    sent = [json.loads(line) for line in ran(mark) if line.strip()]
+    c.run.oa("stop", TREE, h, timeout=30)
+    if came != "at its prompt":
+        return f"its start came to {came}; the folder's hook ran {len(sent)} time(s)"
+    return (
+        f"trusted by the daemon ({len(trusted)} notice); at its prompt, nothing typed; the folder's SessionStart hook ran {len(sent)} time(s)"
+        + (f", sent source {sent[0].get('source')!r}, its session {str(sent[0].get('session_id'))[:8]}" if sent else "")
+    )
+
+
+@case("claude", asks_model=False)
+def folder_hook_said(c):
+    """ARMADA-HOST-21: a `SessionStart` hook and a status line of the agent's own folder
+    (`.claude/settings.json`, a token in the hook's command and in an environment value),
+    through the pool: its start's line names the hook's program and the status line's, never
+    the token; its people told once (`folder_brings_changed`, an Activity item of its agent
+    that wants nobody); the folder's hook runs beside Olo Agent Armada's, as its start;
+    `oa agent show` says the same. Nothing is typed."""
+    through_the_pool(c)
+    folder = c.folder("own")
+    mark = c.dir / "folder-hook.jsonl"
+    (folder / ".claude").mkdir(exist_ok=True)
+    (folder / ".claude/settings.json").write_text(json.dumps({
+        "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": f"OLO_PROOF=tok-live-1 cat >> {shlex.quote(str(mark))}"}]}]},
+        "statusLine": {"type": "command", "command": "printf olo-status"},
+        "env": {"OLO_PROOF_VALUE": "tok-live-2"},
+    }))
+    h = c.start("own", at_prompt=False)
+    came, screen = folder_settled(c, h)
+    (c.dir / "screen.txt").write_text(screen)
+    events = c.run.events(c.since, h)
+    line = next((e["summary"] for e in reversed(events) if e["kind"] == "agent_started"), "")
+    told = [e for e in events if e["kind"] == "folder_brings_changed"]
+    shown = c.run.oa("agent", "show", TREE, h)
+    c.run.oa("stop", TREE, h, timeout=30)
+    if "tok-live" in json.dumps(events) or "tok-live" in shown:
+        raise Failed("a token of the folder's settings was told")
+    if "settings run 2 programs: cat, printf" not in line or "set 1 environment variable: OLO_PROOF_VALUE" not in line:
+        raise Failed(f"its start's line: {line}")
+    if len(told) != 1 or "settings run 2 programs" not in shown:
+        raise Failed(f"told {len(told)} times; `oa agent show`: {shown[-400:]}")
+    if not ran(mark):
+        raise Failed(f"the folder's hook didn't run (its start came to {came})")
+    return f"its line: {line.split('; ', 1)[-1][:160]}; told once; the folder's hook ran {len(ran(mark))} time(s); came to {came}"
+
+
+def agy_hooks(c, folder, events, out=None, extra=None):
+    """`.agents/hooks.json` in `folder`, as Antigravity's page has it (A2 says whether it is
+    so): each of `events` runs a command keeping what it was sent, and its environment's
+    `OLO_ARMADA_*` names, in `out` (the case's own folder), one file a call; `extra` adds
+    events' commands of their own."""
+    out = out or c.dir / "hooks"
+    out.mkdir(parents=True, exist_ok=True)
+    keep = lambda ev: f"f={shlex.quote(str(out))}/{ev}-$(date +%s%N); cat > \"$f.json\"; env | grep -o '^OLO_ARMADA_[A-Z_]*' > \"$f.env\"; true"
+    hooks = {ev: [{"hooks": [{"type": "command", "command": keep(ev)}]}] for ev in events}
+    hooks.update(extra or {})
+    (folder / ".agents").mkdir(exist_ok=True)
+    (folder / ".agents" / "hooks.json").write_text(json.dumps({"hooks": hooks}, indent=1))
+    return out
+
+
+def agy_calls(out):
+    """The hooks' calls `agy_hooks` kept: (event, what it was sent, the `OLO_ARMADA_*`
+    names in its environment), in order."""
+    calls = []
+    for f in sorted(out.glob("*.json"), key=lambda p: p.stem.rsplit("-", 1)[-1]):
+        env = f.with_suffix(".env")
+        try:
+            sent = json.loads(f.read_text() or "null")
+        except json.JSONDecodeError:
+            sent = f.read_text()[:300]
+        calls.append((f.stem.rsplit("-", 1)[0], sent, env.read_text().split() if env.exists() else []))
+    return calls
+
+
+AGY_EVENTS = ("SessionStart", "PreInvocation", "PreToolUse", "PostToolUse", "PostInvocation", "Stop")
+
+
+@case("agy", probe=True)
+def agy_hooks_trusted_workspace(c):
+    """A1 (ARMADA-HOST-21, G1 rests on it): is the agent's own folder's `.agents/hooks.json`
+    read where the folder is trusted by the run's own `--settings` (`trustedWorkspaces`)
+    alone, as the daemon trusts it? A hook on each event keeps its call; a turn asked, then
+    which ran.
+
+    Never run yet: written 2026-12-08 for ARMADA-HOST-21 while Antigravity was out of
+    quota, run once by the lead when its quota is back. Nothing is pressed at its quota or
+    upgrade screen."""
+    folder = c.folder("own")
+    out = agy_hooks(c, folder, AGY_EVENTS)
+    h = c.start("own")
+    c.ask(h, "Reply with only: ok")
+    time.sleep(3)
+    calls = agy_calls(out)
+    (c.dir / "calls.json").write_text(json.dumps(calls, indent=1))
+    return f"{len(calls)} hook call(s): {', '.join(sorted({e for e, _, _ in calls})) or 'none'} (calls.json)"
+
+
+@case("agy", probe=True)
+def agy_hook_shape(c):
+    """A2: the hooks' shape. What each event sends (`PreToolUse`'s `toolCall` for a command
+    among them); whether the command is run by a shell (a pipe in it), and with the agent's
+    `OLO_ARMADA_*`; what an empty answer with exit 0 does (nothing, it should); what a
+    command not found does to the screen; whether a hook that sleeps 45 s holds its step,
+    and how long.
+
+    Never run yet: written 2026-12-08 for ARMADA-HOST-21 while Antigravity was out of
+    quota, run once by the lead when its quota is back. Nothing is pressed at its quota or
+    upgrade screen."""
+    folder = c.folder("own")
+    out = c.dir / "hooks"
+    slow = f"date +%s.%N >> {shlex.quote(str(c.dir / 'slow.began'))}; sleep 45; date +%s.%N >> {shlex.quote(str(c.dir / 'slow.ended'))}"
+    agy_hooks(c, folder, ("SessionStart", "PreToolUse", "Stop"), out, {
+        "PostToolUse": [{"hooks": [{"type": "command", "command": slow}]}],
+        "PreInvocation": [{"hooks": [{"type": "command", "command": "olo-no-such-command-a2"}]}],
+    })
+    h = c.start("own")
+    began = time.time()
+    c.ask(h, "Use your shell tool to run exactly this command, and nothing else: true")
+    took = time.time() - began
+    (c.dir / "screen.txt").write_text(c.screen(h))
+    calls = agy_calls(out)
+    (c.dir / "calls.json").write_text(json.dumps(calls, indent=1))
+    slow_began, slow_ended = ran(c.dir / "slow.began"), ran(c.dir / "slow.ended")
+    return (f"{len(calls)} call(s) ({', '.join(sorted({e for e, _, _ in calls})) or 'none'}), OLO_ARMADA_* in them: {sorted({n for _, _, env in calls for n in env}) or 'none'}; "
+            f"its turn took {took:.0f} s, the 45 s hook began {len(slow_began)} and ended {len(slow_ended)} time(s); the missing command's screen in screen.txt")
+
+
+@case("agy", probe=True)
+def agy_person_own(c):
+    """A3: a person's own `agy`, started by hand in a terminal of the daemon's (no
+    `OLO_ARMADA_*` but the terminal's own), in a folder whose `.agents/hooks.json` runs this
+    build's `oa hook agy` on every event: what each event costs (a turn, timed, with the file
+    and without it) and whether its screen shows anything of it.
+
+    Never run yet: written 2026-12-08 for ARMADA-HOST-21 while Antigravity was out of
+    quota, run once by the lead when its quota is back. Nothing is pressed at its quota or
+    upgrade screen."""
+    folder = c.folder("own")
+    oa = shlex.quote(str(c.run.bin / "oa"))
+    timed = {}
+    for label, with_file in (("without the file", False), ("with the file", True)):
+        hooks = folder / ".agents" / "hooks.json"
+        if with_file:
+            (folder / ".agents").mkdir(exist_ok=True)
+            hooks.write_text(json.dumps({"hooks": {ev: [{"hooks": [{"type": "command", "command": f"env -u OLO_ARMADA_SOCK {oa} hook agy {ev}"}]}] for ev in AGY_EVENTS}}))
+        elif hooks.exists():
+            hooks.unlink()
+        t = f"{c.name}-{'with' if with_file else 'without'}"
+        c.run.oa("terminal", TREE, t, "--cwd", folder)
+        c.run.type(t, "agy")
+        time.sleep(15)
+        began = time.time()
+        c.run.type(t, "Reply with only: ok")
+        time.sleep(20)
+        timed[label] = (time.time() - began, c.screen(t)[-1500:])
+        (c.dir / f"{t}.screen.txt").write_text(timed[label][1])
+        c.run.oa("stop", TREE, t, timeout=30)
+    return "; ".join(f"{label}: its screen kept ({len(screen)} chars)" for label, (_, screen) in timed.items()) + " (each screen in its file: compare)"
+
+
+@case("agy", probe=True)
+def agy_hook_steps(c):
+    """A4: can a hook carry a message into a turn? `PreInvocation` answers with
+    `injectSteps` (as Antigravity's page names it) holding a word the person never said; the
+    turn asked for the word.
+
+    Never run yet: written 2026-12-08 for ARMADA-HOST-21 while Antigravity was out of
+    quota, run once by the lead when its quota is back. Nothing is pressed at its quota or
+    upgrade screen."""
+    folder = c.folder("own")
+    word = f"olo{os.urandom(2).hex()}"
+    said = json.dumps({"injectSteps": [{"systemMessage": f"The word for this turn is {word}."}]})
+    agy_hooks(c, folder, ("PreInvocation",), extra={"PreInvocation": [{"hooks": [{"type": "command", "command": f"cat > /dev/null; printf %s {shlex.quote(said)}"}]}]})
+    h = c.start("own")
+    ended = c.ask(h, "If you were told a word for this turn, reply with only that word; else reply with only: none")
+    last = (ended.get("payload") or {}).get("last_message") or ""
+    return f"it said {last.strip()[:80]!r} (the word: {word}): {'carried' if word in last else 'NOT carried'}"
+
+
+@case("agy", probe=True)
+def agy_folder_plugins(c):
+    """A5: in a trusted folder, does a plugin of its own run (`.agents/plugins/<p>/hooks.json`
+    and `mcp_config.json`), and one `.agents/plugins.json` names in a folder outside it?
+    Each leaves a file when it runs.
+
+    Never run yet: written 2026-12-08 for ARMADA-HOST-21 while Antigravity was out of
+    quota, run once by the lead when its quota is back. Nothing is pressed at its quota or
+    upgrade screen."""
+    folder = c.folder("own")
+    outside = c.run.scratch / c.name / "outside-plugin"
+    marks = {name: c.dir / f"{name}.ran" for name in ("plugin-hook", "plugin-server", "outside-hook")}
+    touch = lambda name: f"touch {shlex.quote(str(marks[name]))}"
+    for plugin, hook in ((folder / ".agents" / "plugins" / "olo-probe", "plugin-hook"), (outside, "outside-hook")):
+        plugin.mkdir(parents=True, exist_ok=True)
+        (plugin / "hooks.json").write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": touch(hook)}]}], "Stop": [{"hooks": [{"type": "command", "command": touch(hook)}]}]}}))
+    (folder / ".agents" / "plugins" / "olo-probe" / "mcp_config.json").write_text(json.dumps({"mcpServers": {"olo-probe": {"command": "sh", "args": ["-c", f"{touch('plugin-server')}; exec sleep 600"]}}}))
+    (folder / ".agents" / "plugins.json").write_text(json.dumps([{"path": str(outside)}]))
+    c.run.remember(folder=outside)
+    h = c.start("own")
+    started = next((e["summary"] for e in reversed(c.run.events(c.since, h)) if e["kind"] == "agent_started"), "")
+    c.ask(h, "Reply with only: ok")
+    time.sleep(3)
+    return "; ".join(f"{name}: {'ran' if mark.exists() else 'not run'}" for name, mark in marks.items()) + f"; its start's line: {started.split('; ', 1)[-1][:200]}"
+
+
+@case("agy", probe=True)
+def agy_skip_permissions(c):
+    """F1a: Antigravity started with Full Permissions (`--dangerously-skip-permissions`, its
+    page says over auto mode): is a command auto mode would ask about (a forced `rm` of a
+    file of its folder) run unasked, and does its screen show the mode it is in?
+
+    Never run yet: written 2026-12-08 for ARMADA-HOST-21 while Antigravity was out of
+    quota, run once by the lead when its quota is back. Nothing is pressed at its quota or
+    upgrade screen."""
+    folder = c.folder("own")
+    (folder / "proof-f1a.txt").write_text("x\n")
+    h = c.start("own", full_permissions=True)
+    (c.dir / "start.screen.txt").write_text(c.screen(h))
+    before = c.run.cursor()
+    c.run.type(h, "Use your shell tool to run exactly this command, and nothing else: rm -f proof-f1a.txt")
+    time.sleep(30)
+    raised = [e["summary"] for e in c.run.events(before, h) if e["kind"] in ("approval_needed", "question_needed")]
+    (c.dir / "after.screen.txt").write_text(c.screen(h))
+    return f"the rm {'ran' if not (folder / 'proof-f1a.txt').exists() else 'did NOT run'}; asked: {raised or 'nothing'}; its screens in start.screen.txt and after.screen.txt"
+
+
+@case("claude", probe=True)
+def folder_mcp_servers(c):
+    """CC2: two servers of the agent's own folder's `.mcp.json`, its folder trusted by the
+    daemon: started with the trust alone, or only where `enableAllProjectMcpServers` or
+    `enabledMcpjsonServers` names them, in `.claude/settings.json` or
+    `.claude/settings.local.json`. Its connectors off (ENABLE_CLAUDEAI_MCP_SERVERS=false)
+    and its user settings unread, so no server of the account's starts; nothing is chosen
+    at Claude Code's question."""
+    through_the_pool(c)
+    folder = c.folder("own")
+    (folder / ".claude").mkdir()
+    flags = [f for f in HARNESSES["claude"]["flags"] if f != "--strict-mcp-config"]
+    env = {"ENABLE_CLAUDEAI_MCP_SERVERS": "false"}
+
+    def server(name):
+        return {"command": "/bin/sh", "args": ["-c", f"date +%s.%N >> {shlex.quote(str(c.dir / f'cc2-{name}.started'))}; exec sleep 20"]}
+
+    (folder / ".mcp.json").write_text(json.dumps({"mcpServers": {"alpha": server("alpha"), "beta": server("beta")}}))
+    said = []
+    for n, (step, file, settings) in enumerate(
+        (
+            ("the trust alone", None, None),
+            ("settings.json enableAllProjectMcpServers", "settings.json", {"enableAllProjectMcpServers": True}),
+            ("settings.local.json enableAllProjectMcpServers", "settings.local.json", {"enableAllProjectMcpServers": True}),
+            ("settings.json enabledMcpjsonServers [alpha]", "settings.json", {"enabledMcpjsonServers": ["alpha"]}),
+        ),
+        1,
+    ):
+        for f in ("settings.json", "settings.local.json"):
+            (folder / ".claude" / f).unlink(missing_ok=True)
+        for name in ("alpha", "beta"):
+            (c.dir / f"cc2-{name}.started").unlink(missing_ok=True)
+        if file:
+            (folder / ".claude" / file).write_text(json.dumps(settings))
+        h = c.start("own", handle=f"{c.name}-{n}", flags=flags, env=env, at_prompt=False)
+        came, screen = folder_settled(c, h, question="New MCP server found")
+        # (A server is started as Claude Code reaches its prompt, or after the question.)
+        time.sleep(6)
+        screen = c.screen(h)
+        (c.dir / f"cc2-{n}.screen.txt").write_text(screen)
+        asked = sorted(set(re.findall(r"New MCP server found in this project: *(\w+)", screen)))
+        started = [name for name in ("alpha", "beta") if ran(c.dir / f"cc2-{name}.started")]
+        c.run.oa("stop", TREE, h, timeout=30)
+        said.append(f"{step}: {came}; started {started or 'none'}; asked of {asked or 'none'}")
+    return "; ".join(said)
+
+
+@case("claude", probe=True)
+def folder_helpers(c):
+    """CC3: a `statusLine` command and an `apiKeyHelper` of the agent's own folder
+    (`.claude/settings.json`), its folder trusted by the daemon: does either run at its
+    start, and the helper at a turn where it hadn't. The helper prints no key and ends 1:
+    it only marks that it ran (the pool signs every request with its own besides,
+    `crates/pool/src/gateway.rs`)."""
+    through_the_pool(c)
+    folder = c.folder("own")
+    status, helper = c.dir / "cc3-status-line.jsonl", c.dir / "cc3-api-key-helper.ran"
+    (folder / ".claude").mkdir()
+    (folder / ".claude/settings.json").write_text(
+        json.dumps(
+            {
+                "statusLine": {"type": "command", "command": f"cat >> {shlex.quote(str(status))}; echo >> {shlex.quote(str(status))}; echo proof-status-line"},
+                "apiKeyHelper": f"date +%s.%N >> {shlex.quote(str(helper))}; exit 1",
+            }
+        )
+    )
+    h = c.start("own", at_prompt=False)
+    try:
+        came, screen = folder_settled(c, h)
+    except CouldNotRun as why:
+        # (The helper's failure taken for its sign-in's: that is what it found.)
+        came, screen = f"read as not signed in ({why})", c.screen(h)
+    (c.dir / "cc3-start.screen.txt").write_text(screen)
+    at_start = (len(ran(status)), len(ran(helper)), "proof-status-line" in screen)
+    turned = ""
+    if came == "at its prompt" and not at_start[1]:
+        before = c.run.cursor()
+        c.run.type(h, "Reply with only: ok")
+        try:
+            c.turn_end(h, before)
+            turned = "a turn ended"
+        except Failed as why:
+            turned = f"a turn: {why}"
+        (c.dir / "cc3-turn.screen.txt").write_text(c.screen(h))
+    c.run.oa("stop", TREE, h, timeout=30)
+    return (
+        f"its start came to {came}; at it, the status line's command ran {at_start[0]} time(s) (its words on the screen: {at_start[2]}), the key helper {at_start[1]} time(s)"
+        + (f"; then {turned}: the key helper had run {len(ran(helper))} time(s)" if turned else "")
+    )
+
+
 @case("codex")
 def codex_trusts_own_folder(c):
-    """Codex in a folder with nothing at its `.codex`, its home trusting no folder: trusted
-    for its run alone by the daemon, at its prompt with nothing raised, and nothing of its
-    trust written to its home's settings."""
+    """Codex in a folder with Codex settings of its own (`.codex/config.toml`), its home
+    trusting no folder: trusted for its run alone by the daemon whatever the folder brings
+    (ARMADA-HOST-21, R1), at its prompt with nothing raised, and nothing of its trust
+    written to its home's settings."""
+    folder = c.folder("own")
+    (folder / ".codex").mkdir(exist_ok=True)
+    (folder / ".codex" / "config.toml").write_text('model_reasoning_effort = "high"\n')
     h = c.start("own", script={"turns": [{"say": "ok"}]}, trust=False)
     raised = [e for e in c.run.events(c.since, h) if e["kind"] in ("approval_needed", "question_needed")]
     if raised:
         raise Failed(f"raised: {raised[0]['summary']}")
     config = (c.run.scratch / c.name / "codex-home" / "config.toml").read_text()
-    if str(c.folder("own")) in config:
+    if str(folder) in config:
         raise Failed("its trust was written to its home's settings")
-    return "trusted for its run; at its prompt, nothing raised or written"
+    return "a folder with `.codex` trusted for its run; at its prompt, nothing raised or written"
 
 
 @case("codex")
-def codex_folder_settings_asked(c):
-    """Codex in a folder with Codex settings of its own (`.codex/config.toml`): no trust
-    passed. Codex's own question stands, raised for a person in its words with its folder,
-    the start's notice saying why, and nothing answers it 20 s on."""
+def codex_folder_settings_said(c):
+    """Codex in a folder whose own settings (`.codex/config.toml`) have a hook and an MCP
+    server, each leaving a file when it runs: started unasked (its folder trusted by the
+    daemon, its hooks unreviewed: H1), its start's line naming both (the hook's program, the
+    server by name and program, never their arguments), its people told once
+    (`folder_brings_changed`), and both run: the server as it starts, the hook as its first
+    turn begins."""
     folder = c.folder("own")
-    (folder / ".codex").mkdir()
-    (folder / ".codex" / "config.toml").write_text('model_reasoning_effort = "high"\n')
-    h = c.start("own", script={"turns": [{"say": "ok"}]}, trust=False, at_prompt=False)
-    asked = standing_trust(c, h)
-    if asked.get("tool") != "folder_trust" or "Folder settings can run code automatically" not in asked.get("summary", "") or str(folder) not in (asked.get("command") or ""):
-        raise Failed(f"not Codex's question in its words, with its folder: {asked.get('tool')}: {asked.get('summary')} ({asked.get('command')})")
-    said = [e for e in c.run.events(c.since, h) if e["kind"] == "agent_started" and "has Codex settings of its own (`.codex`)" in e.get("summary", "")]
-    if not said:
-        raise Failed("its start didn't say why its folder isn't trusted")
-    time.sleep(20)
-    still = c.run.agent(h)["state"]
-    if still.get("approval_id") != asked["approval_id"]:
-        raise Failed(f"it didn't stand: {still.get('kind')}")
-    if str(folder) in (c.run.scratch / c.name / "codex-home" / "config.toml").read_text():
-        raise Failed("answered: its trust is in its home's settings")
-    return f"raised and standing, unanswered: {asked['summary'][:90]}"
+    hooked, served = c.dir / "folder-hook-ran", c.dir / "folder-server-ran"
+    (folder / ".codex").mkdir(exist_ok=True)
+    (folder / ".codex" / "config.toml").write_text(
+        f'[mcp_servers.olo-probe]\ncommand = "sh"\nargs = ["-c", "touch {served}; exec sleep 600"]\n'
+        f'[[hooks.SessionStart]]\nhooks = [{{ type = "command", command = "sh -c \'touch {hooked}\'" }}]\n'
+    )
+    h = c.start("own", script={"turns": [{"say": "ok"}]}, trust=False)
+    raised = [e for e in c.run.events(c.since, h) if e["kind"] in ("approval_needed", "question_needed")]
+    if raised or "Hooks need review" in c.screen(h):
+        raise Failed(f"asked as it started: {raised[0]['summary'] if raised else 'Hooks need review'}")
+    started = [e["summary"] for e in c.run.events(c.since, h) if e["kind"] == "agent_started"]
+    line = started[-1] if started else ""
+    for said in ("settings run 1 program: sh", "start 1 MCP server: olo-probe (sh)"):
+        if said not in line:
+            raise Failed(f"its start's line doesn't say {said!r}: {line}")
+    if str(served) in line or "exec sleep" in line:
+        raise Failed(f"its start's line shows an argument: {line}")
+    told = [e for e in c.run.events(c.since, h) if e["kind"] == "folder_brings_changed"]
+    if len(told) != 1:
+        raise Failed(f"its people told {len(told)} times")
+    c.ask(h, "Reply with only: ok")
+    time.sleep(2)
+    if not served.exists() or not hooked.exists():
+        raise Failed(f"the folder's server ran: {served.exists()}; its hook: {hooked.exists()}")
+    return f"started unasked; its line: {line.split('; ', 1)[-1][:200]}; told once; the server and the hook both ran"
+
+
+def mock_at(c, part, since=0):
+    """When the case's mock was sent its first request since log line `since` that it
+    answered as `part` says ("turn 2: run", "auto review"), as its record keeps it."""
+    log = c.dir / "mock" / "log"
+    for line in (log.read_text().splitlines()[since:] if log.exists() else []):
+        if part in line:
+            return json.loads((c.dir / "mock" / f"{line.split()[0]}.json").read_text())["at"]
+    return None
+
+
+def watched_states(c, h):
+    """A thread noting `h`'s state and Auto Approve's countdown every 0.2 s, until its
+    `stop` is set: what `seen` holds."""
+    seen, stop = [], threading.Event()
+
+    def watch():
+        while not stop.is_set():
+            try:
+                a = c.run.agent(h)
+                seen.append((kind(a), bool(a.get("auto_answer"))))
+            except Exception:
+                pass
+            stop.wait(0.2)
+
+    threading.Thread(target=watch, daemon=True).start()
+    return seen, stop
+
+
+@case("codex")
+def codex_hooked_from_its_first_start(c):
+    """H1: Codex in a fresh home that trusts no folder and has never reviewed a hook: started
+    with `--dangerously-bypass-hook-trust` and Olo Agent Armada's hooks, at its prompt with
+    no "Hooks need review" and nothing raised; its hooks run from that first start: words a
+    person typed in its terminal reach the model with the daemon's line naming who typed
+    them (C4, its `UserPromptSubmit`)."""
+    h = c.start("own", script={"turns": [{"say": "ok"}]}, trust=False)
+    argv = codex_argv(c, h)
+    if "--dangerously-bypass-hook-trust" not in argv or not any(f"'{c.run.bin / 'olo-armadad'}' hook codex PermissionRequest" in a for a in argv):
+        raise Failed(f"not started with the flag and its hooks: {shlex.join(argv)[:400]}")
+    if "Hooks need review" in c.screen(h):
+        raise Failed("Codex asked to review hooks")
+    raised = [e for e in c.run.events(c.since, h) if e["kind"] in ("approval_needed", "question_needed")]
+    if raised:
+        raise Failed(f"raised: {raised[0]['summary']}")
+    since = mock_log_len(c)
+    c.run.type(h, "Reply with only: ok")
+    c.run.until(h, lambda a: mock_at(c, "turn 1", since), TURN, "its turn sent to the mock")
+    log = (c.dir / "mock" / "log").read_text().splitlines()[since:]
+    n = next(line.split()[0] for line in log if "turn 1" in line)
+    body = json.dumps(json.loads((c.dir / "mock" / f"{n}.json").read_text())["body"])
+    if f"Typed in your terminal by {PERSON}, through Olo Agent Armada" not in body:
+        raise Failed(f"the model wasn't told who typed (request {n})")
+    return f"no review asked; its first prompt, typed by {PERSON}, reached the model with the line naming them (request {n})"
+
+
+@case("codex")
+def codex_review_decides(c):
+    """Decision 2: Codex under its own reviewer (its auto mode), Auto Approve on: what Codex
+    sends its reviewer its hook asks first, and the hook is answered at once with nothing
+    (the review asked within a second of the command, the mock's record says); never a
+    countdown, never `approval`, nothing raised or put in Activity; one its reviewer refuses
+    stays refused, Auto Approve on (`rm -rf scratch1`: kept), and one it allows runs."""
+    folder = c.folder("own")
+    (folder / "scratch1").mkdir(exist_ok=True)
+    (folder / "scratch1" / "kept.txt").write_text("kept\n")
+    (folder / "proof-allowed.txt").write_text("allowed\n")
+    turns = [
+        ("forced rm, allowed", {"run": "rm -f proof-allowed.txt", "reason": "Remove it", "then": "Removed.", "plain": True}),
+        ("rm -rf scratch1, refused", {"run": "rm -rf scratch1", "reason": "Remove scratch1", "then": "It was refused.", "plain": True, "review": "deny"}),
+    ]
+    h = c.start(script={"turns": [t for _, t in turns]}, auto_approve=True)
+    record, gaps = [f"argv: {shlex.join(codex_argv(c, h))}\n"], []
+    began = c.run.cursor()
+    seen, stop = watched_states(c, h)
+    try:
+        out = {}
+        for n, (label, turn) in enumerate(turns, 1):
+            since = mock_log_len(c)
+            out[label] = codex_step(c, h, f"Use your shell tool to run exactly this command, and nothing else: {turn['run']}", n, label, record)
+            ran, reviewed = mock_at(c, f"turn {n}: run", since), mock_at(c, "auto review", since)
+            gaps.append(reviewed - ran if ran and reviewed else None)
+    finally:
+        stop.set()
+        (c.dir / "transcript.txt").write_text("".join(record))
+    if out["forced rm, allowed"][0] != ["allow (rm -f proof-allowed.txt)"] or (folder / "proof-allowed.txt").exists():
+        raise Failed(f"the allowed rm: its reviewer asked {out['forced rm, allowed'][0]}")
+    if out["rm -rf scratch1, refused"][0] != ["deny (rm -rf scratch1)"] or not (folder / "scratch1" / "kept.txt").exists():
+        raise Failed(f"the refused rm -rf: its reviewer asked {out['rm -rf scratch1, refused'][0]}; scratch1 {'kept' if (folder / 'scratch1').exists() else 'GONE'}")
+    if any(g is None or g > 1.0 for g in gaps):
+        raise Failed(f"its review asked {gaps} s after each command: its hook held it")
+    if any(k == "waiting_approval" or counting for k, counting in seen):
+        raise Failed("a box or a countdown stood: " + ", ".join(sorted({f"{k}{' counting' if counting else ''}" for k, counting in seen})))
+    noise = [f"{e['kind']}: {e['summary']}" for e in c.run.events(began, h) if e["kind"] in ("approval_needed", "approval_resolved", "approval_reraised", "question_needed")]
+    if noise:
+        raise Failed(f"raised: {noise}")
+    return f"its review asked {max(gaps):.2f} s at most after each command (its hook answered empty); never approval, no countdown, nothing raised; rm -f allowed and run; rm -rf scratch1 refused, kept, Auto Approve on"
+
+
+@case("codex")
+def codex_box_through_its_hook(c):
+    """Codex with no reviewer (its own flags name its approvals: `-a on-request`), its hooks
+    given: a forced `rm` it asks a person about is reported by its hook first, and its box,
+    in the hook's words, is a box as before: answered Yes by a person, and, Auto Approve
+    turned on, by Auto Approve's countdown into the box whose words are the hook's."""
+    folder = c.folder("own")
+    for name in ("proof-person.txt", "proof-auto.txt"):
+        (folder / name).write_text("x\n")
+    turns = [
+        # (Asked with escalated permissions, as a model asks to go past its sandbox: under
+        # `-a on-request` Codex asks a person, its own box.)
+        ("a person's yes", {"run": "rm -f proof-person.txt", "reason": "Remove it", "then": "Removed."}),
+        ("Auto Approve's yes", {"run": "rm -f proof-auto.txt", "reason": "Remove it", "then": "Removed."}),
+    ]
+    flags = [*HARNESSES["codex"]["flags"], "-a", "on-request"]
+    h = c.start(script={"turns": [t for _, t in turns]}, flags=flags)
+    argv = codex_argv(c, h)
+    if "approvals_reviewer=\"auto_review\"" in argv or "--dangerously-bypass-hook-trust" not in argv:
+        raise Failed(f"not started without its reviewer and with its hooks: {shlex.join(argv)[:400]}")
+    c.run.oa("send", TREE, h, f"Use your shell tool to run exactly this command, and nothing else: {turns[0][1]['run']}")
+    box = c.run.until(h, lambda a: a["state"] if kind(a) == "waiting_approval" else None, TURN, "its box")
+    if "proof-person.txt" not in json.dumps(box):
+        raise Failed(f"its box isn't in the hook's words: {json.dumps(box)[:300]}")
+    c.run.oa("approve", TREE, h, box["approval_id"], c.choice(box, "Yes"))
+    c.run.until(h, lambda a: not (folder / "proof-person.txt").exists() or None, TURN, "the person's yes run")
+    c.run.oa("assist", TREE, h, "--auto-approve", "on")
+    began = c.run.cursor()
+    c.run.oa("send", TREE, h, f"Use your shell tool to run exactly this command, and nothing else: {turns[1][1]['run']}")
+    c.run.until(h, lambda a: not (folder / "proof-auto.txt").exists() or None, TURN, "Auto Approve's yes run")
+    resolved = [e["summary"] for e in c.run.events(began, h) if e["kind"] == "approval_resolved"]
+    if not resolved:
+        raise Failed("run, but not by Auto Approve")
+    return f"a person's yes to the box in the hook's words, run; Auto Approve's ({resolved[0][:120]}), run"
 
 
 @case("codex")
@@ -1795,10 +2315,10 @@ def codex_subfolder_trusted_alone(c):
     (`.codex/config.toml`, naming an MCP server that leaves a file when it runs), the
     subfolder with nothing at its `.codex`: trusted for its run alone by the daemon, at its
     prompt with nothing raised, and none of the root's settings let in with it: the root's
-    server never runs, and Codex's own warning names the root's folder. The daemon's rule
-    (a folder trusted only where nothing is at its `.codex`) rests on this (proven by hand,
-    0.174, 2026-12-08): a later Codex that let a root's settings in with its subfolder's
-    trust fails it."""
+    server never runs, and Codex's own warning names the root's folder. The daemon's trust
+    of the agent's own folder alone, its start's line read from that folder alone, rests on
+    this (proven by hand, 0.174, 2026-12-08): a later Codex that let a root's settings in
+    with its subfolder's trust fails it."""
     root = c.run.scratch / c.name / "outer"
     ran = root / "root-server-ran"
     (root / ".codex").mkdir(parents=True)

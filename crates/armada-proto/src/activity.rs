@@ -257,6 +257,11 @@ pub fn activity_of(kind: crate::EventKind, handle: Option<&str>, payload: &serde
         // A tree's notice of those cut off at once is theirs: each is its own item already.)
         K::CutOff => Some((act::AGENT, handle?.to_owned())),
         K::SocketsRemade | K::AgentsCutOff => None,
+        // (What an agent's folder's settings, or the account's own Codex settings, bring,
+        // told as it started (ARMADA-HOST-21): an item of its agent's, never one that wants
+        // the person, keyed apart from its other items. Under `agent`, which lists already
+        // reach: a list of its own would have every daemon make its index again.)
+        K::FolderBringsChanged => Some((act::AGENT, format!("brings:{}", if text("whose").as_deref() == Some("account") { "account" } else { handle? }))),
         // (An agent's conversation to choose, a person's: the notice that marked it unsure,
         // not the one a tree's start passing over it said.)
         K::DaemonNotice if payload.get("conversation_to_choose").and_then(|v| v.as_bool()) == Some(true) && payload.get("passed_over").is_none() => {

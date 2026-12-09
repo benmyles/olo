@@ -589,11 +589,12 @@ impl ArmadaEngine {
         if !codex && (harness != CliKind::Claude || me.manifest.cli != CliKind::Claude) {
             return None;
         }
-        // (Until H1 the daemon takes no hook from Codex that it didn't pass: with Codex's hooks
-        // off, a report of a Codex agent's run changes nothing and is answered with nothing.
-        // Any process of its run could call `oa hook codex`, and was answered: a conversation
-        // recorded, a call allowed. The lead's review of C2.)
-        if codex && !self.codex_hooks.load(std::sync::atomic::Ordering::Relaxed) {
+        // (The daemon takes no hook from Codex that it didn't pass: a report of a Codex run
+        // started without its hooks (its program didn't take the flag, or a daemon from
+        // before started it) changes nothing and is answered with nothing. Any process of its
+        // run could call its hook command, and was answered: a conversation recorded, a call
+        // allowed. The lead's review of C2.)
+        if codex && !me.lineage.started_with.as_ref().is_some_and(|with| with.codex_hooks) {
             return None;
         }
         let key = (me.manifest.tree_id.clone(), me.manifest.handle.clone());
@@ -629,12 +630,17 @@ impl ArmadaEngine {
             }
         }
         match event {
-            // (Codex's, where it is given them (`engine::CODEX_HOOKS`): its conversation by its
-            // own run's word; a compaction by its own; and Auto Approve's allow of one call,
-            // answered as Claude Code's is (the same words, proven on 0.174). Nothing else is
-            // answered for it: what it is told goes by the typed road, as without them.)
+            // (Codex's, where its run was given them (H1): its conversation by its own run's
+            // word; a compaction by its own, its reminders given again as its next turn
+            // begins (`SessionStart` of `compact`, C5); who typed a prompt others typed in its
+            // terminal (C4); and Auto Approve's allow of one call, answered as Claude Code's
+            // is (the same words, proven on 0.174), unless Codex's own reviewer decides it.
+            // Its messages go by the typed road, as without them.)
             "SessionStart" if codex => {
                 self.hook_codex_began(me, report);
+                if report.get("source").and_then(Value::as_str) == Some("compact") {
+                    return self.turn_start_handed(me);
+                }
                 None
             }
             "PostCompact" if codex => {
@@ -642,6 +648,10 @@ impl ArmadaEngine {
                 None
             }
             "PermissionRequest" if codex => self.hook_allows(me, &key, now, report),
+            "UserPromptSubmit" if codex => {
+                let typists = self.typists.lock().unwrap_or_else(|e| e.into_inner()).remove(&key).unwrap_or_default();
+                typed_line(&typists).map(|said| json!({ "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": said } }).to_string())
+            }
             _ if codex => None,
             // (At rest, where it begins afresh or resumed, waiting for its first prompt, and
             // told where its messages will come from.)
@@ -923,6 +933,14 @@ impl ArmadaEngine {
             said,
             declined,
         });
+        // (Under Codex's own reviewer, its review decides (decision 2): answered at once with
+        // nothing, whatever Auto Approve says, nothing counted down or raised. Its words are
+        // kept: a box Codex itself shows after it (a review that gives no decision, a command
+        // its requirements keep for a person) is matched to them, as any box of its is.
+        // Known by the daemon's own start alone, never by what a hook says.)
+        if me.manifest.cli == CliKind::Codex && me.lineage.started_with.as_ref().is_some_and(|with| with.reviewer) {
+            return None;
+        }
         verdict.ok()?;
         let said = format!("{tool}: {}", one_line(words.as_deref().unwrap_or("(its input)"), 200));
         // (Auto Approve's countdown first: held here until it ends, where the run's
@@ -978,13 +996,23 @@ impl ArmadaEngine {
         if self.db.find_agent_by_session(id).ok().flatten().is_some_and(|other| other.agent_id != me.agent_id) {
             return;
         }
+        let mut took = false;
         let _ = self.db.update_agent(&me.manifest.tree_id, &me.manifest.handle, |now| {
             if now.lineage.conversation_id.is_none() {
                 now.lineage.conversation_id = Some(id.to_owned());
                 now.lineage.cli_session_id = Some(id.to_owned());
                 now.lineage.transcript_path = Some(record.clone());
+                took = true;
             }
         });
+        // (Made by the prompt this hook begins, whose turn may end before the watch's next
+        // look: what its record holds is this run's and untold, as where the watch finds it
+        // itself. Taken here first, as every Codex start is hooked (H1), it was read as told,
+        // and a first answer within one look was never told: a lead's `oa wait` for it waited
+        // its whole time, live, 2026-12-09.)
+        if took {
+            self.with_run(&(me.manifest.tree_id.clone(), me.manifest.handle.clone()), |marks| marks.record_news = !marks.taken_up && !marks.turn_end_told);
+        }
     }
 
     /// `text`, a prompt the daemon is about to type into run `key`, agent `agent_id`'s (what

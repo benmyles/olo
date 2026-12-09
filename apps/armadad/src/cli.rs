@@ -614,6 +614,32 @@ fn show_agent(reply: RpcReply, tree: &str, handle: &str, json_out: bool) -> i32 
     if a.cli == CliKind::Codex {
         println!("  sandbox: {}", codex_sandbox_said(&a));
     }
+    // (What its last start found its folder's settings (and Codex's, the account's own)
+    // bring that runs as the account, always (ARMADA-HOST-21); Codex's hooks, and whose
+    // review decides its commands.)
+    if let Some(with) = &a.lineage.started_with {
+        if a.cli == CliKind::Codex {
+            if with.codex_hooks {
+                println!("  hooks:   Olo Agent Armada’s, the account’s and its folder’s, run unreviewed (Codex’s check of hooks is off for it)");
+            } else {
+                let why = with.codex_unhooked.map_or("its Codex didn’t take --dangerously-bypass-hook-trust", olo_armada_proto::CodexUnhooked::said);
+                println!("  hooks:   none of Olo Agent Armada’s: {why} (its messages typed, its boxes read from its screen)");
+            }
+            if with.reviewer {
+                println!("  review:  Codex’s own review decides its commands; Auto Approve answers only a box Codex itself shows");
+            }
+        }
+        if let Some(brings) = with.brings.as_deref() {
+            let mut said = brings.sentences(olo_armada_proto::Whose::Folder);
+            said.extend(brings.sentences(olo_armada_proto::Whose::Account));
+            if said.is_empty() {
+                println!("  its start: its folder’s settings bring nothing that runs as the account");
+            }
+            for (n, sentence) in said.iter().enumerate() {
+                println!("{}{sentence}", if n == 0 { "  its start: " } else { "             " });
+            }
+        }
+    }
     if let Some(note) = a.status_note.as_deref().filter(|n| !n.is_empty()) {
         println!("  note:    {note}");
     }

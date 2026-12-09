@@ -6,6 +6,7 @@
 
 pub mod about;
 pub mod activity;
+pub mod brings;
 pub mod events;
 pub mod fds;
 pub mod files;
@@ -24,6 +25,7 @@ pub mod wait;
 pub mod wire;
 
 pub use about::{ABOUT_ID_MAX, BoardViewShown, SentAbout};
+pub use brings::*;
 pub use events::*;
 pub use state::*;
 pub use types::*;

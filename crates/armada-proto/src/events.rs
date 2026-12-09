@@ -379,6 +379,9 @@ pub enum DeliveryRoad {
     /// Typed into its terminal's empty field (Claude Code: a fixed line whose prompt hook
     /// gives the message as its context; any other harness: the message itself).
     Typed,
+    /// As its next turn began after a compaction: Codex's `SessionStart` hook's context,
+    /// its reminders given again (ARMADA-HOST-21).
+    TurnStart,
     /// A road this build doesn't know, from a newer daemon.
     #[serde(other)]
     Unknown,
@@ -391,6 +394,7 @@ impl DeliveryRoad {
             DeliveryRoad::TurnEnd => "turn_end",
             DeliveryRoad::IdleWake => "idle_wake",
             DeliveryRoad::Typed => "typed",
+            DeliveryRoad::TurnStart => "turn_start",
             DeliveryRoad::Unknown => "unknown",
         }
     }
@@ -403,6 +407,7 @@ impl DeliveryRoad {
             DeliveryRoad::TurnEnd => "at its turn's end",
             DeliveryRoad::IdleWake => "waking it at its prompt",
             DeliveryRoad::Typed => "typed at its prompt",
+            DeliveryRoad::TurnStart => "as its next turn began",
             DeliveryRoad::Unknown => "by a road this build doesn't know",
         }
     }
@@ -593,6 +598,12 @@ pub enum EventKind {
     /// (the agent's handle, or the question's id), `setting` and `on` where a setting was
     /// changed, `by_person`, `by_known`.) An item of Activity's People.
     PersonActed,
+    /// What an agent's own folder's settings bring that runs as the account (its hooks, its
+    /// MCP servers, the programs its settings run), as its start read them, first and again
+    /// whenever any of it changed (ARMADA-HOST-21); or what the account's own Codex settings
+    /// bring, told to each project's people once for each Codex home and again on a change. (`payload`: `whose`: `folder` or `account`,
+    /// `brings`: [`crate::FolderBrings`], `line`.)
+    FolderBringsChanged,
     /// A kind this build doesn't know, from a newer daemon: read as this, never raised
     /// (2026-12-07: without it, one new kind made an older app's whole watch fail).
     #[serde(other)]

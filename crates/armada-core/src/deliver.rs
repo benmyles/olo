@@ -427,6 +427,12 @@ thread_local! {
 /// entry's whole text would be put); the rest wait for the next. Where `file_of` names
 /// none (the typed road), a first entry longer than `max` is given alone, whole. A command
 /// stops it: only the typed road gives one, alone.
+/// A reminder kept again as its agent compacted: Codex's, with its hooks, given as its next
+/// turn begins ([`ArmadaEngine::turn_start_handed`]).
+fn after_compaction(item: &InboxItem) -> bool {
+    item.kind == InboxKind::Reminder && item.after_compaction
+}
+
 fn hook_may<'a>(total: &'a std::cell::Cell<usize>, max: usize, file_of: impl Fn(&InboxItem) -> Option<std::path::PathBuf> + 'a) -> impl Fn(&InboxItem) -> bool + 'a {
     move |item: &InboxItem| {
         if given_as_command(item, olo_armada_proto::CliKind::Claude) || item.kind == InboxKind::Unknown {
@@ -836,6 +842,23 @@ impl ArmadaEngine {
         let _ = self.emit(tree, Some(&me.agent_id), Some(handle), EventKind::DaemonNotice, summary, json!({ "stop_failure": kind, "details": details, "limit_met": marked }), None);
     }
 
+    /// Codex's `SessionStart` hook as a turn begins after a compaction (C5): its reminders,
+    /// kept again as it compacted, as that turn's context, and nothing else of what is kept
+    /// (its messages go by the typed road). None where none is kept.
+    pub(super) fn turn_start_handed(&self, me: &StoredAgent) -> Option<String> {
+        let (tree, handle) = (me.manifest.tree_id.as_str(), me.manifest.handle.as_str());
+        let file_of = |item: &InboxItem| super::files::message_path(self, &me.agent_id, &item.id);
+        let total = std::cell::Cell::new(0);
+        let items = self.db.take_kept_of(tree, handle, DeliveryRoad::TurnStart, after_compaction, hook_may(&total, HOOK_CONTEXT_MAX, file_of)).unwrap_or_default();
+        self.mark_kept(tree, handle);
+        if items.is_empty() {
+            return None;
+        }
+        let text = items.iter().map(|item| handed_entry(item, HOOK_CONTEXT_MAX, file_of(item).as_deref())).collect::<Vec<_>>().join("\n\n");
+        HANDING.with(|h| h.borrow_mut().push(Handing { tree: tree.to_owned(), handle: handle.to_owned(), road: DeliveryRoad::TurnStart, items, written: None }));
+        Some(json!({ "hookSpecificOutput": { "hookEventName": "SessionStart", "additionalContext": text } }).to_string())
+    }
+
     /// Claude Code's `UserPromptSubmit` hook, of its messages: a turn begins (its waiting
     /// hook ended with nothing, its stops counted afresh); where the prompt is the fixed
     /// line the typed road typed, what is kept, given with it.
@@ -1014,7 +1037,12 @@ impl ArmadaEngine {
         // alone are given, in their order, and nothing else of what waits (below).)
         let at_limit = matches!(now, olo_armada_proto::AgentState::QuotaExhausted { .. });
         let out_of_quota = self.out_of_quota(now);
-        let of = |item: &InboxItem| !out_of_quota || persons_message(item);
+        // (Codex's reminders kept again as it compacted wait for its next turn's start, whose
+        // hook gives them with no turn of their own (C5), where its hooks were given and have
+        // answered in this run: what is behind them is typed meanwhile.)
+        let at_turn_start = stored.lineage.started_with.as_ref().is_some_and(|with| with.codex_hooks)
+            && self.run_hooks(&key, |run| run.last_report.is_some()) == Some(true);
+        let of = |item: &InboxItem| (!out_of_quota || persons_message(item)) && !(at_turn_start && after_compaction(item));
         let head = kept.iter().find(|item| of(item)).unwrap_or(first);
         let command = given_as_command(head, stored.manifest.cli);
         // (Its own roads carry it: a turn under way, by its hooks; at rest, its waiting hook.

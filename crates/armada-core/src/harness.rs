@@ -555,16 +555,11 @@ pub(crate) fn claude_resets_at(said: &str, now_ms: i64) -> Option<i64> {
     candidates.into_iter().min_by_key(|t| (t - now_ms).abs())
 }
 
-/// Whether the daemon may trust `cwd` for Codex, for one run, by itself: only where the
-/// folder has no Codex settings of its own, nothing at `<cwd>/.codex` (a folder, a file, a
-/// link: anything; looked at, never opened). A trusted folder's `.codex` brings its
-/// `config.toml`, whose `mcp_servers` start programs as the account outside Codex's
-/// sandbox and whose `model_instructions_file` sends any file the account can read to the
-/// model in place of Codex's own instructions (no start's setting overrules either), and
-/// its hooks and exec policies (`rules/`). Seen, 0.174, on the mock. Where there is one,
-/// Codex asks whether to trust the folder, and that question is a person's.
-pub fn codex_may_trust(cwd: &Path) -> bool {
-    matches!(std::fs::symlink_metadata(cwd.join(".codex")), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+/// Whether `manifest`'s own flags set Codex's trust of folders themselves (`-c projects…`):
+/// then they stand, and the daemon trusts nothing for it ([`codex_settings`] leaves its own
+/// out); the folder's settings are loaded or not as they say.
+pub fn codex_flags_trust(manifest: &AgentManifest) -> bool {
+    codex_own_keys(&manifest.flags).iter().any(|k| k == "projects" || k.starts_with("projects."))
 }
 
 /// The agent's own permissions, as every Codex start but one with Full Permissions passes
@@ -699,15 +694,17 @@ pub struct CodexStart<'a> {
     /// The agent's rules, as its developer instructions, where [`codex_rules`] says they are
     /// passed (`hooks::agent_rules`).
     pub rules: Option<&'a str>,
-    /// The agent's own folder, trusted for this run alone ([`codex_may_trust`]).
+    /// The agent's own folder, trusted for this run alone, whatever its settings bring: its
+    /// start's line says what they run (ARMADA-HOST-21, R1).
     pub trust: Option<&'a str>,
     /// Its permissions ([`codex_permissions`]).
     pub permissions: Option<CodexPermissions>,
     /// The account's MCP servers, its apps and its plugins turned off (the agent's
     /// connectors off, item 36): the servers' names.
     pub servers_off: Option<Vec<String>>,
-    /// Olo Agent Armada's hooks, run as this command with the event's name after it; none
-    /// until Ben decides whether they are passed before a person has trusted them (H1).
+    /// Olo Agent Armada's hooks, run as this command with the event's name after it: given
+    /// where its program takes `--dangerously-bypass-hook-trust`, which the start passes
+    /// with them (H1, `codex_flag`), so Codex runs them from its first start unreviewed.
     pub hooks: Option<&'a str>,
 }
 

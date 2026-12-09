@@ -1104,6 +1104,13 @@ fn event_item(ev: &ArmadaEvent, now: &Now) -> Option<ActivityItem> {
             let answered_by = answered_by(&target, state, ev.seq, now);
             Some(ActivityItem { line, target, state, answered_by, ..base(ev, ActivityKind::WantsYou) })
         }
+        // (What an agent's folder's settings (or the account's own Codex settings) bring,
+        // told as it started: an item of its agent's, which wants nobody, said as the event
+        // said it.)
+        EventKind::FolderBringsChanged => {
+            let handle = ev.handle.clone()?;
+            Some(ActivityItem { line: ev.summary.clone(), target: ActivityTarget::Agent { handle }, state: ActivityState::Open, ..base(ev, ActivityKind::Agent) })
+        }
         EventKind::JobFinished => {
             let job: olo_armada_proto::JobRecord = serde_json::from_value(ev.payload.clone()).ok()?;
             let code = job.exit_code.map_or_else(|| "no exit code".to_owned(), |c| format!("exit {c}"));

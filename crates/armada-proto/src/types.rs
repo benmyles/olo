@@ -185,6 +185,57 @@ pub struct StartedWith {
     /// answer only where this outlasts the hold.
     #[serde(default)]
     pub hook_secs: u64,
+    /// What its own folder's settings (and Codex's, the account's own hooks and plugins)
+    /// bring that runs as the account, as this start read them: its start's line
+    /// (ARMADA-HOST-21). None from a daemon from before, or a terminal. (Boxed: every
+    /// agent's record carries it, and the daemon's request handler holds several.)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brings: Option<Box<crate::FolderBrings>>,
+    /// Codex: this run was given Olo Agent Armada's hooks, with Codex's check of hooks off
+    /// (`--dangerously-bypass-hook-trust`): only then is a hook of its run's heard.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub codex_hooks: bool,
+    /// Codex: why this run was started without them, said where the agent is shown as its
+    /// start's line says it. None where it had them, isn't Codex's, or a daemon from before
+    /// started it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex_unhooked: Option<CodexUnhooked>,
+    /// Codex: this run was started with Codex's own reviewer deciding its commands
+    /// (`approvals_reviewer`, its auto mode), by the daemon's own start: its hook's
+    /// `PermissionRequest` is answered at once with nothing, and only a box Codex itself
+    /// shows is a person's or Auto Approve's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reviewer: bool,
+}
+
+/// Why a Codex run was started without Olo Agent Armada's hooks
+/// ([`StartedWith::codex_unhooked`]): its messages are typed, its boxes read from its screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CodexUnhooked {
+    /// Its program didn't say it takes `--dangerously-bypass-hook-trust`.
+    NotSaid,
+    /// Its program said it takes the flag, and a start of it then refused it (a program
+    /// replaced in place).
+    Refused,
+    /// Its program couldn't be run to ask (not there, or what runs it missing from its
+    /// `PATH`).
+    Unrun,
+    /// A later daemon's word this one doesn't know.
+    #[serde(other)]
+    Other,
+}
+
+impl CodexUnhooked {
+    /// Why, in the daemon's words (`oa agent show`).
+    pub fn said(self) -> &'static str {
+        match self {
+            CodexUnhooked::NotSaid => "its Codex didn’t say it takes --dangerously-bypass-hook-trust",
+            CodexUnhooked::Refused => "its Codex refused --dangerously-bypass-hook-trust as it started, though it had said it takes it",
+            CodexUnhooked::Unrun => "its Codex couldn’t be run to ask whether it takes --dangerously-bypass-hook-trust",
+            CodexUnhooked::Other => "a later daemon’s reason",
+        }
+    }
 }
 
 /// What auto mode's check refused an agent (Claude Code's `PermissionDenied` hook) since its
