@@ -337,7 +337,7 @@ impl ArmadaConn {
                     let flags = older.load(Ordering::Relaxed);
                     let (cmd, mut input) = bridge_start("rpc", user, key_fp.as_deref(), None, flags);
                     input.extend_from_slice(format!("{body}\n").as_bytes());
-                    let out = rt.block_on(ssh_exec(ssh, &cmd, Some(&input), SSH_ANSWER_WAIT + held, |_| {}))?;
+                    let out = rt.block_on(ssh_exec(ssh, "Asking the host's daemon", &cmd, LinePath::Account, Some(&input), SSH_ANSWER_WAIT + held, |_| {}))?;
                     // (A daemon older than `bridge` refuses it before it reads anything: asked
                     // again with the flags, as every bridge of this connection is from now.)
                     if !flags && olo_armada_proto::bridge::refused_by_older(Some(out.exit_code), &out.stdout, &out.stderr) {
@@ -381,7 +381,7 @@ impl ArmadaConn {
             Self::RemoteQuic { rt, conn, token, .. } => quic_stream(rt, conn, format!("AUTH {token} {keys} {writer}\n")),
             Self::RemoteSshStdio { rt, ssh, user, key_fp, older, .. } => {
                 let (cmd, first) = bridge_start("keys", user, key_fp.as_deref(), Some(writer), older.load(Ordering::Relaxed));
-                ssh_stream(rt, ssh, cmd, first)
+                ssh_stream(rt, ssh, "The host's keys", cmd, first)
             }
         }
     }
@@ -415,7 +415,7 @@ impl ArmadaConn {
             #[cfg(unix)]
             Self::LocalUnix { sock_path, .. } => local_stream(sock_path, format!("{JOB_LOG_HEADER} {json}\n")),
             Self::RemoteQuic { rt, conn, token, .. } => quic_stream(rt, conn, format!("AUTH {token} {JOB_LOG_HEADER}\n{json}\n")),
-            Self::RemoteSshStdio { rt, ssh, .. } => ssh_stream(rt, ssh, job_log_command(), format!("{json}\n").into_bytes()),
+            Self::RemoteSshStdio { rt, ssh, .. } => ssh_stream(rt, ssh, "The host's job log", job_log_command(), format!("{json}\n").into_bytes()),
         }
     }
 
@@ -821,6 +821,12 @@ pub(crate) fn quic_failed(place: &str, why: &str) {
     failures.entry(place.to_owned()).or_insert_with(|| (std::time::Instant::now(), why.to_owned()));
 }
 
+/// QUIC tried again at `place` on the next connection, as after [`QUIC_RETRY_AFTER`].
+#[cfg(test)]
+pub(crate) fn quic_forgotten(place: &str) {
+    quic_failures().lock().unwrap_or_else(|e| e.into_inner()).remove(place);
+}
+
 /// Why QUIC last didn't reach `place`, while that is remembered.
 #[cfg(test)]
 pub(crate) fn why_quic_failed(place: &str) -> Option<String> {
@@ -860,7 +866,8 @@ fn quic_stream(rt: &tokio::runtime::Runtime, conn: &quinn::Connection, header: S
 }
 
 /// `cmd` run on the host over SSH, `first` its first input, as this app's end of a socket.
-fn ssh_stream(rt: &tokio::runtime::Runtime, ssh: &Arc<russh::client::Handle<SshClientHandler>>, cmd: String, first: Vec<u8>) -> Result<std::os::unix::net::UnixStream, String> {
+fn ssh_stream(rt: &tokio::runtime::Runtime, ssh: &Arc<russh::client::Handle<SshClientHandler>>, what: &str, cmd: String, first: Vec<u8>) -> Result<std::os::unix::net::UnixStream, String> {
+    let line = carried(what, &cmd, LinePath::Account)?;
     let (ours, theirs) = std::os::unix::net::UnixStream::pair().map_err(|e| e.to_string())?;
     theirs.set_nonblocking(true).map_err(|e| e.to_string())?;
     let ssh = ssh.clone();
@@ -868,7 +875,7 @@ fn ssh_stream(rt: &tokio::runtime::Runtime, ssh: &Arc<russh::client::Handle<SshC
         use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
         let Ok(theirs) = tokio::net::UnixStream::from_std(theirs) else { return };
         let Ok(mut channel) = ssh.channel_open_session().await else { return };
-        if channel.exec(true, cmd).await.is_err() {
+        if channel.exec(true, line).await.is_err() {
             return;
         }
         if !first.is_empty() && channel.data(&first[..]).await.is_err() {
@@ -933,7 +940,7 @@ impl OrderedLink {
             if channel.is_none() {
                 let opened = ssh.channel_open_session().await.map_err(|e| format!("SSH open channel: {e}"))?;
                 let (cmd, hello) = bridge_start("rpc", user, key_fp.as_deref(), None, older.load(Ordering::Relaxed));
-                opened.exec(true, cmd).await.map_err(|e| format!("SSH exec: {e}"))?;
+                exec_line(&opened, "Asking the host's daemon", &cmd, LinePath::Account).await?;
                 if !hello.is_empty() {
                     opened.data(&hello[..]).await.map_err(|e| format!("SSH write: {e}"))?;
                 }
@@ -1229,9 +1236,9 @@ async fn try_auth_agent(_handle: &mut russh::client::Handle<SshClientHandler>, _
 
 /// Execute a command on an open `russh` session, optionally piping `stdin_bytes`
 /// and streaming stdout/stderr lines to `on_line`.
-pub async fn ssh_exec(handle: &russh::client::Handle<SshClientHandler>, command: &str, stdin_bytes: Option<&[u8]>, timeout: Duration, mut on_line: impl FnMut(&str)) -> Result<ExecOutput, String> {
+pub async fn ssh_exec(handle: &russh::client::Handle<SshClientHandler>, what: &str, command: &str, path: LinePath, stdin_bytes: Option<&[u8]>, timeout: Duration, mut on_line: impl FnMut(&str)) -> Result<ExecOutput, String> {
     let mut channel = handle.channel_open_session().await.map_err(|e| format!("SSH open channel: {e}"))?;
-    channel.exec(true, command).await.map_err(|e| format!("SSH exec: {e}"))?;
+    exec_line(&channel, what, command, path).await?;
 
     if let Some(bytes) = stdin_bytes {
         // Chunk writes so large uploads (e.g. olo-armadad binary) respect SSH windowing.
@@ -1326,7 +1333,7 @@ async fn try_bootstrap_quic(
         let flags = older.load(Ordering::Relaxed);
         let mut channel = handle.channel_open_session().await.map_err(|e| format!("SSH open channel: {e}"))?;
         let (cmd, hello) = bridge_start("quic", &person, Some(&key_info.fingerprint), None, flags);
-        channel.exec(true, cmd).await.map_err(|e| format!("SSH exec of the QUIC bridge: {e}"))?;
+        exec_line(&channel, "Starting QUIC's bridge on the host", &cmd, LinePath::Account).await.map_err(|e| format!("the QUIC bridge: {e}"))?;
         if !hello.is_empty() {
             channel.data(&hello[..]).await.map_err(|e| format!("SSH write to the QUIC bridge: {e}"))?;
         }
@@ -1464,7 +1471,15 @@ fn bridge_stream(
 ) -> Result<std::os::unix::net::UnixStream, String> {
     let (cmd, mut first) = bridge_start(mode, user, key_fp, None, older.load(Ordering::Relaxed));
     first.extend_from_slice(header);
-    ssh_stream(rt, ssh, cmd, first)
+    // (The road by its name, where a line too long for a shell is refused: [`one_argument`].)
+    let what = match mode {
+        "files" => "The host's files",
+        "present" => "Presence on the host",
+        "folders" => "The host's folders",
+        "push" => "The host's notices",
+        _ => "A bridge on the host",
+    };
+    ssh_stream(rt, ssh, what, cmd, first)
 }
 
 /// A job's log's bridge, over SSH ([`ArmadaConn::open_job_log`]): nothing of the person on
@@ -1489,6 +1504,74 @@ async fn futures_util_keep() {
 
 pub fn sh_escape(s: &str) -> String {
     s.replace('\'', "'\\''")
+}
+
+/// The folders a system keeps its programs in: first on the PATH of every probe and step Set Up
+/// and Deprovision run, here and over SSH ([`LinePath::SystemFirst`]), before whatever the
+/// account's own start files made of it (Fedora's `~/.bashrc` puts `~/.local/bin` first).
+/// So a `sudo`, `podman` or `base64` a tool left in the account's home isn't the one run by
+/// accident. It is no wall: whatever runs as the account can still stand in for any of them (a
+/// function named `sudo` in its `~/.bashrc`, another login shell), and in login mode the agents
+/// are that account ([`crate::host_setup::LOGIN_MODE_AGENTS_ARE_YOU`]). `/run/wrappers/bin` is
+/// NixOS's, where its sudo is and no other; a host without it finds nothing there.
+pub(crate) const SYSTEM_PATH: &str = "/run/wrappers/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+
+/// The longest line the app starts a shell with, here or on a host: Linux takes one argument
+/// of 128 KiB at most, its NUL counted (`MAX_ARG_STRLEN`), and a line is one, to `sh -c` here
+/// and to the account's shell over SSH ([`by_sh`]'s, whose quoted word is one again to
+/// `/bin/sh`). The longest any gives today is Set Up's probe, 16,835 bytes as carried
+/// (ARMADA-HOST-9 S-3).
+pub(crate) const LINE_MOST: usize = 128 * 1024 - 1;
+
+/// `line` where a shell can be given it in one argument ([`LINE_MOST`]); else why not, in
+/// words naming `what` it is for and never its words, before anything is sent or started.
+pub(crate) fn one_argument(what: &str, line: String) -> Result<String, String> {
+    if line.len() > LINE_MOST {
+        return Err(format!("{what}: its command is {} bytes, more than a shell takes in one piece ({LINE_MOST} at most), so nothing was run.", line.len()));
+    }
+    Ok(line)
+}
+
+/// The PATH [`by_sh`]'s `/bin/sh` runs a line with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LinePath {
+    /// The account's own, as its shell made it: every road of the app's, so a line finds the
+    /// `olo-armadad` (or `sh`, or the Token Pool's program) it found before it was carried.
+    Account,
+    /// The system's folders first ([`SYSTEM_PATH`]), the account's after them, `base64` too:
+    /// Set Up's and Deprovision's, and no other's.
+    SystemFirst,
+}
+
+/// The line SSH hands the account's own shell for `cmd`, which every shell reads alike (sh,
+/// bash, zsh, fish, tcsh: one word in single quotes, with no quote, backslash, `!` or line in
+/// it): `/bin/sh` with `path`'s PATH, then `cmd`, carried in base64 so that no shell but sh
+/// reads a character of it. Where the base64 can't be read back (a host without the program),
+/// nothing runs, and the exit is 127. Else what `cmd` writes, its exit and what it is given on
+/// its input are its own: the shells between add nothing.
+pub(crate) fn by_sh(cmd: &str, path: LinePath) -> String {
+    use base64::Engine as _;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(cmd);
+    let first = match path {
+        LinePath::Account => String::new(),
+        LinePath::SystemFirst => format!("PATH={SYSTEM_PATH}${{PATH:+:$PATH}}; export PATH; "),
+    };
+    format!("exec /bin/sh -c '{first}olo_armada_cmd=$(printf %s {b64} | base64 -d) || exit 127; eval \"$olo_armada_cmd\"'")
+}
+
+/// The one road of every line the app gives a host over SSH (its bridges, QUIC's start, its
+/// helpers', the Token Pool's, Set Up's and Deprovision's): [`by_sh`]'s, so it is read by sh
+/// whatever shell the account signs in to (ARMADA-HOST-9 S-3: under fish or tcsh none of them
+/// was, and the app reached no daemon there). One too long for a shell is refused here, by
+/// the name of the road (`what`), never its words: an older daemon's bridge is started with the
+/// person's name and email on its line ([`bridge_start`]'s flags).
+pub(crate) async fn exec_line(channel: &russh::Channel<russh::client::Msg>, what: &str, line: &str, path: LinePath) -> Result<(), String> {
+    channel.exec(true, carried(what, line, path)?).await.map_err(|e| format!("SSH exec: {e}"))
+}
+
+/// [`by_sh`]'s line for `line`, where a shell takes it ([`one_argument`]).
+fn carried(what: &str, line: &str, path: LinePath) -> Result<String, String> {
+    one_argument(what, by_sh(line, path))
 }
 
 #[derive(Debug)]
@@ -1552,9 +1635,9 @@ impl olo_pool_ui::remote::Reach for HostShell {
             HostShell::Local => {
                 use tokio::io::AsyncWriteExt as _;
                 // (Both its outputs as one, in the order it wrote them.)
-                let mut child = tokio::process::Command::new("sh")
+                let mut child = tokio::process::Command::new("/bin/sh")
                     .arg("-c")
-                    .arg(format!("exec 2>&1; {command}"))
+                    .arg(one_argument("A command here", format!("exec 2>&1; {command}"))?)
                     .stdin(if input.is_some() { std::process::Stdio::piped() } else { std::process::Stdio::null() })
                     .stdout(std::process::Stdio::piped())
                     .stderr(std::process::Stdio::null())
@@ -1570,7 +1653,7 @@ impl olo_pool_ui::remote::Reach for HostShell {
             }
             HostShell::Ssh(ssh) => {
                 let mut channel = ssh.channel_open_session().await.map_err(|e| format!("SSH open channel: {e}"))?;
-                channel.exec(true, command).await.map_err(|e| format!("SSH exec: {e}"))?;
+                exec_line(&channel, "A command on the host", command, LinePath::Account).await?;
                 if let Some(bytes) = input {
                     for chunk in bytes.chunks(32 * 1024) {
                         channel.data(chunk).await.map_err(|e| format!("SSH stdin write: {e}"))?;
@@ -1603,7 +1686,8 @@ impl olo_pool_ui::remote::Reach for HostShell {
         match self {
             HostShell::Local => {
                 use tokio::io::AsyncReadExt as _;
-                let spawned = tokio::process::Command::new("sh")
+                let Ok(command) = one_argument("A command here", command.to_owned()) else { return Followed::NotBegun };
+                let spawned = tokio::process::Command::new("/bin/sh")
                     .arg("-c")
                     .arg(command)
                     .stdin(std::process::Stdio::null())
@@ -1628,7 +1712,7 @@ impl olo_pool_ui::remote::Reach for HostShell {
             }
             HostShell::Ssh(ssh) => {
                 let Ok(mut channel) = ssh.channel_open_session().await else { return Followed::NotBegun };
-                if channel.exec(true, command).await.is_err() {
+                if exec_line(&channel, "A command on the host", command, LinePath::Account).await.is_err() {
                     return Followed::NotBegun;
                 }
                 let _ = channel.eof().await;
@@ -1819,5 +1903,125 @@ mod tests {
         let mut more = String::new();
         let read = said.read_line(&mut more).map_err(|e| e.kind());
         assert_eq!(read, Ok(0), "an older daemon's push stream let go wasn't ended: {more:?}");
+    }
+
+    /// Carrying a line to a host ([`by_sh`]) changes which shell reads it, and nothing else
+    /// (ARMADA-HOST-9 S-3): what it is given arrives byte for byte; what it writes and its exit
+    /// are its own (an older daemon is known by "exit 2 and nothing written"); the app's roads
+    /// keep the account's PATH, where Set Up's alone put the system's folders first; the Token
+    /// Pool's `sh -c '…'` lines give their `sh` the very words, and write the very same, as
+    /// they do uncarried; and a line too long for a shell is refused by the road's name, its
+    /// words (a person's name, on an older daemon's bridge's) never said. found-1's two ways
+    /// through it hold carried: a bridge's hello, on its input, reaches the daemon unchanged
+    /// (`nothing_of_the_person_is_on_a_command_line_the_app_starts_on_a_host`), and an older
+    /// daemon's refusal of `bridge` is still exactly that, and nothing else is
+    /// (`only_an_older_daemons_refusal_takes_the_flags`). `/bin/sh` stands in here for the
+    /// account's shell (the machine test has fish and tcsh), its PATH the test's folder alone:
+    /// a `sh` that says what it was given, the pool's program as a fake, and this computer's
+    /// `cat` and `base64`, which change nothing.
+    #[test]
+    fn a_line_carried_to_a_host_is_the_lines_own() {
+        use std::io::Write as _;
+        use std::process::{Command, Stdio};
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = crate::test_dir::TestDir::new("carried");
+        let (bin, home) = (dir.join("bin"), dir.join("home"));
+        let pool = home.join(".local/share/olo/pool");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(&pool).unwrap();
+        for program in ["cat", "base64"] {
+            std::os::unix::fs::symlink(format!("/usr/bin/{program}"), bin.join(program)).unwrap();
+        }
+        let fake = |at: std::path::PathBuf, body: &str| {
+            std::fs::write(&at, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        fake(bin.join("sh"), "for a in \"$@\"; do printf '<%s>\\n' \"$a\"; done\nexec /bin/sh \"$@\"");
+        fake(pool.join("olo-pool-host"), "printf '[%s]' \"$@\"; echo; cat; echo");
+        let path = bin.display().to_string();
+        let run = |line: &str, input: &[u8]| -> (Option<i32>, Vec<u8>, Vec<u8>) {
+            let mut child = Command::new("/bin/sh")
+                .arg("-c")
+                .arg(line)
+                .env_clear()
+                .env("PATH", &path)
+                .env("HOME", &home)
+                .env("XDG_RUNTIME_DIR", dir.join("run"))
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let mut stdin = child.stdin.take().unwrap();
+            let input = input.to_vec();
+            let fed = std::thread::spawn(move || stdin.write_all(&input));
+            let out = child.wait_with_output().unwrap();
+            fed.join().unwrap().unwrap();
+            (out.status.code(), out.stdout, out.stderr)
+        };
+        let through = |line: &str, path: LinePath, input: &[u8]| run(&by_sh(line, path), input);
+
+        let every_byte: Vec<u8> = (0..1000).flat_map(|_| 0..=255u8).collect();
+        assert_eq!(through("cat", LinePath::Account, &every_byte), (Some(0), every_byte.clone(), Vec::new()), "what a carried line is given isn't what it reads");
+        for line in ["printf 'out\\n'; printf 'err\\n' >&2; exit 3", "exit 2"] {
+            assert_eq!(through(line, LinePath::Account, b""), run(line, b""), "carried, {line:?} writes or ends otherwise");
+        }
+        assert_eq!(through("exit 2", LinePath::Account, b""), (Some(2), Vec::new(), Vec::new()));
+        let path_of = |path: LinePath| String::from_utf8(through("printf %s \"$PATH\"", path, b"").1).unwrap();
+        assert_eq!(path_of(LinePath::Account), path, "an app's road changed the account's PATH");
+        assert_eq!(path_of(LinePath::SystemFirst), format!("{SYSTEM_PATH}:{path}"), "Set Up's road doesn't put the system's folders first");
+
+        #[derive(Clone, Default)]
+        struct Given(Arc<std::sync::Mutex<Vec<String>>>);
+        impl olo_pool_ui::remote::Reach for Given {
+            async fn command(&self, command: &str, _input: Option<&[u8]>) -> Result<(bool, String), String> {
+                self.0.lock().unwrap().push(command.to_owned());
+                Ok((true, String::new()))
+            }
+            async fn follow(&self, command: &str, _chunk: &mut (dyn FnMut(&[u8]) -> bool + Send)) -> olo_pool_ui::remote::Followed {
+                self.0.lock().unwrap().push(command.to_owned());
+                olo_pool_ui::remote::Followed::NotBegun
+            }
+        }
+        let given = Given::default();
+        let _ = shell_runtime().block_on(olo_pool_ui::remote::probe(&given));
+        let _ = shell_runtime().block_on(olo_pool_ui::remote::remove(&given));
+        let lines = given.0.lock().unwrap().clone();
+        assert!(lines.len() == 2 && lines.iter().all(|line| line.starts_with("sh -c '")), "the pool's lines: {lines:?}");
+        for line in &lines {
+            let plain = run(line, b"");
+            assert!(String::from_utf8_lossy(&plain.1).starts_with("<-c>\n<"), "the pool's {line:?} reached no sh: {plain:?}");
+            assert_eq!(through(line, LinePath::Account, b""), plain, "the pool's {line:?} reads otherwise carried");
+        }
+
+        // (found-1's bridge, on the account's own daemon of the test's: a hello arrives whole,
+        // and it is started with the person's words on its input alone; a daemon older than
+        // `bridge` is known by its refusal carried as plain, its own bridge's refusal not.)
+        let person = UserIdentity {
+            handle: "dana".into(),
+            email: "dana@example.org".into(),
+            display_name: "Dana Made-Up".into(),
+            auth_level: AuthLevel::VerifiedKey { fingerprint: "SHA256:dmu0fp".into() },
+        };
+        let (bridge, hello) = bridge_start("rpc", &person, Some("SHA256:dmu0fp"), None, false);
+        std::fs::create_dir_all(home.join(".local/bin")).unwrap();
+        let daemon = home.join(".local/bin/olo-armadad");
+        fake(daemon.clone(), "printf '%s|' \"$@\" > \"$HOME/args\"; cat");
+        assert_eq!(through(&bridge, LinePath::Account, &hello), (Some(0), hello.clone(), Vec::new()), "the hello isn't what the bridge reads");
+        assert_eq!(std::fs::read_to_string(home.join("args")).unwrap(), "bridge|rpc|");
+        let older = "error: unknown command `bridge` (run `oa --help`)\n";
+        for (refusal, is_older) in [(older, true), ("olo-armadad bridge: its input ended before a hello line: nothing served\n", false)] {
+            fake(daemon.clone(), &format!("printf '%s' '{refusal}' >&2; exit 2"));
+            let (code, out, err) = through(&bridge, LinePath::Account, &hello);
+            assert_eq!((code, out.as_slice(), err.as_slice()), (Some(2), &b""[..], refusal.as_bytes()), "carried, the refusal reads otherwise");
+            assert_eq!(olo_armada_proto::bridge::refused_by_older(code.map(|c| c as u32), &String::from_utf8_lossy(&out), &String::from_utf8_lossy(&err)), is_older, "{refusal}");
+            assert_eq!(run(&bridge, &hello), (code, out, err), "plain, the refusal reads otherwise");
+        }
+
+        let name = "Dana Made-Up";
+        let long = format!("exec olo-armadad stdio-bridge --name '{name}' --pad '{}'", "x".repeat(LINE_MOST));
+        let refused = carried("Asking the host's daemon", &long, LinePath::Account).unwrap_err();
+        assert!(refused.starts_with("Asking the host's daemon: ") && refused.contains("so nothing was run") && !refused.contains(name), "{refused}");
+        assert!(carried("Asking the host's daemon", &"x".repeat(LINE_MOST / 2), LinePath::Account).is_ok());
     }
 }

@@ -1521,7 +1521,8 @@ impl HostDeprovisionWizard {
         let has_leftover = probe.has_any_leftover_data_or_user();
 
         let confirm_title = if steps.is_empty() {
-            if has_leftover && !self.remove_data_and_user { format!("Nothing to Remove on {}", self.host_label) } else { format!("{} Is Already Clean", self.host_label) }
+            // (Not "clean" where a record of Set Up's couldn't be read: what Deprovision keeps for it stands.)
+            if (has_leftover && !self.remove_data_and_user) || probe.receipt_unread.any() { format!("Nothing to Remove on {}", self.host_label) } else { format!("{} Is Already Clean", self.host_label) }
         } else {
             format!("Deprovision {}", self.host_label)
         };
@@ -1542,7 +1543,12 @@ impl HostDeprovisionWizard {
                 (false, true) => "~/.local/state/olo-armada was",
                 (false, false) => "Existing state was",
             };
+            // (Where Set Up's record couldn't be read, the account kept isn't said to be one from
+            // before Set Up: the record's sentence says why it stays.)
+            let unread = probe.receipt_unread.any();
             let empty_msg = match (has_leftover, self.remove_data_and_user, self.can_remove_entry) {
+                (true, true, true) if unread => "No Olo Agent Armada binaries or systemd services remain on this host. Click Remove Host to remove it from this computer.".to_owned(),
+                (true, true, false) if unread => "No Olo Agent Armada binaries or systemd services remain on this host.".to_owned(),
                 (false, _, true) => "No Olo Agent Armada binaries, services, state, or dedicated account were found on this host. Click Remove Host to remove it from this computer.".to_owned(),
                 (false, _, false) => if self.is_local {
                     "No Olo Agent Armada binaries, services, or state were found on this computer. Nothing needs to be removed.".to_owned()
@@ -1555,10 +1561,14 @@ impl HostDeprovisionWizard {
                 (true, true, false) => "No Olo Agent Armada binaries or systemd services remain on this host. The olo-agent-armada account already existed before setup and was left untouched.".to_owned(),
             };
             col = col.child(StringView::new(empty_msg).wrap(true));
+            if let Some(said) = crate::host_setup::deprovision_unread(probe, self.remove_data_and_user) {
+                let p = theme::palette();
+                col = col.child(StringView::new(said).small(true).color(crate::warning_ink_on(p.panel_background, &p)).wrap(true));
+            }
         } else {
             let p = theme::palette();
             // Destructive BeOS warning banner explicitly naming what stops & gets deleted (B6).
-            let pre_existing_user_kept = probe.dedicated_user_exists && self.remove_data_and_user && !removes_user;
+            let pre_existing_user_kept = probe.dedicated_user_exists && self.remove_data_and_user && !removes_user && !probe.receipt_unread.any();
             let warn_detail = if removes_user {
                 "Stops olo-armadad and all running agents, and permanently deletes the olo-agent-armada account, /home/olo-agent-armada, state, and logs. Olo\u{00a0}Rex and your own account are not touched."
             } else if removes_state {
@@ -1584,6 +1594,11 @@ impl HostDeprovisionWizard {
             // (A sudoers file of the agents' account's that no Set Up wrote, where the account
             // stays: left, and named in warning ink, as Set Up's Confirm page names it.)
             if let Some(said) = crate::host_setup::deprovision_leaves_sudoers(probe, removes_user) {
+                let p = theme::palette();
+                col = col.child(StringView::new(said).small(true).color(crate::warning_ink_on(p.panel_background, &p)).wrap(true));
+            }
+            // (A record of Set Up's there and unread: what Deprovision keeps for it, said once.)
+            if let Some(said) = crate::host_setup::deprovision_unread(probe, self.remove_data_and_user) {
                 let p = theme::palette();
                 col = col.child(StringView::new(said).small(true).color(crate::warning_ink_on(p.panel_background, &p)).wrap(true));
             }

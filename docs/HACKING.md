@@ -41497,6 +41497,46 @@ in it is a fixture, a demo or a painted stand-in):
   (`set_ups_line_is_read_by_sh_with_the_systems_folders_first_whatever_the_accounts_shell`),
   and a test here runs the home's `sudo` nowhere
   (`set_ups_commands_run_the_systems_programs_before_the_accounts`).
+  **Every line the app sends a host is read by `/bin/sh`, whatever
+  the account's shell** (ARMADA-HOST-9 S-3, 2026-12-09). Set Up's and
+  Deprovision's and all the others: the bridges (requests, the
+  ordered line, keys, files, the job log, presence, folders,
+  notices), QUIC's bridge's start, Olo's screen helper and the Token
+  Pool's lines go one road over SSH (`transport::exec_line`, with
+  `ssh_exec` on it), `by_sh`'s; before, an account that signs in to
+  fish or tcsh reached no daemon at all ("fish: Missing end to
+  balance this if statement"). Carrying a line changes which shell
+  reads it and nothing else: what it is given arrives byte for byte,
+  what it writes and its exit are its own, and its PATH is the
+  account's, as its shell made it (`LinePath::Account`), so a line
+  finds the `olo-armadad` it found before; the system's folders
+  first is Set Up's and Deprovision's alone (`LinePath::SystemFirst`).
+  Here the app runs `/bin/sh` by its full path. A line is one argument
+  to the account's shell, and its quoted word one again to `/bin/sh`,
+  and Linux takes 128 KiB in one (`MAX_ARG_STRLEN`): the road refuses
+  a longer one before anything runs, by its name and never its words,
+  which on an older daemon's bridge line hold the person's name
+  (`LINE_MOST`).
+  Measured as carried: Set Up's probe 16,835 bytes (the longest),
+  Deprovision's 4,811, Set Up's longest step 4,119 (the agents'
+  account's service, as root), a bridge's about 400 (its person on
+  its input), an older daemon's bridge with a 200-character name,
+  email and handle 3,214 (2,338 as written); what goes up (the daemon,
+  the screen helper, the pool's program) goes on the command's input,
+  never its line. A
+  test gives every kind of step the runner and fails by the step's
+  name before one outgrows a shell
+  (`every_line_set_up_and_deprovision_give_a_host_fits_in_one_argument`);
+  one runs carried lines here and finds input, output, exit, PATH and
+  the pool's quoting their own (`a_line_carried_to_a_host_is_the_lines_own`);
+  a machine test takes every road under bash, fish and tcsh and finds
+  nothing of each left running once the app lets go of it
+  (`the_apps_own_commands_reach_the_host_whatever_the_accounts_shell`).
+  Set Up's look in the agents' home reads `~/.local/bin/olo-armadad`
+  only where it is a regular file, and at most 256 MiB of it, more
+  than any daemon's build (a FIFO there held the probe until its wait
+  ran out; a build put there by hand names the bind megabytes in, and
+  is still seen as before: `a_fifo_in_the_agents_home_holds_no_probe`).
   **The user receipt is the agents' to write too**
   (`~/.local/state/olo-armada/provision-receipt.json`, the person's in
   login mode): both probes read it, and it is ORed with root's. What it
@@ -41533,6 +41573,34 @@ in it is a fixture, a demo or a painted stand-in):
   a runner that keeps every command it is given, and finds nothing of
   the receipt in any of them
   (`a_forged_user_receipt_says_only_what_set_up_could_have_done`).
+  **A record there and unread is a state of its own** (ARMADA-HOST-9
+  S-3, 2026-12-09). Both probes read each record only where it is a
+  regular file with something in it, and 16 KiB and a byte of it at
+  most (`RECEIPT_MOST`; a real one is under 1 KB), so one too long is
+  known as such and never read in part as if it were whole. A FIFO, a
+  device, a folder, an empty file, one that can't be read and one
+  within the bound that isn't a record are all unread
+  (`RecordsUnread`), said at once in a line; absent is none. This is
+  for the accident and for the rule, not a wall: whoever can make a
+  record too long can delete it, which makes it none.
+
+  | The record | Deprovision (a host of either mode) | Set Up (either mode) |
+  |---|---|---|
+  | none | the agents' account goes where its removal is asked, as Set Up's; /etc/olo-agent-armada goes unless the account stays; nothing is undone on a record's word | as found; its new record names what this run did |
+  | read | the account goes only where the record says Set Up made it; /etc stays while a lingering it names stays on; what it names is undone | as found, and the record's word kept in the new one (a podman service it turned on counts on where it can't be seen) |
+  | unread | the account stays, /etc/olo-agent-armada stays, nothing is undone on its word, and one sentence, before anything runs, names the record by its path, says what Deprovision keeps and that removing the record and deprovisioning again removes them (`deprovision_unread`), nothing from it | as none |
+
+  Set Up writes its record as a new file in the record's folder,
+  renamed over whatever stands at its path (`mv -T`), never that
+  opened for writing (a FIFO held the step, a device would take the
+  bytes, a link led them elsewhere): /etc's by root in the agents'
+  account's mode, the account's own in login mode
+  (`a_record_of_set_ups_that_cant_be_read_is_known_unread_at_once`,
+  `deprovision_with_a_record_it_cant_read_does_the_least_and_says_so`,
+  `set_up_reads_a_record_it_cant_read_as_none`,
+  `set_ups_record_is_a_new_file_renamed_over_what_stands_there`; in a
+  machine, a FIFO for root's and 8 GiB for the account's:
+  `a_record_of_set_ups_that_cant_be_read_holds_deprovision_back_and_is_written_over`).
   **A terminal's SSH keys are its typist's** (Ben, 2026-12-06: "when
   ssh needs a key, ask the Olo Passwords or 1Password of the Armada
   person using that terminal"). Every terminal is the one account's,

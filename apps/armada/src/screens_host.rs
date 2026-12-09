@@ -153,7 +153,8 @@ pub fn follow(shell: &HostShell, following: &Following, run: Option<&str>, mut t
     match shell {
         HostShell::Local => {
             use std::io::Read as _;
-            let Ok(mut child) = Command::new("sh").arg("-c").arg(&command).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return false };
+            let Ok(command) = crate::transport::one_argument("Olo's screen helper", command) else { return false };
+            let Ok(mut child) = Command::new("/bin/sh").arg("-c").arg(&command).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return false };
             let input = child.stdin.take();
             let out = child.stdout.take();
             *following.child.lock().unwrap_or_else(|e| e.into_inner()) = Some(child);
@@ -181,7 +182,7 @@ pub fn follow(shell: &HostShell, following: &Following, run: Option<&str>, mut t
         HostShell::Ssh(ssh) => {
             shell_runtime().block_on(async {
                 let Ok(mut channel) = ssh.channel_open_session().await else { return };
-                if channel.exec(true, command).await.is_err() {
+                if crate::transport::exec_line(&channel, "Olo's screen helper", &command, crate::transport::LinePath::Account).await.is_err() {
                     return;
                 }
                 while !following.stopped.load(Ordering::Acquire) {
@@ -254,7 +255,7 @@ impl ArmadaScreens {
         let command = screen_command(args, false);
         match &self.shell {
             HostShell::Local => {
-                let mut child = Command::new("sh").arg("-c").arg(&command).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| format!("sh: {e}"))?;
+                let mut child = Command::new("/bin/sh").arg("-c").arg(crate::transport::one_argument("Olo's screen helper", command)?).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| format!("sh: {e}"))?;
                 let writer = child.stdin.take().ok_or("the helper has no input")?;
                 let reader = child.stdout.take().ok_or("the helper has no output")?;
                 let child = Arc::new(std::sync::Mutex::new(child));
@@ -284,7 +285,7 @@ impl ArmadaScreens {
                 // command is an error here, not a stream that ends at once.
                 let mut channel = rt.block_on(async {
                     let channel = ssh.channel_open_session().await.map_err(|e| format!("SSH open channel: {e}"))?;
-                    channel.exec(true, command).await.map_err(|e| format!("SSH exec: {e}"))?;
+                    crate::transport::exec_line(&channel, "Olo's screen helper", &command, crate::transport::LinePath::Account).await?;
                     Ok::<_, String>(channel)
                 })?;
                 let (ours, theirs) = UnixStream::pair().map_err(|e| e.to_string())?;
@@ -381,11 +382,11 @@ impl StreamOpener for ArmadaScreens {
         let command = screen_command(&args, true);
         match &self.shell {
             HostShell::Local => {
-                let out = Command::new("sh").arg("-c").arg(&command).stdin(Stdio::null()).output().map_err(|e| format!("sh: {e}"))?;
+                let out = Command::new("/bin/sh").arg("-c").arg(crate::transport::one_argument("Olo's screen helper", command)?).stdin(Stdio::null()).output().map_err(|e| format!("sh: {e}"))?;
                 Ok(CommandOutput { status: out.status.code().unwrap_or(1), stdout: String::from_utf8_lossy(&out.stdout).into_owned(), stderr: String::from_utf8_lossy(&out.stderr).into_owned() })
             }
             HostShell::Ssh(ssh) => {
-                let out = shell_runtime().block_on(crate::transport::ssh_exec(ssh, &command, None, Duration::from_secs(120), |_| {}))?;
+                let out = shell_runtime().block_on(crate::transport::ssh_exec(ssh, "Olo's screen helper", &command, crate::transport::LinePath::Account, None, Duration::from_secs(120), |_| {}))?;
                 Ok(CommandOutput { status: out.exit_code as i32, stdout: out.stdout, stderr: out.stderr })
             }
         }
