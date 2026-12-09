@@ -412,7 +412,17 @@ in_image() {
 
 step "1. the commit"
 [ -f "$NOTES" ] || fail "no notes at $NOTES"
-git fetch -q origin
+# (What origin has, fetched: the commit is checked against it. Where it
+# can't be fetched (the access to GitHub is the person's, and an agent's
+# session may have none), a release stops, git's words in the log; a dry
+# run, which publishes nothing, goes on against origin/main as it was last
+# updated here, and says which commit that is and when.)
+if ! git fetch -q origin 2>> "$LOG" < /dev/null; then
+    [ "$DRY" = 1 ] || fail "couldn't fetch origin (see $LOG)"
+    at= how=
+    read -r at how < <(git reflog show -n1 --date=unix --format='%gd %gs' refs/remotes/origin/main 2> /dev/null | sed -E 's/^[^@]*@\{([0-9]+)\} /\1 /') || true
+    say "dry run: origin couldn't be fetched (see $LOG): checked against origin/main as last updated here, $(git rev-parse --short origin/main), $(if [ -n "$at" ]; then date -u -d "@$at" '+%Y-%m-%d %H:%M UTC'; else echo 'when not known'; fi)${how:+ ($how)}"
+fi
 SHA=$(git rev-parse HEAD)
 git merge-base --is-ancestor "$SHA" origin/main || fail "HEAD ($SHA) isn't on origin/main: push it first"
 # (Built from a checkout of its own: the working tree may change meanwhile.)
