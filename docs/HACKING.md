@@ -41645,6 +41645,21 @@ in it is a fixture, a demo or a painted stand-in):
   `set_ups_record_is_a_new_file_renamed_over_what_stands_there`; in a
   machine, a FIFO for root's and 8 GiB for the account's:
   `a_record_of_set_ups_that_cant_be_read_holds_deprovision_back_and_is_written_over`).
+  **What Set Up reads of the agents' home is bounded** (ARMADA-HOST-9
+  S-4, 2026-12-09), each read as the account, never root. A FIFO there
+  held a probe or a step till its wait ran out, and a file of
+  gigabytes was read whole:
+
+  | Read | Bound | Past it, the person sees |
+  |---|---|---|
+  | `~/.ssh/authorized_keys`, Set Up's probe (the agents' account's mode) | a regular file, 1 MiB (`KEYS_MOST`; a real one is a few KB) | Set Up stops before any step: "Your SSH key can’t be added to olo-agent-armada", why, and to make it a file of keys or take it away |
+  | the same, the step that adds the person's key | the same, looked at again | the step ends in the same words, having added nothing |
+  | `~/.ssh`'s files, for private keys | 256 looked in (`SSH_FILES_MOST`) | the rest counted on Confirm's line of what agents can use: "N files in ~/.ssh Set Up didn’t look in" |
+  | `olo-armadad --version`, first on the PATH | not run: no code read its line since 48528d393 | nothing |
+
+  (`a_file_of_keys_set_up_cant_read_holds_neither_the_probe_nor_the_step`,
+  `ten_thousand_files_in_the_agents_ssh_hold_no_probe`,
+  `the_probe_runs_no_daemon_it_finds_on_the_path`.)
   **A terminal's SSH keys are its typist's** (Ben, 2026-12-06: "when
   ssh needs a key, ask the Olo Passwords or 1Password of the Armada
   person using that terminal"). Every terminal is the one account's,

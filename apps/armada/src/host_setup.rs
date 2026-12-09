@@ -205,7 +205,6 @@ pub struct HostProbe {
     pub detected_server_ip: Option<String>,
     pub fetcher: Option<Fetcher>,
     pub armadad_installed_path: Option<String>,
-    pub armadad_version: Option<String>,
     /// SHA-256 of the daemon installed on the host, to tell another build from ours.
     pub armadad_sha256: Option<String>,
     /// The build the running daemon says it is (`oa status`'s `build_sha256`): none where
@@ -225,6 +224,9 @@ pub struct HostProbe {
     /// [`SHOWN_KEYS`], or a name that can't be shown plainly (a newline or another control
     /// character in it, a space, a long one). Counted, never left out.
     pub account_keys_unnamed: usize,
+    /// The files of its `~/.ssh` past the first [`SSH_FILES_MOST`], which the probe didn't
+    /// look in: counted, as its keys are, and said with them.
+    pub account_ssh_unlooked: usize,
     /// The account's `~/tmp`, as found (none where its home can't be read).
     pub account_temp: Option<AccountTempProbe>,
     /// The days the running daemon removes what is unused in the rest of `~/tmp` after, as a
@@ -239,6 +241,9 @@ pub struct HostProbe {
     pub oa_installed: bool,
     pub dedicated_user_exists: bool,
     pub dedicated_key_authorized: bool,
+    /// Its `~/.ssh/authorized_keys` is there and no file Set Up reads or adds to: not a
+    /// regular file (a FIFO), or longer than [`KEYS_MOST`]. Set Up then can't add the key.
+    pub dedicated_keys_unread: bool,
     /// The dedicated account's own services run with nobody signed in to it (systemd
     /// lingering): what keeps its Token Pool serving its agents.
     pub dedicated_linger: bool,
@@ -487,6 +492,14 @@ impl HostProbe {
                 n => format!("{n} {many}"),
             });
         }
+        let m = self.account_ssh_unlooked;
+        if m > 0 {
+            these.push(match m {
+                1 => "1 file in ~/.ssh Set Up didn\u{2019}t look in".to_owned(),
+                m if m > MOST_COUNTED => format!("more than {MOST_COUNTED} files in ~/.ssh Set Up didn\u{2019}t look in"),
+                m => format!("{m} files in ~/.ssh Set Up didn\u{2019}t look in"),
+            });
+        }
         if these.is_empty() {
             return NO_SANDBOX.to_owned();
         }
@@ -691,6 +704,11 @@ pub fn plan_setup(probe: &HostProbe, req: &SetupRequest) -> Result<Vec<SetupStep
     if req.mode == SetupMode::DedicatedUser {
         let need_user = !probe.dedicated_user_exists;
         let need_key = probe.authenticated_pubkey.is_some() && !probe.dedicated_key_authorized;
+        // (A file of keys there that Set Up doesn't read can't take the key: said before any
+        // step runs, as the step would say it.)
+        if need_key && probe.dedicated_keys_unread {
+            return Err(CantReason { title: format!("Your SSH key can\u{2019}t be added to {DEFAULT_HOST_USER}"), detail: format!("{} Then try again.", keys_unread_said()) });
+        }
         if need_user || need_key || !probe.dedicated_linger {
             // (Nothing but one key becomes a line, refused in words before any step runs.)
             let key = match probe.authenticated_pubkey.as_deref() {
@@ -1505,6 +1523,19 @@ const SECRET_STORES: &str = ".1password .gnupg .config/op .bitwarden-ssh-agent.s
 /// The most private keys in the agents' `~/.ssh` the probe names; the rest are counted.
 const SHOWN_KEYS: usize = 8;
 
+/// The most files of the account's `~/.ssh` the probe looks in for private keys: a real one
+/// holds a few dozen at most (its keys, `config`, `known_hosts`, `authorized_keys`). Those
+/// past it are counted and said, never looked in, so a folder of 10,000 holds no probe
+/// (ARMADA-HOST-9 S-4).
+const SSH_FILES_MOST: usize = 256;
+
+/// The most of an account's `~/.ssh/authorized_keys` Set Up reads, or adds a key to: a real
+/// one is a few lines (an ed25519 key about 100 bytes, an RSA 4096 one about 750, a few KB
+/// with options), and this is a thousand of the longest. One longer, or not a regular file (a
+/// FIFO, which would hold the probe and the step), is said in fixed words and never read
+/// ([`HostProbe::dedicated_keys_unread`], [`KEYS_IN_THE_WAY`]; ARMADA-HOST-9 S-4).
+const KEYS_MOST: u64 = 1 << 20;
+
 /// The most counted in a sentence, of keys or of packages: past it, "more than 999" (a count
 /// is the probe's reading of the account's home, and a number of any size reads in the
 /// sentence as it is).
@@ -1535,7 +1566,7 @@ struct AccountSaid {
 
 impl AccountSaid {
     /// The keys it says once each.
-    const ONCE: [&'static str; 5] = ["DEDICATED_KEY", "CTR_SOCKET", "ACCOUNT_TEMP", "QUIC_WRAP", "SECRET_KEYS"];
+    const ONCE: [&'static str; 7] = ["DEDICATED_KEY", "KEYS_UNREAD", "CTR_SOCKET", "ACCOUNT_TEMP", "QUIC_WRAP", "SECRET_KEYS", "SSH_UNLOOKED"];
 
     fn of(b64: &str) -> AccountSaid {
         let mut said = AccountSaid::default();
@@ -1590,6 +1621,7 @@ impl AccountSaid {
 /// Probe script executed read-only on the target host (changes NOTHING).
 fn probe_script(mode: SetupMode, auth_pubkey_blob: Option<&str>) -> String {
     let records = records_read_sh();
+    let keys_past = KEYS_MOST + 1;
     let mode_tag = match mode {
         SetupMode::DedicatedUser => "dedicated",
         SetupMode::LoginUser => "login",
@@ -1624,14 +1656,10 @@ else
 fi
 if [ -x "{INSTALL_BIN_PATH}" ]; then
   echo "ARMADAD_PATH={INSTALL_BIN_PATH}"
-  echo "ARMADAD_VER=$("{INSTALL_BIN_PATH}" --version 2>/dev/null | head -n1 || true)"
 elif command -v olo-armadad >/dev/null 2>&1; then
-  FP=$(command -v olo-armadad)
-  echo "ARMADAD_PATH=$FP"
-  echo "ARMADAD_VER=$("$FP" --version 2>/dev/null | head -n1 || true)"
+  echo "ARMADAD_PATH=$(command -v olo-armadad)"
 else
   echo "ARMADAD_PATH="
-  echo "ARMADAD_VER="
 fi
 echo "ARMADAD_SHA=$([ -r "{INSTALL_BIN_PATH}" ] && sha256sum "{INSTALL_BIN_PATH}" 2>/dev/null | cut -d' ' -f1)"
 PKG=""
@@ -1717,19 +1745,27 @@ if ! cd "$h" 2>/dev/null; then
   printf 'ACCOUNT_TEMP=unreadable\t%s\n' "$(id -un)"
   exit 0
 fi
-if [ -n "$blob" ] && grep -Fq "$blob" .ssh/authorized_keys 2>/dev/null; then echo "DEDICATED_KEY=1"; fi
+if [ -n "$blob" ] && [ -e .ssh/authorized_keys ]; then
+  if [ ! -f .ssh/authorized_keys ] || [ $(( $(small .ssh/authorized_keys {keys_past} | wc -c) )) -gt {KEYS_MOST} ]; then echo "KEYS_UNREAD=1"
+  elif small .ssh/authorized_keys {KEYS_MOST} | grep -Fq "$blob"; then echo "DEDICATED_KEY=1"
+  fi
+fi
 if [ -e .config/systemd/user/sockets.target.wants/podman.socket ]; then echo "CTR_SOCKET=on"; else echo "CTR_SOCKET=off"; fi
 for p in {SECRET_STORES}; do
   if [ -e "$p" ] || [ -L "$p" ]; then echo "SECRET=~/$p"; fi
 done
 n=0
+seen=0
 for f in .ssh/*; do
+  seen=$((seen + 1))
+  if [ "$seen" -gt {SSH_FILES_MOST} ]; then continue; fi
   if [ -f "$f" ] && [ ! -L "$f" ] && head -c 65536 "$f" 2>/dev/null | grep -q -e "-----BEGIN .*PRIVATE KEY-----"; then
     n=$((n + 1))
     if [ "$n" -le {SHOWN_KEYS} ]; then printf 'SECRET_KEY=%s\n' "$(printf '%s' "${{f#.ssh/}}" | base64 | tr -d '\n')"; fi
   fi
 done
 echo "SECRET_KEYS=$n"
+if [ "$seen" -gt {SSH_FILES_MOST} ]; then echo "SSH_UNLOOKED=$((seen - {SSH_FILES_MOST}))"; fi
 if [ -L tmp ]; then T=link
 elif [ ! -e tmp ]; then T=missing
 elif [ ! -d tmp ]; then T=file
@@ -1975,10 +2011,6 @@ pub fn parse_probe_output(stdout: &str, is_local: bool, authenticated_pubkey: Op
         let s = get("ARMADAD_PATH");
         if s.is_empty() { None } else { Some(s) }
     };
-    let armadad_version = {
-        let s = get("ARMADAD_VER");
-        if s.is_empty() { None } else { Some(s) }
-    };
     let installed_clis = get("CLIS").split_whitespace().map(str::to_owned).collect();
     let some = |k: &str| Some(get(k)).filter(|v| !v.is_empty());
     let local_binary_path = find_local_armadad_binary(&arch);
@@ -2003,11 +2035,11 @@ pub fn parse_probe_output(stdout: &str, is_local: bool, authenticated_pubkey: Op
         detected_server_ip,
         fetcher,
         armadad_installed_path,
-        armadad_version,
         armadad_sha256: some("ARMADAD_SHA"),
         running_sha256: some("RUNNING_SHA"),
         account_secrets,
         account_keys_unnamed,
+        account_ssh_unlooked: account.get("SSH_UNLOOKED").parse().unwrap_or(0),
         account_temp: AccountTempProbe::parse(account.get("ACCOUNT_TEMP"), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())),
         temp_clean_days: some("TEMP_CLEAN_DAYS").and_then(|d| d.parse().ok()),
         pkg_manager: some("PKG"),
@@ -2017,6 +2049,7 @@ pub fn parse_probe_output(stdout: &str, is_local: bool, authenticated_pubkey: Op
         oa_installed: flag("OA_INSTALLED"),
         dedicated_user_exists: flag("DEDICATED_EXISTS"),
         dedicated_key_authorized: account.get("DEDICATED_KEY") == "1",
+        dedicated_keys_unread: account.get("KEYS_UNREAD") == "1",
         dedicated_linger: flag("DEDICATED_LINGER"),
         quic_wrapper_ready: account.get("QUIC_WRAP") == "1",
         linger_enabled: flag("LINGER"),
@@ -2195,9 +2228,9 @@ pub fn execute_setup(
         ran.map_err(|(reason, output)| {
             // (A link refused says what to do itself, once: what the step wrote, below it, has
             // no line of the refusal's, and the account's other lines in words.)
-            let refused = output.lines().any(|l| l.starts_with(LINK_IN_THE_WAY));
+            let refused = output.lines().any(refused_by_the_account);
             let output = if output.contains("olo-armada: ") {
-                output.lines().filter(|l| !l.starts_with(LINK_IN_THE_WAY)).map(|l| said_of_the_account(l).unwrap_or_else(|| l.to_owned())).collect::<Vec<_>>().join("\n")
+                output.lines().filter(|l| !refused_by_the_account(l)).map(|l| said_of_the_account(l).unwrap_or_else(|| l.to_owned())).collect::<Vec<_>>().join("\n")
             } else {
                 output
             };
@@ -2411,6 +2444,16 @@ fn as_the_account(user: &str, body: &str) -> String {
 /// app puts both in words ([`said_of_the_account`]).
 const LINK_IN_THE_WAY: &str = "olo-armada: a link in the way";
 const ROOT_OWNS: &str = "olo-armada: root owns";
+/// The line the account's part of the key step writes where its `~/.ssh/authorized_keys` is
+/// no file Set Up adds to ([`KEYS_MOST`]): tab-separated, this and the path. The step ends
+/// there, as at a link.
+const KEYS_IN_THE_WAY: &str = "olo-armada: no file of keys";
+
+/// A line of the account's that ends its step in a refusal of its own, said in its words
+/// ([`said_of_the_account`]).
+fn refused_by_the_account(line: &str) -> bool {
+    line.starts_with(LINK_IN_THE_WAY) || line.starts_with(KEYS_IN_THE_WAY)
+}
 
 /// The account's lines that refuse a link where Set Up is to make something: each of `paths`
 /// (from its home, parents first) that is a link is named with where it leads, and the step
@@ -2469,6 +2512,15 @@ fn roots_in_local_sh() -> String {
     )
 }
 
+/// Why the agents' account's `~/.ssh/authorized_keys` takes no key, in the same words where
+/// the probe finds it and where the step does ([`KEYS_MOST`]).
+fn keys_unread_said() -> String {
+    format!(
+        "~/.ssh/authorized_keys of {DEFAULT_HOST_USER} is longer than {} MiB, or not a file, so Set Up neither reads it nor adds your key to it. Make it a file of keys as {DEFAULT_HOST_USER}, or take it away.",
+        KEYS_MOST >> 20
+    )
+}
+
 /// What a line the agents' account's part of a step wrote says, in words, where it is one of
 /// its own ([`LINK_IN_THE_WAY`], [`ROOT_OWNS`]).
 fn said_of_the_account(line: &str) -> Option<String> {
@@ -2480,6 +2532,7 @@ fn said_of_the_account(line: &str) -> Option<String> {
             plain_said(to)
         )),
         (ROOT_OWNS, Some(path), None) => Some(olo_kit::en!("{} is root\u{2019}s: Set Up gives back only ~/.local itself, and leaves this as it is.", plain_said(path))),
+        (KEYS_IN_THE_WAY, Some(_), None) => Some(format!("{} Then click Try Again.", keys_unread_said())),
         _ => None,
     }
 }
@@ -2609,7 +2662,10 @@ pub fn render_step_script(action: &StepAction, is_local: bool, preview: bool) ->
             // left as it is, its comment too.)
             let mut body = vec![refuse_links_sh(&[".local", ".local/bin", ".ssh", ".ssh/authorized_keys"]), roots_in_local_sh(), "mkdir -p .local/bin".to_owned()];
             if key.is_some() {
-                body.push("umask 077\nmkdir -p .ssh\nchmod 0700 .ssh\ntouch .ssh/authorized_keys".to_owned());
+                body.push(format!(
+                    "umask 077\nmkdir -p .ssh\nchmod 0700 .ssh\nif [ -e .ssh/authorized_keys ] && {{ [ ! -f .ssh/authorized_keys ] \\\n  || [ $(( $(head -c {} .ssh/authorized_keys | wc -c) )) -gt {KEYS_MOST} ]; }}; then\n  printf '%s\\t~/.ssh/authorized_keys\\n' '{KEYS_IN_THE_WAY}' >&2\n  exit 3\nfi\ntouch .ssh/authorized_keys",
+                    KEYS_MOST + 1
+                ));
                 body.push("set -f\nset -- $KEY_LINE\ngrep -Fq \"$1 $2\" .ssh/authorized_keys \\\n  || printf '%s\\n' \"$KEY_LINE\" \\\n  >> .ssh/authorized_keys".to_owned());
                 body.push("chmod 0600 .ssh/authorized_keys".to_owned());
             }
@@ -2999,7 +3055,7 @@ fn check_ok(out: ExecOutput) -> Result<(), (String, String)> {
         return Ok(());
     }
     let combined = format!("{}\n{}", out.stdout.trim(), out.stderr.trim()).trim().to_owned();
-    let refused = combined.lines().filter(|l| l.starts_with(LINK_IN_THE_WAY)).find_map(said_of_the_account);
+    let refused = combined.lines().filter(|l| refused_by_the_account(l)).find_map(said_of_the_account);
     Err((refused.unwrap_or_else(|| format!("Exited with status {}.", out.exit_code)), combined))
 }
 
@@ -3129,11 +3185,11 @@ impl DeprovisionProbe {
             detected_server_ip: None,
             fetcher: None,
             armadad_installed_path: None,
-            armadad_version: None,
             armadad_sha256: None,
             running_sha256: None,
             account_secrets: Vec::new(),
             account_keys_unnamed: 0,
+            account_ssh_unlooked: 0,
             account_temp: None,
             temp_clean_days: None,
             pkg_manager: None,
@@ -3143,6 +3199,7 @@ impl DeprovisionProbe {
             oa_installed: false,
             dedicated_user_exists: self.dedicated_user_exists,
             dedicated_key_authorized: false,
+            dedicated_keys_unread: false,
             dedicated_linger: true,
             quic_wrapper_ready: false,
             linger_enabled: self.linger_enabled,
@@ -3904,11 +3961,11 @@ mod tests {
             detected_server_ip: if is_local { None } else { Some("203.0.113.7".into()) },
             fetcher: Some(Fetcher::Curl),
             armadad_installed_path: None,
-            armadad_version: None,
             armadad_sha256: None,
             running_sha256: None,
             account_secrets: Vec::new(),
             account_keys_unnamed: 0,
+            account_ssh_unlooked: 0,
             account_temp: None,
             temp_clean_days: None,
             pkg_manager: Some("dnf".into()),
@@ -3918,6 +3975,7 @@ mod tests {
             oa_installed: false,
             dedicated_user_exists: false,
             dedicated_key_authorized: false,
+            dedicated_keys_unread: false,
             dedicated_linger: true,
             quic_wrapper_ready: false,
             linger_enabled: false,
@@ -4157,7 +4215,7 @@ mod tests {
         fake("id", "case \"$1\" in -un) echo sam ;; -u) echo 1000 ;; esac".into());
         fake("sudo", "exit 1".into());
         fake("getent", format!("printf '%s:x:1000:1000::%s:/bin/sh\\n' \"$2\" '{}'", home.display()));
-        for tool in ["sh", "cut", "grep", "head", "base64", "tr", "stat", "find", "timeout", "awk", "readlink"] {
+        for tool in ["sh", "cut", "grep", "head", "base64", "tr", "stat", "find", "timeout", "awk", "readlink", "wc", "mkdir", "chmod", "touch"] {
             let real = ["/usr/bin", "/bin"].iter().map(|d| Path::new(d).join(tool)).find(|p| p.exists()).unwrap_or_else(|| panic!("no {tool} here"));
             std::os::unix::fs::symlink(real, bin.join(tool)).unwrap();
         }
@@ -5089,6 +5147,148 @@ mod tests {
                 assert!(!cmd.contains(forged), "a command given the host holds {forged:?} from the receipt:\n{cmd}");
             }
         }
+    }
+
+    /// The probe's part for the agents' account, the key's blob `blob` (dedicated mode), as
+    /// the probe runs it: from `as_agents` to the line that ends what it said.
+    fn the_accounts_part(blob: Option<&str>) -> String {
+        let script = probe_script(SetupMode::DedicatedUser, blob);
+        let start = script.find("as_agents() {").unwrap();
+        let ends = "\nfi\necho\n";
+        script[start..start + script[start..].find(ends).unwrap() + ends.len()].to_owned()
+    }
+
+    /// The agents' `~/.ssh/authorized_keys` is read only where it is a regular file of at most
+    /// [`KEYS_MOST`] (ARMADA-HOST-9 S-4), by the probe and by the step that adds the person's
+    /// key, each as the account. A FIFO there held the probe till its wait ran out and the
+    /// step till its 30 s, and one of gigabytes was read whole: the probe now says so in its
+    /// own fixed words at once, Set Up stops before any step saying why and what to do, and
+    /// the step, where the file changed since, ends in the same words having added nothing. A
+    /// real one is read as before: the key found, or added. (In a home of the test's, with the
+    /// test's commands alone; who signed in can't sudo, so the part runs as who signed in.)
+    #[test]
+    fn a_file_of_keys_set_up_cant_read_holds_neither_the_probe_nor_the_step() {
+        use std::io::Write as _;
+        use std::os::unix::process::CommandExt as _;
+        let base = crate::test_dir::TestDir::new("keys-file");
+        let home = base.join("home");
+        std::fs::create_dir_all(home.join(".ssh")).unwrap();
+        let path = probe_bin(&base, &home).display().to_string();
+        let keys = home.join(".ssh/authorized_keys");
+        let (blob, pubkey) = ("AAAAC3NzaC1lZDI1NTE5AAAAITestKey", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey sam@workstation");
+        let part = the_accounts_part(Some(blob));
+        let probe = |what: &str| {
+            let (said, _, taken) = ended_within(&part, &[], &path, &home).unwrap_or_else(|| panic!("{what}: the probe held 10 s"));
+            assert!(taken < Duration::from_secs(5), "{what}: {taken:?}");
+            let p = parse_probe_output(&said, false, Some(pubkey.into()));
+            (p.dedicated_key_authorized, p.dedicated_keys_unread)
+        };
+        let long_with_the_key = || {
+            let file = std::fs::File::create(&keys).unwrap();
+            file.set_len(2 << 20).unwrap();
+            let mut file = std::fs::OpenOptions::new().append(true).open(&keys).unwrap();
+            writeln!(file, "{pubkey}").unwrap();
+        };
+        assert_eq!(probe("none"), (false, false));
+        std::fs::write(&keys, format!("{pubkey}\n")).unwrap();
+        assert_eq!(probe("a real one"), (true, false));
+        long_with_the_key();
+        assert_eq!(probe("2 MiB, the key at its end"), (false, true));
+        std::fs::remove_file(&keys).unwrap();
+        make_fifo(&keys, 0o600);
+        assert_eq!(probe("a FIFO"), (false, true));
+
+        // (Set Up, told so, stops before any step, saying why and what to do.)
+        let mut found = sample_probe(false);
+        found.authenticated_pubkey = Some(pubkey.into());
+        found.dedicated_key_authorized = false;
+        found.dedicated_keys_unread = true;
+        let req = sample_req(SetupTarget::Remote { address: "sam@203.0.113.7".into(), auth: SshAuth::Auto }, SetupMode::DedicatedUser);
+        let cant = plan_setup(&found, &req).expect_err("Set Up went on to add a key to a file it doesn't read");
+        assert_eq!(cant.title, "Your SSH key can\u{2019}t be added to olo-agent-armada");
+        assert_eq!(cant.detail, "~/.ssh/authorized_keys of olo-agent-armada is longer than 1 MiB, or not a file, so Set Up neither reads it nor adds your key to it. Make it a file of keys as olo-agent-armada, or take it away. Then try again.");
+        found.dedicated_keys_unread = false;
+        assert!(plan_setup(&found, &req).is_ok());
+
+        // (The step's part as the account, the key on its line as root gives it.)
+        let key = KeyLine::of(pubkey, "sam").unwrap();
+        let step = render_step_script(&StepAction::CreateDedicatedUser { user: DEFAULT_HOST_USER.into(), key: Some(key.clone()), key_on_input: false }, false, false);
+        let opened = format!("<<'{AS_THE_ACCOUNT}'\n");
+        let from = step.find(&opened).unwrap() + opened.len();
+        let body = format!("KEY_LINE='{}'\nexport KEY_LINE\n{}", sh_escape(&key.line()), &step[from..from + step[from..].find(&format!("\n{AS_THE_ACCOUNT}")).unwrap()]);
+        let step = |what: &str| -> (u32, String, String) {
+            let started = std::time::Instant::now();
+            let mut child = Command::new("/bin/sh").args(["-c", &body]).env_clear().env("PATH", &path).env("HOME", &home).stdout(Stdio::piped()).stderr(Stdio::piped()).process_group(0).spawn().unwrap();
+            while child.try_wait().unwrap().is_none() {
+                if started.elapsed() > Duration::from_secs(10) {
+                    // SAFETY: the group the test started for it, and nothing else.
+                    unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
+                    let _ = child.wait();
+                    panic!("{what}: the step held 10 s");
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let out = child.wait_with_output().unwrap();
+            (out.status.code().map_or(255, |c| c as u32), String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned())
+        };
+        let refused = |what: &str| {
+            let (exit_code, stdout, stderr) = step(what);
+            let (reason, _) = check_ok(ExecOutput { exit_code, stdout, stderr }).expect_err(what);
+            assert_eq!(reason, "~/.ssh/authorized_keys of olo-agent-armada is longer than 1 MiB, or not a file, so Set Up neither reads it nor adds your key to it. Make it a file of keys as olo-agent-armada, or take it away. Then click Try Again.", "{what}");
+        };
+        refused("a FIFO");
+        std::fs::remove_file(&keys).unwrap();
+        long_with_the_key();
+        refused("2 MiB");
+        assert_eq!(std::fs::metadata(&keys).unwrap().len(), (2 << 20) + pubkey.len() as u64 + 1, "the step wrote to a file it doesn't read");
+        std::fs::write(&keys, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOther dana@laptop\n").unwrap();
+        assert_eq!(step("a real one").0, 0);
+        assert_eq!(std::fs::read_to_string(&keys).unwrap(), format!("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOther dana@laptop\n{}\n", key.line()));
+    }
+
+    /// Of the agents' `~/.ssh`, the probe looks in [`SSH_FILES_MOST`] files for private keys
+    /// and counts the rest (ARMADA-HOST-9 S-4): 10,000 files there held it a file at a time,
+    /// past its wait. Those not looked in are said with what every agent can use.
+    #[test]
+    fn ten_thousand_files_in_the_agents_ssh_hold_no_probe() {
+        let base = crate::test_dir::TestDir::new("ssh-files");
+        let home = base.join("home");
+        let ssh = home.join(".ssh");
+        std::fs::create_dir_all(&ssh).unwrap();
+        std::fs::write(ssh.join("a_key"), "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaA==\n").unwrap();
+        for i in 0..10_000 {
+            std::fs::write(ssh.join(format!("f{i:05}")), "").unwrap();
+        }
+        let path = probe_bin(&base, &home).display().to_string();
+        let (said, all, taken) = ended_within(&the_accounts_part(None), &[], &path, &home).expect("the probe held 10 s");
+        assert!(taken < Duration::from_secs(5) && all < 64 << 10, "{all} bytes said, in {taken:?}");
+        let p = parse_probe_output(&said, false, None);
+        assert_eq!((p.account_secrets.clone(), p.account_keys_unnamed, p.account_ssh_unlooked), (vec!["~/.ssh/a_key".to_owned()], 0, 10_001 - SSH_FILES_MOST));
+        let line = p.no_sandbox_line(SetupMode::DedicatedUser);
+        assert!(line.ends_with(": ~/.ssh/a_key, more than 999 files in ~/.ssh Set Up didn\u{2019}t look in."), "{line}");
+    }
+
+    /// The probe runs no `olo-armadad` it finds to ask its version (ARMADA-HOST-9 S-4): the one
+    /// first on the PATH of who signed in can be one an agent put in that account's home, and
+    /// the line it said, read whole however long, was read by no code (since 48528d393). It
+    /// says where one is, and that alone.
+    #[test]
+    fn the_probe_runs_no_daemon_it_finds_on_the_path() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let base = crate::test_dir::TestDir::new("probe-version");
+        let home = base.join("home");
+        let found = home.join(".local/bin");
+        std::fs::create_dir_all(&found).unwrap();
+        let daemon = found.join("olo-armadad");
+        std::fs::write(&daemon, "#!/bin/sh\n: > \"$HOME/ran\"\nhead -c 1048576 /dev/zero | tr '\\000' x\necho\nexec sleep 30\n").unwrap();
+        std::fs::set_permissions(&daemon, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let script = probe_script(SetupMode::LoginUser, None);
+        let from = script.find(&format!("if [ -x \"{INSTALL_BIN_PATH}\" ]; then")).unwrap();
+        let piece = script[from..from + script[from..].find("\nfi\n").unwrap() + 4].replace(INSTALL_BIN_PATH, &base.join("none/olo-armadad").display().to_string());
+        let path = format!("{}:{}", probe_bin(&base, &home).display(), found.display());
+        let (said, all, taken) = ended_within(&piece, &[], &path, &home).expect("the probe held 10 s");
+        assert!(!home.join("ran").exists() && all < 4096 && taken < Duration::from_secs(5), "{all} bytes said, in {taken:?}");
+        assert_eq!(said.trim(), format!("ARMADAD_PATH={}", daemon.display()));
     }
 
     /// What a [`Runner::Recorded`] was given, in order.
