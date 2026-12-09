@@ -4130,7 +4130,8 @@ esac
         let (ok, out) = host.sh_in("runuser -u olo-agent-armada -- sh", Some(keep));
         assert!(ok, "the agents' screens weren't kept: {out}");
         let (pushed_tx, pushed) = std::sync::mpsc::channel();
-        app.spawn_push_listener(
+        // (Held to the end: let go, the stream ends.)
+        let _pushes = app.spawn_push_listener(
             move |push| {
                 if let olo_armada_proto::wire::ServerPush::ScreensUpdated(screens) = push {
                     let _ = pushed_tx.send(screens.into_iter().map(|s| s.screen_id).collect::<Vec<_>>());

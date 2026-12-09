@@ -386,13 +386,13 @@ impl ArmadaConn {
     /// the presence channel where the daemon has one (`presence`, its status's
     /// `presence_channel`), which makes this app's person present and gives back where the
     /// app says what it has in front of it; else on an older daemon's push stream, as
-    /// before, whose apps are listed by nobody.
-    pub fn listen(&self, presence: bool, replaces: Option<u64>, on_push: impl Fn(ServerPush) + Send + 'static, on_end: impl FnOnce() + Send + 'static) -> Option<PresenceOut> {
+    /// before, whose apps are listed by nobody, held by what it gives back. Either, let
+    /// go, ends, on the host too, and the thread that reads it with it.
+    pub fn listen(&self, presence: bool, replaces: Option<u64>, on_push: impl Fn(ServerPush) + Send + 'static, on_end: impl FnOnce() + Send + 'static) -> (Option<PresenceOut>, Option<PushStream>) {
         if presence {
-            return self.spawn_presence(replaces, on_push, on_end);
+            return (self.spawn_presence(replaces, on_push, on_end), None);
         }
-        self.spawn_push_listener(on_push, on_end);
-        None
+        (None, self.spawn_push_listener(on_push, on_end))
     }
 
     /// The host's pushes on this connection heard from now ([`ArmadaConn::listen`]), kept
@@ -405,8 +405,8 @@ impl ArmadaConn {
     pub fn hear(&self, presence: bool, replaces: Option<u64>) -> Result<Hearing, String> {
         let heard = Arc::new(Heard::default());
         let (pushed, ended) = (heard.clone(), heard.clone());
-        let out = self.listen(presence, replaces, move |push| pushed.hear(push), move || ended.end());
-        let hearing = Hearing(Arc::new(Held { heard, out: std::sync::Mutex::new(out) }));
+        let (out, stream) = self.listen(presence, replaces, move |push| pushed.hear(push), move || ended.end());
+        let hearing = Hearing(Arc::new(Held { heard, out: std::sync::Mutex::new(out), _stream: stream }));
         if presence && olo_armada_proto::presence::presents(&self.user().handle) {
             hearing.0.heard.wait_open(Duration::from_secs(30))?;
         }
@@ -467,79 +467,47 @@ impl ArmadaConn {
     /// was restarted or updated in place, the network went, or it let go a client that
     /// fell behind. `on_end` is called then, once: nothing more comes on this connection,
     /// and the caller connects again to hear on. (It ended in silence: after the daemon's
-    /// update the app's terminals stood still while its requests went on working.)
-    pub fn spawn_push_listener(&self, on_push: impl Fn(ServerPush) + Send + 'static, on_end: impl FnOnce() + Send + 'static) {
+    /// update the app's terminals stood still while its requests went on working.) Or till
+    /// the app lets go what this gives back: the stream ends, on the host too, and the
+    /// thread with it. (Read on for as long as the host sent, a host left was heard, each
+    /// push parsed and thrown away, 2026-12-09.) Over QUIC and SSH it is the bridge the
+    /// presence channel's is ([`quic_stream`], [`ssh_stream`]). Not opened, `on_end` is
+    /// called at once.
+    pub fn spawn_push_listener(&self, on_push: impl Fn(ServerPush) + Send + 'static, on_end: impl FnOnce() + Send + 'static) -> Option<PushStream> {
         let ended = Ended(Some(on_end));
-        match self {
+        let opened = match self {
             #[cfg(unix)]
-            Self::LocalUnix { sock_path, .. } => {
-                let sock = sock_path.clone();
-                let _ = std::thread::Builder::new().name("armada-unix-push".into()).spawn(move || {
-                    let _ended = ended;
-                    use std::os::unix::net::UnixStream;
-                    let Ok(mut stream) = UnixStream::connect(&sock) else { return };
-                    if stream.write_all(b"SUBSCRIBE_PUSH\n").is_err() {
-                        return;
-                    }
-                    let reader = BufReader::new(stream);
-                    for line in reader.lines().map_while(Result::ok) {
-                        if let Ok(push) = serde_json::from_str::<ServerPush>(&line) {
-                            on_push(push);
-                        }
-                    }
-                });
+            Self::LocalUnix { sock_path, .. } => local_stream(sock_path, "SUBSCRIBE_PUSH\n".into()),
+            Self::RemoteQuic { rt, conn, token, .. } => quic_stream(rt, conn, format!("AUTH {token} PUSH\n")),
+            Self::RemoteSshStdio { rt, ssh, user, key_fp, .. } => ssh_stream(rt, ssh, stdio_bridge_cmd("push", user, key_fp.as_deref()), Vec::new()),
+        };
+        let (stream, reader) = match opened.and_then(|stream| stream.try_clone().map(|reader| (stream, reader)).map_err(|e| e.to_string())) {
+            Ok(both) => both,
+            Err(e) => {
+                tracing::debug!("push stream not opened: {e}");
+                return None;
             }
-            Self::RemoteQuic { conn, token, .. } => {
-                let conn = conn.clone();
-                let token = token.clone();
-                let _ = std::thread::Builder::new().name("armada-quic-push".into()).spawn(move || {
-                    let _ended = ended;
-                    let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
-                    rt.block_on(async move {
-                        use tokio::io::{AsyncBufReadExt as _, BufReader as TokioBufReader};
-                        let Ok((mut send, recv)) = conn.open_bi().await else { return };
-                        if send.write_all(format!("AUTH {token} PUSH\n").as_bytes()).await.is_err() {
-                            return;
-                        }
-                        let mut reader = TokioBufReader::new(recv);
-                        let mut line = String::new();
-                        while reader.read_line(&mut line).await.unwrap_or(0) > 0 {
-                            if let Ok(push) = serde_json::from_str::<ServerPush>(line.trim()) {
-                                on_push(push);
-                            }
-                            line.clear();
-                        }
-                    });
-                });
+        };
+        let read = std::thread::Builder::new().name("armada-push".into()).spawn(move || {
+            let _ended = ended;
+            for line in BufReader::new(reader).lines().map_while(Result::ok) {
+                if let Ok(push) = serde_json::from_str::<ServerPush>(&line) {
+                    on_push(push);
+                }
             }
-            Self::RemoteSshStdio { ssh, user, key_fp, .. } => {
-                let ssh = ssh.clone();
-                let cmd = stdio_bridge_cmd("push", user, key_fp.as_deref());
-                let _ = std::thread::Builder::new().name("armada-ssh-push".into()).spawn(move || {
-                    let _ended = ended;
-                    let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
-                    rt.block_on(async move {
-                        let Ok(mut channel) = ssh.channel_open_session().await else { return };
-                        if channel.exec(true, cmd).await.is_err() {
-                            return;
-                        }
-                        let mut buf = String::new();
-                        while let Some(msg) = channel.wait().await {
-                            if let russh::ChannelMsg::Data { data } = msg {
-                                buf.push_str(&String::from_utf8_lossy(&data));
-                                while let Some(nl) = buf.find('\n') {
-                                    let line = buf[..nl].trim().to_owned();
-                                    buf.drain(..=nl);
-                                    if let Ok(push) = serde_json::from_str::<ServerPush>(&line) {
-                                        on_push(push);
-                                    }
-                                }
-                            }
-                        }
-                    });
-                });
-            }
-        }
+        });
+        read.is_ok().then_some(PushStream(stream))
+    }
+}
+
+/// An older daemon's push stream, as the app holds it ([`ArmadaConn::spawn_push_listener`]):
+/// let go, it ends, on the host too, and the thread that reads it with it.
+#[must_use = "let go, the stream ends"]
+pub struct PushStream(std::os::unix::net::UnixStream);
+
+impl Drop for PushStream {
+    fn drop(&mut self) {
+        let _ = self.0.shutdown(std::net::Shutdown::Both);
     }
 }
 
@@ -685,13 +653,16 @@ impl Heard {
 }
 
 /// A connection's pushes as its window holds them ([`ArmadaConn::hear`]): let go when the
-/// last of its clones is, and its presence channel closed.
+/// last of its clones is, and its presence channel closed, or an older daemon's push
+/// stream ended.
 #[derive(Clone)]
 pub struct Hearing(Arc<Held>);
 
 struct Held {
     heard: Arc<Heard>,
     out: std::sync::Mutex<Option<PresenceOut>>,
+    /// An older daemon's push stream: ended with this.
+    _stream: Option<PushStream>,
 }
 
 impl Drop for Held {
@@ -717,7 +688,7 @@ impl Hearing {
     /// One that hears nothing: a window given a connection made elsewhere (a test's).
     #[cfg(test)]
     pub fn none() -> Hearing {
-        Hearing(Arc::new(Held { heard: Arc::default(), out: std::sync::Mutex::new(None) }))
+        Hearing(Arc::new(Held { heard: Arc::default(), out: std::sync::Mutex::new(None), _stream: None }))
     }
 }
 
@@ -1575,7 +1546,8 @@ mod tests {
         for presence in [false, true] {
             let (tx, rx) = std::sync::mpsc::channel();
             let ended = tx.clone();
-            let out = conn.listen(
+            // (`_stream`: an older daemon's, held till the end, as a window's hearing holds it.)
+            let (out, _stream) = conn.listen(
                 presence,
                 Some(7),
                 move |push| {
@@ -1609,5 +1581,29 @@ mod tests {
             daemon.shutdown(std::net::Shutdown::Both).unwrap();
             assert!(matches!(rx.recv_timeout(Duration::from_secs(5)), Ok(None)), "its end untold");
         }
+    }
+
+    /// An older daemon's push stream, let go with the window's hearing (the window chose
+    /// another host, or connected again), ends on the host, which reads its end: so does
+    /// the app's thread reading it, from the same socket. (Read on for as long as the host
+    /// sent, each push parsed and thrown away, by a window that had left that host.)
+    #[test]
+    fn a_push_stream_let_go_ends_on_the_host() {
+        let dir = crate::test_dir::TestDir::new("push-let-go-test");
+        let sock = dir.join("d.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        let user = UserIdentity { handle: "jo".into(), email: String::new(), display_name: "Jo".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+        let conn = ArmadaConn::LocalUnix { sock_path: sock, user, next_id: Default::default() };
+        let hearing = conn.hear(false, None).unwrap();
+        let (daemon, _) = listener.accept().unwrap();
+        daemon.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut said = BufReader::new(daemon);
+        let mut first = String::new();
+        said.read_line(&mut first).unwrap();
+        assert_eq!(first, "SUBSCRIBE_PUSH\n");
+        drop(hearing);
+        let mut more = String::new();
+        let read = said.read_line(&mut more).map_err(|e| e.kind());
+        assert_eq!(read, Ok(0), "an older daemon's push stream let go wasn't ended: {more:?}");
     }
 }

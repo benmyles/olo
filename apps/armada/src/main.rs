@@ -292,8 +292,9 @@ enum Msg {
     CloseVaultNotice,
     /// The fill sheet's item, by the id of the one its menu showed at that row.
     SelectFillVaultItem(Option<String>),
-    /// The terminal of an agent's, as it was shown: (tree, handle, its id).
-    PtyShown(String, String, String),
+    /// The terminal of an agent's, as it was shown: (tree, handle, its id), of the
+    /// connection asked.
+    PtyShown(std::sync::Weak<ArmadaConn>, String, String, String),
     /// A screen's agent's vault, as the daemon gave it for the fill sheet.
     /// The answer to the fill sheet's asking number `.0`.
     ScreenFillItems(u64, Result<(String, VaultSnapshot), String>),
@@ -320,6 +321,11 @@ enum Msg {
     /// line in a person's words, the transport's in its tip, until the host answers again.
     CallTrouble(std::sync::Weak<ArmadaConn>, String),
     Push(Box<ServerPush>),
+    /// A push as a connection heard it, or what an ask of a connection's answered as one:
+    /// applied as [`Msg::Push`] while it is the window's connection, and dropped after.
+    /// (Posted as the window connected to another host, and before it let this one go, a
+    /// push of the host left was applied over the next one's listing.)
+    Heard(std::sync::Weak<ArmadaConn>, Box<ServerPush>),
     /// The colours the terminal shown is drawn in, to tell its host.
     PtyColors {
         foreground: [u8; 3],
@@ -1631,8 +1637,8 @@ impl ArmadaApp {
                     }
                     Ok(Ok(ResponseData::PtyAttached { snapshot, pty_id, .. })) => {
                         // (The terminal shown is this one: what is typed in it is for it.)
-                        messenger.send(Msg::PtyShown(tree_id.clone(), handle.clone(), pty_id));
-                        messenger.send(Msg::Push(Box::new(ServerPush::PtySnapshot { tree_id, handle, snapshot })));
+                        messenger.send(Msg::PtyShown(from_conn.clone(), tree_id.clone(), handle.clone(), pty_id));
+                        messenger.send(Msg::Heard(from_conn, Box::new(ServerPush::PtySnapshot { tree_id, handle, snapshot })));
                         Ok(String::new())
                     }
                     Ok(Ok(_)) => Ok(String::new()),
@@ -1642,7 +1648,7 @@ impl ArmadaApp {
                     // line, for choosing a tree whose first agent wasn't running.)
                     Ok(Err(_)) if !live || waits.is_some() => {
                         let said = waits.unwrap_or_else(|| format!("{handle} isn't running. Start it to see its terminal.\r\n\x1b[?25l"));
-                        messenger.send(Msg::Push(Box::new(ServerPush::PtySnapshot { tree_id, handle, snapshot: said.into_bytes() })));
+                        messenger.send(Msg::Heard(from_conn, Box::new(ServerPush::PtySnapshot { tree_id, handle, snapshot: said.into_bytes() })));
                         Ok(String::new())
                     }
                     Ok(Err(e)) => Err(e),
@@ -3947,7 +3953,8 @@ impl ArmadaApp {
                 }
                 cx.invalidate();
             }
-            Msg::PtyShown(tree, handle, pty_id) => {
+            Msg::PtyShown(from, _, _, _) if !self.still_connected_by(&from) => {}
+            Msg::PtyShown(_, tree, handle, pty_id) => {
                 if let Some(agent) = self.agents.iter_mut().find(|a| a.tree_id == tree && a.handle == handle) {
                     agent.pty_id = Some(pty_id);
                 }
@@ -3993,12 +4000,14 @@ impl ArmadaApp {
                         let messenger = cx.messenger();
                         let ended = cx.messenger();
                         let which = Arc::as_ptr(&payload.conn) as usize;
+                        let from = Arc::downgrade(&payload.conn);
                         // (Its pushes heard while it was listed, applied once the listing is,
                         // in the host's order; each after them as it comes. The last
-                        // connection's, let go: nothing more of it reaches this window.)
+                        // connection's, let go: nothing more of it reaches this window, and
+                        // what it posted before is dropped as it comes, `Msg::Heard`.)
                         let heard = payload.hearing.take(
                             move |push| {
-                                messenger.send(Msg::Push(Box::new(push)));
+                                messenger.send(Msg::Heard(from.clone(), Box::new(push)));
                             },
                             move || {
                                 ended.send(Msg::PushEnded(which));
@@ -4220,6 +4229,8 @@ impl ArmadaApp {
                     cx.invalidate();
                 }
             },
+            Msg::Heard(from, _) if !self.still_connected_by(&from) => {}
+            Msg::Heard(_, push) => self.handle(Msg::Push(push), cx),
             Msg::Push(push) => match *push {
                 // (Of the agent shown, by its tree too: two trees may each have a "lead".)
                 ServerPush::PtyOutput { tree_id, handle, bytes } => {
@@ -8210,9 +8221,11 @@ mod heard_while_listed {
     }
 
     /// A host the window left for another tells it nothing more: an agent it pushes after
-    /// is never shown among the next host's. (A daemon from before presence channels kept
-    /// the window's push stream open, and what it pushed went on being shown over the host
-    /// chosen next, in the project of the same id.)
+    /// is never shown among the next host's, nor what it posted as the window connected,
+    /// which comes after the next host's listing. (A daemon from before presence channels
+    /// kept the window's push stream open, and what it pushed went on being shown over the
+    /// host chosen next, in the project of the same id; and a push of the host left, posted
+    /// before the window let it go, was applied over the next host's listing.)
     #[test]
     fn a_host_left_tells_the_window_nothing_more() {
         let _lint = olo_kit::lint::Lint::new();
@@ -8223,14 +8236,18 @@ mod heard_while_listed {
         let window = window_of(vec![local("left", &old), local("next", &new)]);
         // (Heard first, so its stream is open.)
         assert!(comes_saying(&window, "a", "heard on the host left", || left(ServerPush::AgentUpdated(working("a", "heard on the host left", 3)))));
+        let left_conn = ask(&window, |app, _| Arc::downgrade(app.conn.as_ref().expect("connected")));
         ask(&window, |app, cx| app.make_connection("next", cx));
         let until = std::time::Instant::now() + WAIT;
         while !ask(&window, |app, _| !app.connecting && app.connected_host_id.as_deref() == Some("next")) && std::time::Instant::now() < until {
             std::thread::sleep(Duration::from_millis(20));
         }
+        // (Posted by the host left's stream as the window connected, before it let that go.)
+        ask(&window, move |app, cx| app.message(Msg::Heard(left_conn, Box::new(ServerPush::AgentUpdated(working("c", "posted by the host left", 9)))), cx));
         left(ServerPush::AgentUpdated(working("x", "from the host left", 5)));
         assert!(comes_saying(&window, "y", "from the host now", || next(ServerPush::AgentUpdated(working("y", "from the host now", 5)))), "the host chosen next wasn't heard");
         assert_eq!(row(&window, "x"), None, "an agent the host left pushed was shown over the next host's");
+        assert!(row(&window, "c").is_some_and(|r| r.contains("as listed")), "a push the host left posted as the window connected was applied over the next host's listing: {:?}", row(&window, "c"));
         window.close();
     }
 }

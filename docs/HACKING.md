@@ -41848,14 +41848,22 @@ in it is a fixture, a demo or a painted stand-in):
   opened first all the same. A connection given up (another host chosen
   while it was made) or replaced lets its pushes go (`Hearing`,
   dropped): an older daemon's push stream, left open, went on telling
-  the window of the host it had left. Every road to a host goes through
+  the window of the host it had left. Its stream ends with it, on the
+  host too (`PushStream`, over the presence channel's bridges on QUIC
+  and SSH): read on, it had every push of a host left parsed and thrown
+  away. What it posted before it was let go, and an answer of a
+  terminal asked of it, come to the window with their connection
+  (`Msg::Heard`, `Msg::PtyShown`) and are dropped where it is no longer
+  the window's: posted as the window connected to another host, a push
+  of the host left was applied over the next one's listing. Every road to a host goes through
   it: the first connection, connecting again after the host went quiet
   or its daemon was updated, the app's own update in place and each
   window; the Fleet opens no connection of its own. A file manager keeps
   the same rule on its FOLDERS stream (below). Tests:
   `heard_while_listed::what_a_host_pushes_while_it_is_listed_is_shown`
   (today's daemon and an older one) and
-  `heard_while_listed::a_host_left_tells_the_window_nothing_more`. **A
+  `heard_while_listed::a_host_left_tells_the_window_nothing_more` and
+  `transport::tests::a_push_stream_let_go_ends_on_the_host`. **A
   listing asked again keeps what was pushed meanwhile** (re-list-gap,
   2026-12-09). Refresh, each thing done in the window, a message sent
   and a screen started list the host again, a request at a time; what
