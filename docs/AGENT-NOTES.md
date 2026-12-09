@@ -1156,6 +1156,17 @@ colour comes back lighter (a panel's (219, 227, 238) as (238, 242, 247), dark in
 and of a `tsession shot` are set side by side; `a_colour_drawn_offscreen_comes_back_as_it_was_given`
 (a live test: a Vulkan device, lavapipe will do) holds it.
 
+### An fsync on a path someone waits on: seconds, on this host (2026-12-09, ARMADA-HOST-3)
+
+This host's disk is shared with every builder's builds, and one `fdatasync` of a 95 KB file
+took 1,470 ms while the rest took 1 to 3 ms (load 50 to 100 on 64 processors). An agent's
+`oa pin look` that waited on the daemon's sync of its picture took 1.7 to 4.7 s instead of 0.3,
+now and then, near the look's 5 s bound. So nothing a person or an agent waits on syncs a file
+that needn't outlive a crash (a picture of a moment, a cache): the part file renamed over is
+what keeps a half one from showing. Found by timing each step with wall-clock lines on both
+sides (the daemon's and the app's logs laid on one timeline), not by guessing from the
+look's total: the app's drawing and the socket each took a few ms of it.
+
 ### A feature one app turns on is on in every app, and a crate moved out of an app (2026-12-08, ARMADA-HOST-10)
 
 - **A feature doesn't keep a crate's optional dependencies out of the

@@ -348,7 +348,10 @@ fn write_own(engine: &ArmadaEngine, agent_id: &str, name: &str, png: &[u8]) -> R
     let part = format!(".olo-part-{name}-{}", PARTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
     let fd = folder.at(&part, libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL, 0o600).map_err(|e| e.to_string())?;
     let mut file = std::fs::File::from(fd);
-    if let Err(e) = file.write_all(png).and_then(|()| file.sync_data()) {
+    // (Not synced to the disk: a picture of a moment, for its agent to read now, drawn again
+    // at its next look; the part file renamed over keeps a half one from ever showing at
+    // its name. Synced, the look waited on the disk: 1.5 s once, on a host busy building.)
+    if let Err(e) = file.write_all(png) {
         drop(file);
         unlink(&folder, &part);
         return Err(e.to_string());
