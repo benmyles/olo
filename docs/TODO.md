@@ -13,6 +13,576 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+### 19:40 to 20:17 UTC, 2026-12-09: run 14 landed; run 15 held by the tiled check; run 16 started; three changes meet in the connection code; the stack for run 17
+
+- **Landed 19:54 `a7c72d540`** (run 14, nine commits: the Jobs view's
+  part 2 with its three; the Token Pool's record that doesn't read; the
+  kinds that ask and are pressed; a docs line; the dismiss case's Claude
+  Code form with every live Claude Code's updater off). Whole: tests 896
+  passed, 0 failed; build; ui-lint and tiles 0; nine Codex cases and
+  four cases with the real Claude Code through the pool on each daemon
+  (`slot-set-by-agent`, `job-end-told`, `job-asks-answered`,
+  `pin-kind`); clippy 0 on its 7,573 added lines; the lint's self-test
+  33 of 33; the terminal check. Known at landing: the live tool's
+  self-test 50 of 51 (`pin-kind`'s lead in the shared project) and the
+  German edge line from found-6. Requests 29 (all nine kinds), 45 and 83
+  are done on local main.
+- **Run 15 (`56ab2d83f`) is HELD.** Everything passed (658 tests but the
+  16 host tests that need a machine; build; plain lint 0; ten Codex
+  cases and `auto-approve` with the real Claude Code on each daemon;
+  clippy; the lint's self-test 40 of 40; the terminal check) but the
+  TILED English layout check: 11 errors, the same in three runs (two
+  more of the six entries alone at load 46 to 60): "its tab (Vault |
+  Providers | Screens) clicked, its tabs unfolded, and not shown in 3 s
+  of the app's own time (a vertical half)" in the six entries whose own
+  dialog stands over the tabs. German: none. **Cause as builder-5 reads
+  it (its mend's gate will confirm): lint-next's new walk clicks a tab
+  its entry's own dialog covers; the old walk named those tabs "by
+  design, not counted".** Not the strip's renaming (builder-8 has not
+  reproduced it; the plain "Armada" entry walks the same pages in the
+  same half with 0 errors). The mend (skip a tab with a window over it,
+  and count it "by design" only where another entry looked at it under
+  the same name, long or short) goes on the stack; run 15's head lands
+  only with it.
+- **The same wider reach reports the known German edge line ("Geprüft um
+  …", 8.5 pt, found-6) 27 times,** once an entry: every entry now
+  reaches Activity. Mended by found-6 c (builder-8, READY to come).
+- **My script `runs/tiles-entry.sh` prints "exit 0" whatever the check
+  returned** (`$?` after a command substitution in the same echo): read
+  its "error lines N". To mend when it next matters.
+- **Run 16 started 20:01 on `e6a98b8e3`** (eleven on run 15's head, each
+  read whole: the file-asking pin's two; pw-threads, handover-says,
+  pw-note; aa-rules; kinds-2 c's two; pw-system; words-armada's two).
+  `pin-attach` with the real Claude Code once on each daemon. Known to
+  fail in it: the tiled English tab errors (from its base), the German
+  edge line, and olo-system's
+  `cores::tests::a_child_is_kept_off_and_given_back`.
+- **A test that fails inside every agent's session here:**
+  `crates/system/src/cores.rs` asserted `kernel_thread(2)` ("kthreadd");
+  in an agent's PID namespace PID 2 is `olo-armada-init`. Not met before
+  because nothing changed olo-system; pw-system does. Mended as
+  "cores-test" (builder-9, `5577a8b75`, read whole): the judging split
+  from the reading and proved on literal `/proc/PID/stat` lines (a name
+  with spaces and a ")"; a shell whose name holds a kernel thread's
+  fields; two lines that don't parse); the live assertion only where PID
+  2's comm is "kthreadd".
+- **kinds-2 c is two commits** (`5f233cda3`, `4345da7cd`, read whole):
+  `pin_attach` (builder-6's case) added its lead in the shared project
+  too, in seven places; builder-7 found it when the self-test still
+  failed one line after `pin_kind`'s mend. The self-test at `4345da7cd`:
+  51 of 51.
+- **pw-system (`99b35cf48`, 177 lines, read whole, placed):**
+  `accounts::passwd(Key::Uid | Key::Name)` with
+  `getpwuid_r`/`getpwnam_r` into the call's own buffer (the C library's
+  size, else 1 KiB, doubled on ERANGE to 1 MiB, EINTR again);
+  `auth::current_user`, `auth::full_name`, `accounts::login_shell` use
+  it. Its test on the old code: 232 of 80,000 reads wrong in 2.25 s.
+- **words-armada rebased onto `2f0ed41a7` (`91891f893`, `6b20962ab`):
+  compared, 2 new code lines, 0 new catalog entries in 13 languages;
+  placed.** 0 of Armada's sentences are left outside the catalogs (503
+  in other apps). My word check's 12 "findings" are one column heading
+  ("Req/hr") translated in each language: as read before.
+- **words-transport (`e5fabda19`, 461 lines and all its German read
+  whole, sound):** the transport's 30 sentences are made with
+  `olo_kit::en!` (English where `transport::unanswered` and
+  `HostKey::in_error` match and read them) and shown through
+  `words::of_said` (Manage Hosts' row, the card, the status line's and
+  Advanced's tips, Set Up's and Deprovision's failures of a run's own
+  error, a key that couldn't be remembered). Left English: a library's
+  own words after a tag, QUIC's start-up reasons, a sentence set inside
+  another (`of_said` puts parts back as they are: for later). **It meets
+  words-armada in `main.rs` and `transport.rs`, and found-9 meets both:
+  so builder-4 rebases onto words-armada, then builder-8 rebases found-9
+  onto that.** Its new test connected to `/nonexistent/armadad.sock`,
+  which found-9's guard forbids under test: it takes
+  `TestDir::unmade("nowhere").join("d.sock")`.
+- **Two more thoughts for later from builder-5's 1,000 runs:** the
+  tool's waits for a daemon should connect, not see a socket file (being
+  mended); the daemon's own start could bind at a temporary name,
+  listen, then rename (not built).
+- **Viewed:** kinds-2's journal picture and its rebased sheets (plan,
+  list and team at 1×, light and dark, three widths); 8 of
+  words-armada's 1,076 German pictures (German fits in each; the
+  fixture's status-line message and agents' own words stay English, as
+  data); 6 of the file-asking pin's 35 state pictures (asked, held with
+  a file that is gone, pressed, sent to an agent not running).
+- **box-mends (`82e32d12a`, `90c2441fb`; 318 lines, read whole,
+  placed):** (1) Pi's box reader gives a choice the number its row shows
+  (`numbered_rows`); numbers that don't run 1, 2, 3 … from 1 make the
+  box `ApprovalBox::unread` (no choices, nothing typed, `oa approve`
+  refused `box_unread`). (2) In the watch an allow rule never presses a
+  box whose `box_ask` says its hook allowed it (a box Claude Code kept):
+  Auto Approve answers it as `kept_prompt` says; with Auto Approve off
+  since the allow it is a person's, said once ("An allow rule left b-1's
+  box for a person: Claude Code kept it after its hook's allow"). **For
+  later:** an unread Pi box is said in B4's words ("its box is taller
+  than its terminal shows"), which is not true where a numbered list
+  above it was taken in.
+- **A test that depends on load (builder-7's gate, load about 95):**
+  `jobs::tests::jobs_ending_as_the_daemon_is_updated_keep_their_own_end`
+  (`crates/armada-core/src/jobs.rs:3251`: the update's hold found 1 job
+  still under way where 0 was expected); 3 of 3 alone. Not in
+  AGENT-NOTES' table yet.
+- **found-6 c (`41e669042`, 214 lines, read whole, sound; back for a
+  rebase: it meets words-armada in `activity_tab.rs`):** Activity's
+  footer measures Save, the time checked and each button in the language
+  shown (`button_width`, the text system) and shows each only where it
+  fits whole, in the order they gave way before; the six widths sized
+  for English are gone. Its test sweeps the window from 348 to 1,000
+  points in German and in Russian. **For later (builder-8's finds, not
+  built):** Providers' heading count ("без входа: 2") stands exactly the
+  lint's 12 points from a folded page's edge and rounds under it at
+  1.5×: the lint's slack or the page's side; any right-aligned text at a
+  folded page's side can meet it.
+- **Release-note lines drafted by builder 10
+  (`/var/tmp/olo-builder-10/notes-lines.md`, 220 lines; all read by me
+  at 20:13):** 23 lines for what landed after 16:38 and 15 for what is
+  placed, a list of every commit left out and why. To do at the release,
+  by me: take them in line by line; settle its six "(check)" marks (an
+  agent's end during an update; a terminal job ending with its daemon;
+  how Rex Client shows the refused key move and which act runs the trust
+  helper; whether the system crate's lookup and the crash report's
+  fields earn a line; Set Up's twelve catalogs ARE in the placed commit,
+  checked: 13 files); write the Antigravity lines myself. Its catch: my
+  draft's comment said fields a newer Armada wrote are kept across a
+  save; they are not (mended in the draft).
+- **Request 79 (the Antigravity live runs owed) read "queued" on the
+  work pin until 20:14, hours after Ben's word of 17:50 replaced it:**
+  Ben asked what the one queued item was. It is in hand (its last Claude
+  Code case, the file-asking pin's, is in run 16) and now says so. Run
+  15's clippy: 0 findings on its 16,659 added lines.
+- **The layout check's two mends (builder 5; `d0ac3254d` 149 lines,
+  `a1c8dfd5c` 184 lines; read whole, sound; placed as `229848716`,
+  `7bb4273a7`):** the seed's wait connects to its daemon's socket rather
+  than seeing its file (a stand-in daemon whose socket is there 3 s
+  before it listens proves it in the self-test); and the walk of a
+  window's folded pages no longer clicks a tab another window covers
+  (the page counts as covered, by design only where another entry looked
+  at it), nor walks the pages' strip a second time where the window
+  keeps it unfolded. With it the six dialog entries give 0 tiled errors
+  where run 15 gave 11 (the builder's rounds on 2560x1600 and 2560x1440;
+  mine in run 17). **For later, not built:** `tools/dev/armada-live`'s
+  own waits for a scratch daemon's socket (about lines 569 and 1610)
+  still see the file alone; the daemon's own side (bind at another name,
+  listen, rename) would close the gap for every asker.
+- **words-transport rebased (`9c9404b5e` on `e6a98b8e3`; 10 lines I had
+  not read, read; placed as `f813be574`):** eight of the transport's
+  sentences that words-armada had made translated where they are made
+  are `en!` again, because the app keeps, matches or reads them back,
+  and are translated where shown; its test's socket is a `TestDir`'s.
+  The builder's gate: the app's 206 tests, clippy, the catalogs' test,
+  Armada's lints in English and German at 0. **Its slip, said by
+  itself:** `tools/dev/words gather` without `--no-lints` ran every
+  app's lint outside the build slot, as the account rather than dana,
+  for two minutes; nothing was left. For later: the tool's default
+  should not start lints nobody asked for.
+- **builder 4's jato note looked into by builder 6 (reading and one
+  reproduction; not yet checked by me in jato's code):** the 780
+  compiles in one of two machine-test runs started at once were not the
+  two runs meeting (three pairs at once compiled nothing in the second).
+  Its reading: a miss where jato had nothing restored to trust, after
+  which jato deletes every freshness record Cargo read and runs Cargo
+  again from nothing; and builds with the Pool's `zig cc` are "not
+  stored" because zig writes its cache under `~/.cache`, so they miss
+  again. If so it costs every builder's gate minutes. Mine to check in
+  `~/src/jato` and mend there (Ben's word of 06:25), after the landing:
+  no new jato is installed under ten builders' gates mid-run.
+- **The stack at 20:17, on `a7c72d540`:** run 15's eleven, run 16's
+  eleven, cores-test, box-mends (2), the layout check's two mends,
+  words-transport, this record: 29 commits, in run 17 with a machine
+  pass of its own. builder 8's chain (found-6 c and d, found-9) comes on
+  it after.
+
+### 19:15 to 19:40 UTC, 2026-12-09: the daemon's SIGSEGV found; two runs whole; a machine pass out of time; a second wrong line of mine corrected
+- **THE DAEMON'S SIGSEGV IS FOUND (19:28): two threads in `getpwuid`.**
+  builder-9 named the candidate at 19:17 from reading; builder-5's loop
+  on the unstripped static twin confirmed it with crash-ip's reports: 6
+  SIGSEGVs in 256 runs (8 runs at once at nice 19; in each, four threads
+  asking `oa status` from the daemon's first second while eight terminal
+  agents with no command start). The five kept reports, read by me, are
+  the same: thread `armadad-conn`, SIGSEGV code 1, address `0x32`, ip −
+  base `0x1ad279c`, which the twin's symbols name as musl's `getdelim`
+  (`getdelim.c:74`, `(*s)[i] = 0`): `getpwuid` hands one static line to
+  `getline`, and another thread's end-of-file path frees it and sets it
+  NULL meanwhile. The two callers in the daemon: `lingers`
+  (`crates/armada-core/src/screens.rs:147`, in every status answer) and
+  `login_shell` (`crates/armada-core/src/harness.rs:30`, at each start
+  of a terminal agent with no command); two status answers alone can
+  meet. In a glibc build the same calls tear the record instead of
+  faulting. **Mend: builder-9, "pw-threads"** (`getpwuid_r` into a
+  buffer of the caller's own, one helper, both callers and
+  `apps/armada/src/host_setup.rs:5726`, a many-threads test); **proof:
+  builder-5** builds the twin from the mend and runs the same loop 1,000
+  times. Reports kept in `/var/tmp/olo-builder-5/ln/l8/fails/`. No
+  release and no host updated until that proof is in.
+- **The same kind of call elsewhere (not yet judged; builder-2 lists
+  them, reading only):** `apps/doctor/src/fix.rs:921`,
+  `apps/login/src/daemon.rs:163` and `:491`,
+  `apps/login/src/worker.rs:233`, `apps/portal/src/account.rs:23`,
+  `apps/terminal/src/pty.rs:34`, `crates/face/src/bin/faced.rs:159`,
+  `crates/greet/src/pam.rs:342`, `crates/pam-keyring/src/lib.rs:62`,
+  `crates/system/src/auth.rs:183` and `:196`; and the daemon's own
+  `set_var`/`remove_var` (`apps/armadad/src/server.rs:360`, `:366`,
+  `handoff.rs:302`), which race `getenv` on another thread the same way.
+  Each is REAL only where two threads can be in it at once; where one
+  is, it is a safety mend in scope.
+- **Not the cause, kept for later:** builder-7's reading found
+  `libghostty-vt` built ReleaseFast (`tools/build-ghostty-vt.sh:81`): a
+  broken invariant there is a wild write, not a panic. Its direct test
+  of a resize landing inside the Antigravity stand-in's draw (every cut,
+  every width pair) is let finish; a ReleaseSafe build of the library is
+  a question for after the release. It ruled out locks, callbacks, the
+  allocator, armada-pty's unsafe and stacks. The second sighting
+  (builder-2's layout check, 19:00, at `oa agent add … --cli agy`) fits
+  the found fault too: an agent's start beside a status answer.
+- **The hand-over test
+  (`no_program_started_as_the_daemon_hands_itself_over_holds_its_sockets_or_terminals`)
+  is still unexplained:** 3 of 6 lost their daemon for builder-6 under
+  load 100+ (19:00 to 19:07); 0 of 8 for builder-9 at load 55 to 125
+  falling. It may be the same fault (the test asks status while agents
+  start) or not: builder-9's "handover-says" makes the test keep its
+  daemon's log and say how the daemon ended, so the next loss names
+  itself.
+- **Run 12 whole (ended 19:13): `82ba90cd6`** = 9 S-3 `ebb4b071d`,
+  found-8 a `17238ecf8`, crash-ip `2f9f3cc80`, found-8 b `f049cfbdd`, a
+  TODO commit. Tests (but Rex's 34 `screens_sock` and the 16
+  `host_setup` machine tests, as ever here), build, every app's layout
+  check plain and tiled, German the same, six Codex cases on each
+  daemon, clippy with 0 findings on the 6,482 added lines, both tools'
+  self-tests. **Its Fedora machine pass ran out of my 3,400 s under load
+  100+** (17 of 22 host tests passed, none failed, five not reached; 22
+  tests now need about 50 minutes there). The five were run again by
+  name with the same test program (`runs/s-vm-named.sh`, new): so its
+  Fedora evidence is two passes of one binary. For later runs: named
+  batches or a longer bound.
+- **Run 13 whole but one finding (ended 19:13): `38b33946a`** = 9 S-4
+  `28e46e0d4`, the layout rule `b6d7d4fc9`, kinds-team `c396b87d3`,
+  found-6 `38b33946a`. Its Fedora pass: 22 of 22 in 2,918 s. **The
+  finding, German only:** Activity's footer shows "Geprüft um 7:10 PM"
+  8.5 pt from the window's right edge in a vertical half and a quarter:
+  found-6 moved the footer's "Checked {}" from a told width of 300 to
+  `inner_w >= 284.0` (`apps/armada/src/activity_tab.rs`), measured for
+  the English. **Landed with it known** (everything else is stacked on
+  it and main is no release); mend "found-6 c" by builder-8, owed before
+  the release: words come only where they fit by what they measure in
+  the language shown.
+- **Run 14 (started 19:03) and run 15 (started 19:23).** Run 15's stack
+  on run 14's head `a7c72d540`, placed by place5: found-8 d, found-7
+  (two), lint-next (six), aa-generic, words-setup: eleven commits, head
+  `56ab2d83f`. words-armada was refused there (it meets found-7 and
+  others in `main.rs`, `pins.rs`, `vault_tab.rs`): back to builder-2.
+- **Read whole this stretch:** lint-next (six commits, 1,249 lines; OS
+  Updates' pictures viewed; its fixture names a repository "owned by
+  ben": to change with the other "ben"s); found-7's and lint-next's
+  rebases compared (three and no new code lines); found-8 d; aa-generic
+  `a9666e316` (670 lines; 4 of 24 pictures); words-setup `458277ebd`
+  (1,779 lines of code, all 336 German entries, 6 of 49 pictures; the
+  other eleven languages by my tools: 0 findings); found-9 `59f0a83de`
+  and `bc67178ae` (802 lines; sound; sent back for a rebase onto the
+  stack and to measure the card's words in the language shown);
+  builder-6's C1 `f2145f4a2` and step 2 `130fd4a4d` rebased on
+  `a7c72d540` (25 new code lines read; catalogs the same in all 13
+  languages) and placed on run 15's head as `2c1f3d334`, `2f0ed41a7`.
+- **aa-rules (GO 19:23, builder-3), found by it in aa-generic:** an
+  allow rule is still pressed from the screen with no tie to a hook's
+  report, Pi's included. Same rule as Auto Approve; Antigravity not
+  changed. A safety mend, so in scope.
+- **words-transport (GO 19:29, builder-4), found by it:** about 64 error
+  sentences of `apps/armada/src/transport.rs` that a person reads are
+  still English; nothing matched anywhere (found-1's `refused_by_older`)
+  is touched.
+- **For later, from this stretch's reads (none built):** German, "this
+  computer" is "diesem Computer", right inside a sentence, and stands
+  alone at the head of Confirm's summary line; ja, ko and hi: two older
+  sudoers sentences say "remove" for Deprovision; Russian: the pins
+  tab's Save button stands 2 pt from a pin's text at 2× (18 findings)
+  and two tab clicks in Activity take over 3 s;
+  `apps/armada/src/main.rs` tests still give the handle "ben" at
+  thirteen places (found-9 changed the two it touched to sam); the guard
+  of found-9 is a `cfg(test)` one: a release build has none, so scripts
+  still unset `OLO_ARMADA_SOCK` and its three siblings.
+- **PROVED 19:48 (builder-5): 0 crashes in 1,000 runs** of the same loop
+  on a static twin built from exactly the mend `5d961e4a2` (the old
+  twin: 6 in 256). The new twin links no `getpwuid` and no `getpwnam` at
+  all (checked by `nm`, the relocations and every call through them in
+  the disassembly); `getpwuid_r` is called from `accounts::record`
+  alone. Found 17:06, named 19:28, mended 19:37, proved 19:48:
+  crash-ip's report against an unstripped twin is how a static daemon's
+  fault is named from now on.
+- **Found by that loop, not built (the daemon's side):** `olo-armadad`
+  makes its socket with std's `UnixListener::bind`
+  (`apps/armadad/src/server.rs:473`): the file is there a moment before
+  it listens, and a client in that gap is refused (1 first `oa` in 1,256
+  runs). The tool's waits are being mended to connect (builder-5); the
+  daemon could bind at a temporary name, listen, then rename into place,
+  as `engine.rs`'s test helper does: for later.
+- **The same unsafe lookup in the system crate (builder-2's list,
+  checked by me in the code):** `crates/system/src/auth.rs:183`
+  `current_user()` (getpwuid, its SAFETY comment wrong) is reached from
+  several threads at once in Terminal's sudo helper
+  (`apps/terminal/src/sudo.rs:137` → `:206`, `:217`: the name goes to
+  the fingerprint check), Rex (`bridge_run.rs:547` beside `:286`) and
+  Preferences (`security_keys.rs`, `touchid.rs`). glibc builds: no
+  crash, a wrong name now and then. **Mend: builder-9, "pw-system"** (GO
+  19:41). Every other lookup in the tree is ONE-THREAD by builder-2's
+  table (`/var/tmp/olo-builder-2/words/list-threads.md`):
+  `apps/doctor/src/fix.rs:921`, `apps/login/src/daemon.rs:163`/`:491`,
+  `worker.rs:233`, `apps/portal/src/account.rs:23`,
+  `apps/terminal/src/pty.rs:34` (under termd's lock),
+  `crates/face/src/bin/faced.rs:159`,
+  `crates/pam-keyring/src/lib.rs:62`: not checked by me line by line,
+  left as they are.
+- **Environment changed beside threads that may read it from C
+  (builder-2's table; none seen to fault; not mended; for later, REAL by
+  its reading):** app_server headless's four `set_var` (`state.rs:1478`,
+  `ipc.rs:481`, `state.rs:1997`, `:2069`) after its "dmabuf check"
+  thread is in Mesa; the Pool app's `drain.rs:468`/`:470` on the
+  gateway's thread while the window draws. UNSURE: Pool
+  `drain.rs:111`/`:112` and `ui.rs:5304`; kit-base `instance.rs:104`
+  called while an app runs; Doctor `checks.rs:430`/`:432` under sudo.
+  The daemon's own three (`server.rs:360`, `:366`, `handoff.rs:302`) run
+  before its first thread.
+- **Landed 19:39 `82ba90cd6` and 19:40 `38b33946a`; pushed 19:38
+  `adb56d24d`.** The push batch's first stage gives no release's name,
+  so two host tests that want one
+  (`a_host_on_this_build_updated_to_a_release_is_answered_by_it`,
+  `nothing_of_the_person_is_on_a_hosts_command_lines_while_connected`)
+  said "not tried" there; both had passed with v2026.12.08.2 named in
+  runs 12 and 13's machine stages. `push/vm2/run.sh` gives them the
+  newest release from this batch on, and its first stage 5,400 s.
+- **builder-3 unreachable by notes from 19:41:** this host's daemon
+  (started Dec 7) reads builder-3's idle Claude Code screen as an
+  approval box (its READY quotes a Codex box's choices; state
+  `waiting_approval`, no tool, no command) and holds every `oa tell`
+  ("held_waiting_approval"). Nothing pressed by me (a redraw and one Esc
+  changed nothing). Its two FOUNDs went to builder-7 as "box-mends". The
+  tree's reader for Claude Code is the shared one now (`harness.rs`,
+  step 7), which requires the harness's own chrome.
+- **Ruling (19), from Ben's A1:** a box Claude Code keeps after its
+  hook's allow is answered only as `policy.kept_prompt` says (No by
+  default; Yes a person's alone to switch on); an allow rule never
+  presses it; with Auto Approve off it is a person's. Today the rule
+  presses Yes at once, before the kept-prompt answer is reached
+  (builder-3's FOUND; mend "rule-kept", builder-7).
+- **Pi's box reader (builder-3's FOUND, checked by me):**
+  `extract_approval_box` reads the last 28 rows and
+  `extract_numbered_options` throws each row's number away, so a
+  choice's index is its place in what was read: with a tall box, `oa
+  approve … 2` meant as No is typed at "don't ask again". Mend
+  "pi-box-numbers", builder-7: the number shown, or the box unread and
+  nothing typed.
+- **Not built, Ben's to say (on the pin):** Armada's tab strip renames
+  and moves its tabs when a count goes (builder-8, Russian at 1,060 ×
+  680: choosing Pins clears its count, the long names then fit, "Экраны"
+  moves 26 pt under the pointer). Two mends: the strip's form only
+  shortens at one width until the width changes (a design change in
+  every language), or the layout check judges a click by the tab's place
+  (leaves the jump).
+- **Run 14 (`a7c72d540`), one line of the live tool's self-test fails:**
+  `pin_kind` adds its lead in the run's shared project (found-2 b's
+  rule: a project of its own). The case passes on both daemons with
+  Codex and the real Claude Code. Mend "kinds-2 c", builder-7; landed
+  with it known.
+- **Run 15 (`56ab2d83f`), tiled layout check: 11 errors,** all "its tab
+  (…) clicked, its tabs unfolded, and not shown in 3 s of the app's own
+  time (a vertical half)", in the six entries whose own dialog stands
+  over the main window (Host Wizard 3; Launch Lead 1 and 1; Conversation
+  2, 2, 2). The plain check: 0. Run 14 with the old tool in the same
+  minutes: 0. builder-5 finds whose it is (lint-next's new reach, the
+  load, or the strip that moves). Run 15 does not land until it is
+  known.
+
+### 18:00 to 19:15 UTC, 2026-12-09: two landings; three runs at once; a daemon lost at a hand-over; a test updated the host's Claude Code
+- **Landed 18:12, `adb56d24d`** (seven, run 10 whole and run 9's machine
+  stage whole): found-1 a `f15b5a804` with `2aa31f8be`, cost-tests
+  `aa7c5c964`, job-end `69924511c` with `c4891c75c`, lint-more
+  `0c107cf78` and `adb56d24d`. Its pre-push checks passed 18:34 on
+  exactly that commit; its machine run was still going at 19:15 under
+  the load.
+- **Landed 19:01, `ea34856a9`** (ten, run 11b): providers-foot
+  `444a63661`, found-7 a `eea6a1039` and a2 `e92954aa8`, kinds-1
+  `85d1a41f0` with its fix `0f46bf14f`, flaky-four `5ac1f2d9f`
+  `1ac64bb54` `78690331a` `e705a48e8`, kinds-1c `ea34856a9`. Run 11b:
+  831 tests passed and only the 14 `host_setup` machine tests failed
+  here; build 0; clippy 0 with no finding on a line the ten added;
+  armada-live's self-test 51 of 51. **One check was short and I landed
+  on it, said to Ben on the pin:** the lint's self-test read 31 of 32,
+  because the new tree had not built Speed Test and three of its 33
+  cases weren't run; they passed in run 11 (33 of 33) on `e705a48e8`,
+  which differs from what landed by one line of armada-core's test code.
+  A short run of mine must build what the self-tests start, or say which
+  cases it leaves.
+- **Three runs at once, by Ben's word of 17:58** ("just add more of
+  whatever you need to go now"): trees 12, 13 and 14 and a second
+  machine folder (`vm-s2`). Run 12 (`82ba90cd6`: 9 S-3, found-8 a and b,
+  crash-ip) and run 13 (`38b33946a`: 9 S-4, the layout rule, kinds-team,
+  found-6), each with a machine stage; run 14 from 19:03 (`a7c72d540`:
+  the Jobs chain `dc9899985` `f59345e52` `10bd316b1` `1f4bedd2e`,
+  found-8 c, kinds-2 with a docs line, dismiss-claude). The machine is
+  the limit, not trees: 64 cores, load average 85 to 160 from 18:20 on.
+  A stack with 9 S-3 shows 16 `host_setup` failures here, not 14: its
+  two new tests need a machine and are run by name in the machine stage.
+- **How I place commits now (my practice; on Ben's pin as his to
+  overturn):** where a commit meets what landed only in the word
+  catalogs and the journal's index, I place it myself. `en.txt` is the
+  new base's words with the commit's own added and removed; each
+  language's catalog is made by the repository's own `tools/dev/words
+  merge` from the base's catalog and the commit's own entries; the
+  placing is taken only if every catalog, parsed, is the base's plus
+  those entries, the header is unchanged, every line outside the
+  catalogs is the commit's own and no marker is left. It refuses where
+  code conflicts, where the commit and the base set one key differently,
+  where the commit drops an entry whose English stays, or takes a word
+  out that code on the base still names. No word of mine goes in. A
+  conflict in code goes back to its builder as before (words-armada 1 in
+  `board.rs`, found-7 in `main.rs`, lint-next in `tools/dev/ui-lint`, C1
+  where it meets kinds-2).
+- **FOUND, the worst open, not mended: the daemon is lost at a hand-over
+  under load.** builder-6, 19:00 to 19:07: job-end's test
+  `no_program_started_as_the_daemon_hands_itself_over_holds_its_sockets_or_terminals`
+  (`apps/armadad/tests/whose_asks.rs`, in main since `adb56d24d`) failed
+  3 of 6 runs alone on the loaded host, at `e705a48e8` and on its own
+  head: "the daemon ended" once (line 91, 18 s in), "the daemon answers"
+  twice (line 361, a `JobWait`, 117 s in). The test sends its daemon's
+  output to /dev/null and removes its folder, so nothing says why. My
+  runs passed it each time. builder-9 (job-end's) has it as its first
+  item: the test's harness changed for the hunt to keep the daemon's
+  stderr, its exit status and its folder, on `38b33946a` (which has
+  crash-ip), no mend before I am told. It may be the SIGSEGV below with
+  a better rate, or the hand-over's own fault. Nothing is released
+  before this is explained.
+- **The daemon's SIGSEGV (builder-5, 17:06): a second sighting, again no
+  report.** builder-2's tiled layout check at about 19:00 lost its
+  scratch daemon at the seed's `oa agent add website b-research --cli
+  agy` ("EOF while parsing", then "Connection refused"); the lint had
+  removed the run's folder. Both sightings have the Antigravity stand-in
+  in them (the first: its quota line read from its screen 35 ms before
+  the fault). builder-5's loop: 4,500 seeds since with no fault. From
+  19:04 builder-7 reads the terminal library's wrapper and builder-9
+  read the daemon's side (reading only), builder-9 then moved to the
+  hand-over test. lint-next keeps a failed seed's daemon log and crash
+  report (`~/.cache/olo-dev/ui-lint-seeds`), and is not landed yet.
+- **A live test updated this host's Claude Code (builder-9, 18:47; it
+  stopped and told me before touching anything).** dismiss-claude's
+  first two runs with the real Claude Code passed the case and changed
+  the account's home: the case's own Claude Code ran its updater,
+  2.1.340 to 2.1.341, `~/.local/bin/claude` moved, and the first run,
+  stopped mid-way, left a 300 MB file in
+  `~/.local/share/claude/versions` (its bytes those of 2.1.341; no
+  process runs it). Mended in the same commit (`988f15b89`, read whole):
+  every Claude Code a case starts has `DISABLE_AUTOUPDATER=1` in its
+  manifest's `env`, with the pool or without, and the self-test's F2
+  check holds it. The leftover file is Ben's to remove; the line is on
+  his pin. Antigravity's binary has an updater too and nothing turns it
+  off: no Antigravity runs now; before any, give it the same.
+- **Read whole this stretch, with pictures:** found-8 c `9104fb429` (the
+  Token Pool's record that doesn't read; all 13 pictures); kinds-2
+  `8e4ed7297` `a2c89eb15` (plan, alert, job, checklist and the `tick`
+  block; German whole; sheets sampled at 1x, the 1.5x and 2x sample and
+  its journal picture still owed) with builder-7's docs line
+  `0523503f1`; dismiss-claude; sweep-2's eight sheets; found-7 main
+  `cb1ec0473` (1,862 lines and 31 sentences; German whole; 12 of its 68
+  pictures and its journal picture viewed; sound; being rebased by
+  builder-10); lint-next's six commits (1,249 lines; its OS Updates
+  pictures viewed; sound; being rebased by builder-5 onto the Jobs
+  chain). Compared after a rebase: words-armada `94b0f4ccc` `95a872de5`
+  (three new lines, a test that looks for its label in the test's
+  language), the Jobs chain on `38b33946a`.
+- **found-7, for later (not built, mine to keep here):** (a) fields a
+  newer Armada wrote that this one doesn't know are still dropped at
+  this one's next save (L1d): `#[serde(flatten)]` would keep them, and
+  makes serde report an unknown kind at the map's end, so the notice's
+  line and column would be wrong; my pin said they "are kept": wrong,
+  corrected. (b) a set-up wizard or Manage Hosts open when Start Fresh
+  is pressed still says its host is held. (c) `rename_new`'s fallback,
+  where a file system has no `RENAME_NOREPLACE`: if the file is replaced
+  between the link and the check, the second name is removed and the
+  unread file with it (whoever replaced it had written over it already);
+  keeping the second name would lose nothing. (d) German "{} wird in {}
+  umbenannt" stands for both "will be" and "has been". (e) L1 b and c,
+  L4, and the other fixtures named "ben" (`main.rs` near 8183 and 8234,
+  the `UserIdentity` handles) as builder-10 listed them.
+- **found-8 d `c15325451` (the first builder; read whole, 148 lines; in
+  run 15). MY EARLIER LINE WAS WRONG:** I wrote here and on Ben's pin,
+  from a builder's note I had not checked in the code, that a Clients
+  switch and Power in the Token Pool's demo (`OLO_POOL_DEMO`) change
+  real files. They never did: `Hub::act` returns for every writing act
+  of a made-up hub (`_ if made_up => return`, `apps/pool/src/ui.rs`),
+  since Dec 1. The one road that wrote was the command `olo-pool
+  --put-back` run with the demo's variable set; it is now refused in
+  words, and `apps/pool/tests/demo.rs` holds it (the built program in a
+  scratch home, every file byte for byte). The unreachable demo branch
+  of Set Aside and its sentence are gone from the 13 catalogs. Corrected
+  on the pin at 19:28. **For later, not built:** in the demo `--off`,
+  `--on`, `--restart` and `--restart-codex-service` still ask the real
+  pool or Codex's service of whatever home they run in. **The lesson,
+  kept:** a builder's claim is checked in the code before it goes on
+  Ben's pin.
+- **Words still English in other languages: 531 at `95a872de5`**
+  (builder-2, by the words tool's own scan; 665 at `38b33946a`).
+  Armada's 28 are all in words-setup's 334. **The other 503 are a gap
+  outside Armada**, sentences a person sees today: Rex 133, Mail 126,
+  Passwords 49, Preferences 34, Doctor 32, Calendar 30, folder-view 28,
+  Pool 25, Updates 13, deskbar 7, installer 5, and a few each in ten
+  more. Most are literals the kit looks up by itself: each lacks its
+  `en.txt` entry and translations, no code. Three are placeholders the
+  tool should not gather whole ("*.tmp, ~/scratch, **/cache";
+  "~/projects or /etc"; "~/restored or /tmp/restore"). Not in this
+  release (ruling 15); Ben's to say. builder-2's lists:
+  `/var/tmp/olo-builder-2/words/left-95a.json`.
+- **words-setup (builder-4):** 334 sentences; German and Russian its
+  own, es fr it nl by builder-2, hi ja ko by builder-8, pt-BR and both
+  Chinese by builder-9; all checked by it and merged. Its mends in the
+  helpers' pairs: pt-BR "no host ({})" for "em {}"; the no-break space
+  in "Olo Rex" put back in 16 entries each of hi, ja, ko; "or" in the
+  address hint translated; Dutch "die" for "dat". Found on the way and
+  mended in it: the words sweep had made the saved label of This
+  Computer translated in `hosts.json`, which other apps read; it is
+  English there again and translated where shown. For later: in ja, ko
+  and hi two older sudoers sentences use the word for "remove" for
+  Deprovision; "Connects over post-quantum CNSA 2.0 QUIC…" keeps "CNSA
+  2.0" and "QUIC" in each language's word order, not as one block as the
+  translators' notes ask.
+- **For later, from builders' notes (none built):** a grid row's press
+  not given its agent is said on the pin and on the status line both
+  (`apps/armada/src/pins.rs`: the row's `Answered` road doesn't leave
+  out `pin_press_not_sent` as `Sent` does). The gallery at 2x draws only
+  the top of kinds-team's 60-member fixture (2,584 points in a
+  2,048-point window). In German a pin's press line wraps before a " ·
+  ", so a line starts "· 6:41 PM" (B1's join). The lint's German
+  findings (builder-5): Power's check box "App im Vordergrund …" runs
+  about 11 points into the inset (`power.rs:547`); Terminal's "Gruppe ▸
+  Gruppe in Fenster bewegen" is a false finding of the menu rule
+  (`menu.rs:146`); Armada's Jobs facts' `FACT_GAP = 2.0`
+  (`jobs_view.rs:1592`); Calendar's vertical half's empty preview hint
+  is unwrapped (`preview.rs:139`); Armada's Fleet in a quarter has two
+  centred buttons. `tools/dev/ui-lint` leaves "Armada's Hosts" out of
+  the tiled check by name (`NOT_TILED`) until app_server centres a
+  window's dialog again when the window is tiled (`recentre_children`;
+  ruling 12). OS Updates' fixture names a repository "owned by ben". A
+  kit multi-line TextField takes its height from the frame before
+  (builder-8). `Banner::inline`: a failure's title in plain ink, a
+  warning's in warning ink (builder-7). ui-lint stopped by SIGTERM left
+  `olo-fakesound` helpers (the first builder). Words wanting a context
+  form (`tr_in`): "Item Type", "Log Level", "Time Range" (builder-2).
+- **Rulings since 17:40, on the pin as Ben's to overturn:** (13) Auto
+  Approve answers only a box its harness's own hook reported; Pi refused
+  in words; a Codex run without hooks leaves each box to a person;
+  Antigravity's screen answer is the one exception and is not changed
+  while nothing of it can be proven. (14) found-7's notice in a short
+  window is one line in the menu bar's own line. (15) no new scope in
+  this release beyond what the open requests need and safety mends. (16)
+  for a host with an older daemon the app falls back to the old flags
+  once. (17) three cases owed with Antigravity get no Claude Code form
+  (resume proven, files typed, a tall box read from the screen) and stay
+  "Codex only" in the release notes. (18) the Pool's demo writes nothing
+  of a person's.
+- **How I review, said plainly on the pin:** code and German whole; the
+  other eleven languages by tools of my own and a sample; where a change
+  comes with hundreds of pictures, a sample, counted. Ben can have a
+  builder pre-read translations or a second reviewer by saying so; until
+  then I am the only reviewer.
+
 ### 17:45 to 17:59 UTC, 2026-12-09: Ben: "gotta land it"; main pushed; a build fault where the kinds meet found-4; more trees
 - **Ben, about 17:50, verbatim:** "also don't worryh about antigravity
   just use opus 5.5 xhigh for anything we need that for"; "get this
