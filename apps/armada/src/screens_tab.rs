@@ -903,7 +903,7 @@ impl ArmadaApp {
             let actions = button_row()
                 .child(Button::new("Check Again").on_click(cx.msg(Msg::Screens(ScreensMsg::SetUp))))
                 .child(Button::new("Set Up Host Again…").default(true).on_click(cx.msg(Msg::UpdateHost)));
-            let alert = beos_alert_card("screens-not-set-up", "warning", AMBER_WARN, format!("{host} Can’t Draw a Screen Yet"), body, actions.into_element());
+            let alert = beos_alert_card("screens-not-set-up", "warning", WARNING_AMBER, format!("{host} Can’t Draw a Screen Yet"), body, actions.into_element());
             return page(head, placed(alert, 560.0)).into_element();
         }
 

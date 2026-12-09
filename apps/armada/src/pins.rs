@@ -1035,7 +1035,7 @@ impl PinsPane {
     /// folds it; `folded`, it is its title and foot alone. The tab's and the picture drawn
     /// for its agent's (`pin_draw`), the same.
     pub(crate) fn pin_box<H: PinHost>(&mut self, cx: &mut Cx<H>, pin: &PinInfo, width: f32, folds: bool, folded: bool) -> BBox {
-        let foot = self.pin_foot(pin, width);
+        let foot = self.pin_foot(cx, pin, width);
         let mut boxed = BBox::new(clean(&pin.title, MOST_LABEL));
         if folds {
             let name = pin.name.clone();
@@ -1079,7 +1079,7 @@ impl PinsPane {
         let by = clean(&ask.by, olo_armada_proto::presence::HANDLE_MOST);
         // (Drawn for its agent, it names no "you", as its foot doesn't: the agent reads it.)
         let title = if self.decided.is_some() { olo_kit::tr!("{} asks the person to look", by) } else { olo_kit::tr!("{} asks you to look", by) };
-        crate::beos_alert_card("pin-ask", "warning", crate::AMBER_WARN, title, vec![why], olo_kit::widgets::button_row().child(got_it).into_element())
+        crate::beos_alert_card("pin-ask", "warning", crate::WARNING_AMBER, title, vec![why], olo_kit::widgets::button_row().child(got_it).into_element())
     }
 
     /// What became of the pin's latest press, under its blocks: its owner's answer; that
@@ -1091,7 +1091,7 @@ impl PinsPane {
             return None;
         }
         let press = pin.presses.last()?;
-        let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+        let h24 = olo_kit::when::twenty_four_hour();
         let at = |ms: i64| olo_kit::when::time(ms / 1000, h24);
         // (What its host gives to show, cleaned here as the ask's why is: an older host, or
         // another's, isn't held to this daemon's bounds.)
@@ -1130,22 +1130,16 @@ impl PinsPane {
     /// how it updates (how often, paused and by whom), or that its updates are failing, in
     /// error ink, the reason under it in two lines at most (the whole of it in a tip), or
     /// that it is updating now (this app's Update Now, a spinner beside it). Where it is
-    /// narrow, its parts go whole from the end, its owner last.
-    fn pin_foot(&self, pin: &PinInfo, width: f32) -> Element {
+    /// narrow, its parts go whole from the end, its owner last. Its age follows the clock
+    /// (`blocks::FootLine`: one timer for when its words next change, none at rest).
+    fn pin_foot<H: PinHost>(&mut self, cx: &mut Cx<H>, pin: &PinInfo, width: f32) -> Element {
         let measure = |t: &str| f32::from(style::text_width(SharedString::from(t.to_owned()), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL)));
-        let line = |parts: &[String], width: f32| -> String {
-            let mut kept = parts.len();
-            while kept > 1 && measure(&parts[..kept].join(" · ")) > width {
-                kept -= 1;
-            }
-            parts[..kept].join(" · ")
-        };
-        let changed = crate::board::said_when(pin.data_updated_at.max(pin.updated_at));
+        let line = blocks::foot_line;
+        let at = pin.data_updated_at.max(pin.updated_at);
         let Some(source) = &pin.source else {
-            return StringView::new(line(&[pin.owner.clone(), changed], width)).small(true).dim(true).cut(true).height(m::LABEL_ROW).into_element();
+            return self.foot_words(cx, &pin.name, at, blocks::FootLine { parts: vec![pin.owner.clone()], changed: false, width });
         };
         let state = pin.source_state.clone().unwrap_or_default();
-        let changed = olo_kit::tr!("changed {}", changed);
         if self.updating.contains(&pin.name) {
             // (The kit's mark of a thing being done, a job's running as Armada draws it: a
             // neutral turning ring, as wide as a host step's; after the words, so they stay
@@ -1168,7 +1162,7 @@ impl PinsPane {
         }
         if let Some(by) = &source.paused_by {
             let said = paused_said(by, self.me.as_deref().filter(|_| self.decided.is_none()));
-            return StringView::new(line(&[pin.owner.clone(), said, changed], width)).small(true).dim(true).cut(true).height(m::LABEL_ROW).into_element();
+            return self.foot_words(cx, &pin.name, at, blocks::FootLine { parts: vec![pin.owner.clone(), said], changed: true, width });
         }
         if state.failing_since.is_some() {
             let p = theme::palette();
@@ -1188,7 +1182,7 @@ impl PinsPane {
             Some(rests) if rests > 0 && rests != source.every_secs => olo_kit::words::tr("updates every minute for now").to_owned(),
             _ => updates_every(source.every_secs),
         };
-        StringView::new(line(&[pin.owner.clone(), every, changed], width)).small(true).dim(true).cut(true).height(m::LABEL_ROW).into_element()
+        self.foot_words(cx, &pin.name, at, blocks::FootLine { parts: vec![pin.owner.clone(), every], changed: true, width })
     }
 
     /// The text field of a pin's `field` block is there (made the first time it is drawn,
@@ -1804,8 +1798,6 @@ impl PinsPane {
         (!self.literal).then_some(&pin.data)
     }
 
-    /// What a block decided to fit, said to the agent its pin is drawn for (nothing in the
-    /// tab).
     /// A bar of how far something is (a `progress` block's, a `steps` block's done), in
     /// neutral slate, its label over it and its figure at its right in primary ink (under
     /// it, where the two don't fit side by side: the figure is never cut), a progress bar to
@@ -1842,6 +1834,8 @@ impl PinsPane {
             .into_element()
     }
 
+    /// What a block decided to fit, said to the agent its pin is drawn for (nothing in the
+    /// tab).
     fn decide(&mut self, said: String) {
         if let Some(decided) = self.decided.as_mut()
             && decided.len() < olo_armada_proto::PIN_DRAWN_WORDS_MOST
@@ -2957,11 +2951,11 @@ mod tests {
             app.message(Msg::SelectTab(MainTab::Agent.index()), cx);
         });
         let (badge, tip, _) = pins_badge(&window);
-        assert_eq!((badge, tip.as_deref()), (Some(("1".to_owned(), crate::AMBER_WARN)), Some("1 pin asks you to look at it")), "amber over slate");
+        assert_eq!((badge, tip.as_deref()), (Some(("1".to_owned(), crate::WARNING_AMBER)), Some("1 pin asks you to look at it")), "amber over slate");
         ask(&window, |app, cx| app.message(Msg::SelectTab(MainTab::Pins.index()), cx));
         let nodes = until_nodes(&window, "the ask's alert", |nodes| !named(nodes, "Button", "Got It").is_empty());
         assert!(nodes.iter().any(|n| n.name.as_deref() == Some("Release v2 waits for your Go")), "its why");
-        assert_eq!(pins_badge(&window).0.map(|(n, ink)| (n, ink == crate::AMBER_WARN)), Some(("1".to_owned(), true)), "shown, it still asks");
+        assert_eq!(pins_badge(&window).0.map(|(n, ink)| (n, ink == crate::WARNING_AMBER)), Some(("1".to_owned(), true)), "shown, it still asks");
         let got_it = named(&nodes, "Button", "Got It")[0].clone();
         assert!(got_it.enabled && inside(&got_it, &named(&nodes, "Group", "Decisions")[0].clone()));
         let at = point(px(got_it.x + got_it.width / 2.0), px(got_it.y + got_it.height / 2.0));
@@ -3081,7 +3075,7 @@ mod tests {
         assert_eq!(typed(&window), vec![("note".to_owned(), String::new()), ("topic".to_owned(), "Release".to_owned())]);
 
         // (What became of it, from the press the host keeps, as every app has it.)
-        let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+        let h24 = olo_kit::when::twenty_four_hour();
         let at_said = |ms: i64| olo_kit::when::time(ms / 1000, h24);
         let press = |status: Option<olo_armada_proto::DeliveryStatus>, failed: Option<&str>, answer: Option<(&str, i64)>| olo_armada_proto::PinPress {
             id: "p1".into(),

@@ -12,10 +12,9 @@ use olo_kit::{
 
 use crate::remote_folder_dialog::RemoteFolderDialog;
 use crate::transport::ArmadaConn;
+use olo_kit::widgets::WARNING_AMBER;
 
 pub type OnLeadLaunched = Arc<dyn Fn(AgentView) + Send + Sync>;
-
-const AMBER_WARN: olo_theme::Rgba = [0xE3, 0xA0, 0x08, 0xFF];
 
 const HARNESSES: [(CliKind, &str); 4] = [(CliKind::Claude, "Claude Code (claude)"), (CliKind::Codex, "Codex (codex)"), (CliKind::Antigravity, "Antigravity (agy)"), (CliKind::Pi, "Pi (pi)")];
 
@@ -322,7 +321,7 @@ impl View for LaunchLeadDialog {
         }
 
         let flag_note = if self.full_permissions {
-            StringView::new(Self::full_perm_flag_desc(cli, true)).size(style::SMALL_SIZE).color(style::c(olo_theme::readable(AMBER_WARN, p.panel_background, 4.5))).wrap(true)
+            StringView::new(Self::full_perm_flag_desc(cli, true)).size(style::SMALL_SIZE).color(style::c(olo_theme::readable(WARNING_AMBER, p.panel_background, 4.5))).wrap(true)
         } else {
             StringView::new(Self::full_perm_flag_desc(cli, false)).size(style::SMALL_SIZE).dim(true).wrap(true)
         };

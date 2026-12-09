@@ -27,12 +27,12 @@ use crate::host_setup::{
 };
 use crate::transport::HostKey;
 use crate::transport::{default_host_label, parse_ssh_address};
+use olo_kit::widgets::WARNING_AMBER;
 
 pub type OnWizardComplete = Arc<dyn Fn(HostEntry, LocalUserConfig) + Send + Sync>;
 pub type OnDeprovisionComplete = Arc<dyn Fn(String) + Send + Sync>;
 
 const WIZARD_WIDTH: f32 = 660.0;
-const AMBER_WARN: Rgba = [0xE3, 0xA0, 0x08, 0xFF];
 const SLATE_BAR_LIGHT: Rgba = [0x5E, 0x6E, 0x84, 0xFF];
 const SLATE_BAR_DARK: Rgba = [0x8C, 0x9D, 0xB3, 0xFF];
 
@@ -1571,7 +1571,7 @@ impl HostDeprovisionWizard {
             let warn_banner = crate::beos_alert_card_opt(
                 "deprov-destructive-warn",
                 "warning",
-                AMBER_WARN,
+                WARNING_AMBER,
                 if removes_user || removes_state { "Stops running agents and deletes Olo Agent Armada data" } else { "Stops running agents and removes Olo Agent Armada" },
                 vec![StringView::new(warn_detail).small(true).dim(true).wrap(true).into_element()],
                 None,

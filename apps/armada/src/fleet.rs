@@ -1547,7 +1547,7 @@ impl ArmadaApp {
                 shape(g, |p| add_ellipse(p, f32::from(item.at.x), f32::from(item.at.y), rx * grow + 1.0 + out, ry * grow + 1.0 + out), None, Some((ink, px(width))));
             };
             for item in placed.iter().filter(|x| x.needs) {
-                ring(g, item, 1.0, 0.0, style::c(AMBER_WARN), 2.0);
+                ring(g, item, 1.0, 0.0, style::c(WARNING_AMBER), 2.0);
             }
             if let Some(chosen) = chosen {
                 ring(g, chosen, 1.0, RING_OUT, style::c(p.keyboard_navigation), 2.0);
@@ -1624,7 +1624,7 @@ impl ArmadaApp {
                     let t = (age.as_secs_f32() / PASSAGE.as_secs_f32()).fract();
                     let fade = if age > PASSAGE { 1.0 - ((age - PASSAGE).as_secs_f32() / TRACE.as_secs_f32()).clamp(0.0, 1.0) } else { 1.0 };
                     if let Some(item) = find(&flow.to) {
-                        ring(g, item, 0.9 + 0.7 * t, 0.0, style::c(AMBER_WARN).opacity((1.0 - t) * fade), 2.0);
+                        ring(g, item, 0.9 + 0.7 * t, 0.0, style::c(WARNING_AMBER).opacity((1.0 - t) * fade), 2.0);
                     }
                     continue;
                 }

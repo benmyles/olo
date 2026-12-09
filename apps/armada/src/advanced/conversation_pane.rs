@@ -287,7 +287,7 @@ impl AdvancedWindow {
                 StringView::new(olo_kit::tr!("It may be in another conversation than the one recorded, and that couldn’t be proven: {}.", unsure.why)).wrap(true).into_element(),
                 StringView::new(olo_kit::tr!("Its next start asks until you choose one below, or start afresh.")).dim(true).wrap(true).into_element(),
             ];
-            pane = pane.child(crate::beos_alert_card_opt("conversation-unsure", "warning", crate::AMBER_WARN, olo_kit::tr!("Its conversation may have changed"), body, None));
+            pane = pane.child(crate::beos_alert_card_opt("conversation-unsure", "warning", crate::WARNING_AMBER, olo_kit::tr!("Its conversation may have changed"), body, None));
         } else if let Some(list) = self.conversation.listed.as_ref().filter(|l| !l.is_empty()) {
             // (Said over a list: over none, the well says what its next start does. With none
             // of them its own, afresh chosen, it begins a new one: it said "resumes the first
@@ -314,7 +314,7 @@ impl AdvancedWindow {
             Some(_) => {
                 let col_w = width - 4.0 - olo_kit::widgets::SCROLL_BAR;
                 let now = now_secs();
-                let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+                let h24 = olo_kit::when::twenty_four_hour();
                 ColumnListView::new(cx, "armada-conversations", &self.conversation.list, vec![Column::new("Conversation", col_w)], count, move |this: &Self, cell: &mut Cell, g: &mut Painter| {
                     let Some(c) = this.conversation.listed.as_ref().and_then(|l| l.get(cell.row)) else { return };
                     let p = theme::palette();

@@ -599,7 +599,7 @@ impl AdvancedWindow {
             Some(_) => {
                 let col_w = width - 4.0 - olo_kit::widgets::SCROLL_BAR;
                 let now = now_secs();
-                let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+                let h24 = olo_kit::when::twenty_four_hour();
                 let list = ColumnListView::new(cx, "armada-reminders", &self.list, vec![Column::new("Reminder", col_w)], count, move |this: &Self, cell: &mut Cell, g: &mut Painter| {
                     let Some(item) = this.reminders.as_ref().and_then(|r| r.get(cell.row)) else { return };
                     let p = theme::palette();
@@ -637,7 +637,7 @@ impl AdvancedWindow {
                 StringView::new(words.split_whitespace().collect::<Vec<_>>().join(" ")).cut(true).into_element(),
                 StringView::new(olo_kit::tr!("{} isn’t given it again after this.", handle)).dim(true).wrap(true).into_element(),
             ];
-            pane = pane.child(crate::beos_alert_card("remove-reminder", "warning", crate::AMBER_WARN, olo_kit::tr!("Remove this reminder?"), body, actions));
+            pane = pane.child(crate::beos_alert_card("remove-reminder", "warning", crate::WARNING_AMBER, olo_kit::tr!("Remove this reminder?"), body, actions));
         }
 
         let empty = count == 0 && self.reminders.is_some();

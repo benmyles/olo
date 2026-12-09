@@ -121,7 +121,7 @@ impl ArmadaApp {
             move |drawn| {
                 let mut decided = said.take();
                 if folded {
-                    decided.insert(0, "it is folded now (its title alone shows to the person): drawn open here".into());
+                    decided.insert(0, "it is folded now (its title and its foot alone show to the person): drawn open here".into());
                 }
                 if let Some((at, bytes)) = past {
                     decided.insert(0, format!("drawn at 1×: at {at}× its PNG is {} KiB, more than {most}", bytes / 1024));

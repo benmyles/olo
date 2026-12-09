@@ -179,7 +179,7 @@ impl ArmadaApp {
     pub(crate) fn vault_changed(&mut self) {
         crate::vault_by_name(&mut self.vault.items);
         let now = olo_kit::when::now();
-        let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+        let h24 = olo_kit::when::twenty_four_hour();
         let pane = &mut self.vault_pane;
         pane.places = self.vault.items.iter().map(|i| i.url.as_deref().map(place_of).unwrap_or_default()).collect();
         pane.added = self.vault.items.iter().map(|i| olo_kit::when::short(i.created_at / 1000, now, h24)).collect();
@@ -246,7 +246,7 @@ impl ArmadaApp {
     /// many items only the lead could use before (the SSH keys among them apart: every agent
     /// now signs with them).
     fn vault_became_shared_said(became: &olo_armada_proto::BecameShared) -> String {
-        let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+        let h24 = olo_kit::when::twenty_four_hour();
         let when = olo_kit::when::day_at(became.at / 1000, olo_kit::when::now(), h24);
         let items = olo_kit::words::count(u64::from(became.items), "1 item", "{n} items");
         match (became.items, became.keys) {
@@ -267,7 +267,7 @@ impl ArmadaApp {
         if VaultReach::of(&self.vault) == VaultReach::Lead {
             let said = "This host runs an older Olo Agent Armada: there, other agents of a project use only what its lead shares with them. Set the host up again to update it and share its Vault with every agent.";
             let actions = button_row().child(Button::new("Set Up This Host Again…").on_click(cx.msg(Msg::UpdateHost)));
-            return Some(beos_alert_card("vault-older-host", "warning", AMBER_WARN, "This Host’s Vault Is Its Lead’s", vec![StringView::new(said).small(true).dim(true).wrap(true).into_element()], actions));
+            return Some(beos_alert_card("vault-older-host", "warning", WARNING_AMBER, "This Host’s Vault Is Its Lead’s", vec![StringView::new(said).small(true).dim(true).wrap(true).into_element()], actions));
         }
         let became = self.vault.became_shared.as_ref()?;
         let key = self.vault_notice_key()?;

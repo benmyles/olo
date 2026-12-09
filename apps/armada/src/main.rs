@@ -81,6 +81,7 @@ use crate::remote_folder_dialog::RemoteFolderDialog;
 use crate::terminal_view::{Lock, LockSay, Redirect, TerminalEvent, TerminalView};
 use crate::transport::ArmadaConn;
 use crate::vault_import_dialog::VaultImportDialog;
+use olo_kit::widgets::WARNING_AMBER;
 
 const APP_ID: &str = "olo.armada";
 
@@ -110,7 +111,6 @@ const SIDEBAR_DEFAULT: f32 = 256.0;
 const SIDEBAR_MIN: f32 = 204.0;
 const REST_MIN: f32 = 470.0;
 const GUTTER: f32 = 20.0;
-const AMBER_WARN: Rgba = [0xE3, 0xA0, 0x08, 0xFF];
 /// A window shorter than this is tight: its pages 4 pt from its bottom edge, no status line.
 pub(crate) const TIGHT_WINDOW_H: f32 = 270.0;
 /// The least the sidebar's list of agents is given beside the host's warnings: three rows
@@ -2748,7 +2748,7 @@ impl ArmadaApp {
                 .child(div().flex_shrink_0().w(px(title_w)).child(StringView::new(title).bold(true).cut(true).height(m::LABEL_ROW)))
                 .child(div().flex_1().min_w_0().h(px(shown * line + 2.0 * TextView::MARGINS.1 + frame)).child(view))
                 .child(div().flex_shrink_0().child(button));
-            return olo_card_alert_compact("approval-box-card", None, Some(AMBER_WARN), row);
+            return olo_card_alert_compact("approval-box-card", None, Some(WARNING_AMBER), row);
         }
         // (As many lines tall as its rows wrap to in the well's width, four at most: what is
         // longer scrolls in it. The well: the card's width less its icon, gaps and margins.)
@@ -2761,7 +2761,7 @@ impl ArmadaApp {
             body.push(StringView::new(olo_kit::widgets::agent_marks::auto_answer_said(left, told.yes, false)).small(true).height(m::LABEL_ROW).into_element());
         }
         body.push(div().w_full().h(px(wrapped as f32 * line + 2.0 * TextView::MARGINS.1 + frame)).flex_shrink_0().child(view).into_element());
-        beos_alert_card("approval-box-card", "warning", AMBER_WARN, title, body, button_row().child(button))
+        beos_alert_card("approval-box-card", "warning", WARNING_AMBER, title, body, button_row().child(button))
     }
 
     fn build_agent_tab(&mut self, cx: &mut Cx<Self>, avail_w: f32, avail_h: f32) -> Element {
@@ -3029,7 +3029,7 @@ impl ArmadaApp {
                 olo_card_alert_compact(
                     "fork-alert-card",
                     None,
-                    Some(AMBER_WARN),
+                    Some(WARNING_AMBER),
                     div()
                         .flex()
                         .flex_row()
@@ -3054,7 +3054,7 @@ impl ArmadaApp {
                 beos_alert_card(
                     "fork-alert-card",
                     "warning",
-                    AMBER_WARN,
+                    WARNING_AMBER,
                     format!("Read-Only Fork of Session {parent_id}"),
                     vec![
                         StringView::new(olo_kit::tr!("What changes the project, and replies from its agents, still go to {}. Making this fork the lead gives it the project and makes {} read-only.", parent_owner, parent_owner))
@@ -3157,11 +3157,11 @@ impl ArmadaApp {
                     olo_card_alert_compact(
                         "approval-box-card",
                         None,
-                        Some(AMBER_WARN),
+                        Some(WARNING_AMBER),
                         div().flex().flex_row().items_center().justify_between().gap(px(m::SPACING)).w_full().child(top_line).child(div().flex_shrink_0().child(actions)),
                     )
                 } else {
-                    olo_card_alert_compact("approval-box-card", None, Some(AMBER_WARN), div().flex().flex_col().gap(px(4.0)).w_full().child(top_line).child(actions))
+                    olo_card_alert_compact("approval-box-card", None, Some(WARNING_AMBER), div().flex().flex_col().gap(px(4.0)).w_full().child(top_line).child(actions))
                 }
             } else {
                 let cmd_well = (!cmd_rows.is_empty()).then(|| call_rows_well("cmd-well", &cmd_rows));
@@ -3178,7 +3178,7 @@ impl ArmadaApp {
                 if let Some(cmd_well) = cmd_well {
                     alert_body.push(cmd_well);
                 }
-                beos_alert_card("approval-box-card", "warning", AMBER_WARN, title, alert_body, actions)
+                beos_alert_card("approval-box-card", "warning", WARNING_AMBER, title, alert_body, actions)
             };
             col = col.child(approval_card);
         } else if let AgentState::ProviderCapacity { ref provider, retry_after_secs, ref detail } = agent.state
@@ -3188,7 +3188,7 @@ impl ArmadaApp {
             let msg = format!("Transient {provider} capacity ({}) — {detail}", retry_after_secs.map(|s| format!("retrying in {s}s")).unwrap_or_else(|| "retrying".into()));
             let words = StringView::new(msg).small(true).color(accent).cut_words(true).height(m::LABEL_ROW);
             // (A line as the other strips fold to, in a short tab.)
-            col = col.child(if cards_compact { olo_card_compact("cap-notice-card", Some(AMBER_WARN), None, words) } else { olo_card("cap-notice-card", Some(AMBER_WARN), None, words) });
+            col = col.child(if cards_compact { olo_card_compact("cap-notice-card", Some(WARNING_AMBER), None, words) } else { olo_card("cap-notice-card", Some(WARNING_AMBER), None, words) });
         }
         if let Some(refused) = agent.refused.as_ref().filter(|_| !refusal_gives_way) {
             // (Its lead: the agent above it in its tree, running, whose watch reads the
@@ -5359,7 +5359,7 @@ impl ArmadaApp {
         let keep = if matches!(action, ConfirmAction::CancelJob { .. }) { "Don’t Cancel" } else { "Cancel" };
         let actions = keep_or_go(cx, Button::new(confirm_label).on_click(cx.msg(Msg::ExecuteConfirm)), keep, Msg::CancelConfirm);
 
-        Some(beos_alert_card("inline-confirm-alert", "warning", AMBER_WARN, title, vec![StringView::new(detail).small(true).dim(true).wrap(true).into_element()], actions))
+        Some(beos_alert_card("inline-confirm-alert", "warning", WARNING_AMBER, title, vec![StringView::new(detail).small(true).dim(true).wrap(true).into_element()], actions))
     }
 
     /// The host the app is connected to, or connecting to, by the name the person gave
@@ -5861,7 +5861,7 @@ fn needs_standalone_csd(standalone: bool) -> bool {
 /// High-contrast readable amber ink on any background (`bg`), passing WCAG >=4.5:1
 /// in both light mode (rich dark ochre on white) and dark mode (warm gold on dark/blue).
 fn warning_ink_on(bg: Rgba, p: &olo_theme::Palette) -> Hsla {
-    let base = if p.mode == ThemeMode::Light { [0x9A, 0x5B, 0x00, 0xFF] } else { AMBER_WARN };
+    let base = if p.mode == ThemeMode::Light { [0x9A, 0x5B, 0x00, 0xFF] } else { WARNING_AMBER };
     style::c(olo_theme::readable(base, bg, 4.5))
 }
 
@@ -5915,7 +5915,7 @@ fn paint_status_mark(g: &mut Painter, center: olo_kit::Point<Pixels>, across: f3
         StatusMark::Off => olo_kit::widgets::paint_light(g, center, across, Light::Off),
         StatusMark::Warning => {
             let p = theme::palette();
-            let color = if p.mode == ThemeMode::Dark { style::c(AMBER_WARN) } else { style::c(olo_theme::readable(AMBER_WARN, bg, 3.0)) };
+            let color = if p.mode == ThemeMode::Dark { style::c(WARNING_AMBER) } else { style::c(olo_theme::readable(WARNING_AMBER, bg, 3.0)) };
             let r = across * 0.52;
             let mut pb = PathBuilder::fill();
             pb.move_to(point(center.x, center.y - px(r * 0.95)));
@@ -6064,7 +6064,7 @@ fn refused_card(agent: &AgentView, refused: &olo_armada_proto::AutoModeRefused, 
             .child(title)
             .children(call)
             .children(go_on);
-        return olo_card_alert_compact("refused-card", None, Some(AMBER_WARN), line);
+        return olo_card_alert_compact("refused-card", None, Some(WARNING_AMBER), line);
     }
     let show = format!("oa agent show {} {}", agent.tree_id, agent.handle);
     let said = match (reason.is_empty(), refused.count > 1) {
@@ -6090,7 +6090,7 @@ fn refused_card(agent: &AgentView, refused: &olo_armada_proto::AutoModeRefused, 
         go_on.push_str(olo_kit::tr!("Its lead was told too: it may do this itself where it judges that right, or ask you."));
     }
     body.push(StringView::new(go_on).small(true).dim(true).wrap(true).into_element());
-    beos_alert_card_opt("refused-card", "warning", AMBER_WARN, title, body, None)
+    beos_alert_card_opt("refused-card", "warning", WARNING_AMBER, title, body, None)
 }
 
 /// What auto mode refused an agent this turn, on one line in the person's language: its
@@ -6369,7 +6369,7 @@ fn send_keys(cli: Option<CliKind>) -> Vec<(&'static str, &'static str)> {
 /// Now, as the Deskbar clock says it: "14:05", or "2:05 PM" in its twelve hours, as the
 /// kit's times are said (Activity's "today at 2:05 PM" beside "Checked").
 fn current_hhmm() -> String {
-    let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+    let h24 = olo_kit::when::twenty_four_hour();
     olo_kit::when::time(olo_kit::when::now(), h24)
 }
 
@@ -6539,7 +6539,7 @@ fn start_wait_time(wait: &olo_armada_proto::StartWait) -> String {
 /// the person's time and clock: "Dec 15, 12:50 AM". None where none is known.
 fn reset_ahead(state: &AgentState) -> Option<String> {
     let AgentState::QuotaExhausted { reset_at: Some(at), .. } = state else { return None };
-    let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+    let h24 = olo_kit::when::twenty_four_hour();
     Some(olo_kit::when::ahead(at.div_euclid(1000), olo_kit::when::now(), h24))
 }
 

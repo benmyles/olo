@@ -668,7 +668,7 @@ impl ArmadaApp {
                         let (bar_left, bar_right) = (cell.bounds.left() + px(m::CELL_INSET), num.left() - px(6.0));
                         if bar_right - bar_left > px(18.0) {
                             let bar = Bounds::from_corners(point(bar_left, cell.bounds.center().y - px(4.0)), point(bar_right, cell.bounds.center().y + px(4.0)));
-                            level_bar(g, bar, pct / 100.0, Some(if low { style::c(AMBER_WARN) } else { style::neutral_bar(&p) }), &p);
+                            level_bar(g, bar, pct / 100.0, Some(if low { style::c(WARNING_AMBER) } else { style::neutral_bar(&p) }), &p);
                         }
                         cell.say(said);
                     }

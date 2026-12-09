@@ -87,11 +87,16 @@ fn step_mark(step: Step, bg: Rgba) -> Element {
         g.agent(olo_kit::agent::Node { role: "Status", name: Some(word.clone()), bounds: b, enabled: true, ..Default::default() });
     })
     .paint_key(style::key(("pin-step-mark", step.mark(), bg)))
-    .w(px(8.0))
-    .h(px(8.0))
+    .w(px(STEP_MARK))
+    .h(px(STEP_MARK))
     .flex_shrink_0()
     .into_element()
 }
+
+/// A step's mark, across.
+const STEP_MARK: f32 = 8.0;
+/// Between the parts of a step's who and when ("Blocked ·", "qa · 4 min ago").
+const META_GAP: f32 = 4.0;
 
 /// When `value` was, in ms since 1970: a number (of ms; one too small to be, of seconds),
 /// or words in ISO 8601 ("2026-12-09T14:02:00Z").
@@ -126,17 +131,18 @@ fn age_words(at_ms: i64, age: Duration, h24: bool) -> String {
     }
 }
 
-/// The widest words an age said as `age_words` says it can come to before its unit changes
-/// ("59 min ago" for any of minutes, "23 h ago" of hours; a day's, as they are): a time's
-/// box is that wide, so a minute's turn draws its words again and lays nothing out again.
-/// (Its box as wide as its words, each turn laid the window out again: 8.3 ms of 15.9 at 1×
-/// on a dev build, every minute, for 80 steps.)
-fn widest_words(at_ms: i64, age: Duration, h24: bool) -> String {
-    match age.as_secs() {
-        60..3600 => age_words(at_ms, Duration::from_secs(59 * 60), h24),
-        3600..86_400 => age_words(at_ms, Duration::from_secs(23 * 3600), h24),
-        _ => age_words(at_ms, age, h24),
+/// How wide (by `measure`) the widest words an age said as `age_words` says can come to
+/// within a day, in any of its units ("just now", "59 min ago", "23 h ago"; an age of a day
+/// or more, its day's words as they are). A time's box is that wide, and a step's who and
+/// when is set beside its words or under them by it: neither a minute's nor an hour's turn
+/// lays anything out again or moves a step. (Its box as wide as its words, each turn laid
+/// the window out again: 8.3 ms of 15.9 at 1× on a dev build, every minute, for 80 steps;
+/// by its unit's widest, a step at 59 minutes moved beside its words at the hour.)
+fn widest_words_w(at_ms: i64, age: Duration, h24: bool, measure: impl Fn(&str) -> f32) -> f32 {
+    if age.as_secs() >= 86_400 {
+        return measure(&age_words(at_ms, age, h24));
     }
+    [0, 59 * 60, 23 * 3600].into_iter().map(|secs| measure(&age_words(at_ms, Duration::from_secs(secs), h24))).fold(0.0, f32::max)
 }
 
 /// A time a pin shows, in words that follow the clock: a view of its own, so that as its
@@ -149,6 +155,28 @@ pub(crate) struct PinTime {
     who: String,
     small: bool,
     tip: String,
+    /// A pin's foot in place of a time's own words: its age is the last of its parts.
+    foot: Option<FootLine>,
+}
+
+/// A pin's foot as [`PinTime`] says it: the parts before its age (its owner, how its source
+/// updates), whether its age is said as "changed …", and the line's width.
+#[derive(Clone, PartialEq)]
+pub(crate) struct FootLine {
+    pub(crate) parts: Vec<String>,
+    pub(crate) changed: bool,
+    pub(crate) width: f32,
+}
+
+/// A pin's foot's parts as one line `width` across, small: where they don't fit, they go
+/// whole from the end, its owner last.
+pub(crate) fn foot_line(parts: &[String], width: f32) -> String {
+    let measure = |t: &str| f32::from(style::text_width(SharedString::from(t.to_owned()), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL)));
+    let mut kept = parts.len();
+    while kept > 1 && measure(&parts[..kept].join(" · ")) > width {
+        kept -= 1;
+    }
+    parts[..kept].join(" · ")
 }
 
 impl View for PinTime {
@@ -157,15 +185,23 @@ impl View for PinTime {
     fn body(&mut self, _cx: &mut Cx<Self>) -> Element {
         let h24 = olo_kit::when::twenty_four_hour();
         let at = self.at_ms;
+        if let Some(foot) = &self.foot {
+            // (In the board's words, as it was said once: "b-x · 4 min ago". A cut line is a
+            // box of its own size whatever it says, so its age turning lays nothing out.)
+            let age = olo_kit::ago::ago_ms(at.max(0) as u64, crate::board::said_of_age);
+            let mut parts = foot.parts.clone();
+            parts.push(if foot.changed { olo_kit::tr!("changed {}", age) } else { age });
+            return StringView::new(foot_line(&parts, foot.width)).small(true).dim(true).cut(true).height(m::LABEL_ROW).into_element();
+        }
         let words = olo_kit::ago::ago_ms(at.max(0) as u64, move |age| age_words(at, age, h24));
         let now = olo_kit::when::now();
         let exact = olo_kit::when::day_at(at.div_euclid(1000), now, h24);
         let size = if self.small { style::SMALL_SIZE } else { style::PLAIN_SIZE };
         let font = style::ui_font(FontWeight::NORMAL);
         let measure = |t: &str| f32::from(style::text_width(SharedString::from(t.to_owned()), size, font.clone())).ceil();
-        // (Its words' room the widest they come to in their unit: a minute's turn draws them
-        // again and lays nothing out again.)
-        let words_w = measure(&words).max(measure(&widest_words(at, Duration::from_millis((now * 1000 - at).max(0) as u64), h24))) + 1.0;
+        // (Its words' room the widest they come to within a day: a minute's or an hour's
+        // turn draws them again and lays nothing out again.)
+        let words_w = measure(&words).max(widest_words_w(at, Duration::from_millis((now * 1000 - at).max(0) as u64), h24, measure)) + 1.0;
         let (who, sep) = (self.who.clone(), " · ");
         let who_w = if who.is_empty() { 0.0 } else { measure(&format!("{who}{sep}")) };
         let whole: SharedString = if who.is_empty() { words.clone().into() } else { format!("{who}{sep}{words}").into() };
@@ -212,7 +248,28 @@ impl PinsPane {
             }),
             None => {
                 let tip = format!("pin {pin} time {} {}", place.0, place.1);
-                let time = cx.new_view(move |_| PinTime { at_ms, who, small, tip });
+                let time = cx.new_view(move |_| PinTime { at_ms, who, small, tip, foot: None });
+                self.times.insert(key.clone(), time);
+            }
+        }
+        self.times[&key].element()
+    }
+
+    /// Pin `pin`'s foot, its age (`at_ms`) following the clock as a time's words do: its own
+    /// view, made the first time the pin is drawn.
+    pub(crate) fn foot_words<H: PinHost>(&mut self, cx: &mut Cx<H>, pin: &str, at_ms: i64, foot: FootLine) -> Element {
+        // (Place (0, 0): no block's, whose places count from 1.)
+        let key = (pin.to_owned(), 0, 0);
+        match self.times.get(&key) {
+            Some(time) => time.update(cx, move |t, cx| {
+                if t.at_ms != at_ms || t.foot.as_ref() != Some(&foot) {
+                    (t.at_ms, t.foot) = (at_ms, Some(foot));
+                    cx.invalidate();
+                }
+            }),
+            None => {
+                let tip = format!("pin {pin} foot");
+                let time = cx.new_view(move |_| PinTime { at_ms, who: String::new(), small: true, tip, foot: Some(foot) });
                 self.times.insert(key.clone(), time);
             }
         }
@@ -305,8 +362,13 @@ impl PinsPane {
             let label = clean(&prop_text(block, data, "label"), MOST_LABEL);
             col = col.child(self.bar_with_figure(label, figure, done as f32 / items.len() as f32, width, &name));
         }
-        let third = width / 3.0;
         let h24 = olo_kit::when::twenty_four_hour();
+        let now_ms = olo_kit::when::now() * 1000;
+        let font = style::ui_font(FontWeight::NORMAL);
+        let measure = |t: &str, size: f32| f32::from(style::text_width(SharedString::from(t.to_owned()), size, font.clone())).ceil();
+        // (A step's line: its mark and a gap, then its words; who and when beside them after
+        // another gap.)
+        let line_w = width - STEP_MARK - m::TIGHT;
         let mut under = 0;
         for (place, (item, step)) in items.iter().zip(&steps).take(MOST_LIST_ITEMS).enumerate() {
             let text = clean(&field(item, "text"), MOST_ITEM);
@@ -317,17 +379,27 @@ impl PinsPane {
                 _ => None,
             };
             // (What is said at its right: its word where it asks for a look, then who and
-            // since when. Beside its words while it is a third of the line at most; else
-            // under them, small and flush with them.)
+            // since when. Beside its words where both fit the one line, never wrapping the
+            // words to make room; else under them, small and flush with them. Measured as
+            // they are laid out, its time at the widest its words come to within a day: the
+            // clock never moves a step.)
             let word = step.said().then(|| olo_kit::words::tr(step.word()).to_owned());
-            let prefix = if who.is_empty() || since.is_none() { who.clone() } else { format!("{who} · ") };
-            // (At the width its time is set at: the widest its words come to in their unit.)
-            let ago = since.map(|ms| widest_words(ms, Duration::from_millis((olo_kit::when::now() * 1000 - ms).max(0) as u64), h24)).unwrap_or_default();
-            let meta_words = format!("{}{prefix}{ago}", word.as_deref().map(|w| format!("{w} · ")).unwrap_or_default());
-            let meta_w = f32::from(style::text_width(SharedString::from(meta_words), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL)));
-            let beside = meta_w <= third;
+            let mut parts: Vec<f32> = Vec::with_capacity(2);
+            if let Some(word) = &word {
+                parts.push(measure(&if who.is_empty() && since.is_none() { word.clone() } else { format!("{word} ·") }, style::SMALL_SIZE));
+            }
+            match since {
+                Some(ms) => {
+                    let who_w = if who.is_empty() { 0.0 } else { measure(&format!("{who} · "), style::SMALL_SIZE) };
+                    parts.push(who_w + widest_words_w(ms, Duration::from_millis((now_ms - ms).max(0) as u64), h24, |t| measure(t, style::SMALL_SIZE)) + 1.0);
+                }
+                None if !who.is_empty() => parts.push(measure(&who, style::SMALL_SIZE)),
+                None => {}
+            }
+            let meta_w = parts.iter().sum::<f32>() + META_GAP * parts.len().saturating_sub(1) as f32;
+            let beside = measure(&text, style::PLAIN_SIZE) + m::TIGHT + meta_w <= line_w;
             // (Under the words, in their column's width: who is cut short there, not the line.)
-            let mut meta = div().flex().flex_row().items_center().gap(px(4.0));
+            let mut meta = div().flex().flex_row().items_center().gap(px(META_GAP));
             meta = if beside { meta.flex_shrink_0() } else { meta.w_full().min_w_0() };
             let has_meta = word.is_some() || !who.is_empty() || since.is_some();
             if let Some(word) = word {
@@ -370,7 +442,11 @@ impl PinsPane {
             col = col.child(line);
         }
         if under > 0 {
-            self.decide(format!("{name}: who and when of {under} step{} under {}, not beside (longer than a third of the line, {third:.0} points)", if under == 1 { "" } else { "s" }, if under == 1 { "its words" } else { "their words" }));
+            self.decide(format!(
+                "{name}: who and when of {under} step{} under {}, not beside (words and who and when, at its widest within a day, don't fit one line of {line_w:.0} points together)",
+                if under == 1 { "" } else { "s" },
+                if under == 1 { "its words" } else { "their words" }
+            ));
         }
         if items.len() > MOST_LIST_ITEMS {
             col = col.child(StringView::new(olo_kit::words::count((items.len() - MOST_LIST_ITEMS) as u64, "and 1 more", "and {n} more")).small(true).dim(true).height(m::LABEL_ROW));
@@ -685,5 +761,80 @@ mod tests {
         until_nodes(&window, "just now", |nodes| said(nodes, "just now"));
         until_nodes(&window, "a minute on", |nodes| said(nodes, "1 min ago"));
         window.close();
+    }
+
+    /// A pin's foot says its age as the clock moves, by itself: "b-x · just now", then a
+    /// minute on "b-x · 1 min ago". (Fault: a foot said once, as the tab was drawn, that
+    /// read "4 min ago" for as long as nothing else drew the tab.)
+    #[test]
+    fn a_pins_foot_follows_the_clock_by_itself() {
+        let _lint = olo_kit::lint::Lint::new();
+        let at = olo_kit::when::now() * 1000 - 55_000;
+        let pinned = pin("deploy", "Deploy", false, serde_json::json!({ "type": "text", "text": "Shipped to staging" }), Value::Null, at);
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 760.0), move |cx| on_pins(vec![pinned.clone()], None, cx));
+        let said = |nodes: &[UiNode], words: &str| nodes.iter().any(|n| n.role == "Label" && n.name.as_deref() == Some(words));
+        until_nodes(&window, "its foot, just now", |nodes| said(nodes, "b-x · just now"));
+        until_nodes(&window, "its foot a minute on", |nodes| said(nodes, "b-x · 1 min ago"));
+        window.close();
+    }
+
+    /// A step's words are never wrapped to make room for who and when, and the clock never
+    /// moves a step: in the narrowest column and wider, at 1×, 1.5× and 2×, words that fit
+    /// their line alone keep it (who and when under them where both don't fit), and two
+    /// steps alike, 59 minutes and an hour old, have one shape. (Faults: "Run the upgrade on
+    /// the test desktop" wrapped in two beside "qa · 4 min ago"; a step whose who and when
+    /// moved from under its words to beside them as "59 min ago" became "1 h ago".)
+    #[test]
+    fn a_steps_words_keep_their_line_and_the_clock_never_moves_a_step() {
+        let _lint = olo_kit::lint::Lint::new();
+        let now = olo_kit::when::now() * 1000;
+        let (fifty_nine, an_hour) = (now - (59 * 60 + 20) * 1000, now - 61 * 60 * 1000);
+        let whos = ["qa", "b-api", "b-research", "deploy-watch", "release-bot-7"];
+        let mut items = vec![
+            serde_json::json!({ "text": "Tests", "state": "done" }),
+            serde_json::json!({ "text": "Run the upgrade on the desktop", "state": "doing", "who": "qa", "since": now - 4 * 60 * 1000 }),
+        ];
+        for who in whos {
+            for since in [fifty_nine, an_hour] {
+                items.push(serde_json::json!({ "text": "Build the release in a container", "state": "doing", "who": who, "since": since }));
+            }
+        }
+        let view = serde_json::json!({ "type": "steps", "bar": false, "items": items });
+        for width in [crate::MIN_WIDTH, 760.0, 1060.0] {
+            let pinned = pin("release", "Release", false, view.clone(), Value::Null, now);
+            let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", width, 1600.0), move |cx| on_pins(vec![pinned.clone()], None, cx));
+            for scale in [1.0f32, 1.5, 2.0] {
+                let until = std::time::Instant::now() + WAIT;
+                while !ask(&window, move |_, cx| {
+                    cx.set_headless_scale(scale);
+                    cx.scale_factor() == scale
+                }) {
+                    assert!(std::time::Instant::now() < until, "{scale}×: the window never took the scale");
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                let nodes = until_nodes(&window, "the steps", |nodes| nodes.iter().filter(|n| n.name.as_deref() == Some("Build the release in a container")).count() == 2 * whos.len());
+                let words = |text: &str| nodes.iter().filter(|n| n.role != "Group" && n.name.as_deref() == Some(text)).collect::<Vec<_>>();
+                let label = |name: &str| nodes.iter().find(|n| n.role == "Label" && n.name.as_deref() == Some(name)).unwrap_or_else(|| panic!("{width}, {scale}×: “{name}”"));
+                let one_line = words("Tests")[0].height;
+                // (Beside: on its words' first line, at their right; else under them.)
+                let beside = |w: &UiNode, meta: &UiNode| meta.y < w.y + one_line / 2.0 && meta.x >= w.x + w.width - 0.5;
+                let upgrade = words("Run the upgrade on the desktop")[0];
+                // (One line, a point taller where it has descenders, "upgrade"; wrapped, two.)
+                assert!(upgrade.height < one_line * 1.5, "{width}, {scale}×: the upgrade's words wrapped ({} tall, a line {one_line})", upgrade.height);
+                let qa = label("qa · 4 min ago");
+                assert!(beside(upgrade, qa) || qa.y >= upgrade.y + upgrade.height - 0.5, "{width}, {scale}×: qa's who and when neither beside the words nor under them");
+                let builds = words("Build the release in a container");
+                for (i, who) in whos.iter().enumerate() {
+                    let (a, b) = (builds[2 * i], builds[2 * i + 1]);
+                    let (ma, mb) = (label(&format!("{who} · 59 min ago")), label(&format!("{who} · 1 h ago")));
+                    assert_eq!(beside(a, ma), beside(b, mb), "{width}, {scale}×: {who}'s steps at 59 min and an hour have two shapes");
+                    // (In lines: a node's height is where its edges fall on the device's
+                    // pixels, a point more or less as it stands lower or higher.)
+                    let lines = |n: &UiNode| (n.height / one_line).round();
+                    assert_eq!(lines(a), lines(b), "{width}, {scale}×: {who}'s words {} and {} tall", a.height, b.height);
+                }
+            }
+            window.close();
+        }
     }
 }

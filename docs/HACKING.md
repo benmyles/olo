@@ -43829,12 +43829,23 @@ in it is a fixture, a demo or a painted stand-in):
   is drawn again as the clock moves; a view not in the window (another
   tab in front, its pin or section folded) isn't asked its body, and
   its last timer, once fired, sets no other. Its box is as wide as its
-  words can come to in their unit ("59 min ago", "23 h ago"), so a
-  minute's turn lays nothing out again (it laid the window out each
-  minute: 8.3 ms of a 15.9 ms flush on a dev build, 80 steps); where a
-  step's who and when stand under its words they take the column's
-  width, and who is cut short with "…" (whole in its tip and to
-  agents), never when. A fact's key is set right
+  words can come to within a day, in any unit ("just now", "59 min
+  ago", "23 h ago": `widest_words_w`; a day's words as they are), so
+  neither a minute's nor an hour's turn lays anything out again (it
+  laid the window out each minute: 8.3 ms of a 15.9 ms flush on a dev
+  build, 80 steps). A step's who and when stand beside its words only
+  where both fit the one line, measured as they are laid out and its
+  time at that widest: its words are never wrapped to make room, and
+  the clock never moves a step from beside to under (by a third of the
+  line, "Run the upgrade on the test desktop" wrapped beside "qa · 4 min
+  ago", and a step moved beside its words as "59 min ago" became "1 h
+  ago"); the agent is told how many stand under and why. Under its
+  words they take the column's width, and who is cut short with "…"
+  (whole in its tip and to agents), never when. A pin's foot ("b-x · 4
+  min ago"; with a source, "changed …" after how it updates) is such a
+  view too (`blocks::FootLine`, place (0, 0) in `PinsPane::times`): its
+  words and their order as they were, its age following the clock. A
+  fact's key is set right
   in a column the longest key's width (a third of the pin at most),
   each key over its value where a value would have under 120 points.
   *The gallery* (`apps/armada/pin-gallery/BLOCK/CASE.json`: a typical

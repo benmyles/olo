@@ -29,7 +29,7 @@ use olo_kit::{Cx, Element, FontWeight, IntoElement as _, Painter, ParentElement 
 use crate::arrivals::Arrival;
 use crate::saving::{self, Progress, save_folder, save_items};
 use crate::transport::ArmadaConn;
-use crate::{AMBER_WARN, ArmadaApp, MainTab, Msg};
+use crate::{ArmadaApp, MainTab, Msg, WARNING_AMBER};
 
 /// How long after the daemon tells of something the list is asked for again: what comes
 /// together (a burst of a pin's data, an approval and its answer) is one asking.
@@ -1006,7 +1006,7 @@ impl ArmadaApp {
             // the file from the host for everyone, found-3.)
             let remove = Button::new(if n == 1 { "Remove File" } else { "Remove Files" }).on_click(cx.msg(Msg::Activity(ActivityMsg::ConfirmRemove)));
             let actions = crate::keep_or_go(cx, remove, "Cancel", Msg::Activity(ActivityMsg::CancelRemove));
-            page = page.child(crate::beos_alert_card("activity-remove-alert", "warning", AMBER_WARN, title, vec![StringView::new(detail).small(true).dim(true).wrap(true).into_element()], actions));
+            page = page.child(crate::beos_alert_card("activity-remove-alert", "warning", WARNING_AMBER, title, vec![StringView::new(detail).small(true).dim(true).wrap(true).into_element()], actions));
         }
 
         // The footer, in the rules' order: what acts on the selection, then the time the
@@ -1067,7 +1067,7 @@ impl ArmadaApp {
         match chosen {
             [item] => {
                 // (In the Deskbar clock's hours, the day in the person's words.)
-                let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+                let h24 = olo_kit::when::twenty_four_hour();
                 let now = olo_kit::when::now();
                 let when = olo_kit::when::day_at(item.at_ms / 1000, now, h24);
                 // (Its parts alone, the line the host's: no words of the app's to translate. A

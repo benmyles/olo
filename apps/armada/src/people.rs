@@ -197,7 +197,7 @@ fn tip(entry: &PresenceEntry, tree_name: &impl Fn(&str) -> String) -> String {
     }
     // (As the Deskbar clock says a time, "today at 2:05 PM"; "yesterday at …" for an app
     // left open overnight.)
-    let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+    let h24 = olo_kit::when::twenty_four_hour();
     let since = olo_kit::tr!("Connected {}", olo_kit::when::day_at(entry.connected_at.div_euclid(1000), olo_kit::when::now(), h24)).to_owned();
     lines.push(if ways.is_empty() { since } else { format!("{since}, {}", ways.join(", ")) });
     for place in &entry.places {

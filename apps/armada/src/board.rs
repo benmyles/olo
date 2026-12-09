@@ -81,6 +81,11 @@ fn short_label(section: BoardSection) -> &'static str {
 const BOARD_LINE_GAP: f32 = 4.0;
 /// The amber mark before what waits on the person ([`status_mark_el`]).
 const BOARD_MARK: f32 = 8.0;
+/// The most the List's Owner column takes for its longest handle: past it a handle is cut
+/// (whole in the reader under the list, and to agents).
+const OWNER_MOST: f32 = 180.0;
+/// The least the List leaves its items beside a wide Owner.
+const ITEM_KEEPS: f32 = 200.0;
 
 /// A part of the board's line in the tab's head.
 enum BoardLineWord {
@@ -533,7 +538,7 @@ impl ArmadaApp {
         let items: Vec<BoardEntry> = self.selected_board_items().into_iter().cloned().collect();
         let p = theme::palette();
         let dark = p.mode == ThemeMode::Dark;
-        let h24 = olo_kit::settings::current().is_some_and(|s| s.clock.twenty_four_hour);
+        let h24 = olo_kit::when::twenty_four_hour();
         let now = olo_kit::when::now();
         let head = |e: &BoardEntry| {
             let when = olo_kit::when::day_at(e.updated_at / 1000, now, h24);
@@ -607,10 +612,23 @@ impl ArmadaApp {
         // The board.
         let table_w = avail_w - self.page_insets() - 4.0 - olo_kit::widgets::SCROLL_BAR;
         let wide = table_w >= 460.0;
+        // (Owner as wide as its longest handle, from its least to OWNER_MOST, and never so
+        // wide the item is left less than ITEM_KEEPS: cut only past that. A fixed 84 points
+        // cut "deploy-watch" with half the window to spare.)
+        let owner_w = |least: f32, others: f32| {
+            let font = style::ui_font(FontWeight::NORMAL);
+            let mut owners: Vec<&str> = self.board.iter().filter_map(|e| e.owner.as_deref()).collect();
+            owners.sort_unstable();
+            owners.dedup();
+            let longest = owners.into_iter().map(|o| f32::from(style::text_width(o.to_owned(), style::PLAIN_SIZE, font.clone())).ceil() + 2.0 * m::CELL_INSET + 1.0).fold(least, f32::max);
+            longest.min(OWNER_MOST).min((table_w - others - ITEM_KEEPS).max(least))
+        };
         let cols = if wide {
-            vec![Column::new("Item", (table_w - 268.0).max(122.0)), Column::new("Section", 96.0), Column::new("Owner", 84.0), Column::new("Updated", 88.0).right()]
+            let owner = owner_w(84.0, 96.0 + 88.0);
+            vec![Column::new("Item", (table_w - 184.0 - owner).max(122.0)), Column::new("Section", 96.0), Column::new("Owner", owner), Column::new("Updated", 88.0).right()]
         } else if table_w >= 300.0 {
-            vec![Column::new("Item", (table_w - 180.0).max(120.0)), Column::new("Section", 90.0), Column::new("Owner", 90.0)]
+            let owner = owner_w(90.0, 90.0);
+            vec![Column::new("Item", (table_w - 90.0 - owner).max(120.0)), Column::new("Section", 90.0), Column::new("Owner", owner)]
         } else {
             vec![Column::new("Item", (table_w - 84.0).max(100.0)), Column::new("Section", 84.0)]
         };
@@ -867,7 +885,13 @@ fn paint_section(cell: &mut Cell, g: &mut Painter, section: BoardSection, row_bg
 /// How long ago something was last changed, briefly, in the person's words (a job's
 /// "started just now" read "gestartet just now" in German).
 pub(crate) fn said_when(at_ms: i64) -> String {
-    let ago = (olo_armada_proto::now_ms() - at_ms).max(0) / 1000;
+    said_of_age(std::time::Duration::from_millis((olo_armada_proto::now_ms() - at_ms).max(0) as u64))
+}
+
+/// An age in [`said_when`]'s words, for `olo_kit::ago` (a pin's foot, which follows the
+/// clock).
+pub(crate) fn said_of_age(age: std::time::Duration) -> String {
+    let ago = age.as_secs();
     if ago < 60 {
         olo_kit::words::tr("just now").to_owned()
     } else if ago < 3600 {

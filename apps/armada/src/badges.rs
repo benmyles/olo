@@ -190,7 +190,7 @@ impl ArmadaApp {
         let needing = self.agents.iter().filter(|a| a.needs_someone()).count() as u64;
         let deciding = self.board.iter().filter(|e| e.section == BoardSection::DecisionsForOwner).count() as u64;
         let faults = self.provider_faults();
-        let amber = |n: u64| (n > 0).then(|| (SharedString::from(n.to_string()), AMBER_WARN));
+        let amber = |n: u64| (n > 0).then(|| (SharedString::from(n.to_string()), WARNING_AMBER));
         // (Activity's: what the person hasn't seen, in slate; gone when the tab is shown.)
         let unseen = u64::from(self.activity_unseen());
         let new = (unseen > 0 && self.tab != MainTab::Activity).then(|| (SharedString::from(unseen.to_string()), slate()));

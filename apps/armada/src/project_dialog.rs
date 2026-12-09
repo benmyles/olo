@@ -19,11 +19,10 @@ use olo_kit::{
 
 use crate::remote_folder_dialog::RemoteFolderDialog;
 use crate::transport::ArmadaConn;
+use olo_kit::widgets::WARNING_AMBER;
 
 /// A project made or renamed: its id, and the host's projects as they are now.
 pub type OnProject = Arc<dyn Fn(String, Vec<TreeSummary>) + Send + Sync>;
-
-const AMBER_WARN: olo_theme::Rgba = [0xE3, 0xA0, 0x08, 0xFF];
 
 #[derive(Clone)]
 pub enum ProjectAsk {
@@ -322,7 +321,7 @@ impl View for ProjectDialog {
             col = col.child(crate::beos_alert_card(
                 "make-project-folder",
                 "warning",
-                AMBER_WARN,
+                WARNING_AMBER,
                 olo_kit::tr!("Make the folder {}?", folder),
                 vec![StringView::new(olo_kit::tr!("There’s no folder {} on {} yet. It is made, with any folders above it, and the project works there.", folder, self.host_label)).small(true).dim(true).wrap(true).into_element()],
                 actions,
