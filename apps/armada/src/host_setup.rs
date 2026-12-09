@@ -6109,6 +6109,124 @@ esac
         found
     }
 
+    /// Nothing of the person is on a command line on the host while the app is connected
+    /// (found-1): as another account there, `ps` and every `/proc/*/cmdline`, by QUIC and by
+    /// the SSH fallback with each mode of its bridges open (rpc, push, present, keys, files,
+    /// folders), show neither the person's handle, email or name, their key's fingerprint,
+    /// nor their keys channel's writer, while the bridges are there, told them in their
+    /// first lines. And to a host set up from a release before `bridge` (the daemon
+    /// `OLO_ARMADA_RELEASED_DAEMON` names), by either road, the app starts its bridges with
+    /// the flags, says so (`person_on_command_line`, the sidebar's notice), and the other
+    /// account reads them there, as the notice says.
+    #[test]
+    #[ignore = "live: a host set up over SSH (a VM where OLO_ARMADA_TEST_VM names one), then one from the daemon OLO_ARMADA_RELEASED_DAEMON names"]
+    fn nothing_of_the_person_is_on_a_hosts_command_lines_while_connected() {
+        use crate::transport::ArmadaConn;
+        use olo_armada_proto::Request;
+        let Some(released) = released_daemon() else { return };
+        let person = LocalUserConfig { handle: "zoe-quill".into(), email: "zoe.quill@example.org".into(), display_name: "Zoe Quill".into() };
+        // (What another account of the host reads of every process's command line.)
+        let seen_by_another = |host: &TestHost| {
+            let (ok, out) = host.sh(
+                "id onlooker >/dev/null 2>&1 || useradd -m onlooker; runuser -u onlooker -- sh -c 'ps -eww -o args; for p in /proc/[0-9]*; do tr \"\\0\" \" \" < $p/cmdline 2>/dev/null; echo; done'",
+            );
+            assert!(ok, "another account couldn't read the host's processes: {out}");
+            out
+        };
+        let until_seen = |host: &TestHost, all: &[&str]| {
+            let deadline = std::time::Instant::now() + Duration::from_secs(30);
+            loop {
+                let seen = seen_by_another(host);
+                if all.iter().all(|w| seen.contains(w)) || std::time::Instant::now() > deadline {
+                    return seen;
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        };
+        let connect = |host: &TestHost, entry: &HostEntry, by_ssh: bool| {
+            let place = format!("127.0.0.1:{}", host.port);
+            if by_ssh {
+                crate::transport::quic_failed(&place, "the test's");
+            }
+            let conn = Arc::new(ArmadaConn::connect(entry, &person).unwrap_or_else(|e| panic!("no connection to the host: {e}")).0);
+            let road = if by_ssh { "SSH Tunnel" } else { "CNSA 2.0 QUIC" };
+            if by_ssh || host.vm {
+                assert_eq!(conn.transport_label(), road, "the app didn't reach the host {road}: {:?}", crate::transport::why_quic_failed(&place));
+            }
+            conn
+        };
+
+        // A host of this build's.
+        let host = TestHost::start("argv");
+        let done = host.set_up().unwrap_or_else(|f| panic!("setting the host up failed:\n{}", said(&f)));
+        // (The key the app signs in with, as its host entry names it: what the bridges are
+        // told is its fingerprint.)
+        let crate::config::SshAuth::KeyFile { path: key } = &done.host_entry.ssh_auth else { panic!("the host entry signs in with no key file: {:?}", done.host_entry.ssh_auth) };
+        let fingerprint = russh::keys::load_secret_key(key, None).expect("the host entry's key").public_key().fingerprint(russh::keys::HashAlg::Sha256).to_string();
+        let theirs = ["zoe-quill", "zoe.quill", "Zoe Quill", "Quill", fingerprint.as_str(), "zq-writer"];
+        let by_quic = connect(&host, &done.host_entry, false);
+        let _quic_keys = by_quic.open_keys("zq-writer-quic").expect("a keys channel by QUIC");
+        let by_ssh = connect(&host, &done.host_entry, true);
+        assert!(!by_quic.person_on_command_line() && !by_ssh.person_on_command_line(), "a daemon of this build was taken for an older one");
+        let made = by_ssh.call(Request::ProjectCreate { name: "work".into(), root_cwd: "/home/olo-agent-armada".into(), make_folder: false });
+        assert!(made.is_ok(), "no project: {made:?}");
+        let term = olo_armada_proto::AgentManifest::minimal("work", "term-1", olo_armada_proto::CliKind::Command, "/home/olo-agent-armada");
+        let added = by_ssh.call(Request::AgentUpsert { manifest: term, start_now: false });
+        assert!(added.is_ok(), "no agent: {added:?}");
+        // (Each mode's bridge, held open as the app holds it.)
+        let mut line = by_ssh.ordered();
+        assert!(matches!(line.call_reply(Request::TreeList, Duration::from_secs(30)), Ok(reply) if reply.ok), "no answer on the line over SSH");
+        let _push = by_ssh.spawn_push_listener(|_| {}, || {});
+        let _present = by_ssh.spawn_presence(None, |_| {}, || {});
+        let _keys = by_ssh.open_keys("zq-writer-ssh").expect("a keys channel over SSH");
+        let _folders = by_ssh.open_folders().expect("a folders stream over SSH");
+        let put = olo_armada_proto::files::FileAsk::Put { tree_id: "work".into(), handle: "term-1".into(), name: "f.txt".into(), size: 1 << 20, confirms: false };
+        let _file = by_ssh.open_files(put).expect("a file's stream over SSH");
+        let bridges = ["bridge quic", "bridge rpc", "bridge push", "bridge present", "bridge keys", "bridge files", "bridge folders"];
+        let seen = until_seen(&host, &bridges);
+        for bridge in bridges {
+            assert!(seen.contains(bridge), "no `{bridge}` while connected: the proof saw nothing of it:\n{seen}");
+        }
+        for word in theirs {
+            assert!(!seen.contains(word), "another account of the host reads “{word}” on a command line:\n{seen}");
+        }
+        eprintln!("this build's daemon: as another account, every bridge seen, nothing of the person ({} lines read)", seen.lines().count());
+        drop((line, by_quic, by_ssh));
+        drop(host);
+
+        // A host set up from a release before `bridge`: the flags, said.
+        let old = TestHost::start("argv-old");
+        let done = old.set_up_as_released(&released).unwrap_or_else(|f| panic!("setting the host up as the release did failed:\n{}", said(&f)));
+        let by_quic = connect(&old, &done.host_entry, false);
+        let by_ssh = connect(&old, &done.host_entry, true);
+        assert!(by_quic.person_on_command_line() && by_ssh.person_on_command_line(), "the app didn't say the person is on the older daemon's command lines");
+        // (Its pictures, where OLO_ARMADA_TEST_PICTURES names a folder: a home for the app,
+        // knowing this host and its key, written there with `ready`; the host held up until
+        // `done` is put beside it, or 20 minutes, while the real app is pictured connected.)
+        if let Some(pictures) = std::env::var_os("OLO_ARMADA_TEST_PICTURES").map(PathBuf::from) {
+            let home = pictures.join("app-home");
+            let config = home.join(".config/olo-agent-armada");
+            std::fs::create_dir_all(&config).unwrap();
+            std::fs::create_dir_all(home.join(".ssh")).unwrap();
+            let user = LocalUserConfig { handle: "dana".into(), email: "dana@example.invalid".into(), display_name: "Dana".into() };
+            let app = crate::config::ClientConfig { user, hosts: vec![done.host_entry.clone()], active_host_id: Some(done.host_entry.id.clone()), ..Default::default() };
+            std::fs::write(config.join("hosts.json"), serde_json::to_string_pretty(&app).unwrap()).unwrap();
+            std::fs::copy(crate::transport::TEST_KNOWN_HOSTS.get().unwrap(), home.join(".ssh/known_hosts")).unwrap();
+            std::fs::write(pictures.join("ready"), home.to_string_lossy().as_bytes()).unwrap();
+            let until = std::time::Instant::now() + Duration::from_secs(20 * 60);
+            while !pictures.join("done").exists() && std::time::Instant::now() < until {
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        }
+        let _push = by_ssh.spawn_push_listener(|_| {}, || {});
+        let flags = ["quic-bridge --user zoe-quill --email zoe.quill@example.org", "stdio-bridge --mode push --user zoe-quill --email zoe.quill@example.org"];
+        let seen = until_seen(&old, &flags);
+        for flag in flags {
+            assert!(seen.contains(flag), "the older daemon's bridge isn't started with the flags the sidebar says (`{flag}`):\n{seen}");
+        }
+        eprintln!("the release's daemon: started with the flags by both roads, as the app says");
+    }
+
     /// A host on a release that kept its agents' sockets in the account's login runtime
     /// folder (v2026.12.07 and v2026.12.08, where the account lingers), updated in place by
     /// this build when that folder is ALREADY gone (lingering turned off with nobody signed

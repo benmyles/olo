@@ -14,7 +14,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::ToSocketAddrs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use olo_armada_proto::{AuthLevel, CallerContext, ENV_SOCK, PROTOCOL_VERSION, QUIC_ALPN, Request, ResponseData, RpcEnvelope, RpcReply, SOCKET_NAME, ServerPush, UserIdentity, op_cli};
@@ -71,6 +71,9 @@ pub enum ArmadaConn {
         token: String,
         user: UserIdentity,
         next_id: AtomicU64,
+        /// Its bridge was started with the person in its flags, the host's daemon older
+        /// than `bridge` ([`ArmadaConn::person_on_command_line`]).
+        older: bool,
     },
     RemoteSshStdio {
         rt: tokio::runtime::Runtime,
@@ -78,6 +81,9 @@ pub enum ArmadaConn {
         user: UserIdentity,
         key_fp: Option<String>,
         next_id: AtomicU64,
+        /// The host's daemon is older than `bridge`, as the first bridge started found:
+        /// its bridges are started with the person in their flags.
+        older: AtomicBool,
     },
 }
 
@@ -208,6 +214,9 @@ impl ArmadaConn {
             Quic { conn: quinn::Connection, ssh: Arc<russh::client::Handle<SshClientHandler>>, token: String, user: UserIdentity },
             SshStdio { ssh: Arc<russh::client::Handle<SshClientHandler>>, user: UserIdentity, key_fp: Option<String> },
         }
+        // (Whether the host's daemon is older than `bridge`: found by the first bridge
+        // started, QUIC's or the SSH fallback's, and kept for this connection alone.)
+        let older = AtomicBool::new(false);
 
         // (The person's SSH keys reach the host's terminals by the keys channel, not by an
         // agent forwarded: `keys_channel.rs`.)
@@ -220,12 +229,12 @@ impl ArmadaConn {
             // four seconds of every connection, and of each try at connecting again, went
             // on waiting for UDP that a firewall drops.)
             let place = format!("{ssh_host}:{ssh_port}");
-            let tried = if quic_lately_failed(&place) { Err("it didn’t pass a little while ago".to_owned()) } else { try_bootstrap_quic(ssh.clone(), &ssh_host, local_user, &key_info).await };
+            let tried = if quic_lately_failed(&place) { Err("it didn’t pass a little while ago".to_owned()) } else { try_bootstrap_quic(ssh.clone(), &ssh_host, local_user, &key_info, &older).await };
             match tried {
                 Ok((conn, token, user)) => Ok::<Connected, String>(Connected::Quic { conn, ssh, token, user }),
                 Err(quic_err) => {
                     quic_failed(&place, &quic_err);
-                    tracing::info!("QUIC bootstrap unavailable ({quic_err}); falling back to SSH stdio-bridge");
+                    tracing::info!("QUIC bootstrap unavailable ({quic_err}); falling back to the SSH bridge");
                     let auth_level = AuthLevel::VerifiedKey { fingerprint: key_info.fingerprint.clone() };
                     let user = UserIdentity { handle: local_user.handle.clone(), email: local_user.email.clone(), display_name: local_user.display_name.clone(), auth_level };
                     Ok(Connected::SshStdio { ssh, user, key_fp: Some(key_info.fingerprint) })
@@ -234,8 +243,8 @@ impl ArmadaConn {
         })?;
 
         let (conn, user) = match connected {
-            Connected::Quic { conn, ssh, token, user } => (Self::RemoteQuic { rt, conn, ssh, token, user: user.clone(), next_id: AtomicU64::new(1) }, user),
-            Connected::SshStdio { ssh, user, key_fp } => (Self::RemoteSshStdio { rt, ssh, user: user.clone(), key_fp, next_id: AtomicU64::new(1) }, user),
+            Connected::Quic { conn, ssh, token, user } => (Self::RemoteQuic { rt, conn, ssh, token, user: user.clone(), next_id: AtomicU64::new(1), older: older.into_inner() }, user),
+            Connected::SshStdio { ssh, user, key_fp } => (Self::RemoteSshStdio { rt, ssh, user: user.clone(), key_fp, next_id: AtomicU64::new(1), older }, user),
         };
 
         let hello = conn.call(Request::Hello { protocol_version: PROTOCOL_VERSION, client_name: "olo-armada".into(), user })?;
@@ -249,6 +258,19 @@ impl ArmadaConn {
             #[cfg(unix)]
             Self::LocalUnix { .. } => HostShell::Local,
             Self::RemoteQuic { ssh, .. } | Self::RemoteSshStdio { ssh, .. } => HostShell::Ssh(ssh.clone()),
+        }
+    }
+
+    /// Whether this connection's bridges on the host were started with the person's name,
+    /// email and key fingerprint on their command lines, where every account there reads
+    /// them: its daemon is older than `bridge`, which is told them in its first line of
+    /// input. Said in the sidebar, with its Update….
+    pub fn person_on_command_line(&self) -> bool {
+        match self {
+            #[cfg(unix)]
+            Self::LocalUnix { .. } => false,
+            Self::RemoteQuic { older, .. } => *older,
+            Self::RemoteSshStdio { older, .. } => older.load(Ordering::Relaxed),
         }
     }
 
@@ -302,19 +324,30 @@ impl ArmadaConn {
                     Ok(reply)
                 })
             }
-            Self::RemoteSshStdio { rt, ssh, user, key_fp, next_id } => {
+            Self::RemoteSshStdio { rt, ssh, user, key_fp, next_id, older } => {
                 let id = next_id.fetch_add(1, Ordering::Relaxed);
                 let env = RpcEnvelope { id, caller: CallerContext { user: Some(user.clone()), ..Default::default() }, request };
                 let body = env.line().map_err(|e| e.to_string())?;
-                let cmd = stdio_bridge_cmd("rpc", user, key_fp.as_deref());
-                let out = rt.block_on(ssh_exec(ssh, &cmd, Some(format!("{body}\n").as_bytes()), SSH_ANSWER_WAIT + held, |_| {}))?;
+                let out = loop {
+                    let flags = older.load(Ordering::Relaxed);
+                    let (cmd, mut input) = bridge_start("rpc", user, key_fp.as_deref(), None, flags);
+                    input.extend_from_slice(format!("{body}\n").as_bytes());
+                    let out = rt.block_on(ssh_exec(ssh, &cmd, Some(&input), SSH_ANSWER_WAIT + held, |_| {}))?;
+                    // (A daemon older than `bridge` refuses it before it reads anything: asked
+                    // again with the flags, as every bridge of this connection is from now.)
+                    if !flags && olo_armada_proto::bridge::refused_by_older(Some(out.exit_code), &out.stdout, &out.stderr) {
+                        older.store(true, Ordering::Relaxed);
+                        continue;
+                    }
+                    break out;
+                };
                 let line = out.stdout.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
                 if line.is_empty() {
                     let detail = out.stderr.trim();
                     return Err(if detail.is_empty() {
-                        "olo-armadad stdio-bridge returned no reply (is olo-armadad installed and running on this host?)".into()
+                        "the host’s bridge returned no reply (is olo-armadad installed and running on this host?)".into()
                     } else {
-                        format!("olo-armadad stdio-bridge: {detail}")
+                        format!("the host’s bridge: {detail}")
                     });
                 }
                 let reply: RpcReply = serde_json::from_str(line).map_err(|e| format!("decode reply `{line}`: {e}"))?;
@@ -341,7 +374,10 @@ impl ArmadaConn {
             #[cfg(unix)]
             Self::LocalUnix { sock_path, .. } => local_stream(sock_path, format!("{keys} {writer}\n")),
             Self::RemoteQuic { rt, conn, token, .. } => quic_stream(rt, conn, format!("AUTH {token} {keys} {writer}\n")),
-            Self::RemoteSshStdio { rt, ssh, .. } => ssh_stream(rt, ssh, armadad_cmd(&format!("stdio-bridge --mode keys --writer '{}'", sh_escape(writer))), Vec::new()),
+            Self::RemoteSshStdio { rt, ssh, user, key_fp, older, .. } => {
+                let (cmd, first) = bridge_start("keys", user, key_fp.as_deref(), Some(writer), older.load(Ordering::Relaxed));
+                ssh_stream(rt, ssh, cmd, first)
+            }
         }
     }
 
@@ -360,7 +396,7 @@ impl ArmadaConn {
             #[cfg(unix)]
             Self::LocalUnix { sock_path, .. } => local_stream(sock_path, format!("{FILES_HEADER} {header}\n")),
             Self::RemoteQuic { rt, conn, token, .. } => quic_stream(rt, conn, format!("AUTH {token} {FILES_HEADER}\n{header}\n")),
-            Self::RemoteSshStdio { rt, ssh, user, key_fp, .. } => ssh_stream(rt, ssh, stdio_bridge_cmd("files", user, key_fp.as_deref()), format!("{header}\n").into_bytes()),
+            Self::RemoteSshStdio { rt, ssh, user, key_fp, older, .. } => bridge_stream(rt, ssh, "files", user, key_fp.as_deref(), older, format!("{header}\n").as_bytes()),
         }
     }
 
@@ -374,7 +410,7 @@ impl ArmadaConn {
             #[cfg(unix)]
             Self::LocalUnix { sock_path, .. } => local_stream(sock_path, format!("{JOB_LOG_HEADER} {json}\n")),
             Self::RemoteQuic { rt, conn, token, .. } => quic_stream(rt, conn, format!("AUTH {token} {JOB_LOG_HEADER}\n{json}\n")),
-            Self::RemoteSshStdio { rt, ssh, .. } => ssh_stream(rt, ssh, armadad_cmd("stdio-bridge --mode joblog"), format!("{json}\n").into_bytes()),
+            Self::RemoteSshStdio { rt, ssh, .. } => ssh_stream(rt, ssh, job_log_command(), format!("{json}\n").into_bytes()),
         }
     }
 
@@ -467,7 +503,7 @@ impl ArmadaConn {
             #[cfg(unix)]
             Self::LocalUnix { sock_path, .. } => local_stream(sock_path, format!("{PRESENT_HEADER} {header}\n"))?,
             Self::RemoteQuic { rt, conn, token, .. } => quic_stream(rt, conn, format!("AUTH {token} {PRESENT_HEADER}\n{header}\n"))?,
-            Self::RemoteSshStdio { rt, ssh, user, key_fp, .. } => ssh_stream(rt, ssh, stdio_bridge_cmd("present", user, key_fp.as_deref()), format!("{header}\n").into_bytes())?,
+            Self::RemoteSshStdio { rt, ssh, user, key_fp, older, .. } => bridge_stream(rt, ssh, "present", user, key_fp.as_deref(), older, format!("{header}\n").as_bytes())?,
         };
         let reader = stream.try_clone().map_err(|e| e.to_string())?;
         Ok((stream, reader))
@@ -488,7 +524,7 @@ impl ArmadaConn {
             #[cfg(unix)]
             Self::LocalUnix { sock_path, .. } => local_stream(sock_path, format!("{FOLDERS_HEADER} {header}\n")),
             Self::RemoteQuic { rt, conn, token, .. } => quic_stream(rt, conn, format!("AUTH {token} {FOLDERS_HEADER}\n{header}\n")),
-            Self::RemoteSshStdio { rt, ssh, user, key_fp, .. } => ssh_stream(rt, ssh, stdio_bridge_cmd("folders", user, key_fp.as_deref()), format!("{header}\n").into_bytes()),
+            Self::RemoteSshStdio { rt, ssh, user, key_fp, older, .. } => bridge_stream(rt, ssh, "folders", user, key_fp.as_deref(), older, format!("{header}\n").as_bytes()),
         }
     }
 
@@ -511,7 +547,7 @@ impl ArmadaConn {
             #[cfg(unix)]
             Self::LocalUnix { sock_path, .. } => local_stream(sock_path, "SUBSCRIBE_PUSH\n".into()),
             Self::RemoteQuic { rt, conn, token, .. } => quic_stream(rt, conn, format!("AUTH {token} PUSH\n")),
-            Self::RemoteSshStdio { rt, ssh, user, key_fp, .. } => ssh_stream(rt, ssh, stdio_bridge_cmd("push", user, key_fp.as_deref()), Vec::new()),
+            Self::RemoteSshStdio { rt, ssh, user, key_fp, older, .. } => bridge_stream(rt, ssh, "push", user, key_fp.as_deref(), older, &[]),
         };
         let (stream, reader) = match opened.and_then(|stream| stream.try_clone().map(|reader| (stream, reader)).map_err(|e| e.to_string())) {
             Ok(both) => both,
@@ -881,7 +917,7 @@ impl OrderedLink {
     /// As [`ArmadaConn::call_reply`]. An answer that doesn't come within `wait` is an
     /// error, and the channel is given up: the next request opens another.
     pub fn call_reply(&mut self, request: Request, wait: Duration) -> Result<RpcReply, String> {
-        let ArmadaConn::RemoteSshStdio { rt, ssh, user, key_fp, next_id } = &*self.conn else {
+        let ArmadaConn::RemoteSshStdio { rt, ssh, user, key_fp, next_id, older } = &*self.conn else {
             return self.conn.call_reply(request);
         };
         let id = next_id.fetch_add(1, Ordering::Relaxed);
@@ -891,7 +927,11 @@ impl OrderedLink {
         let asked = rt.block_on(async {
             if channel.is_none() {
                 let opened = ssh.channel_open_session().await.map_err(|e| format!("SSH open channel: {e}"))?;
-                opened.exec(true, stdio_bridge_cmd("rpc", user, key_fp.as_deref())).await.map_err(|e| format!("SSH exec: {e}"))?;
+                let (cmd, hello) = bridge_start("rpc", user, key_fp.as_deref(), None, older.load(Ordering::Relaxed));
+                opened.exec(true, cmd).await.map_err(|e| format!("SSH exec: {e}"))?;
+                if !hello.is_empty() {
+                    opened.data(&hello[..]).await.map_err(|e| format!("SSH write: {e}"))?;
+                }
                 pending.clear();
                 *channel = Some(opened);
             }
@@ -1254,88 +1294,118 @@ async fn try_bootstrap_quic(
     ssh_host: &str,
     local_user: &LocalUserConfig,
     key_info: &AuthenticatedKeyInfo,
+    older: &AtomicBool,
 ) -> Result<(quinn::Connection, String, UserIdentity), String> {
-    let mut channel = handle.channel_open_session().await.map_err(|e| format!("SSH open channel: {e}"))?;
-    let fp_flag = format!("--key-fp '{}'", sh_escape(&key_info.fingerprint));
-    let cmd = format!(
-        "if [ -x \"$HOME/.local/bin/olo-armadad\" ]; then exec \"$HOME/.local/bin/olo-armadad\" quic-bridge --user '{}' --email '{}' --name '{}' {fp_flag}; \
-         elif [ -x /usr/local/bin/olo-armadad ]; then exec /usr/local/bin/olo-armadad quic-bridge --user '{}' --email '{}' --name '{}' {fp_flag}; \
-         else exec olo-armadad quic-bridge --user '{}' --email '{}' --name '{}' {fp_flag}; fi",
-        sh_escape(&local_user.handle),
-        sh_escape(&local_user.email),
-        sh_escape(&local_user.display_name),
-        sh_escape(&local_user.handle),
-        sh_escape(&local_user.email),
-        sh_escape(&local_user.display_name),
-        sh_escape(&local_user.handle),
-        sh_escape(&local_user.email),
-        sh_escape(&local_user.display_name),
-    );
-    channel.exec(true, cmd).await.map_err(|e| format!("SSH exec quic-bridge: {e}"))?;
-    // (Given up on, the bridge's channel is closed: the bridge ends with it at once, and
-    // the port it bound is free for the next. Left open, it held it a minute.)
-    let established = async {
-        let mut stdout_buf = String::new();
-        let mut stderr_buf = String::new();
-        let ready: serde_json::Value = loop {
-            match tokio::time::timeout(Duration::from_secs(10), channel.wait()).await {
-                Ok(Some(russh::ChannelMsg::Data { data })) => {
-                    stdout_buf.push_str(&String::from_utf8_lossy(&data));
-                    if let Some(nl) = stdout_buf.find('\n') {
-                        let line = stdout_buf[..nl].trim();
-                        break serde_json::from_str(line).map_err(|e| format!("invalid quic-bridge handshake `{line}`: {e}"))?;
-                    }
-                }
-                Ok(Some(russh::ChannelMsg::ExtendedData { data, .. })) => {
-                    stderr_buf.push_str(&String::from_utf8_lossy(&data));
-                }
-                Ok(None) => return Err(format!("olo-armadad quic-bridge closed early: {}", stderr_buf.trim())),
-                Err(_) => return Err("timed out waiting for olo-armadad quic-bridge handshake".into()),
-                _ => {}
-            }
-        };
-
-        let port = ready["port"].as_u64().ok_or("missing port in quic-bridge handshake")? as u16;
-        let bound_ip = ready["bind"].as_str().unwrap_or("");
-        let cert_sha384 = ready["cert_sha384"].as_str().ok_or("missing cert_sha384")?.to_owned();
-        let token = ready["token"].as_str().ok_or("missing token")?.to_owned();
-        let auth_level: AuthLevel = serde_json::from_value(ready["auth_level"].clone()).unwrap_or(AuthLevel::VerifiedKey { fingerprint: key_info.fingerprint.clone() });
-
-        let is_local_ssh = matches!(ssh_host, "localhost" | "127.0.0.1" | "::1");
-        if (bound_ip == "127.0.0.1" || bound_ip == "::1") && !is_local_ssh {
-            return Err(format!("quic-bridge bound loopback {bound_ip} only"));
-        }
-
-        let mut tls_cfg = rustls::ClientConfig::builder_with_provider(Arc::new(olo_pqc::tls::strict_provider()))
-            .with_protocol_versions(&[&rustls::version::TLS13])
-            .map_err(|e| format!("TLS13 client config: {e}"))?
-            .dangerous()
-            .with_custom_certificate_verifier(Arc::new(Sha384PinVerifier { expected_hex: cert_sha384 }))
-            .with_no_client_auth();
-        tls_cfg.alpn_protocols = vec![QUIC_ALPN.to_vec()];
-
-        let quic_crypto = quinn::crypto::rustls::QuicClientConfig::with_initial(Arc::new(tls_cfg), olo_pqc::tls::quic_initial_suite()).map_err(|e| format!("QUIC client crypto: {e}"))?;
-        let mut client_cfg = quinn::ClientConfig::new(Arc::new(quic_crypto));
-        let mut transport = quinn::TransportConfig::default();
-        transport.keep_alive_interval(Some(Duration::from_secs(15)));
-        client_cfg.transport_config(Arc::new(transport));
-
-        let addr = (ssh_host, port).to_socket_addrs().map_err(|e| format!("resolve {ssh_host}:{port}: {e}"))?.next().ok_or_else(|| format!("no IP address for {ssh_host}"))?;
-        let bind_addr: std::net::SocketAddr = if addr.is_ipv6() { "[::]:0".parse().unwrap() } else { "0.0.0.0:0".parse().unwrap() };
-        let mut endpoint = quinn::Endpoint::client(bind_addr).map_err(|e| format!("QUIC client bind: {e}"))?;
-        endpoint.set_default_client_config(client_cfg);
-        // Use a fast 4s UDP handshake timeout so firewalled hosts fail over smoothly to SSH stdio-bridge.
-        let connecting = endpoint.connect(addr, "olo-armadad").map_err(|e| format!("QUIC connect: {e}"))?;
-        let quic_conn = tokio::time::timeout(Duration::from_secs(4), connecting).await.map_err(|_| format!("QUIC UDP handshake timed out to {addr}"))?.map_err(|e| format!("QUIC handshake: {e}"))?;
-
-        Ok((quic_conn, token, auth_level))
+    /// Why the bridge didn't start: a daemon older than `bridge`, or anything else.
+    enum Unstarted {
+        Older,
+        Failed(String),
     }
-    .await;
+    impl From<String> for Unstarted {
+        fn from(why: String) -> Self {
+            Unstarted::Failed(why)
+        }
+    }
+    impl From<&str> for Unstarted {
+        fn from(why: &str) -> Self {
+            Unstarted::Failed(why.to_owned())
+        }
+    }
+    let person = UserIdentity {
+        handle: local_user.handle.clone(),
+        email: local_user.email.clone(),
+        display_name: local_user.display_name.clone(),
+        auth_level: AuthLevel::VerifiedKey { fingerprint: key_info.fingerprint.clone() },
+    };
+    let (channel, established) = loop {
+        let flags = older.load(Ordering::Relaxed);
+        let mut channel = handle.channel_open_session().await.map_err(|e| format!("SSH open channel: {e}"))?;
+        let (cmd, hello) = bridge_start("quic", &person, Some(&key_info.fingerprint), None, flags);
+        channel.exec(true, cmd).await.map_err(|e| format!("SSH exec of the QUIC bridge: {e}"))?;
+        if !hello.is_empty() {
+            channel.data(&hello[..]).await.map_err(|e| format!("SSH write to the QUIC bridge: {e}"))?;
+        }
+        // (Given up on, the bridge's channel is closed: the bridge ends with it at once, and
+        // the port it bound is free for the next. Left open, it held it a minute.)
+        let established = async {
+            let mut stdout_buf = String::new();
+            let mut stderr_buf = String::new();
+            let mut exit = None;
+            let ready: serde_json::Value = loop {
+                match tokio::time::timeout(Duration::from_secs(10), channel.wait()).await {
+                    Ok(Some(russh::ChannelMsg::Data { data })) => {
+                        stdout_buf.push_str(&String::from_utf8_lossy(&data));
+                        if let Some(nl) = stdout_buf.find('\n') {
+                            let line = stdout_buf[..nl].trim();
+                            break serde_json::from_str(line).map_err(|e| format!("invalid QUIC bridge handshake `{line}`: {e}"))?;
+                        }
+                    }
+                    Ok(Some(russh::ChannelMsg::ExtendedData { data, .. })) => {
+                        stderr_buf.push_str(&String::from_utf8_lossy(&data));
+                    }
+                    Ok(Some(russh::ChannelMsg::ExitStatus { exit_status })) => exit = Some(exit_status),
+                    // (A daemon older than `bridge` refuses it in its own words, having
+                    // read nothing: started again with the flags, below. Any other end is
+                    // said as it was.)
+                    Ok(None) if !flags && olo_armada_proto::bridge::refused_by_older(exit, &stdout_buf, &stderr_buf) => return Err(Unstarted::Older),
+                    Ok(None) => return Err(Unstarted::Failed(format!("the host's QUIC bridge closed early: {}", stderr_buf.trim()))),
+                    Err(_) => return Err("timed out waiting for the host's QUIC bridge's handshake".into()),
+                    _ => {}
+                }
+            };
+
+            let port = ready["port"].as_u64().ok_or("missing port in the QUIC bridge’s handshake")? as u16;
+            let bound_ip = ready["bind"].as_str().unwrap_or("");
+            let cert_sha384 = ready["cert_sha384"].as_str().ok_or("missing cert_sha384")?.to_owned();
+            let token = ready["token"].as_str().ok_or("missing token")?.to_owned();
+            let auth_level: AuthLevel = serde_json::from_value(ready["auth_level"].clone()).unwrap_or(AuthLevel::VerifiedKey { fingerprint: key_info.fingerprint.clone() });
+
+            let is_local_ssh = matches!(ssh_host, "localhost" | "127.0.0.1" | "::1");
+            if (bound_ip == "127.0.0.1" || bound_ip == "::1") && !is_local_ssh {
+                return Err(format!("the host's QUIC bridge bound loopback {bound_ip} only").into());
+            }
+
+            let mut tls_cfg = rustls::ClientConfig::builder_with_provider(Arc::new(olo_pqc::tls::strict_provider()))
+                .with_protocol_versions(&[&rustls::version::TLS13])
+                .map_err(|e| format!("TLS13 client config: {e}"))?
+                .dangerous()
+                .with_custom_certificate_verifier(Arc::new(Sha384PinVerifier { expected_hex: cert_sha384 }))
+                .with_no_client_auth();
+            tls_cfg.alpn_protocols = vec![QUIC_ALPN.to_vec()];
+
+            let quic_crypto = quinn::crypto::rustls::QuicClientConfig::with_initial(Arc::new(tls_cfg), olo_pqc::tls::quic_initial_suite()).map_err(|e| format!("QUIC client crypto: {e}"))?;
+            let mut client_cfg = quinn::ClientConfig::new(Arc::new(quic_crypto));
+            let mut transport = quinn::TransportConfig::default();
+            transport.keep_alive_interval(Some(Duration::from_secs(15)));
+            client_cfg.transport_config(Arc::new(transport));
+
+            let addr = (ssh_host, port).to_socket_addrs().map_err(|e| format!("resolve {ssh_host}:{port}: {e}"))?.next().ok_or_else(|| format!("no IP address for {ssh_host}"))?;
+            let bind_addr: std::net::SocketAddr = if addr.is_ipv6() { "[::]:0".parse().unwrap() } else { "0.0.0.0:0".parse().unwrap() };
+            let mut endpoint = quinn::Endpoint::client(bind_addr).map_err(|e| format!("QUIC client bind: {e}"))?;
+            endpoint.set_default_client_config(client_cfg);
+            // Use a fast 4s UDP handshake timeout so firewalled hosts fail over smoothly to the SSH bridge.
+            let connecting = endpoint.connect(addr, "olo-armadad").map_err(|e| format!("QUIC connect: {e}"))?;
+            let quic_conn = tokio::time::timeout(Duration::from_secs(4), connecting).await.map_err(|_| format!("QUIC UDP handshake timed out to {addr}"))?.map_err(|e| format!("QUIC handshake: {e}"))?;
+
+            Ok((quic_conn, token, auth_level))
+        }
+        .await;
+        match established {
+            Err(Unstarted::Older) => {
+                let _ = channel.close().await;
+                older.store(true, Ordering::Relaxed);
+            }
+            established => break (channel, established),
+        }
+    };
     let (quic_conn, token, auth_level) = match established {
         Ok(done) => done,
         Err(why) => {
             let _ = channel.close().await;
-            return Err(why);
+            return Err(match why {
+                Unstarted::Older => "the host's daemon refused its QUIC bridge".to_owned(),
+                Unstarted::Failed(why) => why,
+            });
         }
     };
     // Keep SSH handle & bridge channel alive for the duration of the QUIC connection.
@@ -1348,9 +1418,54 @@ async fn try_bootstrap_quic(
     Ok((quic_conn, token, user))
 }
 
-fn stdio_bridge_cmd(mode: &str, user: &UserIdentity, key_fp: Option<&str>) -> String {
-    let fp_flag = key_fp.map(|f| format!(" --key-fp '{}'", sh_escape(f))).unwrap_or_default();
-    armadad_cmd(&format!("stdio-bridge --mode {} --user '{}' --email '{}' --name '{}'{fp_flag}", sh_escape(mode), sh_escape(&user.handle), sh_escape(&user.email), sh_escape(&user.display_name)))
+/// How the app starts the host's bridge for `mode` (`quic`, or a stdio bridge's: `rpc`,
+/// `push`, `present`, `keys`, `files`, `folders`): its command, and what it is given first.
+/// Who the person is (and the keys channel's `writer`) goes in that first line
+/// (`olo_armada_proto::bridge`), never on the command line, where every account on the
+/// host reads it (`ps`), nor in the bridge's environment. To a daemon `older` than
+/// `bridge`, which knows only the flags, in them, as before: said in the sidebar
+/// ([`ArmadaConn::person_on_command_line`]).
+fn bridge_start(mode: &str, user: &UserIdentity, key_fp: Option<&str>, writer: Option<&str>, older: bool) -> (String, Vec<u8>) {
+    if older {
+        let fp_flag = key_fp.map(|f| format!(" --key-fp '{}'", sh_escape(f))).unwrap_or_default();
+        let person = format!(" --user '{}' --email '{}' --name '{}'{fp_flag}", sh_escape(&user.handle), sh_escape(&user.email), sh_escape(&user.display_name));
+        let args = match mode {
+            "quic" => format!("quic-bridge{person}"),
+            "keys" => format!("stdio-bridge --mode keys --writer '{}'", sh_escape(writer.unwrap_or_default())),
+            _ => format!("stdio-bridge --mode {}{person}", sh_escape(mode)),
+        };
+        return (armadad_cmd(&args), Vec::new());
+    }
+    let hello = olo_armada_proto::bridge::BridgeHello {
+        handle: user.handle.clone(),
+        email: user.email.clone(),
+        name: user.display_name.clone(),
+        key_fp: key_fp.map(str::to_owned),
+        writer: writer.map(str::to_owned),
+    };
+    (armadad_cmd(&format!("bridge '{}'", sh_escape(mode))), hello.line().into_bytes())
+}
+
+/// A stdio bridge for `mode` started on the host over SSH ([`bridge_start`]), `header` its
+/// first input after the hello, as this app's end of a socket ([`ssh_stream`]).
+fn bridge_stream(
+    rt: &tokio::runtime::Runtime,
+    ssh: &Arc<russh::client::Handle<SshClientHandler>>,
+    mode: &str,
+    user: &UserIdentity,
+    key_fp: Option<&str>,
+    older: &AtomicBool,
+    header: &[u8],
+) -> Result<std::os::unix::net::UnixStream, String> {
+    let (cmd, mut first) = bridge_start(mode, user, key_fp, None, older.load(Ordering::Relaxed));
+    first.extend_from_slice(header);
+    ssh_stream(rt, ssh, cmd, first)
+}
+
+/// A job's log's bridge, over SSH ([`ArmadaConn::open_job_log`]): nothing of the person on
+/// its command line, its ask on its input; the channel serves whoever the host's account is.
+fn job_log_command() -> String {
+    armadad_cmd("stdio-bridge --mode joblog")
 }
 
 /// `olo-armadad ARGS` (already quoted for a shell) as the host's shell runs it: the
@@ -1550,6 +1665,68 @@ mod tests {
         assert_eq!(default_host_label("ssh://sam@build.example:2222"), "build");
         assert_eq!(default_host_label("sam@203.0.113.7"), "203.0.113.7");
         assert_eq!(default_host_label("local"), "This Computer");
+    }
+
+    /// Nothing of the person is on a command line the app starts on a host, where every
+    /// account there reads it (`ps`): neither their handle, email or name, their key's
+    /// fingerprint, nor their keys channel's writer. The bridges of every mode, QUIC's and
+    /// the SSH fallback's, are told them in their first line of input; the screens' relay,
+    /// a job's log's and the Token Pool's commands are given none of them. (Only a daemon older than
+    /// `bridge` is started with the flags, as `person_on_command_line` says, in the
+    /// sidebar.) Set Up's step that writes the person's key is builder-4's (9 S), and is
+    /// left to it.
+    #[test]
+    fn nothing_of_the_person_is_on_a_command_line_the_app_starts_on_a_host() {
+        use olo_armada_proto::bridge::BridgeHello;
+        let person = UserIdentity {
+            handle: "zoe-quill".into(),
+            email: "zoe.quill@example.org".into(),
+            display_name: "Zoe Quill".into(),
+            auth_level: AuthLevel::VerifiedKey { fingerprint: "SHA256:zq0fpQ".into() },
+        };
+        let (fp, writer) = ("SHA256:zq0fpQ", "zq-writer-42");
+        let theirs = ["zoe-quill", "zoe.quill", "Zoe", "Quill", "zq0fpQ", "zq-writer-42"];
+        let mut commands = Vec::new();
+        for mode in ["quic", "rpc", "push", "present", "keys", "files", "folders"] {
+            let (command, first) = bridge_start(mode, &person, Some(fp), (mode == "keys").then_some(writer), false);
+            assert!(command.contains(&format!("bridge '{mode}'")), "{mode}: {command}");
+            let hello = BridgeHello::read(&first).unwrap_or_else(|e| panic!("{mode}: {e}"));
+            assert_eq!(
+                (hello.handle.as_str(), hello.email.as_str(), hello.name.as_str(), hello.key_fp.as_deref(), hello.writer.as_deref()),
+                ("zoe-quill", "zoe.quill@example.org", "Zoe Quill", Some(fp), (mode == "keys").then_some(writer)),
+                "{mode}: not told it whole in its first line"
+            );
+            commands.push(command);
+        }
+        commands.push(crate::screens_host::relay_command("run-1", &["list"], true));
+        commands.push(job_log_command());
+        // (The Token Pool's, as it runs them on the host: every command it asks.)
+        #[derive(Clone, Default)]
+        struct Recorded(Arc<std::sync::Mutex<Vec<String>>>);
+        impl olo_pool_ui::remote::Reach for Recorded {
+            fn command(&self, command: &str, _: Option<&[u8]>) -> impl std::future::Future<Output = Result<(bool, String), String>> + Send {
+                self.0.lock().unwrap().push(command.to_owned());
+                async { Ok((true, String::new())) }
+            }
+            fn follow(&self, command: &str, _: &mut (dyn FnMut(&[u8]) -> bool + Send)) -> impl std::future::Future<Output = olo_pool_ui::remote::Followed> + Send {
+                self.0.lock().unwrap().push(command.to_owned());
+                async { olo_pool_ui::remote::Followed::Ended }
+            }
+        }
+        let pool = Recorded::default();
+        shell_runtime().block_on(async {
+            let _ = olo_pool_ui::remote::probe(&pool).await;
+            let _ = olo_pool_ui::remote::ask(&pool, &olo_token_pool::host::Ask::Status).await;
+            let _ = olo_pool_ui::remote::remove(&pool).await;
+        });
+        let asked = pool.0.lock().unwrap().clone();
+        assert!(asked.len() >= 3, "the pool's commands weren't asked: {asked:?}");
+        commands.extend(asked);
+        for command in &commands {
+            for word in theirs {
+                assert!(!command.contains(word), "“{word}” is on a command line the app starts on a host: {command}");
+            }
+        }
     }
 
     /// The app speaks to each daemon in what it knows: to one with a presence channel,

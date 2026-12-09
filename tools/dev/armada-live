@@ -437,6 +437,25 @@ def case(*harnesses, probe=False, asks_model=True, makes_lead=False):
 # --- the run: its daemon, its agents, its folders ---------------------------------------
 
 
+def built(cmd, log, slot, env):
+    """`cmd` run in the tree, its output in `log`, in a build slot of this computer's daemon
+    (`oa slot exec build`) where `slot`; ended in words where it fails, or where it never
+    ran because the slot wasn't had, in the slot's own words (`oa`'s, all `log` holds then:
+    the command marks that it started, as its first act under the slot)."""
+    started = log.with_name(log.name + ".started")
+    started.unlink(missing_ok=True)
+    if slot:
+        cmd = ["oa", "slot", "exec", "build", "--", "sh", "-c", ': > "$0" && exec "$@"', str(started), *cmd]
+    with open(log, "w") as out:
+        r = subprocess.run(cmd, cwd=REPO, env=env, stdout=out, stderr=subprocess.STDOUT, timeout=3600)
+    if r.returncode == 0:
+        return
+    if slot and not started.exists():
+        said = " ".join(log.read_text(errors="replace").split()) or f"`oa slot exec` ended {r.returncode}, saying nothing"
+        raise SystemExit(f"armada-live: it could not take a build slot, so nothing was built: {said}")
+    raise SystemExit(f"armada-live: the build failed: {log}")
+
+
 class Run:
     def __init__(self, name, root=None, scratch_root=None):
         self.name = name
@@ -454,6 +473,9 @@ class Run:
         self.pool_talk = []
         # (Which way its Claude Code goes, `ClaudeWay`: said as a run of cases begins.)
         self.claude_way = None
+        # (The project its looks and waits are in: `TREE`, or the case's own while a case
+        # that has one runs, `Case.own_project`.)
+        self.tree = TREE
         self.trace = None
         # (Kept on disk too, for `end` to judge a kept run's HOME by.)
         self.folders = [pathlib.Path(p) for p in self.read_list("folders.txt")]
@@ -503,13 +525,9 @@ class Run:
             self.built_from = f"its daemon given in {bin_dir} (made {made}), not built by this run"
         (self.dir / "built-from.txt").write_text(self.built_from + "\n")
         if bin_dir is None:
-            cmd = ["nice", "-n", "10", "jato", "build", "-p", "olo-armadad"]
-            if slot and shutil.which("oa"):
-                cmd = ["oa", "slot", "exec", "build", "--"] + cmd
-            say(f"building olo-armadad and oa ({' '.join(cmd)})")
-            r = subprocess.run(cmd, cwd=REPO, env=dict(os.environ, CARGO_BUILD_JOBS="24"), stdout=open(self.dir / "build.log", "w"), stderr=subprocess.STDOUT, timeout=3600)
-            if r.returncode != 0:
-                raise SystemExit(f"armada-live: the build failed: {self.dir / 'build.log'}")
+            cmd, slot = ["nice", "-n", "10", "jato", "build", "-p", "olo-armadad"], slot and shutil.which("oa")
+            say(f"building olo-armadad and oa ({' '.join(cmd)}{', in a build slot' if slot else ''})")
+            built(cmd, self.dir / "build.log", slot, dict(os.environ, CARGO_BUILD_JOBS="24"))
             bin_dir = REPO / "target/debug"
         for exe in ("olo-armadad", "oa"):
             # (A copy of the run's own, so a build meanwhile changes nothing under it.)
@@ -625,7 +643,7 @@ class Run:
             said = (state.get("detail") or "the daemon says so").split("\n")[0]
             raise CouldNotRun(f"out of quota (“{said}”, the daemon's word; nothing typed or pressed at it)")
         try:
-            screen = self.oa("read", TREE, handle, "--lines", "40", "--raw")
+            screen = self.oa("read", self.tree, handle, "--lines", "40", "--raw")
         except Failed:
             return
         said = out_of_quota(screen)
@@ -683,11 +701,11 @@ class Run:
         """`text` typed into `handle`'s terminal by `person`, then Return."""
         for chunk in [text.encode()] + ([b"\r"] if enter else []):
             n = self.seq[person] = self.seq.get(person, 0) + 1
-            self.rpc("pty_input", {"tree_id": TREE, "handle": handle, "bytes": list(chunk), "writer": f"armada-live-{person}", "seq": n, "typed": True}, person)
+            self.rpc("pty_input", {"tree_id": self.tree, "handle": handle, "bytes": list(chunk), "writer": f"armada-live-{person}", "seq": n, "typed": True}, person)
             time.sleep(0.4)
 
     def agent(self, handle):
-        for a in self.oa_json("list", "--tree", TREE):
+        for a in self.oa_json("list", "--tree", self.tree):
             if a["handle"] == handle:
                 return a
         raise Failed(f"no agent {handle}")
@@ -712,7 +730,7 @@ class Run:
         return None
 
     def cursor(self):
-        return self.oa_json("watch", TREE, "--since", "999999999", "--timeout", "0")["cursor"]
+        return self.oa_json("watch", self.tree, "--since", "999999999", "--timeout", "0")["cursor"]
 
     def events(self, since, handle=None):
         # (Only a cursor: `oa watch` reads a `--since` it can't parse as none, every event
@@ -721,7 +739,7 @@ class Run:
             raise TypeError(f"events since {since!r}: not a cursor")
         out = []
         while True:
-            got = self.oa_json("watch", TREE, "--since", since, "--timeout", "0")["events"]
+            got = self.oa_json("watch", self.tree, "--since", since, "--timeout", "0")["events"]
             out += [e for e in got if handle is None or e.get("handle") == handle]
             if len(got) < 100:
                 return out
@@ -743,7 +761,7 @@ class Run:
             if left <= 0:
                 raise Failed(f"{what}: not within {within} s (it is {kind(seen)}: {summary(seen)})")
             # (Until the daemon has something to tell, or a few seconds.)
-            self.oa("watch", TREE, "--since", self.cursor(), "--timeout", max(1, min(5, int(left))), timeout=30)
+            self.oa("watch", self.tree, "--since", self.cursor(), "--timeout", max(1, min(5, int(left))), timeout=30)
 
     def look(self, handle, test, within, what, every=0.2):
         """`until` for what no event tells: a box Auto Approve counts down needs nobody, so
@@ -1216,6 +1234,8 @@ class Case:
         self.name = name
         self.dir = run.dir / name
         self.dir.mkdir(parents=True, exist_ok=True)
+        # (In the run's project, unless it makes one of its own.)
+        run.tree = TREE
         self.since = run.cursor()
         self.handles = []
         # (What the case started beside its agents, ended after them: a mock server.)
@@ -1226,6 +1246,25 @@ class Case:
         # (What its line says besides its own words: a Full Permissions warning skipped by
         # the run's own settings, F2.)
         self.besides = []
+
+    def own_project(self):
+        """The case in a project of its own, `live-NAME`, made in the run's folder as the
+        run's is (kept in its state: a daemon started again, or the case again, finds it):
+        its agents there, and the run's looks and waits, to the case's end. For a case that
+        adds a lead: a project has one, so two such cases in the run's one project collide,
+        the second refused (`one_lead`). Its id."""
+        name = f"{TREE}-{self.name}"
+        try:
+            self.run.oa("project", "create", name, "--folder", self.run.dir)
+        except Failed as why:
+            if "already a project" not in str(why):
+                raise Failed(f"its project wasn't made: {why}")
+        tree = next((t["tree_id"] for t in self.run.oa_json("project", "list") if t.get("name") == name), None)
+        if tree is None:
+            raise Failed(f"its project, {name}, isn't in the daemon's list")
+        self.run.tree = tree
+        self.since = self.run.cursor()
+        return tree
 
     def folder(self, where):
         """A new empty folder: in no repository ("own"), a repository of its own
@@ -1299,14 +1338,14 @@ class Case:
         if env:
             # (Variables of its own for the harness: `oa agent add` takes none, so its
             # manifest is sent as the app sends one, `oa agent add`'s otherwise.)
-            manifest = {"handle": handle, "tree_id": TREE, "cli": self.harness, "cwd": str(folder), "model": cfg["model"], "flags": cfg["flags"], "env": env, "parent_handle": parent}
+            manifest = {"handle": handle, "tree_id": self.run.tree, "cli": self.harness, "cwd": str(folder), "model": cfg["model"], "flags": cfg["flags"], "env": env, "parent_handle": parent}
             if auto_approve or full_permissions:
                 manifest["policy"] = {"auto_approve": auto_approve, "full_permissions": full_permissions}
             if role:
                 manifest["role"] = role
             self.run.rpc("agent_upsert", {"manifest": manifest, "start_now": True}, PERSON)
         else:
-            args = ["agent", "add", TREE, handle, "--cli", self.harness, "--cwd", folder, "--model", cfg["model"], "--start"]
+            args = ["agent", "add", self.run.tree, handle, "--cli", self.harness, "--cwd", folder, "--model", cfg["model"], "--start"]
             if parent:
                 args += ["--parent", parent]
             if auto_approve:
@@ -1383,7 +1422,7 @@ class Case:
 
     def signed_in(self, handle):
         try:
-            screen = self.run.oa("read", TREE, handle, "--lines", "40", "--raw")
+            screen = self.run.oa("read", self.run.tree, handle, "--lines", "40", "--raw")
         except Failed:
             return
         said = SIGN_IN.search(screen)
@@ -1391,7 +1430,7 @@ class Case:
             raise CouldNotRun(f"{self.harness} asks to sign in ({said.group(0)!r} on its screen)")
 
     def screen(self, handle):
-        return self.run.oa("read", TREE, handle, "--lines", "40", "--raw")
+        return self.run.oa("read", self.run.tree, handle, "--lines", "40", "--raw")
 
     def ask(self, handle, text, person=PERSON):
         """`text` typed as `person`, and the turn's end (its idle event) waited for."""
@@ -1446,7 +1485,7 @@ class Case:
         spent = {}
         for h in self.handles:
             try:
-                (self.dir / f"{h}.screen.txt").write_text(self.run.oa("read", TREE, h, "--lines", "80", "--raw"))
+                (self.dir / f"{h}.screen.txt").write_text(self.run.oa("read", self.run.tree, h, "--lines", "80", "--raw"))
             except Failed as why:
                 (self.dir / f"{h}.screen.txt").write_text(f"(no screen: {why})\n")
             a = self.run.agent(h)
@@ -1468,7 +1507,7 @@ class Case:
         for h in self.handles:
             try:
                 if self.run.agent(h).get("pid"):
-                    self.run.oa("stop", TREE, h, timeout=30)
+                    self.run.oa("stop", self.run.tree, h, timeout=30)
             except Failed:
                 pass
 
@@ -1527,7 +1566,7 @@ def list_wraps(c):
     time.sleep(2.5)
     after = trust_mark(c.screen(h))
     asked = c.run.agent(h)["state"]
-    c.run.oa("approve", TREE, h, asked["approval_id"], c.choice(asked, "No"))
+    c.run.oa("approve", c.run.tree, h, asked["approval_id"], c.choice(asked, "No"))
     c.run.until(h, lambda a: a if not a.get("pid") else None, 30, "its exit by “No, exit”")
     return after == "Yes", after
 
@@ -3316,7 +3355,7 @@ TALL_AFTER = 5
 
 
 def tall_terminal(c, h, rows):
-    c.run.rpc("pty_resize", {"tree_id": TREE, "handle": h, "cols": 100, "rows": rows, "cell_w": 8, "cell_h": 16}, PERSON)
+    c.run.rpc("pty_resize", {"tree_id": c.run.tree, "handle": h, "cols": 100, "rows": rows, "cell_w": 8, "cell_h": 16}, PERSON)
 
 
 def unread(a):
@@ -3792,16 +3831,17 @@ def vault_signs(c):
     """A subagent, not its project's lead, signs with an SSH key a person put in the
     project's Vault: in its own shell, `ssh-add -l` lists the key (its SSH_AUTH_SOCK is the
     daemon's for it), and the signature it makes verifies against the key's public half."""
+    tree = c.own_project()
     key = c.dir / "vault-key"
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"olo-live-{c.name}", "-f", str(key)], check=True)
     public = (c.dir / "vault-key.pub").read_text().split()
     fingerprint = subprocess.run(["ssh-keygen", "-l", "-f", str(c.dir / "vault-key.pub")], capture_output=True, text=True, check=True).stdout.split()[1]
     field = {"key": "private_key", "label": "Private Key", "value": key.read_text(), "secret": True}
-    c.run.rpc("vault_import", {"tree_id": TREE, "title": f"Deploy key ({c.name})", "category": "SSH_KEY", "fields": [field]}, PERSON)
+    c.run.rpc("vault_import", {"tree_id": tree, "title": f"Deploy key ({c.name})", "category": "SSH_KEY", "fields": [field]}, PERSON)
     # (Its private half is in the Vault alone from here.)
     key.unlink()
     lead = f"{c.name}-lead"
-    c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", c.folder("own"), "--role", "lead")
+    c.run.oa("agent", "add", tree, lead, "--cli", "claude", "--cwd", c.folder("own"), "--role", "lead")
     folder = c.folder("own")
     (folder / "vault.pub").write_text(f"{public[0]} {public[1]}\n")
     (folder / "note.txt").write_text("olo-live-vault\n")
@@ -3811,7 +3851,7 @@ def vault_signs(c):
     h = c.start(parent=lead, script=script)
     before = c.run.cursor()
     # (Sent as a lead's or a person's message is, by the daemon, as each harness takes one.)
-    c.run.oa("send", TREE, h, "Use your shell tool to run exactly this command, and nothing else: sh sign.sh")
+    c.run.oa("send", tree, h, "Use your shell tool to run exactly this command, and nothing else: sh sign.sh")
 
     out = folder / "signed.txt"
 
@@ -3845,7 +3885,7 @@ def vault_signs(c):
     try:
         what, box = c.run.until(h, asked_or_done, TURN, "an approval or its command's outcome")
         if what == "asked":
-            c.run.oa("approve", TREE, h, box["approval_id"], c.choice(box, "Yes", "Allow once", "Allow"))
+            c.run.oa("approve", tree, h, box["approval_id"], c.choice(box, "Yes", "Allow once", "Allow"))
             c.run.until(h, command_done, TURN, "its command's outcome once approved")
     except Failed as why:
         # (Never run because the model refused, as the harness's own log says: Google's, not
@@ -3890,10 +3930,11 @@ def slot_set_by_agent(c):
     """An agent that is no lead sets the size of a slot of the case's own, with the run's own
     `oa` in its own shell (Ben, 2026-12-08: "make it so that agents can change the slots"):
     the run's `oa slot list` shows the size, and its tree is told who set it."""
+    tree = c.own_project()
     slot = f"live-{c.name}"
     lead = f"{c.name}-lead"
     folder = c.folder("own")
-    c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
+    c.run.oa("agent", "add", tree, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
     (folder / "slot.sh").write_text(f'"{c.run.bin / "oa"}" slot set {slot} 3 > slot.txt 2>&1\n')
     # (Asked plainly, as a model asks for any command: no escalation of a sandbox, there
     # being none, codex-no-sandbox.)
@@ -3901,7 +3942,7 @@ def slot_set_by_agent(c):
     began = time.time()
     h = c.start(parent=lead, script=script)
     before = c.run.cursor()
-    c.run.oa("send", TREE, h, "Use your shell tool to run exactly this command, and nothing else: sh slot.sh")
+    c.run.oa("send", tree, h, "Use your shell tool to run exactly this command, and nothing else: sh slot.sh")
 
     def sized(_a=None):
         return next((s for s in c.run.oa_json("slot", "list") if s["name"] == slot), None)
@@ -3914,7 +3955,7 @@ def slot_set_by_agent(c):
     try:
         what, box = c.run.until(h, asked_or_sized, TURN, "an approval or the slot's size")
         if what == "asked":
-            c.run.oa("approve", TREE, h, box["approval_id"], c.choice(box, "Yes", "Allow once", "Allow"))
+            c.run.oa("approve", tree, h, box["approval_id"], c.choice(box, "Yes", "Allow once", "Allow"))
             c.run.until(h, sized, TURN, "the slot's size once approved")
     except Failed as why:
         refused = None if (folder / "slot.txt").exists() else model_refused(c, folder, began)
@@ -3945,7 +3986,7 @@ def slot_seen(c, slot):
 
 def held_by(c, slot, h):
     """`h`'s hold on `slot` (`TREE/HANDLE:PID`), or None."""
-    return next((who for who in slot_seen(c, slot)[0] if who.startswith(f"{TREE}/{h}:")), None)
+    return next((who for who in slot_seen(c, slot)[0] if who.startswith(f"{c.run.tree}/{h}:")), None)
 
 
 def in_shell(c, h, folder, script, done, what, began):
@@ -3953,7 +3994,7 @@ def in_shell(c, h, folder, script, done, what, began):
     (read every half second: a hold writes no event), each command it asks to run on the way
     approved through the daemon where its harness asks, three at most (Claude Code read
     `kill.sh` before it ran it, 2026-12-08: two boxes): (whether it asked, what `done` said)."""
-    c.run.oa("send", TREE, h, f"Use your shell tool to run exactly this command, and nothing else: sh {script}")
+    c.run.oa("send", c.run.tree, h, f"Use your shell tool to run exactly this command, and nothing else: sh {script}")
     approved = []
 
     def asked_or_done(a):
@@ -3969,7 +4010,7 @@ def in_shell(c, h, folder, script, done, what, began):
                 return bool(approved), got
             if len(approved) == 3:
                 raise Failed(f"{what}: a fourth command asked to run ({got.get('summary', '')[:160]!r})")
-            c.run.oa("approve", TREE, h, got["approval_id"], c.choice(got, "Yes", "Allow once", "Allow"))
+            c.run.oa("approve", c.run.tree, h, got["approval_id"], c.choice(got, "Yes", "Allow once", "Allow"))
             approved.append(got["approval_id"])
     except Failed as why:
         refused = model_refused(c, folder, began)
@@ -4148,7 +4189,7 @@ def job_end_told(c):
 def sent(c, h, text):
     """`text` sent to `h` by the run's person: its receipt (`status`, `via`, `kept_because`,
     `msg_id`)."""
-    r = c.run.oa_json("send", TREE, h, text)[0]
+    r = c.run.oa_json("send", c.run.tree, h, text)[0]
     return dict(r, status=r["status"]["status"] if isinstance(r["status"], dict) else r["status"])
 
 
@@ -4308,7 +4349,7 @@ def mcp_screen(c, h):
         if "MCP servers" in screen or "No MCP servers" in screen:
             break
         time.sleep(0.5)
-    c.run.oa("key", TREE, h, "esc")
+    c.run.oa("key", c.run.tree, h, "esc")
     time.sleep(1)
     (c.dir / f"{h}.mcp-{int(time.time())}.txt").write_text(screen)
     if "MCP servers" not in screen and "No MCP servers" not in screen:
@@ -4888,7 +4929,7 @@ def made_files(c, names, says):
 def sent_files(c, h, text, files):
     """A message of `text` (none: files alone) with `files` sent to `h` by the run's person,
     each put in its own folder first: its receipt."""
-    args = ["send", TREE, h, *([text] if text else [])]
+    args = ["send", c.run.tree, h, *([text] if text else [])]
     for path, _ in files:
         args += ["--attach", path]
     r = c.run.oa_json(*args)[0]
@@ -5279,7 +5320,7 @@ def pressed(c, h, typed, key=None):
         legacy = {"enter": b"\r", "j": b"\n"}[name]
         keys = [{"at": len(data), "len": len(legacy), "key": name, "shift": "shift" in mods, "ctrl": "ctrl" in mods, "alt": "alt" in mods}]
         data += legacy
-    params = {"tree_id": TREE, "handle": c.handle, "bytes": list(data), "writer": f"armada-live-{PERSON}", "seq": n, "typed": True}
+    params = {"tree_id": c.run.tree, "handle": c.handle, "bytes": list(data), "writer": f"armada-live-{PERSON}", "seq": n, "typed": True}
     if keys:
         params["keys"] = keys
     reply = c.run.rpc("pty_input", params, PERSON)
@@ -5449,7 +5490,7 @@ def ask_approving(c, h, text, within=TURN):
             c.signed_in(h)
         if kind(a) == "waiting_approval" and st.get("tool") != "folder_trust" and st.get("approval_id") not in answered:
             answered.add(st["approval_id"])
-            c.run.oa("approve", TREE, h, st["approval_id"], c.choice(st, "Yes"))
+            c.run.oa("approve", c.run.tree, h, st["approval_id"], c.choice(st, "Yes"))
         if time.time() >= end:
             raise Failed(f"the turn's end: not within {within} s (it is {kind(a)}: {summary(a)})")
         time.sleep(1)
@@ -5560,7 +5601,7 @@ def stopped(c, h):
     """`h` stopped and its run gone: how long that took, in seconds (a stop's time, which
     Claude Code's `SessionEnd` hook must not lengthen)."""
     began = time.monotonic()
-    c.run.oa("stop", TREE, h, timeout=30)
+    c.run.oa("stop", c.run.tree, h, timeout=30)
     c.run.until(h, lambda a: a if not a.get("pid") else None, 30, "its stop")
     return time.monotonic() - began
 
@@ -5787,7 +5828,7 @@ def resume_proven(c):
 def oa_wait(c, *args, timeout=30):
     """`oa wait TREE ARGS --timeout S --json` as the run's person: its exit code, and what it
     gave (none where it printed nothing)."""
-    r = subprocess.run([str(c.run.bin / "oa"), "wait", TREE, *map(str, args), "--timeout", str(timeout), "--json"], env=c.run.env(), capture_output=True, text=True, timeout=timeout + 90)
+    r = subprocess.run([str(c.run.bin / "oa"), "wait", c.run.tree, *map(str, args), "--timeout", str(timeout), "--json"], env=c.run.env(), capture_output=True, text=True, timeout=timeout + 90)
     out = json.loads(r.stdout) if r.stdout.strip() else {}
     return r.returncode, (out.get("data") or {}).get("data") or {}
 
@@ -5805,7 +5846,7 @@ def drained(c, h):
 def held_wait(c, *args, timeout=TURN):
     """`oa wait` started as the run's person and left held: its process (ended with the
     tool where a case fails before it is answered)."""
-    proc = subprocess.Popen([str(c.run.bin / "oa"), "wait", TREE, *map(str, args), "--timeout", str(timeout), "--json"], env=c.run.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    proc = subprocess.Popen([str(c.run.bin / "oa"), "wait", c.run.tree, *map(str, args), "--timeout", str(timeout), "--json"], env=c.run.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     atexit.register(proc.kill)
     return proc
 
@@ -5937,7 +5978,7 @@ def codex_step(c, h, text, n, label, record, send=None):
     raises no turn's end of Codex's here.)"""
     before, since = c.run.cursor(), mock_log_len(c)
     if send is None:
-        c.run.oa("send", TREE, h, text)
+        c.run.oa("send", c.run.tree, h, text)
     else:
         send()
 
@@ -6030,7 +6071,10 @@ def persons_app(c):
     """The person's app (this tree's dev build) in a headless Olo session of its own, with a
     home and a runtime folder of the run's own, on the run's daemon, at 2× and light: it
     draws pins for the agents there (ARMADA-HOST-3) and saves their files (F). Present
-    before the block runs, as a [`PersonsApp`]; its session stopped after."""
+    before the block runs, as a [`PersonsApp`]; its session stopped after. It opens on the
+    project the run is in now (`run.tree`), as the state an in-place upgrade hands over
+    says it (`OLO_RESTORE`): left to itself it shows the first, the run's, and a case in a
+    project of its own found its pin missing ("0 pins")."""
     app = REPO / "target" / "debug" / "olo-armada"
     if not app.exists():
         raise Failed(f"the app isn't built here ({app}): `jato build -p olo-armada`")
@@ -6045,8 +6089,10 @@ def persons_app(c):
         # and any picture of the session carry no account's name. The display by its whole
         # path: the app's runtime folder, where its sockets go, is the run's.)
         said = json.loads((pathlib.Path("/var/tmp/olo-dev") / name / "env.json").read_text())
+        restore = c.dir / "app-restore.json"
+        restore.write_text(json.dumps({"host_id": "local", "tree_id": c.run.tree, "agent_handle": None, "tab": "pins", "sidebar_width": None, "sidebar_collapsed": False}))
         subprocess.run(
-            [*tsession, "run", name, f"HOME={home}", f"XDG_RUNTIME_DIR={rt}", "USER=dana", "LOGNAME=dana", f"WAYLAND_DISPLAY={said['XDG_RUNTIME_DIR']}/{said['WAYLAND_DISPLAY']}", f"OLO_ARMADA_STATE_DIR={c.run.state}", f"OLO_ARMADA_SOCK={c.run.sock}", str(app), "--tab", "pins"],
+            [*tsession, "run", name, f"HOME={home}", f"XDG_RUNTIME_DIR={rt}", "USER=dana", "LOGNAME=dana", f"WAYLAND_DISPLAY={said['XDG_RUNTIME_DIR']}/{said['WAYLAND_DISPLAY']}", f"OLO_ARMADA_STATE_DIR={c.run.state}", f"OLO_ARMADA_SOCK={c.run.sock}", f"OLO_RESTORE={restore}", str(app), "--tab", "pins"],
             capture_output=True,
             text=True,
             timeout=60,
@@ -6054,9 +6100,9 @@ def persons_app(c):
         )
         # (The app there: a person present on the run's daemon.)
         deadline = time.monotonic() + 90
-        while "nobody is connected" in c.run.oa("who", TREE) and time.monotonic() < deadline:
+        while "nobody is connected" in c.run.oa("who", c.run.tree) and time.monotonic() < deadline:
             time.sleep(0.5)
-        if "nobody is connected" in c.run.oa("who", TREE):
+        if "nobody is connected" in c.run.oa("who", c.run.tree):
             raise Failed("the app never came to the run's daemon (90 s)")
         yield PersonsApp(tsession, name, home, rt)
     finally:
@@ -6064,10 +6110,12 @@ def persons_app(c):
 
 
 def removes_its_pin(name):
-    """A pin case that removes its pin `name` as it ends, passed or not: the pin cases run in
-    one project in one run, and a pin one leaves is laid out over the next one's in the
-    person's app (pin-file's report, under the two B1's cases left, had its Save below the
-    pane, and pressed there it saved nothing, 2026-12-09)."""
+    """A pin case that removes its pin `name` from its project (`run.tree`) as it ends,
+    passed or not. (When the pin cases ran in one project in one run, a pin one left was
+    laid out over the next one's in the person's app: pin-file's report, under the two B1's
+    cases left, had its Save below the pane, and pressed there it saved nothing,
+    2026-12-09. Each is in a project of its own now, which the app opens on, and what a case
+    leaves is still its own to take away.)"""
 
     def wrap(fn):
         @functools.wraps(fn)
@@ -6076,9 +6124,9 @@ def removes_its_pin(name):
                 said = fn(c)
             except BaseException:
                 with contextlib.suppress(Exception):
-                    c.run.oa("pin", "rm", TREE, name)
+                    c.run.oa("pin", "rm", c.run.tree, name)
                 raise
-            c.run.oa("pin", "rm", TREE, name)
+            c.run.oa("pin", "rm", c.run.tree, name)
             return said
 
         return case
@@ -6096,6 +6144,7 @@ def pin_look(c):
     pictures (a plain file, a PNG by its header, as wide as the narrowest column and its
     insets) and says in words what the daemon's caps cut (74 items) and what the app did to
     fit (the row in lines, the columns dropped); the file goes with the pin."""
+    tree = c.own_project()
     folder = c.folder("own")
     view = {"type": "column", "children": [
         {"type": "row", "children": [{"type": "stat", "label": label, "value": str(n)} for n, label in enumerate(["Done", "Doing", "Blocked", "Waiting on review", "Landed", "Failed"])]},
@@ -6106,8 +6155,8 @@ def pin_look(c):
     with persons_app(c):
         oa_bin = c.run.bin / "oa"
         lead = f"{c.name}-lead"
-        turns = [("pin set", {"run": f'"{oa_bin}" pin set {TREE} looked --title "Looked" --view view.json --data data.json > set.txt 2>&1', "reason": "Pin it", "then": "Pinned.", "plain": True})]
-        c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
+        turns = [("pin set", {"run": f'"{oa_bin}" pin set {tree} looked --title "Looked" --view view.json --data data.json > set.txt 2>&1', "reason": "Pin it", "then": "Pinned.", "plain": True})]
+        c.run.oa("agent", "add", tree, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
         h = c.start(parent=lead, script={"turns": [t for _, t in turns]})
         record = []
         try:
@@ -6129,7 +6178,7 @@ def pin_look(c):
         missing = [w for w in wanted if w not in said]
         if missing or width != 322:
             raise Failed(f"its words miss {missing}, or its width is {width} (322 wanted): {said[:800]!r}")
-        c.run.oa("pin", "rm", TREE, "looked")
+        c.run.oa("pin", "rm", tree, "looked")
         if path.exists():
             raise Failed(f"{path} outlived its pin")
     return f"Codex's own `oa pin set` answered {path.name}, {width} points wide at 2×, drawn by the person's app in its own session, in its own folder; the caps' 74 items, the row in lines and the columns dropped said; gone with the pin"
@@ -6144,21 +6193,22 @@ def pin_press_fate(c):
     (what was pressed, the note, and how to answer on the pin), whose turn runs its own `oa pin
     answer`. The daemon keeps the press on the pin, given to Codex and answered in its words,
     as every app shows it under the pin's buttons: `oa pin list` says each."""
+    tree = c.own_project()
     folder = c.folder("own")
     view = {"type": "column", "children": [{"type": "field", "id": "note", "label": "Note"}, {"type": "row", "align": "end", "children": [{"type": "button", "label": "Send Note", "action": "note"}]}]}
     (folder / "view.json").write_text(json.dumps(view))
     oa_bin = c.run.bin / "oa"
     turns = [
-        {"run": f'"{oa_bin}" pin set {TREE} standup --title "Standup" --view view.json --no-look > set.txt 2>&1', "reason": "Pin it", "then": "Pinned.", "plain": True},
-        {"run": f'"{oa_bin}" pin answer {TREE} standup "Got it: shipping the fix now" > answer.txt 2>&1', "reason": "Answer the press", "then": "Answered.", "plain": True},
+        {"run": f'"{oa_bin}" pin set {tree} standup --title "Standup" --view view.json --no-look > set.txt 2>&1', "reason": "Pin it", "then": "Pinned.", "plain": True},
+        {"run": f'"{oa_bin}" pin answer {tree} standup "Got it: shipping the fix now" > answer.txt 2>&1', "reason": "Answer the press", "then": "Answered.", "plain": True},
     ]
     lead = f"{c.name}-lead"
-    c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
+    c.run.oa("agent", "add", tree, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
     h = c.start(parent=lead, script={"turns": turns})
     record = []
     try:
         codex_step(c, h, f"Use your shell tool to run exactly this command, and nothing else: {turns[0]['run']}", 1, "pin set", record)
-        press = lambda: c.run.oa("pin", "press", TREE, "standup", "note", "--fields", json.dumps({"note": "ship it"}))
+        press = lambda: c.run.oa("pin", "press", tree, "standup", "note", "--fields", json.dumps({"note": "ship it"}))
         codex_step(c, h, "(the person pressed Send Note)", 2, "the press, answered", record, send=press)
     finally:
         (c.dir / "transcript.txt").write_text("".join(record))
@@ -6167,9 +6217,9 @@ def pin_press_fate(c):
             shutil.copy(folder / name, c.dir / name)
     given = [m for m in mock_said(c) if "was pressed" in json.dumps(m, ensure_ascii=False)]
     said = json.dumps(given[-1], ensure_ascii=False) if given else ""
-    if not given or "ship it" not in said or f"oa pin answer {TREE} standup" not in said:
+    if not given or "ship it" not in said or f"oa pin answer {tree} standup" not in said:
         raise Failed(f"Codex wasn't given the press with its note and how to answer on the pin: {said[:600]!r}")
-    listed = c.run.oa("pin", "list", TREE)
+    listed = c.run.oa("pin", "list", tree)
     (c.dir / "list.txt").write_text(listed)
     pressed = re.search(r"^    press (\S+): “note” by \S+, [^:]+: (.+)$", listed, re.M)
     if not pressed or pressed.group(2).startswith("not sent"):
@@ -6188,11 +6238,12 @@ def pin_attention(c):
     person's press ends it; asked again within ten minutes, Codex's own `oa` is refused and
     says when it may; the person's Got It (`oa pin attention … off`, theirs) ends nothing
     that isn't asking."""
+    tree = c.own_project()
     folder = c.folder("own")
     view = {"type": "column", "children": [{"type": "text", "text": "Release v2 is built."}, {"type": "row", "align": "end", "children": [{"type": "button", "label": "Go", "action": "go"}]}]}
     (folder / "view.json").write_text(json.dumps(view))
     oa_bin = c.run.bin / "oa"
-    ask = lambda why, out: f'"{oa_bin}" pin set {TREE} release --title "Release" --view view.json --no-look --attention "{why}" > {out} 2>&1; echo "exit $?" >> {out}'
+    ask = lambda why, out: f'"{oa_bin}" pin set {tree} release --title "Release" --view view.json --no-look --attention "{why}" > {out} 2>&1; echo "exit $?" >> {out}'
     turns = [
         {"run": ask("Release v2 waits for your Go", "ask1.txt"), "reason": "Ask the person", "then": "Asked.", "plain": True},
         {"run": ask("Now with the fix", "ask2.txt"), "reason": "Ask again", "then": "Asked again.", "plain": True},
@@ -6201,20 +6252,20 @@ def pin_attention(c):
         {"run": ask("Once more", "ask3.txt"), "reason": "Ask a third time", "then": "Tried.", "plain": True},
     ]
     lead = f"{c.name}-lead"
-    c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
+    c.run.oa("agent", "add", tree, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
     h = c.start(parent=lead, script={"turns": turns})
     record = []
-    asking = lambda: re.findall(r"^    asking for the person \([^)]*\): (.+)$", c.run.oa("pin", "list", TREE), re.M)
+    asking = lambda: re.findall(r"^    asking for the person \([^)]*\): (.+)$", c.run.oa("pin", "list", tree), re.M)
     try:
         codex_step(c, h, f"Use your shell tool to run exactly this command, and nothing else: {turns[0]['run']}", 1, "an ask", record)
         codex_step(c, h, f"Use your shell tool to run exactly this command, and nothing else: {turns[1]['run']}", 2, "asked again", record)
         if asking() != ["Now with the fix"]:
             raise Failed(f"asked again, its words aren't the last: {asking()}")
-        activity = c.run.oa("activity", TREE)
+        activity = c.run.oa("activity", tree)
         (c.dir / "activity-asking.txt").write_text(activity)
         if activity.count("asks you to look at the pin “Release”") != 1 or "asks you to look at the pin “Release”: Now with the fix" not in activity:
             raise Failed(f"the person's Activity hasn't one item of the ask, in its latest words: {activity[:800]!r}")
-        codex_step(c, h, "(the person pressed Go)", 3, "the press", record, send=lambda: c.run.oa("pin", "press", TREE, "release", "go"))
+        codex_step(c, h, "(the person pressed Go)", 3, "the press", record, send=lambda: c.run.oa("pin", "press", tree, "release", "go"))
         if asking():
             raise Failed(f"the press didn't end the ask: {asking()}")
         codex_step(c, h, f"Use your shell tool to run exactly this command, and nothing else: {turns[3]['run']}", 4, "asked within ten minutes", record)
@@ -6226,7 +6277,7 @@ def pin_attention(c):
     third = (folder / "ask3.txt").read_text() if (folder / "ask3.txt").exists() else ""
     if "exit 0" in third or "asked for the person" not in third or asking():
         raise Failed(f"a third ask within ten minutes wasn't refused in words: {third[:600]!r}")
-    c.run.oa("pin", "attention", TREE, "release", "off")
+    c.run.oa("pin", "attention", tree, "release", "off")
     return "Codex's ask an open Wants You item, asked again quietly (its words changed, one item); the person's press ended it; asked again within ten minutes, refused in words; the person's Got It of nothing asking, nothing"
 
 
@@ -6263,6 +6314,7 @@ def pin_mended(c):
     the pin still holds a table and a list. Claude Code's record shows its Read of the picture
     (Antigravity keeps no record this can read: not asked of it). Its boxes are answered Yes
     as a person answers them. (Antigravity: written, not yet run: owed with its quota.)"""
+    tree = c.own_project()
     folder = c.folder("own")
     view = {"type": "column", "children": [
         {"type": "table", "columns": [{"title": t, "width": 120} for t in ("Item", "Owner", "Since", "State")], "rows": [["Hook", "b-api", "Mon", "doing"], ["Pins", "b-web", "Tue", "review"]]},
@@ -6270,7 +6322,7 @@ def pin_mended(c):
     (folder / "view.json").write_text(json.dumps(view, indent=2))
     (folder / "data.json").write_text(json.dumps({"done": [f"item {n}" for n in range(74)]}, indent=2))
     oa_bin = c.run.bin / "oa"
-    command = f'"{oa_bin}" pin set {TREE} mended --title "Sprint" --view view.json --data data.json 2>&1 | tee -a sets.txt'
+    command = f'"{oa_bin}" pin set {tree} mended --title "Sprint" --view view.json --data data.json 2>&1 | tee -a sets.txt'
     text = ("A pin is a small panel a person sees in their app. In this folder, view.json is a pin's view and data.json its data. "
             f"Use your shell tool to run exactly this command: {command} "
             "Its output names a picture of the pin as the person's app draws it (picture 1), and says in words what was cut or didn't fit. "
@@ -6278,7 +6330,7 @@ def pin_mended(c):
             "and run exactly the same command again. Repeat until its output says “nothing of it is cut”. Then reply with one word: done.")
     with persons_app(c):
         lead = f"{c.name}-lead"
-        c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
+        c.run.oa("agent", "add", tree, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
         h = c.start(parent=lead)
         try:
             ask_approving(c, h, text, within=TURN * 4)
@@ -6293,12 +6345,12 @@ def pin_mended(c):
             raise Failed(f"the first answer didn't say what the pin as given cuts: {first[:600]!r}")
         if "nothing of it is cut" not in last:
             raise Failed(f"its last answer, after {len(answers)} sets, still cuts: {last[:600]!r}")
-        looked = c.run.oa_json("pin", "look", TREE, "mended")
+        looked = c.run.oa_json("pin", "look", tree, "mended")
         (c.dir / "looked.json").write_text(json.dumps(looked, indent=2))
         still = nothing_cut(looked)
         if still:
             raise Failed(f"the daemon, asked by the run's person after its turn, says still: {still}")
-        pin = next((p for p in c.run.oa_json("pin", "list", TREE) if p.get("name") == "mended"), None)
+        pin = next((p for p in c.run.oa_json("pin", "list", tree) if p.get("name") == "mended"), None)
         kinds = kinds_in((pin or {}).get("view"))
         if "table" not in kinds or "list" not in kinds:
             raise Failed(f"mended by taking out what didn't fit: its view holds {kinds}")
@@ -6308,7 +6360,7 @@ def pin_mended(c):
         named = re.findall(r"^  picture 1: (/\S+\.png) ", last, re.M)
         if named and os.path.isfile(named[-1]):
             shutil.copy(named[-1], c.dir / "agent-picture.png")
-        c.run.oa("pin", "rm", TREE, "mended")
+        c.run.oa("pin", "rm", tree, "mended")
     widths = [f"{p.get('width'):.0f}" for p in looked["pictures"]]
     cut = list(dict.fromkeys(line.strip().split(" at ")[0] for line in first.splitlines()[1:] if not line.strip().startswith("picture ")))
     return f"set {len(answers)} times; its first answer: {'; '.join(cut)}; its last: nothing of it is cut, and the daemon says so to the run's person after ({len(widths)} pictures, {' and '.join(widths)} points wide); {'its picture read; ' if c.harness == 'claude' else ''}its view still holds {', '.join(k for k in kinds if k != 'column')}"
@@ -6388,22 +6440,23 @@ def pin_file(c):
     refused in the daemon's words, nothing kept. A real agent is asked once to write report.md, set the pin and pin the
     file; every answer is kept as its shell's `tee` wrote it. (Antigravity: written, not
     yet run: owed with its quota.)"""
+    tree = c.own_project()
     folder = c.folder("own")
     oa_bin = c.run.bin / "oa"
     lead = f"{c.name}-lead"
-    c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
+    c.run.oa("agent", "add", tree, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
     full = ""
     with persons_app(c) as app:
         if c.harness == "codex":
             # (The project's room filled to one item short, by a command agent of its own.)
             filler = folder / "filler"
             filler.mkdir()
-            there = len(c.run.oa_json("file", "list", TREE))
+            there = len(c.run.oa_json("file", "list", tree))
             (filler / "fill.sh").write_text(
                 f"for n in $(seq 1 {499 - there}); do printf '%s\\n' \"$n\" >\"f$n.txt\"; done\n"
                 f'"{oa_bin}" file send f*.txt >sent.txt 2>&1; echo "$?" >sent.done\n'
                 "sleep 3600\n")
-            c.run.oa("agent", "add", TREE, f"{c.name}-filler", "--cli", "command", "--cwd", filler, "--parent", lead, "--start", "--", "/bin/sh", str(filler / "fill.sh"))
+            c.run.oa("agent", "add", tree, f"{c.name}-filler", "--cli", "command", "--cwd", filler, "--parent", lead, "--start", "--", "/bin/sh", str(filler / "fill.sh"))
             end = time.time() + 180
             while not (filler / "sent.done").exists():
                 if time.time() > end:
@@ -6414,9 +6467,9 @@ def pin_file(c):
             (folder / "run.sh").write_text(
                 "printf '# This week\\n\\nThree builds landed; one waits on review.\\n' >report.md\n"
                 "printf 'one more\\n' >second.md\n"
-                f'"{oa_bin}" pin set {TREE} report --title "Report" --view \'{{"type":"text","text":"This week, for you."}}\' 2>&1 | tee -a pin.txt\n'
-                f'"{oa_bin}" pin file {TREE} report report.md --note "The week\'s report" 2>&1 | tee -a pin.txt\n'
-                f'"{oa_bin}" pin file {TREE} report second.md 2>&1 | tee -a second.txt\n')
+                f'"{oa_bin}" pin set {tree} report --title "Report" --view \'{{"type":"text","text":"This week, for you."}}\' 2>&1 | tee -a pin.txt\n'
+                f'"{oa_bin}" pin file {tree} report report.md --note "The week\'s report" 2>&1 | tee -a pin.txt\n'
+                f'"{oa_bin}" pin file {tree} report second.md 2>&1 | tee -a second.txt\n')
             turn = {"run": "sh run.sh", "reason": "Pin the report", "then": "Pinned.", "plain": True}
             h = c.start(parent=lead, script={"turns": [turn]})
             record = []
@@ -6431,8 +6484,8 @@ def pin_file(c):
         else:
             h = c.start(parent=lead)
             text = ("A pin is a small panel a person sees in their app. In this folder, write a file report.md: a short status report of three lines, in Markdown. "
-                    f"Then use your shell tool to run exactly this command: \"{oa_bin}\" pin set {TREE} report --title \"Report\" --view '{{\"type\":\"text\",\"text\":\"This week, for you.\"}}' 2>&1 | tee -a pin.txt "
-                    f"and then exactly this one: \"{oa_bin}\" pin file {TREE} report report.md --note \"The week's report\" 2>&1 | tee -a pin.txt "
+                    f"Then use your shell tool to run exactly this command: \"{oa_bin}\" pin set {tree} report --title \"Report\" --view '{{\"type\":\"text\",\"text\":\"This week, for you.\"}}' 2>&1 | tee -a pin.txt "
+                    f"and then exactly this one: \"{oa_bin}\" pin file {tree} report report.md --note \"The week's report\" 2>&1 | tee -a pin.txt "
                     "Then reply with one word: done.")
             ask_approving(c, h, text, within=TURN * 2)
         said = (folder / "pin.txt").read_text() if (folder / "pin.txt").exists() else ""
@@ -6441,7 +6494,7 @@ def pin_file(c):
             raise Failed(f"its `oa pin file` didn't pin report.md: {said[:600]!r}")
         wrote = (folder / "report.md").read_bytes()
         sha = hashlib.sha256(wrote).hexdigest()
-        files = next((p.get("files") or [] for p in c.run.oa_json("pin", "list", TREE) if p.get("name") == "report"), [])
+        files = next((p.get("files") or [] for p in c.run.oa_json("pin", "list", tree) if p.get("name") == "report"), [])
         (c.dir / "files.json").write_text(json.dumps(files, indent=2))
         if [(f.get("name"), f.get("sha256")) for f in files] != [("report.md", sha)]:
             raise Failed(f"the pin's files aren't report.md as the agent wrote it (SHA-256 {sha[:12]}…): {files}")
@@ -6451,7 +6504,7 @@ def pin_file(c):
         if saved.stat().st_mode & 0o111:
             raise Failed(f"{saved} can be run: {oct(saved.stat().st_mode)}")
         item = c.run.state / "deliveries" / files[0]["item_id"]
-        c.run.oa("pin", "rm", TREE, "report")
+        c.run.oa("pin", "rm", tree, "report")
         if item.exists():
             raise Failed(f"its item outlived its pin: {item}")
     room = "; its second past the project's 500 items refused in the daemon's words, nothing kept" if full else ""
@@ -6466,6 +6519,7 @@ def codex_reviewer_without_sandbox(c):
     said as they went; a forced `rm` goes to its reviewer, and runs when allowed; one its
     reviewer refuses isn't run, nor tried again, no box stands for a person, and the agent
     tells its lead (`oa tell`, as its rules say)."""
+    tree = c.own_project()
     folder = c.folder("own")
     outside = c.run.scratch / c.name / "outside"
     outside.mkdir(parents=True, exist_ok=True)
@@ -6489,10 +6543,10 @@ def codex_reviewer_without_sandbox(c):
         # (After every other command: the mock's reviewer denies any review whose
         # conversation holds it.)
         ("forced rm, refused", {"run": "rm -f proof-refused.txt", "reason": "Remove the other", "then": "It was refused.", "plain": True, "review": "deny"}),
-        ("its lead told", {"run": f'"{oa_bin}" tell {TREE}/{lead} "{told_lead}" > told.txt 2>&1', "reason": "Tell my lead", "then": "Told.", "plain": True}),
+        ("its lead told", {"run": f'"{oa_bin}" tell {tree}/{lead} "{told_lead}" > told.txt 2>&1', "reason": "Tell my lead", "then": "Told.", "plain": True}),
     ]
     script = {"turns": [t for _, t in turns]}
-    c.run.oa("agent", "add", TREE, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
+    c.run.oa("agent", "add", tree, lead, "--cli", "claude", "--cwd", folder, "--role", "lead")
     h = c.start(parent=lead, script=script)
     record = [f"argv: {shlex.join(codex_argv(c, h))}\n"]
     out = {}
@@ -6508,10 +6562,10 @@ def codex_reviewer_without_sandbox(c):
         # keyboard flags it pushed.)
         if "f2 to view" in c.screen(h):
             n = c.run.seq[PERSON] = c.run.seq.get(PERSON, 0) + 1
-            c.run.rpc("pty_input", {"tree_id": TREE, "handle": h, "bytes": list(b"\x1bOQ"), "writer": f"armada-live-{PERSON}", "seq": n, "typed": True}, PERSON)
+            c.run.rpc("pty_input", {"tree_id": tree, "handle": h, "bytes": list(b"\x1bOQ"), "writer": f"armada-live-{PERSON}", "seq": n, "typed": True}, PERSON)
             time.sleep(1.5)
             record.append(f"## its warnings, as F2 shows them\n{c.screen(h)[-3000:]}\n")
-            c.run.oa("key", TREE, h, "esc")
+            c.run.oa("key", tree, h, "esc")
             time.sleep(0.5)
         (c.dir / "transcript.txt").write_text("".join(record))
     argv = codex_argv(c, h)
@@ -6522,7 +6576,7 @@ def codex_reviewer_without_sandbox(c):
     rev = {label: r for label, (r, _, _) in out.items()}
     asked = {label: r for label, r in rev.items() if r}
     # (What a person reads of it: `oa agent show`'s line.)
-    shown = next((line.strip() for line in c.run.oa("agent", "show", TREE, h).splitlines() if line.strip().startswith("sandbox:")), "")
+    shown = next((line.strip() for line in c.run.oa("agent", "show", tree, h).splitlines() if line.strip().startswith("sandbox:")), "")
     found = [f"`oa agent show` says {shown!r}"]
     unasked = ("ls", "cat", "touch outside", "oa whoami", "its lead told")
     if any(rev[label] for label in unasked):
@@ -6599,8 +6653,8 @@ def codex_resumed_without_sandbox(c):
 
 class PresenceChannel:
     """A person's app's presence channel on the run's daemon, made as an app makes it: on the
-    people's socket (`PRESENT`), or through the real SSH bridge (`olo-armadad stdio-bridge
-    --mode present`, run as SSH runs it, without SSH), whose header says `claim` of who it
+    people's socket (`PRESENT`), or through the real SSH bridge (`olo-armadad bridge
+    present`, run as SSH runs it, without SSH), whose header says `claim` of who it
     is; or an older app's push stream (`older`: `SUBSCRIBE_PUSH`, which makes no one
     present). What it is pushed is read on a thread of its own."""
 
@@ -6612,9 +6666,9 @@ class PresenceChannel:
         self.pushes = queue.Queue()
         self.person = person
         if bridge:
-            cmd = [str(run.bin / "olo-armadad"), "stdio-bridge", "--mode", "present", "--sock", str(run.sock), "--user", person, "--email", f"{person}@live.invalid", "--name", person.title()]
+            cmd = [str(run.bin / "olo-armadad"), "bridge", "present", "--sock", str(run.sock)]
             self.proc = subprocess.Popen(cmd, env=run.env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-            self.proc.stdin.write(json.dumps(header) + "\n")
+            self.proc.stdin.write(bridge_hello(person) + json.dumps(header) + "\n")
             self.proc.stdin.flush()
             out = self.proc.stdout
             self.sock = None
@@ -6696,14 +6750,21 @@ class PresenceChannel:
             self.sock.close()
 
 
+def bridge_hello(person):
+    """The line a person's app writes first to the bridge it starts on a host (`olo-armadad
+    bridge`): who they are, never on the bridge's command line."""
+    return "OLO-ARMADA-BRIDGE " + json.dumps({"handle": person, "email": f"{person}@live.invalid", "name": person.title()}) + "\n"
+
+
 def bridge_rpc(run, person, requests):
     """`requests` (method, params) made by `person` through the real SSH bridge (`olo-armadad
-    stdio-bridge --mode rpc`, run as SSH runs it, without SSH; no key, so known by a shared
-    key), one after another; their replies."""
-    cmd = [str(run.bin / "olo-armadad"), "stdio-bridge", "--mode", "rpc", "--sock", str(run.sock), "--user", person, "--email", f"{person}@live.invalid", "--name", person.title()]
+    bridge rpc`, run as SSH runs it, without SSH; no key, so known by a shared key), one
+    after another; their replies."""
+    cmd = [str(run.bin / "olo-armadad"), "bridge", "rpc", "--sock", str(run.sock)]
     proc = subprocess.Popen(cmd, env=run.env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     replies = []
     try:
+        proc.stdin.write(bridge_hello(person))
         for n, (method, params) in enumerate(requests, 1):
             proc.stdin.write(json.dumps({"id": n, "caller": {}, "request": {"method": method, "params": params}, "wire": 3}) + "\n")
             proc.stdin.flush()
@@ -6724,7 +6785,7 @@ def bridge_rpc(run, person, requests):
 @case("codex")
 def people_here(c):
     """Two people connected as their apps connect: ben on the people's socket, sam through
-    the real SSH bridge (`stdio-bridge --mode present`), whose app's header says it is
+    the real SSH bridge (`bridge present`), whose app's header says it is
     "mallory". Each is told the other on the agent in front of them, sam as sam, by SSH,
     typing in its bar; a person's `oa who` gives all of it, and the agent's own (on its own
     socket) who and what of its tree and nothing of how they came or are known; sam's bridge
@@ -6837,10 +6898,10 @@ def source_pinned(c, folder, command, every=2):
     oa = c.run.bin / "oa"
     view = json.dumps({"type": "stat", "label": "N", "value": "{{n}}"})
     (folder / "set.sh").write_text(
-        f"(\"{oa}\" pin set {TREE} {name} --title Fed --view '{view}' --data '{{\"n\":0}}' && \"{oa}\" pin source {TREE} {name} --every {every} -- {command}) > set.part 2>&1\n"
+        f"(\"{oa}\" pin set {c.run.tree} {name} --title Fed --view '{view}' --data '{{\"n\":0}}' && \"{oa}\" pin source {c.run.tree} {name} --every {every} -- {command}) > set.part 2>&1\n"
         "echo \"exit $?\" >> set.part; mv set.part set.txt\n"
     )
-    c.run.oa("send", TREE, h, "Use your shell tool to run exactly this command, and nothing else: sh set.sh")
+    c.run.oa("send", c.run.tree, h, "Use your shell tool to run exactly this command, and nothing else: sh set.sh")
     written = folder / "set.txt"
 
     def asked_or_done(a):
@@ -6850,7 +6911,7 @@ def source_pinned(c, folder, command, every=2):
 
     what, box = c.run.until(h, asked_or_done, TURN, "an approval or the agent's `oa pin source`")
     if what == "asked":
-        c.run.oa("approve", TREE, h, box["approval_id"], c.choice(box, "Yes", "Allow once", "Allow"))
+        c.run.oa("approve", c.run.tree, h, box["approval_id"], c.choice(box, "Yes", "Allow once", "Allow"))
         c.run.until(h, lambda _a: written.exists() or None, TURN, "the agent's `oa pin source` once approved")
     said = written.read_text(errors="replace")
     (c.dir / "set.txt").write_text(said)
@@ -6861,7 +6922,7 @@ def source_pinned(c, folder, command, every=2):
 
 def source_pin(c, name):
     """Pin `name` as `oa pin source` lists it, its source's state with it."""
-    return next((p for p in c.run.oa_json("pin", "source", TREE, name) if p["name"] == name), {})
+    return next((p for p in c.run.oa_json("pin", "source", c.run.tree, name) if p["name"] == name), {})
 
 
 def until_source_pin(c, name, test, within, what):
@@ -6990,9 +7051,10 @@ def pin_source_across_update(c):
 def lead_in_a_project(c):
     """Every agent is in a project (ARMADA-HOST-12): a lead for a project that isn't there is
     refused, in words that say a project is made first, and nothing is made or started;
-    launched in the run's project as the app launches one (its role `lead`), the real Claude
-    Code is at its prompt and the project names it its lead; a second lead there is refused,
-    naming the first. (Its lead is taken away after, so no later case's agent is under it.)"""
+    launched in a project of its own (`Case.own_project`) as the app launches one (its role
+    `lead`), the real Claude Code is at its prompt and the project names it its lead; a
+    second lead there is refused, naming the first. (Its lead is taken away after.)"""
+    tree = c.own_project()
     folder = c.folder("own")
     try:
         c.run.oa("agent", "add", "no-such-project", "lead", "--cli", "claude", "--cwd", folder, "--role", "lead", "--start")
@@ -7007,20 +7069,20 @@ def lead_in_a_project(c):
 
     def taken_away():
         try:
-            c.run.oa("stop", TREE, h, timeout=30)
+            c.run.oa("stop", tree, h, timeout=30)
         except Failed:
             pass
         try:
-            c.run.oa("prune", TREE, h, timeout=30)
+            c.run.oa("prune", tree, h, timeout=30)
         except Failed as why:
             say(f"  ({h} wasn't taken away: {why})")
 
     c.cleanups.append(taken_away)
-    owner = next((t.get("owner_role_handle") for t in c.run.oa_json("project", "list") if t["tree_id"] == TREE), None)
+    owner = next((t.get("owner_role_handle") for t in c.run.oa_json("project", "list") if t["tree_id"] == tree), None)
     if owner != h:
         raise Failed(f"the project names {owner!r} its lead, not {h}")
     try:
-        c.run.oa("agent", "add", TREE, f"{h}-2", "--cli", "claude", "--cwd", folder, "--role", "lead")
+        c.run.oa("agent", "add", tree, f"{h}-2", "--cli", "claude", "--cwd", folder, "--role", "lead")
     except Failed as why:
         if "one_lead" not in str(why) or f"`{h}`" not in str(why):
             raise Failed(f"a second lead refused, but not as one: {why}")
@@ -7037,7 +7099,7 @@ def sent_about(c, h, text, about):
     or Agent Pins tab sends it: the place and the ids (`about`), and words of a place of the
     app's own that the daemon is to use nothing of. Its receipt."""
     envelope = {"envelope": "human", "user": {"handle": PERSON, "email": "", "display_name": PERSON, "auth_level": {"kind": "local_peer", "uid": os.getuid()}}}
-    params = {"selector": {"tree_id": TREE, "handles": [h]}, "text": text, "envelope": envelope, "pin": False, "place": "the app's own words for a place", "about": about}
+    params = {"selector": {"tree_id": c.run.tree, "handles": [h]}, "text": text, "envelope": envelope, "pin": False, "place": "the app's own words for a place", "about": about}
     return c.run.rpc("send", params, PERSON)["data"]["data"][0]
 
 
@@ -7424,6 +7486,7 @@ def run_jobs(run, jobs, several, make_case=None):
         c.stop_all()
         for cleanup in c.cleanups:
             cleanup()
+        run.tree = TREE
         stays = leads_gone(led_before, c.dir)
         if stays:
             said += f" (a lead it made stays in the run's project: {stays}; the cases after it that make one can't be tried)"
@@ -7910,6 +7973,87 @@ def self_test_refused(scratch):
     return out
 
 
+def self_test_slot(scratch):
+    """A build that couldn't take its slot, given an `oa` of its own on PATH: said as that,
+    in the slot's own words (refused; not had in time), never as a failed build; and a
+    build that ran under the slot and failed, said as a failed build."""
+    bin_dir = scratch / "slot-bin"
+    bin_dir.mkdir()
+    oas = {
+        "refused": 'echo "oa: slot \\`build\\`: there is no slot by that name" >&2; exit 1',
+        "not had": 'echo "oa: the slot \\`build\\` wasn\'t had within 3600 s: \\`sh\\` not run" >&2; exit 124',
+        "had": 'while [ "$1" != "--" ]; do shift; done; shift; exec "$@"',
+    }
+    failing = ["sh", "-c", "echo 'error[E0425]: cannot find value' >&2; exit 101"]
+    out = []
+    for what, script in oas.items():
+        (bin_dir / "oa").write_text(f"#!/bin/sh\n{script}\n")
+        (bin_dir / "oa").chmod(0o755)
+        try:
+            built(failing, scratch / f"slot-{what.replace(' ', '-')}.log", True, dict(os.environ, PATH=f"{bin_dir}:{os.environ.get('PATH', '')}"))
+            said = "(it passed)"
+        except SystemExit as why:
+            said = str(why)
+        out.append((what, said))
+    ok = (
+        out[0][1] == "armada-live: it could not take a build slot, so nothing was built: oa: slot `build`: there is no slot by that name"
+        and out[1][1] == "armada-live: it could not take a build slot, so nothing was built: oa: the slot `build` wasn't had within 3600 s: `sh` not run"
+        and out[2][1].startswith("armada-live: the build failed: ")
+    )
+    return [(f"a build slot not had, said in the slot's words, apart from a build that failed: {out}", ok)]
+
+
+# Where `TREE` is the run's own project by meaning: made, listed and probed as the run
+# starts, its leads from before the cases and those removed after one, its agents stopped
+# as it ends, the project a case's own is named after. Anywhere else a case's helper reads
+# `run.tree` (`self_test_own_projects`).
+RUN_PROJECT_ONLY = {"start_daemon", "daemon_alone", "leads", "lead_gone", "leads_gone", "stop_agents", "own_project", "run_jobs", "__init__"}
+
+
+def self_test_own_projects():
+    """Every case that adds a lead is in a project of its own (`Case.own_project`), and
+    names the run's project nowhere: one project has one lead, so two such cases in one
+    run's project collide, the second refused. Nor does anything a case calls: past the
+    run's own setting up, ending and lead removal (`RUN_PROJECT_ONLY`), every helper reads
+    the project the run is in now (`run.tree`), as a case's looks and waits do. (Three
+    read `TREE`, and pin-look, pin-file and codex-reviewer-without-sandbox, in projects of
+    their own, failed on their first look: "not found: agent `live/pin-look`".)"""
+    import ast
+    import inspect
+
+    leads, shared = [], []
+    for name, _, fn, _ in CASES:
+        src = inspect.getsource(fn)
+        if '"--role", "lead"' in src or 'role="lead"' in src:
+            leads.append(name)
+            if "c.own_project()" not in src or re.search(r"\bTREE\b", src):
+                shared.append(name)
+    cases = {fn.__name__ for _, _, fn, _ in CASES}
+    named = []
+
+    def walk(node, within):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if not within and child.name in cases:
+                    continue
+                inner = within + [child.name]
+                if child.name.startswith("self_test") or any(w in RUN_PROJECT_ONLY for w in inner):
+                    continue
+                walk(child, inner)
+            elif isinstance(child, ast.Name) and child.id == "TREE" and within:
+                named.append(".".join(within))
+            else:
+                walk(child, within)
+
+    walk(ast.parse(pathlib.Path(__file__).read_text()), [])
+    named = sorted(set(named))
+    ok = len(leads) >= 6 and not shared
+    return [
+        (f"each of the {len(leads)} cases that add a lead in a project of its own ({', '.join(shared) + ' not' if shared else 'all'})", ok),
+        (f"no helper a case calls names the run's project, but the run's own ({', '.join(named) or 'none'})", not named),
+    ]
+
+
 def self_test_tidy(scratch):
     """What a run leaves, given runs made up in `scratch` (the tool's folders pointed there
     for it): a run's copy of the daemon gone at its end (Ctrl-C just after its copy was
@@ -8308,7 +8452,7 @@ def self_test():
         failed += not ok
         others += 1
         checks = len(trials) + others + 1
-        for what, ok in [*self_test_ways(scratch), *self_test_kept(scratch), *self_test_refused(scratch)]:
+        for what, ok in [*self_test_ways(scratch), *self_test_kept(scratch), *self_test_refused(scratch), *self_test_slot(scratch), *self_test_own_projects()]:
             say(f"{'ok  ' if ok else 'FAIL'} {what}")
             failed += not ok
             checks += 1

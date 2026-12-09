@@ -38543,6 +38543,41 @@ touching it:
   SHA-384 cert, `SIGURG` upgrade hold), `oa` CLI, and `oa setup-host`
   for dedicated `olo-agent-armada` user provisioning (validated with
   `visudo -cf`) or `--adopt-user` in-place migration.
+- **The person on no command line (found-1, 2026-12-09).** The bridges
+  the app starts on a host over SSH (`olo-armadad bridge quic`, and the
+  SSH fallback's `bridge rpc|push|present|keys|files|folders`) are told
+  who the person is in their first line of input, `OLO-ARMADA-BRIDGE
+  {"handle","email","name","key_fp","writer"}` (`olo_armada_proto::bridge`),
+  never on their command lines, where every account on the host reads
+  them (`ps`), nor in their environment, which every process of the
+  account reads (`/proc/PID/environ`). (A job's log by SSH, `stdio-bridge
+  --mode joblog`, is told no one: its ask on its input, served as the
+  host's account; `bridge joblog` takes it too.) It gives the bridge nothing the
+  flags of the bridges before it did not (`quic-bridge`, `stdio-bridge
+  --user --email --name --key-fp --writer`, which an older app still
+  starts): no level and no "verified" (the bridge sets how the person is
+  known exactly as from those flags), words it doesn't know passed over,
+  and a second hello is data for the mode. It is read a byte at a time
+  from standard input (what follows is the mode's), within 10 s and
+  4 KiB, or the bridge ends, exit 2, in words, having served nothing. A
+  daemon older than `bridge` (its version line can't say: every build
+  prints 0.1.0) refuses it with "error: unknown command `bridge` (run `oa
+  --help`)", exit 2, nothing on its output. On exactly that
+  (`bridge::refused_by_older`), never on a timeout, a closed channel or
+  other words, the app starts that connection's bridges with the flags,
+  as before, asked anew at the next connect, and the sidebar says so
+  under the host's pop-up: "Daemon out of date" in warning ink on
+  Update…'s row, and under it, in secondary ink, that every account
+  there can read the person's name, email and key fingerprint on its
+  command line (`ArmadaConn::person_on_command_line`). A
+  newer daemon with an older app takes the flags as before. The screens'
+  relay and the Token Pool's commands carry nothing of the person
+  (`nothing_of_the_person_is_on_a_command_line_the_app_starts_on_a_host`);
+  as another account in a machine, by QUIC and by SSH with each mode
+  open, `ps` and every `/proc/*/cmdline` show none of it, and with
+  v2026.12.08.2's daemon there, the flags the sidebar says
+  (`nothing_of_the_person_is_on_a_hosts_command_lines_while_connected`,
+  live).
 - **Standalone cross-platform client (`apps/armada`, `olo-armada`):**
   Built on `olo-kit` + `olo-interface` (`BladeRenderer` Vulkan on Linux
   Wayland + Metal/winit on macOS ARM64) with embedded Noto Sans/Mono/Symbols
@@ -40796,8 +40831,8 @@ What changes files is stage 3's, Find stage 4's.
 
 **The stream** (`olo_armada_proto::folders`): `FOLDERS {header}` on the
 daemon's socket, `AUTH TOKEN FOLDERS` and the header over QUIC,
-`stdio-bridge --mode folders` over SSH (the bridge puts the person it
-knows in the header); then JSON lines, the daemon's `Hello { home,
+`bridge folders` over SSH (the bridge puts the person it knows in the
+header); then JSON lines, the daemon's `Hello { home,
 host }` first. Asks: `List { id, dir, hidden }` (`Items` as they are
 read, 2,000 or 256 KiB a line, then `Listed`), `Stat`, `Follow { dirs
 }` (all the folders shown, at most 256, in place of the last), `Cancel`.
@@ -41090,7 +41125,23 @@ isn't done until it has run against the real one:
   runs from. Nothing prunes by itself. It has no
   Token Pool and asks none ("A daemon that isn't the account's own has
   no Token Pool", below), and the tool calls neither `oa pool` nor `oa
-  provider`.
+  provider`. Where the slot can't be had (`oa slot exec` refused, or
+  not had within its time), the run ends saying so in the slot's own
+  words, never "the build failed": the command it runs marks that it
+  started, first thing under the slot (`built`; its self-test gives it
+  an `oa` of its own for each).
+- **The run's project, `live`, and a case's own.** Every case's agents
+  are in the run's project but those of a case that adds a lead: a
+  project has one lead (`one_lead`), so each such case makes a project
+  of its own, `live-CASE` (`Case.own_project`), and its agents, looks
+  and waits are there to its end; cases that add leads run together in
+  one run. A helper a case calls names the project the run is in now,
+  `run.tree`, never `TREE`, which is the run's own setting up, ending
+  and lead removal alone (`RUN_PROJECT_ONLY`); the person's app
+  (`persons_app`) opens on it too, told it as an in-place upgrade's
+  state (`OLO_RESTORE`), where it would show the first project. The self-test fails a
+  case that adds a lead and names the run's project, and a helper
+  outside those that names it.
 - **Claude Code through the Token Pool, as the account's own goes**
   (Ben, 2026-12-08: "just have the live test go through the same
   proxy/settings as the user claude code (ie token pool)"; until then
@@ -41458,8 +41509,8 @@ in it is a fixture, a demo or a painted stand-in):
   account: each run of the app opens a **keys channel** to each host it
   is connected to (`keys_channel.rs`; on the wire
   `olo_armada_proto::keys`: `KEYS <writer>` on the local socket,
-  `AUTH <token> KEYS <writer>` over QUIC, `stdio-bridge --mode keys
-  --writer W` over SSH), named by the writer id it types with
+  `AUTH <token> KEYS <writer>` over QUIC, `bridge keys` over SSH, the
+  writer in its hello), named by the writer id it types with
   (`keys_channel::writer_id`). A write the person typed or pasted
   (`PtyInput::typed`; never what the app's terminal answers of itself,
   a cursor report) makes that writer the terminal's **typist**
@@ -42983,8 +43034,8 @@ in it is a fixture, a demo or a painted stand-in):
   `presence.rs`; ARMADA-HOST-7). Each of a person's apps holds one
   presence channel while it is connected, which is its push stream too:
   `PRESENT {Presenting}` on the people's socket (refused on an agent's,
-  in words), `AUTH TOKEN PRESENT` over QUIC and `stdio-bridge --mode
-  present` over SSH, where the bridge writes the header with its own
+  in words), `AUTH TOKEN PRESENT` over QUIC and `bridge present` over
+  SSH, where the bridge writes the header with its own
   word for who came and how, whatever the app said (only the channel it
   replaces is the app's). The daemon's first push on it is `Present {
   conn }`, its number for the channel (numbered on from the daemon's
@@ -43914,8 +43965,8 @@ in it is a fixture, a demo or a painted stand-in):
   `files.rs`; the app's `transfers.rs`; `oa file`). The bytes go on a
   stream of their own beside the RPC's: a connection to the daemon's
   socket (or an agent's own) that says `FILES {header}` first, over QUIC
-  `AUTH TOKEN FILES` and the header, over SSH `stdio-bridge --mode
-  files`; the bridges put the person they know in the header. The
+  `AUTH TOKEN FILES` and the header, over SSH `bridge files`; the
+  bridges put the person they know in the header. The
   daemon answers a line, the bytes follow (exactly the size said, their
   SHA-256 taken), and a last line says where they went.
   - *Put* (a person's paste or drop on an agent's terminal): the file

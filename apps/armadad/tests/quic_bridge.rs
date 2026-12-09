@@ -1,6 +1,7 @@
-//! The bridges an app starts over SSH: the QUIC bridge ends with that SSH channel, and the
-//! largest reply a person's app is sent crosses it whole; a person's presence channel is the
-//! SSH account's person whatever the app says.
+//! The bridges an app starts over SSH: each is told its person in its first line of input,
+//! never on its command line, and serves nothing without it; the QUIC bridge ends with that
+//! SSH channel, and the largest reply a person's app is sent crosses it whole; a person's
+//! presence channel is the SSH account's person whatever the app says.
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::PathBuf;
@@ -11,6 +12,129 @@ use std::time::{Duration, Instant};
 #[path = "../src/test_dir.rs"]
 mod test_dir;
 
+/// The hello an app writes first to a bridge it starts (`olo_armada_proto::bridge`).
+fn hello(handle: &str, email: &str, name: &str, key_fp: Option<&str>) -> String {
+    olo_armada_proto::bridge::BridgeHello { handle: handle.into(), email: email.into(), name: name.into(), key_fp: key_fp.map(str::to_owned), writer: None }.line()
+}
+
+/// Its folder, removed however the test ends: a panic too.
+struct Removed(PathBuf);
+impl Drop for Removed {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A folder of the test's own under /var/tmp (a socket's path must be short).
+fn folder(tag: &str) -> (PathBuf, Removed) {
+    let dir = PathBuf::from("/var/tmp").join(format!("olo-{tag}-bridge-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    (dir.clone(), Removed(dir))
+}
+
+/// `olo-armadad bridge rpc` is told its person in its first line of input, as the flags of
+/// `stdio-bridge` told it and nothing more: a request is passed on as theirs, known by the
+/// key's fingerprint it says (as `--key-fp`), whatever the hello claims of how they are
+/// known and whoever the request says it is from; a second hello is a request it reads as
+/// none, never a new person. Without a hello it serves nothing and ends, exit 2, in words:
+/// its input ended, a first line that isn't one, one longer than a hello's 4 KiB, or none
+/// within 10 s (each would otherwise have served no one, or held a process on the host
+/// for good).
+#[test]
+fn a_bridge_is_told_its_person_in_its_first_line_and_serves_nothing_without_it() {
+    use std::os::unix::net::UnixListener;
+    let (dir, _removed) = folder("hello");
+    let sock = dir.join("d.sock");
+    let daemon = UnixListener::bind(&sock).unwrap();
+    let bridge = |input: Option<&[u8]>| {
+        let mut started = Command::new(env!("CARGO_BIN_EXE_olo-armadad"))
+            .args(["bridge", "rpc", "--sock"])
+            .arg(&sock)
+            .env("HOME", &dir)
+            .env_remove("OLO_ARMADA_KEY_FP")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        if let Some(bytes) = input {
+            let mut app = started.stdin.take().unwrap();
+            app.write_all(bytes).unwrap();
+        }
+        started
+    };
+    // (Those refused first, all at once: the one given nothing, its input held open,
+    // takes the 10 s.)
+    let mut silent = bridge(None);
+    let held_open = silent.stdin.take();
+    let refused = [
+        ("its input ended", "its input ended", bridge(Some(b""))),
+        ("a first line that isn't a hello", "isn’t", bridge(Some(b"{\"id\":1}\n"))),
+        ("a first line past 4 KiB", "longer than", bridge(Some(format!("OLO-ARMADA-BRIDGE {{\"handle\":\"{}\"}}\n", "s".repeat(4096)).as_bytes()))),
+        ("no line within 10 s", "within 10 s", silent),
+    ];
+    for (what, words, child) in refused {
+        let out = child.wait_with_output().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{what}: {said}");
+        assert!(said.contains(words) && said.contains("nothing served") && out.stdout.is_empty(), "{what}: {said}");
+    }
+    drop(held_open);
+    daemon.set_nonblocking(true).unwrap();
+    assert!(daemon.accept().is_err(), "a bridge with no hello reached the daemon");
+    daemon.set_nonblocking(false).unwrap();
+
+    use olo_armada_proto::{AuthLevel, CallerContext, Request, RpcEnvelope, UserIdentity};
+    let ben = UserIdentity { handle: "ben".into(), email: "ben@example.com".into(), display_name: "Ben".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } };
+    let envelope = |id: u64| RpcEnvelope { id, caller: CallerContext { user: Some(ben.clone()), ..Default::default() }, request: Request::TreeList }.line().unwrap();
+    let claims = r#"OLO-ARMADA-BRIDGE {"handle":"sam","email":"sam@example.com","name":"Sam","key_fp":"SHA256:samfp","auth_level":{"kind":"local_peer","uid":0},"verified":true}"#;
+    let second = hello("eve", "eve@example.com", "Eve", None);
+    let mut child = bridge(Some(format!("{claims}\n{}\n{second}{}\n", envelope(1), envelope(2)).as_bytes()));
+    let mut out = BufReader::new(child.stdout.take().unwrap());
+    let mut answered = Vec::new();
+    // (Each request passed on within 10 s, or the test fails saying so: it waited for good
+    // where the bridge refused what it was given.)
+    daemon.set_nonblocking(true).unwrap();
+    for id in [1, 2] {
+        let until = Instant::now() + Duration::from_secs(10);
+        let held = loop {
+            match daemon.accept() {
+                Ok((held, _)) => break held,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && Instant::now() < until => std::thread::sleep(Duration::from_millis(20)),
+                Err(e) => panic!("request {id} never reached the daemon (10 s): {e}"),
+            }
+        };
+        held.set_nonblocking(false).unwrap();
+        held.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let mut asked = String::new();
+        BufReader::new(held.try_clone().unwrap()).read_line(&mut asked).unwrap();
+        let asked: RpcEnvelope = serde_json::from_str(&asked).unwrap_or_else(|e| panic!("request {id} passed on isn't an envelope ({e}): {asked}"));
+        assert_eq!(asked.id, id);
+        let user = asked.caller.user.as_ref().map(|u| (u.handle.as_str(), u.display_name.as_str(), &u.auth_level));
+        assert_eq!(
+            user,
+            Some(("sam", "Sam", &AuthLevel::VerifiedKey { fingerprint: "SHA256:samfp".into() })),
+            "request {id} isn't the hello's person, known as its flags would know them: {:?}",
+            asked.caller
+        );
+        writeln!(&held, "{}", serde_json::json!({ "id": id, "ok": true })).unwrap();
+        let mut line = String::new();
+        out.read_line(&mut line).unwrap();
+        answered.push(line);
+        if id == 1 {
+            // (The second hello, between them: read as a request, and none.)
+            let mut refused = String::new();
+            out.read_line(&mut refused).unwrap();
+            assert!(refused.contains("invalid_json"), "a second hello was taken for something: {refused}");
+        }
+    }
+    assert!(answered.iter().all(|a| a.contains("\"ok\":true")), "{answered:?}");
+    drop(child.stdin.take());
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 /// Once its SSH channel closes (the app gone, or the app giving up on QUIC), the bridge
 /// ends at once and frees its port. It served on for a minute, till QUIC gave up, holding
 /// a port the host had fixed: an app reconnecting meanwhile found it "already in use" and
@@ -19,7 +143,7 @@ mod test_dir;
 fn the_quic_bridge_ends_when_its_ssh_channel_closes() {
     let dir = test_dir::TestDir::new("quic-bridge");
     let mut bridge = Command::new(env!("CARGO_BIN_EXE_olo-armadad"))
-        .args(["quic-bridge", "--user", "sam", "--email", "sam@example.com", "--name", "Sam"])
+        .args(["bridge", "quic"])
         .env("HOME", &*dir)
         .env("OLO_ARMADA_QUIC_BIND", "127.0.0.1:0")
         .stdin(Stdio::piped())
@@ -27,6 +151,7 @@ fn the_quic_bridge_ends_when_its_ssh_channel_closes() {
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
+    bridge.stdin.as_mut().unwrap().write_all(hello("sam", "sam@example.com", "Sam", None).as_bytes()).unwrap();
     let mut ready = String::new();
     BufReader::new(bridge.stdout.take().unwrap()).read_line(&mut ready).unwrap();
     assert!(ready.contains("\"ready\":true"), "the bridge didn't say it was ready: {ready}");
@@ -144,8 +269,9 @@ fn the_largest_copy_a_terminal_keeps_reaches_an_app_over_the_socket_and_quic() {
         assert!(by_socket["ok"] == true && whole(&by_socket), "the copy didn't come whole by the socket: {}", by_socket["error"]);
 
         let mut started = Command::new(env!("CARGO_BIN_EXE_olo-armadad"));
-        ours(started.args(["quic-bridge", "--user", "ben", "--email", "ben@example.com", "--name", "Ben"]).env("OLO_ARMADA_QUIC_BIND", "127.0.0.1:0").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()));
+        ours(started.args(["bridge", "quic"]).env("OLO_ARMADA_QUIC_BIND", "127.0.0.1:0").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()));
         let child = bridge.insert(started.spawn().unwrap());
+        child.stdin.as_mut().unwrap().write_all(hello("ben", "ben@example.com", "Ben", None).as_bytes()).unwrap();
         let mut ready = String::new();
         BufReader::new(child.stdout.take().unwrap()).read_line(&mut ready).unwrap();
         let ready: serde_json::Value = serde_json::from_str(&ready).expect("the bridge's handshake");
@@ -246,28 +372,18 @@ impl rustls::client::danger::ServerCertVerifier for Pinned {
     }
 }
 
-/// A person's app's presence channel over SSH (`stdio-bridge --mode present`) makes
+/// A person's app's presence channel over SSH (`bridge present`) makes
 /// present the person the bridge was started as, by SSH, whatever the app's header says
 /// of who it is and how it came; of that header only the channel it replaces passes. Then
 /// the daemon's pushes reach the app, and where the app says it is reaches the daemon.
 #[test]
 fn a_presence_channel_over_ssh_is_the_bridges_person() {
     use olo_armada_proto::presence::{PresenceVia, Presenting};
-    /// Its folder, removed however the test ends: a panic too.
-    struct Removed(PathBuf);
-    impl Drop for Removed {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-    let dir = PathBuf::from("/var/tmp").join(format!("olo-present-bridge-test-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let _removed = Removed(dir.clone());
+    let (dir, _removed) = folder("present");
     let sock = dir.join("d.sock");
     let daemon = std::os::unix::net::UnixListener::bind(&sock).unwrap();
     let mut bridge = Command::new(env!("CARGO_BIN_EXE_olo-armadad"))
-        .args(["stdio-bridge", "--mode", "present", "--user", "sam", "--email", "sam@example.com", "--name", "Sam"])
+        .args(["bridge", "present"])
         .arg("--sock")
         .arg(&sock)
         .env("HOME", &dir)
@@ -278,6 +394,7 @@ fn a_presence_channel_over_ssh_is_the_bridges_person() {
         .spawn()
         .unwrap();
     let mut app = bridge.stdin.take().unwrap();
+    app.write_all(hello("sam", "sam@example.com", "Sam", None).as_bytes()).unwrap();
     let ben = olo_armada_proto::UserIdentity { handle: "ben".into(), email: "ben@example.com".into(), display_name: "Ben".into(), auth_level: olo_armada_proto::AuthLevel::LocalPeer { uid: 0 } };
     let claimed = Presenting { user: Some(ben), via: Some(PresenceVia::Local), replaces: Some(9), draws: Vec::new() };
     writeln!(app, "{}", serde_json::to_string(&claimed).unwrap()).unwrap();

@@ -7,7 +7,7 @@ OLO_ARMADA_SOCK names the scratch one (tools/dev/armada-lint gives it).
   armada-people TREE WHO…      each WHO a person's app, held present till ended:
                                HANDLE[~][@AGENT[:bar|:terminal]] or HANDLE[~][#TAB]
                                "~": come through the SSH bridge (olo-armadad
-                               stdio-bridge --mode present, run as SSH runs it), so known
+                               bridge present, run as SSH runs it), so known
                                by a shared key; else on this computer's socket.
                                @AGENT: that agent's terminal in front of them, typing in
                                its message bar or its terminal; #TAB: board, pins, vault,
@@ -54,6 +54,12 @@ def handle_of(who):
     return who.split("@", 1)[0].split("#", 1)[0].rstrip("~")
 
 
+def bridge_hello(handle):
+    """The line an app writes first to the bridge it starts on a host (`olo-armadad bridge`):
+    who its person is, never on the bridge's command line."""
+    return "OLO-ARMADA-BRIDGE " + json.dumps({"handle": handle, "email": f"{handle}@example.invalid", "name": handle.capitalize()}) + "\n"
+
+
 def does(sock, daemon, who, method, params):
     """One request made by `who`'s app; 0 where the daemon took it."""
     handle = handle_of(who)
@@ -62,9 +68,9 @@ def does(sock, daemon, who, method, params):
         if not daemon:
             print("armada-people: no olo-armadad for the SSH bridge", file=sys.stderr)
             return 1
-        cmd = [daemon, "stdio-bridge", "--mode", "rpc", "--sock", sock, "--user", handle, "--email", f"{handle}@example.invalid", "--name", handle.capitalize()]
+        cmd = [daemon, "bridge", "rpc", "--sock", sock]
         env = {k: v for k, v in os.environ.items() if k != "OLO_ARMADA_KEY_FP"}
-        r = subprocess.run(cmd, env=env, input=line, capture_output=True, text=True, timeout=30)
+        r = subprocess.run(cmd, env=env, input=bridge_hello(handle) + line, capture_output=True, text=True, timeout=30)
         said = r.stdout.splitlines()[0] if r.stdout else "{}"
     else:
         with socket.socket(socket.AF_UNIX) as s:
@@ -119,10 +125,10 @@ def main():
             if not daemon:
                 print("armada-people: no olo-armadad for the SSH bridge", file=sys.stderr)
                 return 1
-            cmd = [daemon, "stdio-bridge", "--mode", "present", "--sock", sock, "--user", handle, "--email", f"{handle}@example.invalid", "--name", handle.capitalize()]
+            cmd = [daemon, "bridge", "present", "--sock", sock]
             env = {k: v for k, v in os.environ.items() if k != "OLO_ARMADA_KEY_FP"}
             proc = subprocess.Popen(cmd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-            proc.stdin.write((json.dumps(header(handle)) + "\n" + said).encode())
+            proc.stdin.write((bridge_hello(handle) + json.dumps(header(handle)) + "\n" + said).encode())
             proc.stdin.flush()
             out = proc.stdout
             held.append(proc)

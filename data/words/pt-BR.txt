@@ -3794,6 +3794,12 @@ Servidores DNS:
 DSL
 DSL
 
+Daemon out of date
+Daemon desatualizado
+
+Daemon update ready
+Atualização do daemon pronta
+
 Danish
 Dinamarquês
 
@@ -4815,6 +4821,9 @@ Todos os dias úteis
 
 Every Year
 Todo ano
+
+Every account on this host can read your name, email and key fingerprint on its command line.
+Qualquer conta deste host pode ler seu nome, e-mail e impressão digital da chave na linha de comando dele.
 
 Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
 Todo agente e todo terminal fica em um projeto. Crie um, com sua pasta no host, para iniciar o agente líder ou abrir um terminal ali.

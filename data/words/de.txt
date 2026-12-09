@@ -3794,6 +3794,12 @@ DNS-Server:
 DSL
 DSL
 
+Daemon out of date
+Daemon veraltet
+
+Daemon update ready
+Daemon-Update bereit
+
 Danish
 Dänisch
 
@@ -4815,6 +4821,9 @@ An Werktagen
 
 Every Year
 Jährlich
+
+Every account on this host can read your name, email and key fingerprint on its command line.
+Jedes Konto auf diesem Host kann Ihren Namen, Ihre E-Mail-Adresse und Ihren Schlüssel-Fingerabdruck in seiner Befehlszeile lesen.
 
 Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
 Jeder Agent und jedes Terminal gehört zu einem Projekt. Erstellen Sie eines mit seinem Ordner auf dem Host, um dort seinen Leitagenten zu starten oder ein Terminal zu öffnen.

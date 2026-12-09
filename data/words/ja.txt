@@ -3772,6 +3772,12 @@ DNSサーバー:
 DSL
 DSL
 
+Daemon out of date
+デーモンが古い
+
+Daemon update ready
+デーモンの更新を利用可能
+
 Danish
 デンマーク語
 
@@ -4788,6 +4794,9 @@ Every Weekday
 
 Every Year
 毎年
+
+Every account on this host can read your name, email and key fingerprint on its command line.
+このホストのどのアカウントからも、コマンドラインに載ったあなたの名前、メールアドレス、鍵のフィンガープリントが読めます。
 
 Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
 エージェントとターミナルはすべてプロジェクトに属します。ホスト上のフォルダーを指定してプロジェクトを作成すると、そこでリードを起動したりターミナルを開いたりできます。

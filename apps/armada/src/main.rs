@@ -508,6 +508,10 @@ struct ArmadaApp {
     conn: Option<Arc<ArmadaConn>>,
     /// The connected host's daemon is another build than this app's own: Update… offered.
     daemon_behind: bool,
+    /// The connected host's daemon is older than `bridge`: the person's name, email and key
+    /// fingerprint are on its bridges' command lines while connected, for every account
+    /// there to read ([`ArmadaConn::person_on_command_line`]). Said, with Update….
+    person_on_command_line: bool,
     /// What is typed into a terminal, on its way to the host in the order it was typed
     /// ([`pty_writer`]: one sender a connection).
     pty_tx: std::sync::mpsc::Sender<PtyWrite>,
@@ -822,6 +826,7 @@ impl ArmadaApp {
             config,
             conn: None,
             daemon_behind: false,
+            person_on_command_line: false,
             pty_tx,
             typing_conn,
             keys_channel: None,
@@ -2349,30 +2354,20 @@ impl ArmadaApp {
         // (Who the app acts as on the host is said in the window's status line: a lone
         // name under the host's pop-up was a row of the agents' list, unexplained.)
         let _ = user_summary;
-        if self.daemon_behind && self.conn.is_some() {
+        // (A daemon older than `bridge` first: a warning, in its ink, with what it shows
+        // every account there said under it in secondary ink, the same Update… on its row.)
+        if self.person_on_command_line && self.conn.is_some() {
+            let p = theme::palette();
             col = col.child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(m::TIGHT))
-                    .w_full()
-                    // (As tall as the button: centred in the row in a box of its own height,
-                    // each top rounded to the pixels on its own, the line's middle and the
-                    // button's stood apart, and the words a device pixel off its label, B4.)
-                    .child(div().flex_1().min_w_0().child(StringView::new("Daemon update ready").small(true).cut(true).height(olo_kit::widgets::SMALL_BUTTON_HEIGHT)))
-                    // (Its label on the small line's baseline: a small button's words are
-                    // larger than a small line's and raised over its middle, and centred
-                    // they stood a pixel above it at 1× and 1.5×, the layout review's
-                    // "near-level".)
-                    .child(
-                        Button::new("Update…")
-                            .small()
-                            .beside(style::SMALL_SIZE)
-                            .tip("Runs set-up again for this host: its daemon is updated in place and its agents keep running.")
-                            .on_click(cx.msg(Msg::UpdateHost)),
-                    ),
+                div().flex().flex_col().gap(px(m::TIGHT)).w_full().child(Self::update_row(olo_kit::tr!("Daemon out of date"), Some(warning_ink_on(p.panel_background, &p)), cx)).child(
+                    StringView::new(olo_kit::tr!("Every account on this host can read your name, email and key fingerprint on its command line."))
+                        .small(true)
+                        .dim(true)
+                        .lines(3),
+                ),
             );
+        } else if self.daemon_behind && self.conn.is_some() {
+            col = col.child(Self::update_row(olo_kit::tr!("Daemon update ready"), None, cx));
         }
         // (Each agent and kind whose stored manifest still names folders to keep it from or
         // to, which no build since ARMADA-HOST-15 keeps: named till they are taken out.)
@@ -2654,7 +2649,9 @@ impl ArmadaApp {
         if self.conn.is_some() && self.status.is_some() && self.agents_sudo_said().is_some() {
             h += olo_kit::widgets::SMALL_BUTTON_HEIGHT + gap;
         }
-        if self.daemon_behind && self.conn.is_some() {
+        if self.person_on_command_line && self.conn.is_some() {
+            h += m::CONTROL_HEIGHT + m::TIGHT + 3.0 * style::SMALL_SIZE * style::LINE_HEIGHT + gap;
+        } else if self.daemon_behind && self.conn.is_some() {
             h += m::CONTROL_HEIGHT + gap;
         }
         if self.conn.is_some() && self.status.as_ref().is_some_and(|s| !s.path_limits_unkept.is_empty()) {
@@ -2665,6 +2662,35 @@ impl ArmadaApp {
             h += m::CONTROL_HEIGHT + gap;
         }
         h
+    }
+
+    /// The sidebar's line that the host's daemon wants updating, `said`, and its Update….
+    fn update_row(said: impl Into<SharedString>, ink: Option<Hsla>, cx: &mut Cx<Self>) -> Element {
+        let line = StringView::new(said.into()).small(true).cut(true).height(olo_kit::widgets::SMALL_BUTTON_HEIGHT);
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(m::TIGHT))
+            .w_full()
+            // (As tall as the button: centred in the row in a box of its own height,
+            // each top rounded to the pixels on its own, the line's middle and the
+            // button's stood apart, and the words a device pixel off its label, B4.)
+            .child(div().flex_1().min_w_0().child(match ink {
+                Some(ink) => line.color(ink),
+                None => line,
+            }))
+            // (Its label on the small line's baseline: a small button's words are
+            // larger than a small line's and raised over its middle, and centred
+            // they stood a pixel above it at 1× and 1.5×, the layout review's
+            // "near-level".)
+            .child(
+                Button::new("Update…")
+                    .small()
+                    .beside(style::SMALL_SIZE)
+                    .tip("Runs set-up again for this host: its daemon is updated in place and its agents keep running.")
+                    .on_click(cx.msg(Msg::UpdateHost)),
+            )
     }
 
     /// The sidebar column's edges above and below, and the gap between its rows: closer in
@@ -4542,6 +4568,7 @@ impl ArmadaApp {
                         self.screens_pane.reconnected();
                         self.status = Some(payload.status);
                         self.daemon_behind = payload.daemon_behind;
+                        self.person_on_command_line = payload.conn.person_on_command_line();
                         self.profile = Some(payload.profile);
                         let messenger = cx.messenger();
                         let ended = cx.messenger();
@@ -8177,11 +8204,12 @@ mod tree_rows {
         .unwrap()
     }
 
-    /// [`one_agent_host`], whose list of agents (what the app reads again after each
-    /// action) is `listed` as the test sets it, where it sets it, its views ordered.
     /// "Daemon update ready" and its Update… button's label stand on one line, to the device
     /// pixel, at every scale. Each centred in a box of its own height, each box's top rounded
-    /// to the pixels on its own, the two stood a pixel apart (B4).
+    /// to the pixels on its own, the two stood a pixel apart (B4). "Daemon out of date"
+    /// too, and what it means, under it, drawn and never cut; each line whole at the
+    /// sidebar's least width as at its own ("Daemon update needed" was cut to "Daemon update
+    /// nee…" there, found-1).
     #[test]
     fn the_update_line_and_its_button_stand_on_one_line_at_every_scale() {
         let _lint = olo_kit::lint::Lint::new();
@@ -8219,6 +8247,68 @@ mod tree_rows {
                 on[0]
             };
             assert_eq!(line("Daemon update ready"), line("Update…"), "{scale}×: the line and its button's label on two device pixels");
+        }
+        // (A daemon older than `bridge`: its line on the button's too, and what that means
+        // read whole under it, never cut to "…", at every scale, at the sidebar's least
+        // width as at its own.)
+        let notice = "Every account on this host can read your name, email and key fingerprint on its command line.";
+        for width in [None, Some(SIDEBAR_MIN)] {
+            ask(&window, move |app, cx| {
+                app.person_on_command_line = true;
+                if let Some(width) = width {
+                    app.side_pane = SidePane::new(SIDEBAR_DEFAULT, SIDEBAR_MIN).first(Front::Rest).restored(Some(width), false);
+                }
+                cx.invalidate();
+            });
+            for scale in [1.0f32, 1.25, 1.5, 1.75, 2.0] {
+                let until = std::time::Instant::now() + WAIT;
+                while !ask(&window, move |_, cx| {
+                    cx.set_headless_scale(scale);
+                    cx.scale_factor() == scale
+                }) {
+                    assert!(std::time::Instant::now() < until, "{scale}×: the window never took the scale");
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                let (drawn, cut) = {
+                    let (tx, rx) = mpsc::channel();
+                    window.with(move |cx| {
+                        let _ = tx.send((olo_kit::review::drawn_lines(cx), cx.cut_texts().into_iter().map(|(_, whole)| whole.to_string()).collect::<Vec<_>>()));
+                    });
+                    rx.recv_timeout(WAIT).expect("the window's looper answers")
+                };
+                let on = |words: &str| drawn.iter().filter(|(w, _, _)| w == words).map(|(_, baseline, _)| (baseline * scale).round() as i32).collect::<Vec<_>>();
+                assert_eq!(on("Daemon out of date"), on("Update…"), "{scale}×, {width:?}: the line and its button's label apart, or not drawn once: {drawn:?}");
+                // (Each of its lines as the review keeps a drawn text: its first 28
+                // characters.)
+                assert!(drawn.iter().any(|(w, _, _)| w.trim().len() > 3 && notice.contains(w.trim())), "{scale}×, {width:?}: the notice isn't drawn: {drawn:?}");
+                assert!(!cut.iter().any(|c| c == notice), "{scale}×, {width:?}: the notice is cut, its end in a tip: {drawn:?}");
+                assert!(!cut.iter().any(|c| c == "Daemon out of date"), "{scale}×, {width:?}: the line is cut: {drawn:?}");
+            }
+        }
+        // (B4's line, at the sidebar's least width too.)
+        ask(&window, |app, cx| {
+            app.person_on_command_line = false;
+            cx.invalidate();
+        });
+        for scale in [1.0f32, 1.25, 1.5, 1.75, 2.0] {
+            let until = std::time::Instant::now() + WAIT;
+            while !ask(&window, move |_, cx| {
+                cx.set_headless_scale(scale);
+                cx.scale_factor() == scale
+            }) {
+                assert!(std::time::Instant::now() < until, "{scale}×: the window never took the scale");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let (drawn, cut) = {
+                let (tx, rx) = mpsc::channel();
+                window.with(move |cx| {
+                    let _ = tx.send((olo_kit::review::drawn_lines(cx), cx.cut_texts().into_iter().map(|(_, whole)| whole.to_string()).collect::<Vec<_>>()));
+                });
+                rx.recv_timeout(WAIT).expect("the window's looper answers")
+            };
+            let on = |words: &str| drawn.iter().filter(|(w, _, _)| w == words).map(|(_, baseline, _)| (baseline * scale).round() as i32).collect::<Vec<_>>();
+            assert_eq!(on("Daemon update ready"), on("Update…"), "{scale}×, least width: B4's line and its button's label apart, or not drawn once: {drawn:?}");
+            assert!(!cut.iter().any(|c| c == "Daemon update ready"), "{scale}×, least width: B4's line is cut: {drawn:?}");
         }
         window.close();
     }

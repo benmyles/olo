@@ -1,9 +1,11 @@
-//! CNSA 2.0 QUIC bridge (`olo-armadad quic-bridge`) launched over SSH by
+//! CNSA 2.0 QUIC bridge (`olo-armadad bridge quic`) launched over SSH by
 //! remote `olo-armada` clients (Linux Wayland, macOS ARM64, or Olo Desktop).
 //!
 //! Flow:
 //! 1. Client connects via SSH (authenticated by `op://` SSH key or per-user key).
-//! 2. Client starts `olo-armadad quic-bridge --user HANDLE --email EMAIL [--key-fp FP]`.
+//! 2. Client starts `olo-armadad bridge quic` and says who its person is in the bridge's
+//!    first line of input (`olo_armada_proto::bridge`), never on its command line; an
+//!    older client, `olo-armadad quic-bridge --user HANDLE --email EMAIL [--key-fp FP]`.
 //! 3. `quic-bridge` binds an ephemeral UDP port with an ephemeral FIPS 204 ML-DSA-87
 //!    certificate & CNSA 2.0 `olo_pqc::tls::strict_server_config`, prints a single
 //!    JSON handshake line `{ "port", "cert_sha384", "token", "auth_level" }` to stdout.

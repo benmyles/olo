@@ -6,6 +6,7 @@
 
 pub mod about;
 pub mod activity;
+pub mod bridge;
 pub mod brings;
 pub mod events;
 pub mod fds;

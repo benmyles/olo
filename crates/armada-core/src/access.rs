@@ -535,7 +535,7 @@ impl ArmadaEngine {
     fn screen_is_for(&self, me: &StoredAgent, screen_id: &str) -> Result<(), Refusal> {
         match self.screen_owner(screen_id) {
             Some((tree, h)) if tree == me.manifest.tree_id && self.may_act_on(me, &h) => Ok(()),
-            _ => Err(refuse(format!("screen `{screen_id}` isn’t `{}`’s", me.manifest.handle))),
+            _ => Err(refuse(format!("screen `{screen_id}` isn’t one that `{}` may act on", me.manifest.handle))),
         }
     }
 

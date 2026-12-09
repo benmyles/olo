@@ -3772,6 +3772,12 @@ DNS 服务器：
 DSL
 DSL
 
+Daemon out of date
+守护进程已过时
+
+Daemon update ready
+守护进程更新已就绪
+
 Danish
 丹麦语
 
@@ -4788,6 +4794,9 @@ Every Weekday
 
 Every Year
 每年
+
+Every account on this host can read your name, email and key fingerprint on its command line.
+此主机上的每个账户都能在它的命令行上读到你的姓名、电子邮件和密钥指纹。
 
 Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
 每个代理和终端都属于一个项目。创建一个项目并指定其在主机上的文件夹，即可在那里启动主导代理或打开终端。

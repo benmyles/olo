@@ -352,9 +352,13 @@ pub fn run_from_args(args: Vec<String>) -> i32 {
         return 0;
     }
 
-    // Internal daemon subcommands (`olo-armadad daemon` / `quic-bridge` / `stdio-bridge`).
+    // Internal daemon subcommands (`olo-armadad daemon` / `bridge` / `quic-bridge` /
+    // `stdio-bridge`).
     if args[0] == "daemon" && args.get(1).is_none_or(|a| a.starts_with('-')) {
         return run_daemon_cmd(&args[1..]);
+    }
+    if args[0] == "bridge" {
+        return run_bridge_cmd(&args[1..]);
     }
     if args[0] == "quic-bridge" {
         return run_quic_bridge_cmd(&args[1..]);
@@ -1101,6 +1105,42 @@ fn run_quic_bridge_cmd(args: &[String]) -> i32 {
         Ok(()) => 0,
         Err(e) => {
             eprintln!("quic-bridge: {e}");
+            1
+        }
+    }
+}
+
+/// `olo-armadad bridge MODE [--sock PATH] [--bind ADDR]`: a bridge a person's app starts
+/// on this host over SSH, told who the person is in its first line of input
+/// ([`crate::stdio_bridge::read_hello`]), never on its command line, where every account
+/// here reads it. MODE `quic` is `quic-bridge`'s, any other `stdio-bridge --mode`'s; the
+/// person known as from their flags, which an older app still gives those two.
+fn run_bridge_cmd(args: &[String]) -> i32 {
+    let modes = || format!("quic, {}", crate::stdio_bridge::MODES.join(", "));
+    let Some(mode) = args.first().filter(|m| m.as_str() == "quic" || crate::stdio_bridge::MODES.contains(&m.as_str())).cloned() else {
+        eprintln!("olo-armadad bridge: say its mode: {}", modes());
+        return 2;
+    };
+    let rest = &args[1..];
+    let sock = flag_val(rest, "--sock").map(PathBuf::from).unwrap_or_else(default_socket_path);
+    let hello = match crate::stdio_bridge::read_hello() {
+        Ok(hello) => hello,
+        Err(why) => {
+            eprintln!("olo-armadad bridge: {why}: nothing served");
+            return 2;
+        }
+    };
+    let user = if hello.handle.is_empty() { "operator".to_owned() } else { hello.handle };
+    let display = if hello.name.is_empty() { user.clone() } else { hello.name };
+    let served = if mode == "quic" {
+        run_quic_bridge(sock, user, hello.email, display, hello.key_fp, flag_val(rest, "--bind"))
+    } else {
+        run_stdio_bridge(sock, &mode, user, hello.email, display, hello.key_fp, hello.writer)
+    };
+    match served {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("olo-armadad bridge {mode}: {e}");
             1
         }
     }

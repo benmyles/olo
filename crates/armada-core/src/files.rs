@@ -749,7 +749,7 @@ fn sent(engine: &ArmadaEngine, tree_id: &str) -> Result<Vec<Delivery>, crate::db
 fn one_sent(engine: &ArmadaEngine, tree_id: &str, id: &str) -> Result<Delivery, (String, String)> {
     match engine.db.get_delivery(tree_id, id) {
         Ok(Some(item)) if item.owner.is_sent() => Ok(item),
-        Ok(_) => Err(("no_item".to_owned(), format!("`{id}` isn’t an item `{tree_id}`’s agents sent"))),
+        Ok(_) => Err(("no_item".to_owned(), format!("`{id}` isn’t an item sent by an agent of `{tree_id}`"))),
         Err(e) => Err(e.refusal()),
     }
 }

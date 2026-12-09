@@ -3772,6 +3772,12 @@ DNS 서버:
 DSL
 DSL
 
+Daemon out of date
+데몬이 오래됨
+
+Daemon update ready
+데몬 업데이트 준비됨
+
 Danish
 덴마크어
 
@@ -4788,6 +4794,9 @@ Every Weekday
 
 Every Year
 매년
+
+Every account on this host can read your name, email and key fingerprint on its command line.
+이 호스트의 모든 계정이 명령줄에서 이름, 이메일, 키 지문을 읽을 수 있습니다.
 
 Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
 모든 에이전트와 터미널은 프로젝트 안에 있습니다. 호스트의 폴더를 지정해 프로젝트를 만들면 그곳에서 리드를 실행하거나 터미널을 열 수 있습니다.

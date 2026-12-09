@@ -571,15 +571,15 @@ impl ArmadaEngine {
                         return Err(("invalid_request".into(), format!("a source's folder is a whole path (`--cwd`), not `{cwd}`")));
                     }
                     let path = self.job_env(agent).get("PATH").cloned();
-                    crate::jobs::start_check(&cwd, &command, path.as_deref(), "its agent's").map_err(|e| ("source_cannot_start".to_owned(), format!("pin `{name}`'s source can't start: {e}")))?;
+                    crate::jobs::start_check(&cwd, &command, path.as_deref(), "its agent's").map_err(|e| ("source_cannot_start".to_owned(), format!("the source of pin `{name}` can’t start: {e}")))?;
                     let others: Vec<PinInfo> = self.db.list_pins(&tree_id).map_err(dbe)?.into_iter().filter(|p| p.name != name && p.source.is_some()).collect();
                     if others.len() >= SOURCES_A_PROJECT {
-                        return Err(("too_many_sources".into(), format!("project `{tree_id}`'s pins have {SOURCES_A_PROJECT} sources, the most there may be: take one off first (oa pin source {tree_id} NAME --off)")));
+                        return Err(("too_many_sources".into(), format!("the pins of project `{tree_id}` have {SOURCES_A_PROJECT} sources, the most there may be: take one off first (oa pin source {tree_id} NAME --off)")));
                     }
                     if always && others.iter().filter(|p| p.source.as_ref().is_some_and(|s| s.always)).count() >= SOURCES_ALWAYS_A_PROJECT {
                         return Err((
                             "too_many_sources".into(),
-                            format!("project `{tree_id}`'s pins have {SOURCES_ALWAYS_A_PROJECT} sources that run always, the most there may be: this one can run while someone has its pins in front of them (no --always)"),
+                            format!("the pins of project `{tree_id}` have {SOURCES_ALWAYS_A_PROJECT} sources that run always, the most there may be: this one can run while someone has its pins in front of them (no --always)"),
                         ));
                     }
                     // (A pause stands through a new command: it is lifted only by whoever made
@@ -710,7 +710,7 @@ impl ArmadaEngine {
         match agent {
             Some(agent) if agent.manifest.handle != pin.owner && !self.is_tree_lead_or_operator(&pin.tree_id, Some(agent)) => Err((
                 "pin_forbidden".into(),
-                format!("pin `{}`'s source is {}'s: it, the project's lead or a person pauses, resumes, runs or stops it", pin.name, pin.owner),
+                format!("the source of pin `{}` is {}’s: it, the project’s lead or a person pauses, resumes, runs or stops it", pin.name, pin.owner),
             )),
             _ => Ok(()),
         }
@@ -762,7 +762,7 @@ impl ArmadaEngine {
             return Err(no_source(&key.0, &key.1));
         };
         if st.held.contains(&(key.0.clone(), owner.clone())) {
-            return Err(("source_error".into(), format!("pin `{}`'s owner, {owner}, is being removed: its source runs no more", key.1)));
+            return Err(("source_error".into(), format!("the owner of pin `{}`, {owner}, is being removed: its source runs no more", key.1)));
         }
         let Some(k) = st.known.get_mut(key) else {
             return Err(no_source(&key.0, &key.1));
@@ -785,7 +785,7 @@ impl ArmadaEngine {
             }
             let left = by.saturating_duration_since(std::time::Instant::now());
             if left.is_zero() {
-                return Err(("source_error".into(), format!("pin `{}`'s run hasn't ended: its end is waited for still", key.1)));
+                return Err(("source_error".into(), format!("a run of pin `{}` hasn’t ended: its end is waited for still", key.1)));
             }
             st = self.sources.woken.wait_timeout(st, left.min(Duration::from_millis(250))).unwrap_or_else(|e| e.into_inner()).0;
         }
@@ -921,7 +921,7 @@ impl ArmadaEngine {
 /// What a source's run is told of a slot or a job it asked for.
 pub(crate) fn source_refusal(pin: &str) -> String {
     format!(
-        "this is pin `{pin}`'s source, whose runs take no slot and start no job: a run is ended within {SOURCE_DEADLINE_MOST_SECS} s, and a place of a slot held for it keeps a build waiting. Make the heavy part a job of the agent's (oa job run), and let the source read what it leaves"
+        "this is the source of pin `{pin}`, whose runs take no slot and start no job: a run is ended within {SOURCE_DEADLINE_MOST_SECS} s, and a place of a slot held for it keeps a build waiting. Make the heavy part a job of the agent’s (oa job run), and let the source read what it leaves"
     )
 }
 
@@ -938,7 +938,7 @@ fn paused_above(name: &str, by: &str, rank: u8, what: &str) -> (String, String) 
         3 => (format!("a person ({by})"), "a person resumes it: the pin's menu, or oa pin source … --resume from the host"),
         _ => (format!("the project's lead ({by})"), "the lead or a person resumes it"),
     };
-    ("source_paused".into(), format!("pin `{name}`'s source was paused by {who}: it isn't yours to {what} while that pause stands, and {lifts}"))
+    ("source_paused".into(), format!("the source of pin `{name}` was paused by {who}: it isn’t yours to {what} while that pause stands, and {lifts}"))
 }
 
 fn no_source(tree: &str, name: &str) -> (String, String) {

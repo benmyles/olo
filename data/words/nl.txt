@@ -3794,6 +3794,12 @@ DNS-servers:
 DSL
 DSL
 
+Daemon out of date
+Daemon verouderd
+
+Daemon update ready
+Daemon-update klaar
+
 Danish
 Deens
 
@@ -4815,6 +4821,9 @@ Elke werkdag
 
 Every Year
 Elk jaar
+
+Every account on this host can read your name, email and key fingerprint on its command line.
+Elk account op deze host kan je naam, e-mailadres en sleutelvingerafdruk op zijn opdrachtregel lezen.
 
 Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
 Elke agent en elke terminal hoort bij een project. Maak er een, met een map op de host, om daar de hoofdagent te starten of een terminal te openen.

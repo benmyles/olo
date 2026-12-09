@@ -90,7 +90,7 @@ pub fn serve_log(engine: &ArmadaEngine, said: &str, mut out: UnixStream, princip
     });
     let Some(job) = job else { return refuse(&mut out, format!("no job `{}`", ask.job_id)) };
     if !engine.may_read_job(&who, &job) {
-        return refuse(&mut out, format!("job `{}`'s log is for the agent that asked for it, those above that agent, and its tree's lead", job.name));
+        return refuse(&mut out, format!("the log of job `{}` is for the agent that asked for it, those above that agent, and its tree’s lead", job.name));
     }
     // (Its end heard of before anything is read: none of its last bytes is missed.)
     let ended = if ask.follow { engine.jobs.on_end(&job.job_id) } else { None };

@@ -207,7 +207,7 @@ impl ArmadaEngine {
         Err((
             "one_lead".into(),
             format!(
-                "“{project}” already has a lead, `{handle}`{stopped}: a project has one. For a second lead, make another project. To put a new lead in `{handle}`’s place, stop it and remove it first (`oa stop {tree} {handle}`, then `oa prune {tree} {handle}`)."
+                "“{project}” already has a lead, `{handle}`{stopped}: a project has one. For a second lead, make another project. To put a new lead in its place, stop `{handle}` and remove it first (`oa stop {tree} {handle}`, then `oa prune {tree} {handle}`)."
             ),
         ))
     }

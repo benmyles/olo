@@ -42,6 +42,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![A file's name cut in its middle keeps its end and its kind](2026-12-09/071310-a-file-s-name-cut-in-its-middle-keeps-its-end-an.png)
 
+### Armada: a host's older daemon says what it shows every account there
+
+*07:01* — A host whose olo-armadad is older than `bridge` is told the person on its bridges' command lines, where every account there reads them: the app says so under the host's pop-up, in warning ink with its Update…, the reason in secondary ink beneath (found-1). A host's current daemon is told them in the bridge's first line of input, on no command line. 2×, light, on the released daemon's host in a machine.
+
+![Armada: a host's older daemon says what it shows every account there](2026-12-09/070153-armada-a-host-s-older-daemon-says-what-it-shows-.png)
+
 ### Armada: an agent's terminal is its host's screen
 
 *06:56* — A box stands over b-tall's terminal, its rows lent: the host's terminal keeps its size, so its program doesn't repaint, and the pane shows as much of it as it has room for, never past the row its cursor is on, with no row cut along its edges. The copy follows the host's numbered changes, so it no longer needs a resize to redraw right; at another window's size it says so, and a click takes the size back.

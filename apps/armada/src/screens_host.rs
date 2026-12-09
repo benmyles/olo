@@ -93,7 +93,7 @@ fn quoted(args: &[&str]) -> String {
 
 /// A command of the helper's `screen` run in the sandbox of the agent whose run folder is
 /// `run` (its screens there by their own names), through the daemon's relay.
-fn relay_command(run: &str, asked: &[&str], once: bool) -> String {
+pub(crate) fn relay_command(run: &str, asked: &[&str], once: bool) -> String {
     let once = if once { " --once" } else { "" };
     crate::transport::armadad_cmd(&format!("screen-relay{once} '{}' '{}'{}", sh_escape(run), sh_escape(olo_rex_link_carried::ID), quoted(asked)))
 }

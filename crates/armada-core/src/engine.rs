@@ -2766,11 +2766,11 @@ impl ArmadaEngine {
         let by = self.acting(caller)?;
         for tpl in &manifest.templates {
             if let Some(policy) = tpl.policy.as_ref() {
-                access::refuse_path_limits(&policy.path_acl, &format!("Tree `{}`’s kind `{}`", manifest.tree_id, tpl.name))?;
+                access::refuse_path_limits(&policy.path_acl, &format!("Kind `{}` of tree `{}`", tpl.name, manifest.tree_id))?;
             }
         }
         for agent in &manifest.agents {
-            access::refuse_path_limits(&agent.policy.path_acl, &format!("`{}/{}`’s manifest", manifest.tree_id, agent.handle))?;
+            access::refuse_path_limits(&agent.policy.path_acl, &format!("The manifest of `{}/{}`", manifest.tree_id, agent.handle))?;
         }
         // Expand kind templates onto declared agents.
         let templates = manifest.templates.clone();
@@ -2839,7 +2839,7 @@ impl ArmadaEngine {
             None,
             Some(&new_owner_handle),
             EventKind::DaemonNotice,
-            format!("`{new_owner_handle}` is project `{tree_id}`’s lead now"),
+            format!("`{new_owner_handle}` is the lead of project `{tree_id}` now"),
             serde_json::json!({ "from_fork": from_fork }),
             None,
         );
@@ -3085,7 +3085,7 @@ impl ArmadaEngine {
 
             Request::AgentUpsert { mut manifest, start_now } => {
                 check_handle(&manifest.handle)?;
-                access::refuse_path_limits(&manifest.policy.path_acl, &format!("`{}/{}`’s manifest", manifest.tree_id, manifest.handle))?;
+                access::refuse_path_limits(&manifest.policy.path_acl, &format!("The manifest of `{}/{}`", manifest.tree_id, manifest.handle))?;
                 self.with_kind(&mut manifest);
                 // (Its kind's template may name one.)
                 settle_model(&mut manifest.model)?;
@@ -5093,7 +5093,7 @@ impl ArmadaEngine {
                         // (Its sockets where they fit, or it isn't opened, its agent running on.)
                         crate::screens::sockets_fit(&ep.run, &crate::screens::screen_name(&name)).map_err(|e| ("screen_error".to_owned(), e))?;
                         let agent = self.db.get_agent_by_id(&ep.agent_id).map_err(dbe)?;
-                        let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), format!("`{}`’s run has no helper for its screens (an older build started it, or its helper ended): start the agent again", ep.handle)))?;
+                        let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), format!("the run of `{}` has no helper for its screens (an older build started it, or its helper ended): start the agent again", ep.handle)))?;
                         let screens_state = self.run_screens_state(&ep);
                         let running = self.screens.list_for(sup, &ep.run, &screens_state, &ep.handle).iter().filter(|s| s.running).count() as u32;
                         if running >= agent.manifest.policy.max_screens {
@@ -5115,7 +5115,7 @@ impl ArmadaEngine {
                 let info = match screen_id.split_once('@') {
                     Some((name, _)) => {
                         let ep = self.screen_endpoint(&screen_id)?;
-                        let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), format!("`{}`’s run has no helper for its screens (an older build started it, or its helper ended): start the agent again", ep.handle)))?;
+                        let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), format!("the run of `{}` has no helper for its screens (an older build started it, or its helper ended): start the agent again", ep.handle)))?;
                         self.screens.stop_for(sup, &ep.run, name).map_err(|e| ("screen_error".into(), e))?;
                         self.all_screens().into_iter().find(|s| s.screen_id == screen_id).unwrap_or_default()
                     }
@@ -6048,7 +6048,7 @@ impl ArmadaEngine {
         if box_.unread {
             return Err((
                 "box_unread".into(),
-                format!("`{handle}`'s box is taller than its terminal shows, so it isn't read and nothing is typed into it: a person answers it in its terminal"),
+                format!("the box `{handle}` stands at is taller than its terminal shows, so it isn’t read and nothing is typed into it: a person answers it in its terminal"),
             ));
         }
         let choice = box_.choices.iter().find(|c| c.index == choice_index).ok_or_else(|| ("invalid_choice".to_owned(), format!("choice index {choice_index} not in approval box")))?;
@@ -6076,7 +6076,7 @@ impl ArmadaEngine {
         {
             return Err((
                 "box_changed".into(),
-                format!("`{handle}`’s screen no longer shows the box `{approval_id}`: nothing was typed. See what it shows now (`oa agent show {tree_id} {handle}`, its box's id there) and answer that; a box being drawn again shows in a moment"),
+                format!("the screen of `{handle}` no longer shows the box `{approval_id}`: nothing was typed. See what it shows now (`oa agent show {tree_id} {handle}`, its box’s id there) and answer that; a box being drawn again shows in a moment"),
             ));
         }
         // (Answered here, Auto Approve's countdown over it, or over a request its hook holds,
@@ -6804,7 +6804,7 @@ impl ArmadaEngine {
             let args: Vec<String> = serde_json::from_str(args).map_err(|e| format!("its arguments: {e}"))?;
             let ep = self.endpoints.of_run(run).ok_or("that agent isn’t running")?;
             if ep.supervisor.is_none() {
-                return Err(format!("`{}`’s run has no helper for its screens (an older build started it, or its helper ended): start the agent again", ep.handle));
+                return Err(format!("the run of `{}` has no helper for its screens (an older build started it, or its helper ended): start the agent again", ep.handle));
             }
             let (argv, env) = self.screens.helper_for(&ep.run, &self.home_dir, helper, &args)?;
             Ok((ep, argv, env))
@@ -6857,7 +6857,7 @@ impl ArmadaEngine {
         match screen_id.split_once('@') {
             Some((name, _)) => {
                 let ep = self.screen_endpoint(screen_id)?;
-                let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), format!("`{}`’s run has no helper for its screens (an older build started it, or its helper ended): start the agent again", ep.handle)))?;
+                let sup = ep.supervisor.as_ref().ok_or_else(|| ("screen_error".to_owned(), format!("the run of `{}` has no helper for its screens (an older build started it, or its helper ended): start the agent again", ep.handle)))?;
                 self.screens.paste_secret_for(sup, &ep.run, name, secret).map_err(|e| ("screen_error".to_owned(), e))?;
                 Ok(format!("the focused field of {name}"))
             }
@@ -7325,7 +7325,7 @@ impl ArmadaEngine {
         let no = if matches!(dialog, PersonsDialog::Trust { .. }) { ", or answer no to it (`oa approve` with its No)" } else { "" };
         Err((
             "persons_dialog".into(),
-            format!("`{handle}`'s terminal shows {}: a person's to answer, in its terminal. Nothing was sent. An agent may stop it (`oa stop {tree_id} {handle}`){no}.", dialog.said()),
+            format!("the terminal of `{handle}` shows {}: a person’s to answer, in its terminal. Nothing was sent. An agent may stop it (`oa stop {tree_id} {handle}`){no}.", dialog.said()),
         ))
     }
 
@@ -9647,7 +9647,7 @@ for i in range(0, len(args), 2):
         assert_eq!(
             second.error.as_deref(),
             Some(
-                "“website” already has a lead, `lead` (not running: start it to go on): a project has one. For a second lead, make another project. To put a new lead in `lead`’s place, stop it and remove it first (`oa stop website lead`, then `oa prune website lead`)."
+                "“website” already has a lead, `lead` (not running: start it to go on): a project has one. For a second lead, make another project. To put a new lead in its place, stop `lead` and remove it first (`oa stop website lead`, then `oa prune website lead`)."
             )
         );
         let mut builder = AgentManifest::minimal("website", "b-1", CliKind::Codex, "/var/tmp");
@@ -12616,11 +12616,17 @@ draw 0
 if [ "$mode" = narrows ]; then sleep 3; repo=; draw 0; fi
 if [ "$mode" = blanks ]; then sleep 3; printf '\033[2J\033[H'; sleep 2; repo=; draw 0; fi
 while :; do
-  c=$(dd bs=1 count=1 2>/dev/null)
   if [ -n "$prompted" ]; then
-    if [ "$c" = "$cr" ]; then echo "typed: $line" >> "$log"; line=; prompt; else line="$line$c"; fi
+    chunk=$(dd bs=65536 count=1 2>/dev/null | tr -d '\n')
+    while :; do
+      case "$chunk" in
+        *"$cr"*) line="$line${chunk%%"$cr"*}"; chunk=${chunk#*"$cr"}; echo "typed: $line" >> "$log"; line=; prompt;;
+        *) line="$line$chunk"; break;;
+      esac
+    done
     continue
   fi
+  c=$(dd bs=1 count=1 2>/dev/null)
   if [ "$c" = "$esc" ]; then
     c=$(dd bs=2 count=1 2>/dev/null)
     [ "$c" = '[B' ] || [ "$c" = '[A' ] || continue
@@ -12646,6 +12652,8 @@ while :; do
       while [ ! -f "$PWD/blank" ]; do sleep 0.1; done; printf '\033[2J\033[H'; sleep 2; draw 0
       ( while [ ! -f "$PWD/half" ]; do sleep 0.1; done; printf '\033[2J\033[H%s\r\n' '────'; while [ ! -f "$PWD/whole" ]; do sleep 0.1; done; prompt ) &
     fi
+  else
+    printf '%s' "$c" >> "$PWD/dropped"
   fi
 done"#;
 
@@ -12662,6 +12670,29 @@ done"#;
     /// agents' folders' parent.
     fn trust_agents(modes: &[&str]) -> (Arc<ArmadaEngine>, TestDir, PathBuf) {
         trust_agents_with(modes, &[])
+    }
+
+    /// What the typed road reads of Claude Code agent `tree`/`handle` now, for a test's
+    /// failure: what is kept for it, its typing under way, a person's last key, each of its
+    /// readings of the screen, and its answer now ([`ArmadaEngine::type_kept`], asked once
+    /// more: it may type).
+    fn typed_road_said(eng: &Arc<ArmadaEngine>, tree: &str, handle: &str) -> String {
+        let key = (tree.to_owned(), handle.to_owned());
+        let kept = eng.db.list_undelivered_inbox(tree, handle).map(|k| k.len());
+        let run = eng.with_run(&key, |m| format!("typing {:?}, typings {}, a person's key {:?} ago", m.typed.as_ref().map(|t| (t.fixed, t.seen_holding, t.taken, t.at.elapsed())), m.typings, m.person_typed_at.map(|at| at.elapsed())));
+        let (Some(sess), Ok(stored)) = (eng.ptys.get(tree, handle), eng.db.get_agent(tree, handle)) else { return format!("kept {kept:?}; {run}; no terminal or record") };
+        let (screen, unfaint) = sess.active_bottom_text_unfaint(u16::MAX);
+        let agent = crate::harness::screen_agent(CliKind::Claude).unwrap();
+        let read = format!(
+            "at its prompt {}, its field empty {}, a person's dialog {}, the daemon may type {}",
+            olo_agent_screen::at_prompt(agent, &screen),
+            olo_agent_screen::field_empty_drawn(agent, &screen, &unfaint),
+            PersonsDialog::on_screen(CliKind::Claude, &screen).is_some(),
+            daemon_may_type(CliKind::Claude, &screen, &unfaint, &stored.state)
+        );
+        let why = eng.type_kept(&stored, &stored.state, &sess, &screen, &unfaint);
+        let dropped = std::fs::read_to_string(std::path::Path::new(&stored.manifest.cwd).join("dropped")).unwrap_or_default();
+        format!("kept {kept:?}; {run}; {read}; the watch at rest {}; the typed road now: {why:?}; what its dialog dropped: {dropped:?}", eng.monitor_at_rest.load(Ordering::Relaxed))
     }
 
     /// [`trust_agents`], each started with `flags`.
@@ -12993,7 +13024,14 @@ exec sleep 60
         let wait = |what: &str, secs: u64, done: &dyn Fn() -> bool| {
             let until = Instant::now() + Duration::from_secs(secs);
             while !done() {
-                assert!(Instant::now() < until, "{what}: keys {:?}; it is {:?}; its screen {:?}", keys(), state(), eng.ptys.get("site", "again-blank").map(|sess| sess.active_bottom_text(12)));
+                assert!(
+                    Instant::now() < until,
+                    "{what}: keys {:?}; it is {:?}; its screen {:?}; {}",
+                    keys(),
+                    state(),
+                    eng.ptys.get("site", "again-blank").map(|sess| sess.active_bottom_text(12)),
+                    typed_road_said(&eng, "site", "again-blank")
+                );
                 std::thread::sleep(Duration::from_millis(100));
             }
         };
@@ -13116,10 +13154,11 @@ exec sleep 60
         while keys().matches("typed: ").count() < 1 {
             assert!(
                 Instant::now() < until,
-                "not typed at its prompt: {:?}; it is {:?}, its screen {:?}",
+                "not typed at its prompt: {:?}; it is {:?}, its screen {:?}; {}",
                 keys(),
                 eng.db.get_agent("site", "slow").unwrap().state,
-                eng.ptys.get("site", "slow").map(|sess| sess.plain_text(8))
+                eng.ptys.get("site", "slow").map(|sess| sess.plain_text(8)),
+                typed_road_said(&eng, "site", "slow")
             );
             std::thread::sleep(Duration::from_millis(200));
         }
@@ -14918,20 +14957,52 @@ done"#;
         );
         assert!(late.contains("draw; sleep 1; draw") && late.contains("*DROP*"));
         let (eng, dir, work) = roads_agents_of(&late, &[("late", vec!["--bare".into()])]);
-        let log = || std::fs::read_to_string(work.join("late.log")).unwrap_or_default();
+        let log = move || std::fs::read_to_string(work.join("late.log")).unwrap_or_default();
         let screen = || eng.ptys.get("site", "late").map(|s| s.active_bottom_text(8)).unwrap_or_default();
         until("not at its prompt", 20, &|| matches!(eng.db.get_agent("site", "late").unwrap().state, AgentState::Idle));
         let left = |id: &str| {
             events_of(&eng, EventKind::DaemonNotice).into_iter().filter(|e| e.payload["not_taken"] == true && e.payload["msg_ids"].as_array().is_some_and(|ids| ids.iter().any(|i| i == id))).count()
         };
+        // (The engine's clock held: `TAKEN_WITHIN` passes only as the test turns it, once the
+        // fake's own drawing of what was typed has come, as the daemon takes it to have by
+        // then. On the real clock, the suite beside it held the fake's next read back past
+        // it: its late drawing of the line before, an empty field, was still the last screen
+        // there, and DROP's words were given as taken, nothing said of them left
+        // (2026-12-09).)
+        eng.hold_clock();
+        let sent = |text: &'static str| {
+            let eng = eng.clone();
+            let (tx, rx) = mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(send_to(&eng, "late", text));
+            });
+            rx
+        };
         // (Taken late: given once taken, nothing said of it left. Seen holding it at the look
-        // before its Return, where the fake has drawn it (else at its second drawing, a
-        // second on); given as its Return empties the field, a second on.)
-        let r = send_to(&eng, "late", "first words");
+        // before its Return, where the fake has drawn it, or at its drawing again; given as
+        // its Return empties the field. Where it took the line and its Return at once, never
+        // drawing it held, given past `TAKEN_WITHIN`, turned once its line is taken.)
+        let answer = sent("first words");
+        let (taken_by, mut early) = (Instant::now() + Duration::from_secs(30), None);
+        while early.is_none() && !log().contains("first words") {
+            early = answer.try_recv().ok();
+            assert!(Instant::now() < taken_by, "the first line never taken: {}; its screen: {}", log(), screen());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // (Its line is in its log before its drawing that tells the daemon so.)
+        assert!(log().contains("first words"), "told delivered before it was taken: {early:?}; {}; its screen: {}", log(), screen());
+        eng.turn_clock(i64::try_from(deliver::TAKEN_WITHIN.as_millis()).unwrap());
+        let r = early.unwrap_or_else(|| answer.recv_timeout(Duration::from_secs(30)).expect("the first send answered"));
         assert_eq!((r.status.clone(), r.via), (DeliveryStatus::Delivered, Some(olo_armada_proto::DeliveryRoad::Typed)), "{r:?}; {}; its screen: {}", log(), screen());
-        assert!(log().contains("first words") && left(&r.msg_id) == 0, "told delivered before it was taken: {}; its screen: {}", log(), screen());
-        // (Its Return lost: said left in its field as typed.)
-        let r = send_to(&eng, "late", "DROP these words");
+        assert!(left(&r.msg_id) == 0, "said left in its field, though taken: {}; its screen: {}", log(), screen());
+        // (Its Return lost: never given by the late drawing of the line before, an empty
+        // field; said left in its field as typed, past `TAKEN_WITHIN`, turned once its words
+        // are drawn there.)
+        let answer = sent("DROP these words");
+        until("the DROP line drawn", 30, &|| screen().contains("DROP these words"));
+        assert!(answer.try_recv().is_err(), "answered before `TAKEN_WITHIN`, the field drawn holding it: {}; its screen: {}", log(), screen());
+        eng.turn_clock(i64::try_from(deliver::TAKEN_WITHIN.as_millis()).unwrap());
+        let r = answer.recv_timeout(Duration::from_secs(30)).expect("the DROP send answered");
         assert_eq!(left(&r.msg_id), 1, "told delivered, said nothing of it left in its field: {r:?}; {}; its screen: {}", log(), screen());
         assert!(!log().contains("DROP") && screen().contains("DROP these words"), "{}; its screen: {}", log(), screen());
         let _ = eng.handle(RpcEnvelope { id: 3, caller: CallerContext::operator(), request: Request::AgentStop { tree_id: "site".into(), handle: "late".into(), tree_subtree: false } });

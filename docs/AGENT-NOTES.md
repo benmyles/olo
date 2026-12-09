@@ -1282,6 +1282,43 @@ answered (so the stream is the build before's), then the signal, then the stream
 (`whose_asks.rs`, `Daemon::hand_over`). Nothing else ends a push stream, so it can't tie,
 as `uptime_secs` can (0 before and after).
 
+### A test that stands in for the world more slowly, or more gradually, than the world (2026-12-09, found-1)
+
+Three of armada-core's tests failed now and then under load (three suites at once), each
+shown first with a hold:
+- **A folder taken away a file at a time is not one unmounted.** `runs_cut_off_at_once_are_told_once`
+  removed its runs' folder with `remove_dir_all`, standing in for a login's runtime folder
+  going at its last login's end. That is an unmount, all at once; `remove_dir_all` empties
+  each folder, then removes it, and the daemon's endpoints, woken by each socket's removal,
+  made the sockets again in the folder still there: the removal met `DirectoryNotEmpty`. The
+  hold: a run's two sockets removed, half a second, then `rmdir`: both were back, "Directory
+  not empty". The test now moves the folder away whole (`rename`, at once, as an unmount),
+  then empties the moved one: the daemon remakes nothing there (its paths are the old
+  ones), and finds the folder its runs were in gone.
+- **A fake that reads a byte a process is slower than its test's bound under load.** The
+  fake Claude Code of the typed-road tests (`TRUST_FAKE`) read what is typed at its prompt
+  with one `dd bs=1 count=1` a byte: a line of two messages and the run's rules is
+  thousands of processes started, and with three suites at once its Return was still not
+  read at the test's 20 s, though the daemon had typed it (nothing kept, one typing, said
+  given: the failure's own words, `typed_road_said`, say all of that now). The hold: the
+  fake slowed by 30 ms a read fails the same way at 20 s, and takes the line (2,142 bytes)
+  99.6 s after the message; reading what is there at once, slowed the same, 2.2 s.
+  It reads what is there at once now (`dd bs=65536 count=1`), as `ROADS_FAKE` has since
+  2026-12-08 for the same reason.
+- **A test that judges by the real clock what the daemon judges by its own.**
+  `what_was_typed_is_taken_only_on_a_screen_drawn_after_it`'s fake draws each read again a
+  second later. The daemon takes a field drawn empty since a typing as that typing taken
+  once `TAKEN_WITHIN` (3 s) has passed on its clock, by when a harness's own drawing of what
+  it read has come. Under load the fake's next read came after that (each starts `dd` and
+  `tr`), so its late drawing of the line before, empty, was the last screen at 3 s, and a
+  line whose Return it lost was told delivered, nothing said of it left. The hold: the fake
+  2.5 s slow to read once it has taken a line fails so, 2 in 2. The test holds the engine's
+  clock (`hold_clock`) and turns it past `TAKEN_WITHIN` (`turn_clock`) only once the fake
+  has drawn what it read.
+Before mending a test that fails now and then, have its failure say what the code under
+test saw (here: what was kept, the typing, each reading of the screen), and believe that over
+the first guess; none of these was the daemon's.
+
 ### A feature one app turns on is on in every app, and a crate moved out of an app (2026-12-08, ARMADA-HOST-10)
 
 - **A feature doesn't keep a crate's optional dependencies out of the
@@ -1798,7 +1835,8 @@ under 5 s of the real clock:
   132 to 152 (none in the 36 without the wake, though it starts no
   agent). Removed file by file, the daemon made an agent's sockets again
   inside the folder before it went. Now renamed away first, gone at
-  once, as a login's is unmounted.
+  once, as a login's is unmounted (its hold: "A test that stands in for
+  the world more slowly", above, found-1's, which mended it the same way).
 - endpoints `an_ask_whose_asker_has_gone_before_it_is_read_is_not_acted_on`: its ask
   carried out, 1 suite in 180. A socket is closed once every copy of it is: a program
   another test starts holds one from its fork to its exec. Now it waits (10 s at most)
@@ -1818,10 +1856,12 @@ under 5 s of the real clock:
   them without the wake). It waits for the watch to read a tall box a 5 s hook can't
   hold and say it is left for a person; why it didn't is not known.
 - engine `a_look_of_the_watch_does_not_undo_a_pause_made_while_it_looked`
-  (engine.rs:10339, "what the look found wasn't saved"), and engine
-  `what_was_typed_is_taken_only_on_a_screen_drawn_after_it` (engine.rs:14251, "told
-  delivered before it was taken"): once each in 12 more suites at a load of 170 to 189;
-  not looked into.
+  (engine.rs:10339, "what the look found wasn't saved"): once in 12 more suites at a
+  load of 170 to 189; not looked into.
+- engine `what_was_typed_is_taken_only_on_a_screen_drawn_after_it` ("told delivered
+  before it was taken"): once in those 12. Its fake's late drawing, past `TAKEN_WITHIN`
+  by the real clock, was the cause; its clock is held and turned now ("A test that
+  stands in for the world more slowly", above, found-1's).
 
 ### A helper for hosts, tried by hand
 

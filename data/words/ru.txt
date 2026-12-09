@@ -3838,6 +3838,12 @@ DNS-серверы:
 DSL
 DSL
 
+Daemon out of date
+Демон устарел
+
+Daemon update ready
+Обновление демона готово
+
 Danish
 Датский
 
@@ -4869,6 +4875,9 @@ Every Weekday
 
 Every Year
 Каждый год
+
+Every account on this host can read your name, email and key fingerprint on its command line.
+Любая учётная запись на этом хосте видит в его командной строке ваше имя, почту и отпечаток ключа.
 
 Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
 Каждый агент и каждый терминал находятся в проекте. Создайте проект с папкой на хосте, чтобы запустить в нём ведущего агента или открыть терминал.

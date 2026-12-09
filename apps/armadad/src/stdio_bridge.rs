@@ -1,9 +1,11 @@
-//! SSH stdio bridge (`olo-armadad stdio-bridge`) used as an automatic
+//! SSH stdio bridge (`olo-armadad bridge MODE`, and `stdio-bridge --mode MODE` with the
+//! person in its flags, which an older app starts) used as an automatic
 //! firewall-friendly fallback when direct UDP QUIC cannot reach the host
 //! (e.g. hosts behind TCP-22-only cloud security groups or loopback-only
-//! `quic-bridge` policies).
+//! `quic-bridge` policies). `bridge` is told its person in its first line of input
+//! ([`read_hello`]), never on its command line.
 //!
-//! Runs over an already-authenticated SSH exec channel with two modes:
+//! Runs over an already-authenticated SSH exec channel with these modes:
 //! - `--mode rpc`: reads newline-delimited `RpcEnvelope` JSON from stdin,
 //!   stamps the SSH-authenticated `UserIdentity`, forwards to the local
 //!   `olo-armadad` Unix socket, and writes newline-delimited `RpcReply` JSON
@@ -122,6 +124,58 @@ fn relay(mut daemon: std::os::unix::net::UnixStream) -> Result<(), String> {
     let _ = daemon.shutdown(std::net::Shutdown::Both);
     drop(answers);
     Ok(())
+}
+
+/// The modes of a stdio bridge.
+pub const MODES: [&str; 7] = ["rpc", "push", "present", "keys", "files", "folders", "joblog"];
+
+/// The hello line `olo-armadad bridge` is told its person in ([`olo_armada_proto::bridge`]),
+/// read from its standard input a byte at a time, so that what follows it is there still
+/// for its mode, read as the bridges before it read it: within `BRIDGE_HELLO_WAIT`, of
+/// `MAX_BRIDGE_HELLO` bytes at most. Why not, where there is none.
+pub fn read_hello() -> Result<olo_armada_proto::bridge::BridgeHello, String> {
+    use olo_armada_proto::bridge::{BRIDGE_HELLO_WAIT, BridgeHello, MAX_BRIDGE_HELLO};
+    let deadline = std::time::Instant::now() + BRIDGE_HELLO_WAIT;
+    let mut line = Vec::new();
+    loop {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        if left.is_zero() {
+            return Err(format!("no hello line within {} s", BRIDGE_HELLO_WAIT.as_secs()));
+        }
+        let mut ready = libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 };
+        // SAFETY: one pollfd of ours, for the time left (at least a millisecond).
+        let polled = unsafe { libc::poll(&mut ready, 1, left.as_millis().clamp(1, i32::MAX as u128) as i32) };
+        if polled < 0 {
+            let e = io::Error::last_os_error();
+            if e.kind() == io::ErrorKind::Interrupted {
+                continue;
+            }
+            return Err(format!("its input can’t be read: {e}"));
+        }
+        if polled == 0 {
+            continue;
+        }
+        let mut byte = 0u8;
+        // SAFETY: a byte of ours, read from this process's standard input.
+        let read = unsafe { libc::read(0, (&raw mut byte).cast(), 1) };
+        if read < 0 {
+            let e = io::Error::last_os_error();
+            if matches!(e.kind(), io::ErrorKind::Interrupted | io::ErrorKind::WouldBlock) {
+                continue;
+            }
+            return Err(format!("its input can’t be read: {e}"));
+        }
+        if read == 0 {
+            return Err("its input ended before a hello line".into());
+        }
+        if byte == b'\n' {
+            return BridgeHello::read(&line);
+        }
+        line.push(byte);
+        if line.len() >= MAX_BRIDGE_HELLO {
+            return Err(format!("its first line is longer than a hello’s {MAX_BRIDGE_HELLO} bytes"));
+        }
+    }
 }
 
 /// The header line this program reads first, of at most `most` bytes; none where it

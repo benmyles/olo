@@ -3794,6 +3794,12 @@ DNS सर्वर:
 DSL
 DSL
 
+Daemon out of date
+डेमन पुराना है
+
+Daemon update ready
+डेमन अपडेट तैयार
+
 Danish
 डैनिश
 
@@ -4815,6 +4821,9 @@ Every Weekday
 
 Every Year
 हर साल
+
+Every account on this host can read your name, email and key fingerprint on its command line.
+इस होस्ट का हर खाता उसकी कमांड लाइन पर आपका नाम, ईमेल और कुंजी फ़िंगरप्रिंट पढ़ सकता है।
 
 Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
 हर एजेंट और टर्मिनल किसी प्रोजेक्ट में होता है। होस्ट पर उसके फ़ोल्डर के साथ एक प्रोजेक्ट बनाएँ, फिर उसका लीड एजेंट चलाएँ या वहाँ टर्मिनल खोलें।

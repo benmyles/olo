@@ -736,7 +736,7 @@ impl ArmadaEngine {
         Some((
             "conversation_to_choose".into(),
             format!(
-                "`{handle}`'s conversation is unsure ({}), and it isn't resumed by a guess: choose, then start it: `oa session use {tree} {handle} {recorded}` (its record's){reported}, or `oa session use {tree} {handle} --fresh`. `oa session list {tree} {handle}` shows them",
+                "the conversation of `{handle}` is unsure ({}), and it isn’t resumed by a guess: choose, then start it: `oa session use {tree} {handle} {recorded}` (its record’s){reported}, or `oa session use {tree} {handle} --fresh`. `oa session list {tree} {handle}` shows them",
                 unsure.why
             ),
         ))

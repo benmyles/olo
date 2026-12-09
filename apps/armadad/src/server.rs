@@ -84,7 +84,7 @@ pub fn client_socket_path() -> Result<PathBuf, String> {
     if !set(ENV_SOCK) && !set("OLO_ARMADA_STATE_DIR") && (set(olo_armada_proto::ENV_AGENT) || set(olo_armada_proto::ENV_TREE)) {
         let who = [olo_armada_proto::ENV_TREE, olo_armada_proto::ENV_AGENT].iter().filter_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty())).collect::<Vec<_>>().join("/");
         return Err(format!(
-            "this is a process of agent `{who}`’s, and its own socket isn’t in its environment ({ENV_SOCK}): `oa` doesn’t ask the daemon’s own socket, the people’s, in its place. Give it {ENV_SOCK} again (it is in the agent’s terminal’s environment)"
+            "this is a process of agent `{who}`, and its own socket isn’t in its environment ({ENV_SOCK}): `oa` doesn’t ask the daemon’s own socket, the people’s, in its place. Give it {ENV_SOCK} again (it is in the agent’s terminal’s environment)"
         ));
     }
     Ok(default_socket_path())

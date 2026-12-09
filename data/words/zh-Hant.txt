@@ -3772,6 +3772,12 @@ DNS 伺服器：
 DSL
 DSL
 
+Daemon out of date
+常駐程式已過時
+
+Daemon update ready
+常駐程式更新已就緒
+
 Danish
 丹麥語
 
@@ -4788,6 +4794,9 @@ Every Weekday
 
 Every Year
 每年
+
+Every account on this host can read your name, email and key fingerprint on its command line.
+此主機上的每個帳戶都能在它的命令列上讀到你的姓名、電子郵件和金鑰指紋。
 
 Every agent and terminal is in a project. Make one, with its folder on the host, to launch its lead or open a terminal there.
 每個代理和終端機都屬於一個專案。建立一個專案並指定其在主機上的資料夾，即可在那裡啟動主導代理或開啟終端機。
