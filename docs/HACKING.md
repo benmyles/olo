@@ -8487,7 +8487,10 @@ the app's own entry looked at each), and where none did, for one page
 nobody looked at, an error. (Folded, the tiled check had looked at the
 page shown alone: in a vertical third Olo Agent Armada's Status, Agent
 Pins, Vault, Providers and Agent Screens were never looked at, and
-nothing said so: builder-8, 2026-12-09. Looked for by its English name,
+nothing said so: builder-8, 2026-12-09. Reached, OS Updates'
+Repositories and History, which no look had reached in any layout,
+showed their lists framed twice: a well round the kit's list, which is
+sunken itself. Looked for by its English name,
 the pop-up was found in no other language, and a German run looked at
 each window's first page alone, saying nothing. Reached, Agent Pins'
 Decisions triangle stood 4 pt left of the pop-up over it.)

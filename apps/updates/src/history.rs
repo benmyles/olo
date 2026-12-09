@@ -110,7 +110,6 @@ pub fn command(app: &mut OsUpdates, command: &str, cx: &mut Cx<OsUpdates>) -> bo
 }
 
 pub fn body(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
-    let p = theme::palette();
     let columns: Rc<[Column]> = Rc::from(vec![
         Column::new("Id", 44.0).right(),
         Column::new("When", 150.0),
@@ -153,7 +152,7 @@ pub fn body(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
         .gap(px(m::SPACING))
         .child(Button::new("Undo…").id("undo").enabled(can).on_click(cx.listener(|v: &mut OsUpdates, _: &ClickEvent, cx| message(v, Msg::Undo, cx))))
         .child(div().flex_1().min_w_0().child(app.status(cx)));
-    let list = crate::well(cx, p.list_background, list);
+    let list = list.into_element();
     let at = app.details_at(cx);
     div().size_full().flex().flex_col().gap(px(m::SPACING)).child(crate::list_and_details(at, list, || details_view(app, cx))).child(foot).into_element()
 }

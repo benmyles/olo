@@ -203,11 +203,9 @@ pub fn command(app: &mut OsUpdates, command: &str, cx: &mut Cx<OsUpdates>) -> bo
 }
 
 pub fn body(app: &mut OsUpdates, cx: &mut Cx<OsUpdates>) -> Element {
-    let p = theme::palette();
     let on = app.repos.iter().filter(|r| r.enabled).count();
     let head = StringView::new(if app.session.is_some() { olo_kit::tr!("{} repositories, {} on. Packages come from those that are on.", app.repos.len(), on) } else { String::new() }).dim(true);
     let list = list_view(app, cx);
-    let list = crate::well(cx, p.list_background, list);
     let selected = app.r.selected(&app.repos).cloned();
     let foot = div()
         .flex()
