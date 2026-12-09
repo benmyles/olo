@@ -3990,7 +3990,10 @@ it.
   tooltips), `style::label_fit_name` (a file's name cut in its stem's
   middle with its extension whole, "scre…471.png": the end of a stem
   and its kind are what tell one file from the next; a name with no
-  extension is cut as `label_fit_middle` cuts),
+  extension is cut as `label_fit_middle` cuts; both count grapheme
+  clusters, so a cut never leaves a letter's mark alone after "…": a
+  decomposed "é" as macOS names files, Hindi's vowel signs, an emoji's
+  skin tone; plain ASCII is cut as by characters),
   `style::label_spaced` and `text_width_spaced` (letters
   spaced out, CSS's letter-spacing, kerning kept: small bold capitals
   such as a tab group's label; `ShapedLine::tracked`, the spaced line
@@ -4133,7 +4136,12 @@ it.
   Agent Armada's status line, whose long errors are given three fifths
   of it; `.centred(true)` centres it, a title alone in a well, whose
   box must give it its width: in one that shrinks to what it holds, a
-  cut one has none and says only "…"), `StringView::size(points)` (a title's or lead's size, its row grown to
+  cut one has none and says only "…"), `StringView::name(true)` (a
+  file's name on one line, cut as `style::label_fit_name` cuts, in its
+  stem's middle with its extension whole, "the-release-notes-fo…agent.tar.gz",
+  its whole in a tip and to agents: Agent Armada's files on a pin, and
+  the File Manager's names in its side list; found-2, 2026-12-09: cut at
+  its end, a pin's file lost its kind), `StringView::size(points)` (a title's or lead's size, its row grown to
   fit), `StringView::beside(points)` (on the baseline of the text of
   that size beside it in its row: a small one centred by itself sits a
   point higher than the plain text beside it; a table's small column

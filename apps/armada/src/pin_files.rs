@@ -143,7 +143,7 @@ impl PinsPane {
             );
         }
         // (Its name as text, never a link: cut, its whole in its tip and to agents.)
-        let name = div().flex_1().min_w_0().child(StringView::new(clean(&file.name, 255)).cut(true).height(SMALL_BUTTON_HEIGHT));
+        let name = div().flex_1().min_w_0().child(StringView::new(clean(&file.name, 255)).name(true).height(SMALL_BUTTON_HEIGHT));
         let facts = div().flex_1().min_w_0().child(StringView::new(format!("{} · {}", size_said(file.size), crate::board::said_when(file.at_ms))).small(true).dim(true).cut_words(true).height(if beside { m::LABEL_ROW } else { SMALL_BUTTON_HEIGHT }));
         let (mut name_line, mut facts_line) = (div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().child(name), div().flex().flex_row().items_center().gap(px(m::TIGHT)).w_full().child(facts));
         if beside {

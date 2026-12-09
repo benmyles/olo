@@ -641,21 +641,28 @@ fn fit_middle_chars(text: &str, fits: impl Fn(&str) -> bool) -> String {
     fit_middle_overflow_chars(text, fits)
 }
 
-/// Character-level middle truncation for a `text` already known to overflow.
-/// Performs strictly O(log N) calls to `fits` and preserves 1 character on
-/// 2-character overflowing strings (e.g. `"開発"` → `"…発"`) whenever it fits.
+/// Middle truncation for a `text` already known to overflow, counted in
+/// grapheme clusters: a cut never parts a letter from its marks (a
+/// decomposed "é", as macOS names its files; a Hindi vowel sign or
+/// conjunct; an emoji and its modifier), which shown after "…" stand
+/// alone on a dotted circle. (Plain ASCII is a character a cluster: cut
+/// as ever.) Performs strictly O(log N) calls to `fits` and preserves 1
+/// cluster on 2-cluster overflowing strings (e.g. `"開発"` → `"…発"`)
+/// whenever it fits.
 fn fit_middle_overflow_chars(text: &str, fits: impl Fn(&str) -> bool) -> String {
+    use unicode_segmentation::UnicodeSegmentation as _;
     if !fits("…") {
         return "…".to_owned();
     }
-    let chars: Vec<char> = text.chars().collect();
+    let chars: Vec<&str> = text.graphemes(true).collect();
+    let space = |unit: &str| unit.chars().all(char::is_whitespace);
     let n = chars.len();
     if n <= 1 {
         return "…".to_owned();
     }
     let make = |head: usize, tail: usize| -> String {
-        let prefix: String = chars[..head].iter().collect();
-        let suffix: String = chars[n - tail..].iter().collect();
+        let prefix: String = chars[..head].concat();
+        let suffix: String = chars[n - tail..].concat();
         let p_clean = prefix.trim_end();
         let s_clean = suffix.trim_start();
         format!("{p_clean}…{s_clean}")
@@ -688,10 +695,10 @@ fn fit_middle_overflow_chars(text: &str, fits: impl Fn(&str) -> bool) -> String 
     let (mut head, mut tail) = split(best_k);
     // Normalize boundary whitespace in O(1) shapings so further expansion never
     // probes duplicate trimmed strings across long interior space runs.
-    while head > 0 && chars[head - 1].is_whitespace() {
+    while head > 0 && space(chars[head - 1]) {
         head -= 1;
     }
-    while tail > 0 && chars[n - tail].is_whitespace() {
+    while tail > 0 && space(chars[n - tail]) {
         tail -= 1;
     }
 
@@ -699,7 +706,7 @@ fn fit_middle_overflow_chars(text: &str, fits: impl Fn(&str) -> bool) -> String 
     //    whitespace-boundary duplicates in O(1) shapings -> O(log N) total).
     let max_tail = (n - 1).saturating_sub(head);
     if tail < max_tail {
-        let cand_tails: Vec<usize> = ((tail + 1)..=max_tail).filter(|&t| !chars[n - t].is_whitespace()).collect();
+        let cand_tails: Vec<usize> = ((tail + 1)..=max_tail).filter(|&t| !space(chars[n - t])).collect();
         if let Some(&first_t) = cand_tails.first() {
             let first_s = make(head, first_t);
             if fits(&first_s) {
@@ -724,7 +731,7 @@ fn fit_middle_overflow_chars(text: &str, fits: impl Fn(&str) -> bool) -> String 
     // 3. Binary-search any extra visible head chars that still fit (O(log N) total).
     let max_head = (n - 1).saturating_sub(tail);
     if head < max_head {
-        let cand_heads: Vec<usize> = ((head + 1)..=max_head).filter(|&h| !chars[h - 1].is_whitespace()).collect();
+        let cand_heads: Vec<usize> = ((head + 1)..=max_head).filter(|&h| !space(chars[h - 1])).collect();
         if let Some(&first_h) = cand_heads.first() {
             let first_s = make(first_h, tail);
             if fits(&first_s) {
@@ -2501,6 +2508,25 @@ mod tests {
         assert_eq!(fit_name_overflow_chars("a long name without a kind", twelve), fit_middle_overflow_chars("a long name without a kind", twelve));
         let four = |s: &str| s.chars().count() <= 4;
         assert_eq!(fit_name_overflow_chars("screenshot471.png", four), fit_middle_overflow_chars("screenshot471.png", four));
+    }
+
+    /// A name cut at any width keeps each letter with its marks: what
+    /// shows before "…" and after it are whole clusters of the name (a
+    /// decomposed "é", as macOS names its files; Hindi's vowel signs and
+    /// conjuncts; an emoji and its skin tone), never a mark alone on a
+    /// dotted circle after the ellipsis.
+    #[test]
+    fn a_names_cut_never_parts_a_letter_from_its_marks() {
+        use unicode_segmentation::UnicodeSegmentation as _;
+        for name in ["Re\u{301}sume\u{301} de\u{301}finitif du projet.pdf", "परियोजना की अंतिम रिपोर्ट.pdf", "\u{1F44D}\u{1F3FD}\u{1F44D}\u{1F3FD}\u{1F44D}\u{1F3FD} notes.txt"] {
+            let bounds: Vec<usize> = name.grapheme_indices(true).map(|(at, _)| at).chain([name.len()]).collect();
+            for most in 2..name.chars().count() {
+                let cut = fit_name_overflow_chars(name, |s| s.chars().count() <= most);
+                let Some((head, tail)) = cut.split_once('…') else { panic!("{name} in {most}: {cut}") };
+                assert!(name.starts_with(head) && name.ends_with(tail), "{name} in {most}: {cut}");
+                assert!(bounds.contains(&head.len()) && bounds.contains(&(name.len() - tail.len())), "{name} in {most}: {cut} parts a letter from its marks");
+            }
+        }
     }
 
     #[test]

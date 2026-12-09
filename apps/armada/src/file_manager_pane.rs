@@ -190,7 +190,8 @@ impl ArmadaApp {
         let text_x = x0 + px(14.0);
         let right = b.right() - px(m::CELL_INSET);
         let name = if fm.place == "~" { olo_kit::words::tr("Home").to_owned() } else { fm.place.rsplit('/').next().unwrap_or(&fm.place).to_owned() };
-        style::label_fit(g, text_x, y1, style::Align::Left, name.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), cell.text_color, (right - text_x).max(px(20.0)));
+        // (A name cut in its middle, its end kept: "billing-api-…-v2" told from "-v1".)
+        style::label_fit_name(g, text_x, y1, style::Align::Left, name.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::BOLD), cell.text_color, (right - text_x).max(px(20.0)));
 
         let reached = self.conn.is_some() && self.connected_host_id.as_deref() == Some(fm.host.as_str());
         let sub = if reached { fm.place.clone() } else { olo_kit::words::tr("Not connected").to_owned() };

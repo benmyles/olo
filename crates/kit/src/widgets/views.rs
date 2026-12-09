@@ -21,6 +21,8 @@ pub struct StringView {
     wrap: bool,
     cut: bool,
     cut_words: bool,
+    /// Cut as a file's name ([`StringView::name`]).
+    name: bool,
     /// Cut, set against its right edge ([`StringView::right`]), or centred
     /// ([`StringView::centred`]).
     right: bool,
@@ -48,6 +50,7 @@ impl StringView {
             wrap: false,
             cut: false,
             cut_words: false,
+            name: false,
             right: false,
             centred: false,
             size: style::PLAIN_SIZE,
@@ -126,6 +129,18 @@ impl StringView {
     pub fn cut_words(mut self, on: bool) -> Self {
         self.cut = on;
         self.cut_words = on;
+        self
+    }
+
+    /// [`Self::cut`] for a file's name: cut in its stem's middle with its
+    /// extension whole ("the-release-notes-fo…agent.tar.gz",
+    /// `style::label_fit_name`), never parting a letter from its marks, its
+    /// whole in a tip (and to agents). What tells one file from the next is
+    /// the end of its stem and its kind, which a cut at the end loses (BeOS:
+    /// `BFont::TruncateString`, `B_TRUNCATE_MIDDLE`; Tracker's names).
+    pub fn name(mut self, on: bool) -> Self {
+        self.cut = on;
+        self.name = on;
         self
     }
 
@@ -217,8 +232,8 @@ impl IntoElement for StringView {
         let size = self.size;
         let said = !self.unlabelled;
         if self.cut {
-            let (text, dim, color, beside, words, right, centred) = (self.text, self.dim, self.color, self.beside, self.cut_words, self.right, self.centred);
-            let key = style::key((&text, dim, style::ink_key(color), size.to_bits(), self.bold, mono, beside.map(f32::to_bits), words, right, centred));
+            let (text, dim, color, beside, words, name, right, centred) = (self.text, self.dim, self.color, self.beside, self.cut_words, self.name, self.right, self.centred);
+            let key = style::key((&text, dim, style::ink_key(color), size.to_bits(), self.bold, mono, beside.map(f32::to_bits), words, name, right, centred));
             return canvas(move |g, b| {
                 let p = theme::palette();
                 let ink = color.unwrap_or_else(|| if dim { style::secondary_text(&p) } else { style::c(p.panel_text) });
@@ -234,11 +249,16 @@ impl IntoElement for StringView {
                 // (Beside one, at a word too: Olo Agent Armada's facts on its head's one
                 // line read "session ne…".)
                 let r = match beside {
+                    Some(of) if name => {
+                        let centre = style::baseline_at(g, b.center().y, of) - px(size * style::CAP_HEIGHT / 2.0);
+                        style::label_fit_name(g, x, centre, align, text.clone(), size, font.clone(), ink, b.size.width)
+                    }
                     Some(of) if words => {
                         let centre = style::baseline_at(g, b.center().y, of) - px(size * style::CAP_HEIGHT / 2.0);
                         style::label_fit_words(g, x, centre, align, text.clone(), size, font.clone(), ink, b.size.width)
                     }
                     Some(of) => style::label_on_baseline_fit(g, x, style::baseline_at(g, b.center().y, of), align, text.clone(), size, font.clone(), ink, b.size.width),
+                    None if name => style::label_fit_name(g, x, b.center().y, align, text.clone(), size, font.clone(), ink, b.size.width),
                     None if words => style::label_fit_words(g, x, b.center().y, align, text.clone(), size, font.clone(), ink, b.size.width),
                     None => style::label_fit(g, x, b.center().y, align, text.clone(), size, font.clone(), ink, b.size.width),
                 };

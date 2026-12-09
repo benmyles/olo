@@ -861,7 +861,7 @@ vanished.
 | the Installer's "More Options" latch | `PaneSwitch::new("More Options", open).id("more").on_toggle(..)` | you keep `open` and put the pane under it; the window follows its content |
 | `BSlider` | `Slider::new(id, value, range).on_change(..)` | `.step`, `.limits`, `.value_text` |
 | `BStatusBar` | `StatusBar::new(fraction).label(..).trailing(..)` | |
-| `BStringView` | `StringView::new(text)` | `.dim(true)`, `.wrap(true)`, `.lines(n)`, `.cut(true)` |
+| `BStringView` | `StringView::new(text)` | `.dim(true)`, `.wrap(true)`, `.lines(n)`, `.cut(true)`; `.name(true)` for a file's name, cut in its middle with its extension whole (`BFont::TruncateString`'s `B_TRUNCATE_MIDDLE`) |
 | `BBox` | `BBox::new("Title").child(..)` | `.action("Reset", ..)`; `.folds(id, open, on_toggle)`: its label a latch that opens and closes it, you keep `open` and give it what it holds closed |
 | `BScrollView`, `BScrollBar` | `ScrollView::new(&handle).child(..)` | `.horizontal(true)`, `.auto_hide(true)`, `.sticky(item, height, header)` |
 | `BListView`, `BColumnListView` | `ColumnListView::new(cx, id, &model, columns, rows, cell)` | virtual; sort, type-select, drag, context menus |

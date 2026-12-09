@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-09
 
+### A file's name cut in its middle keeps its end and its kind
+
+*07:13* — Agent Armada's files on a pin and the File Manager's side list cut a name too long for its row in its stem's middle, its extension whole (StringView::name, style::label_fit_name), never parting a letter from its marks (counted in grapheme clusters): a decomposed accent, Hindi's conjuncts, Japanese. Before, a pin's file lost its .tar.gz. The whole name stays in a tip. As dana, 2x light; checked at 1x, 1.5x and 2x, light and dark.
+
+![A file's name cut in its middle keeps its end and its kind](2026-12-09/071310-a-file-s-name-cut-in-its-middle-keeps-its-end-an.png)
+
 ### Armada: files on a pin
 
 *05:30* — An agent puts files on a pin it owns (oa pin file); the person saves each into Downloads, checked against what the agent sent, then opens it or shows it in its folder. A name is text, cut, whole in its tip; the note is a pin's words. Two or more unsaved: Save All.
