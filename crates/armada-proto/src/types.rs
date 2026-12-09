@@ -258,6 +258,27 @@ impl AutoModeRefused {
         let last = self.last().map(RefusedCall::first_line).unwrap_or_default();
         if self.count <= 1 { format!("Auto mode refused: {last}") } else { format!("Auto mode refused {} {}: {last}", self.count, self.noun()) }
     }
+
+    /// What a wait tells of it, refused agent `handle`'s ([`crate::Happening`]'s summary),
+    /// in English as the daemon's words are: how many, the latest, and what its asker can
+    /// do about it. An agent, its lead (Ben, 2026-12-08, "Show It, Lead Acts"): it can't
+    /// approve it, and does it itself where it judges that right or asks the person; never
+    /// that it can approve it. A person: no message lets it go on, the go-ahead typed in its
+    /// terminal does ("Type in Its Terminal"). (The call between backticks: a stop after
+    /// `du -sk .` read as `du -sk ..`.)
+    pub fn told(&self, handle: &str, to_agent: bool) -> String {
+        let last = self.last().map(RefusedCall::first_line).unwrap_or_default();
+        let (what, it) = if self.count <= 1 {
+            (format!("Auto mode refused {handle} a {}: `{last}`.", self.noun()), "it")
+        } else {
+            (format!("Auto mode refused {handle} {} {} this turn, the latest: `{last}`.", self.count, self.noun()), "them")
+        };
+        if to_agent {
+            format!("{what} You can't approve {it} for {handle}: do it yourself where you judge that right, or ask the person.")
+        } else {
+            format!("{what} A message won't let it go on: type the go-ahead in its terminal.")
+        }
+    }
 }
 
 /// Daemon-enforced per-agent capability & security policy.

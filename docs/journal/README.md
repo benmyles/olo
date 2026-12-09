@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-09
 
+### Armada: a refused agent says how it goes on
+
+*00:56* — What auto mode refused an agent has no box to answer, and a message is no permission. Its card says so under the call (type the go-ahead in its terminal, below), with what its lead was told where its lead is running; folded to a line, the same at the line's right end where it fits whole; and the message bar, while the person writes to it, says it in a line over the field.
+
+![Armada: a refused agent says how it goes on](2026-12-09/005624-armada-a-refused-agent-says-how-it-goes-on.png)
+
 ### Armada's Activity: what a person did to a project, under People
 
 *00:31* — Making a project, renaming it and giving it another folder are People items in that project's Activity, each naming who did it (choosing its lead too, on the agent). A name or folder given again as it was makes none, and the daemon's own settle of the old tree of terminals is no one's.

@@ -150,7 +150,8 @@ pub struct Happening {
     pub handle: String,
     pub what: Option<WaitFor>,
     pub kind: Option<EventKind>,
-    /// The event's own line.
+    /// The event's own line; of `auto_mode_refused`, what was refused this turn and what
+    /// its asker can do ([`crate::AutoModeRefused::told`]).
     pub summary: String,
     /// Its last words: a turn's whole, as its harness's own record gives them where it keeps
     /// one, up to [`WORDS_MAX`].

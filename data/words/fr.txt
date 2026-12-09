@@ -435,6 +435,9 @@ Un regard vers la caméra infrarouge peut remplacer votre mot de passe : sudo 
 A lot of room
 Beaucoup d’espace
 
+A message won’t let it go on: type the go-ahead in its terminal, below.
+Un message ne lui permettra pas de continuer : tapez votre feu vert dans son terminal, ci-dessous.
+
 A mirror failed ({}): {}
 Un miroir a échoué ({}) : {}
 
@@ -6459,6 +6462,9 @@ Sa clé est endommagée.
 
 Its key isn't in this login keyring: it opens only on the computer that made it.
 Sa clé n’est pas dans ce trousseau de session : elle ne s’ouvre que sur l’ordinateur qui l’a faite.
+
+Its lead was told too: it may do this itself where it judges that right, or ask you.
+Son agent principal a aussi été prévenu : il peut le faire lui-même s’il le juge bon, ou vous demander.
 
 Its menu needs you: out of quota
 Son menu a besoin de vous : plus de quota
@@ -14898,6 +14904,9 @@ Tapez le code PIN de « {} » (souvent 0000).
 Type the code “{}” shows on its screen.
 Tapez le code que « {} » affiche sur son écran.
 
+Type the go-ahead in its terminal
+Tapez votre feu vert dans son terminal
+
 Type the key to press after {}. Esc leaves it as it is.
 Tapez la touche à presser après {}. Échap le laisse tel quel.
 
@@ -18273,6 +18282,9 @@ Installation de {} ({}, {} %). Olo y passe une fois terminé : vos fenêtres r
 
 {} is signed out of the Token Pool: sign in to it again ({}).
 {} est déconnecté du Token Pool : reconnectez-le (« {} »).
+
+{} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.
+Le mode auto a arrêté {} : un message ne lui permettra pas de continuer. Tapez votre feu vert dans son terminal.
 
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 {} est arrêté, tous ses fichiers sont encore là. Réessayer reprend là où il en était ; Revenir redémarre {} comme avant.

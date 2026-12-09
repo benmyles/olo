@@ -224,6 +224,8 @@ pub fn print_happening(tree: &str, h: &Happening) {
         for line in refused.call.lines() {
             println!("    {line}");
         }
+        // (How many this turn, the latest, and what you can do about it: no box to answer.)
+        println!("  {}", h.summary);
     }
     if let Some(state) = &h.became {
         let detail = match state {

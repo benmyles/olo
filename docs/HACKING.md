@@ -41300,8 +41300,30 @@ in it is a fixture, a demo or a painted stand-in):
   no box to answer, and a lead's message is no permission (above). It
   judges the need, and does the thing itself where its own mode lets it,
   or asks a person to type it in the agent's terminal (no message is its
-  permission, above). A daemon of before doesn't know the event's kind, and
-  a reader at wire level 0 isn't sent it. Codex's review and
+  permission, above). A wait says so (`AutoModeRefused::told`, the
+  happening's summary, under the call in `oa wait`): to an agent, "Auto
+  mode refused b-1 3 commands this turn, the latest: `git push --force`.
+  You can't approve them for b-1: do it yourself where you judge that
+  right, or ask the person.", how many and the latest as its record has
+  the turn when the wait gives it, never that it can approve it (Ben,
+  2026-12-08, "Show It, Lead Acts"); to a person, that a message won't
+  let it go on and to type the go-ahead in its terminal (the call between
+  backticks: a stop after `du -sk .` read as `du -sk ..`). The card says
+  that too, under its well ("A message won't let it go on: type the
+  go-ahead in its terminal, below."), and, where an agent above it in its
+  tree is running (a stopped lead is told nothing), what its lead was
+  told it may do; folded to a line, "Type the
+  go-ahead in its terminal" at the line's right end, after the call
+  (between title and call it read as the command to type), where it fits
+  whole with the title and some of the call, else nothing; the title
+  itself gives way there, cut where a word ends. The message bar, while a
+  person writes to a refused agent (the keyboard in it, or words or
+  files), says in a line over it that it is stopped by auto mode and a
+  message won't let it go on ("Type in Its Terminal"); in a tab too short
+  for the full card it gives way to the card's line (in a horizontal
+  third it ran Send past the tab's foot). None of it types anything into
+  its terminal, and delivery is as it was. A daemon of before doesn't
+  know the event's kind, and a reader at wire level 0 isn't sent it. Codex's review and
   Antigravity's own box raise nothing of this: Codex's refusal is read
   only in its words (Codex tells its model "This action was rejected due
   to unacceptable risk", and the agent tells its lead by its own `oa
@@ -42571,8 +42593,10 @@ lead waiting for three builders by `oa wait`, builders, a board, jobs,
 slots, a vault, two pins in the columns and a wide one of decisions):
 `armada-lint seed` starts and seeds it and says its process id,
 `armada-lint end PID` ends it and its agents, and `armada-lint [ARGS]`
-does both around the app for pictures of your own (`tsession run NAME
-tools/dev/armada-lint`). Its daemon has a runtime folder of its own
+does both around the app for pictures of your own (`tsession start NAME
+--home DIR`, then `tsession run NAME tools/dev/armada-lint`: it refuses
+the account's own home, where it would make its state and its tree's
+folder). Its daemon has a runtime folder of its own
 (`$HOME/.al-run`, mode 0700): its screens' sockets, and its agents' (in
 `olo-armada` there), are never in the account's `/run/user/UID`, where
 the account's own `olo-screen` lists screens. Every scratch daemon is
@@ -42600,6 +42624,12 @@ at its usage limit (the reader's own fixture,
 terminal is given, as Antigravity does its field and footer: "Armada's
 Out of Quota" holds its row ("Out of quota till …"), its terminal and
 its Activity item, with no Antigravity on the computer.
+With `ARMADA_LINT_REFUSED=1` the seed adds two Claude Code agents,
+b-check below the lead and triage with none, each refused a command by
+auto mode a second after its start, as Claude Code's own hook reports
+it (`PermissionDenied`, through `oa hook claude` from inside its run):
+its card over its terminal, its row and the message bar say so (the
+lint's "Armada's Auto Mode Refused": b-check, with a draft in its bar).
 The lint steps through tabs, not through the Status Board's three views:
 picture Board and Fleet yourself, in every layout. The seed holds made-up
 people present on that daemon too (`tools/dev/armada-people`: on the

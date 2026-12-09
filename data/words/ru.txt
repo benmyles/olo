@@ -439,6 +439,9 @@ A look at the infrared camera can stand for your password: sudo in Terminal, adm
 A lot of room
 Большой отступ
 
+A message won’t let it go on: type the go-ahead in its terminal, below.
+Сообщение не позволит ему продолжить: введите своё разрешение в его терминале ниже.
+
 A mirror failed ({}): {}
 Ошибка зеркала ({}): {}
 
@@ -6525,6 +6528,9 @@ Its key is damaged.
 
 Its key isn't in this login keyring: it opens only on the computer that made it.
 Ключа нет в этой связке ключей для входа. Открыть данные можно только на компьютере, где они были созданы.
+
+Its lead was told too: it may do this itself where it judges that right, or ask you.
+Ведущему агенту тоже сообщили: он может сделать это сам, если сочтёт правильным, или спросить вас.
 
 Its menu needs you: out of quota
 Его меню ждёт вас: квота исчерпана
@@ -14986,6 +14992,9 @@ Type the PIN for “{}” (often 0000).
 Type the code “{}” shows on its screen.
 Введите код с экрана устройства «{}».
 
+Type the go-ahead in its terminal
+Введите своё разрешение в его терминале
+
 Type the key to press after {}. Esc leaves it as it is.
 Нажмите клавишу, которая пойдёт после {}. Esc оставляет всё как есть.
 
@@ -18573,6 +18582,9 @@ other: {n} уже были там.
 
 {} is signed out of the Token Pool: sign in to it again ({}).
 {}: выполнен выход из Token Pool. Войдите снова («{}»).
+
+{} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.
+Автоматический режим остановил агента {}: сообщение не позволит ему продолжить. Введите своё разрешение в его терминале.
 
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 {} остановлен, все его файлы на месте. «Попробовать снова» продолжит с того же места; «Вернуться» снова запустит {} как было.

@@ -2540,13 +2540,10 @@ impl ArmadaApp {
             };
         let header_card = if compact_h { olo_card_compact("agent-head-card", None, None, header_inner) } else { olo_card("agent-head-card", None, None, header_inner) };
 
-        let stack_gap = if compact_h && has_alert && avail_h < 180.0 {
-            3.0
-        } else if compact_h {
-            m::TIGHT
-        } else {
-            m::STACK
-        };
+        // (Tight in a short tab, the kit's own gap: 3 pt under 180 pt with an alert set the
+        // alert's edges almost on the header's and the terminal's, crowded in a horizontal
+        // third, and fits as well at 6.)
+        let stack_gap = if compact_h { m::TIGHT } else { m::STACK };
         let mut col = div().flex().flex_col().gap(px(stack_gap)).size_full().child(header_card);
 
         // Read-only fork stated ONCE as a calm BeOS caution alert (compact 1-row banner on short height!).
@@ -2699,7 +2696,12 @@ impl ArmadaApp {
             col = col.child(olo_card("cap-notice-card", Some(AMBER_WARN), None, StringView::new(msg).small(true).color(accent).cut_words(true).height(m::LABEL_ROW)));
         }
         if let Some(refused) = &agent.refused {
-            col = col.child(refused_card(&agent, refused, avail_h < 280.0, &p));
+            // (Its lead: the agent above it in its tree, running, whose watch reads the
+            // refusal. One stopped, exited or never started is told nothing: a refusal
+            // reaches a lead by its watch alone, and its first wait begins at what stands
+            // then; said so, the person might wait on it.)
+            let has_lead = agent.parent_handle.as_deref().is_some_and(|lead| self.agents.iter().any(|a| a.tree_id == agent.tree_id && a.handle == lead && a.role.as_deref() != Some(TERMINAL_ROLE) && a.state.is_live()));
+            col = col.child(refused_card(&agent, refused, has_lead, avail_h < 280.0, avail_w, &p));
         }
 
         let term_min_h = if has_alert && compact_h { 36.0 } else { 44.0 };
@@ -2756,8 +2758,9 @@ impl ArmadaApp {
             return col.into_element();
         }
         // (Two-fifths of the tab at most, so the terminal stays the larger: five lines in a
-        // horizontal third ran Send past the tab's foot.)
-        col.child(self.build_message_row(cx, message_row::MessageFrom::Agent, avail_w, avail_h * 0.4)).into_element()
+        // horizontal third ran Send past the tab's foot. Short, as the cards fold to a line,
+        // it says nothing over itself: what auto mode refused is said on the card's line.)
+        col.child(self.build_message_row(cx, message_row::MessageFrom::Agent, avail_w, avail_h * 0.4, avail_h < 280.0)).into_element()
     }
 
     // ---- Tab 1: Status Board & Jobs/Slots ----------------------------------
@@ -5361,8 +5364,12 @@ fn caution_state(text: impl Into<SharedString>) -> Element {
 /// What auto mode refused `agent` this turn, over its terminal till its next turn begins or
 /// its run ends (its view carries it so long): the latest call in a well, the check's reason
 /// under the title, and how many there were where there were more, the rest in `oa agent
-/// show`. Nothing in it to answer, so no buttons. `compact`: one line, in a short tile.
-fn refused_card(agent: &AgentView, refused: &olo_armada_proto::AutoModeRefused, compact: bool, p: &olo_theme::Palette) -> Element {
+/// show`; under the well, how it goes on: a message won't let it, the go-ahead typed in its
+/// terminal does (Ben, 2026-12-08, "Type in Its Terminal"), and where it `has_lead`, what
+/// its lead was told it may do, never that it can approve it ("Show It, Lead Acts").
+/// Nothing in it to answer, so no buttons. `compact`: one line, in a short tile `width`
+/// wide, the way it goes on after its title where that fits whole.
+fn refused_card(agent: &AgentView, refused: &olo_armada_proto::AutoModeRefused, has_lead: bool, compact: bool, width: f32, p: &olo_theme::Palette) -> Element {
     let n = u64::from(refused.count);
     let title = match (refused.count <= 1, refused.of_shell()) {
         (true, true) => olo_kit::tr!("Auto mode refused {} a command", agent.handle),
@@ -5379,7 +5386,35 @@ fn refused_card(agent: &AgentView, refused: &olo_armada_proto::AutoModeRefused, 
     };
     let reason = reason.trim().trim_start_matches('[').trim_end_matches(']').trim().to_owned();
     if compact {
+        // (How it goes on, whole, at the line's right end where the line has room for it,
+        // the title and some of the call; else nothing, never cut: its full card shows in a
+        // taller tile. After the call, never between it and the title: there it read as the
+        // command to type.)
+        // (Laid out by measure, not left to the row to shrink: left so, the title gave way to
+        // the call's box, cut to its "…" alone on the call's first letters; kept whole,
+        // German's ran past the card's edge, cut inside a word, in a quarter. So the title is
+        // whole where the line has room for it, else cut where a word ends to the room there
+        // is, the call then left out; the call shown only with room for some of it.)
+        const CALL_LEAST: f32 = 96.0;
+        // (Its "$" and a letter or two before its "…".)
+        const CALL_SOME: f32 = 24.0;
+        const MARK: f32 = 8.0;
+        let measure = |text: &str, size: f32, weight: FontWeight| f32::from(style::text_width(SharedString::from(text.to_owned()), size, style::ui_font(weight))).ceil();
+        // (The line's room for the title: the card's insets ([`olo_card_inner`]), its mark and
+        // the gap after it taken off.)
+        let for_title = (width - (m::CARD_INSET + 2.0) - m::CARD_INSET - MARK - m::TIGHT).max(0.0);
+        let title_w = measure(&title, style::PLAIN_SIZE, FontWeight::BOLD);
+        let whole = title_w <= for_title;
+        let after = for_title - title_w - m::TIGHT;
+        let go_on = olo_kit::tr!("Type the go-ahead in its terminal").to_owned();
+        let go_on = (whole && measure(&go_on, style::SMALL_SIZE, FontWeight::NORMAL) <= after - m::TIGHT - CALL_LEAST).then(|| div().flex_shrink_0().child(StringView::new(go_on).small(true).height(m::LABEL_ROW)));
         let first = rows.first().map(|first| if rows.len() > 1 { format!("{first} …") } else { first.clone() }).unwrap_or_default();
+        let call = (whole && after >= CALL_SOME).then(|| div().flex_1().min_w_0().child(StringView::new(first).mono(true).small(true).dim(true).cut(true).height(m::LABEL_ROW)));
+        let title = if whole {
+            div().flex_shrink_0().child(StringView::new(title).bold(true).height(m::LABEL_ROW))
+        } else {
+            div().flex_shrink_0().w(px(for_title)).child(StringView::new(title).bold(true).cut_words(true).height(m::LABEL_ROW))
+        };
         let line = div()
             .flex()
             .flex_row()
@@ -5387,8 +5422,9 @@ fn refused_card(agent: &AgentView, refused: &olo_armada_proto::AutoModeRefused, 
             .gap(px(m::TIGHT))
             .w_full()
             .child(status_mark_el(StatusMark::Warning, p.panel_background))
-            .child(div().flex_shrink_0().child(StringView::new(title).bold(true).height(m::LABEL_ROW)))
-            .child(div().flex_1().min_w_0().child(StringView::new(first).mono(true).small(true).dim(true).cut(true).height(m::LABEL_ROW)));
+            .child(title)
+            .children(call)
+            .children(go_on);
         return olo_card_alert_compact("refused-card", None, Some(AMBER_WARN), line);
     }
     let show = format!("oa agent show {} {}", agent.tree_id, agent.handle);
@@ -5405,6 +5441,16 @@ fn refused_card(agent: &AgentView, refused: &olo_armada_proto::AutoModeRefused, 
     if !rows.is_empty() {
         body.push(call_rows_well("refused-well", &rows));
     }
+    let mut go_on = olo_kit::tr!("A message won’t let it go on: type the go-ahead in its terminal, below.").to_owned();
+    if has_lead {
+        // (One paragraph of two sentences: no space after the full stop of a script that
+        // sets none.)
+        if !go_on.ends_with(['。', '．']) {
+            go_on.push(' ');
+        }
+        go_on.push_str(olo_kit::tr!("Its lead was told too: it may do this itself where it judges that right, or ask you."));
+    }
+    body.push(StringView::new(go_on).small(true).dim(true).wrap(true).into_element());
     beos_alert_card_opt("refused-card", "warning", AMBER_WARN, title, body, None)
 }
 
@@ -6065,6 +6111,74 @@ mod tree_rows {
             cx.invalidate();
         });
         assert!(shows(hint), "the hint went for good with other words said");
+        window.close();
+    }
+
+    /// What auto mode refused an agent is said where a person would try to let it go on
+    /// (Ben, 2026-12-08: "Type in Its Terminal", "Show It, Lead Acts"). Its card says a
+    /// message won't, and to type the go-ahead in its terminal; with a lead that runs, what
+    /// the lead was told it may do (a stopped one is told nothing). The message bar says it
+    /// in a line over it while the person writes to that agent, and not before, nor once
+    /// the refusal is put away, nor for an agent at an ordinary box.
+    #[test]
+    fn a_refused_agents_card_and_bar_say_how_it_goes_on() {
+        let _lint = olo_kit::lint::Lint::new();
+        let refused = |mut a: AgentView| {
+            a.refused = Some(olo_armada_proto::AutoModeRefused {
+                count: 1,
+                calls: vec![olo_armada_proto::RefusedCall { at_ms: 0, tool: "Bash".into(), call: "rm -rf build".into(), reason: "[Destructive or Unwanted Actions]".into() }],
+            });
+            a
+        };
+        let config = ClientConfig { hosts: Vec::new(), active_host_id: None, ..Default::default() };
+        let first = refused(agent("a", AgentState::Idle));
+        let window = olo_kit::open_window(WindowOptions::new("Olo Agent Armada", 1060.0, 680.0), move |cx| {
+            let mut app = ArmadaApp::with_config(None, config, cx);
+            app.connecting = true;
+            app.agents = vec![first];
+            app.selected_agent = Some("a".into());
+            app
+        });
+        let card = "A message won’t let it go on: type the go-ahead in its terminal, below.";
+        let lead = "Its lead was told too: it may do this itself where it judges that right, or ask you.";
+        let bar = "a is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.";
+        let said = || {
+            ask(&window, |_, _| ());
+            olo_kit::lint::nodes(&window).into_iter().filter_map(|n| n.name).collect::<Vec<String>>()
+        };
+        let shows = |words: &str| said().iter().any(|n| n == words);
+        let now = |agents: Vec<AgentView>| {
+            ask(&window, move |app, cx| {
+                app.agents = agents;
+                cx.invalidate();
+            })
+        };
+        assert!(shows(card), "a refused agent's card didn't say how it goes on: {:?}", said());
+        assert!(!said().iter().any(|n| n.contains(lead)), "a card with no lead said its lead was told");
+        assert!(!shows(bar), "the bar's line before the person wrote to it");
+        ask(&window, |app, cx| {
+            app.agent_message.field.update(cx, |f, cx| f.set_text("go on", cx));
+            app.message(Msg::Message(message_row::MessageMsg::Typed(message_row::MessageFrom::Agent)), cx);
+        });
+        assert!(shows(bar), "the bar said nothing as the person wrote to a refused agent: {:?}", said());
+        // (Its lead stopped: told nothing, so nothing is said of it; its own line stays.)
+        let mut led_by_stopped = refused(agent("a", AgentState::Idle));
+        led_by_stopped.parent_handle = Some("lead".into());
+        now(vec![agent("lead", AgentState::Stopped), led_by_stopped]);
+        assert!(shows(card) && !said().iter().any(|n| n.contains(lead)), "a card said a stopped lead was told: {:?}", said());
+        // (With a lead above it in its tree, running.)
+        let mut led = refused(agent("a", AgentState::Idle));
+        led.parent_handle = Some("lead".into());
+        now(vec![agent("lead", AgentState::Working), led]);
+        assert!(shows(&format!("{card} {lead}")), "a card with a lead didn't say what it was told: {:?}", said());
+        assert!(said().iter().filter(|n| n.starts_with(card)).all(|n| !n.contains("approve")), "a card said its lead can approve it: {:?}", said());
+        // (The refusal put away, as its next turn begins.)
+        now(vec![agent("lead", AgentState::Working), agent("a", AgentState::Working)]);
+        assert!(!shows(bar) && !said().iter().any(|n| n.starts_with(card)), "said after the refusal was put away: {:?}", said());
+        // (At an ordinary box, nothing refused.)
+        let asked = serde_json::json!({ "approval_id": "ap-1", "tool": "Bash", "command": "rm -rf build", "summary": "Bash command", "choices": [], "raw_box": "", "raised_at": 0 });
+        now(vec![agent("a", AgentState::WaitingApproval(serde_json::from_value(asked).unwrap()))]);
+        assert!(!shows(bar), "the bar's line for an agent at an ordinary box");
         window.close();
     }
 

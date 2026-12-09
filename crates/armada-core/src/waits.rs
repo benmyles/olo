@@ -30,7 +30,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use olo_armada_proto::{
-    AgentState, ArmadaEvent, AtRest, CallerContext, CliKind, EventKind, Happening, MessageEnvelope, RefusedCall, ResponseData, WAIT_DEFAULT_SECS, WAIT_MAX_SECS, WAITED_KINDS, WaitFor, Waited,
+    AgentState, ArmadaEvent, AtRest, AutoModeRefused, CallerContext, CliKind, EventKind, Happening, MessageEnvelope, RefusedCall, ResponseData, WAIT_DEFAULT_SECS, WAIT_MAX_SECS, WAITED_KINDS, WaitFor,
+    Waited,
 };
 use olo_sync::Mutex;
 
@@ -614,7 +615,7 @@ impl ArmadaEngine {
         // (How many of the asker's messages each is still kept for: asked once an agent.)
         let kept: HashMap<&str, u32> = news.iter().map(|(a, _)| (a.agent_id.as_str(), self.kept_from(a, caller, me))).collect();
         for (agent, ev) in all {
-            let happening = self.happening(agent, ev, whole.get(&ev.seq), kept.get(agent.agent_id.as_str()).copied().unwrap_or(0));
+            let happening = self.happening(agent, ev, whole.get(&ev.seq), kept.get(agent.agent_id.as_str()).copied().unwrap_or(0), me.is_some());
             let size = happening.words.as_ref().map_or(0, |w| w.chars().count()) + happening.approval.as_ref().and_then(|b| b.command.as_ref()).map_or(0, |c| c.chars().count());
             if !happenings.is_empty() && chars + size > ANSWER_CHARS {
                 more = true;
@@ -666,8 +667,9 @@ impl ArmadaEngine {
     }
 
     /// Event `ev` of `agent`, as a wait gives it, its turn's words whole where `whole` has
-    /// them; `kept_from_you` of its asker's messages are kept for it still.
-    fn happening(&self, agent: &StoredAgent, ev: &ArmadaEvent, whole: Option<&String>, kept_from_you: u32) -> Happening {
+    /// them; `kept_from_you` of its asker's messages are kept for it still; `to_agent`:
+    /// its asker is an agent (a lead), not a person.
+    fn happening(&self, agent: &StoredAgent, ev: &ArmadaEvent, whole: Option<&String>, kept_from_you: u32, to_agent: bool) -> Happening {
         let what = WaitFor::of(ev.kind, &ev.payload);
         let mut h = Happening {
             seq: ev.seq,
@@ -707,7 +709,14 @@ impl ArmadaEngine {
             },
             EventKind::AutoModeRefused => {
                 let said = |k: &str| ev.payload.get(k).and_then(|v| v.as_str()).unwrap_or_default().to_owned();
-                h.refused = Some(RefusedCall { at_ms: ev.ts, tool: said("tool"), call: said("call"), reason: said("reason") });
+                let first = RefusedCall { at_ms: ev.ts, tool: said("tool"), call: said("call"), reason: said("reason") };
+                // (Said as its record has the turn now, how many and the latest, where the turn
+                // is still this event's (its latest refusal's: a later turn's first raised
+                // another); else as the event had it, the turn's first.)
+                let this_turn = || self.db.agent_events_latest(&agent.agent_id, &[EventKind::AutoModeRefused], 1).ok().and_then(|l| l.into_iter().next()).is_some_and(|latest| latest.seq == ev.seq);
+                let now = agent.refused.clone().filter(|r| r.count > 0 && this_turn()).unwrap_or_else(|| AutoModeRefused { count: 1, calls: vec![first.clone()] });
+                h.summary = now.told(&agent.manifest.handle, to_agent);
+                h.refused = Some(first);
             }
             EventKind::AgentExited => h.code = ev.payload.get("code").and_then(|c| c.as_i64()).map(|c| c as i32),
             EventKind::StateChanged | EventKind::ResumeMismatch => h.became = serde_json::from_value(ev.payload.clone()).ok(),
@@ -740,7 +749,7 @@ impl ArmadaEngine {
         let mut h = match ended.first() {
             Some(ev) => {
                 let whole = self.db.turn_words_of(&[ev.seq]).map_err(dbe)?;
-                self.happening(&agent, ev, whole.get(&ev.seq), self.kept_from(&agent, &key, me.as_ref()))
+                self.happening(&agent, ev, whole.get(&ev.seq), self.kept_from(&agent, &key, me.as_ref()), me.is_some())
             }
             None => Happening {
                 handle: agent.manifest.handle.clone(),

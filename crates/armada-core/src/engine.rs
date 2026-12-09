@@ -10072,6 +10072,21 @@ for i in range(0, len(args), 2):
             list.into_iter().find(|a| a.handle == "b-1").unwrap().refused
         };
 
+        // (What a wait says of it: how many this turn, the latest, and what its asker can do.
+        // Its lead can't approve it, and is never told it can (Ben, 2026-12-08, "Show It, Lead
+        // Acts"); a person is told no message lets it go on ("Type in Its Terminal"). Each
+        // waits once before, as a lead watching it does: a first wait begins at what stands
+        // now, and a refusal stands as no box does.)
+        let told_by_wait = |caller: CallerContext, secs: u64| {
+            let reply = ask(&eng, &caller, Request::Wait { tree_id: "site".into(), handles: vec!["b-1".into()], waits_for: vec![olo_armada_proto::WaitFor::Asking], timeout_secs: secs, peek: false });
+            eng.request_answered(true);
+            let Some(ResponseData::Waited(waited)) = reply.data else { panic!("no wait's answer: {:?}", reply.error) };
+            waited.happenings.into_iter().filter(|h| h.kind == Some(EventKind::AutoModeRefused)).map(|h| h.summary).collect::<Vec<_>>()
+        };
+        let only_cant = |told: &[String]| told.iter().all(|t| t.matches("approve").count() == t.matches("can't approve").count());
+        assert_eq!(told_by_wait(agent_caller(&eng, "site", "lead"), 1), Vec::<String>::new());
+        assert_eq!(told_by_wait(person("sam"), 1), Vec::<String>::new());
+
         assert_eq!(hook(&eng, sent(&real)), None, "a refusal was answered");
         let told = events_of(&eng, EventKind::AutoModeRefused);
         assert_eq!(told.len(), 1, "{told:?}");
@@ -10095,6 +10110,9 @@ for i in range(0, len(args), 2):
         assert_eq!(events_of(&eng, EventKind::AutoModeRefused).len(), 1, "a refusal of the same turn raised another event");
         let now = refused_now().expect("the turn's refusals aren't in its view");
         assert_eq!((now.count, now.line()), (3, "Auto mode refused 3 commands: git push --force".to_owned()));
+        let lead_told = told_by_wait(agent_caller(&eng, "site", "lead"), 5);
+        assert_eq!(lead_told, ["Auto mode refused b-1 3 commands this turn, the latest: `git push --force`. You can't approve them for b-1: do it yourself where you judge that right, or ask the person."]);
+        assert!(only_cant(&lead_told), "its lead was told it can approve it: {lead_told:?}");
         assert_eq!(now.calls.iter().map(|c| c.reason.as_str()).collect::<Vec<_>>(), ["[Destructive or Unwanted Actions]", "Deletes files the task didn't ask for", ""]);
 
         // (Kept for the daemon after this one: its record, read again from the database.)
@@ -10108,6 +10126,12 @@ for i in range(0, len(args), 2):
         assert_eq!(eng.db.get_agent("site", "b-1").unwrap().refused, None);
         assert_eq!(hook(&eng, sent(&real)), None);
         assert_eq!(events_of(&eng, EventKind::AutoModeRefused).len(), 2, "the next turn's first refusal wasn't told");
+        let lead_told = told_by_wait(agent_caller(&eng, "site", "lead"), 5);
+        assert_eq!(lead_told, ["Auto mode refused b-1 a command: `rm old-build-cache.bin && du -sk .`. You can't approve it for b-1: do it yourself where you judge that right, or ask the person."]);
+        assert!(only_cant(&lead_told), "its lead was told it can approve it: {lead_told:?}");
+        // (A person's wait, given both turns' firsts: the last turn's as its event had it.)
+        let person_told = told_by_wait(person("sam"), 5);
+        assert_eq!(person_told, ["Auto mode refused b-1 a command: `rm old-build-cache.bin && du -sk .`. A message won't let it go on: type the go-ahead in its terminal."; 2]);
 
         // A message given by any of its own roads begins a turn as a prompt does (none of them
         // is a prompt: Claude Code says nothing of it to `UserPromptSubmit`): put away, and

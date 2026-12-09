@@ -270,12 +270,14 @@ impl ArmadaApp {
     }
 
     /// The bar: the field (its hint naming the agent and who writes), Send.
-    /// The bar, `avail_w` wide, no taller than `most_h` (a line at least).
-    pub(crate) fn build_message_row(&mut self, cx: &mut Cx<Self>, from: MessageFrom, avail_w: f32, most_h: f32) -> Element {
+    /// The bar, `avail_w` wide, no taller than `most_h` (a line at least); `short`, in a
+    /// tab whose cards fold to a line, with no line over it.
+    pub(crate) fn build_message_row(&mut self, cx: &mut Cx<Self>, from: MessageFrom, avail_w: f32, most_h: f32, short: bool) -> Element {
         let Some(to) = self.message_to(from) else { return div().into_element() };
         self.message_draft_for(from, &to, cx);
         let handle = to.handle.as_str();
         let me = self.config.user.handle.clone();
+        let refused = self.agents.iter().any(|a| a.tree_id == to.tree_id && a.handle == to.handle && a.refused.is_some());
         // (The text's room: the field less Send, the Attach button where there is one, the
         // gaps, its margins, the well's sides (two device lines each, as the kit's scroll
         // view draws them) and its bar.)
@@ -359,9 +361,26 @@ impl ArmadaApp {
         // (Files alone are a message too: the agent is told whose they are and where.)
         let has_files = !row.attached.files().is_empty() && row.uploading.is_none();
         let send = Button::new("Send").enabled(has_text || has_files).tip(tip).on_click(cx.msg(Msg::Message(MessageMsg::Send(from))));
+        // (Where auto mode refused the agent it is to, and the person turns to it, the
+        // keyboard in it or words or files in it: a line over it, that a message won't let
+        // it go on and the go-ahead typed in its terminal will (Ben, 2026-12-08, "Type in Its
+        // Terminal"). Gone as the refusal is put away, its next turn begun. In a short tab,
+        // never: the refused card's line says it there, where it has room; this one ran Send
+        // past the tab's foot in a horizontal third.)
+        let stopped = (refused && !short && (focused || has_text || has_files)).then(|| {
+            let words = olo_kit::tr!("{} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.", handle);
+            div()
+                .flex()
+                .flex_row()
+                .items_start()
+                .gap(px(m::TIGHT))
+                .w_full()
+                .child(div().flex().items_center().h(px(m::LABEL_ROW)).child(status_mark_el(StatusMark::Warning, p.panel_background)))
+                .child(div().flex_1().min_w_0().child(StringView::new(words).small(true).wrap(true)))
+        });
         let attachments = self.attachments_row(AttachFor::Bar(from), avail_w, cx);
         let line = div().flex().flex_row().items_end().gap(px(m::TIGHT)).w_full().children(attach.map(|(button, _)| button)).child(div().flex_1().min_w_0().h(px(field_h)).child(well)).child(send);
-        div().flex().flex_col().gap(px(m::TIGHT)).w_full().flex_shrink_0().children(attachments).child(line).into_element()
+        div().flex().flex_col().gap(px(m::TIGHT)).w_full().flex_shrink_0().children(stopped).children(attachments).child(line).into_element()
     }
 
     pub(crate) fn message_msg(&mut self, msg: MessageMsg, cx: &mut Cx<Self>) {

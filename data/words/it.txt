@@ -435,6 +435,9 @@ Guardando la fotocamera a infrarossi puoi autorizzare sudo in Terminal, le richi
 A lot of room
 Molto spazio
 
+A message won’t let it go on: type the go-ahead in its terminal, below.
+Un messaggio non lo farà andare avanti: scrivi il tuo via libera nel suo terminale, qui sotto.
+
 A mirror failed ({}): {}
 Un mirror non ha risposto ({}): {}
 
@@ -6459,6 +6462,9 @@ La chiave è danneggiata.
 
 Its key isn't in this login keyring: it opens only on the computer that made it.
 La chiave non è in questo portachiavi di accesso. Puoi aprirlo solo sul computer che l’ha creato.
+
+Its lead was told too: it may do this itself where it judges that right, or ask you.
+Anche il suo agente principale è stato avvisato: può farlo da sé dove lo ritiene giusto, o chiedere a te.
 
 Its menu needs you: out of quota
 Il suo menu ha bisogno di te: quota esaurita
@@ -14898,6 +14904,9 @@ Inserisci il PIN di “{}” (spesso è 0000).
 Type the code “{}” shows on its screen.
 Inserisci il codice che appare sullo schermo di “{}”.
 
+Type the go-ahead in its terminal
+Scrivi il tuo via libera nel suo terminale
+
 Type the key to press after {}. Esc leaves it as it is.
 Premi il tasto da premere dopo {}. Esc lascia tutto com'è.
 
@@ -18273,6 +18282,9 @@ Installazione di {} ({}, {}%). Al termine Olo userà la nuova versione. Le fines
 
 {} is signed out of the Token Pool: sign in to it again ({}).
 {} è disconnesso dal Token Pool: accedi di nuovo («{}»).
+
+{} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.
+La modalità automatica ha fermato {}: un messaggio non lo farà andare avanti. Scrivi il tuo via libera nel suo terminale.
 
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 {} è fermo, i suoi file sono tutti ancora lì. Riprova continua da dove era; Torna indietro riavvia {} com’era.

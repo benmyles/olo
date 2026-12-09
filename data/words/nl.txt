@@ -435,6 +435,9 @@ U kunt met de infraroodcamera in plaats van uw wachtwoord sudo in Terminal, behe
 A lot of room
 Veel ruimte
 
+A message won’t let it go on: type the go-ahead in its terminal, below.
+Een bericht laat het niet verdergaan: typ je akkoord in zijn terminal, hieronder.
+
 A mirror failed ({}): {}
 Een spiegelserver gaf een fout ({}): {}
 
@@ -6459,6 +6462,9 @@ De sleutel is beschadigd.
 
 Its key isn't in this login keyring: it opens only on the computer that made it.
 De sleutel staat niet in deze aanmeldsleutelbos. Openen kan alleen op de computer waarop dit is aangemaakt.
+
+Its lead was told too: it may do this itself where it judges that right, or ask you.
+Ook zijn leidende agent is ingelicht: die kan het zelf doen waar die dat juist vindt, of het jou vragen.
 
 Its menu needs you: out of quota
 Het menu heeft u nodig: geen quotum meer
@@ -14898,6 +14904,9 @@ Typ de pincode voor ‘{}’ (vaak 0000).
 Type the code “{}” shows on its screen.
 Typ de code op het scherm van ‘{}’.
 
+Type the go-ahead in its terminal
+Typ je akkoord in zijn terminal
+
 Type the key to press after {}. Esc leaves it as it is.
 Druk op de toets die na {} moet komen. Esc laat het zoals het is.
 
@@ -18273,6 +18282,9 @@ standaard {} dpi
 
 {} is signed out of the Token Pool: sign in to it again ({}).
 {} is afgemeld bij de Token Pool: meld het opnieuw aan (‘{}’).
+
+{} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.
+De automatische modus heeft {} gestopt: een bericht laat het niet verdergaan. Typ je akkoord in zijn terminal.
 
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 {} is gestopt, alle bestanden staan er nog. Opnieuw proberen gaat verder waar het was; Teruggaan start {} opnieuw zoals het was.

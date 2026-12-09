@@ -433,6 +433,9 @@ A look at the infrared camera can stand for your password: sudo in Terminal, adm
 A lot of room
 広め
 
+A message won’t let it go on: type the go-ahead in its terminal, below.
+メッセージでは先に進めません。下のターミナルで許可を入力してください。
+
 A mirror failed ({}): {}
 ミラーでエラー（{}）：{}
 
@@ -6426,6 +6429,9 @@ Its key is damaged.
 
 Its key isn't in this login keyring: it opens only on the computer that made it.
 鍵がこのログインキーリングにありません。作成したコンピューターでのみ開けます。
+
+Its lead was told too: it may do this itself where it judges that right, or ask you.
+リードにも伝えました。リードは適切と判断すれば自分で行うか、あなたに確認します。
 
 Its menu needs you: out of quota
 メニューがあなたを待っています：割り当てを使い切りました
@@ -14854,6 +14860,9 @@ Type the PIN for “{}” (often 0000).
 Type the code “{}” shows on its screen.
 「{}」の画面に表示されたコードを入力してください。
 
+Type the go-ahead in its terminal
+ターミナルで許可を入力してください
+
 Type the key to press after {}. Esc leaves it as it is.
 {}のあとに押すキーを押してください。Escでそのままにします。
 
@@ -18123,6 +18132,9 @@ Passwordsの{}で、Passwordsがロックされるまで元に戻せます。
 
 {} is signed out of the Token Pool: sign in to it again ({}).
 {}はToken Poolからサインアウトしています：もう一度サインインしてください（「{}」）。
+
+{} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.
+自動モードが{}を止めました。メッセージでは先に進めません。ターミナルで許可を入力してください。
 
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 {}は停止していますが、ファイルはすべて残っています。「再試行」で続きから進め、「戻す」で{}を元の状態で再起動します。

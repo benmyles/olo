@@ -435,6 +435,9 @@ Terminal में sudo, प्रशासकीय अनुरोधों, P
 A lot of room
 ज़्यादा जगह
 
+A message won’t let it go on: type the go-ahead in its terminal, below.
+संदेश से यह आगे नहीं बढ़ेगा: नीचे इसके टर्मिनल में अपनी अनुमति लिखें।
+
 A mirror failed ({}): {}
 मिरर विफल ({}): {}
 
@@ -6459,6 +6462,9 @@ Its key is damaged.
 
 Its key isn't in this login keyring: it opens only on the computer that made it.
 इस लॉगिन कीरिंग में कुंजी नहीं है। यह सिर्फ़ उस कंप्यूटर पर खुलेगा जहाँ इसे बनाया गया था।
+
+Its lead was told too: it may do this itself where it judges that right, or ask you.
+इसके मुख्य एजेंट को भी बताया गया: वह सही समझे तो इसे खुद कर सकता है, या आपसे पूछ सकता है।
 
 Its menu needs you: out of quota
 इसके मेनू को आपकी ज़रूरत है: कोटा खत्म
@@ -14898,6 +14904,9 @@ Type the PIN for “{}” (often 0000).
 Type the code “{}” shows on its screen.
 “{}” की स्क्रीन पर दिख रहा कोड लिखें।
 
+Type the go-ahead in its terminal
+इसके टर्मिनल में अपनी अनुमति लिखें
+
 Type the key to press after {}. Esc leaves it as it is.
 वह कुंजी दबाएँ जो {} के बाद दबानी है। Esc इसे जैसा है वैसा छोड़ देता है।
 
@@ -18273,6 +18282,9 @@ Passwords में {} से इसे Passwords लॉक होने तक 
 
 {} is signed out of the Token Pool: sign in to it again ({}).
 {} Token Pool से साइन आउट है: इसमें फिर से साइन इन करें (“{}”)।
+
+{} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.
+ऑटो मोड ने {} को रोक दिया है: संदेश से यह आगे नहीं बढ़ेगा। इसके टर्मिनल में अपनी अनुमति लिखें।
 
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 {} रुका हुआ है, उसकी सारी फ़ाइलें अब भी वहीं हैं। “फिर कोशिश करें” वहीं से आगे बढ़ता है जहाँ था; “वापस जाएँ” {} को पहले जैसा फिर से शुरू करता है।

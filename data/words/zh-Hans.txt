@@ -433,6 +433,9 @@ A look at the infrared camera can stand for your password: sudo in Terminal, adm
 A lot of room
 较多留白
 
+A message won’t let it go on: type the go-ahead in its terminal, below.
+发消息不能让它继续：请在下方它的终端里输入你的许可。
+
 A mirror failed ({}): {}
 镜像源出错（{}）：{}
 
@@ -6426,6 +6429,9 @@ Its key is damaged.
 
 Its key isn't in this login keyring: it opens only on the computer that made it.
 登录密钥环中没有此密钥，只能在创建它的电脑上打开。
+
+Its lead was told too: it may do this itself where it judges that right, or ask you.
+也已告知它的主代理：主代理认为合适时可以自己去做，或者来问你。
 
 Its menu needs you: out of quota
 其菜单需要您：配额已用完
@@ -14854,6 +14860,9 @@ Type the PIN for “{}” (often 0000).
 Type the code “{}” shows on its screen.
 输入“{}”屏幕上显示的代码。
 
+Type the go-ahead in its terminal
+请在它的终端里输入你的许可
+
 Type the key to press after {}. Esc leaves it as it is.
 请按下要在 {} 之后按的键。按 Esc 保持不变。
 
@@ -18123,6 +18132,9 @@ other: {n} 个已在那里。
 
 {} is signed out of the Token Pool: sign in to it again ({}).
 {} 已从 Token Pool 退出登录：请重新登录（“{}”）。
+
+{} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.
+自动模式已让 {} 停下：发消息不能让它继续。请在它的终端里输入你的许可。
 
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 {} 已停止，其文件都还在。“重试”会从原处继续；“回退”会按原样重新启动 {}。

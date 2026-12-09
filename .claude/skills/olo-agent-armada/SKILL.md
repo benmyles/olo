@@ -150,8 +150,9 @@ oa last <TREE_ID> <HANDLE>                           # its latest turn's last wo
   - `asking`: a box it stands on, with the tool, its input whole and its choices, and the
     `oa approve …` / `oa answer …` line that answers it (`approval_needed`,
     `question_needed`); or a call auto mode's check refused (`auto_mode_refused`, the
-    first of its turn: the tool, the call and why). A refusal has no box: see "What an
-    agent's auto mode does" below.
+    first of its turn: the tool, the call and why, then a line: how many this turn, the
+    latest, and that you can't approve it). A refusal has no box: see "What an agent's
+    auto mode does" below.
   - `exit`: its run ended (`agent_exited`, its code), or it can't go on: signed out, out
     of quota, its words filtered (`state_changed` into one of those), or not the
     conversation it resumed (`resume_mismatch`).

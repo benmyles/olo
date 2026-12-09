@@ -435,6 +435,9 @@ Una mirada a la cámara de infrarrojos puede sustituir a tu contraseña: sudo en
 A lot of room
 Mucho espacio
 
+A message won’t let it go on: type the go-ahead in its terminal, below.
+Un mensaje no le dejará seguir: escribe tu visto bueno en su terminal, abajo.
+
 A mirror failed ({}): {}
 Falló un espejo ({}): {}
 
@@ -6459,6 +6462,9 @@ Su clave está dañada.
 
 Its key isn't in this login keyring: it opens only on the computer that made it.
 Su clave no está en este llavero de inicio de sesión: solo se abre en el ordenador que la hizo.
+
+Its lead was told too: it may do this itself where it judges that right, or ask you.
+También se avisó a su agente principal: puede hacerlo él mismo si lo considera correcto, o preguntarte.
 
 Its menu needs you: out of quota
 Su menú te necesita: sin cuota
@@ -14898,6 +14904,9 @@ Escribe el PIN de «{}» (a menudo 0000).
 Type the code “{}” shows on its screen.
 Escribe el código que muestra «{}» en su pantalla.
 
+Type the go-ahead in its terminal
+Escribe tu visto bueno en su terminal
+
 Type the key to press after {}. Esc leaves it as it is.
 Pulsa la tecla que irá después de {}. Esc lo deja como está.
 
@@ -18273,6 +18282,9 @@ Instalando {} ({}, {} %). Olo pasa a ella cuando termine: tus ventanas siguen ab
 
 {} is signed out of the Token Pool: sign in to it again ({}).
 La sesión de {} en el Token Pool se cerró: vuelve a iniciarla («{}»).
+
+{} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.
+El modo automático detuvo a {}: un mensaje no le dejará seguir. Escribe tu visto bueno en su terminal.
 
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
 {} está detenido y todos sus archivos siguen allí. Reintentar sigue desde donde estaba; Volver reinicia {} como estaba.
