@@ -201,13 +201,35 @@ pub struct ClientConfig {
     #[serde(default)]
     pub standalone_theme: Option<String>,
     /// The terminals' look: the text's size, and which of Olo's terminal themes they
-    /// are in for light and for dark (none: the look's own, followed).
-    #[serde(default)]
+    /// are in for light and for dark (none: the look's own, followed). Read as
+    /// [`kept_look`] has it: its size always one the terminals draw.
+    #[serde(default, deserialize_with = "kept_look")]
     pub terminal: olo_rex_term::settings::TermLook,
     /// The Vault tab's notices of the update that shared a project's Vault with every agent,
     /// closed by this person: each by host, project and the update's time (said once).
     #[serde(default)]
     pub vault_notices_closed: Vec<String>,
+}
+
+/// The terminals' look as the file keeps it, its text's size the nearest of those Bigger and
+/// Smaller Text give (their least or their most, past them): the one drawn, and the one they
+/// step from. A size that isn't a number, or a look that isn't one, is the default's, and the
+/// rest of the file is read. (Kept as written past their bounds, a size was drawn at the
+/// bound, so the terminal's measuring never matched it and was done again at each of its
+/// frames, and Smaller Text stepped down from it unseen; one not a number lost the whole
+/// file, every host in it, and the next connection wrote that out.) Not written back here:
+/// the file has it so at its next save.
+fn kept_look<'de, D: serde::Deserializer<'de>>(d: D) -> Result<olo_rex_term::settings::TermLook, D::Error> {
+    use olo_rex_term::settings::{TEXT_SIZES, TermLook};
+    let mut kept = serde_json::Value::deserialize(d)?;
+    if let Some(look) = kept.as_object_mut()
+        && look.get("font_size").is_some_and(|size| !size.is_number())
+    {
+        look.remove("font_size");
+    }
+    let mut look = TermLook::deserialize(kept).unwrap_or_default();
+    look.font_size = look.font_size.clamp(TEXT_SIZES.0, TEXT_SIZES.1);
+    Ok(look)
 }
 
 pub fn config_dir() -> PathBuf {
@@ -236,7 +258,7 @@ pub fn load_config() -> ClientConfig {
 }
 
 /// [`load_config`] of the hosts file `p`.
-fn load_config_at(p: &std::path::Path) -> ClientConfig {
+pub(crate) fn load_config_at(p: &std::path::Path) -> ClientConfig {
     let mut cfg: ClientConfig = std::fs::read_to_string(p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
     for h in &mut cfg.hosts {
         if h.is_local() && (h.label == "This Computer (local)" || h.label == "This Host (local)") {

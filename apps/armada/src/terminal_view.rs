@@ -272,6 +272,9 @@ pub struct TerminalView {
     /// The height of the band its standing words had when it was last prepared, in points
     /// ([`TerminalView::band`]): where it changes, its rows have moved.
     band_was: f32,
+    /// How many times its text was measured ([`Self::metrics_at`]).
+    #[cfg(test)]
+    measured: Cell<u32>,
 }
 
 impl TerminalView {
@@ -314,6 +317,8 @@ impl TerminalView {
             blank: false,
             waiting: None,
             band_was: 0.0,
+            #[cfg(test)]
+            measured: Cell::new(0),
         }
     }
 
@@ -827,7 +832,11 @@ impl TerminalView {
     fn metrics_at(&self, scale: f32) -> Cow<'_, Metrics> {
         match &self.metrics {
             Some(m) if m.scale == scale && m.size == self.look.font_size => Cow::Borrowed(m),
-            _ => Cow::Owned(Metrics::from_settings(scale, &self.look)),
+            _ => {
+                #[cfg(test)]
+                self.measured.set(self.measured.get() + 1);
+                Cow::Owned(Metrics::from_settings(scale, &self.look))
+            }
         }
     }
 
@@ -1680,5 +1689,50 @@ mod tests {
         let arrows = String::from_utf8_lossy(&taken().concat()).into_owned();
         assert!(arrows.starts_with('\x1b') && (arrows.ends_with('A') || arrows.ends_with('B')), "unlocked, the wheel gave no arrows: {arrows:?}");
         window.close();
+    }
+
+    /// A text size Armada's settings keep that Bigger and Smaller Text don't give (written by
+    /// hand, or by a build with other bounds) is read as the nearest they give, and the
+    /// terminal measures its text once for it, not again at every frame it draws; one that
+    /// isn't a number is the default size, and the rest of the file is read, its hosts too.
+    /// (Past their bounds, it was drawn at the bound but kept as written, so the measuring
+    /// never matched it and was done again at each frame; not a number, the whole file was
+    /// unread, the person's hosts gone from Armada, and its next connection wrote them out.)
+    #[test]
+    fn a_kept_text_size_none_gives_is_read_as_the_nearest_and_measured_once() {
+        use olo_rex_term::settings::{SchemeChoice, TEXT_SIZE};
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = crate::test_dir::TestDir::new("text-size-test");
+        let kept = dir.join("hosts.json");
+        let hosts = r#"[{"id":"build","label":"Sam's build box","address":"sam@build.example"},{"id":"lab","label":"Lab","address":"dana@lab.example"}]"#;
+        let (mut got, mut want) = (Vec::new(), Vec::new());
+        for (size, read) in [("2", 8.0), ("40", 32.0), ("1e39", 32.0), ("-3", 8.0), ("15", 15.0), ("\"big\"", TEXT_SIZE), ("null", TEXT_SIZE)] {
+            std::fs::write(&kept, format!(r#"{{"hosts":{hosts},"active_host_id":"lab","terminal":{{"font_size":{size},"scheme_choice":"Dark"}}}}"#)).unwrap();
+            let config = crate::config::load_config_at(&kept);
+            let look = config.terminal.clone();
+            let window = olo_kit::open_window(WindowOptions::new("Sizes", 640.0, 400.0), move |cx| {
+                let term = cx.new_view(move |cx| {
+                    let mut term = TerminalView::new(None, None);
+                    term.set_look(look, cx);
+                    term
+                });
+                Place { term }
+            });
+            // (Its first frame drawn; then again and again, nothing changed.)
+            ask(&window, |_, _| ());
+            let first = ask(&window, |t, _| t.measured.get());
+            for _ in 0..5 {
+                ask(&window, |_, cx| cx.invalidate());
+            }
+            let drawn = ask(&window, |t, _| (t.measured.get(), t.metrics.as_ref().map(|m| m.size)));
+            window.close();
+            let read_as = (config.terminal.font_size, config.terminal.scheme_choice, config.hosts.iter().map(|h| h.label.clone()).collect::<Vec<_>>(), config.active_host_id.clone());
+            got.push((size, read_as, (first, drawn)));
+            want.push((size, (read, SchemeChoice::Dark, vec!["Sam's build box".to_owned(), "Lab".to_owned()], Some("lab".to_owned())), (1, (1, Some(read)))));
+        }
+        assert_eq!(
+            got, want,
+            "each size kept: the size read, the look's scheme, the file's hosts and the one in use; the times its text was measured once drawn, and after five more frames, and the size drawn"
+        );
     }
 }
