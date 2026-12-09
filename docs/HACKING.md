@@ -39558,9 +39558,15 @@ typed road is what is left where none is open
   words go to an agent's harness alone (`takes_own_words`): a job's end
   and its asking and a pin's source failing (`keep_own_words`, the one
   door for them), items taken off the board (`told_unasked`), a press on
-  a pin (kept on the pin, its `failed` saying the owner is a terminal,
-  `PIN_PRESS_NOT_SENT`), and a drain's or a restore's own notice (the
-  drain and the restore made all the same). Each stays where it is seen:
+  a pin (kept on the pin, its `failed` saying "sh-1 is a command, which
+  takes no presses", "a terminal" for a person's, as the app says,
+  `command_called`; `PIN_PRESS_NOT_SENT`), and a drain's or a restore's
+  own notice. A drain or a pause passes a command over: it has no safe
+  point the watch can see (never read idle), so put in one it read
+  "draining" for good; it runs on, shown as it is, and words its asker
+  gave are typed. (Nothing else waits on an acknowledgement: a drain's
+  `timeout_secs` is its event's, and `acked` only says "drained" for
+  "draining".) Each stays where it is seen:
   the event, Activity, the Jobs view, the pin's foot, `oa job`, `oa pin
   list`. Before (told-command-sweep, 2026-12-09), a shell read every one
   of them: the source's last line, the person's fields, `oa ack-drain` in
@@ -39568,16 +39574,28 @@ typed road is what is left where none is open
   `a_job_a_command_asked_for_types_none_of_its_words_into_it`). What
   others send is theirs to send, and typed as before: a person's
   message, a reminder, a drain's words its asker gave, another agent's
-  `oa tell` (a person's terminal refuses all of these, `persons_terminal`).
+  `oa tell` or `oa send` (typed into it, and whatever reads it there runs
+  it: the sender's own act; a person's terminal refuses all of these,
+  `persons_terminal`).
   Nothing else of the daemon's reaches a command's terminal: Keep It Going
   and a lead's brief wait for its prompt, which a command's screen never
   shows (`classify_screen` reads it as working); hooks and their roads,
   a folder's trust, a question box and the verbs (`/compact`, effort)
   are harnesses' alone; the update's notes and a quota's or a sign-out's
-  are events. Two roads type keys at a box read off a command's screen
-  (`extract_approval_box`): a person's answer, and Auto Approve or an
-  allow rule where someone turned them on for it with `oa` (the app
-  offers neither for a shell).
+  are events. A command's screen is never read as a compaction (any
+  program may print the words, `classify_screen`), so its reminders are
+  never typed again for one. Auto Approve and allow rules never type at
+  what reads as a box on a command's screen (`extract_approval_box`: its
+  program's output): switched on for a command they are refused,
+  `no_box_to_answer`, whoever asks (`oa assist`, a manifest, a project's
+  file: `refuse_box_answers`); one kept on from an earlier build, or
+  given by its kind's template, is let stand and does nothing, the
+  watch passing it by, its view reading it off and saying why
+  (`AgentView::kept_off`; `oa agent show`'s `off:` line). A person's
+  answer there is the one road that types at it, the person's own act.
+  (The lead's rulings, 2026-12-09:
+  `a_compaction_gives_the_reminders_again_once`,
+  `auto_approve_and_allow_rules_type_nothing_at_a_command`.)
 - **A message to several agents** is put in each one's queue and given
   or typed to each first (`deliver_begin`), and then the typed roads
   are looked at together, within one 3 s (`deliver_finish`): eight
@@ -45114,7 +45132,7 @@ typing lines and the status line as a person sees them; they go with
 the daemon. Three of them have done something, for Activity's People,
 a person's mark under Who and a card a person changed (`armada-people
 does WHO METHOD PARAMS`, one request as that person's app: jo through
-the bridge turned Auto Approve on for rev-sec, kim put a card under
+the bridge turned Auto Approve on for b-plan, kim put a card under
 Next, sam gave b-api a reminder). `ARMADA_PEOPLE` puts others (its
 WHOs, "~" through the bridge: `"sam@b-api:bar jo~@b-api kim#board"`),
 and empty, nobody, and nothing done.

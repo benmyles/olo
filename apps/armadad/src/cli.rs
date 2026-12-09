@@ -658,6 +658,9 @@ fn show_agent(reply: RpcReply, tree: &str, handle: &str, json_out: bool) -> i32 
     if !modes.is_empty() {
         println!("  with:    {}", modes.join(", "));
     }
+    if let Some(why) = &a.kept_off {
+        println!("  off:     {why}");
+    }
     if a.cli == CliKind::Codex {
         println!("  sandbox: {}", codex_sandbox_said(&a));
     }

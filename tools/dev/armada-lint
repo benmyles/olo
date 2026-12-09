@@ -16,7 +16,7 @@
 # lead, typing in its terminal, and on the board too; six on b-api (one through the real
 # SSH bridge); three on b-web; one typing in b-copy's message bar. They go with the
 # daemon. Three of them have done something (Activity's People): jo turned Auto Approve
-# on for rev-sec, kim put a card under Next, sam gave b-api a reminder. ARMADA_PEOPLE
+# on for b-plan, kim put a card under Next, sam gave b-api a reminder. ARMADA_PEOPLE
 # puts others instead (armada-people's WHOs: "sam@b-api:bar jo~@b-api kim#board");
 # empty, nobody.
 #
@@ -577,7 +577,8 @@ if [ -n "$people" ]; then
   # (And what three of them did, for Activity's People and a card a person changed: jo
   # through the SSH bridge, so known by a shared key; kim and sam on this computer.)
   does() { ARMADA_BIN="$host" "$(dirname "$0")/armada-people" does "$@" >>"$state/people.log" 2>&1 || echo "armada-lint: failed: armada-people does $1 $2" >&2; }
-  does 'jo~' agent_set_assist '{"tree_id":"website","handle":"rev-sec","auto_approve":true}'
+  # (b-plan's, a harness's: a command, rev-sec here, shows no box to answer, and is refused.)
+  does 'jo~' agent_set_assist '{"tree_id":"website","handle":"b-plan","auto_approve":true}'
   does kim board_add '{"tree_id":"website","section":"next","text":"Tax lines on invoices","owner":"b-api"}'
   does sam reminder_add '{"tree_id":"website","handle":"b-api","text":"Run the refund tests before each push"}'
 fi

@@ -1733,8 +1733,9 @@ pub fn classify_screen(cli: CliKind, screen_text: &str, prev_state: &AgentState)
     let all_lines: Vec<&str> = screen_text.lines().collect();
     let tail_start = all_lines.len().saturating_sub(10);
 
-    // (A harness's own line that it compacted, never prose.)
-    let compacted = shows_compaction(screen_text);
+    // (A harness's own line that it compacted, never prose; never a command's: what a
+    // command shows is its program's, and any program may print those words.)
+    let compacted = cli != CliKind::Command && shows_compaction(screen_text);
 
     // Error states strictly scoped to harness error/status lines (bottom 10 lines or explicit error prefixes)
     // so builder output or log greps 25 rows up NEVER trip false Quota/Capacity/Auth states!

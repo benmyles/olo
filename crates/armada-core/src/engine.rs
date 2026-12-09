@@ -2000,9 +2000,12 @@ impl ArmadaEngine {
                             !shows_whole(box_) || stored.manifest.policy.deny_commands.iter().filter(|p| !p.trim().is_empty()).any(|p| hooks::starts_anywhere(words, p))
                         };
                         let denied = |box_: &olo_armada_proto::ApprovalBox| hook_declined.is_some() || refused(box_);
+                        // (Nor at a command's, an allow rule kept from before: what reads as a box
+                        // there is its program's output, and a key typed is a line it reads.)
                         if let AgentState::WaitingApproval(ref box_) = next_state
                             && !hold_event
                             && !denied(box_)
+                            && stored.manifest.cli != CliKind::Command
                             && let Some(choice_idx) = matches_allow_rule(&stored.manifest.policy.auto_allow, box_)
                         {
                             let _ = sess.write_input(format!("{choice_idx}\r").into_bytes());
@@ -2022,8 +2025,9 @@ impl ArmadaEngine {
                         // read as yes once (never the first choice blindly, never one that changes
                         // its mode), never what its manifest denies, nor a box shown in part. Its
                         // hook's road answers through the hook; this is the screen's, and a box
-                        // Claude Code keeps after its hook's allow.
-                        if stored.manifest.policy.auto_approve && !stored.lineage.read_only_fork && !persons_terminal(&stored) {
+                        // Claude Code keeps after its hook's allow. Never a command's, Auto Approve kept
+                        // on from before: it shows no box of a harness's (`refuse_box_answers`).
+                        if stored.manifest.policy.auto_approve && !stored.lineage.read_only_fork && !persons_terminal(&stored) && stored.manifest.cli != CliKind::Command {
                             let standing = match &next_state {
                                 AgentState::WaitingApproval(box_) if box_.tool.as_deref() != Some(crate::harness::TRUST_TOOL) => {
                                     let now = eng.clock_at();
@@ -3051,6 +3055,39 @@ impl ArmadaEngine {
         Ok(ResponseData::Job(rec))
     }
 
+    /// What a command is called where it is refused what an agent has, as the app calls it:
+    /// "a terminal" where it is a person's ([`Self::is_persons_terminal`]), else "a command".
+    fn command_called(&self, tree: &str, handle: &str) -> &'static str {
+        if self.is_persons_terminal(tree, handle) { "a terminal" } else { "a command" }
+    }
+
+    /// Auto Approve or an allow rule switched on for `m`, a command, refused in words,
+    /// whoever asks: each answers a box a harness shows by typing at it, and a command shows
+    /// none: what the screen's reader takes for one is its program's output, and a key typed
+    /// there is a line it reads (the lead's ruling, 2026-12-09). One kept on from before (an
+    /// earlier build's, a kind's template's) is let stand and does nothing: the watch types
+    /// nothing at a command, and its view reads it off and says why (`AgentView::kept_off`).
+    fn refuse_box_answers(&self, m: &AgentManifest) -> Result<(), (String, String)> {
+        if m.cli != CliKind::Command {
+            return Ok(());
+        }
+        let was = self.db.get_agent(&m.tree_id, &m.handle).ok().filter(|a| a.manifest.cli == CliKind::Command).map(|a| a.manifest.policy);
+        let what = if m.policy.auto_approve && !was.as_ref().is_some_and(|p| p.auto_approve) {
+            "Auto Approve"
+        } else if m.policy.auto_allow.iter().any(|rule| !was.as_ref().is_some_and(|p| p.auto_allow.contains(rule))) {
+            "an allow rule"
+        } else {
+            return Ok(());
+        };
+        Err(self.no_box_to_answer(&m.tree_id, &m.handle, what))
+    }
+
+    /// [`Self::refuse_box_answers`]'s refusal, of `what` for command `handle`.
+    fn no_box_to_answer(&self, tree: &str, handle: &str, what: &str) -> (String, String) {
+        let called = self.command_called(tree, handle);
+        ("no_box_to_answer".to_owned(), format!("{handle} is {called}: {what} answers only a box a harness shows, and {called} shows none (what reads as one is its program’s output)"))
+    }
+
     /// [`Request::TreeCreate`]: a project made or changed from a manifest. (In a frame of its
     /// own: `dispatch`'s holds every arm's.)
     #[inline(never)]
@@ -3078,6 +3115,7 @@ impl ArmadaEngine {
         for agent in &mut manifest.agents {
             check_handle(&agent.handle)?;
             settle_model(&mut agent.model)?;
+            self.refuse_box_answers(agent)?;
         }
         // (A name another project has is refused, as a project made or renamed by name
         // is: two of one name can't be told apart in a list of names. Checked where the
@@ -3295,12 +3333,19 @@ impl ArmadaEngine {
                         views.push(self.view_of(&ag));
                         continue;
                     }
-                    // Route pause/drain notice through the single box-gated delivery path (NEVER type into a box!).
-                    // (Its own words typed into no command: a shell ran them, `oa ack-drain` in
-                    // its backquotes too. Words its asker gave are theirs, sent as before.)
-                    if given.is_some() || self.takes_own_words(&ag) {
-                        let _ = self.deliver_message(&ag, body, &env, false);
+                    // (A command is told nothing of the daemon's own (a shell ran the notice,
+                    // `oa ack-drain` in its backquotes too), and has no safe point the watch
+                    // can see, never read idle: put in a drain, it read "draining" for good.
+                    // It runs on, shown as it is; words its asker gave are theirs, typed.)
+                    if ag.manifest.cli == CliKind::Command {
+                        if given.is_some() {
+                            let _ = self.deliver_message(&ag, body, &env, false);
+                        }
+                        views.push(self.view_of(&ag));
+                        continue;
                     }
+                    // Route pause/drain notice through the single box-gated delivery path (NEVER type into a box!).
+                    let _ = self.deliver_message(&ag, body, &env, false);
                     ag.state = if pause_only { AgentState::Paused { acked: false } } else { AgentState::Draining { requested_at: now, acked: false } };
                     self.db.save_agent(&mut ag).map_err(dbe)?;
                     let _ = self.emit(
@@ -3395,6 +3440,9 @@ impl ArmadaEngine {
             Request::AgentUpsert { mut manifest, start_now } => {
                 check_handle(&manifest.handle)?;
                 access::refuse_path_limits(&manifest.policy.path_acl, &format!("The manifest of `{}/{}`", manifest.tree_id, manifest.handle))?;
+                // (As its asker sent it: a kind's template's is the project's, kept as one from
+                // before is.)
+                self.refuse_box_answers(&manifest)?;
                 self.with_kind(&mut manifest);
                 // (Its kind's template may name one.)
                 settle_model(&mut manifest.model)?;
@@ -4786,9 +4834,10 @@ impl ArmadaEngine {
                 let sent = (|| {
                     let owner = self.db.get_agent(&tree_id, &pin.owner).map_err(|_| ("no_such_agent".to_owned(), format!("{}, who owns pin `{name}`, is no longer in the project", pin.owner)))?;
                     // (Its line is the daemon's own, the person's fields in it: typed into a
-                    // terminal, a shell would run it. Kept on the pin, which says so.)
+                    // command, a shell would run it. Kept on the pin, which says so.)
                     if !self.takes_own_words(&owner) {
-                        return Err(("not_an_agent".to_owned(), format!("{} is a terminal, not an agent: a press is typed into no terminal (the pin keeps it)", pin.owner)));
+                        let called = self.command_called(&tree_id, &pin.owner);
+                        return Err(("not_an_agent".to_owned(), format!("{} is {called}, which takes no presses; the pin keeps this one", pin.owner)));
                     }
                     let mut text = format!("Your pin “{}” ({name}): “{action}” was pressed.", pin.title);
                     if values.as_object().is_some_and(|v| !v.is_empty()) {
@@ -5063,6 +5112,9 @@ impl ArmadaEngine {
             Request::AgentSetAssist { tree_id, handle, auto_approve, keep_going, full_permissions, keep_going_message, account_mcp } => {
                 self.require_lead_or_operator(Some(&tree_id), caller, "agent_set_assist")?;
                 let mut ag = self.db.get_agent(&tree_id, &handle).map_err(dbe)?;
+                if auto_approve == Some(true) && ag.manifest.cli == CliKind::Command {
+                    return Err(self.no_box_to_answer(&tree_id, &handle, "Auto Approve"));
+                }
                 let was = ag.manifest.policy.clone();
                 let mut needs_restart = false;
                 if let Some(v) = auto_approve {
@@ -10281,11 +10333,13 @@ for i in range(0, len(args), 2):
     /// program reading its input), whose typed road gives an entry's words alone, a line at a
     /// time: a pin's source failing, a press on its pin (the person's fields in the daemon's
     /// line), a drain's and a restore's own notice. Each stays where it is seen: the pin
-    /// says its source fails and why (its owner reads it there), the press is kept on the pin
-    /// saying why it reached no one, and the drain and restore are made as asked. A person's
-    /// own words, a drain's here, still reach it as they did. (The fault: the daemon's words
-    /// run at a shell's prompt, `oa ack-drain` in its backquotes and the source's last
-    /// line among them.)
+    /// says its source fails and why (its owner reads it there), and the press is kept on
+    /// the pin saying why it reached no one. A drain passes a command over, as it has no safe
+    /// point to come to: it runs on, shown as it is, never "draining" for good; one its own
+    /// program acknowledged (`oa ack-drain`) is restored. A person's own words, a pause's
+    /// here, still reach it as they did. (The faults: the daemon's words run at a shell's
+    /// prompt, `oa ack-drain` in its backquotes and the source's last line among them; and,
+    /// told nothing, a command read "draining" till a person restored it.)
     #[test]
     fn nothing_the_daemon_writes_of_its_own_is_typed_into_a_command() {
         let (eng, dir) = test_engine();
@@ -10320,16 +10374,22 @@ for i in range(0, len(args), 2):
         // A person presses its button.
         let pressed = ask(&eng, &dana, Request::PinAction { tree_id: "t".into(), name: "ci".into(), action: "deploy".into(), values: serde_json::json!({ "note": "$(echo by-a-field)" }) });
 
-        // The project drained and restored, in the daemon's words; then paused in a person's.
+        // The project drained, in the daemon's words: the shell passed over, as it was.
         let all = || TargetSelector { tree_id: "t".into(), ..Default::default() };
         let drained = ask(&eng, &dana, Request::TreeDrain { selector: all(), pause_only: false, timeout_secs: 0, message: None });
         assert!(drained.ok, "{:?}", drained.error);
-        assert!(matches!(eng.db.get_agent("t", "sh-1").unwrap().state, AgentState::Draining { .. }));
+        let state = || eng.db.get_agent("t", "sh-1").unwrap().state;
+        let held = || matches!(state(), AgentState::Draining { .. } | AgentState::Paused { .. });
+        assert!(!held(), "a command waits for a safe point: {:?}", state());
+        // (Its own program acknowledges one, as a script may: restored in the daemon's words.)
+        assert!(ask(&eng, &sh, Request::AgentAckDrain { tree_id: "t".into(), handle: "sh-1".into() }).ok);
         let restored = ask(&eng, &dana, Request::TreeRestore { selector: all(), swap_account: Default::default(), stagger_ms: None, message: None });
         assert!(restored.ok, "{:?}", restored.error);
-        assert!(matches!(eng.db.get_agent("t", "sh-1").unwrap().state, AgentState::Working), "not restored");
+        assert!(matches!(state(), AgentState::Working), "not restored: {:?}", state());
+        // Then paused in a person's words: typed, and still it runs on.
         let paused = ask(&eng, &dana, Request::TreeDrain { selector: all(), pause_only: true, timeout_secs: 0, message: Some("pause here".into()) });
         assert!(paused.ok, "{:?}", paused.error);
+        assert!(!held(), "{:?}", state());
 
         // (The person's words, behind anything kept for it before them, typed last.)
         let sess = eng.ptys.get("t", "sh-1").expect("the shell runs");
@@ -10343,8 +10403,84 @@ for i in range(0, len(args), 2):
         assert_eq!(pressed.error_code.as_deref(), Some(olo_armada_proto::PIN_PRESS_NOT_SENT), "{pressed:?}");
         let presses = eng.db.get_pin("t", "ci").unwrap().unwrap().presses;
         assert_eq!(presses.len(), 1);
-        assert!(presses[0].failed.as_deref().is_some_and(|f| f.contains("sh-1 is a terminal, not an agent")), "{:?}", presses[0]);
+        assert!(presses[0].failed.as_deref().is_some_and(|f| f.contains("sh-1 is a command, which takes no presses; the pin keeps this one")), "{:?}", presses[0]);
         sess.terminate(Duration::from_millis(300));
+        ended(eng);
+    }
+
+    /// Auto Approve and allow rules never type at a command's screen. Switched on for one,
+    /// they are refused in words with a code of their own, whoever asks (`oa assist`, a
+    /// manifest); kept on from an earlier build, the watch types nothing at what reads as a
+    /// box there, and the command's view reads them off and says why. Off again, they may
+    /// be. (The fault: a shell that printed what reads as Claude Code's box at its foot was
+    /// typed its first choice and Enter, a line it ran, at every look, by an allow rule.
+    /// Auto Approve's press waits for a box's screen key, which the reader of a command's
+    /// screen gives none: guarded all the same, not left to that.)
+    #[test]
+    fn auto_approve_and_allow_rules_type_nothing_at_a_command() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        // (What reads as a box at its terminal's foot, printed once the test makes `go`; then
+        // each line it reads, said.)
+        let go = dir.join("go");
+        let script = format!(
+            "until [ -e '{}' ]; do sleep 0.05; done; i=0; while [ $i -lt 60 ]; do echo; i=$((i + 1)); done; printf '%s\\n' 'Bash command' '' '  $ ls' '' 'Do you want to proceed?' '❯ 1. Yes' '  2. No' '' 'Esc to cancel'; while IFS= read -r line; do echo \"got<$line>\"; done",
+            go.display()
+        );
+        let any = olo_armada_proto::AllowRule { command_prefix: Some(String::new()), ..Default::default() };
+        let shell = |handle: &str| {
+            let mut m = AgentManifest::minimal("t", handle, CliKind::Command, &cwd);
+            m.flags = vec!["/bin/sh".into(), "-c".into(), script.clone()];
+            m
+        };
+        let dana = person("dana");
+        for handle in ["sh-a", "sh-r"] {
+            assert!(ask(&eng, &dana, Request::AgentUpsert { manifest: shell(handle), start_now: false }).ok);
+        }
+        let assist = |on: bool| Request::AgentSetAssist { tree_id: "t".into(), handle: "sh-a".into(), auto_approve: Some(on), keep_going: None, full_permissions: None, keep_going_message: None, account_mcp: None };
+        let refused = ask(&eng, &dana, assist(true));
+        assert_eq!(refused.error_code.as_deref(), Some("no_box_to_answer"), "{refused:?}");
+        assert!(refused.error.as_deref().is_some_and(|e| e.starts_with("sh-a is a command: Auto Approve answers only a box a harness shows")), "{refused:?}");
+        let mut ruled = shell("sh-r");
+        ruled.policy.auto_allow = vec![any.clone()];
+        let refused = ask(&eng, &dana, Request::AgentUpsert { manifest: ruled.clone(), start_now: false });
+        assert_eq!(refused.error_code.as_deref(), Some("no_box_to_answer"), "{refused:?}");
+        assert!(refused.error.as_deref().is_some_and(|e| e.contains("an allow rule answers only a box")), "{refused:?}");
+
+        // Each kept on by an earlier build, one with no countdown.
+        let mut approving = shell("sh-a");
+        (approving.policy.auto_approve, approving.policy.auto_approve_after_secs) = (true, 0);
+        for m in [&approving, &ruled] {
+            eng.db.upsert_agent(m).unwrap();
+            assert!(ask(&eng, &dana, Request::AgentStart { tree_id: "t".into(), handle: m.handle.clone() }).ok);
+        }
+        let Some(ResponseData::Agents(views)) = ask(&eng, &dana, Request::AgentList { tree_id: Some("t".into()), tag: None }).data else { panic!("no list") };
+        let off = |handle: &str| views.iter().find(|v| v.handle == handle).map(|v| (v.auto_approve, v.kept_off.clone().unwrap_or_default())).unwrap();
+        assert_eq!(off("sh-a"), (false, "Auto Approve, kept on from before: off, as a command shows no box of a harness’s to answer".into()));
+        assert_eq!(off("sh-r"), (false, "its allow rules, kept on from before: off, as a command shows no box of a harness’s to answer".into()));
+        std::fs::write(&go, "").unwrap();
+        let screen_of = |handle: &str| eng.ptys.get("t", handle).map(|sess| sess.plain_text(40)).unwrap_or_default();
+        until("each showing what reads as a box", 30, &|| ["sh-a", "sh-r"].iter().all(|h| screen_of(h).contains("Esc to cancel")));
+        // (Ten looks of the watch more: Auto Approve with no countdown, and an allow rule,
+        // answer at their first.)
+        for _ in 0..10 {
+            let at = eng.monitor_heartbeat_ms.load(Ordering::Relaxed);
+            until("a look of the watch", 10, &|| eng.monitor_heartbeat_ms.load(Ordering::Relaxed) != at);
+        }
+        let seen: Vec<_> = ["sh-a", "sh-r"].iter().map(|h| (h, eng.db.get_agent("t", h).unwrap().state, screen_of(h))).collect();
+        for (handle, state, screen) in &seen {
+            assert!(!screen.contains("got<"), "{handle} was typed at:\n{screen}\n{seen:#?}");
+            // (Read as a box all the while: what either would have answered.)
+            assert!(matches!(state, AgentState::WaitingApproval(_)), "{handle}: not read as a box: {seen:#?}");
+        }
+        // (Off again, as any may.)
+        assert!(ask(&eng, &dana, assist(false)).ok);
+        for handle in ["sh-a", "sh-r"] {
+            if let Some(sess) = eng.ptys.get("t", handle) {
+                sess.terminate(Duration::from_millis(300));
+            }
+        }
         ended(eng);
     }
 
@@ -11900,8 +12036,13 @@ for i in range(0, len(args), 2):
         let (eng, dir) = test_engine();
         project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
-        let mut builder = AgentManifest::minimal("website", "b-api", CliKind::Command, dir.join("home").to_str().unwrap());
-        builder.flags = vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()];
+        // (A harness's agent, its program standing in: a pause passes a command over.)
+        use std::os::unix::fs::PermissionsExt;
+        let fake = dir.join("fake-pi");
+        std::fs::write(&fake, "#!/bin/sh\nsleep 30\n").unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        eng.agy_auth.override_cli(CliKind::Pi, fake);
+        let builder = AgentManifest::minimal("website", "b-api", CliKind::Pi, dir.join("home").to_str().unwrap());
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: builder, start_now: true } }).ok);
         let pushes = eng.subscribe_push();
         // (What was pushed by the time the answer came, not what the watch tells later; the
@@ -11935,8 +12076,13 @@ for i in range(0, len(args), 2):
         let (eng, dir) = test_engine();
         project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
-        let mut builder = AgentManifest::minimal("website", "b-api", CliKind::Command, dir.join("home").to_str().unwrap());
-        builder.flags = vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()];
+        // (A harness's agent, its program standing in: a pause passes a command over.)
+        use std::os::unix::fs::PermissionsExt;
+        let fake = dir.join("fake-pi");
+        std::fs::write(&fake, "#!/bin/sh\nsleep 30\n").unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        eng.agy_auth.override_cli(CliKind::Pi, fake);
+        let builder = AgentManifest::minimal("website", "b-api", CliKind::Pi, dir.join("home").to_str().unwrap());
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: builder, start_now: true } }).ok);
         let ask = |request: Request| assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request }).ok);
 
@@ -14575,11 +14721,13 @@ exec cat"#;
 
     /// A compaction gives an agent's reminders again, once: Claude Code's by its own hook's
     /// report (`SessionStart`, `"source": "compact"`), the line its screen shows of the same
-    /// compaction read as that one; a program with no such report by the line on its screen:
-    /// Claude Code 2.1.339's, and Codex 0.174's, which stands high above its prompt on a
-    /// terminal as tall as a person's view (the lead's live run, 2026-12-08: neither was
-    /// read, and nothing was given again). Each an entry of its queue again, given by its
-    /// own road: Claude Code's at its next tool's end, the program's typed.
+    /// compaction read as that one; a harness with no such report (Pi) by the line on its
+    /// screen: Claude Code 2.1.339's, and Codex 0.174's, which stands high above its prompt
+    /// on a terminal as tall as a person's view (the lead's live run, 2026-12-08: neither
+    /// was read, and nothing was given again). Each an entry of its queue again, given by
+    /// its own road: Claude Code's at its next tool's end, Pi's typed. Never a command's
+    /// screen: what a command shows is its program's, and a shell that printed the words
+    /// was typed its reminders again (the lead's ruling, 2026-12-09).
     #[test]
     fn a_compaction_gives_the_reminders_again_once() {
         let (eng, dir) = test_engine();
@@ -14596,17 +14744,26 @@ exec cat"#;
         let (top, foot) = codex.split_at(codex.find("────").expect("its prompt's rule"));
         let tall = dir.join("codex-tall.txt");
         std::fs::write(&tall, format!("{top}{}{foot}", "\n".repeat(24))).unwrap();
-        let mut plain = AgentManifest::minimal("site", "plain", CliKind::Command, work.to_string_lossy());
-        plain.parent_handle = Some("lead".into());
-        plain.flags = vec!["/bin/sh".into(), "-c".into(), shows(&tall.to_string_lossy())];
-        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: plain, start_now: false }).ok);
-        for handle in ["b-1", "plain"] {
-            let added = ask(&eng, &person("ben"), Request::ReminderAdd { tree_id: "site".into(), handle: handle.into(), text: format!("remember-{handle}"), give_now: false, place: None });
+        use std::os::unix::fs::PermissionsExt;
+        let fake_pi = dir.join("fake-pi");
+        std::fs::write(&fake_pi, format!("#!/bin/sh\n{}\n", shows(&tall.to_string_lossy()))).unwrap();
+        std::fs::set_permissions(&fake_pi, std::fs::Permissions::from_mode(0o755)).unwrap();
+        eng.agy_auth.override_cli(CliKind::Pi, fake_pi);
+        let mut pi = AgentManifest::minimal("site", "pi", CliKind::Pi, work.to_string_lossy());
+        pi.parent_handle = Some("lead".into());
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: pi, start_now: false }).ok);
+        // (And a shell printing Claude Code's words.)
+        let mut sh = AgentManifest::minimal("site", "sh", CliKind::Command, work.to_string_lossy());
+        sh.parent_handle = Some("lead".into());
+        sh.flags = vec!["/bin/sh".into(), "-c".into(), shows(&format!("{fixtures}claude-2.1.339-after-compact.txt"))];
+        assert!(ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: sh, start_now: false }).ok);
+        for handle in ["b-1", "pi", "sh"] {
+            let added = ask(&eng, &person("dana"), Request::ReminderAdd { tree_id: "site".into(), handle: handle.into(), text: format!("remember-{handle}"), give_now: false, place: None });
             assert!(added.ok, "{:?}", added.error);
             let started = ask(&eng, &CallerContext::operator(), Request::AgentStart { tree_id: "site".into(), handle: handle.into() });
             assert!(started.ok, "{:?}", started.error);
         }
-        let taller = ask(&eng, &CallerContext::operator(), Request::PtyResize { tree_id: "site".into(), handle: "plain".into(), cols: 120, rows: 72, cell_w: 9, cell_h: 18 });
+        let taller = ask(&eng, &CallerContext::operator(), Request::PtyResize { tree_id: "site".into(), handle: "pi".into(), cols: 120, rows: 72, cell_w: 9, cell_h: 18 });
         assert!(taller.ok, "{:?}", taller.error);
         // (Waits for what it asserts, however loaded the machine: the release's suite runs
         // this beside every other.)
@@ -14623,10 +14780,10 @@ exec cat"#;
         // screen has shown the compaction (to be read as the same one, giving nothing).
         hook(&eng, serde_json::json!({ "hook_event_name": "SessionStart", "source": "startup" }));
         std::fs::write(&go, "").unwrap();
-        until("b-1's screen showing its compaction", &|| screen_of("b-1").contains("Conversation compacted"));
+        until("b-1's and sh's screens showing a compaction", &|| screen_of("b-1").contains("Conversation compacted") && screen_of("sh").contains("Conversation compacted"));
         hook(&eng, serde_json::json!({ "hook_event_name": "SessionStart", "source": "compact" }));
         // (b-1, a Claude Code with the daemon's hooks, is handed it at its next tool's end,
-        // under its line; the plain program has its words typed.)
+        // under its line; Pi has its words typed.)
         let at_tool_end = || {
             let handed = hook(&eng, serde_json::json!({ "hook_event_name": "PostToolUse", "tool_name": "Read" }));
             eng.request_answered(true);
@@ -14634,16 +14791,24 @@ exec cat"#;
         };
         let handed = at_tool_end().expect("b-1's reminder not handed at its tool's end");
         assert!(handed.matches("remember-b-1").count() == 1 && handed.contains("a standing instruction, given again after compaction; id "), "{handed}");
-        until("plain's reminder given, and its compaction told", &|| given("plain") >= 1 && events_of(&eng, EventKind::Compacted).iter().any(|e| e.handle.as_deref() == Some("plain")));
+        until("pi's reminder given, and its compaction told", &|| given("pi") >= 1 && events_of(&eng, EventKind::Compacted).iter().any(|e| e.handle.as_deref() == Some("pi")));
         // (A moment more, for a second giving or a second event to show if there were one.)
         std::thread::sleep(Duration::from_millis(1500));
         assert_eq!(at_tool_end(), None, "b-1's reminder handed again");
         let told = events_of(&eng, EventKind::Compacted);
-        for (handle, by) in [("b-1", "hook"), ("plain", "screen")] {
+        // (The shell's screen showed the words all along: no compaction read, nothing typed.)
+        let sh_screen = screen_of("sh");
+        assert!(!sh_screen.contains("got<"), "the shell typed at:\n{sh_screen}");
+        assert!(!told.iter().any(|e| e.handle.as_deref() == Some("sh")), "{told:?}");
+        assert!(eng.db.list_undelivered_inbox("site", "sh").unwrap().is_empty());
+        if let Some(sess) = eng.ptys.get("site", "sh") {
+            sess.terminate(Duration::from_millis(300));
+        }
+        for (handle, by) in [("b-1", "hook"), ("pi", "screen")] {
             let sess = eng.ptys.get("site", handle).expect("it runs");
             let screen = sess.plain_text(200);
-            if handle == "plain" {
-                assert_eq!(screen.lines().filter(|l| l.starts_with("got<") && l.contains("remember-plain")).count(), 1, "plain's reminder not given once:\n{screen}");
+            if handle == "pi" {
+                assert_eq!(screen.lines().filter(|l| l.starts_with("got<") && l.contains("remember-pi")).count(), 1, "pi's reminder not given once:\n{screen}");
             }
             let its: Vec<_> = told.iter().filter(|e| e.handle.as_deref() == Some(handle)).collect();
             assert_eq!(its.len(), 1, "{handle}: {its:?}");

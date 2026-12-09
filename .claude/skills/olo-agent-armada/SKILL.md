@@ -247,7 +247,11 @@ oa tell <TREE_ID>/<HANDLE> "Review findings attached" [--file PATH] [--reply-to 
 # nothing the daemon writes of its own (a shell runs each line it is typed): no job's end or
 # asking, no pin's press or source failing, no item taken off the board, no drain's or
 # restore's own notice. Those stay where they're seen: Activity, the Jobs view, the pin,
-# `oa job`, `oa pin list`. What a person or an agent sends it is typed as before.
+# `oa job`, `oa pin list`. A drain or a pause passes it by (it has no safe point to come
+# to: words given with it are typed), its screen is never read as a compaction, and Auto
+# Approve or an allow rule is refused for it (`no_box_to_answer`: what reads as a box there
+# is its program's output). What a person or an agent sends it (`oa tell`, `oa send`) is
+# typed as before: what you tell it is typed into it, and whatever reads it there runs it.
 # A person's one-line message beginning with "/" ("/compact", "/model sonnet") is given to
 # a harness as its own command, as typed, no line before it (the receipt's as_command says
 # so); an agent's "/…" never is: it comes under the agent's line, as words.

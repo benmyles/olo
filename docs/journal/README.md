@@ -30,6 +30,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Armada: the card that can't reach its host fits a horizontal third](2026-12-09/174856-armada-the-card-that-can-t-reach-its-host-fits-a.png)
 
+### Armada: a press on a command's pin says it is a command, and Auto Approve is greyed for one
+
+*17:13* — A command shows no box of a harness's to answer and takes no presses: the pin keeps the press and says so in the app's own word for it, and the Agent menu's Auto Approve is greyed for a command.
+
+![Armada: a press on a command's pin says it is a command, and Auto Approve is greyed for one](2026-12-09/171325-armada-a-press-on-a-command-s-pin-says-it-is-a-c.png)
+
 ### Armada: a folded page laid out as wide as it is drawn
 
 *15:45* — Status ▸ Board in a vertical third, before and after. With the tabs folded into their pop-up no panel is round the page, yet Activity, Status, Vault and Screens took the panel's 16 points off their width there too: the Board's columns stopped short of Refresh and Send, a table's last column drew 16 points wider than it was given, the List dropped Owner where it fitted, a screen's head wrapped its buttons. Every page now asks what insets it has, folded or not.

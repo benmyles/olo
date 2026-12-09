@@ -759,7 +759,8 @@ impl Db {
             screen_id: a.manifest.screen_id.clone(),
             last_message: a.last_message.clone(),
             pinned_inbox_count,
-            auto_approve: a.manifest.policy.auto_approve,
+            auto_approve: a.manifest.policy.auto_approve && a.manifest.cli != olo_armada_proto::CliKind::Command,
+            kept_off: kept_off(a),
             keep_going: a.manifest.policy.keep_going,
             full_permissions: a.manifest.policy.full_permissions,
             sandbox: crate::harness::codex_sandbox_of(&a.manifest),
@@ -2397,6 +2398,23 @@ fn init_schema(c: &Connection) -> Result<(), rusqlite::Error> {
     // events, measured on a database of this host's size; 0.05 ms at a start after.)
     init_waits(c)?;
     Ok(())
+}
+
+/// What `a`'s record keeps switched on that does nothing for it, and why
+/// ([`AgentView::kept_off`]): a command's Auto Approve or allow rules from before, which
+/// the watch never acts on (`ArmadaEngine::refuse_box_answers`).
+fn kept_off(a: &StoredAgent) -> Option<String> {
+    let policy = &a.manifest.policy;
+    if a.manifest.cli != olo_armada_proto::CliKind::Command || (!policy.auto_approve && policy.auto_allow.is_empty()) {
+        return None;
+    }
+    let what = match (policy.auto_approve, policy.auto_allow.is_empty()) {
+        (true, true) => "Auto Approve",
+        (true, false) => "Auto Approve and its allow rules",
+        (false, _) => "its allow rules",
+    };
+    let called = if a.lineage.opened_by_person { "a terminal" } else { "a command" };
+    Some(format!("{what}, kept on from before: off, as {called} shows no box of a harness’s to answer"))
 }
 
 /// The events an older database's reading for Activity reads, from `?1` to `?2`: those

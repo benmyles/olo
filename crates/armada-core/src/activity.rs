@@ -2185,7 +2185,8 @@ mod tests {
         let claims_sam = MessageEnvelope::Human { user: UserIdentity { handle: "sam".into(), email: String::new(), display_name: "sam".into(), auth_level: AuthLevel::LocalPeer { uid: 0 } }, place: None };
         send(&eng, &sam, "b-1", "Rebase on main first.", claims_sam.clone());
         ask(&eng, &sam, Request::AgentStop { tree_id: "site".into(), handle: "b-2".into(), tree_subtree: false }).unwrap();
-        let assist = Request::AgentSetAssist { tree_id: "site".into(), handle: "b-1".into(), auto_approve: Some(true), keep_going: None, full_permissions: None, keep_going_message: None, account_mcp: None };
+        // (The lead's, a harness's: a command shows no box to answer, and is refused it.)
+        let assist = Request::AgentSetAssist { tree_id: "site".into(), handle: "lead".into(), auto_approve: Some(true), keep_going: None, full_permissions: None, keep_going_message: None, account_mcp: None };
         ask(&eng, &sam, assist).unwrap();
         ask(&eng, &sam, Request::ReminderAdd { tree_id: "site".into(), handle: "b-1".into(), text: "Run the tests before you commit.".into(), give_now: false, place: None }).unwrap();
         ask(&eng, &sam, Request::AnswerQuestion { tree_id: "site".into(), handle: "c-1".into(), question_id: "q-1".into(), answer: "eu-west".into() }).unwrap();
@@ -2203,7 +2204,7 @@ mod tests {
                 sams("sam put “Ship on Friday?” under Next on the Status Board"),
                 sams("sam answered c-1’s question"),
                 sams("sam added a reminder for b-1: Run the tests before you commit."),
-                sams("sam turned Auto Approve on for b-1"),
+                sams("sam turned Auto Approve on for lead"),
                 sams("sam stopped b-2"),
                 sams("sam told b-1: Rebase on main first."),
             ],
