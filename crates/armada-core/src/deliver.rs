@@ -693,24 +693,22 @@ impl ArmadaEngine {
     /// job's thread as its record is saved and given by [`Self::give_own_words`] once the
     /// job's step has ended (an update that waits for the step waits for no typed road), or
     /// at its next road, as any message. Not for a person's job (`@NAME`), an agent there is
-    /// no more, nor a command (a person's terminal, a shell, a program: typed into, its words
-    /// would run, the job's own last lines among them, [`Self::told_unasked`]), nor a job a
-    /// person ran again (`rerun_by`): its end is the project's (Activity's where it failed,
-    /// or is a person's to hear), and `oa job`'s to read.
+    /// no more, nor a command ([`Self::keep_own_words`]: the job's own last lines would run
+    /// there), nor a job a person ran again (`rerun_by`): its end is the project's
+    /// (Activity's where it failed, or is a person's to hear), and `oa job`'s to read.
     pub(crate) fn keep_job_end(&self, job: &olo_armada_proto::JobRecord) -> Option<OwnWords> {
         let handle = job.requested_by.as_deref().filter(|by| !by.starts_with('@'))?;
-        (!job.quiet && job.rerun_by.is_none() && self.told_unasked(&job.tree_id, handle)).then(|| self.keep_own_words(&job.tree_id, handle, &crate::jobs::end_words(job), InboxKind::JobEnded)).flatten()
+        (!job.quiet && job.rerun_by.is_none()).then(|| self.keep_own_words(&job.tree_id, handle, &crate::jobs::end_words(job), InboxKind::JobEnded)).flatten()
     }
 
     /// The agent that asked for `job`, on a terminal, told that it may be waiting there for
     /// an answer, once a quiet spell (`crate::jobs`): `--quiet` or not, for its end is
     /// still to come and nothing else would say why it doesn't. Not for a person's job,
-    /// one a person ran again, nor one a command asked for ([`Self::keep_job_end`]'s): theirs,
-    /// in Activity, the Jobs view and `oa job wait` (which answers that it asks).
+    /// one a person ran again, nor one a command asked for ([`Self::keep_own_words`]):
+    /// theirs, in Activity, the Jobs view and `oa job wait` (which answers that it asks).
     pub(crate) fn tell_job_asking(&self, job: &olo_armada_proto::JobRecord) {
         let Some(handle) = job.requested_by.as_deref().filter(|by| !by.starts_with('@')) else { return };
         if job.rerun_by.is_none()
-            && self.told_unasked(&job.tree_id, handle)
             && let Some(kept) = self.keep_own_words(&job.tree_id, handle, &crate::jobs::asking_words(job), InboxKind::JobAsking)
         {
             self.give_own_words(kept);
@@ -720,14 +718,11 @@ impl ArmadaEngine {
     /// Agent `handle` of `tree` told `words`, the daemon's own, of what ran for it: an entry
     /// of `kind` in its queue (a job's end, [`InboxKind::JobEnded`]; a pin's source failing,
     /// [`InboxKind::PinSourceFailed`]), given at its next road as any message, or now by
-    /// [`Self::give_own_words`]. Not an agent there is no more, nor a person's terminal (typed
-    /// into, its words would run). Kept, and nothing given yet: for what must be kept before
+    /// [`Self::give_own_words`]. Not an agent there is no more, nor a command
+    /// ([`Self::takes_own_words`]). Kept, and nothing given yet: for what must be kept before
     /// something else is written, and given after.
     pub(crate) fn keep_own_words(&self, tree: &str, handle: &str, words: &str, kind: InboxKind) -> Option<OwnWords> {
-        if self.is_persons_terminal(tree, handle) {
-            return None;
-        }
-        let ag = self.db.get_agent(tree, handle).ok()?;
+        let ag = self.db.get_agent(tree, handle).ok().filter(|ag| self.takes_own_words(ag))?;
         let behind = self.db.list_undelivered_inbox(tree, handle).is_ok_and(|kept| !kept.is_empty());
         let item = self.keep_entry(tree, handle, words, &self.own_person(), kind, &crate::db::EntryOf::default())?;
         Some(OwnWords { ag, item, behind })
@@ -825,12 +820,23 @@ impl ArmadaEngine {
         }
     }
 
-    /// Whether `tree`/`handle` is told, unasked, of its board items taken off, and of the
-    /// jobs it asked for (that one asks, that one ended): an agent's harness whose record
-    /// stands, and no person's terminal (whatever its record says now) nor any command. (On a
-    /// command's typed road an entry is its words alone, and a shell runs each line.)
+    /// Whether `tree`/`handle` is told, unasked, of its board items taken off: an agent
+    /// whose record stands, and [`Self::takes_own_words`].
     fn told_unasked(&self, tree: &str, handle: &str) -> bool {
-        !self.is_persons_terminal(tree, handle) && self.db.get_agent(tree, handle).is_ok_and(|a| a.manifest.cli != CliKind::Command)
+        self.db.get_agent(tree, handle).is_ok_and(|a| self.takes_own_words(&a))
+    }
+
+    /// Whether `ag` is given words the daemon writes of its own accord: an agent's harness,
+    /// and no person's terminal (whatever its record says now) nor any command (a shell, a
+    /// program reading its input). On a command's typed road an entry is its words alone, a
+    /// line at a time, and a shell runs each line (what is in backquotes too): what the
+    /// daemon itself writes is never typed where a shell reads it. Every such word asks this
+    /// (that a job ended or asks, a pin's source failing, a pin's press, items taken off the
+    /// board, a drain's and a restore's own notice); what a person or an agent sends is theirs
+    /// to send, and is typed there as before (HACKING: "What the daemon itself writes is never
+    /// typed where a shell reads it").
+    pub(crate) fn takes_own_words(&self, ag: &StoredAgent) -> bool {
+        ag.manifest.cli != CliKind::Command && !self.is_persons_terminal(&ag.manifest.tree_id, &ag.manifest.handle)
     }
 
     /// The teller of dismissals held ([`DismissalsHeld::tell_when_due`]) there, started where

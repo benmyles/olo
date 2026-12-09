@@ -1115,13 +1115,14 @@ mod tests {
     use super::super::ArmadaEngine;
     use super::super::tests::{Present, agent_caller, ask, at, project, test_engine};
 
-    /// Project `site`: its lead (Claude Code), b-1 and b-2 under it, and a person's terminal,
-    /// each working in `work`.
+    /// Project `site`: its lead, b-1 and b-2 under it (harnesses' agents, not started: a
+    /// command is told nothing of its sources), and a person's terminal, each working in
+    /// `work`.
     fn site(eng: &Arc<ArmadaEngine>, work: &Path) {
         std::fs::create_dir_all(work).unwrap();
         project(eng, "site");
         let cwd = work.to_string_lossy().into_owned();
-        for (handle, cli, role) in [("lead", CliKind::Claude, Some("lead")), ("b-1", CliKind::Command, None), ("b-2", CliKind::Command, None), ("term", CliKind::Command, Some(olo_armada_proto::TERMINAL_ROLE))] {
+        for (handle, cli, role) in [("lead", CliKind::Claude, Some("lead")), ("b-1", CliKind::Claude, None), ("b-2", CliKind::Claude, None), ("term", CliKind::Command, Some(olo_armada_proto::TERMINAL_ROLE))] {
             let mut m = AgentManifest::minimal("site", handle, cli, &cwd);
             m.parent_handle = (handle.starts_with("b-")).then(|| "lead".into());
             m.role = role.map(Into::into);

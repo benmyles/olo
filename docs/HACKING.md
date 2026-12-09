@@ -39551,6 +39551,33 @@ typed road is what is left where none is open
   of its answers again (`RunMarks::hook_silent`): no second prompt with
   nothing behind it. A message kept behind a person's draft for a
   minute is said once (`daemon_notice`); nothing is ever typed over it.
+- **What the daemon itself writes is never typed where a shell reads
+  it.** A command's typed road (a shell, a program reading its input, a
+  person's terminal) gives an entry's words alone, a line at a time, and
+  a shell runs each line, what is in backquotes too. So the daemon's own
+  words go to an agent's harness alone (`takes_own_words`): a job's end
+  and its asking and a pin's source failing (`keep_own_words`, the one
+  door for them), items taken off the board (`told_unasked`), a press on
+  a pin (kept on the pin, its `failed` saying the owner is a terminal,
+  `PIN_PRESS_NOT_SENT`), and a drain's or a restore's own notice (the
+  drain and the restore made all the same). Each stays where it is seen:
+  the event, Activity, the Jobs view, the pin's foot, `oa job`, `oa pin
+  list`. Before (told-command-sweep, 2026-12-09), a shell read every one
+  of them: the source's last line, the person's fields, `oa ack-drain` in
+  its backquotes (`nothing_the_daemon_writes_of_its_own_is_typed_into_a_command`,
+  `a_job_a_command_asked_for_types_none_of_its_words_into_it`). What
+  others send is theirs to send, and typed as before: a person's
+  message, a reminder, a drain's words its asker gave, another agent's
+  `oa tell` (a person's terminal refuses all of these, `persons_terminal`).
+  Nothing else of the daemon's reaches a command's terminal: Keep It Going
+  and a lead's brief wait for its prompt, which a command's screen never
+  shows (`classify_screen` reads it as working); hooks and their roads,
+  a folder's trust, a question box and the verbs (`/compact`, effort)
+  are harnesses' alone; the update's notes and a quota's or a sign-out's
+  are events. Two roads type keys at a box read off a command's screen
+  (`extract_approval_box`): a person's answer, and Auto Approve or an
+  allow rule where someone turned them on for it with `oa` (the app
+  offers neither for a shell).
 - **A message to several agents** is put in each one's queue and given
   or typed to each first (`deliver_begin`), and then the typed roads
   are looked at together, within one 3 s (`deliver_finish`): eight
@@ -42961,13 +42988,9 @@ in it is a fixture, a demo or a painted stand-in):
   `keep_job_end`, kept as its end is saved and given once its step has
   ended): an entry of its queue, `InboxKind::JobEnded`, under the
   daemon's own line, given by D's roads; not `--quiet`, not a person's,
-  not one a person ran again, and not to a command (a person's terminal,
-  a shell, a program: `told_unasked`, the board's own check). On a
-  command's typed road an entry is its words alone, and a shell at its
-  prompt ran each line: `oa job log ID` in its backquotes, and the job's
-  own last lines (job-told-command,
-  `a_job_a_command_asked_for_types_none_of_its_words_into_it`). Its end is
-  the project's all the same: its event, Activity where it failed, the
+  not one a person ran again, and not to a command ("What the daemon
+  itself writes is never typed where a shell reads it", above). Its end
+  is the project's all the same: its event, Activity where it failed, the
   Jobs view, `oa job wait` and `oa job show`. **Run Again** (`Request::JobRerun`, the
   app's button, `oa job rerun JOB_ID`) is a person's alone (`access`
   refuses an agent in words that name `oa job run`): the job asked again
@@ -43064,8 +43087,7 @@ in it is a fixture, a demo or a painted stand-in):
     says `asking`, a `job_asking` event is written, Activity has an
     item ("job X may be waiting at its terminal for an answer"), its
     asker is told once a spell (`InboxKind::JobAsking`, how to answer,
-    interrupt or cancel it, and its last lines; a command asker never,
-    as of its end, above), and `oa job wait`
+    interrupt or cancel it, and its last lines; a command never), and `oa job wait`
     answers at once, exit 123 (`EXIT_ASKING`), with how to answer it:
     an agent's loop never waits for good without a word. Output clears
     it ("writing again"), and so does an answer, at once (Enter typed
@@ -43894,8 +43916,8 @@ in it is a fixture, a demo or a painted stand-in):
   who; a person's in Activity's People), and the host tells the item's
   owner where that is an agent's harness whose record stands, not the
   one that removed it. A command is told nothing, a person's terminal
-  among them: on its typed road an entry is its words alone, which a
-  program's input would take as a person's. The entry is of its own
+  among them ("What the daemon itself writes is never typed where a
+  shell reads it"). The entry is of its own
   kind (`InboxKind::BoardDismissed`, `unknown` to an older build), under
   the daemon's line: each item's words (300 characters at most, its
   brackets made parentheses and its curly quotation marks plain, so they

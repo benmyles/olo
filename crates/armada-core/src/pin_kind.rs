@@ -54,11 +54,12 @@ mod tests {
     use super::super::ArmadaEngine;
     use super::super::tests::{Present, agent_caller, ask, at, project, test_engine};
 
-    /// Project `site` with b-1, a program, working in the test's own folder.
+    /// Project `site` with b-1, a harness's agent, not started (a command is told nothing of
+    /// its sources), working in the test's own folder.
     fn site(eng: &Arc<ArmadaEngine>, work: &std::path::Path) -> CallerContext {
         std::fs::create_dir_all(work).unwrap();
         project(eng, "site");
-        let m = AgentManifest::minimal("site", "b-1", CliKind::Command, work.to_str().unwrap());
+        let m = AgentManifest::minimal("site", "b-1", CliKind::Claude, work.to_str().unwrap());
         assert!(eng.handle(olo_armada_proto::RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: m, start_now: false } }).ok);
         agent_caller(eng, "site", "b-1")
     }

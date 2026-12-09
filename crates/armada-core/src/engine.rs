@@ -3270,7 +3270,8 @@ impl ArmadaEngine {
                 } else {
                     "[Olo Agent Armada] Project drain requested. Reach a safe point, commit/save state, and run `oa ack-drain`."
                 };
-                let body = message.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or(default_msg);
+                let given = message.as_deref().filter(|s| !s.trim().is_empty());
+                let body = given.unwrap_or(default_msg);
                 let env = self.verified_envelope(
                     caller,
                     &MessageEnvelope::Human {
@@ -3295,7 +3296,11 @@ impl ArmadaEngine {
                         continue;
                     }
                     // Route pause/drain notice through the single box-gated delivery path (NEVER type into a box!).
-                    let _ = self.deliver_message(&ag, body, &env, false);
+                    // (Its own words typed into no command: a shell ran them, `oa ack-drain` in
+                    // its backquotes too. Words its asker gave are theirs, sent as before.)
+                    if given.is_some() || self.takes_own_words(&ag) {
+                        let _ = self.deliver_message(&ag, body, &env, false);
+                    }
                     ag.state = if pause_only { AgentState::Paused { acked: false } } else { AgentState::Draining { requested_at: now, acked: false } };
                     self.db.save_agent(&mut ag).map_err(dbe)?;
                     let _ = self.emit(
@@ -3317,7 +3322,8 @@ impl ArmadaEngine {
                 let targets = self.select_agents(&selector)?;
                 let by = self.acting(caller)?;
                 let mut views = Vec::new();
-                let resume_body = message.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or("Resume work.");
+                let given = message.as_deref().filter(|s| !s.trim().is_empty());
+                let resume_body = given.unwrap_or("Resume work.");
                 let env = self.verified_envelope(
                     caller,
                     &MessageEnvelope::Human {
@@ -3354,7 +3360,10 @@ impl ArmadaEngine {
                     {
                         ag.state = AgentState::Working;
                         self.db.save_agent(&mut ag).map_err(dbe)?;
-                        let _ = self.deliver_message(&ag, resume_body, &env, false);
+                        // (As the drain's: its own words typed into no command.)
+                        if given.is_some() || self.takes_own_words(&ag) {
+                            let _ = self.deliver_message(&ag, resume_body, &env, false);
+                        }
                         self.person_acted(&ag.manifest.tree_id, &ag.manifest.handle, &by, None, &format!("resumed {}", ag.manifest.handle), serde_json::json!({ "did": "resumed" }));
                         views.push(self.told(&ag));
                     } else if ag.state.is_live() && !swapped {
@@ -4776,6 +4785,11 @@ impl ArmadaEngine {
                 }
                 let sent = (|| {
                     let owner = self.db.get_agent(&tree_id, &pin.owner).map_err(|_| ("no_such_agent".to_owned(), format!("{}, who owns pin `{name}`, is no longer in the project", pin.owner)))?;
+                    // (Its line is the daemon's own, the person's fields in it: typed into a
+                    // terminal, a shell would run it. Kept on the pin, which says so.)
+                    if !self.takes_own_words(&owner) {
+                        return Err(("not_an_agent".to_owned(), format!("{} is a terminal, not an agent: a press is typed into no terminal (the pin keeps it)", pin.owner)));
+                    }
                     let mut text = format!("Your pin “{}” ({name}): “{action}” was pressed.", pin.title);
                     if values.as_object().is_some_and(|v| !v.is_empty()) {
                         text.push_str(&format!(" Its fields: {values}"));
@@ -10263,6 +10277,77 @@ for i in range(0, len(args), 2):
         ended(eng);
     }
 
+    /// Nothing the daemon writes of its own accord is typed into a command (a shell, a
+    /// program reading its input), whose typed road gives an entry's words alone, a line at a
+    /// time: a pin's source failing, a press on its pin (the person's fields in the daemon's
+    /// line), a drain's and a restore's own notice. Each stays where it is seen: the pin
+    /// says its source fails and why (its owner reads it there), the press is kept on the pin
+    /// saying why it reached no one, and the drain and restore are made as asked. A person's
+    /// own words, a drain's here, still reach it as they did. (The fault: the daemon's words
+    /// run at a shell's prompt, `oa ack-drain` in its backquotes and the source's last
+    /// line among them.)
+    #[test]
+    fn nothing_the_daemon_writes_of_its_own_is_typed_into_a_command() {
+        let (eng, dir) = test_engine();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let cwd = dir.join("home").to_str().unwrap().to_owned();
+        // (A shell as a program reading its input reads it: each line it is typed, said.)
+        let mut shell = AgentManifest::minimal("t", "sh-1", CliKind::Command, &cwd);
+        shell.flags = vec!["/bin/sh".into(), "-c".into(), "while IFS= read -r line; do echo \"got<$line>\"; done".into()];
+        let started = ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: shell, start_now: true });
+        assert!(started.ok, "{:?}", started.error);
+        let sh = agent_caller(&eng, "t", "sh-1");
+        let dana = person("dana");
+
+        // Its pin, with a button, and a source of its own that fails, its last line one a
+        // shell would run.
+        let view = serde_json::json!({ "type": "column", "children": [{ "type": "stat", "label": "N", "value": "{{n}}" }, { "type": "button", "label": "Deploy", "action": "deploy" }] });
+        let made = ask(&eng, &sh, Request::PinSet { tree_id: "t".into(), name: "ci".into(), title: Some("CI".into()), view: Some(view), data: Some(serde_json::json!({ "n": 1 })), owner: None, wide: None, pictures: None, look: false, kind: None });
+        assert!(made.ok, "{:?}", made.error);
+        let fails = olo_armada_proto::pin_source::SourceAsk::Set { command: vec!["sh".into(), "-c".into(), "echo 'echo ran-by-a-shell' >&2; exit 3".into()], cwd: None, every_secs: 60, merge: false, always: false };
+        let set = ask(&eng, &sh, Request::PinSource { tree_id: "t".into(), name: "ci".into(), ask: fails });
+        assert!(set.ok, "{:?}", set.error);
+        let user = olo_armada_proto::UserIdentity { handle: "sam".into(), email: String::new(), display_name: "sam".into(), auth_level: AuthLevel::LocalPeer { uid: 1000 } };
+        let mut sams = Present::open(&eng, &user, None, None);
+        sams.says(at("t", olo_armada_proto::presence::PlaceTab::Pins, None));
+        let failing = || eng.db.get_pin("t", "ci").ok().flatten().and_then(|p| p.source_state).filter(|s| s.failing_since.is_some());
+        until("its source's failure on the pin", 10, &|| failing().is_some());
+        let Some(ResponseData::Pins(pins)) = ask(&eng, &sh, Request::PinList { tree_id: "t".into() }).data else { panic!("its owner can't read its pins") };
+        let why = pins.iter().find(|p| p.name == "ci").and_then(|p| p.source_state.as_ref()).and_then(|s| s.failed.clone()).unwrap_or_default();
+        assert!(why.contains("exited 3") && why.contains("ran-by-a-shell"), "{why}");
+        sams.close();
+
+        // A person presses its button.
+        let pressed = ask(&eng, &dana, Request::PinAction { tree_id: "t".into(), name: "ci".into(), action: "deploy".into(), values: serde_json::json!({ "note": "$(echo by-a-field)" }) });
+
+        // The project drained and restored, in the daemon's words; then paused in a person's.
+        let all = || TargetSelector { tree_id: "t".into(), ..Default::default() };
+        let drained = ask(&eng, &dana, Request::TreeDrain { selector: all(), pause_only: false, timeout_secs: 0, message: None });
+        assert!(drained.ok, "{:?}", drained.error);
+        assert!(matches!(eng.db.get_agent("t", "sh-1").unwrap().state, AgentState::Draining { .. }));
+        let restored = ask(&eng, &dana, Request::TreeRestore { selector: all(), swap_account: Default::default(), stagger_ms: None, message: None });
+        assert!(restored.ok, "{:?}", restored.error);
+        assert!(matches!(eng.db.get_agent("t", "sh-1").unwrap().state, AgentState::Working), "not restored");
+        let paused = ask(&eng, &dana, Request::TreeDrain { selector: all(), pause_only: true, timeout_secs: 0, message: Some("pause here".into()) });
+        assert!(paused.ok, "{:?}", paused.error);
+
+        // (The person's words, behind anything kept for it before them, typed last.)
+        let sess = eng.ptys.get("t", "sh-1").expect("the shell runs");
+        until("the person's words read", 10, &|| sess.plain_text(200).contains("got<pause here>"));
+        std::thread::sleep(Duration::from_millis(500));
+        let read: Vec<String> = sess.plain_text(200).lines().filter(|l| l.starts_with("got<")).map(str::to_owned).collect();
+        assert_eq!(read, ["got<pause here>"], "the shell was typed the daemon's own words");
+        let kept: Vec<String> = eng.db.list_inbox("t", "sh-1", false).unwrap().into_iter().map(|i| i.body).collect();
+        assert_eq!(kept, ["pause here"], "words for the shell were kept");
+        // (The press kept on the pin, saying why it reached no one.)
+        assert_eq!(pressed.error_code.as_deref(), Some(olo_armada_proto::PIN_PRESS_NOT_SENT), "{pressed:?}");
+        let presses = eng.db.get_pin("t", "ci").unwrap().unwrap().presses;
+        assert_eq!(presses.len(), 1);
+        assert!(presses[0].failed.as_deref().is_some_and(|f| f.contains("sh-1 is a terminal, not an agent")), "{:?}", presses[0]);
+        sess.terminate(Duration::from_millis(300));
+        ended(eng);
+    }
+
     /// Run Again is a person's: an agent's job runs again as that agent's, in its environment
     /// as it is now and its own folder, a new log, the person who ran it again and the job it
     /// repeats on its record, its end told to no agent; a person's job run again is the
@@ -10671,7 +10756,7 @@ for i in range(0, len(args), 2):
     }
 
     /// An agent's pin: made with a view and data, its data set again (whole, and by its
-    /// keys), another agent's refused; what a person presses on it is typed to the agent
+    /// keys), another agent's refused; what a person presses on it is given to the agent
     /// that owns it, with the pin's fields; an agent can't press one.
     #[test]
     fn a_pin_is_its_owners_and_what_is_pressed_on_it_reaches_the_owner() {
@@ -10681,10 +10766,10 @@ for i in range(0, len(args), 2):
         let mut lead = AgentManifest::minimal("website", "lead", CliKind::Command, dir.join("home").to_str().unwrap());
         lead.role = Some("lead".into());
         assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: lead, start_now: false } }).ok);
-        let mut worker = AgentManifest::minimal("website", "b-1", CliKind::Command, dir.join("home").to_str().unwrap());
+        // (An agent's harness, not running: a command is given no press.)
+        let mut worker = AgentManifest::minimal("website", "b-1", CliKind::Claude, dir.join("home").to_str().unwrap());
         worker.parent_handle = Some("lead".into());
-        worker.flags = vec!["/bin/sh".into(), "-c".into(), "while IFS= read -r line; do echo \"got<$line>\"; done".into()];
-        assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: worker, start_now: true } }).ok);
+        assert!(eng.handle(RpcEnvelope { id: 2, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: worker, start_now: false } }).ok);
         let as_agent = |handle: &str| agent_caller(&eng, "website", handle);
         let pins = |reply: RpcReply| match reply.data {
             Some(ResponseData::Pins(pins)) => Ok(pins),
@@ -10743,14 +10828,8 @@ for i in range(0, len(args), 2):
             request: Request::PinAction { tree_id: "website".into(), name: "standup".into(), action: "refresh".into(), values: serde_json::json!({ "note": "ship it" }) },
         });
         assert!(pressed.ok, "{:?}", pressed.error);
-        let sess = eng.ptys.get("website", "b-1").expect("the owner runs");
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !sess.plain_text(60).contains("ship it") && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        let screen = sess.plain_text(60).replace('\n', "");
-        assert!(screen.contains("“refresh” was pressed") && screen.contains("ship it"), "{screen}");
-        sess.terminate(Duration::from_millis(300));
+        let given: Vec<String> = eng.db.list_undelivered_inbox("website", "b-1").unwrap().into_iter().map(|i| i.body).collect();
+        assert!(given.len() == 1 && given[0].contains("“refresh” was pressed") && given[0].contains("ship it"), "{given:?}");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -10972,9 +11051,16 @@ for i in range(0, len(args), 2):
         let (eng, dir) = test_engine();
         project(&eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
-        let mut owner = AgentManifest::minimal("website", "b-run", CliKind::Command, dir.join("home").to_str().unwrap());
-        owner.flags = vec!["/bin/sh".into(), "-c".into(), "while IFS= read -r line; do echo \"got<$line>\"; done".into()];
-        assert!(eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: owner, start_now: true } }).ok);
+        // (Its agent an agent's harness, Pi, its program a fake that reads what it is typed:
+        // a command is typed no press. Pi's road has no reader to wait on.)
+        use std::os::unix::fs::PermissionsExt;
+        let fake = dir.join("fake-pi");
+        std::fs::write(&fake, "#!/bin/sh\nwhile IFS= read -r line; do echo \"got<$line>\"; done\n").unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        eng.agy_auth.override_cli(CliKind::Pi, fake);
+        let owner = AgentManifest::minimal("website", "b-run", CliKind::Pi, dir.join("home").to_str().unwrap());
+        let started = eng.handle(RpcEnvelope { id: 1, caller: CallerContext::operator(), request: Request::AgentUpsert { manifest: owner, start_now: true } });
+        assert!(started.ok, "{:?}", started.error);
         let sess = eng.ptys.get("website", "b-run").expect("the agent runs");
         let view = serde_json::json!({ "type": "button", "label": "Ship", "action": "ship" });
         let set =
@@ -11016,9 +11102,9 @@ for i in range(0, len(args), 2):
         project(eng, "website");
         std::fs::create_dir_all(dir.join("home")).unwrap();
         for (id, handle) in [(1, "lead"), (2, "b-1"), (3, "b-2")] {
-            // (A tree's lead is a harness's agent, never a command's: `tree_owner`. Not started.)
-            let cli = if handle == "lead" { CliKind::Claude } else { CliKind::Command };
-            let mut agent = AgentManifest::minimal("website", handle, cli, dir.join("home").to_str().unwrap());
+            // (Harnesses' agents, not started: a tree's lead is never a command's
+            // (`tree_owner`), and a command is given no press on its pin.)
+            let mut agent = AgentManifest::minimal("website", handle, CliKind::Claude, dir.join("home").to_str().unwrap());
             match handle {
                 "lead" => agent.role = Some("lead".into()),
                 _ => agent.parent_handle = Some("lead".into()),
