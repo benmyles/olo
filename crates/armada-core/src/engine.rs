@@ -2559,6 +2559,95 @@ impl ArmadaEngine {
         }
     }
 
+    /// [`Request::TreeCreate`]: a project made or changed from a manifest. (In a frame of its
+    /// own: `dispatch`'s holds every arm's.)
+    #[inline(never)]
+    fn tree_create(&self, caller: &CallerContext, mut manifest: olo_armada_proto::TreeManifest) -> Result<ResponseData, (String, String)> {
+        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let by = self.acting(caller)?;
+        for tpl in &manifest.templates {
+            if let Some(policy) = tpl.policy.as_ref() {
+                access::refuse_path_limits(&policy.path_acl, &format!("Tree `{}`’s kind `{}`", manifest.tree_id, tpl.name))?;
+            }
+        }
+        for agent in &manifest.agents {
+            access::refuse_path_limits(&agent.policy.path_acl, &format!("`{}/{}`’s manifest", manifest.tree_id, agent.handle))?;
+        }
+        // Expand kind templates onto declared agents.
+        let templates = manifest.templates.clone();
+        for agent in &mut manifest.agents {
+            agent.tree_id = manifest.tree_id.clone();
+            if let Some(ref kind_name) = agent.kind
+                && let Some(tpl) = templates.iter().find(|t| &t.name == kind_name)
+            {
+                agent.apply_template(tpl);
+            }
+        }
+        for agent in &mut manifest.agents {
+            check_handle(&agent.handle)?;
+            settle_model(&mut agent.model)?;
+        }
+        // (A name another project has is refused, as a project made or renamed by name
+        // is: two of one name can't be told apart in a list of names. Checked where the
+        // name is new, a project's made or changed (`oa tree create FILE` renamed one to
+        // another's); one written back with its own name passes, two of a name from
+        // before too.)
+        let stored = self.db.get_tree(&manifest.tree_id).ok().map(|t| t.name);
+        if stored.as_deref() != Some(manifest.name.as_str())
+            && let Some(other) = self.db.tree_name_taken(&manifest.name, &manifest.tree_id).map_err(dbe)?
+        {
+            return Err(projects::name_taken(&other));
+        }
+        self.db.upsert_tree(&manifest).map_err(dbe)?;
+        for agent in &manifest.agents {
+            self.db.upsert_agent(agent).map_err(dbe)?;
+        }
+        let _ = self.db.record_audit(caller.user.as_ref(), "tree_create", &manifest.tree_id, serde_json::json!({ "agents": manifest.agents.len() }));
+        // (A person's, made or changed from a manifest: `oa tree create FILE`.)
+        let (did, line) = match stored {
+            None => ("made", format!("made the project “{}”, in {}", manifest.name, manifest.root_cwd)),
+            Some(_) => ("changed", format!("changed the project “{}” from a manifest", manifest.name)),
+        };
+        let what = serde_json::json!({ "did": did, "name": manifest.name, "folder": manifest.root_cwd, "from_manifest": true });
+        self.person_acted_on_project(&manifest.tree_id, &by, &line, what);
+        self.projects_changed();
+        Ok(ResponseData::TreeManifest(self.db.get_tree(&manifest.tree_id).map_err(dbe)?))
+    }
+
+    /// [`Request::TreeAdopt`]: agent `new_owner_handle` made project `tree_id`'s lead. (In a
+    /// frame of its own, as [`Self::tree_create`].)
+    #[inline(never)]
+    fn tree_adopt(&self, caller: &CallerContext, tree_id: String, new_owner_handle: String, from_fork: bool) -> Result<ResponseData, (String, String)> {
+        let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
+        let by = self.acting(caller)?;
+        self.db.get_tree(&tree_id).map_err(dbe)?;
+        let owner = self.db.get_agent(&tree_id, &new_owner_handle).map_err(dbe)?;
+        if owner.manifest.cli == CliKind::Command {
+            return Err(("not_an_owner".into(), format!("`{new_owner_handle}` is a terminal, and a project’s lead is an agent")));
+        }
+        // (Its owner alone changed, under the lock it is read under.)
+        let named = new_owner_handle.clone();
+        self.db.update_tree(&tree_id, |t| t.owner_role_handle = Some(named)).map_err(dbe)?;
+        if from_fork && let Ok(mut ag) = self.db.get_agent(&tree_id, &new_owner_handle) {
+            ag.lineage.read_only_fork = false;
+            self.db.save_agent(&mut ag).map_err(dbe)?;
+        }
+        let _ = self.db.record_audit(caller.user.as_ref(), "tree_adopt", &tree_id, serde_json::json!({ "owner": new_owner_handle, "from_fork": from_fork }));
+        let line = if from_fork { format!("made the fork {new_owner_handle} the project’s lead") } else { format!("made {new_owner_handle} the project’s lead") };
+        self.person_acted(&tree_id, &new_owner_handle, &by, None, &line, serde_json::json!({ "did": "made_lead", "from_fork": from_fork }));
+        let _ = self.emit(
+            &tree_id,
+            None,
+            Some(&new_owner_handle),
+            EventKind::DaemonNotice,
+            format!("`{new_owner_handle}` is project `{tree_id}`’s lead now"),
+            serde_json::json!({ "from_fork": from_fork }),
+            None,
+        );
+        self.projects_changed();
+        Ok(ResponseData::TreeManifest(self.db.get_tree(&tree_id).map_err(dbe)?))
+    }
+
     fn dispatch(&self, caller: &CallerContext, req: Request) -> Result<ResponseData, (String, String)> {
         let dbe = |e: crate::db::DbError| ("db_error".to_owned(), e.to_string());
         self.refuse_agent_road(caller, &req)?;
@@ -2612,48 +2701,7 @@ impl ArmadaEngine {
             Request::ProjectCreate { name, root_cwd, make_folder } => self.project_create(caller, &name, &root_cwd, make_folder),
             Request::ProjectEdit { tree_id, name, root_cwd, make_folder } => self.project_edit(caller, &tree_id, name.as_deref(), root_cwd.as_deref(), make_folder),
 
-            Request::TreeCreate { mut manifest } => {
-                for tpl in &manifest.templates {
-                    if let Some(policy) = tpl.policy.as_ref() {
-                        access::refuse_path_limits(&policy.path_acl, &format!("Tree `{}`’s kind `{}`", manifest.tree_id, tpl.name))?;
-                    }
-                }
-                for agent in &manifest.agents {
-                    access::refuse_path_limits(&agent.policy.path_acl, &format!("`{}/{}`’s manifest", manifest.tree_id, agent.handle))?;
-                }
-                // Expand kind templates onto declared agents.
-                let templates = manifest.templates.clone();
-                for agent in &mut manifest.agents {
-                    agent.tree_id = manifest.tree_id.clone();
-                    if let Some(ref kind_name) = agent.kind
-                        && let Some(tpl) = templates.iter().find(|t| &t.name == kind_name)
-                    {
-                        agent.apply_template(tpl);
-                    }
-                }
-                for agent in &mut manifest.agents {
-                    check_handle(&agent.handle)?;
-                    settle_model(&mut agent.model)?;
-                }
-                // (A name another project has is refused, as a project made or renamed by name
-                // is: two of one name can't be told apart in a list of names. Checked where the
-                // name is new, a project's made or changed (`oa tree create FILE` renamed one to
-                // another's); one written back with its own name passes, two of a name from
-                // before too.)
-                let stored = self.db.get_tree(&manifest.tree_id).ok().map(|t| t.name);
-                if stored.as_deref() != Some(manifest.name.as_str())
-                    && let Some(other) = self.db.tree_name_taken(&manifest.name, &manifest.tree_id).map_err(dbe)?
-                {
-                    return Err(projects::name_taken(&other));
-                }
-                self.db.upsert_tree(&manifest).map_err(dbe)?;
-                for agent in &manifest.agents {
-                    self.db.upsert_agent(agent).map_err(dbe)?;
-                }
-                let _ = self.db.record_audit(caller.user.as_ref(), "tree_create", &manifest.tree_id, serde_json::json!({ "agents": manifest.agents.len() }));
-                self.projects_changed();
-                Ok(ResponseData::TreeManifest(self.db.get_tree(&manifest.tree_id).map_err(dbe)?))
-            }
+            Request::TreeCreate { manifest } => self.tree_create(caller, manifest),
 
             Request::TreeGet { tree_id } | Request::TreeExport { tree_id } => Ok(ResponseData::TreeManifest(self.db.get_tree(&tree_id).map_err(dbe)?)),
 
@@ -2710,32 +2758,7 @@ impl ArmadaEngine {
                 Ok(ResponseData::Agents(views))
             }
 
-            Request::TreeAdopt { tree_id, new_owner_handle, from_fork } => {
-                self.db.get_tree(&tree_id).map_err(dbe)?;
-                let owner = self.db.get_agent(&tree_id, &new_owner_handle).map_err(dbe)?;
-                if owner.manifest.cli == CliKind::Command {
-                    return Err(("not_an_owner".into(), format!("`{new_owner_handle}` is a terminal, and a project’s lead is an agent")));
-                }
-                // (Its owner alone changed, under the lock it is read under.)
-                let named = new_owner_handle.clone();
-                self.db.update_tree(&tree_id, |t| t.owner_role_handle = Some(named)).map_err(dbe)?;
-                if from_fork && let Ok(mut ag) = self.db.get_agent(&tree_id, &new_owner_handle) {
-                    ag.lineage.read_only_fork = false;
-                    self.db.save_agent(&mut ag).map_err(dbe)?;
-                }
-                let _ = self.db.record_audit(caller.user.as_ref(), "tree_adopt", &tree_id, serde_json::json!({ "owner": new_owner_handle, "from_fork": from_fork }));
-                let _ = self.emit(
-                    &tree_id,
-                    None,
-                    Some(&new_owner_handle),
-                    EventKind::DaemonNotice,
-                    format!("`{new_owner_handle}` is project `{tree_id}`’s lead now"),
-                    serde_json::json!({ "from_fork": from_fork }),
-                    None,
-                );
-                self.projects_changed();
-                Ok(ResponseData::TreeManifest(self.db.get_tree(&tree_id).map_err(dbe)?))
-            }
+            Request::TreeAdopt { tree_id, new_owner_handle, from_fork } => self.tree_adopt(caller, tree_id, new_owner_handle, from_fork),
 
             Request::TreeDrain { selector, pause_only, timeout_secs, message } => {
                 self.require_lead_or_operator(Some(&selector.tree_id), caller, "tree_drain")?;

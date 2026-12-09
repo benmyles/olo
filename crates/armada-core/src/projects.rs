@@ -43,6 +43,7 @@ impl ArmadaEngine {
     /// [`Request::ProjectCreate`].
     pub(crate) fn project_create(&self, caller: &CallerContext, name: &str, root_cwd: &str, make_folder: bool) -> Result<ResponseData, Refusal> {
         self.only_a_person(caller)?;
+        let by = self.acting(caller)?;
         let name = checked_name(name).map_err(|why| ("invalid_name".to_owned(), why))?;
         // (Its name refused before a folder is made for it.)
         if let Some(other) = self.db.tree_name_taken(&name, "").map_err(dbe)? {
@@ -54,12 +55,14 @@ impl ArmadaEngine {
             e => dbe(e),
         })?;
         let _ = self.db.record_audit(caller.user.as_ref(), "project_create", &tree_id, serde_json::json!({ "name": name, "folder": folder, "folder_made": made }));
+        self.person_acted_on_project(&tree_id, &by, &format!("made the project “{name}”, in {folder}"), serde_json::json!({ "did": "made", "name": name, "folder": folder, "folder_made": made }));
         Ok(ResponseData::Project { tree_id, trees: self.projects_changed() })
     }
 
     /// [`Request::ProjectEdit`].
     pub(crate) fn project_edit(&self, caller: &CallerContext, tree_id: &str, name: Option<&str>, root_cwd: Option<&str>, make_folder: bool) -> Result<ResponseData, Refusal> {
         self.only_a_person(caller)?;
+        let by = self.acting(caller)?;
         if matches!(self.db.get_tree(tree_id), Err(DbError::NotFound(_))) {
             return Err(no_project(tree_id));
         }
@@ -70,9 +73,14 @@ impl ArmadaEngine {
             return Err(name_taken(&other));
         }
         let folder = root_cwd.map(|f| self.project_folder(f, make_folder)).transpose()?;
+        let folder_made = folder.as_ref().is_some_and(|(_, made)| *made);
         let (new_name, new_folder) = (name.clone(), folder.as_ref().map(|(f, _)| f.clone()));
-        self.db
+        // (What it was, read under the lock it is changed under: what the person changed.)
+        let mut was = None;
+        let now = self
+            .db
             .update_tree(tree_id, |tree| {
+                was = Some((tree.name.clone(), tree.root_cwd.clone()));
                 if let Some(name) = new_name {
                     tree.name = name;
                 }
@@ -88,8 +96,18 @@ impl ArmadaEngine {
             caller.user.as_ref(),
             "project_edit",
             tree_id,
-            serde_json::json!({ "name": name, "folder": folder.as_ref().map(|(f, _)| f), "folder_made": folder.is_some_and(|(_, made)| made) }),
+            serde_json::json!({ "name": name, "folder": folder.as_ref().map(|(f, _)| f), "folder_made": folder_made }),
         );
+        // (Each change it made an item of People: a name or a folder given again as it was is
+        // none.)
+        let (old_name, old_folder) = was.unwrap_or_default();
+        if now.name != old_name {
+            self.person_acted_on_project(tree_id, &by, &format!("renamed the project “{old_name}” to “{}”", now.name), serde_json::json!({ "did": "renamed", "from": old_name, "to": now.name }));
+        }
+        if now.root_cwd != old_folder {
+            let line = format!("changed the folder of the project “{}” to {}", now.name, now.root_cwd);
+            self.person_acted_on_project(tree_id, &by, &line, serde_json::json!({ "did": "folder", "from": old_folder, "to": now.root_cwd, "folder_made": folder_made }));
+        }
         Ok(ResponseData::Project { tree_id: tree_id.to_owned(), trees: self.projects_changed() })
     }
 

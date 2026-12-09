@@ -39145,11 +39145,18 @@ and what each person did (People, ARMADA-HOST-7 part 2: below).
   removed, resumed, a question answered, by its id, a setting turned,
   "turned Auto Approve on for b-api", the advanced settings, Auto
   Approve's countdown stopped, a reminder added, changed, removed or
-  given). Only a person's request makes one: never an agent's on its
+  given, an agent made the project's lead, `TreeAdopt`); and what a
+  person does to a project itself, of no agent
+  (`person_acted_on_project`, by `project:TREE`, which no handle can
+  be; pressed, it goes nowhere): made (`ProjectCreate`, or `TreeCreate`
+  from a manifest, made or changed), renamed and given another folder
+  (`ProjectEdit`, an item for each that changed: a name or folder given
+  again as it was is none). Only a person's request makes one: never an agent's on its
   own socket, whatever handle its envelope names (`handle` drops an
   agent's user), and never the daemon's own acts (Auto Approve's
   answer, Keep It Going's nudge, a restart it schedules: `start_held`
-  is given no one). People items are listed for every person of the
+  is given no one; a project's first lead named as it is added, the
+  old tree of terminals settled and named "Terminals"). People items are listed for every person of the
   tree, the doer's own come to them seen, and none is counted (the
   tab's count, `unseen`) or told as news. A Wants You item that is
   answered says who answered where a person did (`answered_by`: the

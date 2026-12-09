@@ -534,13 +534,26 @@ impl ArmadaEngine {
     /// agent's acts are said by their own events, and the daemon's own (Auto Approve's
     /// answer, Keep It Going's nudge) are no person's.
     pub(crate) fn person_acted(&self, tree: &str, handle: &str, by: &Actor, about: Option<&str>, line: &str, what: serde_json::Value) {
+        self.person_did(tree, Some(handle), by, about.unwrap_or(handle), line, what);
+    }
+
+    /// What a person did to project `tree` itself, no agent's ([`EventKind::PersonActed`],
+    /// about `project:TREE`, which no handle can be): made it, renamed it, gave it another
+    /// folder, made or changed it from a manifest. As [`Self::person_acted`], written only
+    /// where `by` is a person (the daemon's own settle of the old tree of terminals is no
+    /// one's); its item goes to no agent when pressed, there being none it is about.
+    pub(crate) fn person_acted_on_project(&self, tree: &str, by: &Actor, line: &str, what: serde_json::Value) {
+        self.person_did(tree, None, by, &format!("project:{tree}"), line, what);
+    }
+
+    fn person_did(&self, tree: &str, handle: Option<&str>, by: &Actor, about: &str, line: &str, what: serde_json::Value) {
         let Some(person) = by.person.as_deref() else { return };
-        let mut payload = by.said_in(serde_json::json!({ "about": about.unwrap_or(handle) }));
+        let mut payload = by.said_in(serde_json::json!({ "about": about }));
         if let (Some(map), serde_json::Value::Object(what)) = (payload.as_object_mut(), what) {
             map.extend(what);
         }
-        let agent_id = self.db.get_agent(tree, handle).ok().map(|a| a.agent_id);
-        let _ = self.emit(tree, agent_id.as_deref(), Some(handle), EventKind::PersonActed, format!("{person} {line}"), payload, None);
+        let agent_id = handle.and_then(|h| self.db.get_agent(tree, h).ok()).map(|a| a.agent_id);
+        let _ = self.emit(tree, agent_id.as_deref(), handle, EventKind::PersonActed, format!("{person} {line}"), payload, None);
     }
 
     /// An older database's history read for Activity, once after an update, on a thread of
@@ -1126,6 +1139,7 @@ mod tests {
 
     use olo_armada_proto::activity::ActivityReading;
     use olo_armada_proto::files::Delivery;
+    use olo_armada_proto::project::OLD_TERMINALS;
     use olo_armada_proto::{AgentManifest, ApprovalBox, AuthLevel, BoardSection, CliKind, JobRecord, JobStatus, MessageEnvelope, QuestionBox, RpcEnvelope, TargetSelector, UserIdentity};
 
     use super::super::tests::{agent_caller, project, test_engine};
@@ -1953,6 +1967,63 @@ mod tests {
         let Ok(ResponseData::Board(board)) = ask(&eng, &ana, Request::BoardGet { tree_id: "site".into() }) else { panic!("no board") };
         let card = board.iter().find(|e| e.id == decision).unwrap();
         assert_eq!((card.updated_by.as_str(), card.updated_by_person, card.updated_by_known), ("b-1", Some(false), None));
+    }
+
+    /// What a person does to a project itself is an item of People in it, as what they do to
+    /// its agents is: made (from a name, or a manifest), renamed, given another folder, given
+    /// another lead; going nowhere when pressed. A change that leaves it as it was is none,
+    /// and the daemon's own settle of the old tree of terminals, which names that tree, is no
+    /// one's.
+    #[test]
+    fn what_people_do_to_a_project_is_listed_in_it() {
+        let (eng, dir) = test_engine();
+        let (sam, ana) = (person_now("sam"), person_now("ana"));
+        let folder = |name: &str| {
+            std::fs::create_dir_all(dir.join(name)).unwrap();
+            std::fs::canonicalize(dir.join(name)).unwrap().to_string_lossy().into_owned()
+        };
+        let (shop, web) = (folder("shop"), folder("web"));
+        let Ok(ResponseData::Project { tree_id, .. }) = ask(&eng, &sam, Request::ProjectCreate { name: "Shop".into(), root_cwd: shop.clone(), make_folder: false }) else { panic!("not made") };
+        let edit = |by: &CallerContext, name: Option<&str>, folder: Option<&str>| {
+            ask(&eng, by, Request::ProjectEdit { tree_id: tree_id.clone(), name: name.map(Into::into), root_cwd: folder.map(Into::into), make_folder: false }).unwrap();
+        };
+        edit(&sam, Some("Storefront"), None);
+        edit(&ana, Some("Storefront"), Some(&shop));
+        edit(&ana, None, Some(&web));
+        for (handle, parent) in [("lead", None), ("b-1", Some("lead"))] {
+            let mut m = AgentManifest::minimal(&tree_id, handle, CliKind::Claude, &web);
+            m.parent_handle = parent.map(Into::into);
+            m.role = parent.is_none().then(|| "lead".into());
+            ask(&eng, &CallerContext::operator(), Request::AgentUpsert { manifest: m, start_now: false }).unwrap();
+        }
+        ask(&eng, &sam, Request::TreeAdopt { tree_id: tree_id.clone(), new_owner_handle: "b-1".into(), from_fork: false }).unwrap();
+        let docs = serde_json::from_value(serde_json::json!({ "tree_id": "docs", "name": "Docs", "root_cwd": web })).unwrap();
+        ask(&eng, &ana, Request::TreeCreate { manifest: docs }).unwrap();
+        // (The tree an app from before made for terminals, holding one, named "Terminals" by
+        // the daemon as it starts.)
+        eng.db.upsert_tree(&serde_json::from_value(serde_json::json!({ "tree_id": OLD_TERMINALS, "name": OLD_TERMINALS, "root_cwd": "/var/tmp" })).unwrap()).unwrap();
+        let mut term = AgentManifest::minimal(OLD_TERMINALS, "term-1", CliKind::Command, "/var/tmp");
+        term.role = Some(olo_armada_proto::TERMINAL_ROLE.into());
+        eng.db.upsert_agent(&term).unwrap();
+        eng.settle_old_terminals(true);
+        assert_eq!(eng.db.get_tree(OLD_TERMINALS).unwrap().name, "Terminals");
+
+        let people = |tree: &str| match ask(&eng, &ana, Request::ActivityList { tree_id: tree.into(), kinds: vec![ActivityKind::People], archived: false, before_seq: None, limit: 0, news_after: None }) {
+            Ok(ResponseData::Activity(page)) => page.items.into_iter().map(|i| (i.line, i.person, i.known_by, i.target)).collect::<Vec<_>>(),
+            other => panic!("no page: {other:?}"),
+        };
+        let did = |who: &str, line: String, target| (format!("{who} {line}"), Some(who.to_owned()), Some(KnownBy::OwnKey), target);
+        assert_eq!(
+            people(&tree_id),
+            vec![
+                did("sam", "made b-1 the project’s lead".into(), ActivityTarget::Agent { handle: "b-1".into() }),
+                did("ana", format!("changed the folder of the project “Storefront” to {web}"), ActivityTarget::Unknown),
+                did("sam", "renamed the project “Shop” to “Storefront”".into(), ActivityTarget::Unknown),
+                did("sam", format!("made the project “Shop”, in {shop}"), ActivityTarget::Unknown),
+            ],
+        );
+        assert_eq!(people("docs"), vec![did("ana", format!("made the project “Docs”, in {web}"), ActivityTarget::Unknown)]);
+        assert_eq!(people(OLD_TERMINALS), Vec::new(), "the daemon's own settle was said as a person's");
     }
 
     /// A person's choice of an agent's conversation is theirs, an item of People that leads

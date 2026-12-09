@@ -4,6 +4,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-09
+
+### Armada's Activity: what a person did to a project, under People
+
+*00:31* — Making a project, renaming it and giving it another folder are People items in that project's Activity, each naming who did it (choosing its lead too, on the agent). A name or folder given again as it was makes none, and the daemon's own settle of the old tree of terminals is no one's.
+
+![Armada's Activity: what a person did to a project, under People](2026-12-09/003151-armada-s-activity-what-a-person-did-to-a-project.png)
+
 ## 2026-12-08
 
 ### Armada: Olo's skills for every agent, in the Providers tab
